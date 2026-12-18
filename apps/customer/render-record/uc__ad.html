@@ -1,7 +1,8 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<header data-testid="tb" class="tb" data-obscures="top">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
 <svg data-slot="brand-lockup" data-layout="horizontal" viewBox="0 0 6310.5 1000" width="151.45" height="24" fill="currentColor" focusable="false" aria-hidden="true">
@@ -12,184 +13,156 @@
 </svg>
 </span>
 </a>
-<nav data-testid="tb-nav" class="tb-nav" aria-label="Main navigation">
-<ul>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/home">Home</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/money" aria-expanded="false">Money<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/trade" aria-expanded="false">Trade<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/pay" aria-current="page" aria-expanded="false">Pay<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/more" aria-expanded="false">More<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-</ul>
+<nav aria-label="Main navigation">
+<a href="/home">Home</a>
+<a href="/trade">Trade</a>
+<a href="/money" aria-current="page">Money</a>
+<a href="/uc/account">Account</a>
+<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
-<div data-testid="tb-right" class="tb-right">
-<nav class="web3-switch max-[1280px]:hidden" aria-label="Switch between the Exchange and Web3">
-<a href="/uc/ad" aria-current="page">Exchange</a>
-<a href="/dex">Web3</a>
-</nav>
-<div class="tb-search ">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true" focusable="false">
-<path d="m21 21-4.34-4.34">
+<span class="app-topbar-l__space">
+</span>
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search markets and screens" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
 </path>
-<circle cx="11" cy="11" r="8">
-</circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" type="text" value="" name="global-search">
+<span class="app-search__words">Search markets and screens</span>
 <kbd aria-hidden="true">Ctrl K</kbd>
+</button>
 </div>
-<span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Simple or Pro layout" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-fit h-7 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(0%);" class="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-pill transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-raised">
-</span>
-<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Simple</button>
-<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Pro</button>
-</div>
-</span>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
 <path d="M10.268 21a2 2 0 0 0 3.464 0">
 </path>
 <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
 </path>
 </svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
-<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
-</path>
-<circle cx="12" cy="7" r="4">
-</circle>
-</svg>
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
+<span aria-hidden="true">TE</span>
 </button>
 </div>
-</div>
 </header>
-<main id="main" tabindex="-1">
-<div class="if-business">
+<header class="app-topbar-p" data-obscures="top">
+<a class="app-iconkey" href="/money" aria-label="Back to Money">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+</path>
+</svg>
+</a>
+<h1 class="app-title">Person-to-person</h1>
+</header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<p class="room-blocker" role="note" data-room-blocker="p2p">Waits for: a provider that encrypts your payment details</p>
+<div class="desk-room">
 <div lang="en" style="display: contents;">
-<div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Person-to-person</h1>
+<div class="pay-p2p">
+<div data-system="app" class="app-shell app-scope">
+<div class="app-grid">
+<div class="app-c12 app-pagehead app-only-l">
+<h1 class="app-title">Person-to-person</h1>
+<span class="app-label app-t2">Buy and sell crypto directly with other people. Crypto stays in escrow until payment is confirmed.</span>
 </div>
-</header>
-<div class="lt-room-section">
-<div data-testid="p2p-rooms">
-<nav class="lt-tabs" aria-label="P2P rooms" data-region="section-tabs">
-<a href="/p2p" class="lt-tab">Offers</a>
-<a href="/uc/order" class="lt-tab">Your orders</a>
-<a href="/uc/ad" class="lt-tab" aria-current="page">Your offers</a>
-<a href="/p2p/methods" class="lt-tab">Payment methods</a>
-<a href="/p2p/access" class="lt-tab">Trading access</a>
+<p class="app-lede app-only-p">Buy and sell crypto directly with other people. Crypto stays in escrow until payment is confirmed.</p>
+<div class="app-c12">
+<nav class="app-chips app-chips--scroll" aria-label="P2P rooms" data-testid="p2p-rooms">
+<a href="/p2p" class="app-chip">Offers</a>
+<a href="/uc/order" class="app-chip">Your orders</a>
+<a href="/uc/ad" class="app-chip" aria-current="page">Your offers</a>
+<a href="/p2p/methods" class="app-chip">Payment methods</a>
+<a href="/p2p/access" class="app-chip">Trading access</a>
 </nav>
 </div>
-</div>
-<div class="lt-body">
-<div class="lt-grid lt-grid-flow">
-<div class="lt-col-main">
-<section class="lt-region" data-region="step" aria-label="This step">
+<div class="app-c12 app-stack app-stack--col">
 <div lang="en" dir="ltr">
 <div tabindex="-1" aria-label="P2P offers">
-<section data-testid="pay-section">
-<h2>Your offers</h2>
-<p class="lt-hint">Your active offers on the board. Your paused offers are listed below them.</p>
-<div class="lt-actions">
-<a class="lt-link lt-link-alone" href="/uc/ad/create">
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">Your offers</h2>
+<span class="app-p2p-headlinks">
+<a class="app-link" href="/uc/ad/create">
 <span lang="en" dir="ltr" data-i18n="pay.surface.createOffer">Create offer</span>
-<span class="lt-arrow lt-arrow-go" aria-hidden="true">
-</span>
 </a>
+<button type="button" class="app-link">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4">
+</path>
+</svg>
+<span lang="en" dir="ltr" data-i18n="pay.p2p.offer.refreshMarket">Refresh offers</span>
+</button>
+</span>
 </div>
-<details class="lit-fold">
-<summary>
-<span data-part="title">
+<p class="app-pline app-pline--top">Your active offers on the board. Your paused offers are listed below them.</p>
+<form class="app-filters app-p2p-filters" data-testid="pay-filters" aria-label="Filters">
+<span class="app-p2p-filters__name app-label app-t2">
 <span lang="en" dir="ltr" data-i18n="pay.p2p.offer.filters">Filters</span>
 </span>
-<span data-part="mark" aria-hidden="true">
-</span>
-</summary>
-<div data-part="body">
-<form data-testid="pay-filters">
-<div class="lit-field-control">
-<label for="_r_3_">Asset</label>
-<input maxlength="16" id="_r_3_" value="">
-</div>
-<label class="lt-field">
-<span lang="en" dir="ltr" data-i18n="pay.surface.fiatCurrency">Fiat currency</span>
-<select>
-<option value="">All currencies</option>
+<div class="app-field">
+<label class="app-field__k" for="_r_2_">Asset</label>
+<select id="_r_2_" class="app-field__in">
+<option value="">All assets</option>
+<option value="USDT">USDT</option>
+<option value="USDC">USDC</option>
 </select>
+</div>
+<div class="app-field">
+<label class="app-field__k" for="_r_3_">
+<span lang="en" dir="ltr" data-i18n="pay.surface.fiatCurrency">Fiat currency</span>
 </label>
-<label class="lt-field">
+<select id="_r_3_" class="app-field__in">
+<option value="">All currencies</option>
+<option value="IDR">IDR · Indonesian rupiah</option>
+<option value="NGN">NGN · Nigerian naira</option>
+</select>
+</div>
+<div class="app-field">
+<label class="app-field__k" for="_r_4_">
 <span lang="en" dir="ltr" data-i18n="pay.surface.makerSide">Maker side</span>
-<select>
+</label>
+<select id="_r_4_" class="app-field__in">
 <option value="">Buy and sell</option>
 <option value="sell">Selling asset</option>
 <option value="buy">Buying asset</option>
 </select>
-</label>
-<label class="lt-field">Payment method<select>
-<option value="">Any method</option>
-</select>
-</label>
-<div class="lit-field-control">
-<label for="_r_4_">Amount in fiat</label>
-<input inputmode="decimal" maxlength="40" id="_r_4_" value="">
 </div>
-<label class="lt-field">Sort<select>
+<div class="app-field">
+<label class="app-field__k" for="_r_5_">Payment method</label>
+<select id="_r_5_" class="app-field__in">
+<option value="">Any method</option>
+<option value="bank_transfer_id">Bank transfer</option>
+<option value="dana">DANA</option>
+<option value="gopay">GoPay</option>
+<option value="ovo">OVO</option>
+</select>
+</div>
+<div class="app-field">
+<label class="app-field__k" for="_r_6_">Amount in fiat</label>
+<input inputmode="decimal" maxlength="40" id="_r_6_" class="app-field__in" value="">
+</div>
+<div style="min-inline-size: max-content; flex-grow: 1; flex-shrink: 1; flex-basis: max-content;" data-testid="p2p-sort-control">
+<div class="app-field">
+<label class="app-field__k" for="_r_7_">Sort</label>
+<select id="_r_7_" class="app-field__in">
 <option value="price_asc">Price: lowest first</option>
 <option value="price_desc">Price: highest first</option>
 </select>
-</label>
-<button type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
+</div>
+</div>
+<button type="submit" class="app-key app-key--line">
 <span lang="en" dir="ltr" data-i18n="pay.surface.applyFilters">Apply filters</span>
 </button>
 </form>
-<div lang="und">
-<div class="lt-refusal" data-refusal="refused" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">
-<span>No services run in the look gate.</span>
+<div class="app-note app-note--center app-note--tight">
+<span class="app-head">No offers of yours here</span>
+<p>
+<span lang="en" dir="ltr" data-i18n="pay.surface.increaseTheWindowOrChooseFiltersTo">Show more offers or change the filters to find older ones. Not seeing one doesn’t mean you have no offers.</span>
 </p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
-</div>
-</div>
-</details>
-<div lang="und">
-<div class="lt-refusal" data-refusal="refused" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">
-<span>No services run in the look gate.</span>
-</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
 </div>
 <section class="lt-stack" aria-label="Paused offers" data-testid="paused-offers">
 <h3>
@@ -272,38 +245,18 @@
 </button>
 </div>
 </section>
-<p class="lt-hint">
+<p class="app-pline app-pline--ruled app-ruled">
 <span lang="en" dir="ltr" data-i18n="pay.p2p.offer.window">Showing open offers. Paused and older offers aren’t listed. Your own offers are marked “Your offer”; you can’t place orders on them.</span>
 </p>
-<button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">
-<span lang="en" dir="ltr" data-i18n="pay.p2p.offer.refreshMarket">Refresh offers</span>
-</button>
-<details class="lit-fold">
-<summary>
-<span data-part="title">
+<details class="app-p2p-known">
+<summary class="app-link">
 <span lang="en" dir="ltr" data-i18n="pay.p2p.offer.known">Open a specific offer</span>
-</span>
-<span data-part="mark" aria-hidden="true">
-</span>
 </summary>
-<div data-part="body">
-<form class="lt-stack">
-<div class="lit-field-control">
-<label for="_r_5_">Offer ID</label>
-<input maxlength="36" id="_r_5_" value="">
-</div>
-<button type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span lang="en" dir="ltr" data-i18n="pay.p2p.offer.inspect">Inspect current offer</span>
-</button>
-</form>
-</div>
 </details>
 </section>
 </div>
 </div>
-</section>
 </div>
-<div class="lt-col-side">
 </div>
 </div>
 </div>
@@ -311,50 +264,30 @@
 </div>
 </div>
 </main>
-<nav class="mobile-doors" data-obscures="bottom" aria-label="Customer doors on phone">
+<nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-house lucide-home" aria-hidden="true" focusable="false">
-<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8">
-</path>
-<path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
 </path>
 </svg>Home</a>
-<a href="/money">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wallet" aria-hidden="true" focusable="false">
-<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1">
-</path>
-<path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4">
-</path>
-</svg>Money</a>
 <a href="/trade">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chart-no-axes-column lucide-bar-chart-2" aria-hidden="true" focusable="false">
-<path d="M5 21v-6">
-</path>
-<path d="M12 21V3">
-</path>
-<path d="M19 21V9">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>Trade</a>
-<a href="/pay" aria-current="page">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-square-arrow-up lucide-arrow-up-square" aria-hidden="true" focusable="false">
-<rect width="18" height="18" x="3" y="3" rx="2">
-</rect>
-<path d="m16 12-4-4-4 4">
+<a href="/money" aria-current="page">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
 </path>
-<path d="M12 16V8">
+</svg>Money</a>
+<a href="/uc/account">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4.7a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM4.5 20c1.4-3.6 4.4-5.3 7.5-5.3s6.1 1.7 7.5 5.3">
 </path>
-</svg>Pay</a>
-<a href="/more">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layout-grid" aria-hidden="true" focusable="false">
-<rect width="7" height="7" x="3" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="14" rx="1">
-</rect>
-<rect width="7" height="7" x="3" y="14" rx="1">
-</rect>
-</svg>More</a>
+</svg>Account</a>
 </nav>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>
 </div>

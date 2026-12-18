@@ -10,7 +10,6 @@ const deposit = (amount: string, railRef = 'fp-1') =>
 
 describe('postFingerprint', () => {
   it('is pinned: stored digests outlive code changes, so the encoding must never drift', () => {
-    // If this fails you changed the encoding. Do not edit the constant: add `ledger-post-body-v2`, keep reading v1.
     const literal = {
       module: 'pin-module',
       reason: 'pin.reason',

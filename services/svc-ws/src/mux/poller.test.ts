@@ -116,7 +116,6 @@ describe('MuxPoller — candles', () => {
     const sink = new FakeSink();
     candles.attach('id-btc', '1m', sink, 10 * 60_000 + 20_000);
     await poller.tickCandles();
-    // now = 10m20s → current bucket starts 10m; previous 9m.
     expect(candleSource.latest).toHaveBeenCalledWith('BTC/USDT', '1m', 9 * 60_000, 3);
     expect(sink.frames.map((f) => [f.t, f.closed])).toEqual([[9 * 60_000, true]]);
   });
@@ -163,10 +162,9 @@ describe('MuxPoller — candles', () => {
   });
 
   it('a read sent just before a bucket boundary and answered just after it is still served (#9929)', async () => {
-    // svc-trade's rule: refuse when since→now, by its own clock, covers more buckets than `limit`.
     const span = 60_000;
-    const sent = 10 * span - 5; // svc-ws reads its clock 5 ms before 10m…
-    const answered = 10 * span + 3; // …and svc-trade reads its own 3 ms after it.
+    const sent = 10 * span - 5;
+    const answered = 10 * span + 3;
     const { poller, candles, candleSource } = build({ now: () => sent });
     candleSource.latest.mockImplementation(async (_symbol: string, _interval: string, since: number, limit: number) => {
       if (Math.ceil((answered - since) / span) > limit) throw new Error('upstream answered 400');
@@ -176,6 +174,26 @@ describe('MuxPoller — candles', () => {
     candles.attach('id-btc', '1m', sink, sent);
     await poller.pollCandle('id-btc', '1m');
     expect(sink.frames).toEqual([expect.objectContaining({ type: 'candle', t: 9 * span, c: '1' })]);
+  });
+
+  // Catches: a quiet market's chart frozen a bucket behind the venue: a desk with the live candle channel up stops polling, so if the hub sends only changed candles, a minute with no print never reaches it; types and the other tests see only changed candles.
+  it('a new bucket with no new print still reaches a watcher, once per bucket', async () => {
+    let now = 10 * 60_000 + 20_000;
+    const { poller, candles } = build({ now: () => now, candles: [{ t: 8 * 60_000, o: '1', h: '1', l: '1', c: '1', v: '5' }] });
+    const sink = new FakeSink();
+    candles.attach('id-btc', '1m', sink, now);
+    await poller.pollCandle('id-btc', '1m');
+    now += 30_000;
+    await poller.pollCandle('id-btc', '1m');
+    expect(sink.frames.map((f) => [f.t, f.closed])).toEqual([[8 * 60_000, true]]);
+    now = 11 * 60_000 + 2_000;
+    await poller.pollCandle('id-btc', '1m');
+    now += 20_000;
+    await poller.pollCandle('id-btc', '1m');
+    expect(sink.frames.map((f) => [f.t, f.closed])).toEqual([
+      [8 * 60_000, true],
+      [8 * 60_000, true],
+    ]);
   });
 
   it('a market with no listed symbol is unavailable, not guessed', async () => {

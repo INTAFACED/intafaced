@@ -1,24 +1,7 @@
-/**
- * Change the signed-in user's email.
- *
- * `begin` consumes a same-person step-up bound to the normalised new address,
- * stores a SHA-256 proof, and mails the code to that address. A missing mail
- * port or a blank TTL stores nothing. The reply does not say whether the
- * address is already registered.
- *
- * `confirm` swaps `users.email` under a row lock. A unique violation answers
- * exactly like a wrong code. Other sessions are revoked. Open password-reset
- * proofs are consumed. The old address is told afterwards; a failed notice
- * does not undo the swap.
- *
- * `users.email` has a BEFORE UPDATE trigger that clears `email_verified_at`
- * whenever the address changes. The stamp is set again in a second statement
- * in the same transaction, which does not touch `email`, so the new address
- * stays verified. The password hash and the factors are not written.
- */
 import { syncNavigatorSessionClosed } from '../agents/navigator-session-projection-sync.js';
 import type { PasswordResetMail } from '../auth/password-reset.js';
 import {
+  assertContactsMayChange,
   assertLiveSession,
   consumeStepUp,
   deliver,
@@ -42,7 +25,6 @@ const SCOPE = 'identity.step_up.email_change';
 const FIELD = 'newEmail';
 
 export class EmailChange {
-  /** Runs after the new address is confirmed. A throw does not undo the change. */
   private onConfirmed: ((userId: string) => Promise<void>) | undefined;
 
   constructor(private readonly deps: ContactDeps) {}
@@ -60,6 +42,7 @@ export class EmailChange {
       this.deps.log.warn({ reason: 'mail', key: MAIL_PORT_KEY }, 'auth.change_unwired');
       throw new ContactError('auth.change_unwired', `Changing this contact is not available yet. ${MAIL_PORT_KEY} is not set.`);
     }
+    await assertContactsMayChange(this.deps.sql, input.userId);
     await consumeStepUp(this.deps, { ...input, scope: SCOPE, field: FIELD, value: email });
     const proof = await insertProof(this.deps, {
       userId: input.userId,
@@ -104,6 +87,7 @@ export class EmailChange {
           `;
           if (!open[0]) throw invalidCode();
           await assertLiveSession(tx, input.userId, input.sessionId);
+          await assertContactsMayChange(tx, input.userId);
           const now = this.deps.now();
           await tx`UPDATE users SET email = ${proof.target}, updated_at = now() WHERE id = ${input.userId}`;
           await tx`UPDATE users SET email_verified_at = ${now} WHERE id = ${input.userId}`;
@@ -145,8 +129,6 @@ export class EmailChange {
         );
       }
     }
-    // The notice names the account (so it carries the anti-phishing code) only when the old address was proved: the code
-    // never goes to an inbox its owner did not prove.
     const notice = await this.notice(input.userId, oldEmail, oldProved);
     await markNotice(this.deps.sql, auditId, notice);
     return { ok: true };
@@ -169,6 +151,3 @@ export class EmailChange {
     });
   }
 }
-
-/** The notice must not carry a login code. Empty `code` is not a proof. */
-export type EmailMail = PasswordResetMail;

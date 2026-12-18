@@ -4,29 +4,6 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-/**
- * merchant_payout_destinations.rail_id is half of the primary key loaded
- * before withdrawHold. 0014 stores it as text NOT NULL. kind and ref already
- * refuse a blank with CHECK (length(btrim(...)) > 0). NOT NULL still admits
- * '' and a string of spaces, so an empty rail_id is stored as a real
- * destination key. 0036 adds CHECK (length(btrim(rail_id)) > 0).
- *
- * A stored blank fails ADD CONSTRAINT and stays. This file clears a fixture
- * with TRUNCATE, which the migration does not do. The migration does not
- * UPDATE stored rows, does not change the kind or ref checks, does not add a
- * unique index on btrim(rail_id), does not invent a rail, a PSP, or an amount,
- * and does not call withdrawHold or post a ledger entry. This table has no
- * amount column. The down file drops only the new constraint.
- *
- * Prior forward files are applied first, including 0014. Pay SQL is
- * schema-qualified and rewritten onto a schema in the database
- * TEST_DATABASE_URL names. This file does not start Postgres and does not
- * create a database.
- *
- * kind 'iban', ref 'ref-1', and rail_id 'rail-1' are fixtures in this test
- * only. kind and ref already satisfy the existing non-blank checks.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 const CLOSING = '0036_pay_merchant_payout_destinations_rail_id_not_blank.sql';
@@ -39,10 +16,8 @@ const REF_CK = 'merchant_payout_destinations_ref_not_blank';
 const MERCHANT_IDX = 'merchant_payout_destinations_merchant_idx';
 const TABLE = 'merchant_payout_destinations';
 
-/** Space-only. btrim removes spaces, so this is blank for the check. */
 const SPACES = '   ';
 
-/** Fixtures. The migration does not invent a rail. */
 const FIXTURE_KIND = 'iban';
 const FIXTURE_REF = 'ref-1';
 const FIXTURE_RAIL_ID = 'rail-1';
@@ -317,9 +292,6 @@ describe('a payout rail id cannot be blank', () => {
     expect(checksBefore.find((row) => row.conname === KIND_CK)?.def).toBe('CHECK ((length(btrim(kind)) > 0))');
     expect(checksBefore.find((row) => row.conname === REF_CK)?.def).toBe('CHECK ((length(btrim(ref)) > 0))');
     expect(primaryKeyBefore).toBe('PRIMARY KEY (merchant_id, rail_id)');
-    // 0080 appends a uuid page key and its unique index. 0088 appends is_default
-    // and one partial unique index. 0090 appends verified and the pending columns.
-    // 20261030184034 appends activates_at (J-merchant-02 #5). The rail_id check is unchanged.
     expect(indexesBefore.map((row) => row.name)).toEqual([
       'merchant_payout_destinations_id_idx',
       MERCHANT_IDX,

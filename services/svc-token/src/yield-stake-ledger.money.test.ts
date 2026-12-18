@@ -7,17 +7,7 @@ import { DEFAULT_BUYBACK_PARAMS } from './economics/buyback.js';
 import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
 import { STAKE_TIERS } from './economics/staking.js';
 import { TokenService } from './token-service.js';
-
-/**
- * L1251. Yield weight is the ledger pot, not the stake table.
- *
- * planYieldWindow used to pass token.stakes.amount into distributeYield.
- * stakeOf and closeProposal already refuse token.stake_ledger_mismatch when
- * that amount disagrees with tokenStakeAccount. A drifted active row must
- * refuse the same way, and must not be written into yield_payouts. A row
- * that matches the pot still takes the share distributeYield already computes.
- * The fee figure is the existing yield fixture. No new rate.
- */
+import { tokenLedgerOver } from './ledger-client.js';
 
 const USER_A = '11111111-1111-4111-8111-111111111111';
 const USER_B = '22222222-2222-4222-8222-222222222222';
@@ -39,6 +29,7 @@ function yieldSql(active: StakeRow[]): { sql: Sql; payouts: Payout[] } {
     if (q.includes('FROM token.yield_windows')) return Promise.resolve([]);
     if (q.includes('pg_advisory_xact_lock')) return Promise.resolve([]);
     if (q.includes('INSERT INTO token.yield_windows')) return Promise.resolve([]);
+    if (q.includes('INSERT INTO token.yield_window_sources')) return Promise.resolve([]);
     if (q.includes('FROM token.stakes')) return Promise.resolve(active);
     if (q.includes('INSERT INTO token.yield_payouts')) {
       sink.push({ windowId: String(values[0]), userId: String(values[1]), amount: String(values[2]) });
@@ -110,7 +101,7 @@ function row(id: string, userId: string, amount: string): StakeRow {
 }
 
 function service(sql: Sql, ledger: MemoryLedger): TokenService {
-  return new TokenService(sql, ledger, new MemoryEventBus('svc-token'), {
+  return new TokenService(sql, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), {
     assetId: 'IFC',
     emission: DEFAULT_EMISSION_PARAMS,
     buyback: DEFAULT_BUYBACK_PARAMS,

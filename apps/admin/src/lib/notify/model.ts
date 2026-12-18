@@ -1,23 +1,10 @@
 import type { Part } from '@/lib/part';
 import { isRecord } from '@intafaced/contracts/guards';
 
-/**
- * Notification delivery health: strict reader and the figures that can honestly be computed from one page of
- * svc-notify's `operatorDeliveries` (admin:read).
- *
- * What the numbers are, and are not:
- *   - They cover the most recently UPDATED delivery rows the service returned, at most the page asked for. They are
- *     not all-time and not per-window totals, and the desk prints the span they cover.
- *   - `accepted` means the transport took it (the inbox was written, or a gateway accepted it). svc-notify has no
- *     `delivered` fact, so this desk never says "delivered".
- *   - No provider or push-gateway health is read here; only what each delivery row recorded. A channel with no rows in
- *     the page is "no recent deliveries", not "healthy".
- */
-
 export const DELIVERIES_PAGE = 200;
-export const STATUSES = ['pending', 'accepted', 'refused', 'failed', 'abandoned'] as const;
-export type DeliveryStatus = (typeof STATUSES)[number];
-export const FAILURE_STATUSES: readonly DeliveryStatus[] = ['refused', 'failed', 'abandoned'];
+const STATUSES = ['pending', 'accepted', 'refused', 'failed', 'abandoned'] as const;
+type DeliveryStatus = (typeof STATUSES)[number];
+const FAILURE_STATUSES: readonly DeliveryStatus[] = ['refused', 'failed', 'abandoned'];
 
 export interface DeliveryRow {
   readonly id: string;
@@ -87,9 +74,7 @@ export interface ChannelStats {
   readonly channel: string;
   readonly total: number;
   readonly counts: Readonly<Record<DeliveryStatus, number>>;
-  /** Rows that reached a final state: everything except `pending`. */
   readonly settled: number;
-  /** Whole-number percent of settled rows that were accepted; null when nothing has settled. */
   readonly acceptedPercent: number | null;
   readonly oldestPendingCreatedAt: string | null;
   readonly topRefusalCodes: readonly { readonly code: string; readonly count: number }[];
@@ -128,7 +113,6 @@ export function channelStats(rows: readonly DeliveryRow[]): ChannelStats[] {
     });
 }
 
-/** Failures, newest update first. */
 export function failureRows(rows: readonly DeliveryRow[]): DeliveryRow[] {
   return rows
     .filter((r) => FAILURE_STATUSES.includes(r.status))
@@ -141,7 +125,6 @@ export interface Span {
   readonly pageFull: boolean;
 }
 
-/** The time span the figures cover, by last update, and whether the page was full (so older rows exist unseen). */
 export function spanOf(read: DeliveriesRead): Span | null {
   if (read.rows.length === 0) return null;
   const times = read.rows.map((r) => Date.parse(r.updatedAt));

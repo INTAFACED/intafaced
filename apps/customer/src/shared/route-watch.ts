@@ -1,6 +1,3 @@
-// Observe every URL departure synchronously, including A→B→A in one React batch: a reader that captured the route
-// before an await compares it after, and a changed route drops the stale answer.
-// Feature-owned wrappers exist only while a viewer or mentor action is mounted.
 let observed: { href: string; epoch: number; historyLength: number | undefined } = { href: '', epoch: 0, historyLength: undefined };
 const listeners = new Set<() => void>();
 let releaseHistory: (() => void) | undefined;

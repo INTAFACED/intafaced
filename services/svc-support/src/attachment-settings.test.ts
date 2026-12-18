@@ -4,14 +4,11 @@ import type { Context } from '@intafaced/contracts';
 import { MemoryAttachmentStore, MemoryMalwareScanner } from './attachments.js';
 import { MemoryAttachmentSettingsBook, attachmentFingerprint } from './attachment-settings.js';
 import { MemoryStaffBook } from './desk-staff.js';
+import { openLocalTestAttachments, withTestLimits } from './local-test-attachments.js';
 import { createSupportRouter } from './router.js';
 import { MemorySupportStore } from './store.js';
 import { SupportError, SupportService } from './support-service.js';
-
-/**
- * SP-tickets-02 — owner limits for attachments. A blank limit refuses naming its key, a limit the owner sets is read at
- * attach time, a request holds no more files than the owner allows, and only a staff lead sets the limits.
- */
+import { founderApproves, withApprovalIds } from './survey-approval.fixture.js';
 
 const authConfig = {
   secret: 'a-support-attachment-settings-test-secret-long-enough',
@@ -55,9 +52,9 @@ async function desk(deployment: { store?: boolean; scanner?: boolean } = { store
     undefined,
     settings,
   );
-  const router = createSupportRouter(support, undefined, undefined, support, undefined, settings);
+  const router = createSupportRouter(support, undefined, undefined, support, undefined, settings, undefined, founderApproves());
   const as = async (userId: string | null, scopes = ['support:ops', 'support:read', 'support:write']) =>
-    router.createCaller(await ctx(userId, scopes));
+    withApprovalIds(router.createCaller(await ctx(userId, scopes)));
   const lead = await as(LEAD);
   await lead.staffAppoint({ userId: LEAD, role: 'lead', idempotencyKey: 'appoint-lead-1' });
   await lead.staffAppoint({ userId: AGENT, role: 'agent', idempotencyKey: 'appoint-agent-1' });
@@ -81,6 +78,19 @@ async function refusal(run: Promise<unknown>): Promise<SupportError> {
 }
 
 describe('attachment limits', () => {
+  // Catches: the beta refusing every file because nobody set its limits, or a TEST limit standing in for a limit the desk set; the types allow null limits and no other case reads a test stack's.
+  it('#15409: a test stack’s TEST limits stand until the desk sets its own, and production refuses them', async () => {
+    const profile = { maxBytes: 10, allowedTypes: ['image/png'], maxCount: 5 };
+    const boot = { store: 'local-test-memory', scanner: 'local-test-eicar', limits: JSON.stringify(profile) };
+    const book = new MemoryAttachmentSettingsBook();
+    const read = withTestLimits(book, openLocalTestAttachments({ ...boot, appEnv: 'test' }).limits);
+    expect(await read.get()).toMatchObject({ ...profile, revision: 0 });
+    await read.set({ changes: { maxBytes: 4 }, expectedRevision: 0, by: LEAD, reason: 'smaller', at: '2026-12-13T00:00:00.000Z' });
+    expect(await read.get()).toMatchObject({ ...profile, maxBytes: 4, revision: 1 });
+    expect(() => openLocalTestAttachments({ ...boot, appEnv: 'production' })).toThrow('support.attachment_adapter_refused');
+    expect(() => openLocalTestAttachments({ ...boot, appEnv: 'test', limits: '{}' })).toThrow('must name maxBytes');
+  });
+
   it('reads blank limits as null and names the first missing piece, for a signed-in customer', async () => {
     const { customer } = await desk({ store: false, scanner: false });
     expect(await customer.attachmentLimits()).toEqual({
@@ -189,10 +199,8 @@ describe('attach against the owner limits', () => {
     await attach(support, ticketId, 2);
     expect(await refusal(attach(support, ticketId, 3))).toMatchObject({ code: 'support.attachment_count_reached' });
     expect(files.puts).toBe(2);
-    // The reply to the first was lost: the same request id returns the same file and is not refused for the count.
     expect(await attach(support, ticketId, 1)).toEqual(one);
     expect(files.puts).toBe(2);
-    // Another request of the same customer has its own places.
     const other = await customer.create({ category: 'account', subject: 'Second', body: 'Another' });
     expect(await attach(support, other.id, 4)).toMatchObject({ ticketId: other.id });
   });

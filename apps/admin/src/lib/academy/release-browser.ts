@@ -1,4 +1,3 @@
-/** Browser hop for the release and pacing section. Same-origin BFF only; the CSRF nonce is fetched per change. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { ReleaseDeskReply, ReleaseView } from './release-model';
 import { isRecord } from '@intafaced/contracts/guards';
@@ -26,7 +25,6 @@ const unknown = (body: string): ReleaseDeskReply => ({
   changed: 'unknown',
 });
 
-/** One change. A dropped connection is an unknown outcome: the section reads again and never repeats the change on its own. */
 export async function postReleaseChange(body: Record<string, unknown>): Promise<ReleaseDeskReply> {
   let headers: Record<string, string>;
   try {

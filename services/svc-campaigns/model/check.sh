@@ -26,7 +26,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 failed=0
 couldnt=0
-KEPT="OneSendPerReward PaidOnAMinedTransfer OneTransferOneReward BookedOnAMinedTransfer BookedOnce"
+KEPT="OneSendPerReward PaidOnAMinedTransfer OneTransferOneReward BookedOnAMinedTransfer BookedOnce PaidByItsOwnSend BookedOnItsOwnSend"
 
 # The whole counterexample of a run that broke a rule, from the line that names the break to the end; a run that
 # names none prints its last 80 lines.
@@ -73,9 +73,16 @@ run before-fix '"p1"' NeverGiveUpOnALiveSend NeverGiveUpOnALiveSend 's/IF late\[
 # 1. No payment row before the send (no ON CONFLICT (reward_key)): a second pass sends the same reward again.
 run broken-no-row-before-send '"p1"' "$ALL" OneSendPerReward 's/intent\[r\] = "owed" \/\\ pay\[r\] = "none"/intent[r] = "owed" \/\\ pay[r] \\in {"none", "sending"}/'
 # 2. find() takes a hash another reward already holds (no claimed set, no UNIQUE chain_tx): one transfer pays two.
-run broken-no-claimed-set '"p1"' "$ALL" OneTransferOneReward 's/IF \\E x \\in Rewards : txOf\[x\] = h$/IF FALSE/; s/chain\[h\]\.s = "mined" \/\\ h \\notin claimed/chain[h].s = "mined"/'
+#    Checked without the own-send rules, which it breaks first, so the rule it exists for is shown breaking.
+run broken-no-claimed-set '"p1"' "NeverGiveUpOnALiveSend OneSendPerReward PaidOnAMinedTransfer OneTransferOneReward BookedOnAMinedTransfer BookedOnce" OneTransferOneReward 's/ \\\/ \\E x \\in Rewards : txOf\[x\] = h$//; s/chain\[h\]\.s = "mined" \/\\ h \\notin claimed/chain[h].s = "mined"/'
 # 3. A reverted receipt read as success: a payment is booked on a transfer that never moved the money.
 run broken-revert-as-paid '"p1"' "$ALL" BookedOnAMinedTransfer 's/\[\] chain\[h\]\.s = "reverted"( +)-> \/\\ FailCAS\(r\) \/\\ Idle\(p\)/[] FALSE\1-> UNCHANGED pay/; s/\[\] chain\[h\]\.s = "mined"( +)->/[] chain[h].s \\in {"mined", "reverted"} ->/'
+# 4. A second payment to the same wallet for the same amount sent while the first is unknown: `find` books one reward on
+#    the other's transfer (booked first, so the booking rule is the one that breaks).
+run broken-no-wait-on-unknown '"p1"' "$ALL" BookedOnItsOwnSend 's/~\\E x \\in Rewards \\ \{r\} : pay\[x\] = "sending" \/\\ txOf\[x\] = NULL/TRUE/'
+# 5. find() writes its hash over one another payer wrote since this pass read the row (no `chain_tx IS NULL`): with two
+#    payers a stale pass books the payment on a later reward's transfer.
+run broken-stale-find '"p1", "p2"' "$ALL" BookedOnItsOwnSend 's/IF txOf\[r\] # NULL \\\/ \\E x/IF \\E x/'
 
 # A broken rule fails (1); a run that could not check, with no rule broken, exits 3: the workflow reads it as judge down.
 if [ "$failed" -eq 0 ] && [ "$couldnt" -eq 1 ]; then exit 3; fi

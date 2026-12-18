@@ -6,7 +6,7 @@
     }
   },
   "bodies": [
-    "{\"result\":{\"data\":{\"publishedKind\":\"price\",\"publishedKinds\":[\"price\",\"funding\",\"liquidation_proximity\",\"whale\"],\"priceWatchCoreOnly\":false,\"sourcedSeriesOnly\":true,\"unpublishedKinds\":[\"intelligence\"],\"portfolioViewUnpublishedCode\":\"alert.portfolio_view_unpublished\",\"kindUnpublishedCode\":\"alert.kind_unpublished\",\"markMaxAgeMs\":300000,\"sweepIntervalMs\":60000,\"darkMarkRefusesFire\":true,\"inventsPrices\":false,\"inventsPortfolioBalance\":false,\"sweepEvaluatesDueAlerts\":true,\"ridesNotifyFanout\":true,\"oneShotFire\":true,\"moneyNeverNumber\":true}}}"
+    "{\"result\":{\"data\":{\"publishedKind\":\"price\",\"publishedKinds\":[\"price\",\"funding\",\"liquidation_proximity\",\"whale\"],\"priceWatchCoreOnly\":false,\"sourcedSeriesOnly\":true,\"unpublishedKinds\":[\"intelligence\"],\"portfolioViewUnpublishedCode\":\"alert.portfolio_view_unpublished\",\"kindUnpublishedCode\":\"alert.kind_unpublished\",\"markMaxAgeMs\":300000,\"sweepIntervalMs\":3000,\"darkMarkRefusesFire\":true,\"inventsPrices\":false,\"inventsPortfolioBalance\":false,\"sweepEvaluatesDueAlerts\":true,\"ridesNotifyFanout\":true,\"oneShotFire\":true,\"moneyNeverNumber\":true}}}"
   ],
   "answers": {
     "notify.alertsPolicy": {

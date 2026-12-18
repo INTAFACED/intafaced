@@ -1,9 +1,3 @@
-/**
- * Pure model of the restore room (OPS-ledger-desk-05). Client components reach this file, and the contracts entry point pulls in
- * Node-only code, so only plain types are declared here and the closed lists are repeated; model.test.ts pins them to the
- * contracts lists.
- */
-
 export const RESTORE_STEPS = ['restore_clean', 'validate', 'preview', 'finalize'] as const;
 export type RestoreStep = (typeof RESTORE_STEPS)[number];
 export const RESTORE_SERVICES = ['ledger', 'identity', 'bank', 'pay'] as const;
@@ -27,12 +21,12 @@ export const DISAGREE_WORDS: Readonly<Record<string, string>> = {
   stamp_missing: 'No stamp has been recorded for this service.',
   read_missing: 'The service could not be read, so its position is unknown.',
   position_differs: 'The service reports a different position than its stamp.',
+  integrity_differs: 'The position matches its stamp, but what the service holds at it has changed since the stamp.',
   written_after_cutoff: 'The service wrote something after the cut-off.',
   cutoff_invalid: 'The cut-off is not a valid time.',
 };
 
-/** What each typed refusal means to an operator. No raw code is shown without a sentence. */
-export const REFUSAL_WORDS: Readonly<Record<string, string>> = {
+const REFUSAL_WORDS: Readonly<Record<string, string>> = {
   'ops.restore_archive_unconfigured': 'No joint-restore archive is configured, so nothing can be started or recorded.',
   'ops.restore_archive_unprobed':
     'An archive is configured but it could not be read, or did not answer with a backup list, so no backup is listed.',
@@ -60,7 +54,6 @@ export function refusalWords(code: string | null): string | null {
   return code !== null && Object.hasOwn(REFUSAL_WORDS, code) ? REFUSAL_WORDS[code]! : null;
 }
 
-/** The keys are business keys, so a repeated press or a retry after a lost reply returns the stored row. */
 export const startKey = (restoreNo: string) => `restore:start:${restoreNo}`;
 export const stepKey = (restoreNo: string, step: Exclude<RestoreStep, 'finalize'>) => `restore:step:${restoreNo}:${step}`;
 export const finalizeKey = (restoreNo: string) => `restore:finalize:${restoreNo}`;
@@ -102,7 +95,6 @@ export interface RunDetail {
   readonly live: {
     readonly joint: { readonly agree: boolean; readonly cutOff: string; readonly services: readonly ServiceVerdict[] };
     readonly reads: readonly LiveRead[];
-    /** Whether the ledger posting freeze is on now; the comparison counts only while it is. */
     readonly halt: { readonly halted: true } | { readonly halted: false; readonly code: string; readonly message: string };
   };
 }
@@ -213,7 +205,6 @@ export function parseRunDetail(raw: unknown): RunDetail | null {
   };
 }
 
-/** The room's query: `?run=<restoreNo>` opens one run. */
 export function parseRestoreQuery(q: Readonly<Record<string, string | string[] | undefined>>): { runNo: string | null } {
   const v = Array.isArray(q.run) ? q.run[0] : q.run;
   return { runNo: typeof v === 'string' && RESTORE_NO.test(v.trim()) ? v.trim() : null };

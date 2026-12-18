@@ -60,7 +60,8 @@ async function openDeposit(page, who) {
 }
 
 // The asset chooser (its hint is part of its name); the records filter below is also called Asset.
-const assetPicker = (page) => page.getByRole('combobox', { name: /^Asset Coins you hold/ });
+/** Deposit's own asset chooser: named Asset, its hint its description; the first Asset box, above the records' filter. */
+const assetPicker = (page) => page.getByRole('combobox', { name: 'Asset', exact: true }).first();
 const records = (page) => page.locator('section', { has: page.getByRole('heading', { name: 'Deposit records' }) });
 const recordRow = (page, tx) => records(page).locator('tbody tr', { hasText: tx });
 
@@ -112,6 +113,7 @@ test(`${J} #1 opens Deposit with custody unset: the whole room, every control, a
   // The room is there with every control: asset, network, address, terms, incoming and records. Nothing says "coming soon".
   // With no custody there is no deposit catalogue, so the asset chooser lists only the coins the app knows of.
   await expect(assetPicker(page)).toBeVisible();
+  await expect(assetPicker(page)).toHaveAccessibleDescription('Coins you hold come first.');
   await expect(assetPicker(page).locator('option:not([value=""])')).not.toHaveCount(0);
   // The network chooser's reason is part of its name while it has nothing to offer.
   const network = page.getByRole('combobox', { name: /^Network/ });
@@ -288,7 +290,9 @@ test(`${J} #6 the chain event is delivered three times: one row, one credit, and
   await coin.getByTestId('money-num__entries').click();
   await expect(page).toHaveURL(new RegExp(`/money/balance/${ASSET}$`));
   await expect(page.getByRole('status').filter({ hasText: 'Balance check' })).toContainText(
-    `All ${credits} entries add up to your balance: ${shown(ledgerNow.free)} ${ASSET}.`,
+    credits === 1
+      ? `Your 1 entry adds up to your balance: ${shown(ledgerNow.free)} ${ASSET}.`
+      : `All ${credits} entries add up to your balance: ${shown(ledgerNow.free)} ${ASSET}.`,
   );
   const entries = page.getByTestId('money-table').locator('tbody tr');
   await expect(entries).toHaveCount(credits);

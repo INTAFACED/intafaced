@@ -1,7 +1,9 @@
 // World: restart
 import { expect, test } from './journey.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
+import fs from 'node:fs';
 import { fund, restartWith, tool } from './stack.mjs';
+import { TEST_VENUE_RECORDS } from '../../../../services/svc-ops/src/capital/test-venue-records.ts';
 
 // J-ops-console-24: watch capital and counterparties. #1 opens the capital monitor (/more-ops/capital, svc-ops
 // `capital.snapshot`, RC-ops-console-06) with the buffer threshold blank. INTAFACED's own funds come from svc-ledger's
@@ -96,6 +98,14 @@ async function clearThreshold(a, b) {
     timeout: 60_000,
   });
 }
+
+/** The TEST builder account the stack hands svc-ops' TEST venues (the ops profile's TEST value). */
+const BUILDER_ACCOUNT = JSON.parse(
+  fs.readFileSync(new URL('../../../../tooling/profiles/test-owner-values/ops.json', import.meta.url), 'utf8'),
+).values.OPS_TEST_VENUE_BUILDER_ACCOUNT.value;
+
+/** A desk time as the console prints it ("30 Nov 2026, 10:02:03 UTC"), back in ms; NaN when it is not a time. */
+const deskTime = (text) => Date.parse(text.replace(',', ''));
 
 const bufferRow = (page) => page.getByTestId(`buffer-${ASSET}`);
 
@@ -228,15 +238,30 @@ test(`${J} #1 the builder account's balance at each venue as the venue reports i
   const notConnected = page.getByTestId('venues-not-connected');
   await expect(venues.or(notConnected)).toBeVisible({ timeout: 10_000 });
   await expect(venues, (await notConnected.count()) > 0 ? await notConnected.innerText() : 'no venue table').toBeVisible();
+  // Each venue's row is its own record: the balance and published minimum the TEST venue holds (test-venue-records.ts), and an
+  // as-of time the venue stamped on this very read, so it falls between the page being asked for and being shown.
   const rows = venues.getByRole('row').filter({ has: page.getByRole('rowheader') });
-  expect(await rows.count()).toBeGreaterThan(0);
-  for (const row of await rows.all()) {
+  await expect(rows).toHaveCount(TEST_VENUE_RECORDS.length);
+  const askedAt = Date.now();
+  await openMonitor(page);
+  const shownAt = Date.now();
+  for (const record of TEST_VENUE_RECORDS) {
+    const row = venues.getByTestId(`venue-${record.venueId}`);
+    await expect(row).toHaveAttribute('data-state', 'read');
+    await expect(row.getByRole('rowheader')).toHaveText(`${record.displayName} (TEST)`);
     const [balance, asOf, minimum, source] = (await row.getByRole('cell').allInnerTexts()).map((c) => c.trim());
-    expect(balance).toMatch(/^\d+(\.\d+)? [A-Z0-9]+$/);
-    expect(asOf).not.toBe('unknown');
-    expect(minimum === 'not published' || /^\d+(\.\d+)? [A-Z0-9]+$/.test(minimum), minimum).toBe(true);
-    expect(source).toMatch(/^The venue’s own record for /);
+    expect(balance, `${record.venueId}: the venue's own balance`).toBe(`${record.balance.amount} ${record.balance.assetId}`);
+    const at = deskTime(asOf);
+    expect(Number.isFinite(at), `${record.venueId}: the as-of "${asOf}" is a time`).toBe(true);
+    expect(at, `${record.venueId}: the as-of ${asOf} is this read's`).toBeGreaterThanOrEqual(Math.floor(askedAt / 1000) * 1000);
+    expect(at, `${record.venueId}: the as-of ${asOf} is this read's`).toBeLessThanOrEqual(shownAt);
+    expect(minimum, `${record.venueId}: the venue's published minimum`).toBe(
+      record.minimum.status === 'published' ? `${record.minimum.amount} ${record.minimum.assetId}` : 'not published',
+    );
+    expect(source).toBe(`The venue’s own record for ${BUILDER_ACCOUNT}`);
   }
+  // Both branches of the minimum are on the page: one venue publishes one and one does not.
+  expect(TEST_VENUE_RECORDS.map((r) => r.minimum.status).sort()).toEqual(['not_published', 'published']);
   const venueCount = await rows.count();
 
   // A venue read that fails: that part reads unknown (balance, as-of time and minimum), never 0 and never "not published",
@@ -252,7 +277,7 @@ test(`${J} #1 the builder account's balance at each venue as the venue reports i
       expect(balance).toBe('unknown (ops.capital.source_unavailable)');
       expect(asOf).toBe('unknown');
       expect(minimum).toBe('unknown (ops.capital.source_unavailable)');
-      expect(source).toMatch(/^The venue’s own record for /);
+      expect(source).toBe(`The venue’s own record for ${BUILDER_ACCOUNT}`);
     }
     await expect(venues).not.toContainText('not published');
     await expect(page.getByTestId('own-funds-source')).toContainText('Source: the ledger (svc-ledger)');

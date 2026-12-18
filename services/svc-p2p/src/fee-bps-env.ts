@@ -1,4 +1,3 @@
-/** Owner integer env (bps). Blank / unset / non-integer → null. Never invent 30. */
 export function parseOwnerIntegerEnv(raw: string | number | null | undefined): number | null {
   if (raw == null) return null;
   const s = String(raw).trim();

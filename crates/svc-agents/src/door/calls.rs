@@ -3,8 +3,8 @@
 
 use super::{Access, Call, Kind, Post, Pre, Scoped, Slice};
 
-/// The 196 calls.
-pub const CALLS: [Call; 196] = [
+/// The 199 calls.
+pub const CALLS: [Call; 199] = [
     Call {
         path: "agent.catalogue",
         kind: Kind::Query,
@@ -54,6 +54,23 @@ pub const CALLS: [Call; 196] = [
             lacks_identity_write: false,
         },
         slice: Slice::Metering,
+        has_input: true,
+    },
+    Call {
+        path: "coach.journal",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "agents:read",
+            person: true,
+            module: true,
+        }),
+        pre: Pre::CoachRun,
+        post: Post {
+            key: false,
+            sub_account: false,
+            lacks_identity_write: false,
+        },
+        slice: Slice::Advisors,
         has_input: true,
     },
     Call {
@@ -697,6 +714,23 @@ pub const CALLS: [Call; 196] = [
             lacks_identity_write: false,
         },
         slice: Slice::Navigator,
+        has_input: false,
+    },
+    Call {
+        path: "ops.reconcileSpendHolds",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "admin:write",
+            person: true,
+            module: true,
+        }),
+        pre: Pre::PersonMfa,
+        post: Post {
+            key: false,
+            sub_account: false,
+            lacks_identity_write: false,
+        },
+        slice: Slice::Ops,
         has_input: false,
     },
     Call {
@@ -1526,6 +1560,23 @@ pub const CALLS: [Call; 196] = [
             lacks_identity_write: true,
         },
         slice: Slice::OwnControls,
+        has_input: true,
+    },
+    Call {
+        path: "own.pause",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "agents:read",
+            person: true,
+            module: true,
+        }),
+        pre: Pre::None,
+        post: Post {
+            key: true,
+            sub_account: true,
+            lacks_identity_write: true,
+        },
+        slice: Slice::OwnBuilder,
         has_input: true,
     },
     Call {

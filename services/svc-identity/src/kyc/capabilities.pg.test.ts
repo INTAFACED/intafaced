@@ -1,8 +1,3 @@
-/**
- * KYC capabilities against Postgres (I-kyc-compliance-07, J-identity-08 #6). A request marks the level's capabilities
- * pending; the approval makes them active in its own transaction; a reject puts them back; with no mapping an approval
- * grants nothing; inactive is terminal, keeps its reason, survives approvals and refuses a request that would grant it.
- */
 import { randomBytes } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -147,7 +142,6 @@ if (!available) {
         SELECT DISTINCT at FROM kyc_capabilities WHERE user_id = ${userId} AND state = 'active'`;
       expect(stamped!.at.getTime()).toBe(approved.reviewedAt!.getTime());
       expect(await events(userId)).toBe(10);
-      // The same approval again changes nothing and writes no history.
       await approve(record.id, await person());
       expect(await events(userId)).toBe(10);
     });
@@ -190,20 +184,17 @@ if (!available) {
         reasonCode: 'compliance_hold',
         reasonText: 'TEST: switched off after review.',
       });
-      // The same decision again returns; another code is refused, so the recorded reason stays.
       await off(userId, operator);
       await expect(off(userId, operator, 'trade_crypto', 'other_code')).rejects.toMatchObject({ code: 'kyc.capability_state' });
       await expect(auth.assertKycCapabilityDeactivatable(userId, 'trade_crypto', 'other_code')).rejects.toMatchObject({
         code: 'kyc.capability_state',
       });
-      // A request for the level whose own capabilities include it is refused, and stores nothing.
       await db.sql`UPDATE kyc_records SET expires_at = now() - interval '1 minute' WHERE id = ${basic.id}`;
       await expect(auth.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' })).rejects.toMatchObject({
         code: 'kyc.capability_inactive',
       });
       const [records] = await db.sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM kyc_records WHERE user_id = ${userId}`;
       expect(records!.n).toBe(1);
-      // A higher level stays open, and its approval leaves the switched-off one off.
       const full = await auth.submitKyc({ userId, tier: 'full', jurisdiction: 'DE' });
       await approve(full.id, operator);
       expect(await states(userId)).toEqual({
@@ -218,14 +209,25 @@ if (!available) {
     it('a lapsed level stops reading active; a level approved before capabilities existed reads active', async () => {
       const userId = await person();
       const [legacy] = await db.sql<Array<{ id: string }>>`
-        INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_at) VALUES (${userId}, 'basic', 'DE', 'approved', now())
+        INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_at, reviewed_by) VALUES (${userId}, 'basic', 'DE', 'approved', now(), ${await person()})
         RETURNING id`;
       expect(await states(userId)).toMatchObject({ custody_crypto: 'active', trade_crypto: 'active', custody_fiat: 'unrequested' });
       await db.sql`UPDATE kyc_records SET expires_at = now() - interval '1 minute' WHERE id = ${legacy!.id}`;
       expect(Object.values(await states(userId))).toEqual(Array(5).fill('unrequested'));
-      // Asking again after the lapse marks it pending again.
       await auth.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' });
       expect(await states(userId)).toMatchObject({ custody_crypto: 'pending', custody_fiat: 'unrequested' });
+    });
+
+    it('marks a renewed capability pending after its recorded approval expires', async () => {
+      const userId = await person();
+      const first = await auth.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' });
+      await approve(first.id, await person());
+      expect(await states(userId)).toMatchObject({ custody_crypto: 'active' });
+
+      await db.sql`UPDATE kyc_records SET expires_at = now() - interval '1 minute' WHERE id = ${first.id}`;
+      const renewal = await auth.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' });
+      expect(renewal.status).toBe('pending');
+      expect(await states(userId)).toMatchObject({ custody_crypto: 'pending' });
     });
 
     it('a reject puts back only what its own request made pending', async () => {

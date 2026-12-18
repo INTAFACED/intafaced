@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { requireFounderPage } from '@/lib/founder-page';
 import { requireModulePage } from '@/lib/module-page-guard';
 import { readBuilderFeeRecon } from '@/lib/ledger/builder-fee-recon';
+import { readPartnerPayInRecon } from '@/lib/ledger/partner-pay-in-recon';
 import { CsvButton } from '@/components/merchants/csv-button';
 import {
   builderFeeCsv,
@@ -14,15 +15,14 @@ import {
   type BuilderFeeReconVenue,
   type BuilderFeeReconVerdict,
 } from '@/lib/ledger/builder-fee-recon-parse';
+import {
+  PARTNER_LINE_WORDS,
+  PARTNER_VERDICT_WORDS,
+  type PartnerPayInReconSide,
+  type PartnerPayInReconVerdict,
+} from '@/lib/ledger/partner-pay-in-recon-parse';
 import '@/components/desk.css';
 
-/**
- * Treasury: builder-fee recon (J-derivatives-17 #1 to #5). For one period, the builder fees each venue reports on our users'
- * fills against the builder fees the ledger records as earned, fill by fill. Read only: a break is a line for a person,
- * never a posting; a correction is a separate approved ledger action. Each venue also shows what it owes us now (#3), the
- * routed volume against the builder fees with any gap named (#4), and the export of the ledger's builder-fee records for
- * the period (#5). `?from=&to=` (ISO times) choose the period; the page opens on the last 7 days.
- */
 export const dynamic = 'force-dynamic';
 
 const when = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 19)} UTC`;
@@ -51,7 +51,6 @@ const VERDICT_STATE: Readonly<Record<BuilderFeeReconVerdict, string>> = {
   totals_unknown: 'unknown',
 };
 
-/** The venue's own totals for our builder address against the ledger's (J-derivatives-17 #1 #3; OWNER 288 change 1e). */
 function VenueTotals({ venue }: { venue: Extract<BuilderFeeReconVenue, { state: 'read' }> }) {
   const t = venue.venueTotals;
   if (t.state === 'unknown') {
@@ -307,8 +306,106 @@ function Venue({ venue, from, to }: { venue: BuilderFeeReconVenue; from: string;
           csv={builderFeeCsv(venue.venueId, venue.ledgerRecords, new Date().toISOString(), venue.asOf, { from, to })}
           filename={`builder-fees-${venue.venueId}-${from.slice(0, 10)}-${to.slice(0, 10)}.csv`}
           count={venue.ledgerRecords.length}
+          className="adm-btn"
         />
       </p>
+    </section>
+  );
+}
+
+const PARTNER_VERDICT_STATE: Readonly<Record<PartnerPayInReconVerdict, string>> = {
+  matched: 'green',
+  break: 'break',
+  nothing_to_compare: 'nothing-to-compare',
+};
+
+function PartnerRecon({ partner }: { partner: PartnerPayInReconSide }) {
+  if (partner.state === 'unknown') {
+    return (
+      <section className="dk-panel" data-testid="partner-recon" data-state="unknown">
+        <h2>
+          {partner.displayName ?? 'Partner pay-in recon'}: not known{' '}
+          {partner.test ? <span data-testid="partner-recon-test">TEST</span> : null}
+        </h2>
+        <p data-testid="partner-recon-verdict">
+          The partner could not be read, so its pay-ins are not known ({partner.code}). Nothing is shown as zero.
+        </p>
+      </section>
+    );
+  }
+  return (
+    <section
+      className="dk-panel"
+      data-testid="partner-recon"
+      data-partner-id={partner.partnerId}
+      data-state={PARTNER_VERDICT_STATE[partner.verdict]}
+    >
+      <h2>
+        Partner pay-in recon: {partner.displayName} {partner.test ? <span data-testid="partner-recon-test">TEST</span> : null}
+      </h2>
+      <p data-testid="partner-recon-verdict">
+        {PARTNER_VERDICT_WORDS[partner.verdict]} Partner id {partner.partnerId}, read {when(partner.asOf)}.
+      </p>
+      <p data-testid="partner-recon-compared" data-compared={partner.compared} data-read-through={partner.asOf}>
+        {partner.compared} {partner.compared === 1 ? 'pay-in' : 'pay-ins'} compared, read through {when(partner.asOf)}.
+      </p>
+      <table data-testid="partner-recon-totals">
+        <thead>
+          <tr>
+            <th scope="col">Asset</th>
+            <th scope="col">Our record</th>
+            <th scope="col">The partner reports</th>
+            <th scope="col">Difference</th>
+            <th scope="col">State</th>
+          </tr>
+        </thead>
+        <tbody>
+          {partner.totals.length === 0 ? (
+            <tr>
+              <td colSpan={5}>No partner pay-ins in this period.</td>
+            </tr>
+          ) : (
+            partner.totals.map((t) => (
+              <tr key={t.assetId} data-asset={t.assetId} data-state={t.matched ? 'green' : 'break'}>
+                <td>{t.assetId}</td>
+                <td>{t.appTotal}</td>
+                <td>{t.partnerTotal}</td>
+                <td>{t.difference}</td>
+                <td>{t.matched ? 'Matched' : 'Break'}</td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+      <table data-testid="partner-recon-lines">
+        <thead>
+          <tr>
+            <th scope="col">Time</th>
+            <th scope="col">Pay-in key</th>
+            <th scope="col">Account</th>
+            <th scope="col">Asset</th>
+            <th scope="col">Our record</th>
+            <th scope="col">Partner</th>
+            <th scope="col">State</th>
+          </tr>
+        </thead>
+        <tbody>
+          {partner.lines.map((l) => (
+            <tr key={l.key} data-pay-in-key={l.key} data-state={l.status}>
+              <td>{when(l.at)}</td>
+              <td>{l.key}</td>
+              <td>{l.userId}</td>
+              <td>{l.assetId}</td>
+              <td>{l.appAmount ?? 'none'}</td>
+              <td>
+                {l.partnerAmount ?? 'none'}
+                {l.partnerAssetId && l.partnerAssetId !== l.assetId ? ` ${l.partnerAssetId}` : ''}
+              </td>
+              <td>{PARTNER_LINE_WORDS[l.status]}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }
@@ -318,7 +415,10 @@ export default async function TreasuryPage({ searchParams }: { searchParams: Pro
   const { session, config } = await requireFounderPage();
   const params = await searchParams;
   const period = reconPeriod(params.from, params.to, new Date());
-  const recon = await readBuilderFeeRecon({ session, config }, period.from, period.to);
+  const [recon, partnerRecon] = await Promise.all([
+    readBuilderFeeRecon({ session, config }, period.from, period.to),
+    readPartnerPayInRecon({ session, config }, period.from, period.to),
+  ]);
   return (
     <main className="dk-stack" data-testid="treasury-page">
       <p>
@@ -326,19 +426,22 @@ export default async function TreasuryPage({ searchParams }: { searchParams: Pro
       </p>
       <h1>Builder-fee recon</h1>
       <p>
-        The builder fees each venue reports on our users&apos; fills, against the builder fees the ledger records as earned. Read only: a
-        break is listed for a person to look at, and nothing is posted to make the two agree.
+        The builder fees each venue reports on our users&apos; fills, against the builder fees the ledger records as earned, beside our
+        confirmed partner pay-ins against the partner&apos;s own book. Read only: a break is listed for a person to look at, and nothing is
+        posted to make the two agree.
       </p>
       <form method="get" className="dk-row">
-        <label>
-          From (UTC)
-          <input name="from" defaultValue={period.from} />
-        </label>
-        <label>
-          To (UTC)
-          <input name="to" defaultValue={period.to} />
-        </label>
-        <button type="submit">Open recon</button>
+        <div className="adm-field">
+          <label htmlFor="tr-from-utc">From (UTC)</label>
+          <input id="tr-from-utc" className="adm-input" name="from" defaultValue={period.from} />
+        </div>
+        <div className="adm-field">
+          <label htmlFor="tr-to-utc">To (UTC)</label>
+          <input id="tr-to-utc" className="adm-input" name="to" defaultValue={period.to} />
+        </div>
+        <button type="submit" className="adm-btn">
+          Open recon
+        </button>
       </form>
       <p data-testid="builder-fee-period">
         Period {when(period.from)} to {when(period.to)}
@@ -349,6 +452,14 @@ export default async function TreasuryPage({ searchParams }: { searchParams: Pro
       ) : (
         <p role="alert" data-testid="builder-fee-refused">
           The recon could not be read: {recon.kind === 'refused' ? `${recon.message} (${recon.code})` : recon.message}
+        </p>
+      )}
+      {partnerRecon.kind === 'ok' ? (
+        <PartnerRecon partner={partnerRecon.data.partner} />
+      ) : (
+        <p role="alert" data-testid="partner-recon-refused">
+          The partner pay-in recon could not be read:{' '}
+          {partnerRecon.kind === 'refused' ? `${partnerRecon.message} (${partnerRecon.code})` : partnerRecon.message}
         </p>
       )}
     </main>

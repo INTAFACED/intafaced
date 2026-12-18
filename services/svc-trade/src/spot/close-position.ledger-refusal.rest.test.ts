@@ -1,5 +1,5 @@
 import Fastify from 'fastify';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { InsufficientFundsError, LedgerError } from '@intafaced/ledger-client';
@@ -16,13 +16,15 @@ import {
 } from './close-position.js';
 import { FrozenBeforeEngineError, POSTING_FROZEN, POSTING_FROZEN_MESSAGE, SETTLEMENT_PENDING } from '../ledger-public-code.js';
 
-/**
- * A close's hold is posted before the engine (#4591). A refusal of that hold, with no row left, is CloseNotFundedError:
- * nothing traded. Any other ledger error comes after the hold, while the row exists, so the close exists whatever the
- * ledger said. The posting freeze and an outcome nobody knows are 503
- * `trade.settlement_pending`; a refusal the ledger's engine named is its own typed code; any other error is an unknown
- * outcome. After the hold: never `posting_frozen`, never a bare 500, and never the ledger's own message.
- */
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const SECRET = 'a-trade-close-ledger-refusal-edge-secret-xxxxxx';
 const ALICE = '11111111-1111-4111-8111-111111111111';
 
@@ -34,7 +36,7 @@ function signed(): Record<string, string> {
     scopes: ['trade:read', 'trade:write'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal);
   return {
     'x-intafaced-principal': raw,
@@ -68,14 +70,12 @@ describe('the close door under a ledger refusal after the hold', () => {
   it.each([
     ['the posting freeze', new LedgerError('Ledger posting is frozen: TEST', 'ledger.frozen')],
     ['an outcome nobody knows', new LedgerError('TEST upstream timed out', 'ledger.timeout')],
-    // Raised before the key lookup: a retry of a post that committed can be refused this way, so it proves nothing.
     ['a refusal raised before the key lookup', new LedgerError('TEST key rotated', 'ledger.unauthenticated')],
   ])('%s is settlement pending (503), never posting_frozen or a 500', async (_name, error) => {
     const res = await closeThatThrows(error);
     expect(res.statusCode, res.body).toBe(503);
     expect(res.json()).toEqual({ error: SETTLEMENT_PENDING, message: CLOSE_SETTLEMENT_PENDING_MESSAGE });
     expect(res.body).not.toContain('posting_frozen');
-    // The posting freeze's free-text reason (TEST here) is an operator note, never published.
     expect(res.body).not.toContain('TEST');
   });
 

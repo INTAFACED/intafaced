@@ -6,7 +6,6 @@ describe('trade bust approval body (J-cex-spot-18 #4)', () => {
   it('binds the action, the order, its fill count and the reason, and nothing else', () => {
     const body = bustApprovalBody({ orderId: 'o-1', expectedVersion: '2', reason: 'TEST reason' });
     expect(body).toEqual({ actionType: BUST_ACTION_TYPE, orderId: 'o-1', expectedVersion: '2', reason: 'TEST reason' });
-    // The console computes this same hash (apps/admin/src/lib/trade-ops/bust-hash.ts, its test pins the same value).
     expect(payloadHash(body)).toBe(payloadHash({ reason: 'TEST reason', orderId: 'o-1', expectedVersion: '2', actionType: 'trade.bust' }));
     expect(payloadHash(body)).toBe('sha256:5a55acd3ceadb94c2709f3dadb3416acd8f7bf6d9cdd9208d9f2382fc1bf6def');
     expect(payloadHash(bustApprovalBody({ orderId: 'o-1', expectedVersion: '3', reason: 'TEST reason' }))).not.toBe(payloadHash(body));

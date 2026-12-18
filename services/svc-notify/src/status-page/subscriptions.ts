@@ -1,12 +1,3 @@
-/**
- * Status subscriptions (SP-status-04): subscribe by email with a proof of work, confirm by a signed link, choose
- * components and a webhook, and leave by the signed link in every message. Published notices fan out to active
- * subscribers.
- *
- * Every send writes its delivery row first, keyed `<event>:<subscriber>:<channel>`, so a retry or a second fan-out of the
- * same notice reuses the row and never sends twice once a transport accepted it. With no email sender the row stays
- * pending with `vendor.email`. Nothing is sent to an unconfirmed address except its confirmation.
- */
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import type {
   StatusChallenge,
@@ -26,13 +17,14 @@ import { pinnedPost, systemResolver, webhookTargetProblem, type Resolver, type W
 import { STATUS_IMPORT_MAX } from '@intafaced/contracts/notify-status-page-procedures';
 
 const HOUR_MS = 3_600_000;
-/** How long one sender holds a delivery row before another fan-out may try it: longer than any send waits. */
 const DELIVERY_LEASE_MS = 120_000;
 const EVENT_ROWS_MAX = 500;
-export const STATUS_IMPORT_SOURCE_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const STATUS_IMPORT_SOURCE_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const EMAIL_PATTERN = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
 
-/** The contract's codes, plus the founder desk's own: a malformed import, and a resend of a notice that is not published. */
+const deliveryKey = (event: string, subscriber: Pick<Subscriber, 'id' | 'revision'>, channel: Delivery['channel']): string =>
+  `${event}:${subscriber.id}:r${subscriber.revision}:${channel}`;
+
 export type StatusSubscriptionCode = StatusSubscriptionErrorCode | 'status.import_invalid' | 'status.notice_unknown';
 
 export class StatusSubscriptionError extends Error {
@@ -48,29 +40,22 @@ export type Subscriber = {
   readonly state: StatusSubscriberState;
   readonly componentIds: readonly string[] | null;
   readonly webhookUrl: string | null;
-  /** Moves when the address subscribes again after leaving, so its new confirmation is a new message. */
   readonly revision: number;
-  /** The founder import that added it; null for an address that subscribed on /status. */
   readonly source: string | null;
 };
 
-/** One subscriber as the founders' desk lists it, with how its deliveries stand. */
 export type SubscriberSummary = Pick<Subscriber, 'id' | 'email' | 'state' | 'componentIds' | 'source'> & {
   readonly webhook: boolean;
   readonly createdAt: string;
   readonly deliveries: Readonly<Record<DeliveryStatus, number>>;
 };
 
-/** What a founder import did, address by address, after duplicates were folded into one. */
 export type StatusImportResult = {
   readonly received: number;
-  /** Distinct valid addresses: a duplicate in the list, in any letter case, is one. */
   readonly distinct: number;
   readonly added: number;
   readonly alreadyKnown: number;
-  /** Not addresses, in the order given. */
   readonly invalid: readonly string[];
-  /** Over the per-address hourly limit: stored, but no confirmation was sent this time. */
   readonly limited: number;
 };
 
@@ -86,38 +71,20 @@ export type Delivery = {
 };
 
 export interface SubscriptionStore {
-  /**
-   * The subscribe step, atomically per address: a new or departed address becomes unconfirmed (a departed one at the next
-   * revision) with these components; an unconfirmed one takes the new components; an active one is left as it is.
-   */
   subscribe(email: string, componentIds: readonly string[] | null, at: Date): Promise<Subscriber>;
   byId(id: string): Promise<Subscriber | null>;
   byEmail(email: string): Promise<Subscriber | null>;
-  /** Moves the state and settings of one subscriber; returns the stored row. */
   update(id: string, change: Partial<Pick<Subscriber, 'state' | 'componentIds' | 'webhookUrl'>>, at: Date): Promise<Subscriber>;
-  /** Counts this address's subscribe requests since `since`, then records this one. */
   countAndRecordRequest(email: string, since: Date, at: Date): Promise<number>;
-  /** False when the challenge was already used. */
   useChallenge(tokenHash: string, at: Date, expiredBefore: Date): Promise<boolean>;
-  /** Writes the row if it is not there; returns the stored row either way. */
   claimDelivery(row: Pick<Delivery, 'key' | 'subscriberId' | 'event' | 'channel'>, at: Date): Promise<Delivery>;
-  /**
-   * Takes an unsettled row for one send until `until`: false when it is settled or another sender holds it. Settling
-   * the row lets it go.
-   */
   takeDelivery(key: string, at: Date, until: Date): Promise<boolean>;
-  /** Records a send's result. With `lease`, only while that lease is still the row's: a sender that lost it records nothing. */
   settleDelivery(key: string, status: DeliveryStatus, refusalCode: string | null, at: Date, lease?: Date): Promise<void>;
   deliveries(subscriberId: string): Promise<readonly Delivery[]>;
-  /** The rows of one event, each with its subscriber's address, ordered by address then channel. */
   eventDeliveries(event: string, limit: number): Promise<readonly (Delivery & { readonly email: string })[]>;
-  /** The rows of one event still to be sent (pending or failed), each with its subscriber. */
   unsettledDeliveries(event: string): Promise<readonly Delivery[]>;
-  /** Subscribers newest first, in one state or all, with their delivery counts. */
   list(state: StatusSubscriberState | null, limit: number): Promise<readonly SubscriberSummary[]>;
-  /** An imported address: added as unconfirmed with its source when unknown; a known address is left as it is. */
   importSubscriber(email: string, source: string, at: Date): Promise<{ readonly subscriber: Subscriber; readonly added: boolean }>;
-  /** Active subscribers, for a fan-out. */
   active(): Promise<readonly Subscriber[]>;
 }
 
@@ -125,13 +92,10 @@ export type SubscriptionDeps = {
   readonly store: SubscriptionStore;
   readonly page: StatusPageBook;
   readonly mailer: StatusMailer;
-  /** HMAC key for links and challenges. Blank: subscribing refuses (`status.challenge_unset`), no link can be made. */
   readonly secret: string | null;
-  /** Minutes a challenge and a confirmation link stay valid (NOTIFY_VERIFY_TTL_MINUTES). Blank: subscribing refuses. */
   readonly linkTtlMinutes: number | null;
   readonly webhookTimeoutMs: number;
   readonly resolve?: Resolver;
-  /** How a webhook is called; the default resolves once and connects only to the checked address. */
   readonly post?: WebhookPost;
   readonly now?: () => Date;
 };
@@ -164,7 +128,6 @@ export class StatusSubscriptions {
     return `${body}.${this.sign(body)}`;
   }
 
-  /** The parts of a token this service signed for `purpose` that has not expired, else null. */
   private read(token: string, purpose: Purpose): { id: string; revision: number } | null {
     if (!this.deps.secret) return null;
     const parts = token.split('.');
@@ -182,7 +145,6 @@ export class StatusSubscriptions {
     return this.deps.linkTtlMinutes === null ? null : this.deps.linkTtlMinutes * 60_000;
   }
 
-  /** How each channel leaves this deployment: the founders' desk names the code of a channel with no sender. */
   channels(): { email: { sender: StatusMailer['kind']; notConnected: 'vendor.email' | null }; sms: 'vendor.sms'; push: 'vendor.push' } {
     return {
       email: { sender: this.deps.mailer.kind, notConnected: this.deps.mailer.notConnected },
@@ -195,22 +157,15 @@ export class StatusSubscriptions {
     return this.deps.store.list(input.state, Math.min(Math.max(1, input.limit), 200));
   }
 
-  /** One event's rows, at most `EVENT_ROWS_MAX`; `more` says the event has rows beyond them. */
   async eventDeliveries(event: string): Promise<{ rows: readonly (Delivery & { readonly email: string })[]; more: boolean }> {
     const rows = await this.deps.store.eventDeliveries(event, EVENT_ROWS_MAX + 1);
     return { rows: rows.slice(0, EVENT_ROWS_MAX), more: rows.length > EVENT_ROWS_MAX };
   }
 
-  /**
-   * Founders add addresses from another list. Each new one is unconfirmed until its own link is opened and gets one
-   * confirmation; a known address is left as it is, so importing the same list again sends nothing. A blank proof of
-   * work or rate limit refuses the import (`status.challenge_unset`, `status.rate_limit_unset`), as it refuses subscribing.
-   */
   async importSubscribers(input: { source: string; emails: readonly string[] }): Promise<StatusImportResult> {
     if (!STATUS_IMPORT_SOURCE_PATTERN.test(input.source) || input.emails.length === 0 || input.emails.length > STATUS_IMPORT_MAX)
       throw new StatusSubscriptionError('status.import_invalid');
     const definition = await this.deps.page.definition();
-    // Both safeguards blank-refuse an import as they refuse subscribing on /status.
     if (definition.challengeBits === null || !this.deps.secret || this.ttlMs() === null)
       throw new StatusSubscriptionError('status.challenge_unset');
     if (definition.subscribeRatePerHour === null) throw new StatusSubscriptionError('status.rate_limit_unset');
@@ -226,7 +181,6 @@ export class StatusSubscriptions {
     for (const email of distinct) {
       const at = this.now();
       const stored = await this.deps.store.importSubscriber(email, input.source, at);
-      // A known address is left as it is: no confirmation it did not ask for, and its hourly budget untouched.
       if (!stored.added) continue;
       added += 1;
       const recent = await this.deps.store.countAndRecordRequest(email, new Date(at.getTime() - HOUR_MS), at);
@@ -274,7 +228,6 @@ export class StatusSubscriptions {
     if (definition.challengeBits === null || !this.deps.secret || this.ttlMs() === null)
       throw new StatusSubscriptionError('status.challenge_unset');
     if (definition.subscribeRatePerHour === null) throw new StatusSubscriptionError('status.rate_limit_unset');
-    // The challenge first: a request that fails it stores nothing, not even a rate-limit count.
     const challenge = this.read(input.challenge.token, 'challenge');
     if (!challenge || challenge.revision < definition.challengeBits) throw new StatusSubscriptionError('status.challenge_failed');
     const digest = createHash('sha256').update(statusChallengeText(input.challenge.token, input.challenge.nonce)).digest();
@@ -287,17 +240,14 @@ export class StatusSubscriptions {
     const recent = await this.deps.store.countAndRecordRequest(input.email, new Date(at.getTime() - HOUR_MS), at);
     if (recent >= definition.subscribeRatePerHour) throw new StatusSubscriptionError('status.rate_limited');
     const subscriber = await this.deps.store.subscribe(input.email, input.componentIds ? [...new Set(input.componentIds)] : null, at);
-    // The answer depends only on whether a sender is connected, never on the address, so the form cannot look one up.
     const answer: StatusSubscribeResult = this.deps.mailer.notConnected
       ? { state: 'confirmation_pending', notConnected: this.deps.mailer.notConnected }
       : { state: 'confirmation_sent', notConnected: null };
     if (subscriber.state === 'active') return answer;
-    // One confirmation per request (the rate limit bounds them), so asking again after a link expired sends a fresh one.
     await this.sendConfirmation(subscriber, `confirm.r${subscriber.revision}.${at.getTime()}`, at);
     return answer;
   }
 
-  /** Opening the link again is the same answer: one active subscriber. */
   async confirm(token: string): Promise<StatusSubscription & { manageToken: string }> {
     const link = this.read(token, 'confirm');
     const subscriber = link ? await this.deps.store.byId(link.id) : null;
@@ -308,9 +258,7 @@ export class StatusSubscriptions {
     return { ...this.view(stored), manageToken: this.manageToken(stored) };
   }
 
-  /** The link in every message after confirmation: it never expires, so an old message can still be used to leave. */
   manageToken(subscriber: Pick<Subscriber, 'id' | 'revision'>): string {
-    // Tied to the revision: leaving and subscribing again voids every link from the earlier subscription.
     return this.token('manage', subscriber.id, subscriber.revision, 0);
   }
 
@@ -357,18 +305,12 @@ export class StatusSubscriptions {
     };
   }
 
-  /** Founders: the record for one address, or null. */
   async find(email: string): Promise<(StatusSubscription & { deliveries: readonly Delivery[] }) | null> {
     const subscriber = await this.deps.store.byEmail(email.trim().toLowerCase());
     if (!subscriber) return null;
     return { ...this.view(subscriber), email: subscriber.email, deliveries: await this.deps.store.deliveries(subscriber.id) };
   }
 
-  /**
-   * A published notice to every active subscriber it concerns: one whose choice is every component, or names a component
-   * the notice names; a notice naming no component goes to all. Email always, the webhook when one is set. A changelog
-   * entry or a fee change is not a status update, so it goes to no one here.
-   */
   async fanOut(notice: Pick<NoticeWire, 'id' | 'kind' | 'title' | 'body'> & { components: readonly string[] }): Promise<void> {
     if (notice.kind === 'changelog' || notice.kind === 'fee_change') return;
     for (const subscriber of await this.deps.store.active()) {
@@ -379,11 +321,6 @@ export class StatusSubscriptions {
     }
   }
 
-  /**
-   * A maintenance reminder (SP-status-03): one email per active subscriber the window concerns, keyed by the window and
-   * the offset, so a reminder sent again after a crash or a failed send reaches no one twice. Answers how many of the
-   * sends this time did not go out (failed, or waiting with no sender), so the reminder is not taken as sent.
-   */
   async remind(
     notice: Pick<NoticeWire, 'id' | 'title'> & { startsAt: Date | null; components: readonly string[] },
     offsetMinutes: number,
@@ -398,7 +335,11 @@ export class StatusSubscriptions {
         subject: `Scheduled maintenance: ${notice.title}`,
         text: `${notice.title}\n\nScheduled to start at ${notice.startsAt?.toISOString() ?? 'a time not set'} (UTC).\n\nChoose what you get: ${this.deps.mailer.origin}/status/manage?token=${token}\nStop these updates: ${this.deps.mailer.origin}/status/unsubscribe?token=${token}`,
       });
-      if (outcome && (outcome.status === 'failed' || (outcome.status === 'refused' && outcome.code === 'vendor.email'))) undelivered += 1;
+      if (
+        outcome === 'busy' ||
+        (outcome && (outcome.status === 'failed' || (outcome.status === 'refused' && outcome.code === 'vendor.email')))
+      )
+        undelivered += 1;
     }
     return { undelivered };
   }
@@ -411,36 +352,34 @@ export class StatusSubscriptions {
     };
   }
 
-  /**
-   * A founder's "send again" for one published notice: only its rows still pending or failed are tried once more, for
-   * subscribers still active. No row is made for anyone the notice did not reach when it was published.
-   */
   async retry(notice: Pick<NoticeWire, 'id' | 'kind' | 'title' | 'body'>): Promise<void> {
     for (const row of await this.deps.store.unsettledDeliveries(notice.id)) {
       const subscriber = await this.deps.store.byId(row.subscriberId);
       if (!subscriber || subscriber.state !== 'active') continue;
+      if (row.key !== deliveryKey(notice.id, subscriber, row.channel)) continue;
       if (row.channel === 'email') await this.deliverEmail(subscriber, notice.id, this.updateMail(subscriber, notice));
       else if (subscriber.webhookUrl) await this.deliverWebhook(subscriber, notice);
     }
   }
 
-  private async deliverEmail(subscriber: Subscriber, event: string, mail: { subject: string; text: string }): Promise<MailOutcome | null> {
-    const key = `${event}:${subscriber.id}:email`;
+  private async deliverEmail(
+    subscriber: Subscriber,
+    event: string,
+    mail: { subject: string; text: string },
+  ): Promise<MailOutcome | 'busy' | null> {
+    const key = deliveryKey(event, subscriber, 'email');
     const at = this.now();
     const row = await this.deps.store.claimDelivery({ key, subscriberId: subscriber.id, event, channel: 'email' }, at);
     if (row.status === 'accepted' || row.status === 'refused') return null;
-    // Another fan-out of the same event is sending this row now: it settles it.
     const lease = new Date(at.getTime() + DELIVERY_LEASE_MS);
-    if (!(await this.deps.store.takeDelivery(key, at, lease))) return null;
+    if (!(await this.deps.store.takeDelivery(key, at, lease))) return 'busy';
     let outcome: MailOutcome;
     try {
       outcome = await this.deps.mailer.send({ to: subscriber.email, ...mail, key });
     } catch {
-      // A transport that throws is a failed send of this row, never a stop for the subscribers after it.
       outcome = { status: 'failed' };
     }
     if (outcome.status === 'accepted') await this.deps.store.settleDelivery(key, 'accepted', null, this.now(), lease);
-    // No sender is not a refusal of this message: it waits, pending, with the code that says why.
     else if (outcome.status === 'refused')
       await this.deps.store.settleDelivery(key, outcome.code === 'vendor.email' ? 'pending' : 'refused', outcome.code, this.now(), lease);
     else await this.deps.store.settleDelivery(key, 'failed', null, this.now(), lease);
@@ -448,13 +387,12 @@ export class StatusSubscriptions {
   }
 
   private async deliverWebhook(subscriber: Subscriber, notice: Pick<NoticeWire, 'id' | 'kind' | 'title' | 'body'>): Promise<void> {
-    const key = `${notice.id}:${subscriber.id}:webhook`;
+    const key = deliveryKey(notice.id, subscriber, 'webhook');
     const at = this.now();
     const row = await this.deps.store.claimDelivery({ key, subscriberId: subscriber.id, event: notice.id, channel: 'webhook' }, at);
     if (row.status === 'accepted' || row.status === 'refused') return;
     const lease = new Date(at.getTime() + DELIVERY_LEASE_MS);
     if (!(await this.deps.store.takeDelivery(key, at, lease))) return;
-    // The address is checked again at send time: a name can resolve somewhere else since it was stored.
     if ((await webhookTargetProblem(subscriber.webhookUrl!, this.resolve)) !== null) {
       await this.deps.store.settleDelivery(key, 'refused', 'status.webhook_target_refused', this.now(), lease);
       return;
@@ -472,6 +410,8 @@ export class StatusSubscriptions {
     }
   }
 }
+
+export const attemptsSpent = (settledAs: DeliveryStatus): 0 | 1 => (settledAs === 'pending' ? 0 : 1);
 
 export class MemorySubscriptionStore implements SubscriptionStore {
   private readonly rows = new Map<string, Subscriber>();
@@ -535,7 +475,7 @@ export class MemorySubscriptionStore implements SubscriptionStore {
     if (lease !== undefined && this.leases.get(key) !== lease.getTime()) return;
     this.leases.delete(key);
     if (row.status === 'accepted' || row.status === 'refused') return;
-    this.sent.set(key, { ...row, status, refusalCode, attempts: row.attempts + 1 });
+    this.sent.set(key, { ...row, status, refusalCode, attempts: row.attempts + attemptsSpent(status) });
   }
   async deliveries(subscriberId: string) {
     return [...this.sent.values()].filter((row) => row.subscriberId === subscriberId);

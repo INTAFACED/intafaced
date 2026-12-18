@@ -1,4 +1,3 @@
-// post-merge-trust: the pure pieces Main trust decides with, on fixtures, and the script run as Main trust runs it.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,9 +5,15 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import {
   ISSUE_LABELS,
   LOST_SHARD_TITLE,
+  MONEY_WORKFLOW_FILE,
+  browserCheckSteps,
+  failingBrowserChecks,
+  MONEY_ROLLUP_STEP,
+  moneyBisectDispatch,
   breakingCommitLines,
   checkRedShas,
   commitLines,
@@ -36,12 +41,10 @@ import {
   timedOutJobNames,
   untrackedRedBody,
 } from './post-merge-trust.mjs';
+import * as trust from './post-merge-trust.mjs';
 
-// Equal as JSON, the comparison every case here was written against.
 const eq = (got, want, m) => assert.equal(JSON.stringify(got), JSON.stringify(want), m);
 
-// ---- post-merge-trust.mjs run as Main trust runs it, with DRY_RUN=1 (each write is printed, not sent) and its GETs
-// answered from routes, so a test reads every issue it would open ----
 const STUB_FETCH = `import { readFileSync } from 'node:fs';
 const routes = JSON.parse(readFileSync(process.env.STUB_ROUTES, 'utf8'));
 globalThis.fetch = async (url, init = {}) => {
@@ -53,7 +56,6 @@ globalThis.fetch = async (url, init = {}) => {
 };
 `;
 const ROOT_DIR = fileURLToPath(new URL('../..', import.meta.url));
-/** Runs post-merge-trust.mjs with `env` and `routes`: { status, stdout, writes: [{ method, path, body }] }. */
 function mainTrust(env, routes) {
   const dir = mkdtempSync(join(tmpdir(), 'main-trust-'));
   try {
@@ -68,6 +70,7 @@ function mainTrust(env, routes) {
           PATH: process.env.PATH,
           STUB_ROUTES: join(dir, 'routes.json'),
           DRY_RUN: '1',
+          GH_TOKEN: 't',
           GITHUB_REPOSITORY: 'o/r',
           WORKFLOW_ID: '1',
           RUN_ID: '9',
@@ -94,7 +97,6 @@ const trustRun = (id, conclusion, at) => ({
   head_sha: String(id).padStart(40, 'b'),
   html_url: `u/${id}`,
 });
-/** The GETs Main trust reads: this run, its jobs and their annotations, main's runs before it, an issue search. */
 const trustRoutes = ({ previous, jobs = [], annotations = [], found = [] }) => [
   { path: '^/repos/o/r/actions/runs/9$', json: { id: 9, created_at: '2026-11-20T00:00:00Z' } },
   { path: '^/repos/o/r/actions/runs/9/jobs', json: { total_count: jobs.length, jobs } },
@@ -283,15 +285,25 @@ test('set-aside and flaky step issues', () => {
         { title: flakyIssueTitle({ step: 'J-a-05#3' }), state: 'closed' },
         { title: 'Flaky money step on main: J-a-05 #4', state: 'open' },
       ],
-    ).map((r) => r.step),
+    ).open?.map((r) => r.step),
     ['J-a-05#1', 'J-a-05#3'],
     'a flaky step gets one issue while none is open (an older money-flaky title counts): once per step, again after its last one closed',
   );
   if (!/never counts as proven/.test(flakyIssueBody(mf, 'u'))) throw new Error('the flaky issue says it is never proven');
-  // A money step's issue carries a mark so its fix can be ranked first.
-  eq(flakyIssueBody({ ...mf, money: true }, 'u').includes('<!-- money-flaky: J-a-05#1 -->'), true, 'a money step is marked money-flaky');
-  eq(flakyIssueBody({ ...mf, money: false }, 'u').includes('money-flaky'), false, 'a non-money step is not');
-  eq(flakyIssueBody(mf, 'u').includes('<!-- money-flaky: J-a-05#1 -->'), true, 'a row with no money field counts as money');
+  const moneyBody = flakyIssueBody({ ...mf, money: true }, 'u');
+  const plainBody = flakyIssueBody({ ...mf, money: false }, 'u');
+  const defaultBody = flakyIssueBody(mf, 'u');
+  eq(moneyBody.includes('<!-- money-flaky: J-a-05#1 -->'), true, 'a money step is marked money-flaky');
+  eq(plainBody.includes('money-flaky'), false, 'a non-money step is not');
+  eq(defaultBody.includes('<!-- money-flaky: J-a-05#1 -->'), true, 'a row with no money field counts as money');
+  const screenshotCheck = /failure screenshot.*write the cause/i;
+  eq(screenshotCheck.test(moneyBody), true, 'a money flaky issue tells the builder to read the failure screenshot and write the cause');
+  eq(
+    screenshotCheck.test(defaultBody),
+    true,
+    'a row with no money field also requires reading the failure screenshot and writing the cause',
+  );
+  eq(screenshotCheck.test(plainBody), false, 'a non-money flaky issue does not carry the money screenshot instruction');
   const ended = { ...row, step: 'J-a-01#4', active: false };
   const acts = setAsideIssueActions(
     [row, ended, { ...row, step: 'J-a-01#5' }, { ...row, step: 'J-a-01#6' }],
@@ -317,6 +329,44 @@ test('set-aside and flaky step issues', () => {
     true,
     'set-aside issue names owner, end date and file',
   );
+});
+
+test('#8838: a step that passes only on its retry again comments once per run on its open flaky issue', () => {
+  const row = { step: 'J-merchant-01#4', file: 'J-merchant-01.pw.mjs', owner: 'the merchant area' };
+  const other = { ...row, step: 'J-merchant-01#5' };
+  const fresh = { ...row, step: 'J-merchant-01#6' };
+  const acts = flakyIssueActions(
+    [row, other, fresh, row],
+    [
+      { number: 7962, title: flakyIssueTitle(row), state: 'open' },
+      { number: 7000, title: 'Flaky money step on main: J-merchant-01 #5', state: 'open' },
+    ],
+  );
+  eq(
+    acts.comment?.map((c) => [c.row.step, c.issue.number]),
+    [
+      ['J-merchant-01#4', 7962],
+      ['J-merchant-01#5', 7000],
+    ],
+    'an open issue under either title gets one comment action, once per step',
+  );
+  eq(
+    acts.open.map((r) => r.step),
+    ['J-merchant-01#6'],
+    'only the step with no open issue opens one, as today',
+  );
+  eq(typeof trust.flakyAgainBody, 'function', 'a comment body is written for a recurrence');
+  eq(typeof trust.flakyAgainPosted, 'function', 'a recurrence already written is found');
+  const body = trust.flakyAgainBody({ row, runId: 6894, runUrl: 'https://github.com/o/r/actions/runs/6894', attempt: 2 });
+  eq(
+    body.split('\n')[0],
+    '`J-merchant-01 #4` failed, then passed on its retry, on main in [run 6894](https://github.com/o/r/actions/runs/6894), attempt 2.',
+    'the comment names the step, the run and its attempt',
+  );
+  eq(trust.flakyAgainPosted([], row, 6894), false, 'not yet commented: comment');
+  eq(trust.flakyAgainPosted([{ body }], row, 6894), true, 'the same run read twice comments once');
+  eq(trust.flakyAgainPosted([{ body }], row, 6895), false, 'a later run comments again');
+  eq(trust.flakyAgainPosted([{ body }], other, 6894), false, 'another step of the same run is its own comment');
 });
 
 test('lost shard reports: the issue, and the one re-run of a shard that sent no report', () => {
@@ -364,7 +414,6 @@ test('lost shard reports: the issue, and the one re-run of a shard that sent no 
 });
 
 test('issue labels: every issue for a red main opens labelled', () => {
-  // The break issue is labelled regression and the set-aside issue flaky, so a builder's pick finds them.
   eq(
     newIssuePayload('Journey broken on main: J-a-01', 'b', ISSUE_LABELS.break),
     { title: 'Journey broken on main: J-a-01', body: 'b', labels: ['regression'] },
@@ -376,9 +425,6 @@ test('issue labels: every issue for a red main opens labelled', () => {
     'a set-aside issue opens labelled flaky',
   );
   eq(newIssuePayload('Broken on main: CI', 'b'), { title: 'Broken on main: CI', body: 'b' }, 'no labels asked, none sent');
-  // Every path that opens an issue for a red main passes its labels: no path opens one bare. Each is run here: a check
-  // failed twice, a check still red that no issue tracks, a journeys run cut by its time limit with a shard that sent no
-  // report, and an issue already open (it gets the labels with its comment).
   const broken = mainTrust(
     { WORKFLOW_NAME: 'PR checks', CONCLUSION: 'failure', RUN_ATTEMPT: '2' },
     trustRoutes({ previous: trustRun(8, 'success', '2026-11-19T00:00:00Z') }),
@@ -421,10 +467,6 @@ test('issue labels: every issue for a red main opens labelled', () => {
   );
 });
 
-// #11160: 27 Nov 2026. #11149 filed J-wallet-01 #5 flaky (it passed run alone on 62be92b, settle run 46009828564),
-// then it failed outright in every full main run after. The runs, their commits (in main's order) and the step's state
-// are read from each run's real-app-journeys report (every one "unexpected: failed/failed"). Main trust runs as each run
-// finishes, against the newest run created before it that had finished by then (earlierRuns).
 const MAIN_ORDER = [
   '9a143510875a4560f07f37d4d6b1e55161458630',
   '62be92b2a5dd1d06fec1778a1231efdd677b6514',
@@ -449,18 +491,15 @@ const ISSUE_11149 = {
   labels: [{ name: 'flaky' }, { name: 'beta' }],
   body: '`J-wallet-01 #5` failed on main ([red run](https://github.com/INTAFACED/intafaced/actions/runs/46004958494)), traced to no single merge, and passed run alone on main\'s head `62be92b2a5` ([settle run](https://github.com/INTAFACED/intafaced/actions/runs/46009828564)).\n\n<!-- flaky: J-wallet-01#5 -->\n<!-- money-flaky: J-wallet-01#5 -->\n<!-- journeys-settle v1 {"v":1,"steps":["J-wallet-01#5"],"red_run":46004958494,"sha":"62be92b2a5dd1d06fec1778a1231efdd677b6514","run":"https://github.com/INTAFACED/intafaced/actions/runs/46009828564","result":"pass","at":"2026-11-27T14:00:30.173Z"} -->',
 };
-// GitHub's compare base...head: ahead when the head is a later commit on main.
 const newerOnMain = async (base, run) =>
   base.sha ? MAIN_ORDER.indexOf(run.head_sha) > MAIN_ORDER.indexOf(base.sha) : run.created_at > base.at;
 
-/** Replays the runs in the order they finished; `state(run)` is the step's state in each. Returns the run that promoted, or null. */
 async function replay(state) {
   const issue = structuredClone(ISSUE_11149);
   const done = [];
   for (const nowRun of [...NOV27_RUNS].sort((a, b) => (a.updated_at < b.updated_at ? -1 : 1))) {
     const prevRun = done.filter((r) => r.created_at < nowRun.created_at).sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0];
     done.push(nowRun);
-    // The red run itself is before the issue existed: Main trust saw no flaky issue then.
     if (nowRun.updated_at < issue.created_at) continue;
     const got = await flakyPromotions({
       issues: [issue],
@@ -481,9 +520,117 @@ async function replay(state) {
   return null;
 }
 
+test('#14166: a red run file with no journey steps opens one regression issue, and closes it once the file is green', () => {
+  const fail = (title, message) => ({
+    title,
+    file: 'registry-blockers.pw.mjs',
+    tests: [{ status: 'unexpected', results: [1, 2].map(() => ({ status: 'failed', error: { message } })) }],
+  });
+  const pass = (title, file) => ({ title, file, tests: [{ status: 'expected', results: [{ status: 'passed' }] }] });
+  const report = {
+    suites: [
+      {
+        file: 'registry-blockers.pw.mjs',
+        specs: [
+          fail('registry blocker: repeat-buy', 'Error: repeat-buy: its room names no blocker where the person sees it'),
+          fail('registry blocker: bank-salary', 'Error: bank-salary: its room names no blocker'),
+          pass('registry blocker: card-pin', 'registry-blockers.pw.mjs'),
+        ],
+      },
+      { file: 'rooms-fit.pw.mjs', specs: [pass('every room fits', 'rooms-fit.pw.mjs')] },
+      { file: 'J-a-01.pw.mjs', specs: [pass('J-a-01 #1 x', 'J-a-01.pw.mjs')] },
+    ],
+  };
+  for (const fn of ['runFileStates', 'runFileIssueActions', 'runFileIssueTitle', 'runFileIssueBody'])
+    assert.equal(typeof trust[fn], 'function', `Main trust reads run files with no journey steps (${fn})`);
+  const states = trust.runFileStates(report);
+  eq(states.green, ['rooms-fit.pw.mjs'], 'a file whose every test passed is green; a journey file is no run file');
+  eq(
+    states.red.map((r) => [r.file, r.failing.map((f) => f.title)]),
+    [['registry-blockers.pw.mjs', ['registry blocker: bank-salary', 'registry blocker: repeat-buy']]],
+    'the red file names its failing tests only',
+  );
+
+  const none = trust.runFileIssueActions(states, []);
+  eq(
+    none.open.map((r) => r.file),
+    ['registry-blockers.pw.mjs'],
+    'no open issue: one opens',
+  );
+  eq(none.close, [], 'nothing to close');
+  const title = trust.runFileIssueTitle('registry-blockers.pw.mjs');
+  assert.equal(title, 'Run file red on main: registry-blockers.pw.mjs');
+  eq(trust.runFileIssueActions(states, [{ number: 5, title }]).open, [], 'its issue open: no second one');
+
+  const body = trust.runFileIssueBody(states.red[0], { sha: 'a'.repeat(40), runId: 47642659556, runUrl: 'u/1' });
+  assert.match(body, /`registry-blockers\.pw\.mjs` has 2 failing tests on `aaaaaaaaaa` \(\[run 47642659556\]\(u\/1\)\)/);
+  assert.match(body, /- `registry blocker: repeat-buy` \(unexpected\): Error: repeat-buy: its room names no blocker/);
+  assert.match(body, /closes itself/);
+  eq(trust.ISSUE_LABELS.break, ['regression'], 'opened as a pick 1 label');
+
+  const green = trust.runFileStates({
+    suites: [{ file: 'registry-blockers.pw.mjs', specs: [pass('registry blocker: repeat-buy', 'registry-blockers.pw.mjs')] }],
+  });
+  const shut = trust.runFileIssueActions(green, [
+    { number: 5, title },
+    { number: 6, title: trust.runFileIssueTitle('rooms-fit.pw.mjs') },
+  ]);
+  eq(
+    shut.close.map((c) => [c.file, c.issue.number]),
+    [['registry-blockers.pw.mjs', 5]],
+    'green again: its issue closes',
+  );
+  eq(
+    trust.runFileIssueActions({ red: [], green: [] }, [{ number: 6, title: trust.runFileIssueTitle('rooms-fit.pw.mjs') }]).close,
+    [],
+    'a file the run did not hold leaves its issue open',
+  );
+});
+
+test("#14211: a journey file's blocked or never-passed test opens no run-file issue, and one filed in error closes", () => {
+  const spec = (title, file, ok) => ({
+    title,
+    file,
+    tests: [
+      ok
+        ? { status: 'expected', results: [{ status: 'passed' }] }
+        : {
+            status: 'unexpected',
+            results: [{ status: 'failed', error: { message: 'Error: blocked: handles are live, so Receive shows the handle' } }],
+          },
+    ],
+  });
+  const states = trust.runFileStates({
+    suites: [
+      {
+        file: 'J-pay-03.pw.mjs',
+        specs: [
+          spec('J-pay-03 #1 picks a handle', 'J-pay-03.pw.mjs', true),
+          spec(
+            'J-pay-03 part of #1 with no handles live, the Account ID in mono (blocked: handles are live on every stack; identity always serves me)',
+            'J-pay-03.pw.mjs',
+            false,
+          ),
+        ],
+      },
+      { file: 'registry-blockers.pw.mjs', specs: [spec('registry blocker: card-pin', 'registry-blockers.pw.mjs', true)] },
+    ],
+  });
+  eq(states.red, [], "a journey file's red test with no step title is the verdict's, not a run file's");
+  eq(states.green, ['registry-blockers.pw.mjs'], 'a journey file is neither red nor green here');
+
+  const misfiled = { number: 14211, title: trust.runFileIssueTitle('J-pay-03.pw.mjs') };
+  const kept = { number: 14196, title: trust.runFileIssueTitle('registry-blockers.pw.mjs') };
+  const acts = trust.runFileIssueActions({ red: [], green: [] }, [misfiled, kept]);
+  eq(
+    acts.close.map((c) => [c.file, c.issue.number, c.journey]),
+    [['J-pay-03.pw.mjs', 14211, true]],
+    'the issue filed on a journey file closes; a run file the run did not hold keeps its issue',
+  );
+});
+
 test('#11160: 27 Nov replayed, #11149 becomes a regression after the second full red since it was filed', async () => {
   const hit = await replay(() => 'failed');
-  // The first full red on a newer commit than the settle's is 46010928139 (30d1f5d); the second is 46021278410 (2738089).
   assert.equal(hit?.nowRun.id, 46021278410);
   assert.equal(hit.prevRun.id, 46010928139);
   const body = flakyPromotionBody({ step: 'J-wallet-01#5', ...hit });
@@ -494,7 +641,6 @@ test('#11160: 27 Nov replayed, #11149 becomes a regression after the second full
 
 test('#11160: a pass, or a pass only on its retry, between the full reds leaves the step flaky', async () => {
   for (const between of ['passed', 'flaky']) {
-    // 46021278410 is the one in between; 46025439088 then fails with a pass before it: still flaky.
     const hit = await replay((r) => (r.id === 46021278410 ? between : r.id === 46029980405 ? 'passed' : 'failed'));
     assert.equal(hit, null, `with ${between} between`);
   }
@@ -525,4 +671,99 @@ test('#11160: a flaky issue names its steps and where it was filed', () => {
   assert.deepEqual(flakyIssueSteps({ body: mine }), ['J-x-01#2']);
   assert.deepEqual(flakyIssueBase({ body: mine }), { sha: 'abcdef1234567' });
   assert.deepEqual(flakyIssueBase({ body: 'no mark', created_at: '2026-11-27T14:00:30Z' }), { at: '2026-11-27T14:00:30Z' });
+});
+
+test('#12784: a red or lost-shard run superseded by a newer finished green main run opens no break issue and asks no re-run', () => {
+  const newerGreen = trustRun(10, 'success', '2026-11-20T01:00:00Z');
+  const olderGreen = trustRun(8, 'success', '2026-11-19T00:00:00Z');
+  const newerPrGreen = { ...newerGreen, id: 11, event: 'pull_request' };
+  const newerRed = trustRun(12, 'failure', '2026-11-20T02:00:00Z');
+  const newerRunning = { ...newerGreen, id: 13, status: 'in_progress', conclusion: null };
+  eq(typeof trust.newerGreenRun, 'function', 'newerGreenRun is exported');
+  eq(
+    trust.newerGreenRun([olderGreen, newerPrGreen, newerRed, newerRunning], 9, '2026-11-20T00:00:00Z'),
+    null,
+    'no newer completed main green',
+  );
+  eq(trust.newerGreenRun([olderGreen, newerGreen, newerRed], 9, '2026-11-20T00:00:00Z')?.id, 10, 'finds newer completed main green');
+
+  const withWorkflowRuns = (runs, extra = {}) =>
+    trustRoutes({ previous: olderGreen, ...extra }).map((r) =>
+      r.path === '^/repos/o/r/actions/workflows/1/runs' ? { ...r, json: { workflow_runs: runs } } : r,
+    );
+
+  for (const attempt of ['1', '3']) {
+    const res = mainTrust(
+      { WORKFLOW_NAME: 'Real-app journeys', CONCLUSION: 'failure', RUN_ATTEMPT: attempt },
+      withWorkflowRuns([newerGreen, olderGreen], {
+        jobs: [{ id: 5, name: 'Journeys (shard 1 of 1)', conclusion: 'failure' }],
+        annotations: [{ message: 'The job has exceeded the maximum execution time of 30m0s' }],
+      }),
+    );
+    eq(res.status, 0, `superseded journeys attempt ${attempt} exits clean: ${res.stderr}`);
+    eq(res.writes, [], `superseded journeys attempt ${attempt} writes nothing (no re-run, no issue): ${res.stdout}`);
+    assert.match(res.stdout, /Superseded by newer green \[run 10\]/);
+  }
+
+  for (const attempt of ['1', '2']) {
+    const res = mainTrust(
+      { WORKFLOW_NAME: 'PR checks', CONCLUSION: 'failure', RUN_ATTEMPT: attempt },
+      withWorkflowRuns([newerGreen, olderGreen]),
+    );
+    eq(res.status, 0, `superseded whole-run attempt ${attempt} exits clean: ${res.stderr}`);
+    eq(res.writes, [], `superseded whole-run attempt ${attempt} writes nothing: ${res.stdout}`);
+  }
+
+  const unsuperseded = mainTrust(
+    { WORKFLOW_NAME: 'Real-app journeys', CONCLUSION: 'failure', RUN_ATTEMPT: '2' },
+    withWorkflowRuns([newerPrGreen, newerRed, olderGreen], {
+      jobs: [{ id: 5, name: 'Journeys (shard 1 of 1)', conclusion: 'failure' }],
+    }),
+  );
+  eq(
+    opened(unsuperseded),
+    [[LOST_SHARD_TITLE, ['regression']]],
+    `without a newer main green, lost-shard issue still opens: ${unsuperseded.stdout}`,
+  );
+});
+
+test("a money check break is bisected on its failed steps' configs, read from the workflow itself (intafaced#13596)", () => {
+  const steps = browserCheckSteps(readFileSync(MONEY_WORKFLOW_FILE, 'utf8'));
+  assert.ok(steps.size >= 6, `every harness step of the money check is found (${steps.size})`);
+  for (const [name, cfg] of steps) assert.ok(existsSync(cfg), `${name}: ${cfg} exists`);
+  const coin = steps.get('Coin room in the harness');
+  assert.equal(coin, 'apps/customer/src/features/coin/screen/coin.playwright.config.mjs');
+  const job = (...failed) => [
+    {
+      name: 'Money browser checks',
+      steps: [...steps.keys(), 'Install', 'Build the packages the customer app imports'].map((name) => ({
+        name,
+        conclusion: failed.includes(name) ? 'failure' : 'success',
+      })),
+    },
+  ];
+  assert.deepEqual(failingBrowserChecks(job('Coin room in the harness'), steps), [coin], 'only the failed step is probed');
+  assert.deepEqual(
+    failingBrowserChecks(job('Build the packages the customer app imports'), steps),
+    [...new Set(steps.values())],
+    'a build red probes every config (the probe builds first)',
+  );
+  assert.deepEqual(failingBrowserChecks(job(), steps), [...new Set(steps.values())], 'no step marked failed (a time limit): every config');
+  const desk = steps.get('Perp desk frame on the demo world');
+  assert.equal(desk, 'apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs');
+  assert.ok(readFileSync(MONEY_WORKFLOW_FILE, 'utf8').includes(`- name: ${MONEY_ROLLUP_STEP}\n`), 'the roll-up step is named so');
+  const split = [
+    { name: 'Perp desk frame (2/2)', steps: [{ name: 'Perp desk frame on the demo world', conclusion: 'failure' }] },
+    { name: 'Money browser checks', steps: [{ name: MONEY_ROLLUP_STEP, conclusion: 'failure' }] },
+  ];
+  assert.deepEqual(failingBrowserChecks(split, steps), [desk], 'a red desk part probes the desk config alone');
+  assert.deepEqual(
+    moneyBisectDispatch({ good: 'a'.repeat(40), bad: 'b'.repeat(40), configs: [coin], runId: 47 }),
+    { ref: 'main', inputs: { good: 'a'.repeat(40), bad: 'b'.repeat(40), tests: coin, red_run: '47' } },
+    "main-bisect's own inputs: no new input, the configs ride `tests`",
+  );
+  const quoted = browserCheckSteps(
+    "      - name: 'A step'\n        run: pnpm exec playwright test --config apps/customer/src/a.playwright.config.mjs\n",
+  );
+  assert.equal(quoted.get('A step'), 'apps/customer/src/a.playwright.config.mjs', 'a quoted step name');
 });

@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// What a person needs before taking a P2P ad, and the read-only stay-safe guidance shown beside it.
 const en = {
   title: 'Before you trade',
   intro: 'What you need before placing a P2P order.',

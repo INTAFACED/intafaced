@@ -36,23 +36,14 @@ import type {
 } from './schemas.js';
 import * as store from './store.js';
 
-/**
- * Venue keys that exist in `@intafaced/venue-adapter` today
- * (`PUBLIC_MARKET_DATA_VENUE_IDS`). svc-pay does not depend on that package, so
- * this is a mirror, injectable via `knownVenueKeys`; a test pins it to the source
- * file's literal list so the two cannot drift silently.
- */
 export const KNOWN_VENUE_KEYS: readonly string[] = ['binance-spot', 'bybit-spot', 'okx-spot'];
 
-/** The action an identity approval must be issued for. */
-export const REGISTRY_CHANGE_ACTION = 'pay.registry_change';
+const REGISTRY_CHANGE_ACTION = 'pay.registry_change';
 
 export interface RegistryServiceDeps {
   sql: Sql;
-  /** Identity-bound second-founder approvals. An unwired consumer refuses every dual-control change. */
   approvals: ActionApprovalConsumer;
   knownVenueKeys?: readonly string[];
-  /** Health passthrough from venue-adapter. Absent or null means "unknown", shown as such. */
   venueHealth?: (venueId: string) => VenueHealthView | null;
 }
 
@@ -82,7 +73,6 @@ export class RegistryService {
     this.health = deps.venueHealth ?? (() => null);
   }
 
-  // ── reads (founder panel: everything, routable or not) ────────────────────
   async listVenues(): Promise<VenueView[]> {
     return (await store.listVenues(this.sql)).map((v) => this.venueView(v));
   }
@@ -110,7 +100,6 @@ export class RegistryService {
     }));
   }
 
-  // ── preview: what would this change need? ─────────────────────────────────
   async preview(
     input: RegistryPreviewInput,
   ): Promise<{ needsDualControl: boolean; reasons: string[]; actionType: string; payloadHash: string }> {
@@ -128,7 +117,6 @@ export class RegistryService {
     };
   }
 
-  // ── writes ────────────────────────────────────────────────────────────────
   async saveVenue(actorId: string, input: VenueSaveInput): Promise<VenueView> {
     const plan = await this.planVenue(input);
     const approverId = await this.secondFounder(actorId, input, plan);
@@ -162,9 +150,7 @@ export class RegistryService {
     return walletRouteView(saved);
   }
 
-  // ── planning (pure of side effects: reads only) ───────────────────────────
   private async planVenue(input: VenueSaveInput): Promise<Plan<VenueState>> {
-    // Live is refused before anything else, preview included: it needs a later explicit founder GO and a config flag.
     if (input.mode === 'live') {
       throw new RegistryError(
         'registries.live_mode_refused',
@@ -300,7 +286,6 @@ export class RegistryService {
       throw new RegistryError('registries.version_conflict', 'the entry changed since you loaded it; reload and retry');
   }
 
-  /** A new entry starts switched off. Switching it on is an edit, and edits that switch things on need a second founder. */
   private checkInertCreate(current: unknown, switchedOn: boolean): void {
     if (current === null && switchedOn) {
       throw new RegistryError(
@@ -310,7 +295,6 @@ export class RegistryService {
     }
   }
 
-  /** Dual control: a distinct, identity-verified approver bound to this exact change. Returns the approver id, or null when none is needed. */
   private async secondFounder(
     actorId: string,
     approval: { approvalId?: string | null | undefined; operationId?: string | null | undefined },

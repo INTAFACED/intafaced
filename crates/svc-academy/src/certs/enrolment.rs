@@ -1,8 +1,3 @@
-//! The learner's path enrolments and completions the certificate calls read and write (`learning/customer-store.ts`
-//! `myCompletions`, `activePathSlugs`, `enrollCertPath`, `myEnrollments`, `leaveCertPath`; `academy-service.ts`
-//! `enrollCertPath` and `enrolWithinTerms`; `curriculum/course-terms.ts` `read` and `courseClosedReason`). A path is
-//! also a course: Programmes enrol through the same cap, window and visibility as the course page. No money moves here.
-
 use postgres::{GenericClient, IsolationLevel};
 
 use service_kit::json::Json;
@@ -20,7 +15,6 @@ fn academy(message: impl Into<String>, code: &str) -> Refusal {
     AcademyError::new(message, code).into()
 }
 
-/// `EnrollmentRow`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Enrolment {
     pub user_id: String,
@@ -30,7 +24,6 @@ pub struct Enrolment {
 }
 
 impl Enrolment {
-    /// `enrollmentOut`: `{ userId, pathSlug, enrolledAt }`.
     pub fn json(&self) -> Json {
         Json::obj([
             ("userId", Json::str(self.user_id.clone())),
@@ -66,7 +59,6 @@ fn first(rows: &[postgres::Row]) -> Result<Enrolment, Refusal> {
     })
 }
 
-/// `myEnrollments(userId)`: active enrolments, oldest first.
 pub fn my_enrolments<C: GenericClient>(
     c: &mut C,
     user_id: &str,
@@ -96,8 +88,6 @@ fn path_of(path_slug: &str) -> Result<String, Refusal> {
     Ok(path)
 }
 
-/// `AcademyCustomerStore.enrollCertPath`: the programme's prerequisites (none in today's catalogue, still read), then
-/// the insert; under a seat cap the count and the insert hold one lock per course.
 fn store_enrol(
     certs: &Certs<'_>,
     user_id: &str,
@@ -105,7 +95,6 @@ fn store_enrol(
     seat_cap: Option<i64>,
 ) -> Result<Enrolment, Refusal> {
     let path = path_of(path_slug)?;
-    // `PROGRAMME_CATALOG`: every path, no prerequisites; `activePathSlugs` is still read.
     db::with_client(certs.store.pool()?, |c| {
         q(
             c,
@@ -168,8 +157,6 @@ fn store_enrol(
     })
 }
 
-/// `AcademyService.enrollCertPath`: an unpublished certificate's path refuses; a path is enrolled as its course, under
-/// its terms.
 pub fn enroll_cert_path(
     certs: &Certs<'_>,
     user_id: &str,
@@ -182,7 +169,6 @@ pub fn enroll_cert_path(
         return store_enrol(certs, user_id, path_slug, None);
     }
     let course = links::published_course(&path)?;
-    // `enrolWithinTerms`: the terms and the caller's enrolments (read together), the active one answered.
     let terms = db::with_client(certs.store.pool()?, |c| course_terms(c, course))?;
     let mine = db::with_client(certs.store.pool()?, |c| my_enrolments(c, user_id))?;
     if let Some(active) = mine.into_iter().find(|r| r.path_slug == course) {
@@ -197,7 +183,6 @@ pub fn enroll_cert_path(
     store_enrol(certs, user_id, course, terms.seat_cap)
 }
 
-/// `leaveCertPath`: leaves the active enrolment once per client request; a repeat answers the same leave.
 pub fn leave_cert_path(
     certs: &Certs<'_>,
     user_id: &str,
@@ -265,8 +250,6 @@ pub fn leave_cert_path(
     })
 }
 
-/// `Buffer.from(text, 'base64url').toString('utf8')`: Node's decoder reads both alphabets, skips any other character,
-/// stops at `=`, and drops leftover bits; bad UTF-8 becomes U+FFFD.
 pub fn node_base64url_utf8(text: &str) -> String {
     let mut bytes = Vec::new();
     let (mut acc, mut bits) = (0u32, 0u32);
@@ -290,7 +273,6 @@ pub fn node_base64url_utf8(text: &str) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-/// `Buffer.from(text, 'utf8').toString('base64url')`.
 pub fn base64url(text: &str) -> String {
     const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     let mut out = String::new();
@@ -315,7 +297,6 @@ pub fn base64url(text: &str) -> String {
     out
 }
 
-/// `decodeCursor`: `<ISO time>\n<slug>`, or `academy.cert_invalid`.
 fn decode_cursor(cursor: &str) -> Result<(i64, String), Refusal> {
     let invalid = || academy("cursor is not valid", "academy.cert_invalid");
     let raw = node_base64url_utf8(cursor);
@@ -328,7 +309,6 @@ fn decode_cursor(cursor: &str) -> Result<(i64, String), Refusal> {
     Ok((at, key.to_owned()))
 }
 
-/// `myCompletions`: the caller's completions newest first, a page at a time.
 pub fn my_completions(
     certs: &Certs<'_>,
     user_id: &str,

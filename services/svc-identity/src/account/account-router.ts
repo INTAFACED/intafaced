@@ -1,6 +1,3 @@
-/**
- * `account.email.*`, `account.phone.*` and `account.compromised.*` (compromise-router.ts). Customer sessions only.
- */
 import { z } from 'zod';
 import { protectedProcedure, router, TRPCError } from '@intafaced/contracts/trpc';
 import { userCopy } from '../user-copy.js';
@@ -44,7 +41,7 @@ function toTrpc(err: unknown): never {
             err.code === 'identity.phone_missing' ||
             err.code.startsWith('identity.step_up_')
           ? 'PRECONDITION_FAILED'
-          : err.code === 'identity.delegated_refused'
+          : err.code === 'identity.delegated_refused' || err.code === 'identity.account_frozen_self'
             ? 'FORBIDDEN'
             : 'BAD_REQUEST';
     const message = err.code === 'auth.change_unwired' ? err.message : userCopy(err.code);
@@ -52,6 +49,12 @@ function toTrpc(err: unknown): never {
   }
   throw err;
 }
+
+const inlineSchema1 = z.object({ newEmail: z.string().max(320), stepUpApprovalId: z.string().guid() }).strict();
+const inlineSchema2 = z.object({ code: z.string().min(1).max(200) }).strict();
+const inlineSchema3 = z.object({ newPhone: z.string().max(32), stepUpApprovalId: z.string().guid() }).strict();
+const inlineSchema4 = z.object({ code: z.string().min(1).max(200) }).strict();
+const inlineSchema5 = z.object({ stepUpApprovalId: z.string().guid() }).strict();
 
 export function createAccountRouter(
   account: AccountChange | undefined,
@@ -72,7 +75,7 @@ export function createAccountRouter(
     safety,
     email: router({
       begin: protectedProcedure
-        .input(z.object({ newEmail: z.string().max(320), stepUpApprovalId: z.string().guid() }).strict())
+        .input(inlineSchema1)
         .output(accepted)
         .mutation(async ({ ctx, input }) => {
           try {
@@ -88,7 +91,7 @@ export function createAccountRouter(
           }
         }),
       confirm: protectedProcedure
-        .input(z.object({ code: z.string().min(1).max(200) }).strict())
+        .input(inlineSchema2)
         .output(ok)
         .mutation(async ({ ctx, input }) => {
           try {
@@ -101,7 +104,7 @@ export function createAccountRouter(
     }),
     phone: router({
       begin: protectedProcedure
-        .input(z.object({ newPhone: z.string().max(32), stepUpApprovalId: z.string().guid() }).strict())
+        .input(inlineSchema3)
         .output(accepted)
         .mutation(async ({ ctx, input }) => {
           try {
@@ -117,7 +120,7 @@ export function createAccountRouter(
           }
         }),
       confirm: protectedProcedure
-        .input(z.object({ code: z.string().min(1).max(200) }).strict())
+        .input(inlineSchema4)
         .output(ok)
         .mutation(async ({ ctx, input }) => {
           try {
@@ -128,7 +131,7 @@ export function createAccountRouter(
           }
         }),
       remove: protectedProcedure
-        .input(z.object({ stepUpApprovalId: z.string().guid() }).strict())
+        .input(inlineSchema5)
         .output(ok)
         .mutation(async ({ ctx, input }) => {
           try {

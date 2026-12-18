@@ -1,7 +1,3 @@
-//! What a person's agents cost, read back from the rows svc-agents stores (`services/svc-agents/src/review/store.ts`:
-//! `analyticsRange`, `analyticsSummary`, `usageSummary`). Every read is the signed person's own rows and writes nothing.
-//! Spend is only ever the sum of sealed windows as stored: an open window has no amount yet and is left out.
-
 use std::collections::BTreeMap;
 
 use service_kit::json::Json;
@@ -20,7 +16,6 @@ fn range_refusal(code: &'static str, key: &str, message: String) -> Refusal {
     })
 }
 
-/// `rangeDay`: blank refuses naming the end; anything but a real `YYYY-MM-DD` UTC day is invalid.
 pub fn range_day(value: Option<&str>, end: &str) -> Result<String, Refusal> {
     let text = js_trim(value.unwrap_or_default());
     if text.is_empty() {
@@ -60,7 +55,6 @@ pub fn range_day(value: Option<&str>, end: &str) -> Result<String, Refusal> {
     Ok(text.to_owned())
 }
 
-/// `analyticsRange`: both ends, checked; a range that ends before it starts refuses.
 pub fn analytics_range(from: Option<&str>, to: Option<&str>) -> Result<(String, String), Refusal> {
     let start = range_day(from, "from")?;
     let end = range_day(to, "to")?;
@@ -82,7 +76,6 @@ fn amount_of(text: &str) -> Result<Amount, Refusal> {
     parse_amount(text).map_err(Refusal::Other)
 }
 
-/// One asset's sums, in asset order.
 fn amounts(map: &BTreeMap<String, Amount>) -> Json {
     Json::Array(
         map.iter()
@@ -136,8 +129,6 @@ fn figures(day: Option<&str>, acc: &Acc, include_test: bool) -> Json {
 const FROM: &str = "$2::text::date::timestamp AT TIME ZONE 'UTC'";
 const UNTIL: &str = "($3::text::date + 1)::timestamp AT TIME ZONE 'UTC'";
 
-/// `analyticsSummary`: sessions by the day they opened, actions by outcome and day, spend as the sealed windows of the
-/// person's sessions by the day the window opened, and test and dry runs only when asked.
 pub fn analytics_summary(
     pool: &Pool,
     user_id: &str,
@@ -234,7 +225,6 @@ pub fn analytics_summary(
     ]))
 }
 
-/// One grouping's row (`Group`), keyed by its key and asset.
 struct Group {
     name: Option<String>,
     windows: i64,
@@ -261,7 +251,6 @@ fn group(
 }
 
 fn group_rows(map: &BTreeMap<(String, String), Group>) -> Json {
-    // `a.key < b.key`, then the asset: JavaScript compares strings by UTF-16 code unit.
     let mut rows: Vec<_> = map.iter().collect();
     rows.sort_by(|((ka, aa), _), ((kb, ab), _)| {
         ka.encode_utf16()
@@ -283,8 +272,6 @@ fn group_rows(map: &BTreeMap<(String, String), Group>) -> Json {
     )
 }
 
-/// `usageSummary`: the person's sealed windows, the newest `limit` of them, how many there are, and the totals by
-/// agent, user and task, each adding up to the same total.
 pub fn usage_summary(
     pool: &Pool,
     user_id: &str,
@@ -299,7 +286,8 @@ pub fn usage_summary(
                     coalesce(w.charged_amount, 0)::text AS amount, coalesce(w.charged_asset, $2::text) AS asset
                FROM agents.usage_windows w
                JOIN agents.agent_sessions s ON s.id = w.session_id
-               LEFT JOIN agents.own_agents oa ON oa.id::text = s.agent_id AND oa.owner_id = s.user_id
+               -- an own agent's session is own.<agent id> (own::own_session_agent_id)
+               LEFT JOIN agents.own_agents oa ON 'own.' || oa.id::text = s.agent_id AND oa.owner_id = s.user_id
                LEFT JOIN LATERAL (
                  SELECT string_agg(DISTINCT r.task, ', ' ORDER BY r.task) AS tasks
                    FROM agents.usage_records r
@@ -366,7 +354,6 @@ pub fn usage_summary(
     ]))
 }
 
-/// An object from fields built up one by one, in their order.
 fn obj(fields: Vec<(&str, Json)>) -> Json {
     Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
 }

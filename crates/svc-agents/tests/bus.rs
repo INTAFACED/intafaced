@@ -1,6 +1,3 @@
-//! The bus events the binary takes are the catalog's (`packages/events/src/catalog.ts`): each one's subject, its
-//! stream and its version are read from its `defineEvent(service, entity, verb, version, …)`, and its durable is the one
-//! the TypeScript service took it under, so a wrong subject, stream or durable fails here.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -16,7 +13,6 @@ fn read(path: &str) -> String {
     std::fs::read_to_string(format!("{}/../../{path}", env!("CARGO_MANIFEST_DIR"))).unwrap()
 }
 
-/// `export const <event> = defineEvent('service', 'entity', 'verb', version, …)`: (service, entity, verb, version).
 fn defined(catalog: &str, event: &str) -> (String, String, String, i64) {
     let head = format!("export const {event} = defineEvent(");
     let at = catalog
@@ -35,7 +31,6 @@ fn defined(catalog: &str, event: &str) -> (String, String, String, i64) {
     )
 }
 
-/// Where the catalog and `taken` disagree, or none.
 fn mismatch(catalog: &str, taken: &Taken) -> Option<String> {
     let (service, entity, verb, version) = defined(catalog, taken.event);
     let subject = format!("intafaced.{service}.{entity}.{verb}");
@@ -78,9 +73,6 @@ fn a_wrong_subject_or_version_is_caught() {
     assert!(mismatch(&catalog, &wrong_version).is_some());
 }
 
-/// The durables the TypeScript service took them under (its `subscribe` calls in `own/self-freeze.ts` and `index.ts`,
-/// deleted in the switch): the streams already hold these consumers, so a renamed one would start a new consumer and
-/// replay or skip what the old one had acked.
 #[test]
 fn each_durable_is_the_one_the_stream_already_holds() {
     let held = [
@@ -88,6 +80,10 @@ fn each_durable_is_the_one_the_stream_already_holds() {
         (
             "supportAccountFrozen",
             "agents-identity-support-account-freeze-frozen",
+        ),
+        (
+            "staffAccountFrozen",
+            "agents-identity-staff-account-freeze-frozen",
         ),
         ("fillSettled", "agents-own-trigger-fill-settled"),
     ];

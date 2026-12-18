@@ -8,7 +8,6 @@ const range = { from: new Date(Date.now() - 30 * day).toISOString(), to: new Dat
 
 export const moneyContract: ContractPart = {
   cases: [
-    { method: 'settlements', run: (p) => p.settlements(M, '', 25) },
     { method: 'settlement', run: (p) => p.settlement(settlement) },
     { method: 'settlementPage', run: (p) => p.settlementPage(M, { status: 'posted' }, undefined) },
     { method: 'settlementLines', run: (p) => p.settlementLines(settlement, undefined) },

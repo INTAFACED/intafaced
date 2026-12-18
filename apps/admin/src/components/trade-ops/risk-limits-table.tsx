@@ -6,8 +6,6 @@ import { feeCellFor, feeCellText, type EffectiveFees } from '@/lib/trade-ops/fee
 import type { Outcome } from '@/lib/trade-ops/outcome';
 import type { MarketRow } from '@/lib/trade-ops/reads';
 
-/** Per-market limits the service lets the desk read: tick, lot, min and max quantity, min notional, the fee customers are charged. The listing-row maker/taker bps are metadata and are
- * not charged. A blank or unread schedule shows its refusal or a dash, never a guessed number. */
 export function RiskLimitsTable({ markets, fees }: { markets: readonly MarketRow[]; fees: Outcome<EffectiveFees> }) {
   const [sort, setSort] = useState<SortState | null>(null);
   const columns: TableColumn<MarketRow>[] = [

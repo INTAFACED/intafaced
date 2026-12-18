@@ -1,10 +1,18 @@
 import { forwardedPrincipalHeaders } from '@intafaced/contracts/edge';
 import { router, TRPCError } from '@intafaced/contracts/trpc';
-import type { ProtocolEmbeddedWalletRefusal } from '@intafaced/contracts/protocol-embedded-wallet';
+import {
+  WALLET_NODE_DOWN,
+  WALLET_NODE_NO_WALLET,
+  WALLET_NODE_UNSET,
+  type ProtocolEmbeddedWalletRefusal,
+} from '@intafaced/contracts/protocol-embedded-wallet';
 import { gasSponsorFromSetting, type GasSponsorSetting } from './gas-sponsor.js';
 import {
+  PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
+  PROTOCOL_EMBEDDED_WALLET_READ,
+  PROTOCOL_EMBEDDED_WALLET_SPEND,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
 } from '@intafaced/contracts/protocol-wallet-procedures';
 import { mountProtocolRecord } from '../record-mount.js';
@@ -22,22 +30,35 @@ import {
   type EmbeddedWalletRow,
   type EmbeddedWalletStore,
 } from './embedded.js';
+import { walletNodeReader, type NodePost, type WalletNodes } from './node-read.js';
+import {
+  MemoryPaidSignatureStore,
+  PAID_SIGNATURE_CEILING_UNSET,
+  PAID_SIGNATURES_SPENT,
+  spendPaidSignature,
+  type PaidSignatureDeps,
+  type PaidSignaturesLine,
+  type PaidSignatureStore,
+} from './paid-signatures.js';
 
-/**
- * `embeddedWallet.*` (J-wallet-22): the signed-in person's own embedded self-custody wallet. Every procedure needs a
- * person (no service caller) and runs the jurisdiction guard first, so a visitor from a blocked region is refused
- * `denied.region_blocked` with its reason before the provider is asked anything. The person comes from the signed
- * principal, never from the input.
- */
 export interface EmbeddedWalletRouterDeps extends EmbeddedWalletDeps {
   now?: () => Date;
-  /** The owner's gas-sponsor setting, read once at boot (gas-sponsor.ts). Absent reads as the blank setting: no sponsor. */
   gasSponsor?: GasSponsorSetting;
-  /**
-   * Where a provider outcome the page reported goes: index.ts writes it as one log line, which the beta's status
-   * counts. Absent, nothing is counted and `outcome` answers `recorded: false`.
-   */
   outcomes?: (line: EmbeddedProviderOutcomeLine) => void;
+  paid?: PaidSignatureStore;
+  paidCeiling?: () => number | null;
+  paidLog?: (line: PaidSignaturesLine) => void;
+  nodes?: () => WalletNodes;
+  nodePost?: NodePost;
+}
+
+export function paidSignatureDeps(deps: EmbeddedWalletRouterDeps): PaidSignatureDeps {
+  return {
+    store: deps.store,
+    paid: deps.paid ?? new MemoryPaidSignatureStore(),
+    ceiling: deps.paidCeiling ?? (() => null),
+    ...(deps.paidLog ? { log: deps.paidLog } : {}),
+  };
 }
 
 const HTTP_CODE: Record<ProtocolEmbeddedWalletRefusal, TRPCError['code']> = {
@@ -45,9 +66,13 @@ const HTTP_CODE: Record<ProtocolEmbeddedWalletRefusal, TRPCError['code']> = {
   [EMBEDDED_PROVIDER_UNWIRED]: 'PRECONDITION_FAILED',
   [EMBEDDED_PROVIDER_DOWN]: 'SERVICE_UNAVAILABLE',
   [EMBEDDED_WALLET_MISMATCH]: 'CONFLICT',
+  [PAID_SIGNATURES_SPENT]: 'TOO_MANY_REQUESTS',
+  [PAID_SIGNATURE_CEILING_UNSET]: 'PRECONDITION_FAILED',
+  [WALLET_NODE_UNSET]: 'PRECONDITION_FAILED',
+  [WALLET_NODE_NO_WALLET]: 'NOT_FOUND',
+  [WALLET_NODE_DOWN]: 'SERVICE_UNAVAILABLE',
 };
 
-/** The refusal's code leads the message, as the venue wallet's do, so the page can read it. */
 export function embeddedWalletTrpcError(err: unknown): TRPCError {
   if (err instanceof TRPCError) return err;
   if (err instanceof EmbeddedWalletRefusedError)
@@ -55,8 +80,7 @@ export function embeddedWalletTrpcError(err: unknown): TRPCError {
   return new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Protocol request failed', cause: err });
 }
 
-/** The wire record: the address and the provider's wallet id. There is no key field to fill. */
-export const embeddedWalletOut = (row: EmbeddedWalletRow) => ({
+const embeddedWalletOut = (row: EmbeddedWalletRow) => ({
   address: row.address,
   providerWalletId: row.providerWalletId,
   provider: row.provider,
@@ -68,6 +92,12 @@ export const embeddedWalletOut = (row: EmbeddedWalletRow) => ({
 
 export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
   const now = deps.now ?? (() => new Date());
+  const paid = paidSignatureDeps(deps);
+  const readNode = walletNodeReader({
+    store: deps.store,
+    nodes: deps.nodes ?? (() => ({ kind: 'unset' })),
+    ...(deps.nodePost ? { post: deps.nodePost } : {}),
+  });
   const guarded = async <T>(work: () => Promise<T>): Promise<T> => {
     try {
       return await work();
@@ -83,9 +113,16 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
           provider,
           wallet: wallet ? embeddedWalletOut(wallet) : null,
           gasSponsor: deps.gasSponsor ?? gasSponsorFromSetting(undefined),
+          ...(wallet?.backedUpAt ? { backedUpAt: wallet.backedUpAt.toISOString() } : {}),
         };
       }),
     ),
+    backedUp: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_BACKED_UP, ({ ctx }) =>
+      guarded(async () => ({
+        backedUpAt: (await deps.store.markBackedUp(ctx.principal.userId, now()))?.backedUpAt?.toISOString() ?? null,
+      })),
+    ),
+    read: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_READ, ({ ctx, input }) => guarded(() => readNode(ctx.principal.userId, input))),
     create: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_CREATE, ({ ctx, input }) =>
       guarded(async () => {
         const { row, created } = await createEmbeddedWallet(
@@ -96,16 +133,19 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
         return { wallet: embeddedWalletOut(row), created };
       }),
     ),
-    outcome: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_OUTCOME, ({ ctx, input }) =>
-      guarded(async () => ({ recorded: await recordProviderOutcome(deps, { userId: ctx.principal.userId, ...input, now: now() }) })),
+    spend: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_SPEND, ({ input }) =>
+      guarded(() => spendPaidSignature(paid, { userId: input.userId, address: input.address, key: input.actionKey, now: now() })),
+    ),
+    outcome: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_OUTCOME, ({ input }) =>
+      guarded(async () => ({ recorded: await recordProviderOutcome(deps, { ...input, now: now() }) })),
     ),
   });
 }
 
-/** A store that is not wired: nobody has a wallet, and making one fails loudly rather than pretending. */
 export const unwiredEmbeddedWalletStore: EmbeddedWalletStore = {
   find: async () => null,
   insert: async () => {
     throw new Error('embedded wallet store is not wired');
   },
+  markBackedUp: async () => null,
 };

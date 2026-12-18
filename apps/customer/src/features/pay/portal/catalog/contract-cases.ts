@@ -3,7 +3,7 @@ import type { ContractPart } from '../mock-contract-kit';
 const write = 'a write: the stand-in answers it, and the Playwright run exercises it';
 export const catalogContract: ContractPart = {
   cases: [
-    { method: 'products', run: (p) => p.products('', undefined) },
+    { method: 'products', run: (p) => p.products(undefined, undefined) },
     { method: 'product', run: (p) => p.product('c1000001-0000-4000-8000-000000000001') },
     { method: 'productImageRules', run: (p) => p.productImageRules() },
     {
@@ -12,7 +12,7 @@ export const catalogContract: ContractPart = {
     },
     { method: 'importProducts', run: (p) => p.importProducts({ csv: 'name,type\nTEST Mug,physical\nTEST Toy,toy\n', commit: false }) },
     { method: 'copyCatalog', run: (p) => p.copyCatalog('test', 'live') },
-    { method: 'stores', run: (p) => p.stores('', undefined) },
+    { method: 'stores', run: (p) => p.stores(undefined, undefined) },
     {
       method: 'createStore',
       run: (p) => p.createStore({ requestId: 'c3000001-0000-4000-8000-000000000003', name: 'TEST Stall', timezone: 'Europe/Berlin' }),

@@ -1,19 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
-  blankJsComments,
   findingId,
   findings,
   freshNames,
   insertsWithTarget,
   judge,
   resolveTable,
+  scan,
   schemaFromSql,
   targetText,
   unabsorbedKeys,
 } from './conflict-keys.mjs';
+import * as conflictKeys from './conflict-keys.mjs';
 
-/** What the check says about one source file against one service's migrations: the open keys per insert. */
+const { rustBoundValues, rustSqlText } = conflictKeys;
+
 function check(migrations, source) {
   const schema = schemaFromSql(migrations);
   const strings = new Set([...source.matchAll(/'([^'\n\\]*)'|"([^"\n\\]*)"/g)].map((s) => (s[1] ?? s[2]).toLowerCase()));
@@ -24,9 +29,6 @@ function check(migrations, source) {
   }));
 }
 
-// ── the two past mistakes, as they were on main ──────────────────────────────
-
-// services/svc-academy/drizzle/20261112092541_course_purchases.sql (the keys only)
 const ACADEMY = [
   `CREATE TABLE IF NOT EXISTS "academy"."course_purchases" (
      "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -40,7 +42,6 @@ const ACADEMY = [
    );`,
 ];
 
-// services/svc-academy/src/purchases/course-purchases.ts before #8417 (#8378)
 const ACADEMY_BEFORE = `
       return tx<PurchaseRow[]>\`
         INSERT INTO academy.course_purchases (course_id, course_slug, user_id, n, purchase_key, price, price_asset, chain_id, token,
@@ -53,7 +54,6 @@ const ACADEMY_BEFORE = `
       \`;`;
 const ACADEMY_AFTER = ACADEMY_BEFORE.replace('ON CONFLICT (course_id, user_id, n) DO NOTHING', 'ON CONFLICT DO NOTHING');
 
-// services/svc-pay/drizzle/0117_pay_custody_deposit_addresses.sql and the address_index migration after it
 const PAY = [
   `CREATE TABLE IF NOT EXISTS "pay"."custody_deposit_addresses" (
      "user_id" text NOT NULL, "asset_id" text NOT NULL, "network_id" text NOT NULL, "address" text NOT NULL,
@@ -68,7 +68,6 @@ const PAY = [
    ALTER TABLE "pay"."custody_deposit_addresses" ADD PRIMARY KEY ("user_id", "asset_id", "network_id", "address_index");`,
 ];
 
-// services/svc-pay/src/custody/deposits/service.ts before #8792 (#8526)
 const PAY_BEFORE = `
     await this.deps.sql\`
       INSERT INTO pay.custody_deposit_addresses (user_id, asset_id, network_id, address_index, address, expires_at)
@@ -76,7 +75,6 @@ const PAY_BEFORE = `
       ON CONFLICT (user_id, asset_id, network_id, address_index) DO NOTHING\`;
     // A unique violation on (network, address) is not caught here: it means two people derived one address, which must be
     // seen and must issue nothing. A lost insert race returns the row that won, with its own expiry.`;
-// …and after: the 23505 on the address index is caught by name and the row that won is returned.
 const PAY_AFTER = `
 const ADDRESS_UNIQUE_INDEX = 'custody_deposit_addresses_network_address_uq';
 function isAddressClash(error) { return error?.code === '23505' && error.constraint_name === ADDRESS_UNIQUE_INDEX; }
@@ -103,14 +101,6 @@ test('fails the svc-pay deposit-address insert before #8792 and passes it after'
   ]);
   assert.deepEqual(check(PAY, PAY_AFTER)[0].open, [], 'the file catches the other key by its name');
 });
-
-test('the prose in a comment that quotes the old statement is not read as an insert', () => {
-  const src = `// The insert is \`ON CONFLICT (id) DO NOTHING\`, so the second deposit runs against the first\n/* INSERT INTO x ON CONFLICT (id) DO NOTHING */`;
-  assert.deepEqual(insertsWithTarget(src), []);
-  assert.equal(blankJsComments('a // b\nc').length, 'a // b\nc'.length);
-});
-
-// ── what absorbs a key ───────────────────────────────────────────────────────
 
 const T = [
   `CREATE TABLE app.t (
@@ -149,8 +139,6 @@ test('a statement may say why a key cannot clash, on itself or the line above', 
   assert.deepEqual(check(T, src)[0].open, []);
 });
 
-// ── reading migrations ───────────────────────────────────────────────────────
-
 test('keys follow drops, renames, dropped columns and conditional DDL', () => {
   const s = schemaFromSql([
     `CREATE TABLE a.x (id text PRIMARY KEY, u text, v text, w text, CONSTRAINT x_u_uq UNIQUE (u));
@@ -175,8 +163,6 @@ test('an interpolated table is followed when the file names it', () => {
   assert.equal(resolveTable("${t('owner_criteria')}", ''), 'owner_criteria');
   assert.equal(resolveTable('${dynamic}', ''), '${dynamic}');
 });
-
-// ── the baseline ─────────────────────────────────────────────────────────────
 
 test('a finding the baseline does not list fails, and an entry nothing matches is stale', () => {
   const rows = [
@@ -208,4 +194,102 @@ test('a finding the baseline does not list fails, and an entry nothing matches i
     ['gone.ts'],
   );
   assert.equal(known.length, 1);
+});
+
+const CERTS = `CREATE TABLE IF NOT EXISTS "academy"."cert_grants" (
+  "user_id"           uuid NOT NULL,
+  "cert_id"           text NOT NULL,
+  "granted_at"        timestamptz NOT NULL DEFAULT now(),
+  "idempotency_key"   text NOT NULL,
+  PRIMARY KEY ("user_id", "cert_id"),
+  CONSTRAINT "cert_grants_idempotency_uq" UNIQUE ("idempotency_key")
+);`;
+
+const CERTS_BEFORE = `
+    /// \`insertCertGrant\`: a new serial; nothing when the learner already holds this certificate.
+    fn insert_cert_grant(&self, grant: &Grant) -> Result<Option<(Grant, String)>, Refusal> {
+        let public_id = random_public_id()?;
+        self.with(|c| {
+            q(
+                c,
+                &format!(
+                    "INSERT INTO academy.cert_grants (user_id, cert_id, granted_at, idempotency_key) \\
+                     VALUES ($1::text::uuid, $2, $3::text::timestamptz, $4) \\
+                     ON CONFLICT (user_id, cert_id) DO NOTHING \\
+                     RETURNING user_id::text, cert_id, {}, idempotency_key",
+                    ms("granted_at")
+                ),
+                &[&grant.user_id, &grant.cert_id, &at(grant.granted_at), &grant.idempotency_key],
+            )
+        })
+    }
+`;
+const CERTS_AFTER = CERTS_BEFORE.replace('ON CONFLICT (user_id, cert_id) DO NOTHING', 'ON CONFLICT DO NOTHING');
+
+function crateRepo(source) {
+  const root = mkdtempSync(join(tmpdir(), 'conflict-keys-'));
+  mkdirSync(join(root, 'services'));
+  mkdirSync(join(root, 'crates/svc-academy/migrations'), { recursive: true });
+  mkdirSync(join(root, 'crates/svc-academy/src/certs'), { recursive: true });
+  writeFileSync(join(root, 'crates/svc-academy/migrations/0004_certs.sql'), CERTS);
+  writeFileSync(join(root, 'crates/svc-academy/migrations/0004_certs.down.sql'), 'DROP TABLE "academy"."cert_grants";');
+  writeFileSync(join(root, 'crates/svc-academy/src/certs/service.rs'), source);
+  return root;
+}
+
+test("fails a Rust crate's cert grant insert before #11795 and passes it after (#11797)", () => {
+  const before = findings(scan(crateRepo(CERTS_BEFORE)));
+  assert.deepEqual(
+    before.map((f) => `${f.file}:${f.line} | ${f.table} | ${f.target} | ${f.constraint}`),
+    ['crates/svc-academy/src/certs/service.rs:9 | cert_grants | (user_id, cert_id) | cert_grants_idempotency_uq'],
+  );
+  assert.deepEqual(findings(scan(crateRepo(CERTS_AFTER))), []);
+});
+
+test("a Rust source's SQL is read from its string literals, never its comments or a second literal", () => {
+  const src = [
+    '// INSERT INTO academy.cert_grants (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING',
+    "fn f<'a>(c: &'a str) -> char {",
+    '    let q = r#"INSERT INTO "{}"."event_outbox" (idempotency_key) VALUES ($1) ON CONFLICT (idempotency_key) DO NOTHING"#;',
+    '    let insert = "INSERT INTO bank.card_settlements (authorization_id, sequence) VALUES ($1, $2)";',
+    '    let _ = format!("{insert} ON CONFLICT (authorization_id, sequence) DO NOTHING");',
+    "    '\"'",
+    '}',
+  ].join('\n');
+  const text = rustSqlText(src);
+  assert.equal(text.length, src.length);
+  assert.equal(text.split('\n').length, src.split('\n').length);
+  assert.deepEqual(
+    insertsWithTarget(src, text).map((i) => [i.line, i.table, targetText(i.target), i.reason]),
+    [
+      [3, 'event_outbox', '(idempotency_key)', null],
+      [5, null, '(authorization_id, sequence)', 'no INSERT INTO in the same SQL text'],
+    ],
+  );
+});
+
+test("a Rust insert's `$n` is read through its bound argument, so a random id the code makes is fresh", () => {
+  const migrations = [`CREATE TABLE bank.sends (id uuid PRIMARY KEY, user_id text NOT NULL, key text NOT NULL, UNIQUE (user_id, key));`];
+  const src = (id) => `
+    let id = random_uuid()?;
+    let other = format!("send:{user}");
+    tx.execute(
+        "INSERT INTO bank.sends (id, user_id, key) VALUES ($1::text::uuid, $2, $3) ON CONFLICT (user_id, key) DO NOTHING",
+        &[&${id}, &input.user_id, &key],
+    )?;`;
+  const open = (source) => {
+    const schema = schemaFromSql(migrations);
+    const text = rustSqlText(source);
+    return insertsWithTarget(source, text).map((ins) =>
+      unabsorbedKeys(
+        { ...ins, values: rustBoundValues(ins, text, source) },
+        schema.tables.get(ins.table),
+        new Set(),
+        freshNames(source),
+      ).open.map((k) => k.name),
+    );
+  };
+  assert.deepEqual(open(src('id')), [[]]);
+  assert.deepEqual(open(src('other')), [['sends_pkey']]);
+  assert.deepEqual(open(src('card.id')), [['sends_pkey']]);
 });

@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { privateKeyToAccount } from 'viem/accounts';
 
-// On a venue whose trades only a session key signs (status `tradesSignedBy: 'session_key'`; Hyperliquid's orders
+// External: On a venue whose trades only a session key signs (status `tradesSignedBy: 'session_key'`; Hyperliquid's orders
 // are L1 actions under chain 1337, which a browser wallet refuses), the rooms outside the desks that cancel or close an
 // order (the orders room, Activity's Orders tab, the Risk room) take the trading session the way the desks do: a cancel or
 // a close is prepared for this tab's live session key and signed by it with no wallet prompt; with no live session there,
@@ -26,35 +26,39 @@ const world = vi.hoisted(() => ({
 }));
 const walletSign = vi.fn();
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-vi.mock('../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
-vi.mock('../use-venue-mode', () => ({ useVenueMode: () => ({ mode: 'on', status: world.status, reload: () => undefined }) }));
-vi.mock('../../protocol', async (original) => {
-  const real = await original<typeof import('../../protocol')>();
-  return { ...real, useWallet: () => ({ status: 'connected', address: OWNER, guard: null, sign: walletSign }) };
-});
-// The venue frame and wallet bar read the wallet's network and the venue's door; this test reads only what the room signs.
-vi.mock('./VenueKit', async (original) => {
-  const real = await original<typeof import('./VenueKit')>();
-  return {
-    ...real,
-    VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    WalletBar: () => null,
-  };
-});
-vi.mock('./volt/VoltVenue', async (original) => {
-  const real = await original<typeof import('./volt/VoltVenue')>();
-  return {
-    ...real,
-    VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    WalletBar: () => null,
-  };
-});
+import { setDefaultPoller, type Poller } from '../../../data/poll';
+import { freshKey, TestWalletProvider } from '../../protocol';
+import { TestSessionProvider } from '../../session';
+import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
+import { VenueOrdersPanel } from '../orders/VenueOrders';
+import { DeskSessionLine, DeskSessionProvider } from './VenueSession';
+import { VenueHeader } from './VenueKit';
+import { venueStatusSchema, type VenueUp } from '../venue-api';
+import { VenueRisk } from '../risk/VenueRisk';
+import { loadOrdersPanel } from '../../money';
 
-// TEST typed data: what svc-trade prepares for an L1 action (chain 1337), which the session key signs here.
+const LOADING = { status: 'loading' as const };
+const testPoller: Poller = {
+  source: (() => ({ subscribe: () => () => undefined, getSnapshot: () => LOADING })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
+const testWallet = {
+  status: 'connected' as const,
+  address: OWNER,
+  chainId: 421614,
+  guard: null,
+  connected: null,
+  wallets: [],
+  problem: null,
+  connect: async () => undefined,
+  disconnect: () => undefined,
+  switchNetwork: async () => undefined,
+  sign: walletSign,
+};
+
 const typedData = {
   domain: { name: 'Exchange', version: '1', chainId: 1337, verifyingContract: '0x0000000000000000000000000000000000000000' },
   types: {
@@ -87,6 +91,7 @@ const asOf = (value: unknown) => ({ ok: true, data: { venueId: 'test-hl', asOf: 
 const refused = { ok: false, reason: 'refused', code: 'test.not_answered', message: 'TEST: not answered here' };
 
 function rest(path: string, _schema: unknown, options: { body?: unknown } = {}): Promise<unknown> {
+  if (path === '/venue/status') return Promise.resolve({ ok: true, data: world.status });
   world.calls.push({ path, body: options.body });
   switch (path) {
     case '/venue/session':
@@ -126,12 +131,7 @@ function rest(path: string, _schema: unknown, options: { body?: unknown } = {}):
       return Promise.resolve(refused);
   }
 }
-vi.mock('../../session/session', () => ({ useSession: () => ({ userId: USER, api: { rest, call: () => Promise.resolve(refused) } }) }));
-
-import { freshKey } from '../../protocol';
-import { VenueOrdersRoom } from '../orders/VenueOrders';
-import { VenueRisk } from '../risk/VenueRisk';
-import { OrdersPanel } from '../../../screens/money/TradeTabs';
+const sessionApi = { rest, call: () => Promise.resolve(refused) };
 
 const STATUS = {
   enabled: true,
@@ -148,7 +148,8 @@ const STATUS = {
 let host: HTMLDivElement;
 let root: Root | null = null;
 beforeEach(() => {
-  sessionStorage.clear();
+  setDefaultPoller(testPoller);
+  forgetDeviceSessionKeys();
   world.status = STATUS;
   world.current = null;
   world.calls = [];
@@ -161,16 +162,16 @@ afterEach(() => {
   root = null;
   host.remove();
   document.body.innerHTML = '';
+  setDefaultPoller(null);
 });
 
-/** This tab holds the session key, and svc-trade's record says the venue lists it live. */
-function liveSession() {
-  const held = freshKey(USER, sessionStorage, () => KEY);
+async function liveSession(validUntil: string | null = null) {
+  const held = await freshKey(USER, undefined, () => KEY);
   world.current = {
     sessionId: 's1',
     actionKey: 'session:test:1',
     agentAddress: held.address,
-    validUntil: null,
+    validUntil,
     state: 'live',
     replacedBy: null,
     refusal: null,
@@ -180,7 +181,13 @@ function liveSession() {
 async function show(node: React.ReactNode) {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(node));
+  await act(async () =>
+    mounted.render(
+      <TestWalletProvider value={testWallet}>
+        <TestSessionProvider value={{ userId: USER, api: sessionApi }}>{node}</TestSessionProvider>
+      </TestWalletProvider>,
+    ),
+  );
 }
 const buttons = (text: string) => [...document.body.querySelectorAll('button')].filter((b) => b.textContent?.trim() === text);
 async function press(text: string, which: 'first' | 'last' = 'first') {
@@ -212,10 +219,16 @@ async function refusedNamingTheSession() {
   expect(document.body.querySelector('[data-testid="venue-session-start"]')).not.toBeNull();
 }
 
+const OrdersPanel = await loadOrdersPanel();
 const rooms = [
   {
-    room: 'the orders room (open orders)',
-    node: () => <VenueOrdersRoom path="/trade/orders?product=venue&view=open" />,
+    room: "the desk's Orders panel (open orders)",
+    node: () => (
+      <DeskSessionProvider owner={OWNER} status={STATUS as never}>
+        <DeskSessionLine />
+        <VenueOrdersPanel path="/trade/orders?product=venue&view=open" owner={OWNER} status={STATUS as never} />
+      </DeskSessionProvider>
+    ),
     act: () => press('Cancel'),
   },
   { room: "Activity's Orders tab", node: () => <OrdersPanel />, act: () => press('Cancel') },
@@ -229,9 +242,18 @@ const rooms = [
   },
 ] as const;
 
+it("the session line says when it ends in the trader's own time, not as a UTC code (#13366)", async () => {
+  await liveSession('2026-12-05T00:08:30.184Z');
+  await show(rooms[0].node());
+  const line = () => document.body.querySelector('[data-testid="venue-session-line"]')?.textContent;
+  const local = new Date('2026-12-05T00:08:30.184Z');
+  const clock = [local.getHours(), local.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':');
+  await vi.waitFor(() => expect(line()).toMatch(new RegExp(`^Trading session on until ${local.getDate()} Dec( 2026)?, ${clock}\\.`)));
+});
+
 describe.each(rooms)('$room on a session-key venue', ({ node, act: cancel }) => {
   it('a cancel is prepared for the live session key and signed by it, with no wallet prompt', async () => {
-    liveSession();
+    await liveSession();
     await show(node());
     await vi.waitFor(() =>
       expect(document.body.querySelector('[data-testid="venue-session-line"]')?.getAttribute('data-session')).toBe('live'),
@@ -245,5 +267,24 @@ describe.each(rooms)('$room on a session-key venue', ({ node, act: cancel }) => 
     await vi.waitFor(() => expect(world.calls.some((c) => c.path === '/venue/orders/open')).toBe(true));
     await cancel();
     await refusedNamingTheSession();
+  });
+});
+
+describe('the desk header on a venue whose orders a session key signs', () => {
+  // Catches: the header's trading-mode line saying the wallet signs every order while the ticket's session panel says a session key does; the copy is a plain string, so no type, schema or lint ties the two lines to the venue's tradesSignedBy.
+  it('names the session key as the signer of orders, cancels and closes, and the wallet as the signer of its approval and every withdrawal', async () => {
+    const status = venueStatusSchema.parse({ ...STATUS, venue: { ...STATUS.venue, proofLevel: 'partner-sandbox' } }) as VenueUp;
+    root = createRoot(host);
+    const mounted = root;
+    await act(async () =>
+      mounted.render(
+        <TestSessionProvider value={{ userId: USER, api: sessionApi }}>
+          <VenueHeader status={status} title="Futures on venue" />
+        </TestSessionProvider>,
+      ),
+    );
+    expect(host.querySelector('[data-testid="venue-trading-mode"]')?.textContent).toBe(
+      'Trading mode: Your own account on TEST venue. A trading session key made on this device signs your orders, cancels and closes; your wallet signs its approval and every withdrawal. INTAFACED holds none of your funds.',
+    );
   });
 });

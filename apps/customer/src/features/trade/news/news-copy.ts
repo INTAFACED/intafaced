@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// News and economic calendar. No vendor feed is connected, so the rooms say so and show the store as it is: empty.
 const en = {
   eyebrow: 'Trade',
   newsTitle: 'News',
@@ -40,7 +39,10 @@ const en = {
   below: 'Below forecast',
   inline: 'In line with forecast',
   notPublished: 'not published',
-  noReleaseTime: '{count} events have no release time and are not placed on the timeline.',
+  noReleaseTime: {
+    one: '{count} event has no release time and is not placed on the timeline.',
+    other: '{count} events have no release time and are not placed on the timeline.',
+  },
   published: 'Published',
   openCalendar: 'Open the economic calendar',
   openNews: 'Open news',
@@ -52,13 +54,15 @@ const en = {
   languageEn: 'English',
   languageEs: 'Spanish',
   languageFr: 'French',
-  appliedNone: 'No filter applied. {count} stored items.',
-  appliedSome: 'Filtered by {filters}. {shown} of {count} stored items match.',
+  appliedNone: { one: 'No filter applied. {count} stored item.', other: 'No filter applied. {count} stored items.' },
+  appliedSome: {
+    one: 'Filtered by {filters}. {shown} of {count} stored item matches.',
+    other: 'Filtered by {filters}. {shown} of {count} stored items match.',
+  },
   widgetOpen: 'News',
   widgetClose: 'Hide news',
   widgetTitle: 'News for {symbol}',
   widgetEmpty: 'The store holds no items for {symbol}, so there is nothing to list.',
   widgetAll: 'Open news for every market',
 } as const;
-export type NewsCopyKey = keyof typeof en;
 export const newsCopy = defineCopy('trade.news', en);

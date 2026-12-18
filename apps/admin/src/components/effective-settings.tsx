@@ -7,17 +7,11 @@ import './desk.css';
 export interface EffectiveSettingsProps {
   readonly rows: readonly SettingRow[];
   readonly deployment: { readonly appEnv: string; readonly drop: string };
-  /** svc-edge's posture; `module-off` when the jurisdiction module is switched off on this console, so it is not read. */
   readonly edge: ComplianceSection<EdgeComplianceStatus> | { readonly kind: 'module-off' };
   readonly edgeAsOf: string;
   readonly flags: readonly FlagOverride[];
 }
 
-/**
- * Platform settings in force (OPS-admin-access-08): the blank settings that stop something first, each with what it stops,
- * then every setting this console reads, svc-edge's screening and network posture in its own words, and the flag overrides.
- * A secret is shown as set or blank, never its value.
- */
 export function EffectiveSettings({ rows, deployment, edge, edgeAsOf, flags }: EffectiveSettingsProps) {
   const blocking = blockingBlanks(rows);
   const edgeBlanks = edgeBlankItems(edge);
@@ -70,7 +64,7 @@ export function EffectiveSettings({ rows, deployment, edge, edgeAsOf, flags }: E
 
       <section className="dk-stack" aria-labelledby="h-console-settings">
         <h2 id="h-console-settings">This console’s settings</h2>
-        <div className="dk-table-wrap">
+        <div className="dk-table-wrap" role="region" aria-label="This console’s settings" tabIndex={0}>
           <table className="dk-table" data-testid="settings-console">
             <thead>
               <tr>

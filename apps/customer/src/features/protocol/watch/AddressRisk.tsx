@@ -17,11 +17,6 @@ import { riskCopy } from './risk-copy';
 
 type Api = Pick<ReturnType<typeof createProtocolApi>, 'addressRisk' | 'reportAddress'>;
 
-/**
- * The risk card on an address page (D-developer-compliance-01): the highest reputation among the published labels, each
- * label with its reason, the open-report count (a count only) and the screening state. With no screening list connected
- * it says the list is not loaded, never that the address is clear. A signed-in person can report the address once.
- */
 export function AddressRisk({ address }: { address: string }) {
   const { language } = usePreferences();
   const { t } = riskCopy.forLocale(language);
@@ -31,7 +26,6 @@ export function AddressRisk({ address }: { address: string }) {
   const { resource, reload } = useResource((signal) => api.addressRisk(address, signal), `address-risk:${address.toLowerCase()}`);
   const [open, setOpen] = useState(false);
   const [thanks, setThanks] = useState(false);
-  // After a report the count is read again quietly: the card keeps showing what it had until the new read lands.
   const [fresh, setFresh] = useState<ProtocolAddressRisk | null>(null);
   const risk = fresh ?? (resource.status === 'ready' ? resource.data : null);
   return (
@@ -104,7 +98,7 @@ export function AddressRisk({ address }: { address: string }) {
   );
 }
 
-export function ReportDialog({ address, api, onClose, onSent }: { address: string; api: Api; onClose: () => void; onSent: () => void }) {
+function ReportDialog({ address, api, onClose, onSent }: { address: string; api: Api; onClose: () => void; onSent: () => void }) {
   const { language } = usePreferences();
   const { t } = riskCopy.forLocale(language);
   const [kind, setKind] = useState<AddressReportKind>('scam');

@@ -1,19 +1,3 @@
-//! The own-runs slice's sessions and runs against a real Postgres (`TEST_DATABASE_URL_AGENTS` or `TEST_DATABASE_URL`,
-//! a server whose admin database name ends in `_test`), each test in its own throwaway database migrated by the crate's
-//! own runner. Without a URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Ported case for case, through the `AgentsDoor` with signed principals:
-//! - `services/svc-agents/src/own/run.test.ts`, "own agent sessions and runs" (its "own agent limits" block is
-//!   `own.limits.*`, own-controls' calls, owed there).
-//! - `services/svc-agents/src/own/unpaid.test.ts`, every case.
-//! - `services/svc-agents/src/own/access.test.ts`, the `own.trade.draft` case.
-//!
-//! Each case's setup that is a later slice's call is done as that call does it: `own.limits.set` (own-controls) is its
-//! store's row, written in SQL, and `own.usage` (own-controls) is `meter::windows_of`, the one read it answers from.
-//! What only those calls' own answers show (`own.limits.get`'s grace) is named at its case as owed to own-controls.
-//!
-//! The ledger books each charge once under its key against the person's available balance, which the funds read; the
-//! engine is the mock, counted as the TypeScript's `calls` counts `gateway.complete`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -50,7 +34,7 @@ use svc_agents::metering::Metering;
 use svc_agents::metering::meter;
 use svc_agents::metering::ports::{Bus, Ledger, LedgerError, Recipe};
 use svc_agents::own::Own;
-use svc_agents::runtime::funds::{Funds, Reading, Unread};
+use svc_agents::runtime::funds::{Funds, Reading, Rows, Unread};
 use svc_agents::runtime::{Runtime, estimate_input_tokens, usage_cost};
 use svc_agents::self_freeze::{Reading as Freeze, SelfFreezeRead, Unavailable};
 
@@ -65,14 +49,12 @@ const FEE: &str = "USDT";
 const ASK: &str = "TEST question";
 const INSTRUCTIONS: &str = "Answer TEST questions.";
 const TABLE: &str = r#"{"routes":[{"task":"own.run","providerId":"primary","model":"reasoning-md","maxOutputTokens":2048,"price":{"inputPerMillion":"1","outputPerMillion":"5"}}]}"#;
-/// One output token a run: a window of a few runs then costs more than one run's worst case (the grace cases).
 const TINY: &str = r#"{"routes":[{"task":"own.run","providerId":"primary","model":"reasoning-md","maxOutputTokens":1,"price":{"inputPerMillion":"1","outputPerMillion":"5"}}]}"#;
 
 fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-/// The worst case of one run of the agent below under `table`: its instructions and the ask, at the output ceiling.
 fn worst_of(table: &str) -> Amount {
     let t = parse_routing_table(table).unwrap();
     let route = &t.routes[0];
@@ -88,9 +70,6 @@ fn worst_of(table: &str) -> Amount {
     .unwrap()
 }
 
-// ── The fakes ───────────────────────────────────────────────────────────────
-
-/// `MemorySelfFreezeRead`: nobody frozen.
 struct Open;
 impl SelfFreezeRead for Open {
     fn read(&self, _: &str) -> Result<Freeze, Unavailable> {
@@ -98,7 +77,6 @@ impl SelfFreezeRead for Open {
     }
 }
 
-/// The mock engine, each completion counted (`calls`).
 struct Counted {
     mock: MockProvider,
     calls: Arc<AtomicU64>,
@@ -126,7 +104,6 @@ impl Provider for Counted {
     }
 }
 
-/// Holds each fee charge until `n` have reached it (or a few seconds pass), so two settles of one window overlap.
 #[derive(Default, Clone)]
 struct Gate(Arc<(Mutex<(usize, usize)>, std::sync::Condvar)>);
 
@@ -151,8 +128,6 @@ impl Gate {
     }
 }
 
-/// `MemoryLedger` as these tests read it: the person's available balance, the house's fees, each charge once under
-/// its key (`fee:agents:<charge key>`), and the TypeScript's `chargeFault`.
 #[derive(Default)]
 struct Book {
     by_key: BTreeMap<String, String>,
@@ -210,10 +185,16 @@ impl Ledger for FakeLedger {
     }
 }
 
-/// The funds a run is checked against: the ledger's available balance for the person.
 struct LedgerFunds(FakeLedger);
 impl Funds for LedgerFunds {
-    fn available(&self, _: &Pool, _: &str, _: &str, _: &str, _: &str) -> Result<Reading, Unread> {
+    fn available(
+        &self,
+        _: &mut dyn Rows,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<Reading, Unread> {
         Ok(Reading::Ledger(self.0.balance()))
     }
 }
@@ -224,8 +205,6 @@ impl Bus for NoBus {
         Ok(())
     }
 }
-
-// ── The world ───────────────────────────────────────────────────────────────
 
 struct World {
     db: TestDb,
@@ -257,7 +236,6 @@ impl World {
         self.calls.load(Ordering::SeqCst)
     }
 
-    /// `build()`: the router over this world's database, ledger and engine, with `table` and the owner's `grace`.
     fn build(&self, table: &str, grace: Option<Amount>, delay_ms: u64) -> People {
         let mock = MockProvider::new(
             MockOptions {
@@ -328,7 +306,6 @@ impl World {
         self.db.client().query_one(sql, args).unwrap().get(0)
     }
 
-    /// `holds()`: the person's spend reservations' states, oldest first.
     fn holds(&self) -> Vec<String> {
         self.db
             .client()
@@ -342,7 +319,6 @@ impl World {
             .collect()
     }
 
-    /// `ownSessions()`.
     fn own_sessions(&self) -> i64 {
         self.count(
             "SELECT count(*)::bigint FROM agents.agent_sessions WHERE agent_id LIKE 'own.%'",
@@ -361,7 +337,6 @@ impl World {
             .get(0)
     }
 
-    /// `own.limits.set` (own-controls), as its store writes the row once its checks pass.
     fn limits_set(&self, id: &str, per_call: &str, per_session: &str, per_period: &str) {
         let canon = |s: &str| format_amount(amt(s));
         self.db
@@ -377,7 +352,6 @@ impl World {
             .unwrap();
     }
 
-    /// `own.usage` (own-controls): this agent's sessions' windows, as `meter::windows_of` reads them.
     fn usage(&self, id: &str) -> Vec<meter::WindowView> {
         let m = Metering::unwired(FEE, 60);
         meter::windows_of(&m, self.pool(), USER, &format!("own.{id}"), 10).unwrap()
@@ -395,8 +369,6 @@ macro_rules! world_or_skip {
         }
     };
 }
-
-// ── The door ────────────────────────────────────────────────────────────────
 
 fn principal_headers(user: &str, scopes: &[&str], kid: Option<&str>) -> Vec<(String, String)> {
     let mut fields = vec![
@@ -426,7 +398,6 @@ fn principal_headers(user: &str, scopes: &[&str], kid: Option<&str>) -> Vec<(Str
     ]
 }
 
-/// What a call answered: its data, or its error's tRPC code, message and cause code.
 #[derive(Debug, Clone, PartialEq)]
 enum Answer {
     Data(Json),
@@ -485,9 +456,7 @@ fn answer_of(status: u16, body: &str) -> Answer {
 enum Who {
     Person,
     Other,
-    /// The person's delegated key (`kid`).
     Key,
-    /// The person with `agents:read` and `identity:write` only.
     Reader,
 }
 
@@ -548,7 +517,6 @@ impl People {
         answer_of(res.status, &res.body)
     }
 
-    /// `agentWith(person, cap)`: a draft with the help search, its instructions and its own cap.
     fn agent_with(&self, cap: Option<&str>) -> String {
         let key = format!(
             "run:{}",
@@ -633,9 +601,6 @@ fn cost_of(ran: &Json) -> Amount {
     amt(&text(ran, "cost"))
 }
 
-// ── run.test.ts: own agent sessions and runs ────────────────────────────────
-
-/// "refuses a session while no cap is stored, and no session or run exists".
 #[test]
 fn refuses_a_session_while_no_cap_is_stored_and_no_session_or_run_exists() {
     let w = world_or_skip!();
@@ -651,7 +616,6 @@ fn refuses_a_session_while_no_cap_is_stored_and_no_session_or_run_exists() {
     assert!(p.runs(&id, 10).is_empty());
 }
 
-/// "opens only for the person with agents:execute, and binds the agent's tools and the run task".
 #[test]
 fn opens_only_for_the_person_with_agents_execute_and_binds_the_agents_tools_and_the_run_task() {
     let w = world_or_skip!();
@@ -689,7 +653,6 @@ fn opens_only_for_the_person_with_agents_execute_and_binds_the_agents_tools_and_
     assert_eq!(text(limits, "maxSpendPerSession"), "1");
 }
 
-/// "admits a run under the caps with its exact cost; the same request id twice is one run and one charge".
 #[test]
 fn admits_a_run_under_the_caps_with_its_exact_cost_the_same_request_id_twice_is_one_run() {
     let w = world_or_skip!();
@@ -716,7 +679,6 @@ fn admits_a_run_under_the_caps_with_its_exact_cost_the_same_request_id_twice_is_
     assert_eq!(text(&executed[0], "cost"), text(&ran, "cost"));
 }
 
-/// "refuses a run whose worst case passes the per-call cap before the engine: bills 0, holds nothing".
 #[test]
 fn refuses_a_run_whose_worst_case_passes_the_per_call_cap_before_the_engine() {
     let w = world_or_skip!();
@@ -745,7 +707,6 @@ fn refuses_a_run_whose_worst_case_passes_the_per_call_cap_before_the_engine() {
     assert_eq!(text(&runs[0], "cost"), "0");
 }
 
-/// "two runs at once whose worst cases together pass the per-session cap: exactly one is admitted, the other bills 0".
 #[test]
 fn two_runs_at_once_whose_worst_cases_together_pass_the_per_session_cap_admit_exactly_one() {
     let w = world_or_skip!();
@@ -777,7 +738,6 @@ fn two_runs_at_once_whose_worst_cases_together_pass_the_per_session_cap_admit_ex
     assert_eq!(text(refused, "cost"), "0");
 }
 
-/// "counts every session of the agent this month against the per-month cap".
 #[test]
 fn counts_every_session_of_the_agent_this_month_against_the_per_month_cap() {
     let w = world_or_skip!();
@@ -798,7 +758,6 @@ fn counts_every_session_of_the_agent_this_month_against_the_per_month_cap() {
         .get(0);
     let used = amt(&spent);
     assert!(used > Amount::ZERO);
-    // A fresh session has spent nothing, so one worst case fits the month only if the first session is not counted.
     let second = p.session(&id);
     w.limits_set(
         &id,
@@ -817,7 +776,6 @@ fn counts_every_session_of_the_agent_this_month_against_the_per_month_cap() {
     assert_eq!(w.calls(), 2);
 }
 
-/// "applies the agent's cap as it stands at run time, below the person's per-session value".
 #[test]
 fn applies_the_agents_cap_as_it_stands_at_run_time_below_the_persons_per_session_value() {
     let w = world_or_skip!();
@@ -837,8 +795,6 @@ fn applies_the_agents_cap_as_it_stands_at_run_time_below_the_persons_per_session
     assert!(w.holds().is_empty());
 }
 
-/// "refuses a delegated key: it cannot set limits, open a session or run". Setting limits is `own.limits.set`,
-/// own-controls' call, owed there; the session and the run are refused here.
 #[test]
 fn refuses_a_delegated_key_it_cannot_open_a_session_or_run() {
     let w = world_or_skip!();
@@ -863,8 +819,6 @@ fn refuses_a_delegated_key_it_cannot_open_a_session_or_run() {
     assert!(w.holds().is_empty());
 }
 
-/// "refuses a run the available balance cannot cover: funds insufficient, the engine never called, nothing billed or
-/// held".
 #[test]
 fn refuses_a_run_the_available_balance_cannot_cover() {
     let w = world_or_skip!();
@@ -886,7 +840,6 @@ fn refuses_a_run_the_available_balance_cannot_cover() {
     assert_eq!(text(&runs[0], "cost"), "0");
 }
 
-/// "refuses a run once the caps are cleared from under an open session".
 #[test]
 fn refuses_a_run_once_the_caps_are_cleared_from_under_an_open_session() {
     let w = world_or_skip!();
@@ -908,7 +861,6 @@ fn refuses_a_run_once_the_caps_are_cleared_from_under_an_open_session() {
     assert!(w.holds().is_empty());
 }
 
-/// "refuses another person's session, a session of another agent, and a closed session".
 #[test]
 fn refuses_another_persons_session_a_session_of_another_agent_and_a_closed_session() {
     let w = world_or_skip!();
@@ -942,10 +894,6 @@ fn refuses_another_persons_session_a_session_of_another_agent_and_a_closed_sessi
     assert!(w.holds().is_empty());
 }
 
-// ── unpaid.test.ts: a usage window the ledger could not charge ─────────────
-
-/// `ranOnce(fundWith)`: the person funded, their agent with caps, a session open and one run. Starts the balance at
-/// `fund` (the TypeScript deposits into a fresh ledger).
 fn ran_once(w: &World, p: &People, fund: &str) -> (String, String, Amount) {
     w.ledger.set(amt(fund));
     let id = p.agent_with(Some("1"));
@@ -955,7 +903,6 @@ fn ran_once(w: &World, p: &People, fund: &str) -> (String, String, Amount) {
     (id, session, cost_of(&ran))
 }
 
-/// `withdrawAllBut(leave)`: all but `leave` of the person's balance held away; returns what gives it back.
 fn withdraw_all_but(w: &World, leave: Amount) -> impl Fn() + '_ {
     let held = w.ledger.balance() - leave;
     w.ledger.set(leave);
@@ -965,7 +912,6 @@ fn withdraw_all_but(w: &World, leave: Amount) -> impl Fn() + '_ {
     }
 }
 
-/// `closeUnpaid`: the session closed while the person cannot pay its window: refused, and the window stays unpaid.
 fn close_unpaid<'w>(
     w: &'w World,
     p: &People,
@@ -991,7 +937,6 @@ fn refused_params(w: &World, session: &str) -> Json {
             )
             .unwrap()
             .get(0);
-    // `toEqual` reads an object whatever its keys' order; jsonb keeps its own.
     match json::parse(&raw).unwrap() {
         Json::Object(mut fields) => {
             fields.sort_by(|a, b| a.0.cmp(&b.0));
@@ -1001,7 +946,6 @@ fn refused_params(w: &World, session: &str) -> Json {
     }
 }
 
-/// An object with its keys sorted, as `refused_params` reads one.
 fn sorted<const N: usize>(fields: [(&str, Json); N]) -> Json {
     let mut fields: Vec<(String, Json)> =
         fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect();
@@ -1009,7 +953,6 @@ fn sorted<const N: usize>(fields: [(&str, Json); N]) -> Json {
     Json::Object(fields)
 }
 
-/// "keeps the session open and the window unpaid on its charge key; nothing moves".
 #[test]
 fn keeps_the_session_open_and_the_window_unpaid_on_its_charge_key_nothing_moves() {
     let w = world_or_skip!();
@@ -1030,8 +973,6 @@ fn keeps_the_session_open_and_the_window_unpaid_on_its_charge_key_nothing_moves(
     assert_eq!(w.ledger.house(), Amount::ZERO);
 }
 
-/// "with the grace blank, the next run refuses agents.overage_grace_unset before the engine: no claim, no hold, bills
-/// 0". That the Limits page reads the grace as blank is `own.limits.get`'s, own-controls' call, owed there.
 #[test]
 fn with_the_grace_blank_the_next_run_refuses_overage_grace_unset_before_the_engine() {
     let w = world_or_skip!();
@@ -1061,7 +1002,6 @@ fn with_the_grace_blank_the_next_run_refuses_overage_grace_unset_before_the_engi
     assert_eq!(text(refused, "status"), "refused");
     assert_eq!(text(refused, "refusalCode"), "agents.overage_grace_unset");
     assert_eq!(text(refused, "cost"), "0");
-    // The refusal names what is owed; the retry it made was refused for funds, so nothing moved.
     assert_eq!(
         refused_params(&w, &next),
         sorted([("owed", s(&format_amount(cost))), ("asset", s(FEE))])
@@ -1070,7 +1010,6 @@ fn with_the_grace_blank_the_next_run_refuses_overage_grace_unset_before_the_engi
     assert_eq!(w.ledger.house(), Amount::ZERO);
 }
 
-/// "with funds back, the next run retries the window on its same charge key first, charges it once, then runs".
 #[test]
 fn with_funds_back_the_next_run_retries_the_window_on_its_same_charge_key_first() {
     let w = world_or_skip!();
@@ -1094,7 +1033,6 @@ fn with_funds_back_the_next_run_retries_the_window_on_its_same_charge_key_first(
         .unwrap();
     assert_eq!(first.state, "settled");
     assert_eq!(first.charge_key, Some(key));
-    // Closing both sessions charges the new run's window, and nothing of the first again.
     p.close(&id, &session).data();
     p.close(&id, &next).data();
     assert_eq!(w.ledger.balance(), funded - cost - cost_of(&ran));
@@ -1102,7 +1040,6 @@ fn with_funds_back_the_next_run_retries_the_window_on_its_same_charge_key_first(
     assert_eq!(w.session_status(&session), "closed");
 }
 
-/// "with funds back, closing again retries on the same charge key and closes; a third close charges nothing more".
 #[test]
 fn with_funds_back_closing_again_retries_on_the_same_charge_key_and_closes() {
     let w = world_or_skip!();
@@ -1120,8 +1057,6 @@ fn with_funds_back_closing_again_retries_on_the_same_charge_key_and_closes() {
     assert_eq!(w.ledger.house(), cost);
 }
 
-/// "with a grace that covers what is owed, a run whose own worst case the balance covers starts; the window stays
-/// unpaid".
 #[test]
 fn with_a_grace_that_covers_what_is_owed_a_run_the_balance_covers_starts_the_window_stays_unpaid() {
     let w = world_or_skip!();
@@ -1131,7 +1066,6 @@ fn with_a_grace_that_covers_what_is_owed_a_run_the_balance_covers_starts_the_win
     for request in ["unpaid-run-1b", "unpaid-run-1c"] {
         owed += cost_of(&p.run(&id, &session, request).data());
     }
-    // A balance that covers one run's worst case but not the window: the ledger refuses the window for funds.
     assert!(owed > worst_of(TINY));
     let _held = close_unpaid(&w, &p, &id, &session, owed);
     assert_eq!(w.ledger.balance(), owed - Amount::from_scaled(1));
@@ -1150,14 +1084,12 @@ fn with_a_grace_that_covers_what_is_owed_a_run_the_balance_covers_starts_the_win
     assert_eq!(w.ledger.house(), Amount::ZERO);
 }
 
-/// "a grace never covers the run itself: a balance below its worst case refuses agents.funds_insufficient".
 #[test]
 fn a_grace_never_covers_the_run_itself() {
     let w = world_or_skip!();
     let p = w.build(TINY, None, 0);
     let (id, session, cost) = ran_once(&w, &p, "1");
     let _held = close_unpaid(&w, &p, &id, &session, cost);
-    // What is left is below the next run's worst case, whatever the grace forgives of the old window.
     assert_eq!(w.ledger.balance(), cost - Amount::from_scaled(1));
     assert!(cost - Amount::from_scaled(1) < worst_of(TINY));
     let graced = w.build(TINY, Some(cost), 0);
@@ -1173,7 +1105,6 @@ fn a_grace_never_covers_the_run_itself() {
     assert_eq!(w.ledger.house(), Amount::ZERO);
 }
 
-/// "two settles of one unpaid window at once charge it once and log one settlement".
 #[test]
 fn two_settles_of_one_unpaid_window_at_once_charge_it_once_and_log_one_settlement() {
     let w = world_or_skip!();
@@ -1201,8 +1132,6 @@ fn two_settles_of_one_unpaid_window_at_once_charge_it_once_and_log_one_settlemen
     );
 }
 
-/// "with a grace below what is owed, the next run refuses agents.overage_grace_exceeded naming what is owed and the
-/// grace". The Limits page's grace (`own.limits.get`) is own-controls' call, owed there.
 #[test]
 fn with_a_grace_below_what_is_owed_the_next_run_refuses_overage_grace_exceeded() {
     let w = world_or_skip!();
@@ -1229,8 +1158,6 @@ fn with_a_grace_below_what_is_owed_the_next_run_refuses_overage_grace_exceeded()
     );
 }
 
-/// "a ledger fault other than funds on the retry counts the window as owed: the run refuses with its code and its log
-/// row".
 #[test]
 fn a_ledger_fault_other_than_funds_on_the_retry_counts_the_window_as_owed() {
     let w = world_or_skip!();
@@ -1263,7 +1190,6 @@ fn a_ledger_fault_other_than_funds_on_the_retry_counts_the_window_as_owed() {
     assert_eq!(w.ledger.house(), Amount::ZERO);
 }
 
-/// "a run in a session whose current window is sealed refuses agents.window_sealed before the engine".
 #[test]
 fn a_run_in_a_session_whose_current_window_is_sealed_refuses_window_sealed() {
     let w = world_or_skip!();
@@ -1286,9 +1212,6 @@ fn a_run_in_a_session_whose_current_window_is_sealed_refuses_window_sealed() {
     );
 }
 
-// ── access.test.ts: the order the person asks the agent for ────────────────
-
-/// "the agent drafts one order from the words: side, size, asset and type; anything else is not understood".
 #[test]
 fn the_agent_drafts_one_order_from_the_words_anything_else_is_not_understood() {
     let w = world_or_skip!();

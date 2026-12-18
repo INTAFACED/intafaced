@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { api, fromUnits, journeyState, toUnits } from './stack.mjs';
-import { confirm, signUp, verify } from './desk.mjs';
+import { confirm, reviewSheet, signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { connectWhenAsked } from './dex.mjs';
 import {
@@ -18,8 +18,8 @@ import {
   venueBalance,
   venueForThisFile,
   venueInfo,
-  venueRecord,
 } from './venue.mjs';
+import { shownStamp } from './clock.mjs';
 
 // J-portfolio-04 #2 on the person's own venue account (docs/roadmap/journeys.json; project-state operation-zero/modules/
 // portfolio/acceptance/journeys.md), in the running app against the stack's TEST venue simulator: "Moves 1 TEST BTC from
@@ -37,7 +37,6 @@ const BUYS = [
 ];
 const MOVE = '1';
 const run = journeyState(`${J}-venue-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
-const ONE = toUnits('1');
 const SCALE = 10n ** 18n;
 
 test.describe.configure({ mode: 'default' });
@@ -49,15 +48,14 @@ function state() {
   return s;
 }
 
-/** The screen's dollar text for an exact amount (fmtUsd): under 1 dollar at up to 4 places, else cents, half-up. */
+const CENT = 10n ** 16n;
+/** The screen's dollar text for an exact amount: cents, half-up, and never a zero for a figure that is not zero. */
 function usd(units) {
   const abs = units < 0n ? -units : units;
-  const places = abs < ONE ? 4 : 2;
-  const step = 10n ** BigInt(18 - places);
-  const rounded = (abs + step / 2n) / step;
-  let frac = (rounded % 10n ** BigInt(places)).toString().padStart(places, '0');
-  if (places === 4) frac = frac.replace(/0{1,2}$/, '');
-  return `${units < 0n ? '−' : ''}$${(rounded / 10n ** BigInt(places)).toLocaleString('en-US')}.${frac}`;
+  const cents = (abs + CENT / 2n) / CENT;
+  const frac = (cents % 100n).toString().padStart(2, '0');
+  if (cents === 0n && abs !== 0n) return `${units < 0n ? '−' : ''}<$0.01`;
+  return `${units < 0n ? '−' : ''}$${(cents / 100n).toLocaleString('en-US')}.${frac}`;
 }
 
 /**
@@ -95,13 +93,7 @@ function carriedByHand(lots, amount) {
 }
 
 /** A lot's acquired time as the lots list writes a date and time on this device (Pnl.tsx `stamp`). */
-const writtenTime = (page, iso) =>
-  page.evaluate((at) => {
-    const text = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
-      .format(Date.parse(at))
-      .replace(',', '');
-    return `${text.slice(0, text.lastIndexOf(' '))}, ${text.slice(text.lastIndexOf(' ') + 1)}`;
-  }, iso);
+const writtenTime = (page, iso) => shownStamp(page, iso);
 
 /** The venue's own record of one account (the main account, or a sub-account of it). */
 async function venueOf(owner, subAccount, path, extra = {}) {
@@ -174,6 +166,8 @@ test(`${J} #2 moves 1 TEST BTC from the main venue account to a venue sub-accoun
     await page.getByRole('textbox', { name: 'Amount' }).first().fill(buy.amount);
     expect((await preview).status()).toBe(200);
     await page.getByRole('button', { name: 'Buy BTC' }).click();
+    // confirm() reads a review that is not open yet as one already closed; wait for it first (run 46789225715, twice).
+    await expect(reviewSheet(page)).toBeVisible();
     await confirm(page, 'buy');
     await continueInWallet(page);
     await expect(page.getByTestId('venue-bottom').getByTestId('venue-outcome')).toContainText('Filled on the venue.');

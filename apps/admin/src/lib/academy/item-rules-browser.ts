@@ -1,4 +1,3 @@
-/** Browser hop for the prerequisites and due dates section. Same-origin BFF only; the CSRF nonce is fetched per change. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { ItemRulesDeskReply, ItemRulesView } from './item-rules-model';
 import { isRecord } from '@intafaced/contracts/guards';
@@ -26,7 +25,6 @@ const unknown = (body: string): ItemRulesDeskReply => ({
   changed: 'unknown',
 });
 
-/** One change. A dropped connection is an unknown outcome: the section reads again and never repeats the change on its own. */
 export async function postItemRulesChange(body: Record<string, unknown>): Promise<ItemRulesDeskReply> {
   let headers: Record<string, string>;
   try {

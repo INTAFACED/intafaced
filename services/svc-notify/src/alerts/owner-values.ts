@@ -1,37 +1,14 @@
-/**
- * The alert owner values the founder sets on the charts settings page (C-ops-04, C-alerts-scan-03; J-charts-desk-18 #5 #6):
- *
- *   priceQuota       most price alerts one person may hold open, per plan
- *   triggerLogDays   how many days the alert trigger log is kept
- *
- *   notify.opsAlertOwnerValues.get   admin:read   every value, where it comes from, who set it and when, and the history
- *   notify.opsAlertOwnerValues.set   admin:write  one value per write, with a reason; a blank value clears it to "not set"
- *
- * A plan is the account plan of the owner's plan table (BK-acct-04, `BANK_PLANS_JSON`: one owner value, read by svc-bank
- * and here). It is the product's one plan. Nobody can subscribe yet, so every person is on
- * the table's default plan, the bank's own rule. A blank table is "not set": no plan quota applies and the page says so.
- * Each write is one append-only row, so the rows are the audit: who,
- * when, the old and new value, and the reason, all in one insert. A value the page has never written falls back to the
- * deployment's own setting (NOTIFY_ALERT_MAX_ACTIVE_PRICE, NOTIFY_ALERT_TRIGGER_LOG_DAYS), and the page says which one
- * applies. A cleared value is "not set" and refuses the action that needs it; nothing here holds a default number.
- */
 import type { Sql } from 'postgres';
 import { hasScope, type Principal } from '@intafaced/auth';
 
-/** A plan id of the owner's table: lower case, as svc-bank parses it. */
 export type AlertPlan = string;
 export const PLAN_ID = /^[a-z][a-z0-9-]{0,31}$/;
 
-/** The owner's account plans, as much of the table as alerts need: the ids, their names, and the default. */
 export interface AccountPlans {
   readonly defaultPlanId: string;
   readonly plans: readonly { readonly id: string; readonly name: string }[];
 }
 
-/**
- * The owner's plan table from its JSON (`{ defaultPlanId, plans: [{ id, name, … }] }`, the bank's shape), or null when it
- * is blank or not in shape: then no plan is known and the page says "not set".
- */
 export function parseAccountPlans(raw: string | undefined | null): AccountPlans | null {
   if (!raw?.trim()) return null;
   let parsed: unknown;
@@ -56,7 +33,6 @@ export function parseAccountPlans(raw: string | undefined | null): AccountPlans 
 export const ALERT_OWNER_KEYS = ['priceQuota', 'triggerLogDays'] as const;
 export type AlertOwnerKey = (typeof ALERT_OWNER_KEYS)[number];
 
-/** Schema bounds for a set value; they bound what may be stored, they are not defaults. */
 const ALERT_OWNER_BOUNDS: Readonly<Record<AlertOwnerKey, number>> = { priceQuota: 10_000, triggerLogDays: 3_650 };
 
 export const NOTIFY_OWNER_VALUE_STALE = 'notify.owner_value_stale' as const;
@@ -76,7 +52,6 @@ export class AlertOwnerValueError extends Error {
   }
 }
 
-/** What the deployment's own settings say, used only for a value the page has never written. */
 export interface DeploymentAlertValues {
   readonly maxActivePrice: number | null;
   readonly triggerLogDays: number | null;
@@ -84,13 +59,9 @@ export interface DeploymentAlertValues {
 
 export interface OwnerValueView {
   readonly key: AlertOwnerKey;
-  /** The plan for a quota; null for the retention. */
   readonly plan: AlertPlan | null;
-  /** What applies now; null is "not set". */
   readonly value: number | null;
-  /** `page`: set on the settings page. `deployment`: never set on the page, the deployment's setting applies. */
   readonly source: 'page' | 'deployment';
-  /** The id of the newest page write for this value, or "0"; a write must name it. */
   readonly version: string;
   readonly operatorId: string | null;
   readonly reason: string | null;
@@ -109,11 +80,9 @@ export interface OwnerValueChange {
 }
 
 export interface AlertOwnerValuesView {
-  /** The owner's plans, or null while the plan table is not set. */
   readonly plans: AccountPlans | null;
   readonly quotas: readonly OwnerValueView[];
   readonly triggerLogDays: OwnerValueView;
-  /** Newest first. */
   readonly history: readonly OwnerValueChange[];
   readonly canWrite: boolean;
 }
@@ -140,10 +109,6 @@ type Row = {
 
 const slot = (key: AlertOwnerKey, plan: AlertPlan | null) => `${key}:${plan ?? ''}`;
 
-/**
- * The plan a person is on: the account's own plan id where one can be read, else the default plan. No subscription can be
- * made yet (svc-bank, BK-acct-04), so it is the default for everyone. Null while the plan table is not set.
- */
 export function planOf(plans: AccountPlans | null, accountPlanId?: string | null): AlertPlan | null {
   if (!plans) return null;
   if (accountPlanId && plans.plans.some((p) => p.id === accountPlanId)) return accountPlanId;
@@ -157,7 +122,6 @@ export class AlertOwnerValues {
     private readonly plans: AccountPlans | null,
   ) {}
 
-  /** The plan this person's quota is read for (the default plan for everyone today), or null while no plan table is set. */
   planFor(accountPlanId?: string | null): AlertPlan | null {
     return planOf(this.plans, accountPlanId);
   }
@@ -188,11 +152,9 @@ export class AlertOwnerValues {
     return { key, plan, value, source: 'deployment', version: '0', operatorId: null, reason: null, updatedAt: null };
   }
 
-  /** What applies to a person on `plan` now. One read; nothing is cached, so a saved value applies to the next create. */
   async effective(plan: AlertPlan | null): Promise<{ maxActivePrice: number | null; triggerLogDays: number | null }> {
     const latest = await this.latest();
     return {
-      // No plan table: no plan quota can apply, so the deployment's own setting does, as before plans existed.
       maxActivePrice:
         plan === null ? this.deployment.maxActivePrice : this.viewOf('priceQuota', plan, latest.get(slot('priceQuota', plan))).value,
       triggerLogDays: this.viewOf('triggerLogDays', null, latest.get(slot('triggerLogDays', null))).value,

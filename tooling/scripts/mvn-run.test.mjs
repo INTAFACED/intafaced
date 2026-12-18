@@ -1,4 +1,3 @@
-// node:test file of mvn-run.mjs (#8121). The failure texts are copied from run 43227496169, job 131214736321.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -39,7 +38,6 @@ test('a failing test, a compile error or no output is never a resolution failure
   assert.equal(isResolutionFailure(undefined), false);
 });
 
-/** A spawnSync stand-in that answers from a script of results and records each call. */
 function fakeMaven(results) {
   const calls = [];
   const spawn = (cmd, args, opts) => {
@@ -104,18 +102,10 @@ test('each attempt reaches the output sink, and cwd and env pass through', () =>
   assert.equal(calls[1].opts.env, env);
 });
 
-// #9531 (run 44953598502): Central answered "Could not find artifact" for exec-maven-plugin 3.5.0 past the -U retry.
-// The retry above only covers a blip; the fix that stops CI asking Central at all is a cache of each package's Maven
-// repository: the test-infra action restores it, and the Tests job saves it only after that package's Maven tests ran
-// (a job that ran only `build:jar` lacks the test plugins: PR #9537's first run, shard 3). These read both files and
-// fail when a repository is left uncached, keyed on anything but its pom.xml, cached with Maven's records of a failed
-// fetch (which would carry a miss into every run), saved by a job that did not run its tests, or saved under another
-// path or key than the one restored.
 const ACTION = readFileSync(new URL('../../.github/actions/test-infra/action.yml', import.meta.url), 'utf8');
 const CI = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
-const MAVEN_PACKAGES = ['packages/sbe-codec', 'services/svc-fix'];
+const MAVEN_PACKAGES = ['packages/sbe-codec'];
 
-/** The `uses: <action>` step in `yaml` whose path block names `dir`'s Maven repository, as { path, key, if } or null. */
 function cacheStep(yaml, action, dir) {
   const step = yaml
     .split(/\n(?=\s+- (?:name|uses|id): )/)
@@ -128,7 +118,6 @@ function cacheStep(yaml, action, dir) {
   return { path, key: step.match(/^\s+key: (.+)$/m)?.[1] ?? '', if: step.match(/^\s+if: (.+)$/m)?.[1] ?? '' };
 }
 
-/** The problems with `dir`'s Maven repository cache across the action and the Tests job, or [] when it holds. */
 function mavenRepoCacheProblems(action, ci, dir) {
   const restore = cacheStep(action, 'actions/cache/restore', dir);
   const save = cacheStep(ci, 'actions/cache/save', dir);
@@ -148,7 +137,6 @@ function mavenRepoCacheProblems(action, ci, dir) {
 
 test('#9531: every package Maven runs for restores its Maven repository, saved only after its tests ran, no failed fetch kept', () => {
   for (const dir of MAVEN_PACKAGES) {
-    // The repository the package's own toolchain points Maven at is the one cached.
     assert.match(
       readFileSync(new URL(`../../${dir}/scripts/ensure-toolchain.mjs`, import.meta.url), 'utf8'),
       /MAVEN_REPO: join\(\w+, 'm2'\)/,

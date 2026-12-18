@@ -2,12 +2,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
-import postgres from 'postgres';
-import { founderDisputeListSchema } from '@intafaced/contracts';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import {
   merchantClearing,
-  type LedgerClient,
+  type MemoryLedgerBook,
   MemoryLedger,
   formatAmount,
   merchantProceeds,
@@ -15,25 +13,16 @@ import {
   type PostRequest,
 } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { DISPUTE_FEE_NOTE } from './chargeback-ledger.js';
 import { PostgresDisputeCaseStore } from './fraud/dispute-case-store.js';
 import { memoryPayoutDestinations } from './merchant-payout-destination.js';
-import { createFounderMerchantReads } from './namespaces/founder-merchant-reads.js';
-import { listControlAudit } from './control/audit.js';
 import { PayService, type PaymentView } from './payment-service.js';
 import { truncatePayForTest } from './payment-events-test-reset.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { RailRegistry } from './rails/registry.js';
 import { signPayload } from './rails/webhook-signature.js';
-
-/**
- * A dispute opens on a payment that is already frozen into a pending settlement. Its clearing left through the
- * opening post, so the frozen gross is no longer all there. Posting it would take other payments' clearing.
- */
+import { payLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-// Main loads every up migration. That includes 0009_pay_submerchant_tree.sql,
-// which createMerchant needs for parent_merchant_id.
 const drizzleDir = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -48,10 +37,6 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
   if (envUrl) {
     const parsed = new URL(envUrl);
     const name = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
-    // createTestDatabase refuses an admin connection whose database does not
-    // end in _test. The shared lead Postgres (test-db.env) is named "test";
-    // the same server already has intafaced_test, and the per-run database
-    // is created from that admin connection.
     if (!name.endsWith('_test')) parsed.pathname = '/intafaced_test';
     return { url: parsed.toString(), stop: async () => undefined };
   }
@@ -86,7 +71,7 @@ describe('a dispute on a payment frozen into a pending settlement', { timeout: 3
     );
     base = new MemoryLedger();
     gate = { blockSettle: true };
-    const ledger: LedgerClient = {
+    const ledger: MemoryLedgerBook = {
       post: async (request: PostRequest) => {
         if (gate.lostReply && request.reason === 'pay.settled') {
           await base.post(request);
@@ -100,8 +85,9 @@ describe('a dispute on a payment frozen into a pending settlement', { timeout: 3
       getTx: (txId) => base.getTx(txId),
       getTxByKey: (key) => base.getTxByKey(key),
     };
-    const card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
-    pay = new PayService(sql, ledger, new RailRegistry([card]), {
+    const card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300, now: () => new Date('2026-06-01T00:00:00.000Z') });
+    pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([card]), {
+      now: () => new Date('2026-06-01T00:00:00.000Z'),
       payoutDestinations: memoryPayoutDestinations(),
       linkDefaultTtlDays: 30,
       linkMaxTtlDays: 365,
@@ -118,7 +104,7 @@ describe('a dispute on a payment frozen into a pending settlement', { timeout: 3
 
   function signed(payload: Record<string, unknown>) {
     const body = JSON.stringify(payload);
-    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const timestamp = Math.floor(Date.parse('2026-06-01T00:00:00.000Z') / 1000).toString();
     return {
       headers: { 'x-sandbox-signature': signPayload(SECRET, timestamp, body), 'x-sandbox-timestamp': timestamp },
       body,
@@ -144,8 +130,8 @@ describe('a dispute on a payment frozen into a pending settlement', { timeout: 3
   const window = () => ({
     window: 'w-dispute-pending',
     assetId: 'USDT',
-    from: new Date(Date.now() - 24 * 3600_000),
-    to: new Date(Date.now() + 24 * 3600_000),
+    from: new Date(0),
+    to: new Date('2099-01-01T00:00:00Z'),
   });
 
   it('refuses to post the frozen gross, so other payments keep their clearing', async () => {
@@ -153,10 +139,8 @@ describe('a dispute on a payment frozen into a pending settlement', { timeout: 3
     const disputed = await captured(merchant.id, '100');
     await captured(merchant.id, '50');
 
-    // Freeze both into a window; the ledger post fails, so the window stays pending.
     await expect(pay.settleWindow({ merchantId: merchant.id, ...window() })).rejects.toThrow(/simulated ledger outage/);
 
-    // A later payment is not in the window. Its clearing is what a bad post would take.
     await captured(merchant.id, '100');
 
     await pay.handleWebhook(
@@ -186,7 +170,6 @@ describe('a dispute on a payment frozen into a pending settlement', { timeout: 3
     const disputed = await captured(merchant.id, '100');
     await captured(merchant.id, '50');
 
-    // The ledger books the settlement, but the reply is lost, so the window stays pending.
     gate.blockSettle = false;
     gate.lostReply = true;
     await expect(pay.settleWindow({ merchantId: merchant.id, ...window() })).rejects.toThrow(/lost reply/);

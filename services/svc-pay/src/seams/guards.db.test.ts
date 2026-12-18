@@ -8,7 +8,7 @@ import { MemoryLedger, parseAmount as amt } from '@intafaced/ledger-client';
 import { PayService } from '../payment-service.js';
 import { truncatePayForTest } from '../payment-events-test-reset.js';
 import { memoryPayoutDestinations } from '../merchant-payout-destination.js';
-import { installPayoutDestinationShim } from '../payout-destination-test-shim.js';
+import { installPayoutDestinationShim } from '../payout-destination.testkit.js';
 import { RailRegistry } from '../rails/registry.js';
 import { CardSandboxAdapter } from '../rails/card-sandbox.js';
 import { CryptoNativeAdapter } from '../rails/crypto-native.js';
@@ -17,14 +17,8 @@ import { MemoryChain } from '../rails/chain-port.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from '../routing/decide.js';
 import { composeGuards, PayGuardRefusal, type PartialPayGuards } from './guards.js';
 import { createCategoryGuards } from '../onboarding-policy/category.js';
+import { payLedgerOver } from '../ledger-client.js';
 
-/**
- * The seams are wired into the real money paths (not just defined).
- *
- * Same Postgres arrangement as payment-service.test.ts: `TEST_DATABASE_URL`, or
- * a Testcontainer when it is unset. The existing svc-pay suites running with
- * NO guards passed are the proof that the defaults preserve behaviour.
- */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -89,7 +83,7 @@ describe('guard seams are called on the real money paths', () => {
   }, 30_000);
 
   const service = (parts: PartialPayGuards = {}) =>
-    new PayService(sql, ledger, rails, { payoutDestinations: memoryPayoutDestinations(), guards: composeGuards(parts) });
+    new PayService(sql, payLedgerOver(ledger), rails, { payoutDestinations: memoryPayoutDestinations(), guards: composeGuards(parts) });
 
   async function capturedCryptoPayment(pay: PayService, merchantId: string, amount = '10') {
     const created = await pay.createPayment({
@@ -111,8 +105,8 @@ describe('guard seams are called on the real money paths', () => {
       merchantId,
       window,
       assetId: 'USDT',
-      from: new Date(Date.now() - 24 * 3600_000),
-      to: new Date(Date.now() + 24 * 3600_000),
+      from: new Date(0),
+      to: new Date('2099-01-01T00:00:00Z'),
     });
 
   it('payment, settlement and payout hooks fire with the right context; conversion stays uncalled', async () => {
@@ -165,7 +159,7 @@ describe('guard seams are called on the real money paths', () => {
 
   it('public checkout goes through beforePaymentAdmit; a raw guard error refuses closed and leaves no payment or session', async () => {
     const checkout = (parts: PartialPayGuards = {}) =>
-      new PayService(sql, ledger, rails, {
+      new PayService(sql, payLedgerOver(ledger), rails, {
         payoutDestinations: memoryPayoutDestinations(),
         guards: composeGuards(parts),
         checkoutRiskBand: 'low',
@@ -206,7 +200,7 @@ describe('guard seams are called on the real money paths', () => {
 
   it('RC-merchant-08: a prohibited category or a blank reserve opens no checkout session, and a restricted one takes no card payment', async () => {
     const checkout = () =>
-      new PayService(sql, ledger, rails, {
+      new PayService(sql, payLedgerOver(ledger), rails, {
         payoutDestinations: memoryPayoutDestinations(),
         guards: composeGuards(createCategoryGuards({ sql })),
         checkoutRails: [
@@ -230,7 +224,6 @@ describe('guard seams are called on the real money paths', () => {
     const pay = checkout();
     const m = await pay.createMerchant({ userId: USER, pricing: { feeBps: 0 } });
     const link = await pay.createPaymentLink({ merchantId: m.id, label: 'TEST category checkout', amount: amt('8'), currency: 'USDT' });
-    // TEST DATA ONLY: two categories written straight to the table (the founder flow is proved in category.db.test.ts).
     await sql`
       INSERT INTO pay.business_categories (key, label, class, reserve_percent, reserve_hold_days, extra_documents, version, updated_by, approved_by)
       VALUES ('test-weapons', 'TEST Weapons', 'prohibited', NULL, NULL, '{}', 1, 'founder-a', 'founder-b'),
@@ -255,7 +248,6 @@ describe('guard seams are called on the real money paths', () => {
     ).rejects.toMatchObject({ code: 'pay.category_rail_refused' });
     expect(await sql`SELECT id FROM pay.checkout_sessions`).toHaveLength(0);
 
-    // A restricted category with blank reserve terms opens no session either, refused by name before any row.
     await sql`
       INSERT INTO pay.business_categories (key, label, class, reserve_percent, reserve_hold_days, extra_documents, version, updated_by, approved_by)
       VALUES ('test-games', 'TEST Games', 'restricted', NULL, NULL, '{}', 1, 'founder-a', 'founder-b')
@@ -270,7 +262,6 @@ describe('guard seams are called on the real money paths', () => {
     await pay.openCheckoutSession({ linkToken: link.token, geoCountry: 'ID', method: 'crypto' });
     expect(await sql`SELECT rail_adapter FROM pay.payments`).toEqual([{ rail_adapter: 'crypto-native' }]);
 
-    // A standard category (OWNER 108) takes a card payment, through the same admission guard.
     await sql`
       INSERT INTO pay.business_categories (key, label, class, reserve_percent, reserve_hold_days, extra_documents, version, updated_by, approved_by)
       VALUES ('test-shop', 'TEST Shop', 'standard', NULL, NULL, '{}', 1, 'founder-a', 'founder-b')
@@ -323,7 +314,6 @@ describe('guard seams are called on the real money paths', () => {
     const held = (await ledger.balances('user', USER)).filter((b) => b.account.kind === 'hold').reduce((a, b) => a + b.amount, 0n);
     expect(held).toBe(0n);
 
-    // Lifting the refusal lets the same admitted payout complete: nothing was lost.
     const paid = await open.payoutSettlement(request);
     expect(paid.status).toBe('paid_out');
     expect(chain.outboundTransfers()).toHaveLength(1);

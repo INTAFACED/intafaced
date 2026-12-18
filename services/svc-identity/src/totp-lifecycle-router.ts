@@ -1,15 +1,14 @@
-import { z } from 'zod';
-import { router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
+import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError } from './auth/auth-service.js';
 import { SecurityStepUpError, toSecurityStepUpTrpc, type SecurityStepUp } from './auth/security-step-up.js';
 import { TotpLifecycleError, type TotpLifecycle } from './auth/totp-lifecycle.js';
 import { userCopy } from './user-copy.js';
-import { requestId, approvalId, code } from '@intafaced/contracts/identity-call-schemas';
 import {
   IDENTITY_TOTP_MANAGE_STATUS,
   IDENTITY_TOTP_MANAGE_REPLACE_START,
   IDENTITY_TOTP_MANAGE_DISABLE,
   IDENTITY_TOTP_MANAGE_RENAME,
+  IDENTITY_TOTP_MANAGE_REPLACE_CONFIRM,
 } from '@intafaced/contracts/identity-totp-manage-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from './record-refusal.js';
@@ -27,11 +26,6 @@ function mapError(err: unknown): never {
   return toSecurityStepUpTrpc(err);
 }
 
-/**
- * Top-level `totpManage` (not nested under `totp`, so mergeRouters cannot replace the older enrol door).
- * Disable and replace validate input, then spend the step-up approval, then prove the current authenticator
- * with a code or a recovery code (counted on the MFA lockout), then write.
- */
 export function createTotpLifecycleRouter(lifecycle: TotpLifecycle, stepUp: SecurityStepUp) {
   return router({
     totpManage: router({
@@ -61,7 +55,6 @@ export function createTotpLifecycleRouter(lifecycle: TotpLifecycle, stepUp: Secu
         IDENTITY_TOTP_MANAGE_DISABLE,
         async ({ ctx, input }) => {
           try {
-            // Already off answers ok before the guard: the guard needs a second factor, and there is none left.
             if (!(await lifecycle.isEnabled(ctx.principal.userId))) return { disabled: true as const, recoveryCodeSpent: false };
             await stepUp.require(
               ctx.principal,
@@ -81,7 +74,6 @@ export function createTotpLifecycleRouter(lifecycle: TotpLifecycle, stepUp: Secu
         async ({ ctx, input }) => {
           try {
             if (!ctx.principal.mfa) {
-              // Typed as every other step-up refusal, so the page offers "Confirm it is you".
               if (!input) throw new SecurityStepUpError('identity.step_up_required');
               await stepUp.assertHeld(
                 ctx.principal,
@@ -97,27 +89,9 @@ export function createTotpLifecycleRouter(lifecycle: TotpLifecycle, stepUp: Secu
         },
         codedRefusal,
       ),
-      replaceConfirm: scopedProcedure('identity:write')
-        .input(
-          z
-            .object({
-              secret: z.string().min(16).max(128),
-              newCode: z.string().regex(/^\d{6}$/),
-              currentCode: code,
-              clientRequestId: requestId,
-              stepUpApprovalId: approvalId,
-            })
-            .strict(),
-        )
-        .output(
-          z.object({
-            replaced: z.literal(true),
-            recoveryCodeSpent: z.boolean(),
-            recoveryCodes: z.array(z.string()),
-            sessionsEnded: z.number().int().min(0),
-          }),
-        )
-        .mutation(async ({ ctx, input }) => {
+      replaceConfirm: mountRecord(
+        IDENTITY_TOTP_MANAGE_REPLACE_CONFIRM,
+        async ({ ctx, input }) => {
           try {
             await stepUp.require(
               ctx.principal,
@@ -129,7 +103,9 @@ export function createTotpLifecycleRouter(lifecycle: TotpLifecycle, stepUp: Secu
           } catch (err) {
             return mapError(err);
           }
-        }),
+        },
+        codedRefusal,
+      ),
     }),
   });
 }

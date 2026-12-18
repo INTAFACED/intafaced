@@ -10,8 +10,6 @@ const stub = (answers: Record<string, string>): Transport =>
   })) as unknown as Transport;
 
 describe('withGasHeadroom', () => {
-  // The lending market does more work once the block timestamp has moved, so a bare estimate made in the same
-  // second as the previous block runs out of gas when the real block lands a second later.
   it('doubles an eth_estimateGas answer', async () => {
     const t = withGasHeadroom(stub({ eth_estimateGas: '0x19a04' }))({ chain: undefined });
     expect(await t.request({ method: 'eth_estimateGas' })).toBe('0x33408');

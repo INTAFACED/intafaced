@@ -1,5 +1,5 @@
 import type http from 'node:http';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatAmount } from '@intafaced/ledger-client/money';
 import {
   loadOrderRecording,
@@ -8,21 +8,16 @@ import {
   runRecordedOrder,
   startHyperliquidVenueServer,
 } from '@intafaced/venue-hyperliquid';
-import { HttpUserVenue } from './http-user-venue.js';
-
-/**
- * svc-trade reaches the Hyperliquid test network as a running venue, over the same HTTP venue protocol as every
- * venue (http-user-venue.ts), with the venue's answers played back from a recording (`hl-recorded`), so CI needs no
- * network. A TEST order placed through svc-trade's client reaches the venue, is accepted, and its fill reads back.
- */
+import { HttpUserVenue, type HttpUserVenueOptions } from './http-user-venue.js';
 
 let server: http.Server | null = null;
 afterEach(async () => {
+  vi.restoreAllMocks();
   await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
   server = null;
 });
 
-async function connect() {
+async function connect(opts: Partial<HttpUserVenueOptions> = {}) {
   const started = await startHyperliquidVenueServer({
     host: '127.0.0.1',
     port: 0,
@@ -31,16 +26,22 @@ async function connect() {
     clock: () => new Date(RECORDED_ORDER_NOW_MS),
   });
   server = started.server;
-  return HttpUserVenue.connect({ baseUrl: started.url, timeoutMs: 5_000 });
+  return HttpUserVenue.connect({ baseUrl: started.url, timeoutMs: 5_000, ...opts });
 }
 
 describe('the Hyperliquid test network behind the HTTP venue protocol (hl-recorded)', () => {
   it('connects as a TEST partner-sandbox venue on the wallet chain the venue signs user actions on', async () => {
     const venue = await connect();
     expect(venue.venue).toMatchObject({ id: 'hyperliquid-testnet', proofLevel: 'partner-sandbox' });
-    expect(venue.venue.displayName).toMatch(/^TEST /);
+    expect(venue.venue.displayName).toBe('Hyperliquid testnet');
     expect(venue.chainId).toBe(421_614);
-    expect(venue.depositRoute).toBeNull();
+    expect(venue.depositRoute).toMatchObject({
+      chainId: 421_614,
+      address: '0x08cfc1b6b2dcf36a1480b99353a354aa8ac56f89',
+      token: '0x1baabb04529d43a73232b713c0fe471f7c7334d5',
+      tokenDecimals: 6,
+      minimum: '5',
+    });
   });
 
   it('a TEST order reaches the venue, is accepted, reads back filled, and its fill is listed', async () => {

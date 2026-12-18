@@ -1,7 +1,3 @@
-/**
- * OPS-alerts-03 reads and writes: the active-alert overview, a heartbeat, templates and the quality policy.
- * `alerts.list` stays the unprobed external source. This file does not send a notification and does not invent a count.
- */
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import { router, scopedProcedure } from '@intafaced/contracts/trpc';
@@ -35,7 +31,7 @@ const requirementSchema = z.object({
   mode: z.enum(['detect', 'enforce']),
 });
 
-export function heartbeatJudgement(last: HeartbeatRow | null, maxAgeSeconds: number | null, nowIso: string) {
+function heartbeatJudgement(last: HeartbeatRow | null, maxAgeSeconds: number | null, nowIso: string) {
   if (maxAgeSeconds === null) {
     return { last, maxAgeSeconds: null, overdue: null, code: OPS_HEARTBEAT_WINDOW_UNSET };
   }
@@ -73,9 +69,83 @@ export interface AlertDeskDeps {
   readonly alertState?: AlertStateStore;
   readonly alertRules?: AlertRules;
   readonly alertDesk?: AlertDeskStore;
-  /** Blank owner window. Null means overdue is not computed. */
   readonly alertHeartbeatMaxAgeSeconds?: number | null;
 }
+
+const inlineSchema1 = z.object({ limit: z.number().int().min(1).max(200).optional(), state: z.enum(['pending', 'firing']).optional() });
+const inlineSchema2 = z.object({
+  asOf: z.string(),
+  items: z.array(
+    z.object({
+      ruleId: z.string().guid(),
+      ruleName: z.string().nullable(),
+      instance: z.string(),
+      state: z.enum(['pending', 'firing']),
+      health: z.enum(['ok', 'error', 'no_data']),
+      epoch: z.number().int(),
+      pendingSince: z.string().nullable(),
+      firingSince: z.string().nullable(),
+      lastEvaluatedAt: z.string(),
+      lastValue: z.string().nullable(),
+      lastCode: z.string().nullable(),
+      panel: z.object({ dashboardUid: z.string(), panelId: z.string() }).nullable(),
+    }),
+  ),
+  truncated: z.boolean(),
+});
+const inlineSchema3 = z.object({ reason: reasonField, idempotencyKey: z.string() });
+const inlineSchema4 = z.object({ key: z.string(), actor: z.string(), reason: z.string(), recordedAt: z.string() });
+const inlineSchema5 = z.object({
+  last: z.object({ key: z.string(), actor: z.string(), reason: z.string(), recordedAt: z.string() }).nullable(),
+  maxAgeSeconds: z.number().int().positive().nullable(),
+  overdue: z.boolean().nullable(),
+  code: z.string().nullable(),
+});
+const inlineSchema6 = z.object({ name: z.string().min(1).max(63), source: z.enum(['label', 'query']) });
+const inlineSchema7 = z.discriminatedUnion('sample', [
+  z.object({ sample: z.literal('TEST') }),
+  z.object({
+    sample: z.literal('custom'),
+    labels: z.record(z.string().regex(/^[a-z][a-z0-9_]{0,62}$/), z.string().max(200)).optional(),
+    query: z.record(z.string().regex(/^[a-z][a-z0-9_]{0,62}$/), z.string().max(200)).optional(),
+  }),
+]);
+const inlineSchema8 = z.object({
+  title: z.string(),
+  body: z.string(),
+  missing: z.array(z.string()),
+  sample: z.enum(['TEST', 'custom']),
+});
+const inlineSchema9 = z.object({ limit: z.number().int().min(1).max(200).optional() });
+const inlineSchema10 = z.object({ name: z.string() });
+const inlineSchema11 = z.object({
+  version: z.number().int(),
+  requirements: z.array(requirementSchema),
+  actor: z.string(),
+  reason: z.string(),
+  updatedAt: z.string(),
+});
+const inlineSchema12 = z.object({
+  requirements: z.array(requirementSchema).max(20),
+  reason: reasonField,
+  idempotencyKey: z.string(),
+  expectedVersion: z.number().int().min(1).optional(),
+});
+const inlineSchema13 = z.object({ limit: z.number().int().min(1).max(200).optional() });
+const inlineSchema14 = z.object({
+  findings: z
+    .array(
+      z.object({
+        ruleId: z.string().guid(),
+        name: z.string(),
+        missing: z.array(z.object({ kind: z.enum(['annotation', 'label']), key: z.string(), mode: z.enum(['detect', 'enforce']) })),
+      }),
+    )
+    .nullable(),
+  checked: z.number().int().nullable(),
+  truncated: z.boolean().nullable(),
+  code: z.string().nullable(),
+});
 
 export function createAlertDeskRoutes(deps: AlertDeskDeps) {
   const needDesk = (): AlertDeskStore => {
@@ -96,29 +166,8 @@ export function createAlertDeskRoutes(deps: AlertDeskDeps) {
   };
 
   const activity = reader
-    .input(z.object({ limit: z.number().int().min(1).max(200).optional(), state: z.enum(['pending', 'firing']).optional() }))
-    .output(
-      z.object({
-        asOf: z.string(),
-        items: z.array(
-          z.object({
-            ruleId: z.string().guid(),
-            ruleName: z.string().nullable(),
-            instance: z.string(),
-            state: z.enum(['pending', 'firing']),
-            health: z.enum(['ok', 'error', 'no_data']),
-            epoch: z.number().int(),
-            pendingSince: z.string().nullable(),
-            firingSince: z.string().nullable(),
-            lastEvaluatedAt: z.string(),
-            lastValue: z.string().nullable(),
-            lastCode: z.string().nullable(),
-            panel: z.object({ dashboardUid: z.string(), panelId: z.string() }).nullable(),
-          }),
-        ),
-        truncated: z.boolean(),
-      }),
-    )
+    .input(inlineSchema1)
+    .output(inlineSchema2)
     .query(({ input }) =>
       (async () => {
         try {
@@ -162,13 +211,12 @@ export function createAlertDeskRoutes(deps: AlertDeskDeps) {
     );
 
   const heartbeat = writer
-    .input(z.object({ reason: reasonField, idempotencyKey: z.string() }))
-    .output(z.object({ key: z.string(), actor: z.string(), reason: z.string(), recordedAt: z.string() }))
+    .input(inlineSchema3)
+    .output(inlineSchema4)
     .mutation(({ ctx, input }) =>
       (async () => {
         try {
           const who = staff(ctx, input.reason, input.idempotencyKey);
-          // A pressed beat is a test. It is not the pipeline beat heartbeatStatus reads.
           return await needDesk().recordTestBeat({
             key: who.key,
             fingerprint: fingerprintOf({ reason: input.reason }),
@@ -182,30 +230,21 @@ export function createAlertDeskRoutes(deps: AlertDeskDeps) {
       })(),
     );
 
-  const heartbeatStatus = reader
-    .output(
-      z.object({
-        last: z.object({ key: z.string(), actor: z.string(), reason: z.string(), recordedAt: z.string() }).nullable(),
-        maxAgeSeconds: z.number().int().positive().nullable(),
-        overdue: z.boolean().nullable(),
-        code: z.string().nullable(),
-      }),
-    )
-    .query(() =>
-      (async () => {
-        try {
-          if (!deps.alertDesk) {
-            throw new OpsError(OPS_ALERT_STORAGE_UNCONFIGURED, 'No durable storage is configured for heartbeats. No beat is listed.');
-          }
-          const last = await deps.alertDesk.latestHeartbeat();
-          return heartbeatJudgement(last, deps.alertHeartbeatMaxAgeSeconds ?? null, deps.now());
-        } catch (err) {
-          return deskError(err);
+  const heartbeatStatus = reader.output(inlineSchema5).query(() =>
+    (async () => {
+      try {
+        if (!deps.alertDesk) {
+          throw new OpsError(OPS_ALERT_STORAGE_UNCONFIGURED, 'No durable storage is configured for heartbeats. No beat is listed.');
         }
-      })(),
-    );
+        const last = await deps.alertDesk.latestHeartbeat();
+        return heartbeatJudgement(last, deps.alertHeartbeatMaxAgeSeconds ?? null, deps.now());
+      } catch (err) {
+        return deskError(err);
+      }
+    })(),
+  );
 
-  const variableSchema = z.object({ name: z.string().min(1).max(63), source: z.enum(['label', 'query']) });
+  const variableSchema = inlineSchema6;
   const templateRow = z.object({
     name: z.string(),
     title: z.string(),
@@ -216,24 +255,12 @@ export function createAlertDeskRoutes(deps: AlertDeskDeps) {
     reason: z.string(),
     updatedAt: z.string(),
   });
-  const previewData = z.discriminatedUnion('sample', [
-    z.object({ sample: z.literal('TEST') }),
-    z.object({
-      sample: z.literal('custom'),
-      labels: z.record(z.string().regex(/^[a-z][a-z0-9_]{0,62}$/), z.string().max(200)).optional(),
-      query: z.record(z.string().regex(/^[a-z][a-z0-9_]{0,62}$/), z.string().max(200)).optional(),
-    }),
-  ]);
-  const previewOut = z.object({
-    title: z.string(),
-    body: z.string(),
-    missing: z.array(z.string()),
-    sample: z.enum(['TEST', 'custom']),
-  });
+  const previewData = inlineSchema7;
+  const previewOut = inlineSchema8;
 
   const templates = router({
     list: reader
-      .input(z.object({ limit: z.number().int().min(1).max(200).optional() }))
+      .input(inlineSchema9)
       .output(z.object({ templates: z.array(templateRow) }))
       .query(({ input }) =>
         (async () => {
@@ -246,7 +273,7 @@ export function createAlertDeskRoutes(deps: AlertDeskDeps) {
         })(),
       ),
     get: reader
-      .input(z.object({ name: z.string() }))
+      .input(inlineSchema10)
       .output(templateRow)
       .query(({ input }) =>
         (async () => {
@@ -337,13 +364,7 @@ export function createAlertDeskRoutes(deps: AlertDeskDeps) {
       ),
   });
 
-  const policySchema = z.object({
-    version: z.number().int(),
-    requirements: z.array(requirementSchema),
-    actor: z.string(),
-    reason: z.string(),
-    updatedAt: z.string(),
-  });
+  const policySchema = inlineSchema11;
 
   const quality = router({
     get: reader.output(z.object({ policy: policySchema.nullable(), code: z.string().nullable() })).query(() =>
@@ -359,14 +380,7 @@ export function createAlertDeskRoutes(deps: AlertDeskDeps) {
       })(),
     ),
     set: writer
-      .input(
-        z.object({
-          requirements: z.array(requirementSchema).max(20),
-          reason: reasonField,
-          idempotencyKey: z.string(),
-          expectedVersion: z.number().int().min(1).optional(),
-        }),
-      )
+      .input(inlineSchema12)
       .output(policySchema)
       .mutation(({ ctx, input }) =>
         (async () => {
@@ -390,23 +404,8 @@ export function createAlertDeskRoutes(deps: AlertDeskDeps) {
         })(),
       ),
     findings: reader
-      .input(z.object({ limit: z.number().int().min(1).max(200).optional() }))
-      .output(
-        z.object({
-          findings: z
-            .array(
-              z.object({
-                ruleId: z.string().guid(),
-                name: z.string(),
-                missing: z.array(z.object({ kind: z.enum(['annotation', 'label']), key: z.string(), mode: z.enum(['detect', 'enforce']) })),
-              }),
-            )
-            .nullable(),
-          checked: z.number().int().nullable(),
-          truncated: z.boolean().nullable(),
-          code: z.string().nullable(),
-        }),
-      )
+      .input(inlineSchema13)
+      .output(inlineSchema14)
       .query(({ input }) =>
         (async () => {
           try {

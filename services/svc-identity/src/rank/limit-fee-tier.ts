@@ -1,10 +1,6 @@
-/**
- * R-onboard hitch: limit / fee-tier change needs two distinct actors.
- * Reuses four-eyes. Does not invent a second approver, a threshold, or bps.
- * Writes rank_thresholds.perks (feeDiscountBps / p2pLimitMultiplier) only.
- * Missing rank row refuses — never inserts a ladder. Malformed perks refuse — never BASE_PERKS.
- */
 import type { Sql } from 'postgres';
+import { z } from 'zod';
+import { transaction } from '@intafaced/db';
 import type { RankPerks } from '@intafaced/contracts';
 import { rankPerksSchema } from '@intafaced/contracts/identity';
 import { type DualControlCmd } from '../auth/four-eyes.js';
@@ -18,12 +14,12 @@ import type { ActionApprovalService } from '../auth/action-approval-service.js';
 import type { RankService } from './rank-service.js';
 
 export const FEE_TIER_BPS_REQUIRED = 'identity.fee_tier_bps_required' as const;
-export const FEE_TIER_BPS_INVALID = 'identity.fee_tier_bps_invalid' as const;
+const FEE_TIER_BPS_INVALID = 'identity.fee_tier_bps_invalid' as const;
 export const LIMIT_MULTIPLIER_REQUIRED = 'identity.limit_multiplier_required' as const;
-export const LIMIT_MULTIPLIER_INVALID = 'identity.limit_multiplier_invalid' as const;
+const LIMIT_MULTIPLIER_INVALID = 'identity.limit_multiplier_invalid' as const;
 export const RANK_REQUIRED = 'identity.rank_required' as const;
 export const RANK_NOT_FOUND = 'identity.rank_not_found' as const;
-export const PERKS_UNREADABLE = 'identity.perks_unreadable' as const;
+const PERKS_UNREADABLE = 'identity.perks_unreadable' as const;
 
 export type LimitFeeTierCode =
   | PrivilegedDualControlError['code']
@@ -61,7 +57,6 @@ function requireRank(value: number | null | undefined): number {
   return value;
 }
 
-/** Caller must name the bps. Identity does not invent 0 / 10 / 20. */
 export function requireFeeDiscountBps(value: number | null | undefined): number {
   if (value === null || value === undefined || typeof value !== 'number' || !Number.isInteger(value)) {
     throw new LimitFeeTierError('feeDiscountBps is required; identity does not invent fee-tier bps', FEE_TIER_BPS_REQUIRED);
@@ -72,7 +67,6 @@ export function requireFeeDiscountBps(value: number | null | undefined): number 
   return value;
 }
 
-/** Caller must name the multiplier. Identity does not invent 1. */
 export function requireLimitMultiplier(value: number | null | undefined): number {
   if (value === null || value === undefined || typeof value !== 'number' || !Number.isFinite(value)) {
     throw new LimitFeeTierError('p2pLimitMultiplier is required; identity does not invent a limit', LIMIT_MULTIPLIER_REQUIRED);
@@ -102,23 +96,41 @@ async function dualOrThrow(approvals: Pick<ActionApprovalService, 'consume'>, cm
   }
 }
 
-async function loadRow(sql: Sql, rank: number): Promise<{ rank: number; perks: RankPerks }> {
-  const rows = await sql<Array<{ rank: number; perks: unknown }>>`
-    SELECT rank, perks FROM rank_thresholds WHERE rank = ${rank} LIMIT 1
-  `;
-  const row = rows[0];
-  if (!row) {
-    throw new LimitFeeTierError('Rank threshold not found', RANK_NOT_FOUND);
-  }
-  return { rank: row.rank, perks: readPerks(row.perks) };
-}
+const ThresholdRow = z.object({
+  rank: z.number(),
+  perks: z.unknown(),
+});
 
-async function writePerks(sql: Sql, rank: number, perks: RankPerks, reload?: Pick<RankService, 'loadTiers'>): Promise<LimitFeeTierView> {
-  await sql`
-    UPDATE rank_thresholds SET perks = ${sql.json(perks as never)} WHERE rank = ${rank}
-  `;
-  if (reload) await reload.loadTiers();
-  return { rank, feeDiscountBps: perks.feeDiscountBps, p2pLimitMultiplier: perks.p2pLimitMultiplier };
+async function updatePerks(
+  sql: Sql,
+  opts: {
+    rank: number;
+    mutate: (perks: RankPerks) => RankPerks;
+    reload?: Pick<RankService, 'loadTiers'> | undefined;
+  },
+): Promise<LimitFeeTierView> {
+  const view = await transaction(
+    sql,
+    async (tx) => {
+      const rows = ThresholdRow.array().parse(
+        await tx`
+          SELECT rank, perks FROM rank_thresholds WHERE rank = ${opts.rank} FOR UPDATE
+        `,
+      );
+      const row = rows[0];
+      if (!row) {
+        throw new LimitFeeTierError('Rank threshold not found', RANK_NOT_FOUND);
+      }
+      const next = opts.mutate(readPerks(row.perks));
+      await tx`
+        UPDATE rank_thresholds SET perks = ${tx.json(next as never)} WHERE rank = ${opts.rank}
+      `;
+      return { rank: opts.rank, feeDiscountBps: next.feeDiscountBps, p2pLimitMultiplier: next.p2pLimitMultiplier };
+    },
+    { isolation: 'read committed', maxAttempts: 5 },
+  );
+  if (opts.reload) await opts.reload.loadTiers();
+  return view;
 }
 
 export async function changeFeeTier(
@@ -128,11 +140,14 @@ export async function changeFeeTier(
   reload: Pick<RankService, 'loadTiers'> | undefined,
   approvals: Pick<ActionApprovalService, 'consume'>,
 ): Promise<LimitFeeTierView> {
-  await dualOrThrow(approvals, { ...cmd, targetId: cmd.targetId || 'identity.change_fee_tier' });
   const rank = requireRank(input.rank);
   const feeDiscountBps = requireFeeDiscountBps(input.feeDiscountBps);
-  const row = await loadRow(sql, rank);
-  return writePerks(sql, rank, { ...row.perks, feeDiscountBps }, reload);
+  await dualOrThrow(approvals, {
+    ...cmd,
+    targetId: cmd.targetId || 'identity.change_fee_tier',
+    fields: { rank: String(rank), feeDiscountBps: String(feeDiscountBps) },
+  });
+  return updatePerks(sql, { rank, mutate: (perks) => ({ ...perks, feeDiscountBps }), reload });
 }
 
 export async function changeLimit(
@@ -142,14 +157,16 @@ export async function changeLimit(
   reload: Pick<RankService, 'loadTiers'> | undefined,
   approvals: Pick<ActionApprovalService, 'consume'>,
 ): Promise<LimitFeeTierView> {
-  await dualOrThrow(approvals, { ...cmd, targetId: cmd.targetId || 'identity.change_limit' });
   const rank = requireRank(input.rank);
   const p2pLimitMultiplier = requireLimitMultiplier(input.p2pLimitMultiplier);
-  const row = await loadRow(sql, rank);
-  return writePerks(sql, rank, { ...row.perks, p2pLimitMultiplier }, reload);
+  await dualOrThrow(approvals, {
+    ...cmd,
+    targetId: cmd.targetId || 'identity.change_limit',
+    fields: { rank: String(rank), p2pLimitMultiplier: String(p2pLimitMultiplier) },
+  });
+  return updatePerks(sql, { rank, mutate: (perks) => ({ ...perks, p2pLimitMultiplier }), reload });
 }
 
-/** Boot hitch — dual-control writes go through RankService. Idempotent. */
 export function installLimitFeeTierDualControl(rank: RankService, sql: Sql, approvals: Pick<ActionApprovalService, 'consume'>): void {
   const tagged = rank as RankService & { [FLAG]?: true };
   if (tagged[FLAG]) return;

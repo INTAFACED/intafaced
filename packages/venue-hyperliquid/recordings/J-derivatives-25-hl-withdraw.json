@@ -1,0 +1,40 @@
+{
+  "label": "TEST",
+  "note": "TEST answer of the Hyperliquid test network for a move out's withdrawal (J-derivatives-25 #11, #12969, #15443), captured live on 2026-12-12 from the beta's phone-size walk: the wallet signed a withdraw3 of 10 USDC with nonce 1797096006070, and 263 seconds later the venue listed it with that nonce times 1000, the USDC the bridge paid, the venue's fee and, as hash, the bridge's payout transaction on Arbitrum Sepolia.",
+  "trader": "<trader>",
+  "calls": [
+    {
+      "path": "/info",
+      "request": {
+        "type": "userNonFundingLedgerUpdates",
+        "user": "<trader>",
+        "startTime": 1797095946070
+      },
+      "status": 200,
+      "answer": [
+        {
+          "time": 1797096269179,
+          "hash": "0x29a9eed173c58e2e8121416ebe96de9ea1c205165d3d4b1e36723f022559af59",
+          "delta": {
+            "type": "withdraw",
+            "usdc": "9.0",
+            "nonce": 1797096006070000,
+            "fee": "1.0"
+          }
+        },
+        {
+          "time": 1797096504484,
+          "hash": "0xc88e2cda575112e7ca07043054695b010e0044bff25431b96c56d82d1654ecd2",
+          "delta": {
+            "type": "internalTransfer",
+            "usdc": "14.97",
+            "user": "<trader>",
+            "destination": "0x47e03ee499ba8efff97d8e6459ae2c64e8b28dc6",
+            "fee": "0.0"
+          }
+        }
+      ],
+      "source": "testnet"
+    }
+  ]
+}

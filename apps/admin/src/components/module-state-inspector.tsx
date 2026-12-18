@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useEventListener } from '@/lib/hooks/use-outside';
+import { useResource } from '@/lib/hooks/use-resource';
 import { MODULE_IDS, isModuleId, type ModuleId } from '@intafaced/config';
 import { Panel } from '@intafaced/ui';
 import { fetchKillSwitches, type ControlPlaneState } from '@/lib/control-plane-browser';
@@ -15,9 +17,7 @@ function hashSelection(): ModuleId {
 export interface ModuleStateInspectorProps {
   plane: ControlPlaneState;
   onRead: (state: ControlPlaneState) => void;
-  /** Deployment reason module writes are off, or null when the console can send. */
   writesBlocked: string | null;
-  /** The signed-in founder, so the desk can tell the requester from the second founder. */
   userId: string;
 }
 
@@ -40,21 +40,19 @@ export function ModuleStateInspector({ plane, onRead, writesBlocked, userId }: M
       onRead(result);
     }
   }, [onRead]);
-  useEffect(() => {
-    setModule(hashSelection());
-    void reload();
-    const changed = () => {
-      setModule(hashSelection());
-      setLimit(12);
-      void reload();
-    };
-    window.addEventListener('hashchange', changed);
-    return () => {
+  useResource((signal) => {
+    signal.addEventListener('abort', () => {
       ++sequence.current;
       controller.current?.abort();
-      window.removeEventListener('hashchange', changed);
-    };
-  }, [reload]);
+    });
+    setModule(hashSelection());
+    return reload();
+  }, 'module-state-inspector');
+  useEventListener(typeof window === 'undefined' ? null : window, 'hashchange', () => {
+    setModule(hashSelection());
+    setLimit(12);
+    void reload();
+  });
   function choose(value: string) {
     if (!isModuleId(value)) return;
     setModule(value);

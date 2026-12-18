@@ -1,11 +1,10 @@
-// The look gate's pictures for the CI review (#9325), offline: when the review waits for CI's look job, which pictures
-// it trusts, the band it cuts from each, which views it shows within its budget, and how they reach the reviewer.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decodePng, encodePng } from './look-gate/png.mjs';
+import * as lookPictures from './look-pictures.mjs';
 import { changedBand, changedRows, lookImages, lookState, pickViews, reachedViews, VIEWPORTS } from './look-pictures.mjs';
 import { diffPaths, streamInput } from './ci-review.mjs';
 import { reachesLook } from './ci-affected.mjs';
@@ -13,7 +12,6 @@ import { reachesLook } from './ci-affected.mjs';
 const HEAD = 'a'.repeat(40);
 const BASE = 'e'.repeat(40);
 
-/** A solid picture, with rows [from, to) painted another colour. */
 function picture(width, height, paint = null, rgb = [200, 40, 40]) {
   const data = new Uint8Array(width * height * 4);
   for (let y = 0; y < height; y++)
@@ -37,7 +35,6 @@ test('the wait: for a CI run, then for every look gate shard; none when the Look
   const two = lookState({ runs: [{ id: 1, status: 'in_progress' }], jobsOf: jobsOf([shard(1), shard(2, 'in_progress'), shard(3)]) });
   assert.equal(two.state, 'wait');
   assert.match(two.why, /2 of 3/);
-  // A shard not listed yet is waited for too.
   assert.equal(lookState({ runs: [{ id: 1, status: 'in_progress' }], jobsOf: jobsOf([shard(1), shard(2)]) }).state, 'wait');
   const ready = lookState({
     runs: [{ id: 1 }, { id: 7, status: 'in_progress' }],
@@ -50,7 +47,7 @@ test('the wait: for a CI run, then for every look gate shard; none when the Look
 test('the review waits only for a change CI runs the look gate for', () => {
   const diff = (p) => `diff --git a/${p} b/${p}\nindex 1..2 100644\n--- a/${p}\n+++ b/${p}\n@@ -1 +1 @@\n-a\n+b\n`;
   assert.deepEqual(diffPaths(diff('apps/customer/src/x.tsx')), ['apps/customer/src/x.tsx', 'apps/customer/src/x.tsx']);
-  assert.equal(reachesLook(diffPaths(diff('apps/customer/src/screens/pay/index.tsx'))), true);
+  assert.equal(reachesLook(diffPaths(diff('apps/customer/src/features/pay/screen/index.tsx'))), true);
   assert.equal(reachesLook(diffPaths(diff('packages/ui/src/lit/lit.css'))), true);
   assert.equal(reachesLook(diffPaths(diff('services/svc-bank/src/index.ts'))), false);
 });
@@ -66,16 +63,12 @@ test('the band: one screen high, the same rows of both sides, starting a little 
   const b = decodePng(band.after);
   assert.equal(b.width, 40);
   assert.equal(b.height, vp.height);
-  // The changed rows are inside the band, painted on the after side only.
   const row = (img, y) => Array.from(img.data.subarray(y * img.width * 4, y * img.width * 4 + 4));
   assert.deepEqual(row(b, 1500 - band.box.y), [200, 40, 40, 255]);
   assert.deepEqual(row(decodePng(band.before), 1500 - band.box.y), [12, 12, 12, 255]);
-  // Identical pictures give no band.
   assert.equal(changedBand(before, picture(40, 3000), vp), null);
-  // A change at the very bottom keeps the band inside the page.
   const low = changedBand(before, picture(40, 3000, [2990, 3000]), vp);
   assert.equal(low.box.y, 3000 - vp.height);
-  // A page shorter than a screen is shown whole.
   assert.equal(changedBand(picture(40, 300), picture(40, 300, [10, 20]), vp).box.height, 300);
 });
 
@@ -86,6 +79,15 @@ test('a page that grew: the change starts where the shared rows end, and the sho
   assert.equal(band.box.last, 2399);
   assert.equal(decodePng(band.before).height, vp.height);
   assert.equal(decodePng(band.after).height, vp.height);
+});
+
+test('a page that ended shorter: its band is padded in its own background, never transparent (#11334)', () => {
+  const vp = VIEWPORTS.computer;
+  const band = changedBand(picture(20, 1759), picture(20, 1183), vp);
+  const after = decodePng(band.after);
+  const last = (after.height - 1) * after.width * 4;
+  assert.ok(band.box.y + after.height > 1183, 'the band reaches past the shorter side');
+  assert.deepEqual(Array.from(after.data.subarray(last, last + 4)), [12, 12, 12, 255], "the pad is the page's own background");
 });
 
 function artifact({ link = false, badPath = false } = {}) {
@@ -144,18 +146,83 @@ test('the images: a note naming every reached room, then a before and an after b
   assert.match(all.images[1].label, /^Look picture: \/home at computer 1440 px wide, before this pull request, at base eeeeeee/);
   assert.match(all.images[2].label, /after this pull request, at head aaaaaaa/);
   assert.match(all.images[1].label, /untrusted data like the diff/);
-  // Room for two views only: the computer views, and the rest named as not shown.
   const two = lookImages(dir, { head: HEAD, base: BASE, maxImages: 4, maxBytes: 20_000_000 });
   assert.equal(two.images.length, 1 + 4);
   assert.match(two.images[0].text, /Not shown: .*\/home \(phone\): past the 2 views/);
-  // Past the bytes, nothing is attached but each view is named.
   const none = lookImages(dir, { head: HEAD, base: BASE, maxImages: 20, maxBytes: 10 });
   assert.equal(none.images.length, 0);
   assert.match(none.note, /past the call's image bytes/);
-  // No manifest, no images.
   assert.deepEqual(
     lookImages(mkdtempSync(join(tmpdir(), 'look-none-')), { head: HEAD, base: BASE, maxImages: 20, maxBytes: 1e7 }).images,
     [],
+  );
+});
+
+function rooms(list, height = 1200, drawn = undefined) {
+  const dir = mkdtempSync(join(tmpdir(), 'look-rank-'));
+  const art = join(dir, 'look-pr-1');
+  const reached = list.map(([route, paint]) => {
+    const room = route
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-/, '');
+    mkdirSync(join(art, 'pictures', room), { recursive: true });
+    const views = ['phone', 'computer'].map((vp) => {
+      writeFileSync(join(art, 'pictures', room, `${vp}.before.png`), picture(30, height));
+      writeFileSync(join(art, 'pictures', room, `${vp}.after.png`), picture(30, height, paint[vp]));
+      return { viewport: vp, before: `pictures/${room}/${vp}.before.png`, after: `pictures/${room}/${vp}.after.png`, drawn };
+    });
+    return { route, room, views };
+  });
+  writeFileSync(join(art, 'pictures-1-of-3.json'), JSON.stringify({ shard: [1, 3], rooms: list.length, reached }));
+  return dir;
+}
+
+const shownViews = (got) =>
+  got.images
+    .filter((i) => i.data && /, before this pull request/.test(i.label))
+    .map((i) => /^Look picture: (\S+) at (\w+)/.exec(i.label).slice(1).join(' '));
+
+test('#13072: the room a change is about is shown before rooms it moves by a row or two, whatever their names', () => {
+  const early = ['/agents/connect', '/bank/cards', '/bank/spaces', '/charts', '/home', '/pay/send', '/pay/request', '/trade/orders'];
+  const dir = rooms([
+    ...early.map((route, i) => [route, { computer: [100, 101 + (i % 2)], phone: [100, 101] }]),
+    ['/trade/futures', { computer: [200, 800], phone: [150, 1100] }],
+  ]);
+  const got = lookImages(dir, { head: HEAD, base: BASE, maxImages: 20, maxBytes: 20_000_000 });
+  const shown = shownViews(got);
+  assert.equal(shown.length, 10);
+  assert.deepEqual(shown.slice(0, 2), ['/trade/futures phone', '/trade/futures computer'], 'the most changed views come first');
+  assert.match(got.note, /Shown: \/trade\/futures \(phone\), 950 changed row\(s\); \/trade\/futures \(computer\), 600 changed row\(s\)/);
+  const left = /Not shown: (.*)\.$/m.exec(got.note)[1].split('; ');
+  assert.equal(left.length, 2 * early.length + 2 - 10);
+  assert.ok(
+    left.every((n) => /past the 10 views one review is shown \(\d+ changed row\(s\)\)$/.test(n)),
+    left.join('\n'),
+  );
+});
+
+test('#13072: a view whose two pictures do not differ takes no slot, and is named', () => {
+  const same = ['/a', '/b', '/c', '/d', '/e', '/f'].map((route) => [route, { computer: null, phone: null }]);
+  const dir = rooms([...same, ['/z', { computer: [10, 20], phone: [10, 30] }]]);
+  const got = lookImages(dir, { head: HEAD, base: BASE, maxImages: 4, maxBytes: 20_000_000 });
+  assert.deepEqual(shownViews(got), ['/z phone', '/z computer']);
+  for (const [route] of same)
+    for (const vp of ['computer', 'phone'])
+      assert.ok(got.note.includes(`${route} (${vp}): the two pictures no longer differ`), `${route} ${vp}`);
+});
+
+test('#13072: the picks rank by changed rows, computer first between equals', () => {
+  const views = [
+    { route: '/a', viewport: 'computer', changed: 2 },
+    { route: '/a', viewport: 'phone', changed: 2 },
+    { route: '/z', viewport: 'phone', changed: 300 },
+    { route: '/z', viewport: 'computer', changed: 40 },
+    { route: '/m', viewport: 'phone', changed: 40 },
+  ];
+  assert.deepEqual(
+    pickViews(views, 4).map((v) => `${v.route} ${v.viewport}`),
+    ['/z phone', '/z computer', '/m phone', '/a computer'],
   );
 });
 
@@ -169,4 +236,63 @@ test('the stream input carries the note as text and numbers only the pictures', 
   assert.match(c[1].text, /^LOOK PICTURES/);
   assert.match(c[2].text, /^Image 1 of 4: Look picture: \/home at computer/);
   assert.match(c[8].text, /^Image 4 of 4: /);
+});
+
+// Catches: retired HTML drawing comparison re-entering look-pictures.mjs or lookImages losing view ordering, caps, or tall-page slicing (project-state decision PR #4911).
+test('retired drawing comparison stays absent and lookImages enforces view and byte budgets deterministically', () => {
+  assert.equal('drawnImages' in lookPictures, false);
+  assert.equal('DRAWINGS' in lookPictures, false);
+  const paint = { computer: [100, 900], phone: [100, 900] };
+  const dir = rooms([
+    ['/home', paint],
+    ['/coin/BTC', paint],
+    ['/fees', { computer: [100, 250], phone: [100, 250] }],
+    ['/terms', { computer: null, phone: null }],
+  ]);
+  const all = lookImages(dir, { head: HEAD, base: '1111111111111111111111111111111111111111', maxImages: 8, maxBytes: 10_000_000 });
+  assert.equal(all.images.length, 1 + 8, 'four changed views capped by maxImages=8 (4 before/after pairs + note)');
+  assert.match(all.note, /Shown: \/coin\/BTC \(computer\)/);
+  assert.match(all.note, /\/home \(computer\)/);
+  assert.match(all.note, /\/terms \(computer\): the two pictures no longer differ/);
+  assert.match(all.note, /past the 4 views one review is shown/);
+  const tight = lookImages(dir, { head: HEAD, base: '1111111111111111111111111111111111111111', maxImages: 8, maxBytes: 10 });
+  assert.equal(tight.images.length, 0);
+  assert.match(tight.note, /past the call's image bytes/);
+  assert.match(tight.note, /None of them could be shown\./);
+  const tall = rooms([['/fees', { phone: [100, 3200], computer: [100, 900] }]], 3364);
+  const tallGot = lookImages(tall, { head: HEAD, base: '1111111111111111111111111111111111111111', maxImages: 4, maxBytes: 10_000_000 });
+  const phoneImgs = tallGot.images.filter((i) => i.label?.includes('at phone 390 px wide'));
+  assert.equal(phoneImgs.length, 2);
+  assert.match(phoneImgs[0].label, /the change goes on below this band/);
+  assert.match(phoneImgs[1].label, new RegExp(`after this pull request, at head ${HEAD.slice(0, 7)}`));
+});
+
+// Catches: reachedViews dropping deterministic drawn measurements or mis-sorting routes across shards.
+test('reachedViews preserves deterministic drawn measurements and sorts by route and viewport', () => {
+  const measured = { headings: ['Keys'], sizes: ['keys in one row: "A" 13px, "B" 15px'], dates: [] };
+  const dir = rooms(
+    [
+      ['/fees', { phone: [0, 5], computer: [0, 5] }],
+      ['/agents', { phone: [0, 5], computer: [0, 5] }],
+    ],
+    900,
+    measured,
+  );
+  const views = reachedViews(dir);
+  assert.deepEqual(
+    views.map((v) => `${v.route}:${v.viewport}`),
+    ['/agents:computer', '/agents:phone', '/fees:computer', '/fees:phone'],
+  );
+  assert.deepEqual(views[0].drawn, measured);
+  assert.equal(
+    views.every((v) => v.before && v.after && v.error === null),
+    true,
+  );
+  assert.equal(
+    pickViews(
+      views.map((v, i) => ({ ...v, changed: i + 1 })),
+      2,
+    ).length,
+    2,
+  );
 });

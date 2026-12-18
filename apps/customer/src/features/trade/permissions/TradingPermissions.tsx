@@ -1,4 +1,3 @@
-// volt-room: /uc/trading-permissions
 import { useState, type ReactNode } from 'react';
 import { usePolled } from '../../protocol';
 import { defineCopy } from '../../../shared/i18n';
@@ -8,11 +7,10 @@ import { SettingsTemplate, Skeleton, type RoomState } from '@intafaced/ui/lit/te
 import { useSession } from '../../session';
 import { useVenueMode } from '../use-venue-mode';
 import { draftId, keys, type VenueUp } from '../venue-api';
-import { useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
+import { WalletBar, useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { AsOfLine, OutcomeLine, TestMark, VenueFrame, WalletBar } from './venue-parts';
+import { AsOfLine, OutcomeLine, VenueFrame } from './venue-parts';
 
-// English source only. A venue is named as it reports itself; no partner is named here.
 const copy = defineCopy('trade.trading-permissions', {
   title: 'Trading permissions',
   lead: 'The most each venue lets us charge as our builder fee on your orders there, as the venue itself reports it, beside the fee we publish. You gave each approval with your own wallet, and you can revoke it here at any time.',
@@ -59,7 +57,6 @@ interface VenueRef {
   readonly test: boolean;
 }
 
-/** Every venue the door connects, the primary first; an older door names only the primary. */
 function venuesOf(status: VenueUp): VenueRef[] {
   const listed = (status.venues ?? [])
     .filter((v): v is typeof v & { venueId: string } => v.venueId !== null)
@@ -67,12 +64,6 @@ function venuesOf(status: VenueUp): VenueRef[] {
   return listed.length > 0 ? listed : [{ id: status.venue.id, name: status.venue.displayName, test: status.test }];
 }
 
-/**
- * Settings, Trading permissions (J-derivatives-30 #1 #2 #3): on each venue, the most the person let us charge as our
- * builder fee, as the venue reports it, beside the fee the owner published, and a revoke signed by their main wallet.
- * A revoke is the venue's own approval of zero; an agent key never signs it (the door refuses one), and nothing is sent
- * without the main wallet's signature. Nothing moves: the ledger posts nothing.
- */
 export function TradingPermissions() {
   const { t } = copy.useCopy();
   const mode = useVenueMode();
@@ -108,9 +99,7 @@ export function TradingPermissions() {
         state={{ kind: 'ready' }}
         sections={
           <section data-testid="trading-permissions" aria-labelledby="trading-permissions-title">
-            <h2 id="trading-permissions-title">
-              {t('title')} {status.available ? <TestMark test={status.test} /> : null}
-            </h2>
+            <h2 id="trading-permissions-title">{t('title')}</h2>
             <p className="lt-hint">{t('lead')}</p>
             {status.available ? (
               <>
@@ -129,7 +118,6 @@ export function TradingPermissions() {
   );
 }
 
-/** The room on its settings template: the template draws the title; the sections are the room's own. */
 function Shell({ state, sections }: { state: RoomState; sections?: ReactNode }) {
   const { t } = copy.useCopy();
   return <SettingsTemplate title={t('title')} state={state} sections={sections ?? null} explain={<p>{t('explain')}</p>} />;
@@ -175,7 +163,6 @@ function ApprovalRow({ venue, owner, builder, published }: { venue: VenueRef; ow
   const api = useVenueApi();
   const { run } = useVenueActions(owner);
   const read = usePolled((signal) => api.builderFeeApproval(owner, signal, venue.id), `permissions:${venue.id}:${owner}`, VENUE_POLL_MS);
-  // The revoke being asked: its draft is minted when Revoke is pressed, so a double press or a lost answer is the same one.
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ActionResult | null>(null);
@@ -207,9 +194,7 @@ function ApprovalRow({ venue, owner, builder, published }: { venue: VenueRef; ow
   return (
     <>
       <tr data-venue={venue.id} data-state={state} data-testid="trading-permission-row">
-        <td>
-          {venue.name} <TestMark test={venue.test} />
-        </td>
+        <td>{venue.name}</td>
         <td data-align="end" data-cell="approved">
           {state === 'unknown'
             ? t('unknown')
@@ -279,7 +264,6 @@ function stateWords(t: T, state: RowState, detail: string): string {
   }
 }
 
-/** What the revoke came to: revoked, refused before anything was sent, or an answer still to be read back. */
 function RevokeOutcome({ t, result, venue, owner }: { t: T; result: ActionResult | null; venue: VenueRef; owner: string }) {
   if (!result) return null;
   if (result.kind === 'outcome' && result.outcome.accepted)

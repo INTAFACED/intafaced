@@ -1,10 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/**
- * Authored copy for the Protocol rooms (/chain, /dex, /protocol). English only for now; other languages fall back to it.
- * Blocker sentences (`blk_*`) are keyed by `BlockerCode` in blockers.ts. Each one names the real blocker and never
- * claims INTACHAIN, mainnet or an audit.
- */
 const en = {
   titleChain: 'Chain',
   titleDex: 'DEX',
@@ -47,7 +42,6 @@ const en = {
   svc_protocol: 'Protocol',
   svc_indexer: 'indexer',
   svc_dex: 'DEX',
-  // Column headers for the tables that stay on screen when the service behind them does not answer
   hdr_check: 'Check',
   hdr_result: 'Result',
   hdr_value: 'Value',
@@ -60,7 +54,6 @@ const en = {
   yes: 'Yes',
   no: 'No',
   notReturned: 'Not returned',
-  // Chain status
   network: 'Network',
   networkNote: 'Network note',
   configuredChain: 'Configured chain id',
@@ -73,7 +66,6 @@ const en = {
   launchUsable: 'Usable for token launch',
   refusalCode: 'Refusal code',
   refusalReason: 'Reason',
-  // Indexer
   indexedHeight: 'Indexed height',
   finalizedHeight: 'Finalized height',
   finalityDepth: 'Finality depth',
@@ -88,13 +80,11 @@ const en = {
   notFinal: 'No finalized height. Nothing from this indexer is treated as final.',
   blocksNote: 'Heights come from the indexer. "Not returned" means the indexer gave no height. It never means zero.',
   blocksEmpty: 'No block list is available here. The summary below shows how far the network has been read.',
-  // Validators
   validatorsTitle: 'Validator set',
   validatorsEmpty: 'There is no validator set because the INTACHAIN network is not running.',
   hdr_validator: 'Validator',
   hdr_stake: 'Stake',
   hdr_status: 'Status',
-  // Audit
   auditTitle: 'Audit state',
   auditedFlag: 'Audited',
   auditedFalse: 'No. Passing tests is not an audit.',
@@ -105,7 +95,6 @@ const en = {
   auditKind: 'Kind',
   internalOnly: 'Internal package only',
   unsigned: 'Not signed',
-  // DEX
   quoteTitle: 'Live quote',
   quoteNote: 'A read-only price from venues the service can read right now. It is not an order and nothing is reserved.',
   symbol: 'Market symbol',
@@ -192,6 +181,7 @@ const en = {
   fundsRejected: 'You cancelled in your wallet. Nothing more was sent.',
   fundsFailed: 'Not sent: {reason}',
   fundsEarlier: 'Already sent before this: {hashes}.',
+  fundsSpent: 'This call has been sent and cannot be sent again. To move more, build a new call.',
   linkTitle: 'Asset link review',
   linkLead:
     "Check whether a token is one of the trading venue's own assets. The review reads the token and the venue contract on chain; nothing is stored or signed.",
@@ -211,7 +201,6 @@ const en = {
     "The venue contract's public getters: any contract or client can read them, with no signature. Each example targets the venue contract {venue} on network {chainId}. Amounts and prices have 18 decimals.",
   readsCore:
     'Reads of the trading core itself, and delayed core actions, wait on the core network publishing its interface (owner decision). None is offered here.',
-  // Protocol
   relayEnabled: 'Relay switched on',
   factoryConfigured: 'Account factory configured',
   contractsTitle: 'Deployed contracts',
@@ -277,7 +266,6 @@ const en = {
   bridgeRoutes: 'Bridge routes',
   bridgeTransfers: 'Bridge transfers',
   hdr_provider: 'Provider',
-  // Not 'Token': the To column must be the only header whose name holds the word "to".
   hdr_asset: 'Asset',
   hdr_amount_sent: 'Amount',
   hdr_state: 'State',
@@ -313,10 +301,12 @@ const en = {
   bridgeStateBurnSubmitted: 'Burn submitted',
   bridgeStateMintReady: 'Mint ready',
   bridgeStateMinted: 'Minted',
+  bridgeStateLeft: 'Left: no burn was signed. If one still reaches the network, it is followed to its mint.',
   bridgeBurnTx: 'Burn:',
   bridgeSignBurn: 'Sign the burn',
   bridgeSignMint: 'Sign the mint',
-  // Actions
+  bridgeLeave: 'Leave this transfer',
+  bridgeLeft: 'Left. Nothing was burned, and its place is free for a new transfer.',
   actionsTitle: 'Actions',
   actionsNote: 'Every action is shown. Each stays disabled and names the first thing blocking it.',
   allBlockers: 'All blockers',
@@ -331,7 +321,6 @@ const en = {
   act_bridge: 'Bridge to Protocol',
   act_stake: 'Stake',
   act_unstake: 'Unstake',
-  // Blockers
   blk_p1_go: 'Not activated: the INTACHAIN network launch is not approved. Nothing here runs on it.',
   blk_no_chain_service: 'There is no INTACHAIN chain service or validator set running, so this would be refused rather than shown as done.',
   blk_no_bridge_service: 'No bridge service exists, so a bridge request would be refused rather than shown as locked or minted.',
@@ -344,8 +333,7 @@ const en = {
   blk_chain_mismatch: 'Wrong chain: configured as {configured} but the node reports {observed}.',
   blk_suite_missing: 'The smart-account contracts are not deployed on this chain.',
   blk_token_factory_missing: 'The token factory is not deployed on this chain.',
-  // oxlint-disable-next-line garden/own-gap-wording -- on main before this rule (HM-shell-03); its owner rewords it, and then this line goes
-  blk_amm_unwired: 'No pool venue is connected to the DEX service, so there is no pool to trade against.',
+  blk_amm_unwired: 'The DEX service has no pool venue, so there is no pool to trade against.',
   blk_relay_disabled: 'Transaction relaying is switched off here. Your account is unaffected.',
   blk_venue_not_live: 'The order-book venue is not live (contract state: {kind}). Only the published venue address counts.',
   blk_finality_unset: 'The indexer has no finalized height, so no book can be treated as final.',
@@ -356,7 +344,6 @@ const en = {
   blk_policy_gap: 'A session key cannot be given this call: sessions never get {rule}. It stays with your own signature.',
   blk_not_audited: 'Not audited. Passing tests is not an audit.',
   blk_network_label: '{name}. {note}',
-  // Web3 shell
   shellExchange: 'Exchange',
   shellWeb3: 'Web3',
   shellSwitch: 'Switch between the Exchange and Web3',
@@ -384,7 +371,6 @@ const en = {
   walletConnecting: 'Connecting wallet…',
   walletWrongNetwork: 'Wrong network',
   walletTitle: 'Wallet',
-  // Routes whose data source is not built yet: full layout, named blocker
   pendingNote: 'Nothing on this page is guessed or invented. It fills in once the blocker below is cleared.',
   pendingBlockedBy: 'Blocked by',
   pendingNotFoundTitle: 'Not found on this network',

@@ -229,6 +229,16 @@
       "path": "get",
       "type": "query",
       "caller": "scope"
+    },
+    {
+      "path": "myLinkedRecords",
+      "type": "query",
+      "caller": "scope"
+    },
+    {
+      "path": "requestTeam",
+      "type": "query",
+      "caller": "scope"
     }
   ],
   "inputs": {
@@ -403,6 +413,12 @@
       "ticketId": "33333333-3333-4333-8333-333333333333"
     },
     "get": {
+      "ticketId": "33333333-3333-4333-8333-333333333333"
+    },
+    "myLinkedRecords": {
+      "ticketId": "33333333-3333-4333-8333-333333333333"
+    },
+    "requestTeam": {
       "ticketId": "33333333-3333-4333-8333-333333333333"
     }
   },
@@ -752,8 +768,8 @@
       "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"assign\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
     },
     "assign extra-key ops": {
-      "status": 409,
-      "body": "{\"error\":{\"message\":\"support.idempotency_conflict\",\"code\":-32009,\"data\":{\"code\":\"CONFLICT\",\"httpStatus\":409,\"path\":\"assign\",\"requestId\":\"<request>\"}}}"
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"support.not_lead\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"assign\",\"requestId\":\"<request>\"}}}"
     },
     "assign extra-key none": {
       "status": 403,
@@ -1972,8 +1988,8 @@
       "body": "{\"error\":{\"message\":\"support.chat_not_found\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"chatClose\",\"requestId\":\"<request>\"}}}"
     },
     "chatClose valid none": {
-      "status": 500,
-      "body": "{\"error\":{\"message\":\"Scope \\\"support:write\\\" is required\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"path\":\"chatClose\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:write\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"chatClose\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
     },
     "chatClose absent anon": {
       "status": 400,
@@ -2052,8 +2068,8 @@
       "body": "{\"error\":{\"message\":\"support.chat_not_found\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"chatContinueByEmail\",\"requestId\":\"<request>\"}}}"
     },
     "chatContinueByEmail valid none": {
-      "status": 500,
-      "body": "{\"error\":{\"message\":\"Scope \\\"support:write\\\" is required\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"path\":\"chatContinueByEmail\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:write\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"chatContinueByEmail\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
     },
     "chatContinueByEmail absent anon": {
       "status": 400,
@@ -2612,8 +2628,8 @@
       "body": "{\"error\":{\"message\":\"support.chat_not_found\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"chatPoll\",\"requestId\":\"<request>\"}}}"
     },
     "chatPoll valid none": {
-      "status": 500,
-      "body": "{\"error\":{\"message\":\"Scope \\\"support:write\\\" is required\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"path\":\"chatPoll\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:write\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"chatPoll\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
     },
     "chatPoll absent anon": {
       "status": 400,
@@ -2772,8 +2788,8 @@
       "body": "{\"error\":{\"message\":\"support.chat_not_found\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"chatSend\",\"requestId\":\"<request>\"}}}"
     },
     "chatSend valid none": {
-      "status": 500,
-      "body": "{\"error\":{\"message\":\"Scope \\\"support:write\\\" is required\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"path\":\"chatSend\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:write\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"chatSend\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
     },
     "chatSend absent anon": {
       "status": 400,
@@ -3241,83 +3257,83 @@
     },
     "contactChannels valid anon": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels valid customer": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels valid ops": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels valid none": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels absent anon": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels absent customer": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels absent ops": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels absent none": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels wrong-type anon": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels wrong-type customer": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels wrong-type ops": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels wrong-type none": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels empty anon": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels empty customer": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels empty ops": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels empty none": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels extra-key anon": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels extra-key customer": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels extra-key ops": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "contactChannels extra-key none": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"revision\":0,\"updatedAt\":null}}}"
+      "body": "{\"result\":{\"data\":{\"email\":null,\"phone\":null,\"chatHours\":null,\"replyTime\":null,\"revision\":0,\"updatedAt\":null}}}"
     },
     "create valid anon": {
       "status": 401,
@@ -4126,6 +4142,166 @@
     "/ready after ops": {
       "status": 200,
       "body": "{\"ready\":true,\"stage\":\"4-audited-grounded-desk\",\"canSettle\":false,\"store\":{\"status\":\"configured\",\"code\":\"support.store_unprobed\"},\"accountStateSource\":\"svc-identity\",\"deskMountain\":\"ops.support\",\"agentAssist\":\"agents.support\",\"deskStandalone\":true,\"identityGroundingWired\":false,\"identitySecretSet\":true,\"identityGroundingRefuse\":null,\"identity\":{\"status\":\"configured\",\"code\":\"support.identity_grounding_unprobed\"},\"ticketKbLoopObservedInLiveCompose\":false,\"lastTicketCreateAtMs\":\"<ms>\",\"lastKbSearchAtMs\":\"<ms>\",\"lastKbGetAtMs\":\"<ms>\"}"
+    },
+    "myLinkedRecords valid anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
+    },
+    "myLinkedRecords valid customer": {
+      "status": 404,
+      "body": "{\"error\":{\"message\":\"We could not find that.\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
+    },
+    "myLinkedRecords valid ops": {
+      "status": 404,
+      "body": "{\"error\":{\"message\":\"We could not find that.\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
+    },
+    "myLinkedRecords valid none": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "myLinkedRecords absent anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
+    },
+    "myLinkedRecords absent customer": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
+    },
+    "myLinkedRecords absent ops": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
+    },
+    "myLinkedRecords absent none": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "myLinkedRecords wrong-type anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
+    },
+    "myLinkedRecords wrong-type customer": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
+    },
+    "myLinkedRecords wrong-type ops": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
+    },
+    "myLinkedRecords wrong-type none": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "myLinkedRecords empty anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
+    },
+    "myLinkedRecords empty customer": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"ticketId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
+    },
+    "myLinkedRecords empty ops": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"ticketId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
+    },
+    "myLinkedRecords empty none": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "myLinkedRecords extra-key anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
+    },
+    "myLinkedRecords extra-key customer": {
+      "status": 404,
+      "body": "{\"error\":{\"message\":\"We could not find that.\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
+    },
+    "myLinkedRecords extra-key ops": {
+      "status": 404,
+      "body": "{\"error\":{\"message\":\"We could not find that.\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\"}}}"
+    },
+    "myLinkedRecords extra-key none": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"myLinkedRecords\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "requestTeam valid anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
+    },
+    "requestTeam valid customer": {
+      "status": 404,
+      "body": "{\"error\":{\"message\":\"We could not find that.\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
+    },
+    "requestTeam valid ops": {
+      "status": 404,
+      "body": "{\"error\":{\"message\":\"We could not find that.\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
+    },
+    "requestTeam valid none": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"requestTeam\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "requestTeam absent anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
+    },
+    "requestTeam absent customer": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
+    },
+    "requestTeam absent ops": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
+    },
+    "requestTeam absent none": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"requestTeam\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "requestTeam wrong-type anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
+    },
+    "requestTeam wrong-type customer": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
+    },
+    "requestTeam wrong-type ops": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
+    },
+    "requestTeam wrong-type none": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"requestTeam\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "requestTeam empty anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
+    },
+    "requestTeam empty customer": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"ticketId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
+    },
+    "requestTeam empty ops": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"ticketId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
+    },
+    "requestTeam empty none": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"requestTeam\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+    },
+    "requestTeam extra-key anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
+    },
+    "requestTeam extra-key customer": {
+      "status": 404,
+      "body": "{\"error\":{\"message\":\"We could not find that.\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
+    },
+    "requestTeam extra-key ops": {
+      "status": 404,
+      "body": "{\"error\":{\"message\":\"We could not find that.\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"requestTeam\",\"requestId\":\"<request>\"}}}"
+    },
+    "requestTeam extra-key none": {
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"requestTeam\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
     }
   }
 }

@@ -1,12 +1,3 @@
-//! The Academy's own access checks beyond the door's scopes and jurisdiction (`service_kit::access`): the operator
-//! approval an approval-gated call checks before its slice runs (`consumeApproval` in `router.ts`).
-//!
-//! The order is the TypeScript's: an operator identity, then a session that passed two-factor (`requireMfa`), then
-//! both approval ids (`readApprovalIds`). Only then does the slice consume the approval at svc-identity
-//! ([`crate::ports::Approvals`]) with the action's payload hash ([`payload_hash`]); a slice whose call is not flagged
-//! approval-gated in the door table (`createSeason`, `revokeCert`, `grantCertException`) runs
-//! [`approval_precheck`] itself at the point its TypeScript handler does.
-
 use service_kit::access::require_mfa;
 use service_kit::edge::Principal;
 use service_kit::schema::{Value, js_trim};
@@ -14,19 +5,15 @@ use service_kit::trpc::TrpcError;
 
 use crate::errors::Refusal;
 
-/// `ACTION_APPROVAL_MISSING`.
 pub const ACTION_APPROVAL_MISSING: &str = "action_approval.missing";
-/// `ACTION_APPROVAL_UNWIRED`.
 pub const ACTION_APPROVAL_UNWIRED: &str = "action_approval.unwired";
 
-/// The two ids an operator brings from svc-identity's approval, trimmed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApprovalIds {
     pub approval_id: String,
     pub operation_id: String,
 }
 
-/// `readApprovalIds(input)`: both ids, trimmed, or the refusal for a missing one.
 pub fn read_approval_ids(input: &Value) -> Result<ApprovalIds, Refusal> {
     let id = |key: &str| {
         input
@@ -50,7 +37,6 @@ pub fn read_approval_ids(input: &Value) -> Result<ApprovalIds, Refusal> {
     })
 }
 
-/// `consumeApproval`'s checks before the consume: an operator, two-factor, both ids.
 pub fn approval_precheck(
     principal: Option<&Principal>,
     input: &Value,
@@ -65,7 +51,6 @@ pub fn approval_precheck(
     read_approval_ids(input)
 }
 
-/// `academyActionPayloadHash(actionType, fields)`: the contracts' one.
 pub use service_kit::approvals::payload_hash;
 
 #[cfg(test)]
@@ -94,7 +79,6 @@ mod tests {
 
     #[test]
     fn the_payload_hash_is_the_typescripts() {
-        // node -e "console.log(require('crypto').createHash('sha256').update(JSON.stringify({actionType:'academy.ambassador.freeze',userId:'u'})).digest('hex'))"
         assert_eq!(
             payload_hash("academy.ambassador.freeze", &[("userId", "u")]),
             "sha256:086bb024e6bf1254ef86b5eee2f783288c18b983dee9acbd30e499eeb61722f1"

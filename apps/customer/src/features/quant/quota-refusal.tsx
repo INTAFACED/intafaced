@@ -6,8 +6,7 @@ import { usageCopy } from './usage-copy';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** The resource a plan refusal names, and its counts, read from the service's own refusal ("<resource>: <n> used of <m> allowed"). */
-export function quotaRefusalOf(
+function quotaRefusalOf(
   result: Failed,
 ):
   | { kind: 'exceeded'; resource: QuantQuotaResource; used: string; limit: string }
@@ -30,10 +29,6 @@ export function quotaRefusalOf(
   return null;
 }
 
-/**
- * A failure, said in the plan's words when the plan refused it; any other failure reads as it always does, drawn by the room's
- * own failure part (`Fallback`: the reading rooms' FailureNote by default, the record rooms pass their FailureBox).
- */
 export function QuotaAwareFailure({
   result,
   retry,

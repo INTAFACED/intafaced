@@ -74,7 +74,7 @@ runs:
         set -euo pipefail
         rm -rf "$RUNNER_TEMP/stack-snapshot" && mkdir -p "$RUNNER_TEMP/stack-snapshot"
         tar -C "$RUNNER_TEMP/stack-state" -cf "$RUNNER_TEMP/stack-snapshot/state.tar" \
-          --exclude=./logs --exclude=./tmp --exclude=./java-tools --exclude=./cargo-target --exclude=./run/processes.json \
+          --exclude=./logs --exclude=./tmp --exclude=./cargo-target --exclude=./run/processes.json \
           --exclude=./csp-violations.jsonl --exclude=./build-stamp.json .
         cp "$RUNNER_TEMP/seeded-at" "$RUNNER_TEMP/stack-snapshot/seeded-at"
         du -sh "$RUNNER_TEMP/stack-snapshot"

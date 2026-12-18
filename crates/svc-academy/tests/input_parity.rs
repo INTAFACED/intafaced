@@ -1,8 +1,3 @@
-//! Every Academy input schema against zod's own verdicts: `tests/fixtures/input-parity/` (the verdicts once, then each
-//! slice's cases), recorded from the
-//! TypeScript schemas by `scripts/record-door.mjs` (thousands of inputs: each schema's sample, wrong types, extra keys,
-//! and one fault at a time at each place in it). The Rust door's verdict must be the same, byte for byte: the same
-//! output, or the same issues, or the same message from a refine that threw.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -16,7 +11,6 @@ use service_kit::schema;
 use svc_academy::door::inputs::{self, Refused};
 
 const VERDICTS: &str = include_str!("fixtures/input-parity/verdicts.golden.json");
-/// Each slice's cases, one file per slice (`door::Slice::ALL`).
 const CASES: [&str; 9] = [
     include_str!("fixtures/input-parity/door.golden.json"),
     include_str!("fixtures/input-parity/curriculum.golden.json"),
@@ -43,7 +37,6 @@ fn index(j: &Json) -> usize {
     }
 }
 
-/// A probe written short: `["repeat", before, unit, count, after]` or `["many", element, count]`.
 fn probe(v: &Json) -> Option<Json> {
     match v {
         Json::Null => None,
@@ -69,7 +62,6 @@ fn probe(v: &Json) -> Option<Json> {
     }
 }
 
-/// `setAt`: the value at `at` replaced (or removed: an array element removed reads back as null).
 fn set_at(base: &mut Json, at: &[Json], value: Option<Json>) {
     let (last, parents) = at.split_last().unwrap();
     let mut here = base;

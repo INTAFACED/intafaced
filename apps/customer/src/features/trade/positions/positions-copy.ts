@@ -1,18 +1,8 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The positions room (J-derivatives-05). English source; curly apostrophes on purpose. No venue brand is written here: a
-// venue's name is the one its own status names. Every figure on the page is the venue's own, with its time.
 export const positionsCopy = defineCopy('trade.positions', {
-  explain:
-    'Each figure is the venue’s own report, with the time it gave it. The venue holds the margin and liquidates under its own rules; INTAFACED holds none of it.',
-  title: 'Positions',
-  lead: 'Your futures positions on every connected venue, as each venue reports them. The venue holds the margin; INTAFACED holds none of it.',
-  signedOutTitle: 'Sign in to see your positions',
-  signedOutBody: 'Positions belong to your account.',
-  signIn: 'Sign in',
-  venueOff: 'Trading on your own venue account isn’t switched on here, so there are no venue positions to show.',
+  lead: 'Your futures positions on every connected venue, as each venue reports them, each figure with the time the venue gave it. The venue holds the margin and liquidates under its own rules; INTAFACED holds none of it.',
   connectFirst: 'Connect the wallet that owns your venue accounts to see their positions.',
-  deskLink: 'Open the futures desk',
   allTitle: 'All positions',
   none: 'No open positions on any connected venue.',
   venueDown: '{venue} is down: {reason}. Its positions can’t be read now.',
@@ -28,7 +18,7 @@ export const positionsCopy = defineCopy('trade.positions', {
   hMargin: 'Margin',
   hUnrealised: 'Unrealised P&L',
   hLeverage: 'Leverage',
-  totalRow: 'Total ({count} positions)',
+  totalRow: { one: 'Total ({count} position)', other: 'Total ({count} positions)' },
   product_perpetual: 'Perpetual',
   product_stock_perpetual: 'Stock perpetual',
   product_unknown: 'Not published',
@@ -45,6 +35,7 @@ export const positionsCopy = defineCopy('trade.positions', {
   detailEntry: 'Entry price',
   detailBreakEven: 'Break-even (entry adjusted by the opening fees)',
   detailBreakEvenRule: 'Entry {sign} opening fees {fees} ÷ size {size}',
+  detailBreakEvenUnread: 'Not known: {venue} did not answer with the fills its fees are in.',
   detailMark: 'Mark price',
   detailMarginRatio: 'Margin ratio',
   detailMarginRatioValue: '{ratio}%',
@@ -101,6 +92,7 @@ export const positionsCopy = defineCopy('trade.positions', {
   subsLead:
     'Each sub-account’s positions, read as its owner: your main wallet. Margin moves between accounts as one signed venue transfer.',
   subsNotOffered: '{venue} offers no sub-accounts: {detail}',
+  subsNotPublished: '{venue} offers no sub-accounts.',
   subsNone: 'No sub-accounts on {venue}.',
   subTitle: 'Sub-account {name}',
   subFree: 'Free USDC on this account',
@@ -124,6 +116,7 @@ export const positionsCopy = defineCopy('trade.positions', {
   positionMoveLead: '{venue} moves a whole position, with the margin it holds, between your accounts as one signed venue action.',
   positionMoveNone: '{venue} doesn’t move an open position between accounts. Its margin moves above.',
   positionMoveEmpty: 'No open position on that account to move.',
+  positionMoveReading: 'Reading that account’s positions…',
   positionMoveRefused:
     'Refused: {venue} doesn’t move an open position between accounts. Close it on one account and open it on the other, or move its margin above.',
   metricsTitle: 'Account metrics',
@@ -168,11 +161,15 @@ export const positionsCopy = defineCopy('trade.positions', {
   atuSave: 'Save auto top-up',
   atuTurnOff: 'Turn off auto top-up',
   atuApprove: 'Approve the agent permission in your wallet',
+  atuRenew: 'Renew the agent permission in your wallet',
+  atuRevoke: 'Revoke the agent permission on the venue',
+  atuPermissionExpires: 'Permission expires',
   atuStateOff: 'Off.',
   atuStateWatching: 'On: watching for the margin to fall to {level}.',
   atuStateWaiting: 'On: topped up for this fall; the next top-up waits for the margin to rise above {level} and fall to it again.',
   atuStateCap: 'Stopped at this position’s cap: {added} of {cap} added, and {each} more would pass it.',
   atuStatePermissionCap: 'Stopped at the agent permission’s own cap: {used} of {cap} used, and {each} more would pass it.',
+  atuStateUnsettled: 'Not working: {venue} hasn’t answered top-up {n}, and nothing more is added until it does.',
   atuAdded: 'Added on this position',
   atuRoom: 'Room under this position’s cap',
   atuPermission: 'Agent permission',
@@ -234,6 +231,8 @@ export const positionsCopy = defineCopy('trade.positions', {
   atuRefused: 'Not saved: {detail}',
   atuWalletRejected: 'Your wallet didn’t sign the agent permission. Nothing was approved.',
   atuWalletFailed: 'Your wallet couldn’t sign the agent permission. Nothing was approved.',
+  atuSignerNotOnVenueNetwork:
+    'Connect the wallet that owns these positions, on this venue’s network, to sign the agent permission. Nothing was approved.',
   atuSaved: 'Saved.',
   atuNoPosition: 'No isolated position on {symbol} now: nothing is topped up.',
   liquidationButton: 'Liquidation',
@@ -269,7 +268,7 @@ export const positionsCopy = defineCopy('trade.positions', {
   fundBalance: 'Balance',
   fundWhere: 'Where to read it',
   fundRule: 'Its rule',
-  fundNotPublished: 'Not published by this venue.',
+  notPublished: 'Not published by this venue.',
   fundFailed: '{venue}: the insurance fund couldn’t be read: {detail}',
   adlTitle: 'Auto-deleveraging',
   adlLead:
@@ -312,6 +311,7 @@ export const positionsCopy = defineCopy('trade.positions', {
   plsRemove: 'Remove stop',
   plsCurrentTitle: 'On this position now',
   plsNone: 'No pre-liquidation stop set.',
+  plsUnread: 'Not known whether a stop rests here: {venue} has not answered. A new one waits for that answer.',
   plsArmed: 'Closes at margin ratio {level}%: close order at mark {trigger} for {size}, resting on {venue}.',
   plsTriggered: 'Fired at mark {trigger}: {venue} is closing {size}.',
   plsRow: 'Stop {level}% · close at {trigger}',

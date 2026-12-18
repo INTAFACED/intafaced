@@ -39,24 +39,13 @@ import {
 } from './academy-discussion.js';
 import { academyCertIssueSchema } from './academy-certificates.js';
 import { academyReportDiscussionPostInputSchema, academyReportDiscussionPostResultSchema } from './academy-team.js';
-import { defineProcedure, NO_INPUT, type Refusals, type RefusalStatus } from './procedure.js';
+import { defineProcedure, type Refusals, type RefusalStatus } from './procedure.js';
+import { jsonValueSchema } from './procedure-strict-schema.js';
 import { unsignedAmountSchema } from './wire-amount.js';
-
-/**
- * The learner's calls to svc-academy from the customer app: rooms and seats, course discussions, the reader and its
- * certificates, quizzes, and the progress page and planner. svc-academy's Rust door (`crates/svc-academy/src/door/`) is
- * the truth of the wire: each record's path, kind and scope are its `calls.rs` row, and each input is its
- * `schemas.json` tree. A scoped call is guarded by `scopedProcedure(scope, { module: 'academy' })`.
- *
- * Refusals are the academy codes a guarded handler can send, read from the Rust slice that answers the call. Codes the
- * door sends as INTERNAL_SERVER_ERROR (`academy.stake_unavailable`, `academy.stream_unavailable`,
- * `academy.host_rights_unavailable`) are failures, not named refusals, and are not listed. An unguarded call
- * (`rooms`, `certDefinitions`) sends every refusal as a 500, so it names none.
- */
 
 const READ = { caller: 'scope', scope: 'academy:read', module: 'academy' } as const;
 const WRITE = { caller: 'scope', scope: 'academy:write', module: 'academy' } as const;
-const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
+const base = { service: 'svc-academy', module: 'academy', transport: 'trpc', refusals: {} } as const;
 
 const refuse = (codes: Readonly<Record<string, RefusalStatus>> = {}): Refusals => Object.freeze({ ...codes });
 
@@ -64,20 +53,15 @@ const ID = '22222222-2222-4222-8222-222222222222';
 const uuid = z.guid();
 const ref = z.string().min(1);
 
-// ── Rooms ────────────────────────────────────────────────────────────────────
-
-/** The room kinds svc-academy holds (`roomKind`). */
 export const ACADEMY_ROOM_KINDS = ['general', 'futures', 'options', 'meme_war_room', 'forex', 'defi_lab', 'merchant_clinic'] as const;
 const roomKind = z.enum(ACADEMY_ROOM_KINDS);
 
-/** One room as the customer app reads it. */
 export const academyRoomSchema = z.object({
   id: uuid,
   slug: z.string(),
   name: z.string(),
   kind: z.string(),
   access: z.enum(['free', 'staked', 'invite']),
-  /** An exact decimal of zero or more: the rooms' `accept` holds it to `unsignedAmountSchema`. */
   minStake: z.string(),
   capacity: z.number().int().positive(),
   hostId: uuid,
@@ -85,7 +69,6 @@ export const academyRoomSchema = z.object({
 export type AcademyRoom = z.infer<typeof academyRoomSchema>;
 
 const vec = z.object({ x: z.number().finite(), y: z.number().finite() });
-/** Scene v1 as the customer app reads it: strict at the top, as svc-academy's `sceneV1Schema` is. */
 export const academySceneSchema = z
   .object({
     version: z.literal(1),
@@ -123,21 +106,21 @@ const SEAT = {
   'academy.invite_required': 'FORBIDDEN',
 } as const;
 
-/** The open rooms, optionally of one kind. The page size is the caller's; unguarded, so it names no refusal. */
+const inlineSchema1 = z.array(academyRoomSchema);
+
 export const ACADEMY_ROOMS = defineProcedure({
   ...base,
   name: 'academy.rooms',
   kind: 'query',
   path: 'rooms',
   access: READ,
-  refusals: refuse(),
   input: z.object({ kind: roomKind.optional(), limit: z.number().optional() }).optional(),
   output: z.array(academyRoomSchema),
   accept: {
     stakeIsAmount: {
       says: STAKE_SAYS,
       holds: (rooms) => {
-        const read = z.array(academyRoomSchema).safeParse(rooms);
+        const read = inlineSchema1.safeParse(rooms);
         return read.success && read.data.every(stakeIsAmount);
       },
     },
@@ -149,7 +132,6 @@ export const ACADEMY_ROOMS = defineProcedure({
   ],
 });
 
-/** One session and how many hold a seat, with its scene as Scene v1 (the scene panel reads nothing else). */
 export const ACADEMY_SESSION = defineProcedure({
   ...base,
   name: 'academy.session',
@@ -179,7 +161,6 @@ export const ACADEMY_SESSION = defineProcedure({
   ],
 });
 
-/** Take a seat in a live session: the service enforces capacity, invitations and the stake threshold. */
 export const ACADEMY_JOIN = defineProcedure({
   ...base,
   name: 'academy.join',
@@ -195,14 +176,12 @@ export const ACADEMY_JOIN = defineProcedure({
   ],
 });
 
-/** Give up the seat; leaving a seat one does not hold answers the same. */
 export const ACADEMY_LEAVE = defineProcedure({
   ...base,
   name: 'academy.leave',
   kind: 'mutation',
   path: 'leave',
   access: WRITE,
-  refusals: refuse(),
   input: z.object({ sessionId: uuid }),
   output: z.object({ ok: z.literal(true) }),
   samples: [
@@ -211,7 +190,6 @@ export const ACADEMY_LEAVE = defineProcedure({
   ],
 });
 
-/** Open a room. A stake threshold is an access rule only: creating the room moves nothing. */
 export const ACADEMY_CREATE_ROOM = defineProcedure({
   ...base,
   name: 'academy.createRoom',
@@ -257,12 +235,6 @@ export const ACADEMY_CREATE_ROOM = defineProcedure({
   ],
 });
 
-/**
- * A session as the room read and the host's start and end answer it. Its stored scene is any JSON object, which a record
- * cannot export, so these replies do not declare it: the scene is read only through `academy.session`, as Scene v1.
- * `scheduleSession`, `invite` and `updateScene` have no record: the door coerces their dates and takes any scene object,
- * which no exported schema reaches the same verdicts on (`academy-learner-procedures.test.ts`).
- */
 export const academySessionSchema = z.object({
   id: uuid,
   roomId: uuid,
@@ -282,7 +254,8 @@ const SESSION_IN = [
   { verdict: 'refuse', input: { sessionId: 'not-an-id' } },
 ] as const;
 
-/** One room, what is on in it, and the lessons its host pinned. */
+const inlineSchema2 = z.object({ room: academyRoomSchema });
+
 export const ACADEMY_ROOM = defineProcedure({
   ...base,
   name: 'academy.room',
@@ -300,7 +273,7 @@ export const ACADEMY_ROOM = defineProcedure({
     stakeIsAmount: {
       says: STAKE_SAYS,
       holds: (reply) => {
-        const read = z.object({ room: academyRoomSchema }).safeParse(reply);
+        const read = inlineSchema2.safeParse(reply);
         return read.success && stakeIsAmount(read.data.room);
       },
     },
@@ -311,7 +284,6 @@ export const ACADEMY_ROOM = defineProcedure({
   ],
 });
 
-/** The host opens a scheduled session. */
 export const ACADEMY_START_SESSION = defineProcedure({
   ...base,
   name: 'academy.startSession',
@@ -324,7 +296,6 @@ export const ACADEMY_START_SESSION = defineProcedure({
   samples: SESSION_IN,
 });
 
-/** The host ends a live session. */
 export const ACADEMY_END_SESSION = defineProcedure({
   ...base,
   name: 'academy.endSession',
@@ -337,7 +308,63 @@ export const ACADEMY_END_SESSION = defineProcedure({
   samples: SESSION_IN,
 });
 
-// ── Course discussions ───────────────────────────────────────────────────────
+const instant = z.iso.datetime();
+const ROOM_HOST = { 'academy.room_not_found': 'NOT_FOUND', 'academy.not_host': 'FORBIDDEN' } as const;
+
+export const ACADEMY_SCHEDULE_SESSION = defineProcedure({
+  ...base,
+  name: 'academy.scheduleSession',
+  kind: 'mutation',
+  path: 'scheduleSession',
+  access: WRITE,
+  refusals: refuse(ROOM_HOST),
+  input: z.object({ roomId: uuid, title: z.string().min(1).max(160), startsAt: instant }),
+  output: academySessionSchema,
+  samples: [
+    { verdict: 'accept', input: { roomId: ID, title: 'TEST session', startsAt: '2026-01-01T00:00:00.000Z' } },
+    { verdict: 'refuse', input: { roomId: ID, title: 'TEST session', startsAt: '5 January 2026' } },
+  ],
+});
+
+export const ACADEMY_INVITE = defineProcedure({
+  ...base,
+  name: 'academy.invite',
+  kind: 'mutation',
+  path: 'invite',
+  access: WRITE,
+  refusals: refuse(ROOM_HOST),
+  input: z.object({ roomId: uuid, userId: uuid, expiresAt: instant.nullable().optional() }),
+  output: z.object({ ok: z.literal(true) }),
+  samples: [
+    { verdict: 'accept', input: { roomId: ID, userId: ID, expiresAt: '2026-01-01T00:00:00.000Z' } },
+    { verdict: 'accept', input: { roomId: ID, userId: ID } },
+    { verdict: 'refuse', input: { roomId: ID, userId: ID, expiresAt: 1.5 } },
+  ],
+});
+
+export const ACADEMY_UPDATE_SCENE = defineProcedure({
+  ...base,
+  name: 'academy.updateScene',
+  kind: 'mutation',
+  path: 'updateScene',
+  access: WRITE,
+  refusals: refuse({
+    ...HOST,
+    'academy.scene_invalid': 'BAD_REQUEST',
+    'academy.scene_conflict': 'BAD_REQUEST',
+    'academy.scene_presence_collision': 'BAD_REQUEST',
+  }),
+  input: z.object({
+    sessionId: uuid,
+    scene: z.record(z.string(), jsonValueSchema),
+    expectedFingerprint: z.string().min(1).max(128).optional(),
+  }),
+  output: academySessionSchema,
+  samples: [
+    { verdict: 'accept', input: { sessionId: ID, scene: { props: [] }, expectedFingerprint: 'abc' } },
+    { verdict: 'refuse', input: { sessionId: ID, scene: [] } },
+  ],
+});
 
 const COURSE = { 'academy.course_not_found': 'NOT_FOUND', 'academy.enrolment_required': 'FORBIDDEN' } as const;
 const POST = { 'academy.post_not_found': 'NOT_FOUND', 'academy.conversation_not_found': 'NOT_FOUND' } as const;
@@ -348,14 +375,12 @@ const WRITING = {
 } as const;
 const SLUG = 'intro-to-markets';
 
-/** The published courses the reader is enrolled in, each a way into its discussion. */
 export const ACADEMY_DISCUSSION_COURSES = defineProcedure({
   ...base,
   name: 'academy.discussionCourses',
   kind: 'query',
   path: 'discussionCourses',
   access: READ,
-  refusals: refuse(),
   input: academyDiscussionCoursesInputSchema,
   output: z.array(academyDiscussionCourseSchema),
   samples: [
@@ -365,7 +390,6 @@ export const ACADEMY_DISCUSSION_COURSES = defineProcedure({
   ],
 });
 
-/** One course's discussion topics. */
 export const ACADEMY_DISCUSSION_TOPICS = defineProcedure({
   ...base,
   name: 'academy.discussionTopics',
@@ -381,7 +405,6 @@ export const ACADEMY_DISCUSSION_TOPICS = defineProcedure({
   ],
 });
 
-/** One topic's posts, newest activity first. */
 export const ACADEMY_DISCUSSION_POSTS = defineProcedure({
   ...base,
   name: 'academy.discussionPosts',
@@ -397,7 +420,6 @@ export const ACADEMY_DISCUSSION_POSTS = defineProcedure({
   ],
 });
 
-/** One post and its replies. */
 export const ACADEMY_DISCUSSION_THREAD = defineProcedure({
   ...base,
   name: 'academy.discussionThread',
@@ -413,14 +435,12 @@ export const ACADEMY_DISCUSSION_THREAD = defineProcedure({
   ],
 });
 
-/** A post's image, read on its own; null when it has none. */
 export const ACADEMY_DISCUSSION_POST_IMAGE = defineProcedure({
   ...base,
   name: 'academy.discussionPostImage',
   kind: 'query',
   path: 'discussionPostImage',
   access: READ,
-  refusals: refuse(),
   input: academyDiscussionPostImageInputSchema,
   output: academyDiscussionImageSchema.nullable(),
   samples: [
@@ -429,7 +449,6 @@ export const ACADEMY_DISCUSSION_POST_IMAGE = defineProcedure({
   ],
 });
 
-/** A new question or discussion in a topic; the client request id makes a retry the same post. */
 export const ACADEMY_CREATE_DISCUSSION_POST = defineProcedure({
   ...base,
   name: 'academy.createDiscussionPost',
@@ -477,7 +496,6 @@ export const ACADEMY_CREATE_DISCUSSION_POST = defineProcedure({
   ],
 });
 
-/** A reply to a post; replies nest one level. */
 export const ACADEMY_REPLY_DISCUSSION_POST = defineProcedure({
   ...base,
   name: 'academy.replyDiscussionPost',
@@ -493,7 +511,6 @@ export const ACADEMY_REPLY_DISCUSSION_POST = defineProcedure({
   ],
 });
 
-/** Follow a post or stop following it; a repeat changes nothing. */
 export const ACADEMY_FOLLOW_DISCUSSION_POST = defineProcedure({
   ...base,
   name: 'academy.followDiscussionPost',
@@ -509,14 +526,12 @@ export const ACADEMY_FOLLOW_DISCUSSION_POST = defineProcedure({
   ],
 });
 
-/** Like a post or a reply, or take the like back; a repeat changes nothing. */
 export const ACADEMY_LIKE_DISCUSSION_POST = defineProcedure({
   ...base,
   name: 'academy.likeDiscussionPost',
   kind: 'mutation',
   path: 'likeDiscussionPost',
   access: WRITE,
-  refusals: refuse(),
   input: academyDiscussionToggleInputSchema,
   output: academyDiscussionLikeResultSchema,
   samples: [
@@ -525,7 +540,6 @@ export const ACADEMY_LIKE_DISCUSSION_POST = defineProcedure({
   ],
 });
 
-/** The asker marks one reply as the accepted answer; marking another moves the mark. */
 export const ACADEMY_ACCEPT_DISCUSSION_REPLY = defineProcedure({
   ...base,
   name: 'academy.acceptDiscussionReply',
@@ -541,7 +555,6 @@ export const ACADEMY_ACCEPT_DISCUSSION_REPLY = defineProcedure({
   ],
 });
 
-/** Report a post or reply with a reason; a repeat by the same account changes nothing (`reported: false`). */
 export const ACADEMY_REPORT_DISCUSSION_POST = defineProcedure({
   ...base,
   name: 'academy.reportDiscussionPost',
@@ -561,9 +574,6 @@ export const ACADEMY_REPORT_DISCUSSION_POST = defineProcedure({
   ],
 });
 
-// ── The reader and its certificates ─────────────────────────────────────────
-
-/** One curriculum item as the reader opens it, in the locale asked for or its fallback. */
 export const academyLocalizedItemSchema = academyCurriculumSummarySchema.extend({
   body: z.string(),
   objectives: z.array(z.string()),
@@ -575,11 +585,9 @@ export const academyLocalizedItemSchema = academyCurriculumSummarySchema.extend(
 });
 export type AcademyLocalizedItem = z.infer<typeof academyLocalizedItemSchema>;
 
-/** One certificate and the items it needs. */
 export const academyCertDefinitionSchema = z.object({ id: ref, title: ref, requiredItemSlugs: z.array(ref) });
 export type AcademyCertDefinition = z.infer<typeof academyCertDefinitionSchema>;
 
-/** One certificate's progress for the signed-in learner, and how it is issued (absent from an older service). */
 export const academyCertProgressSchema = z.object({
   userId: uuid,
   certId: ref,
@@ -595,14 +603,12 @@ export const academyCertProgressSchema = z.object({
 });
 export type AcademyCertProgress = z.infer<typeof academyCertProgressSchema>;
 
-/** The curriculum, optionally of one path or kind. The page size is the caller's. */
 export const ACADEMY_CURRICULUM = defineProcedure({
   ...base,
   name: 'academy.curriculum',
   kind: 'query',
   path: 'curriculum',
   access: READ,
-  refusals: refuse(),
   input: z
     .object({
       path: z.enum(ACADEMY_CURRICULUM_PATHS).optional(),
@@ -618,14 +624,12 @@ export const ACADEMY_CURRICULUM = defineProcedure({
   ],
 });
 
-/** One item, read in the reader's locale; `fellBack` says when the platform's own text stands in. */
 export const ACADEMY_CURRICULUM_ITEM_LOCALIZED = defineProcedure({
   ...base,
   name: 'academy.curriculumItemLocalized',
   kind: 'query',
   path: 'curriculumItemLocalized',
   access: READ,
-  refusals: refuse(),
   input: z.object({ slug: z.string().min(1).max(120), locale: z.string().min(2).max(12).optional() }),
   output: academyLocalizedItemSchema,
   samples: [
@@ -634,14 +638,12 @@ export const ACADEMY_CURRICULUM_ITEM_LOCALIZED = defineProcedure({
   ],
 });
 
-/** Where this account last read, so Continue opens the same item on any device. */
 export const ACADEMY_TOUCH_LESSON = defineProcedure({
   ...base,
   name: 'academy.touchLesson',
   kind: 'mutation',
   path: 'touchLesson',
   access: WRITE,
-  refusals: refuse(),
   input: z.object({ slug: z.string().min(1).max(120), secondsRead: z.number().optional(), clientRequestId: z.string().min(1).max(200) }),
   output: z.object({ lastItemSlug: ref.nullable() }),
   samples: [
@@ -650,7 +652,6 @@ export const ACADEMY_TOUCH_LESSON = defineProcedure({
   ],
 });
 
-/** Record one item complete; a course rule (a quiz pass, a watched video) may refuse it. */
 export const ACADEMY_MARK_CURRICULUM_COMPLETE = defineProcedure({
   ...base,
   name: 'academy.markCurriculumComplete',
@@ -671,20 +672,15 @@ export const ACADEMY_MARK_CURRICULUM_COMPLETE = defineProcedure({
   ],
 });
 
-/** Every certificate and the items it needs. Unguarded, so it names no refusal. */
 export const ACADEMY_CERT_DEFINITIONS = defineProcedure({
   ...base,
   name: 'academy.certDefinitions',
   kind: 'query',
   path: 'certDefinitions',
   access: READ,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: z.array(academyCertDefinitionSchema),
-  samples: [{ verdict: 'accept' }],
 });
 
-/** The signed-in learner's progress toward one certificate. */
 export const ACADEMY_CERT_PROGRESS = defineProcedure({
   ...base,
   name: 'academy.certProgress',
@@ -707,7 +703,6 @@ export const ACADEMY_CERT_PROGRESS = defineProcedure({
   ],
 });
 
-/** The learner enrols in a certificate path. */
 export const ACADEMY_ENROLL_CERT_PATH = defineProcedure({
   ...base,
   name: 'academy.enrollCertPath',
@@ -723,7 +718,6 @@ export const ACADEMY_ENROLL_CERT_PATH = defineProcedure({
   ],
 });
 
-/** A certificate's grant, with the XP it sent and the perks it opened or the perk refusal. */
 export const academyCertGrantSchema = z.object({
   grant: z.object({ userId: uuid, certId: z.string(), grantedAt: z.iso.datetime({ offset: true }), idempotencyKey: z.string() }),
   alreadyGranted: z.boolean(),
@@ -738,7 +732,6 @@ export const academyCertGrantSchema = z.object({
 });
 export type AcademyCertGrant = z.infer<typeof academyCertGrantSchema>;
 
-/** The learner claims a certificate they completed; granting twice answers the first grant. */
 export const ACADEMY_GRANT_CERT = defineProcedure({
   ...base,
   name: 'academy.grantCert',
@@ -763,8 +756,6 @@ export const ACADEMY_GRANT_CERT = defineProcedure({
   ],
 });
 
-// ── Quizzes ──────────────────────────────────────────────────────────────────
-
 const QUIZ = {
   'academy.access_code_invalid': 'FORBIDDEN',
   'academy.assessment_invalid': 'BAD_REQUEST',
@@ -783,7 +774,6 @@ const OPENING = { 'academy.not_released_yet': 'PRECONDITION_FAILED', 'academy.pr
 const quizSlug = z.object({ slug: z.string().min(1).max(120) }).strict();
 const attemptId = z.object({ attemptId: uuid }).strict();
 
-/** Open an attempt at a quiz; the clock runs from the server's figure. */
 export const ACADEMY_ASSESSMENT_START = defineProcedure({
   ...base,
   name: 'academy.assessment.start',
@@ -799,7 +789,6 @@ export const ACADEMY_ASSESSMENT_START = defineProcedure({
   ],
 });
 
-/** The open attempt at a quiz, with its deadline and the answers saved so far; null when none is open. */
 export const ACADEMY_ASSESSMENT_CURRENT = defineProcedure({
   ...base,
   name: 'academy.assessment.current',
@@ -815,7 +804,6 @@ export const ACADEMY_ASSESSMENT_CURRENT = defineProcedure({
   ],
 });
 
-/** Save one answer to an open attempt. */
 export const ACADEMY_ASSESSMENT_ANSWER = defineProcedure({
   ...base,
   name: 'academy.assessment.answer',
@@ -831,7 +819,6 @@ export const ACADEMY_ASSESSMENT_ANSWER = defineProcedure({
   ],
 });
 
-/** Finish an attempt; finishing twice scores once. */
 export const ACADEMY_ASSESSMENT_FINISH = defineProcedure({
   ...base,
   name: 'academy.assessment.finish',
@@ -847,7 +834,6 @@ export const ACADEMY_ASSESSMENT_FINISH = defineProcedure({
   ],
 });
 
-/** A finished attempt's review, once its results are visible. */
 export const ACADEMY_ASSESSMENT_REVIEW = defineProcedure({
   ...base,
   name: 'academy.assessment.review',
@@ -868,20 +854,15 @@ export const ACADEMY_ASSESSMENT_REVIEW = defineProcedure({
   ],
 });
 
-// ── Progress and the planner ─────────────────────────────────────────────────
-
 const TODO = { 'academy.todo_not_found': 'NOT_FOUND' } as const;
 const GOAL = { 'academy.goal_invalid': 'BAD_REQUEST' } as const;
 
-/** Percent complete per enrolled course and the grades, from one read of the learner's own rows. */
 export const ACADEMY_MY_PROGRESS = defineProcedure({
   ...base,
   name: 'academy.myProgress',
   kind: 'query',
   path: 'myProgress',
   access: READ,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: academyProgressPageSchema,
   accept: {
     progressAddsUp: {
@@ -892,23 +873,17 @@ export const ACADEMY_MY_PROGRESS = defineProcedure({
       },
     },
   },
-  samples: [{ verdict: 'accept' }],
 });
 
-/** The learner's planner: to-do items, the weekly goal and the reminder's mail dependency. */
 export const ACADEMY_PLANNER_GET = defineProcedure({
   ...base,
   name: 'academy.planner.get',
   kind: 'query',
   path: 'planner.get',
   access: READ,
-  refusals: refuse(),
-  input: NO_INPUT,
   output: academyPlannerSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
-/** Add a to-do item; the client key makes a lost reply sent again return the stored item. */
 export const ACADEMY_PLANNER_ADD_TODO = defineProcedure({
   ...base,
   name: 'academy.planner.addTodo',
@@ -928,7 +903,6 @@ export const ACADEMY_PLANNER_ADD_TODO = defineProcedure({
   ],
 });
 
-/** Tick a to-do item done or not done. */
 export const ACADEMY_PLANNER_SET_TODO_DONE = defineProcedure({
   ...base,
   name: 'academy.planner.setTodoDone',
@@ -944,7 +918,6 @@ export const ACADEMY_PLANNER_SET_TODO_DONE = defineProcedure({
   ],
 });
 
-/** Remove a to-do item; removing it again answers the same. */
 export const ACADEMY_PLANNER_REMOVE_TODO = defineProcedure({
   ...base,
   name: 'academy.planner.removeTodo',
@@ -960,7 +933,6 @@ export const ACADEMY_PLANNER_REMOVE_TODO = defineProcedure({
   ],
 });
 
-/** Set the weekly goal; the bounds are svc-academy's (`academy.goal_invalid`). */
 export const ACADEMY_PLANNER_SET_GOAL = defineProcedure({
   ...base,
   name: 'academy.planner.setGoal',
@@ -976,7 +948,6 @@ export const ACADEMY_PLANNER_SET_GOAL = defineProcedure({
   ],
 });
 
-/** Send the goal reminder now: it answers that no mail is sent while Academy has no mail sender. */
 export const ACADEMY_PLANNER_SEND_GOAL_REMINDER = defineProcedure({
   ...base,
   name: 'academy.planner.sendGoalReminder',
@@ -984,12 +955,9 @@ export const ACADEMY_PLANNER_SEND_GOAL_REMINDER = defineProcedure({
   path: 'planner.sendGoalReminder',
   access: WRITE,
   refusals: refuse(GOAL),
-  input: NO_INPUT,
   output: academyGoalReminderSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
-/** Every learner record in this file. */
 export const ACADEMY_LEARNER_PROCEDURES = [
   ACADEMY_ROOMS,
   ACADEMY_SESSION,
@@ -999,6 +967,9 @@ export const ACADEMY_LEARNER_PROCEDURES = [
   ACADEMY_ROOM,
   ACADEMY_START_SESSION,
   ACADEMY_END_SESSION,
+  ACADEMY_SCHEDULE_SESSION,
+  ACADEMY_INVITE,
+  ACADEMY_UPDATE_SCENE,
   ACADEMY_DISCUSSION_COURSES,
   ACADEMY_DISCUSSION_TOPICS,
   ACADEMY_DISCUSSION_POSTS,

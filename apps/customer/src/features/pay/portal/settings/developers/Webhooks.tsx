@@ -1,5 +1,3 @@
-// volt-room: /pay/developer/webhooks
-// volt-room: portal:developer-webhooks
 import { useState } from 'react';
 import { DateTime } from '../../ui/DateTime';
 import { useUrlParam } from '../../hooks';
@@ -128,8 +126,7 @@ function lastDelivered(resource: HealthResource, endpointId: string): string | n
   return resource.status === 'ready' ? (resource.data.endpoints.find((e) => e.endpointId === endpointId)?.lastDeliveredAt ?? null) : null;
 }
 
-/** Counts across every endpoint, read at the time shown. Each tile opens the delivery list with the same status. */
-export function HealthStrip({ resource }: { resource: HealthResource }) {
+function HealthStrip({ resource }: { resource: HealthResource }) {
   const { t } = c.useCopy();
   if (resource.status === 'loading') return null;
   if (resource.status === 'failed')
@@ -168,7 +165,7 @@ export function HealthStrip({ resource }: { resource: HealthResource }) {
   );
 }
 
-export function AddEndpoint({
+function AddEndpoint({
   api,
   canManage,
   onCreated,
@@ -179,7 +176,6 @@ export function AddEndpoint({
 }) {
   const { t } = c.useCopy();
   const [url, setUrl] = useState('');
-  // Every type starts ticked, as before subscriptions existed; untick what this address should not get.
   const [unticked, setUnticked] = useState<readonly string[]>([]);
   const catalogue = useResource((signal) => api.webhookCatalogue(signal), 'dev:catalogue');
   const policy = useResource((signal) => api.webhookPolicy(signal), 'dev:policy');
@@ -199,7 +195,7 @@ export function AddEndpoint({
           {t('capUnset')}
         </p>
       )}
-      {typeof cap === 'number' && <p className="lt-hint">{t('capShown', { n: cap })}</p>}
+      {typeof cap === 'number' && <p className="lt-hint">{t(cap === 1 ? 'capShownOne' : 'capShown', { count: cap })}</p>}
       <div data-testid="form-stack">
         <Field
           label={t('urlLabel')}
@@ -260,7 +256,6 @@ export function AddEndpoint({
   );
 }
 
-/** `/pay/developer/webhooks` on the settings template. */
 export function WebhooksRoom() {
   const { t } = c.useCopy();
   return (

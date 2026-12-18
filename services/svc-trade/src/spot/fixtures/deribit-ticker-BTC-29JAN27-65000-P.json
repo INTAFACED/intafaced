@@ -1,0 +1,18 @@
+{
+  "jsonrpc": "2.0",
+  "result": {
+    "timestamp": 1796519562681,
+    "instrument_name": "BTC-29JAN27-65000-P",
+    "best_bid_price": 0.5155,
+    "best_ask_price": 0.524,
+    "mark_iv": 73.83,
+    "open_interest": 836.4,
+    "underlying_price": 43067.19,
+    "stats": {
+      "volume": 2.1
+    },
+    "greeks": {
+      "delta": -0.90377
+    }
+  }
+}

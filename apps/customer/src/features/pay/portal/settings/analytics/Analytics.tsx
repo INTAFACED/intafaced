@@ -1,5 +1,3 @@
-// volt-room: /pay/analytics
-// volt-room: portal:analytics
 import { Bars as KitBars } from '@intafaced/ui/lit/templates';
 import { useDayText } from '../../ui/DateTime';
 import { Empty, EntityList, Failure, Freshness, KpiStrip, Loading, MoneyText, Section } from '../../volt/parts';
@@ -12,6 +10,7 @@ import { analyticsCopy as c } from './copy';
 import { Declines } from './Declines';
 import { AnalyticsControls, useAnalyticsState, type AnalyticsState } from './Controls';
 import { assetsOf, busiest, periodsWithSales, readAll, sumByAsset, totalCount, type Point } from './model';
+import { utcDay } from '../../../../../shared/time';
 
 type Loaded = {
   points: Point[];
@@ -20,12 +19,10 @@ type Loaded = {
   source: 'analytics' | 'daily';
 };
 
-/** `/pay/analytics` on the monitor template: the business's captured volume and its declines, for the account the access resolved. */
 export function AnalyticsRoom({ api, test }: { api: SettingsBApi; test: boolean }) {
   return <MonitorRoom>{({ merchantId }) => ({ panels: <Analytics api={api} merchantId={merchantId} test={test} /> })}</MonitorRoom>;
 }
 
-/** Captured volume over time: today, 7 or 30 days, or your own dates; by day or week; for one asset or all of them. */
 function Analytics({
   api,
   merchantId,
@@ -49,7 +46,6 @@ function Analytics({
         ok: true,
         data: { points: read.data.items, complete: read.data.complete, freshness: read.data.freshness, source: 'analytics' },
       };
-    // Where the fuller read is not switched on, the daily capture totals the account already has still answer.
     if (!isNotLive(read)) return read;
     const daily = await api.analyticsDailySeries(merchantId, w.from, w.to, signal);
     if (!daily.ok) return daily;
@@ -113,9 +109,7 @@ function VolumeBody({ data, state, test }: { data: Loaded; state: AnalyticsState
   const sums = sumByAsset(points, (p) => p.volume);
   const count = totalCount(points);
   const best = busiest(points);
-  const filter = state.window
-    ? `date=custom&from=${state.window.from.slice(0, 10)}&to=${new Date(Date.parse(state.window.to) - 1).toISOString().slice(0, 10)}`
-    : '';
+  const filter = state.window ? `date=custom&from=${state.window.from.slice(0, 10)}&to=${utcDay(Date.parse(state.window.to) - 1)}` : '';
   const link = (path: string) => `/pay/${path}?${filter}${state.asset ? `&asset=${encodeURIComponent(state.asset)}` : ''}`;
   const open = data.complete;
   return (
@@ -187,11 +181,7 @@ function VolumeBody({ data, state, test }: { data: Loaded; state: AnalyticsState
   );
 }
 
-/**
- * One bar per period, the kit's bar chart, oldest first. The table below holds every exact amount; this is a picture of
- * it, and the chart carries the same amounts as its own text equivalent.
- */
-export function Bars({ points, asset }: { points: readonly Point[]; asset: string }) {
+function Bars({ points, asset }: { points: readonly Point[]; asset: string }) {
   const { t } = c.useCopy();
   const dayText = useDayText();
   const rows = points.filter((p) => p.assetCode === asset).sort((a, b) => a.period.localeCompare(b.period));
@@ -200,9 +190,9 @@ export function Bars({ points, asset }: { points: readonly Point[]; asset: strin
   return (
     <div className="lt-stack">
       <KitBars
-        label={t('chartAlt', {
+        label={t(rows.length === 1 ? 'chartAltOne' : 'chartAlt', {
           asset,
-          n: rows.length,
+          count: rows.length,
           from: first ? dayText(first.period) : '',
           to: last ? dayText(last.period) : '',
         })}

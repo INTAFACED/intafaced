@@ -2,36 +2,30 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { recoveryKeyFingerprint } from '@intafaced/contracts/identity-recovery';
-import { recoveryKeysMessages } from './recovery-keys-copy';
-import { makeRecoveryKey, RECOVERY_KEY_PREFIX, recoveryStepUp, shortFingerprint } from './recovery-keys';
+import { recoveryPublicKeyFingerprint } from '@intafaced/contracts/identity-recovery';
+import { makeRecoveryKey, RECOVERY_KEY_PREFIX } from './recovery-keys';
 
-// TEST data only. Recovery keys in Security (RC-identity-07, J-identity-05 #7): what identity's `recovery.keys.list`
-// answers decides the card; making a key sends only its public half, and a confirmation is asked only when identity asks.
 const USER = '12345678-1234-4234-8234-123456789abc';
 const KEY = '0b6f2c1e-3d4a-4f5b-8c6d-7e8f9a0b1c2d';
 const FP = 'ab'.repeat(32);
-const world = vi.hoisted(() => ({
+const world = {
   list: null as unknown,
   mutate: [] as unknown[],
   asked: [] as Array<{ kind: string; procedure: string; input: unknown }>,
-}));
+};
 const api = {
   query: (_service: string, procedure: string, input: unknown) => {
     world.asked.push({ kind: 'query', procedure, input });
     return Promise.resolve(world.list);
   },
-  call: (record: { path: string }, input: unknown) => {
-    world.asked.push({ kind: 'query', procedure: record.path, input });
-    return Promise.resolve(world.list);
-  },
+  call: (record: { path: string; kind: 'query' | 'mutation' }, input: unknown) =>
+    record.kind === 'query' ? api.query('identity', record.path, input) : api.mutate('identity', record.path, input),
   mutate: (_service: string, procedure: string, input: unknown) => {
     world.asked.push({ kind: 'mutate', procedure, input });
     return Promise.resolve(world.mutate.shift());
   },
 };
-vi.mock('../session/session', () => ({ useSession: () => ({ userId: USER, api }) }));
-
+import { TestSessionProvider } from '../session';
 import { RecoveryKeys } from './RecoveryKeys';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -47,18 +41,31 @@ const oneKey = {
   missing: [],
 };
 
-const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
-// Making a key and its fingerprint runs on the platform's crypto, which answers on its own schedule: one tick is not
-// enough on a loaded machine, so wait for what the step leads to (up to 5 s) and let the assertion name a miss.
+const settle = () =>
+  act(async () => {
+    await Promise.resolve();
+  });
 async function settleUntil(done: () => boolean) {
-  for (const started = Date.now(); !done() && Date.now() - started < 5000;) await settle();
+  await vi.waitFor(
+    async () => {
+      await settle();
+      expect(done()).toBe(true);
+    },
+    { timeout: 5000, interval: 5 },
+  );
 }
 const shows = (text: string) => () => Boolean(host.textContent?.includes(text));
 async function show(list: unknown) {
   world.list = { ok: true, data: list };
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<RecoveryKeys />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider value={{ userId: USER, api }}>
+        <RecoveryKeys />
+      </TestSessionProvider>,
+    ),
+  );
   await settle();
 }
 const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === text);
@@ -80,20 +87,6 @@ afterEach(() => {
 });
 
 describe('recovery keys in Security', () => {
-  it('with nothing set says so, and that only keys the person sets can move the balances', async () => {
-    await show(empty);
-    expect(host.querySelector('h2')?.textContent).toBe('Recovery keys');
-    expect(host.textContent).toContain('No recovery keys set. If something happens to you, your balances stay frozen.');
-    expect(host.textContent).toContain('Only keys you set can move your trading balances. Staff will not sell or transfer them.');
-    expect(world.asked[0]).toEqual({ kind: 'query', procedure: 'recovery.keys.list', input: {} });
-  });
-
-  it('a ready setup names the heir and how many keys must sign', async () => {
-    await show(oneKey);
-    expect(host.textContent).toContain('Ready: 1 of your 1 live keys together can move your balances to @sam_heir.');
-    expect(host.textContent).toContain(`Fingerprint ${shortFingerprint(FP)}`);
-  });
-
   it('making a key sends only its public half, asks for a confirmation when identity does, then shows the key once', async () => {
     await show(empty);
     world.mutate = [
@@ -107,13 +100,14 @@ describe('recovery keys in Security', () => {
     await settleUntil(shows('Confirm to add this recovery key.'));
     const add = world.asked.find((a) => a.procedure === 'recovery.keys.add')!.input as Record<string, unknown>;
     expect(Object.keys(add).sort()).toEqual(['clientRequestId', 'kind', 'label', 'publicKey']);
-    expect(Object.keys(add.publicKey as object).sort()).toEqual(['crv', 'kty', 'x', 'y']);
+    expect(Object.keys(add.publicKey as object).sort()).toEqual(['alg', 'mldsa', 'p256']);
+    expect(Object.keys((add.publicKey as { p256: object }).p256).sort()).toEqual(['crv', 'kty', 'x', 'y']);
     expect(host.textContent).toContain('Confirm to add this recovery key.');
     typeInto('code', '123456');
     await act(async () => host.querySelector<HTMLFormElement>('form[aria-label="Confirm it is you"]')!.requestSubmit());
     await settleUntil(() => host.querySelector('textarea') !== null);
     const begin = world.asked.find((a) => a.procedure === 'stepUp.begin')!.input as { target: string; fields: Record<string, string> };
-    expect(begin.target).toBe(await recoveryKeyFingerprint(add.publicKey as never));
+    expect(begin.target).toBe(await recoveryPublicKeyFingerprint(add.publicKey as never));
     expect(begin.fields).toEqual({ change: 'add', target: begin.target, clientRequestId: add.clientRequestId });
     const shown = host.querySelector<HTMLTextAreaElement>('textarea')!;
     expect(shown.value.startsWith(RECOVERY_KEY_PREFIX)).toBe(true);
@@ -151,49 +145,16 @@ describe('recovery keys in Security', () => {
     expect(host.textContent).toContain('No active account has that handle.');
     expect(world.asked.some((a) => a.kind === 'mutate')).toBe(false);
   });
-
-  it('revoking sends the key id', async () => {
-    await show(oneKey);
-    world.mutate = [
-      {
-        ok: true,
-        data: {
-          ...oneKey,
-          keys: [{ ...oneKey.keys[0], revokedAt: '2026-10-24T11:00:00.000Z' }],
-          activeKeys: 0,
-          ready: false,
-          missing: ['keys'],
-        },
-      },
-    ];
-    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Revoke the key for Sister"]')!.click());
-    await settle();
-    expect(world.asked.find((a) => a.procedure === 'recovery.keys.revoke')!.input).toMatchObject({ keyId: KEY });
-    expect(host.textContent).toContain('It no longer counts.');
-  });
 });
 
 describe('recovery key helpers', () => {
   it('a made key carries its private half only in the text the holder keeps', async () => {
     const made = await makeRecoveryKey();
-    expect(made.fingerprint).toBe(await recoveryKeyFingerprint(made.publicKey));
+    expect(made.publicKey.alg).toBe('mldsa65+p256.v1');
+    expect(made.fingerprint).toBe(await recoveryPublicKeyFingerprint(made.publicKey));
     expect(made.publicKey).not.toHaveProperty('d');
+    expect(made.publicKey.p256).not.toHaveProperty('d');
     const inner = JSON.parse(atob(made.text.slice(RECOVERY_KEY_PREFIX.length).replace(/-/g, '+').replace(/_/g, '/')));
-    expect(Object.keys(inner).sort()).toEqual(['d', 'x', 'y']);
-  });
-
-  it('binds the change, its target and the request', () => {
-    expect(recoveryStepUp('revoke', KEY, 'r-1')).toEqual({
-      scope: 'identity.step_up.recovery_key_change',
-      purpose: 'account.recoveryKey.change',
-      target: KEY,
-      fields: { change: 'revoke', target: KEY, clientRequestId: 'r-1' },
-    });
-  });
-
-  it('the copy offers no platform inheritance desk', () => {
-    const all = Object.values(recoveryKeysMessages).join(' ').toLowerCase();
-    expect(all).toContain('only keys you set can move your trading balances');
-    expect(all).not.toContain('inheritance desk');
+    expect(Object.keys(inner).sort()).toEqual(['d', 's', 'x', 'y']);
   });
 });

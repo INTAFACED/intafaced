@@ -1,27 +1,14 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { TOTP_STEP_SECONDS } from '@intafaced/contracts/identity';
 
-/**
- * TOTP — RFC 6238, implemented directly.
- *
- * Written rather than pulled in because it is ~60 lines of well-specified
- * arithmetic, and because implementing it lets the test suite run the RFC's own
- * published test vectors. A dependency here would be a dependency in the
- * authentication path that we could not verify against the spec.
- *
- * §9: TOTP + WebAuthn are both required. This is the TOTP half.
- */
-
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
 export interface TotpOptions {
-  /** Seconds per code. RFC default and universal in authenticator apps. */
   step?: number;
   digits?: number;
   algorithm?: 'sha1' | 'sha256' | 'sha512';
 }
 
-// The step is the contract's, so the customer's clock check measures against the codes this service issues.
 const DEFAULTS: Required<TotpOptions> = { step: TOTP_STEP_SECONDS, digits: 6, algorithm: 'sha1' };
 
 export function generateSecret(bytes = 20): string {
@@ -66,7 +53,6 @@ export function base32Decode(input: string): Buffer {
   return Buffer.from(output);
 }
 
-/** HOTP (RFC 4226) — the counter-based primitive TOTP is built on. */
 export function hotp(secret: Buffer, counter: bigint, options: TotpOptions = {}): string {
   const { digits, algorithm } = { ...DEFAULTS, ...options };
 
@@ -75,7 +61,6 @@ export function hotp(secret: Buffer, counter: bigint, options: TotpOptions = {})
 
   const digest = createHmac(algorithm, secret).update(counterBuffer).digest();
 
-  // Dynamic truncation, RFC 4226 §5.3.
   const offset = digest[digest.length - 1]! & 0x0f;
   const binary =
     ((digest[offset]! & 0x7f) << 24) |
@@ -92,27 +77,6 @@ export function totp(secretBase32: string, options: TotpOptions & { at?: Date } 
   return hotp(base32Decode(secretBase32), BigInt(Math.floor(seconds / step)), options);
 }
 
-/**
- * Match a submitted code to the TOTP counter that produced it.
- *
- * `window` accepts codes from adjacent steps to tolerate clock skew. One step
- * either side (±30s) is the standard compromise: it covers realistic device
- * drift without widening the guessing window more than necessary.
- *
- * Comparison is constant-time. A timing side channel on a 6-digit code is not
- * theoretical — it reduces the search space one digit at a time.
- *
- * Returns the matching counter (not a boolean) so callers can refuse a step that
- * was already consumed — a captured code must not replay inside the validity
- * window (login + step-up; README historically named this a known gap).
- *
- * `after` is the last step already consumed: steps up to it are never matched.
- * Six digits collide about once in a million steps, so a fresh code can equal a
- * spent step's code inside the window; matching the spent step first refused a
- * genuine code (intafaced #8482, J-bank-05 #2 on main). A replay still fails: its
- * step is spent, and an unspent step it happens to equal is a code anyone holding
- * the authenticator could type.
- */
 export function matchTotpStep(
   secretBase32: string,
   code: string,
@@ -140,12 +104,10 @@ export function matchTotpStep(
   return null;
 }
 
-/** Verify a submitted code (boolean wrapper over {@link matchTotpStep}). */
 export function verifyTotp(secretBase32: string, code: string, options: TotpOptions & { at?: Date; window?: number } = {}): boolean {
   return matchTotpStep(secretBase32, code, options) !== null;
 }
 
-/** otpauth:// URI for an authenticator app QR code. */
 export function totpUri(secretBase32: string, account: string, issuer = 'INTAFACED'): string {
   const params = new URLSearchParams({
     secret: secretBase32,
@@ -157,12 +119,6 @@ export function totpUri(secretBase32: string, account: string, issuer = 'INTAFAC
   return `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(account)}?${params.toString()}`;
 }
 
-/**
- * Single-use recovery codes, issued at enrolment.
- *
- * Stored hashed, exactly like passwords — a recovery code IS a credential, and
- * a leaked database of plaintext recovery codes bypasses 2FA entirely.
- */
 export function generateRecoveryCodes(count = 10): string[] {
   return Array.from({ length: count }, () => {
     const raw = randomBytes(5).toString('hex').toUpperCase();

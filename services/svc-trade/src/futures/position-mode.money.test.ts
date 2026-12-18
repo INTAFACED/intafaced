@@ -1,11 +1,4 @@
-import { PositionService } from '../controls/test-admission.js';
-/**
- * CARD F6 money proof — hedge / one-way position mode (PTX-M10-R07).
- *
- * Hitch: installPositionMode wraps open/place before futuresMarginLock / orderHold.
- * Live boot: ledger-client.ts loads the mill next to F5. No flatten. matching/
- * and router.ts not recut. Not a redo of F5/#3742.
- */
+import { PositionService, layeredPositionService } from '../controls/test-admission.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,13 +19,19 @@ import {
   checkOrderSideForPositionMode,
   checkPositionMode,
   checkPositionModeMigration,
-  installPositionMode,
+  withPositionModeOpen,
+  withPositionModePlace,
 } from './position-mode.js';
-import { tradeServiceSource } from '../spot/trade-service/source.testkit.js';
+import { principalFor } from '../spot/testing.js';
+import { bootTrade } from '../__tests__/entry.js';
+import { loadsRefusing, recordingBase } from './testing/module-fence.js';
+import { tradeRouterPaths } from './testing/doors.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
+
+const LayeredPositionService = layeredPositionService(withPositionModeOpen);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
-// The engine is the Rust crate (crates/svc-matching): its module and test files are named in snake case.
 const matchingRoot = join(here, '..', '..', '..', '..', 'crates', 'svc-matching');
 const migrations = readdirSync(drizzle)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -72,7 +71,6 @@ const ALICE = '11111111-1111-4111-8111-111111111111';
 const NOW = new Date('2026-09-03T00:00:00.000Z');
 const MARKET = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const PROFIT_SOURCE = formatAccountRef(recipeProfitFundingAccount('USDT'));
-// Whole quote units (#4725 compares them): roomy enough for a 1 BTC open at 50,000.
 const OWNER_PUBLISHED_F5 = { maxOrder: '1000000', maxPosition: '5000000', maxLoss: '100000' } as const;
 
 function setCreditEnv(): void {
@@ -81,58 +79,180 @@ function setCreditEnv(): void {
   process.env.TRADE_MAX_LOSS = OWNER_PUBLISHED_F5.maxLoss;
 }
 
-installPositionMode();
+type LayerDoor = new () => Record<string, (...a: unknown[]) => Promise<unknown>>;
 
-describe('position-mode hitch (source) — no flatten, matching not recut', () => {
-  it('position-mode.ts has no flatten and refuses unset', () => {
-    const mill = readFileSync(join(here, 'position-mode.ts'), 'utf8');
-    expect(mill).toMatch(/checkPositionMode/);
-    expect(mill).toMatch(/checkPositionModeMigration/);
-    expect(mill).toMatch(/checkOrderSideForPositionMode/);
-    expect(mill).toMatch(/origOpen\.call/);
-    expect(mill).toMatch(/origPlace\.call/);
-    expect(mill).toMatch(/will not invent a flatten/);
-    expect(mill).not.toMatch(/planClose/);
-    expect(mill).not.toMatch(/closeAll/);
-    expect(mill).not.toMatch(/cancelAll/);
-    const openStart = mill.indexOf('export function installPositionModeOpen');
-    const placeStart = mill.indexOf('export function installPositionModePlace');
-    expect(openStart).toBeGreaterThan(-1);
-    expect(placeStart).toBeGreaterThan(openStart);
-    const openFn = mill.slice(openStart, placeStart);
-    expect(openFn.indexOf('parsePositionMode')).toBeGreaterThan(-1);
-    expect(openFn.indexOf('parsePositionMode')).toBeLessThan(openFn.indexOf('origOpen.call'));
+const OPEN_MEMBERS = ['open', 'readAccountMode', 'writeAccountMode'];
+const PLACE_MEMBERS = ['placeOrder', 'placeCopyMirror', 'marketById', 'marketBySymbol'];
+
+function openLayer(stored: 'one_way' | 'hedge' | null) {
+  const base = recordingBase({
+    open: async () => 'opened',
+    readAccountMode: async () => ({ mode: stored }),
+    writeAccountMode: async () => ({ mode: 'one_way' }),
+  });
+  const Layered: LayerDoor = withPositionModeOpen(base.Base as never) as never;
+  return { door: new Layered(), touched: base.touched, Layered };
+}
+
+function placeLayer(kind: 'futures' | 'spot') {
+  const base = recordingBase({
+    placeOrder: async () => 'placed',
+    placeCopyMirror: async () => 'mirrored',
+    marketById: async () => ({ id: MARKET, kind }),
+    marketBySymbol: async () => ({ id: MARKET, kind }),
+  });
+  const Layered: LayerDoor = withPositionModePlace(base.Base as never) as never;
+  return { door: new Layered(), touched: base.touched, Layered };
+}
+
+const refusal = (run: Promise<unknown>) =>
+  run.then(
+    () => null,
+    (err: { code?: string; message?: string }) => err,
+  );
+
+describe('position-mode layers — no flatten, refuse before the money door', () => {
+  it('position-mode.ts has no flatten and refuses unset', async () => {
+    expect(Object.getOwnPropertyNames(openLayer(null).Layered.prototype).sort()).toEqual(['constructor', 'open']);
+    expect(Object.getOwnPropertyNames(placeLayer('futures').Layered.prototype).sort()).toEqual([
+      'constructor',
+      'placeCopyMirror',
+      'placeOrder',
+    ]);
+    const prev = process.env.TRADE_FUTURES_MATCHING_ENABLED;
+    delete process.env.TRADE_FUTURES_MATCHING_ENABLED;
+    try {
+      for (const [input, code] of [
+        [{ positionMode: 'dual', side: 'long' }, POSITION_MODE_UNSUPPORTED],
+        [{ positionMode: 'hedge', side: 'long' }, POSITION_SIDE_UNSUPPORTED],
+        [{ reduceOnly: true, positionMode: 'dual', side: 'short' }, POSITION_MODE_UNSUPPORTED],
+        [{ positionMode: 'one_way', side: '' }, POSITION_SIDE_UNSUPPORTED],
+      ] as const) {
+        const { door, touched } = openLayer(null);
+        const err = await refusal(door.open!({ userId: ALICE, clientOpenId: 'pm-refuse', ...input }));
+        expect(err?.code, JSON.stringify(input)).toBe(code);
+        expect(
+          touched.filter((m) => m === 'open'),
+          JSON.stringify(input),
+        ).toEqual([]);
+        expect(
+          touched.every((m) => OPEN_MEMBERS.includes(m)),
+          JSON.stringify(touched),
+        ).toBe(true);
+      }
+      for (const [stored, input] of [
+        [null, { side: 'long' }],
+        ['one_way', { side: 'long' }],
+        [null, { positionMode: 'one_way', side: 'short' }],
+        [null, { reduceOnly: true, side: 'short' }],
+      ] as const) {
+        const { door, touched } = openLayer(stored);
+        expect(await door.open!({ userId: ALICE, clientOpenId: 'pm-admit', ...input })).toBe('opened');
+        expect(touched.filter((m) => m === 'open')).toEqual(['open']);
+        expect(
+          touched.every((m) => OPEN_MEMBERS.includes(m)),
+          JSON.stringify(touched),
+        ).toBe(true);
+      }
+      for (const [input, code] of [
+        [{ marketId: MARKET, side: 'buy' }, POSITION_MODE_UNSET],
+        [{ marketId: MARKET, side: 'buy', positionMode: 'dual' }, POSITION_MODE_UNSUPPORTED],
+        [{ symbol: 'BTC/USDT-PERP', side: 'buy', positionMode: 'hedge' }, POSITION_SIDE_UNSUPPORTED],
+      ] as const) {
+        const { door, touched } = placeLayer('futures');
+        const err = await refusal(door.placeOrder!(principalFor(ALICE), input));
+        expect(err?.code, JSON.stringify(input)).toBe(code);
+        expect(
+          touched.filter((m) => m === 'placeOrder'),
+          JSON.stringify(input),
+        ).toEqual([]);
+        expect(
+          touched.every((m) => PLACE_MEMBERS.includes(m)),
+          JSON.stringify(touched),
+        ).toBe(true);
+      }
+      for (const [kind, input] of [
+        ['futures', { marketId: MARKET, side: 'buy', positionMode: 'one_way' }],
+        ['spot', { marketId: MARKET, side: 'buy' }],
+      ] as const) {
+        const { door, touched } = placeLayer(kind);
+        expect(await door.placeOrder!(principalFor(ALICE), input)).toBe('placed');
+        expect(touched.filter((m) => m === 'placeOrder')).toEqual(['placeOrder']);
+        expect(
+          touched.every((m) => PLACE_MEMBERS.includes(m)),
+          JSON.stringify(touched),
+        ).toBe(true);
+      }
+    } finally {
+      if (prev === undefined) delete process.env.TRADE_FUTURES_MATCHING_ENABLED;
+      else process.env.TRADE_FUTURES_MATCHING_ENABLED = prev;
+    }
+    expect(checkPositionModeMigration({ from: 'one_way', to: 'hedge', openOrderCount: 1, openPositionCount: 0 })).toMatchObject({
+      ok: false,
+      code: POSITION_MODE_MIGRATION_BLOCKED,
+      reason: expect.stringMatching(/will not invent a flatten/),
+    });
+    const fence = await loadsRefusing(
+      'futures/position-mode.ts',
+      ['futures/close-planner.ts'],
+      ['spot/trade-service.ts', 'futures/position-service.ts'],
+    );
+    expect(fence.reached).toEqual([]);
+    expect(fence.error).toBeNull();
+    expect(fence.notInForce).toEqual([]);
   });
 
-  it('router.ts / matching / position-service.ts / trade-service.ts / index.ts not recut', () => {
-    const routerSrc = readFileSync(join(here, '..', 'router.ts'), 'utf8');
-    const posSrc = readFileSync(join(here, 'position-service.ts'), 'utf8');
-    const tradeSrc = tradeServiceSource();
-    const indexSrc = readFileSync(join(here, '..', 'index.ts'), 'utf8');
-    expect(routerSrc).not.toMatch(/position-mode/);
-    expect(routerSrc).not.toMatch(/position_mode_unset/);
-    expect(posSrc).not.toMatch(/position-mode/);
-    expect(posSrc).not.toMatch(/position_mode_unset/);
-    expect(tradeSrc).not.toMatch(/position-mode/);
-    expect(tradeSrc).not.toMatch(/position_mode_unset/);
-    expect(indexSrc).not.toMatch(/position-mode/);
-    expect(indexSrc).not.toMatch(/installPositionMode/);
-    const matchingSrc = join(matchingRoot, 'src');
-    const matchingFiles = readdirSync(matchingSrc, { recursive: true, encoding: 'utf8' }) as string[];
+  it('router.ts / matching / position-service.ts / trade-service.ts not recut; index.ts applies the layers', async () => {
+    for (const entry of ['router.ts', 'spot/trade-service.ts', 'futures/position-service.ts']) {
+      const fence = await loadsRefusing(entry, ['futures/position-mode.ts']);
+      expect(fence.reached, entry).toEqual([]);
+      expect(fence.error, entry).toBeNull();
+      expect(fence.notInForce, entry).toEqual([]);
+    }
+    expect(tradeRouterPaths().filter((path) => /position.?mode/i.test(path))).toEqual([]);
+    const matchingFiles = readdirSync(join(matchingRoot, 'src'), { recursive: true, encoding: 'utf8' }) as string[];
     expect(matchingFiles.length).toBeGreaterThan(0);
     expect(matchingFiles.some((f) => f.includes('position-mode') || f.includes('position_mode'))).toBe(false);
-  });
+    const booted = await bootTrade(
+      {},
+      {
+        spy: {
+          'futures/pretrade-credit.js': ['withPreTradeCreditPlace', 'withPreTradeCreditOpen'],
+          'futures/position-mode.js': ['withPositionModePlace', 'withPositionModeOpen'],
+        },
+      },
+    );
+    try {
+      expect(booted.calls.withPositionModePlace).toHaveLength(1);
+      expect(booted.calls.withPositionModeOpen).toHaveLength(1);
+      expect(booted.calls.withPositionModeOpen![0]![0]).toBe(booted.results.withPreTradeCreditOpen![0]);
+    } finally {
+      await booted.close();
+    }
+  }, 120_000);
 
-  it('live boot hitch next to F5; F5 mill not recut', () => {
-    const indexSrc = readFileSync(join(here, '..', 'index.ts'), 'utf8');
-    const boot = readFileSync(join(here, '..', 'ledger-client.ts'), 'utf8');
-    const f5 = readFileSync(join(here, 'pretrade-credit.ts'), 'utf8');
-    expect(indexSrc).toMatch(/ledger-client/);
-    expect(boot).toMatch(/installPreTradeCredit/);
-    expect(boot).toMatch(/installPositionMode/);
-    expect(boot).toMatch(/position-mode/);
-    expect(f5).not.toMatch(/position-mode/);
-  });
+  it('live boot applies it next to F5; F5 mill not recut', async () => {
+    const booted = await bootTrade(
+      {},
+      {
+        spy: {
+          'ledger-client.js': ['createLedgerClient'],
+          'futures/pretrade-credit.js': ['withPreTradeCreditPlace', 'installPreTradeCredit'],
+          'futures/position-mode.js': ['withPositionModePlace'],
+        },
+      },
+    );
+    try {
+      expect(booted.calls.createLedgerClient?.length).toBeGreaterThan(0);
+      expect(booted.calls.installPreTradeCredit?.length).toBeGreaterThan(0);
+      expect(booted.calls.withPositionModePlace![0]![0]).toBe(booted.results.withPreTradeCreditPlace![0]);
+    } finally {
+      await booted.close();
+    }
+    const f5 = await loadsRefusing('futures/pretrade-credit.ts', ['futures/position-mode.ts']);
+    expect(f5.reached).toEqual([]);
+    expect(f5.error).toBeNull();
+  }, 120_000);
 });
 
 describe('position-mode mill (hermetic)', () => {
@@ -209,15 +329,6 @@ describe('position-mode mill (hermetic)', () => {
   });
 });
 
-describe('H8a money suite is not skip-green', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
-
 describe('svc-trade position-mode (H8a PG-hard)', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
@@ -263,7 +374,7 @@ describe('svc-trade position-mode (H8a PG-hard)', () => {
       ledger = new MemoryLedger();
       bus = new MemoryEventBus('svc-trade');
       marks = memoryMarkBook();
-      positions = new PositionService(sql, ledger, {
+      positions = new LayeredPositionService(sql, tradeLedgerOver(ledger), {
         marks: marks.source(),
         profitSource: profitSourceFromConfig(PROFIT_SOURCE),
         maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,

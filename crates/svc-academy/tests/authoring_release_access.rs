@@ -1,9 +1,3 @@
-//! The authoring side of `release/access.test.ts` and `release/access.db.test.ts` (AC-release-access): the rules a
-//! release is set with (`findPrerequisiteCycle`, `normalizePrerequisites`, `clearedOrWindow`, `requireExtensionReason`,
-//! `assertExtensionExtends`, `releaseOpensAt`), and `setItemPrerequisites`, `setItemWindow` and `itemRelease` over
-//! Postgres. `decideRelease`, `refuseRelease` and the item body's lock are the curriculum slice's, in
-//! `curriculum_release.rs`. `markCurriculumComplete` and `grantItemExtension` are the learner and staff calls of other
-//! slices; the rows they leave (`cert_item_completions`, `item_extensions`) are written here as they leave them.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -46,8 +40,6 @@ fn w(from: &str, until: &str, due: Option<&str>) -> Window {
 const FROM: &str = "2026-10-01T00:00:00.000Z";
 const UNTIL: &str = "2026-10-20T00:00:00.000Z";
 const DUE: &str = "2026-10-15T00:00:00.000Z";
-
-// ── release/access.test.ts: the rules ───────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn refuses_a_prerequisite_cycle_a_to_b_to_a() {
@@ -136,14 +128,12 @@ fn opens_at_the_later_of_the_window_and_the_course_start() {
         opens(Some(w(later, "2026-12-01T00:00:00.000Z", None))),
         Some(at(later))
     );
-    // A window that has already closed keeps its own (past) start: no opening is promised.
     let closed = w(FROM, UNTIL, None);
     assert_eq!(opens(Some(closed)), Some(at(FROM)));
     assert_eq!(
         release::release_opens_at(Some(closed), None, None, before),
         Some(at(FROM))
     );
-    // A window that ends before the course starts never opens, so it gets no date; an extension past the start gives it one.
     let short = w("2026-10-29T12:00:00.000Z", "2026-10-30T00:00:00.000Z", None);
     assert_eq!(opens(Some(short)), None);
     assert_eq!(
@@ -156,8 +146,6 @@ fn opens_at_the_later_of_the_window_and_the_course_start() {
         Some(start)
     );
 }
-
-// ── release/access.db.test.ts: over Postgres ────────────────────────────────────────────────────────────────────────
 
 fn now() -> i64 {
     svc_academy::door::system_now().0
@@ -256,7 +244,6 @@ fn locks_a_closed_window_and_one_extension_opens_it_for_that_learner_only() {
         r#"{"state":"locked","lock":"window"}"#,
     );
     let extended = t + DAY;
-    // `grantItemExtension(...)`: the row the staff call leaves.
     db.client()
         .execute(
             "INSERT INTO academy.item_extensions (user_id, item_slug, revision, reason, extended_until, client_request_id, granted_by, granted_at) \

@@ -1,12 +1,3 @@
-/**
- * One mounted alert sweep pass — shared by the boot driver and the interval.
- *
- * The interval alone left active watches unevaluated for up to
- * `ALERT_SWEEP_INTERVAL_MS` after boot and made `/ready.sweep.lastAt` read as
- * "never ran" until the first tick. Both are the same Class B shape: evaluation
- * promised, first pass delayed.
- */
-
 import type { AlertService, AlertSweepReport } from './service.js';
 import type { WatchRuleService } from './watch-rules.js';
 
@@ -16,8 +7,6 @@ export type AlertSweepRecorder = {
 };
 
 export async function runAlertSweepPass(alerts: AlertService, recorder: AlertSweepRecorder, watchRules?: WatchRuleService): Promise<void> {
-  // Watchlist alerts first, so a market added to a list since the last pass is evaluated in this one. A rule step that cannot
-  // run is logged and the evaluation still runs: no alert already held waits on a watchlist read.
   if (watchRules) {
     try {
       await watchRules.sync();
@@ -31,4 +20,17 @@ export async function runAlertSweepPass(alerts: AlertService, recorder: AlertSwe
   } catch (err) {
     recorder.onError(err);
   }
+}
+
+export function serialSweep(pass: () => Promise<void>): () => Promise<void> {
+  let running = false;
+  return async () => {
+    if (running) return;
+    running = true;
+    try {
+      await pass();
+    } finally {
+      running = false;
+    }
+  };
 }

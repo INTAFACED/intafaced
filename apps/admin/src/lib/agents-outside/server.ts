@@ -11,17 +11,6 @@ import {
 } from '@intafaced/contracts/trade-admin-procedures';
 import { IDENTITY_API_KEY_OPS_REVOKE } from '@intafaced/contracts/identity-api-key-ops-procedures';
 
-/**
- * The outside assistant connections desk's hops (J-agents-21 #15), always as the signed-in founder through svc-edge:
- * svc-trade reads every connection (person, cap, balance as the venue reports it, key state, last call) and its own audit
- * log, and writes the quarantine's audit row; identity revokes the key, keeping its own row of actor and reason, and
- * names the people and operators by handle. Nothing is cached or kept here.
- *
- * Quarantine, in order, each safe to repeat with the same request id: identity revokes the key first, so its next call
- * is refused at the door whatever happens after; then svc-trade ends the connection and writes the audit row naming the
- * founder and the reason. A lost answer is read back by the same call again.
- */
-
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isString = (v: unknown): v is string => typeof v === 'string';
@@ -79,7 +68,6 @@ export async function runOutside(ctx: FounderCallContext, action: OutsideAction)
     }
     case 'quarantine': {
       if (action.reason === null) return { kind: 'refused', code: 'agents.desk_reason_required', status: 400 };
-      // The person the key belongs to, from svc-trade's own record of the key's connection, never from the browser.
       const owner = await founderRecordRead(ctx, TRADE_ADMIN_AGENT_DESK_CONNECTION, { keyId: action.keyId }, parseOwner);
       if (owner.kind !== 'ok') return refusalOf(owner);
       const revoked = await founderRecordRead(

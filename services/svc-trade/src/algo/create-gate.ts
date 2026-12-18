@@ -1,17 +1,3 @@
-/**
- * Creation gate for `algo.createTwap`.
- *
- * Runs only before a new parent is stored. It does not reserve funds, does not
- * invent a price, and does not invent a volume curve. A replay of an existing
- * `clientAlgoId` never reaches this file, so a later balance change cannot
- * turn that replay into a refusal.
- *
- * The first slice is the cover, not the whole schedule. The quote or base
- * amount is `holdFor`, the same function child placement uses, so the two
- * cannot disagree. The fee is the taker fee `tradeFill` charges on that
- * quantity (`ratesForFill` + `mulBps`). On this venue the fee is taken from
- * the asset the child receives, so it is not added to the spend-asset hold.
- */
 import { formatAmount, mul, mulBps, userAvailable, type Amount, type LedgerClient } from '@intafaced/ledger-client';
 import type { Sql } from 'postgres';
 import { queryTakerVolumeFromFills } from '../spot/candles.js';
@@ -41,11 +27,9 @@ export interface AlgoCreateGateInput {
   readonly input: CreateTwapInput;
   readonly bid: Amount;
   readonly ask: Amount;
-  /** CB-bots-10 verification gate. Checked first; required (callers that mean no gate pass `{ mode: 'off' }`). */
   readonly verification: { readonly policy: BotVerificationPolicy; readonly tier: Principal['tier'] };
 }
 
-/** Spend-asset hold plus the child-fill fee for one slice. Both are exact amounts. */
 export interface SliceCover {
   readonly sliceQty: Amount;
   readonly asset: string;
@@ -54,12 +38,7 @@ export interface SliceCover {
   readonly feeAsset: string;
 }
 
-/**
- * The slice gate's mark policy has one key, `maxAgeSeconds`, supplied by
- * `DEFAULT_ALGO_MARK_POLICY`. This function does not substitute that constant.
- * A blank or non-integer value refuses and names the key.
- */
-export function requireAlgoMarkPolicy(policy: AlgoMarkPolicy | null | undefined): asserts policy is AlgoMarkPolicy {
+function requireAlgoMarkPolicy(policy: AlgoMarkPolicy | null | undefined): asserts policy is AlgoMarkPolicy {
   const age = policy?.maxAgeSeconds;
   if (policy == null || typeof age !== 'number' || !Number.isInteger(age) || age < 0) {
     throw new TradeError(
@@ -75,8 +54,7 @@ function assertReferenceUsable(market: Market, price: Amount, now: Date, policy:
   throw new TradeError(check.reason ?? `${market.symbol}: mark refused`, check.code ?? 'trade.algo_mark_unusable');
 }
 
-/** Opposing touch, the same side `bestOpposingPrice` hands to `withinPriceBand`. */
-export function bandReference(side: OrderSide, bid: Amount, ask: Amount): Amount {
+function bandReference(side: OrderSide, bid: Amount, ask: Amount): Amount {
   return side === 'buy' ? ask : bid;
 }
 
@@ -90,7 +68,6 @@ function assertPriceBand(input: CreateTwapInput, bid: Amount, ask: Amount): void
   );
 }
 
-/** Random sizes keep one lot per slice at least; the smallest slice must still be an order the market takes. */
 function assertRandomSlicesTradable(input: CreateTwapInput, market: Market): void {
   const slices = planTwapSlices({
     totalQty: input.totalQty,
@@ -102,7 +79,6 @@ function assertRandomSlicesTradable(input: CreateTwapInput, market: Market): voi
   assertSmallestSliceTradable(market, slices);
 }
 
-/** Refuse a plan whose smallest slice is below the market's minimum order quantity. */
 export function assertSmallestSliceTradable(market: Market, slices: readonly Amount[]): void {
   const smallest = slices.reduce((min, q) => (q < min ? q : min), slices[0] ?? 0n);
   try {
@@ -122,7 +98,6 @@ function immature(symbol: string, why: string): never {
 
 function firstSliceQty(input: CreateTwapInput, lotSize: Amount, povVolume: Amount | null): Amount {
   const kind = input.kind ?? 'twap';
-  // A chase works the whole quantity as one order.
   if (kind === 'chase') return input.totalQty;
   if (kind === 'twap') {
     return planTwapSlices({
@@ -164,15 +139,7 @@ function firstSliceQty(input: CreateTwapInput, lotSize: Amount, povVolume: Amoun
   return qty;
 }
 
-/**
- * Hold and fee for one child of `qty` at the price child placement would fund.
- *
- * Limit children use the limit. A market buy uses `protectionPriceFor` (the
- * funding price `placeOrder` holds). A market sell holds base quantity; its
- * fee is priced at the bid, which is the touch a market sell would print against.
- * The fee asset is the asset the fill receives, matching `tradeFill`.
- */
-export async function childSliceCover(input: {
+async function childSliceCover(input: {
   readonly market: Market;
   readonly side: OrderSide;
   readonly qty: Amount;
@@ -231,14 +198,11 @@ async function assertFirstSliceBalance(ledger: LedgerClient, userId: string, cov
   }
 }
 
-/** Refuse a new schedule that cannot place its first slice. Reads a balance. Posts nothing. */
 export async function gateAlgoCreate(ctx: AlgoCreateGateInput): Promise<void> {
   assertBotVerification(ctx.verification.policy, ctx.verification.tier);
   requireAlgoMarkPolicy(ctx.markPolicy);
   assertReferenceUsable(ctx.market, ctx.bid, ctx.now, ctx.markPolicy);
   assertReferenceUsable(ctx.market, ctx.ask, ctx.now, ctx.markPolicy);
-  // A schedule with a trigger starts when the mark reaches it, so its band and its first slice's funding are read at
-  // that price: a limit that cannot fill once triggered is refused now, and a buy is funded at the higher of ask and trigger.
   const trigger = ctx.input.triggerPrice ?? null;
   assertPriceBand(ctx.input, trigger ?? ctx.bid, trigger ?? ctx.ask);
   const bid = trigger !== null && trigger > ctx.bid ? trigger : ctx.bid;
@@ -256,7 +220,6 @@ export async function gateAlgoCreate(ctx: AlgoCreateGateInput): Promise<void> {
 
   const sliceQty = firstSliceQty(ctx.input, ctx.market.lotSize, povVolume);
   const perks = await ctx.perks.perksOf(ctx.userId);
-  // A chase buy may come to rest as far as its distance allows, so it is funded at that price, not at today's bid.
   const chase = (ctx.input.kind ?? 'twap') === 'chase';
   const start = ctx.input.chaseStartPrice;
   const bps = ctx.input.chaseMaxDistanceBps;

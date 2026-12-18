@@ -1,6 +1,3 @@
-//! `year-pack.acceptance.test.ts`, case for case (TRD-0534). Worked figures are independent of
-//! the implementation: second fill 50000 − 40000 = 10000; second convert 10 − 8 = 2; account 10002. Fee and maker
-//! rebate stay in their own columns, so they are not in that subtraction.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -48,7 +45,6 @@ fn line(
     }
 }
 
-/// Two sub-accounts, always listed; their lines as given, whatever the range asked (the service keeps the window).
 struct Books {
     lines: Vec<(&'static str, Vec<SubAccountLine>)>,
     calls: Mutex<usize>,

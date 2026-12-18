@@ -9,7 +9,7 @@ const J = 'J-charts-desk-08';
 const CHART = '/charts/BTC-USDT';
 
 const cell = (page, i) => page.locator(`[data-cell="${i}"]`);
-const canvasOf = (page, i) => cell(page, i).getByRole('img', { name: /Price chart of/ });
+const canvasOf = (page, i) => cell(page, i).getByRole('application', { name: /Price chart of/ });
 const pressedIn = (page, i) => cell(page, i).getByRole('group', { name: 'Chart intervals' }).locator('button[aria-pressed="true"]');
 
 async function openGrid(page) {

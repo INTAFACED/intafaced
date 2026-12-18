@@ -11,8 +11,6 @@ import { PostgresNoticeStore } from './board.pg.js';
 import { MaintenanceLifecycle, moveVerdict, maintenanceState } from './maintenance.js';
 import { SqlMaintenanceStore } from './maintenance.pg.js';
 
-/** The maintenance lifecycle on the real tables: offsets stored, moves decided one at a time, reminders taken once. */
-
 const URL = process.env.TEST_DATABASE_URL_NOTIFY ?? process.env.TEST_DATABASE_URL;
 const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
 const AUTHOR = 'de5c0000-3333-4333-8333-333333333333';
@@ -79,9 +77,9 @@ if (!available) {
   });
 } else
   describe('maintenance lifecycle on Postgres', () => {
-    const run = Date.now().toString(36);
+    const run = crypto.randomUUID().replaceAll('-', '').slice(0, 10);
     let n = 0;
-    const T0 = Date.now();
+    const T0 = Date.parse('2026-06-01T00:00:00.000Z');
     const clock = { at: T0 };
     const now = () => new Date(clock.at);
     const store = () => new SqlMaintenanceStore(client!);
@@ -135,8 +133,6 @@ if (!available) {
       });
       const [row] = await client!<{ components: string[] }[]>`SELECT components FROM notify.notices WHERE id = ${published.id}`;
       expect(row?.components).toEqual(['market-btc-usdc']);
-      // The database trigger widens only market names on a maintenance row; any other name the page lacks is refused there
-      // too (an unpublished draft, so only that trigger can answer).
       const unpublished = await b.draft(AUTHOR, {
         kind: 'maintenance',
         title: `TEST pg market maintenance draft ${run}-${n}`,
@@ -163,20 +159,20 @@ if (!available) {
     it('stores the offsets with the notice, and lists moves and a closed window', async () => {
       const window = await publish(-5, [15, 5]);
       expect((await board().maintenanceNotice(window.id))?.reminderOffsets).toEqual([15, 5]);
-      // What the approval bound stays as published: the offsets are held by the published-row trigger too.
       await expect(client!`UPDATE notify.notices SET reminder_offsets = '{1}' WHERE id = ${window.id}`).rejects.toThrow(
         /notice_published_immutable/,
       );
       const s = store();
+      let moveSeq = 0;
       const move = (state: 'verifying' | 'completed') => ({
         noticeId: window.id,
         state,
         movedBy: AUTHOR,
         reason: 'TEST',
-        movedAt: new Date(),
+        movedAt: new Date(T0 + ++moveSeq * 1_000),
       });
       const rule = (state: 'verifying' | 'completed') => (moves: readonly { state: string }[]) =>
-        moveVerdict(maintenanceState({ startsAt: new Date(T0 - 300_000) }, moves as never, new Date()), state);
+        moveVerdict(maintenanceState({ startsAt: new Date(T0 - 300_000) }, moves as never, new Date('2026-06-01T00:00:00.000Z')), state);
       expect(await s.applyMove(move('completed'), rule('completed'))).toBe('status.maintenance_illegal_move');
       expect((await s.applyMove(move('verifying'), rule('verifying'))) as unknown[]).toHaveLength(1);
       expect((await s.applyMove(move('completed'), rule('completed'))) as unknown[]).toHaveLength(2);

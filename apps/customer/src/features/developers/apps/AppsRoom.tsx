@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { OAUTH_REDIRECT_URLS_MAX, type OAuthApp } from '@intafaced/contracts/oauth';
-import { Button } from '@intafaced/ui';
+import { Button } from '@intafaced/ui/lit';
 import { EmptyState, Failure, Loading, Page } from '../../../shared/ui';
 import type { ApiResult } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
@@ -28,7 +28,7 @@ function SecretPanel({ shown, onDone, t }: { shown: Shown; onDone: () => void; t
       ) : (
         <p>{shown.replay ? t('replay', { name: shown.name }) : t('secretPublic', { name: shown.name })}</p>
       )}
-      <Button variant="secondary" size={40} onClick={onDone}>
+      <Button tone="secondary" onClick={onDone}>
         {t('secretDone')}
       </Button>
     </section>
@@ -79,7 +79,7 @@ function AppRow({ app, onRolled, t }: { app: OAuthApp; onRolled: (shown: Shown) 
       {app.confidential ? (
         <>
           <p className="lt-muted">{t('rollNote')}</p>
-          <Button variant="secondary" size={40} disabled={busy} onClick={roll}>
+          <Button tone="secondary" disabled={busy} onClick={roll}>
             {busy ? t('rolling') : t('rollSecret')}
           </Button>
         </>
@@ -177,14 +177,13 @@ function RegisterForm({ onDone, t }: { onDone: (shown: Shown) => void; t: T }) {
         </p>
       ) : null}
       {refused ? <Refused failure={refused} t={t} /> : null}
-      <Button type="submit" disabled={busy}>
+      <Button tone="primary" type="submit" disabled={busy}>
         {busy ? t('submitting') : t('submit')}
       </Button>
     </form>
   );
 }
 
-/** /developers/apps: the developer's own OAuth apps, the registration form, and the one-time client secret. */
 export function AppsRoom() {
   const { t } = appsCopy.useCopy();
   const { api, userId } = useSession();
@@ -193,8 +192,6 @@ export function AppsRoom() {
     (signal) => (userId ? readApps(api, signal) : Promise.resolve({ ok: true as const, data: { apps: [] as OAuthApp[] } })),
     `oauth-apps:${userId ?? 'out'}`,
   );
-  // The owner's lifetimes are one platform setting, read once for the room. A blank one is the room's blocker: apps can
-  // be registered, but none can sign a person in until both are set.
   const lifetimes = useResource((signal) => readLifetimes(api, signal), 'oauth-lifetimes');
   const unset =
     lifetimes.resource.status === 'ready' &&

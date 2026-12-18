@@ -1,4 +1,4 @@
-import { defineCopy } from '../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../shared/i18n';
 
 const en = {
   title: 'Statements and exports',
@@ -25,7 +25,10 @@ const en = {
   noBalance: 'Statements, ledgers and trades list lines. They do not state a balance.',
   utcNote: 'Times are UTC and the newest line comes first.',
   preparing: 'Preparing your file…',
-  done: 'Downloaded {name}: {count} lines. Fingerprint {fingerprint}; support can check it.',
+  done: {
+    one: 'Downloaded {name}: {count} line. Fingerprint {fingerprint}; support can check it.',
+    other: 'Downloaded {name}: {count} lines. Fingerprint {fingerprint}; support can check it.',
+  },
   monthNeeded: 'Pick a month.',
   monthUnfinished: 'This month is still running, so it is not offered. Pick a month that is over.',
   datesNeeded: 'Pick a start and an end day, the end on or after the start.',
@@ -43,7 +46,7 @@ const en = {
   activityLinkHint: 'for a monthly statement, every transaction, your trades or balances.',
 } as const;
 
-const es: Record<keyof typeof en, string> = {
+const es = {
   title: 'Extractos y exportaciones',
   description: 'Archivos firmados de tus propios movimientos: un extracto mensual, tu libro o tus operaciones entre fechas, y saldos.',
   open: 'Extractos y exportaciones',
@@ -68,7 +71,10 @@ const es: Record<keyof typeof en, string> = {
   noBalance: 'Los extractos, libros y operaciones enumeran movimientos. No indican un saldo.',
   utcNote: 'Las horas están en UTC y el movimiento más reciente va primero.',
   preparing: 'Preparando tu archivo…',
-  done: 'Descargado {name}: {count} líneas. Huella {fingerprint}; soporte puede comprobarla.',
+  done: {
+    one: 'Descargado {name}: {count} línea. Huella {fingerprint}; soporte puede comprobarla.',
+    other: 'Descargado {name}: {count} líneas. Huella {fingerprint}; soporte puede comprobarla.',
+  },
   monthNeeded: 'Elige un mes.',
   monthUnfinished: 'Este mes sigue en curso, así que no se ofrece. Elige un mes terminado.',
   datesNeeded: 'Elige un día de inicio y uno de fin, el fin igual o posterior al inicio.',
@@ -84,9 +90,9 @@ const es: Record<keyof typeof en, string> = {
   refused: 'El banco rechazó esta exportación.',
   activityLink: 'Extractos y exportaciones',
   activityLinkHint: 'para un extracto mensual, cada transacción, tus operaciones o tus saldos.',
-};
+} satisfies Record<keyof typeof en, CopyMessage>;
 
-const fr: Record<keyof typeof en, string> = {
+const fr = {
   title: 'Relevés et exports',
   description:
     'Des fichiers signés de vos propres lignes : un relevé mensuel, votre grand livre ou vos opérations entre deux dates, et les soldes.',
@@ -112,7 +118,10 @@ const fr: Record<keyof typeof en, string> = {
   noBalance: 'Les relevés, grands livres et opérations listent des lignes. Ils n’indiquent pas de solde.',
   utcNote: 'Les heures sont en UTC et la ligne la plus récente vient en premier.',
   preparing: 'Préparation de votre fichier…',
-  done: 'Téléchargé {name} : {count} lignes. Empreinte {fingerprint} ; le support peut la vérifier.',
+  done: {
+    one: 'Téléchargé {name} : {count} ligne. Empreinte {fingerprint} ; le support peut la vérifier.',
+    other: 'Téléchargé {name} : {count} lignes. Empreinte {fingerprint} ; le support peut la vérifier.',
+  },
   monthNeeded: 'Choisissez un mois.',
   monthUnfinished: 'Ce mois est en cours, il n’est donc pas proposé. Choisissez un mois terminé.',
   datesNeeded: 'Choisissez un jour de début et un jour de fin, la fin le même jour ou après.',
@@ -128,6 +137,6 @@ const fr: Record<keyof typeof en, string> = {
   refused: 'La banque a refusé cet export.',
   activityLink: 'Relevés et exports',
   activityLinkHint: 'pour un relevé mensuel, chaque transaction, vos opérations ou vos soldes.',
-};
+} satisfies Record<keyof typeof en, CopyMessage>;
 
 export const statementCentreCopy = defineCopy('customer.money.statement-centre', en, { es, fr });

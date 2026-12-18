@@ -1,7 +1,8 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<header data-testid="tb" class="tb" data-obscures="top">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
 <svg data-slot="brand-lockup" data-layout="horizontal" viewBox="0 0 6310.5 1000" width="151.45" height="24" fill="currentColor" focusable="false" aria-hidden="true">
@@ -12,99 +13,57 @@
 </svg>
 </span>
 </a>
-<nav data-testid="tb-nav" class="tb-nav" aria-label="Main navigation">
-<ul>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/home">Home</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/money" aria-expanded="false">Money<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/trade" aria-current="page" aria-expanded="false">Trade<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/pay" aria-expanded="false">Pay<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/more" aria-expanded="false">More<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-</ul>
+<nav aria-label="Main navigation">
+<a href="/home">Home</a>
+<a href="/trade" aria-current="page">Trade</a>
+<a href="/money">Money</a>
+<a href="/uc/account">Account</a>
+<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
-<div data-testid="tb-right" class="tb-right">
-<nav class="web3-switch max-[1280px]:hidden" aria-label="Switch between the Exchange and Web3">
-<a href="/trade/screener" aria-current="page">Exchange</a>
-<a href="/dex">Web3</a>
-</nav>
-<div class="tb-search ">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true" focusable="false">
-<path d="m21 21-4.34-4.34">
+<span class="app-topbar-l__space">
+</span>
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search markets and screens" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
 </path>
-<circle cx="11" cy="11" r="8">
-</circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" type="text" value="" name="global-search">
+<span class="app-search__words">Search markets and screens</span>
 <kbd aria-hidden="true">Ctrl K</kbd>
+</button>
 </div>
-<span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Simple or Pro layout" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-fit h-7 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(0%);" class="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-pill transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-raised">
-</span>
-<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Simple</button>
-<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Pro</button>
-</div>
-</span>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
 <path d="M10.268 21a2 2 0 0 0 3.464 0">
 </path>
 <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
 </path>
 </svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
-<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
-</path>
-<circle cx="12" cy="7" r="4">
-</circle>
-</svg>
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
+<span aria-hidden="true">TE</span>
 </button>
 </div>
-</div>
 </header>
-<main id="main" tabindex="-1">
-<div class="legacy-room">
-<div data-testid="screener-room" data-status="ready">
-<div class="lt-room" data-template="record-list" data-state="ready" data-mode="pro">
+<header class="app-topbar-p" data-obscures="top">
+</header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<div data-screen="futures">
+<div class="lt-room" data-template="desk" data-state="ready" data-mode="pro">
 <header class="lt-title-row">
 <div>
-<h1 class="lt-title">Screener</h1>
-<p class="lt-description">Screen the listed markets by your own rules, save the screen and use it again. A view only: nothing here places an order.</p>
+<h1 class="lt-title">Futures desk</h1>
 </div>
 </header>
 <div class="lt-room-section">
 <nav class="lt-tabs" aria-label="Trading rooms" data-region="section-tabs">
 <a href="/trade/spot/BTC-USDT" class="lt-tab">Spot</a>
 <a href="/trade/margin" class="lt-tab">Margin</a>
-<a href="/trade/futures" class="lt-tab">Futures</a>
+<a href="/trade/futures" class="lt-tab" aria-current="page">Futures</a>
 <a href="/trade/options" class="lt-tab">Options</a>
 <a href="/trade/copy" class="lt-tab">Copy</a>
 <a href="/trade/bots" class="lt-tab">Bots</a>
@@ -114,182 +73,159 @@
 </nav>
 </div>
 <div class="lt-body">
-<div class="lt-toolbar">
-<section class="lt-region" data-region="filters">
-<form aria-label="Screen filters">
-<label class="lt-field">
-<span id="_r_3_-label">Screen over</span>
-<select aria-labelledby="_r_3_-label">
-<option value="all">All markets</option>
-</select>
-</label>
-<label class="lt-field">
-<span id="_r_4_-label">Quote</span>
-<select aria-labelledby="_r_4_-label">
-<option value="">Any quote</option>
-<option value="USDC">USDC</option>
-<option value="USDT">USDT</option>
-</select>
-</label>
-<div class="lit-field-control">
-<label for="_r_5_">Change 24h above (%)</label>
-<input aria-label="Change 24h above (%)" id="_r_5_" value="">
+<div class="lt-desk" data-desk="pro">
+<section class="lt-region" data-region="instrument" aria-label="Price">
+<section data-testid="futures-empty-desk" aria-label="Contract" class="lt-row">
+<div class="lt-select">
+<button type="button" role="combobox" class="lt-select-button" aria-label="Choose a contract" aria-haspopup="listbox" aria-expanded="false" aria-controls="_r_2_-list" disabled="">
+<span>No contract</span>
+<span class="lt-select-mark" aria-hidden="true">
+</span>
+</button>
 </div>
-<div class="lit-field-control">
-<label for="_r_6_">Change 24h below (%)</label>
-<input aria-label="Change 24h below (%)" id="_r_6_" value="">
-</div>
-<div class="lit-field-control">
-<label for="_r_7_">Volume 24h above</label>
-<input aria-label="Volume 24h above" id="_r_7_" value="">
-</div>
-<div class="lit-field-control">
-<label for="_r_8_">Last price from</label>
-<input aria-label="Last price from" id="_r_8_" value="">
-</div>
-<div class="lit-field-control">
-<label for="_r_9_">Last price to</label>
-<input aria-label="Last price to" id="_r_9_" value="">
-</div>
-<button type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Apply</button>
-<p data-testid="screener-applied">Over all markets · Quote not set · Change 24h above not set · Change 24h below not set · Volume 24h above not set · Last price from not set · Last price to not set</p>
-</form>
+<span class="lt-note">No futures contract is listed</span>
 </section>
-<section class="lt-region" data-region="tools">
-<div>
-<div class="lt-stack" role="group" aria-labelledby="screener-columns">
-<span id="screener-columns" class="lt-hint">Columns</span>
-<label class="lt-field">
-<input type="checkbox" checked="">
-<span>Last</span>
-</label>
-<label class="lt-field">
-<input type="checkbox" checked="">
-<span>Change 24h</span>
-</label>
-<label class="lt-field">
-<input type="checkbox" checked="">
-<span>Volume 24h</span>
-</label>
-<label class="lt-field">
-<input type="checkbox">
-<span>High 24h</span>
-</label>
-<label class="lt-field">
-<input type="checkbox">
-<span>Low 24h</span>
-</label>
-</div>
-<label class="lt-field">
-<span id="_r_10_-label">Change timeframe</span>
-<select aria-labelledby="_r_10_-label">
-<option value="24h">24 hours</option>
-<option value="4h">4 hours</option>
-<option value="1h">1 hour</option>
-<option value="1d">1 day</option>
-</select>
-</label>
-<p>A 1 hour, 4 hour or 1 day change is the last price against the close of the bar before the open one.</p>
-<div role="group" aria-label="View">
-<button aria-pressed="true" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Table</button>
-<button aria-pressed="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Chart</button>
-</div>
-<div>
-<label class="lt-field">
-<span id="_r_11_-label">Saved screens</span>
-<select aria-labelledby="_r_11_-label" disabled="">
-<option value="">No saved screens</option>
-</select>
-</label>
-<p role="alert">Your saved screens couldn’t be read, so saving is off until they are. <button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</p>
-<div class="lit-field-control">
-<label for="_r_12_">Screen name</label>
-<input aria-label="Screen name" maxlength="60" id="_r_12_" value="">
-</div>
-<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Save screen</button>
-</div>
-</div>
 </section>
-<section class="lt-region" data-region="export" aria-label="Export">
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Export CSV</button>
+<section class="lt-region" data-region="chart" aria-label="Chart">
+<section aria-label="Chart" class="lt-panel">
+<p class="lt-strong">Chart</p>
+<p class="lt-note">No futures contract is listed</p>
 </section>
-</div>
-<section class="lt-region" data-region="summary" aria-label="Summary">
-<div>
-<p data-testid="screener-count">7 markets match</p>
-</div>
 </section>
-<div class="lt-grid">
-<section class="lt-region" data-region="list" aria-label="Records">
-<table class="lt-table" aria-label="Screener results">
+<section class="lt-region" data-region="book" aria-label="Order book">
+<section aria-label="Order book" class="lt-panel">
+<h2 class="lt-panel-title">Order book</h2>
+<div class="lt-stack-tight lt-tight lt-note">
+<span class="lt-cols-2">
+<span>Price</span>
+<span class="lt-end">Size</span>
+</span>
+<span class="lt-cols-2" aria-hidden="true">
+<span>—</span>
+<span class="lt-end">—</span>
+</span>
+<span class="lt-cols-2" aria-hidden="true">
+<span>—</span>
+<span class="lt-end">—</span>
+</span>
+<span class="lt-cols-2" aria-hidden="true">
+<span>—</span>
+<span class="lt-end">—</span>
+</span>
+<span class="lt-cols-2" aria-hidden="true">
+<span>—</span>
+<span class="lt-end">—</span>
+</span>
+<span class="lt-cols-2" aria-hidden="true">
+<span>—</span>
+<span class="lt-end">—</span>
+</span>
+<span class="lt-cols-2" aria-hidden="true">
+<span>—</span>
+<span class="lt-end">—</span>
+</span>
+</div>
+<p class="lt-note">No futures contract is listed</p>
+</section>
+</section>
+<section class="lt-region" data-region="ticket" aria-label="Order">
+<aside aria-label="Ticket" class="lt-panel">
+<div class="lt-cols-2">
+<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Long</button>
+<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Short</button>
+</div>
+<div class="lt-field">
+<label for="_r_3_">Size</label>
+<div class="lt-field-row lt-field-row-decimal">
+<input disabled="" id="_r_3_" dir="ltr" aria-describedby="_r_3_-hint" data-slot="input" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
+</div>
+<small id="_r_3_-hint">No futures contract is listed</small>
+</div>
+<div class="lt-field" data-unit="">
+<label for="_r_4_">Leverage</label>
+<div class="lt-field-row lt-field-row-decimal">
+<input disabled="" id="_r_4_" dir="ltr" aria-describedby="_r_4_-hint" data-slot="input" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
+<span class="lt-field-unit">x</span>
+</div>
+<small id="_r_4_-hint">No futures contract is listed</small>
+</div>
+<div class="lt-field">
+<label for="_r_5_">Take profit</label>
+<div class="lt-field-row lt-field-row-decimal">
+<input disabled="" id="_r_5_" dir="ltr" aria-describedby="_r_5_-hint" data-slot="input" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
+</div>
+<small id="_r_5_-hint">No futures contract is listed</small>
+</div>
+<div class="lt-field">
+<label for="_r_6_">Stop loss</label>
+<div class="lt-field-row lt-field-row-decimal">
+<input disabled="" id="_r_6_" dir="ltr" aria-describedby="_r_6_-hint" data-slot="input" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
+</div>
+<small id="_r_6_-hint">No futures contract is listed</small>
+</div>
+<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Open position</button>
+<p class="lt-note">No futures contract is listed</p>
+</aside>
+</section>
+<section class="lt-region" data-region="orders" aria-label="Orders and positions">
+<div class="lt-stack">
+<div class="lt-tabs" role="tablist" aria-label="Positions, orders, history, funding and risk events">
+<button type="button" role="tab" id="futures-desk-tab-positions" aria-controls="futures-desk-panel-positions" aria-selected="true" tabindex="0" class="lt-tab">Positions</button>
+<button type="button" role="tab" id="futures-desk-tab-orders" aria-controls="futures-desk-panel-orders" aria-selected="false" tabindex="-1" class="lt-tab">Orders</button>
+<button type="button" role="tab" id="futures-desk-tab-history" aria-controls="futures-desk-panel-history" aria-selected="false" tabindex="-1" class="lt-tab">History</button>
+<button type="button" role="tab" id="futures-desk-tab-funding" aria-controls="futures-desk-panel-funding" aria-selected="false" tabindex="-1" class="lt-tab">Funding</button>
+<button type="button" role="tab" id="futures-desk-tab-adl" aria-controls="futures-desk-panel-adl" aria-selected="false" tabindex="-1" class="lt-tab">ADL and liquidations</button>
+<button type="button" role="tab" id="futures-desk-tab-calls" aria-controls="futures-desk-panel-calls" aria-selected="false" tabindex="-1" class="lt-tab">Margin calls</button>
+<button type="button" role="tab" id="futures-desk-tab-tiers" aria-controls="futures-desk-panel-tiers" aria-selected="false" tabindex="-1" class="lt-tab">Margin tiers</button>
+<button type="button" role="tab" id="futures-desk-tab-calculator" aria-controls="futures-desk-panel-calculator" aria-selected="false" tabindex="-1" class="lt-tab">Calculator</button>
+<button type="button" role="tab" id="futures-desk-tab-collateral" aria-controls="futures-desk-panel-collateral" aria-selected="false" tabindex="-1" class="lt-tab">Collateral</button>
+</div>
+<div class="lt-tab-panel" role="tabpanel" id="futures-desk-panel-positions" aria-labelledby="futures-desk-tab-positions">
+<section aria-label="Open futures positions" class="lt-stack">
+<div class="lt-row lt-row-between">
+<span class="lt-chip" role="status" data-freshness="unknown">
+<span class="lt-chip-mark" aria-hidden="true">
+</span>
+<span>
+<span data-part="word">Not read</span>
+</span>
+</span>
+<div class="lt-row">
+<span class="lt-note">Close all is off: No position to close.</span>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Refresh</button>
+<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="down" data-tone="down" data-size="sm">Close all</button>
+</div>
+</div>
+<table class="lt-table lt-table-dense" data-mode="pro" role="grid">
+<caption class="lt-sr">Open futures positions</caption>
 <thead>
 <tr>
-<th scope="col">Market</th>
-<th scope="col">Last</th>
-<th scope="col">Change 24h</th>
-<th scope="col">Volume 24h</th>
+<th scope="col" data-align="start">Contract</th>
+<th scope="col" data-align="end">Size</th>
+<th scope="col" data-align="end">Entry</th>
+<th scope="col" data-align="end">Mark</th>
+<th scope="col" data-align="end">Unrealised PnL</th>
+<th scope="col" data-align="end">Margin</th>
+<th scope="col" data-align="end">Margin ratio</th>
+<th scope="col" data-align="end">Liquidation price</th>
+<th scope="col" data-align="start">State</th>
+<th scope="col" data-align="start">Actions</th>
 </tr>
 </thead>
 <tbody>
-<tr data-symbol="BTC-USDT">
-<th scope="row">
-<a href="/charts/BTC-USDT">BTC-USDT</a>
-</th>
-<td data-column="last" data-label="Last">67,812.40</td>
-<td data-column="change" data-state="value" data-label="Change 24h">+2.75%</td>
-<td data-column="volume" data-label="Volume 24h">no history</td>
-</tr>
-<tr data-symbol="ETH-USDT">
-<th scope="row">
-<a href="/charts/ETH-USDT">ETH-USDT</a>
-</th>
-<td data-column="last" data-label="Last">3,200.10</td>
-<td data-column="change" data-state="value" data-label="Change 24h">+1.59%</td>
-<td data-column="volume" data-label="Volume 24h">no history</td>
-</tr>
-<tr data-symbol="IFC-USDT">
-<th scope="row">
-<a href="/charts/IFC-USDT">IFC-USDT</a>
-</th>
-<td data-column="last" data-label="Last">0.4120</td>
-<td data-column="change" data-state="value" data-label="Change 24h">−2.14%</td>
-<td data-column="volume" data-label="Volume 24h">no history</td>
-</tr>
-<tr data-symbol="SOL-USDT">
-<th scope="row">
-<a href="/charts/SOL-USDT">SOL-USDT</a>
-</th>
-<td data-column="last" data-label="Last">142.55</td>
-<td data-column="change" data-state="value" data-label="Change 24h">+1.75%</td>
-<td data-column="volume" data-label="Volume 24h">no history</td>
-</tr>
-<tr data-symbol="BTC-USDC">
-<th scope="row">
-<a href="/charts/BTC-USDC">BTC-USDC</a>
-</th>
-<td data-column="last" data-label="Last">no history</td>
-<td data-column="change" data-state="no-history" data-label="Change 24h">no history</td>
-<td data-column="volume" data-label="Volume 24h">no history</td>
-</tr>
-<tr data-symbol="XRP-USDT">
-<th scope="row">
-<a href="/charts/XRP-USDT">XRP-USDT</a>
-</th>
-<td data-column="last" data-label="Last">0.5230</td>
-<td data-column="change" data-state="value" data-label="Change 24h">+2.15%</td>
-<td data-column="volume" data-label="Volume 24h">no history</td>
-</tr>
-<tr data-symbol="DOGE-USDT">
-<th scope="row">
-<a href="/charts/DOGE-USDT">DOGE-USDT</a>
-</th>
-<td data-column="last" data-label="Last">0.12345</td>
-<td data-column="change" data-state="value" data-label="Change 24h">−4.94%</td>
-<td data-column="volume" data-label="Volume 24h">no history</td>
+<tr data-empty="">
+<td colspan="10">
+<div data-slot="state-block" data-kind="error" role="alert" class="lt-state">
+<p class="lt-state-title">Couldn’t load positions</p>
+<button type="button" class="lit-button" data-tone="secondary" data-size="md">Try again</button>
+</div>
+</td>
 </tr>
 </tbody>
 </table>
+</section>
+</div>
+</div>
 </section>
 </div>
 </div>
@@ -297,50 +233,30 @@
 </div>
 </div>
 </main>
-<nav class="mobile-doors" data-obscures="bottom" aria-label="Customer doors on phone">
+<nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-house lucide-home" aria-hidden="true" focusable="false">
-<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8">
-</path>
-<path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
 </path>
 </svg>Home</a>
-<a href="/money">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wallet" aria-hidden="true" focusable="false">
-<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1">
-</path>
-<path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4">
-</path>
-</svg>Money</a>
 <a href="/trade" aria-current="page">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chart-no-axes-column lucide-bar-chart-2" aria-hidden="true" focusable="false">
-<path d="M5 21v-6">
-</path>
-<path d="M12 21V3">
-</path>
-<path d="M19 21V9">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>Trade</a>
-<a href="/pay">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-square-arrow-up lucide-arrow-up-square" aria-hidden="true" focusable="false">
-<rect width="18" height="18" x="3" y="3" rx="2">
-</rect>
-<path d="m16 12-4-4-4 4">
+<a href="/money">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
 </path>
-<path d="M12 16V8">
+</svg>Money</a>
+<a href="/uc/account">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4.7a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM4.5 20c1.4-3.6 4.4-5.3 7.5-5.3s6.1 1.7 7.5 5.3">
 </path>
-</svg>Pay</a>
-<a href="/more">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layout-grid" aria-hidden="true" focusable="false">
-<rect width="7" height="7" x="3" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="14" rx="1">
-</rect>
-<rect width="7" height="7" x="3" y="14" rx="1">
-</rect>
-</svg>More</a>
+</svg>Account</a>
 </nav>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>
 </div>

@@ -1,6 +1,5 @@
 import type { PlainKey } from '../copy';
 
-/** The statuses the older pages already used, with their plain words (keys in the shared copy). */
 export type Tone = 'good' | 'attention' | 'bad' | 'neutral';
 export const chips = {
   dispute: {

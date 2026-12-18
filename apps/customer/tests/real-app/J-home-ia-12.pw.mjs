@@ -10,6 +10,7 @@ import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { connectWhenAsked } from './dex.mjs';
 import { ownSpotMarket } from './own-market.mjs';
 import { continueInWallet, testDeposit, testVenue, venueAccount, venueForThisFile, venueInfo, venueRecord } from './venue.mjs';
+import { usePassword } from './way-in.mjs';
 
 // J-home-ia-12, "I cut my exposure from one risk screen", in the running app (docs/roadmap/journeys.json), on the person's
 // own TEST venue account: the launch money model,
@@ -185,6 +186,7 @@ test(`${J} #1 opens Risk control at /trade/risk while signed out, then signs in:
     .or(page.getByRole('button', { name: 'Sign in', exact: true }));
   await expect(signInAction.first()).toBeVisible();
   await signInAction.first().click();
+  await usePassword(page);
   await expect(page).toHaveURL(/\/login\?redirect=%2Ftrade%2Frisk/);
   await page.fill('input[name=identifier]', s.account.email);
   await page.fill('input[name=password]', s.account.password);

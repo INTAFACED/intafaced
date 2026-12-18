@@ -1,20 +1,12 @@
 import type { MarketRow } from './reads';
 import type { RiskCurrent, RiskLimitValues } from './desk-parse';
-import { BLOCKERS } from './blockers';
-import { blocked, refused, type Outcome } from './outcome';
-
-/**
- * Pure rules for the Risk limits room: which limits are readable per market, which engine checks exist but
- * cannot be read, and the validation of a limit edit (decimal strings against the market's tick and lot rules,
- * done with BigInt on a scaled value, never floats). No network here.
- */
+import {} from './outcome';
 
 export type LimitField = 'tickSize' | 'lotSize' | 'minQty' | 'maxQty' | 'minNotional' | 'makerBps' | 'takerBps';
 
 export interface LimitFieldInfo {
   readonly field: LimitField;
   readonly label: string;
-  /** What the value means, one line. */
   readonly meaning: string;
   readonly kind: 'decimal' | 'bps';
 }
@@ -44,11 +36,6 @@ export const LIMIT_FIELDS: readonly LimitFieldInfo[] = [
   },
 ];
 
-/**
- * The operator limits svc-trade enforces on the order path: five on every market, plus what a futures order reads: the
- * open-interest pair and the dynamic price range. Blank means unset: a check does nothing (an open-interest limit
- * refuses every futures open, and a blank range leaves the static band) and no number is invented.
- */
 export type OperatorLimitField = keyof RiskLimitValues;
 
 export interface EngineCheck {
@@ -56,13 +43,8 @@ export interface EngineCheck {
   readonly field: OperatorLimitField;
   readonly name: string;
   readonly what: string;
-  /** How the value is written, one line. */
   readonly unit: string;
   readonly kind: 'decimal' | 'integer';
-  /**
-   * Read by the futures order path only. On other markets the room shows it as not applying and never sends it, so the
-   * service keeps whatever it holds.
-   */
   readonly futuresOnly?: true;
 }
 
@@ -154,15 +136,12 @@ export const ENGINE_CHECKS: readonly EngineCheck[] = [
   },
 ];
 
-/** The three values of the dynamic price range: all set, or all blank. */
-export const PRICE_RANGE_FIELDS = ['priceRangeMax', 'priceRangeTrigger', 'priceRangeCadenceSeconds'] as const;
+const PRICE_RANGE_FIELDS = ['priceRangeMax', 'priceRangeTrigger', 'priceRangeCadenceSeconds'] as const;
 
-/** Whether a check applies to a market of this kind, so the room offers and sends it there. */
 export function appliesTo(check: EngineCheck, kind: MarketRow['kind'] | undefined): boolean {
   return !check.futuresOnly || kind === 'futures';
 }
 
-/** The form values to send for a market of this kind: a check that does not apply is left out, never sent blank. */
 export function valuesFor(
   values: Readonly<Record<OperatorLimitField, string>>,
   kind: MarketRow['kind'] | undefined,
@@ -172,20 +151,13 @@ export function valuesFor(
 
 const LIMIT_DEC = /^(?:0|[1-9]\d*)(?:\.\d{1,18})?$/;
 const LIMIT_INT = /^(?:0|[1-9]\d*)$/;
-/** The ledger's amount column holds below 10^20 whole units at 18 places, so a longer whole part cannot be stored. */
 const LEDGER_WHOLE_DIGITS = 20;
 
 type FuturesOnlyField = 'oiLimit' | 'oiShareBps' | (typeof PRICE_RANGE_FIELDS)[number];
-/**
- * What `admin.risk.set` takes: the five limits always, and the futures-only values only when they are sent. One left out
- * keeps its current value, so a form or approval that never knew of it cannot clear it.
- */
 export type RiskLimitsWrite = Omit<RiskLimitValues, FuturesOnlyField> & Partial<Pick<RiskLimitValues, FuturesOnlyField>>;
 
-/** Above 0 and below 1, up to 18 places. */
 const FRACTION_BELOW_ONE = /^0\.\d{1,18}$/;
 
-/** The write svc-trade `admin.risk.set` takes, once the form has checked it. */
 export interface RiskSetBody {
   readonly market: string;
   readonly limits: RiskLimitsWrite;
@@ -196,12 +168,6 @@ export interface RiskSetBody {
 export type RiskSetCheck =
   { readonly ok: true; readonly body: RiskSetBody } | { readonly ok: false; readonly code: string; readonly message: string };
 
-/**
- * Check a change to the operator limits of one market against the version the desk read. A blank field is unset (null);
- * nothing is filled in. A missing one of the five is blank too; a missing futures-only field is left out of the write,
- * so the service keeps it. Mirrors the service's own rules so a bad value is refused here, with the same words, before a
- * proposal is made. The service checks again.
- */
 export function checkRiskSet(
   current: RiskCurrent,
   values: Readonly<Partial<Record<OperatorLimitField, string>>>,
@@ -250,7 +216,6 @@ export function checkRiskSet(
       };
     next[check.field] = raw;
   }
-  // The range only works whole: as it would stand after this write (a value left out keeps the current one).
   const range = PRICE_RANGE_FIELDS.map((f) => (next[f] === undefined ? current[f] : next[f]));
   const rangeSet = range.filter((v) => v !== null).length;
   if (rangeSet !== 0 && rangeSet !== PRICE_RANGE_FIELDS.length)
@@ -267,15 +232,12 @@ export function checkRiskSet(
   return { ok: true, body: { market: current.marketId, limits: next as RiskLimitsWrite, expectedVersion: current.version, reason } };
 }
 
-/** The text of each limit as the form shows it: unset is an empty box, never a zero. */
 export function limitText(value: string | null): string {
   return value ?? '';
 }
 
 export const FUTURES_NOTE =
   'The open-interest limit, the per-account share and the dynamic price range are set with the operator limits on a futures market. With either open-interest value blank, every futures open on that market is refused; with the price range blank, new orders keep the usual band. On other markets they are shown as not applying. Auto-deleveraging (ADL) and the insurance fund have no operator controls in this room.';
-
-// ── exact decimal helpers (BigInt, no floats) ────────────────────────────────
 
 const DEC = /^\d+(\.\d+)?$/;
 const INT = /^\d+$/;
@@ -284,7 +246,6 @@ function scaleOf(s: string): number {
   return s.split('.')[1]?.length ?? 0;
 }
 
-/** Both strings as integers on the same scale. */
 function align(a: string, b: string): [bigint, bigint] {
   const scale = Math.max(scaleOf(a), scaleOf(b));
   const big = (s: string) => {
@@ -294,21 +255,19 @@ function align(a: string, b: string): [bigint, bigint] {
   return [big(a), big(b)];
 }
 
-export function isPositiveDecimal(s: string): boolean {
+function isPositiveDecimal(s: string): boolean {
   if (!DEC.test(s)) return false;
   const [v] = align(s, '0');
   return v > 0n;
 }
 
-/** True when `value` is a whole multiple of `step` (step must be positive). */
-export function isMultipleOf(value: string, step: string): boolean {
+function isMultipleOf(value: string, step: string): boolean {
   if (!DEC.test(value) || !isPositiveDecimal(step)) return false;
   const [v, s] = align(value, step);
   return v % s === 0n;
 }
 
-/** a >= b as exact decimals. */
-export function decimalGte(a: string, b: string): boolean {
+function decimalGte(a: string, b: string): boolean {
   const [x, y] = align(a, b);
   return x >= y;
 }
@@ -336,7 +295,7 @@ export function currentValue(market: MarketRow, field: LimitField): string | nul
   }
 }
 
-export interface LimitEditInput {
+interface LimitEditInput {
   readonly symbol: string;
   readonly field: LimitField;
   readonly value: string;
@@ -347,12 +306,8 @@ export interface LimitEditInput {
 export type LimitCheck =
   { readonly ok: true; readonly edit: LimitEditInput } | { readonly ok: false; readonly code: string; readonly message: string };
 
-export const BPS_MAX = 10_000;
+const BPS_MAX = 10_000;
 
-/**
- * Validate an edit against the market's own tick/lot rules. `markets` is what the desk last read; an edit for a
- * symbol that is not in it is refused rather than guessed.
- */
 export function checkLimitEdit(input: Record<string, unknown>, markets: readonly MarketRow[], signedInUserId: string): LimitCheck {
   const symbol = typeof input.symbol === 'string' ? input.symbol : '';
   const market = markets.find((m) => m.symbol === symbol);
@@ -410,10 +365,4 @@ export function checkLimitEdit(input: Record<string, unknown>, markets: readonly
   if (secondApproverId === signedInUserId.trim())
     return { ok: false, code: 'missing_operator', message: 'The second approver must be a different operator than you.' };
   return { ok: true, edit: { symbol, field, value, reason, secondApproverId } };
-}
-
-/** The handler's whole answer today: validated, then the typed blocker. Nothing is sent. */
-export function limitEditOutcome(input: Record<string, unknown>, markets: readonly MarketRow[], signedInUserId: string): Outcome<never> {
-  const c = checkLimitEdit(input, markets, signedInUserId);
-  return c.ok ? blocked(BLOCKERS.market_rules_no_operator_api) : refused(c.code, c.message, 400);
 }

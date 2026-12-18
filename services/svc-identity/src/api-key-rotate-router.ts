@@ -7,24 +7,21 @@ import type { ApiKeyMinter } from './auth/mint-api-key-ip.js';
 import { RotateApiKeyError } from './auth/rotate-api-key.js';
 import { rotateApiKeyAfterPasskey } from './auth/rotate-api-key-passkey.js';
 
-/**
- * Top-level rotate (not nested under apiKeys) so mergeRouters cannot
- * replace apiKeys.exchange. identity:write. No invented secret.
- */
+const inlineSchema1 = z.object({ keyId: z.string().guid(), factorProof: optionalFactorProof });
+const inlineSchema2 = z.object({
+  id: z.string(),
+  key: z.string(),
+  prefix: z.string(),
+  mode: z.enum(['live', 'sandbox']),
+  revokedKeyId: z.string(),
+  signingSecret: z.string().nullable(),
+});
+
 export function createApiKeyRotateRouter(sql: Sql, minter: ApiKeyMinter, gate: ApiKeyFactorGate, encKey: Buffer | null = null) {
   return router({
     rotateApiKey: scopedProcedure('identity:write')
-      .input(z.object({ keyId: z.string().guid(), factorProof: optionalFactorProof }))
-      .output(
-        z.object({
-          id: z.string(),
-          key: z.string(),
-          prefix: z.string(),
-          mode: z.enum(['live', 'sandbox']),
-          revokedKeyId: z.string(),
-          signingSecret: z.string().nullable(),
-        }),
-      )
+      .input(inlineSchema1)
+      .output(inlineSchema2)
       .mutation(async ({ ctx, input }) => {
         try {
           assertDelegateCannotGrant(ctx.principal.kid);

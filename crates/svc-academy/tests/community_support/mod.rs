@@ -1,5 +1,3 @@
-//! What the community slice's Postgres tests share: a migrated database and its store, the course rows the authoring
-//! calls (another slice's) leave, a bus that records or fails, refusal readers, and the door driven as a signed caller.
 #![allow(
     dead_code,
     clippy::unwrap_used,
@@ -26,14 +24,12 @@ use crate::support::TestDb;
 
 pub const SECRET: &str = "an-academy-community-edge-secret";
 
-/// A fresh migrated database and a store over it; `None` (the test skips) without a test database URL.
 pub fn setup() -> Option<(TestDb, Store)> {
     let db = TestDb::migrated()?;
     let store = Store::Pool(db.pool());
     Some((db, store))
 }
 
-/// `new Date(iso).getTime()` as an instant.
 pub fn at(iso: &str) -> Instant {
     service_kit::time::js_date(iso).unwrap()
 }
@@ -42,12 +38,10 @@ pub fn exec(db: &TestDb, sql: &str) {
     db.client().batch_execute(sql).unwrap();
 }
 
-/// One text value from a query.
 pub fn one(db: &TestDb, sql: &str) -> String {
     db.texts(sql).into_iter().next().unwrap_or_default()
 }
 
-/// A course as `CourseRecords.create` and `setState` leave it: one row in `state`, created by `by`, at `now`.
 pub fn course(db: &TestDb, slug: &str, state: &str, by: &str, now: &str) -> String {
     let mut c = db.client();
     let row = c
@@ -61,7 +55,6 @@ pub fn course(db: &TestDb, slug: &str, state: &str, by: &str, now: &str) -> Stri
     row.get(0)
 }
 
-/// A learner enrolled in a course (`course_enrolments`, track audit).
 pub fn enrol(db: &TestDb, course_id: &str, user: &str, now: &str) {
     db.client()
         .execute(
@@ -72,7 +65,6 @@ pub fn enrol(db: &TestDb, course_id: &str, user: &str, now: &str) {
         .unwrap();
 }
 
-/// A learner enrolled in a curriculum path (`cert_enrollments`).
 pub fn enrol_path(db: &TestDb, user: &str, path: &str, now: &str) {
     db.client()
         .execute(
@@ -82,7 +74,6 @@ pub fn enrol_path(db: &TestDb, user: &str, path: &str, now: &str) {
         .unwrap();
 }
 
-/// The refusal's code: an `AcademyError`'s code, or a family refusal's cause.
 pub fn code<T: std::fmt::Debug>(r: Result<T, Refusal>) -> String {
     match r {
         Err(Refusal::Academy(e)) => e.code,
@@ -91,7 +82,6 @@ pub fn code<T: std::fmt::Debug>(r: Result<T, Refusal>) -> String {
     }
 }
 
-/// The refusal's message as the caller reads it.
 pub fn message<T: std::fmt::Debug>(r: Result<T, Refusal>) -> String {
     match r {
         Err(Refusal::Academy(e)) => e.message,
@@ -100,7 +90,6 @@ pub fn message<T: std::fmt::Debug>(r: Result<T, Refusal>) -> String {
     }
 }
 
-/// A field of an answer.
 pub fn get<'a>(j: &'a Json, key: &str) -> &'a Json {
     j.get(key)
         .unwrap_or_else(|| panic!("no {key} in {}", j.compact()))
@@ -145,7 +134,6 @@ pub fn items(j: &Json) -> &[Json] {
     }
 }
 
-/// A bus that records what it took, or fails while `fail` is set (`ModerationNoticePublisher` in the TypeScript tests).
 #[derive(Default)]
 pub struct FakeBus {
     pub sent: Mutex<Vec<(String, String, Json)>>,
@@ -180,7 +168,6 @@ impl Bus for FakeBus {
     }
 }
 
-/// A door over `store`, with the owner settings given and the test process's switches.
 pub fn door(store: Store, settings: Json) -> AcademyDoor {
     door_with(
         store,
@@ -190,7 +177,6 @@ pub fn door(store: Store, settings: Json) -> AcademyDoor {
     )
 }
 
-/// The door over `store` with these ports and this clock: a run through several slices' real calls.
 pub fn door_with(store: Store, settings: Json, ports: Ports, now: fn() -> Instant) -> AcademyDoor {
     AcademyDoor::new(DoorConfig {
         edge_secret: SECRET.to_owned(),
@@ -236,7 +222,6 @@ fn headers(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
     ]
 }
 
-/// A tRPC query (`GET`) as `user` with `scopes`: the status and the parsed body.
 pub fn query(
     door: &AcademyDoor,
     user: &str,
@@ -247,7 +232,6 @@ pub fn query(
     query_from(door, user, scopes, path, input, "")
 }
 
-/// A tRPC query's address, its input URL-encoded as the client sends it.
 fn url_of(path: &str, input: Option<&Json>) -> String {
     match input {
         None => format!("/trpc/{path}"),
@@ -268,7 +252,6 @@ fn url_of(path: &str, input: Option<&Json>) -> String {
     }
 }
 
-/// A visitor's query: no session, only the region header the edge adds.
 pub fn visitor(door: &AcademyDoor, path: &str, input: Option<&Json>) -> (u16, Json) {
     let headers = [("x-intafaced-region".to_owned(), "DE".to_owned())];
     let url = url_of(path, input);
@@ -281,7 +264,6 @@ pub fn visitor(door: &AcademyDoor, path: &str, input: Option<&Json>) -> (u16, Js
     (res.status, json::parse(&res.body).unwrap())
 }
 
-/// A tRPC query from the TCP peer `peer` (blank when unknown).
 pub fn query_from(
     door: &AcademyDoor,
     user: &str,
@@ -306,7 +288,6 @@ pub fn query_from(
     (res.status, json::parse(&res.body).unwrap())
 }
 
-/// A tRPC mutation (`POST`) as `user` with `scopes`.
 pub fn mutate(
     door: &AcademyDoor,
     user: &str,
@@ -326,7 +307,6 @@ pub fn mutate(
     (res.status, json::parse(&res.body).unwrap())
 }
 
-/// The data of a 200 answer.
 pub fn data(answer: &(u16, Json)) -> Json {
     assert_eq!(answer.0, 200, "{}", answer.1.compact());
     answer
@@ -337,7 +317,6 @@ pub fn data(answer: &(u16, Json)) -> Json {
         .unwrap_or(Json::Null)
 }
 
-/// A refused answer's status, message and cause code.
 pub fn refused(answer: &(u16, Json)) -> (u16, String, String) {
     let err = answer
         .1

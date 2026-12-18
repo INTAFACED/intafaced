@@ -1,19 +1,3 @@
-//! Schedules and event triggers of a person's own agent (`own/automation.ts`, AG-sessions-02, J-agents-07 #1 to #4).
-//!
-//! A schedule runs the agent once, or again every interval the person set, never below the owner's minimum; a trigger
-//! runs it when one of the person's own events arrives. Each occurrence (`agents:schedule:<schedule>:<ordinal>`) or
-//! event (`agents:trigger:<trigger>:<event id>`) is one row of `own_agent_auto_runs`, unique on that business key and
-//! written before anything runs. Workers wake together, so a due occurrence is claimed under its schedule's row lock:
-//! one worker writes the row and runs it, every other one that woke for it only counts its wake. If this crashes after
-//! the row and before the run ends, the row stays `claimed` and a later tick resumes it under the same key, whose
-//! request id the meter holds, so it is never run or billed twice.
-//!
-//! The run itself is the agent's own run on a session of its own: admitted against the agent's switch, the owner's own
-//! freeze, the schedule's cap per run (a session's spend ceiling, the lower of it and the agent's cap), the person's
-//! caps for the agent and the owner's daily occurrence limit, then metered through its usage window like any run. A
-//! blank cap or limit skips the occurrence `agents.schedule_blocked` with its reason, and nothing runs. No value moves
-//! here; the window's charge is the existing fee charge, at settlement.
-
 use postgres::IsolationLevel;
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, js_trim, parse_amount};
@@ -29,20 +13,13 @@ use crate::db::{self, StoreError};
 use crate::gateway::providers::{ChatMessage, Role};
 use crate::runtime::{self, Rt, RunError, ThinkInput, ms};
 
-/// `SCHEDULE_BLOCKED`.
 pub const SCHEDULE_BLOCKED: &str = "agents.schedule_blocked";
-/// How long a claimed run may go without a change before another tick takes it over and resumes it.
 pub const AUTO_RUN_LEASE_MS: i64 = 5 * 60_000;
-/// `OWN_AGENT_AUTOMATION_LIMITS`.
 pub const ASK_LIMIT: usize = 2000;
 pub const LIST_LIMIT: i64 = 50;
-/// `OWN_AGENT_TRIGGER_SUBJECTS`: the subjects this service consumes.
 pub const TRIGGER_SUBJECTS: [&str; 1] = ["trade.fill.settled"];
-/// `SUBJECT_PREFIX` (`packages/events`): a bus subject is `intafaced.<subject>`.
 pub const SUBJECT_PREFIX: &str = "intafaced";
 
-/// The owner's cadence values (`AGENTS_SCHEDULE_MIN_INTERVAL_MINUTES`, `AGENTS_SCHEDULE_DAILY_LIMIT`); blank (none)
-/// refuses a new schedule `agents.schedule_cadence_unset`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Cadence {
     pub min_interval_minutes: Option<i64>,
@@ -50,7 +27,6 @@ pub struct Cadence {
 }
 
 impl Cadence {
-    /// `ownAgentCadenceSchema`.
     pub fn to_json(self) -> Json {
         Json::obj([
             (
@@ -62,17 +38,14 @@ impl Cadence {
     }
 }
 
-/// `scheduleRunKey`.
 pub fn schedule_run_key(schedule_id: &str, ordinal: i64) -> String {
     format!("agents:schedule:{schedule_id}:{ordinal}")
 }
 
-/// `triggerRunKey`.
 pub fn trigger_run_key(trigger_id: &str, event_id: &str) -> String {
     format!("agents:trigger:{trigger_id}:{event_id}")
 }
 
-/// `capOf`: blank is none (kept blank, never a default); anything else a decimal at or above zero.
 fn cap_of(text: &str) -> Result<Option<Amount>, OwnRefusal> {
     let value = js_trim(text);
     if value.is_empty() {
@@ -84,7 +57,6 @@ fn cap_of(text: &str) -> Result<Option<Amount>, OwnRefusal> {
     }
 }
 
-/// `askOf`.
 fn ask_of(text: &str) -> Result<String, OwnRefusal> {
     if text.contains('\u{0}') || text.encode_utf16().count() > ASK_LIMIT {
         return Err(OwnRefusal::new("agents.own.text_invalid"));
@@ -95,7 +67,6 @@ fn ask_of(text: &str) -> Result<String, OwnRefusal> {
     Ok(text.to_owned())
 }
 
-/// A new schedule, checked (`ScheduleRequest`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScheduleRequest {
     pub repeat: String,
@@ -104,15 +75,12 @@ pub struct ScheduleRequest {
     pub ask: String,
 }
 
-/// `/^[0-9]{1,6}$/`.
 fn digits(text: &str) -> Option<i64> {
     (!text.is_empty() && text.len() <= 6 && text.bytes().all(|b| b.is_ascii_digit()))
         .then(|| text.parse().ok())
         .flatten()
 }
 
-/// `checkScheduleRequest`: the owner's cadence first, then a repeating schedule's interval, then the ask. A blank cap
-/// per run is kept blank.
 pub fn check_schedule_request(
     repeat: &str,
     interval_minutes: &str,
@@ -151,7 +119,6 @@ pub fn check_schedule_request(
     })
 }
 
-/// A new trigger, checked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TriggerRequest {
     pub subject: &'static str,
@@ -159,7 +126,6 @@ pub struct TriggerRequest {
     pub ask: String,
 }
 
-/// `checkTriggerRequest`: a subject this service offers, a cap per run kept as typed, and an ask.
 pub fn check_trigger_request(
     subject: &str,
     per_run_cap: &str,
@@ -204,7 +170,6 @@ fn auto_run_columns() -> String {
     )
 }
 
-/// One row of `own_agent_auto_runs` and the source it belongs to, as `ownAgentAutoRunSchema` orders it.
 fn auto_run_view(r: &postgres::Row, asset_id: &str) -> Result<(String, Json), StoreError> {
     let source: String = r.try_get(2)?;
     let view = Json::obj([
@@ -231,15 +196,12 @@ fn auto_run_view(r: &postgres::Row, asset_id: &str) -> Result<(String, Json), St
     Ok((source, view))
 }
 
-/// The person's own schedules and triggers (`OwnAutomationStore`). Every read and write is bound to the owner; another's
-/// reads as not found.
 pub struct Automation<'a> {
     pub pool: &'a Pool,
     pub asset_id: &'a str,
 }
 
 impl Automation<'_> {
-    /// `recent`: each source's newest runs, at most `limit` each.
     fn recent(
         &self,
         source_ids: &[String],
@@ -284,7 +246,6 @@ impl Automation<'_> {
         )
     }
 
-    /// `createSchedule`: due at once; the same create key is the same schedule.
     pub fn create_schedule(
         &self,
         owner_id: &str,
@@ -312,19 +273,26 @@ impl Automation<'_> {
         self.schedule(owner_id, &agent.id, &id)
     }
 
-    /// `schedule`.
     pub fn schedule(&self, owner_id: &str, agent_id: &str, id: &str) -> Result<Json, OwnError> {
-        self.schedules(owner_id, agent_id, LIST_LIMIT)?
-            .into_iter()
-            .find(|s| matches!(s.get("id"), Some(Json::String(v)) if v == id))
+        self.schedule_rows(owner_id, agent_id, Some(id), 1)?
+            .pop()
             .ok_or_else(|| OwnRefusal::new("agents.schedule.not_found").into())
     }
 
-    /// `schedules`: newest first, each with its recent occurrences.
     pub fn schedules(
         &self,
         owner_id: &str,
         agent_id: &str,
+        limit: i64,
+    ) -> Result<Vec<Json>, OwnError> {
+        self.schedule_rows(owner_id, agent_id, None, limit)
+    }
+
+    fn schedule_rows(
+        &self,
+        owner_id: &str,
+        agent_id: &str,
+        only: Option<&str>,
         limit: i64,
     ) -> Result<Vec<Json>, OwnError> {
         let rows = db::with_client(self.pool, |c| {
@@ -333,12 +301,13 @@ impl Automation<'_> {
                     "SELECT id::text, agent_id::text, repeat, interval_minutes, per_run_cap::text, ask, state, {}, {}
                        FROM agents.own_agent_schedules
                       WHERE owner_id = $1::text AND agent_id::text = $2::text
+                        AND ($4::text IS NULL OR id::text = $4::text)
                       ORDER BY created_at DESC, id
                       LIMIT $3",
                     ms("next_due_at"),
                     ms("created_at")
                 ),
-                &[&owner_id, &agent_id, &limit],
+                &[&owner_id, &agent_id, &limit, &only],
             )?)
         })?;
         let ids = rows
@@ -369,8 +338,6 @@ impl Automation<'_> {
             .collect()
     }
 
-    /// `cancelSchedule`: no next occurrence and none claimed after this; a run already running goes on. Cancelling
-    /// again returns the cancelled schedule.
     pub fn cancel_schedule(
         &self,
         owner_id: &str,
@@ -397,7 +364,6 @@ impl Automation<'_> {
         self.schedule(owner_id, agent_id, id)
     }
 
-    /// `createTrigger`: the same create key is the same trigger.
     pub fn create_trigger(
         &self,
         owner_id: &str,
@@ -416,17 +382,25 @@ impl Automation<'_> {
             )?
             .try_get(0)?)
         })?;
-        self.triggers(owner_id, &agent.id, LIST_LIMIT)?
-            .into_iter()
-            .find(|t| matches!(t.get("id"), Some(Json::String(v)) if *v == id))
+        self.trigger_rows(owner_id, &agent.id, Some(&id), 1)?
+            .pop()
             .ok_or_else(|| OwnRefusal::new("agents.trigger.not_found").into())
     }
 
-    /// `triggers`: newest first, each with the events delivered to it and the runs they made.
     pub fn triggers(
         &self,
         owner_id: &str,
         agent_id: &str,
+        limit: i64,
+    ) -> Result<Vec<Json>, OwnError> {
+        self.trigger_rows(owner_id, agent_id, None, limit)
+    }
+
+    fn trigger_rows(
+        &self,
+        owner_id: &str,
+        agent_id: &str,
+        only: Option<&str>,
         limit: i64,
     ) -> Result<Vec<Json>, OwnError> {
         let rows = db::with_client(self.pool, |c| {
@@ -435,11 +409,12 @@ impl Automation<'_> {
                     "SELECT id::text, agent_id::text, subject, per_run_cap::text, ask, state, {}
                        FROM agents.own_agent_triggers
                       WHERE owner_id = $1::text AND agent_id::text = $2::text
+                        AND ($4::text IS NULL OR id::text = $4::text)
                       ORDER BY created_at DESC, id
                       LIMIT $3",
                     ms("created_at")
                 ),
-                &[&owner_id, &agent_id, &limit],
+                &[&owner_id, &agent_id, &limit, &only],
             )?)
         })?;
         let ids = rows
@@ -496,26 +471,18 @@ impl Automation<'_> {
     }
 }
 
-/// Where an automatic run stops for a test to make two of them overlap (the TypeScript test wraps `sql.begin` and
-/// `runtime.think` for the same). The service passes none.
 pub trait Pause: Sync {
-    /// A delivery's claim transaction for `event_id` has begun, before it takes the trigger's row lock.
     fn claim_begun(&self, _event_id: &str) {}
-    /// A delivery's claim for `event_id` has committed.
     fn claim_committed(&self, _event_id: &str) {}
-    /// The run under `request_id` is about to ask the engine.
     fn before_think(&self, _request_id: &str) {}
+    fn worker_woke(&self, _worker: u32) {}
 }
 
-/// Where an automatic run's fault is told: a message and its detail.
 pub type Log<'a> = dyn Fn(&str, &str) + Sync + 'a;
 
-/// What running an occurrence or an event needs (`AutoRunDeps`): the runtime's view (whose freeze reader is asked before
-/// each run) and the owner's cadence. The run task is [`OWN_RUN_TASK`] and the guardrail `ownGuardrail`.
 pub struct AutoRuns<'a> {
     pub x: Rt<'a>,
     pub cadence: Cadence,
-    /// `log`: a run that failed, or a window left unpaid.
     pub log: Option<&'a Log<'a>>,
     pub pause: Option<&'a dyn Pause>,
 }
@@ -528,7 +495,6 @@ impl AutoRuns<'_> {
     }
 }
 
-/// `settle`: a claimed run ends in its state, once.
 fn settle(
     pool: &Pool,
     id: &str,
@@ -556,14 +522,11 @@ fn store_error(e: RunError) -> OwnError {
         RunError::Store(s) => OwnError::Thrown(s.message),
         RunError::Agent(d) | RunError::MeteredReplay(d) => OwnError::Thrown(d.error.message),
         RunError::Trpc(t) => OwnError::Trpc(t),
-        RunError::Other(m) => OwnError::Thrown(m),
+        RunError::DefiniteRefusal(m) | RunError::Other(m) => OwnError::Thrown(m),
         RunError::Refused { refusal, .. } => OwnError::Thrown(refusal.code),
     }
 }
 
-/// `executeAutoRun`: one claimed occurrence or event, once: admission, then the agent's own run on a session of its
-/// own under the run key as its request id, then the session's close, which bills its window. Ends `ran`, `skipped`
-/// (with `agents.schedule_blocked` and its reason), `refused` (with the run's own refusal code) or `failed`.
 #[allow(
     clippy::too_many_lines,
     reason = "one run's admission, session, engine call and close, in the TypeScript's order"
@@ -613,11 +576,9 @@ pub fn execute_auto_run(deps: &AutoRuns<'_>, run_id: &str) -> Result<(), OwnErro
         Err(OwnError::Refusal(r)) => return skip(&r.code),
         Err(e) => return Err(e),
     };
-    // Admission, as for the person's own run: nothing runs on a guess.
     if own_agent_switch(pool, &agent.id)? != "active" {
         return skip("agents.agent.disabled");
     }
-    // The owner's own freeze, read at each run (J-wallet-13): frozen or unreadable, the occurrence is skipped by its code.
     if let Err(r) = assert_not_self_frozen(&owner_id, x.rt.self_freeze.as_deref()) {
         return skip(&r.code);
     }
@@ -630,8 +591,6 @@ pub fn execute_auto_run(deps: &AutoRuns<'_>, run_id: &str) -> Result<(), OwnErro
     let Some(daily_limit) = deps.cadence.daily_limit else {
         return skip("agents.schedule_cadence_unset");
     };
-    // Today's runs of this schedule or trigger: those that ran, and those claimed before this one and still running,
-    // so runs claimed together (two fills at once) cannot each pass the limit before either settles.
     let today: i32 = db::with_client(pool, |c| {
         Ok(c.query_one(
             "SELECT count(*)::int FROM agents.own_agent_auto_runs
@@ -647,7 +606,6 @@ pub fn execute_auto_run(deps: &AutoRuns<'_>, run_id: &str) -> Result<(), OwnErro
         return skip("agents.schedule.daily_limit_reached");
     }
 
-    // The session of this run, opened once: a resumed run keeps the session its first attempt opened.
     let session_id = match bound {
         Some(s) => s,
         None => {
@@ -677,8 +635,6 @@ pub fn execute_auto_run(deps: &AutoRuns<'_>, run_id: &str) -> Result<(), OwnErro
     if let Some(p) = deps.pause {
         p.before_think(&run_key);
     }
-    // The ask is the person's own, stored with the schedule or trigger. An event's payload never reaches the agent: it
-    // is untrusted and can choose no tool, destination or amount.
     let messages = [ChatMessage {
         role: Role::User,
         content: ask,
@@ -699,7 +655,6 @@ pub fn execute_auto_run(deps: &AutoRuns<'_>, run_id: &str) -> Result<(), OwnErro
     let cost = match thought {
         Ok(result) => Some(result.cost),
         Err(RunError::MeteredReplay(_)) => {
-            // A resumed run whose engine call was already metered: it ran, once. Its cost is what the meter holds.
             let metered: Option<String> = db::with_client(pool, |c| {
                 Ok(c.query_one(
                     "SELECT sum(cost)::text FROM agents.agent_actions
@@ -730,8 +685,6 @@ pub fn execute_auto_run(deps: &AutoRuns<'_>, run_id: &str) -> Result<(), OwnErro
             return Ok(());
         }
     };
-    // Closing bills the session's window on its own charge key. A window the ledger refuses stays unpaid and is
-    // retried before the person's next run (the runtime's unpaid-window rule); the run itself happened once.
     if let Err(e) = runtime::close_settled(x, &session_id) {
         deps.log(
             "own agent automatic run window unpaid",
@@ -741,10 +694,7 @@ pub fn execute_auto_run(deps: &AutoRuns<'_>, run_id: &str) -> Result<(), OwnErro
     settle(pool, &id, "ran", None, None, cost)
 }
 
-/// `claimDue`: one worker's claim of the occurrences it woke for. Under the schedule's row lock: still active and still
-/// on that ordinal, the worker writes the occurrence row and moves the schedule on; already taken, it counts its wake
-/// on the row the other worker wrote. Returns the ids this worker claimed.
-fn claim_due(pool: &Pool, due: &[(String, i64)]) -> Result<Vec<String>, OwnError> {
+fn claim_due(pool: &Pool, due: &[(String, i64)]) -> Result<Vec<(String, String)>, OwnError> {
     let mut claimed = Vec::new();
     for (id, ordinal) in due {
         let key = schedule_run_key(id, *ordinal);
@@ -767,8 +717,6 @@ fn claim_due(pool: &Pool, due: &[(String, i64)]) -> Result<Vec<String>, OwnError
                 )?;
                 return Ok(None);
             }
-            // created_at is the claim time under this row lock, after the schedule's newest run: never now(), the
-            // transaction's start, which a worker that began first but took the lock second would carry (#8326).
             let inserted = tx.query(
                 "INSERT INTO agents.own_agent_auto_runs (run_key, agent_id, owner_id, source, source_id, ordinal, due_at, created_at)
                  VALUES ($1::text, $2::text::uuid, $3::text, 'schedule', $4::text::uuid, $5,
@@ -795,39 +743,51 @@ fn claim_due(pool: &Pool, due: &[(String, i64)]) -> Result<Vec<String>, OwnError
             }
         })?;
         if let Some(run) = run {
-            claimed.push(run);
+            claimed.push((run, key));
         }
     }
     Ok(claimed)
 }
 
-/// `dueSchedules`: the active schedules due now, with the ordinal each is on.
-fn due_schedules(pool: &Pool, limit: i64) -> Result<Vec<(String, i64)>, OwnError> {
-    let rows = db::with_client(pool, |c| {
-        Ok(c.query(
-            "SELECT id::text, next_ordinal FROM agents.own_agent_schedules
-              WHERE state = 'active' AND next_due_at <= now()
-              ORDER BY next_due_at, id
-              LIMIT $1",
-            &[&limit],
-        )?)
-    })?;
-    Ok(rows
-        .iter()
-        .map(|r| Ok((r.try_get(0)?, i64::from(r.try_get::<_, i32>(1)?))))
-        .collect::<Result<_, postgres::Error>>()?)
+fn due_schedules(
+    pool: &Pool,
+    workers: u32,
+    limit: i64,
+    pause: Option<&dyn Pause>,
+) -> Result<Vec<Vec<(String, i64)>>, OwnError> {
+    Ok(db::transaction(
+        pool,
+        IsolationLevel::RepeatableRead,
+        |tx| {
+            (0..workers.max(1))
+                .map(|worker| {
+                    let rows = tx.query(
+                        "SELECT id::text, next_ordinal FROM agents.own_agent_schedules
+                          WHERE state = 'active' AND next_due_at <= now()
+                          ORDER BY next_due_at, id
+                          LIMIT $1",
+                        &[&limit],
+                    )?;
+                    if let Some(p) = pause {
+                        p.worker_woke(worker);
+                    }
+                    rows.iter()
+                        .map(|r| Ok((r.try_get(0)?, i64::from(r.try_get::<_, i32>(1)?))))
+                        .collect::<Result<Vec<_>, postgres::Error>>()
+                        .map_err(Into::into)
+                })
+                .collect()
+        },
+    )?)
 }
 
-/// What one tick did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tick {
     pub claimed: usize,
+    pub runs: Vec<String>,
     pub resumed: usize,
 }
 
-/// `tickSchedules`: one tick of the due-run workers. Every worker wakes and reads what is due before any of them
-/// claims, as workers on separate machines would; each then claims under the schedule's lock and runs what it claimed,
-/// the workers side by side. Claimed runs a crash left behind past their lease are taken over and resumed first.
 pub fn tick_schedules(deps: &AutoRuns<'_>, workers: u32) -> Result<Tick, OwnError> {
     let pool = deps.x.pool;
     let stale = db::with_client(pool, |c| {
@@ -845,19 +805,17 @@ pub fn tick_schedules(deps: &AutoRuns<'_>, workers: u32) -> Result<Tick, OwnErro
     for id in &stale {
         execute_auto_run(deps, id)?;
     }
-    let woke = (0..workers.max(1))
-        .map(|_| due_schedules(pool, 20))
-        .collect::<Result<Vec<_>, _>>()?;
+    let woke = due_schedules(pool, workers, 20, deps.pause)?;
     let claimed = std::thread::scope(|scope| {
         let handles: Vec<_> = woke
             .iter()
             .map(|due| {
-                scope.spawn(move || -> Result<usize, OwnError> {
+                scope.spawn(move || -> Result<Vec<String>, OwnError> {
                     let ids = claim_due(pool, due)?;
-                    for id in &ids {
+                    for (id, _) in &ids {
                         execute_auto_run(deps, id)?;
                     }
-                    Ok(ids.len())
+                    Ok(ids.into_iter().map(|(_, key)| key).collect())
                 })
             })
             .collect();
@@ -870,28 +828,22 @@ pub fn tick_schedules(deps: &AutoRuns<'_>, workers: u32) -> Result<Tick, OwnErro
             })
             .collect::<Result<Vec<_>, _>>()
     })?;
+    let runs: Vec<String> = claimed.into_iter().flatten().collect();
     Ok(Tick {
-        claimed: claimed.iter().sum(),
+        claimed: runs.len(),
+        runs,
         resumed: stale.len(),
     })
 }
 
-/// One event of the person's, as the bus delivers it (`deliverTriggerEvent`'s input).
 pub struct TriggerEvent<'a> {
-    /// The bus subject as the envelope carries it (`intafaced.trade.fill.settled`).
     pub subject: &'a str,
     pub user_id: &'a str,
     pub event_id: &'a str,
     pub envelope_id: &'a str,
-    /// The event's own time, ISO.
     pub occurred_at: &'a str,
 }
 
-/// `deliverTriggerEvent`: one delivery of a person's own event to their triggers on its subject. Under each trigger's
-/// row lock: the delivery is recorded (a redelivery of an event id already seen is marked so), and the event's run row
-/// is written once; only the delivery that wrote it runs it. The run row is the seen-set, in Postgres, so a restart
-/// never runs an event twice. An event that happened before a trigger was added never runs it. Returns how many runs
-/// it made.
 pub fn deliver_trigger_event(
     deps: &AutoRuns<'_>,
     event: &TriggerEvent<'_>,
@@ -920,7 +872,6 @@ pub fn deliver_trigger_event(
     for trigger in &triggers {
         let run = db::transaction(pool, IsolationLevel::ReadCommitted, |tx| {
             if let Some(p) = deps.pause {
-                // The transaction has begun once it has asked something: as `sql.begin` has by the time its body runs.
                 tx.query_one("SELECT 1", &[])?;
                 p.claim_begun(event.event_id);
             }
@@ -950,7 +901,6 @@ pub fn deliver_trigger_event(
                  ON CONFLICT (trigger_id, envelope_id) DO NOTHING",
                 &[&trigger, &agent_id, &event.envelope_id, &event.event_id, &(seen > 0)],
             )?;
-            // created_at is the claim time under this row lock, after the trigger's newest run (see claimDue; #8326).
             let inserted = tx.query(
                 "INSERT INTO agents.own_agent_auto_runs (run_key, agent_id, owner_id, source, source_id, event_id, due_at, created_at)
                  VALUES ($1::text, $2::text::uuid, $3::text, 'trigger', $4::text::uuid, $5::text, now(),
@@ -996,8 +946,6 @@ mod tests {
         r.unwrap_err().code
     }
 
-    /// `automation.test.ts`: "refuses a blank owner cadence first, then a repeating schedule with its interval blank,
-    /// by name".
     #[test]
     fn refuses_a_blank_owner_cadence_first_then_a_repeating_schedule_with_its_interval_blank_by_name()
      {
@@ -1051,7 +999,6 @@ mod tests {
         );
     }
 
-    /// "keeps a blank cap per run blank, never a default, and a once schedule takes no interval".
     #[test]
     fn keeps_a_blank_cap_per_run_blank_and_a_once_schedule_takes_no_interval() {
         let blank = check_schedule_request("repeat", "5", "", "TEST check", CADENCE).unwrap();
@@ -1070,7 +1017,6 @@ mod tests {
         );
     }
 
-    /// "offers only subjects it consumes".
     #[test]
     fn offers_only_subjects_it_consumes() {
         assert_eq!(

@@ -1,35 +1,25 @@
-/**
- * List orphaned EMS child fills and assign one to a live TWAP/VWAP/POV parent.
- *
- * Desk recovery door. Fill facts come from EMS only — this never invents a
- * print, never posts ledger, never touches matching, and never auto-confirms.
- * Assignment is one-shot: a child that already has a parent in the approved
- * store refuses. Parent remaining is a hard cap — missing leftover refuses
- * rather than inventing unlimited size. Manual prints are a separate book
- * and stay off this list.
- */
 import { parseAmount } from '@intafaced/ledger-client';
 import type { EmsOrderStore } from './oms-ems-store.js';
 import { fillFacts, type ChildFillFacts } from './oms-fill-confirm.js';
 import { capAgainstParentRemaining, consumeCappedRemaining } from './oms-parent-cap.js';
 import type { AlgoKind, ApprovedAlgoParentStore } from './oms-start.js';
 
-export type OrphanedChildFill = ChildFillFacts & {
+type OrphanedChildFill = ChildFillFacts & {
   readonly parentClientOrderId: string | null;
 };
 
-export type OmsOrphanedOk = {
+type OmsOrphanedOk = {
   readonly ok: true;
   readonly fills: readonly OrphanedChildFill[];
 };
 
-export type OmsOrphanedRefuse =
+type OmsOrphanedRefuse =
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'ems_store_unwired'; readonly detail: string };
 
 export type OmsOrphanedResult = OmsOrphanedOk | OmsOrphanedRefuse;
 
-export type OmsAssignOk = {
+type OmsAssignOk = {
   readonly ok: true;
   readonly assigned: true;
   readonly confirmed: false;
@@ -45,7 +35,7 @@ export type OmsAssignOk = {
   readonly residual: { readonly remaining: string };
 };
 
-export type OmsAssignRefuse =
+type OmsAssignRefuse =
   | { readonly ok: false; readonly reason: 'missing_operator'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }

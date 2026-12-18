@@ -1,9 +1,3 @@
-/**
- * Operator procedures the trade desk calls. Reads are `admin:read`, the same
- * scope as GET /api/v1/admin/orders/open. Writes are `admin:write`. Every read
- * of an account writes one append-only audit row. Money figures stay exact
- * decimal strings.
- */
 import {
   VenueRoutingReportError,
   routingReportWire,
@@ -14,11 +8,10 @@ import { FeedHealthDesk } from './feed-health.js';
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { Principal } from '@intafaced/auth';
-import { formatAmount, parseAmount, type AccountRef } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, type AccountRef, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
 import { holdAccountOf } from '../spot/buyback-order.js';
 import type { ListMarketInput } from '../spot/trade-service.js';
 import type { Market, ReconcileResult } from '../spot/types.js';
-import { HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS } from '../spot/hold-outcome.js';
 import { parseConfiguredMaxLeverage, LEVERAGE_CAP_UNSET } from '../futures/initial-margin.js';
 import { recipeInsuranceAccount } from '../futures/insurance-bound.js';
 import { recipeProfitFundingAccount } from '../futures/profit-source.js';
@@ -99,72 +92,34 @@ import { FeesConvertDesk, type ConvertOwnerValues } from './fees-convert-desk.js
 export interface TradeOpsDeps {
   readonly sql: Sql;
   readonly approvals: ApprovalBook;
-  /** Existing cancel path. The adapter builds the order owner's principal. */
   readonly cancelOrder: (orderId: string, userId: string) => Promise<void>;
-  /** Existing `TradeService.reconcileOrder`; the sweep passes `{ leaveLive: true }`. */
   readonly reconcileOrder: (
     orderId: string,
     opts?: { leaveLive?: boolean; engineMissFloorSeconds?: number | null; sightedBy?: string },
   ) => Promise<ReconcileResult>;
-  /** `TradeService.engineLiveOrderIds`: one market's resting order ids, from one engine list. Absent: the sweep reads no book. */
   readonly engineLiveOrderIds?: (marketId: string) => Promise<ReadonlySet<string>>;
-  /** TRADE_OPERATOR_SWEEP_ENABLED: the sweep's kill switch, off unless set on. Off, the sweep refuses `reconcile_sweep_disabled`. */
   readonly sweepEnabled?: boolean;
-  /**
-   * TRADE_OPERATOR_SWEEP_LIMIT, parsed: the most orders one operator reconcile sweep looks at. An owner value; absent or
-   * null, the sweep refuses `reconcile_sweep_unconfigured` and looks at nothing.
-   */
   readonly sweepLimit?: number | null;
-  /**
-   * TRADE_OPERATOR_SWEEP_MIN_AGE_SECONDS, parsed. Two waits, the same length: an order must have gone unchanged that long
-   * before a sweep looks at it, and its engine miss must have lasted that long, without the book listing it in between,
-   * before a sweep releases its hold. Either way, a fill the book made but trade has not recorded yet is never read as
-   * "never filled". Absent or null: the sweep refuses `reconcile_sweep_unconfigured`.
-   */
   readonly sweepMinAgeSeconds?: number | null;
   readonly ledger: { balance(ref: AccountRef): Promise<{ accountId: string; amount: bigint }> } | null;
-  /** Existing `TradeService.listMarket`, for `admin.futuresListing.create`. Absent: that door refuses unconfigured. */
   readonly listMarket?: (input: ListMarketInput) => Promise<Market>;
-  /** The boot fee schedule (TRADE_FEE_SCHEDULE), for the VIP trial the owner publishes. Absent: none is published. */
   readonly feeSchedule?: OwnerFeeSchedule;
-  /** The VIP proof key (TRADE_VIP_PROOF_KEY). Absent or null: proofs cannot be opened. */
   readonly vipProofKey?: Buffer | null;
-  /** The quote desk law (TRADE_OTC_DESK_LAW), for settle deadlines. Absent: unpublished, so the quote desk read refuses. */
   readonly otcLaw?: OtcDeskLaw;
-  /** TRADE_OPS_METRICS_WINDOW_SECONDS, parsed. Absent or null: the module counts refuse. */
   readonly metricsWindowSeconds?: number | null;
-  /** Convert's owner values and what it offers now, for the finance read. Absent: that read refuses unwired. */
   readonly convert?: ConvertOwnerValues;
-  /**
-   * The venue markets desk (J-cex-spot-16): the user-venue door's venue (absent or null: the door is off, and the desk
-   * refuses `trade.user_venue_off`), our listing store, and the bus the dated delisting notice goes on.
-   */
   readonly venueDesk?: {
     readonly venue: (() => Promise<UserVenue>) | null;
     readonly store: VenueListingStore;
     readonly notices?: VenueDelistingNotices;
   };
-  /**
-   * The markets of the venue the user-venue door reaches, as that venue publishes them (each with its builder-fee cap).
-   * Absent, or answering null: the door is off, so no builder-fee version can be written and the cap read refuses.
-   */
   readonly venueMarkets?: () => Promise<VenueMarketsRead | null>;
-  /** Our users' routed volume and builder fees by venue for a period (J-derivatives-28 #6). Absent: the door is off. */
   readonly venueRouting?: ((from: Date, to: Date) => Promise<VenueRoutingReport>) | null;
-  /**
-   * The support desk's read of a customer's routed order (J-cex-spot-18 #1): the user-venue door's venue (null: the door
-   * is off, and the read refuses `trade.user_venue_off`) and our record of the orders customers placed through it.
-   */
   readonly venueOrders?: { readonly venue: (() => Promise<UserVenue>) | null; readonly store: PreparedActionStore };
-  /**
-   * The chart feed control's owner values (J-charts-desk-19): the fallback source list and the audit export row limit.
-   * Absent or null fields: not set, so a switch to a fallback and every export refuse by name.
-   */
   readonly chartFeed?: ChartFeedOwnerValues;
   readonly now?: () => Date;
 }
 
-/** The door's venue and its markets, as the venue answered (`UserVenue.markets`), with the venue's as-of time. */
 export interface VenueMarketsRead {
   readonly venueId: string;
   readonly displayName: string;
@@ -204,30 +159,18 @@ function sumDecimals(values: readonly string[]): string {
 }
 
 export class TradeOpsAdmin {
-  /** Futures contract families, expiry tenors and pre-market (D-instruments-03). */
   readonly futuresContracts: FuturesContractsAdmin;
-  /** Risk agreements, margin terms and derivatives eligibility rules (D-account-07). */
   readonly agreements: AgreementsAdmin;
-  /** Charts module owner values and the per-market data class (C-ops-04, LD-14). */
   readonly chartOwnerValues: ChartOwnerValuesAdmin;
-  /** Each market's chart feed source and state, changed by two operators, with its journal (J-charts-desk-19). */
   readonly chartFeedControls: ChartFeedControlsAdmin;
-  /** A market's trading mode, set by two operators (SP-developer-status-01, J-cex-spot-14 #3 #4). */
   readonly marketMode: MarketModeAdmin;
-  /** The outside venue's markets we list, route and limit, set by two operators (J-cex-spot-16). Absent: unwired. */
   readonly venueMarkets: VenueMarketsAdmin | null;
   readonly seedConfig: SeedConfigAdmin;
-  /** The maker incentive programme and the launch-liquidity plan per market (J-cex-spot-20 #8). */
   readonly makerProgramme: MakerProgrammeAdmin;
-  /** VIP application review and trial grants (SP-fees-vip-04, J-cex-spot-10 #7). */
   readonly vipApplications: VipReviewAdmin;
-  /** Copy, bots and OTC counts, customer lookup and quote desk (CB-ops-05, CB-ops-04). */
   readonly copyBotsOtc: CopyBotsOtcAdmin;
-  /** One customer's orders for the console's customer record, audited (J-ops-console-02 #3). */
   readonly customerOrders: CustomerOrdersAdmin;
-  /** Fee tier snapshot runs, Convert's owner values and its quotes, read only (J-cex-spot-17). */
   readonly feesConvert: FeesConvertDesk;
-  /** Market feed health and the feed event journal, read only (C-ops-01, J-charts-desk-18 #1 #2). */
   readonly feedHealth: FeedHealthDesk;
 
   constructor(private readonly deps: TradeOpsDeps) {
@@ -276,7 +219,6 @@ export class TradeOpsAdmin {
     });
   }
 
-  /** Funding parameters, index sources and computed periods (D-instruments-01). */
   get funding(): FundingDesk {
     return new FundingDesk({ sql: this.deps.sql, approvals: this.deps.approvals, ...(this.deps.now ? { now: this.deps.now } : {}) });
   }
@@ -319,7 +261,6 @@ export class TradeOpsAdmin {
     for (const order of orders) {
       try {
         await this.deps.cancelOrder(order.id, order.user_id);
-        // A cancel can leave the order open with its hold while a fill the engine matched is still settling (#6874).
         const [after] = await this.deps.sql<
           Array<{ status: string }>
         >`SELECT status::text AS status FROM trade.orders WHERE id = ${order.id}`;
@@ -390,10 +331,6 @@ export class TradeOpsAdmin {
     };
   }
 
-  /**
-   * One customer's routed order, read from the venue by the customer's own address (J-cex-spot-18 #1 #2), audited as
-   * `venue_orders.get` (venue-order-read.ts).
-   */
   async getVenueOrder(principal: Principal, input: { accountId: string; venueClientOrderId: string }): Promise<Record<string, unknown>> {
     requireOperator(principal);
     const wired = this.deps.venueOrders;
@@ -411,11 +348,6 @@ export class TradeOpsAdmin {
     return venueOrderReadWire(read);
   }
 
-  /**
-   * The customer's own access list (J-cex-spot-18 #5, row d115: every read logged where the customer sees it): the
-   * operator audit rows that name the signed-in person's account, newest first. Each row says what was done, by which
-   * operator and when; an operator's written reason is internal and is not shown. `limit` is required (1–200).
-   */
   async staffAccessOf(
     principal: Principal,
     input: { limit: number },
@@ -512,7 +444,6 @@ export class TradeOpsAdmin {
     return riskHistory(this.deps.sql, market);
   }
 
-  /** The market's dynamic price band (D-instruments-08): the band the job last worked out, and each change to it. */
   async riskPriceBand(principal: Principal, market: string): Promise<PriceBandView> {
     requireOperator(principal);
     return priceBandView(sqlPriceBandStore(this.deps.sql), market);
@@ -530,8 +461,6 @@ export class TradeOpsAdmin {
     if (version !== input.expectedVersion) {
       throw new TradeOpsError('risk_limit_stale', `expectedVersion ${input.expectedVersion} is stale; current is ${version}`);
     }
-    // A write that leaves out a carried field keeps the value of the version it was approved against (`expectedVersion`).
-    // Checked before the approval is used, so a write that cannot stand leaves it unused.
     const carried = carriedLimits(limits, current);
     assertPriceRangeWhole(carried);
     const body = { actionType: 'trade.risk_set', market: input.market, limits, expectedVersion: input.expectedVersion, reason };
@@ -579,10 +508,6 @@ export class TradeOpsAdmin {
     return { version: await latestFeeScheduleVersion(this.deps.sql), history: await feeScheduleHistory(this.deps.sql) };
   }
 
-  /**
-   * The routing view (J-derivatives-28 #6): per venue, our users' routed volume and the builder fees the venue charged in
-   * the period, and house exposure "none: routed". Read-only, for an operator; the door off refuses `trade.user_venue_off`.
-   */
   async venueRoutingReport(principal: Principal, input: { from: string; to: string }): Promise<VenueRoutingReportWire> {
     requireOperator(principal);
     if (!this.deps.venueRouting) throw new TradeOpsError('trade.user_venue_off', 'the user-venue door is off on this deployment');
@@ -594,7 +519,6 @@ export class TradeOpsAdmin {
     }
   }
 
-  /** The door's venue, read now; null when the door is off. A venue refusal keeps the venue's own code. */
   private async venueMarketsNow(): Promise<VenueMarketsRead | null> {
     try {
       return (await this.deps.venueMarkets?.()) ?? null;
@@ -604,10 +528,6 @@ export class TradeOpsAdmin {
     }
   }
 
-  /**
-   * The venue's own builder-fee cap on each market it lists (J-cex-spot-17 #3), read from the venue through the door, so
-   * the Fees room checks a proposal against the venue's figure, never one we hold. A cap the venue does not publish is null.
-   */
   async builderFeeCaps(principal: Principal): Promise<{
     venueId: string;
     displayName: string;
@@ -631,11 +551,6 @@ export class TradeOpsAdmin {
     };
   }
 
-  /**
-   * Two-person write of a new owner fee schedule version. The proposed schedule must parse as a published schedule
-   * (a blank or malformed field refuses with the typed code and nothing is stored), and it takes effect from a stated
-   * time that is not in the past, so no order already placed is re-priced.
-   */
   async feeScheduleSet(
     principal: Principal,
     input: {
@@ -657,7 +572,6 @@ export class TradeOpsAdmin {
     if (effectiveAt.getTime() < at.getTime()) {
       throw new TradeOpsError('fee_schedule_effective_in_past', 'a fee schedule version cannot take effect in the past');
     }
-    // `version` is assigned here; a proposal that names one is refused rather than silently overwritten.
     if ('version' in input.schedule || 'published' in input.schedule) {
       throw new TradeOpsError('trade.fee_schedule_blank', 'a proposal carries rates only: version and published are set by the write');
     }
@@ -669,10 +583,6 @@ export class TradeOpsAdmin {
       if (err instanceof FeeScheduleError) throw new TradeOpsError(err.code, err.message);
       throw err;
     }
-    // Builder fees, if the version sets them: complete, and, when they change, never above the venue's own cap on any
-    // market they apply to, as the venue publishes it now. A version that keeps the latest version's builder fees as they
-    // are (an engine rate change) needs no venue read: they were checked when written, and the venue refuses an order
-    // above its cap itself. Checked before the approval is used, so a refused version leaves it unspent.
     try {
       const builderFees = parseBuilderFees(input.schedule.builderFees);
       const latestRow = (await feeScheduleHistory(this.deps.sql)).at(-1);
@@ -682,7 +592,6 @@ export class TradeOpsAdmin {
       if (err instanceof BuilderFeeVersionError) throw new TradeOpsError(err.code, err.message);
       throw err;
     }
-    // Versions take effect in order: a later version never starts before an earlier one, or the lookup would pick the older.
     const [latest] = await this.deps.sql<Array<{ at: Date | null }>>`SELECT max(effective_at) AS at FROM trade.fee_schedule_versions`;
     if (latest?.at && effectiveAt.getTime() < latest.at.getTime()) {
       throw new TradeOpsError('fee_schedule_effective_out_of_order', 'a new version cannot take effect before the latest stored version');
@@ -704,7 +613,6 @@ export class TradeOpsAdmin {
       targetId: 'spot-fee-schedule',
       expectedVersion: input.expectedVersion,
       payloadHash: payloadHash(body),
-      // The id identity gave the approval's operation when it was proposed: consume refuses any other.
       operationId: input.operationId,
     });
     const next = (BigInt(version) + 1n).toString();
@@ -716,7 +624,6 @@ export class TradeOpsAdmin {
         ${principal.userId}, ${consumed.approverId}, ${reason}, ${input.approvalId}, ${at.toISOString()}
       )`;
     } catch (err) {
-      // Two writers raced for the same next version: the loser is stale, not a second write.
       if ((err as { code?: string }).code === '23505') {
         throw new TradeOpsError('fee_schedule_stale', `version ${next} was written by another operator`);
       }
@@ -876,14 +783,11 @@ export class TradeOpsAdmin {
       if (!balance.accountId) insurance = { value: null, reason: 'insurance_fund_unconfigured' };
       else insurance = { value: formatAmount(balance.amount), reason: null };
     }
-    // The clearing pot and what it owes winners, side by side
-    // (docs/adr/2026-10-20-futures-matched-traders.md section 4 item 5).
     let pot: { value: string | null; reason: string | null };
     if (!this.deps.ledger) {
       pot = { value: null, reason: 'clearing_pot_unconfigured' };
     } else {
       const balance = await this.deps.ledger.balance(recipeProfitFundingAccount(row.quote_asset));
-      // No account yet means no loss has been booked: the pot is empty, not unconfigured.
       pot = { value: formatAmount(balance.amount), reason: null };
     }
     const owed = (await pendingPayoutTotals(this.deps.sql)).find((t) => t.assetId === row.quote_asset);
@@ -905,7 +809,6 @@ export class TradeOpsAdmin {
     };
   }
 
-  /** The liquidation desk (D-ops-06): rungs, parked positions, nearest to liquidation, ADL pairs, owed payouts. */
   async futuresLiquidations(principal: Principal, input: { market?: string | null; limit: number }): Promise<LiquidationDesk> {
     requireOperator(principal);
     if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 200) {
@@ -924,7 +827,6 @@ export class TradeOpsAdmin {
     return desk;
   }
 
-  /** Insurance fund balance and the draws this service booked against it (D-ops-06). */
   async futuresInsuranceHistory(principal: Principal, input: { asset: string; limit: number }): Promise<InsuranceHistory> {
     requireOperator(principal);
     if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 200) {
@@ -1234,8 +1136,6 @@ export class TradeOpsAdmin {
       operationId: clientRequestId,
     });
     const next = (BigInt(version) + 1n).toString();
-    // The on/off switch keeps the market's seeding configuration as the last version had it (J-cex-spot-20 #5): it
-    // turns the seed on or off, never blanks the values an operator wrote.
     await this.deps.sql`INSERT INTO trade.operator_mm_seed (
       id, market_id, version, enabled, operator_id, approver_id, approval_id,
       half_spread_bps, step_bps, levels, qty_per_level, mid_source, configured_mid
@@ -1270,8 +1170,8 @@ export class TradeOpsAdmin {
     const [live] = await this.deps.sql<Array<{ status: string; updated_at: Date; in_flight: boolean; seconds_left: string }>>`
       SELECT status::text AS status,
              updated_at,
-             (updated_at > now() - make_interval(secs => ${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS})) AS in_flight,
-             GREATEST(0, CEIL(${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS}::numeric - EXTRACT(EPOCH FROM (now() - updated_at))))::text AS seconds_left
+             (updated_at > now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})) AS in_flight,
+             GREATEST(0, CEIL(${POST_IN_FLIGHT_BOUND_SECONDS}::numeric - EXTRACT(EPOCH FROM (now() - updated_at))))::text AS seconds_left
         FROM trade.orders
        WHERE id = ${input.orderId}`;
     if (live && (live.status === 'pending' || live.status === 'hold_unknown') && live.in_flight) {
@@ -1287,7 +1187,6 @@ export class TradeOpsAdmin {
       });
       throw new TradeOpsError('reconcile_order_in_flight', `order ${input.orderId} hold may still be in flight; ${secondsLeft}s left`);
     }
-    // An engine miss is released only on a sighting the owner's floor old (#8560): the first reconcile records it.
     const verdict = await this.deps.reconcileOrder(input.orderId, {
       engineMissFloorSeconds: this.deps.sweepMinAgeSeconds ?? null,
       sightedBy: `reconcile:${clientRequestId}`,
@@ -1305,24 +1204,6 @@ export class TradeOpsAdmin {
     return verdict;
   }
 
-  /**
-   * One operator reconcile sweep (J-cex-spot-18 #3). Off unless TRADE_OPERATOR_SWEEP_ENABLED is on (refuses
-   * `reconcile_sweep_disabled`), and refuses `reconcile_sweep_unconfigured` while the owner's size or age floor is blank.
-   *
-   * It looks at plain resting limit orders that hold funds, oldest first, up to the owner's size: stop, OCO, bracket and
-   * iceberg orders (their funds wait off the book), seeded orders and orders changed within the age floor are not looked
-   * at. Each market's book is listed once; a full page is not read (absence cannot be proven from it). An order the book
-   * lists is left exactly as it is and loses any earlier sighting. An order the book no longer has is released only on a
-   * later sweep's SECOND sighting of that miss, at least the age floor after the first with no listing in between: a fill
-   * the engine made reaches
-   * trade.fills late (on the bus), so one look at an empty book and an empty trade.fills is not proof it never filled.
-   * Even then the release is the single-order reconcile's: once, through the order's own cancel path, and only when
-   * trade.fills prove no fill (otherwise the hold is kept).
-   *
-   * One sweep runs at a time (an advisory lock); a duplicate of a running request refuses `reconcile_sweep_in_flight`,
-   * and a finished one returns its stored counts. A request id reused for a different reason refuses
-   * `client_request_conflict`. The run, its stored answer and its summary audit row are written in one transaction.
-   */
   async startReconcileSweep(principal: Principal, input: { clientRequestId: string; reason: string }): Promise<SweepResult> {
     requireOperatorWrite(principal);
     const clientRequestId = requireClientRequestId(input.clientRequestId);
@@ -1348,7 +1229,6 @@ export class TradeOpsAdmin {
       >`SELECT pg_try_advisory_lock(hashtextextended('trade.operator_reconcile_sweep', 0)) AS ok`;
       if (!got?.ok) throw new TradeOpsError('reconcile_sweep_in_flight', 'a reconcile sweep is running; ask again when it ends');
       try {
-        // A duplicate that waited out the first run gets the first run's answer.
         const done = await loadRequest(this.deps.sql, clientRequestId, 'reconcile_sweep', fingerprint);
         if (done) return done as SweepResult;
         return await this.runSweep(principal, readBook, { clientRequestId, reason: input.reason, fingerprint, limit, minAge });
@@ -1405,11 +1285,9 @@ export class TradeOpsAdmin {
         continue;
       }
       if (live.has(orderId)) {
-        // Listed again: whatever miss was seen before was not continuous. The next miss starts its wait from zero.
         await this.deps.sql`DELETE FROM trade.operator_sweep_sightings WHERE order_id = ${orderId}`;
         continue;
       }
-      // Missing from the book. Released only on a later sighting, a floor after the first, with no listing in between.
       const [sighting] = await this.deps.sql<Array<{ due: boolean; mine: boolean }>>`
         INSERT INTO trade.operator_sweep_sightings (order_id, first_seen_at, sweep_request_id)
         VALUES (${orderId}, now(), ${run.clientRequestId})
@@ -1432,7 +1310,6 @@ export class TradeOpsAdmin {
           sightedBy: run.clientRequestId,
         });
       } catch (error) {
-        // Whether it acted is read from the row, not assumed: a thrown reconcile may have finalized first.
         const [row] = await this.deps.sql<Array<{ status: string }>>`SELECT status::text FROM trade.orders WHERE id = ${orderId}`;
         const acted = row?.status !== 'open';
         sweepLog(acted ? 'errored_after_acting' : 'not_read', { orderId, status: row?.status ?? null, sweep: run.clientRequestId, error });
@@ -1440,7 +1317,6 @@ export class TradeOpsAdmin {
         continue;
       }
       if (verdict.case === 'open_engine_live_left') {
-        // The reconcile's own list found it live: not a continuous miss either.
         await this.deps.sql`DELETE FROM trade.operator_sweep_sightings WHERE order_id = ${orderId}`;
       }
       if (verdict.action === 'released') out.released.push(orderId);
@@ -1500,14 +1376,6 @@ export class TradeOpsAdmin {
     return result;
   }
 
-  /**
-   * A trade bust (J-cex-spot-18 #4): two operators, then the reversal. The proposal is identity's action approval for
-   * `trade.bust` on this order, bound to its fill count and the reason (`bustPayloadHash`). The approval book can only
-   * consume (there is no read that validates without spending it), so the approval is consumed; the operator who carries
-   * it out must not be the one who approved it (`approval_executor_is_approver`). Then the bust needs a ledger-client
-   * reversal recipe for a fill, and none exists: it refuses `trade_bust_recipe_missing` and moves nothing. Either refusal
-   * is audited once per request with the proposer, the approver and the executor.
-   */
   async bust(
     principal: Principal,
     input: { orderId: string; approvalId: string; clientRequestId: string; reason: string },
@@ -1575,7 +1443,6 @@ export class TradeOpsAdmin {
   }
 }
 
-/** Seed jobs consult this. No row, or the latest row off, means the switch is off. */
 export async function operatorSeedAllows(sql: Sql, marketId: string): Promise<boolean> {
   const [row] = await sql<Array<{ enabled: boolean }>>`
     SELECT enabled FROM trade.operator_mm_seed WHERE market_id = ${marketId} ORDER BY version DESC LIMIT 1`;

@@ -1,29 +1,13 @@
 import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
+import { currentReferrerSchema } from '@intafaced/contracts/customer-public-invitation-guards';
+import { recordSchema } from './invitation-guards-stored';
+export { invitationReply } from '@intafaced/contracts/customer-public-invitation-guards';
 
-const uuid = z.string().guid();
-const invitationInstant = z
-  .string()
-  .datetime({ offset: true })
-  .refine((value) => {
-    const parts = /^([0-9]{4})-([0-9]{2})-([0-9]{2})/.exec(value);
-    if (!parts || !Number.isFinite(Date.parse(value))) return false;
-    const date = new Date(0);
-    date.setUTCFullYear(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]));
-    return (
-      date.getUTCFullYear() === Number(parts[1]) && date.getUTCMonth() === Number(parts[2]) - 1 && date.getUTCDate() === Number(parts[3])
-    );
-  });
-
-export const invitationReply = z.object({ hits: z.number().int().nonnegative().safe(), attributed: z.boolean() });
 export function currentReferrerFor(owner: string) {
-  return z
-    .object({ userId: uuid, referrerId: uuid, attributedAt: invitationInstant })
-    .refine((row) => row.userId === owner && row.referrerId !== owner)
-    .nullable();
+  return currentReferrerSchema.refine((row) => row.userId === owner && row.referrerId !== owner).nullable();
 }
-/** Referral refusals that come after the visit counted: the visit is recorded, no relationship is attached. */
-export const REFERRAL_REFUSALS = [
+const REFERRAL_REFUSALS = [
   'referral.self',
   'referral.already_set',
   'referral.cycle',
@@ -35,19 +19,8 @@ export type ReferralRefusal = (typeof REFERRAL_REFUSALS)[number];
 export const referralRefusal = (code: string | undefined): ReferralRefusal | null =>
   (REFERRAL_REFUSALS as readonly string[]).includes(code ?? '') ? (code as ReferralRefusal) : null;
 
-const attachWindowSchema = z.object({
-  state: z.enum(['unset', 'open', 'closed']),
-  accountCreatedAt: invitationInstant,
-  windowSeconds: z.number().int().positive().nullable(),
-  closesAt: invitationInstant.nullable(),
-  /** Set when an earlier relationship lapsed: the window runs from then, not from sign-up. */
-  reopenedAt: invitationInstant.nullable().optional(),
-});
-export type AttachWindow = z.infer<typeof attachWindowSchema>;
-
 export type CurrentReferrer = z.infer<ReturnType<typeof currentReferrerFor>>;
 
-const recordSchema = z.object({ owner: uuid, kind: z.literal('invitation-accept'), localRef: uuid, createdAt: invitationInstant }).strict();
 export type InvitationRecord = z.infer<typeof recordSchema>;
 export type InvitationJournal = { records: InvitationRecord[]; failed: boolean };
 const journalSchema = z.array(recordSchema).refine((rows) => new Set(rows.map((row) => row.localRef)).size === rows.length);
@@ -78,12 +51,10 @@ function writeInvitations(owner: string, records: InvitationRecord[]): boolean {
     return false;
   }
 }
-/** Only under this owner's Web Lock. The capability, URL and credentials stay in memory. */
 export function saveInvitation(record: InvitationRecord): boolean {
   const current = readInvitations(record.owner);
   return !current.failed && current.records.length === 0 && writeInvitations(record.owner, [record]);
 }
-/** Local cleanup of this exact known original; never sends or reconstructs an acceptance. */
 export function finishInvitation(original: InvitationRecord): boolean {
   const current = readInvitations(original.owner);
   const found = current.records.find((row) => row.localRef === original.localRef);
@@ -102,9 +73,6 @@ export function finishInvitation(original: InvitationRecord): boolean {
   );
 }
 
-/** Known final answers: exact ShareService refusals before the visit counts, and the named referral refusals
- * (CM-referral-01), each a typed code with its own status, after which nothing was attached. A self-referral is
- * refused before the visit counts; the others after it. Any other 4xx/5xx stays unknown. */
 export function isInvitationRefusal(answer: ApiResult<unknown>): boolean {
   if (answer.ok || answer.messageCopy) return false;
   switch (answer.code) {
@@ -114,7 +82,6 @@ export function isInvitationRefusal(answer: ApiResult<unknown>): boolean {
       return answer.status === 403 && answer.reason === 'forbidden' && answer.message === 'Share token is revoked [share.revoked]';
     case 'share.profile_gone':
       return answer.status === 404 && answer.reason === 'not_mounted' && answer.message === 'Referrer profile is gone [share.profile_gone]';
-    // The visit was recorded, then the referral was refused by name (J-campaigns-05 #4 and #5): nothing was attached.
     case 'referral.self':
     case 'referral.already_set':
     case 'referral.cycle':

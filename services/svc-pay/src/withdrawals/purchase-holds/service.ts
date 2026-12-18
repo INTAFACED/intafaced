@@ -4,18 +4,8 @@ import { parseAmount, type Amount } from '@intafaced/ledger-client';
 import { PurchaseHoldError } from './errors.js';
 import type { HeldView, HoldView, ListInput, PolicyView, RecordInput, ReleaseResult, SetPolicyInput } from './schemas.js';
 
-/**
- * Purchase holds (W-withdraw-13, wallet-withdraw-047). A purchase by card, ACH or PayPal lands in the customer's
- * ledger balance as usual and stays tradable; the amount recorded here cannot LEAVE as a withdrawal until it is
- * released. Nothing is booked and no balance lives here: the ledger hold-bucket recipe is a named ledger-owner job
- * (X-6), so this is a limit on what may leave, checked at the withdrawal door and shown in eligibility.
- *
- * The release period is owner-set. With no period nothing is released and a withdrawal of held funds refuses with a
- * typed error; the period is never guessed. Release is one row per hold, so releasing twice releases once.
- */
 export interface PurchaseHoldServiceDeps {
   readonly sql: Sql;
-  /** Injected for tests; production uses the wall clock. */
   readonly now?: () => Date;
 }
 
@@ -58,7 +48,6 @@ export class PurchaseHoldService {
     this.now = deps.now ?? (() => new Date());
   }
 
-  /** Record a purchase hold. Idempotent on `holdRef`: the same terms return the same hold, different terms refuse. */
   async record(actor: string, input: RecordInput): Promise<HoldView> {
     if (parseAmount(input.amount) <= 0n) throw new PurchaseHoldError('purchase_hold.amount_invalid', 'a hold is a positive amount');
     return transaction(this.deps.sql, async (tx) => {
@@ -108,16 +97,11 @@ export class PurchaseHoldService {
       : { holdSeconds: null, setBy: null, setAt: null };
   }
 
-  /** Set the release period. Appended, never edited; the latest row is the period. */
   async setPolicy(actor: string, input: SetPolicyInput): Promise<PolicyView> {
     await this.deps.sql`INSERT INTO pay.purchase_hold_policy_events (hold_seconds, set_by) VALUES (${input.holdSeconds}, ${actor})`;
     return this.policy();
   }
 
-  /**
-   * Release every hold whose period has elapsed. Idempotent: a hold has one release row, so a second run (or a
-   * concurrent one) releases nothing new. With no period set it releases nothing.
-   */
   async releaseDue(actor: string): Promise<ReleaseResult> {
     const asOf = this.now();
     const rows = await this.deps.sql<Array<{ hold_id: string }>>`
@@ -131,7 +115,6 @@ export class PurchaseHoldService {
     return { released: rows.map((r) => r.hold_id) };
   }
 
-  /** What is still held for one customer and asset. Releases due holds first, so the answer is current. */
   async held(userId: string, assetId: string): Promise<HeldView> {
     await this.releaseDue('system:purchase-hold-release');
     const [row] = await this.deps.sql<Array<{ total: string; holds: string; earliest: Date | null; hold_seconds: number | null }>>`
@@ -150,7 +133,6 @@ export class PurchaseHoldService {
     };
   }
 
-  /** The guard the withdrawal door and the eligibility read use. */
   guard() {
     return {
       held: async (

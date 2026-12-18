@@ -1,15 +1,3 @@
-/**
- * POST /internal/yield/run-window — cron / S2S weekly yield aggregation.
- *
- * Same extract pattern as `internal-emissions.ts`: `index.ts` cannot be
- * imported by a test, so the kill-switch (`YIELD_JOB_ENABLED=false` → 503,
- * `token.yield_job_unset`) needs this module.
- *
- * Body is `{ windowId }` only. Caller-typed `sources` / `amount` are 400 —
- * the job reads houseFees via ledger-client.
- *
- * Money on the wire is `formatAmount` — never `Amount.toString()`.
- */
 import type { FastifyInstance } from 'fastify';
 import type { ServiceAuthMode, ServiceVerifier, ServiceBodyBindMode } from '@intafaced/contracts';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
@@ -20,7 +8,6 @@ import { authorizeTokenJobHttp } from './job-hmac.js';
 
 export interface InternalYieldDeps {
   readonly internalSecret: string;
-  /** Per-service keys (S2S v3). Unset: the shared secret alone, as before. */
   readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
   readonly yieldJobEnabled: boolean;
   readonly runWindow: (input: { windowId: string }) => Promise<{
@@ -30,12 +17,7 @@ export interface InternalYieldDeps {
     skipped: number;
     alreadyPaid: number;
   }>;
-  /** Defaults to `accept-both` — do not flip compose from here. */
   readonly bodyBind?: ServiceBodyBindMode;
-  /**
-   * Isolated tests need this. Production `index.ts` already called
-   * `retainRawBody` — a second install throws and the process never listens.
-   */
   readonly installRawBody?: boolean;
 }
 

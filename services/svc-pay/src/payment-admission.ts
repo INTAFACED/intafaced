@@ -16,17 +16,37 @@ import type { OwnerIdentityAuthorityPort } from './payment-authority.js';
 export interface PreparedPaymentOperation {
   paymentId: string;
   merchantId: string;
-  kind: 'payment.create' | 'payment.authorize' | 'payment.capture';
+  kind: 'payment.create' | 'payment.authorize' | 'payment.capture' | 'payment.refund';
+  businessId?: string;
   payload: Record<string, unknown>;
   authority?: IdentityOperationIntent['authority'];
 }
+
+export type PreparedLifecyclePaymentOperation = PreparedPaymentOperation & {
+  kind: 'payment.create' | 'payment.authorize' | 'payment.capture';
+};
+
+export function refundAdmissionBusinessId(paymentId: string, refundId: string): string {
+  const digest = createHash('sha256').update(refundId).digest('hex').slice(0, 32);
+  return `payment.refund:${paymentId.toLowerCase()}:${digest}`;
+}
+
+function admissionBusinessId(input: PreparedPaymentOperation): string {
+  if (input.kind === 'payment.refund') {
+    const raw = input.businessId;
+    if (!raw || !raw.trim()) throw new PayoutAdmissionError('pay.identity_admission_denied');
+    return raw;
+  }
+  return `${input.kind}:${input.paymentId.toLowerCase()}`;
+}
+
 export async function preparePaymentAdmission(
   tx: Queryable,
   input: PreparedPaymentOperation,
   guard: (tx: Queryable) => Promise<void>,
   authorityPort?: OwnerIdentityAuthorityPort,
 ): Promise<IdentityOperationIntent> {
-  const businessId = `${input.kind}:${input.paymentId.toLowerCase()}`;
+  const businessId = admissionBusinessId(input);
   const rows = await tx`SELECT user_id,operations_control_version FROM pay.merchants WHERE id=${input.merchantId} FOR SHARE`;
   if (!rows[0]) throw new Error('pay.merchant_not_found');
   const previous = await tx`SELECT payload,intent FROM pay.payment_admissions WHERE business_id=${businessId}`;
@@ -48,7 +68,6 @@ export async function preparePaymentAdmission(
   await tx`INSERT INTO pay.payment_admission_outcomes(business_id,kind,payload) VALUES(${businessId},'identity_requested',${tx.json(intent)})`;
   return intent;
 }
-/** Persist original owner intent and request marker before asking identity. */
 export async function withPaymentAdmission<T>(
   sql: Sql,
   identity: IdentityOperationDecisionPort | undefined,
@@ -59,7 +78,7 @@ export async function withPaymentAdmission<T>(
 ): Promise<T> {
   if (!identity) return transaction(sql, (tx) => effect(tx, false), { isolation: 'read committed', maxAttempts: 5 });
   return withPayoutLock(sql, input.paymentId, async (connection) => {
-    const businessId = `${input.kind}:${input.paymentId.toLowerCase()}`;
+    const businessId = admissionBusinessId(input);
     const intent = await payoutTransaction(connection, (tx) => preparePaymentAdmission(tx, input, guard, authorityPort));
     const accepted = await payoutTransaction(connection, async (tx) => {
       await tx`SELECT id FROM pay.merchants WHERE id=${input.merchantId} FOR SHARE`;
@@ -73,14 +92,12 @@ export async function withPaymentAdmission<T>(
       return decision.status === 'granted';
     });
     if (!accepted) throw new PayoutAdmissionError('pay.identity_admission_denied');
-    // A committed grant is original admitted work, including after a cutoff.
     return payoutTransaction(connection, async (tx) => {
       await tx`SELECT id FROM pay.merchants WHERE id=${input.merchantId} FOR SHARE`;
       return effect(tx, true);
     });
   });
 }
-/** Caller owns the merchant exclusive restriction guard. */
 export async function drainPendingPaymentIdentityIntents(
   tx: Queryable,
   merchantId: string,
@@ -94,7 +111,6 @@ export async function drainPendingPaymentIdentityIntents(
     await tx`INSERT INTO pay.payment_admission_outcomes(business_id,kind,payload) VALUES(${row.business_id},${decision.status === 'granted' ? 'identity_granted' : 'identity_cancelled'},${tx.json(decision)}) ON CONFLICT DO NOTHING`;
   }
 }
-/** Exactly the pending records that an exclusive cutoff must drain. */
 export async function pendingIdentityIntentCount(tx: Queryable, merchantId: string): Promise<number> {
   const [row] = await tx`SELECT (
     (SELECT count(*) FROM pay.payout_admissions a WHERE a.merchant_id=${merchantId} AND a.identity_intent IS NOT NULL AND NOT EXISTS(SELECT 1 FROM pay.payout_outcomes o WHERE o.admission_id=a.id AND o.kind IN('identity_granted','identity_cancelled'))) +

@@ -2,28 +2,29 @@ import { useMemo } from 'react';
 import { ButtonLink } from '@intafaced/ui/lit';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
-import { createVenueWalletApi, type VenueConnection } from './venue-wallet-api';
+import { useConnects } from './connect-wallet';
+import { createVenueWalletApi, type VenueConnection, type VenueMadeWallet } from './venue-wallet-api';
 import { venueWalletCopy } from './venue-wallet-copy';
 
 type T = ReturnType<typeof venueWalletCopy.useCopy>['t'];
 
-/** Whether the account holds a signed connection for this browser wallet: the record svc-protocol keeps, never the page's. */
 export type AccountLink = 'live' | 'expired' | 'blocked' | 'none';
 
-/** The account's own record of this wallet. A live one past its expiry on this clock reads as expired. */
-export function accountLinkOf(connections: readonly VenueConnection[], address: string, now: number): AccountLink {
+export function accountLinkOf(
+  connections: readonly VenueConnection[],
+  address: string,
+  now: number,
+  made: VenueMadeWallet | null = null,
+): AccountLink {
   const found = connections.find((c) => c.address.toLowerCase() === address.toLowerCase());
+  if (found?.status === 'blocked') return 'blocked';
+  if (made && made.address.toLowerCase() === address.toLowerCase())
+    return made.status === 'live' || made.status === 'blocked' || made.status === 'expired' ? made.status : 'none';
   if (!found) return 'none';
-  if (found.status === 'blocked') return 'blocked';
   if (found.status === 'expired' || Date.parse(found.expiresAt) <= now) return 'expired';
   return 'live';
 }
 
-/**
- * The line under a wallet connected in this browser: connected to the account, or not yet (and so given nothing, the
- * testnet grant included), with the one link to the signed connection on /wallet/venue. `href` null: that room is not in
- * this build, and the line says so with no dead link.
- */
 export function AccountLinkNote({ link, href, t }: { link: AccountLink | 'unread'; href: string | null; t: T }) {
   if (link === 'live')
     return (
@@ -57,13 +58,12 @@ export function AccountLinkNote({ link, href, t }: { link: AccountLink | 'unread
   );
 }
 
-/** The account-link line for a wallet connected in this browser, read from svc-protocol for the signed-in person. */
 export function WalletAccountLink({ address, href }: { address: string; href: string | null }) {
   const { t } = venueWalletCopy.useCopy();
   const { api, userId } = useSession();
   const venue = useMemo(() => createVenueWalletApi(api), [api]);
-  const { resource } = useResource((signal) => venue.status(signal), `venue-wallet:${userId ?? 'out'}`);
+  const { resource } = useResource((signal) => venue.status(signal), `venue-wallet:${userId ?? 'out'}:${useConnects()}`);
   if (!userId || resource.status === 'loading') return null;
-  const link = resource.status === 'failed' ? 'unread' : accountLinkOf(resource.data.connections, address, Date.now());
+  const link = resource.status === 'failed' ? 'unread' : accountLinkOf(resource.data.connections, address, Date.now(), resource.data.made);
   return <AccountLinkNote link={link} href={href} t={t} />;
 }

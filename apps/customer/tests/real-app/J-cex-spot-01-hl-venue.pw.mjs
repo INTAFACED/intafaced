@@ -5,6 +5,7 @@ import { fromUnits, journeyState, toUnits } from './stack.mjs';
 import { confirm, reviewSheet, signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
+  connectVenueWallet,
   continueInWallet,
   startVenueSession,
   hyperliquidForThisFile,
@@ -12,6 +13,7 @@ import {
   sameDecimal,
   testDeposit,
   venueBalance,
+  venuePace,
   venueRecord,
 } from './venue.mjs';
 
@@ -37,13 +39,14 @@ const sessionVenue = venue.kind !== 'on';
 const SYMBOL = sessionVenue ? 'PURR-USDC' : 'BTC-USDC';
 const BASE = SYMBOL.split('-')[0];
 const SCALE = toUnits('1');
+const pace = venuePace(test, venue);
 
 /**
  * TEST teardown: any order this file left resting on the pair is cancelled from the desk, so the funded account holds no
  * lock into the next day's run. Declared before the venue's own switch, so it runs while the door is still on.
  */
 test.afterAll(async ({ browser }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   const s = run.read();
   if (!s.account || !s.orderId || !s.owner) return;
   if (!(await openOrders(s.owner)).some((o) => o.venueClientOrderId === s.orderId)) return;
@@ -53,7 +56,9 @@ test.afterAll(async ({ browser }) => {
     await openOrdersTab(page);
     await listedRow(page, s.orderId).getByRole('button', { name: 'Cancel', exact: true }).click();
     await signed(page);
-    await expect.poll(async () => (await openOrders(owner)).length, { timeout: 30_000, message: 'the order cancelled' }).toBe(0);
+    await expect
+      .poll(async () => (await openOrders(owner)).length, { timeout: pace.within(30_000), message: 'the order cancelled' })
+      .toBe(0);
   } finally {
     await page.close();
   }
@@ -68,7 +73,8 @@ test.beforeAll(async ({ browser }) => {
   test.setTimeout(300_000);
   const page = await browser.newPage();
   try {
-    const account = await signUp(page, 'h01');
+    // Home reads the venue's prices, which this file's recording does not hold.
+    const account = await signUp(page, 'h01', { landing: '/verification' });
     await verify(page, account);
     run.reset({ account, walletKey: venue.key ? null : testWalletKey() });
   } finally {
@@ -81,6 +87,8 @@ async function desk(page) {
   const { account, walletKey } = run.read();
   const key = venue.key ?? walletKey;
   if (!account || !key) throw new Error(`${J} setup made no account and wallet, so this step has no one to act as`);
+  await pace.ready();
+  await connectVenueWallet(account, key);
   const wallet = await openVenueDesk(page, account, `/trade/spot/${SYMBOL}`, key);
   return { wallet, owner: wallet.address.toLowerCase() };
 }
@@ -178,14 +186,16 @@ test(`${J} #10 rests a limit away from the market, cancels it, cancels it again:
     asked + (sessionVenue ? 0 : 1),
   );
 
-  // Cancels it again, as the person does: the same action under the same business key, answered with the venue's first
+  // Cancels it again, as the person does, from Trade history, which lists the cancelled order: the same action under the same business key, answered with the venue's first
   // outcome; the wallet is not asked and nothing on the venue moves.
-  await expect(row.locator('[data-cell="status"]')).toHaveText('Cancelled', { timeout: 20_000 });
+  await page.locator('[role=tab]', { hasText: /^Trade history$/ }).click();
+  const done = page.getByTestId('venue-finished-orders').locator(`tr[data-client-order-id="${order.venueClientOrderId}"]`);
+  await expect(done.locator('[data-cell="status"]')).toHaveText('Cancelled', { timeout: 20_000 });
   const submits = [];
   page.on('request', (r) => {
     if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/v1/venue/submit') submits.push(r.url());
   });
-  await row.getByRole('button', { name: 'Cancel again', exact: true }).click();
+  await done.getByRole('button', { name: 'Cancel again', exact: true }).click();
   await expect(outcome).toContainText('This is the same action as before', { timeout: 20_000 });
   await expect(outcome).toContainText('Cancelled on the venue; its lock is released.');
   await expect(page.getByRole('dialog', { name: 'Check before you sign', exact: true })).toHaveCount(0);

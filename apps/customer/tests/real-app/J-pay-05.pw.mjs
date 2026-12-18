@@ -2,6 +2,7 @@
 import { test, expect } from './journey.mjs';
 import { api, fund, journeyState, toUnits } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
+import { agePast } from './test-age.mjs';
 
 // J-pay-05, in the running app (docs/roadmap/journeys.json): ask someone for money, and pay or decline a request.
 // One test per step, titled "J-pay-05 #<n>", run in order on TEST accounts: A (the payee) asks, B (the payer) is asked
@@ -305,10 +306,13 @@ test(`${J} #6 the period passes on a fourth request: both lists show Expired, an
   const { payee, payer } = people();
   const { fourth, fifth } = run.read();
   if (!fourth || !fifth) throw new Error(`${J} #4 made no fourth or fifth request`);
-  // The fourth request was open for 60 seconds from step 4; wait out whatever is left of it.
+  // The fourth request was open for 60 seconds from step 4; age it past its end through svc-bank's TEST age door
+  // rather than wait out whatever is left of it.
   const made = await request(payee, fourth);
-  const left = Date.parse(made.expiresAt) - Date.now();
-  if (left > 0) await page.waitForTimeout(left + 1_000);
+  expect(made.status).toBe('open');
+  const aged = await agePast('bank', 'personal-request', fourth, made.expiresAt);
+  expect(Date.parse(aged.expiresAt)).toBeLessThan(Date.now());
+  expect(Date.parse(made.expiresAt) - Date.parse(made.createdAt)).toBe(Date.parse(aged.expiresAt) - Date.parse(aged.createdAt));
   expect((await request(payee, fourth)).status).toBe('expired');
   expect((await request(payer, fourth)).status).toBe('expired');
 

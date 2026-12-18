@@ -14,19 +14,10 @@ import {
   sweepViewSchema,
 } from './schemas.js';
 import type { CustodySweepService } from './service.js';
+import { makeTrpcWrap } from '../../namespaces/trpc-domain-error.js';
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw custodySweepToTrpcError(error);
-  }
-}
+const wrap = makeTrpcWrap(custodySweepToTrpcError);
 
-/**
- * `founderAdmin.custody.sweeps.*` (W-custody-ops-05). Founder-only: built from the custody router's founder procedure.
- * There is no direct policy write: propose `policy.validate`'s payload as a custody `config` task with scope `policy`.
- */
 export function createCustodySweepRouters(
   founder: ReturnType<typeof founderProcedure>,
   service: CustodySweepService,

@@ -5,17 +5,6 @@ import { BLOCKERS } from '@/lib/trade-ops/blockers';
 import { blocked, ok, refused } from '@/lib/trade-ops/outcome';
 import { validateChange } from '@/lib/trade-ops/restrictions';
 
-/**
- * Freezes & approvals BFF. Founder session + CSRF are checked by tradeOpsRoute; every call to identity carries the
- * signed-in operator's own token, so the service (not this file) decides who the requester and approver are.
- *
- *   POST { action: 'hash',    userId, change, reason, expectedVersion }  work out the payload hash of a change (no call)
- *   POST { action: 'propose', userId, change: 'restrict'|'restore', reason, expectedVersion }
- *   POST { action: 'approve', approvalId, expectedPayloadHash, knownRequesterId? }
- *   POST { action: 'reject' | 'revoke', approvalId, knownRequesterId? }
- *   POST { action: 'list', view: 'pending'|'mine' }  identity's own list, fixed page of 50
- *   POST { action: 'apply', ... }   BLOCKED (restriction_no_four_eyes): validated, then refused with the typed blocker.
- */
 export const dynamic = 'force-dynamic';
 
 export const POST = (req: Request) =>

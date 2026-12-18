@@ -6,18 +6,13 @@ import type { MarketRegistry } from './depth/registry.js';
 import { MuxSourceError, parseTicker, type CandleSource, type MarketDirectory, type RawTicker, type TickerSource } from './mux/sources.js';
 import type { WireCandle } from './mux/candle-hub.js';
 
-/**
- * Venue-backed public market-data sources for svc-ws (J-cex-spot-14 #8).
- *
- * When svc-trade's user-venue door is on, public depth, tickers, spreads and candles come from the outside venue
- * through svc-trade's public venue routes (`/api/v1/venue/market-states`, `/api/v1/venue/public-book`,
- * `/api/v1/venue/tickers`, `/api/v1/venue/chart-candles`) with no credential. When the venue door is switched off
- * (`404 trade.user_venue_off`), each wrapper falls back to the own-engine source. Any other failure (venue down, 5xx,
- * malformed body) is surfaced as an upstream error and never silently falls back to our own book.
- */
-
 const VENUE_DOOR_OFF = 'trade.user_venue_off';
 const DECIMAL = /^-?\d+(\.\d+)?$/;
+const ENGINE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isEngineMarketUuid(marketId: string): boolean {
+  return ENGINE_UUID.test(marketId);
+}
 
 export interface VenueFeedOptions {
   readonly tradeUrl: string;
@@ -68,7 +63,21 @@ function parseVenueLevels(raw: unknown, side: string, marketId: string): WireLev
   });
 }
 
-/** Lists every listed venue market symbol when the venue door is on; empty when the door is off. */
+export function venueDepthSnapshot(marketId: string, body: Record<string, unknown>): DepthSnapshot {
+  const val = objOf(body.value);
+  if (!val) throw new DepthNoBookError(marketId);
+  if (typeof val.sequence !== 'number' || !Number.isInteger(val.sequence)) {
+    throw new DepthSourceError(`${marketId}: venue depth carries no integer sequence`, null);
+  }
+  return {
+    type: 'snapshot',
+    marketId,
+    sequence: val.sequence,
+    bids: parseVenueLevels(val.bids, 'bids', marketId),
+    asks: parseVenueLevels(val.asks, 'asks', marketId),
+  };
+}
+
 export class VenueMarketRegistry implements MarketRegistry {
   constructor(private readonly options: VenueFeedOptions) {}
 
@@ -86,7 +95,6 @@ export class VenueMarketRegistry implements MarketRegistry {
   }
 }
 
-/** Reads public depth from the venue when the door is on and lists `marketId`, else from the own-engine source. */
 export class VenueOrEngineDepthSource implements DepthSource {
   constructor(
     private readonly engine: DepthSource,
@@ -98,6 +106,7 @@ export class VenueOrEngineDepthSource implements DepthSource {
   }
 
   async snapshot(marketId: string, limit: number): Promise<DepthSnapshot> {
+    if (isEngineMarketUuid(marketId)) return this.engine.snapshot(marketId, limit);
     const res = await probeVenue(
       this.options,
       `/api/v1/venue/public-book?symbol=${encodeURIComponent(marketId)}&depth=${Math.min(Math.max(1, limit), 50)}`,
@@ -105,18 +114,7 @@ export class VenueOrEngineDepthSource implements DepthSource {
     if (res.kind === 'door_off' || res.kind === 'not_offered') {
       return this.engine.snapshot(marketId, limit);
     }
-    const val = objOf(res.body.value);
-    if (!val) throw new DepthNoBookError(marketId);
-    if (typeof val.sequence !== 'number' || !Number.isInteger(val.sequence)) {
-      throw new DepthSourceError(`${marketId}: venue depth carries no integer sequence`, null);
-    }
-    return {
-      type: 'snapshot',
-      marketId,
-      sequence: val.sequence,
-      bids: parseVenueLevels(val.bids, 'bids', marketId),
-      asks: parseVenueLevels(val.asks, 'asks', marketId),
-    };
+    return venueDepthSnapshot(marketId, res.body);
   }
 
   l3Queue(marketId: string, limit: number): Promise<NativeL3Queue> {
@@ -137,7 +135,6 @@ export class VenueOrEngineDepthSource implements DepthSource {
   }
 }
 
-/** Resolves venue symbols (`BTC-USDC` and `BTC/USDC` -> `BTC-USDC`) when the door is on, else delegates to the engine directory. */
 export class VenueOrEngineMarketDirectory implements MarketDirectory {
   readonly #bySymbol = new Map<string, string>();
   readonly #byId = new Map<string, string>();
@@ -149,12 +146,18 @@ export class VenueOrEngineMarketDirectory implements MarketDirectory {
   ) {}
 
   idForSymbol(symbol: string): string | null {
-    if (this.#venueOn) return this.#bySymbol.get(symbol) ?? this.#bySymbol.get(symbol.replace('/', '-')) ?? null;
+    if (this.#venueOn) {
+      const found = this.#bySymbol.get(symbol) ?? this.#bySymbol.get(symbol.replace('/', '-'));
+      if (found !== undefined) return found;
+    }
     return this.engine.idForSymbol(symbol);
   }
 
   symbolFor(id: string): string | null {
-    if (this.#venueOn) return this.#byId.get(id) ?? null;
+    if (this.#venueOn) {
+      const found = this.#byId.get(id);
+      if (found !== undefined) return found;
+    }
     return this.engine.symbolFor(id);
   }
 
@@ -183,31 +186,46 @@ export class VenueOrEngineMarketDirectory implements MarketDirectory {
             }
           }
           this.#venueOn = true;
-          return;
         }
       }
     } catch (err) {
       this.options.log?.warn({ err: String(err) }, 'ws: venue market directory refresh failed');
     }
-    if (!this.#venueOn) await this.engine.refresh(force);
+    try {
+      await this.engine.refresh(force);
+    } catch (err) {
+      this.options.log?.warn({ err: String(err) }, 'ws: engine market directory refresh failed');
+    }
   }
 }
 
-/** Reads public tickers and spreads from the venue when the door is on, else from the own-engine source. */
+export const VENUE_TICKERS_KEEP_MS = 5_000;
+
 export class VenueOrEngineTickerSource implements TickerSource {
+  #kept: { at: number; rows: readonly RawTicker[] } | null = null;
+
   constructor(
     private readonly engine: TickerSource,
-    private readonly options: VenueFeedOptions,
+    private readonly options: VenueFeedOptions & { readonly now?: () => number },
   ) {}
 
   async fetch(): Promise<readonly RawTicker[]> {
+    const now = (this.options.now ?? Date.now)();
+    if (this.#kept && now - this.#kept.at < VENUE_TICKERS_KEEP_MS) return this.#kept.rows;
+    this.#kept = null;
+    const rows = await this.readVenue();
+    if (rows !== null) this.#kept = { at: now, rows };
+    return rows ?? this.engine.fetch();
+  }
+
+  private async readVenue(): Promise<readonly RawTicker[] | null> {
     let res: ProbeResult;
     try {
       res = await probeVenue(this.options, '/api/v1/venue/tickers');
     } catch (err) {
       throw new MuxSourceError(err instanceof Error ? err.message : String(err), err instanceof DepthSourceError ? err.status : null);
     }
-    if (res.kind === 'door_off') return this.engine.fetch();
+    if (res.kind === 'door_off') return null;
     if (res.kind !== 'ok') throw new MuxSourceError('venue tickers unavailable', null);
     const map = objOf(res.body.value);
     if (map === null) {
@@ -222,7 +240,6 @@ export class VenueOrEngineTickerSource implements TickerSource {
   }
 }
 
-/** Reads public candles from the venue when the door is on, else from the own-engine source. */
 export class VenueOrEngineCandleSource implements CandleSource {
   constructor(
     private readonly engine: CandleSource,

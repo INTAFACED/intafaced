@@ -17,12 +17,11 @@ import {
   paymentViewDeletedSchema,
   paymentUnmaskInputSchema,
   paymentUnmaskedSchema,
+  paymentViewCreateInputSchema,
+  paymentViewSchema,
 } from './pay-payment-views.js';
-import { payRefundGetInputSchema, payRefundItemSchema } from './pay-portal-reads.js';
+import { payRefundGetInputSchema, payRefundItemSchema, payRefundListInputSchema } from './pay-portal-reads.js';
 import { limitInput, cursorInput } from './pay-founder-admin-procedures.js';
-
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-pay `payment.*`, one record per call: svc-pay mounts each (`mountRecord`) and every app caller calls it by its record. */
 
 const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
@@ -32,11 +31,10 @@ export const PAY_PAYMENT_GET = defineProcedure({
   kind: 'query',
   path: 'payment.get',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: { 'pay.payment_not_found': 'NOT_FOUND' },
+  refusals: { 'pay.payment_not_found': 'NOT_FOUND', 'pay.sandbox_looks_live': 'FORBIDDEN' },
   input: z.object({ paymentId: z.string().guid() }),
   output: paymentView.extend({
     attempts: z.array(payPaymentAttemptSchema),
-    /** While the payment is open and its rail waits for confirmations: how deep, how deep it must be, as of when. */
     confirmations: payPaymentConfirmationsSchema.nullable(),
   }),
   samples: [
@@ -45,20 +43,19 @@ export const PAY_PAYMENT_GET = defineProcedure({
   ],
 });
 
-/** The append-only state history (§6.1). Read-only, by construction. */
 export const PAY_PAYMENT_HISTORY = defineProcedure({
   ...base,
   name: 'pay.payment.history',
   kind: 'query',
   path: 'payment.history',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: { 'pay.payment_history_limit_unset': 'PRECONDITION_FAILED', 'pay.payment_not_found': 'NOT_FOUND' },
+  refusals: {
+    'pay.payment_history_limit_unset': 'PRECONDITION_FAILED',
+    'pay.payment_not_found': 'NOT_FOUND',
+    'pay.sandbox_looks_live': 'FORBIDDEN',
+  },
   input: z.object({
     paymentId: z.string().guid(),
-    /**
-     * Page size. Optional so omit reaches `pay.payment_history_limit_unset`
-     * instead of a Zod "Required". Blank is not 50; pass 50 explicitly.
-     */
     limit: z.number().int().min(1).max(200).optional(),
   }),
   output: z.array(
@@ -88,7 +85,6 @@ export const PAY_PAYMENT_HISTORY = defineProcedure({
   ],
 });
 
-/** Durable status list for the merchant — projection of `payments.status`. */
 export const PAY_PAYMENT_LIST = defineProcedure({
   ...base,
   name: 'pay.payment.list',
@@ -116,7 +112,13 @@ export const PAY_PAYMENT_AUTHORIZE = defineProcedure({
   kind: 'mutation',
   path: 'payment.authorize',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
-  refusals: { 'pay.rail_declined': 'BAD_REQUEST' },
+  refusals: {
+    'pay.sandbox_looks_live': 'FORBIDDEN',
+    'pay.identity_admission_conflict': 'CONFLICT',
+    'pay.identity_admission_denied': 'FORBIDDEN',
+    'pay.identity_admission_unavailable': 'PRECONDITION_FAILED',
+    'pay.rail_declined': 'BAD_REQUEST',
+  },
   input: z.object({ paymentId: z.string().guid() }),
   output: paymentView,
   samples: [
@@ -132,7 +134,11 @@ export const PAY_PAYMENT_CAPTURE = defineProcedure({
   path: 'payment.capture',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
   refusals: {
+    'pay.sandbox_looks_live': 'FORBIDDEN',
     'pay.capture_exceeds_authorized': 'CONFLICT',
+    'pay.identity_admission_conflict': 'CONFLICT',
+    'pay.identity_admission_denied': 'FORBIDDEN',
+    'pay.identity_admission_unavailable': 'PRECONDITION_FAILED',
     'pay.payment_not_found': 'NOT_FOUND',
     'pay.rail_failed': 'BAD_REQUEST',
     'pay.submerchant_permission_denied': 'FORBIDDEN',
@@ -152,6 +158,9 @@ export const PAY_PAYMENT_CREATE = defineProcedure({
   path: 'payment.create',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
   refusals: {
+    'pay.identity_admission_conflict': 'CONFLICT',
+    'pay.identity_admission_denied': 'FORBIDDEN',
+    'pay.identity_admission_unavailable': 'PRECONDITION_FAILED',
     'pay.merchant_inactive': 'FORBIDDEN',
     'pay.merchant_not_found': 'NOT_FOUND',
     'pay.sandbox_live_account_refused': 'BAD_REQUEST',
@@ -209,7 +218,6 @@ export const PAY_PAYMENT_VIEWS_LIST = defineProcedure({
   ],
 });
 
-/** Its own scope. Refunding is not the same authority as taking payment. */
 export const PAY_PAYMENT_REFUND = defineProcedure({
   ...base,
   name: 'pay.payment.refund',
@@ -217,9 +225,17 @@ export const PAY_PAYMENT_REFUND = defineProcedure({
   path: 'payment.refund',
   access: { caller: 'scope', scope: 'pay:refund', module: 'pay' },
   refusals: {
+    'pay.sandbox_looks_live': 'FORBIDDEN',
+    'pay.identity_admission_conflict': 'CONFLICT',
+    'pay.identity_admission_denied': 'FORBIDDEN',
+    'pay.identity_admission_unavailable': 'PRECONDITION_FAILED',
+    'pay.invalid_refund_id': 'BAD_REQUEST',
     'pay.invalid_transition': 'CONFLICT',
     'pay.nothing_captured': 'CONFLICT',
     'pay.refund_exceeds_captured': 'CONFLICT',
+    'pay.refund_id_conflict': 'CONFLICT',
+    'pay.refund_id_required': 'BAD_REQUEST',
+    'pay.refund_id_spent': 'CONFLICT',
     'pay.refund_in_flight': 'CONFLICT',
     'pay.settlement_desynced': 'CONFLICT',
     'pay.settlement_in_flight': 'CONFLICT',
@@ -228,9 +244,6 @@ export const PAY_PAYMENT_REFUND = defineProcedure({
   input: z.object({
     paymentId: z.string().guid(),
     amount: amountSchema,
-    // refundId is the caller's idempotency key. Without it the service invented
-    // `${paymentId}:${count + 1}`, so a client retry of a PARTIAL refund that had
-    // already succeeded booked a second refund. A retry must carry the same id.
     refundId: z
       .string()
       .min(1)
@@ -261,7 +274,6 @@ export const PAY_PAYMENT_VIEWS_DELETE = defineProcedure({
   ],
 });
 
-/** One clear payer detail, with a reason, written to the audit first. */
 export const PAY_PAYMENT_UNMASK = defineProcedure({
   ...base,
   name: 'pay.payment.unmask',
@@ -273,6 +285,42 @@ export const PAY_PAYMENT_UNMASK = defineProcedure({
   output: paymentUnmaskedSchema,
   samples: [
     { verdict: 'accept', input: { paymentId: '11111111-1111-4111-8111-111111111111', field: 'customerEmail', reason: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_PAYMENT_VIEWS_CREATE = defineProcedure({
+  ...base,
+  name: 'pay.payment.views.create',
+  kind: 'mutation',
+  path: 'payment.views.create',
+  access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
+  input: paymentViewCreateInputSchema,
+  checks: { view_columns_holds: { at: 'input.columns', says: 'a column is named twice' } },
+  output: paymentViewSchema,
+  samples: [
+    { verdict: 'accept', input: { name: 'USDC', visibility: 'private', filters: {}, columns: ['payment'] } },
+    { verdict: 'refuse', input: 42 },
+    {
+      verdict: 'refuse',
+      by: 'view_columns_holds',
+      input: { name: 'USDC', visibility: 'private', filters: {}, columns: ['payment', 'payment'] },
+    },
+  ],
+});
+
+export const PAY_PAYMENT_REFUNDS_LIST = defineProcedure({
+  ...base,
+  name: 'pay.payment.refunds.list',
+  kind: 'query',
+  path: 'payment.refunds.list',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: { 'pay.list_cursor_invalid': 'BAD_REQUEST', 'pay.refund_list_limit_unset': 'PRECONDITION_FAILED' },
+  input: payRefundListInputSchema,
+  output: payPageSchema(payRefundItemSchema),
+  samples: [
+    { verdict: 'accept', input: { merchantId: '11111111-1111-4111-8111-111111111111' } },
     { verdict: 'refuse', input: 42 },
   ],
 });

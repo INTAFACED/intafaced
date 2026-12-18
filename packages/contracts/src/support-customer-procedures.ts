@@ -15,27 +15,21 @@ import {
   supportAttachmentDownloadSchema,
   supportAttachmentIdInputSchema,
   supportAttachmentLimitsSchema,
+  supportAttachmentNameSchema,
   supportAttachmentSchema,
   supportAttachmentTypesDistinct,
 } from './support-attachments.js';
 import { supportCategoriesSchema } from './support-categories.js';
 import { supportRequestFormsSchema } from './support-forms.js';
+import { supportLinkedFactsSchema, SUPPORT_LINKED_KINDS } from './support-read-grants.js';
+import { supportRequestTeamSchema } from './support-macros.js';
 import { supportExpectedSequenceSchema } from './support-workspace.js';
 
-/**
- * svc-support's doors a signed-in person (and the help centre's public reader) calls, one record per call. The caller
- * is the token's user: no input names an account, and a ticket that is not the caller's answers `support.not_found`.
- * The reads a staff session also makes (`get`, `listComments`, `events`, `ticketAttachments`) are the same doors: the
- * service reads the caller's `support:ops` scope itself. svc-support mounts each from here (`router.ts`).
- */
-
-/** Each refusal by its code, with the status svc-support sends it with (`record-refusal.ts` `supportTrpcError`). */
 const STATUS = {
   'support.not_found': 'NOT_FOUND',
   'support.client_request_id_required': 'BAD_REQUEST',
   'support.idempotency_conflict': 'CONFLICT',
   'support.stale_ticket': 'CONFLICT',
-  // A request's own words (`create`, `comment`).
   'support.category_unknown': 'BAD_REQUEST',
   'support.category_guided': 'BAD_REQUEST',
   'support.form_unknown': 'BAD_REQUEST',
@@ -50,13 +44,11 @@ const STATUS = {
   'support.comment_cap_reached': 'PRECONDITION_FAILED',
   'support.comment_cap_unset': 'PRECONDITION_FAILED',
   'support.macro_placeholder_blank': 'BAD_REQUEST',
-  // A page size the owner has not published: blank is not 100.
   'support.list_mine_limit_unset': 'PRECONDITION_FAILED',
   'support.list_comments_limit_unset': 'PRECONDITION_FAILED',
   'support.list_events_limit_unset': 'PRECONDITION_FAILED',
   'support.list_kb_limit_unset': 'PRECONDITION_FAILED',
   'support.list_attachments_limit_unset': 'PRECONDITION_FAILED',
-  // The help articles.
   'support.search_query_too_long': 'BAD_REQUEST',
   'support.kb_invalid': 'BAD_REQUEST',
   'support.kb_vendor_name': 'BAD_REQUEST',
@@ -66,7 +58,6 @@ const STATUS = {
   'support.feedback_rate_exceeded': 'TOO_MANY_REQUESTS',
   'support.feedback_rate_limit_unset': 'PRECONDITION_FAILED',
   'support.feedback_request_invalid': 'BAD_REQUEST',
-  // Closing and rating one's own request.
   'support.settle.refused': 'PRECONDITION_FAILED',
   'support.transition_same_status': 'PRECONDITION_FAILED',
   'support.transition_illegal': 'PRECONDITION_FAILED',
@@ -74,7 +65,6 @@ const STATUS = {
   'support.rate_note_too_long': 'BAD_REQUEST',
   'support.rate_score_out_of_range': 'BAD_REQUEST',
   'support.rate_status_refused': 'PRECONDITION_FAILED',
-  // Files.
   'support.attachment_body_invalid': 'BAD_REQUEST',
   'support.attachment_type_refused': 'BAD_REQUEST',
   'support.attachment_count_reached': 'PRECONDITION_FAILED',
@@ -95,9 +85,7 @@ const base = { service: 'svc-support', module: 'support', transport: 'trpc' } as
 const TICKET = '11111111-1111-4111-8111-111111111111';
 const ATTACHMENT = '22222222-2222-4222-8222-222222222222';
 const ticketId = z.string().guid();
-/** The caller's own key for one decision: sent again it answers the first result and does nothing twice. */
 const clientRequestId = z.string().min(1).max(200);
-/** A page size, optional so a missing one reaches the named refusal: there is no default. */
 const limit = z.number().int().positive().max(500).optional();
 const TICKET_INPUT_SAMPLES = [
   { verdict: 'accept', input: { ticketId: TICKET } },
@@ -105,7 +93,6 @@ const TICKET_INPUT_SAMPLES = [
   { verdict: 'refuse', input: {} },
 ] as const;
 
-/** A rating as stored: once per ticket, by its owner. */
 const supportRatingSchema = z.object({
   ticketId: z.string().guid(),
   userId: z.string().guid(),
@@ -115,15 +102,12 @@ const supportRatingSchema = z.object({
 });
 export type SupportRating = z.infer<typeof supportRatingSchema>;
 
-/** One vote on one published article version. */
 const supportKbFeedbackSchema = z.object({
   articleId: z.string(),
   version: z.number().int().positive(),
   userId: z.string().guid(),
   helpful: z.boolean(),
-  /** Present only when this vote opened a request. */
   ticketId: z.string().guid().optional(),
-  /** True when this account had already voted on this version; the first vote stands. */
   earlier: z.literal(true).optional(),
 });
 
@@ -243,9 +227,7 @@ export const SUPPORT_COMMENT = defineProcedure({
   input: z.object({
     ticketId,
     body: z.string().min(1).max(10_000),
-    /** Sent again after a lost reply it answers the first comment and writes no second one. */
     clientRequestId: clientRequestId.optional(),
-    /** The last trail row (`sequence`) the writer read: a newer row by someone else refuses `support.stale_ticket`. */
     expectedSequence: supportExpectedSequenceSchema.optional(),
   }),
   output: supportCommentSchema,
@@ -389,9 +371,23 @@ export const SUPPORT_ATTACH = defineProcedure({
     'support.client_request_id_required',
     'support.not_found',
   ),
-  input: z.object({ ticketId, clientRequestId, contentType: z.string().min(1).max(200), bodyBase64: z.string() }),
+  input: z.object({
+    ticketId,
+    clientRequestId,
+    contentType: z.string().min(1).max(200),
+    bodyBase64: z.string(),
+    name: supportAttachmentNameSchema.optional(),
+  }),
   output: supportAttachmentSchema,
   samples: [
+    {
+      verdict: 'accept',
+      input: { ticketId: TICKET, clientRequestId: 'attach:2', contentType: 'image/png', bodyBase64: 'iVBORw0K', name: 'screenshot.png' },
+    },
+    {
+      verdict: 'refuse',
+      input: { ticketId: TICKET, clientRequestId: 'attach:2', contentType: 'image/png', bodyBase64: 'iVBORw0K', name: '../etc/passwd' },
+    },
     { verdict: 'accept', input: { ticketId: TICKET, clientRequestId: 'attach:1', contentType: 'image/png', bodyBase64: 'iVBORw0K' } },
     { verdict: 'refuse', input: { ticketId: TICKET, clientRequestId: 'attach:1', contentType: '', bodyBase64: 'iVBORw0K' } },
   ],
@@ -453,6 +449,7 @@ export const SUPPORT_KB_FEEDBACK = defineProcedure({
   access: WRITE,
   refusals: refuse(
     'support.client_request_id_required',
+    'support.comment_secret_refused',
     'support.feedback_comment_too_long',
     'support.feedback_rate_exceeded',
     'support.feedback_rate_limit_unset',
@@ -463,9 +460,7 @@ export const SUPPORT_KB_FEEDBACK = defineProcedure({
     id: z.string().min(1).max(200),
     helpful: z.boolean(),
     clientRequestId,
-    /** Kept on an unhelpful vote. A request needs this and helpful false. */
     comment: z.string().max(2_000).optional(),
-    /** Opens one linked request. Refused unless the vote is unhelpful and the comment is set. */
     openRequest: z.boolean().optional(),
   }),
   output: supportKbFeedbackSchema,
@@ -490,6 +485,36 @@ export const SUPPORT_KB_RELATED = defineProcedure({
   ],
 });
 
+export const SUPPORT_KB_POPULAR = defineProcedure({
+  ...base,
+  name: 'support.kbPopular',
+  kind: 'query',
+  path: 'kbPopular',
+  access: PUBLIC,
+  refusals: refuse(),
+  input: z.object({ limit: z.number().int().positive().max(500) }),
+  output: z.array(supportKbArticleSchema),
+  samples: [
+    { verdict: 'accept', input: { limit: 6 } },
+    { verdict: 'refuse', input: { limit: 0 } },
+  ],
+});
+
+export const SUPPORT_KB_SEARCH_CLICK = defineProcedure({
+  ...base,
+  name: 'support.kbSearchClick',
+  kind: 'mutation',
+  path: 'kbSearchClick',
+  access: PUBLIC,
+  refusals: refuse('support.client_request_id_required', 'support.search_query_too_long'),
+  input: z.object({ articleId: z.string().min(1).max(200), query: z.string().min(1).max(200), clientRequestId }),
+  output: z.object({ recorded: z.boolean() }),
+  samples: [
+    { verdict: 'accept', input: { articleId: 'kb-account-access', query: 'password', clientRequestId: 'click:1' } },
+    { verdict: 'refuse', input: { articleId: 'kb-account-access', query: '', clientRequestId: 'click:1' } },
+  ],
+});
+
 export const SUPPORT_MY_TICKET_PROPERTIES = defineProcedure({
   ...base,
   name: 'support.myTicketProperties',
@@ -499,6 +524,42 @@ export const SUPPORT_MY_TICKET_PROPERTIES = defineProcedure({
   refusals: refuse('support.not_found'),
   input: z.object({ ticketId }),
   output: supportMyTicketPropertiesSchema,
+  samples: TICKET_INPUT_SAMPLES,
+});
+
+const supportMyLinkedRecordSchema = z
+  .object({
+    kind: z.enum(SUPPORT_LINKED_KINDS),
+    recordId: z.string().min(3).max(200),
+    linkedAt: z.string().datetime(),
+    facts: supportLinkedFactsSchema.nullable(),
+  })
+  .strict();
+export type SupportMyLinkedRecord = z.infer<typeof supportMyLinkedRecordSchema>;
+
+/** External: The customer's own orders, deposits and withdrawals the team linked to this request, with what their venue account says of each now. `facts` is null while that could not be read. */
+export const SUPPORT_MY_LINKED_RECORDS = defineProcedure({
+  ...base,
+  name: 'support.myLinkedRecords',
+  kind: 'query',
+  path: 'myLinkedRecords',
+  access: READ,
+  refusals: refuse('support.not_found'),
+  input: z.object({ ticketId }),
+  output: z.array(supportMyLinkedRecordSchema),
+  samples: TICKET_INPUT_SAMPLES,
+});
+
+/** External: The public names of the support people who worked on this request, as each set their own. Someone who set none is left out. */
+export const SUPPORT_REQUEST_TEAM = defineProcedure({
+  ...base,
+  name: 'support.requestTeam',
+  kind: 'query',
+  path: 'requestTeam',
+  access: READ,
+  refusals: refuse('support.not_found'),
+  input: z.object({ ticketId }),
+  output: supportRequestTeamSchema,
   samples: TICKET_INPUT_SAMPLES,
 });
 
@@ -514,7 +575,6 @@ export const SUPPORT_REQUEST_FORMS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Every svc-support record a person's own session or the public help centre calls. */
 export const SUPPORT_CUSTOMER_PROCEDURES = [
   SUPPORT_CATEGORIES,
   SUPPORT_CREATE,
@@ -536,6 +596,10 @@ export const SUPPORT_CUSTOMER_PROCEDURES = [
   SUPPORT_ATTACHMENT_LIMITS,
   SUPPORT_KB_FEEDBACK,
   SUPPORT_KB_RELATED,
+  SUPPORT_KB_POPULAR,
+  SUPPORT_KB_SEARCH_CLICK,
   SUPPORT_MY_TICKET_PROPERTIES,
+  SUPPORT_MY_LINKED_RECORDS,
+  SUPPORT_REQUEST_TEAM,
   SUPPORT_REQUEST_FORMS,
 ] as const;

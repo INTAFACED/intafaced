@@ -1,16 +1,14 @@
 import { z } from 'zod';
-import { router, TRPCError } from '@intafaced/contracts/trpc';
+import { router } from '@intafaced/contracts/trpc';
 import type { Sql } from 'postgres';
 import type { ActionApprovalConsumer } from '../action-approval-consume.js';
 import type { FounderAuthority } from '../founder-authority.js';
-import { founderProcedure, type FounderContext } from '../namespaces/founder-procedure.js';
+import { founderProcedure } from '../namespaces/founder-procedure.js';
 import { toTrpcError } from './errors.js';
 import {
   listInputSchema,
   networkSaveInputSchema,
   networkViewSchema,
-  registryPreviewInputSchema,
-  registryPreviewSchema,
   venueSaveInputSchema,
   venueViewSchema,
   walletRouteSaveInputSchema,
@@ -21,8 +19,9 @@ import { RegistryService } from './service.js';
 import { PAY_FOUNDER_ADMIN_REGISTRIES_HISTORY } from '@intafaced/contracts/pay-founder-admin-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../record-refusal.js';
+import { PAY_FOUNDER_ADMIN_REGISTRIES_PREVIEW } from '@intafaced/contracts/pay-founder-admin-registries-procedures';
+import { founderActorOf as actorOf, makeTrpcWrap } from '../namespaces/trpc-domain-error.js';
 
-/** What a mount supplies besides the founder authority. */
 export type RegistriesMountDeps = Omit<RegistriesRouterDeps, 'founderAuthority'>;
 
 export interface RegistriesRouterDeps {
@@ -33,30 +32,8 @@ export interface RegistriesRouterDeps {
   venueHealth?: (venueId: string) => VenueHealthView | null;
 }
 
-/** The authority middleware put the verified founder id on the context. A missing one refuses. */
-function actorOf(ctx: unknown): string {
-  const id = (ctx as Partial<FounderContext>).founderUserId;
-  if (typeof id !== 'string' || id.trim() === '') throw new TRPCError({ code: 'FORBIDDEN', message: 'operator.denied' });
-  return id;
-}
+const wrap = makeTrpcWrap(toTrpcError);
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw toTrpcError(error);
-  }
-}
-
-/**
- * `founderAdmin.registries.*` — editable venue, network and wallet-route
- * registries (W16). Founder-only: EVERY procedure is built from
- * `founderProcedure`, never `admin:read`. The static inventory test asserts it.
- *
- * Returns the `registries` sub-router. tRPC refuses two routers that both own a
- * top-level `founderAdmin` key, so it is mounted INSIDE the founderAdmin router
- * (see namespaces/founder-admin.ts), not merged beside it.
- */
 export function createRegistriesRouter(deps: RegistriesRouterDeps) {
   const founder = founderProcedure(deps.founderAuthority);
   const service = new RegistryService({
@@ -97,11 +74,10 @@ export function createRegistriesRouter(deps: RegistriesRouterDeps) {
         .output(walletRouteViewSchema)
         .mutation(({ ctx, input }) => wrap(() => service.saveWalletRoute(actorOf(ctx), input))),
     }),
-    /** What a change would need (dual control or not) and the hash the second founder's approval must bind to. */
-    preview: founder
-      .input(registryPreviewInputSchema)
-      .output(registryPreviewSchema)
-      .query(({ input }) => wrap(() => service.preview(input))),
+    preview: mountRecord(PAY_FOUNDER_ADMIN_REGISTRIES_PREVIEW, ({ input }) => wrap(() => service.preview(input)), {
+      refusalOf: payRefusal,
+      founder,
+    }),
     history: mountRecord(
       PAY_FOUNDER_ADMIN_REGISTRIES_HISTORY,
       ({ input }) => wrap(() => service.history(input.registry, input.entryKey, input.limit)),
@@ -109,4 +85,3 @@ export function createRegistriesRouter(deps: RegistriesRouterDeps) {
     ),
   });
 }
-export type RegistriesRouter = ReturnType<typeof createRegistriesRouter>;

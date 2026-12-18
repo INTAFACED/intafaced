@@ -1,8 +1,3 @@
-/**
- * Enroll a passkey via @simplewebauthn/server so a later place can require it.
- * Refuse if RP id or origin is blank. No invented secret — the library mints
- * the challenge; RP id/origin come from the caller, never a localhost default.
- */
 import {
   generateRegistrationOptions,
   verifyRegistrationResponse,
@@ -12,9 +7,19 @@ import {
 } from '@simplewebauthn/server';
 import { transaction } from '@intafaced/db';
 import type { Sql } from 'postgres';
-import { checkMayAddFactor, type FactorActor } from './factor-gate.js';
-import { queueFactorChangedNotice } from './factor-changed-notice.js';
-import { SqlChallengeStore, type ChallengeStorePort } from './webauthn.js';
+import { accountHasSecondFactor, assertFactorAddOpen, checkMayAddFactor, type FactorActor } from './factor-gate.js';
+import { endOtherSignIns, recordFactorChange } from './factor-changed-notice.js';
+import {
+  ES256,
+  ML_DSA_65,
+  PASSKEY_ALGORITHMS,
+  SqlChallengeStore,
+  attestedKeyAlgorithm,
+  verifyRegistrationResponse as verifyRegistrationHere,
+  type ChallengeStorePort,
+  type PasskeyAlgorithm,
+} from './webauthn.js';
+import { syncNavigatorSessionClosed } from '../agents/navigator-session-projection-sync.js';
 
 export class EnrollPasskeyError extends Error {
   constructor(
@@ -36,7 +41,6 @@ export function libraryTransports(raw: string[] | undefined): AuthenticatorTrans
   return next.length > 0 ? next : undefined;
 }
 
-/** Zod wire → library JSON. Missing extensions stay empty; unknown transports dropped. */
 export function toRegistrationResponseJSON(input: {
   id: string;
   rawId: string;
@@ -63,21 +67,14 @@ export type StoredPasskey = {
   counter: number;
   transports?: string[];
   createdAt: string;
-  /** Owner-visible name; absent until the person sets one. */
   label?: string;
-  /** Derived at registration from the transports; absent on older rows (read with `passkeyKind`). */
   kind?: PasskeyKind;
-  /** The actions it is kept for (passkey-purposes.ts); absent or empty for none in particular. */
   purposes?: string[];
+  alg?: PasskeyAlgorithm;
 };
 
 export type PasskeyKind = 'platform' | 'cross_device' | 'security_key' | 'unknown';
 
-/**
- * What the authenticator said about itself, never a guess: `internal` alone is a device passkey,
- * `hybrid` is a phone used from another device, usb/nfc/ble only is a security key. Anything else
- * (no transports, a mix that proves nothing) is `unknown`.
- */
 export function passkeyKind(transports: readonly string[] | undefined): PasskeyKind {
   const t = new Set(transports ?? []);
   if (t.has('hybrid')) return 'cross_device';
@@ -119,6 +116,64 @@ function requireRp(rp: PasskeyRp): { rpId: string; rpName: string; origins: stri
   return { rpId, rpName, origins };
 }
 
+type Registration = { rpId: string; origins: string[]; challenge: string; response: RegistrationResponseJSON };
+
+function mlDsaPasskey({ rpId, origins, challenge, response }: Registration): StoredPasskey {
+  let cred: ReturnType<typeof verifyRegistrationHere>;
+  try {
+    cred = verifyRegistrationHere({ rpID: rpId, rpName: rpId, origin: origins }, challenge, {
+      id: response.id,
+      rawId: response.rawId,
+      type: response.type,
+      response: {
+        clientDataJSON: response.response.clientDataJSON,
+        attestationObject: response.response.attestationObject,
+        ...(response.response.transports ? { transports: response.response.transports } : {}),
+      },
+    });
+  } catch {
+    throw new EnrollPasskeyError('Invalid WebAuthn response', 'auth.webauthn_invalid');
+  }
+  return {
+    credentialId: cred.credentialId,
+    publicKey: cred.publicKey,
+    counter: cred.counter,
+    transports: cred.transports,
+    createdAt: cred.createdAt,
+    kind: passkeyKind(cred.transports),
+    alg: ML_DSA_65,
+  };
+}
+
+async function libraryPasskey(ceremony: PasskeyCeremony, { rpId, origins, challenge, response }: Registration): Promise<StoredPasskey> {
+  let verified: Awaited<ReturnType<typeof verifyRegistrationResponse>>;
+  try {
+    verified = await ceremony.verify({
+      response,
+      expectedChallenge: challenge,
+      expectedOrigin: origins,
+      expectedRPID: rpId,
+      requireUserVerification: true,
+      supportedAlgorithmIDs: [ES256],
+    });
+  } catch {
+    throw new EnrollPasskeyError('Invalid WebAuthn response', 'auth.webauthn_invalid');
+  }
+  if (!verified.verified || !verified.registrationInfo) {
+    throw new EnrollPasskeyError('Invalid WebAuthn response', 'auth.webauthn_invalid');
+  }
+  const cred = verified.registrationInfo.credential;
+  return {
+    credentialId: cred.id,
+    publicKey: toB64url(cred.publicKey),
+    counter: cred.counter,
+    transports: cred.transports,
+    createdAt: new Date().toISOString(),
+    kind: passkeyKind(cred.transports),
+    alg: ES256,
+  };
+}
+
 function asCreds(raw: unknown): StoredPasskey[] {
   return Array.isArray(raw) ? (raw as StoredPasskey[]) : [];
 }
@@ -155,6 +210,7 @@ export async function beginEnrollPasskey(
   `;
   const user = rows[0];
   if (!user) throw new EnrollPasskeyError('User not found', 'auth.not_found');
+  await assertFactorAddOpen(sql, userId);
 
   const existing = asCreds(user.webauthn_creds);
   const options = await ceremony.generate({
@@ -164,7 +220,7 @@ export async function beginEnrollPasskey(
     userID: new Uint8Array(Buffer.from(userId, 'utf8')),
     userDisplayName: user.handle,
     attestationType: 'none',
-    supportedAlgorithmIDs: [-7],
+    supportedAlgorithmIDs: [...PASSKEY_ALGORITHMS],
     authenticatorSelection: {
       residentKey: 'preferred',
       userVerification: 'required',
@@ -201,58 +257,40 @@ export async function enrollPasskey(
     throw new EnrollPasskeyError('WebAuthn challenge expired or already used', 'auth.webauthn_invalid');
   }
 
-  let verified: Awaited<ReturnType<typeof verifyRegistrationResponse>>;
-  try {
-    verified = await ceremony.verify({
-      response,
-      expectedChallenge: held.challenge,
-      expectedOrigin: origins,
-      expectedRPID: rpId,
-      requireUserVerification: true,
-    });
-  } catch {
-    throw new EnrollPasskeyError('Invalid WebAuthn response', 'auth.webauthn_invalid');
-  }
-  if (!verified.verified || !verified.registrationInfo) {
-    throw new EnrollPasskeyError('Invalid WebAuthn response', 'auth.webauthn_invalid');
-  }
-
-  const cred = verified.registrationInfo.credential;
-  const stored: StoredPasskey = {
-    credentialId: cred.id,
-    publicKey: toB64url(cred.publicKey),
-    counter: cred.counter,
-    transports: cred.transports,
-    createdAt: new Date().toISOString(),
-    kind: passkeyKind(cred.transports),
-  };
-  // The ceremony above is pure crypto, so it runs before the lock. Re-read the
-  // list under a row lock: a racing enrol, login counter write or unenrol that
-  // committed since the first read is merged, never overwritten, and a removed
-  // passkey cannot be written back. The add-a-factor gate runs here too, on the
-  // locked row: the router's unlocked check is only a fast refusal, and two
-  // parallel password-only first-factor enrolments would otherwise both pass it.
-  await transaction(sql, async (tx) => {
+  // External: The library verifies ML-DSA only through WebCrypto, which Node 22 lacks, and accepts ES256 alone.
+  const stored: StoredPasskey =
+    attestedKeyAlgorithm(response.response.attestationObject) === ML_DSA_65
+      ? mlDsaPasskey({ rpId, origins, challenge: held.challenge, response })
+      : await libraryPasskey(ceremony, { rpId, origins, challenge: held.challenge, response });
+  const revokedIds = await transaction(sql, async (tx) => {
     const locked = await tx<Array<{ totp_secret: string | null; webauthn_creds: unknown }>>`
       SELECT totp_secret, webauthn_creds FROM users WHERE id = ${userId} FOR UPDATE
     `;
     if (!locked[0]) throw new EnrollPasskeyError('User not found', 'auth.not_found');
+    await assertFactorAddOpen(tx, userId);
     checkMayAddFactor(locked[0], actor);
     const existing = asCreds(locked[0].webauthn_creds);
     if (existing.some((c) => c.credentialId === stored.credentialId)) {
       throw new EnrollPasskeyError('That authenticator is already registered', 'auth.webauthn_invalid');
     }
-    // Owner setting; unset states no limit and refuses nothing.
     if (limits.maxPerAccount !== undefined && existing.length >= limits.maxPerAccount) {
       throw new EnrollPasskeyError('Passkey limit reached', 'identity.passkey_limit');
     }
+    const isFirstFactor = !accountHasSecondFactor(locked[0]);
     const next = [...existing, stored];
     await tx`
       UPDATE users
          SET webauthn_creds = ${tx.json(next as never)}, updated_at = now()
        WHERE id = ${userId}
     `;
-    await queueFactorChangedNotice(tx, { userId, change: 'passkey_added', now: new Date() });
+    const { ended } = await recordFactorChange(tx, {
+      userId,
+      change: 'passkey_added',
+      signIns: isFirstFactor ? endOtherSignIns(actor) : { endNone: 'another_factor_already_guards' },
+      now: new Date(),
+    });
+    return ended;
   });
+  for (const id of revokedIds) await syncNavigatorSessionClosed(sql, id);
   return { credentialId: stored.credentialId };
 }

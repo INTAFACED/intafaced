@@ -1,8 +1,4 @@
-/**
- * U7 wire proof: `convert.quote` takes `quoteQty` (a spend) or `qty` (a base
- * amount) over the real tRPC door and hands the service exact bigints.
- */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
@@ -10,6 +6,14 @@ import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafa
 import { parseAmount } from '@intafaced/ledger-client';
 import { createTradeRouter } from '../router.js';
 import type { TradeService } from '../spot/trade-service.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const EDGE_SECRET = 'a-convert-quote-qty-router-edge-secret-32';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -24,7 +28,7 @@ function headers(): Record<string, string> {
     scopes: ['trade:read', 'trade:write'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
   const raw = encodePrincipal(principal);
   return {

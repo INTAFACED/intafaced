@@ -8,17 +8,15 @@ import { QuantError } from '../errors.js';
 import type { QuotaGate } from '../quota/quota.js';
 import { createPostgresTeamRepository } from './postgres-repository.js';
 
-// AL-team-01 (J-algo-dev-08): collaborators, the edit lock, support grants and support reads on Postgres.
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SERVICE = join(HERE, '../..');
-const SCHEMA = `qteam_${process.pid}_${Date.now().toString(36)}`;
+const SCHEMA = `qteam_${process.pid}_${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
 const OWNER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const MATE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const OTHER = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const databaseUrl = process.env.TEST_DATABASE_URL_QUANT?.trim() || process.env.TEST_DATABASE_URL?.trim();
 const ready = await postgresAvailable(databaseUrl);
 
-/** A gate that allows one collaborator per strategy and records what each check counted. */
 function oneCollaborator(seen: bigint[]): QuotaGate {
   return {
     async lock() {},
@@ -42,7 +40,6 @@ describe.skipIf(!ready)('strategy team store on Postgres (AL-team-01)', () => {
     try {
       await sql.unsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
       await sql.unsafe(`CREATE SCHEMA "${SCHEMA}"`);
-      // The strategies table as 0000_quant_strategies.sql makes it, so the team tables' references hold.
       await sql.unsafe(
         `CREATE TABLE "${SCHEMA}"."strategies" (id text PRIMARY KEY, account_id uuid NOT NULL, client_strategy_id text NOT NULL, deleted_at timestamptz, created_at timestamptz NOT NULL)`,
       );
@@ -63,7 +60,7 @@ describe.skipIf(!ready)('strategy team store on Postgres (AL-team-01)', () => {
   });
 
   it('adds within the plan, changes a permission without counting, and refuses past the limit', async () => {
-    const at = new Date();
+    const at = new Date('2026-06-01T00:00:00.000Z');
     await repo.upsert({ strategyId: 's1', ownerId: OWNER, memberId: MATE, role: 'view', liveControl: false, at });
     const changed = await repo.upsert({ strategyId: 's1', ownerId: OWNER, memberId: MATE, role: 'edit', liveControl: true, at });
     expect(changed).toMatchObject({ role: 'edit', liveControl: true });
@@ -74,14 +71,13 @@ describe.skipIf(!ready)('strategy team store on Postgres (AL-team-01)', () => {
     expect((await repo.collaborators('s1')).map((row) => row.memberId)).toEqual([MATE]);
     expect((await repo.sharedWith(MATE)).map((row) => row.strategyId)).toEqual(['s1']);
     expect(await repo.mostCollaborators(OWNER)).toBe(1n);
-    // Not the owner's strategy: not found, nothing stored.
     await expect(repo.upsert({ strategyId: 's1', ownerId: OTHER, memberId: MATE, role: 'view', liveControl: false, at })).rejects.toThrow(
       /^quant\.studio_not_found/,
     );
   });
 
   it('gives the lock to one of two people taking it at once, and to the other once it lapses', async () => {
-    const at = new Date();
+    const at = new Date('2026-06-01T00:00:00.000Z');
     const [a, b] = await Promise.all([
       repo.takeLock({ strategyId: 's2', holderId: OWNER, at, ttlMs: 20_000 }),
       repo.takeLock({ strategyId: 's2', holderId: MATE, at, ttlMs: 20_000 }),
@@ -96,7 +92,7 @@ describe.skipIf(!ready)('strategy team store on Postgres (AL-team-01)', () => {
   });
 
   it('removing a teammate drops their lock', async () => {
-    const at = new Date();
+    const at = new Date('2026-06-01T00:00:00.000Z');
     await repo.releaseLock({ strategyId: 's1', holderId: OWNER });
     expect((await repo.takeLock({ strategyId: 's1', holderId: MATE, at, ttlMs: 60_000 })).taken).toBe(true);
     await repo.remove({ strategyId: 's1', memberId: MATE });
@@ -105,7 +101,7 @@ describe.skipIf(!ready)('strategy team store on Postgres (AL-team-01)', () => {
   });
 
   it('stores one grant per key, reads under it only while it lasts, and never rewrites a grant or a read', async () => {
-    const at = new Date();
+    const at = new Date('2026-06-01T00:00:00.000Z');
     const [one, two] = await Promise.all([
       repo.createGrant({ strategyId: 's1', ownerId: OWNER, key: 'quant.grant:s1:0', at, seconds: 60 }),
       repo.createGrant({ strategyId: 's1', ownerId: OWNER, key: 'quant.grant:s1:0', at, seconds: 60 }),

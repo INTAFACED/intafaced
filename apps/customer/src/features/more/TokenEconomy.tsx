@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import {
   TOKEN_BUYBACK_RUNS,
@@ -16,33 +16,17 @@ import { Details } from './catalogue-parts';
 import { EmptyNote, FailureNote, KitRead as Read, ScrollTable, Section, Waiting } from './volt-parts';
 import { tokenEconomyCopy } from './token-economy-copy';
 
-/** The token service's `emissionSchedule` read: the owner's parameters and the next epochs' rewards, or why they are blank. */
 export type EmissionScheduleRead = ProcedureOutput<typeof TOKEN_EMISSION_SCHEDULE>;
-/**
- * The treasury read's supply figures: `minted` is the lifetime sum of closed epoch mints (null when none closed) and
- * `burned` the burn account's balance.
- */
 export type MintedRead = Pick<ProcedureOutput<typeof TOKEN_TREASURY>, 'minted' | 'burned'>;
-/** The token service's `revenueShareHistory` read: this account's real-yield payouts, one row per weekly window, each read from its ledger posting. */
 export type YieldHistoryRead = ProcedureOutput<typeof TOKEN_REVENUE_SHARE_HISTORY>;
-/**
- * The buyback rate of the token service's `buybackRuns` read. Its runs are not drawn here, so their arithmetic, which
- * the Burn tab checks, does not decide whether the rate can be shown.
- */
 export type BuybackRateRead = Pick<ProcedureOutput<typeof TOKEN_BUYBACK_RUNS>, 'rate' | 'reason'>;
-/** Every window this room lists names its window. */
 const windowsNamed = (read: YieldHistoryRead) => read.items.every((item) => item.windowId.length > 0);
 type Loaded<T> = { resource: Resource<T>; reload: () => void };
 
 const EPOCHS = 12;
-/** How many windows one read of the yield history takes. A page size of this panel, not a product limit. */
 const YIELD_PAGE = 50;
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/**
- * The economy tab's token panels: the emission schedule (J-more-catalogue-20 #4) and supply and distribution (#5), from
- * one read each of the schedule, the treasury and the buyback rate, then this account's real yield (#2).
- */
 export function TokenEconomyPanels() {
   const api = useApi();
   const { userId } = useSession();
@@ -61,12 +45,7 @@ export function TokenEconomyPanels() {
   );
 }
 
-/**
- * Supply and distribution (J-more-catalogue-20 #5), each figure as the token service reports it. A figure the service
- * does not report reads "not reported" with no number: no service publishes a distribution schedule, and a blank owner
- * value is not filled in.
- */
-export function SupplyView({
+function SupplyView({
   schedule,
   minted,
   buyback,
@@ -80,7 +59,6 @@ export function SupplyView({
   const shown = (value: string) => (hideBalances ? t('hidden') : displayAmount(value));
   const figure = <T,>(read: Loaded<T>, value: (data: T) => string) =>
     read.resource.status === 'ready' ? value(read.resource.data) : read.resource.status === 'loading' ? '…' : t('unreadable');
-  /** A blank owner value is not reported; one the service cannot read says so. */
   const absent = (reason: string | null) => (reason === 'token.params_invalid' ? t('unreadable') : t('notReported'));
   return (
     <Section title={t('supplyTitle')} aria-label={t('supplyTitle')}>
@@ -102,14 +80,12 @@ export function SupplyView({
       <p role="status" data-testid="supply-distribution">
         <Copy k="distributionUnset" />
       </p>
-      {/* A failed schedule or treasury read already shows its refusal and retry in the emission panel above. */}
       {buyback.resource.status === 'failed' && <FailureNote result={buyback.resource.failure} retry={buyback.reload} />}
     </Section>
   );
 }
 
-/** A blank owner value reads "not set" with no figure; an unreadable one is not called blank. */
-export function EmissionScheduleView({ schedule, minted }: { schedule: Loaded<EmissionScheduleRead>; minted: Loaded<MintedRead> }) {
+function EmissionScheduleView({ schedule, minted }: { schedule: Loaded<EmissionScheduleRead>; minted: Loaded<MintedRead> }) {
   const { hideBalances } = usePreferences();
   const { Copy, t } = tokenEconomyCopy.useCopy();
   const shown = (value: string) => (hideBalances ? t('hidden') : displayAmount(value));
@@ -140,7 +116,6 @@ export function EmissionScheduleView({ schedule, minted }: { schedule: Loaded<Em
               )}
               <ScrollTable headers={[t('epoch'), t('reward'), t('change')]} label={t('epochsTitle')}>
                 {epochs.map((row) => {
-                  // Epochs count from 0, so a halving takes effect at each multiple of the interval (economics/emission.ts).
                   const halving = data.params !== null && row.epoch > 0 && row.epoch % data.params.halvingIntervalEpochs === 0;
                   return (
                     <tr key={row.epoch}>
@@ -168,8 +143,7 @@ export function EmissionScheduleView({ schedule, minted }: { schedule: Loaded<Em
   );
 }
 
-/** This account's weekly real-yield share per window (J-more-catalogue-20 #2), each amount read from its ledger posting. */
-export function YieldHistory() {
+function YieldHistory() {
   const api = useApi();
   const { userId } = useSession();
   const first = useResource(
@@ -179,10 +153,14 @@ export function YieldHistory() {
   const [later, setLater] = useState<YieldHistoryRead | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failed | null>(null);
-  useEffect(() => {
+  const firstAnswer =
+    first.resource.status === 'ready' ? first.resource.data : first.resource.status === 'failed' ? first.resource.failure : null;
+  const [seenFirst, setSeenFirst] = useState(firstAnswer);
+  if (seenFirst !== firstAnswer) {
+    setSeenFirst(firstAnswer);
     setLater(null);
     setFailure(null);
-  }, [first.resource]);
+  }
   async function more(cursor: string) {
     setBusy(true);
     setFailure(null);
@@ -207,8 +185,7 @@ export function YieldHistory() {
   return <YieldHistoryView read={read} more={{ busy, failure, more }} />;
 }
 
-/** A payout whose ledger posting cannot be read shows no amount and no asset; nothing is taken from the payout table. */
-export function YieldHistoryView({
+function YieldHistoryView({
   read,
   more,
 }: {

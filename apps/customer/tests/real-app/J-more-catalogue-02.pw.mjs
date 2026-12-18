@@ -2,7 +2,7 @@
 // Stack: fresh
 import { randomUUID } from 'node:crypto';
 import { test, expect } from './journey.mjs';
-import { api, fund, journeyState, ORIGIN, toUnits, tool } from './stack.mjs';
+import { api, fund, journeyState, ORIGIN, signedOutRead, toUnits, tool } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { tableIn, bodyRows } from './tables.mjs';
 import { approvedSeller, publishStrategyListing } from './market-listing.mjs';
@@ -49,8 +49,7 @@ async function openListing(page) {
 async function marketRead(who, procedure, input) {
   const route = `/api/market/trpc/${procedure}?input=${encodeURIComponent(JSON.stringify(input))}`;
   if (who) return (await api(who)).get(route);
-  const res = await fetch(`${ORIGIN}${route}`);
-  return { status: res.status, body: await res.json().catch(() => null) };
+  return signedOutRead(`${ORIGIN}${route}`);
 }
 
 /** The public listing read (`market.listing`) of this run's listing, as svc-market answers it. */
@@ -281,7 +280,13 @@ test(`${J} #2 opens a listing by id: the seller profile, review summary and perf
   await expect(performance.locator('dt')).toHaveText(['Fills of the seller’s own orders', 'First fill']);
   await expect(performance.locator('dd')).toHaveText([
     String(read.performance.fills),
-    new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date(read.performance.firstFillAt)),
+    ((part) => (part.year === String(new Date().getFullYear()) ? `${part.day} ${part.month}` : `${part.day} ${part.month} ${part.year}`))(
+      Object.fromEntries(
+        new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric' })
+          .formatToParts(new Date(read.performance.firstFillAt))
+          .map((p) => [p.type, p.value]),
+      ),
+    ),
   ]);
   await expect(performance.locator('p')).toHaveText([
     'Basis: the seller’s own trading, counted from the fills INTAFACED stored. A count of fills, not a return or a profit. Nothing in the Market is ranked by returns.',
@@ -496,7 +501,7 @@ test(`${J} #4 presses Buy on the strategy: the charge into the held account once
   await listing.getByRole('button', { name: 'Buy' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Confirm purchase' }).click();
   // The page also carries the stack's own TEST banner as a status, so the outcome is read where the buyer is: the listing.
-  await expect(listing.getByRole('status')).toContainText('Held until the refund window ends');
+  await expect(listing.getByRole('status').filter({ hasText: 'Held until the refund window ends' })).toBeVisible();
   expect(toUnits((await usdt(who)).free)).toBe(toUnits(before.free) - toUnits(price));
   // The record, read back from the service, is held with its refund window; the seller's balance has not moved.
   const [bought, ...more] = await purchasesOf(who);

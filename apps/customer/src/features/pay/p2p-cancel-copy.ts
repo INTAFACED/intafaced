@@ -1,7 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// P-trade-orders-19 (J-p2p-06 #1, #3 and #8): cancel with a reason, the seller's parked cancellation request, and the
-// refund on a cancelled order.
 const en = {
   reasonLabel: 'Why are you cancelling?',
   reasonPick: 'Choose a reason',
@@ -23,6 +21,8 @@ const en = {
   refundPosted: 'Posted by the ledger',
   refundPending: 'Not posted by the ledger. The order’s escrow shows what is still held.',
   voided: 'Nothing was held in escrow for this order, so nothing was returned.',
+  voidedContract:
+    'Cancelled before contract deal #{dealId} reached the order. The order’s contract escrow shows what the deal still holds.',
   cancelledBy: 'Cancelled by',
   by_buyer: 'The buyer',
   by_seller: 'The seller',
@@ -52,6 +52,8 @@ const es = {
   refundPosted: 'Registrado por el libro contable',
   refundPending: 'Sin registrar en el libro contable. El depósito de la orden muestra lo que sigue retenido.',
   voided: 'No había nada retenido para esta orden, así que no se devolvió nada.',
+  voidedContract:
+    'Cancelada antes de que el contrato #{dealId} llegara a la orden. El depósito por contrato de la orden muestra lo que el contrato aún retiene.',
   cancelledBy: 'Cancelada por',
   by_buyer: 'El comprador',
   by_seller: 'El vendedor',
@@ -81,6 +83,8 @@ const fr = {
   refundPosted: 'Comptabilisé par le registre',
   refundPending: 'Non comptabilisé par le registre. Le dépôt de la commande montre ce qui reste bloqué.',
   voided: 'Rien n’était bloqué pour cette commande, donc rien n’a été rendu.',
+  voidedContract:
+    'Annulée avant que le contrat #{dealId} n’atteigne la commande. Le séquestre par contrat de la commande montre ce que le contrat bloque encore.',
   cancelledBy: 'Annulée par',
   by_buyer: 'L’acheteur',
   by_seller: 'Le vendeur',

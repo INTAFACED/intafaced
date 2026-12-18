@@ -1,16 +1,6 @@
 import { trace, SpanStatusCode } from '@opentelemetry/api';
 import { redactUrlsInText } from './chain/availability.js';
 
-/**
- * Tracing (§9, §14 DoD).
- *
- * There is no `withMoneySpan` in this service, and that absence is the point:
- * `intafaced.money_path` marks spans that lead to a ledger post, and nothing
- * here ever does. What this service traces instead is the custody boundary —
- * every span carries `intafaced.custodial=false`, so a trace search for
- * custodial activity on the Protocol Plane returns nothing, verifiably, rather
- * than by assertion in a README.
- */
 const tracer = trace.getTracer('svc-protocol');
 
 export async function withSpan<T>(name: string, fn: () => Promise<T>): Promise<T> {

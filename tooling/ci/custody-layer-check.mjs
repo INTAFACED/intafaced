@@ -1,25 +1,3 @@
-/**
- * CUSTODY SCAN, CHECK 4 — the custody switch (OWNER 226: INTAFACED launches holding no customer money).
- *
- * The custodial layer stays built and is switched off at launch. svc-ledger refuses a customer-balance post while
- * `LEDGER_CUSTODY_LAYER` is off (its default). This check is the static half: with the switch's default off, every
- * source file that posts a recipe moving a customer balance must be a site the reviewed inventory names as part of the
- * custodial layer (`tooling/ci/custody-layer-inventory.json`). A NEW customer-balance posting anywhere in services/,
- * packages/ or a Rust service's crate (`crates/svc-*`, svc-ledger itself excepted) fails the scan until a reviewed change adds it to the inventory, which says, in review, "this is custody".
- *
- * It fails closed:
- *   · the switch's default is read from source (ledger-client's parser, the svc-ledger crate's env, boot and posting)
- *     and must be off;
- *   · the inventory's list of customer-balance recipes is pinned to the ledger's own recipe samples by
- *     packages/ledger-client/src/gate/custody-layer-inventory.test.ts, so a new recipe that touches a customer account cannot be
- *     left off the list;
- *   · a dynamic recipe call (`recipes[name](...)`) counts as a posting of every customer recipe (`*`).
- *
- * WHAT IT DOES NOT SEE (named, not hidden): a recipe reached through a wrapper or re-export in another file (that file
- * is the site, and packages/ is walked), or through computed access other than `recipes[...]`.
- * tooling/ and apps/ are not walked: tooling posts only against the TEST stack and apps never post. Test files and
- * `__tests__/` folders are skipped; a `testing/` folder is walked, since shipping code can live there.
- */
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
@@ -38,18 +16,17 @@ function* walk(dir) {
   }
 }
 
-/**
- * The customer-balance recipes a source text posts. Returns a sorted list of recipe names, `*` for a dynamic call.
- * Pure: takes the file's text, so the test can plant one.
- */
 export function customerRecipeCalls(text, customerRecipes) {
   const found = new Set();
   const customer = new Set(customerRecipes);
+  if (/from\s*['"]@intafaced\/ledger-client\/post-recipe['"]/.test(text) || /\bpostRecipe\s*\(/.test(text)) {
+    for (const m of text.matchAll(/\{\s*recipe:\s*['"]([A-Za-z0-9_]+)['"]/g)) if (customer.has(m[1])) found.add(m[1]);
+  }
+  for (const m of text.matchAll(/\bpostRecipe\(\s*\{\s*recipe:\s*['"]([A-Za-z0-9_]+)['"]/g)) if (customer.has(m[1])) found.add(m[1]);
 
-  // recipes.name( — and the same through an import alias of `recipes` (`import { recipes as r }`).
   const recipeObjects = new Set(['recipes']);
   const importRe = /import\s*\{([^}]*)\}\s*from\s*['"]@intafaced\/ledger-client(?:\/recipes)?['"]/gs;
-  const named = new Map(); // local name -> recipe name
+  const named = new Map();
   for (const m of text.matchAll(importRe)) {
     for (const raw of m[1].split(',')) {
       const spec = raw.replace(/\btype\s+/, '').trim();
@@ -59,13 +36,11 @@ export function customerRecipeCalls(text, customerRecipes) {
       else if (customer.has(imported)) named.set(local ?? imported, imported);
     }
   }
-  // `import * as ledger from '@intafaced/ledger-client'` → ledger.recipes.x( and ledger.x(
   for (const m of text.matchAll(/import\s*\*\s*as\s+(\w+)\s+from\s*['"]@intafaced\/ledger-client(?:\/recipes)?['"]/g)) {
     recipeObjects.add(`${m[1]}.recipes`);
     recipeObjects.add(m[1]);
   }
 
-  // const { deposit, rewardPay: pay } = recipes;   and   const r = recipes;
   for (const obj of [...recipeObjects]) {
     const o = obj.replace(/\./g, '\\s*\\.\\s*');
     for (const m of text.matchAll(new RegExp(`(?:const|let|var)\\s*\\{([^}]*)\\}\\s*=\\s*${o}\\b`, 'g'))) {
@@ -88,10 +63,6 @@ export function customerRecipeCalls(text, customerRecipes) {
   return [...found].sort();
 }
 
-/**
- * The functions a Rust file that sends through its client's `.post_recipe(` defines to post a recipe it is handed: each
- * `fn <name>(` with a `recipe: &str` parameter (svc-bank's `loans::service::post`). Pure.
- */
 export function rustRecipeWrappers(text) {
   const live = text.split('#[cfg(test)]')[0] ?? '';
   if (!/\.post_recipe\(/.test(live)) return [];
@@ -100,13 +71,6 @@ export function rustRecipeWrappers(text) {
     .map((m) => m[1]);
 }
 
-/**
- * The customer-balance recipes a Rust service's source posts: a file that sends through its client's `.post_recipe(`
- * posts each recipe a string literal names, as the ledger's caller allowlist test reads it, and each `Recipe::<Name>`
- * variant it builds (`Recipe::FeeCharge` is `feeCharge`). A file that calls one of its crate's recipe wrappers
- * (`rustRecipeWrappers`) posts each recipe a string literal names in that call's statement. Its `#[cfg(test)]` module is
- * not production. Pure, so the test can plant one.
- */
 export function rustCustomerRecipeCalls(text, customerRecipes, wrappers = []) {
   const live = text.split('#[cfg(test)]')[0] ?? '';
   const customer = new Set(customerRecipes);
@@ -132,7 +96,6 @@ function* walkRust(dir) {
   }
 }
 
-/** Every customer-balance posting site under services/, packages/ (ledger-client itself excluded) and each Rust service's `src` (svc-ledger excluded: it is the book). */
 export function customerPostingSites(root, customerRecipes) {
   const sites = {};
   for (const top of ['services', 'packages']) {
@@ -157,11 +120,6 @@ export function customerPostingSites(root, customerRecipes) {
   return sites;
 }
 
-/**
- * Is the switch's default off? Read from source, so the check can't be satisfied by an inventory alone.
- * Returns a list of problems; empty means off by default everywhere it is set: the parser, the svc-ledger crate's env,
- * boot and posting, and the compose file staging deploys.
- */
 export function switchDefaultProblems(root) {
   const problems = [];
   const read = (p) => (existsSync(join(root, p)) ? readFileSync(join(root, p), 'utf8') : null);
@@ -169,7 +127,6 @@ export function switchDefaultProblems(root) {
   if (!parser || !/raw\.trim\(\)\s*===\s*''\)\s*return\s*'off'/.test(parser)) {
     problems.push("packages/ledger-client/src/custody-layer.ts: parseCustodyLayer must read unset or blank as 'off'");
   }
-  // svc-ledger is the Rust crate: the env reads the switch through parse_custody_layer, which reads blank as off.
   const env = read('crates/svc-ledger/src/env.rs');
   if (!env || !/parse_custody_layer\(o\.f\.get\("LEDGER_CUSTODY_LAYER"\)\)/.test(env)) {
     problems.push('crates/svc-ledger/src/env.rs: LEDGER_CUSTODY_LAYER must be parsed by parse_custody_layer');
@@ -186,7 +143,6 @@ export function switchDefaultProblems(root) {
   if (!main || !new RegExp(`boot::assert_custody_layer_bootable\\(\\s*[^,]+,\\s*${onFromEnv}\\s*,?\\s*\\)`).test(main)) {
     problems.push('crates/svc-ledger/src/main.rs: boot must call boot::assert_custody_layer_bootable with the env switch');
   }
-  // docker-compose.apps.yml is staging's deployment unit as well as `pnpm platform:up`.
   const compose = read('docker-compose.apps.yml');
   const composeLine = compose?.match(/^\s*LEDGER_CUSTODY_LAYER:\s*(.*)$/m)?.[1]?.trim();
   if (composeLine !== undefined && composeLine !== '${LEDGER_CUSTODY_LAYER:-off}' && composeLine !== '${LEDGER_CUSTODY_LAYER}') {
@@ -199,10 +155,6 @@ export function switchDefaultProblems(root) {
   return problems;
 }
 
-/**
- * Compare the sites found with the inventory. A new site, or a new recipe at a listed site, is a violation. So is a
- * stale row: a listed recipe a file no longer posts would otherwise keep permission to come back unreviewed.
- */
 export function judgeCustodyLayer(found, inventorySites) {
   const violations = [];
   const stale = [];
@@ -230,7 +182,6 @@ export function readInventory(root) {
   return inv;
 }
 
-/** Run check 4. Returns { violations: [{check,file,reason,detail}], notices: [string], summary: string }. */
 export function runCustodyLayerCheck(root) {
   const out = { violations: [], notices: [], summary: '' };
   for (const p of switchDefaultProblems(root)) {

@@ -4,7 +4,6 @@ import { appsCopy, refusalCopyKey } from './apps-copy';
 type T = ReturnType<typeof appsCopy.useCopy>['t'];
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** The service's own `oauth.*` code in the person's words; any other refusal says it was refused and shows its code. */
 export function Refused({ failure, t }: { failure: Refusal; t: T }) {
   const code = failure.code;
   const key = refusalCopyKey(code);

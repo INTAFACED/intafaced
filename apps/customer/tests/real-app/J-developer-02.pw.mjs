@@ -62,8 +62,8 @@ test.beforeAll(async ({ browser }) => {
   await verifiedBusiness(page, who, merchantId);
   await forgetSession(page);
   await signInWithCode(page, who, '/uc/safe');
+  await addPasskey(page, who);
   delete who.totp;
-  await addPasskey(page);
   // write, not reset: a worker restart after a failure keeps what earlier steps stored (the key from #3).
   // A key that #3 made for an account from before a worker restart is not this account's: drop it.
   const kept = run.read().keyOwner === who.userId ? {} : { key: null, baseUrl: null, keyOwner: null };
@@ -280,7 +280,7 @@ test(`${J} #4 presses Fund while the owner decision is unset: a typed refusal na
   const sandboxId = openSandboxId();
   const stored = await storedFunds(who, sandboxId);
   const before = await sandboxBalance();
-  const refused = await fundsAnswer('fund', () => page.getByRole('button', { name: 'Fund with TEST money' }).click());
+  const refused = await fundsAnswer('fund', () => page.getByRole('button', { name: 'Fund sandbox' }).click());
   // A typed refusal naming the owner's decision: the pay service refuses with its code, and the page says it in words.
   expect(refused.status, JSON.stringify(refused.body)).toBe(412);
   expect(refused.body.error.message, JSON.stringify(refused.body)).toContain('[pay.sandbox_funds_unset]');
@@ -296,9 +296,12 @@ test(`${J} #5 funds the sandbox once the decision is set: the sandbox balance ri
   tool('local-test-gates.mjs', 'sandbox-funds', 'set');
   await openSandbox('development');
   const before = await sandboxBalance();
-  await page.getByRole('button', { name: 'Fund with TEST money' }).click();
+  await page.getByRole('button', { name: 'Fund sandbox' }).click();
   await expect.poll(sandboxBalance).toBeGreaterThan(before);
-  await expect(page.getByTestId('sandbox-balance')).toContainText('TEST');
+  const balance = page.getByTestId('sandbox-balance');
+  await expect(balance).toContainText('(sandbox)');
+  await expect(balance).toHaveAttribute('data-money-mode', 'test');
+  await expect(balance).not.toContainText(/\bTEST\b/i);
   expect(await (await account(who)).balances()).toEqual(live);
 });
 
@@ -433,10 +436,10 @@ test(`${J} #8 triggers a simulated decline and resets the balance: the payment e
 
   await openSandbox('development');
   const sandboxId = openSandboxId();
-  const funds = page.getByRole('region', { name: 'TEST funds' });
+  const funds = page.getByRole('region', { name: 'Sandbox funds' });
   const reset = funds.getByRole('button', { name: 'Reset balances' });
   // "reset works": a TEST fund, then a reset brings the sandbox balance back to zero, in the store and on the page.
-  await funds.getByRole('button', { name: 'Fund with TEST money' }).click();
+  await funds.getByRole('button', { name: 'Fund sandbox' }).click();
   await expect.poll(sandboxBalance).toBeGreaterThan(0n);
   const start = await storedFunds(who, sandboxId);
   const cap = start.resetsPerDay;

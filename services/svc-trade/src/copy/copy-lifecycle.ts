@@ -1,22 +1,9 @@
-/**
- * Follower copy control (PTX-M26-R05).
- *
- * PAUSE_NEW fences new mirrors immediately; existing orders/positions continue.
- * STOP_NEW fences new intent and revokes the session grant; it does not flatten.
- * STOP_CLOSE_ONLY (CB-copy-09) fences new intent and keeps the session grant, so the
- * copy driver still mirrors the leader's closes, capped at the copied position still
- * open. It does not flatten either.
- * DETACH_KEEP stops copying and leaves existing orders/positions with the follower.
- * Flatten is a separate explicit choice (`copy.flatten`) — these doors never call it.
- */
-
 import { CopyError } from './errors.js';
 import type { CopyFollow } from './follows.js';
+import { COPY_RELATIONSHIP_STATES, COPY_CONTROL_DISPOSITIONS } from '@intafaced/contracts/trade-call-schemas';
 
-export const COPY_RELATIONSHIP_STATES = ['ACTIVE', 'PAUSED', 'STOPPING', 'CLOSE_ONLY', 'DETACHED'] as const;
 export type CopyRelationshipState = (typeof COPY_RELATIONSHIP_STATES)[number];
 
-export const COPY_CONTROL_DISPOSITIONS = ['PAUSE_NEW', 'STOP_NEW', 'STOP_CLOSE_ONLY', 'DETACH_KEEP', 'RESUME'] as const;
 export type CopyControlDisposition = (typeof COPY_CONTROL_DISPOSITIONS)[number];
 
 export type CopyControlAck = {
@@ -34,7 +21,6 @@ export function parseCopyRelationshipState(raw: unknown): CopyRelationshipState 
   if ((COPY_RELATIONSHIP_STATES as readonly string[]).includes(value)) {
     return value as CopyRelationshipState;
   }
-  // Unrecognized (corrupt) state fails closed: fence new intents rather than resume copying.
   return 'PAUSED';
 }
 
@@ -42,13 +28,18 @@ export function followRelationshipState(follow: CopyFollow): CopyRelationshipSta
   return follow.relationshipState ?? 'ACTIVE';
 }
 
-/**
- * A stopped follow (stopping, close-only or detached) can never copy new trades again, so it no longer holds its leader:
- * a new follow of that leader may start, with any sizing mode (J-copy-bots-otc-02 #1). An active or paused one still does.
- */
+const HOLDS_LEADER: Readonly<Record<CopyRelationshipState, boolean>> = {
+  ACTIVE: true,
+  PAUSED: true,
+  STOPPING: false,
+  CLOSE_ONLY: false,
+  DETACHED: false,
+};
+
+export const STATES_HOLDING_LEADER = COPY_RELATIONSHIP_STATES.filter((state) => HOLDS_LEADER[state]);
+
 export function copyFollowHoldsLeader(follow: CopyFollow): boolean {
-  const state = followRelationshipState(follow);
-  return state === 'ACTIVE' || state === 'PAUSED';
+  return HOLDS_LEADER[followRelationshipState(follow)];
 }
 
 export function copyNewIntentFenced(state: CopyRelationshipState): boolean {
@@ -90,7 +81,6 @@ export function presentCopyControlAck<D extends CopyControlDisposition>(
   };
 }
 
-/** A follow the follower has left takes no further control: every one is refused by the same typed code, nothing saved. */
 function refuseIfDetached(state: CopyRelationshipState, action: string): void {
   if (state === 'DETACHED') {
     throw new CopyError(`Cannot ${action} a DETACHED copy follow: you have left this leader`, 'trade.copy_detached');
@@ -100,8 +90,7 @@ function refuseIfDetached(state: CopyRelationshipState, action: string): void {
 export function applyCopyPause(follow: CopyFollow): CopyFollow {
   const state = followRelationshipState(follow);
   refuseIfDetached(state, 'pause');
-  if (state === 'PAUSED') return { ...follow, relationshipState: 'PAUSED' };
-  if (state !== 'ACTIVE') {
+  if (state !== 'ACTIVE' && state !== 'PAUSED') {
     throw new CopyError(`Cannot pause a ${state} copy follow`, 'trade.copy_state_invalid');
   }
   return { ...follow, relationshipState: 'PAUSED' };
@@ -110,8 +99,7 @@ export function applyCopyPause(follow: CopyFollow): CopyFollow {
 export function applyCopyResume(follow: CopyFollow): CopyFollow {
   const state = followRelationshipState(follow);
   refuseIfDetached(state, 'resume');
-  if (state === 'ACTIVE') return { ...follow, relationshipState: 'ACTIVE' };
-  if (state !== 'PAUSED') {
+  if (state !== 'ACTIVE' && state !== 'PAUSED') {
     throw new CopyError(`Cannot resume a ${state} copy follow`, 'trade.copy_state_invalid');
   }
   return { ...follow, relationshipState: 'ACTIVE' };
@@ -119,14 +107,10 @@ export function applyCopyResume(follow: CopyFollow): CopyFollow {
 
 export function applyCopyStop(follow: CopyFollow): CopyFollow {
   const state = followRelationshipState(follow);
-  if (state === 'STOPPING') {
-    return { ...follow, relationshipState: 'STOPPING', sessionKeyRevoked: true };
-  }
-  refuseIfDetached(state, 'stop');
+  if (state !== 'STOPPING') refuseIfDetached(state, 'stop');
   return { ...follow, relationshipState: 'STOPPING', sessionKeyRevoked: true };
 }
 
-/** STOP_CLOSE_ONLY: no new opens; the grant stays so the leader's closes still close. A revoked stop cannot come back. */
 export function applyCopyStopCloseOnly(follow: CopyFollow): CopyFollow {
   const state = followRelationshipState(follow);
   refuseIfDetached(state, 'stop');
@@ -140,8 +124,8 @@ export function applyCopyDetach(follow: CopyFollow): CopyFollow {
   return { ...follow, relationshipState: 'DETACHED', sessionKeyRevoked: true };
 }
 
-/** The follower's own leave (DETACH_KEEP): leaving twice is refused by its typed code and the record is not saved again. */
 export function applyCopyLeave(follow: CopyFollow): CopyFollow {
   refuseIfDetached(followRelationshipState(follow), 'leave');
   return applyCopyDetach(follow);
 }
+export { COPY_CONTROL_DISPOSITIONS };

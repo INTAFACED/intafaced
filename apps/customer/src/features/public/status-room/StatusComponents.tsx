@@ -1,126 +1,249 @@
-import { useMemo } from 'react';
-import { Button, Tag } from '@intafaced/ui/lit';
-import { useDataEnv, useSource } from '../../../data/hooks';
+import { useMemo, useState, type ReactNode } from 'react';
+import {
+  BentoGrid,
+  BentoTile,
+  BigState,
+  Icon,
+  Key,
+  Note,
+  Notice,
+  Panel,
+  PFoot,
+  ActionBar,
+  Row,
+  Rows,
+  Sheet,
+  Skel,
+  StatusWord,
+  Timeline,
+  UptimeRow,
+  UptimeRows,
+  type IconName,
+  type UptimeMark,
+} from '@intafaced/ui/app';
 import { refusalCopy } from '../../../data';
-import { statusPageFetcher, statusPostmortemsFetcher, type PublishedPostmortem, type StatusPage } from '../status';
+import type { Loadable } from '../../../data/types';
+import { navigate } from '../../../app/location';
+import type { MaintenanceWindow, PublishedPostmortem, StatusPage } from '../status';
 import { statusCopy } from '../status-copy';
-import { StatusBadgeShare } from './StatusBadgeShare';
-import { StatusSubscribe } from './StatusSubscribe';
 
-type CopyKey = Parameters<ReturnType<typeof statusCopy.useCopy>['t']>[0];
+type T = ReturnType<typeof statusCopy.useCopy>['t'];
 type Component = StatusPage['components'][number];
 type Incident = StatusPage['incidents'][number];
-
-/** A component's state as a tag's tone: operational reads up, an outage down, the rest neutral; the words say which. */
-const STATE_TONE: Record<Component['state'], 'up' | 'down' | 'neutral'> = {
-  operational: 'up',
-  degraded: 'neutral',
-  maintenance: 'neutral',
-  partial_outage: 'down',
-  major_outage: 'down',
-  no_data: 'neutral',
+type State = Component['state'];
+const STATE_TONE: Record<State, 'done' | 'waiting' | 'plain'> = {
+  operational: 'done',
+  degraded: 'waiting',
+  maintenance: 'waiting',
+  partial_outage: 'plain',
+  major_outage: 'plain',
+  no_data: 'plain',
 };
 
-const whenUtc = (instant: string) => `${instant.slice(0, 16).replace('T', ' ')} UTC`;
+const DAY_MARK: Record<State, UptimeMark> = {
+  operational: 'up',
+  degraded: 'part',
+  maintenance: 'part',
+  partial_outage: 'down',
+  major_outage: 'down',
+  no_data: 'none',
+};
 
-/**
- * The founders' components on /status (SP-status-01). Every state is one the service derived from a reading or a published
- * notice; a component with no current reading says "No data", and with none defined the page shows no overall status at all.
- */
-export function StatusComponents() {
+const OVERALL_ICON: Record<Exclude<StatusPage['overall'], 'none_defined'>, IconName> = {
+  operational: 'check',
+  degraded: 'alert',
+  partial_outage: 'alert',
+  major_outage: 'alert',
+  maintenance: 'calendar',
+  no_data: 'pulse',
+};
+const PHONE_DAYS = 60;
+
+export const whenUtc = (instant: string) => `${instant.slice(0, 16).replace('T', ' ')} UTC`;
+
+function daysUp(uptime: readonly { state: string | null }[]): { up: number; read: number } {
+  const read = uptime.filter((day) => day.state !== null);
+  return { up: read.filter((day) => day.state === 'operational').length, read: read.length };
+}
+
+function platformDaysUp(components: readonly Component[]): { up: number; read: number } {
+  const byDay = new Map<string, boolean>();
+  for (const component of components)
+    for (const day of component.uptime) {
+      if (day.state === null) continue;
+      byDay.set(day.date, (byDay.get(day.date) ?? true) && day.state === 'operational');
+    }
+  const days = [...byDay.values()];
+  return { up: days.filter(Boolean).length, read: days.length };
+}
+
+export function StatusHero({
+  load,
+  maintenance,
+  notices,
+  onBadge,
+}: {
+  load: Loadable<StatusPage>;
+  maintenance: Loadable<MaintenanceWindow[]>;
+  notices: Loadable<readonly unknown[]>;
+  onBadge: (() => void) | null;
+}) {
   const copy = statusCopy.useCopy();
-  const env = useDataEnv();
-  const source = useMemo(
-    () => env.poller.source<StatusPage>('public-status-page', statusPageFetcher(env.api), { intervalMs: 30_000 }),
-    [env],
-  );
-  const postmortemSource = useMemo(
-    () =>
-      env.poller.source<PublishedPostmortem[]>('public-status-postmortems', statusPostmortemsFetcher(env.api), {
-        intervalMs: 60_000,
-      }),
-    [env],
-  );
-  const load = useSource(source);
-  const postmortems = useSource(postmortemSource);
-  const postmortemOf = useMemo(
-    () => new Map(postmortems.status === 'ready' ? postmortems.data.map((p) => [p.incidentId, p] as const) : []),
-    [postmortems],
-  );
-  if (load.status === 'loading') return <p role="status">{copy.t('componentsLoading')}</p>;
-  if (load.status === 'refused') return <p role="alert">{refusalCopy(load.code).title || copy.t('componentsFailed')}</p>;
+  if (load.status === 'loading') return <Skel rows={2} label={copy.t('componentsLoading')} />;
   if (load.status !== 'ready')
     return (
-      <p role="alert">
-        {copy.t('componentsFailed')}
-        {load.status === 'error' ? (
-          <>
-            {' '}
-            <Button tone="quiet" onClick={load.retry}>
-              {copy.t('retry')}
-            </Button>
-          </>
-        ) : null}
-      </p>
+      <div className="app-c12">
+        <Notice
+          icon="refresh"
+          role="alert"
+          name={load.status === 'refused' ? refusalCopy(load.code).title || copy.t('componentsFailed') : copy.t('componentsFailed')}
+          action={
+            load.status === 'error' ? (
+              <Key variant="grey" onClick={load.retry}>
+                {copy.t('retry')}
+              </Key>
+            ) : undefined
+          }
+        />
+      </div>
     );
   const page = load.data;
+  const none = page.overall === 'none_defined';
+  const open = page.incidents.filter((i) => i.resolvedAt === null).length;
+  const up = platformDaysUp(page.components);
+  const days = page.settings.uptimeDays;
+  return (
+    <section
+      className="app-panel app-moneyhero app-feehero app-statushero"
+      aria-label={copy.t('heroLabel')}
+      data-testid={none ? undefined : 'status-overall'}
+      data-state={none ? undefined : page.overall}
+    >
+      <div>
+        <div className="app-balance__label">
+          <span className="app-label app-t2">{copy.t('heroLabel')}</span>
+        </div>
+        {page.overall === 'none_defined' ? (
+          <BigState icon="pulse" title={copy.t('notMeasured')} />
+        ) : (
+          <BigState icon={OVERALL_ICON[page.overall]} title={copy.t(`overall_${page.overall}` as const)} />
+        )}
+        <div className="app-balance__change">
+          <span className="app-balance__when">
+            {none ? (
+              copy.t('noneWhen')
+            ) : (
+              <>
+                <time dateTime={page.asOf} data-testid="status-asof">
+                  {`${copy.t('pageAsOf')} ${whenUtc(page.asOf)}`}
+                </time>
+                {page.overall === 'no_data' && <> · {copy.t('overall_no_data_body')}</>}
+              </>
+            )}
+          </span>
+        </div>
+      </div>
+      <div className="app-feehero__where">
+        {none ? null : (
+          <BentoGrid cols={4} label={copy.t('figuresLabel')}>
+            <BentoTile
+              label={days === null ? copy.t('figUpUnset') : copy.t('figUp', { days: String(days) })}
+              value={days === null || up.read === 0 ? copy.t('upUnset') : copy.t('upDays', { up: String(up.up), days: String(up.read) })}
+              trend={days !== null && up.read > 0 && up.up === up.read ? 'gain' : undefined}
+            />
+            <BentoTile label={copy.t('figOpenIncidents')} value={String(open)} trend={open > 0 ? 'loss' : undefined} />
+            <BentoTile label={copy.t('figNextMaintenance')} value={nextWindow(maintenance, copy.t)} />
+            <BentoTile
+              label={copy.t('figNotices')}
+              value={notices.status === 'ready' ? String(notices.data.length) : notices.status === 'empty' ? '0' : copy.t('nextNotRead')}
+            />
+          </BentoGrid>
+        )}
+      </div>
+      <div className="app-feehero__actions">
+        <ActionBar
+          label={copy.t('actions')}
+          actions={[
+            { id: 'emails', label: copy.t('actEmails'), icon: 'mail', href: '#subscribe', onPress: () => jump('subscribe') },
+            { id: 'notices', label: copy.t('actNotices'), icon: 'bell', href: '#notices', onPress: () => jump('notices') },
+            { id: 'feed', label: copy.t('actFeed'), icon: 'code', href: '/status?at=api', onPress: () => navigate('/status?at=api') },
+            ...(onBadge ? [{ id: 'badge' as const, label: copy.t('actBadge'), icon: 'copy' as const, onPress: onBadge }] : []),
+          ]}
+        />
+      </div>
+    </section>
+  );
+}
+
+function jump(id: string) {
+  const at = document.getElementById(id);
+  at?.scrollIntoView({ block: 'start' });
+  at?.querySelector<HTMLElement>('input, button, a')?.focus({ preventScroll: true });
+}
+
+function nextWindow(maintenance: Loadable<MaintenanceWindow[]>, t: T): string {
+  if (maintenance.status === 'empty') return t('nextNone');
+  if (maintenance.status !== 'ready') return t('nextNotRead');
+  const now = Date.now();
+  const next = maintenance.data
+    .map((w) => w.startsAt)
+    .filter((at): at is string => at !== null && Date.parse(at) >= now)
+    .sort()[0];
+  return next ? whenUtc(next) : t('nextNone');
+}
+
+export function StatusComponents({ load }: { load: Loadable<StatusPage> }) {
+  const copy = statusCopy.useCopy();
+  const ready = load.status === 'ready' && load.data.overall !== 'none_defined' ? load.data : null;
+  return (
+    <Panel
+      surface="ledger"
+      title={copy.t('componentsTitle')}
+      count={ready ? copy.t('componentsCount', { n: String(ready.components.length) }) : undefined}
+      action={ready ? <span className="app-label app-t3 app-only-laptop">{copy.t('componentsWhite')}</span> : undefined}
+      headingId="status-components"
+    >
+      <div data-testid="status-components">
+        {load.status === 'loading' ? <Skel rows={3} label={copy.t('componentsLoading')} /> : null}
+        {load.status !== 'loading' && load.status !== 'ready' ? (
+          <Rows>
+            <li>
+              <Row lead={<Icon name="alert" small />} name={copy.t('componentsHidden')} sub={copy.t('componentsHiddenSub')} />
+            </li>
+          </Rows>
+        ) : null}
+        {load.status === 'ready' ? <ComponentList page={load.data} /> : null}
+      </div>
+    </Panel>
+  );
+}
+
+function ComponentList({ page }: { page: StatusPage }) {
+  const copy = statusCopy.useCopy();
+  if (page.overall === 'none_defined')
+    return (
+      <div role="status" data-testid="status-components-none">
+        <Note name={copy.t('componentsNone')} />
+      </div>
+    );
   const grouped = groups(page.components);
   return (
     <>
-      {page.overall === 'none_defined' ? (
-        <section className="lt-stack" aria-labelledby="status-components" data-testid="status-components">
-          <h2 id="status-components">{copy.t('componentsTitle')}</h2>
-          <p role="status" data-testid="status-components-none">
-            {copy.t('componentsNone')}
-          </p>
-        </section>
-      ) : (
-        <>
-          <section className="lt-stack" role="status" data-testid="status-overall" data-state={page.overall}>
-            <h2>{copy.t(`overall_${page.overall}` as CopyKey)}</h2>
-            {page.overall === 'no_data' ? <p>{copy.t('overall_no_data_body')}</p> : null}
-          </section>
-          <section className="lt-stack" aria-labelledby="status-components" data-testid="status-components">
-            <h2 id="status-components">{copy.t('componentsTitle')}</h2>
-            <p className="lt-hint" data-testid="status-asof">
-              {copy.t('pageAsOf')} <time dateTime={page.asOf}>{whenUtc(page.asOf)}</time>
-            </p>
-            {grouped.map(([group, rows]) => (
-              <div key={group ?? ''} className="lt-stack">
-                {group !== null || grouped.length > 1 ? <h3>{group ?? copy.t('ungrouped')}</h3> : null}
-                <ul className="lt-stack">
-                  {rows.map((row) => (
-                    <ComponentRow key={row.id} row={row} uptimeDays={page.settings.uptimeDays} />
-                  ))}
-                </ul>
-              </div>
+      {grouped.map(([group, rows]) => (
+        <div key={group ?? ''}>
+          {group !== null || grouped.length > 1 ? <h3 className="app-pline">{group ?? copy.t('ungrouped')}</h3> : null}
+          <UptimeRows label={group ?? copy.t('componentsTitle')}>
+            {rows.map((row) => (
+              <ComponentRow key={row.id} row={row} uptimeDays={page.settings.uptimeDays} />
             ))}
-            {page.settings.uptimeDays === null ? (
-              <p className="lt-hint" data-testid="status-uptime-unset">
-                {copy.t('uptimeUnset')}
-              </p>
-            ) : (
-              <p className="lt-hint">{copy.t('uptimeNote')}</p>
-            )}
-          </section>
-        </>
-      )}
-      <section className="lt-stack" aria-labelledby="status-incidents" data-testid="status-incidents">
-        <h2 id="status-incidents">{copy.t('incidentsTitle')}</h2>
-        {page.incidents.length === 0 ? <p>{copy.t('incidentsNone')}</p> : null}
-        {page.incidents.some((i) => i.resolvedAt !== null) && (postmortems.status === 'error' || postmortems.status === 'refused') ? (
-          <p className="lt-hint" role="status" data-testid="status-postmortems-failed">
-            {postmortems.status === 'refused'
-              ? refusalCopy(postmortems.code).title || copy.t('postmortemsFailed')
-              : copy.t('postmortemsFailed')}
-          </p>
-        ) : null}
-        {page.incidents.map((incident) => (
-          <IncidentCard key={incident.id} incident={incident} names={page.components} postmortem={postmortemOf.get(incident.id) ?? null} />
-        ))}
-      </section>
-      <StatusBadgeShare components={page.components} />
-      <StatusSubscribe components={page.components} />
+          </UptimeRows>
+        </div>
+      ))}
+      {page.settings.uptimeDays === null ? (
+        <PFoot>
+          <span data-testid="status-uptime-unset">{copy.t('uptimeUnset')}</span>
+        </PFoot>
+      ) : null}
     </>
   );
 }
@@ -131,41 +254,107 @@ function groups(rows: readonly Component[]): [string | null, Component[]][] {
   return [...out.entries()];
 }
 
-function ComponentRow({ row, uptimeDays }: { row: Component; uptimeDays: number | null }) {
+function basisOf(row: Component, t: T): ReactNode {
+  return (
+    <>
+      {row.basis === 'reading' && row.reading ? (
+        <>
+          {t('basis_reading')} {row.reading.source} {t('readingAt')} {whenUtc(row.reading.observedAt)}
+        </>
+      ) : (
+        t(`basis_${row.basis}` as const)
+      )}
+      {row.source ? (
+        <>
+          {' '}
+          · {t('outsideSource')}: {row.source}
+        </>
+      ) : null}
+    </>
+  );
+}
+
+export function ComponentDetail({ row, uptimeDays }: { row: Component; uptimeDays: number | null }) {
   const copy = statusCopy.useCopy();
   return (
-    <li className="lt-stack" data-testid={`status-component-${row.id}`} data-state={row.state}>
-      <div className="lt-actions">
-        <strong>{row.name}</strong>
-        <Tag tone={STATE_TONE[row.state]}>{copy.t(`state_${row.state}` as CopyKey)}</Tag>
-      </div>
-      <p className="lt-hint">
-        {row.basis === 'reading' && row.reading ? (
-          <>
-            {copy.t('basis_reading')} {row.reading.source} {copy.t('readingAt')} {whenUtc(row.reading.observedAt)}
-          </>
-        ) : (
-          copy.t(`basis_${row.basis}` as CopyKey)
-        )}
-        {row.source ? (
-          <>
-            {' '}
-            · {copy.t('outsideSource')}: {row.source}
-          </>
-        ) : null}
-      </p>
-      {uptimeDays !== null ? (
-        <ol className="lt-uptime" aria-label={`${copy.t('uptimeLabel')}: ${row.name}`} data-testid={`status-uptime-${row.id}`}>
-          {row.uptime.map((day) => (
-            <li
-              key={day.date}
-              data-state={day.state ?? 'empty'}
-              title={`${day.date}: ${day.state ? copy.t(`state_${day.state}` as CopyKey) : copy.t('uptimeEmptyDay')}`}
-            />
-          ))}
-        </ol>
+    <>
+      <Rows>
+        <li data-testid="status-component-detail">
+          <Row
+            lead={<Icon name="pulse" small />}
+            name={<StatusWord tone={STATE_TONE[row.state]}>{copy.t(`state_${row.state}` as const)}</StatusWord>}
+            sub={basisOf(row, copy.t)}
+          />
+        </li>
+      </Rows>
+      {uptimeDays === null ? null : <p className="app-pline">{copy.t('uptimeNote')}</p>}
+    </>
+  );
+}
+
+function ComponentRow({ row, uptimeDays }: { row: Component; uptimeDays: number | null }) {
+  const copy = statusCopy.useCopy();
+  const [open, setOpen] = useState(false);
+  const days =
+    uptimeDays === null
+      ? []
+      : row.uptime.map((day) => ({
+          key: day.date,
+          mark: day.state ? DAY_MARK[day.state] : ('none' as const),
+          state: day.state ?? 'empty',
+          title: `${day.date}: ${day.state ? copy.t(`state_${day.state}` as const) : copy.t('uptimeEmptyDay')}`,
+        }));
+  const up = daysUp(row.uptime);
+  const state = <StatusWord tone={STATE_TONE[row.state]}>{copy.t(`state_${row.state}` as const)}</StatusWord>;
+  return (
+    <UptimeRow
+      testId={`status-component-${row.id}`}
+      dataState={row.state}
+      stripTestId={uptimeDays === null ? undefined : `status-uptime-${row.id}`}
+      name={row.name}
+      onPress={() => setOpen(true)}
+      pressLabel={copy.t('detailsOf', { name: row.name })}
+      state={
+        <>
+          {state}
+          {open ? (
+            <Sheet title={row.name} test={false} onClose={() => setOpen(false)}>
+              <ComponentDetail row={row} uptimeDays={uptimeDays} />
+            </Sheet>
+          ) : null}
+        </>
+      }
+      days={days}
+      label={`${copy.t('uptimeLabel')}: ${row.name}`}
+      from={`${days.length} ${copy.t('daysAgo')}`}
+      fromPhone={days.length > PHONE_DAYS ? `${PHONE_DAYS} ${copy.t('daysAgo')}` : undefined}
+      summary={up.read > 0 ? copy.t('stripUp', { up: String(up.up), days: String(up.read) }) : undefined}
+      to={copy.t('today')}
+    />
+  );
+}
+
+export function StatusIncidents({ page, postmortems }: { page: StatusPage; postmortems: Loadable<PublishedPostmortem[]> }) {
+  const copy = statusCopy.useCopy();
+  const postmortemOf = useMemo(
+    () => new Map(postmortems.status === 'ready' ? postmortems.data.map((p) => [p.incidentId, p] as const) : []),
+    [postmortems],
+  );
+  const anyOpen = page.incidents.some((i) => i.resolvedAt === null);
+  return (
+    <Panel title={anyOpen ? copy.t('incidentsTitle') : copy.t('pastIncidentsTitle')} headingId="status-incidents" testId="status-incidents">
+      {page.incidents.length === 0 ? <Note name={copy.t('incidentsNone')} /> : null}
+      {page.incidents.some((i) => i.resolvedAt !== null) && (postmortems.status === 'error' || postmortems.status === 'refused') ? (
+        <p className="app-pline" role="status" data-testid="status-postmortems-failed">
+          {postmortems.status === 'refused'
+            ? refusalCopy(postmortems.code).title || copy.t('postmortemsFailed')
+            : copy.t('postmortemsFailed')}
+        </p>
       ) : null}
-    </li>
+      {page.incidents.map((incident) => (
+        <IncidentCard key={incident.id} incident={incident} names={page.components} postmortem={postmortemOf.get(incident.id) ?? null} />
+      ))}
+    </Panel>
   );
 }
 
@@ -180,28 +369,50 @@ function IncidentCard({
 }) {
   const copy = statusCopy.useCopy();
   const affected = incident.components.map((id) => names.find((c) => c.id === id)?.name ?? id);
+  const updates = [...incident.updates].reverse();
   return (
-    <article className="lt-stack" id={`incident-${incident.id}`} data-testid={`status-incident-${incident.id}`}>
-      <h3>{incident.title}</h3>
-      <p className="lt-hint">
-        {incident.resolvedAt ? `${copy.t('incidentResolved')} ${whenUtc(incident.resolvedAt)}` : copy.t('incidentOpen')}
-        {incident.impact ? ` · ${copy.t(`impact_${incident.impact}` as CopyKey)}` : null} · {copy.t('incidentAffects')}:{' '}
-        {affected.length ? affected.join(', ') : copy.t('incidentNoComponent')}
-      </p>
-      <ol data-testid="status-timeline">
-        {[...incident.updates].reverse().map((update) => (
-          <li key={update.id}>
-            <span className="lt-hint">{whenUtc(update.publishedAt)}</span> <span>{update.body}</span>
-          </li>
-        ))}
-      </ol>
+    <article id={`incident-${incident.id}`} data-testid={`status-incident-${incident.id}`}>
+      <Rows>
+        <li>
+          <Row
+            lead={<Icon name="pulse" small />}
+            name={
+              <span role="heading" aria-level={3}>
+                {incident.title}
+              </span>
+            }
+            sub={
+              <>
+                {incident.impact ? `${copy.t(`impact_${incident.impact}` as const)} · ` : null}
+                {copy.t('incidentAffects')}: {affected.length ? affected.join(', ') : copy.t('incidentNoComponent')}
+              </>
+            }
+            trailing={
+              <StatusWord tone={incident.resolvedAt ? 'done' : 'waiting'}>
+                {incident.resolvedAt ? copy.t('incidentResolved') : copy.t('incidentOpen')}
+              </StatusWord>
+            }
+          />
+        </li>
+      </Rows>
+      <Timeline
+        testId="status-timeline"
+        items={updates.map((update, i) => ({
+          key: update.id,
+          word: update.resolves ? copy.t('incidentResolved') : i === updates.length - 1 ? copy.t('incidentFound') : copy.t('update'),
+          when: whenUtc(update.publishedAt),
+          body: update.body,
+        }))}
+      />
       {postmortem ? (
-        <section className="lt-stack" data-testid={`status-postmortem-${incident.id}`}>
-          <h4>{copy.t('postmortemTitle')}</h4>
-          <p className="lt-hint">
+        <section data-testid={`status-postmortem-${incident.id}`} aria-label={copy.t('postmortemTitle')}>
+          <h4 className="app-pline">{copy.t('postmortemTitle')}</h4>
+          <p className="app-pline">
             {copy.t('postmortemPublished')} {whenUtc(postmortem.publishedAt)}
           </p>
-          <p className="lt-pre-wrap">{postmortem.body}</p>
+          <p className="app-pline" style={{ whiteSpace: 'pre-wrap' }}>
+            {postmortem.body}
+          </p>
         </section>
       ) : null}
     </article>

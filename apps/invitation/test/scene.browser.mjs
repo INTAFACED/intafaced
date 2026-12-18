@@ -1,9 +1,3 @@
-// Living backdrop, proven in the built app (apps/invitation/dist). Run `pnpm --filter @intafaced/invitation build` first.
-//   node apps/invitation/test/scene.browser.mjs
-// No production writes: the capture call is answered by a local server that always fails (503).
-// Everything is read from the component's own data attributes and from the page's WebGL draw calls,
-// never from pixels, so it is deterministic under load. Time limits are generous; the one hard timing
-// rule (the 800 ms cap) is asserted as "not before ~800 ms, and well before the slow backdrop is ready".
 import { chromium, expect } from '@playwright/test';
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
@@ -22,7 +16,7 @@ const dist = resolve(front, 'dist');
 const server = createServer(async (request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname;
   if (path.startsWith('/api/')) {
-    for await (const _chunk of request); // drain
+    for await (const _chunk of request);
     response
       .writeHead(503, { 'content-type': 'application/json' })
       .end(JSON.stringify({ error: { message: 'ops.crm.storage_unavailable' } }));
@@ -52,11 +46,8 @@ const browser = await chromium.launch({
   ...(executablePath ? { executablePath } : {}),
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
-// A second browser with WebGL switched off, for the "no WebGL" fallback.
 let noGlBrowser;
 
-// Instruments every page: counts WebGL draws, records when the page's own signals flip (page-relative ms),
-// and lets a test fake the tab being hidden.
 const instrument = () => {
   window.__draws = 0;
   window.__t = {};
@@ -68,7 +59,6 @@ const instrument = () => {
     if (!C) continue;
     const d = C.prototype.drawArrays;
     C.prototype.drawArrays = function (...a) {
-      // Only the backdrop's own canvas counts (the hero button has a small shader of its own).
       if (this.canvas?.classList?.contains('lb__canvas')) window.__draws++;
       return d.apply(this, a);
     };
@@ -90,7 +80,6 @@ const instrument = () => {
 };
 
 const draws = (page) => page.evaluate(() => window.__draws);
-// The photo's own motion: the slow drift on .lb__photo and the light sweep on .lb__sweep i.
 const photoMotion = (page) =>
   page.evaluate(() => ({
     still: document.querySelector('[data-backdrop]').dataset.still,
@@ -114,7 +103,6 @@ async function open(browserRef, query = '', options = {}) {
   return { context, page, errors };
 }
 const ready = (page) => page.waitForSelector('[data-backdrop][data-ready="1"]', { timeout: 60000, state: 'attached' });
-// The ribbons loop parks one still frame once dim has settled; wait until the draw count stops moving.
 async function drawsHaveStopped(page, gap = 700, tries = 20) {
   for (let i = 0; i < tries; i++) {
     const a = await draws(page);
@@ -154,10 +142,8 @@ try {
     assert.ok((await draws(page)) > 0, 'ribbons draw');
     const t = await page.evaluate(() => window.__t);
     assert.ok(t.started != null && t.ready != null);
-    // The foreground never starts before the backdrop is ready unless the 800 ms cap hit first.
     assert.ok(t.started >= Math.min(t.ready, 780) - 50, `foreground started at ${t.started} before ready ${t.ready}`);
     await page.waitForFunction(() => window.__resolves >= 1, null, { timeout: 30000 });
-    // Leave the welcome through the app's own flow: the entrance must not replay.
     await page.getByRole('button', { name: 'Begin', exact: true }).click();
     await page.getByLabel('Your name', { exact: true }).waitFor();
     await page.waitForTimeout(500);
@@ -178,11 +164,9 @@ try {
     }));
     assert.deepEqual(state, { mode: 'photo', img: true, canvas: false, decoded: true });
     assert.equal(await draws(page), 0, 'photo variant never touches WebGL');
-    // Asked for on purpose, so it moves: this is the control that shows the still check below can fail.
     const motion = await photoMotion(page);
     assert.equal(motion.still, '0');
     assert.deepEqual([...motion.running].sort(), ['lb-drift', 'lb-sweep'], 'the requested photo drifts and sweeps');
-    // Content stacks above the fixed backdrop.
     await page.getByRole('button', { name: 'Begin', exact: true }).waitFor({ state: 'visible', timeout: 30000 });
     const above = await page.evaluate(() => {
       const top = document.querySelector('#welcome-title').getBoundingClientRect().top;
@@ -304,7 +288,6 @@ try {
   });
 
   await check('800 ms cap: a slow backdrop never holds the foreground (slow photo decode)', async () => {
-    // The image is held until the foreground has started, so the proof does not depend on how busy the machine is.
     let letImageThrough;
     const gate = new Promise((resolve) => (letImageThrough = resolve));
     const { context, page } = await open(browser, '?bg=photo', {

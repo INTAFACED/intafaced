@@ -1,6 +1,6 @@
 // World: restart
 import { test, expect } from './journey.mjs';
-import { OWN_AGENT, UNBUILT, agentsRun, openAgents, openOwnAgent } from './agents.mjs';
+import { OWN_AGENT, UNBUILT, agentsRun, openAgents, openOwnAgent, agentPages } from './agents.mjs';
 import { signIn, signUp } from './desk.mjs';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -13,7 +13,7 @@ import { api, EDGE, json, ORIGIN, restartService, ROOT, signOutBrowser, staffFre
 // (own.* through Edge), not only from the page.
 // #5's blank token lifetime and #6's unset model choice are the stack's TEST owner values switched off for one restart
 // of svc-agents (restartService), then back on. #5's frozen owner is a staff freeze of this run's account, lifted in the
-// same step (staffFreeze, staffRestore), so #6 to #8 act as the same person.
+// same step (staffFreeze, staffRestore), so #6 to #8 act as the same person; the freeze revokes the agent's token.
 const J = 'J-agents-03';
 const agents = agentsRun(J);
 
@@ -336,27 +336,62 @@ test(`${J} #5 opens the identity page: owner, scopes and expiry of the agent's o
   expect(call.status, JSON.stringify(call.body).slice(0, 300)).toBe(200);
   expect(call.body.result.data).toEqual(caller);
 
-  // A frozen owner makes the token fail too; lifted, the same token answers again.
+  // A frozen owner makes the token fail too: a staff freeze revokes every agent permission stored for the owner
+  // (identity's staffAccountFrozen, J-ops-console-04 #1), the agent's own token among them, and it stays revoked once
+  // staff lift the freeze: the owner issues a new one.
   const frozen = await staffFreeze(agents.account());
   expect(frozen).toBe(ownerId);
   try {
-    call = await agentCall(secret);
-    expect(call.status).toBe(403);
-    expect(call.body.error.message).toBe('agents.identity.owner_frozen');
+    // At once, before identity's announcement need have landed: refused, by the owner's freeze or by the revoke.
+    const answer = async () => {
+      const r = await agentCall(secret);
+      return { status: r.status, code: r.body?.error?.message ?? null };
+    };
+    const refusals = [
+      { status: 403, code: 'agents.identity.owner_frozen' },
+      { status: 401, code: 'agents.identity.token_revoked' },
+    ];
+    const seen = [await answer()];
+    expect(refusals).toContainEqual(seen[0]);
+    // Then revoked by the freeze, every answer on the way a refusal.
+    await expect
+      .poll(
+        async () => {
+          seen.push(await answer());
+          return seen.at(-1);
+        },
+        { timeout: 30_000, message: "the frozen owner's token was not revoked" },
+      )
+      .toEqual(refusals[1]);
+    expect(seen.filter((a) => !refusals.some((r) => r.status === a.status && r.code === a.code))).toEqual([]);
   } finally {
     await staffRestore(frozen);
   }
   call = await agentCall(secret);
-  expect(call.status, JSON.stringify(call.body).slice(0, 300)).toBe(200);
-  expect(call.body.result.data).toEqual(caller);
+  expect(call.status).toBe(401);
+  expect(call.body.error.message).toBe('agents.identity.token_revoked');
+  expect((await identityOf()).token).toMatchObject({ ...caller, state: 'revoked' });
 
-  // A revoke makes the next call fail.
+  // A new token after the lift answers who it acts as; a revoke makes its next call fail.
   await openOwnAgent(page, agents, 'Identity');
+  await identity()
+    .getByRole('button', { name: /^Issue (a new )?token$/ })
+    .click();
+  const fresh = await identity().getByTestId('agent-token').innerText();
+  expect(fresh).toMatch(/^agt_/);
+  expect(fresh).not.toBe(secret);
+  const renewed = (await identityOf()).token;
+  expect(renewed).toMatchObject({ agentId: agent.id, ownerId, scopes: agent.tools, revokedAt: null, state: 'active' });
+  const freshCaller = { agentId: agent.id, ownerId, scopes: renewed.scopes, expiresAt: renewed.expiresAt };
+  call = await agentCall(fresh);
+  expect(call.status, JSON.stringify(call.body).slice(0, 300)).toBe(200);
+  expect(call.body.result.data).toEqual(freshCaller);
+
   await identity().getByRole('button', { name: 'Revoke token' }).click();
   await expect(identity().getByRole('status')).toContainText('Revoked. The agent’s next call will fail.');
   await expect(facts().getByTestId('token-state')).toHaveText('Revoked');
-  expect((await identityOf()).token).toMatchObject({ ...caller, state: 'revoked' });
-  call = await agentCall(secret);
+  expect((await identityOf()).token).toMatchObject({ ...freshCaller, state: 'revoked' });
+  call = await agentCall(fresh);
   expect(call.status).toBe(401);
   expect(call.body.error.message).toBe('agents.identity.token_revoked');
 });
@@ -407,7 +442,7 @@ test(`${J} #6 once the model choice is set a draft appears whose tools passed th
   const assistant = main(page).getByRole('region', { name: 'Draft with the assistant' });
   const proposal = assistant.getByRole('region', { name: 'Proposed draft' });
   const describe = assistant.getByRole('textbox', { name: 'Describe the agent in plain words' });
-  await expect(assistant).toContainText('TEST engine: it drafts by rule from your words and calls no model.');
+  await expect(assistant).toContainText('Rule engine: it drafts by rule from your words and calls no model.');
   await expect(assistant.getByRole('note')).toHaveCount(0);
 
   // A tool the validator refuses never reaches the draft: asked for one that moves money, the draft leaves it out with
@@ -504,7 +539,7 @@ test(`${J} #7 publishes to a chosen surface, then edits and republishes: version
     await api(agents.account())
   ).post('/api/agents/trpc/own.limits.set', { id: agent.id, perCall: '0.5', perSession: '1', perPeriod: '5' });
   expect(limits.status, JSON.stringify(limits.body).slice(0, 300)).toBe(200);
-  const tabs = page.getByRole('group', { name: 'Agent pages' });
+  const tabs = await agentPages(page);
   const sessionPanel = main(page).getByRole('region', { name: 'Session' });
   await tabs.getByRole('button', { name: 'Limits', exact: true }).click();
   await sessionPanel.getByRole('button', { name: 'Open a session' }).click();
@@ -606,7 +641,8 @@ test(`${J} #8 shares the agent with a co-owner and deletes a spare draft: a grou
   expect(unconfirmed.status).toBe(400);
   expect(unconfirmed.body.error.message).toBe('agents.own.delete_unconfirmed');
   expect((await ownAgents()).map((row) => row.id)).toContain(spareId);
-  await openAgents(page, agents);
+  // The drawn home lists the agents; deleting a draft is in Sessions, under "Agents you made".
+  await openAgents(page, agents, 'Sessions');
   const spare = main(page).getByRole('row').filter({ hasText: SPARE });
   await spare.getByRole('button', { name: 'Delete draft' }).click();
   const confirm = page.getByRole('alertdialog', { name: 'Delete this draft?' });

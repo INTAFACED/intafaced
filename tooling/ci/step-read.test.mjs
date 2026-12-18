@@ -5,8 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseStepWords } from './test-judge.mjs';
 import {
+  MAX_STEPS_PER_CALL,
   READ_SCHEMA,
   buildReads,
+  chunkSteps,
   cmdRead,
   countSample,
   laterInSerial,
@@ -15,7 +17,8 @@ import {
   secondReason,
   writeReads,
 } from './step-read.mjs';
-import { STEP_PICTURE, attach, fetchRun, picturesIn, waitOver } from './step-pictures.mjs';
+import * as stepPictures from './step-pictures.mjs';
+import { STEP_PICTURE, attach, fetchRun, listArtifacts, picturesIn, waitOver } from './step-pictures.mjs';
 
 const HEAD = 'a'.repeat(40);
 const BASE = 'b'.repeat(40);
@@ -37,7 +40,6 @@ const WORDS_MD = [
   '| 1 | Sends the coins | The ledger shows them gone | S | none |',
 ].join('\n');
 const words = async () => ({ words: parseStepWords(WORDS_MD), ref: 'c'.repeat(40) });
-// A run id whose sample holds none of J-x-01's steps (asserted below).
 const RUN = '1006';
 
 const JFILE = [
@@ -81,9 +83,6 @@ const fakeSrc = (diff = DIFF, head = {}) => {
 };
 const answer = (reads) => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, structured_output: { reads } });
 const env = { GITHUB_RUN_ID: '42', GITHUB_RUN_ATTEMPT: '1', GITHUB_REPOSITORY: 'INTAFACED/intafaced' };
-// Shards unpacked as step-pictures.mjs fetchRun leaves them: <run>-<attempt>/<artifact>/ holding the report.json and the
-// pictures under their absolute paths less the leading slash, as real-app-journeys.yml uploads them. `tests`: title -> has
-// a picture. `runs`: more run folders, newest last.
 const shards = (tests, { root = tmp(), run = '900-1' } = {}) => {
   const art = join(root, run, 'real-app-journeys-shard-1');
   const specs = Object.entries(tests).map(([title, has], i) => {
@@ -114,7 +113,6 @@ test('a step whose own test changed is read, with its words and its journey file
 });
 
 test('a step with tests in two files of a split journey is read from both; its test_file is the one the PR changed (#7905)', async () => {
-  // `-` sorts before `.`, so the sibling J-x-01-blocked.pw.mjs comes first: the read once gave the reader only it.
   const sibling = JFILE.replace('toBe(1);', "toBe('SIBLING_CHECK');");
   const src = fakeSrc(DIFF, { [`${RA}/J-x-01-blocked.pw.mjs`]: sibling });
   const journeys = src.journeys;
@@ -262,7 +260,6 @@ test('planted WEAK: the read records WEAK, the status fails, and the step words 
   assert.match(doc.steps[0].readers[0].note, /withheld/);
   for (const secret of ['deposit exactly', 'private balance', 'hidden page', 'quiet desk']) assert.ok(!raw.includes(secret), secret);
   assert.equal(readFileSync(join(dir, 'status.tsv'), 'utf8'), "failure\t1 WEAK (the CI review's proof read)\n");
-  // The control: FAITHFUL is a success.
   writeFileSync(
     join(dir, 'answer.json'),
     answer([{ step: 'J-x-01 #2', verdict: 'FAITHFUL', refusal: false, note: 'a.pw.mjs:7 toBe', picture: 'SHOWN', picture_note: '' }]),
@@ -337,20 +334,16 @@ test("the workflow: the read is a job of its own after the review, never fails a
   assert.match(job, /\n {6}READER_MODEL: (\S+)\n {6}READER_EFFORT: medium\n/);
   assert.equal(job.match(/--model "\$READER_MODEL" --effort "\$READER_EFFORT"/g).length, 1);
   assert.match(job, /--setting-sources "" --strict-mcp-config --mcp-config '\{"mcpServers":\{\}\}'/);
-  // Every failure is a warning and an exit 0, so the job never reads as a red check.
   const reads = job.slice(job.indexOf('- name: Read the steps (proof v2)'), job.indexOf('- name: Post the proof read status'));
   for (const cmd of reads.match(/^ {10}(node|had=|for pid) .*$/gm)) assert.match(cmd, /\|\| no "/, cmd);
   assert.match(job, /\|\| echo "::warning::the proof read status wasn't posted"/);
-  // The review's two calls keep their pinned model at main's effort (medium since OWNER 259, #7676), and the reader runs on
-  // the review's model too (project-state OWNER 282), so the count can't overstate through a more lenient reader.
-  const models = [...review.matchAll(/--model (\S+) --effort medium/g)].map((m) => m[1]);
-  assert.equal(models.length, 2);
-  assert.equal(models[1], models[0]);
-  assert.equal(/\n {6}READER_MODEL: (\S+)\n/.exec(job)[1], models[0]);
+  const calls = [...review.matchAll(/--model "\$REVIEW_MODEL" --effort "\$REVIEW_EFFORT"/g)];
+  assert.equal(calls.length, 3, "the review's two CLI calls and its credit call (project-state#4724)");
+  const deepModel = /deep\) REVIEW_MODEL=(\S+) ;;/.exec(review)?.[1];
+  assert.ok(deepModel, 'deep tier pins a model');
+  assert.equal(/\n {6}READER_MODEL: (\S+)\n/.exec(job)[1], deepModel);
 });
 
-// In a serial file a step's own test, for the count, holds every step above it (project-state test-hash.mjs), so a
-// change to #1 is a change to #2's own test too: both are read, or #2 is left unread on main.
 test('in a serial file, a change to one step reads it and every step below it; not one above, not in a parallel file', async () => {
   const SERIAL = JFILE.replace("const J = 'J-x-01';", "const J = 'J-x-01';\ntest.describe.configure({ mode: 'serial' });");
   const changeOne = [
@@ -379,8 +372,6 @@ test('in a serial file, a change to one step reads it and every step below it; n
   assert.deepEqual(laterInSerial(SERIAL, 'J-x-01', new Set()), []);
 });
 
-// project-state #2693: J-charts-desk-14 (#8569) merged with eight FAITHFUL reads while its chart had zero height; the
-// picture of each step's end screen, from the journeys run on the head, is now the read's input too.
 test('#2693: each step gets its own end picture from the newest run; a step with none is NOT READ and never a pass', async () => {
   const dir = tmp();
   await writeReads(dir, { src: fakeSrc(DOCS), base: BASE, head: HEAD, pr: 7, title: 'svc: J-x-01 #1 #2', loadWords: words, runId: RUN });
@@ -395,7 +386,6 @@ test('#2693: each step gets its own end picture from the newest run; a step with
     prompt,
     /BEGIN PICTURES[^\n]*\nJ-x-01 #1: \/.*901-1\/real-app-journeys-shard-1\/tmp\/intafaced-real-app\/results\/t0\/test-finished-1\.png\nJ-x-01 #2: no picture \(answer picture NOT READ\)\nEND PICTURES\nAnswer with the structured reads only\.$/,
   );
-  // The reader can't make a step with no picture pass by answering SHOWN.
   writeFileSync(
     join(dir, 'answer.json'),
     answer([
@@ -445,6 +435,89 @@ test('#2693: the wait ends when every step has its picture or every journeys run
   assert.equal(waitOver({ steps: ['J-x-01 #2'], pictures, runs: [{ id: 1, status: 'completed' }] }).over, true);
 });
 
+test("#11343: a head that carries an earlier commit's journeys run takes the step's picture from that run", async () => {
+  const HEAD_SHA = 'a'.repeat(40);
+  const CARRIED = 'b'.repeat(40);
+  const picDir = tmp();
+  const runsOn = {
+    [HEAD_SHA]: [{ id: 46193184529, head_sha: HEAD_SHA, status: 'completed' }],
+    [CARRIED]: [{ id: 46192749893, head_sha: CARRIED, status: 'completed' }],
+  };
+  const fetched = [];
+  const io = {
+    runsOn: async (sha) => runsOn[sha] ?? [],
+    carried: async () => [CARRIED],
+    deferred: async () => false,
+    fetch: async (run) => {
+      fetched.push(run.id);
+      if (run.id === 46192749893) shards({ 'J-derivatives-25 #1 sees': true }, { root: picDir, run: `${run.id}-1` });
+      else mkdirSync(join(picDir, `${run.id}-1`), { recursive: true });
+    },
+  };
+  const { pollOnce } = stepPictures;
+  assert.equal(typeof pollOnce, 'function', 'the wait has no poll that reads the runs a head carries');
+  const state = {};
+  const v = await pollOnce({ sha: HEAD_SHA, steps: ['J-derivatives-25 #1'], picDir, io, state });
+  assert.deepEqual(fetched.sort(), [46192749893, 46193184529]);
+  assert.equal(v.over, true);
+  assert.equal(v.why, 'every step has its picture');
+  assert.equal(picturesIn(picDir).get('J-derivatives-25#1').run, '46192749893');
+  runsOn[CARRIED][0].status = 'in_progress';
+  const going = await pollOnce({ sha: HEAD_SHA, steps: ['J-derivatives-25 #2'], picDir: tmp(), io, state: {} });
+  assert.equal(going.over, false);
+  assert.match(going.why, /46192749893 not finished/);
+});
+
+test('#4453 planted: a poll stopped by a spent API budget holds the wait until the reset, then reads the pictures', async () => {
+  const HEAD_SHA = 'c'.repeat(40);
+  const picDir = tmp();
+  const now = Date.parse('2026-12-05T15:35:00Z');
+  const reset = Date.parse('2026-12-05T15:50:00Z') / 1000;
+  let spent = true;
+  const io = {
+    runsOn: async () => {
+      if (spent) {
+        const e = new Error(
+          `Command failed: gh api repos/INTAFACED/intafaced/actions/workflows/real-app-journeys.yml/runs?head_sha=${HEAD_SHA}&per_page=50`,
+        );
+        e.stderr =
+          'gh: API rate limit exceeded for installation. If you reach out to GitHub Support for help, please include the request ID D808';
+        throw e;
+      }
+      return [{ id: 47529623311, head_sha: HEAD_SHA, status: 'completed' }];
+    },
+    carried: async () => [],
+    deferred: async () => false,
+    fetch: async (run) => shards({ 'J-cex-spot-05 #1 sees': true }, { root: picDir, run: `${run.id}-1` }),
+    reset: async () => reset,
+  };
+  const { pollOnce, nextPoll } = stepPictures;
+  let v;
+  await assert.doesNotReject(async () => {
+    v = await pollOnce({ sha: HEAD_SHA, steps: ['J-cex-spot-05 #1'], picDir, io, state: {} });
+  }, 'a spent budget ended the poll as a failure, and the wait gave up at its own minutes');
+  assert.equal(v.over, false);
+  assert.equal(v.resetAt, reset);
+  assert.match(v.why, /budget is spent until 15:50 UTC/);
+  const held = nextPoll(now, v, now);
+  assert.ok(held.until >= reset * 1000, 'the wait ends before the reset');
+  assert.ok(held.sleep >= reset * 1000 - now, 'the next poll comes before the reset');
+  assert.deepEqual(
+    nextPoll(now, { over: false, why: 'journeys run 1 not finished' }, now),
+    { until: now, sleep: 60_000 },
+    'another wait is unchanged',
+  );
+  assert.equal(nextPoll(now, { over: false, resetAt: now / 1000 + 3 * 3600 }, now).until, now, 'a reset hours off holds nothing');
+  spent = false;
+  const after = await pollOnce({ sha: HEAD_SHA, steps: ['J-cex-spot-05 #1'], picDir, io, state: {} });
+  assert.equal(after.over, true);
+  assert.equal(picturesIn(picDir).get('J-cex-spot-05#1').run, '47529623311');
+  io.runsOn = async () => {
+    throw new Error('HTTP 502');
+  };
+  await assert.rejects(pollOnce({ sha: HEAD_SHA, steps: ['J-cex-spot-05 #1'], picDir: tmp(), io, state: {} }), /502/);
+});
+
 test('#2693 review S5 planted: a picture that is a link, or that climbs out of its shard, is no picture', async () => {
   const { symlinkSync } = await import('node:fs');
   const root = shards({ 'J-x-01 #1 does': true, 'J-x-01 #2 sees': false, 'J-x-01 #3 climbs': false });
@@ -453,7 +526,6 @@ test('#2693 review S5 planted: a picture that is a link, or that climbs out of i
   const doc = JSON.parse(readFileSync(report, 'utf8'));
   const secret = join(root, 'secret.png');
   writeFileSync(secret, 'key');
-  // #2: its picture is a link to a file outside the shard; #3: its path climbs out of the shard.
   mkdirSync(join(art, 'tmp/intafaced-real-app/results/t1'), { recursive: true });
   symlinkSync(secret, join(art, 'tmp/intafaced-real-app/results/t1/test-finished-1.png'));
   doc.suites[0].suites[0].specs[2].tests[0].results[0].attachments[0].path = '/../../secret.png';
@@ -464,9 +536,6 @@ test('#2693 review S5 planted: a picture that is a link, or that climbs out of i
   assert.equal(pics.has('J-x-01#3'), false, 'a path out of the shard');
 });
 
-// project-state #2952: J-derivatives-01 #2 at run 44213652045 attached eight window pictures, seven of them a campaigns
-// page an earlier file left open, and the reader was shown the last one listed, a campaigns page: NOT SHOWN. The test's own
-// whole page, attached as STEP_PICTURE, is the step's picture wherever it stands in the list.
 test('#2952 planted: the step picture is chosen over the window pictures of other pages; without one, the last stays', () => {
   const root = shards({ 'J-x-01 #1 does': true, 'J-x-01 #2 sees': true });
   const art = join(root, '900-1', 'real-app-journeys-shard-1');
@@ -488,14 +557,10 @@ test('#2952 planted: the step picture is chosen over the window pictures of othe
   const pics = picturesIn(root);
   assert.match(pics.get('J-x-01#1').file, /t0\/step-picture\.png$/, 'the step picture, not the last window picture');
   assert.match(pics.get('J-x-01#2').file, /t1\/test-finished-1\.png$/, 'the control: no step picture, the last stays');
-  // The fixture that attaches it names it the same.
   const fixture = readFileSync(new URL('../../apps/customer/tests/real-app/journey.mjs', import.meta.url), 'utf8');
   assert.match(fixture, new RegExp(`const STEP_PICTURE = '${STEP_PICTURE}';`));
 });
 
-// project-state #3162: a local read fetched about 60 shard zips in a row with no retry, and one transient HTTP 503 on any
-// of them ended the whole read with no read. A failed shard is tried again (shard-download.mjs's rule); a refusal is not,
-// and the last failure still ends the fetch with no .done.
 const failing = (code) => {
   const e = new Error('Command failed: sh -c gh api ...');
   e.stderr = Buffer.from(`gh: HTTP ${code}`);
@@ -542,8 +607,6 @@ test('a shard that keeps failing, or is refused, still ends the fetch, and no .d
   }
 });
 
-// A BROKEN picture's finding was lost in the one `note` the test verdict also uses: the read now keeps the reader's
-// picture_note as picture.note, so the builder who takes the step knows what to fix. It changes no verdict, cap or status.
 test('a BROKEN or NOT SHOWN picture keeps its picture_note as picture.note; verdicts, caps and a SHOWN read are unchanged', async () => {
   const dir = tmp();
   await writeReads(dir, { src: fakeSrc(DOCS), base: BASE, head: HEAD, pr: 7, title: 'svc: J-x-01 #1 #2', loadWords: words, runId: RUN });
@@ -560,7 +623,6 @@ test('a BROKEN or NOT SHOWN picture keeps its picture_note as picture.note; verd
     assert.equal(v.ok, true, v.why);
     return { v, raw: readFileSync(join(dir, 'read.json'), 'utf8'), status: readFileSync(join(dir, 'status.tsv'), 'utf8') };
   };
-  // An answer without the field is not well-formed, as one without its note is: no read.
   for (const bad of [
     { picture: 'BROKEN' },
     { picture: 'BROKEN', picture_note: 7 },
@@ -589,18 +651,165 @@ test('a BROKEN or NOT SHOWN picture keeps its picture_note as picture.note; verd
   assert.equal(after.status, before.status, 'the status is the same with or without the finding');
   const strip = (raw) => JSON.parse(raw).steps.map(({ picture: { note: _note, ...p }, ...s }) => ({ ...s, picture: p }));
   assert.deepEqual(strip(after.raw), strip(before.raw), 'the finding adds picture.note and changes nothing else');
-  // A blank finding is no note, and the run's log says so.
   assert.equal(JSON.parse(before.raw).steps[0].picture.note, undefined);
   assert.match(before.v.why, /; 2 BROKEN or NOT SHOWN picture\(s\) without the reader's picture_note$/);
   assert.doesNotMatch(after.v.why, /without the reader's picture_note/);
-  // A SHOWN read is the same file whatever picture_note says; so is a step with no picture (NOT READ).
   const shown = read({ picture: 'SHOWN', picture_note: '' }, { picture: 'SHOWN', picture_note: '' });
   assert.equal(read({ picture: 'SHOWN', picture_note: chart }, { picture: 'SHOWN', picture_note: chart }).raw, shown.raw);
   assert.deepEqual(Object.keys(JSON.parse(shown.raw).steps[0].picture), ['seen', 'file', 'run', 'capped']);
-  // The finding is public, so step words in it are withheld like a note's.
   const leak = read(
     { picture: 'BROKEN', picture_note: 'it never checks that the balance equals the deposit exactly' },
     { picture: 'SHOWN', picture_note: '' },
   );
   assert.match(JSON.parse(leak.raw).steps[0].picture.note, /withheld/);
+});
+
+// Catches: multi-journey PRs stuffing dozens of steps and end pictures into one proof-read CLI call, exhausting its turns so most steps land as picture NOT READ and void main's proof; types, lint, and small-PR tests miss large-PR chunking.
+test('large PRs split into <=6-step chunks with per-chunk pictures and merge into one read.json; small PRs stay unchunked', async () => {
+  assert.deepEqual(chunkSteps(['J-a-01 #1', 'J-a-01 #2', 'J-b-01 #1', 'J-b-01 #2', 'J-b-01 #3', 'J-c-01 #1', 'J-c-01 #2'], 6), [
+    ['J-a-01 #1', 'J-a-01 #2', 'J-b-01 #1', 'J-b-01 #2', 'J-b-01 #3'],
+    ['J-c-01 #1', 'J-c-01 #2'],
+  ]);
+  assert.deepEqual(chunkSteps(['J-a-01 #1', 'J-a-01 #2', 'J-a-01 #3', 'J-a-01 #4', 'J-a-01 #5', 'J-a-01 #6', 'J-a-01 #7'], 6), [
+    ['J-a-01 #1', 'J-a-01 #2', 'J-a-01 #3', 'J-a-01 #4', 'J-a-01 #5', 'J-a-01 #6'],
+    ['J-a-01 #7'],
+  ]);
+
+  const smallDir = tmp();
+  await writeReads(smallDir, {
+    src: fakeSrc(DOCS),
+    base: BASE,
+    head: HEAD,
+    pr: 7,
+    title: 'svc: J-x-01 #1 #2',
+    loadWords: words,
+    runId: RUN,
+  });
+  assert.equal(existsSync(join(smallDir, 'chunks')), false, 'small PR stays unchunked');
+
+  const journeys = ['J-a-01', 'J-b-01', 'J-c-01', 'J-d-01'];
+  const mdLines = [];
+  const files = {};
+  const picSpecs = {};
+  const titleParts = [];
+  for (const j of journeys) {
+    mdLines.push(
+      `## ${j}: Journey ${j}`,
+      '- Starts: signed in',
+      '- Money: none',
+      '',
+      '| # | The person does | They see | Slices | Proof |',
+      '| - | - | - | - | - |',
+    );
+    const tests = [`const J = '${j}';`];
+    for (let n = 1; n <= 4; n++) {
+      mdLines.push(`| ${n} | Does ${j} step ${n} | Sees ${j} result ${n} | S-${n} | none |`);
+      tests.push(`test(\`\${J} #${n} checks ${n}\`, async () => { expect(1).toBe(1); });`);
+      picSpecs[`${j} #${n} checks ${n}`] = true;
+      titleParts.push(`${j} #${n}`);
+    }
+    mdLines.push('');
+    files[`${RA}/${j}.pw.mjs`] = tests.join('\n');
+  }
+  const manySrc = {
+    diff: async () => ({ diff: DOCS, mergeBase: BASE }),
+    read: async (_sha, p) => files[p] ?? null,
+    journeys: async () => Object.keys(files).sort(),
+  };
+  const manyWords = async () => ({ words: parseStepWords(mdLines.join('\n')), ref: '9'.repeat(40) });
+  const dir = tmp();
+  const prep = await writeReads(dir, {
+    src: manySrc,
+    base: BASE,
+    head: HEAD,
+    pr: 99,
+    title: `bulk: ${titleParts.join(' ')}`,
+    loadWords: manyWords,
+    runId: RUN,
+  });
+  assert.match(prep, /16 step\(s\) in 4 chunk\(s\)/);
+  const meta = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'));
+  assert.equal(meta.chunks.length, 4);
+  for (const chunk of meta.chunks) assert.ok(chunk.length <= MAX_STEPS_PER_CALL);
+
+  attach(dir, shards(picSpecs));
+  for (const [i, chunk] of meta.chunks.entries()) {
+    const prompt = readFileSync(join(dir, 'chunks', String(i), 'prompt.txt'), 'utf8');
+    for (const s of chunk) assert.match(prompt, new RegExp(`${s}: .*test-finished-1\\.png`));
+    const other = meta.required.find((s) => !chunk.includes(s));
+    assert.doesNotMatch(prompt, new RegExp(`^${other}:`, 'm'), 'chunk prompt names only its own pictures');
+  }
+
+  for (const [i, chunk] of meta.chunks.entries()) {
+    writeFileSync(
+      join(dir, 'chunks', String(i), 'answer.json'),
+      answer(
+        chunk.map((step) => ({ step, verdict: 'FAITHFUL', refusal: false, note: `checked ${step}`, picture: 'SHOWN', picture_note: '' })),
+      ),
+    );
+  }
+  if (meta.secondRequired.length) {
+    if (meta.secondChunks) {
+      for (const [i, chunk] of meta.secondChunks.entries()) {
+        writeFileSync(
+          join(dir, 'second', 'chunks', String(i), 'answer.json'),
+          answer(
+            chunk.map((step) => ({
+              step,
+              verdict: 'FAITHFUL',
+              refusal: false,
+              note: `second ${step}`,
+              picture: 'SHOWN',
+              picture_note: '',
+            })),
+          ),
+        );
+      }
+    } else {
+      writeFileSync(
+        join(dir, 'second', 'answer.json'),
+        answer(
+          meta.secondRequired.map((step) => ({
+            step,
+            verdict: 'FAITHFUL',
+            refusal: false,
+            note: `second ${step}`,
+            picture: 'SHOWN',
+            picture_note: '',
+          })),
+        ),
+      );
+    }
+  }
+  const merged = cmdRead(dir, env);
+  assert.equal(merged.ok, true, merged.why);
+  const doc = JSON.parse(readFileSync(join(dir, 'read.json'), 'utf8'));
+  assert.equal(doc.steps.length, 16);
+  assert.ok(doc.steps.every((s) => s.readers[0].verdict === 'FAITHFUL' && s.picture.seen === 'SHOWN'));
+
+  writeFileSync(join(dir, 'chunks', '2', 'answer.json'), 'not json');
+  assert.equal(cmdRead(dir, env).ok, false, 'fails closed when any chunk answer is broken');
+});
+
+// Catches: step-pictures.mjs stopping at page 1 (per_page=100) when a Real-app journeys run accumulates >100 shard artifacts across retries, silently dropping shards past #100 to picture NOT READ.
+test('listArtifacts paginates past per_page=100 so retries never drop shard pictures', () => {
+  const pages = [];
+  const fakeGet = (path) => {
+    pages.push(path);
+    if (path.endsWith('page=1'))
+      return {
+        total_count: 115,
+        artifacts: Array.from({ length: 100 }, (_, i) => ({ id: i + 1, name: `real-app-journeys-shard-${i + 1}` })),
+      };
+    if (path.endsWith('page=2'))
+      return {
+        total_count: 115,
+        artifacts: Array.from({ length: 15 }, (_, i) => ({ id: 101 + i, name: `real-app-journeys-shard-${101 + i}` })),
+      };
+    throw new Error(`unexpected page: ${path}`);
+  };
+  const all = listArtifacts('INTAFACED/intafaced', { id: 42 }, fakeGet);
+  assert.equal(all.length, 115);
+  assert.equal(pages.length, 2);
+  assert.equal(all.at(-1).id, 115);
 });

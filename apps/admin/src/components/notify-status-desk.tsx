@@ -23,15 +23,6 @@ import {
   type StatusPage,
 } from '@/lib/notify/status-model';
 
-/**
- * STATUS PAGE DESK (SP-status-01, SP-status-05).
- *
- * What visitors read on /status now, with the source and age of each component's reading; the founders' definition of the
- * page (components, groups, outside sources and three owner values, saved from the revision read with a reason); readings
- * entered by hand for an outside component; and a badge snippet per component. Nothing here sets a state by itself: a
- * state comes from a reading or a published notice, and a blank owner value stays blank.
- */
-
 const TONE: Record<keyof typeof STATE_WORDS, ChipTone> = {
   operational: 'live',
   degraded: 'warn',
@@ -434,10 +425,8 @@ export function NotifyStatusDesk({ initial }: { initial: StatusDeskView }) {
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<StatusDeskReply | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  // Remounts the forms on every fresh read, so they start from what the service holds now.
   const [generation, setGeneration] = useState(0);
 
-  /** Reads the desk again; the caller holds `busy`. */
   const reread = useCallback(async () => {
     const next = await fetchStatusDesk();
     setLoadFailed(next === null);
@@ -459,8 +448,6 @@ export function NotifyStatusDesk({ initial }: { initial: StatusDeskView }) {
       setBusy(true);
       const result = await postStatusChange(body);
       setReply(result);
-      // A stored change, or an outcome nobody can be sure of, both change what the page should say: read it again before
-      // any control is enabled again, so a second click cannot act on the old revision.
       if (result.ok || result.changed === 'unknown') await reread();
       setBusy(false);
     },

@@ -1,13 +1,3 @@
-//! The \`runtime\` slice's thinking half against a real Postgres (\`TEST_DATABASE_URL_AGENTS\` or \`TEST_DATABASE_URL\`, a
-//! server whose admin database name ends in \`_test\`), each test in its own throwaway database migrated by the crate's
-//! own runner. Without a URL it skips; with \`REQUIRE_POSTGRES=1\` it fails.
-//!
-//! The cases of \`services/svc-agents/src/runtime.test.ts\` that drive \`think\`, sessions, spend holds and the action
-//! log, ported case for case onto \`svc_agents::runtime\` (each test names its source): per-task routing, the guardrail
-//! and spend-hold cases, the action log, provider failure and the events. The provider is the crate's deterministic
-//! mock (wrapped where the TypeScript wraps the gateway), the ledger a double-entry fake that books each recipe once per
-//! key as \`MemoryLedger\` does, and the bus an in-memory list. The cases that run a tool (\`runtime.act\`) are
-//! \`tests/runtime_act_pg.rs\`'s.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -55,7 +45,6 @@ const USER_A: &str = "11111111-1111-4111-8111-111111111111";
 const USER_B: &str = "22222222-2222-4222-8222-222222222222";
 const FEE: &str = "IFC";
 
-/// The TypeScript's \`TABLE\`: model values are aliases, prices exact at these token counts.
 const TABLE: &str = r#"{"routes":[
   {"task":"plan","providerId":"primary","model":"reasoning-lg","maxOutputTokens":256,"price":{"inputPerMillion":"3","outputPerMillion":"15"}},
   {"task":"quick","providerId":"primary","model":"fast-sm","maxOutputTokens":64,"price":{"inputPerMillion":"0.25","outputPerMillion":"1.25"}},
@@ -75,7 +64,6 @@ fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-/// \`PROBE\` (and its variants): \`trade.quote\` read, \`trade.order\` write with approval and a budget of one.
 fn guardrail(agent_id: &str, version: i64, max_spend: Option<&str>, extra_tool: &str) -> Json {
     let spend = max_spend.map_or_else(|| "null".to_owned(), |s| format!("\"{s}\""));
     json::parse(&format!(
@@ -99,7 +87,6 @@ fn messages(text: &str) -> Vec<ChatMessage> {
 
 const STAKE: &str = "Where do I stake?";
 
-/// \`expectedUsage\`: the exact usage the mock reports for a task, computed from the request, not from the code.
 fn expected_usage(task: &str, max_output_tokens: Option<i64>) -> (Route, TokenUsage) {
     let r = route(task);
     let request = CompletionRequest {
@@ -122,7 +109,6 @@ fn cost_of(r: &Route, usage: TokenUsage) -> Amount {
     usage_cost(usage.input_tokens, usage.output_tokens, &r.price.unwrap()).unwrap()
 }
 
-/// The route's worst case at its ceiling (or \`output\` tokens), as the hold reserves it.
 fn worst_of(task: &str, output: Option<i64>) -> Amount {
     let r = route(task);
     usage_cost(
@@ -133,9 +119,6 @@ fn worst_of(task: &str, output: Option<i64>) -> Amount {
     .unwrap()
 }
 
-// ── The fakes ───────────────────────────────────────────────────────────────
-
-/// \`MemoryLedger\` as far as these tests read it: double entry, each recipe booked once under its key.
 #[derive(Default)]
 struct Book {
     by_key: BTreeMap<String, String>,
@@ -150,7 +133,6 @@ fn available_account(user: &str) -> String {
 }
 
 impl FakeLedger {
-    /// \`recipes.deposit\`: the user's available up, the rail's down.
     fn deposit(&self, user: &str, amount: Amount) {
         let mut b = self.0.lock().unwrap();
         *b.accounts.entry(available_account(user)).or_default() += amount;
@@ -165,15 +147,12 @@ impl FakeLedger {
             .copied()
             .unwrap_or(Amount::ZERO)
     }
-    /// \`balanceOf(userId)\`.
     fn available(&self, user: &str) -> String {
         format_amount(self.balance(&available_account(user)))
     }
-    /// \`houseOf()\`: \`houseFees('agents', 'IFC')\`.
     fn house(&self) -> String {
         format_amount(self.balance(&format!("house:fees:agents:{FEE}")))
     }
-    /// \`ledger.totalsByAsset().IFC\`: every account summed; double entry nets to zero.
     fn totals(&self) -> String {
         format_amount(self.0.lock().unwrap().accounts.values().sum())
     }
@@ -216,7 +195,6 @@ impl Ledger for FakeLedger {
     }
 }
 
-/// \`MemoryEventBus\`: what was published, in order.
 #[derive(Default, Clone)]
 struct FakeBus(Arc<Mutex<Vec<(String, Json)>>>);
 
@@ -253,8 +231,6 @@ impl Bus for FakeBus {
     }
 }
 
-/// \`gateComplete\`: holds the engine call so two thinks overlap. \`First\` holds only the first entry; \`Both\` waits
-/// until two have entered, then lets them through together.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     First,
@@ -344,7 +320,6 @@ impl Provider for Gated {
     }
 }
 
-/// The over-cap gateway: the engine reports a million output tokens more than it was allowed, and a secret text.
 struct Inflating(Arc<MockProvider>);
 
 impl Provider for Inflating {
@@ -391,8 +366,6 @@ fn down() -> ProviderError {
     }
 }
 
-// ── The world a test runs in (\`beforeEach\`) ─────────────────────────────────
-
 struct World {
     db: TestDb,
     store: Store,
@@ -400,13 +373,9 @@ struct World {
     bus: FakeBus,
     provider: Arc<MockProvider>,
     gateway: Gateway,
-    /// \`meteringEnabled: true\`.
     m: Metering,
-    /// \`meteringEnabled: false\`, the same ledger and bus.
     unbilled: Metering,
-    /// \`new AgentRuntime(sql, gateway, meter, bus, { feeAssetId, meteringEnabled: true })\`: no spend gate.
     plain: Runtime,
-    /// The same with \`spend: new UserSpendStore(sql)\`.
     gated: Runtime,
 }
 
@@ -454,7 +423,6 @@ impl World {
         self.store.pool().unwrap()
     }
 
-    /// \`runtime.registerAgent\`: parsed, serialised and upserted with \`enabled\` kept.
     fn register(&self, raw: &Json) {
         let g = parse_guardrail(raw).unwrap();
         register_agents(
@@ -479,7 +447,6 @@ impl World {
         }
     }
 
-    /// The suite's \`runtime\`.
     fn x(&self) -> Rt<'_> {
         self.rt(&self.plain, &self.gateway, &self.m)
     }
@@ -522,7 +489,6 @@ impl World {
             .get(0)
     }
 
-    /// \`(status, count)\` of a person's holds, grouped.
     fn holds_by_status(&self, user: &str) -> Vec<(String, i64)> {
         self.db
             .client()
@@ -536,7 +502,6 @@ impl World {
             .collect()
     }
 
-    /// \`(reservation_key, status, held, committed)\` of a person's holds, by key.
     fn holds_of(&self, user: &str) -> Vec<(String, String, Amount, Option<Amount>)> {
         self.db
             .client()
@@ -563,7 +528,6 @@ impl World {
             .1
     }
 
-    /// How many commits of a hold reached the planted fault.
     fn commit_attempts(&self) -> i64 {
         self.db
             .client()
@@ -576,7 +540,6 @@ impl World {
         meter::session_spend(&mut self.db.client(), session).unwrap()
     }
 
-    /// \`UserSpendStore.set\`: one cap for the call, the session and the day.
     fn cap(&self, user: &str, cap: &str, key: &str) {
         spend::set(
             self.pool(),
@@ -593,7 +556,6 @@ impl World {
         .unwrap();
     }
 
-    /// \`store.reserve\`: a hold made outside \`think\`.
     fn reserve(&self, session: &str, key: &str, amount: Amount, now: Instant) {
         holds::reserve(
             self.pool(),
@@ -613,10 +575,6 @@ impl World {
         .unwrap();
     }
 
-    /// \`flakyCommit\`: the first \`fail_commits\` commits of a hold fail ('commit unavailable'), and with
-    /// \`release_fails\` every release does ('release unavailable'). The spend gate is the store's own code, so the
-    /// faults are planted where it writes: a trigger on \`spend_reservations\` that counts on a sequence, which a
-    /// rolled-back transaction does not undo.
     fn flaky(&self, fail_commits: i32, release_fails: bool) {
         self.db
             .client()
@@ -687,7 +645,6 @@ fn think_max(
     runtime::think(x, &input)
 }
 
-/// \`rejects.toMatchObject({ refusal: ... })\`: a \`RefusedError\`.
 fn refusal(r: Result<ThinkResult, RunError>) -> Refusal {
     match r {
         Err(RunError::Refused { refusal, .. }) => refusal,
@@ -695,7 +652,6 @@ fn refusal(r: Result<ThinkResult, RunError>) -> Refusal {
     }
 }
 
-/// \`rejects.toMatchObject({ code })\` on an \`AgentError\` that is not a guardrail refusal.
 fn agent_code(r: Result<ThinkResult, RunError>) -> &'static str {
     match r {
         Err(RunError::Agent(d)) => d.error.code,
@@ -711,9 +667,6 @@ fn s(v: &str) -> Json {
     Json::str(v)
 }
 
-// ── per-task model routing (§8.2) ───────────────────────────────────────────
-
-/// runtime.test.ts, "per-task model routing (§8.2)": "serves each task on the model its route configures".
 #[test]
 fn serves_each_task_on_the_model_its_route_configures() {
     let w = world_or_skip!();
@@ -722,15 +675,11 @@ fn serves_each_task_on_the_model_its_route_configures() {
     let quick = think(&w.x(), &session.id, "r-quick", "quick").unwrap();
     assert_eq!(plan.route.model, "reasoning-lg");
     assert_eq!(quick.route.model, "fast-sm");
-    // The provider echoes the model it was asked for: the routing decision reached the adapter.
     assert!(plan.text.contains("reasoning-lg"));
     assert!(quick.text.contains("fast-sm"));
-    // The audit row records the alias, not a vendor's model id.
     assert_eq!(plan.action.model.as_deref(), Some("reasoning-lg"));
 }
 
-/// runtime.test.ts, "per-task model routing (§8.2)": "applies the route’s output ceiling, and lets a caller ask for
-/// less but not more".
 #[test]
 fn applies_the_route_output_ceiling_and_lets_a_caller_ask_for_less_but_not_more() {
     let w = world_or_skip!();
@@ -742,8 +691,6 @@ fn applies_the_route_output_ceiling_and_lets_a_caller_ask_for_less_but_not_more(
     assert!(tighter.usage.output_tokens <= 8);
 }
 
-/// runtime.test.ts, "per-task model routing (§8.2)": "is data, not code — swapping the table re-routes without touching
-/// a caller".
 #[test]
 fn is_data_not_code_swapping_the_table_reroutes_without_touching_a_caller() {
     let w = world_or_skip!();
@@ -762,8 +709,6 @@ fn is_data_not_code_swapping_the_table_reroutes_without_touching_a_caller() {
     assert!(after.text.contains("fast-sm"));
 }
 
-/// runtime.test.ts, "per-task model routing (§8.2)": "refuses an unrouted task, and logs the attempt rather than
-/// swallowing it".
 #[test]
 fn refuses_an_unrouted_task_and_logs_the_attempt() {
     let w = world_or_skip!();
@@ -777,7 +722,6 @@ fn refuses_an_unrouted_task_and_logs_the_attempt() {
     assert_eq!(last.task.as_deref(), Some("does.not.exist"));
 }
 
-/// runtime.test.ts, "per-task model routing (§8.2)": "refuses a route whose provider is not registered".
 #[test]
 fn refuses_a_route_whose_provider_is_not_registered() {
     let w = world_or_skip!();
@@ -788,9 +732,6 @@ fn refuses_a_route_whose_provider_is_not_registered() {
     );
 }
 
-// ── guardrails — refused before execution, and logged as refused ────────────
-
-/// runtime.test.ts, "guardrails": "refuses an engine call the agent is not permitted to make, and bills nothing".
 #[test]
 fn refuses_an_engine_call_the_agent_is_not_permitted_to_make_and_bills_nothing() {
     let w = world_or_skip!();
@@ -806,7 +747,6 @@ fn refuses_an_engine_call_the_agent_is_not_permitted_to_make_and_bills_nothing()
     assert_eq!(last.task.as_deref(), Some("vectors"));
 }
 
-/// runtime.test.ts, "guardrails": "refuses a call that could cross the session spend ceiling, before spending anything".
 #[test]
 fn refuses_a_call_that_could_cross_the_session_spend_ceiling_before_spending_anything() {
     let w = world_or_skip!();
@@ -818,7 +758,6 @@ fn refuses_a_call_that_could_cross_the_session_spend_ceiling_before_spending_any
     assert_eq!(w.ledger.totals(), "0");
 }
 
-/// runtime.test.ts, "guardrails": "a charge that lands exactly on the ceiling commits its real cost".
 #[test]
 fn a_charge_that_lands_exactly_on_the_ceiling_commits_its_real_cost() {
     let w = world_or_skip!();
@@ -842,7 +781,6 @@ fn a_charge_that_lands_exactly_on_the_ceiling_commits_its_real_cost() {
     assert_eq!(w.session_spend(&session.id), expected);
 }
 
-/// runtime.test.ts, "guardrails": "overlapping thinks that each fit alone do not both commit past the ceiling".
 #[test]
 fn overlapping_thinks_that_each_fit_alone_do_not_both_commit_past_the_ceiling() {
     let w = world_or_skip!();
@@ -883,7 +821,6 @@ fn overlapping_thinks_that_each_fit_alone_do_not_both_commit_past_the_ceiling() 
     );
 }
 
-/// runtime.test.ts, "guardrails": "a null spend ceiling stays null while overlapping thinks commit their real costs".
 #[test]
 fn a_null_spend_ceiling_stays_null_while_overlapping_thinks_commit_their_real_costs() {
     let w = world_or_skip!();
@@ -911,7 +848,6 @@ fn a_null_spend_ceiling_stays_null_while_overlapping_thinks_commit_their_real_co
     assert_eq!(w.usage_rows(&session.id), 2);
 }
 
-/// runtime.test.ts, "guardrails": "refuses a run when the user has set no spend limit, before the provider is called".
 #[test]
 fn refuses_a_run_when_the_user_has_set_no_spend_limit_before_the_provider_is_called() {
     let w = world_or_skip!();
@@ -929,8 +865,6 @@ fn refuses_a_run_when_the_user_has_set_no_spend_limit_before_the_provider_is_cal
     assert_eq!(w.ledger.totals(), "0");
 }
 
-/// runtime.test.ts, "guardrails": "holds the route worst case, commits the real cost once, and refuses a second call
-/// that would pass the cap".
 #[test]
 fn holds_the_route_worst_case_commits_the_real_cost_once_and_refuses_a_second_call_past_the_cap() {
     let w = world_or_skip!();
@@ -949,7 +883,6 @@ fn holds_the_route_worst_case_commits_the_real_cost_once_and_refuses_a_second_ca
     assert_eq!(w.provider.call_count(), before + 1);
 }
 
-/// The over-cap gateway of the next cases (\`overCapGateway\`) and the plan route's worst case.
 fn over_cap(w: &World) -> (Gateway, Amount, String) {
     let worst = worst_of("plan", None);
     let gateway = Gateway::new(
@@ -959,7 +892,6 @@ fn over_cap(w: &World) -> (Gateway, Amount, String) {
     (gateway, worst, format_amount(worst))
 }
 
-/// runtime.test.ts, "guardrails": "an over-cap completion commits the hold, releases the claim, then refuses the text".
 #[test]
 fn an_over_cap_completion_commits_the_hold_releases_the_claim_then_refuses_the_text() {
     let w = world_or_skip!();
@@ -1008,7 +940,6 @@ fn an_over_cap_completion_commits_the_hold_releases_the_claim_then_refuses_the_t
     );
 }
 
-/// runtime.test.ts, "guardrails": "retries an over-cap commit without calling the provider again".
 #[test]
 fn retries_an_over_cap_commit_without_calling_the_provider_again() {
     let w = world_or_skip!();
@@ -1041,7 +972,6 @@ fn retries_an_over_cap_commit_without_calling_the_provider_again() {
     assert_eq!(w.claims(&session.id, "over-cap-retry"), 0);
 }
 
-/// runtime.test.ts, "guardrails": "releases the claim and the hold together when an over-cap commit still fails".
 #[test]
 fn releases_the_claim_and_the_hold_together_when_an_over_cap_commit_still_fails() {
     let w = world_or_skip!();
@@ -1065,7 +995,6 @@ fn releases_the_claim_and_the_hold_together_when_an_over_cap_commit_still_fails(
     assert_eq!(w.claims(&session.id, "over-cap-give-up"), 0);
 }
 
-/// runtime.test.ts, "guardrails": "releases the hold when an over-cap commit cannot be retried".
 #[test]
 fn releases_the_hold_when_an_over_cap_commit_cannot_be_retried() {
     let w = world_or_skip!();
@@ -1089,7 +1018,6 @@ fn releases_the_hold_when_an_over_cap_commit_cannot_be_retried() {
     assert_eq!(w.claims(&session.id, "over-cap-release"), 0);
 }
 
-/// runtime.test.ts, "guardrails": "an unmetered run commits the real cost so the user cap accumulates".
 #[test]
 fn an_unmetered_run_commits_the_real_cost_so_the_user_cap_accumulates() {
     let w = world_or_skip!();
@@ -1124,8 +1052,6 @@ fn an_unmetered_run_commits_the_real_cost_so_the_user_cap_accumulates() {
     assert_eq!(w.provider.call_count(), before);
 }
 
-/// runtime.test.ts, "guardrails": "metering-off does not call the provider again on a committed hold that no longer
-/// fits".
 #[test]
 fn metering_off_does_not_call_the_provider_again_on_a_committed_hold_that_no_longer_fits() {
     let w = world_or_skip!();
@@ -1153,8 +1079,6 @@ fn metering_off_does_not_call_the_provider_again_on_a_committed_hold_that_no_lon
     assert_eq!(w.ledger.house(), "0");
 }
 
-/// runtime.test.ts, "guardrails": "metering-off repeats a request id only after a new hold that fits the committed
-/// total".
 #[test]
 fn metering_off_repeats_a_request_id_only_after_a_new_hold_that_fits_the_committed_total() {
     let w = world_or_skip!();
@@ -1182,8 +1106,6 @@ fn metering_off_repeats_a_request_id_only_after_a_new_hold_that_fits_the_committ
     assert_eq!(w.usage_rows(&session.id), 0);
 }
 
-/// runtime.test.ts, "guardrails": "an in-flight hold does not authorize another provider call when a new one does not
-/// fit".
 #[test]
 fn an_in_flight_hold_does_not_authorize_another_provider_call() {
     let w = world_or_skip!();
@@ -1201,7 +1123,6 @@ fn an_in_flight_hold_does_not_authorize_another_provider_call() {
     assert_eq!(w.holds_by_status(USER_A), [("held".to_owned(), 1)]);
 }
 
-/// runtime.test.ts, "guardrails": "concurrent metering-off thinks with one request id call the provider once".
 #[test]
 fn concurrent_metering_off_thinks_with_one_request_id_call_the_provider_once() {
     let w = world_or_skip!();
@@ -1228,7 +1149,6 @@ fn concurrent_metering_off_thinks_with_one_request_id_call_the_provider_once() {
     assert_eq!(w.holds_by_status(USER_A), [("committed".to_owned(), 1)]);
 }
 
-/// runtime.test.ts, "guardrails": "reconcileSpendHolds releases an old hold only when an age is set".
 #[test]
 fn reconcile_spend_holds_releases_an_old_hold_only_when_an_age_is_set() {
     let w = world_or_skip!();
@@ -1252,9 +1172,6 @@ fn reconcile_spend_holds_releases_an_old_hold_only_when_an_age_is_set() {
     assert_eq!(w.hold_status(USER_A, "stale-runtime"), "released");
 }
 
-/// runtime.test.ts, "guardrails": "binds the guardrail at session open — widening it later does not reach a running
-/// session". The TypeScript observes the binding through \`act\` (a tool slice's); here it is read from the sessions
-/// themselves: the running one keeps version 1 without the new tool, a new one binds version 2 with it.
 #[test]
 fn binds_the_guardrail_at_session_open_widening_it_later_does_not_reach_a_running_session() {
     let w = world_or_skip!();
@@ -1274,7 +1191,6 @@ fn binds_the_guardrail_at_session_open_widening_it_later_does_not_reach_a_runnin
     assert!(next.guardrail.tools.iter().any(|t| t.name == "trade.close"));
 }
 
-/// runtime.test.ts, "guardrails": "operator kill (enabled=false) survives boot re-register of the guardrail".
 #[test]
 fn operator_kill_survives_boot_re_register_of_the_guardrail() {
     let w = world_or_skip!();
@@ -1298,7 +1214,6 @@ fn operator_kill_survives_boot_re_register_of_the_guardrail() {
     assert_eq!(refused(&w), "agents.agent_not_found");
 }
 
-/// runtime.test.ts, "guardrails": "refuses everything on a closed session".
 #[test]
 fn refuses_everything_on_a_closed_session() {
     let w = world_or_skip!();
@@ -1310,11 +1225,6 @@ fn refuses_everything_on_a_closed_session() {
     );
 }
 
-// ── agent_actions — the Agentic Law (§8.2) ──────────────────────────────────
-
-/// runtime.test.ts, "agent_actions": "records every action, including the ones that were refused". The TypeScript's
-/// executed and refused rows are tool calls made with \`act\` (a tool slice's); here the same two outcomes are made by
-/// this slice's own call, a completion executed and one the guardrail refused.
 #[test]
 fn records_every_action_including_the_ones_that_were_refused() {
     let w = world_or_skip!();
@@ -1334,7 +1244,6 @@ fn records_every_action_including_the_ones_that_were_refused() {
             "session_close:executed",
         ]
     );
-    // Dense sequence: a gap would mean an action went unrecorded.
     assert_eq!(
         log.iter().map(|a| a.sequence).collect::<Vec<_>>(),
         [0, 1, 2, 3, 4]
@@ -1349,8 +1258,6 @@ fn append_only(w: &World, sql: &str, session: &str) {
     assert!(text.contains("append-only"), "{text}");
 }
 
-/// runtime.test.ts, "agent_actions": "is append-only — an UPDATE is rejected by the database". The row is a completion
-/// here rather than the TypeScript's \`act\` tool call: the trigger guards every row alike.
 #[test]
 fn is_append_only_an_update_is_rejected_by_the_database() {
     let w = world_or_skip!();
@@ -1363,14 +1270,11 @@ fn is_append_only_an_update_is_rejected_by_the_database() {
     );
 }
 
-/// runtime.test.ts, "agent_actions": "is append-only — a DELETE is rejected by the database". The refused row is a
-/// completion the guardrail refused, rather than the TypeScript's refused \`act\`.
 #[test]
 fn is_append_only_a_delete_is_rejected_by_the_database() {
     let w = world_or_skip!();
     let session = w.open();
     let _ = think(&w.x(), &session.id, "r-vec", "vectors").unwrap_err();
-    // The row a bad actor would most want gone.
     append_only(
         &w,
         "DELETE FROM agents.agent_actions WHERE session_id = $1::text::uuid AND status = 'refused'",
@@ -1379,7 +1283,6 @@ fn is_append_only_a_delete_is_rejected_by_the_database() {
     assert!(w.log(&session.id).iter().any(|a| a.status == "refused"));
 }
 
-/// runtime.test.ts, "agent_actions": "cannot be edited even to correct it — the correction is another row".
 #[test]
 fn cannot_be_edited_even_to_correct_it() {
     let w = world_or_skip!();
@@ -1392,8 +1295,6 @@ fn cannot_be_edited_even_to_correct_it() {
     );
 }
 
-/// runtime.test.ts, "agent_actions": "chains each session’s actions, so a rewrite around the service is detectable".
-/// The third row is a second completion rather than the TypeScript's \`act\` tool call.
 #[test]
 fn chains_each_sessions_actions_so_a_rewrite_around_the_service_is_detectable() {
     let w = world_or_skip!();
@@ -1410,7 +1311,6 @@ fn chains_each_sessions_actions_so_a_rewrite_around_the_service_is_detectable() 
     assert_eq!(log[2].prev_hash.as_deref(), Some(log[1].hash.as_str()));
 }
 
-/// runtime.test.ts, "agent_actions": "detects a row whose contents no longer match its hash".
 #[test]
 fn detects_a_row_whose_contents_no_longer_match_its_hash() {
     let w = world_or_skip!();
@@ -1458,7 +1358,6 @@ fn is_digest(d: Option<&str>) -> bool {
     })
 }
 
-/// runtime.test.ts, "agent_actions": "stores digests of the prompt and the answer, never their text".
 #[test]
 fn stores_digests_of_the_prompt_and_the_answer_never_their_text() {
     let w = world_or_skip!();
@@ -1479,7 +1378,6 @@ fn stores_digests_of_the_prompt_and_the_answer_never_their_text() {
     assert!(is_digest(result.action.output_digest.as_deref()));
 }
 
-/// runtime.test.ts, "agent_actions": "gives a user their own log, and only their own".
 #[test]
 fn gives_a_user_their_own_log_and_only_their_own() {
     let w = world_or_skip!();
@@ -1492,8 +1390,6 @@ fn gives_a_user_their_own_log_and_only_their_own() {
     assert!(log.iter().all(|e| e.user_id == USER_A));
 }
 
-/// runtime.test.ts, "agent_actions": "keys every log line for i18n rather than shipping prose". The refused row is a
-/// refused completion rather than the TypeScript's refused \`act\`.
 #[test]
 fn keys_every_log_line_for_i18n_rather_than_shipping_prose() {
     let w = world_or_skip!();
@@ -1511,10 +1407,6 @@ fn keys_every_log_line_for_i18n_rather_than_shipping_prose() {
     }
 }
 
-// ── provider failure degrades cleanly ───────────────────────────────────────
-
-/// runtime.test.ts, "provider failure degrades cleanly": "bills nothing when the engine is down, and says so in the
-/// log".
 #[test]
 fn bills_nothing_when_the_engine_is_down_and_says_so_in_the_log() {
     let w = world_or_skip!();
@@ -1533,8 +1425,6 @@ fn bills_nothing_when_the_engine_is_down_and_says_so_in_the_log() {
     assert_eq!(w.ledger.totals(), "0");
 }
 
-/// runtime.test.ts, "provider failure degrades cleanly": "bills once when a transient failure is retried under the
-/// same request id".
 #[test]
 fn bills_once_when_a_transient_failure_is_retried_under_the_same_request_id() {
     let w = world_or_skip!();
@@ -1559,8 +1449,6 @@ fn bills_once_when_a_transient_failure_is_retried_under_the_same_request_id() {
     assert_eq!(w.ledger.totals(), "0");
 }
 
-/// runtime.test.ts, "provider failure degrades cleanly": "does not route to a provider that is already known to be
-/// unhealthy".
 #[test]
 fn does_not_route_to_a_provider_that_is_already_known_to_be_unhealthy() {
     let w = world_or_skip!();
@@ -1570,11 +1458,9 @@ fn does_not_route_to_a_provider_that_is_already_known_to_be_unhealthy() {
         agent_code(think(&w.x(), &session.id, "r-x", "plan")),
         "agents.provider_unavailable"
     );
-    // Refused on health: the request never left the process.
     assert_eq!(w.provider.call_count(), 0);
 }
 
-/// runtime.test.ts, "provider failure degrades cleanly": "recovers without leaving a partial charge behind".
 #[test]
 fn recovers_without_leaving_a_partial_charge_behind() {
     let w = world_or_skip!();
@@ -1595,11 +1481,6 @@ fn recovers_without_leaving_a_partial_charge_behind() {
     assert_eq!(w.ledger.totals(), "0");
 }
 
-// ── events (§10) ────────────────────────────────────────────────────────────
-
-/// runtime.test.ts, "events (§10)": "publishes a completed action, a rejected action, and a settled window". The
-/// rejected action is a completion the guardrail refused rather than the TypeScript's \`act\` on an undeclared tool, so
-/// its payload names the refused task where the TypeScript's names the tool.
 #[test]
 fn publishes_a_completed_action_a_rejected_action_and_a_settled_window() {
     let w = world_or_skip!();
@@ -1618,7 +1499,6 @@ fn publishes_a_completed_action_a_rejected_action_and_a_settled_window() {
     assert_eq!(settled.get("windowId"), Some(&s(&window)));
 }
 
-/// runtime.test.ts, "events (§10)": "carries no prompt, no answer and no vendor model id on the wire".
 #[test]
 fn carries_no_prompt_no_answer_and_no_vendor_model_id_on_the_wire() {
     let w = world_or_skip!();
@@ -1627,7 +1507,171 @@ fn carries_no_prompt_no_answer_and_no_vendor_model_id_on_the_wire() {
     runtime::think(&w.x(), &think_input(&session.id, "r-a", "plan", &msgs)).unwrap();
     let serialised = w.bus.serialised();
     assert!(!serialised.contains("aardvark"));
-    // The routing task travels; the model does not.
     assert!(serialised.contains("plan"));
     assert!(!serialised.contains("reasoning-lg"));
+}
+
+#[test]
+fn reserve_with_person_funds_does_not_deadlock_on_a_one_connection_pool() {
+    use std::sync::mpsc;
+    use svc_agents::db;
+    use svc_agents::metering::ports::LedgerOnly;
+    use svc_agents::runtime::funds::{Balances, FUNDS_READ_DEADLINE_MS, PersonFunds};
+
+    struct FixedBalances(Amount);
+    impl Balances for FixedBalances {
+        fn available(&self, _: &str, _: &str) -> Result<Amount, String> {
+            Ok(self.0)
+        }
+    }
+
+    let Some(w) = World::new() else {
+        return;
+    };
+    w.cap(USER_A, "100", "cap:pool-deadlock");
+    let session = w.open();
+    let tiny = Arc::new(db::open(&w.db.url, "svc-agents", 1, false).unwrap());
+    let funds = PersonFunds {
+        payment: Box::new(LedgerOnly),
+        balances: Box::new(FixedBalances(amt("100"))),
+        wallets: None,
+        chain: None,
+        deadline_ms: FUNDS_READ_DEADLINE_MS,
+    };
+    let (tx, rx) = mpsc::channel();
+    let pool_holder = Arc::clone(&tiny);
+    let session_id = session.id.clone();
+    let worker = std::thread::spawn(move || {
+        let r = holds::reserve(
+            pool_holder.pool().unwrap(),
+            &ReserveInput {
+                user_id: USER_A,
+                session_id: &session_id,
+                reservation_key: "hold:pool-deadlock",
+                asset_id: FEE,
+                amount: amt("1"),
+                now: system_now(),
+                agent_cap: None,
+                funds: Some((&funds, "probe")),
+                overage_grace: None,
+                team_run: false,
+            },
+        );
+        let _ = tx.send(r);
+    });
+    match rx.recv_timeout(Duration::from_secs(2)) {
+        Ok(res) => {
+            worker.join().unwrap();
+            assert!(res.is_ok(), "expected hold to succeed, got {res:?}");
+        }
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            tiny.end();
+            worker.join().unwrap();
+            panic!("holds::reserve with PersonFunds deadlocked on a 1-connection pool");
+        }
+        Err(mpsc::RecvTimeoutError::Disconnected) => {
+            worker.join().unwrap();
+            panic!("worker disconnected before answering");
+        }
+    }
+}
+
+#[test]
+fn a_settle_landing_during_the_funds_read_never_lets_an_uncovered_hold_through() {
+    use svc_agents::metering::ports::LedgerOnly;
+    use svc_agents::runtime::funds::{Balances, FUNDS_READ_DEADLINE_MS, PersonFunds};
+
+    struct SettleDuringRead {
+        url: String,
+        session: String,
+        before: Amount,
+    }
+    impl Balances for SettleDuringRead {
+        fn available(&self, _: &str, _: &str) -> Result<Amount, String> {
+            let mut c =
+                postgres::Client::connect(&self.url, postgres::NoTls).map_err(|e| e.to_string())?;
+            c.execute(
+                "UPDATE agents.usage_windows SET sealed_at = now(), charged_amount = 1, charge_key = 'usage:test-settle',
+                        charge_tx_id = 'tx:test-settle'
+                  WHERE session_id = $1::text::uuid AND charge_tx_id IS NULL",
+                &[&self.session],
+            )
+            .map_err(|e| e.to_string())?;
+            Ok(self.before)
+        }
+    }
+
+    let w = world_or_skip!();
+    w.cap(USER_A, "100", "cap:settle-race");
+    let session = w.open();
+    think(&w.x(), &session.id, "r-owed", "plan").unwrap();
+    let owed_windows = w.count(
+        "SELECT count(*)::bigint FROM agents.usage_windows WHERE session_id = $1::text::uuid AND charge_tx_id IS NULL",
+        &session.id,
+    );
+    assert_eq!(owed_windows, 1, "the run leaves one window owed");
+    let funds = PersonFunds {
+        payment: Box::new(LedgerOnly),
+        balances: Box::new(SettleDuringRead {
+            url: w.db.url.clone(),
+            session: session.id.clone(),
+            before: amt("1"),
+        }),
+        wallets: None,
+        chain: None,
+        deadline_ms: FUNDS_READ_DEADLINE_MS,
+    };
+    let res = holds::reserve(
+        w.pool(),
+        &ReserveInput {
+            user_id: USER_A,
+            session_id: &session.id,
+            reservation_key: "hold:settle-race",
+            asset_id: FEE,
+            amount: amt("1"),
+            now: system_now(),
+            agent_cap: None,
+            funds: Some((&funds, "probe")),
+            overage_grace: None,
+            team_run: false,
+        },
+    );
+    match res {
+        Err(holds::HoldError::Denied(d)) => assert_eq!(d.error.code, "agents.funds_insufficient"),
+        Err(other) => panic!("expected agents.funds_insufficient, got {other:?}"),
+        Ok(r) => panic!(
+            "a hold the balance covers only without the settled window went through: {}",
+            r.status
+        ),
+    }
+    assert!(
+        w.holds_of(USER_A).iter().all(|h| h.0 != "hold:settle-race"),
+        "nothing is held"
+    );
+}
+
+#[test]
+fn closing_during_a_completion_leaves_no_window_open() {
+    let w = world_or_skip!();
+    let session = w.open();
+    let gate = Gated::new(&w.provider, Mode::First);
+    let gateway = Gateway::new(vec![gate.clone() as Arc<dyn Provider>], table());
+    let x = w.rt(&w.plain, &gateway, &w.m);
+
+    let closed = std::thread::scope(|scope| {
+        let run = scope.spawn(|| think(&x, &session.id, "closing", "plan"));
+        gate.wait_ready();
+        let closed = runtime::close_settled(&x, &session.id);
+        gate.release();
+        let _ = run.join().unwrap();
+        closed
+    });
+
+    let closed = closed.unwrap_or_else(|_| runtime::close_settled(&x, &session.id).unwrap());
+    assert_eq!(closed.status, "closed");
+    assert!(
+        meter::open_windows(w.pool(), &session.id)
+            .unwrap()
+            .is_empty()
+    );
 }

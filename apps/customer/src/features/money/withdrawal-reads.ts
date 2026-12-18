@@ -5,9 +5,6 @@ import { PAY_WITHDRAWAL_CANCEL, PAY_WITHDRAWAL_GET, PAY_WITHDRAWAL_HISTORY } fro
 import { authoredRefusal, type ApiClient, type ApiResult } from '../../shared/api';
 import { withdrawalCopy } from './withdrawal-copy';
 
-// svc-pay's `withdrawal.get`, `withdrawal.history` and `withdrawal.cancel`, each by its record
-// (`@intafaced/contracts/pay-withdrawal-procedures`). A record is a projection, not a balance book, a delivery receipt or
-// settlement evidence for another original action.
 export { PAY_WITHDRAWAL_SHOWN as WITHDRAWAL_SHOWN };
 export type WithdrawalRecord = ProcedureOutput<typeof PAY_WITHDRAWAL_GET>;
 export type WithdrawalShown = (typeof PAY_WITHDRAWAL_SHOWN)[number];
@@ -15,10 +12,8 @@ export type CanceledWithdrawal = ProcedureOutput<typeof PAY_WITHDRAWAL_CANCEL>;
 export type WithdrawalHistoryPage = ProcedureOutput<typeof PAY_WITHDRAWAL_HISTORY>;
 export type WithdrawalHistoryItem = WithdrawalHistoryPage['items'][number];
 export type ReturnedFunds = NonNullable<WithdrawalHistoryItem['returnedFunds']>;
-/** What the person filters History by. `null` is every coin, or every status. */
 export type WithdrawalHistoryFilter = { assetId: string | null; status: WithdrawalShown | null };
-/** Rows asked for per page. svc-pay has no default page size, so the page says it; older rows come by the cursor. */
-export const HISTORY_PAGE = 50;
+const HISTORY_PAGE = 50;
 export const withdrawalIdSchema = z
   .string()
   .guid()
@@ -52,10 +47,6 @@ export function createWithdrawalReads(api: ApiClient, userId: string | null, cur
     return !userId ? refuse('unauthorized', 'withdrawal.session_required', 'signedOut') : null;
   }
   return {
-    /**
-     * One page of the person's history: the newest first, or the page after `after` (svc-pay's cursor). A page longer than
-     * asked, a row twice, or a row outside the filter is refused rather than shown.
-     */
     async history(filter: WithdrawalHistoryFilter, after: string | null, signal?: AbortSignal): Promise<ApiResult<WithdrawalHistoryPage>> {
       const denied = admission(signal);
       if (denied) return denied;
@@ -80,10 +71,6 @@ export function createWithdrawalReads(api: ApiClient, userId: string | null, cur
         return refuse('invalid_response', 'withdrawal.window_invalid', 'invalidWindow');
       return result;
     },
-    /**
-     * What came back from one of the person's own sent withdrawals (W-withdraw-07), read from History by its id: null when
-     * nothing did. svc-pay says whether it is back in available; the page never infers it.
-     */
     async returnOf(withdrawalId: string, signal?: AbortSignal): Promise<ApiResult<ReturnedFunds | null>> {
       const denied = admission(signal);
       if (denied) return denied;
@@ -106,15 +93,12 @@ export function createWithdrawalReads(api: ApiClient, userId: string | null, cur
       const result = await api.call(PAY_WITHDRAWAL_GET, { withdrawalId: parsed.data }, { signal });
       const departed = admission(signal);
       if (departed) return departed;
-      // A named missing original is different from an absent route. Preserve
-      // the exact original for retry; an ordinary 404 remains not_mounted.
       if (!result.ok && result.status === 404 && result.code === 'pay.withdrawal_not_found')
         return { ...result, reason: 'error', message: withdrawalCopy.t('notFoundNote'), messageCopy: undefined };
       if (result.ok && (result.data.userId !== userId || result.data.id.toLowerCase() !== parsed.data))
         return refuse('invalid_response', 'withdrawal.owner_or_original_invalid', 'invalidOwner');
       return result;
     },
-    /** Cancel one of the person's own withdrawals (W-withdraw-07). svc-pay decides whether it may; a refusal is typed. */
     async cancel(withdrawalId: string): Promise<ApiResult<CanceledWithdrawal>> {
       const denied = admission();
       if (denied) return denied;

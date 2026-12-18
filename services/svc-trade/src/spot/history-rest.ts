@@ -1,12 +1,3 @@
-/**
- * Public REST routes for historical tick, book and trade data downloads (RC-cex-spot-05; J-cex-spot-15 #10):
- *
- *   GET /api/v1/history/schemas                 — documented NDJSON schemas, compression, checksum algorithm, provenance
- *   GET /api/v1/history/datasets                — published dataset manifests with completeness, gaps, checksum & corrections
- *   GET /api/v1/history/datasets/:id/download   — gzipped NDJSON bytes + X-Content-SHA256 header
- *
- * Public, read-only, rate-limited at svc-edge. No account identifier or order id is ever exposed.
- */
 import type { FastifyInstance } from 'fastify';
 import {
   HISTORY_KINDS,
@@ -22,7 +13,7 @@ const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function registerHistoryRestRoutes(app: FastifyInstance, history: HistoryDatasetsPort | undefined): void {
   app.get('/api/v1/history/schemas', publicRead, async (_req, reply) => {
-    return reply.code(200).send(publishedHistorySchemas());
+    return reply.code(200).send(publishedHistorySchemas(history?.source ?? 'own_book'));
   });
 
   app.get<{ Querystring: { symbol?: string; kind?: string; day?: string } }>('/api/v1/history/datasets', publicRead, async (req, reply) => {

@@ -10,7 +10,6 @@ import { notifyRefusal } from '../record-refusal.js';
 import { TelegramDesk, TelegramDeskOffError, TelegramTargetInvalidError } from './desk.js';
 import { MemoryTelegramStore } from './store.js';
 
-/** The desk's own refusals, then svc-notify's (an unset link-code lifetime). */
 const telegramRefusal: RefusalOf = (err) => {
   if (err instanceof TelegramDeskOffError)
     return { code: err.code, error: new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err }) };
@@ -19,7 +18,6 @@ const telegramRefusal: RefusalOf = (err) => {
   return notifyRefusal(err);
 };
 
-/** With no desk handed in, the channel is off: every call says `notify.telegram_token_unset`. */
 const OFF_DESK = () =>
   new TelegramDesk({
     store: new MemoryTelegramStore(),
@@ -27,7 +25,6 @@ const OFF_DESK = () =>
     reader: { read: async () => ({ state: 'off' }) },
   });
 
-/** `telegram.*`: the account settings' side of the read-only Telegram desk alerts (telegram/desk.ts). */
 export function telegramRouter(desk: TelegramDesk = OFF_DESK()) {
   return router({
     status: mountRecord(NOTIFY_TELEGRAM_STATUS, ({ ctx }) => desk.status(ctx.principal.userId), telegramRefusal),

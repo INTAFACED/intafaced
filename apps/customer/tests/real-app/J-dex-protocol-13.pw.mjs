@@ -9,7 +9,7 @@ import { bodyRows, tableIn } from './tables.mjs';
 // person's wallet signs; nothing posts to the ledger, and hook and permissioned pools always let liquidity out.
 // owner.decision shows for each gated pool type until the owner opens it; rail.crypto while the node is absent.
 // Every step is written; none is built yet, so each fails at its first missing part, quickly (UNBUILT):
-// - /dex/pools is an empty "Liquidity pools" table with no pool types, and /dex/pools/new and pool pages are pending
+// - /dex/pools is an empty "Pools" table with no pool types, and /dex/pools/new and pool pages are pending
 //   pages, so there are no range positions or range orders (D-liquidity-05), hook pools (D-liquidity-06), permissioned
 //   pools (D-liquidity-07), dynamic fees (D-liquidity-08) or incentives and the venue strategy (D-liquidity-09);
 // - the stack has no TEST chain, factory, hook or pool, so no price moves and nothing a step signs can mine.
@@ -18,7 +18,8 @@ const dex = dexRun(J);
 
 test.describe.configure({ mode: 'default' });
 
-const pools = (page) => tableIn(page.getByRole('main'), 'Liquidity pools');
+// The pool list's table is labelled "Pools", as in J-dex-protocol-12 (pools/copy.ts poolsTitle).
+const pools = (page) => tableIn(page.getByRole('main'), 'Pools');
 const position = (page) => page.getByRole('main').getByRole('region', { name: 'Your position' });
 
 /** Opens /dex/pools with the run's wallet connected. */
@@ -47,10 +48,10 @@ async function choosePool(page, type) {
 
 test(`${J} starts: a TEST wallet holding TEST tokens A and B, with a pool of each type the owner opened`, async ({ page }) => {
   dex.start();
+  // The world: the TEST wallet holding tokens A and B, on the pool list. Each pool type is the first part a step needs
+  // (#1, #2, #8 Range; #3, #5 Hook; #4 Stable; #6, #7 Permissioned), so each step fails at its own type, within UNBUILT,
+  // until that type is built; the start itself holds no unbuilt part.
   await openPools(page);
-  const types = page.getByRole('main').getByRole('group', { name: 'Pool type' });
-  for (const type of ['Range', 'Hook', 'Stable', 'Permissioned'])
-    await expect(types.getByRole('button', { name: type })).toBeVisible(UNBUILT);
 });
 
 test(`${J} #1 opens a range position inside the price: fees accrue; when the price leaves the range it reads out of range and accrual stops`, async ({

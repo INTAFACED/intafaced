@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -38,7 +41,19 @@
       "types": "./dist/lit/templates/index.d.ts",
       "default": "./dist/lit/templates/index.js"
     },
-    "./lit/templates.css": "./src/lit/templates/templates.css"
+    "./lit/templates.css": "./src/lit/templates/templates.css",
+    "./app": {
+      "types": "./dist/app/index.d.ts",
+      "default": "./dist/app/index.js"
+    },
+    "./app/app.css": "./src/app/app.css",
+    "./app/parts.css": "./src/app/components/parts.css",
+    "./app/parts-shared.css": "./src/app/components/parts-shared.css",
+    "./app/parts-money.css": "./src/app/components/parts-money.css",
+    "./app/parts-home.css": "./src/app/components/parts-home.css",
+    "./app/parts-wayin.css": "./src/app/components/parts-wayin.css",
+    "./app/parts-account.css": "./src/app/components/parts-account.css",
+    "./app/parts-tools.css": "./src/app/components/parts-tools.css"
   },
   "scripts": {
     "build": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json",
@@ -56,28 +71,28 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.2.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "rimraf": "^6.1.4",
     "tailwindcss": "4.3.5",
     "typescript": "^7.0.2",
-    "vite": "8.3.8",
+    "vite": "8.4.2",
     "vitest": "^4.1.12"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
-    "@fontsource-variable/geist": "5.3.0",
-    "@fontsource-variable/geist-mono": "5.3.0",
-    "@fontsource-variable/inter": "5.3.0",
-    "@fontsource-variable/jetbrains-mono": "5.3.0",
-    "@fontsource-variable/manrope": "5.3.0",
-    "@number-flow/react": "0.6.2",
-    "@tanstack/react-virtual": "3.14.26",
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
+    "@fontsource-variable/inter": "5.3.1",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@fontsource-variable/manrope": "5.3.2",
+    "@intafaced/i18n": "workspace:*",
+    "@tanstack/react-virtual": "3.14.34",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
-    "lucide-react": "1.72.0",
-    "tailwind-merge": "3.7.0"
+    "lucide-react": "1.90.0",
+    "tailwind-merge": "3.7.3"
   }
 }

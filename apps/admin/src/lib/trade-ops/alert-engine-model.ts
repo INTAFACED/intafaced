@@ -1,19 +1,14 @@
-/**
- * Alert engine and delivery health, and the charts module metrics (C-ops-01; J-charts-desk-18 #3 #4): what svc-notify
- * `notify.opsAlertEngineHealth` answers, parsed. Client-safe. A figure the service did not send is "—", never zero.
- */
-
 export const DELIVERY_STATUSES = ['pending', 'accepted', 'refused', 'failed', 'abandoned'] as const;
-export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
+type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 
-export interface ChannelDeliveries {
+interface ChannelDeliveries {
   readonly channel: string;
   readonly total: number;
   readonly byStatus: Readonly<Record<DeliveryStatus, number>>;
   readonly failures: number;
 }
 
-export interface SweepReport {
+interface SweepReport {
   readonly markets: number;
   readonly fired: number;
   readonly held: number;
@@ -92,10 +87,6 @@ export function parseAlertEngineHealth(raw: unknown): AlertEngineHealth | null {
   };
 }
 
-/**
- * The charts module counts the server does not keep yet, each with what is missing (J-charts-desk-18 #3 "named
- * blockers"). They are shown as not served, never as zero. Each leaves this list when its store exists.
- */
 export const CHART_METRIC_BLOCKERS = [
   {
     key: 'chart_opens',

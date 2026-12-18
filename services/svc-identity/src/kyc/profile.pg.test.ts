@@ -1,9 +1,3 @@
-/**
- * Guided verification against Postgres (I-kyc-compliance-08, J-identity-08 #2). A draft resumes at the step left with
- * what was entered, sealed so no personal field is readable in the table; a stale save refuses and the same save twice
- * returns; a country with no published list says so; an over-size photo is refused with the cap; sending opens one
- * pending request with the photo as its reference, and sending again returns the same one; with no key every door refuses.
- */
 import { randomBytes } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -116,7 +110,6 @@ if (!available) {
         version: d.version,
         fields: { legalName: 'TEST Anna Muster', localName: null, dateOfBirth: '1990-01-31' },
       });
-      // Left here; a later read, and a later start, come back at step 3 with both steps kept.
       const read = kycProfileSchema.parse(await desk.read(userId));
       expect(read.draft).toMatchObject({
         step: 3,
@@ -203,7 +196,6 @@ if (!available) {
       ).rejects.toMatchObject({
         code: 'kyc.profile_sent',
       });
-      // A new start after sending begins again at step 1.
       expect(await desk.start(userId, 'basic')).toMatchObject({ step: 1, recordId: null, fields: { residence: null } });
     });
 
@@ -225,7 +217,6 @@ if (!available) {
       expect(again.fields.documentId).not.toBe(first);
       const docs = await db.sql<Array<{ id: string }>>`SELECT id FROM kyc_documents WHERE user_id = ${userId}`;
       expect(docs.map((d) => d.id)).toEqual([again.fields.documentId]);
-      // A stale upload stores nothing that stays.
       await expect(desk.upload(userId, { version: fixed.version, contentType: 'image/png', bytes: PNG })).rejects.toMatchObject({
         code: 'kyc.profile_version',
       });
@@ -325,10 +316,8 @@ if (!available) {
         uploadCaps: CAPS,
         vault,
         submit: async () => {
-          // Another tab reads the draft and tries a new photo while the request opens.
           const seen = (await desk.read(userId)).draft!;
           during = await desk.upload(userId, { version: seen.version, contentType: 'image/png', bytes: PNG }).catch((e: unknown) => e);
-          // Nor may it switch the level or start over: that would clear the hold and let the photo be replaced.
           switched = await desk.start(userId, 'full').catch((e: unknown) => e);
           throw new Error('request refused');
         },
@@ -336,10 +325,8 @@ if (!available) {
       await expect(holding.submit(userId, ready.version)).rejects.toThrow('request refused');
       expect(during).toMatchObject({ code: 'kyc.profile_version' });
       expect(switched).toMatchObject({ code: 'kyc.profile_version' });
-      // The photo being sent never left the vault.
       const [kept] = await db.sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM kyc_documents WHERE id = ${ready.fields.documentId}`;
       expect(kept!.n).toBe(1);
-      // Let go: the draft can change and be sent again.
       const after = (await desk.read(userId)).draft!;
       expect(after.recordId).toBeNull();
       const replaced = await desk.upload(userId, { version: after.version, contentType: 'image/png', bytes: PNG });
@@ -349,7 +336,6 @@ if (!available) {
     it('a draft changed while its request was opening is not marked sent; the request stands and a resend says so', async () => {
       const userId = await person();
       const ready = await fill(userId);
-      // While the request opens (no connection is held), another tab moves the draft on.
       const racing = new KycProfileDesk(db.sql, KEY, {
         documentTypes: TYPES,
         uploadCaps: CAPS,
@@ -362,11 +348,133 @@ if (!available) {
       await expect(racing.submit(userId, ready.version)).rejects.toMatchObject({ code: 'kyc.profile_version' });
       const after = (await desk.read(userId)).draft!;
       expect(after.recordId).toBeNull();
-      // Same photo: the pending request that carries it is this draft's, so the resend records it.
       const resent = await desk.submit(userId, after.version);
       const [count] = await db.sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM kyc_records WHERE user_id = ${userId}`;
       expect(count!.n).toBe(1);
       expect((await desk.read(userId)).draft).toMatchObject({ recordId: resent.recordId });
+      const opened = await desk.getSubmissionFor(resent.recordId, {
+        kind: 'compliance',
+        operatorId: '22222222-2222-4222-8222-222222222222',
+      });
+      expect(opened).toMatchObject({ recordId: resent.recordId, userId, tier: 'basic', fields: { legalName: 'TEST Anna Muster' } });
+    });
+
+    it('keeps each sent profile per request under a fresh nonce after starting a new guided request (#6596)', async () => {
+      const userId = await person();
+      const ready1 = await fill(userId);
+      const sent1 = await desk.submit(userId, ready1.version);
+      const [subTable] = await db.sql<Array<{ n: number }>>`
+        SELECT count(*)::int AS n FROM information_schema.tables
+        WHERE table_schema = current_schema() AND table_name = 'kyc_profile_submissions'`;
+      expect(subTable!.n, 'per-request sealed profile table must exist').toBe(1);
+      const [draftRow] = await db.sql<Array<{ ciphertext: Buffer; nonce: Buffer }>>`
+        SELECT ciphertext, nonce FROM kyc_profile_drafts WHERE user_id = ${userId}`;
+      const [sub1Raw] = await db.sql<Array<{ ciphertext: Buffer; nonce: Buffer }>>`
+        SELECT ciphertext, nonce FROM kyc_profile_submissions WHERE record_id = ${sent1.recordId}`;
+      expect(sub1Raw).toBeDefined();
+      expect(sub1Raw!.ciphertext.toString('latin1')).not.toContain('Anna');
+      expect(sub1Raw!.ciphertext.toString('latin1')).not.toContain('TEST123');
+      expect(sub1Raw!.nonce.equals(draftRow!.nonce)).toBe(false);
+      expect(sub1Raw!.ciphertext.equals(draftRow!.ciphertext)).toBe(false);
+
+      let d2 = await desk.start(userId, 'full');
+      expect(d2).toMatchObject({ tier: 'full', step: 1, recordId: null, fields: { legalName: null } });
+      d2 = await desk.saveStep(userId, { step: 'residence', version: d2.version, fields: { residence: 'DE', nationality: 'AT' } });
+      d2 = await desk.saveStep(userId, {
+        step: 'identity',
+        version: d2.version,
+        fields: { legalName: 'TEST Anna Zweite', localName: 'TEST Анна', dateOfBirth: '1991-02-28' },
+      });
+      d2 = await desk.saveStep(userId, {
+        step: 'document',
+        version: d2.version,
+        fields: { documentType: 'passport', documentNumber: 'TEST999' },
+      });
+      d2 = await desk.saveStep(userId, {
+        step: 'address',
+        version: d2.version,
+        fields: { addressLine: 'TEST Allee 2', city: 'Munich', postalCode: '80331' },
+      });
+      const ready2 = await desk.upload(userId, {
+        version: d2.version,
+        contentType: 'image/png',
+        bytes: Buffer.concat([PNG, Buffer.from([2])]),
+      });
+      const sent2 = await desk.submit(userId, ready2.version);
+      expect(sent2.recordId).not.toBe(sent1.recordId);
+
+      const reader = { kind: 'compliance' as const, operatorId: '22222222-2222-4222-8222-222222222222' };
+      const opened1 = await desk.getSubmissionFor(sent1.recordId, reader);
+      expect(opened1.submittedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+      expect(opened1).toMatchObject({
+        recordId: sent1.recordId,
+        userId,
+        tier: 'basic',
+        fields: {
+          residence: 'DE',
+          nationality: 'DE',
+          legalName: 'TEST Anna Muster',
+          localName: null,
+          dateOfBirth: '1990-01-31',
+          documentType: 'passport',
+          documentNumber: 'TEST123',
+          addressLine: 'TEST Str. 1',
+          city: 'Berlin',
+          postalCode: '10115',
+          documentId: ready1.fields.documentId,
+        },
+      });
+      const opened2 = await desk.getSubmissionFor(sent2.recordId, reader);
+      expect(opened2.submittedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+      expect(opened2).toMatchObject({
+        recordId: sent2.recordId,
+        userId,
+        tier: 'full',
+        fields: {
+          residence: 'DE',
+          nationality: 'AT',
+          legalName: 'TEST Anna Zweite',
+          localName: 'TEST Анна',
+          dateOfBirth: '1991-02-28',
+          documentType: 'passport',
+          documentNumber: 'TEST999',
+          addressLine: 'TEST Allee 2',
+          city: 'Munich',
+          postalCode: '80331',
+          documentId: ready2.fields.documentId,
+        },
+      });
+    });
+
+    it('getSubmissionFor refuses missing records, plain-form requests, blank key, missing reader and unreadable rows', async () => {
+      const userId = await person();
+      const reader = { kind: 'compliance' as const, operatorId: '22222222-2222-4222-8222-222222222222' };
+      await expect(desk.getSubmissionFor('99999999-9999-4999-8999-999999999999', reader)).rejects.toMatchObject({
+        code: 'kyc.profile_not_found',
+      });
+      const plain = await auth.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' });
+      await expect(desk.getSubmissionFor(plain.id, reader)).rejects.toMatchObject({ code: 'kyc.profile_not_found' });
+
+      const keyless = new KycProfileDesk(db.sql, null, {
+        documentTypes: TYPES,
+        uploadCaps: CAPS,
+        vault,
+        submit: () => Promise.reject(new Error('no')),
+      });
+      expect(() => keyless.assertConfigured()).toThrow(/KYC document key/);
+      await expect(keyless.getSubmissionFor(plain.id, { kind: 'compliance', operatorId: '' })).rejects.toMatchObject({
+        code: 'kyc.profile_unconfigured',
+      });
+
+      await expect(desk.getSubmissionFor(plain.id, { kind: 'compliance', operatorId: '   ' })).rejects.toMatchObject({
+        code: 'kyc.profile_reader_missing',
+      });
+
+      const user2 = await person();
+      const ready = await fill(user2);
+      const sent = await desk.submit(user2, ready.version);
+      await db.sql`UPDATE kyc_profile_submissions SET key_id = 'v0' WHERE record_id = ${sent.recordId}`;
+      await expect(desk.getSubmissionFor(sent.recordId, reader)).rejects.toMatchObject({ code: 'kyc.profile_unreadable' });
     });
   });
 }

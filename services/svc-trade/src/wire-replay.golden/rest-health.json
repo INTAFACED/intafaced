@@ -18,7 +18,6 @@
       "absent svc-token": [200, 0],
       "absent svc-support": [200, 0],
       "absent svc-market": [200, 0],
-      "absent svc-fix": [200, 0],
       "absent svc-agents": [200, 0],
       "absent svc-tax": [200, 0]
     }

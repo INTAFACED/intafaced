@@ -1,11 +1,6 @@
-/**
- * The lesson reader's video (AC-videos-01), drawn with the kit (intafaced issue 9568): the player when staff attached a
- * video to the item, otherwise the link to a matching recording. The same player logic as the Videos tab's
- * (../academy-video-state.ts); only the drawing is the kit's.
- */
 import { useRef } from 'react';
 import type { AcademyVideoCue } from '@intafaced/contracts/academy-catalogue';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Text as KitText } from '@intafaced/ui/lit';
 import { SelectField, TextField } from '@intafaced/ui/lit/templates';
 import { useKeepInView } from '../../../shared/media-element';
 import { AcademyRefusal } from '../academy-refusal';
@@ -15,7 +10,6 @@ import { useItemVideo, useVideoReads } from '../AcademyVideoPlayer';
 import { Waiting } from '../volt-parts';
 import { academyLmsCopy } from '../academy-lms-copy';
 
-/** The player: Academy's signed file with our own controls, captions by language, and a transcript that follows playback. */
 function LessonVideoPlayer(props: VideoPlayerProps) {
   const { player, playback } = props;
   const {
@@ -48,7 +42,6 @@ function LessonVideoPlayer(props: VideoPlayerProps) {
     mediaEvents,
   } = useVideoPlayer(props);
   const { t } = academyLmsCopy.useCopy();
-  // A save that failed reads as the kit's refusal text.
   const statusClass = status?.kind === 'failed' ? 'lt-refusal-body' : undefined;
   return (
     <figure className="lt-stack" data-video-player={player.slug} aria-labelledby={`${id}-title`}>
@@ -72,7 +65,6 @@ function LessonVideoPlayer(props: VideoPlayerProps) {
               <track key={track.language} kind="captions" srcLang={track.language} label={track.label} src={urls[i]} />
             ))}
         </video>
-        {/* The element stays: a link that expires mid-play keeps playing what the browser holds, and the place is kept. */}
         {(loadFailed || (expired && !playing)) && (
           <div data-testid="failure" className="lt-refusal" role="status" data-video-expired>
             <p className="lt-refusal-body">{loadFailed ? t('videoLoadFailed') : t('videoExpired')}</p>
@@ -167,7 +159,9 @@ function LessonVideoPlayer(props: VideoPlayerProps) {
         </p>
       )}
       <section className="lt-stack" aria-label={t('videoTranscript')} data-transcript={transcript?.language ?? 'none'}>
-        <h3>{t('videoTranscript')}</h3>
+        <KitText as="h3" variant="label">
+          {t('videoTranscript')}
+        </KitText>
         {transcript ? (
           <TranscriptList cues={transcript.cues} language={transcript.language} current={current} seek={seekTo} />
         ) : (
@@ -178,7 +172,6 @@ function LessonVideoPlayer(props: VideoPlayerProps) {
   );
 }
 
-/** The transcript: every cue, the one playing marked and kept in view inside its own scroll box; a cue seeks there. */
 function TranscriptList({
   cues,
   language,
@@ -205,7 +198,6 @@ function TranscriptList({
   );
 }
 
-/** One video, read from Academy, then the player; the Videos room plays the one chosen with it too. */
 export function LessonVideoReads({ videoSlug, onCompleted }: { videoSlug: string; onCompleted?: (items: string[]) => void }) {
   const { player, playback, position, save } = useVideoReads(videoSlug);
   for (const read of [player, playback, position]) {
@@ -229,7 +221,6 @@ export function LessonVideoReads({ videoSlug, onCompleted }: { videoSlug: string
   );
 }
 
-/** The reader's video: the player when staff attached a video to this item, otherwise the link to a matching recording. */
 export function LessonVideo({ itemSlug, onCompleted }: { itemSlug: string; onCompleted?: (items: string[]) => void }) {
   const attached = useItemVideo(itemSlug);
   if (attached.resource.status === 'failed') return <AcademyRefusal failure={attached.resource.failure} retry={attached.reload} />;

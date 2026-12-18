@@ -10,6 +10,7 @@ import { p2pDepth } from './p2p-depth-copy';
 import {
   checkOfferForm,
   emptyOffer,
+  requirementProblems,
   offerChanges,
   offerToForm,
   type OfferFormField,
@@ -17,16 +18,18 @@ import {
   type OfferFormValues,
 } from './p2p-model';
 import { settlementCopy } from './settlement-copy';
-import { AdvertiserTermsSheet, LevelLimits, OfferReceipt, OfferSummary, PostingChecklist, SellAvailability, postInput } from './p2p-post';
+import {
+  AdvertiserTermsSheet,
+  LevelLimits,
+  OfferReceipt,
+  OfferSummary,
+  PostingChecklist,
+  RequirementFields,
+  SellAvailability,
+  postInput,
+} from './p2p-post';
 import { postCopy } from './p2p-post-copy';
 
-/**
- * Create offer (/uc/ad/create) and edit offer (/uc/ad/update?offerId=…).
- * Create (P-ads-merchant-01): the form, a summary of every field, the advertiser terms when they are not yet accepted,
- * then one ad, posted under a business key made once per form so a second press or a retry answers the same ad. Edit
- * keeps its exact-decimal checks and the list of what changed, and saves only the changed fields (P-ads-merchant-06),
- * counted once against the day's edit cap; open orders keep the terms they were taken on.
- */
 export function OfferForm({
   pay,
   userId,
@@ -40,7 +43,6 @@ export function OfferForm({
 }) {
   const { t, languageFor, directionFor } = p2pDepth.useCopy();
   const valid = offerId !== null && id.safeParse(offerId).success;
-  // An edit with no offer chosen shows no form at all: there is nothing to edit and nothing to type into.
   if (mode === 'edit' && !valid)
     return (
       <div className="lt-stack" lang={languageFor('formCreateTitle')} dir={directionFor('formCreateTitle')} data-testid="offer-pick">
@@ -69,10 +71,6 @@ export function OfferForm({
   );
 }
 
-/**
- * The ad this form posts: its id is chosen once per form, and the post's key is that id, so every press and retry of
- * this ad names the same ad and a new form names a new one.
- */
 const newAd = () => {
   const offerId = crypto.randomUUID();
   return { offerId, key: `p2p:offer-create:${offerId}` };
@@ -80,7 +78,6 @@ const newAd = () => {
 
 type Stage = { kind: 'form' } | { kind: 'summary' } | { kind: 'posted'; offer: Offer };
 
-/** P-ads-merchant-01: fill the form, check the summary, accept the advertiser terms if asked, post once. */
 function CreateOffer({ pay, userId }: { pay: PersonalPayApi; userId: string | null }) {
   const { t } = postCopy.useCopy();
   const [values, setValues] = useState<OfferFormValues>(emptyOffer);
@@ -89,13 +86,11 @@ function CreateOffer({ pay, userId }: { pay: PersonalPayApi; userId: string | nu
   const terms = useResource((signal) => pay.advertiserTerms(signal), `pay:p2p-advertiser-terms:${userId}`);
   const methods = useResource((signal) => pay.methods(signal), 'pay:registered-methods');
   const health = useResource((signal) => pay.health(signal), 'pay:p2p-health');
-  // The version last seen or accepted, so a Post pressed while the terms are re-read still sends it.
   const [knownVersion, setKnownVersion] = useState<string | null>(null);
   const [sheet, setSheet] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [posting, setPosting] = useState(false);
-  // A double tap sends one post: the second press finds this set before React has re-rendered the button.
   const inFlight = useRef(false);
   const version = terms.resource.status === 'ready' ? terms.resource.data.version : knownVersion;
   const keyOff = health.resource.status === 'ready' && health.resource.data.instrumentKeyProvider !== 'local-test';
@@ -117,7 +112,6 @@ function CreateOffer({ pay, userId }: { pay: PersonalPayApi; userId: string | nu
     inFlight.current = true;
     setPosting(true);
     setFailure(null);
-    // No published version to send yet (still loading, unreadable or unset): read it again; the note says which.
     if (!version) {
       inFlight.current = false;
       setPosting(false);
@@ -213,7 +207,6 @@ function CreateOffer({ pay, userId }: { pay: PersonalPayApi; userId: string | nu
   );
 }
 
-/** The live offer, read from the service, as the starting point of the edit form. */
 function EditLive({ pay, userId, offerId }: { pay: PersonalPayApi; userId: string | null; offerId: string }) {
   const { t } = p2pDepth.useCopy();
   const offer = useResource((signal) => pay.offer(offerId, signal), `pay:offer-form:${userId}:${offerId}`);
@@ -234,7 +227,6 @@ function EditLive({ pay, userId, offerId }: { pay: PersonalPayApi; userId: strin
   );
 }
 
-/** The changed editable fields of an ad, as `offers.update` takes them. Side, coin, currency and price type stay as posted. */
 function updateInput(before: OfferFormValues, after: OfferFormValues): OfferUpdateInput | 'pairFixed' | null {
   const changed = offerChanges(before, after);
   if (changed.includes('asset') || changed.includes('fiatCurrency') || before.side !== after.side || before.priceType !== after.priceType)
@@ -251,17 +243,11 @@ function updateInput(before: OfferFormValues, after: OfferFormValues): OfferUpda
   };
 }
 
-/**
- * One edit's key: the ad and this edit's own id, made when the form opens and again after each save. A second press or a
- * retry of the same edit sends the same key, so svc-p2p applies and counts it once. An edit moves no value.
- */
 const editKey = (offerId: string) => `p2p:offer-edit:${offerId}:${crypto.randomUUID()}`;
 
-/** P-ads-merchant-06: edit a published ad and save it, once per press, under one key per edit. */
 function EditSave({ pay, live }: { pay: PersonalPayApi; live: Offer }) {
   const { t } = p2pDepth.useCopy();
   const myAds = myAdsCopy.useCopy();
-  // After a save the saved ad is the new starting point, and the next save is a new edit under a new key.
   const [baseline, setBaseline] = useState(() => offerToForm(live));
   const [key, setKey] = useState(() => editKey(live.id));
   const [saving, setSaving] = useState(false);
@@ -345,14 +331,12 @@ function Fields({
   pay: PersonalPayApi;
   baseline: OfferFormValues;
   mode: 'create' | 'edit';
-  /** Create only: the complete form goes to the summary. */
   onReview?: (values: OfferFormValues) => void;
 }) {
   const { t } = p2pDepth.useCopy();
   const [values, setValues] = useState<OfferFormValues>(baseline);
   const fiat = useResource((signal) => pay.fiat(signal), 'pay:fiat');
   const methods = useResource((signal) => pay.methods(signal), 'pay:registered-methods');
-  // P-disputes-security-09: the registry's methods that are not instant in some market.
   const nonInstant = useMemo(
     () =>
       new Set(
@@ -368,12 +352,10 @@ function Fields({
     setValues((previous) => ({ ...previous, [key]: value }));
   const shown = (field: OfferFormField) => {
     const problem = problems[field];
-    // "Required" is not shown while a field is still blank; everything else is shown at once.
     if (!problem || problem === 'required') return undefined;
-    // An edit keeps the consent the ad was posted with, so the way out is a new ad, not a tick.
     return problem === 'nonInstantConsent' && mode === 'edit' ? t('problemNonInstantEdit') : t(PROBLEM_KEY[problem]);
   };
-  const complete = Object.keys(problems).length === 0;
+  const complete = Object.keys(problems).length === 0 && (mode === 'edit' || Object.keys(requirementProblems(values)).length === 0);
   const changed = mode === 'edit' ? offerChanges(baseline, values) : [];
   const text = (
     field: 'asset' | 'price' | 'minAmount' | 'maxAmount' | 'totalAmount',
@@ -492,7 +474,6 @@ function Fields({
             <div className="lt-stack-tight" data-testid="offer-non-instant-consent">
               <Checkbox
                 checked={values.acceptsNonInstant}
-                // The consent is given at post; an edit keeps what the ad was posted with.
                 disabled={mode === 'edit'}
                 onCheckedChange={(checked) => set('acceptsNonInstant', checked)}
               >
@@ -510,6 +491,7 @@ function Fields({
           aria-invalid={Boolean(shown('terms'))}
           hint={shown('terms')}
         />
+        {mode === 'create' ? <RequirementFields values={values} onChange={(key, value) => set(key, value as never)} /> : null}
       </fieldset>
       {mode === 'edit' ? (
         <PayDetails

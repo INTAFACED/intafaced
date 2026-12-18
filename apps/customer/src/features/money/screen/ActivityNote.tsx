@@ -1,0 +1,119 @@
+import { useRef, useState } from 'react';
+import { useMounted } from '../../../shared/outside';
+import { Key, TextField } from '@intafaced/ui/app';
+import { refusalCopy, type ActivityItem } from './deps';
+import { moneyCopy } from './copy';
+import { NOTE_MAX, noteProblem, type NoteProblem } from './note-model';
+import { useSession } from '../../session';
+import { BANK_ACTIVITY_NOTE_SET } from '@intafaced/contracts/bank-activity-procedures';
+
+const FIELDS = {
+  note: {
+    wire: 'text',
+    label: 'Your note',
+    hint: 'Your note hint',
+    add: 'Add a note',
+    save: 'Save note',
+    saved: 'Note saved',
+    unsure: 'Note unsure',
+  },
+  description: {
+    wire: 'reportDescription',
+    label: 'Report description',
+    hint: 'Report description hint',
+    add: 'Add a description',
+    save: 'Save description',
+    saved: 'Description saved',
+    unsure: 'Description unsure',
+  },
+} as const;
+
+const PROBLEM_KEY = {
+  empty: 'Note empty',
+  tooLong: 'Note too long',
+  control: 'Note one line',
+  unchanged: 'Note unchanged',
+} as const satisfies Record<NoteProblem, string>;
+
+function WordsField({ item, field, initial }: { item: ActivityItem; field: keyof typeof FIELDS; initial: string | undefined }) {
+  const { t } = moneyCopy.useCopy();
+  const { api } = useSession();
+  const names = FIELDS[field];
+  const [saved, setSaved] = useState<string | undefined>(initial);
+  const [text, setText] = useState(initial ?? '');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ tone: 'ok' | 'error'; words: string } | null>(null);
+  const attempt = useRef<{ text: string; commandId: string } | null>(null);
+  const mounted = useMounted(true);
+
+  const problem = noteProblem(text, saved);
+  const shown = problem && problem !== 'unchanged' && text.length > 0 ? t(PROBLEM_KEY[problem]) : null;
+
+  async function save() {
+    const next = text.trim();
+    if (busy || problem !== null || !api.canWrite()) return;
+    if (attempt.current?.text !== next) attempt.current = { text: next, commandId: `note-${crypto.randomUUID()}` };
+    setBusy(true);
+    setMessage(null);
+    const result = await api.call(BANK_ACTIVITY_NOTE_SET, { id: item.id, [names.wire]: next, commandId: attempt.current.commandId });
+    if (!mounted.current) return;
+    setBusy(false);
+    if (result.ok) {
+      attempt.current = null;
+      const stored = (field === 'note' ? result.data.text : result.data.reportDescription) ?? next;
+      setSaved(stored);
+      setText(stored);
+      setMessage({ tone: 'ok', words: t(names.saved) });
+    } else {
+      setMessage({
+        tone: 'error',
+        words: result.reason === 'uncertain' ? t(names.unsure) : refusalCopy(result.code ?? result.reason).title,
+      });
+    }
+  }
+
+  const blocked = busy || problem !== null;
+  return (
+    <form
+      data-testid="money-note-form"
+      className="app-actnote"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <div className="app-searchrow app-actnoterow">
+        <TextField
+          label={t(names.label)}
+          hint={t(names.hint)}
+          bad={shown !== null}
+          type="text"
+          value={text}
+          maxLength={NOTE_MAX}
+          autoComplete="off"
+          aria-invalid={shown ? true : undefined}
+          aria-describedby={`${field}-state-${item.id}`}
+          onChange={(event) => {
+            setText(event.target.value);
+            setMessage(null);
+          }}
+        />
+        <Key variant="grey" type="submit" aria-disabled={blocked || undefined}>
+          {saved === undefined ? t(names.add) : t(names.save)}
+        </Key>
+      </div>
+      <p id={`${field}-state-${item.id}`} className="app-pline app-pline--top" role="status">
+        {shown ?? message?.words ?? ''}
+      </p>
+    </form>
+  );
+}
+
+export function ActivityNote({ item }: { item: ActivityItem }) {
+  return (
+    <>
+      <WordsField item={item} field="note" initial={item.privateNote} />
+      <WordsField item={item} field="description" initial={item.reportDescription} />
+    </>
+  );
+}

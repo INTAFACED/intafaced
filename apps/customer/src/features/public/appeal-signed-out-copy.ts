@@ -1,16 +1,15 @@
 import { defineCopy } from '../../shared/i18n';
 
 const messages = {
-  eyebrow: 'ACCOUNT STATUS',
   title: 'Appeal a freeze',
   intro:
     'Your account is frozen, so you cannot sign in. Only support can lift a freeze. If our staff froze it and you think that is wrong, ask us to look again: someone other than the person who froze it decides, and we mail you the decision.',
   identifier: 'Email or handle',
   password: 'Password',
-  passwordHint: 'Your account password proves the appeal is yours. It does not sign you in.',
+  passwordHint: 'Your account password, or a passkey, proves the appeal is yours. It does not sign you in.',
   text: 'Why should the freeze be lifted?',
   textHint: 'Up to {max} characters. Only our staff read this.',
-  missing: 'Fill in your email or handle, your password and why you are appealing.',
+  missing: 'Fill in your email or handle, your password (or use a passkey) and why you are appealing.',
   send: 'Send appeal',
   sending: 'Sending…',
   sentTitle: 'Your appeal was sent',
@@ -31,7 +30,6 @@ const messages = {
   'refused_identity.appeal_request_conflict': 'This appeal was already sent with other words. Reload the page.',
   refusedOther: 'The appeal was not sent.',
   signIn: 'Sign in',
-  help: 'Contact support',
 } as const;
 
 export const appealSignedOutCopy = defineCopy('public.appeal', messages);

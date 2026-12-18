@@ -10,27 +10,16 @@ import type { AcademyAdminAssignment, AssignmentDeskReply, AssignmentView } from
 import { Failed, Outcome } from '@/components/academy-courses-desk';
 import { ReviewSteps } from '@/components/academy-review-steps';
 
-/**
- * ASSIGNMENT EDITOR (AC-assignments-01).
- *
- * An assignment item's brief: instructions, points, an optional due date, and whether a learner hands in a text answer,
- * a file or both. Each save is the next revision over the one read; a saved brief releases the item to enrolled
- * learners. Withdraw stops new hand-ins and keeps the brief and every hand-in. svc-academy refuses a stale revision and a
- * withdrawn assignment by name; this section shows the refusal and reads again, never retrying on its own.
- */
-
 const MODE_WORDS: Record<AcademyAnswerMode, string> = { off: 'Not taken', optional: 'Optional', required: 'Required' };
 
-/** A stored instant as a datetime-local value in this browser's time zone. */
-export function localInput(iso: string | null): string {
+function localInput(iso: string | null): string {
   if (!iso) return '';
   const at = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`;
 }
 
-/** A datetime-local value back to an instant, or null when the field is empty or not a date. */
-export function instantOf(value: string): string | null {
+function instantOf(value: string): string | null {
   if (!value.trim()) return null;
   const at = new Date(value);
   return Number.isFinite(at.getTime()) ? at.toISOString() : null;
@@ -152,7 +141,6 @@ export function AcademyAssignmentEditor({ itemId, initial }: { itemId: string; i
     const answer = await postAssignmentChange({ itemId, ...body });
     setReply(answer);
     setBusy(false);
-    // Whatever the answer, the section shows the assignment as svc-academy holds it now.
     await reload();
   };
 

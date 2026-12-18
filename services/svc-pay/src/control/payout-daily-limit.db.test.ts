@@ -21,11 +21,8 @@ import {
   TEST_TIER,
 } from './control.testkit.js';
 import { setBeforeDailyPayoutLock } from './payout-daily-limit.js';
+import { payLedgerOver } from '../ledger-client.js';
 
-/**
- * TEST VALUES. The 965.55 / 200 pair is the shape from the merchant audit, not a live balance.
- * Approval starts at 1 USDT. Founders are not in this tier, so a merchant approve is the whole decision.
- */
 const LIMIT_TIER = {
   ...TEST_TIER,
   id: 'test-payout-daily',
@@ -78,7 +75,7 @@ describe('payout approval stays inside the remaining daily limit', () => {
   beforeEach(async () => {
     setBeforeDailyPayoutLock(undefined);
     await resetControl(sql);
-    const pay = new PayService(sql, new MemoryLedger(), new RailRegistry([]), {});
+    const pay = new PayService(sql, payLedgerOver(new MemoryLedger()), new RailRegistry([]), {});
     merchantId = (await pay.createMerchant({ userId: OWNER_A, pricing: { feeBps: 0 } })).id;
     await applyChange(changes, sql, { scope: 'tier', change: { kind: 'upsert_tier', tier: LIMIT_TIER } });
     await applyChange(changes, sql, { scope: 'tier', change: { kind: 'upsert_tier', tier: BLANK_TIER } });
@@ -87,7 +84,6 @@ describe('payout approval stays inside the remaining daily limit', () => {
       merchantId,
       change: { kind: 'set_tier', tierId: LIMIT_TIER.id, archetypeId: null },
     });
-    // A verified, active destination: an unverified one is refused before any request (J-merchant-02 #5).
     await sql`INSERT INTO pay.merchant_payout_destinations (merchant_id, rail_id, kind, ref, verified, verified_at) VALUES (${merchantId}, 'crypto-native', ${DEST_A.kind}, ${DEST_A.ref}, true, now())`;
     const ports = access();
     approvals = new ApprovalService(sql, { access: ports, now: () => CLOCK });

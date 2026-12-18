@@ -1,10 +1,7 @@
-// TEST DATA ONLY. Nothing here is a real product, image or id. The image size below stands in for what INTAFACED
-// publishes; it is not a published value.
 import { NOT_MINE, USER_ID, hex, iso, ok, page, refuse } from '../mock/shared.mjs';
 
-export const TEST_IMAGE_RULES = { maxBytes: 500_000, types: ['image/png', 'image/jpeg', 'image/webp'] };
+const TEST_IMAGE_RULES = { maxBytes: 500_000, types: ['image/png', 'image/jpeg', 'image/webp'] };
 
-/** The product catalogue's stand-in (`merchantCatalog.*`), answering like svc-pay. A new business has no products. */
 export function createCatalogMock(ctx) {
   const { state, now } = ctx;
   if (state.products === undefined)
@@ -33,7 +30,6 @@ export function createCatalogMock(ctx) {
   state.productImages ??= [];
   state.prices ??= [];
   state.stores ??= [];
-  /** `productId|storeId|channel` for each place a product is not sold. */
   state.notSold ??= new Set();
   const availability = (productId) => ({
     productId,
@@ -47,7 +43,6 @@ export function createCatalogMock(ctx) {
     })),
   });
   return {
-    /** Returns NOT_MINE for a procedure this part does not own. */
     async handle(procedure, input, route) {
       switch (procedure) {
         case 'merchantCatalog.products.list':
@@ -208,7 +203,6 @@ export function createCatalogMock(ctx) {
           return ok(route, strip(found));
         }
         case 'merchantCatalog.products.import': {
-          // A plain stand-in: one product a line, no quoted cells. svc-pay reads full CSV and checks every column.
           state.productImports ??= [];
           const mode = input.mode ?? 'live';
           const earlier = state.productImports.find((i) => i.csv === input.csv && i.mode === mode);
@@ -386,7 +380,6 @@ export function createCatalogMock(ctx) {
   };
 }
 
-/** A decimal string as 18-place scaled integer, as the ledger keeps it; never a float. */
 const scaled = (value) => {
   const [whole, fraction = ''] = String(value).split('.');
   return BigInt(whole + fraction.padEnd(18, '0').slice(0, 18));

@@ -1,10 +1,10 @@
 // World: book, restart
-import { randomBytes } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { EDGE, ORIGIN, api, journeyState, restartWithSetting } from './stack.mjs';
-import { openHow, signIn, signUp, verify } from './desk.mjs';
-import { CHAIN_ID, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
+import { closeHow, openHow, signIn, signUp, verify } from './desk.mjs';
+import { CHAIN_ID, TOKEN_USD, connectWhenAsked, fundOnTestChain, testChain, openMoneyBreakdown } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { setPartner } from './partner.mjs';
 import { otherTraderKey, otherTraderRun, testDeposit, venueBalance, venueForThisFile, venueRecord } from './venue.mjs';
@@ -70,7 +70,7 @@ function cents(value) {
 /** What the total must be: each read part's holdings at its published price, summed, then rounded once to cents. */
 async function expectedTotal({ owner, partner = true }) {
   const prices = await publishedPrices();
-  expect(prices).toMatchObject({ published: true, test: true, source: 'TEST price list' });
+  expect(prices).toMatchObject({ published: true, test: true, source: 'Simulation prices' });
   const price = new Map(prices.prices.map((row) => [row.asset, units(row.usd)]));
   expect(price.has('BTC'), 'the TEST price list publishes no BTC price').toBe(false);
   const venue = await venueBalance(owner, 'USDC');
@@ -79,6 +79,42 @@ async function expectedTotal({ owner, partner = true }) {
     partner: partner ? (units(PARTNER_USDT) * price.get('USDT')) / SCALE : 0n,
   };
   return { prices, venue, parts, total: cents(parts.venue + parts.partner) };
+}
+
+/** One call to the stack's TEST chain node, as the app's wallet reads it. */
+async function chainRpc(method, params) {
+  const res = await fetch(testChain().gateUrl, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  });
+  const body = await res.json();
+  if (body.error) throw new Error(`${method}: ${JSON.stringify(body.error)}`);
+  return body.result;
+}
+/** The newest block's time on the TEST chain, in milliseconds. */
+const chainTime = async () => Number(BigInt((await chainRpc('eth_getBlockByNumber', ['latest', false])).timestamp)) * 1000;
+/** Base units as the app prints a wallet amount: no grouping, no trailing zeros. */
+function exact(units, decimals) {
+  const digits = units.toString().padStart(decimals + 1, '0');
+  const fraction = digits.slice(digits.length - decimals).replace(/0+$/, '');
+  return `${digits.slice(0, digits.length - decimals)}${fraction ? `.${fraction}` : ''}`;
+}
+/** What the chain says `owner` holds now: TEST ETH and TEST USD, each as the wallet part prints it. */
+async function walletOnChain(owner) {
+  const [eth, usd] = await Promise.all([
+    chainRpc('eth_getBalance', [owner, 'latest']),
+    chainRpc('eth_call', [{ to: TOKEN_USD.address, data: `0x70a08231${owner.slice(2).padStart(64, '0')}` }, 'latest']),
+  ]);
+  return [`${exact(BigInt(eth), 18)} ETH`, `${exact(BigInt(usd), TOKEN_USD.decimals)} TESTUSD`];
+}
+/** The partner's own time for what it holds for this person (the oldest among the spaces it holds), as svc-bank reports it. */
+async function partnerAsOf(who) {
+  const res = await (await api(who)).get(`/api/bank/trpc/spaces.list?input=${encodeURIComponent(JSON.stringify({ limit: 200 }))}`);
+  expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
+  const held = res.body.result.data.filter((space) => space.heldAt && /[1-9]/.test(space.balance));
+  expect(held.map((space) => [space.assetId, space.heldAt.label])).toContainEqual(['USDT', PARTNER_BANK]);
+  return Math.min(...held.map((space) => Date.parse(space.heldAt.asOf)));
 }
 
 /** Signed in with the TEST wallet on the TEST chain in this page. */
@@ -184,10 +220,13 @@ test.beforeAll(async ({ browser }) => {
 
 test(`${J} #1 Home's total adds what the wallet, the venue account and the partner account report, each with its source and as-of time; a source that can't be read is named and left out; BTC with no BTC price stays in dollars with a note; unpriced assets are named`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(240_000);
   const { account: who, owner, ledgerStart } = state();
   const venueBefore = Date.parse((await venueRecord(owner, '/balances')).asOf);
+  const chainBefore = await chainTime();
+  const partnerBefore = await partnerAsOf(who);
   await withWallet(page);
   const standing = await openHome(page);
   await balancesShown(page);
@@ -197,8 +236,8 @@ test(`${J} #1 Home's total adds what the wallet, the venue account and the partn
   await totalIs(standing, owner);
   const { prices, venue, parts } = await expectedTotal({ owner });
   expect(venue.total).toBe(VENUE_USDC);
-  await expect(standing.getByTestId('standing-test')).toHaveText('TEST');
-  await expect(standing.getByTestId('standing-prices')).toContainText('Valued at the prices TEST price list states.');
+  await expect(standing.getByText('TEST', { exact: true })).toHaveCount(0);
+  await expect(standing.getByTestId('standing-prices')).toContainText('Price source · Simulation prices.');
   await expect(standing.getByTestId('standing-prices-as-of')).toHaveAttribute('datetime', prices.asOf);
 
   // Each part with its source and its own as-of time.
@@ -206,8 +245,17 @@ test(`${J} #1 Home's total adds what the wallet, the venue account and the partn
   await expect(wallet).toHaveAttribute('data-state', 'read');
   await expect(wallet.getByTestId('standing-part-label')).toHaveText(`Your wallet on Base Sepolia test network`);
   await expect(wallet.getByTestId('standing-part-source')).toHaveText('read from the chain');
+  // The wallet's time is the time of the chain block it was read at: no older than the newest block before Home opened,
+  // no newer than the newest block now.
   const walletAsOf = Date.parse(await wallet.getByTestId('standing-part-as-of').getAttribute('datetime'));
-  expect(walletAsOf).toBeLessThanOrEqual(Date.now());
+  expect(walletAsOf).toBeGreaterThanOrEqual(chainBefore);
+  expect(walletAsOf).toBeLessThanOrEqual(await chainTime());
+  // What the wallet holds is what the chain says it holds, to the last unit: TEST ETH and 100 TEST USD.
+  const onChain = await walletOnChain(owner);
+  expect(onChain[1]).toBe('100 TESTUSD');
+  await expect
+    .poll(async () => (await wallet.getByTestId('standing-part-amounts').textContent()).split(', ').sort())
+    .toEqual([...onChain].sort());
   // Nothing in the wallet has a published price, so the wallet adds nothing and says so, never $0.
   await expect(wallet).toContainText('Not valued: no published price');
   await expect(wallet).toHaveAttribute('data-value-usd', '');
@@ -225,9 +273,10 @@ test(`${J} #1 Home's total adds what the wallet, the venue account and the partn
   await expect(partner).toHaveAttribute('data-state', 'read');
   await expect(partner.getByTestId('standing-part-label')).toHaveText(`Your account at ${PARTNER_BANK}`);
   await expect(partner.getByTestId('standing-part-source')).toHaveText('the partner’s own figures');
-  await expect
-    .poll(async () => Date.parse(await partner.getByTestId('standing-part-as-of').getAttribute('datetime')))
-    .toBeLessThanOrEqual(Date.now());
+  // The partner's time is the partner's own, as svc-bank reports it: from its answer before Home opened to its answer now.
+  const partnerShown = Date.parse(await partner.getByTestId('standing-part-as-of').getAttribute('datetime'));
+  expect(partnerShown).toBeGreaterThanOrEqual(partnerBefore);
+  expect(partnerShown).toBeLessThanOrEqual(await partnerAsOf(who));
   await expect(partner.getByTestId('standing-part-value')).toHaveText(cents(parts.partner));
 
   // Unpriced assets are named, never counted as zero: the wallet's TEST ETH and TEST USD have no published price.
@@ -268,6 +317,11 @@ test(`${J} #1 Home's total adds what the wallet, the venue account and the partn
   }
   // Nothing moved: the ledger holds for this person what it held at the start.
   expect(await (await api(who)).balances()).toEqual(ledgerStart);
+  // The step's picture: Home again, in dollars, with every part read and the total shown.
+  const home = await openHome(page);
+  await totalIs(home, owner);
+  await openHow(page);
+  await stepPicture(page);
 });
 
 /** Do `act`, then wait until the change is written to the account's view record (the app waits half a second, then writes). */
@@ -290,6 +344,7 @@ test(`${J} #2 the eye turns every amount on Home to bullets and keeps prices, an
   const amounts = page.locator('main [data-slot="hero-number"], main [data-slot="money"], main [data-slot="amount"]');
   await openHow(page);
   await expect(standing.getByTestId('standing-part-value').first()).toBeVisible();
+  await closeHow(page);
   await savedToAccount(page, () => page.getByRole('button', { name: 'Hide balances' }).first().click());
   try {
     // Every amount on Home is bullets: the total, each part's value, and Recent activity's amounts.
@@ -298,11 +353,14 @@ test(`${J} #2 the eye turns every amount on Home to bullets and keeps prices, an
     expect(await amounts.count()).toBeGreaterThan(2);
     for (const amount of await amounts.all()) await expect(amount).toHaveAttribute('data-hidden', 'true');
     await expect(standing.getByTestId('standing-part-value').first()).toHaveText(/^•+$/);
+    await expect(page.getByTestId('home-started')).toHaveCount(0);
+    await expect(page.getByTestId('home-step')).toHaveCount(0);
     // Prices are not amounts: the price source line and Home's market prices still show, none of them masked.
-    await expect(standing.getByTestId('standing-prices')).toContainText('Valued at the prices TEST price list states.');
+    await expect(standing.getByTestId('standing-prices')).toContainText('Price source · Simulation prices.');
     const markets = page.locator('section[aria-labelledby="home-markets-title"], [data-testid="hp-markets"]').first();
-    // BTC's own row shows the price the venue last traded at, unmasked; never a count in the panel's header.
-    await expect(markets.getByRole('row', { name: /BTC/ })).toContainText('60,000');
+    // The busiest markets, unmasked: BTC's own row, at exactly the price it last traded at on the venue.
+    await markets.getByRole('button', { name: 'Volume', exact: true }).click();
+    await expect(markets.locator('[data-market="BTC-USDC"]').getByTestId('home-market-price')).toContainText('60,000', { timeout: 60_000 });
     await expect(markets.locator('[data-hidden]')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Show balances' }).first()).toBeVisible();
     // The step's picture: Home with every amount masked and the prices showing, before the second device and the reset.
@@ -316,6 +374,8 @@ test(`${J} #2 the eye turns every amount on Home to bullets and keeps prices, an
       const there = await openHome(second);
       await expect(there.locator('[data-slot="hero-number"]')).toHaveAttribute('data-hidden', 'true');
       await expect(there.getByTestId('standing-part-value').first()).toHaveText(/^•+$/);
+      await expect(second.getByTestId('home-started')).toHaveCount(0);
+      await expect(second.getByTestId('home-step')).toHaveCount(0);
       await expect(second.getByRole('button', { name: 'Show balances' }).first()).toBeVisible();
     } finally {
       await other.close();
@@ -341,10 +401,12 @@ test(`${J} #3 the total's Assets link opens Assets with the same total and the s
       await Promise.all(['wallet', 'venue', 'partner'].map(async (id) => [id, await partOf(home, id).getAttribute('data-value-usd')])),
     ),
   };
-  // The total's own link, not the Money door in the top bar.
-  await page.locator('[data-testid="home-label"], [data-testid="hp-label"]').getByRole('link', { name: 'Assets', exact: true }).click();
+  // The total's own link, in Where you stand, not the Money door in the top bar.
+  await openHow(page);
+  await page.getByTestId('home-where').getByRole('link', { name: 'Money', exact: true }).click();
   await expect(page).toHaveURL(/\/money(\?|#|$)/);
-  await connectWhenAsked(page, page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`));
+  await openMoneyBreakdown(page);
+  await expect(page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`)).toBeVisible();
   const assets = page.getByTestId('assets-total');
   await expect(assets.locator('[data-testid="standing-part"][data-state="reading"]')).toHaveCount(0, { timeout: 30_000 });
   // The same total and the same value for each part as Home showed, or a newer reading of the same sources.
@@ -371,6 +433,10 @@ test(`${J} #3 the total's Assets link opens Assets with the same total and the s
     ]),
   );
   expect(usd).toBe(100_000_000n);
+  const gas = BigInt(await rpc('eth_getBalance', [owner, tag]));
+  expect(gas).toBeGreaterThan(0n);
+  await expect(page.getByTestId('source-wallet').locator('tr[data-asset="ETH"] [data-cell="amount"]')).toHaveText(exact(gas, 18));
+  await expect(page.getByTestId('source-wallet').locator('tr[data-asset="ETH"] [data-cell="value"]')).toHaveText('No price published');
   await expect(page.getByTestId('source-wallet').locator('tr[data-asset="TESTUSD"] [data-cell="amount"]')).toHaveText('100');
   await expect(page.getByTestId('source-wallet').locator('tr[data-asset="TESTUSD"] [data-cell="value"]')).toHaveText('No price published');
   const venueRow = page.getByTestId('source-venue').locator('tr[data-asset="USDC"]');
@@ -400,7 +466,7 @@ test(`with no wallet connected, Home and Assets total the partner account and sa
     await page.goto('/');
     await balancesShown(page);
     const home = page.getByTestId('home-standing-before-wallet');
-    await openHow(page, home);
+    await openHow(page);
     await expect(partOf(home, 'partner')).toBeVisible({ timeout: 30_000 });
     await expect(home.locator('[data-testid="standing-part"][data-state="reading"]')).toHaveCount(0, { timeout: 30_000 });
     // Only the partner's part, valued at svc-ops' published TEST price: TEST 50 USDT at 1 is $50.00, and so is the total.
@@ -411,7 +477,7 @@ test(`with no wallet connected, Home and Assets total the partner account and sa
     await expect(partner.getByTestId('standing-part-source')).toHaveText('the partner’s own figures');
     await expect(partner.getByTestId('standing-part-value')).toHaveText('$50.00');
     expect(await spoken(home)).toBe('$50.00');
-    await expect(home.getByTestId('standing-test')).toHaveText('TEST');
+    await expect(home.getByText('TEST', { exact: true })).toHaveCount(0);
     await expect(page.getByTestId('home-standing-connect')).toContainText(
       'Connect your wallet to see what your wallet and your venue account hold.',
     );
@@ -429,5 +495,52 @@ test(`with no wallet connected, Home and Assets total the partner account and sa
     await expect(page.getByTestId('assets-connect-first')).toHaveText('Connect your wallet to see what it holds and your venue account.');
     await expect(page.locator('main').first()).not.toContainText(/INTAFACED balance/i);
     await testInfo.attach(`no-wallet-assets-${size.name}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
+  }
+});
+
+// Not a step of its own: the person's own INTAFACED wallet (J-wallet-22, svc-protocol's record of it) is one of their
+// trading accounts on Home, as any wallet they connected to their account is. With no other wallet connected and
+// TEST USDC the venue reports in that wallet's account, Get started reads Funded done and Positions says
+// nothing is open, never "Connect a wallet", on a laptop and a phone. Nothing is kept in the browser for this.
+test(`the person's own INTAFACED wallet is a trading account on Home: a deposit the venue reports in its account turns Funded done, and Positions does not ask for a wallet`, async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(240_000);
+  const who = await signUp(page, 'hmw');
+  await verify(page, who);
+  const client = await api(who);
+  const { publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const made = await client.post('/api/protocol/trpc/embeddedWallet.create', {
+    passkey: {
+      credentialId: randomBytes(16).toString('base64url'),
+      publicKey: publicKey.export({ type: 'spki', format: 'der' }).toString('base64url'),
+      algorithm: -7,
+    },
+  });
+  expect(made.status, JSON.stringify(made.body).slice(0, 300)).toBe(200);
+  const owner = made.body.result.data.wallet.address.toLowerCase();
+  // No wallet is connected to the account through the venue connection: the INTAFACED wallet is the only one.
+  const connections = await client.get('/api/protocol/trpc/venueWallet.status');
+  expect(connections.status).toBe(200);
+  expect(connections.body.result.data.connections).toEqual([]);
+  expect(await testDeposit(owner, 'USDC', '25', `${CHAIN_ID}:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
+  expect((await venueBalance(owner, 'USDC')).total).toMatch(/^25(\.0+)?$/);
+
+  await signIn(page, who);
+  for (const size of [
+    { name: 'laptop', width: 1440, height: 900 },
+    { name: 'phone', width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await page.goto('/');
+    const rows = page.locator('section[aria-labelledby="home-started-title"] [data-step]');
+    await expect(rows).toHaveCount(5);
+    await expect(rows.and(page.locator('[data-step="deposit"]'))).toHaveAttribute('data-status', 'done', { timeout: 30_000 });
+    const open = page.getByTestId('home-open');
+    await expect(open.locator('[data-state="none"]')).toHaveText('Nothing open yet. A position shows here the moment you open one.', {
+      timeout: 30_000,
+    });
+    await expect(open).not.toContainText('Connect a wallet');
+    await testInfo.attach(`own-wallet-home-${size.name}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
   }
 });

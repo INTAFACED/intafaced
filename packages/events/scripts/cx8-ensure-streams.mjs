@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-/**
- * Create JetStream streams CX-8 services need before boot.
- * Identity subscribes to blueprint events at start — stream must exist.
- */
 import { connect } from 'nats';
 import { ensureStream } from '@intafaced/events';
 

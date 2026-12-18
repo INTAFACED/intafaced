@@ -1,13 +1,14 @@
 // World: book, market
 import { test, expect } from './journey.mjs';
 import { bestPrices, fund, journeyState, tool, toUnits } from './stack.mjs';
-import { codeOf, keyHolder, makeKey, withKey } from './developer.mjs';
+import { keyHolder, makeKey, withKey } from './developer.mjs';
 
 // J-copy-bots-otc-19, in the running app (docs/roadmap/journeys.json): drive bots and algo orders with the API. One test
 // per step, titled "J-copy-bots-otc-19 #<n>", run in order. #1 makes the start: a verified TEST account with a passkey
 // and TEST 2000 USDT makes a live trade key; every call goes to Edge with that key.
+// #6, the recurring buy API, trades on the person's own venue account: it is in J-copy-bots-otc-19-venue.pw.mjs.
 // Steps that are written but not built yet fail at their first missing part, quickly (UNBUILT):
-// - #2, #3, #5 and #6: there is no public grid copy, grid stream, DCA or recurring buy API.
+// - #2, #3 and #5: there is no public grid copy, grid stream or DCA API.
 // #4: no API key or bot can withdraw; the person withdraws at the venue with their own wallet.
 const J = 'J-copy-bots-otc-19';
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
@@ -161,26 +162,6 @@ test(`${J} #4 asks to withdraw grid funds by API: refused, no key or bot can wit
 test(`${J} #5 creates a spot DCA bot by API and sends a manual buy to a stopped one: immutable; refused as not running`, async () => {
   const made = await call('POST', '/api/v1/bots/dca', { symbol: 'BTC/USDT', baseOrder: '20', clientId: `${J}-5` });
   expect(made.status).toBe(200);
-});
-
-test(`${J} #6 creates a recurring buy rule twice with one key and tops up past the cap: one rule; the cap code`, async () => {
-  const body = { basket: [{ asset: 'BTC', weightPct: '100' }], amount: '10', every: 'day', clientId: `${J}-6` };
-  const a = await call('POST', '/api/v1/recurring', body);
-  // Each call must make or return a rule: two refusals (no public recurring API yet) would otherwise compare equal.
-  expect(a.status, `UNBUILT: no public recurring buy API; answered ${JSON.stringify(a.body).slice(0, 200)}`).toBe(200);
-  expect(a.body.id, 'the rule has an id').toBeTruthy();
-  const b = await call('POST', '/api/v1/recurring', body);
-  expect(b.status, JSON.stringify(b.body).slice(0, 200)).toBe(200);
-  expect(b.body.id).toBe(a.body.id);
-  // One rule: the person's rule list, read back, holds this key exactly once.
-  const list = await call('GET', '/api/v1/recurring');
-  expect(list.status, JSON.stringify(list.body).slice(0, 200)).toBe(200);
-  const rules = Array.isArray(list.body) ? list.body : list.body.items;
-  expect(rules.filter((rule) => rule.clientId === body.clientId).map((rule) => rule.id)).toEqual([a.body.id]);
-  // The top-up past the cap is refused by its cap code; a top-up route has to exist for this to pass.
-  const topUp = await call('POST', `/api/v1/recurring/${a.body.id}/top-up`, { amount: '1000000' });
-  expect(topUp.status, JSON.stringify(topUp.body).slice(0, 200)).toBeGreaterThanOrEqual(400);
-  expect(codeOf(topUp.body), 'the cap code').toMatch(/cap/);
 });
 
 test(`${J} #7 places a TWAP with a client algo id, amends, cancels and reads: one parent; amend refused as immutable; a trigger price waits; a key without trade write refused`, async () => {

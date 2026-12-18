@@ -9,9 +9,6 @@ export interface Sources {
 }
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
 
-/** Independent bigint source-row loop, adapted from W2's acceptance oracle.
- * Shares types and decimal parsing only; never calls production metrics compute/diff.
- */
 export function recompute({ payments, events, settlements, sessions }: Sources): DayProjection {
   const byId = new Map(payments.map((p) => [p.id, p]));
   type Mut = { -readonly [K in keyof MerchantDayRow]: MerchantDayRow[K] };

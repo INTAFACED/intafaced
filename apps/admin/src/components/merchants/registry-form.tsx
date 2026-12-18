@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { useEventListener } from '@/lib/hooks/use-outside';
 import { dualControlChip } from '@/lib/merchants/chips';
 import { postRegistry, type ApprovalView, type RefusalView } from '@/lib/merchants/registry-client';
 import {
@@ -23,22 +24,11 @@ export interface RegistryFormProps {
   kind: RegistryKind;
   mode: 'create' | 'edit';
   initial?: RegistryFormValues;
-  /** The version the entry was loaded at; null creates. */
   expectedVersion: number | null;
-  /** Fields that identify the entry and cannot change on edit. */
   lockedKeys?: readonly (keyof RegistryFormValues)[];
   listHref: string;
 }
 
-/**
- * Add or edit one registry entry.
- *
- * Three stages. Edit: type, with the same rules the service applies, shown next
- * to the field. Review: the service says whether a second founder is needed and
- * gives the hash the approval must be bound to. Dual control is two visible
- * steps: (1) you ask for approval, (2) the OTHER founder approves in their own
- * sign-in, then you save. Any edit after approval voids it, so Back is explicit.
- */
 export function RegistryForm({ kind, mode, initial, expectedVersion, lockedKeys = [], listHref }: RegistryFormProps) {
   const info = REGISTRY_INFO[kind];
   const [values, setValues] = useState<RegistryFormValues>(initial ?? EMPTY_FORM);
@@ -52,16 +42,12 @@ export function RegistryForm({ kind, mode, initial, expectedVersion, lockedKeys 
   const dirty = useRef(false);
   const initialRef = useRef(initial ?? EMPTY_FORM);
 
-  useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => {
-      if (dirty.current && stage !== 'saved') {
-        e.preventDefault();
-        e.returnValue = '';
-      }
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [stage]);
+  useEventListener<BeforeUnloadEvent>(typeof window === 'undefined' ? null : window, 'beforeunload', (e) => {
+    if (dirty.current && stage !== 'saved') {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
 
   const set = <K extends keyof RegistryFormValues>(key: K, value: RegistryFormValues[K]) => {
     dirty.current = true;
@@ -76,7 +62,6 @@ export function RegistryForm({ kind, mode, initial, expectedVersion, lockedKeys 
     const built = buildChange(kind, values, expectedVersion);
     if (!built.ok) {
       setErrors(built.errors);
-      // Focus the first invalid field in page order, once the errors have rendered.
       requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
       return;
     }
@@ -581,7 +566,6 @@ export function RegistryForm({ kind, mode, initial, expectedVersion, lockedKeys 
 }
 
 function changeFromValues(kind: RegistryKind, values: RegistryFormValues, expectedVersion: number | null): Record<string, unknown> | null {
-  // The "before" side of a diff is the loaded values pushed through the same builder, with a placeholder reason.
   const built = buildChange(kind, { ...values, reason: values.reason || 'baseline' }, expectedVersion);
   return built.ok ? built.change : null;
 }

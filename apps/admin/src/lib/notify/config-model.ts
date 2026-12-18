@@ -1,20 +1,14 @@
 import type { Part } from '@/lib/part';
 import { isRecord } from '@intafaced/contracts/guards';
 
-/**
- * Notify owner settings: strict readers for svc-notify's `notify.channelSettings` and `notify.templates` (both
- * `admin:read`). A row that does not match is a failed read, never a shorter list.
- */
-
-export const OUT_OF_APP = ['email', 'push', 'sms'] as const;
-export type OutOfAppChannel = (typeof OUT_OF_APP)[number];
-export const EFFECTIVE = ['sending', 'disabled', 'unconfigured'] as const;
+const OUT_OF_APP = ['email', 'push', 'sms'] as const;
+type OutOfAppChannel = (typeof OUT_OF_APP)[number];
+const EFFECTIVE = ['sending', 'disabled', 'unconfigured'] as const;
 export type Effective = (typeof EFFECTIVE)[number];
 
 export interface ChannelSetting {
   readonly channel: OutOfAppChannel;
   readonly configured: boolean;
-  /** Names of the settings the channel needs; never their values. */
   readonly requires: readonly string[];
   readonly enabled: boolean | null;
   readonly adapter: string | null;
@@ -23,7 +17,7 @@ export interface ChannelSetting {
   readonly notConnected: string | null;
 }
 
-export interface TemplateCurrent {
+interface TemplateCurrent {
   readonly version: number;
   readonly subject: string;
   readonly body: string;
@@ -34,7 +28,6 @@ export interface TemplateCurrent {
 export interface TemplateRow {
   readonly key: string;
   readonly fields: readonly string[];
-  /** Null: no version saved, so svc-notify sends nothing from this template. */
   readonly current: TemplateCurrent | null;
 }
 

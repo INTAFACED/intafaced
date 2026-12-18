@@ -1,30 +1,3 @@
-//! Slice `business`'s customer procedures against the Rust door on a real Postgres. Ports the TypeScript's
-//! `business/business-procedures.db.test.ts` (all of it: the describe "business team, history and dual control"),
-//! each test named after the TypeScript test's words. Every call there goes through the TypeScript router
-//! (`createBankRouter(...).createCaller`), so every call here is a door call (tRPC path `business.*`) as that
-//! person, with the same principal (scopes `bank:read`, `bank:write`, session `SID`).
-//!
-//! The directory is the kit's `People` seeded with the TypeScript's `PEOPLE` (the frozen person is inactive, so never
-//! found); a deposit (`recipes.deposit`) is the kit's `fund_user`; `ledger.balance(userAvailable(...))` is
-//! `Book::available`. Each test has its own migrated database, as the TypeScript truncates the tables before each.
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Not ported as written:
-//! - `memoryBusinessDirectory` looks a handle or an email up case-insensitively ("Exact, case-insensitive"); the door
-//!   here is the kit's door with the kit's directory read through `Folded`, which looks up that way itself, and the
-//!   step-up gate on or off.
-//! - "requires a fresh confirmation to remove a teammate when step-up is on": the TypeScript builds one bank and calls it
-//!   once without the step-up gate (to open the account) and once with it. The Rust door's gate is set when it is mounted
-//!   (`BANK_STEP_UP_MONEY_OUT`), so the gated caller is a second door over the same database, ledger and identity
-//!   (`door_for(&b, true)`). The approval is issued by the kit's same-person consume (`FakeIdentity`) for the
-//!   same action type and fields the TypeScript's `approvingIdentity` hashes.
-//! - "stops recipient lookup after the caller budget": the TypeScript mounts `BusinessLookupLimiter({ max: 2 })`; the
-//!   Rust `Lookups` has no constructor but its default (30 a minute per caller, the production budget), and the kit
-//!   mounts the default. So the caller spends the whole budget of 30 misses, and the next lookup is refused with the
-//!   same code and message the TypeScript checks.
-//! - "refuses handle reads when the directory is not connected": the TypeScript mounts no directory; here the kit's
-//!   directory answers every read as unset (`People::fail(Some(DirError::Unset))`), which is what
-//!   `unconfiguredBusinessDirectory` (Rust `NoDirectory`) answers.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -60,7 +33,6 @@ const CHECKER: &str = "44444444-4444-4444-8444-444444444444";
 const PAYEE: &str = "55555555-5555-4555-8555-555555555555";
 const FROZEN: &str = "66666666-6666-4666-8666-666666666666";
 
-/// `PEOPLE`: `(userId, handle, email, active)`.
 const PEOPLE: &[(&str, &str, &str, bool)] = &[
     (ADMIN, "Ada_Admin", "ada@example.com", true),
     (SECOND, "Bea_Admin", "bea@example.com", true),
@@ -70,8 +42,6 @@ const PEOPLE: &[(&str, &str, &str, bool)] = &[
     (FROZEN, "Fro_Zen", "fro@example.com", false),
 ];
 
-/// `memoryBusinessDirectory`: the kit's directory, looked up as the TypeScript's double does ("Exact,
-/// case-insensitive"); the kit's own `People` matches a handle or an email case-sensitively.
 struct Folded(People);
 
 fn same_error(e: &DirError) -> DirError {
@@ -119,7 +89,6 @@ impl Freeze for Open {
     }
 }
 
-/// The kit's door (`business_kit::door_over`) with the case-insensitive directory, and the step-up gate on or off.
 fn door_for(b: &Bank, step_up: bool) -> BankDoor {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
@@ -179,7 +148,6 @@ fn door_for(b: &Bank, step_up: bool) -> BankDoor {
     .with_transfers(w)
 }
 
-/// A bank and the door the test's callers enter through.
 struct Bk {
     b: Bank,
     door: BankDoor,
@@ -192,14 +160,12 @@ impl Deref for Bk {
     }
 }
 
-/// A bank with no directory people yet.
 fn bare() -> Option<Bk> {
     let b = bank()?;
     let door = door_for(&b, false);
     Some(Bk { b, door })
 }
 
-/// A bank with `memoryBusinessDirectory(PEOPLE)`.
 fn seeded() -> Option<Bk> {
     let t = bare()?;
     seed(&t);
@@ -215,7 +181,6 @@ fn seed(b: &Bank) {
     }
 }
 
-/// `caller(bank, user).<path>(input)`.
 fn c(b: &Bk, user: &str, path: &str, input: &str) -> Answer {
     call_door(&b.door, user, WRITE, path, &j(input))
 }
@@ -233,7 +198,6 @@ fn create(b: &Bk) -> String {
     s(&a.ok(), "id")
 }
 
-/// `openTeam()`: the account's id.
 fn open_team(b: &Bk) -> String {
     let id = create(b);
     for (user, role) in [(SECOND, "admin"), (MAKER, "maker"), (CHECKER, "checker")] {
@@ -435,6 +399,141 @@ fn requires_a_fresh_confirmation_to_remove_a_teammate_when_step_up_is_on() {
 }
 
 #[test]
+fn requires_a_fresh_confirmation_for_propose_transfer_approve_and_run_payroll_when_step_up_is_on() {
+    let Some(b) = seeded() else { return };
+    let account = open_team(&b);
+    let from = b.primary(MAKER, "USDT");
+    let payee = b.primary(PAYEE, "USDT");
+    b.ledger.fund_user(MAKER, "USDT", "1000");
+    let gated = door_for(&b, true);
+    let posts_before = b.ledger.keys().len();
+
+    let client_id = uuid();
+    let bare_propose = call_door(
+        &gated,
+        MAKER,
+        WRITE,
+        "business.proposeTransfer",
+        &j(&format!(
+            r#"{{"accountId":"{account}","fromSpaceId":"{from}","toSpaceId":"{payee}","amount":"150","clientId":"{client_id}"}}"#
+        )),
+    );
+    contains(&bare_propose, "bank.step_up_required");
+    assert_eq!(b.ledger.keys().len(), posts_before);
+
+    let propose_approval = b.approvals.approve(
+        MAKER,
+        &Binding {
+            action_type: "bank.step_up.business.proposeTransfer",
+            fields: [
+                ("actor", MAKER),
+                ("clientId", client_id.as_str()),
+                ("accountId", account.as_str()),
+                ("fromSpaceId", from.as_str()),
+                ("toSpaceId", payee.as_str()),
+                ("assetId", "USDT"),
+                ("amount", "150"),
+            ]
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect(),
+            operation_key: client_id.clone(),
+        },
+    );
+    let proposed = call_door(
+        &gated,
+        MAKER,
+        WRITE,
+        "business.proposeTransfer",
+        &j(&format!(
+            r#"{{"accountId":"{account}","fromSpaceId":"{from}","toSpaceId":"{payee}","amount":"150","clientId":"{client_id}","stepUpApprovalId":"{propose_approval}"}}"#
+        )),
+    )
+    .ok();
+    assert_eq!(s(&proposed, "kind"), "pending");
+    let pending_id = s(field(&proposed, "approval"), "id");
+    let posts_after_hold = b.ledger.keys().len();
+
+    let bare_approve = call_door(
+        &gated,
+        CHECKER,
+        WRITE,
+        "business.approve",
+        &j(&format!(r#"{{"approvalId":"{pending_id}"}}"#)),
+    );
+    contains(&bare_approve, "bank.step_up_required");
+    assert_eq!(b.ledger.keys().len(), posts_after_hold);
+
+    let checker_approval = b.approvals.approve(
+        CHECKER,
+        &Binding {
+            action_type: "bank.step_up.business.approve",
+            fields: [("actor", CHECKER), ("approvalId", pending_id.as_str())]
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect(),
+            operation_key: pending_id.clone(),
+        },
+    );
+    let approved = call_door(
+        &gated,
+        CHECKER,
+        WRITE,
+        "business.approve",
+        &j(&format!(
+            r#"{{"approvalId":"{pending_id}","stepUpApprovalId":"{checker_approval}"}}"#
+        )),
+    )
+    .ok();
+    assert!(!s(&approved, "ledgerTxId").is_empty());
+    let posts_after_approve = b.ledger.keys().len();
+
+    let payroll_id = uuid();
+    let bare_payroll = call_door(
+        &gated,
+        MAKER,
+        WRITE,
+        "business.runPayroll",
+        &j(&format!(
+            r#"{{"accountId":"{account}","fromSpaceId":"{from}","payrollId":"{payroll_id}","recipients":[{{"toSpaceId":"{payee}","amount":"25"}}]}}"#
+        )),
+    );
+    contains(&bare_payroll, "bank.step_up_required");
+    assert_eq!(b.ledger.keys().len(), posts_after_approve);
+
+    let lines = svc_bank::business::router::payroll_lines(&[(payee.clone(), "25".to_owned())]);
+    let payroll_approval = b.approvals.approve(
+        MAKER,
+        &Binding {
+            action_type: "bank.step_up.business.runPayroll",
+            fields: [
+                ("actor", MAKER),
+                ("payrollId", payroll_id.as_str()),
+                ("accountId", account.as_str()),
+                ("fromSpaceId", from.as_str()),
+                ("assetId", "USDT"),
+                ("lines", lines.as_str()),
+            ]
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect(),
+            operation_key: payroll_id.clone(),
+        },
+    );
+    let paid = call_door(
+        &gated,
+        MAKER,
+        WRITE,
+        "business.runPayroll",
+        &j(&format!(
+            r#"{{"accountId":"{account}","fromSpaceId":"{from}","payrollId":"{payroll_id}","recipients":[{{"toSpaceId":"{payee}","amount":"25"}}],"stepUpApprovalId":"{payroll_approval}"}}"#
+        )),
+    )
+    .ok();
+    assert!(!s(&paid, "ledgerTxId").is_empty());
+}
+
+#[test]
 fn resolves_a_receiving_space_by_handle_or_email_and_gives_one_miss_for_the_rest() {
     let Some(b) = seeded() else { return };
     let account = open_team(&b);
@@ -486,7 +585,6 @@ fn stops_recipient_lookup_after_the_caller_budget() {
             &format!(r#"{{"accountId":"{account}","assetId":"USDT","handle":"{handle}"}}"#),
         )
     };
-    // The budget is the default 30 (see the module's note), where the TypeScript mounts 2.
     for _ in 0..30 {
         ask("nobody_here").ok();
     }
@@ -552,16 +650,8 @@ fn pages_approval_history_by_handle_and_keeps_pending_as_the_waiting_queue() {
         &waiting[0],
         r#"{"makerHandle":"Max_Maker","receiverOwnerHandle":"Pat_Payee","status":"pending"}"#,
     );
-    assert!(
-        waiting[0].get("makerUserId").is_none(),
-        "{}",
-        waiting[0].compact()
-    );
-    assert!(
-        waiting[0].get("checkerUserId").is_none(),
-        "{}",
-        waiting[0].compact()
-    );
+    assert_eq!(field(&waiting[0], "makerUserId"), &Json::str(MAKER));
+    assert_eq!(field(&waiting[0], "checkerUserId"), &Json::Null);
 
     let history = c(
         &b,
@@ -575,13 +665,9 @@ fn pages_approval_history_by_handle_and_keeps_pending_as_the_waiting_queue() {
     let Some(Json::String(cursor)) = history.get("nextCursor") else {
         panic!("nextCursor is not a string: {}", history.compact());
     };
+    assert_eq!(field(&first[0], "makerUserId"), &Json::str(MAKER));
     assert!(
-        first[0].get("makerUserId").is_none(),
-        "{}",
-        first[0].compact()
-    );
-    assert!(
-        first[0].get("checkerUserId").is_none(),
+        first[0].get("checkerUserId").is_some(),
         "{}",
         first[0].compact()
     );
@@ -847,4 +933,65 @@ fn lets_an_administrator_withdraw_a_pending_threshold_so_another_proposal_can_st
         .map(|r| s(r, "requestId"))
         .collect();
     assert_eq!(ids, vec![next_id]);
+}
+
+#[test]
+fn the_approvals_cursor_keeps_older_approvals_in_the_same_millisecond() {
+    let Some(b) = seeded() else { return };
+    let account = open_team(&b);
+    let from = b.primary(MAKER, "USDT");
+    let to = b.primary(PAYEE, "USDT");
+    b.ledger.fund_user(MAKER, "USDT", "500");
+    for _ in 0..2 {
+        assert_eq!(
+            s(&propose(&b, &account, &from, &to, "100"), "kind"),
+            "pending"
+        );
+    }
+    let mut sql = b.sql();
+    let rows = sql
+        .query(
+            "SELECT id::text FROM bank.business_approvals WHERE account_id = $1::text::uuid ORDER BY id",
+            &[&account],
+        )
+        .unwrap();
+    let all: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
+    assert_eq!(all.len(), 2);
+    for (id, stamp) in [
+        (&all[0], "2026-11-20T12:00:00.123900Z"),
+        (&all[1], "2026-11-20T12:00:00.123100Z"),
+    ] {
+        sql.execute(
+            "UPDATE bank.business_approvals SET created_at = $2::text::timestamptz WHERE id = $1::text::uuid",
+            &[id, &stamp],
+        )
+        .unwrap();
+    }
+    let ids = |page: &Json| {
+        arr(field(page, "items"))
+            .iter()
+            .map(|r| s(r, "id"))
+            .collect::<Vec<_>>()
+    };
+    let first = c(
+        &b,
+        CHECKER,
+        "business.approvals",
+        &format!(r#"{{"accountId":"{account}","limit":1}}"#),
+    )
+    .ok();
+    let Some(Json::String(cursor)) = first.get("nextCursor") else {
+        panic!("nextCursor is not a string: {}", first.compact());
+    };
+    let second = c(
+        &b,
+        CHECKER,
+        "business.approvals",
+        &format!(r#"{{"accountId":"{account}","limit":1,"cursor":"{cursor}"}}"#),
+    )
+    .ok();
+    let mut both = ids(&first);
+    both.extend(ids(&second));
+    both.sort();
+    assert_eq!(both, all, "{} then {}", first.compact(), second.compact());
 }

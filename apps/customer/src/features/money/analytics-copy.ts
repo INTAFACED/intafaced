@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// Plain names for the spending categories the Bank reports by key.
 const en = {
   transfers: 'Transfers',
   trading: 'Trading',
@@ -34,10 +33,9 @@ const fr = {
   rewards: 'Récompenses',
   other: 'Tout le reste',
 } satisfies Record<keyof typeof en, string>;
-export const analyticsCopy = defineCopy('customer.money.analytics', en, { es, fr });
+const analyticsCopy = defineCopy('customer.money.analytics', en, { es, fr });
 
 const known = (key: string): key is keyof typeof en => Object.hasOwn(en, key);
-/** The name a customer reads for a category key. A key we have no name for is made readable instead of shown raw. */
 export function categoryLabel(key: string): string {
   if (known(key)) return analyticsCopy.t(key);
   const words = key

@@ -5,12 +5,15 @@ import { fromUnits, journeyState, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
+  connectVenueWallet,
   continueInWallet,
   startVenueSession,
   hyperliquidForThisFile,
   openVenueDesk,
+  recordPerpDesk,
   sameDecimal,
   testDeposit,
+  venuePace,
   venueRecord,
 } from './venue.mjs';
 
@@ -39,10 +42,11 @@ test.describe.configure({ mode: 'default' });
 /**
  * TEST teardown: the account flattened (`flatten`), so the funded account holds nothing into the next day's run.
  * Declared before the venue's own switch, so it runs while the door is still on (Playwright runs a file's afterAll hooks
- * in the order they are declared).
+ * in the order they are declared). Live, `desk` waits out the step's venue weight window first: a second desk opened within
+ * it has its reads refused, so the closed position is never read.
  */
 test.afterAll(async ({ browser }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(420_000);
   if (!run.read().account) return;
   const page = await browser.newPage();
   try {
@@ -56,6 +60,7 @@ test.afterAll(async ({ browser }) => {
 const venue = hyperliquidForThisFile(test, 'J-derivatives-03-hl-venue');
 /** On Hyperliquid (live or replayed) the trading session key signs every order: the wallet signs only the session. */
 const sessionVenue = venue.kind !== 'on';
+const pace = venuePace(test, venue);
 const SCALE = toUnits('1');
 
 /**
@@ -75,6 +80,8 @@ test.beforeAll(async ({ browser }) => {
   }
 });
 
+recordPerpDesk(test, venue, run, `/trade/perps?symbol=${SYMBOL}`);
+
 function state() {
   const s = run.read();
   const walletKey = venue.key ?? s.walletKey;
@@ -83,7 +90,9 @@ function state() {
 }
 
 async function desk(page) {
+  await pace.ready();
   const s = state();
+  await connectVenueWallet(s.account, s.walletKey);
   const wallet = await openVenueDesk(page, s.account, DESK, s.walletKey);
   await expect(page.getByTestId('venue-contract-strip').getByRole('heading')).toContainText(SYMBOL, { timeout: 30_000 });
   return { ...s, wallet, owner: wallet.address.toLowerCase() };
@@ -108,7 +117,7 @@ async function flatten(page, owner, exits) {
       const before = await resting();
       await item(dialog, id).getByRole('button', { name: 'Cancel', exact: true }).click();
       await signed(page);
-      await expect.poll(resting, { timeout: 20_000, message: `exit order ${id} cancelled on the venue` }).toBe(before - 1);
+      await expect.poll(resting, { timeout: pace.within(20_000), message: `exit order ${id} cancelled on the venue` }).toBe(before - 1);
     }
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
@@ -125,17 +134,24 @@ async function flatten(page, owner, exits) {
       await open.locator(`tr[data-client-order-id="${o.venueClientOrderId}"]`).getByRole('button', { name: 'Cancel', exact: true }).click();
       await signed(page);
       await expect
-        .poll(resting, { timeout: 20_000, message: `exit order ${o.venueClientOrderId} an earlier run left, cancelled on the venue` })
+        .poll(resting, {
+          timeout: pace.within(20_000),
+          message: `exit order ${o.venueClientOrderId} an earlier run left, cancelled on the venue`,
+        })
         .toBe(before - 1);
     }
     await blotter.getByRole('button', { name: 'Positions', exact: true }).click();
   }
   if ((await positionOf(owner)) === null) return;
+  // The 60 s TEST venue-wallet connection desk() made can run out while the exit orders above are cancelled.
+  const { account, walletKey } = state();
+  await connectVenueWallet(account, walletKey);
   const close = row(page).getByTestId('venue-close');
   await close.getByRole('textbox').fill('100');
   await close.getByRole('button', { name: 'Close 100%', exact: true }).click();
+  await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();
   await signed(page);
-  await expect.poll(async () => positionOf(owner), { timeout: 30_000, message: 'the position closed' }).toBeNull();
+  await expect.poll(async () => positionOf(owner), { timeout: pace.within(30_000), message: 'the position closed' }).toBeNull();
 }
 
 /** TEST funding of the simulator's venue account; throws when the simulator credits nothing. */
@@ -189,7 +205,7 @@ test(`${J} #1 sets a stop loss and a take profit for the whole position: both re
   stepPicture,
 }) => {
   test.setTimeout(360_000);
-  const { owner } = await desk(page);
+  const { account, walletKey, owner } = await desk(page);
   // TEST funding on the simulator only: on the test network the trader's own account already holds TEST USDC.
   if (!sessionVenue) await fundOnSimulator(owner);
   // TEST setup: whatever an earlier run cut short left on the funded account (exit orders, a position) is cleared first;
@@ -207,6 +223,8 @@ test(`${J} #1 sets a stop loss and a take profit for the whole position: both re
   const takeProfit = times(toUnits(ask), 15_000, market.tickSize, true);
   const stopLoss = times(toUnits(bid), 6_000, market.tickSize, false);
 
+  // Refresh the 60 s TEST venue-wallet connection right before the signed actions, in case flattening an earlier run used part of it.
+  await connectVenueWallet(account, walletKey);
   // The journey's start: a trading session where the venue needs one, a leverage, and a TEST long open on the venue.
   if (sessionVenue) await startVenueSession(page);
   const margin = page.getByTestId('venue-margin');
@@ -217,7 +235,8 @@ test(`${J} #1 sets a stop loss and a take profit for the whole position: both re
 
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('button', { name: 'Market', exact: true }).click();
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (ETH)', exact: true }).fill(size);
   await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)', exact: true }).fill(worst);
   await ticket.getByRole('button', { name: 'Review long', exact: true }).click();
@@ -234,7 +253,7 @@ test(`${J} #1 sets a stop loss and a take profit for the whole position: both re
   await signed(page);
   await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 30_000 });
   await sheet.getByRole('button', { name: 'Back', exact: true }).click();
-  await expect.poll(async () => (await positionOf(owner))?.side ?? null, { timeout: 20_000 }).toBe('long');
+  await expect.poll(async () => (await positionOf(owner))?.side ?? null, { timeout: pace.within(20_000) }).toBe('long');
   const position = await positionOf(owner);
   expect(sameDecimal(position.size, size)).toBe(true);
 

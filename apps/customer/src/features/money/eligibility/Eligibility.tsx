@@ -1,25 +1,19 @@
 import { useState } from 'react';
 import { BANK_ELIGIBILITY_GET } from '@intafaced/contracts/bank-eligibility-procedures';
-import { Button, Field } from '@intafaced/ui/lit';
+import { Fields, Key, Panel, PFoot, PLine, TextField } from '@intafaced/ui/app';
 import type { Resource } from '../../../shared/resource';
 import { useBankRecord } from '../components';
 import type { Eligibility } from '../contracts';
 import { accountDetailsCopy } from '../account-details-copy';
-import { Failure, Loading, Panel } from '../bank-settings/parts';
+import { Failure, Loading } from '../../../shared/app-feedback';
 
-/**
- * Who can open an account (BK-acct-03): the countries, account types and product limits the bank has published, exactly as
- * published, and, for a country the customer types, whether the bank is available there. A rule set that has not been published
- * refuses in words and nothing is listed in its place.
- */
-
-export function EligibilityView({ data }: { data: Eligibility }) {
+function EligibilityView({ data }: { data: Eligibility }) {
   const { t } = accountDetailsCopy.useCopy();
   const { rules, verdict } = data;
   const verdictKey = { open: 'verdictOpen', restricted: 'verdictRestricted', blocked: 'verdictBlocked' } as const;
   return (
     <div data-testid="eligibility">
-      <dl>
+      <dl className="app-lines">
         <div>
           <dt>{t('countries')}</dt>
           <dd lang="und">{rules.countries.join(', ')}</dd>
@@ -29,9 +23,9 @@ export function EligibilityView({ data }: { data: Eligibility }) {
           <dd lang="und">{rules.entityTypes.join(', ')}</dd>
         </div>
       </dl>
-      <h3>{t('productLimits')}</h3>
+      <h3 className="app-subhead">{t('productLimits')}</h3>
       {rules.productRestrictions.length === 0 ? (
-        <p className="lt-hint">{t('noProductLimits')}</p>
+        <p className="app-label app-t2">{t('noProductLimits')}</p>
       ) : (
         <ul>
           {rules.productRestrictions.map((entry) => (
@@ -53,13 +47,13 @@ export function EligibilityView({ data }: { data: Eligibility }) {
   );
 }
 
-export function EligibilityBody({ resource, reload }: { resource: Resource<Eligibility>; reload: () => void }) {
+function EligibilityBody({ resource, reload }: { resource: Resource<Eligibility>; reload: () => void }) {
   if (resource.status === 'loading') return <Loading />;
   if (resource.status === 'failed') return <Failure result={resource.failure} retry={reload} />;
   return <EligibilityView data={resource.data} />;
 }
 
-export const isRegion = (value: string) => /^[A-Za-z]{2}$/.test(value.trim());
+const isRegion = (value: string) => /^[A-Za-z]{2}$/.test(value.trim());
 
 export function EligibilityStatement() {
   const { t } = accountDetailsCopy.useCopy();
@@ -67,29 +61,36 @@ export function EligibilityStatement() {
   const [asked, setAsked] = useState<string | null>(null);
   const read = useBankRecord(BANK_ELIGIBILITY_GET, asked === null ? undefined : { region: asked });
   return (
-    <Panel title={t('eligibilityTitle')} lead={t('eligibilityLead')} level={3}>
-      <EligibilityBody resource={read.resource} reload={read.reload} />
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (isRegion(typed)) setAsked(typed.trim().toUpperCase());
-        }}
-        noValidate
-      >
-        <Field
-          label={t('checkRegion')}
-          hint={t('regionHint')}
-          value={typed}
-          onChange={(event) => setTyped(event.target.value)}
-          maxLength={2}
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellCheck={false}
-        />
-        <Button type="submit" tone="secondary" disabled={!isRegion(typed)}>
-          {t('regionCheck')}
-        </Button>
-      </form>
+    <Panel title={t('eligibilityTitle')} label={t('eligibilityTitle')}>
+      <PLine>{t('eligibilityLead')}</PLine>
+      <div className="app-panel__body">
+        <EligibilityBody resource={read.resource} reload={read.reload} />
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (isRegion(typed)) setAsked(typed.trim().toUpperCase());
+          }}
+          noValidate
+        >
+          <Fields>
+            <TextField
+              label={t('checkRegion')}
+              hint={t('regionHint')}
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+              maxLength={2}
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+            />
+          </Fields>
+          <PFoot>
+            <Key type="submit" variant="grey" disabled={!isRegion(typed)}>
+              {t('regionCheck')}
+            </Key>
+          </PFoot>
+        </form>
+      </div>
     </Panel>
   );
 }

@@ -1,11 +1,3 @@
-/**
- * A key asks for its own rotation, and a different person approves it (DV-keys-04, J-developer-07 #3).
- *
- * The key's program asks through svc-trade (`POST /api/v1/account/api-key/rotation`), which tells identity, as a
- * service, which key of which account asked. The request waits; the requesting key can never approve it, and no other
- * key can either: only the account's owner, signed in on a device with a fresh passkey, approves it on the key's page,
- * and that approval rotates the key once (`rotateDeveloperKey`) and records the replacement in the same transaction.
- */
 import type { ServiceBodyBindMode } from '@intafaced/contracts';
 import type { ApiKeyRotateOutput } from '@intafaced/contracts/api-keys';
 import type { FastifyInstance } from 'fastify';
@@ -35,8 +27,7 @@ export class RotationRequestError extends Error {
 
 export type RotationRequest = { requestId: string; keyId: string; overlapSeconds: number; createdAt: string };
 
-/** The key `keyId` of `userId` asks for its rotation. A second ask while one waits answers with the waiting one. */
-export async function requestRotation(
+async function requestRotation(
   sql: Sql,
   input: { userId: string; keyId: string; overlapSeconds: number },
   now: Date = new Date(),
@@ -65,11 +56,7 @@ export async function requestRotation(
   return { requestId: row.id, keyId: row.key_id, overlapSeconds: row.overlap_seconds, createdAt: row.created_at.toISOString() };
 }
 
-/**
- * A key tries to approve a rotation request. Always refused: the requesting key by name (`rotation_self_approval`), any
- * other key because only a person approves (`rotation_approver_not_person`). A request of another account reads as none.
- */
-export async function approveByKey(sql: Sql, input: { userId: string; keyId: string; requestId: string }): Promise<never> {
+async function approveByKey(sql: Sql, input: { userId: string; keyId: string; requestId: string }): Promise<never> {
   const [row] = await sql<Array<{ key_id: string }>>`
     SELECT key_id FROM api_key_rotation_requests WHERE id = ${input.requestId} AND user_id = ${input.userId} AND status = 'waiting'
   `;
@@ -83,7 +70,6 @@ export async function approveByKey(sql: Sql, input: { userId: string; keyId: str
   );
 }
 
-/** The waiting request of one of the person's keys, or null. */
 export async function waitingRotation(sql: Sql, userId: string, keyId: string): Promise<RotationRequest | null> {
   const [row] = await sql<Array<{ id: string; key_id: string; overlap_seconds: number; created_at: Date }>>`
     SELECT id, key_id, overlap_seconds, created_at FROM api_key_rotation_requests
@@ -94,7 +80,6 @@ export async function waitingRotation(sql: Sql, userId: string, keyId: string): 
     : null;
 }
 
-/** The owner approves: one rotation, and the request marked approved in the same transaction. A spent request reads as none. */
 export async function approveByPerson(
   deps: DeveloperKeysDeps,
   caller: Caller,
@@ -124,7 +109,6 @@ export async function approveByPerson(
         throw new RotationRequestError('No waiting rotation request with this id', 'identity.rotation_request_not_found');
     },
   );
-  // The key was already rotated (by its owner directly, or a lost reply): the request is spent by that replacement.
   if (result.replayed) {
     await deps.sql`
       UPDATE api_key_rotation_requests
@@ -135,9 +119,8 @@ export async function approveByPerson(
   return result;
 }
 
-export const ROTATION_REQUEST_PATH = '/internal/api-key-rotation/request';
-export const ROTATION_APPROVE_BY_KEY_PATH = '/internal/api-key-rotation/approve-by-key';
-/** The one service a key's program reaches identity through for its rotation (svc-trade's REST door). */
+const ROTATION_REQUEST_PATH = '/internal/api-key-rotation/request';
+const ROTATION_APPROVE_BY_KEY_PATH = '/internal/api-key-rotation/approve-by-key';
 const ROTATION_CALLER = 'svc-trade';
 const MAX_REQUEST_OVERLAP_SECONDS = 7 * 86_400;
 
@@ -167,10 +150,6 @@ function readBody(body: unknown): { userId: string; keyId: string; requestId?: s
   };
 }
 
-/**
- * The two doors svc-trade calls for a key's own rotation: ask, and (always refused) approve. The body names the account
- * and the key the edge authenticated; only svc-trade may call them.
- */
 export function registerRotationRequestRoutes(
   app: FastifyInstance,
   opts: { sql: Sql; internalSecret: string | undefined; bodyBind?: ServiceBodyBindMode; s2s?: IdentityS2s },

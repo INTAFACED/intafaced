@@ -8,6 +8,7 @@ import { signUp, verify } from './desk.mjs';
 import { personDoor } from './person-door.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { ageRecord } from './test-age.mjs';
+import { clearOfDayTurn, dayStart, dayTurnWait, MINUTE, utcDay } from './clock.mjs';
 import { doorOk, otherTraderKey, sameDecimal, testDeposit, testVenue, venueForThisFile, venueRecord, walletDoorAct } from './venue.mjs';
 import { openVenueRoom, signedOnVenue, venueAt, venueNow } from './venue-door.mjs';
 
@@ -35,6 +36,11 @@ const START_MARK = '100';
 const TRADING_OFF = 'Trading is off in chat. Open INTAFACED to trade.';
 /** The longest two sweeps may take (15 s apart, plus each pass's own reads), before the hold fails. */
 const TWO_SWEEPS = 60_000;
+/**
+ * #2's fill and #4's reads of today's P&L must fall in one UTC day: #2 to #4 may take their whole timeouts (4 + 10 + 5
+ * minutes), so #2 starts only when the day has this long left, or #4 reads a new day with no trades in it.
+ */
+const SAME_DAY = 20 * MINUTE;
 /** A few sweeps: an alert is raised on the first sweep after the change, and sent in the same sweep. */
 const ALERT_WAIT = 60_000;
 const runId = process.env.JOURNEY_RUN_ID ?? 'local';
@@ -148,6 +154,8 @@ const positionOf = async (owner) => (await venueRecord(owner, '/positions')).val
 const summaryOf = async (owner) => (await venueRecord(owner, '/account-summary')).value;
 const fillsSince = async (owner, since) => (await venueRecord(owner, '/fills', { since })).value.filter((f) => f.symbol === PERP);
 const ordersOf = async (owner) => (await venueRecord(owner, '/open-orders')).value;
+const orderHistoryOf = async (owner) => (await venueRecord(owner, '/order-history')).value;
+const venueRequests = (owner) => venueAt('/test/requests', owner ? { owner } : {});
 
 /** The venue's margin use in percent, floored to two places, as svc-trade's desk read counts it (used over equity). */
 function marginUse(summary) {
@@ -296,11 +304,13 @@ test(`${J} #1 opens Settings, Notifications, presses Connect Telegram and sends 
 
 test(`${J} #2 a TEST order fills on the venue: one Telegram message with market, side, size, price and fee as the venue reports them, sent once`, async ({
   context,
+  page,
   stepPicture,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(240_000 + dayTurnWait(Date.now(), SAME_DAY));
   const { chat, owner, walletKey, linkedAt } = run.read();
   if (!linkedAt) throw new Error(`${J} #1 linked no chat, so no fill can reach one`);
+  await clearOfDayTurn(page, SAME_DAY);
   const key = privateKeyToAccount(walletKey);
   const seen = alertsTo(chat.id, 'Fill').length;
   const since = new Date().toISOString();
@@ -409,7 +419,7 @@ test(`${J} #4 sends /positions and /pnl: the same positions and today's P&L as t
   if (!s.linkedAt) throw new Error(`${J} #1 linked no chat`);
   const { chat, owner } = s;
   const venue = await venueNow();
-  await openVenueRoom(page, { ...s, account: s.who }, '/trade/positions');
+  await openVenueRoom(page, { ...s, account: s.who }, '/trade/futures?open=positions');
   const row = page.getByTestId('positions-all').locator(`tr[data-venue="${venue.id}"][data-symbol="${PERP}"]`);
   await expect(row).toBeVisible({ timeout: 30_000 });
   const cell = async (name) => (await row.locator(`[data-cell="${name}"]`).innerText()).replace(/,/g, '').trim();
@@ -441,9 +451,9 @@ test(`${J} #4 sends /positions and /pnl: the same positions and today's P&L as t
   expect(sameDecimal(liq, p.liquidationPrice.value)).toBe(true);
 
   // /pnl: today's realised result and fees from the venue's own fills since 00:00 UTC, and the open result the desk shows.
-  const day = new Date();
-  const dayStart = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate())).toISOString();
-  const today = await fillsSince(owner, dayStart);
+  const day = Date.now();
+  const todayFrom = new Date(dayStart(day)).toISOString();
+  const today = await fillsSince(owner, todayFrom);
   const realised = today.reduce((t, f) => t + (f.realisedPnl === null ? 0n : toUnits(f.realisedPnl)), 0n);
   const fees = today.reduce((t, f) => t + toUnits(f.venueFee) + toUnits(f.builderFee), 0n);
   const pnl = await say(chat, '/pnl');
@@ -451,7 +461,7 @@ test(`${J} #4 sends /positions and /pnl: the same positions and today's P&L as t
   expect(pnlLines[0]).toMatch(/^TEST · P&L as of \S+Z$/);
   const t = /^Today from (\S+): realised (\S+), fees (\S+), profit (\S+) USDC$/.exec(pnlLines[1] ?? '');
   expect(t, pnl).not.toBeNull();
-  expect(t[1]).toBe(dayStart);
+  expect(t[1]).toBe(todayFrom);
   expect(toUnits(t[2])).toBe(realised);
   expect(toUnits(t[3])).toBe(fees);
   expect(toUnits(t[4])).toBe(realised - fees);
@@ -460,6 +470,16 @@ test(`${J} #4 sends /positions and /pnl: the same positions and today's P&L as t
   );
   expect(open, pnl).not.toBeNull();
   expect(sameDecimal(open[1], await cell('unrealised'))).toBe(true);
+
+  // Today's profit in chat is the desk's own figure for today: its P&L calendar's result for this UTC day.
+  await page.getByTestId('perps-layout-add').click();
+  await page.getByTestId('perps-preset-pnl').click();
+  await page.getByRole('button', { name: 'Calendar', exact: true }).click();
+  const deskDay = page.getByTestId('perps-calendar').locator(`[data-day="${utcDay(day)}"]`);
+  await expect(deskDay).toHaveAttribute('data-state', 'result', { timeout: 30_000 });
+  const dayFigure = /: ([+-][\d,.]+) USDC$/.exec(await deskDay.getAttribute('title'));
+  expect(dayFigure, "the desk's figure for today").not.toBeNull();
+  expect(sameDecimal(t[4], dayFigure[1].replace('+', '')), `${t[4]} is what the desk shows for today, ${dayFigure[1]}`).toBe(true);
   await stepPicture(await showChat(page.context(), chat));
 
   // The venue can't be read (the TEST venue's down switch): it is named, and no figures or "no positions" are shown.
@@ -479,15 +499,55 @@ test(`${J} #5 sends /buy, /close and /cancel: "Trading is off in chat. Open INTA
   stepPicture,
 }) => {
   test.setTimeout(120_000);
-  const { chat, owner } = run.read();
-  const since = new Date(Date.now() - 1000).toISOString();
+  const { chat, owner, walletKey } = run.read();
   const position = await positionOf(owner);
   if (!position) throw new Error(`${J} #2 left no ${PERP} position to leave untouched`);
-  const orders = await ordersOf(owner);
-  for (const command of [`/buy ${PERP} 1`, `/close ${PERP}`, '/cancel all']) expect(await say(chat, command)).toBe(TRADING_OFF);
-  // Nothing reached the venue: no fill, the same open orders and the same position, by the venue's own record.
+  const resting = await walletDoorAct(await door.door(), privateKeyToAccount(walletKey), {
+    intent: {
+      kind: 'place_order',
+      symbol: PERP,
+      side: 'buy',
+      type: 'limit',
+      amount: '1',
+      price: '80',
+      timeInForce: 'GTC',
+      reduceOnly: false,
+      clientOrderKey: `order:jcd21:${randomBytes(4).toString('hex')}:resting`,
+      builderFee: null,
+    },
+  });
+  const restingCloid = resting.outcome.order.venueClientOrderId;
+  const ordersBefore = await ordersOf(owner);
+  const openBefore = ordersBefore.find((o) => o.venueClientOrderId === restingCloid);
+  expect(openBefore, 'a resting TEST order exists on the venue before the chat commands').toMatchObject({
+    symbol: PERP,
+    side: 'buy',
+    status: 'open',
+  });
+  expect(sameDecimal(openBefore.remaining, '1')).toBe(true);
+  const historyBefore = await orderHistoryOf(owner);
+  expect(historyBefore.some((r) => r.order.venueClientOrderId === restingCloid)).toBe(true);
+  const venueBefore = await venueRequests();
+  const ownerBefore = await venueRequests(owner);
+  const since = new Date().toISOString();
+
+  for (const command of [`/buy ${PERP} 1`, `/close ${PERP}`, '/cancel all', `/cancel ${openBefore.venueOrderId}`])
+    expect(await say(chat, command)).toBe(TRADING_OFF);
+
   expect(await fillsSince(owner, since)).toEqual([]);
-  expect(await ordersOf(owner)).toEqual(orders);
+  const ordersAfter = await ordersOf(owner);
+  expect(ordersAfter).toEqual(ordersBefore);
+  const openAfter = ordersAfter.find((o) => o.venueClientOrderId === restingCloid);
+  expect(openAfter, 'the resting TEST order is still resting after /buy, /close and /cancel').toMatchObject({
+    venueOrderId: openBefore.venueOrderId,
+    status: 'open',
+  });
+  expect(sameDecimal(openAfter.remaining, openBefore.remaining)).toBe(true);
+  expect(await orderHistoryOf(owner)).toEqual(historyBefore);
+  const venueAfter = await venueRequests();
+  const ownerAfter = await venueRequests(owner);
+  expect(venueAfter.writes, 'no write/action request (/preview, /prepare, /submit) reached the venue').toBe(venueBefore.writes);
+  expect(ownerAfter.writes, "no write/action request reached the venue for this person's account").toBe(ownerBefore.writes);
   const after = await positionOf(owner);
   expect(sameDecimal(after.size, position.size)).toBe(true);
   expect(after.side).toBe(position.side);

@@ -8,11 +8,6 @@ import type { Outcome } from '@/lib/trade-ops/outcome';
 import { validateUserId } from '@/lib/trade-ops/restrictions';
 import { OutcomeNotice } from './outcome-notice';
 
-/**
- * Save what the desk can really read as a CSV. Three steps, so nothing is downloaded blind:
- * pick the data, read it (the console fetches the rows), then check the file name, row count, as-of time and
- * columns before pressing Download. The file is written in this browser from those rows.
- */
 export function ExportsBuilder() {
   const [dataset, setDataset] = useState<ExportDataset>('open_orders');
   const [includeSeeded, setIncludeSeeded] = useState(false);
@@ -46,16 +41,19 @@ export function ExportsBuilder() {
 
   return (
     <div className="flex flex-col gap-4">
-      <SegmentedControl
-        aria-label="What to export"
-        size={32}
-        value={dataset}
-        onValueChange={(v) => {
-          setDataset((EXPORT_DATASETS as readonly string[]).includes(v) ? (v as ExportDataset) : 'open_orders');
-          setPrepared(null);
-        }}
-        items={EXPORT_DATASETS.map((d) => ({ value: d, label: DATASET_LABEL[d] }))}
-      />
+      <div className="max-w-full overflow-x-auto">
+        <SegmentedControl
+          aria-label="What to export"
+          size={32}
+          className="w-max"
+          value={dataset}
+          onValueChange={(v) => {
+            setDataset((EXPORT_DATASETS as readonly string[]).includes(v) ? (v as ExportDataset) : 'open_orders');
+            setPrepared(null);
+          }}
+          items={EXPORT_DATASETS.map((d) => ({ value: d, label: DATASET_LABEL[d] }))}
+        />
+      </div>
       {dataset === 'open_orders' ? (
         <label className="flex items-center gap-3 text-sm text-fg">
           <Switch checked={includeSeeded} onCheckedChange={setIncludeSeeded} aria-label="Include seeded rows" />

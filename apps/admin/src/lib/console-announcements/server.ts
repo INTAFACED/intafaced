@@ -7,7 +7,7 @@ import {
   type AnnouncementKind,
   type AnnouncementWriteOutput,
 } from '@intafaced/contracts/ops-console-announcements';
-import { founderCall, type FounderCallContext, type FounderCallResult, opsReadOf, explainRefusal, founderRecordRead } from '@/lib/desk';
+import { type FounderCallContext, type FounderCallResult, opsReadOf, explainRefusal, founderRecordRead } from '@/lib/desk';
 import {
   readActiveAnnouncement,
   readAnnouncementsList,
@@ -19,14 +19,13 @@ import {
   OPS_ANNOUNCEMENTS_ACTIVE,
   OPS_ANNOUNCEMENTS_LIST,
   OPS_ANNOUNCEMENTS_CHANGE,
+  OPS_ANNOUNCEMENTS_SAVE,
 } from '@intafaced/contracts/ops-announcements-procedures';
 
-/** The banner read sits in front of every page, so a hung svc-ops costs a page this much at most (as maintenance mode). */
-export const ANNOUNCEMENT_READ_TIMEOUT_MS = 2_000;
+const ANNOUNCEMENT_READ_TIMEOUT_MS = 2_000;
 
 const viewOf = <T>(result: FounderCallResult<T>) => opsReadOf(result, ANNOUNCEMENT_STORAGE_UNCONFIGURED, 'announcements');
 
-/** svc-ops `announcements.active` as the signed-in founder: the one announcement showing now. Never throws. */
 export async function loadActiveAnnouncement(ctx: FounderCallContext): Promise<ActiveAnnouncementView> {
   return viewOf(
     await founderRecordRead(ctx, OPS_ANNOUNCEMENTS_ACTIVE, undefined, readActiveAnnouncement, {
@@ -35,7 +34,6 @@ export async function loadActiveAnnouncement(ctx: FounderCallContext): Promise<A
   );
 }
 
-/** svc-ops `announcements.list`: the newest announcements, drafts and withdrawn ones too, and the one showing now. */
 export async function loadAnnouncements(ctx: FounderCallContext): Promise<AnnouncementsView> {
   return viewOf(await founderRecordRead(ctx, OPS_ANNOUNCEMENTS_LIST, undefined, readAnnouncementsList));
 }
@@ -49,12 +47,7 @@ export interface AnnouncementContent {
   readonly endsAt: string;
 }
 
-/**
- * The save's business key: the founder, the content, whether it is published at once, and the newest announcement they saw
- * (`basis`). A lost reply sent again finds the same announcement; the same words written again after the desk moved on are
- * a new one.
- */
-export function announcementKey(founder: string, basis: string | null, content: AnnouncementContent, publish: boolean): string {
+function announcementKey(founder: string, basis: string | null, content: AnnouncementContent, publish: boolean): string {
   const fields = [basis, content.kind, content.title, content.body, content.action, content.startsAt, content.endsAt, publish];
   return `announcement:${createHash('sha256')
     .update(JSON.stringify([founder, fields]))
@@ -90,7 +83,7 @@ function reply(result: FounderCallResult<AnnouncementWriteOutput>, done: (out: A
 
 export async function saveAnnouncement(ctx: FounderCallContext, basis: string | null, content: AnnouncementContent, publish: boolean) {
   const key = announcementKey(ctx.session.userId, basis, content, publish);
-  return reply(await founderCall(ctx, 'ops', 'announcements.save', 'POST', { key, ...content, publish }, parseWrite), (out) =>
+  return reply(await founderRecordRead(ctx, OPS_ANNOUNCEMENTS_SAVE, { key, ...content, publish }, parseWrite), (out) =>
     out.outcome === 'replayed'
       ? 'this announcement was already saved'
       : out.announcement.status === 'published'

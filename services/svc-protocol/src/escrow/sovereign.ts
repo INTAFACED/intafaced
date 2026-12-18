@@ -1,14 +1,26 @@
-import { encodeFunctionData, getAddress, parseAbi, parseAbiItem, type Address, type PublicClient } from 'viem';
+import {
+  ContractFunctionExecutionError,
+  ContractFunctionZeroDataError,
+  encodeFunctionData,
+  getAddress,
+  parseAbi,
+  parseAbiItem,
+  sha256,
+  stringToHex,
+  type Address,
+  type Hex,
+  type PublicClient,
+} from 'viem';
 import type { ProtocolEscrowBuild, ProtocolEscrowBuildInput, ProtocolEscrowDeal, ProtocolEscrowStatus } from '@intafaced/contracts';
-import { ESCROW_AUDIT_EXTERNAL, ESCROW_DEAL_NOT_FOUND, ESCROW_NOT_DEPLOYED } from '@intafaced/contracts/protocol-escrow';
+import {
+  ESCROW_AUDIT_EXTERNAL,
+  ESCROW_DEAL_NOT_FOUND,
+  ESCROW_JUDGE_UNSET,
+  ESCROW_NOT_DEPLOYED,
+} from '@intafaced/contracts/protocol-escrow';
 import { isZeroAddress } from '../chain/availability.js';
+import { isExecutionRevert } from '../chain/revert.js';
 
-/**
- * The sovereign P2P escrow (RC-p2p-01): reads of the SovereignEscrow contract and the unsigned calls a party signs.
- * Pure builders and chain reads: no key, no send, no deal row, no ledger recipe. The address is the owner's setting
- * (`PROTOCOL_P2P_ESCROW_ADDRESS`), never a literal; zero refuses `protocol.escrow_not_deployed`. Builders only ever
- * target that address (or, for `approve`, the token, with the escrow as the only spender).
- */
 export class EscrowRefusal extends Error {
   constructor(
     readonly code: string,
@@ -19,52 +31,46 @@ export class EscrowRefusal extends Error {
   }
 }
 
-export const SOVEREIGN_ESCROW_ABI = parseAbi([
-  'function open(address buyer, address token, uint128 amount, address arbiter, address feeRecipient, uint16 feeBps, uint32 disputeWindow, uint8 timeoutDisposition) returns (uint256)',
+const SOVEREIGN_ESCROW_ABI = parseAbi([
+  'function open(address buyer, address token, uint128 amount, address arbiter, uint32 paymentWindow, bytes32 orderRef) returns (uint256)',
   'function lock(uint256 dealId)',
   'function release(uint256 dealId)',
+  'function markPaid(uint256 dealId)',
   'function refund(uint256 dealId)',
+  'function returnToSeller(uint256 dealId)',
   'function dispute(uint256 dealId)',
-  'function settleTimeout(uint256 dealId)',
   'function nextDealId() view returns (uint256)',
-  'function deals(uint256 dealId) view returns (address seller, address buyer, address token, uint128 amount, address arbiter, address feeRecipient, uint16 feeBps, uint32 disputeWindow, uint64 disputeDeadline, uint8 status, uint8 timeoutDisposition)',
+  'function deals(uint256 dealId) view returns (address seller, address buyer, address token, uint128 amount, address arbiter, uint32 paymentWindow, uint64 paymentDeadline, uint8 status, bytes32 orderRef)',
+]);
+const ESCROW_JUDGE_ABI = parseAbi([
+  'function escrow() view returns (address)',
+  'function pending(uint256 dealId) view returns (address judge, bool releaseToBuyer)',
+  'function rule(uint256 dealId, bool releaseToBuyer)',
 ]);
 const APPROVE_ABI = parseAbi(['function approve(address spender, uint256 amount) returns (bool)']);
 const DEAL_OPENED = parseAbiItem(
-  'event DealOpened(uint256 indexed dealId, address indexed seller, address indexed buyer, address token, uint128 amount, address arbiter, uint8 timeoutDisposition, uint32 disputeWindow)',
+  'event DealOpened(uint256 indexed dealId, address indexed seller, address indexed buyer, address token, uint128 amount, address arbiter, uint32 paymentWindow, bytes32 orderRef)',
 );
+const DEAL_DISPUTED = parseAbiItem('event DealDisputed(uint256 indexed dealId, address indexed by)');
 
-/** SovereignEscrow.Status: 0 None, 1 Open, 2 Locked, 3 Disputed, 4 Released, 5 Refunded. */
-const STATES = { 1: 'open', 2: 'locked', 3: 'disputed', 4: 'released', 5: 'refunded' } as const;
-const TIMEOUTS = { 0: 'refund_seller', 1: 'release_buyer' } as const;
+const STATES = { 1: 'open', 2: 'locked', 3: 'paid', 4: 'disputed', 5: 'released', 6: 'refunded' } as const;
 const MAX_UINT128 = (1n << 128n) - 1n;
-const ZERO = '0x0000000000000000000000000000000000000000' as const;
 
-/**
- * The chain reads a deal needs. A viem PublicClient is one; `getLogs` is narrowed to the one event read here, so a
- * test fake answers it with the event's own fields.
- */
 export interface EscrowChain {
   getBlock: PublicClient['getBlock'];
   readContract: PublicClient['readContract'];
-  getLogs(args: {
-    address: Address;
-    event: typeof DEAL_OPENED;
-    args: { dealId: bigint };
-    fromBlock: bigint;
-    toBlock: bigint;
-  }): Promise<ReadonlyArray<{ args: { amount?: bigint } }>>;
+  getLogs: PublicClient['getLogs'];
 }
 
 export interface EscrowSetting {
   chainId: number;
-  /** `PROTOCOL_P2P_ESCROW_ADDRESS`; null or zero: not deployed on this chain. */
   escrow: Address | null;
-  /** True unless the owner's network registry names the chain a testnet or local chain. */
+  judge: Address | null;
   mainnet: boolean;
 }
 
-/** Plain words for the configured network. Base Sepolia is never called INTACHAIN. */
+const orderRefOf = (orderId: string): Hex => sha256(stringToHex(orderId.toLowerCase()));
+
 function networkLabel(chainId: number): string {
   return chainId === 84532 ? 'Base Sepolia testnet, not INTACHAIN' : `TEST chain ${chainId}, not INTACHAIN`;
 }
@@ -77,7 +83,6 @@ function refuseMainnet(setting: EscrowSetting) {
     );
 }
 
-/** The escrow on the configured chain; refuses on mainnet (`audit.external`) and when not deployed. */
 function requireP2pEscrow(setting: EscrowSetting): Address {
   refuseMainnet(setting);
   if (setting.escrow === null || isZeroAddress(setting.escrow))
@@ -88,28 +93,53 @@ function requireP2pEscrow(setting: EscrowSetting): Address {
   return getAddress(setting.escrow);
 }
 
-export function escrowStatus(setting: EscrowSetting): ProtocolEscrowStatus {
+const configuredJudge = (setting: EscrowSetting): Address | null =>
+  setting.judge === null || isZeroAddress(setting.judge) ? null : getAddress(setting.judge);
+
+async function judgeOf(chain: EscrowChain, setting: EscrowSetting, escrow: Address): Promise<Address | null> {
+  const judge = configuredJudge(setting);
+  if (judge === null) return null;
+  const serves = await chain.readContract({ address: judge, abi: ESCROW_JUDGE_ABI, functionName: 'escrow' }).catch((err: unknown) => {
+    const noSuchCall = err instanceof ContractFunctionExecutionError && err.cause instanceof ContractFunctionZeroDataError;
+    if (noSuchCall || isExecutionRevert(err)) return null;
+    throw err;
+  });
+  return serves !== null && getAddress(serves) === escrow ? judge : null;
+}
+
+async function requireJudge(chain: EscrowChain, setting: EscrowSetting, escrow: Address): Promise<Address> {
+  const judge = await judgeOf(chain, setting, escrow);
+  if (judge === null)
+    throw new EscrowRefusal(
+      ESCROW_JUDGE_UNSET,
+      `no support judge rules on the escrow on chain ${setting.chainId} (PROTOCOL_P2P_ESCROW_JUDGE_ADDRESS), so a dispute could never be decided.`,
+    );
+  return judge;
+}
+
+export async function escrowStatus(chain: EscrowChain, setting: EscrowSetting): Promise<ProtocolEscrowStatus> {
   refuseMainnet(setting);
-  const deployed = setting.escrow !== null && !isZeroAddress(setting.escrow);
+  const escrow = setting.escrow !== null && !isZeroAddress(setting.escrow) ? getAddress(setting.escrow) : null;
+  const judge = escrow ? await judgeOf(chain, setting, escrow) : null;
   return {
     testnet: {
       chainId: setting.chainId,
       label: networkLabel(setting.chainId),
-      deployed,
-      escrow: deployed ? getAddress(setting.escrow!) : null,
-      blocker: deployed ? null : ESCROW_NOT_DEPLOYED,
+      deployed: escrow !== null,
+      escrow,
+      judge,
+      blocker: escrow === null ? ESCROW_NOT_DEPLOYED : judge === null ? ESCROW_JUDGE_UNSET : null,
     },
     mainnet: { available: false, blocker: ESCROW_AUDIT_EXTERNAL },
     audited: false,
   };
 }
 
-/** One deal at the latest block. An id the contract never opened refuses `protocol.escrow_deal_not_found`. */
 export async function readDeal(chain: EscrowChain, setting: EscrowSetting, dealId: string): Promise<ProtocolEscrowDeal> {
   const escrow = requireP2pEscrow(setting);
   const id = BigInt(dealId);
   const block = await chain.getBlock({ blockTag: 'latest' });
-  const [seller, buyer, token, held, arbiter, , , disputeWindow, disputeDeadline, status, timeout] = await chain.readContract({
+  const [seller, buyer, token, held, arbiter, paymentWindow, paymentDeadline, status, orderRef] = await chain.readContract({
     address: escrow,
     abi: SOVEREIGN_ESCROW_ABI,
     functionName: 'deals',
@@ -118,10 +148,18 @@ export async function readDeal(chain: EscrowChain, setting: EscrowSetting, dealI
   });
   const state = STATES[Number(status) as keyof typeof STATES];
   if (!state) throw new EscrowRefusal(ESCROW_DEAL_NOT_FOUND, `there is no deal ${dealId} in the escrow on this network.`);
-  // The contract zeroes a deal's amount once it pays out, so the amount it was opened for comes from its own event.
   const opened = await chain.getLogs({ address: escrow, event: DEAL_OPENED, args: { dealId: id }, fromBlock: 0n, toBlock: block.number });
   const amount = opened[0]?.args.amount;
   if (amount === undefined) throw new EscrowRefusal(ESCROW_DEAL_NOT_FOUND, `deal ${dealId} has no DealOpened event on this network.`);
+  const disputed =
+    state === 'disputed'
+      ? await chain.getLogs({ address: escrow, event: DEAL_DISPUTED, args: { dealId: id }, fromBlock: 0n, toBlock: block.number })
+      : [];
+  const judge = configuredJudge(setting);
+  const [firstJudge, releaseToBuyer] =
+    state === 'disputed' && judge !== null && getAddress(arbiter) === judge
+      ? await chain.readContract({ address: judge, abi: ESCROW_JUDGE_ABI, functionName: 'pending', args: [id], blockNumber: block.number })
+      : [null, false];
   return {
     dealId,
     chainId: setting.chainId,
@@ -132,21 +170,22 @@ export async function readDeal(chain: EscrowChain, setting: EscrowSetting, dealI
     amount: amount.toString(),
     held: held.toString(),
     arbiter: isZeroAddress(arbiter) ? null : getAddress(arbiter),
-    disputeWindowSeconds: Number(disputeWindow),
-    disputeDeadline: Number(disputeDeadline) === 0 ? null : Number(disputeDeadline),
-    timeout: TIMEOUTS[Number(timeout) as keyof typeof TIMEOUTS] ?? 'refund_seller',
+    paymentWindowSeconds: Number(paymentWindow),
+    paymentDeadline: Number(paymentDeadline) === 0 ? null : Number(paymentDeadline),
+    orderRef,
     state,
+    disputedBy: disputed[0]?.args.by ? getAddress(disputed[0].args.by) : null,
+    pendingRuling: firstJudge === null || isZeroAddress(firstJudge) ? null : { judge: getAddress(firstJudge), releaseToBuyer },
     chainTime: Number(block.timestamp),
     audited: false,
   };
 }
 
-/**
- * One unsigned call. `open` names no arbiter and no fee: the platform has no role in the deal, and a dispute settles
- * after its window by the disposition fixed here. An amount past uint128 refuses `protocol.escrow_amount_invalid`
- * (the schema already refuses zero, signs and decimal points).
- */
-export function buildEscrowCall(setting: EscrowSetting, input: ProtocolEscrowBuildInput): ProtocolEscrowBuild {
+export async function buildEscrowCall(
+  chain: EscrowChain,
+  setting: EscrowSetting,
+  input: ProtocolEscrowBuildInput,
+): Promise<ProtocolEscrowBuild> {
   const escrow = requireP2pEscrow(setting);
   const base = { chainId: setting.chainId, value: '0' as const };
   if (input.action === 'open' || input.action === 'approve') {
@@ -162,18 +201,26 @@ export function buildEscrowCall(setting: EscrowSetting, input: ProtocolEscrowBui
         summary: `approve escrow=${escrow} token=${token} amount=${amount}`,
       };
     const buyer = getAddress(input.buyer);
+    const judge = await requireJudge(chain, setting, escrow);
     return {
       ...base,
       to: escrow,
       data: encodeFunctionData({
         abi: SOVEREIGN_ESCROW_ABI,
         functionName: 'open',
-        args: [buyer, token, amount, ZERO, ZERO, 0, input.disputeWindowSeconds, input.timeout === 'release_buyer' ? 1 : 0],
+        args: [buyer, token, amount, judge, input.paymentWindowSeconds, orderRefOf(input.orderId)],
       }),
-      summary: `open escrow deal buyer=${buyer} token=${token} amount=${amount} window=${input.disputeWindowSeconds}s timeout=${input.timeout}`,
+      summary: `open escrow deal buyer=${buyer} token=${token} amount=${amount} payment window=${input.paymentWindowSeconds}s order=${input.orderId} judge=${judge}`,
     };
   }
   const dealId = BigInt(input.dealId);
+  if (input.action === 'rule')
+    return {
+      ...base,
+      to: await requireJudge(chain, setting, escrow),
+      data: encodeFunctionData({ abi: ESCROW_JUDGE_ABI, functionName: 'rule', args: [dealId, input.releaseToBuyer] }),
+      summary: `rule on escrow deal ${dealId}: ${input.releaseToBuyer ? 'release to the buyer' : 'refund to the seller'}`,
+    };
   return {
     ...base,
     to: escrow,

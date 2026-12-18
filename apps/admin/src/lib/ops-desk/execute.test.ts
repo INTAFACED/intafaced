@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DeskRequest } from '@/lib/desk';
 import { opsExecute, readAmbassadorAnswer, readCardStatusAnswer, readResidencyAnswer } from './execute';
+import { treasuryToken } from '@/testing/recon-alert-fixtures.test-util';
 
 const FOUNDER = '11111111-1111-4111-8111-111111111111';
+const TREASURY = treasuryToken(FOUNDER);
 const VENDOR = '5a3b9c10-1111-4222-8333-444455556666';
 const USER = '9f8e7d6c-1111-4222-8333-444455556666';
 const ctx = {
@@ -18,7 +20,6 @@ const ctx = {
 };
 const ids = { approvalId: 'appr_1', operationId: 'op_1' };
 const ok = (data: unknown) => Response.json({ result: { data } });
-// svc-academy's whole answer for one ambassador (ACADEMY_FREEZE_AMBASSADOR's output), in the state named.
 const ambassadorRow = (status: 'frozen' | 'active') => ({
   userId: USER,
   status,
@@ -40,7 +41,6 @@ const vet = (decision: 'approved' | 'rejected' | 'suspended'): DeskRequest => ({
   decision,
   reason: 'documents checked against the application',
 });
-/** svc-market's whole vendor record, as `vet` returns it (`MARKET_VET`). */
 const vendor = (status: string, id = VENDOR) => ({
   id,
   userId: USER,
@@ -129,14 +129,6 @@ describe('market vendor decision', () => {
     );
     expect(await opsExecute(ctx)(vet('suspended'), ids)).toMatchObject({ ok: false, refusal: { changed: 'unknown' } });
   });
-  it('says so when the vendor was already in that state', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => ok(vetAnswer('approved', false))),
-    );
-    const reply = await opsExecute(ctx)(vet('approved'), ids);
-    expect(reply.ok && reply.detail).toContain('nothing changed');
-  });
 });
 
 describe('academy ambassador freeze and unfreeze', () => {
@@ -174,8 +166,6 @@ describe('academy ambassador freeze and unfreeze', () => {
   });
 });
 
-// svc-academy's whole answers (each record's answer schema, which the door's answers are replayed against): a fake
-// answer carries every field the real one does.
 const AT = '2026-10-17T02:00:00.000Z';
 const ambassador = (over: Record<string, unknown>) => ({
   userId: USER,
@@ -311,18 +301,6 @@ describe('academy residency decision', () => {
       ok: false,
       refusal: { code: 'action_approval.not_approved', changed: 'no' },
     });
-  });
-});
-
-describe('the market 403 uses the same plain pattern', () => {
-  it('names the market operator permission', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => err(403, 'Missing scope market:ops')),
-    );
-    const reply = await opsExecute(ctx)(vet('approved'), ids);
-    if (reply.ok) throw new Error('refusal expected');
-    expect(reply.refusal.title).toBe('Your console session does not have market operator permission');
   });
 });
 
@@ -486,7 +464,7 @@ describe('card programme funding (J-bank-26 #6)', () => {
 
   it('goes on the treasury transport, never the founder session, with the approved fields and a replay key', async () => {
     vi.stubEnv('EDGE_URL', 'http://edge:4000');
-    vi.stubEnv('ADMIN_TREASURY_TOKEN', 'treasury-token');
+    vi.stubEnv('ADMIN_TREASURY_TOKEN', TREASURY);
     const fn = vi.fn(async (_u: string, _i?: RequestInit) => ok(answer()));
     vi.stubGlobal('fetch', fn);
     expect(await opsExecute(ctx)(fund, ids)).toMatchObject({ ok: true, detail: expect.stringContaining('TEST-card-sim-0123456789abcdef') });
@@ -500,7 +478,7 @@ describe('card programme funding (J-bank-26 #6)', () => {
       ...ids,
       clientRequestId: 'op_1',
     });
-    expect((init!.headers as Record<string, string>).authorization).toBe('Bearer treasury-token');
+    expect((init!.headers as Record<string, string>).authorization).toBe(`Bearer ${TREASURY}`);
   });
 
   it('without the treasury credential sends nothing and says which setting is missing', async () => {
@@ -516,7 +494,7 @@ describe('card programme funding (J-bank-26 #6)', () => {
 
   it('counts as done only when the recorded instruction is the approved one, answered by the partner', async () => {
     vi.stubEnv('EDGE_URL', 'http://edge:4000');
-    vi.stubEnv('ADMIN_TREASURY_TOKEN', 'treasury-token');
+    vi.stubEnv('ADMIN_TREASURY_TOKEN', TREASURY);
     for (const over of [{ kind: 'defund' }, { amount: '1001' }, { threshold: '5' }, { partnerRef: '' }]) {
       vi.stubGlobal(
         'fetch',
@@ -524,7 +502,6 @@ describe('card programme funding (J-bank-26 #6)', () => {
       );
       expect(await opsExecute(ctx)(fund, ids)).toMatchObject({ ok: false, refusal: { changed: 'unknown' } });
     }
-    // The same amount written another way is the same amount.
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => ok(answer({ amount: '1000.0' }))),

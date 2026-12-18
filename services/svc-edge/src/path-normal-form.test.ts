@@ -1,27 +1,16 @@
 import Fastify, { type FastifyInstance } from 'fastify';
+import { request } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { registerKillSwitchGuard } from './control-plane.js';
 import { KillSwitchState, resolvedPathname } from './kill-switch.js';
-import { notNormalReason } from './path-normal-form.js';
 import { isS2sPath, resolve } from './routes.js';
 
 vi.stubEnv('APP_ENV', 'test');
 
-/**
- * A service door the edge must never open, reached through a path the edge reads one way and the service another
- * (project-state #2703).
- *
- * The service here is a Fastify app built the way every INTAFACED service builds its own (default router options),
- * with an `/internal/*` door and a public route. The edge is the same `onRequest` guard `index.ts` registers, and a
- * forwarder that does what the proxy handler does with a path: `resolvedPathname`, then `resolve`, then `isS2sPath`,
- * then the upstream path. A request the edge forwards is sent to the service, so "reached" lists what the service
- * actually served.
- */
-
 interface Harness {
   edge: FastifyInstance;
   service: FastifyInstance;
-  /** The service-side route that answered each forwarded request. */
   reached: string[];
 }
 
@@ -61,7 +50,6 @@ async function stack(): Promise<Harness> {
   const edge = Fastify({ logger: false });
   registerKillSwitchGuard(edge, new KillSwitchState());
   edge.all('/api/*', async (req, reply) => {
-    // What the proxy handler in index.ts does with the path, in the same order.
     const pathname = resolvedPathname(req.url);
     if (pathname === null) return reply.code(400).send({ code: 'edge.unresolvable_path' });
     const target = resolve(pathname);
@@ -76,7 +64,6 @@ async function stack(): Promise<Harness> {
   return harness;
 }
 
-/** Spellings of `/internal` so a router behind the edge serves it. */
 const ATTACKS = [
   '/api/trade/%69nternal/job',
   '/api/trade/inte%72nal/job',
@@ -135,6 +122,33 @@ describe('a service door is not reachable through the edge by any spelling of it
     expect(res.statusCode).toBe(400);
     expect(res.json()).toMatchObject({ code: 'edge.unresolvable_path' });
     expect(h.reached).toEqual([]);
+  });
+
+  it('a dot segment in the raw path is refused before it is resolved, so it never reaches the service (#12398)', async () => {
+    const h = await stack();
+    await h.edge.listen({ port: 0, host: '127.0.0.1' });
+    const { port } = h.edge.server.address() as AddressInfo;
+    const post = (path: string) =>
+      new Promise<{ status: number; body: string }>((done, fail) => {
+        const r = request({ host: '127.0.0.1', port, method: 'POST', path }, (res) => {
+          let body = '';
+          res.on('data', (c: Buffer) => (body += c.toString('utf8')));
+          res.on('end', () => done({ status: res.statusCode ?? 0, body }));
+        });
+        r.on('error', fail);
+        r.end();
+      });
+    for (const url of [
+      '/api/trade/../trade/trpc/orders.create',
+      '/api/trade/%2e%2e/trade/trpc/orders.create',
+      '/api/trade/./trpc/orders.create',
+    ]) {
+      const res = await post(url);
+      expect(res.status, url).toBe(400);
+      expect(JSON.parse(res.body), url).toMatchObject({ code: 'edge.unresolvable_path' });
+    }
+    expect(h.reached).toEqual([]);
+    expect((await post('/api/trade/trpc/orders.create')).status, 'the plain path still passes').toBe(200);
   });
 
   it('public paths that worked before still reach the service, unchanged', async () => {
@@ -211,21 +225,5 @@ describe('each layer holds on its own', () => {
     ]) {
       expect(isS2sPath(path), path).toBe(false);
     }
-  });
-
-  it('names why a path is not in normal form', () => {
-    expect(notNormalReason('/api/trade/%69nternal')).toBe('escaped-unreserved');
-    expect(notNormalReason('/api/trade/x%7E')).toBe('escaped-unreserved');
-    expect(notNormalReason('/api/trade/x%1F')).toBe('escaped-control');
-    expect(notNormalReason('/api/trade/x%7f')).toBe('escaped-control');
-    expect(notNormalReason('/api/trade/x%5c')).toBe('escaped-backslash');
-    expect(notNormalReason('/api/trade/x%2541')).toBe('double-encoded');
-    expect(notNormalReason('/api/trade//x')).toBe('empty-segment');
-    expect(notNormalReason('/api/trade/x%25')).toBeNull();
-    expect(notNormalReason('/api/trade/x%25zz')).toBeNull();
-    expect(notNormalReason('/api/v1/orders/BTC%2FUSDT')).toBeNull();
-    expect(notNormalReason('/api/trade/trpc/a%2Cb')).toBeNull();
-    expect(notNormalReason('/api/academy/caf%C3%A9')).toBeNull();
-    expect(notNormalReason('/api/trade/')).toBeNull();
   });
 });

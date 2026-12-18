@@ -1,8 +1,3 @@
-/**
- * Historical market data downloads (RC-cex-spot-05; J-cex-spot-15 #10): versioned schemas, dataset manifests,
- * completeness metrics, sequence gaps, append-only corrections and download addresses for trades, candles and book
- * snapshots. Browser-safe (zod only). Amounts stay decimal strings.
- */
 import { z } from 'zod';
 
 export const HISTORY_DATASETS_PATH = '/api/v1/history/datasets' as const;
@@ -15,11 +10,12 @@ export const historyKindSchema = z.enum(HISTORY_KINDS);
 
 export const HISTORY_SCHEMA_VERSION = '1' as const;
 export const HISTORY_PROVENANCE = "this venue's own matching sequence" as const;
+export const HISTORY_VENUE_PROVENANCE = "the venue's public prints and book, as INTAFACED read them" as const;
+export type HistorySource = 'own_book' | 'venue';
 
-/** Refused when TRADE_HISTORY_BOOK_INTERVAL_MS is blank and book snapshot datasets are requested or built. */
 export const TRADE_HISTORY_BOOK_INTERVAL_UNSET = 'trade.history_book_interval_unset' as const;
-/** Refused with 404 when a dataset id does not exist. */
 export const TRADE_HISTORY_DATASET_NOT_FOUND = 'trade.history_dataset_not_found' as const;
+export const TRADE_HISTORY_VENUE_FILE_NOT_CORRECTED = 'trade.history_venue_file_not_corrected' as const;
 
 export const historyGapSchema = z.object({
   fromSequence: z.number().int(),

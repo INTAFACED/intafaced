@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -12,10 +12,14 @@ import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, type BuilderFeeValue } from './user-venue-door.js';
-
-// J-derivatives-33 #5: a close the venue definitely refused is retried alone under its own client order id, signed afresh
-// (a new nonce), and nothing else under a key is ever sent again this way: an order the venue took, or one whose answer is
-// not known, answers as stored. Against the TEST venue simulator over loopback HTTP, with its per-account switches.
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111d6';
@@ -26,7 +30,7 @@ const principal = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade J-derivatives-33 retry')));
@@ -45,7 +49,6 @@ const noStepUp: StepUpCheck = {
   },
 };
 
-/** A resting limit buy on BTC-USDC under `clientOrderKey`, under the TEST ladder, so it stays open. */
 const order = (clientOrderKey: string): PlaceUserOrderIntent =>
   ({
     kind: 'place_order',
@@ -59,7 +62,6 @@ const order = (clientOrderKey: string): PlaceUserOrderIntent =>
     clientOrderKey,
     builderFee: null,
   }) as PlaceUserOrderIntent;
-/** A TEST long of 1 ETH-PERP opened at the TEST ladder's asks, and its whole reduce-only market close. */
 const perp = (clientOrderKey: string, side: 'buy' | 'sell'): PlaceUserOrderIntent =>
   ({
     kind: 'place_order',
@@ -106,7 +108,7 @@ describe('UserVenueDoor: a refused order retried under its own client order id (
       store: (store = new InMemoryPreparedActionStore()),
       stepUp: noStepUp,
       builder: BUILDER,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'ETH-PERP'])),
       ordersPageMax: 50,
       slippageCapBps: 500,
@@ -134,10 +136,8 @@ describe('UserVenueDoor: a refused order retried under its own client order id (
     const refused = await d.submit(principal, first.actionKey, await sign(first.prepared));
     expect(refused.outcome).toMatchObject({ definite: true, accepted: false, refusal: { detail: 'TEST close refused (TEST switch)' } });
 
-    // Without the retry, the key answers its stored refusal: nothing is sent.
     expect(await d.prepare(principal, { owner, signer, intent: perp(key, 'sell') })).toMatchObject({ reused: true, signed: true });
 
-    // Refused again: each try is its own stored action under the same client order id, never a new order.
     const second = await d.prepare(principal, { owner, signer, intent: perp(key, 'sell'), retryRefused: true });
     expect(second).toMatchObject({ actionKey: `${key}:retry:2`, reused: false, signed: false, lastOutcome: null });
     expect((await d.submit(principal, second.actionKey, await sign(second.prepared))).outcome).toMatchObject({ accepted: false });
@@ -151,14 +151,11 @@ describe('UserVenueDoor: a refused order retried under its own client order id (
     const sent = await d.submit(principal, retry.actionKey, await sign(retry.prepared));
     expect(sent.replayed).toBe(false);
     expect(sent.outcome).toMatchObject({ definite: true, accepted: true, order: { status: 'filled' } });
-    // One venue order under the client order id, and the position closed.
     const history = (await sim.orderHistory({ venueId: sim.venue.id, owner, subAccount: null })).value;
     expect(history.filter((r) => r.order.venueClientOrderId === first.prepared.venueClientOrderId)).toHaveLength(1);
     expect((await sim.positions({ venueId: sim.venue.id, owner, subAccount: null })).value).toEqual([]);
-    // Once taken, a retry asked again is that stored answer: nothing more is sent.
     const after = await d.prepare(principal, { owner, signer, intent: perp(key, 'sell'), retryRefused: true });
     expect(after).toMatchObject({ actionKey: `${key}:retry:3`, reused: true, signed: true, lastOutcome: { accepted: true } });
-    // Our record of the order under its client id is the try the venue took.
     expect((await store.placedOrder(USER, first.prepared.venueClientOrderId!))?.businessKey).toBe(`${key}:retry:3`);
   });
 

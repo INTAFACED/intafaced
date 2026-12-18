@@ -1,20 +1,20 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Field, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@intafaced/ui';
 import { tradeOpsAction } from '@/lib/trade-ops/client';
 import { DECISIONS, LAW, checkAdjudication, type Decision } from '@/lib/trade-ops/surveillance-model';
 import { ConfirmAction } from './confirm-action';
 
-/**
- * A human decision on one case. There is no sanction or fine field on purpose, and nothing here decides for the
- * operator. Today the console answers with the typed blocker surveillance_adjudicate_not_exposed (svc-edge has no such route, on purpose); no decision is recorded.
- */
 export function SurveillanceAdjudicate({ caseId: selectedId }: { caseId: string }) {
   const [caseId, setCaseId] = useState(selectedId);
   const [decision, setDecision] = useState<Decision | ''>('');
   const [rationale, setRationale] = useState('');
-  useEffect(() => setCaseId(selectedId), [selectedId]);
+  const [seenSelected, setSeenSelected] = useState(selectedId);
+  if (selectedId !== seenSelected) {
+    setSeenSelected(selectedId);
+    setCaseId(selectedId);
+  }
   const check = checkAdjudication({ caseId, decision, rationale });
   const problem = check.ok ? null : check;
   return (

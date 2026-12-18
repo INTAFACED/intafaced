@@ -10,7 +10,6 @@ import {
 
 describe('swap slippage floor', () => {
   it('floors quote × (1 − slippage) in bigint bps', () => {
-    // 19743 × 9900 / 10000 = 19545, remainder dropped — not rounded up.
     expect(swapMinOutFloor(19_743n, 100)).toBe(19_545n);
     expect(swapMinOutFloor(10_000n, 0)).toBe(10_000n);
     expect(swapMinOutFloor(10_000n, 5_000)).toBe(5_000n);

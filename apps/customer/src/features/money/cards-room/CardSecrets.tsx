@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
+import { useTimeout } from '../../../shared/outside';
 import { BANK_CARDS_WALLET_PROVISION } from '@intafaced/contracts/bank-cards-procedures';
 import { BANK_CARDS_REVEAL } from '@intafaced/contracts/bank-cards-procedures';
 import { BANK_CARDS_PIN_SET } from '@intafaced/contracts/bank-cards-procedures';
@@ -19,13 +20,7 @@ import { StepUpInline } from '../bank-settings/StepUpInline';
 import { cardDepthCopy } from '../card-depth-copy';
 import { cardSecretsCopy } from '../card-secrets-copy';
 import { withPlainRefusal } from '../money-refusal-copy';
-
-/**
- * A card's details, PIN and phone wallets (J-bank-14 #3 #4; BK-cctl-03, BK-cctl-04). Each reveal and each new PIN needs
- * a fresh confirmation for that one request; what is shown is dropped from the screen at the time svc-bank gives, and
- * showing it again asks again. Nothing is kept in the browser. Where the card issuer offers none of them, the buttons
- * stay on the screen with the reason. The TEST card partner's answers say TEST.
- */
+import { clockTime } from '../../../shared/time';
 
 type CardRecord = z.infer<typeof cardSchema>;
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -44,25 +39,16 @@ function useStepUpWords(why: 'whyDetails' | 'whyPin' | 'whyPinSet') {
     codeHint: t('codeHint'),
     codeShort: t('codeShort'),
     noFactor: t('noFactor'),
-    sendWithout: t('sendWithout'),
   };
 }
 
-/** Drop what was shown at `expiresAt`, and on leaving the screen. */
 function useDropAt(expiresAt: string | null, drop: () => void) {
-  const latest = useRef(drop);
-  latest.current = drop;
-  useEffect(() => {
-    if (!expiresAt) return;
-    const left = Math.max(0, Date.parse(expiresAt) - Date.now());
-    const timer = setTimeout(() => latest.current(), left);
-    return () => clearTimeout(timer);
-  }, [expiresAt]);
+  const left = useMemo(() => (expiresAt ? Math.max(0, Date.parse(expiresAt) - Date.now()) : null), [expiresAt]);
+  useTimeout(drop, left, expiresAt);
 }
 
-const timeOf = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const timeOf = (iso: string) => clockTime(iso, undefined, { seconds: true });
 
-/** The full card number, expiry and security code, after a fresh confirmation each time. */
 export function CardDetailsReveal({ card, offered }: { card: CardRecord; offered: Offered | null }) {
   const { api } = useSession();
   const { t } = cardSecretsCopy.useCopy();
@@ -75,10 +61,10 @@ export function CardDetailsReveal({ card, offered }: { card: CardRecord; offered
   useDropAt(shown?.expiresAt ?? null, () => setShown(null));
   if (!offered?.details || card.status === 'closed') return <DisabledAction label={depth('detailsShow')} reason={depth('detailsReason')} />;
 
-  async function reveal(revealId: string, stepUpApprovalId: string | null) {
+  async function reveal(revealId: string, stepUpApprovalId: string) {
     setBusy(true);
     setFailure(null);
-    const done = await api.call(BANK_CARDS_REVEAL, { cardId: card.id, revealId, ...(stepUpApprovalId ? { stepUpApprovalId } : {}) });
+    const done = await api.call(BANK_CARDS_REVEAL, { cardId: card.id, revealId, stepUpApprovalId });
     setBusy(false);
     setAsking(null);
     if (!done.ok) return setFailure(withPlainRefusal(done));
@@ -136,7 +122,6 @@ export function CardDetailsReveal({ card, offered }: { card: CardRecord; offered
   );
 }
 
-/** View the PIN, or set a new one, each after a fresh confirmation. */
 export function CardPinPanel({ card, offered }: { card: CardRecord; offered: Offered | null }) {
   const { api } = useSession();
   const { t } = cardSecretsCopy.useCopy();
@@ -160,19 +145,18 @@ export function CardPinPanel({ card, offered }: { card: CardRecord; offered: Off
     );
   }
 
-  async function send(kind: 'view' | 'set', id: string, stepUpApprovalId: string | null) {
+  async function send(kind: 'view' | 'set', id: string, stepUpApprovalId: string) {
     setBusy(true);
     setFailure(null);
-    const approval = stepUpApprovalId ? { stepUpApprovalId } : {};
     if (kind === 'view') {
-      const read = await api.call(BANK_CARDS_PIN_REVEAL, { cardId: card.id, revealId: id, ...approval });
+      const read = await api.call(BANK_CARDS_PIN_REVEAL, { cardId: card.id, revealId: id, stepUpApprovalId });
       setBusy(false);
       setAsking(null);
       if (!read.ok) return setFailure(withPlainRefusal(read));
       setShown(read.data);
       return;
     }
-    const set = await api.call(BANK_CARDS_PIN_SET, { cardId: card.id, commandId: id, pin, ...approval });
+    const set = await api.call(BANK_CARDS_PIN_SET, { cardId: card.id, commandId: id, pin, stepUpApprovalId });
     setBusy(false);
     setAsking(null);
     setPin('');
@@ -261,12 +245,10 @@ export function CardPinPanel({ card, offered }: { card: CardRecord; offered: Off
   );
 }
 
-/** Add the card to a phone wallet, and the wallets it is in with each one's state. */
 export function CardWalletPanel({ card, offered }: { card: CardRecord; offered: Offered | null }) {
   const depth = cardDepthCopy.useCopy().t;
   const read = useBankRecord(BANK_CARDS_WALLET_TOKENS, { cardId: card.id }, Boolean(offered?.wallet));
   if (!offered?.wallet) {
-    // The partner's own no reads as the partner's; otherwise no issuer that adds cards to phone wallets is connected.
     const reason = offered?.walletNotOffered ? depth('walletNotOffered') : depth('walletReason');
     return (
       <div className="lt-actions" data-testid="card-wallets" data-offered={offered?.walletNotOffered ? 'not-by-partner' : 'no-issuer'}>
@@ -295,8 +277,6 @@ function Wallets({ card, tokens, reload }: { card: CardRecord; tokens: CardWalle
   async function add(wallet: 'apple' | 'google') {
     setBusy(true);
     setFailure(null);
-    // In the browser there is no phone wallet to hand a nonce over, so each try sends its own; the card partner's
-    // payload is not kept here, and the token row is svc-bank's.
     const done = await api.call(BANK_CARDS_WALLET_PROVISION, {
       cardId: card.id,
       provisionId: crypto.randomUUID(),

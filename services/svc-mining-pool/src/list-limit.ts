@@ -1,10 +1,5 @@
 import { MiningError } from './errors.js';
 
-/**
- * Same list-limit posture as the academy SQL readers: a missing, blank, or
- * non-positive limit is a typed refusal. A caller-supplied page above 200 is
- * capped. The cap is not a default for an omitted limit.
- */
 const PAGE_CAP = 200;
 
 export function assertListLimit(limit: unknown, code: string): number {
@@ -14,7 +9,6 @@ export function assertListLimit(limit: unknown, code: string): number {
   return Math.min(PAGE_CAP, limit);
 }
 
-/** Requested hashrate lookback. 1 to 1440 minutes, no default. */
 export function assertWindowMinutes(value: unknown): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 1440) {
     throw new MiningError('Hashrate window is unset', 'mining.hashrate_window_unset');

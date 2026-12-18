@@ -2,10 +2,6 @@ import { defineCopy } from '../../../../shared/i18n';
 import { mergeCopy } from '../copy-merge';
 import { portalCopy as sharedPortalCopy } from '../copy';
 
-/**
- * Words only the money pages use. Add new money wording here, never in the shared copy files. A key lives in this
- * file or in a shared one, never both. Plain English: what happened, why, what to do next.
- */
 const en = {
   pageSettlements: 'Settlements',
   purposeSettlements: 'The statements that gather your paid-in money, take fees out and leave what you can pay out.',
@@ -95,7 +91,6 @@ const en = {
   cancelReason: 'Reason for cancelling',
   cancelOnlyMaker: 'Only the person who asked for the payout can cancel the request.',
 
-  // pricing
   pricingNowTitle: 'What applies to your account',
   pricingNowBody: 'Set by INTAFACED. Prices are per asset and may change with your monthly volume.',
   downloadSchedule: 'Download schedule (CSV)',
@@ -147,7 +142,6 @@ const en = {
   feeMax: 'maximum {amount}',
   tierFeeSpread: 'plus {pct} spread on a conversion',
 
-  // limits
   limitsKpiTitle: 'Your tier and limits',
   kpiLimitsSet: 'Limits set',
   kpiLimitsSetNote: 'Of the five kinds of limit',
@@ -162,7 +156,6 @@ const en = {
   limitKindBody_daily_intake: 'How much you can take in during one UTC day.',
   backRefunds: 'Back to refunds',
 
-  // ---- page names and purposes
   pageMoney: 'Balances',
   purposeMoney: 'What you can pay out now, what is still on its way, and what happened lately.',
   pageStatement: 'Statement',
@@ -190,7 +183,6 @@ const en = {
   actConvert: 'Convert',
   actRequestIncrease: 'Request increase',
 
-  // ---- words used on several pages
   mnMe: 'You',
   mnPeriodNow: 'Now',
   mnPeriodToday: 'Today (UTC): {day}',
@@ -239,7 +231,6 @@ const en = {
   paymentName: 'Payment · {when}',
   refundName: 'Refund · {when}',
 
-  // ---- where a payout goes
   destWallet: 'Wallet',
   destBank: 'Bank account',
   destOther: 'Destination',
@@ -250,7 +241,6 @@ const en = {
   railBank: 'Bank transfer',
   railOther: 'Payout network',
 
-  // ---- balances
   balEmptyTitle: 'No money yet',
   balEmptyBody: 'Your balance starts when your first payment is paid. Create a payment link to take one.',
   balEmptyAction: 'Create a payment link',
@@ -311,7 +301,6 @@ const en = {
   balStatementLink: 'Open the statement',
   balConversionLink: 'Convert US dollars to USDT (test)',
 
-  // ---- statement
   stmTiles: 'Statement at a glance',
   stmNow: 'Now',
   stmAvailableNow: 'Available now',
@@ -367,7 +356,6 @@ const en = {
   stmAccount_payoutHold: 'Held for payout',
   stmAccount_other: 'Other',
 
-  // ---- settlements
   settleTiles: 'Settlements at a glance',
   settleGross: 'Settled gross',
   settleFees: 'Fees',
@@ -413,7 +401,6 @@ const en = {
   stlPaymentsEmptyBody: 'No payments are recorded against this settlement.',
   lineNotRecorded: 'Amount not recorded',
 
-  // ---- payouts
   payTiles: 'Payouts at a glance',
   payReady: 'Ready to pay out',
   payWaiting: 'Waiting for approval',
@@ -467,7 +454,6 @@ const en = {
   trPayoutReversed: 'Payout reversed',
   trOther: 'Update',
 
-  // ---- new payout
   pnStep1: '1. Which settlement',
   pnStep1Body: 'Only settlements that are ready to pay out are listed.',
   pnStep2: '2. Where it goes',
@@ -526,7 +512,6 @@ const en = {
   pnOpenPayout: 'Open this payout',
   pnAllPayouts: 'All payouts',
 
-  // ---- destinations
   dstTiles: 'Destinations at a glance',
   dstCount: 'Saved destinations',
   dstDefault: 'Default',
@@ -593,7 +578,6 @@ const en = {
   pnDestUnverified: 'Unverified',
   pnDestHeld: 'Not active yet',
 
-  // ---- approvals
   apvTiles: 'Approvals at a glance',
   apvWaiting: 'Waiting',
   apvOldest: 'Oldest request',
@@ -610,9 +594,7 @@ const en = {
   apvOpenToDecide: 'Open a request to approve or reject it.',
   apvTo: 'Goes to',
   apvToUnknown: 'Not shown here',
-  apvToChosenLater: 'You choose it when you pay out',
 
-  // ---- refunds
   rfTiles: 'Refunds at a glance',
   rfCount: 'Refunds',
   rfCountReversedNote: '{n} reversed, not counted',
@@ -680,7 +662,6 @@ const en = {
   rnStep3Body: 'Enter the amount. You review it before anything is sent.',
   rnOwnerOnly: 'Only the account owner can issue refunds.',
 
-  // ---- conversion
   cvTestTitle: 'Test conversion.',
   cvTestBody: 'This uses a practice market. No real money moves.',
   cvOffTitle: 'Conversion is switched off',
@@ -750,7 +731,6 @@ const en = {
   cvTip_reversed: 'It was undone.',
   cvTip_expired: 'The quote ran out before it was used.',
 
-  // ---- pricing and limits
   priceTiles: 'Pricing at a glance',
   priceRate: 'Fee rate',
   priceFeeUnavailable: 'Can’t be shown right now',
@@ -808,7 +788,6 @@ const en = {
   lrWithdrawBody: 'Take the request back. You can ask again later.',
   lrWithdrawReason: 'Why you are withdrawing it',
 
-  // ---- plain words for service answers only the money pages meet
   rSettlementNotPayable: 'This settlement can’t be paid out yet. Open it to see where it stands.',
   rKybRequired: 'Nothing was sent. Payouts open once your business verification is approved.',
   rClearingPending: 'This money is still clearing, so it isn’t available to pay out yet. Try again once the card network has released it.',
@@ -858,9 +837,7 @@ const en = {
     'Top up is not set up for your account. No way to bring money into this business is connected yet, so nothing can be requested. Your balance is unchanged.',
 } as const;
 
-export const moneyCopy = defineCopy('pay.portal.money', en);
-/** The wording as written, for the copy lint. */
+const moneyCopy = defineCopy('pay.portal.money', en);
 export const moneyMessages: Record<string, string> = en;
 
-/** What the money pages read their words from: the shared portal words plus this package's own. */
 export const mc = mergeCopy(sharedPortalCopy, moneyCopy, en);

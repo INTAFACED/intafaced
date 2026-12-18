@@ -45,6 +45,9 @@ const en = {
   fiatAmountFloats: 'Floating-price ads are left out of an amount search: they have no fiat price to compare.',
   needsFeed: 'Needs a market feed: no {fiat} / {asset} reference price is published, so this ad cannot be priced or taken.',
   referencePrice: 'Reference price',
+  resolvedPrice: 'Price now',
+  pausedPriceOutOfRange:
+    'Hidden because its price is too far from the {fiat} / {asset} reference price. It stays off the board while its price is outside the allowed range.',
   showMore: 'Show more offers',
   loadingMore: 'Loading more offers…',
   boardEnd: 'That is every open offer for these filters.',
@@ -98,6 +101,9 @@ const es = {
   needsFeed:
     'Necesita una fuente de mercado: no se publica ningún precio de referencia {fiat} / {asset}, así que este anuncio no se puede valorar ni aceptar.',
   referencePrice: 'Precio de referencia',
+  resolvedPrice: 'Precio ahora',
+  pausedPriceOutOfRange:
+    'Oculta porque su precio está demasiado lejos del precio de referencia {fiat} / {asset}. No aparece en el tablón mientras su precio esté fuera del rango permitido.',
   showMore: 'Mostrar más ofertas',
   loadingMore: 'Cargando más ofertas…',
   boardEnd: 'Estas son todas las ofertas abiertas para estos filtros.',
@@ -151,6 +157,9 @@ const fr = {
   needsFeed:
     'Nécessite un flux de marché : aucun prix de référence {fiat} / {asset} n’est publié, donc cette annonce ne peut être ni évaluée ni prise.',
   referencePrice: 'Prix de référence',
+  resolvedPrice: 'Prix actuel',
+  pausedPriceOutOfRange:
+    'Masquée car son prix est trop éloigné du prix de référence {fiat} / {asset}. Elle n’apparaît pas sur le tableau tant que son prix est hors de la plage autorisée.',
   showMore: 'Afficher plus d’offres',
   loadingMore: 'Chargement d’autres offres…',
   boardEnd: 'Voici toutes les offres ouvertes pour ces filtres.',

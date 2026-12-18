@@ -101,8 +101,8 @@ library SessionKeyLib {
     // through an address (or a struct holding one) the caller names and this
     // library cannot bind to the account. Refused outright for a session; the
     // owner key does these. Reasons, by group:
-    //   escrow open/lock/release/dispute (dispute starts the clock after which
-    //     settleTimeout can pay the buyer, i.e. release by another route),
+    //   escrow open/lock/release/dispute/returnToSeller (dispute hands the coins to
+    //     the arbiter's ruling; returnToSeller gives up coins the account is owed),
     //     market buy/bid: spend or release the account's
     //     tokens against terms the caller chooses (price, quote token, fee recipient)
     //   market list/startAuction: escrow the account's NFT against a caller-chosen
@@ -114,10 +114,12 @@ library SessionKeyLib {
     //     caller drain the quote side
     //   claim-link create: locks the account's tokens under a link key the caller
     //     chooses, and whoever holds that key claims them to any address
-    bytes4 internal constant SEL_ESCROW_OPEN = 0x492284ae; // open(address,address,uint128,address,address,uint16,uint32,uint8)
+    bytes4 internal constant SEL_ESCROW_OPEN = 0xad080217; // open(address,address,uint128,address,uint32,bytes32)
+    bytes4 internal constant SEL_ESCROW_OPEN_V1 = 0x492284ae; // open(address,address,uint128,address,address,uint16,uint32,uint8), still answered by the first testnet escrow
     bytes4 internal constant SEL_LOCK = 0xdd467064; // lock(uint256)
     bytes4 internal constant SEL_ESCROW_RELEASE = 0x37bdc99b; // release(uint256)
     bytes4 internal constant SEL_ESCROW_DISPUTE = 0x86d6282c; // dispute(uint256)
+    bytes4 internal constant SEL_ESCROW_RETURN = 0xe7931b97; // returnToSeller(uint256)
     bytes4 internal constant SEL_CREW_APPROVE_SPEND = 0xad453b6f; // approveSpend(uint256)
     bytes4 internal constant SEL_LEGACY_SET_HEIRS = 0xe520d104; // setHeirs(address[],uint16[])
     bytes4 internal constant SEL_MARKET_LIST = 0xea8cdb1f; // list(address,uint256,address,uint256)
@@ -129,7 +131,7 @@ library SessionKeyLib {
     bytes4 internal constant SEL_RECOVERY_ADD_GUARDIAN = 0xa526d83b; // addGuardian(address)
     bytes4 internal constant SEL_RECOVERY_REMOVE_GUARDIAN = 0x71404156; // removeGuardian(address)
     bytes4 internal constant SEL_RECOVERY_PROPOSE = 0x7ee76082; // proposeRecovery(address)
-    bytes4 internal constant SEL_RECOVERY_APPROVE_WITH_SIG = 0x2c6b732a; // approveRecoveryWithSignature(address,bytes)
+    bytes4 internal constant SEL_RECOVERY_APPROVE_WITH_SIG = 0xfac2137b; // approveRecoveryWithSignature(address,address,bytes)
     bytes4 internal constant SEL_RECOVERY_SET_THRESHOLD = 0x17c4de35; // setThreshold(uint64)
     bytes4 internal constant SEL_CARD_SET_SETTLEMENT = 0x8f4e6f37; // setSettlement(address)
     bytes4 internal constant SEL_PAYMASTER_WITHDRAW_FLOAT = 0xf9bf1347; // withdrawFloat(address,uint256)
@@ -227,12 +229,16 @@ library SessionKeyLib {
         if (spec.validUntil == 0) revert SessionExpiryRequired();
         if (spec.validUntil <= block.timestamp) revert SessionExpiryInPast();
 
-        uint48 startsAt = spec.validAfter > uint48(block.timestamp) ? spec.validAfter : uint48(block.timestamp);
         // A window that closes before it opens is expiry-in-the-past by another
         // name. Checked explicitly rather than left to underflow, so the caller
         // gets a reason instead of a panic.
-        if (spec.validUntil <= startsAt) revert SessionExpiryInPast();
-        if (spec.validUntil - startsAt > MAX_SESSION_DURATION) revert SessionDurationExceeded();
+        if (spec.validUntil <= spec.validAfter) revert SessionExpiryInPast();
+        // Measured from grant time (`block.timestamp`), never `validAfter`: a
+        // delayed key expiring more than 30 days after grant would become active
+        // outside `listSessions`'s 30-day grant-log window and stay hidden.
+        // `validUntil > block.timestamp` above guarantees no underflow or
+        // uint48 truncation.
+        if (spec.validUntil - uint48(block.timestamp) > MAX_SESSION_DURATION) revert SessionDurationExceeded();
 
         uint256 targetCount = spec.targets.length;
         if (targetCount == 0) revert SessionTargetsRequired();
@@ -290,9 +296,11 @@ library SessionKeyLib {
             selector == SEL_TRANSFER_OWNERSHIP ||
             selector == SEL_UPGRADE_TO ||
             selector == SEL_ESCROW_OPEN ||
+            selector == SEL_ESCROW_OPEN_V1 ||
             selector == SEL_LOCK ||
             selector == SEL_ESCROW_RELEASE ||
             selector == SEL_ESCROW_DISPUTE ||
+            selector == SEL_ESCROW_RETURN ||
             selector == SEL_CREW_APPROVE_SPEND ||
             selector == SEL_LEGACY_SET_HEIRS ||
             selector == SEL_MARKET_LIST ||

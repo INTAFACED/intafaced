@@ -1,10 +1,3 @@
-/**
- * SP-csat-02: satisfaction survey configuration. Configure names the revision it read: a new survey is revision 0, a
- * stale revision is refused, and the same config replayed under the same revision returns the stored survey. The
- * configured survey becomes the one active survey; any other is deactivated. The survey cap is a blank owner value:
- * `list` reports it `unset` with `support.survey_cap_unset`, and a new survey past the first refuses with that code; a set cap
- * refuses a new survey at the cap with `support.survey_cap_reached`. Editing an existing survey is never capped.
- */
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { SupportSurvey, SupportSurveyConfig, SupportSurveyConfigureInput, SupportSurveyList } from '@intafaced/contracts';
@@ -31,7 +24,6 @@ export class SurveyNotFoundError extends Error {
   }
 }
 
-/** A client-chosen new survey id already holds a different configuration. */
 export class SurveyIdConflictError extends Error {
   readonly code = SUPPORT_SURVEY_ID_CONFLICT;
   constructor() {
@@ -40,7 +32,6 @@ export class SurveyIdConflictError extends Error {
   }
 }
 
-/** A new survey is refused: the cap is blank (and one survey already exists) or the cap is reached. */
 export class SurveyCapError extends Error {
   constructor(readonly code: typeof SUPPORT_SURVEY_CAP_UNSET | typeof SUPPORT_SURVEY_CAP_REACHED) {
     super(code);
@@ -48,8 +39,7 @@ export class SurveyCapError extends Error {
   }
 }
 
-/** The owner cap on how many surveys exist. Blank (null) allows only the first survey ("a blank cap: a second survey refuses"). */
-export function checkSurveyCap(cap: number | null, existing: number): void {
+function checkSurveyCap(cap: number | null, existing: number): void {
   if (cap === null) {
     if (existing >= 1) throw new SurveyCapError(SUPPORT_SURVEY_CAP_UNSET);
   } else if (existing >= cap) throw new SurveyCapError(SUPPORT_SURVEY_CAP_REACHED);
@@ -58,11 +48,9 @@ export function checkSurveyCap(cap: number | null, existing: number): void {
 export interface SurveyConfigure extends SupportSurveyConfigureInput {
   readonly by: string;
   readonly at: string;
-  /** The consumed identity action approval: the founder who approved and the approval id. Required on every write. */
   readonly approval: { readonly approvedBy: string; readonly approvalId: string };
 }
 
-/** One audit row per configure: who, why, and who approved. */
 export interface SurveyLogEntry {
   readonly key: string;
   readonly surveyId: string;
@@ -79,7 +67,6 @@ export interface SurveyBook {
 }
 
 export const surveyKey = (surveyId: string, revision: number) => `support.survey:${surveyId}:r${revision}`;
-/** Key-order independent: jsonb does not keep the order the config was written in. */
 const canonical = (v: unknown): unknown =>
   Array.isArray(v)
     ? v.map(canonical)
@@ -96,9 +83,7 @@ const capOf = (cap: number | null) =>
 
 export class MemorySurveyBook implements SurveyBook {
   private readonly surveys = new Map<string, SupportSurvey>();
-  /** key -> config written under it, so a lost reply replays. */
   private readonly byKey = new Map<string, SupportSurveyConfig>();
-  /** Append-only audit, as `support.survey_log`. */
   readonly log: SurveyLogEntry[] = [];
   constructor(
     private readonly newId: () => string = randomUUID,
@@ -168,10 +153,8 @@ export class SqlSurveyBook implements SurveyBook {
 
   async configure(input: SurveyConfigure): Promise<SupportSurvey> {
     return this.sql.begin(async (tx) => {
-      // Serialise every configure: one active survey is decided under this lock.
       await tx`SELECT pg_advisory_xact_lock(hashtext('svc-support'), hashtext('surveys'))`;
       if (input.surveyId === null && input.newSurveyId !== undefined) {
-        // Replay of a create under the client's id: the revision-1 log row is what that create wrote.
         const [taken] = await tx<Row[]>`
           SELECT survey_id, revision, active, config, updated_at FROM support.surveys WHERE survey_id = ${input.newSurveyId}`;
         if (taken) {

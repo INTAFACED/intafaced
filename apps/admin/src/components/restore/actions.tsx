@@ -26,7 +26,6 @@ interface ApiAnswer {
 async function post(body: Record<string, unknown>): Promise<ApiAnswer> {
   let headers: Record<string, string>;
   try {
-    // The console's CSRF header with the content type; without it the gate refuses admin.session_csrf and nothing is sent.
     headers = await founderMutationHeaders();
   } catch (error) {
     return {
@@ -44,7 +43,6 @@ async function post(body: Record<string, unknown>): Promise<ApiAnswer> {
     });
     return (await res.json()) as ApiAnswer;
   } catch {
-    // The request may or may not have arrived: the caller re-reads the stored state instead of repeating the action.
     return { ok: false, unknown: true, message: 'The answer was lost. Reload to see what was stored; nothing is repeated automatically.' };
   }
 }
@@ -68,7 +66,6 @@ function useAction(onDone?: () => void) {
   return { busy, problem, run };
 }
 
-/** Start a run. The restore number is the business key: sending it again returns the stored run. */
 export function StartRun() {
   const [restoreNo, setRestoreNo] = useState('');
   const [cutOff, setCutOff] = useState('');
@@ -108,7 +105,6 @@ export function StartRun() {
   );
 }
 
-/** The next step. Only the step svc-ops says is next is offered, and it checks the order again. */
 export function StepButton({ restoreNo, step }: { restoreNo: string; step: Exclude<RestoreStep, 'finalize'> }) {
   const { busy, problem, run } = useAction();
   return (
@@ -132,7 +128,6 @@ export function StepButton({ restoreNo, step }: { restoreNo: string; step: Exclu
   );
 }
 
-/** Finalize is a two-founder request bound to this run and its cut-off; svc-ops checks the joint watermark again when it runs. */
 export function FinalizeDesk({ restoreNo, cutOff, userId }: { restoreNo: string; cutOff: string; userId: string }) {
   const router = useRouter();
   const action: ControlAction = {
@@ -158,10 +153,6 @@ export function FinalizeDesk({ restoreNo, cutOff, userId }: { restoreNo: string;
   );
 }
 
-/**
- * Record the watermark an operator read for one service. The stamp is what the joint check compares that service's live position
- * with, so it is a two-founder request: a different founder approves the exact service, kind and watermark.
- */
 export function RecordStamp({ userId }: { userId: string }) {
   const router = useRouter();
   const [service, setService] = useState<RestoreServiceName>(RESTORE_SERVICES[0]);
@@ -178,7 +169,7 @@ export function RecordStamp({ userId }: { userId: string }) {
           ? 'The watermark is up to 256 characters with no spaces, exactly as the service reported it.'
           : null;
   const action: ControlAction = {
-    heading: 'Record a stamp',
+    heading: `Record the ${SERVICE_LABEL[service] ?? service} stamp`,
     submitLabel: 'Ask a second founder to approve this stamp',
     needsReason: false,
     reasonLabel: '',

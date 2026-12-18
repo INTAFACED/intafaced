@@ -5,12 +5,7 @@ import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-cli
 import { DEFAULT_BUYBACK_PARAMS } from './economics/buyback.js';
 import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
 import { TokenService } from './token-service.js';
-
-/**
- * Ledger-backed closeProposal eligible without PG: MemoryLedger is the book,
- * sql is only the claim index + proposal rows. Fail-first: inflating an
- * active row used to change the quorum bar off a number the book does not hold.
- */
+import { tokenLedgerOver } from './ledger-client.js';
 
 const USER_A = '11111111-1111-4111-8111-111111111111';
 const USER_B = '22222222-2222-4222-8222-222222222222';
@@ -34,7 +29,6 @@ const PROPOSAL = {
 function sqlClose(opts: {
   active: Array<{ id: string; user_id: string; amount: string }>;
   votes?: Array<{ choice: string; weight: string; n: string }>;
-  /** Electorate snapshotted on the ballot. Distinct from the live active rows. */
   eligible?: string;
   onUpdate?: (status: string) => void;
 }): Sql {
@@ -108,7 +102,7 @@ async function fundedCloseService(
   );
   const token = new TokenService(
     sqlClose({ active, onUpdate, eligible: ballot?.eligible, votes: ballot?.votes }),
-    ledger,
+    tokenLedgerOver(ledger),
     new MemoryEventBus('svc-token'),
     {
       assetId: 'IFC',

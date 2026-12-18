@@ -42,6 +42,7 @@ const messages = {
   verifyFirstTitle: 'Verify your identity first',
   verifyFirst: 'Verify your identity to use this.',
   verifyNow: 'Verify now',
+  reference: 'Reference',
 } as const;
 export const uiCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('shared.ui', messages, {
   es: {
@@ -86,6 +87,7 @@ export const uiCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy
     verifyFirstTitle: 'Verifica primero tu identidad',
     verifyFirst: 'Verifica tu identidad para usar esto.',
     verifyNow: 'Verificar ahora',
+    reference: 'Referencia',
   },
   fr: {
     unauthorized: 'Connectez-vous pour continuer',
@@ -129,6 +131,7 @@ export const uiCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy
     verifyFirstTitle: 'Vérifiez d’abord votre identité',
     verifyFirst: 'Vérifiez votre identité pour utiliser ceci.',
     verifyNow: 'Vérifier maintenant',
+    reference: 'Référence',
   },
 });
 

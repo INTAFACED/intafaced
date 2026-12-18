@@ -1,10 +1,7 @@
 import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-identity `apiKeyOps.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
-
-const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc', refusals: {} } as const;
 
 export const IDENTITY_API_KEY_OPS_REVOKE = defineProcedure({
   ...base,
@@ -12,7 +9,6 @@ export const IDENTITY_API_KEY_OPS_REVOKE = defineProcedure({
   kind: 'mutation',
   path: 'apiKeyOps.revoke',
   access: { caller: 'scope', scope: 'admin:write' },
-  refusals: {},
   input: z
     .object({
       userId: z.string().guid(),

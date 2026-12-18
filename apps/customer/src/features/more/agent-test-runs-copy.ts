@@ -1,10 +1,8 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** Words of an own agent's dry run, its live and test run lists, and its Analytics page (AG-spend-04, AG-testing-01). */
 const en = {
   testTitle: 'Test',
-  testIntro:
-    'Test runs are never billed and are labelled TEST. They are listed apart from live runs and left out of live analytics unless you include them.',
+  testIntro: 'Dry runs are never billed. They are listed apart from live runs and left out of live analytics unless you include them.',
   dryTitle: 'Dry run one call',
   dryIntro:
     'Checks one call of one of this agent’s tools the way a real call is checked, and says what it would do. Nothing runs and nothing is billed: no session is opened, and no ledger entry, intent or reservation is made.',
@@ -65,7 +63,7 @@ const en = {
   ask: 'Ask the agent',
   runTest: 'Run a test',
   runInBackground: 'Run in the background',
-  backgroundStarted: 'Running in the background, one step at a time. It is listed on Runs, labelled TEST, never billed.',
+  backgroundStarted: 'Running in the background, one step at a time. It is listed on Runs, never billed.',
   engineRun: 'Engine run',
   modeTerm: 'Mode',
   mode_test: 'Test',
@@ -167,7 +165,7 @@ const en = {
 const es = {
   testTitle: 'Prueba',
   testIntro:
-    'Las ejecuciones de prueba nunca se cobran y llevan la etiqueta TEST. Se listan aparte de las ejecuciones reales y quedan fuera de la analítica real salvo que las incluyas.',
+    'Las ejecuciones de prueba nunca se cobran. Se listan aparte de las ejecuciones reales y quedan fuera de la analítica real salvo que las incluyas.',
   dryTitle: 'Simular una llamada',
   dryIntro:
     'Comprueba una llamada a una de las herramientas de este agente como se comprueba una real y dice lo que haría. Nada se ejecuta ni se cobra: no se abre ninguna sesión y no se crea ningún asiento contable, intención ni reserva.',
@@ -229,7 +227,7 @@ const es = {
   ask: 'Pregunta al agente',
   runTest: 'Ejecutar una prueba',
   runInBackground: 'Ejecutar en segundo plano',
-  backgroundStarted: 'Se ejecuta en segundo plano, paso a paso. Aparece en Ejecuciones, marcado TEST, nunca se cobra.',
+  backgroundStarted: 'Se ejecuta en segundo plano, paso a paso. Aparece en Ejecuciones, nunca se cobra.',
   engineRun: 'Ejecución del motor',
   modeTerm: 'Modo',
   mode_test: 'Prueba',
@@ -332,7 +330,7 @@ const es = {
 const fr = {
   testTitle: 'Test',
   testIntro:
-    'Les exécutions de test ne sont jamais facturées et portent l’étiquette TEST. Elles sont listées à part des exécutions réelles et laissées hors des analyses réelles, sauf si vous les incluez.',
+    'Les exécutions de test ne sont jamais facturées. Elles sont listées à part des exécutions réelles et laissées hors des analyses réelles, sauf si vous les incluez.',
   dryTitle: 'Simuler un appel',
   dryIntro:
     'Vérifie un appel à l’un des outils de cet agent comme un appel réel est vérifié, et dit ce qu’il ferait. Rien ne s’exécute et rien n’est facturé : aucune session n’est ouverte, et aucune écriture comptable, intention ni réservation n’est créée.',
@@ -396,7 +394,7 @@ const fr = {
   ask: 'Demandez à l’agent',
   runTest: 'Lancer un test',
   runInBackground: 'Exécuter en arrière-plan',
-  backgroundStarted: 'S’exécute en arrière-plan, étape par étape. Listé dans Exécutions, marqué TEST, jamais facturé.',
+  backgroundStarted: 'S’exécute en arrière-plan, étape par étape. Listé dans Exécutions, jamais facturé.',
   engineRun: 'Exécution du moteur',
   modeTerm: 'Mode',
   mode_test: 'Test',
@@ -500,6 +498,5 @@ const fr = {
 export const agentTestRunsCopy = defineCopy('more.agents.test-runs', en, { es, fr });
 
 type WordKey = Extract<keyof typeof en, `money_${string}` | `would_${string}` | `code_${string}`>;
-/** True when the Test panel has words for this key: a tool that moves value, or a refusal code it words. */
 export const hasTestRunsWords = (key: string): key is WordKey =>
   (key.startsWith('money_') || key.startsWith('would_') || key.startsWith('code_')) && Object.hasOwn(en, key);

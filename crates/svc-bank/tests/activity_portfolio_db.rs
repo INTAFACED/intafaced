@@ -1,19 +1,3 @@
-//! Part `portfolio` of slice `activity` against the Rust door on a real Postgres. Every check enters through the door
-//! (`/trpc/portfolio.*`) with the part's real wiring over svc-bank's own tables: the person's Spaces from `bank.spaces`
-//! (made by `spaces.create` and `spaces.archive`) and a personal send's fee from `bank.personal_transfers`. svc-ledger's
-//! balances, history pages and holdings history and svc-trade's prices are stand-ins. Each test is named after the
-//! TypeScript test's words.
-//!
-//! Ported: "the balance page names each personal send's fee and state; other entries' fee stays unknown"
-//! (`transfers/send-review.db.test.ts`, its `balanceEntries` half; the send is the row `transfers.toUser` writes, the
-//! money the stand-in book's two legs), and the checks of `portfolio/*.test.ts` that read svc-bank's own Space table,
-//! run here against the table itself. Every other `portfolio/*.test.ts` check is a unit test in
-//! `src/activity/portfolio/` (its stand-ins are the TypeScript's: a Space list, not the table).
-//!
-//! Not ported: `portfolio/` has no `.db.test.ts` of its own; the door's guards (anonymous, no `bank:read`) and input
-//! checks are held for every call by `tests/guard_grid.rs`, `tests/wire_replay.rs` and `tests/input_parity.rs`.
-//!
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -41,6 +25,9 @@ use svc_bank::activity::portfolio::history::{HistoryError, Holdings, HoldingsHis
 use svc_bank::activity::portfolio::tickers::TickerSource;
 use svc_bank::activity::portfolio::valuation::{PriceBook, TickerQuote};
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
+use svc_bank::partner::TestPartner;
+use svc_bank::partner::custody::{Freeze, FreezeReading};
+use svc_bank::partner::router::Wiring as PartnerWiring;
 use svc_bank::spaces::ports::{Ledger, LedgerAccount, LedgerBalance, Lookups, NoDirectory};
 use svc_bank::spaces::shared::Terms;
 use svc_bank::spaces::space::Rules;
@@ -58,23 +45,16 @@ fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins: svc-ledger's book and journal, its holdings history, svc-trade's tickers and candles.
-
-/// One leg: tx id, owner type, owner id, asset, direction, amount, posted at.
 type Leg = (String, String, String, String, &'static str, Amount, i64);
-/// An account: owner type, owner id, asset, kind.
 type Account = (String, String, String, String);
 
 #[derive(Clone, Default)]
 struct Book {
-    /// (owner type, owner id, asset, kind) to amount.
     balances: Arc<Mutex<BTreeMap<Account, Amount>>>,
     journal: Arc<Mutex<Vec<Leg>>>,
 }
 
 impl Book {
-    /// One leg on an owner's available account: a debit adds, a credit takes away (the book's convention).
     fn leg(
         &self,
         tx: &str,
@@ -103,11 +83,9 @@ impl Book {
             at,
         ));
     }
-    /// `recipes.deposit` into the person's main balance.
     fn deposit(&self, tx: &str, user: &str, asset: &str, amount: &str, at: i64) {
         self.leg(tx, ("user", user), asset, "debit", amount, at);
     }
-    /// `bankTransfer`: one credit on the payer, one debit on the payee, under one transaction.
     fn transfer(
         &self,
         tx: &str,
@@ -157,7 +135,6 @@ impl Ledger for Book {
     }
 }
 
-/// `historyPage` over the book's journal, newest first, one page.
 impl HistoryPages for Book {
     fn page(&self, r: &PageRequest) -> Result<Page, String> {
         let mut entries: Vec<PageEntry> = self
@@ -195,7 +172,6 @@ impl HistoryPages for Book {
     }
 }
 
-/// svc-ledger's holdings history: nothing held, nothing moved; every read is kept.
 #[derive(Clone, Default)]
 struct History(Arc<Mutex<Vec<(String, String)>>>);
 
@@ -212,7 +188,6 @@ impl HoldingsHistory for History {
     }
 }
 
-/// svc-trade at one BTC price.
 struct Trade;
 
 impl TickerSource for Trade {
@@ -225,6 +200,17 @@ impl TickerSource for Trade {
         Ok(PriceBook {
             tickers: HashMap::from([("BTC/USDT".to_owned(), q)]),
             listed: HashSet::from(["BTC/USDT".to_owned()]),
+        })
+    }
+}
+
+struct Open;
+
+impl Freeze for Open {
+    fn read(&self) -> Result<FreezeReading, String> {
+        Ok(FreezeReading {
+            posting_enabled: true,
+            cause: None,
         })
     }
 }
@@ -242,9 +228,6 @@ impl CloseSource for NoCandles {
         Ok(None)
     }
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// The door and its calls
 
 struct Bank {
     door: BankDoor,
@@ -268,6 +251,13 @@ fn bank(db: TestDb, book: &Book, history: &History) -> Bank {
         store: db.store(),
     })
     .unwrap()
+    .with_partner(PartnerWiring {
+        partner: Some(TestPartner::new().unwrap()),
+        freeze: Box::new(Open),
+        custody_layer: "off".to_owned(),
+        cash_legs: None,
+        pay_in: None,
+    })
     .with_spaces(SpacesWiring {
         ledger: Box::new(book.clone()),
         directory: Box::new(NoDirectory),
@@ -329,7 +319,6 @@ fn encode(s: &str) -> String {
         .collect()
 }
 
-/// One answer: the status and the body.
 struct Answer(u16, Json);
 
 impl Answer {
@@ -354,7 +343,6 @@ impl Answer {
     }
 }
 
-/// A call as the person.
 fn call(b: &Bank, user: &str, path: &str, input: &str) -> Answer {
     let kind = door::call(path).map(|c| c.kind);
     let mut headers = person(user);
@@ -402,14 +390,12 @@ fn arr<'j>(j: &'j Json, key: &str) -> &'j [Json] {
 }
 
 fn setup() -> Option<(Bank, Book, History)> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let book = Book::default();
     let history = History::default();
     Some((bank(db, &book, &history), book, history))
 }
 
-/// `spaces.create` as the person: the new Space's id.
 fn create(b: &Bank, user: &str, asset: &str, name: &str) -> String {
     text(
         &call(
@@ -427,9 +413,6 @@ fn now() -> i64 {
     door::system_now().0
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// transfers/send-review.db.test.ts
-
 #[test]
 fn the_balance_page_names_each_personal_sends_fee_and_state_other_entries_fee_stays_unknown() {
     let Some((b, book, _)) = setup() else { return };
@@ -443,7 +426,6 @@ fn the_balance_page_names_each_personal_sends_fee_and_state_other_entries_fee_st
         "20",
         t - DAY,
     );
-    // The row `transfers.toUser` writes once the send is posted.
     b.db.client()
         .execute(
             "INSERT INTO bank.personal_transfers \
@@ -486,9 +468,6 @@ fn the_balance_page_names_each_personal_sends_fee_and_state_other_entries_fee_st
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// portfolio/*.test.ts, against svc-bank's own Space table
-
 #[test]
 fn lists_the_wallet_selector_the_main_account_then_each_named_space_and_no_one_else() {
     let Some((b, _, _)) = setup() else { return };
@@ -529,7 +508,6 @@ fn counts_a_users_space_balances_free_and_locked_with_their_main_balance() {
         t,
     );
     let out = call(&b, ADA, "portfolio.summary", "").ok();
-    // BTC 0.1 main + 0.4 in the Space = 0.5 at 60000; 100 USDT.
     assert_eq!(text(&out, "totalUsd"), "30100.00");
     assert_eq!(text(&out, "change24hUsd"), "500.00");
     let only_space = call(
@@ -592,7 +570,6 @@ fn reads_the_callers_main_account_and_own_named_spaces_only_archived_ones_too() 
         &format!(r#"{{"from":"{from}"}}"#),
     )
     .ok();
-    // Two days is 576 five-minute points, over the 400 a series draws: hourly.
     assert_eq!(text(&out, "interval"), "1h");
     let mut asked = history.0.lock().unwrap().clone();
     asked.sort();
@@ -604,7 +581,50 @@ fn reads_the_callers_main_account_and_own_named_spaces_only_archived_ones_too() 
     want.sort();
     assert_eq!(asked, want);
     assert!(!asked.iter().any(|(_, id)| *id == bobs));
-    // The archived Space is left out of the wallet selector: it holds nothing.
     let accounts = call(&b, ADA, "portfolio.balanceAccounts", "").ok();
     assert_eq!(arr(&accounts, "accounts").len(), 2);
+}
+
+#[test]
+fn a_partner_held_deposit_is_in_value_over_time_and_its_bridge_as_home_shows_it() {
+    let Some((b, _, history)) = setup() else {
+        return;
+    };
+    call(&b, ADA, "testPartner.set", r#"{"custody":"off"}"#).ok();
+    call(
+        &b,
+        ADA,
+        "testPartner.fund",
+        r#"{"fundId":"walk-11940","assetId":"USDT","amount":"1000"}"#,
+    )
+    .ok();
+    let from = Instant(now() - 2 * DAY).iso();
+    let out = call(
+        &b,
+        ADA,
+        "portfolio.valueOverTime",
+        &format!(r#"{{"from":"{from}"}}"#),
+    )
+    .ok();
+    let points = arr(&out, "points");
+    assert_eq!(text(&points[0], "valueUsd"), "0");
+    assert_eq!(text(points.last().unwrap(), "valueUsd"), "1000");
+    let bridge = out.get("bridge").unwrap();
+    assert_eq!(text(bridge, "openingUsd"), "0");
+    assert_eq!(text(bridge, "depositsUsd"), "1000");
+    assert_eq!(text(bridge, "feesUsd"), "0");
+    assert_eq!(text(bridge, "closingUsd"), "1000");
+    assert!(history.0.lock().unwrap().is_empty());
+    let change = call(
+        &b,
+        ADA,
+        "portfolio.holdingsChange",
+        &format!(r#"{{"from":"{from}"}}"#),
+    )
+    .ok();
+    assert!(
+        change.compact().contains(r#""assetId":"USDT""#),
+        "{}",
+        change.compact()
+    );
 }

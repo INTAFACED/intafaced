@@ -22,6 +22,7 @@ import {
   assertWithinMandateWindow,
   chargeIdempotencyKey,
   invoiceExpiredAt,
+  isHardDecline,
   lastAuthorisedOccurrence,
   occurrenceDueAt,
   planChargeCycle,
@@ -45,13 +46,8 @@ import {
 
 export { normaliseSubscriptionPath, SUBSCRIPTION_PATHS, type SubscriptionPath };
 
-/** Same cap as the public REST Idempotency-Key. Not a new product limit. */
 const SUBSCRIPTION_CREATE_KEY_MAX = 255;
 
-/**
- * Blank and oversized keys refuse before any row is written. Undefined means
- * the caller sent no key; the mandate unique index still applies.
- */
 function subscriptionCreateKey(raw: string | undefined): string | undefined {
   if (raw === undefined) return undefined;
   const key = raw.trim();
@@ -61,11 +57,28 @@ function subscriptionCreateKey(raw: string | undefined): string | undefined {
   return key;
 }
 
-function subscriptionCreateFingerprint(mandateId: string, path: string | undefined, priceId: string | undefined): string {
+function subscriptionCreateFingerprint(
+  mandate: {
+    readonly id: string;
+    readonly merchantId: string;
+    readonly customerId: string;
+    readonly assetId: string;
+    readonly amount: Amount;
+    readonly ceiling: Amount | null;
+    readonly cadence: Cadence;
+  },
+  path: string | undefined,
+  priceId: string | undefined,
+): string {
   return fingerprintRequest('POST', 'subscription.create', {
-    mandateId: mandateId.toLowerCase(),
+    mandateId: mandate.id.toLowerCase(),
+    merchantId: mandate.merchantId.toLowerCase(),
+    customerId: mandate.customerId,
+    assetId: mandate.assetId,
+    amount: formatAmount(mandate.amount),
+    ceiling: mandate.ceiling === null ? null : formatAmount(mandate.ceiling),
+    cadence: mandate.cadence,
     path: normaliseSubscriptionPath(path),
-    // Only when one is named, so a create without a price keeps the fingerprint it always had.
     ...(priceId ? { priceId: priceId.toLowerCase() } : {}),
   });
 }
@@ -75,30 +88,6 @@ function openMandateIndexViolation(err: unknown): boolean {
   const row = err as { code?: string; constraint_name?: string };
   return row.code === '23505' && row.constraint_name === 'subscriptions_one_open_per_mandate_uq';
 }
-
-/**
- * SUBSCRIPTION LIFECYCLE AND CHARGE CYCLE (SPEC §4).
- *
- * Lifecycle: create / pause / resume / cancel, and re-consent refuse.
- * Cycle: due → attempt → outcome, one period at a time, keyed by the period.
- *
- * The rulings this obeys, and why, are argued in `charge-cycle.ts`. Two are
- * worth repeating at the call site because they are the ones a well-meaning
- * change breaks:
- *
- *  - **At most one charge per subscription per pass.** A late period re-anchors
- *    the schedule instead of firing back-to-back
- *    (`adr/2026-08-08-twap-overdue-slice-disposition.md`).
- *  - **An unsettled period blocks the next one** and is retried under the SAME
- *    business key, then stalls with a named reason
- *    (`adr/2026-08-05-futures-risk-and-mark-law.md` §Funding).
- *
- * NO LEDGER POSTS HERE. Doctrine §0.6: the crypto path opens an invoice through
- * `PayService` and the capture settles it; value moves through
- * `packages/ledger-client` recipes owned by `PayService`, and this service never
- * holds a balance or posts one. The card path has no charge-against-mandate
- * operation on the rail port at all, so it refuses by name.
- */
 
 export type MandateStatus = 'active' | 'cancelled' | 'expired';
 export type SubscriptionStatus = 'active' | 'paused' | 'cancelled' | 'completed';
@@ -130,19 +119,15 @@ export interface SubscriptionRecord {
   cancelledAt: Date | null;
   path: string;
   createdAt: Date;
-  /** Current schedule anchor. `null` = the mandate's own `startsAt`. */
   anchorAt: Date | null;
   anchorOccurrence: number;
   pausedAt: Date | null;
   resumedAt: Date | null;
   stalledAt: Date | null;
-  /** Why it stopped advancing. An operator pause and an outage are not the same fact. */
   stallReason: StallReason | null;
-  /** The catalogue price it was started on, kept for its whole life; null when it was started from a mandate alone. */
   priceId: string | null;
 }
 
-/** One period of one subscription, as recorded. */
 export interface CycleRecord {
   occurrence: number;
   amount: Amount;
@@ -158,7 +143,6 @@ export interface CycleRecord {
   notifyCode: string | null;
 }
 
-/** Merchant-facing firing history row (router `listExecutions`). */
 export type ExecutionStatus = CycleRecord['status'];
 export interface ExecutionRecord {
   id: string;
@@ -208,7 +192,6 @@ interface SubRow {
   resumed_at: Date | null;
   stalled_at: Date | null;
   stall_reason: StallReason | null;
-  /** Absent on rows read by a column list that predates it; read as no price. */
   price_id?: string | null;
 }
 
@@ -284,11 +267,6 @@ function toCycle(r: CycleRow): CycleRecord {
   };
 }
 
-/**
- * Raising amount or ceiling requires a NEW mandate (re-consent). Equality or
- * lowering is allowed only by creating a new mandate too — this helper is the
- * refuse path when a caller tries to mutate an existing mandate's money terms.
- */
 export function assertMandateTermsUnchanged(
   existing: { amount: Amount; ceiling: Amount | null },
   proposed: { amount: Amount; ceiling: Amount | null },
@@ -304,14 +282,6 @@ export function assertMandateTermsUnchanged(
   }
 }
 
-/**
- * Opens a payment/invoice for one occurrence. Crypto path uses this (never pull).
- * Injected so the runner does not hard-wire PayService and tests stay light.
- *
- * `idempotencyKey` is the BUSINESS key for the period. It is passed so the money
- * path can dedupe on the period rather than on the attempt; nothing derived from
- * a clock or a random source may be substituted for it.
- */
 export type SubscriptionInvoiceOpener = (input: {
   merchantId: string;
   customerId: string;
@@ -322,38 +292,24 @@ export type SubscriptionInvoiceOpener = (input: {
   idempotencyKey: string;
 }) => Promise<{ paymentId: string }>;
 
-/** Resolves the merchant's own published fee rate, or undefined if it has none. */
 export type MerchantFeeBpsResolver = (merchantId: string) => Promise<number | undefined>;
 
 export interface SubscriptionServiceOptions {
-  /**
-   * Platform default fee rate. Unset means unset — a subscription on a merchant
-   * with no published rate refuses to charge rather than charging at zero.
-   */
   readonly defaultFeeBps?: number | null;
   readonly resolveMerchantFeeBps?: MerchantFeeBpsResolver;
-  /** Same posture as PayService — rejected KYB cannot open a mandate. */
   readonly valueMovement?: ValueMovementPolicy;
-  /**
-   * Pre-charge notify (SPEC §4). Same idea as PayService.afterPaymentEvent.
-   * Absent → write notifyStatus skipped_unwired, never pretend the user was messaged.
-   */
   readonly notifyPreCharge?: SubscriptionPreChargeNotify;
 }
 
 export type FiringOutcome = 'invoiced' | 'rejected' | 'already-fired' | 'skipped';
 
-/** What one pass did to one subscription. */
 export type CycleOutcome =
   'invoiced' | 'settled' | 'rejected' | 'retried' | 'blocked' | 'stalled' | 'completed' | 'idle' | 'already-fired' | 'skipped';
 
 export interface RunReport {
   examined: number;
-  /** Periods charged for the first time this pass. */
   fired: number;
-  /** Periods re-attempted this pass under their existing key. */
   retried: number;
-  /** Subscriptions that stopped advancing this pass, with the reason. */
   stalled: number;
   outcomes: Array<{
     subscriptionId: string;
@@ -361,15 +317,9 @@ export interface RunReport {
     outcome: CycleOutcome;
     rejectionCode?: string;
     stallReason?: StallReason;
-    /**
-     * Named pre-charge notify outcome when an invoice opened.
-     * skipped_unwired / failed never look like the user was messaged.
-     */
     noticeCode?: string;
     notifyStatus?: 'attempted' | 'skipped_unwired' | 'failed';
-    /** The business key the period was charged under. Never per-attempt. */
     idempotencyKey?: string;
-    /** Whole intervals the period was late by. `>= 1` means the frame moved. */
     lateIntervals?: number;
   }>;
 }
@@ -383,10 +333,6 @@ export class SubscriptionService {
   constructor(
     private readonly sql: Sql,
     private readonly now: () => Date = () => new Date(),
-    /**
-     * Opens invoices for `crypto_invoice` path. Absent → refuse-closed on fire
-     * (`pay.subscription_driver_absent`), never silent skip.
-     */
     private readonly openInvoice?: SubscriptionInvoiceOpener,
     options: SubscriptionServiceOptions = {},
   ) {
@@ -457,53 +403,43 @@ export class SubscriptionService {
     return toMandate(row);
   }
 
-  /**
-   * Create a subscription from an active mandate. nextRunAt = occurrence 0
-   * start (or startsAt itself). The anchor starts as the mandate's own start —
-   * stored as NULL, which means exactly that and needs no backfill.
-   *
-   * `idempotencyKey` is the caller's Idempotency-Key. Same key and same body
-   * returns the original subscription. Same key and a different body refuses.
-   * With or without a key, a mandate keeps at most one subscription that is
-   * not cancelled and not completed. The partial unique index is the race
-   * backstop; the mandate row lock makes the second caller see the first.
-   */
   async createSubscription(input: {
     mandateId: string;
     path?: string;
     idempotencyKey?: string;
-    /** A catalogue price to start it on: a monthly fixed price of the mandate's business with the mandate's terms. */
     priceId?: string;
   }): Promise<SubscriptionRecord> {
     const idempotencyKey = subscriptionCreateKey(input.idempotencyKey);
-    const mandate = await this.getMandate(input.mandateId);
-    const fingerprint = subscriptionCreateFingerprint(mandate.id, input.path, input.priceId);
 
     return transaction(this.sql, async (tx) => {
-      const lockedRows = await tx<Array<{ status: MandateStatus; merchant_id: string }>>`
-        SELECT status, merchant_id
+      const lockedRows = await tx<MandateRow[]>`
+        SELECT id, merchant_id, customer_id, asset_id, amount::text, ceiling::text,
+               cadence, starts_at, ends_at, rail_adapter, rail_mandate_ref,
+               status, cancelled_at, created_at
           FROM pay.subscription_mandates
-         WHERE id = ${mandate.id}
+         WHERE id = ${input.mandateId}
          FOR UPDATE
       `;
-      const locked = lockedRows[0];
-      if (!locked) throw new PayError(`Mandate ${mandate.id} not found`, 'pay.mandate_not_found');
+      const lockedRow = lockedRows[0];
+      if (!lockedRow) throw new PayError(`Mandate ${input.mandateId} not found`, 'pay.mandate_not_found');
+      const mandate = toMandate(lockedRow);
+      const fingerprint = subscriptionCreateFingerprint(mandate, input.path, input.priceId);
 
       if (idempotencyKey) {
         const claimed = await tx<Array<{ idempotency_key: string }>>`
           INSERT INTO pay.subscription_create_idempotency (
             merchant_id, idempotency_key, request_fingerprint
           ) VALUES (
-            ${locked.merchant_id}, ${idempotencyKey}, ${fingerprint}
+            ${mandate.merchantId}, ${idempotencyKey}, ${fingerprint}
           )
-          ON CONFLICT (merchant_id, idempotency_key) DO NOTHING
+          ON CONFLICT DO NOTHING
           RETURNING idempotency_key
         `;
         if (claimed.length === 0) {
           const prior = await tx<Array<{ request_fingerprint: string; subscription_id: string | null }>>`
             SELECT request_fingerprint, subscription_id
               FROM pay.subscription_create_idempotency
-             WHERE merchant_id = ${locked.merchant_id}
+             WHERE merchant_id = ${mandate.merchantId}
                AND idempotency_key = ${idempotencyKey}
           `;
           const row = prior[0];
@@ -514,17 +450,21 @@ export class SubscriptionService {
             throw new PayError('Subscription create idempotency claim has no subscription', 'pay.subscription_invalid');
           }
           const existing = await this.readSubscription(tx, row.subscription_id);
-          if (existing.merchantId !== locked.merchant_id) {
+          if (
+            existing.merchantId !== mandate.merchantId ||
+            existing.customerId !== mandate.customerId ||
+            existing.mandateId !== mandate.id
+          ) {
             throw new PayError('Idempotency-Key was already used with a different request body', 'pay.idempotency_conflict');
           }
           return existing;
         }
       }
 
-      if (locked.status !== 'active') {
-        throw new PayError(`Mandate ${mandate.id} is ${locked.status}`, 'pay.mandate_inactive');
+      if (mandate.status !== 'active') {
+        throw new PayError(`Mandate ${mandate.id} is ${mandate.status}`, 'pay.mandate_inactive');
       }
-      this.assertMerchantMayOpenMoney(await this.requireMerchant(locked.merchant_id, tx));
+      this.assertMerchantMayOpenMoney(await this.requireMerchant(mandate.merchantId, tx));
 
       const open = await tx<Array<{ id: string }>>`
         SELECT id
@@ -537,7 +477,7 @@ export class SubscriptionService {
         throw new PayError(`Mandate ${mandate.id} already has an open subscription`, 'pay.subscription_mandate_open');
       }
 
-      if (input.priceId) await subscriptionPrice(tx, locked.merchant_id, input.priceId, mandate);
+      if (input.priceId) await subscriptionPrice(tx, mandate.merchantId, input.priceId, mandate);
 
       const nextRunAt = occurrenceStart(mandate.startsAt, mandate.cadence, 0);
       const path = normaliseSubscriptionPath(input.path);
@@ -547,7 +487,7 @@ export class SubscriptionService {
           INSERT INTO pay.subscriptions (
             mandate_id, merchant_id, customer_id, next_run_at, status, path, price_id
           ) VALUES (
-            ${mandate.id}, ${locked.merchant_id}, ${mandate.customerId},
+            ${mandate.id}, ${mandate.merchantId}, ${mandate.customerId},
             ${nextRunAt}, 'active', ${path}, ${input.priceId ?? null}
           )
           RETURNING id, mandate_id, merchant_id, customer_id, next_run_at, status,
@@ -565,7 +505,7 @@ export class SubscriptionService {
         const pointed = await tx`
           UPDATE pay.subscription_create_idempotency
              SET subscription_id = ${created.id}
-           WHERE merchant_id = ${locked.merchant_id}
+           WHERE merchant_id = ${mandate.merchantId}
              AND idempotency_key = ${idempotencyKey}
              AND subscription_id IS NULL
         `;
@@ -593,7 +533,6 @@ export class SubscriptionService {
     return toSub(row);
   }
 
-  /** Merchant fleet list — mandates (ops truth). Read-only. Filters run in SQL before the page is cut. */
   async listMandates(
     merchantId: string,
     options: { status?: MandateStatus; limit?: number; cursor?: string; search?: string; from?: string; to?: string } = {},
@@ -622,7 +561,6 @@ export class SubscriptionService {
     return subscriptionPage(rows, limit, toMandate);
   }
 
-  /** Merchant fleet list — subscriptions (ops truth). Read-only. Filters run in SQL before the page is cut. */
   async listSubscriptions(
     merchantId: string,
     options: { status?: SubscriptionStatus; limit?: number; cursor?: string; search?: string; from?: string; to?: string } = {},
@@ -650,10 +588,6 @@ export class SubscriptionService {
     return subscriptionPage(rows, limit, toSub);
   }
 
-  /**
-   * Period journal for one subscription, oldest first.
-   * Page size unpublished. Blank refuses — never invent 50.
-   */
   async listCycles(subscriptionId: string, options: { limit?: number } = {}): Promise<CycleRecord[]> {
     const limit = assertCycleListLimit(options.limit);
     const rows = await this.sql<CycleRow[]>`
@@ -668,9 +602,6 @@ export class SubscriptionService {
     return rows.map(toCycle);
   }
 
-  /**
-   * Cancel takes effect at once (SPEC §4). Does not reverse settled executions.
-   */
   async cancelSubscription(subscriptionId: string): Promise<SubscriptionRecord> {
     const existing = await this.getSubscription(subscriptionId);
     if (existing.status === 'cancelled') return existing;
@@ -688,11 +619,6 @@ export class SubscriptionService {
     return toSub(rows[0]!);
   }
 
-  /**
-   * Cancel a mandate immediately (SPEC §4). Cascades to active subscriptions on
-   * this mandate so the next due pass is not required for "stop charging."
-   * Does not reverse settled executions or invent a reverse-charge path.
-   */
   async cancelMandate(mandateId: string): Promise<MandateRecord> {
     const existing = await this.getMandate(mandateId);
     if (existing.status === 'cancelled') return existing;
@@ -720,10 +646,6 @@ export class SubscriptionService {
     return mandate;
   }
 
-  /**
-   * Merchant-facing firing history. Rows already exist from the due runner;
-   * this only reads them. No dunning invent, no auto-retry, no ledger posts.
-   */
   async listExecutions(subscriptionId: string, options: { limit?: number } = {}): Promise<ExecutionRecord[]> {
     await this.getSubscription(subscriptionId);
     const limit = assertExecutionListLimit(options.limit);
@@ -768,17 +690,6 @@ export class SubscriptionService {
     }));
   }
 
-  /**
-   * M-bill-01: set the collection method. `charge_automatically` refuses
-   * `pay.mandate_rail_absent` before any write. `send_invoice` moves a card
-   * subscription onto the live crypto-invoice path; on one already there it
-   * returns the record unchanged (setting it twice gives the same answer).
-   * A cancelled or completed subscription refuses `pay.subscription_inactive`.
-   * Moving a card subscription refuses an inactive or KYB-blocked merchant
-   * (`pay.merchant_inactive` or the KYB gate code) before any write. Setting the
-   * method a subscription already has returns before that check: nothing is
-   * written, and the charge cycle gates every new invoice itself.
-   */
   async setCollectionMethod(subscriptionId: string, method: CollectionMethod): Promise<SubscriptionRecord> {
     assertCollectionMethodAvailable(method);
     const existing = await this.getSubscription(subscriptionId);
@@ -786,8 +697,6 @@ export class SubscriptionService {
       throw new PayError(`Subscription ${subscriptionId} is ${existing.status}`, 'pay.subscription_inactive');
     }
     if (collectionMethodOf(existing.path) === method) return existing;
-    // Moving onto crypto_invoice opens money on the next cycle: the same status and KYB
-    // cut-off as creating a mandate or subscription. The cycle re-checks before each invoice.
     this.assertMerchantMayOpenMoney(await this.requireMerchant(existing.merchantId));
     const at = this.now();
     const rows = await this.sql<SubRow[]>`
@@ -803,15 +712,6 @@ export class SubscriptionService {
     return toSub(row);
   }
 
-  /**
-   * PAUSE — stop charging, and record that a person did it.
-   *
-   * A pause writes `paused_at` and `stall_reason = 'operator_pause'`. The reason
-   * column is what makes this distinguishable from a runner outage on the
-   * record, which `adr/2026-08-08-twap-overdue-slice-disposition.md` requires:
-   * *"A tick outage is recorded on the parent, distinguishable from a user
-   * pause. They have identical mechanics and completely different explanations."*
-   */
   async pauseSubscription(subscriptionId: string): Promise<SubscriptionRecord> {
     const existing = await this.getSubscription(subscriptionId);
     if (existing.status === 'paused') return existing;
@@ -834,31 +734,6 @@ export class SubscriptionService {
     return toSub(row);
   }
 
-  /**
-   * RESUME — and the schedule does NOT compress.
-   *
-   * The whole point of this method. `adr/2026-08-08-twap-overdue-slice-disposition.md`
-   * measured the alternative: a 10-slice, one-per-minute TWAP paused 20 minutes
-   * and resumed placed 9 slices in 8 seconds, because due times were derived
-   * from creation. A subscription paused four months and resumed would charge
-   * four months at once for the same reason.
-   *
-   * So resume RE-ANCHORS: the next period owed becomes due at the resume
-   * instant, and every period after it is a full interval from there. Nothing is
-   * compressed and nothing is forfeited — the subscription simply ends later,
-   * and the return value says when.
-   *
-   * A `fee_unpublished` stall is not that gap. The due time already stored on
-   * the row is restored: `next_run_at`, `anchor_at`, and `anchor_occurrence`
-   * stay as they are. The mandate-window check below belongs to the re-anchor.
-   *
-   * If re-spacing would carry periods past the mandate's `endsAt`, resume is
-   * REFUSED with the projected end (`pay.subscription_resume_exceeds_mandate`).
-   * The window is part of what the customer authorised; charging past it is
-   * charging without consent, and silently dropping the tail is the "skip" the
-   * ADR rejects. Refusing tells the merchant to re-consent with a new mandate,
-   * which is the same disposition the ADR gives a resume past 2× duration.
-   */
   async resumeSubscription(subscriptionId: string): Promise<{ subscription: SubscriptionRecord; projectedEnd: Date | null }> {
     const existing = await this.getSubscription(subscriptionId);
     if (existing.status !== 'paused') {
@@ -926,27 +801,14 @@ export class SubscriptionService {
     return { subscription: toSub(row), projectedEnd: projection.projectedEnd };
   }
 
-  /**
-   * Refuse-in-code for "raise price on an existing mandate." Callers must
-   * create a new mandate and re-bind; this method only exists so the refuse
-   * path is named and tested.
-   */
   proposeMandateAmountChange(mandate: MandateRecord, proposed: { amount: Amount; ceiling?: Amount | null }): never {
     assertMandateTermsUnchanged(
       { amount: mandate.amount, ceiling: mandate.ceiling },
       { amount: proposed.amount, ceiling: proposed.ceiling ?? null },
     );
-    // Unreachable if amounts match — if they match, there is nothing to propose.
     throw new PayError('Mandate terms are unchanged; nothing to re-consent', 'pay.subscription_invalid');
   }
 
-  /**
-   * THE DUE PASS — external cron, not setInterval (bank transplant law).
-   *
-   * One action per subscription per pass, decided by `planChargeCycle`. There is
-   * no `maxCatchUp` parameter any more and that is the fix: bounding a catch-up
-   * burst at twelve made the burst smaller, not correct.
-   */
   async runDueSubscriptions(options: { now?: Date; limit?: number } = {}): Promise<RunReport> {
     const now = options.now ?? this.now();
     const limit = assertDueSubscriptionsBatchLimit(options.limit);
@@ -963,15 +825,6 @@ export class SubscriptionService {
 
     const report: RunReport = { examined: due.length, fired: 0, retried: 0, stalled: 0, outcomes: [] };
 
-    /*
-     * ONE THROW BELONGS TO ONE SUBSCRIPTION.
-     *
-     * `getMandate`, amount parsing, and the charge transaction can throw. Left
-     * uncaught, that throw discarded this report and left `next_run_at` in the
-     * past, so the earliest due row stayed first and every later subscription
-     * was skipped on this pass and the next. Stall that row and continue. Do
-     * not charge it and do not invent an amount.
-     */
     for (const row of due) {
       try {
         const sub = toSub(row);
@@ -984,13 +837,6 @@ export class SubscriptionService {
     return report;
   }
 
-  /**
-   * A due-pass throw is this subscription's, not the batch's.
-   *
-   * Stall with `due_pass_fault` so the row leaves the active due set. If that
-   * write fails, move `next_run_at` past this pass so the row cannot remain the
-   * permanent first due row. Neither arm charges and neither invents an amount.
-   */
   private async quarantineDuePassThrow(subscriptionId: string, now: Date, report: RunReport, err: unknown): Promise<void> {
     const rejectionCode = err instanceof PayError ? err.code : 'pay.subscription_due_pass_fault';
     let stallReason: StallReason | undefined;
@@ -1001,9 +847,7 @@ export class SubscriptionService {
     } catch {
       try {
         await this.setNextRun(subscriptionId, new Date(now.getTime() + 1), now);
-      } catch {
-        // The report still records the fault. Later subscriptions in this pass still run.
-      }
+      } catch {}
     }
     report.outcomes.push({
       subscriptionId,
@@ -1014,12 +858,9 @@ export class SubscriptionService {
     });
   }
 
-  /** One subscription, one pass, at most one charge. */
   private async runOneSubscription(sub: SubscriptionRecord, now: Date, report: RunReport): Promise<void> {
     const mandate = await this.getMandate(sub.mandateId);
     if (mandate.status !== 'active') {
-      // A cancelled or expired mandate is the end of the subscription, not a
-      // reason to keep looking at it every minute.
       await this.sql`
         UPDATE pay.subscriptions SET status = 'cancelled', cancelled_at = ${now}, updated_at = ${now}
          WHERE id = ${sub.id} AND status = 'active'
@@ -1060,9 +901,6 @@ export class SubscriptionService {
       }
 
       case 'blocked': {
-        // An unsettled period does not roll forward. It stalls, with a reason.
-        // A payment openInvoice already committed is stored first, or the stall
-        // gives up while that invoice is still unlinked.
         await this.rememberUnlinkedCreatedPayment(sub.id, plan.occurrence);
         await this.stall(sub.id, plan.reason, now);
         report.stalled += 1;
@@ -1072,19 +910,6 @@ export class SubscriptionService {
 
       case 'charge':
       case 'retry': {
-        /*
-         * THE PRICE IS RESOLVED BEFORE THE PERIOD IS CLAIMED.
-         *
-         * An unpublished fee is refuse-closed, and refusing must not consume the
-         * period: no execution row, no attempt spent, the period still owed. The
-         * subscription stalls with `fee_unpublished` so it is an operator's
-         * visible problem today rather than a settlement surprise later.
-         *
-         * Any other throw is a blip, not a missing rate. Pausing would remove
-         * the row from the active due set, so the next pass could not retry.
-         * Leave it active. Do not charge, do not invent a fee, and do not move
-         * the anchor.
-         */
         try {
           await this.resolveFeeBps(sub.merchantId);
         } catch (err) {
@@ -1109,17 +934,6 @@ export class SubscriptionService {
           return;
         }
 
-        /*
-         * THE FRAME MOVES BEFORE THE CHARGE, and every later calculation in this
-         * pass uses the MOVED frame.
-         *
-         * Both halves matter. Writing the anchor first means a crash between the
-         * two leaves the schedule re-spaced rather than still compressing. Using
-         * the moved frame for `nextRunAt` is what actually delivers the spacing:
-         * computing the next period from the pre-anchor frame would set it to a
-         * time already in the past, the very next pass would fire again, and the
-         * burst would be back with an anchor column watching it happen.
-         */
         let frameNow = frame;
         if (plan.kind === 'charge' && plan.reAnchor !== null) {
           await this.reAnchor(sub.id, plan.reAnchor.at, plan.reAnchor.occurrence, now);
@@ -1138,32 +952,31 @@ export class SubscriptionService {
         if (plan.kind === 'retry') report.retried += 1;
         else if (attempt.outcome === 'invoiced') report.fired += 1;
 
+        const hardDeclined = attempt.outcome === 'rejected' && isHardDecline(attempt.rejectionCode);
+        if (hardDeclined) {
+          await this.stall(sub.id, 'arrears', now);
+          report.stalled += 1;
+        }
+
         report.outcomes.push({
           subscriptionId: sub.id,
           occurrence: plan.occurrence,
           outcome: attempt.outcome,
           rejectionCode: attempt.rejectionCode,
+          ...(hardDeclined ? { stallReason: 'arrears' as const } : {}),
           noticeCode: attempt.noticeCode,
           notifyStatus: attempt.notifyStatus ?? undefined,
           idempotencyKey: attempt.idempotencyKey,
           lateIntervals: plan.kind === 'charge' ? plan.lateIntervals : undefined,
         });
 
+        if (hardDeclined) return;
+
         if (plan.kind === 'charge') {
-          /*
-           * WHOSE GAP WAS IT. A late charge on a subscription nobody paused is a
-           * runner outage, and the ADR requires it to be recorded and to stay
-           * distinguishable from a user pause — "identical mechanics and
-           * completely different explanations". An on-time charge clears the
-           * marker, so the column says "the last gap was an outage", not "there
-           * was an outage once, years ago".
-           */
           if (plan.reAnchor !== null && attempt.outcome !== 'rejected') await this.noteOutage(sub.id, now);
           else if (plan.lateIntervals < 1) await this.clearOutageMarker(sub.id, now);
         }
 
-        // Where to look next. A rejection re-times to its own retry slot; a
-        // success moves to the following period. Both read the MOVED frame.
         const nextRunAt =
           attempt.outcome === 'rejected'
             ? this.retryNextRun(frameNow, plan.occurrence, now)
@@ -1174,19 +987,6 @@ export class SubscriptionService {
     }
   }
 
-  /**
-   * ATTEMPT ONE PERIOD.
-   *
-   * Claims the period, or picks up the existing claim for a retry, and opens the
-   * invoice. The claim and the business key are the same write, so a period
-   * cannot exist without the key that dedupes it.
-   *
-   * The key is `pay.subscription:<subscriptionId>:<occurrence>` on every attempt
-   * — attempt two of period three carries the key of period three, not a fresh
-   * one. That is the whole idempotency story: `unique(idempotency_key)` means a
-   * retry that tried to mint a second key would fail loudly instead of charging
-   * twice.
-   */
   async attemptCycle(input: {
     sub: SubscriptionRecord;
     mandate: MandateRecord;
@@ -1210,12 +1010,6 @@ export class SubscriptionService {
     return transaction(
       this.sql,
       async (tx) => {
-        /*
-         * The due pass already loaded this pair. Cancel commits on another
-         * connection. Lock the mandate, then the subscription, and charge from
-         * those rows. A cancel that committed after the snapshot is visible
-         * here, so the invoice does not open and no amount is invented.
-         */
         const lockedMandateRows = await tx<MandateRow[]>`
           SELECT id, merchant_id, customer_id, asset_id, amount::text, ceiling::text,
                  cadence, starts_at, ends_at, rail_adapter, rail_mandate_ref,
@@ -1244,10 +1038,10 @@ export class SubscriptionService {
         const claimed = await tx<Array<{ id: string; amount: string; attempt_count: number }>>`
           INSERT INTO pay.subscription_executions (
             subscription_id, occurrence, amount, status, idempotency_key,
-            attempt_count, last_attempt_at
+            attempt_count, attempted_at, last_attempt_at
           ) VALUES (
             ${sub.id}, ${occurrence}, ${formatAmount(mandate.amount)}::numeric, 'pending',
-            ${idempotencyKey}, 1, ${now}
+            ${idempotencyKey}, 1, ${now}, ${now}
           )
           ON CONFLICT (subscription_id, occurrence) DO NOTHING
           RETURNING id, amount::text, attempt_count
@@ -1267,9 +1061,13 @@ export class SubscriptionService {
               attempt_count: number;
               exhausted_at: Date | null;
               payment_id: string | null;
+              rejection_code: string | null;
+              idempotency_key: string | null;
+              last_attempt_at: Date | null;
             }>
           >`
-            SELECT id, status, amount::text, attempt_count, exhausted_at, payment_id
+            SELECT id, status, amount::text, attempt_count, exhausted_at, payment_id,
+                   rejection_code, idempotency_key, last_attempt_at
               FROM pay.subscription_executions
              WHERE subscription_id = ${sub.id} AND occurrence = ${occurrence}
              FOR UPDATE
@@ -1277,19 +1075,40 @@ export class SubscriptionService {
           const row = existing[0];
           if (!row) return { outcome: 'already-fired' as const, idempotencyKey };
           if (row.status === 'settled' || row.status === 'invoiced') {
-            // Already collected, or already asked for. Not asked again.
             return { outcome: 'already-fired' as const, idempotencyKey };
           }
-          /*
-           * Giving up while a created payment is still unlinked leaves a paid
-           * invoice off this row. Attach that id before already-fired. Do not
-           * open another invoice and do not change the amount.
-           */
-          if (row.exhausted_at !== null || (row.status === 'rejected' && row.attempt_count >= MAX_ATTEMPTS_PER_CYCLE)) {
+          if (row.idempotency_key === null || row.last_attempt_at === null) {
+            throw new PayError(
+              `Legacy execution for subscription ${sub.id} occurrence ${occurrence} has NULL business key or attempt time; refusing unsupported reuse`,
+              'pay.subscription_legacy_identity_unknown',
+            );
+          }
+          if (row.idempotency_key !== idempotencyKey) {
+            throw new PayError(
+              `Execution business key mismatch for subscription ${sub.id} occurrence ${occurrence}`,
+              'pay.subscription_identity_mismatch',
+            );
+          }
+          if (
+            row.exhausted_at !== null ||
+            row.attempt_count >= MAX_ATTEMPTS_PER_CYCLE ||
+            (row.status === 'rejected' && isHardDecline(row.rejection_code))
+          ) {
             if (row.payment_id === null) {
               await this.attachCreatedPayment(tx, row.id, sub.id, occurrence);
             }
             return { outcome: 'already-fired' as const, idempotencyKey };
+          }
+          if (row.status === 'pending') {
+            const existingPaymentId = row.payment_id ?? (await this.createdPaymentId(tx, sub.id, occurrence));
+            if (existingPaymentId) {
+              await tx`
+                UPDATE pay.subscription_executions
+                   SET status = 'invoiced', payment_id = ${existingPaymentId}
+                 WHERE id = ${row.id}
+              `;
+              return { outcome: 'invoiced' as const, idempotencyKey };
+            }
           }
           executionId = row.id;
           priorPaymentId = row.payment_id;
@@ -1298,8 +1117,7 @@ export class SubscriptionService {
           await tx`
             UPDATE pay.subscription_executions
                SET status = 'pending', attempt_count = ${attemptCount},
-                   last_attempt_at = ${now}, rejection_code = NULL,
-                   idempotency_key = COALESCE(idempotency_key, ${idempotencyKey})
+                   last_attempt_at = ${now}, rejection_code = NULL
              WHERE id = ${executionId}
           `;
         } else {
@@ -1308,16 +1126,6 @@ export class SubscriptionService {
           attemptCount = 1;
         }
 
-        /*
-         * THE MANDATE IS THE CEILING — checked here, at the moment of the charge.
-         *
-         * `chargeAmount` is the amount recorded when the period was claimed; the
-         * mandate is the row locked above, not the due-pass snapshot. A retry of
-         * a period claimed under terms that have since been lowered or replaced
-         * must refuse, and it must refuse TERMINALLY: retrying cannot make an
-         * unauthorised charge authorised, so the attempts are spent rather than
-         * burned one per pass.
-         */
         try {
           assertWithinMandateCeiling(mandate, chargeAmount);
           assertWithinMandateWindow(mandate, now);
@@ -1332,11 +1140,6 @@ export class SubscriptionService {
           return { outcome: 'rejected' as const, rejectionCode: code, idempotencyKey };
         }
 
-        /*
-         * Product path law (mandate-product.ts): card refuses by name; crypto
-         * opens an invoice. Trace the period amount to the active mandate
-         * before either arm — a charge without a mandate does not go out.
-         */
         assertChargeTracesToMandate({
           executionSubscriptionId: sub.id,
           subscriptionId: sub.id,
@@ -1352,38 +1155,16 @@ export class SubscriptionService {
           return { outcome: 'rejected' as const, rejectionCode: disposition.code, idempotencyKey };
         }
 
-        // crypto_invoice: open a payment, never pull.
         if (!this.openInvoice) {
           await this.rejectCycle(tx, executionId, 'pay.subscription_driver_absent', attemptCount, now);
           return { outcome: 'rejected' as const, rejectionCode: 'pay.subscription_driver_absent', idempotencyKey };
         }
 
-        /*
-         * openInvoice commits on its own connection. The id it returns is kept
-         * for the rejection write: a later statement in this transaction can
-         * throw after that commit, and rejectCycle would otherwise record the
-         * failure without the payment.
-         */
         let openedPaymentId: string | null = null;
         try {
-          // Reuse any payment already tagged for this occurrence so a re-fire
-          // never opens a second invoice.
           let paymentId = priorPaymentId;
           if (!paymentId) paymentId = await this.createdPaymentId(tx, sub.id, occurrence);
-          /*
-           * A NEW invoice is new money: refuse it for a merchant that is no
-           * longer active or is KYB-blocked (the same cut-off as the mandate and
-           * subscription doors) BEFORE the pre-charge notice. The opener
-           * (createPayment) refuses too, but only after the customer was told
-           * of an invoice that never opens. Linking an invoice already opened
-           * is not gated.
-           */
           if (!paymentId) this.assertMerchantMayOpenMoney(await this.requireMerchant(sub.merchantId, tx));
-          /*
-           * SPEC §4 pre-charge notify — record the attempt BEFORE money work,
-           * including invoice reuse. Unwired is skipped_unwired, never silent
-           * notified. Port failures are named failed; they do not unwind money.
-           */
           const notify = await recordPreChargeNotifyAttempt({
             notify: this.notifyPreCharge,
             subscriptionId: sub.id,
@@ -1417,11 +1198,6 @@ export class SubscriptionService {
             paymentId = opened.paymentId;
             openedPaymentId = opened.paymentId;
           }
-          /*
-           * The link write is its own savepoint. If it throws, the payment
-           * openInvoice already committed stays on the rejection instead of
-           * the aborted transaction dropping both the link and the rejection.
-           */
           const linkedId = paymentId;
           await tx`SAVEPOINT pay_invoice_link`;
           try {
@@ -1443,7 +1219,7 @@ export class SubscriptionService {
             notifyStatus: notify.notifyStatus,
           };
         } catch (err) {
-          const code = err instanceof PayError ? err.code : err instanceof Error ? err.message.slice(0, 120) : 'invoice.failed';
+          const code = rejectionCodeOf(err);
           await this.rejectCycle(tx, executionId, code, attemptCount, now, openedPaymentId);
           return { outcome: 'rejected' as const, rejectionCode: code, idempotencyKey };
         }
@@ -1452,39 +1228,7 @@ export class SubscriptionService {
     );
   }
 
-  /**
-   * Watch half of invoice-and-watch: when the opened payment captures, the
-   * matching execution moves invoiced → settled. Idempotent. No ledger posts.
-   * Unmatched payment ids are a no-op (not every payment is a subscription invoice).
-   *
-   * Settling a period also clears an arrears stall on its subscription and puts
-   * it back in the run, because the thing that blocked it has been paid.
-   */
   async markExecutionSettledForPayment(paymentId: string): Promise<{ updated: boolean }> {
-    /*
-     * `('invoiced', 'rejected')`, not `('invoiced')` alone.
-     *
-     * A late payment is still a payment. If the invoice for a period was marked
-     * unpaid and the customer then pays it, the money IS in the book — and a
-     * period left `rejected` while its own payment sits captured would show a
-     * paid-up customer in arrears forever, and would block every later period
-     * for a debt that no longer exists. `payment_id` makes the match
-     * unambiguous: this exact payment was opened for this exact period.
-     *
-     * `exhausted_at` and `rejection_code` are cleared for the same reason. They
-     * recorded a fact that has been overtaken by a balance.
-     */
-    /*
-     * ONE TRANSACTION, both writes.
-     *
-     * Settling the period and lifting the arrears it caused are one fact. Two
-     * statements outside a transaction leave a crash window in which the period
-     * is settled and the subscription is still stalled for a debt that has been
-     * paid — and nothing would ever revisit it, because the stall is what stops
-     * the runner looking. This is the shape #950 established for `close()`: a
-     * state transition spanning several writes belongs in the transaction that
-     * makes them.
-     */
     return transaction(
       this.sql,
       async (tx) => {
@@ -1499,20 +1243,6 @@ export class SubscriptionService {
         const row = rows[0];
         if (!row) return { updated: false };
 
-        /*
-         * The debt is paid, so the arrears stall is over and the schedule runs
-         * again.
-         *
-         * `stall_reason = 'arrears'` in the predicate is load-bearing: a
-         * subscription a PERSON paused must stay paused, and a late payment is
-         * not consent to start charging again.
-         *
-         * It returns to `active` WITHOUT re-anchoring, deliberately. The next
-         * pass then sees it as overdue and goes through the ordinary late-period
-         * path, which re-spaces the schedule and checks the mandate window on
-         * the way. Re-anchoring here would skip that window check and could
-         * quietly carry periods past what the customer authorised.
-         */
         await tx`
           UPDATE pay.subscriptions
              SET stall_reason = NULL, stalled_at = NULL, updated_at = now(),
@@ -1527,8 +1257,6 @@ export class SubscriptionService {
     );
   }
 
-  // ── internals ─────────────────────────────────────────────────────────────
-
   private frameOf(sub: SubscriptionRecord, mandate: MandateRecord): CycleFrame {
     return {
       cadence: mandate.cadence,
@@ -1539,7 +1267,6 @@ export class SubscriptionService {
     };
   }
 
-  /** The highest recorded period, which is the only thing that blocks the next. */
   private async lastCycle(subscriptionId: string): Promise<LastCycle | null> {
     const rows = await this.sql<
       Array<{
@@ -1548,9 +1275,10 @@ export class SubscriptionService {
         attempt_count: number;
         exhausted_at: Date | null;
         last_attempt_at: Date | null;
+        rejection_code: string | null;
       }>
     >`
-      SELECT occurrence, status, attempt_count, exhausted_at, last_attempt_at
+      SELECT occurrence, status, attempt_count, exhausted_at, last_attempt_at, rejection_code
         FROM pay.subscription_executions
        WHERE subscription_id = ${subscriptionId}
        ORDER BY occurrence DESC
@@ -1564,40 +1292,10 @@ export class SubscriptionService {
       attemptCount: Number(row.attempt_count ?? 1),
       exhausted: row.exhausted_at !== null,
       lastAttemptAt: row.last_attempt_at,
+      rejectionCode: row.rejection_code,
     };
   }
 
-  /**
-   * An invoice still unpaid a whole interval later is not in flight.
-   *
-   * Left as `invoiced` forever it would block the next period silently and the
-   * subscription would report itself healthy while collecting nothing. This is
-   * the funding ADR's distinction applied to an invoice: unsettled is a fact
-   * worth saying, not a state worth hiding in.
-   *
-   * ── AND IT IS TERMINAL. A RETRY HERE WOULD BE THE DOUBLE CHARGE. ──────────
-   *
-   * `exhausted_at` is set immediately, so this period gets no further attempts
-   * even though the attempt bound is nowhere near spent. The reason is specific
-   * and it is the whole point of the arrears design:
-   *
-   *   **A retry is only safe when the previous attempt left nothing collectible.**
-   *
-   * An attempt that failed before opening an invoice left nothing — the rail
-   * refused, or no driver was wired — so trying again risks nothing. An attempt
-   * that DID open an invoice left a live claim on the customer. Opening a second
-   * invoice for the same period does not replace the first; both are payable, the
-   * execution row can only point at one of them, and a customer who pays both has
-   * been charged twice for one month with the journal showing a single settled
-   * period. That is exactly the class of defect the business idempotency key
-   * exists to prevent, arriving through the back door.
-   *
-   * So the period stands as failed, the subscription stalls in arrears, and an
-   * operator decides. If the customer pays the original invoice late,
-   * `markExecutionSettledForPayment` still settles the period and lifts the
-   * stall — the money is in the book, and refusing to acknowledge it because we
-   * had given up would leave a paid-up customer in arrears forever.
-   */
   private async expireStaleInvoice(sub: SubscriptionRecord, frame: CycleFrame, now: Date): Promise<{ expired: number | null }> {
     const last = await this.lastCycle(sub.id);
     if (last === null || last.status !== 'invoiced') return { expired: null };
@@ -1606,7 +1304,8 @@ export class SubscriptionService {
     const rows = await this.sql<Array<{ occurrence: number }>>`
       UPDATE pay.subscription_executions
          SET status = 'rejected', rejection_code = 'pay.subscription_invoice_unpaid',
-             last_attempt_at = ${now}, exhausted_at = ${now}
+             last_attempt_at = CASE WHEN last_attempt_at IS NULL THEN NULL ELSE ${now} END,
+             exhausted_at = ${now}
        WHERE subscription_id = ${sub.id} AND occurrence = ${last.occurrence} AND status = 'invoiced'
       RETURNING occurrence
     `;
@@ -1626,7 +1325,7 @@ export class SubscriptionService {
     now: Date,
     paymentId: string | null = null,
   ): Promise<void> {
-    const exhausted = attemptCount >= MAX_ATTEMPTS_PER_CYCLE;
+    const exhausted = attemptCount >= MAX_ATTEMPTS_PER_CYCLE || isHardDecline(code);
     await tx`
       UPDATE pay.subscription_executions
          SET status = 'rejected', rejection_code = ${code},
@@ -1637,7 +1336,6 @@ export class SubscriptionService {
     `;
   }
 
-  /** The payment openInvoice already committed for this period, if one exists. */
   private async createdPaymentId(tx: Queryable, subscriptionId: string, occurrence: number): Promise<string | null> {
     const prior = await tx<Array<{ payment_id: string; matches: boolean }>>`
       SELECT e.payment_id,
@@ -1659,10 +1357,6 @@ export class SubscriptionService {
     return prior[0]?.payment_id ?? null;
   }
 
-  /**
-   * Store that payment on the execution. The amount and the status stay as
-   * they are: this is the invoice already created, not a new charge.
-   */
   private async attachCreatedPayment(tx: Queryable, executionId: string, subscriptionId: string, occurrence: number): Promise<void> {
     const paymentId = await this.createdPaymentId(tx, subscriptionId, occurrence);
     if (!paymentId) return;
@@ -1673,7 +1367,6 @@ export class SubscriptionService {
     `;
   }
 
-  /** Before an exhausted period is given up, keep the invoice it already opened. */
   private async rememberUnlinkedCreatedPayment(subscriptionId: string, occurrence: number): Promise<void> {
     await transaction(
       this.sql,
@@ -1708,13 +1401,6 @@ export class SubscriptionService {
     `;
   }
 
-  /**
-   * A gap nobody asked for. Recorded, and not confusable with a pause.
-   *
-   * Only over a clear reason: an operator pause that has just been resumed took
-   * the `resumeSubscription` path, which is the caller's own account of the gap
-   * and outranks the runner's inference.
-   */
   private async noteOutage(subscriptionId: string, now: Date): Promise<void> {
     await this.sql`
       UPDATE pay.subscriptions
@@ -1723,7 +1409,6 @@ export class SubscriptionService {
     `;
   }
 
-  /** An on-time charge means the last gap is over. Only clears the runner's own mark. */
   private async clearOutageMarker(subscriptionId: string, now: Date): Promise<void> {
     await this.sql`
       UPDATE pay.subscriptions
@@ -1740,19 +1425,6 @@ export class SubscriptionService {
     `;
   }
 
-  /**
-   * When to look at a rejected period again.
-   *
-   * `retryDueAt` spaces the attempts across the period they belong to, derived
-   * from the mandate's own cadence, so a retry can never arrive in the next
-   * period and be mistaken for its charge. Clamped forward: a retry slot already
-   * in the past would spin the runner on one row.
-   *
-   * The slot is computed for attempt one deliberately. It is a WAKE time, not a
-   * permission: the next pass re-plans from the executions table and answers
-   * `idle` with the true slot if this one was early. Deriving it from an attempt
-   * count carried in memory is how a wake time and the truth drift apart.
-   */
   private retryNextRun(frame: CycleFrame, occurrence: number, now: Date): Date {
     const due = retryDueAt(frame, occurrence, 1);
     return due.getTime() > now.getTime() ? due : new Date(now.getTime() + 1);
@@ -1776,7 +1448,6 @@ export class SubscriptionService {
     return { id: row.id, status: row.status, kybStatus: row.kyb_status };
   }
 
-  /** Mandate / subscription writes — same status + KYB cut-off as PayService money doors. */
   private assertMerchantMayOpenMoney(merchant: { id: string; status: string; kybStatus: MerchantKybStatus }): void {
     if (merchant.status !== 'active') {
       throw new PayError(`Merchant ${merchant.id} is ${merchant.status}`, 'pay.merchant_inactive');
@@ -1791,6 +1462,15 @@ export class SubscriptionService {
       throw new PayError(kybRefuse.message, kybRefuse.code, kybRefuse.detail);
     }
   }
+}
+
+function rejectionCodeOf(err: unknown): string {
+  if (err instanceof PayError) {
+    const railCode = typeof err.detail?.failureCode === 'string' ? err.detail.failureCode.trim() : '';
+    if (err.code === 'pay.rail_declined' && railCode !== '') return railCode;
+    return err.code;
+  }
+  return err instanceof Error ? err.message.slice(0, 120) : 'invoice.failed';
 }
 
 function subscriptionListFilters(input: { search?: string; from?: string; to?: string; cursor?: string; assetId?: string }) {

@@ -8,16 +8,8 @@ import type { EngineAmendRequest, EngineAmendResult, MatchingClient } from './ma
 import { BUYBACK_INVALID, isBuybackUser } from './buyback-order.js';
 import { TradeError, type AmendOrderOutcome, type AmendOutcomeCode, type AmendPriority, type Market, type OrderRecord } from './types.js';
 import { TradeService, type AmendOrderInput } from './trade-service.js';
+import { committedFillQty, isAmendAheadOfFill, type NativeAmendContext } from './trade-service/order-change.js';
 
-/**
- * Native amend on the existing PATCH door.
- *
- * TRD-0504: amend may only REDUCE the remaining quantity. A larger quantity
- * is `trade.amend_qty_up` and must go through replace. `expectedRemaining`
- * or `expectedVersion` that does not match the engine is `trade.amend_stale`.
- *
- * Installed onto `TradeService.prototype` so the class file never moves.
- */
 type AmendHost = {
   readonly sql: Sql;
   readonly ledger: LedgerClient;
@@ -36,6 +28,7 @@ type AmendHost = {
     newRemaining: Amount,
     version: number,
     sequence: number | null,
+    amendContext?: NativeAmendContext,
   ) => Promise<void>;
   settleOutcome: (market: Market, fills: EngineAmendResult['fills'], cancellations: EngineAmendResult['cancellations']) => Promise<void>;
   amendOutcome: (
@@ -48,12 +41,6 @@ type AmendHost = {
   ) => AmendOrderOutcome;
 };
 
-const FLAG = Symbol.for('intafaced.trade.nativeQtyUpAmend');
-
-/**
- * An option amend's own engine fields, passed with the one call that sends them (#8579). Never put them on the shared
- * MatchingClient: one service has one client, so a swapped `amend` leaks one order's fields into every other amend.
- */
 export type OptionEngineFields = { readonly strike: string | null; readonly expiry: string | null };
 
 function asHost(svc: object): AmendHost {
@@ -75,7 +62,6 @@ async function amendOrderWithQtyUp(
     if (!order || order.userId !== principal.userId) {
       throw new TradeError(`order ${orderId} not found`, 'trade.order_not_found');
     }
-    // A buyback order is IOC and its hold lives in the buyback account: refuse before the engine is asked to change it.
     if (isBuybackUser(order.userId)) {
       return host.amendOutcome(order, 'NOT_AMENDABLE', BUYBACK_INVALID, false, false, null);
     }
@@ -191,11 +177,26 @@ async function amendOrderWithQtyUp(
     if (leftover < newHold) {
       return host.amendOutcome(order, 'NOT_AMENDABLE', 'trade.hold_uncovered', false, false, null);
     }
+    const committedBefore = await committedFillQty(host.sql, order.id);
+    if (
+      await isAmendAheadOfFill(host.sql, host.ledger, {
+        order,
+        market,
+        engineRemaining,
+        engineVersion: expectedVersion,
+        inputQty: input.qty,
+        committedFilled: committedBefore,
+      })
+    ) {
+      return host.amendOutcome(order, 'NOT_AMENDABLE', 'trade.amend_ahead_of_fill', false, false, null);
+    }
 
     const funded = order;
 
     if (engineRemaining === input.qty) {
-      await host.applyNativeAmendHold(funded, market, input.qty, expectedVersion, live.sequence);
+      if (expectedVersion > 1) {
+        await host.applyNativeAmendHold(funded, market, input.qty, expectedVersion, live.sequence);
+      }
       const settled = (await host.findOrder(order.id)) ?? funded;
       return host.amendOutcome(settled, 'IDEMPOTENT_RETRY', null, false, true, 'retained');
     }
@@ -204,6 +205,7 @@ async function amendOrderWithQtyUp(
     try {
       result = await host.matching.amend(order.marketId, order.id, {
         expectedVersion,
+        expectedRemaining: formatAmount(engineRemaining),
         qty: formatAmount(input.qty),
         lifecycleProof,
         ...option,
@@ -224,6 +226,10 @@ async function amendOrderWithQtyUp(
         const after = (await host.findOrder(order.id)) ?? order;
         return host.amendOutcome(after, 'VERSION_MISMATCH', 'version_mismatch', false, false, null);
       }
+      if (result.rejected?.code === 'remaining_mismatch') {
+        const after = (await host.findOrder(order.id)) ?? order;
+        return host.amendOutcome(after, 'NOT_AMENDABLE', 'trade.amend_ahead_of_fill', false, false, null);
+      }
       const after = (await host.findOrder(order.id)) ?? order;
       return host.amendOutcome(after, 'ENGINE_REFUSED', result.rejected?.code ?? 'refused', false, false, null);
     }
@@ -235,17 +241,19 @@ async function amendOrderWithQtyUp(
     }
 
     const version = result.version ?? expectedVersion + 1;
-    await host.applyNativeAmendHold(afterFills, market, input.qty, version, result.sequence);
+    await host.applyNativeAmendHold(afterFills, market, input.qty, version, result.sequence, {
+      engineBeforeRemaining: engineRemaining,
+      committedBefore,
+    });
     const settled = (await host.findOrder(order.id)) ?? afterFills;
     return host.amendOutcome(settled, 'AMENDED', null, false, false, result.priority);
   });
 }
 
-export function installNativeQtyUpAmend(ctor: typeof TradeService): void {
-  const proto = ctor.prototype as unknown as { amendOrder: unknown; [FLAG]?: true };
-  if (proto[FLAG]) return;
-  proto[FLAG] = true;
-  proto.amendOrder = amendOrderWithQtyUp;
+export function withNativeQtyUpAmend(Base: typeof TradeService): typeof TradeService {
+  return class NativeQtyUpAmend extends Base {
+    override amendOrder(principal: Principal, orderId: string, input: AmendOrderInput, option: OptionEngineFields | null = null) {
+      return amendOrderWithQtyUp.call(this, principal, orderId, input, option);
+    }
+  };
 }
-
-installNativeQtyUpAmend(TradeService);

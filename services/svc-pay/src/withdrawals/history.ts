@@ -5,18 +5,11 @@ import { failureReason } from './reasons.js';
 import type { ReturnReasonCode } from './returns/schemas.js';
 import { shownFilterFor, shownStatus, WITHDRAWAL_CANCELED_CODE, type DispatchJournal, type WithdrawalStatus } from './status.js';
 
-/**
- * The customer's withdrawal history (W-withdraw-06): one page of their own withdrawals in the customer status
- * vocabulary (a held row split by its current attempt's dispatch journal, as `withdrawal.get` shows it), filtered by asset, status, id and time, paged by a keyset cursor so no page depends on an offset and a
- * history longer than 200 rows can still be read to the end. The caller says the page size; there is no default.
- */
 export interface WithdrawalHistoryFilter {
   readonly assetId?: string;
   readonly status?: WithdrawalStatus;
   readonly id?: string;
-  /** Inclusive lower bound on `createdAt`. */
   readonly since?: string;
-  /** Exclusive upper bound on `createdAt`. */
   readonly until?: string;
   readonly limit?: number;
   readonly after?: string;
@@ -24,7 +17,6 @@ export interface WithdrawalHistoryFilter {
 
 export interface WithdrawalHistoryItem {
   readonly id: string;
-  /** Always the caller: the page is read for one user, and says whose it is so a client can refuse a crossed answer. */
   readonly userId: string;
   readonly assetId: string;
   readonly amount: string;
@@ -34,21 +26,14 @@ export interface WithdrawalHistoryItem {
   readonly railRef: string | null;
   readonly attempts: number;
   readonly status: WithdrawalStatus;
-  /** Plain words for the failure, or the raw code when it is not one we explain. `null` when nothing failed. */
   readonly failure: { code: string; known: boolean; message: string } | null;
-  /** True when the funds of a sent withdrawal came back from the outside. */
   readonly returned: boolean;
-  /**
-   * What came back, when anything did: the amount, why in words the customer may read (null on a return recorded before
-   * the code existed), and whether it is back in available yet. It is only `credited` once the ledger booked it.
-   */
   readonly returnedFunds: { amount: string; reasonCode: ReturnReasonCode | null; credited: boolean } | null;
   readonly createdAt: string;
 }
 
 export interface WithdrawalHistoryPage {
   readonly items: WithdrawalHistoryItem[];
-  /** Pass as `after` for the next page; `null` when there is none. */
   readonly next: string | null;
 }
 
@@ -73,7 +58,7 @@ interface Row {
 }
 
 /**
- * A cursor names the last row of the page: its time (microsecond text) and its id. The time goes back to Postgres as
+ * External: A cursor names the last row of the page: its time (microsecond text) and its id. The time goes back to Postgres as
  * text and is cast there: a timestamp parameter would pass through a JS Date and lose the microseconds.
  */
 function encodeCursor(row: Pick<Row, 'created_at' | 'id'>): string {
@@ -95,12 +80,10 @@ export function createWithdrawalHistory(sql: Sql) {
   return {
     async search(userId: string, filter: WithdrawalHistoryFilter): Promise<WithdrawalHistoryPage> {
       const limit = assertWithdrawalListLimit(filter.limit);
-      // A status no stored value can mean yet matches nothing, so the page is empty rather than wrong.
       const shown = filter.status ? shownFilterFor(filter.status) : null;
       const stored = shown?.stored ?? null;
       const journal = shown?.journal ?? null;
       if (stored !== null && stored.length === 0) return { items: [], next: null };
-      // `canceled` and `failed` share a stored value; the cancel code tells them apart.
       const canceledOnly = filter.status === 'canceled' ? true : filter.status === 'failed' ? false : null;
       const cursor = filter.after ? decodeCursor(filter.after) : null;
       const rows = await sql<Row[]>`
@@ -128,7 +111,6 @@ export function createWithdrawalHistory(sql: Sql) {
       const page = rows.slice(0, limit);
       const items = page.map((r): WithdrawalHistoryItem => {
         const status = shownStatus(r.status, r.failure_code, r.journal);
-        // Only a failed row has had its hold reversed; a held or pending row with a code must not claim funds came back.
         const reason = status === 'failed' ? failureReason(r.failure_code) : null;
         return {
           id: r.id,

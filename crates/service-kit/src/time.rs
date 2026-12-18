@@ -1,12 +1,8 @@
-//! UTC time as JavaScript's `Date` holds it: whole milliseconds since 1970-01-01T00:00:00Z.
-
-/// A moment, in milliseconds since the Unix epoch (UTC), as `Date#getTime()` gives it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Instant(pub i64);
 
 const DAY_MS: i64 = 86_400_000;
 
-/// Days from 1970-01-01 to a proleptic Gregorian date (Howard Hinnant's `days_from_civil`).
 pub fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let y = if month <= 2 { year - 1 } else { year };
     let era = y.div_euclid(400);
@@ -17,7 +13,6 @@ pub fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-/// The date of a day number from 1970-01-01: (year, month 1-12, day 1-31).
 pub fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
@@ -45,17 +40,14 @@ pub fn days_in_month(year: i64, month: i64) -> i64 {
 }
 
 impl Instant {
-    /// `Date.UTC(year, monthIndex0, 1)` for January: the first moment of a year.
     pub fn start_of_year(year: i64) -> Instant {
         Instant(days_from_civil(year, 1, 1) * DAY_MS)
     }
 
-    /// The UTC calendar year.
     pub fn year(self) -> i64 {
         civil_from_days(self.0.div_euclid(DAY_MS)).0
     }
 
-    /// `Date#toISOString()`: `YYYY-MM-DDTHH:mm:ss.sssZ`, with a signed six-digit year outside 0000-9999.
     pub fn iso(self) -> String {
         let days = self.0.div_euclid(DAY_MS);
         let ms = self.0.rem_euclid(DAY_MS);
@@ -95,9 +87,6 @@ fn digits(b: &[u8]) -> Option<i64> {
     })
 }
 
-/// What zod's `z.string().datetime({ offset })` accepts (zod 4, no precision set): a real calendar date with a four-digit
-/// year, `T`, `HH:mm:ss`, an optional fraction of any length, then `Z` or, with `offset`, `±HH:mm`. Returns the moment,
-/// as `new Date(text)` reads it (the fraction cut to milliseconds).
 pub fn zod_datetime(text: &str, offset: bool) -> Option<Instant> {
     let b = text.as_bytes();
     if b.len() < 20
@@ -153,17 +142,13 @@ pub fn zod_datetime(text: &str, offset: bool) -> Option<Instant> {
     ))
 }
 
-/// `Date.parse(`${day}T00:00:00Z`)` for the forms ECMAScript's date-time string format gives a meaning (`YYYY`,
-/// `YYYY-MM`, `YYYY-MM-DD`, with a `±YYYYYY` expanded year), or `None` where it is NaN. V8 falls back to a legacy parser
-/// for other text; the one place this is read (`tax.setDayMethod`'s day check) only passes a day whose ISO form starts
-/// with the text, which no legacy-only form does.
 pub fn es_date_at_midnight(day: &str) -> Option<Instant> {
     let b = day.as_bytes();
     let (year, rest) = match b.first()? {
         b'+' | b'-' => {
             let y = digits(b.get(1..7)?)?;
             if b.first() == Some(&b'-') && y == 0 {
-                return None; // -000000 is not a year
+                return None;
             }
             (if b.first() == Some(&b'-') { -y } else { y }, b.get(7..)?)
         }
@@ -175,22 +160,14 @@ pub fn es_date_at_midnight(day: &str) -> Option<Instant> {
         [b'-', _, _, b'-', _, _] => (two(rest, 1)?, two(rest, 4)?),
         _ => return None,
     };
-    // V8 checks each field's range on its own (any month may reach day 31); MakeDay then rolls a day past the month's end
-    // into the next month, which the caller's ISO comparison catches.
     if !(1..=12).contains(&month) || !(1..=31).contains(&day_of_month) {
         return None;
     }
     let first = days_from_civil(year, month, 1);
     let ms = (first + day_of_month - 1) * DAY_MS;
-    // ECMAScript's time range: ±8.64e15 ms.
     (ms.abs() <= 8_640_000_000_000_000).then_some(Instant(ms))
 }
 
-/// `new Date(text)` for the ISO-shaped forms V8 reads (date only as UTC; a date and time as UTC when it has no offset,
-/// which is the service's own zone, UTC; `T` or a space, either case of `T` and `Z`, `±HH:mm` or `±HHmm`, minutes with
-/// or without seconds, any fraction cut to milliseconds, `24:00` as the next midnight, a day past the month's end rolled
-/// over as `MakeDay` does). `None` where V8 gives an invalid date, and for V8's legacy non-ISO forms (`2024/01/05`,
-/// `Jan 5 2024`), which this does not read.
 pub fn js_date(text: &str) -> Option<Instant> {
     let b = text.as_bytes();
     let (year, mut i) = match b.first()? {
@@ -274,16 +251,12 @@ pub fn js_date(text: &str) -> Option<Instant> {
     (at.abs() <= 8_640_000_000_000_000).then_some(Instant(at))
 }
 
-/// `new Date(text)` for any text, as V8's `DateParser` reads it (`src/date/dateparser-inl.h`): the ECMAScript date-time
-/// form first, then, for anything left over, V8's legacy parser (`Jan 5 2026 10:00 GMT+0100`, `2026/01/05`, `1/5`). A
-/// time with no zone is read in the process's zone, which for every service is UTC. `None` is an invalid date.
 pub fn v8_date_parse(text: &str) -> Option<i64> {
     let mut p = v8::Parser::new(text);
     let fields = p.parse()?;
     v8::make_date(&fields)
 }
 
-/// `new Date(n)` for a number: `TimeClip`, so a fraction is cut toward zero and anything past ±8.64e15 ms is invalid.
 pub fn time_clip(n: f64) -> Option<i64> {
     if !n.is_finite() || n.abs() > 8.64e15 {
         return None;
@@ -349,7 +322,6 @@ mod v8 {
         c.is_whitespace() || c == '\u{feff}'
     }
 
-    /// `KeywordTable`: the first three letters, lower-cased; a longer word matches only a month.
     fn keyword(word: &[char], length: usize) -> Kw {
         const TABLE: [(&str, Kw); 25] = [
             ("jan", Kw::Month(1)),
@@ -409,7 +381,6 @@ mod v8 {
                 let start = self.at;
                 let mut value: i64 = 0;
                 while let Some(d) = self.chars.get(self.at).and_then(|c| c.to_digit(10)) {
-                    // `ReadUnsignedNumeral` keeps the first nine digits.
                     if self.at - start < 9 {
                         value = value * 10 + i64::from(d);
                     }
@@ -432,7 +403,6 @@ mod v8 {
                         break;
                     }
                     if word.len() < 3 {
-                        // `AsciiAlphaToLower`: the 0x20 bit, on every character.
                         word.push(char::from_u32(u32::from(w) | 0x20).unwrap_or(w));
                     }
                     length += w.len_utf16();
@@ -573,7 +543,6 @@ mod v8 {
         zone: Zone,
     }
 
-    /// `ReadMilliseconds`: the first three significant digits.
     fn millis(value: i64, length: usize) -> i64 {
         match length {
             1 => value * 100,
@@ -612,7 +581,6 @@ mod v8 {
             }
         }
 
-        /// `ParseES5DateTime`: the token the legacy parser starts from.
         fn es5(&mut self) -> Token {
             let t = &mut self.t;
             if let Some(sign) = t.peek().sign() {
@@ -734,7 +702,6 @@ mod v8 {
                     return Token::Invalid;
                 }
             }
-            // A date-only form with no zone is UTC; a date-time form with no zone is local time.
             if self.zone.hour == NONE && self.time.comp.is_empty() {
                 self.zone.set(0);
             }
@@ -846,7 +813,6 @@ mod v8 {
         }
 
         fn write(&mut self) -> Option<Fields> {
-            // DayComposer::Write
             let d = &mut self.day;
             if d.comp.is_empty() {
                 return None;
@@ -872,7 +838,6 @@ mod v8 {
             if !(1..=12).contains(&month) || !is_day(day) {
                 return None;
             }
-            // TimeComposer::Write
             let t = &mut self.time;
             while t.comp.len() < 4 {
                 t.comp.push(0);
@@ -892,7 +857,6 @@ mod v8 {
             if !fits && (hour != 24 || minute != 0 || second != 0 || ms != 0) {
                 return None;
             }
-            // TimeZoneComposer::Write
             let z = &self.zone;
             let offset_seconds = (z.sign != NONE).then(|| {
                 let h = if z.hour == NONE { 0 } else { z.hour };
@@ -909,11 +873,13 @@ mod v8 {
         }
     }
 
-    /// `MakeDate(MakeDay(year, month, day), MakeTime(...))`, less the offset (none: the process zone, UTC), clipped.
+    const YEAR_LIMIT: i64 = 1_000_000;
+
     pub(super) fn make_date(f: &Fields) -> Option<i64> {
-        let days = days_from_civil(f.year, f.month0 + 1, 1) + f.day - 1;
-        let local = days * DAY_MS + f.ms_of_day;
-        let at = local - f.offset_seconds.unwrap_or(0) * 1000;
+        let days =
+            days_from_civil(f.year.clamp(-YEAR_LIMIT, YEAR_LIMIT), f.month0 + 1, 1) + f.day - 1;
+        let local = days.checked_mul(DAY_MS)?.checked_add(f.ms_of_day)?;
+        let at = local.checked_sub(f.offset_seconds.unwrap_or(0).checked_mul(1000)?)?;
         (at.abs() <= 8_640_000_000_000_000).then_some(at)
     }
 }

@@ -1,4 +1,3 @@
-/** Admin-local authority copy; shared catalogue remains the fallback for existing keys. */
 import { createTranslator } from '@intafaced/i18n';
 export type ConsoleLocale = 'en' | 'es' | 'fr';
 const localCopy = {

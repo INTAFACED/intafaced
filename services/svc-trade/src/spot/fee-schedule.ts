@@ -1,13 +1,3 @@
-/**
- * PTX-M21 owner fee/rebate schedule — refuse-closed when unpublished.
- *
- * Commercial magnitudes are OWNER-SET. Blank env is not 10/20 bps and is not
- * zero. Preview and place/fill hitch this; silence never invents a rate.
- *
- * Bps arrive as decimal strings (never a JSON number) and become integer counts
- * in memory. Fee *amounts* stay ledger decimal strings via `mulBps`.
- */
-
 import { logRefusalSpec } from '../refusal-spec-log.js';
 import { parseTierProgram, type FeeTierProgram } from './fee-tiers.js';
 
@@ -22,28 +12,15 @@ export type FeeScheduleErrorCode =
   | 'trade.rebate_recipe_unavailable'
   | 'trade.min_fee_recipe_unavailable';
 
-/** The tier every account sits on until a tier read says otherwise (volume tier not set → regular, the higher fee). */
 export const REGULAR_FEE_TIER = 'regular' as const;
 
-/**
- * One versioned row of the owner schedule, for one `(pairGroup, tierId)`.
- *
- * `zeroFee` and `minFee` are always explicit: a zero-fee pair says `zeroFee: true`, no minimum says `minFee: null`.
- * An absent field refuses the whole schedule rather than becoming a default.
- */
 export interface FeeScheduleRow {
   readonly pairGroup: string;
   readonly tierId: string;
   readonly zeroFee: boolean;
-  /** Zero when `zeroFee`. */
   readonly makerBps: number;
   readonly takerBps: number;
-  /**
-   * Null or 0 = no rebate. A positive rebate is paid to the maker by the ledger's `tradeFillMakerRebate`, out of the same
-   * fill's taker fee: the row's maker fee must be 0 and the rebate below every taker rate in its pair group.
-   */
   readonly makerRebateBps: number | null;
-  /** Null = "no minimum by owner decision". A decimal-string minimum needs an amount-level fee recipe: it refuses at use. */
   readonly minFee: string | null;
   readonly effectiveAt: string | null;
 }
@@ -66,35 +43,15 @@ export type OwnerFeeSchedule =
       readonly version: string;
       readonly makerBps: number;
       readonly takerBps: number;
-      /**
-       * Maker rebate in bps of notional. Null = unpublished (silence is not
-       * zero; negative rebate policy stays closed until owner funds it).
-       */
       readonly makerRebateBps: number | null;
-      /**
-       * Perpetual maker/taker. Null means unpublished. The spot rates above are
-       * not a substitute.
-       */
       readonly perpetual: { readonly makerBps: number; readonly takerBps: number } | null;
-      /**
-       * Spot rows by pair group and tier. Absent on the flat schedule. When present, `makerBps`/`takerBps` above are
-       * the default pair group's regular-tier headline and the fill path resolves the row for the market instead.
-       */
       readonly rows?: readonly FeeScheduleRow[];
-      /** Symbol → pair group. A symbol not listed sits in `defaultPairGroup`. */
       readonly pairGroups?: Readonly<Record<string, string>>;
       readonly defaultPairGroup?: string;
-      /** Tiers by 30-day volume (fee-tiers.ts). Absent or null: every account is on the regular tier. */
       readonly tierProgram?: FeeTierProgram | null;
-      /** Paying spot fees in the platform token (fee-ifc.ts). Absent or null: the choice refuses `trade.fee_currency_ifc_unset`. */
       readonly ifcFee?: IfcFeeTerms | null;
     };
 
-/**
- * The owner's terms for paying a spot fee in the platform token (RC-cex-spot-11). `perUnit` says how many tokens one
- * unit of each fee asset is worth; there is no index price feed, so this published figure is the conversion, versioned
- * with the rates. An asset it does not name cannot be paid in the token (`trade.fee_ifc_index_unset`).
- */
 export interface IfcFeeTerms {
   readonly tokenAsset: string;
   readonly perUnit: Readonly<Record<string, string>>;
@@ -126,10 +83,6 @@ function parseOptionalRebateBps(raw: unknown): number | null {
   return parseBpsDecimalString(raw, 'makerRebateBps');
 }
 
-/**
- * Parse owner-published maker/taker schedule from env JSON.
- * Empty / whitespace → unpublished. Invalid → throw (fail boot, do not invent).
- */
 export function parseFeeScheduleJson(raw: string | null | undefined): OwnerFeeSchedule {
   const trimmed = (raw ?? '').trim();
   if (!trimmed) return UNPUBLISHED_FEE_SCHEDULE;
@@ -289,10 +242,6 @@ function parseRowsBlock(obj: Record<string, unknown>): {
   return { rows, pairGroups, defaultPairGroup };
 }
 
-/**
- * Why `row`'s maker rebate cannot be paid, or null when it can (or it publishes none). The rebate comes out of the
- * taker's fee on the same fill, so the row's maker fee must be 0, and the taker may sit on any tier of the group.
- */
 function unpayableRebate(rows: readonly FeeScheduleRow[], row: FeeScheduleRow): string | null {
   if (row.makerRebateBps === null || row.makerRebateBps === 0) return null;
   if (row.zeroFee || row.makerBps !== 0) return 'a maker rebate needs makerBps "0" on a row that is not zeroFee';
@@ -301,11 +250,6 @@ function unpayableRebate(rows: readonly FeeScheduleRow[], row: FeeScheduleRow): 
   return null;
 }
 
-/**
- * The write doors (the boot env and `admin.fees.set`) refuse a schedule with a rebate no fill could pay, or one on the
- * flat schedule, which pays none. Reads of a stored version do not: an older version stays readable, and its rebate
- * reads as none (`makerRebateBpsFor`), so its orders keep settling.
- */
 export function assertMakerRebatesPayable(schedule: OwnerFeeSchedule): void {
   if (schedule.published !== true) return;
   const blank = (message: string) => new FeeScheduleError(`${TRADE_FEE_SCHEDULE_ENV}.${message}`, 'trade.fee_schedule_blank');
@@ -333,10 +277,6 @@ function parsePerpetualRates(raw: unknown): { makerBps: number; takerBps: number
   };
 }
 
-/**
- * Rank discount is a fraction of the fee, floored, matching `effectiveFeeBps`.
- * 100 bps with a 5000 bps discount is 50. A zero discount leaves the published rate.
- */
 export function discountedFeeBps(publishedBps: number, discountBps: number): number {
   if (!Number.isInteger(publishedBps) || publishedBps < 0 || publishedBps >= 10_000) {
     throw new FeeScheduleError(`published fee must be 0..9999 bps, got ${publishedBps}`, 'trade.fee_schedule_blank');
@@ -348,21 +288,12 @@ export function discountedFeeBps(publishedBps: number, discountBps: number): num
   return publishedBps - discount;
 }
 
-/** Which market and tier a spot rate is for. An omitted tier is the regular tier. */
 export interface FeeSelector {
   readonly symbol: string;
   readonly tierId?: string;
 }
 
-/**
- * The row a spot fill on `selector.symbol` is charged at, for a rows schedule.
- *
- * A symbol not named in `pairGroups` sits in the owner's default pair group. A missing `(group, tier)` row refuses
- * `trade.fee_schedule_blank`: a VIP tier with no row never falls back to the regular rate, and regular never to a VIP one.
- * A decimal minimum fee refuses too, because no ledger recipe takes an amount-level floor; refusing keeps the floor from
- * being silently skipped. A maker rebate is not a refusal: it is paid by its own ledger post after the fill.
- */
-export function resolveFeeRow(schedule: Extract<OwnerFeeSchedule, { published: true }>, selector: FeeSelector): FeeScheduleRow | null {
+function resolveFeeRow(schedule: Extract<OwnerFeeSchedule, { published: true }>, selector: FeeSelector): FeeScheduleRow | null {
   if (!schedule.rows) return null;
   const pairGroup = schedule.pairGroups?.[selector.symbol] ?? schedule.defaultPairGroup;
   const tierId = selector.tierId ?? REGULAR_FEE_TIER;
@@ -394,10 +325,6 @@ export function previewFeeBps(schedule: OwnerFeeSchedule, role: 'maker' | 'taker
 
 export type FeeProduct = 'spot' | 'perpetual';
 
-/**
- * The maker rebate a spot fill's maker earns on its row, in bps of what the maker paid; 0 when the row publishes none
- * or one no fill could pay (`assertMakerRebatesPayable`). Only a rows schedule pays one.
- */
 export function makerRebateBpsFor(schedule: OwnerFeeSchedule, selector: FeeSelector): number {
   if (schedule.published !== true || !schedule.rows) return 0;
   const row = resolveFeeRow(schedule, selector);
@@ -408,16 +335,11 @@ function paidRebateBps(rows: readonly FeeScheduleRow[], row: FeeScheduleRow): nu
   return unpayableRebate(rows, row) === null ? (row.makerRebateBps ?? 0) : 0;
 }
 
-/**
- * The rebate one fill pays: the maker's published rate, held below the taker rate this fill actually charges (a rank
- * discount can bring a taker under the rebate), because the ledger pays it out of that same taker fee. 0 = none.
- */
 export function fundedMakerRebateBps(makerRebateBps: number, makerFeeBps: number, takerFeeBps: number): number {
   if (makerRebateBps <= 0 || makerFeeBps !== 0 || takerFeeBps <= 1) return 0;
   return Math.min(makerRebateBps, takerFeeBps - 1);
 }
 
-/** Spot uses the top-level rates. Perpetual uses its own block, or refuses. */
 export function publishedProductBps(
   schedule: OwnerFeeSchedule,
   product: FeeProduct,
@@ -431,23 +353,6 @@ export function publishedProductBps(
   return schedule.perpetual;
 }
 
-/**
- * Trading rates and a withdrawal network fee stay on different lines.
- * A blank trade schedule does not rewrite the network fee.
- */
-export function feeScreenLines(input: { readonly schedule: OwnerFeeSchedule; readonly withdrawalNetworkFee: string }): {
-  readonly trading: { readonly makerBps: number; readonly takerBps: number } | null;
-  readonly withdrawalNetworkFee: string;
-} {
-  return {
-    trading: input.schedule.published === true ? { makerBps: input.schedule.makerBps, takerBps: input.schedule.takerBps } : null,
-    withdrawalNetworkFee: input.withdrawalNetworkFee,
-  };
-}
-
-/**
- * Place/fill hitch. Unpublished is a typed refuse — never listing-row 10/20.
- */
 export function requirePublishedFeeSchedule(schedule: OwnerFeeSchedule): Extract<OwnerFeeSchedule, { published: true }> {
   if (schedule.published !== true) {
     logRefusalSpec('trade.fee_schedule_blank');
@@ -456,47 +361,30 @@ export function requirePublishedFeeSchedule(schedule: OwnerFeeSchedule): Extract
   return schedule;
 }
 
-/** One tier's published spot rates in one pair group, as the public schedule shows them. */
 export interface PublicFeeRow {
   readonly tierId: string;
   readonly zeroFee: boolean;
   readonly makerBps: number;
   readonly takerBps: number;
   readonly makerRebateBps: number | null;
-  /** Absent on the flat schedule, which publishes no minimum either way. */
   readonly minFee?: string | null;
-  /**
-   * Set when an order on this row is refused although the row is published: a minimum fee that no ledger recipe can
-   * post (`resolveFeeRow`). A page shows the row as not available, never as a rate anyone pays.
-   */
   readonly refusal?: 'trade.min_fee_recipe_unavailable';
 }
 
-/** The code `resolveFeeRow` refuses a published row with, or undefined when the row can be charged. */
 function rowRefusal(row: FeeScheduleRow): PublicFeeRow['refusal'] {
   if (row.minFee !== null) return 'trade.min_fee_recipe_unavailable';
   return undefined;
 }
 
-/** One pair group: the listed spot markets in it and the tiers the owner published a row for. */
 export interface PublicFeeGroup {
   readonly pairGroup: string;
-  /** The group every symbol not named in `pairGroups` sits in. */
   readonly isDefault: boolean;
   readonly symbols: readonly string[];
   readonly rows: readonly PublicFeeRow[];
 }
 
-/** The flat schedule's one group: every listed market at the regular tier. */
-export const FLAT_PAIR_GROUP = 'all' as const;
+const FLAT_PAIR_GROUP = 'all' as const;
 
-/**
- * The published spot schedule by pair group and tier, for the public fee page and the fee API.
- *
- * Every group the owner named appears, even one with no rows at all, so a page can say "not set" for a tier the owner
- * left blank instead of leaving the group out. `tiers` lists every tier any group publishes, regular first. Nothing is
- * resolved or defaulted here: a missing `(group, tier)` row is simply absent from that group's rows.
- */
 export function publicFeeSchedule(
   schedule: Extract<OwnerFeeSchedule, { published: true }>,
   spotSymbols: readonly string[],
@@ -514,7 +402,6 @@ export function publicFeeSchedule(
               zeroFee: false,
               makerBps: schedule.makerBps,
               takerBps: schedule.takerBps,
-              // The flat schedule pays no rebate, so it publishes none.
               makerRebateBps: null,
             },
           ],
@@ -535,7 +422,6 @@ export function publicFeeSchedule(
       .map((row) => {
         const refusal = rowRefusal(row);
         const { tierId, zeroFee, makerBps, takerBps, minFee } = row;
-        // The rebate a fill on this row pays: one no fill could pay publishes as none, never as a rate.
         const paid = paidRebateBps(schedule.rows!, row);
         const makerRebateBps = paid > 0 ? paid : row.makerRebateBps === null ? null : 0;
         return { tierId, zeroFee, makerBps, takerBps, makerRebateBps, minFee, ...(refusal ? { refusal } : {}) };

@@ -7,13 +7,16 @@ import { OrderActions } from './P2P';
 import type { PersonalPayApi } from './pay-api';
 import type { Trade } from './schemas';
 
-/**
- * J-p2p-02 #5 (P-trade-orders-16, -07): the seller ticks five facts about the payment and confirms it's them before the
- * release goes out once; the review names the buyer by handle, never by account id, with what they get and the fee.
- */
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const asked: StepUpBegin[] = [];
-// Identity's passkey check stands in as one button: pressing it gives this release its single-use approval.
 vi.mock('../money/StepUpConfirm', () => ({
   StepUpConfirm: ({ request, onApproved }: { request: () => StepUpBegin; onApproved: (id: string | null) => void }) => (
     <button
@@ -111,7 +114,6 @@ describe('Release with the pre-release checklist and a fresh check (J-p2p-02 #5)
     expect(document.body.textContent).toContain('Tick each line to release.');
 
     for (const box of boxes) await act(async () => box.click());
-    // Ticked but not yet confirmed: still off, and it says why.
     expect(confirm().disabled).toBe(true);
     expect(document.body.textContent).toContain('Confirm it’s you to release.');
     await act(async () => byText('Use a passkey')[0]!.click());
@@ -131,7 +133,7 @@ describe('Release with the pre-release checklist and a fresh check (J-p2p-02 #5)
       ok: true as const,
       data: { ...trade, status: 'released' as const, resolution: 'released' as const },
     }));
-    const until = new Date(Date.now() + 5 * 60_000).toISOString();
+    const until = new Date(TEST_NOW_MS + 5 * 60_000).toISOString();
     const review = await openRelease(manageTrade as PersonalPayApi['manageTrade'], until);
     expect(review.querySelector('[data-testid="order-release-covered"]')?.textContent).toContain(
       'You confirmed it’s you here, so this release needs no new check until',

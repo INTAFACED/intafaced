@@ -2,14 +2,13 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  opensInPlace,
   coinHref,
   customerRoomHref,
   inboxRoomHref,
   deskPairLabel,
   findRoom,
   resolveAlias,
-  roomPath,
-  roomTitle,
   rooms,
   safeReturnTo,
   searchRooms,
@@ -21,7 +20,6 @@ it('returns a signed-in customer to a requested room, but refuses external and t
   expect(safeReturnTo('/bank/spaces')).toBe('/bank/spaces');
   expect(safeReturnTo('//example.com')).toBe('/home');
   expect(safeReturnTo('/ops')).toBe('/home');
-  // The help centre's sign-in prompt returns to the answer it was on; other public rooms still send home.
   expect(safeReturnTo('/helpdetail?id=kb-signed-in-only')).toBe('/helpdetail?id=kb-signed-in-only');
   expect(safeReturnTo('/help/section/withdrawals')).toBe('/help/section/withdrawals');
   expect(safeReturnTo('/login')).toBe('/home');
@@ -81,8 +79,6 @@ it('finds the Merchant home and the parked Protocol rooms in Personal search, bu
 });
 
 it('lists a room searched by its own title before any room that only mentions it, so a short list keeps it', () => {
-  // The header search shows only the first few pages. "Payments" is in descriptions that say "repayments"; the room titled
-  // Payments must still come first (J-home-ia-02 #7 went red when six credit previews pushed it off the list).
   for (const mode of ['Personal', 'Business'] as const)
     for (const room of searchRooms('', mode)) {
       const found = searchRooms(room.title, mode);
@@ -111,7 +107,6 @@ it('finds translated and canonical room labels while preserving customer scope',
   expect(searchRooms('seguridad', 'Personal', 'es').map((room) => room.path)).toContain('/uc/safe');
   expect(searchRooms('security', 'Personal', 'es').map((room) => room.path)).toContain('/uc/safe');
   expect(searchRooms('sécurité', 'Personal', 'fr').map((room) => room.path)).toContain('/uc/safe');
-  // Business rooms wait for Business mode; the Merchant home is the one entry a Personal account may find.
   expect(searchRooms('paiements entreprise', 'Personal', 'fr').map((room) => room.path)).toEqual(['/pay/merchant']);
   expect(searchRooms('operador', 'Personal', 'es')).toHaveLength(0);
 });
@@ -180,6 +175,15 @@ describe('resolveAlias (UI-SPEC 3.2)', () => {
     expect(resolve('/trade/futures/eth-perp', '?from=markets')).toBe('/trade/futures?from=markets&symbol=ETH-PERP');
     expect(resolve('/trade/futures')).toBeUndefined();
   });
+  it("forwards the desk's old address to it, on the market its link names", () => {
+    expect(resolve('/trade/perps')).toBe('/trade/futures');
+    expect(resolve('/trade/perps', '?symbol=ETH-PERP')).toBe('/trade/futures?symbol=ETH-PERP');
+  });
+  it('opens the old Data downloads address under Trade at its part of Developers, in place (issues 14349, 15059)', () => {
+    expect(opensInPlace('/trade/markets/downloads')).toBe('/developers?at=downloads');
+    expect(opensInPlace('/trade/markets/downloads?kind=trades')).toBe('/developers?kind=trades&at=downloads');
+    expect(opensInPlace('/developers/downloads')).toBe('/developers?at=downloads');
+  });
   it('maps the old order and record pages onto Activity tabs', () => {
     expect(resolve('/uc/record')).toBe('/money/activity');
     expect(resolve('/uc/record', '?tab=trades')).toBe('/money/activity?tab=trades');
@@ -225,11 +229,49 @@ describe('route table', () => {
       ['/exchange', '/trade'],
       ['/exchange/BTC-USDT', '/trade/spot/BTC-USDT'],
       ['/uc', '/uc/account'],
+      ['/account', '/uc/account'],
       ['/uc/trade', '/view'],
       ['/helplist', '/help'],
       ['/reg', '/register'],
     ];
     for (const [from, to] of expected) expect(follow(from), from).toBe(to);
+  });
+  // Catches: an in-place room losing its alias target or resolving to the wrong room, so a deleted address draws nothing or the old page; the room table is plain data and no type ties inPlace to a reachable alias.
+  it("opens a deleted address's target in place, keeping its own address (beta blueprint, issue 15059)", () => {
+    expect(opensInPlace('/platform')).toBe('/home');
+    expect(opensInPlace('/uc/trade')).toBe('/view');
+    expect(opensInPlace('/uc/trade?tab=display')).toBe('/view?tab=display');
+    expect(opensInPlace('/cannot-sign-in')).toBe('/findPwd?at=locked-out');
+    expect(opensInPlace('/recover-account?token=abc')).toBe('/findPwd?token=abc&at=recovery-link');
+    expect(opensInPlace('/appeal')).toBe('/findPwd?at=appeal');
+    expect(opensInPlace('/completePasswordReset?code=abc')).toBe('/findPwd?code=abc');
+    expect(opensInPlace('/status/confirm?token=abc')).toBe('/status?token=abc&at=confirm');
+    expect(opensInPlace('/status/manage?token=abc')).toBe('/status?token=abc&at=manage');
+    expect(opensInPlace('/status/unsubscribe?token=abc')).toBe('/status?token=abc&at=unsubscribe');
+    expect(opensInPlace('/help/mule-policy')).toBe('/help?at=mule-policy');
+    expect(opensInPlace('/help/official-channels')).toBe('/help?at=official-channels');
+    expect(opensInPlace('/learn')).toBe('/help?at=learn');
+    expect(opensInPlace('/app')).toBe('/help?at=app');
+    expect(opensInPlace('/developers/hosts')).toBe('/developers?at=hosts');
+    expect(opensInPlace('/developers/downloads?kind=trades')).toBe('/developers?kind=trades&at=downloads');
+    expect(opensInPlace('/developers/permissions')).toBe('/developers?at=permissions');
+    expect(opensInPlace('/developers/idempotency')).toBe('/developers?at=idempotency');
+    expect(opensInPlace('/developers/changelog')).toBe('/developers?at=changelog');
+    expect(opensInPlace('/developers/changelog/upcoming')).toBe('/developers?at=upcoming');
+    expect(opensInPlace('/developers/errors/auth')).toBe('/developers?at=errors-auth');
+    expect(opensInPlace('/fees/my-tier')).toBe('/fees?at=my-tier');
+    expect(opensInPlace('/uc/safe/staff-access')).toBe('/uc/safe?at=staff-access');
+    expect(opensInPlace('/uc/safe/compromised')).toBe('/uc/safe?at=compromised');
+    expect(opensInPlace('/account/investing')).toBe('/money?at=trading');
+    expect(opensInPlace('/uc/assets')).toBe('/money/move?at=assets');
+    expect(opensInPlace('/bank/ramps/new')).toBe('/money/move?at=partner');
+    expect(opensInPlace('/bank/ramps/new?request=r-1')).toBe('/money/move?request=r-1&at=partner');
+    expect(opensInPlace('/developers/status')).toBe('/status?at=api');
+    expect(opensInPlace('/announcement')).toBe('/notice');
+    expect(opensInPlace('/announcement/n-1')).toBe('/notice/n-1');
+    expect(opensInPlace('/ops')).toBeUndefined();
+    expect(opensInPlace('/view')).toBeUndefined();
+    for (const room of rooms.filter((candidate) => candidate.inPlace)) expect(room.alias, room.path).toBeDefined();
   });
   it('points every alias at a real, non-alias room and only uses :param names its own path has', () => {
     for (const room of rooms.filter((candidate) => candidate.alias)) {
@@ -246,15 +288,10 @@ describe('route table', () => {
     expect([...ids].sort()).toEqual(Object.keys(screens).sort());
     for (const id of ids) {
       if (id === 'home') continue;
-      expect(existsSync(fileURLToPath(new URL(`../screens/${id}/index.tsx`, import.meta.url))), id).toBe(true);
+      const at = (folder: string) => existsSync(fileURLToPath(new URL(`${folder}/index.tsx`, import.meta.url)));
+      const [feature, ...rest] = id.split('/');
+      expect(at(['../features', feature, 'screen', ...rest].join('/')), id).toBe(true);
     }
-  });
-  it('resolves the new top-level routes to their screens', () => {
-    expect(findRoom('/coin/BTC')?.screen).toBe('coin');
-    expect(findRoom('/trade/spot/BTC-USDT')?.screen).toBe('trade/desk');
-    expect(findRoom('/money/activity')?.screen).toBe('money');
-    expect(findRoom('/trade/buy')?.screen).toBe('trade/buy');
-    expect(findRoom('/pay/send')?.screen).toBe('pay');
   });
 });
 
@@ -267,18 +304,9 @@ it('titles each desk market by its pair, so desk tabs can be told apart', () => 
 });
 
 it('a coin link needs a session for the coin page, so a signed-out visitor gets the public Buy card instead', () => {
-  expect(coinHref('BTC', 'simple')).toBe('/coin/BTC');
-  expect(coinHref('BTC', 'simple', null, false)).toBe('/trade/buy?asset=BTC');
-  expect(coinHref('BTC', 'pro', 'BTC/USDT', false)).toBe('/trade/spot/BTC-USDT');
-});
-
-it('gives each searchable room the place it lives, as "Door > Room"; parked Web3 rooms sit under More', () => {
-  const earn = findRoom('/bank/earn')!;
-  expect(roomPath(earn, 'en')).toBe(`Money > ${roomTitle(earn, 'en')}`);
-  const chain = findRoom('/chain')!;
-  expect(roomPath(chain, 'en')).toBe(`More > ${roomTitle(chain, 'en')}`);
-  // Rooms outside every door (a person setting, a public page) have no path.
-  expect(roomPath(findRoom('/view')!, 'en')).toBeUndefined();
+  expect(coinHref('BTC')).toBe('/coin/BTC');
+  expect(coinHref('BTC', false)).toBe('/trade/buy?asset=BTC');
+  expect(coinHref('A/B&C', false)).toBe('/trade/buy?asset=A%2FB%26C');
 });
 
 it('resolves each reserved Academy segment to its own row before the reader pattern (AC-order-01)', () => {

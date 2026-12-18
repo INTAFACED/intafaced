@@ -1,10 +1,7 @@
 import { test, expect } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-// Pure actual pinned curriculum / MemoryCertStore, supplied by the isolated proof runner.
-// No invented lesson body, assessment engine, provider, bus or ledger is mounted.
 const service = await import(pathToFileURL(process.env.ACADEMY_SERVICE_FIXTURE).href);
 const {
   MemoryCertStore,
@@ -107,9 +104,6 @@ async function login(page, path = originalPath) {
   await page.locator('form:has(input[name="identifier"]) button[type="submit"]').click();
   await expect(page).toHaveURL(base + path);
 }
-const receipt = (page) => page.getByRole('region', { name: 'Lesson completion receipt', exact: true });
-const pathPanel = (page) =>
-  page.locator('.if-panel').filter({ has: page.getByRole('heading', { name: 'Your learning path', exact: true }) });
 async function marker(page) {
   return page.evaluate((key) => localStorage.getItem(key), markerKey);
 }
@@ -349,13 +343,11 @@ test('same-task selected certificate ABA cannot revive retired A; current review
   await expect.poll(() => state.writes.length).toBe(1);
 });
 test('qualified mounted parent selection callback ABA retires held grant; current published review works', async ({ page, context }) => {
-  // Only one certificate is published. This probes the actual mounted parent
-  // callback, not a second public option or an ordinary pointer selection flow.
   const state = await network(context);
   await login(page);
   await page
-    .locator('.if-panel')
-    .filter({ has: page.getByRole('heading', { name: 'Certificate paths', exact: true }) })
+    .getByRole('heading', { name: 'Certificate paths', exact: true })
+    .locator('xpath=ancestor::section[1]')
     .getByRole('button', { name: /^Open/ })
     .first()
     .evaluate((node, certId) => {

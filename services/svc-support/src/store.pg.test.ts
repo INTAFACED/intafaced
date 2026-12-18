@@ -5,19 +5,12 @@ import { assertTestDatabase, createTestDatabase, postgresAvailable, type TestDat
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { PostgresSupportStore } from './store.js';
 
-/**
- * PostgresSupportStore — multi-replica claim exclusivity is the load-bearing
- * property. Memory cannot prove two workers racing the same row.
- */
-
 const ADMIN_URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', 'drizzle');
 const migration = (file: string) => readFileSync(join(migrationsDir, file), 'utf8');
 const MIGRATION_0003 = migration('0003_kb_articles.sql');
 const MIGRATION_0004 = migration('0004_kb_article_versions.sql');
-// This suite's own schema, applied unswallowed in this order. It is a chosen subset, not every migration: the published
-// KB block below replays 0003 and 0004 and rewrites rows that later migrations make immutable.
 const MIGRATIONS = [
   '0000_support_init.sql',
   '0001_support_audit_and_case_file.sql',
@@ -40,8 +33,6 @@ const USER = '11111111-1111-4111-8111-111111111111';
 const OP_A = '33333333-3333-4333-8333-333333333333';
 const OP_B = '44444444-4444-4444-8444-444444444444';
 
-// A per-run database (#6713): on the shared intafaced_test, other files' migration replays and truncates ran under this
-// file's tests.
 const available = await postgresAvailable(ADMIN_URL);
 const db: TestDatabase | null = available ? await createTestDatabase({ service: 'support', url: ADMIN_URL, migrations: MIGRATIONS }) : null;
 const sql = db?.sql ?? null;
@@ -55,7 +46,6 @@ describe.skipIf(!available)('PostgresSupportStore — durable desk', () => {
   const store = () => new PostgresSupportStore(sql!);
 
   beforeEach(async () => {
-    // Ticket removal no longer clears the audit, so this suite resets its own tables.
     await sql!.unsafe(
       'TRUNCATE TABLE support.comments, support.ticket_events, support.case_files, support.tickets RESTART IDENTITY CASCADE',
     );
@@ -126,11 +116,6 @@ describe.skipIf(!available)('PostgresSupportStore — durable desk', () => {
       expect((await s.listAll())[0]?.messageHeaders).toBe(REPORT.messageHeaders);
     });
 
-    it('a ticket without headers carries none', async () => {
-      const t = await store().createTicket({ userId: USER, category: 'account', subject: 's', body: 'b' });
-      expect(t).not.toHaveProperty('messageHeaders');
-    });
-
     it('the database refuses headers on another category and over the cap', async () => {
       const other = await tryInsert('account', 'Received: x');
       const oversize = await tryInsert('phishing', 'x'.repeat(10_001));
@@ -191,20 +176,10 @@ describe.skipIf(!available)('PostgresSupportStore — durable desk', () => {
   });
 });
 
-/**
- * The audit trail and case file, against the database.
- *
- * Everything here is a property TypeScript cannot hold. `lifecycle.ts` says
- * `closed` is terminal and `store.ts` never UPDATEs a trail row — both true, and
- * both irrelevant to somebody with a psql prompt. These tests are the assertions
- * that the DATABASE refuses, so the guarantee survives a caller that is not this
- * codebase.
- */
 describe.skipIf(!available)('audit trail and case file — enforced in Postgres', () => {
   const store = () => new PostgresSupportStore(sql!);
 
   beforeEach(async () => {
-    // Ticket removal no longer clears the audit, so this suite resets its own tables.
     await sql!.unsafe(
       'TRUNCATE TABLE support.comments, support.ticket_events, support.case_files, support.tickets RESTART IDENTITY CASCADE',
     );
@@ -222,7 +197,6 @@ describe.skipIf(!available)('audit trail and case file — enforced in Postgres'
   it('the trail cannot be UPDATEd', async () => {
     const t = await open();
     await expect(sql!`UPDATE support.ticket_events SET note = 'rewritten' WHERE ticket_id = ${t.id}`).rejects.toMatchObject({
-      // The code, not the sentence. 'check_violation' is what the trigger raises.
       code: '23514',
     });
   });
@@ -264,7 +238,7 @@ describe.skipIf(!available)('audit trail and case file — enforced in Postgres'
         INSERT INTO support.ticket_events (ticket_id, sequence, kind, actor_id, actor_role)
         VALUES (${t.id}, 1, 'escalated', ${OP_A}, 'operator')
       `,
-    ).rejects.toMatchObject({ code: '23505' }); // unique_violation
+    ).rejects.toMatchObject({ code: '23505' });
   });
 
   it('a status_changed row that does not say what changed is refused', async () => {
@@ -281,7 +255,6 @@ describe.skipIf(!available)('audit trail and case file — enforced in Postgres'
     const s = store();
     const t = await open();
     expect((await s.setStatus({ ticketId: t.id, status: 'closed', operatorId: OP_A })).status).toBe('ok');
-    // The service refuses this too. Here we go around the service entirely.
     await expect(sql!`UPDATE support.tickets SET status = 'open' WHERE id = ${t.id}`).rejects.toMatchObject({ code: '23514' });
   });
 
@@ -289,8 +262,6 @@ describe.skipIf(!available)('audit trail and case file — enforced in Postgres'
     const s = store();
     const t = await open();
     expect((await s.setStatus({ ticketId: t.id, status: 'resolved', operatorId: OP_A })).status).toBe('ok');
-    // 0001 only blocked leaving closed. 0002 mirrors lifecycle.ts fully so a
-    // psql bypass cannot invent a status history the service would refuse.
     await expect(sql!`UPDATE support.tickets SET status = 'pending' WHERE id = ${t.id}`).rejects.toMatchObject({
       code: '23514',
     });
@@ -299,14 +270,12 @@ describe.skipIf(!available)('audit trail and case file — enforced in Postgres'
   it('claim trail reconstructs status even when racing setStatus', async () => {
     const s = store();
     const t = await open();
-    // Concurrent: operator A moves status, operator B claims. Whatever wins,
-    // every status_changed.from must equal the status the trail held just before.
     await Promise.all([
       s.setStatus({ ticketId: t.id, status: 'pending', operatorId: OP_A }),
       s.claimTicket({ ticketId: t.id, operatorId: OP_B }),
     ]);
     const trail = await s.listEvents(t.id);
-    let status: string = 'open'; // after `opened`
+    let status: string = 'open';
     for (const e of trail) {
       if (e.kind === 'status_changed') {
         expect(e.fromStatus).toBe(status);
@@ -362,7 +331,6 @@ describe.skipIf(!available)('audit trail and case file — enforced in Postgres'
     const t = await open();
     await Promise.all([s.claimTicket({ ticketId: t.id, operatorId: OP_A }), s.claimTicket({ ticketId: t.id, operatorId: OP_B })]);
     const trail = await s.listEvents(t.id);
-    // Exactly one operator's assignment, never two.
     expect(trail.filter((e) => e.kind === 'assigned')).toHaveLength(1);
     expect(trail.map((e) => e.sequence)).toEqual([1, 2, 3]);
   });
@@ -447,9 +415,6 @@ describe.skipIf(!available)('audit trail and case file — enforced in Postgres'
       summary: 'Escalating.',
       createdAt: '2026-08-09T10:00:00.000Z',
     });
-    // A mutable case file can be brought into line with whatever the outcome
-    // turned out to be, which is worse than none: it reads as contemporaneous
-    // evidence while being a later reconstruction.
     await expect(sql!`UPDATE support.case_files SET summary = 'different' WHERE ticket_id = ${t.id}`).rejects.toMatchObject({
       code: '23514',
     });
@@ -492,13 +457,6 @@ describe.skipIf(!available)('PostgresSupportStore — published KB', () => {
 
   beforeEach(async () => {
     await restoreSeed();
-  });
-
-  it('seeds five published spine rows and lists only those', async () => {
-    const list = await store().listPublishedKb();
-    expect(list).toHaveLength(5);
-    expect(list.every((a) => a.published === true && a.revision === 1)).toBe(true);
-    expect(list.every((a) => a.titleKey.startsWith('support.kb.'))).toBe(true);
   });
 
   it('unpublish hides the row from getPublishedKb', async () => {

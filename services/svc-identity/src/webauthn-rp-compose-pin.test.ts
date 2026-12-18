@@ -18,11 +18,10 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { composeServiceBlock } from '@intafaced/config/compose';
 
 const COMPOSE = resolve(import.meta.dirname, '../../../docker-compose.apps.yml');
-const ENV_TS = resolve(import.meta.dirname, './env.ts');
 
 const RP_ID = 'WEBAUTHN_RP_ID';
 const RP_NAME = 'WEBAUTHN_RP_NAME';
@@ -39,14 +38,10 @@ function countAssignments(source: string, name: string): number {
 
 describe('compose WebAuthn RP id/name/origin for svc-identity', () => {
   const compose = readFileSync(COMPOSE, 'utf8');
-  const envTs = readFileSync(ENV_TS, 'utf8');
-  const block = identityServiceBlock(compose);
-
-  it('env.ts still defaults RP id/name/origin to localhost / INTAFACED / http://localhost:3000', () => {
-    expect(envTs).toMatch(/WEBAUTHN_RP_ID:\s*z\.string\(\)\.min\(1\)\.default\('localhost'\)/);
-    expect(envTs).toMatch(/WEBAUTHN_RP_NAME:\s*z\.string\(\)\.min\(1\)\.default\('INTAFACED'\)/);
-    expect(envTs).toMatch(/WEBAUTHN_ORIGIN:\s*z\.string\(\)\.min\(1\)\.default\('http:\/\/localhost:3000'\)/);
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
+  const block = identityServiceBlock(compose);
 
   it('wires svc-identity WEBAUTHN_RP_ID WEBAUTHN_RP_NAME WEBAUTHN_ORIGIN from the host, unique once, env.ts defaults', () => {
     expect(block).toMatch(/SERVICE_NAME:\s*svc-identity/);
@@ -61,20 +56,5 @@ describe('compose WebAuthn RP id/name/origin for svc-identity', () => {
     expect(countAssignments(compose, RP_ID)).toBe(1);
     expect(countAssignments(compose, RP_NAME)).toBe(1);
     expect(countAssignments(compose, ORIGIN)).toBe(1);
-  });
-
-  it('does not restamp WEBAUTHN_ENABLED KYC TOTP max sub-accounts or waitlist flags', () => {
-    expect(block).toMatch(/WEBAUTHN_ENABLED:\s*\$\{WEBAUTHN_ENABLED:-true\}/);
-    expect(block).toMatch(/IDENTITY_KYC_DOC_KEY:\s*\$\{IDENTITY_KYC_DOC_KEY:-\}/);
-    expect(block).toMatch(/IDENTITY_TOTP_SECRET_KEY:\s*\$\{IDENTITY_TOTP_SECRET_KEY:-\}/);
-    expect(block).toMatch(/IDENTITY_MAX_SUB_ACCOUNTS:\s*\$\{IDENTITY_MAX_SUB_ACCOUNTS:-\}/);
-    expect(block).toMatch(/INTAFACED_FLAG_WAITLIST_ENABLED:\s*\$\{INTAFACED_FLAG_WAITLIST_ENABLED:-\}/);
-    expect(block).toMatch(/INTAFACED_FLAG_REFERRAL_QUEUE:\s*\$\{INTAFACED_FLAG_REFERRAL_QUEUE:-\}/);
-    expect(countAssignments(block, 'WEBAUTHN_ENABLED')).toBe(1);
-    expect(countAssignments(block, 'IDENTITY_KYC_DOC_KEY')).toBe(1);
-    expect(countAssignments(block, 'IDENTITY_TOTP_SECRET_KEY')).toBe(1);
-    expect(countAssignments(block, 'IDENTITY_MAX_SUB_ACCOUNTS')).toBe(1);
-    expect(countAssignments(block, 'INTAFACED_FLAG_WAITLIST_ENABLED')).toBe(1);
-    expect(countAssignments(block, 'INTAFACED_FLAG_REFERRAL_QUEUE')).toBe(1);
   });
 });

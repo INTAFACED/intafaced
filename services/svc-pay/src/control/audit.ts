@@ -32,16 +32,11 @@ interface AuditReadRow {
   second_actor_id: string | null;
   request_id: string | null;
   reason: string;
-  // jsonb columns: postgres hands back parsed JSON.
   before: JsonValue | null;
   after: JsonValue | null;
   created_at: Date | string;
 }
 
-/**
- * Founder read of `pay.control_audit`, newest first. Filters are exact: merchant, kind, and an
- * inclusive `from`/`to` on `created_at`. A reversed range is refused rather than answered as empty.
- */
 export async function listControlAudit(
   sql: Sql,
   input: FounderControlAuditListInput,
@@ -99,7 +94,6 @@ export interface MerchantAuditEvent {
   readonly createdAt: string;
 }
 
-/** Newest audit rows for one merchant. `limit` is a page cap the caller already bounded. */
 export async function readMerchantAudit(
   sql: Sql,
   merchantId: string,
@@ -145,7 +139,6 @@ export async function readMerchantAudit(
   };
 }
 
-/** Append one audit row. Always inside the same transaction as the change it records. */
 export async function writeAudit(tx: Queryable, row: AuditRow): Promise<void> {
   await tx`
     INSERT INTO pay.control_audit (scope, scope_id, merchant_id, kind, outcome, actor_id, second_actor_id, request_id, reason, before, after)

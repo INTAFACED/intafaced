@@ -1,8 +1,4 @@
 import { isRecord } from '@intafaced/contracts/guards';
-/**
- * Waitlist waves as svc-identity returns them (`waitlist.waves.list`, RC-campaigns-03). The reader is strict: a shape that is
- * not exactly this makes the whole read invalid, so the desk never prints a guess. Operator ids only, never emails.
- */
 
 export interface Wave {
   readonly waveNumber: number;
@@ -15,7 +11,6 @@ export interface Wave {
 }
 
 export interface WavesState {
-  /** The owner's wave size; null while unset, and then every release refuses `drop.wave_unset`. */
   readonly waveSize: number | null;
   readonly nextWave: number;
   readonly waiting: number;
@@ -42,7 +37,6 @@ export function readWavesState(raw: unknown): WavesState | null {
   return { waveSize, nextWave, waiting, waves: read as Wave[] };
 }
 
-/** Why the next wave cannot be requested now, or null when it can. The service refuses the same cases itself. */
 export function releaseBlocked(state: WavesState): string | null {
   if (state.waveSize === null)
     return 'The owner has not set the wave size (IDENTITY_WAITLIST_WAVE_SIZE), so nobody can be released. Identity refuses every release until it is set.';

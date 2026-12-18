@@ -1,11 +1,3 @@
-//! The journal's one writer (`journal-io.ts`): a sidecar file `<journal>.lock` made with `O_EXCL`, holding the writer's
-//! pid and a nonce. Two appending descriptors on one file can tear the book, so a second writer is refused.
-//!
-//! A lock whose pid is gone is stolen, through a recover gate (`<lock>.recover`, a directory made with `mkdir`) so two
-//! recoverers that both saw the dead lock cannot both take it: only the one inside the gate unlinks, and only the inode
-//! that still holds the nonce it read. A live pid that is this process with a nonce this process never wrote is a dead
-//! container that reused the pid, and is stolen too.
-
 use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read as _, Write as _};
@@ -17,11 +9,8 @@ use std::time::{Duration, Instant};
 
 use super::JournalError;
 
-/// The test hook that holds a recoverer after it has judged the lock dead: unset in production. A test creates
-/// `release-<pid>` in that directory to let the recoverer go on.
 pub const RECOVER_BARRIER_ENV: &str = "MATCHING_JOURNAL_LOCK_RECOVER_BARRIER";
 
-/// Nonces this process wrote into a lock it holds.
 static HELD_NONCES: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
 fn held_insert(nonce: &str) {
@@ -42,14 +31,12 @@ fn held_contains(nonce: &str) -> bool {
     held.as_ref().is_some_and(|set| set.contains(nonce))
 }
 
-/// The lock held by this writer.
 #[derive(Debug)]
 pub struct WriterLock {
     pub path: PathBuf,
     pub nonce: String,
 }
 
-/// 8 random bytes as hex (`randomBytes(8).toString('hex')`).
 pub fn random_hex() -> io::Result<String> {
     let mut bytes = [0u8; 8];
     getrandom::fill(&mut bytes).map_err(|e| io::Error::other(e.to_string()))?;
@@ -68,8 +55,6 @@ fn gate_path(lock: &Path) -> PathBuf {
     PathBuf::from(path)
 }
 
-/// `Number.parseInt(text.trim(), 10)`: a sign and the leading digits; `None` where JavaScript gives `NaN`, and for a
-/// number no pid can be.
 fn parse_int(text: &str) -> Option<i64> {
     let text = text.trim();
     let (negative, digits) = match text.as_bytes().first() {
@@ -84,7 +69,6 @@ fn parse_int(text: &str) -> Option<i64> {
     Some(if negative { -n } else { n })
 }
 
-/// What a lock file says: its writer's pid and nonce.
 fn parse_lock(raw: &str) -> (Option<i64>, Option<String>) {
     let mut lines = raw.split('\n');
     let pid = parse_int(lines.next().unwrap_or(""));
@@ -96,7 +80,6 @@ fn parse_lock(raw: &str) -> (Option<i64>, Option<String>) {
     (pid, nonce)
 }
 
-/// `process.kill(pid, 0)` succeeds, or fails with `EPERM` (live, and not ours to signal: still a writer).
 fn pid_is_live(pid: i64) -> bool {
     let Some(pid) = i32::try_from(pid)
         .ok()
@@ -148,7 +131,6 @@ fn read_head(file: &mut File) -> io::Result<String> {
     Ok(String::from_utf8_lossy(buf.get(..n).unwrap_or(&[])).into_owned())
 }
 
-/// Drop the directory entry only while it still names the inode holding this nonce.
 fn unlink_if_nonce(path: &Path, expected: Option<&str>) -> io::Result<bool> {
     let mut file = match File::open(path) {
         Ok(file) => file,
@@ -175,8 +157,6 @@ fn create_new(path: &Path, body: &str) -> io::Result<()> {
     file.write_all(body.as_bytes())
 }
 
-/// Enter the recover gate. `None` when another recoverer is inside, or a stale gate stands: only its holder removes
-/// it, because renaming a gate observed dead can race with its replacement and steal a live recoverer's.
 fn try_enter_gate(lock: &Path) -> io::Result<Option<String>> {
     let gate = gate_path(lock);
     match fs::create_dir(&gate) {
@@ -189,7 +169,6 @@ fn try_enter_gate(lock: &Path) -> io::Result<Option<String>> {
         &gate.join("owner"),
         &format!("{}\n{nonce}\n", std::process::id()),
     ) {
-        // Preserve an ownership entry we did not create.
         let _ = fs::remove_dir(&gate);
         return Err(e);
     }
@@ -235,19 +214,15 @@ fn steal_dead(lock: &Path) -> io::Result<bool> {
     if !can_steal(pid, nonce.as_deref()) {
         return Ok(false);
     }
-    // Both recoverers have already judged this lock dead. A test holds them here so the slower one goes on only after
-    // the winner has put its own lock in place.
     wait_for_recover_barrier()?;
     let Some(gate_nonce) = try_enter_gate(lock)? else {
         return Ok(false);
     };
     let stolen = unlink_observed_dead(lock, nonce.as_deref());
-    // `finally`: an error leaving the gate is the one that surfaces.
     leave_gate(lock, &gate_nonce)?;
     stolen
 }
 
-/// Take the journal's one writer lock, stealing a dead writer's once.
 pub fn acquire(journal: &Path) -> Result<WriterLock, JournalError> {
     let path = lock_path(journal);
     for attempt in 0..2 {
@@ -273,7 +248,6 @@ pub fn acquire(journal: &Path) -> Result<WriterLock, JournalError> {
     })
 }
 
-/// Give the lock back: unlink it only while it still holds this writer's nonce.
 pub fn release(lock: &WriterLock) -> io::Result<()> {
     let unlinked = unlink_if_nonce(&lock.path, Some(&lock.nonce));
     held_remove(&lock.nonce);

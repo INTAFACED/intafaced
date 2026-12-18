@@ -1,13 +1,9 @@
 import { defineCopy } from '../../shared/i18n';
 
-// The written developer pages: REST conventions, the API reference, permissions, the machine-readable files, the
-// quickstart, connectivity and the market data terms. Route paths, scopes, codes and channel names are not copy: they
-// come from developers-reference.ts. An owner value that is not set reads "not set" and names what it waits for.
 export const docsCopy = defineCopy(
   'developers-docs',
   {
     back: 'All developer sections',
-    // REST conventions
     restLead: 'How every trading REST route is shaped, so a client written once works on all of them.',
     restRulesTitle: 'Conventions',
     restUrls: 'Resource addresses live under /api/v1 and name what they hold: /api/v1/orders, /api/v1/orders/:id, /api/v1/ticker/:symbol.',
@@ -22,7 +18,6 @@ export const docsCopy = defineCopy(
       'A refusal answers with its HTTP status and a JSON body that names it in code (a few trade price refusals name it in error instead). Most trade refusals also carry message and intafacedCode. Branch on the code, never on the wording of a message.',
     restPaging:
       'Lists page by since and limit today. Cursor paging (starting_after, ending_before and a next link) is unavailable, and default and maximum page sizes are not published.',
-    // Reference
     referenceLead:
       'Every trading REST route and WebSocket stream, under its product, with the permission a key needs. A route marked public also answers without a key.',
     product_general: 'General',
@@ -49,7 +44,6 @@ export const docsCopy = defineCopy(
       'No deposit or custodial withdrawal route is on the trading API: withdrawals are never reachable with a key, and deposits are made from the signed-in app. POST /api/v1/venue/prepare and /submit take a venue withdrawal, a builder-fee approval or an agent approval only from your signed-in session: a key or a sub-account is refused with scope.interactive_only, so a key can trade on the venue but never send funds out or hand the account over.',
     referenceMore:
       'This table lists every trading REST route, each once. The live inventory, GET /api/v1/routes, lists the same routes with who may call each and the scopes a key needs; a route marked as needing futures matching is mounted only while futures orders go through matching.',
-    // Permissions
     permissionsLead:
       'Which permission a key needs for each route. On /api/v1 a key needs trade:read to read and trade:write for anything else; a staff route also needs admin:read, which only a staff session holds, so no key can call one. A key without the scope is refused with scope.denied and a link to this page.',
     permissionsTable: 'Permissions and endpoints',
@@ -58,7 +52,6 @@ export const docsCopy = defineCopy(
     neverOnKey:
       'Never on a key: withdrawing is interactive only. No route takes it from a key; a venue withdrawal through POST /api/v1/venue/prepare and /submit is refused from a key with scope.interactive_only.',
     neverOnKeyStaff: 'Never on a key: only a staff session holds it, so a key is refused on these staff routes.',
-    // OpenAPI and collection
     openapiLead:
       'The same routes as files a program reads: an OpenAPI 3 description, a request collection and an index of these pages for assistants. Each lists the permission, the cost of a call and the refusals.',
     openapiDownload: 'Download the OpenAPI file',
@@ -66,7 +59,6 @@ export const docsCopy = defineCopy(
     llmsOpen: 'Open the docs index for assistants',
     openapiHosts: 'Neither file names a server, because no host is set. The base addresses page shows each host the owner sets.',
     openapiCost: 'Every call costs {cost} from the rate-limit bucket; no route weighs more.',
-    // Quickstart
     quickstartLead: 'From nothing to a first call in four steps.',
     quickstartSteps: 'Quickstart steps',
     stepLabel: 'Step {n}',
@@ -82,7 +74,6 @@ export const docsCopy = defineCopy(
     stepCall: 'Make your first call',
     stepCallBody: 'Read the server time, then a public market, then your balance with your key. The reference lists every route.',
     stepCallLink: 'Open the API reference',
-    // Clock check
     clockCheck: 'Check my clock',
     clockChecking: 'Checking',
     clockOffset: 'Offset {offset} ms',
@@ -127,11 +118,10 @@ export const docsCopy = defineCopy(
     authPolicyRead: 'The window and the test vector are read live from GET /api/identity/trpc/requestSigningPolicy.',
     authVectorTitle: 'Test vector',
     authVectorBody:
-      'One request signed by the server’s own signer with a published TEST secret. Your signer is right when it makes the same text and signature from these parts.',
+      'One request signed by the server’s own signer with a published sample secret. Your signer is right when it makes the same text and signature from these parts.',
     authVectorTable: 'Test vector fields',
     colField: 'Field',
     colValue: 'Value',
-    // Connectivity
     connectivityLead: 'How to reach the API, and how to keep your clock in step with it.',
     connectivityTable: 'Connectivity options',
     colOption: 'Option',
@@ -150,7 +140,6 @@ export const docsCopy = defineCopy(
     hostsLink: 'Open the table of base addresses',
     timeTitle: 'Time synchronisation',
     timeLead: 'Signed calls carry a timestamp. Keep your clock on a standard network time source and check it here.',
-    // Data terms
     dataTermsLead: 'Which market data products you may use, and on what terms.',
     dataTermsTable: 'Market data products and their terms',
     dataTermsWaits: 'No term is published yet: each one reads not set until the owner sets it.',
@@ -167,7 +156,6 @@ export const docsCopy = defineCopy(
     product_candles: 'Candles',
     product_trades: 'Trades',
     product_index: 'Index price',
-    // WebSocket streams (J-developer-09)
     wsLead:
       'Live market data and your own order events over WebSocket: where to connect, how a connection is kept alive, and when another protocol fits better.',
     wsEndpointsTitle: 'Endpoints',
@@ -191,7 +179,10 @@ export const docsCopy = defineCopy(
     wsPingUnset: 'The ping interval is not set.',
     wsPingFailed: 'The ping interval could not be read.',
     wsLimitsTitle: 'Connections per address',
-    wsCap: 'At most {n} open connections from one IP address; one more is closed with ws.per_ip_cap.',
+    wsCap: {
+      one: 'At most {count} open connection from one IP address; one more is closed with ws.per_ip_cap.',
+      other: 'At most {count} open connections from one IP address; one more is closed with ws.per_ip_cap.',
+    },
     wsCapUnset: 'The connection cap per address is not set.',
     wsBan:
       'An address that goes over the cap {storms} times is banned for {seconds} seconds; while banned, its connections close with ws.ip_banned.',
@@ -206,8 +197,6 @@ export const docsCopy = defineCopy(
     guide_rest_use: 'Placing and cancelling orders and reading your account, one request at a time.',
     guide_websocket: 'WebSocket',
     guide_websocket_use: 'Live market data and your own order events as they happen, without polling.',
-    guide_fix: 'FIX',
-    guide_fix_use: 'Institutional order entry over a FIX session.',
     ownedBy: 'Owned by {module}',
     wsStaticNote:
       'The hosts, the ping interval and the limits per address are read live on this page in the app; this text does not repeat them.',
@@ -337,7 +326,7 @@ export const docsCopy = defineCopy(
       authPolicyRead: 'La ventana y el vector de prueba se leen en vivo de GET /api/identity/trpc/requestSigningPolicy.',
       authVectorTitle: 'Vector de prueba',
       authVectorBody:
-        'Una solicitud firmada por el propio firmante del servidor con un secreto TEST publicado. Tu firmante es correcto cuando produce el mismo texto y la misma firma a partir de estas partes.',
+        'Una solicitud firmada por el propio firmante del servidor con un secreto de ejemplo publicado. Tu firmante es correcto cuando produce el mismo texto y la misma firma a partir de estas partes.',
       authVectorTable: 'Campos del vector de prueba',
       colField: 'Campo',
       colValue: 'Valor',
@@ -376,7 +365,6 @@ export const docsCopy = defineCopy(
       product_candles: 'Velas',
       product_trades: 'Operaciones',
       product_index: 'Precio índice',
-      // WebSocket streams (J-developer-09)
       wsLead:
         'Datos de mercado en vivo y los eventos de tus propias órdenes por WebSocket: dónde conectarse, cómo se mantiene viva una conexión y cuándo conviene otro protocolo.',
       wsEndpointsTitle: 'Puntos de conexión',
@@ -401,7 +389,10 @@ export const docsCopy = defineCopy(
       wsPingUnset: 'El intervalo de ping no está definido.',
       wsPingFailed: 'No se pudo leer el intervalo de ping.',
       wsLimitsTitle: 'Conexiones por dirección',
-      wsCap: 'Como máximo {n} conexiones abiertas desde una dirección IP; una más se cierra con ws.per_ip_cap.',
+      wsCap: {
+        one: 'Como máximo {count} conexión abierta desde una dirección IP; una más se cierra con ws.per_ip_cap.',
+        other: 'Como máximo {count} conexiones abiertas desde una dirección IP; una más se cierra con ws.per_ip_cap.',
+      },
       wsCapUnset: 'El límite de conexiones por dirección no está definido.',
       wsBan:
         'Una dirección que supera el límite {storms} veces queda bloqueada {seconds} segundos; mientras tanto, sus conexiones se cierran con ws.ip_banned.',
@@ -416,8 +407,6 @@ export const docsCopy = defineCopy(
       guide_rest_use: 'Colocar y cancelar órdenes y leer tu cuenta, una petición a la vez.',
       guide_websocket: 'WebSocket',
       guide_websocket_use: 'Datos de mercado en vivo y los eventos de tus órdenes en el momento, sin sondeo.',
-      guide_fix: 'FIX',
-      guide_fix_use: 'Entrada de órdenes institucional por una sesión FIX.',
       ownedBy: 'Gestionado por {module}',
       wsStaticNote:
         'Los hosts, el intervalo de ping y los límites por dirección se leen en vivo en esta página de la app; este texto no los repite.',
@@ -546,7 +535,7 @@ export const docsCopy = defineCopy(
       authPolicyRead: 'La fenêtre et le vecteur de test sont lus en direct depuis GET /api/identity/trpc/requestSigningPolicy.',
       authVectorTitle: 'Vecteur de test',
       authVectorBody:
-        'Une requête signée par le propre signataire du serveur avec un secret TEST publié. Votre signataire est juste quand il produit le même texte et la même signature à partir de ces éléments.',
+        'Une requête signée par le propre signataire du serveur avec un secret d’exemple publié. Votre signataire est juste quand il produit le même texte et la même signature à partir de ces éléments.',
       authVectorTable: 'Champs du vecteur de test',
       colField: 'Champ',
       colValue: 'Valeur',
@@ -584,7 +573,6 @@ export const docsCopy = defineCopy(
       product_candles: 'Bougies',
       product_trades: 'Transactions',
       product_index: 'Prix de l’indice',
-      // WebSocket streams (J-developer-09)
       wsLead:
         'Données de marché en direct et événements de vos propres ordres par WebSocket : où se connecter, comment une connexion reste active, et quand un autre protocole convient mieux.',
       wsEndpointsTitle: 'Points de connexion',
@@ -610,7 +598,10 @@ export const docsCopy = defineCopy(
       wsPingUnset: 'L’intervalle de ping n’est pas défini.',
       wsPingFailed: 'L’intervalle de ping n’a pas pu être lu.',
       wsLimitsTitle: 'Connexions par adresse',
-      wsCap: 'Au plus {n} connexions ouvertes depuis une adresse IP ; une de plus est fermée avec ws.per_ip_cap.',
+      wsCap: {
+        one: 'Au plus {count} connexion ouverte depuis une adresse IP ; une de plus est fermée avec ws.per_ip_cap.',
+        other: 'Au plus {count} connexions ouvertes depuis une adresse IP ; une de plus est fermée avec ws.per_ip_cap.',
+      },
       wsCapUnset: 'La limite de connexions par adresse n’est pas définie.',
       wsBan:
         'Une adresse qui dépasse la limite {storms} fois est bannie pendant {seconds} secondes ; pendant ce temps, ses connexions sont fermées avec ws.ip_banned.',
@@ -625,8 +616,6 @@ export const docsCopy = defineCopy(
       guide_rest_use: 'Passer et annuler des ordres et lire votre compte, une requête à la fois.',
       guide_websocket: 'WebSocket',
       guide_websocket_use: 'Données de marché en direct et événements de vos ordres au moment où ils arrivent, sans interrogation répétée.',
-      guide_fix: 'FIX',
-      guide_fix_use: 'Saisie d’ordres institutionnelle par une session FIX.',
       ownedBy: 'Géré par {module}',
       wsStaticNote:
         'Les hôtes, l’intervalle de ping et les limites par adresse sont lus en direct sur cette page de l’app ; ce texte ne les répète pas.',

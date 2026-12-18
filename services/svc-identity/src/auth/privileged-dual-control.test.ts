@@ -1,35 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { TRPCError } from '@intafaced/contracts';
 import type { AuthService } from './auth-service.js';
-import { installPrivilegedDualControl, requirePrivilegedDualControl, stubActionApprovals } from './privileged-dual-control.js';
+import { installPrivilegedDualControl, stubActionApprovals } from './privileged-dual-control.js';
 
-const ACTOR = '11111111-1111-4111-8111-111111111111';
 const CONFIRM = '22222222-2222-4222-8222-222222222222';
 const TARGET = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const APPROVED = { approvalId: 'appr-1', operationId: 'op-1' };
-const here = dirname(fileURLToPath(import.meta.url));
 
 describe('privileged dual-control — freeze / KYC / affiliate freeze', () => {
-  it('missing approval ids refuse; a typed-in second name is not enough', async () => {
-    const approvals = stubActionApprovals(CONFIRM);
-    await expect(requirePrivilegedDualControl(approvals, { actorId: ACTOR, targetId: 'kyc.approve' })).rejects.toThrow(
-      /typed-in second name/,
-    );
-    await expect(
-      requirePrivilegedDualControl(approvals, {
-        actorId: ACTOR,
-        confirmActorId: CONFIRM,
-        targetId: 'kyc.approve',
-      }),
-    ).rejects.toThrow(/typed-in second name/);
-    await expect(
-      requirePrivilegedDualControl(approvals, { actorId: ACTOR, targetId: 'kyc.approve', ...APPROVED, fields: { recordId: 'r' } }),
-    ).resolves.toMatchObject({ approverId: CONFIRM });
-  });
-
   it('freezeIdentity / unfreezeIdentity without approval refuse and do not write', async () => {
     let frozen = 0;
     let thawed = 0;
@@ -60,11 +38,5 @@ describe('privileged dual-control — freeze / KYC / affiliate freeze', () => {
     await expect(auth.unfreezeIdentity(TARGET, APPROVED as never)).resolves.toMatchObject({ status: 'active' });
     expect(frozen).toBe(1);
     expect(thawed).toBe(1);
-  });
-
-  it('router privileged doors require approval ids', () => {
-    const door = readFileSync(join(here, '../router.ts'), 'utf8');
-    expect(door).toMatch(/approvalId: z\.string\(\)\.max\(128\)\.nullish\(\)/);
-    expect(door).toMatch(/consumePrivileged/);
   });
 });

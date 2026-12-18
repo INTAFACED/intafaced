@@ -1,12 +1,20 @@
 import { keyRateLimitSchema, type KeyRateLimit } from '@intafaced/contracts/api-rate-limits';
 import { z } from 'zod';
 import { publicProcedure, router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
+import { transaction } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { ApiKeyAccountError } from './auth/api-key-account.js';
 import { AuthError, assertDelegateCannotGrant } from './auth/auth-service.js';
 import { optionalFactorProof, guardedApiKeyAction, type ApiKeyFactorGate } from './auth/api-key-fresh-factor.js';
-import { assertApiKeyAccount, assertPortfolioKeyRoom, bindApiKeyAccount, requestAccountAls } from './auth/bind-api-key-account.js';
+import {
+  assertApiKeyAccount,
+  assertPortfolioKeyRoom,
+  bindApiKeyAccount,
+  publishedPortfolioKeyCap,
+  requestAccountAls,
+} from './auth/bind-api-key-account.js';
 import { assertEdgeSignedRequest, requestSignAls, requestSignWireSchema } from './auth/api-key-request-sign.js';
+import { assertNotOrderKeyOnLegacyDoor } from './auth/api-key-signs-by-default.js';
 import { mintApiKeyBoundToAccount } from './auth/mint-api-key-account.js';
 import type { ApiKeyMinter } from './auth/mint-api-key-ip.js';
 import { userCopy } from './user-copy.js';
@@ -74,54 +82,73 @@ function toAccountTrpc(err: unknown): never {
   throw new TRPCError({ code: 'BAD_REQUEST', message: (err as Error).message, cause: err });
 }
 
-/**
- * Top-level mint / bind / assert / exchange-for-account (not nested under apiKeys)
- * so mergeRouters cannot replace apiKeys.exchange. identity:write except the
- * public named-account exchange. Empty account id refuses.
- */
-export function createApiKeyAccountRouter(
-  sql: Sql,
-  minter: AccountExchanger,
-  gate: ApiKeyFactorGate,
-  /** The owner's `IDENTITY_PORTFOLIO_KEYS_MAX`: these doors bind keys to a sub-account too, so they keep its cap. */
-  portfolioKeyCap: number | null,
-) {
+const inlineSchema1 = z.object({ keyId: z.string().guid(), accountId: z.string().guid() });
+const inlineSchema2 = z.object({ id: z.string().guid(), accountId: z.string().guid() });
+const inlineSchema3 = z.object({
+  name: z.string().min(1).max(64),
+  scopes: z.array(z.string()).min(1),
+  accountId: z.string().guid(),
+  factorProof: optionalFactorProof,
+  domainWhitelist: z.array(z.string()).optional(),
+  mode: z.enum(['live', 'sandbox']).optional(),
+});
+const inlineSchema4 = z.object({
+  id: z.string(),
+  key: z.string(),
+  prefix: z.string(),
+  mode: z.enum(['live', 'sandbox']),
+  accountId: z.string(),
+});
+const inlineSchema5 = z.object({ keyId: z.string().guid(), accountId: z.string().guid() });
+const inlineSchema6 = z.object({ id: z.string().guid(), accountId: z.string().guid() });
+const inlineSchema7 = z.object({
+  key: z.string().min(8).max(200),
+  accountId: z.string().guid(),
+  request: requestSignWireSchema.optional(),
+});
+const inlineSchema8 = z.object({
+  accessToken: z.string(),
+  expiresAt: z.string(),
+  userId: z.string().guid(),
+  keyId: z.string().guid(),
+  scopes: z.array(z.string()),
+  mode: z.enum(['live', 'sandbox']),
+  accountId: z.string().guid(),
+  requireSignature: z.boolean().optional(),
+  requireNonEmptyIpAllowlist: z.boolean().optional(),
+  ipAllowlist: z.array(z.string()).optional(),
+  rateLimit: keyRateLimitSchema.nullable().optional(),
+  apiVersionDefault: z.string().nullable().optional(),
+});
+
+export function createApiKeyAccountRouter(sql: Sql, minter: AccountExchanger, gate: ApiKeyFactorGate, portfolioKeyCap: number | null) {
   return router({
     bindApiKeyAccount: scopedProcedure('identity:write')
-      .input(z.object({ keyId: z.string().guid(), accountId: z.string().guid() }))
-      .output(z.object({ id: z.string().guid(), accountId: z.string().guid() }))
+      .input(inlineSchema1)
+      .output(inlineSchema2)
       .mutation(async ({ ctx, input }) => {
         try {
           assertDelegateCannotGrant(ctx.principal.kid);
-          await assertPortfolioKeyRoom(sql, ctx.principal.userId, input.accountId, portfolioKeyCap, input.keyId);
-          return await bindApiKeyAccount(sql, ctx.principal.userId, input.keyId, input.accountId);
+          const cap = publishedPortfolioKeyCap(portfolioKeyCap);
+          return await transaction(
+            sql,
+            async (tx) => {
+              await assertPortfolioKeyRoom(tx, ctx.principal.userId, input.accountId, cap, input.keyId);
+              return bindApiKeyAccount(tx, ctx.principal.userId, input.keyId, input.accountId);
+            },
+            { isolation: 'read committed' },
+          );
         } catch (err) {
           toAccountTrpc(err);
         }
       }),
     mintApiKeyBoundToAccount: scopedProcedure('identity:write')
-      .input(
-        z.object({
-          name: z.string().min(1).max(64),
-          scopes: z.array(z.string()).min(1),
-          accountId: z.string().guid(),
-          factorProof: optionalFactorProof,
-          domainWhitelist: z.array(z.string()).optional(),
-          mode: z.enum(['live', 'sandbox']).optional(),
-        }),
-      )
-      .output(
-        z.object({
-          id: z.string(),
-          key: z.string(),
-          prefix: z.string(),
-          mode: z.enum(['live', 'sandbox']),
-          accountId: z.string(),
-        }),
-      )
+      .input(inlineSchema3)
+      .output(inlineSchema4)
       .mutation(async ({ ctx, input }) => {
         try {
           assertDelegateCannotGrant(ctx.principal.kid);
+          assertNotOrderKeyOnLegacyDoor(input.scopes);
           return await guardedApiKeyAction(gate, ctx.principal, input.factorProof, { action: 'create', scopes: input.scopes }, (scope) =>
             mintApiKeyBoundToAccount(scope, scope.tx, {
               userId: ctx.principal.userId,
@@ -140,8 +167,8 @@ export function createApiKeyAccountRouter(
         }
       }),
     assertApiKeyAccount: scopedProcedure('identity:write')
-      .input(z.object({ keyId: z.string().guid(), accountId: z.string().guid() }))
-      .output(z.object({ id: z.string().guid(), accountId: z.string().guid() }))
+      .input(inlineSchema5)
+      .output(inlineSchema6)
       .mutation(async ({ ctx, input }) => {
         try {
           return await assertApiKeyAccount(sql, ctx.principal.userId, input.keyId, input.accountId);
@@ -149,34 +176,9 @@ export function createApiKeyAccountRouter(
           toAccountTrpc(err);
         }
       }),
-    /**
-     * Public: long-lived key + named account → short-lived access JWT.
-     * Bound keys must name the bound account. Empty account id refuses.
-     */
     exchangeApiKeyForAccount: publicProcedure
-      .input(
-        z.object({
-          key: z.string().min(8).max(200),
-          accountId: z.string().guid(),
-          request: requestSignWireSchema.optional(),
-        }),
-      )
-      .output(
-        z.object({
-          accessToken: z.string(),
-          expiresAt: z.string(),
-          userId: z.string().guid(),
-          keyId: z.string().guid(),
-          scopes: z.array(z.string()),
-          mode: z.enum(['live', 'sandbox']),
-          accountId: z.string().guid(),
-          requireSignature: z.boolean().optional(),
-          requireNonEmptyIpAllowlist: z.boolean().optional(),
-          ipAllowlist: z.array(z.string()).optional(),
-          rateLimit: keyRateLimitSchema.nullable().optional(),
-          apiVersionDefault: z.string().nullable().optional(),
-        }),
-      )
+      .input(inlineSchema7)
+      .output(inlineSchema8)
       .mutation(async ({ input, ctx }) => {
         try {
           assertEdgeSignedRequest(ctx.service, input.request);

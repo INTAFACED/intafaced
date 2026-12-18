@@ -1,8 +1,6 @@
-import { defineCopy } from '../../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../../shared/i18n';
 
-// Person-to-person depth: the escrow path, chat, placing an order, the offer form, order and offer filters.
 const en = {
-  // Escrow path
   escrowTitle: 'Where this order is',
   stepCreated: 'Order opened',
   stepEscrowed: 'Asset held in escrow',
@@ -43,14 +41,12 @@ const en = {
   deadlineLeft: '{hours} h {minutes} min left',
   deadlinePast: '{hours} h {minutes} min past the deadline',
   deadlinePastHint: 'The deadline has passed. Check the order status, or open a dispute if the payment is stuck.',
-  // Dispute progress
   disputeProgress: 'Dispute progress',
   stageOpened: 'Opened',
   stageEvidence: 'Evidence',
   stageReview: 'Moderator review',
   stageRuled: 'Ruling',
   disputeOverdue: 'This dispute is past its deadline.',
-  // Chat
   chatEmpty: 'No messages yet.',
   chatPickTitle: 'Choose an order',
   chatPickBody:
@@ -59,7 +55,6 @@ const en = {
   chatLabel: 'Message',
   chatPlaceholder: 'Write a message',
   chatSend: 'Send message',
-  // Placing an order
   takeTitle: 'Place an order',
   takeAmount: 'Quantity in {asset}',
   takeMethod: 'Payment method',
@@ -123,6 +118,19 @@ const en = {
     'You already have {cap} ongoing orders, the most you can hold at once. Finish or cancel one to place another. Nothing was placed.',
   failOrderCapPlain:
     'You already have the most ongoing orders you can hold at once. Finish or cancel one to place another. Nothing was placed.',
+  failReqOrders: {
+    one: 'This ad asks for at least {count} finished order; you have {current}. Nothing was placed.',
+    other: 'This ad asks for at least {count} finished orders; you have {current}. Nothing was placed.',
+  },
+  failReqRate: 'This ad asks for a completion rate of at least {required}%; yours is {current}%. Nothing was placed.',
+  failReqRateNone: 'This ad asks for a completion rate of at least {required}%; you have no finished order yet. Nothing was placed.',
+  failReqLevel: 'This ad asks for verification level {required} or higher; yours is {current}. Nothing was placed.',
+  failReqLevelNone: 'This ad asks for verification level {required} or higher, and your level could not be read. Nothing was placed.',
+  failRequirementPlain: 'You do not meet what this ad asks of the person who takes it. Nothing was placed.',
+  reqLevelNone: 'None',
+  reqLevelBasic: 'Basic',
+  reqLevelFull: 'Full',
+  reqLevelInstitutional: 'Institutional',
   failOrderCapUntil: 'The soonest of them reaches its deadline at {time}.',
   failOrderCapOpen: 'Your ongoing orders',
   failOrderCapOrder: 'Order {ref}',
@@ -175,10 +183,9 @@ const en = {
   takeStepUpCodeHint: 'The 6 digits your authenticator app shows now.',
   takeStepUpCodeShort: 'Enter the 6 digits from your authenticator app.',
   takeStepUpNoFactor:
-    'Placing an order needs your authenticator app or a passkey, and none is saved on this account. Add one in Security first; placing without one is refused and nothing is held.',
-  takeStepUpSendWithout: 'Place order',
+    'Placing an order needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this order goes on.',
   takeStepUpConfirmed: 'You confirmed it’s you here, so this order needs no new check until {time}.',
-  takeFiatAmount: 'Or the amount in {fiat}',
+  takeFiatAmount: 'Amount in {fiat}',
   takeFiatHint: 'The service turns it into {asset} at this ad’s price, rounded down so you never pay more than you typed.',
   takeFiatConverting: 'Working out the {asset} amount…',
   quoteLocking: 'Holding this price…',
@@ -203,7 +210,6 @@ const en = {
   failGeneric: 'We couldn’t place this order. Nothing was reserved or taken. Try again in a moment.',
   failQuote: 'We couldn’t get a quote right now. Nothing has been reserved. Change the quantity or try again in a moment.',
   takeNoMethods: 'This offer lists no usable payment method.',
-  // Offer form
   formCreateTitle: 'Create an offer',
   formEditTitle: 'Edit offer',
   sideLabel: 'Offer type',
@@ -221,7 +227,7 @@ const en = {
   fieldMax: 'Maximum per order',
   fieldTotal: 'Total quantity (optional)',
   fieldMethods: 'Payment methods',
-  fieldTerms: 'Terms (optional)',
+  fieldTerms: 'Notes and terms (optional)',
   methodsNone: 'No payment methods are registered yet.',
   methodsLoading: 'Loading payment methods…',
   problemRequired: 'Required',
@@ -245,12 +251,11 @@ const en = {
   noChanges: 'No changes from the live offer.',
   backToOffers: 'Go to Your offers',
   editOffer: 'Edit offer',
-  // Offer and order filters
-  tabAllOffers: 'All',
   tabBuy: 'I want to buy',
   tabSell: 'I want to sell',
   filterMethod: 'Payment method',
   anyMethod: 'Any method',
+  anyAsset: 'All assets',
   makerNotice: 'Showing only offers from member {maker}.',
   makerClear: 'Show all offers',
   ordersAll: 'All',
@@ -261,9 +266,10 @@ const en = {
   ordersFilterLabel: 'Filter orders',
   ordersCountsNote: 'Counts cover the orders loaded on this page.',
   ordersNone: 'No orders in this view.',
-  offersNoneBoardTitle: 'No offers match',
-  offersNoneBoardBody: 'Try other filters, or check again later.',
-  // Counterparty
+  offersNonePost: 'Post your own offer',
+  offersNonePostWaits: 'Posting your own offer waits for {reason}.',
+  offersNoneDeposit: 'Deposit from your wallet',
+  offersNoneConvert: 'Convert what you hold',
   cpTheirOffers: 'See their offers',
   cpFollow: 'Follow',
   cpBlock: 'Block',
@@ -272,7 +278,6 @@ const en = {
     'A counterparty is the other person in a trade. Open someone from an offer or an order to see their completion rate, release speed, disputes and badges.',
   cpPickOffers: 'Browse offers',
   cpPickOrders: 'Go to Your orders',
-  // Offer board and detail: who is on the other side
   yourOffer: 'Your offer',
   sideBuyFrom: 'Buy {asset} from this seller',
   sideSellTo: 'Sell {asset} to this buyer',
@@ -291,6 +296,13 @@ const en = {
   durSeconds: '{s} s',
   durMinutes: '{m} min',
   durHours: '{h} h {m} min',
+  howTitle: 'How an order works',
+  howPickTitle: 'Pick an offer',
+  howPickBody: 'Its price, fee and amounts are held while you place the order.',
+  howPayTitle: 'Pay the seller',
+  howPayBody: 'By their payment method, outside the app, then mark it paid. No Cancel once paid: open a dispute instead.',
+  howReleaseTitle: 'The seller releases',
+  howReleaseBody: 'The coins leave escrow to you. If they don’t, open a dispute.',
 } as const;
 
 const es = {
@@ -412,6 +424,20 @@ const es = {
     'Ya tienes {cap} pedidos en curso, el máximo que puedes tener a la vez. Termina o cancela uno para hacer otro. No se hizo nada.',
   failOrderCapPlain:
     'Ya tienes el máximo de pedidos en curso que puedes tener a la vez. Termina o cancela uno para hacer otro. No se hizo nada.',
+  failReqOrders: {
+    one: 'Este anuncio pide al menos {count} orden terminada; tienes {current}. No se creó nada.',
+    other: 'Este anuncio pide al menos {count} órdenes terminadas; tienes {current}. No se creó nada.',
+  },
+  failReqRate: 'Este anuncio pide una tasa de finalización de al menos {required} %; la tuya es {current} %. No se creó nada.',
+  failReqRateNone:
+    'Este anuncio pide una tasa de finalización de al menos {required} %; aún no tienes ninguna orden terminada. No se creó nada.',
+  failReqLevel: 'Este anuncio pide el nivel de verificación {required} o superior; el tuyo es {current}. No se creó nada.',
+  failReqLevelNone: 'Este anuncio pide el nivel de verificación {required} o superior, y no se pudo leer tu nivel. No se creó nada.',
+  failRequirementPlain: 'No cumples lo que este anuncio pide a quien lo toma. No se creó nada.',
+  reqLevelNone: 'Ninguno',
+  reqLevelBasic: 'Básico',
+  reqLevelFull: 'Completo',
+  reqLevelInstitutional: 'Institucional',
   failOrderCapUntil: 'El más próximo llega a su plazo a las {time}.',
   failOrderCapOpen: 'Tus pedidos en curso',
   failOrderCapOrder: 'Pedido {ref}',
@@ -465,10 +491,9 @@ const es = {
   takeStepUpCodeHint: 'Los 6 dígitos que muestra ahora tu app de autenticación.',
   takeStepUpCodeShort: 'Introduce los 6 dígitos de tu app de autenticación.',
   takeStepUpNoFactor:
-    'Hacer un pedido necesita tu app de autenticación o una passkey, y esta cuenta no tiene ninguna. Añade una en Seguridad primero; sin ella el pedido se rechaza y no se retiene nada.',
-  takeStepUpSendWithout: 'Hacer el pedido',
+    'Hacer un pedido necesita un segundo factor y no tienes ninguno. Una passkey es tu huella, tu cara, el bloqueo de pantalla o una llave de seguridad. Añade una aquí y este pedido continúa.',
   takeStepUpConfirmed: 'Confirmaste aquí que eres tú, así que este pedido no necesita otra comprobación hasta las {time}.',
-  takeFiatAmount: 'O el importe en {fiat}',
+  takeFiatAmount: 'Importe en {fiat}',
   takeFiatHint:
     'El servicio lo convierte en {asset} al precio de este anuncio, redondeando a la baja para que nunca pagues más de lo escrito.',
   takeFiatConverting: 'Calculando el importe en {asset}…',
@@ -513,7 +538,7 @@ const es = {
   fieldMax: 'Máximo por pedido',
   fieldTotal: 'Cantidad total (opcional)',
   fieldMethods: 'Métodos de pago',
-  fieldTerms: 'Condiciones (opcional)',
+  fieldTerms: 'Notas y condiciones (opcional)',
   methodsNone: 'Aún no hay métodos de pago registrados.',
   methodsLoading: 'Cargando métodos de pago…',
   problemRequired: 'Obligatorio',
@@ -537,11 +562,11 @@ const es = {
   noChanges: 'Sin cambios respecto a la oferta activa.',
   backToOffers: 'Ir a Tus ofertas',
   editOffer: 'Editar oferta',
-  tabAllOffers: 'Todas',
   tabBuy: 'Quiero comprar',
   tabSell: 'Quiero vender',
   filterMethod: 'Método de pago',
   anyMethod: 'Cualquier método',
+  anyAsset: 'Todos los activos',
   makerNotice: 'Mostrando solo las ofertas del miembro {maker}.',
   makerClear: 'Mostrar todas las ofertas',
   ordersAll: 'Todos',
@@ -552,8 +577,10 @@ const es = {
   ordersFilterLabel: 'Filtrar pedidos',
   ordersCountsNote: 'Los totales cubren los pedidos cargados en esta página.',
   ordersNone: 'No hay pedidos en esta vista.',
-  offersNoneBoardTitle: 'Ninguna oferta coincide',
-  offersNoneBoardBody: 'Prueba otros filtros o vuelve a comprobarlo más tarde.',
+  offersNonePost: 'Publica tu propia oferta',
+  offersNonePostWaits: 'Publicar tu propia oferta espera {reason}.',
+  offersNoneDeposit: 'Deposita desde tu monedero',
+  offersNoneConvert: 'Convierte lo que tienes',
   cpTheirOffers: 'Ver sus ofertas',
   cpFollow: 'Seguir',
   cpBlock: 'Bloquear',
@@ -580,7 +607,14 @@ const es = {
   durSeconds: '{s} s',
   durMinutes: '{m} min',
   durHours: '{h} h {m} min',
-} satisfies Record<keyof typeof en, string>;
+  howTitle: 'Cómo funciona un pedido',
+  howPickTitle: 'Elige una oferta',
+  howPickBody: 'Su precio, su comisión y sus importes se mantienen mientras haces el pedido.',
+  howPayTitle: 'Paga al vendedor',
+  howPayBody: 'Con su método de pago, fuera de la app, y márcalo como pagado. Una vez pagado no se cancela: abre una disputa.',
+  howReleaseTitle: 'El vendedor libera',
+  howReleaseBody: 'Las monedas salen del depósito hacia ti. Si no lo hace, abre una disputa.',
+} satisfies Record<keyof typeof en, CopyMessage>;
 
 const fr = {
   escrowTitle: 'Où en est cette commande',
@@ -703,6 +737,21 @@ const fr = {
     'Vous avez déjà {cap} commandes en cours, le maximum autorisé en même temps. Terminez ou annulez-en une pour en passer une autre. Rien n’a été passé.',
   failOrderCapPlain:
     'Vous avez déjà le maximum de commandes en cours autorisé en même temps. Terminez ou annulez-en une pour en passer une autre. Rien n’a été passé.',
+  failReqOrders: {
+    one: 'Cette annonce demande au moins {count} ordre terminé ; vous en avez {current}. Rien n’a été passé.',
+    other: 'Cette annonce demande au moins {count} ordres terminés ; vous en avez {current}. Rien n’a été passé.',
+  },
+  failReqRate: 'Cette annonce demande un taux de réalisation d’au moins {required} % ; le vôtre est de {current} %. Rien n’a été passé.',
+  failReqRateNone:
+    'Cette annonce demande un taux de réalisation d’au moins {required} % ; vous n’avez encore aucun ordre terminé. Rien n’a été passé.',
+  failReqLevel: 'Cette annonce demande le niveau de vérification {required} ou supérieur ; le vôtre est {current}. Rien n’a été passé.',
+  failReqLevelNone:
+    'Cette annonce demande le niveau de vérification {required} ou supérieur, et votre niveau n’a pas pu être lu. Rien n’a été passé.',
+  failRequirementPlain: 'Vous ne remplissez pas ce que cette annonce demande à qui la prend. Rien n’a été passé.',
+  reqLevelNone: 'Aucun',
+  reqLevelBasic: 'Basique',
+  reqLevelFull: 'Complet',
+  reqLevelInstitutional: 'Institutionnel',
   failOrderCapUntil: 'La plus proche atteint son échéance à {time}.',
   failOrderCapOpen: 'Vos commandes en cours',
   failOrderCapOrder: 'Commande {ref}',
@@ -759,10 +808,9 @@ const fr = {
   takeStepUpCodeHint: 'Les 6 chiffres affichés maintenant par votre app d’authentification.',
   takeStepUpCodeShort: 'Saisissez les 6 chiffres de votre app d’authentification.',
   takeStepUpNoFactor:
-    'Passer une commande demande votre app d’authentification ou une passkey, et ce compte n’en a aucune. Ajoutez-en une dans Sécurité d’abord ; sans elle la commande est refusée et rien n’est bloqué.',
-  takeStepUpSendWithout: 'Passer la commande',
+    'Passer une commande demande un second facteur et vous n’en avez aucun. Une passkey est votre empreinte, votre visage, le verrouillage de l’écran ou une clé de sécurité. Ajoutez-en une ici et cette commande continue.',
   takeStepUpConfirmed: 'Vous avez confirmé ici que c’est vous, cette commande ne demande donc pas d’autre vérification avant {time}.',
-  takeFiatAmount: 'Ou le montant en {fiat}',
+  takeFiatAmount: 'Montant en {fiat}',
   takeFiatHint:
     'Le service le convertit en {asset} au prix de cette annonce, arrondi à l’inférieur pour ne jamais payer plus que le montant saisi.',
   takeFiatConverting: 'Calcul du montant en {asset}…',
@@ -809,7 +857,7 @@ const fr = {
   fieldMax: 'Maximum par commande',
   fieldTotal: 'Quantité totale (facultatif)',
   fieldMethods: 'Modes de paiement',
-  fieldTerms: 'Conditions (facultatif)',
+  fieldTerms: 'Notes et conditions (facultatif)',
   methodsNone: 'Aucun mode de paiement n’est encore enregistré.',
   methodsLoading: 'Chargement des modes de paiement…',
   problemRequired: 'Obligatoire',
@@ -834,11 +882,11 @@ const fr = {
   noChanges: 'Aucune modification par rapport à l’offre en ligne.',
   backToOffers: 'Aller à Vos offres',
   editOffer: 'Modifier l’offre',
-  tabAllOffers: 'Toutes',
   tabBuy: 'Je veux acheter',
   tabSell: 'Je veux vendre',
   filterMethod: 'Mode de paiement',
   anyMethod: 'Tout mode',
+  anyAsset: 'Tous les actifs',
   makerNotice: 'Seules les offres du membre {maker} sont affichées.',
   makerClear: 'Afficher toutes les offres',
   ordersAll: 'Toutes',
@@ -849,8 +897,10 @@ const fr = {
   ordersFilterLabel: 'Filtrer les commandes',
   ordersCountsNote: 'Les totaux portent sur les commandes chargées sur cette page.',
   ordersNone: 'Aucune commande dans cette vue.',
-  offersNoneBoardTitle: 'Aucune offre ne correspond',
-  offersNoneBoardBody: 'Essayez d’autres filtres ou revenez plus tard.',
+  offersNonePost: 'Publiez votre propre offre',
+  offersNonePostWaits: 'Publier votre propre offre attend {reason}.',
+  offersNoneDeposit: 'Déposez depuis votre portefeuille',
+  offersNoneConvert: 'Convertissez ce que vous détenez',
   cpTheirOffers: 'Voir ses offres',
   cpFollow: 'Suivre',
   cpBlock: 'Bloquer',
@@ -877,6 +927,13 @@ const fr = {
   durSeconds: '{s} s',
   durMinutes: '{m} min',
   durHours: '{h} h {m} min',
-} satisfies Record<keyof typeof en, string>;
+  howTitle: 'Comment fonctionne un ordre',
+  howPickTitle: 'Choisissez une offre',
+  howPickBody: 'Son prix, ses frais et ses montants sont tenus pendant que vous passez l’ordre.',
+  howPayTitle: 'Payez le vendeur',
+  howPayBody: 'Par son moyen de paiement, hors de l’app, puis marquez-le payé. Plus d’annulation une fois payé : ouvrez un litige.',
+  howReleaseTitle: 'Le vendeur libère',
+  howReleaseBody: 'Les cryptos quittent le séquestre vers vous. Sinon, ouvrez un litige.',
+} satisfies Record<keyof typeof en, CopyMessage>;
 
 export const p2pDepth = defineCopy('pay.p2p.depth', en, { es, fr });

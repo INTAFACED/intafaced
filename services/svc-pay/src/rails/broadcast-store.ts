@@ -1,24 +1,4 @@
-/**
- * Idempotent outbound broadcast journal.
- *
- * `ChainSendRequest.idempotencyKey` must never produce a second spend. DIRECTION
- * §3.1 / D26-P1-P9: the signed raw transaction is persisted before
- * eth_sendRawTransaction so a crash mid-broadcast resumes the same bytes.
- *
- * Ordering for Class M:
- *   1. `claim` — exactly one caller may sign for a key (`mine`), or resume
- *      a persisted signed payload (`resume`), or converge on a hash (`done`)
- *   2. `putSigned` — journal signed raw **before** any broadcast RPC
- *   3. `eth_sendRawTransaction` (identical bytes on resume)
- *   4. `put` the returned hash **before** waiting for the receipt
- *   5. wait for receipt (retryable; hash already journalled)
- *
- * The port talks to this interface, not to Postgres, so the conformance suite
- * and unit tests can use the in-memory implementation. Production multi-replica
- * MUST supply a durable store — `MemoryBroadcastStore` is single-process only.
- */
-
-/** The key was answered `not_sent` and its money may already be given back: nothing is signed or sent under it. */
+import type { TaggedSql } from '../tagged-sql.js';
 export class BroadcastClosedError extends Error {
   constructor(readonly idempotencyKey: string) {
     super(`durable broadcast refused for ${idempotencyKey}: the key was answered not_sent and is closed`);
@@ -26,14 +6,9 @@ export class BroadcastClosedError extends Error {
   }
 }
 
-/** Sentinel while a worker owns the right to broadcast but has not yet put a hash. */
 export const BROADCAST_PENDING = '__pending__' as const;
 
-/**
- * Sentinel for a key a status query answered `not_sent` (PayoutQuery.tla, NeverPaidTwice): a reconciler gives the held
- * money back on that answer, so no send may ever leave under the key afterwards.
- */
-export const BROADCAST_CLOSED = '__closed__' as const;
+const BROADCAST_CLOSED = '__closed__' as const;
 
 export type ClaimResult =
   | { readonly kind: 'mine' }
@@ -42,12 +17,6 @@ export type ClaimResult =
   | { readonly kind: 'closed' };
 
 const MINT: unique symbol = Symbol('KeyClosed');
-/**
- * Proof that `BroadcastStore.close` took the key: nothing was or ever will be sent under it. Only this module can make
- * one (its constructor needs a token nothing else holds), and a chain port's `not_sent` answer (`ChainSendLookup`)
- * carries it, so a port cannot answer `not_sent` without closing the key first: a `not_sent` that left the key open
- * would let a send still leave after its money was given back.
- */
 export class KeyClosed {
   readonly #minted = true;
   constructor(
@@ -59,47 +28,19 @@ export class KeyClosed {
 }
 const keyClosed = (idempotencyKey: string): KeyClosed => new KeyClosed(MINT, idempotencyKey);
 
-/**
- * `KeyClosed`: nothing was or will ever be sent under the key. `held`: a send has journalled signed bytes under the key,
- * or its hash has landed, so it may have left.
- */
 export type CloseResult = KeyClosed | 'held';
 
 const isHash = (v: string | null | undefined): v is string => Boolean(v) && v !== BROADCAST_PENDING && v !== BROADCAST_CLOSED;
 
 export interface BroadcastStore {
-  /** Prior txHash for this business key, or null if never completed. */
   get(idempotencyKey: string): Promise<string | null>;
-  /**
-   * Atomically reserve the key for broadcast. Exactly one concurrent caller
-   * receives `mine` for a fresh key; callers that find a persisted signed raw
-   * with no hash yet receive `resume`; others receive `done` once a hash lands.
-   */
   claim(idempotencyKey: string): Promise<ClaimResult>;
-  /**
-   * Persist signed raw bytes before broadcast. Refuses to overwrite a different
-   * signed payload for the same key. No-op (idempotent) when the same bytes
-   * are already stored.
-   */
   putSigned(idempotencyKey: string, signedRaw: string): Promise<void>;
-  /**
-   * Record a broadcast. If the key already holds a real hash, leave it and
-   * return it — never overwrite. Pending sentinels are replaced by the hash.
-   */
   put(idempotencyKey: string, txHash: string): Promise<string>;
-  /** True once signed raw is journalled (resume-able). Required before RPC. */
   hasSigned(idempotencyKey: string): Promise<boolean>;
-  /**
-   * Close the key for a `not_sent` answer. A fresh key is taken with the same atomic insert `claim` uses; a key a send
-   * has claimed but not yet journalled signed bytes for is taken from it, so a sender that died or whose signer threw
-   * there leaves no claim nothing could ever answer. Either way every later `claim` answers `closed` and `putSigned`
-   * refuses, so nothing is sent: a send still signing fails at `putSigned`, before any broadcast. Signed bytes or a hash
-   * already journalled: `held`.
-   */
   close(idempotencyKey: string): Promise<CloseResult>;
 }
 
-/** In-memory journal — tests and single-process local runners. Not multi-replica safe. */
 export class MemoryBroadcastStore implements BroadcastStore {
   private readonly map = new Map<string, string>();
   private readonly signed = new Map<string, string>();
@@ -111,7 +52,6 @@ export class MemoryBroadcastStore implements BroadcastStore {
   }
 
   async close(idempotencyKey: string): Promise<CloseResult> {
-    // Check + set with no await between — atomic on the JS event loop, like `claim`.
     const existing = this.map.get(idempotencyKey);
     if (!existing || (existing === BROADCAST_PENDING && !this.signed.has(idempotencyKey))) {
       this.map.set(idempotencyKey, BROADCAST_CLOSED);
@@ -122,7 +62,6 @@ export class MemoryBroadcastStore implements BroadcastStore {
   }
 
   async claim(idempotencyKey: string): Promise<ClaimResult> {
-    // Check + set with no await between — atomic on the JS event loop.
     const existing = this.map.get(idempotencyKey);
     if (existing === BROADCAST_CLOSED) return { kind: 'closed' };
     if (existing && existing !== BROADCAST_PENDING) {
@@ -149,7 +88,6 @@ export class MemoryBroadcastStore implements BroadcastStore {
     return this.signed.has(idempotencyKey);
   }
 
-  /** True once `close` took the key. */
   isClosed(idempotencyKey: string): boolean {
     return this.map.get(idempotencyKey) === BROADCAST_CLOSED;
   }
@@ -166,7 +104,6 @@ export class MemoryBroadcastStore implements BroadcastStore {
       throw new BroadcastClosedError(idempotencyKey);
     }
     if (existing !== BROADCAST_PENDING) {
-      // Already settled — signed bytes are irrelevant; keep first hash.
       return;
     }
     const prior = this.signed.get(idempotencyKey);
@@ -219,26 +156,11 @@ export class MemoryBroadcastStore implements BroadcastStore {
   }
 }
 
-/**
- * Minimal postgres.js surface used by the durable journal (keeps tests mockable).
- * Call signature is intentionally loose so real `postgres.Sql` is assignable
- * without dragging the full generic library into the type graph.
- */
-export type BroadcastSql = {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  (strings: TemplateStringsArray, ...values: any[]): Promise<readonly any[]>;
-};
+export type BroadcastSql = TaggedSql;
 
 const DEFAULT_PENDING_POLL_MS = 50;
-const DEFAULT_PENDING_MAX_WAITS = 200; // ~10s at 50ms
+const DEFAULT_PENDING_MAX_WAITS = 200;
 
-/**
- * Postgres-backed journal for multi-replica / crash-safe outbound crypto sends.
- *
- * claim uses INSERT … ON CONFLICT DO NOTHING so exactly one replica gets `mine`.
- * Concurrent claimers poll until a signed raw appears (`resume`) or a hash lands
- * (`done`). Crash after putSigned resumes the identical signed payload.
- */
 export class PostgresBroadcastStore implements BroadcastStore {
   constructor(
     private readonly sql: BroadcastSql,
@@ -261,8 +183,6 @@ export class PostgresBroadcastStore implements BroadcastStore {
       RETURNING idempotency_key
     `) as ReadonlyArray<{ idempotency_key: string }>;
     if (inserted.length > 0) return keyClosed(idempotencyKey);
-    // A claim with no signed bytes yet: nothing can have left, and its sender's `putSigned` (which needs the pending
-    // sentinel) now refuses, so taking it is safe whether that sender is gone or only slow.
     const taken = await this.sql`
       UPDATE pay.crypto_broadcasts
       SET tx_hash = ${BROADCAST_CLOSED}, updated_at = now()
@@ -353,7 +273,6 @@ export class PostgresBroadcastStore implements BroadcastStore {
     if (txHash === BROADCAST_PENDING || txHash === BROADCAST_CLOSED) {
       throw new Error('txHash must not be a sentinel');
     }
-    // Only replace pending (or same hash). Never overwrite a different settled hash.
     const updated = (await this.sql`
       UPDATE pay.crypto_broadcasts
       SET tx_hash = ${txHash}, updated_at = now()

@@ -14,13 +14,6 @@ import {
   AGENTS_FLEET_REASSIGN,
 } from '@intafaced/contracts/agents-fleet-procedures';
 
-/**
- * The agent fleet desk's hops (AG-registry-01, AG-control-02), always as the signed-in founder through svc-edge:
- * svc-agents reads the registry and its audit log and runs each switch, writing its own audit row; identity names the
- * accounts the page shows (owners, publishers and the operators who set a switch or wrote an audit row) by handle, in one audited lookup per read. Nothing is
- * cached or kept here.
- */
-
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isString = (v: unknown): v is string => typeof v === 'string';
@@ -76,10 +69,8 @@ export type FleetAnswer =
   { readonly kind: 'ok'; readonly data: unknown } | { readonly kind: 'refused'; readonly code: string; readonly status: number };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** Identity takes at most this many ids in one lookup. */
 const HANDLES_CAP = 200;
 
-/** The account ids a registry page names: owners, publishers and the operators who set or lifted a switch. */
 function registryIds(rows: readonly Json[]): unknown[] {
   const ids: unknown[] = [];
   for (const row of rows) {
@@ -89,7 +80,6 @@ function registryIds(rows: readonly Json[]): unknown[] {
   return ids;
 }
 
-/** The handles of the accounts a page names. An id identity does not answer for stays an id on the page. */
 export async function handlesFor(
   ctx: FounderCallContext,
   named: readonly unknown[],
@@ -100,7 +90,6 @@ export async function handlesFor(
   const handles: Record<string, string> = {};
   for (let at = 0; at < all.length; at += HANDLES_CAP) {
     const result = await founderRecordRead(ctx, IDENTITY_ACCOUNT_DIRECTORY_HANDLES, { ids: all.slice(at, at + HANDLES_CAP) }, parseHandles);
-    // Identity not answering leaves the ids on the page, said so; it never hides the registry svc-agents returned.
     if (result.kind !== 'ok') return { handles, unread: true };
     for (const row of result.data) handles[row.id.toLowerCase()] = row.handle;
   }
@@ -111,7 +100,6 @@ const filterOf = (action: Extract<FleetAction, { action: 'registry' | 'export' }
   ...(action.riskSignal ? { riskSignal: action.riskSignal } : {}),
 });
 
-/** One desk action as the founder. A refusal keeps the service's code. */
 export async function runFleet(ctx: FounderCallContext, action: FleetAction): Promise<FleetAnswer> {
   switch (action.action) {
     case 'registry': {

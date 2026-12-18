@@ -36,6 +36,8 @@ const messages = {
   phoneCodeInvalid: 'Enter the 6-digit code from the text we sent.',
   confirmPhone: 'Confirm phone number',
   resendCode: 'Text a new code',
+  phoneTooSoon: 'A code was texted a moment ago. You can ask for a new one in {seconds} s.',
+  phoneTooSoonPlain: 'A code was texted a moment ago. Wait a moment, then ask again.',
   phoneLinked: 'Signs in with your password.',
   removePhone: 'Remove phone number {phone}',
   phoneSaved: 'Phone number {phone} added. You can sign in with it and your password.',

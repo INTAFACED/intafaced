@@ -1,3 +1,4 @@
+import { payLedgerOver } from '../../ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +16,7 @@ import {
   userAvailable,
   withdrawalHoldAccount,
   type Amount,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -32,14 +33,6 @@ import { SendOutDoor } from './door.js';
 import { setWithdrawFeeUnboundSink, type WithdrawFeeUnboundAlert } from './fee-unbound.js';
 import { assertWithdrawSignerPosture } from './signer-posture.js';
 
-/**
- * J-wallet-05 #6, #4 and #7 against a real Postgres (issue #6517): a send out of the platform needs a custody signer for its
- * network, an address saved and ready on that network, and an accepted quote whose fee rides the hold, the settle and every
- * reverse. TEST figures only: a TEST network fee of 1.5 on top, TEST 300 USDT.
- *
- * The invariant every test ends on: what left `available` is exactly the quote's total debit (or nothing), the fee pot got
- * exactly the quoted fee (or nothing), and no withdrawal hold keeps a remainder.
- */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -67,8 +60,7 @@ const RAIL = 'crypto-native';
 
 type Plan = { reason: string; when: 'before' | 'after' | 'fee_unbound' };
 
-/** A ledger that loses one post's answer: `before` posts nothing and throws, `after` posts and then throws (ack lost). */
-function flakyLedger(inner: MemoryLedger): { ledger: LedgerClient; fail: (plan: Plan) => void } {
+function flakyLedger(inner: MemoryLedger): { ledger: MemoryLedgerBook; fail: (plan: Plan) => void } {
   const plans: Plan[] = [];
   const ledger = new Proxy(inner, {
     get(target, prop, receiver) {
@@ -77,7 +69,6 @@ function flakyLedger(inner: MemoryLedger): { ledger: LedgerClient; fail: (plan: 
           const at = plans.findIndex((p) => p.reason === request.reason);
           if (at === -1) return target.post(request);
           const [plan] = plans.splice(at, 1);
-          // svc-ledger's fee binding door: refuses before anything posts, with its own code.
           if (plan!.when === 'fee_unbound')
             throw new LedgerError('A withdrawal fee must match its posted hold', 'ledger.withdraw_fee_unbound');
           if (plan!.when === 'after') await target.post(request);
@@ -87,7 +78,7 @@ function flakyLedger(inner: MemoryLedger): { ledger: LedgerClient; fail: (plan: 
       const value = Reflect.get(target, prop, receiver) as unknown;
       return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
     },
-  }) as LedgerClient;
+  }) as MemoryLedgerBook;
   return { ledger, fail: (plan) => plans.push(plan) };
 }
 
@@ -117,7 +108,6 @@ describe('a send out of the platform: signer, saved address, quote and fee (real
   }, 30_000);
 
   async function network(id: string, fee = '1.5', assets = ['USDT', 'ETH']): Promise<void> {
-    // TEST rules for each asset on the network (W-withdraw-02), wide enough for every amount these tests quote.
     for (const assetId of assets) {
       await sql`
         INSERT INTO pay.withdrawal_network_rules (asset_id, network_id, minimum, maximum, step, tag, set_by)
@@ -138,7 +128,7 @@ describe('a send out of the platform: signer, saved address, quote and fee (real
     flaky = flakyLedger(memory);
     chain = new MemoryChain();
     rails = new RailRegistry([new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 })]);
-    quoteClock = () => new Date();
+    quoteClock = () => new Date('2040-01-01T00:00:00.000Z');
     quotes = new WithdrawalQuoteService({ sql, now: () => quoteClock() });
     await quotes.setPolicy('founder-a', { feeMode: 'on_top', ttlSeconds: 90 });
     await network('ethereum');
@@ -150,7 +140,6 @@ describe('a send out of the platform: signer, saved address, quote and fee (real
 
   function money(guards: PayGuards = NOOP_GUARDS, purchaseHolds?: PurchaseHoldGuard): UserMoneyService {
     const sendOut = new SendOutDoor({
-      // TEST signer on TEST Ethereum only, as the local stack connects it; TEST Base has none (J-wallet-05 #7).
       signer: assertWithdrawSignerPosture({ APP_ENV: 'test', PAY_TEST_WITHDRAW_SIGNER_NETWORKS: 'ethereum' }),
       settleDepth: 6,
       destinations: {
@@ -160,7 +149,7 @@ describe('a send out of the platform: signer, saved address, quote and fee (real
         },
       },
     });
-    return new UserMoneyService(sql, flaky.ledger, rails, { operatorCreditRails: [], sendOut, guards, purchaseHolds });
+    return new UserMoneyService(sql, payLedgerOver(flaky.ledger), rails, { operatorCreditRails: [], sendOut, guards, purchaseHolds });
   }
 
   const quote = (quoteRef: string, amount = '25', networkId = 'ethereum', assetId = 'USDT', userId = USER) =>
@@ -197,7 +186,6 @@ describe('a send out of the platform: signer, saved address, quote and fee (real
       (e: { code?: string }) => e.code ?? String(e),
     );
 
-  /** Nothing moved, nothing recorded, the quote still free. */
   async function nothingHappened(quoteRef?: string): Promise<void> {
     expect(await available()).toBe('300');
     expect(await feePot()).toBe('0');
@@ -212,7 +200,6 @@ describe('a send out of the platform: signer, saved address, quote and fee (real
       expect(q.totalDebit).toBe('26.5');
       const sent = await send(service, 'w-1', 'q-1');
       expect(sent).toMatchObject({ status: 'sent', networkId: 'ethereum', quoteRef: 'q-1', fee: FEE, amount: amt('25') });
-      // The invariant: what left the balance is the quote's total debit; the fee pot got the fee; the rail took the amount.
       expect(amt('300') - amt(await available())).toBe(amt(q.totalDebit));
       expect(await feePot()).toBe(q.feeTotal);
       expect((await memory.balance(railBoundary(RAIL, 'USDT'))).amount).toBe(amt('-275'));
@@ -220,7 +207,6 @@ describe('a send out of the platform: signer, saved address, quote and fee (real
       expect(await rows()).toMatchObject([{ status: 'sent', network_id: 'ethereum', quote_ref: 'q-1', fee: '1.500000000000000000' }]);
       expect(await acceptedBy('q-1')).toBe('w-1');
       expect(await chain.lookupSend(`pay.payout:${sent.id}:0`)).toMatchObject({ state: 'sent', amount: amt('25') });
-      // The fee rides the hold and the settle, both named in the journal.
       const hold = await memory.getTxByKey(`withdraw.hold:${sent.id}:0`);
       const settle = await memory.getTxByKey(`withdraw.settle:${sent.id}:0`);
       expect(hold?.meta).toMatchObject({ fee: '1.5' });
@@ -244,7 +230,6 @@ describe('a send out of the platform: signer, saved address, quote and fee (real
     it('a quoted send on a reference an unquoted withdrawal already holds is a typed conflict, never a raw constraint error', async () => {
       const service = money();
       await quote('q-1');
-      // A row from before quoted sends: no network, no quote and no fee.
       await sql`
         INSERT INTO pay.withdrawals (user_id, asset_id, amount, rail, destination, client_ref, status)
         VALUES (${USER}, 'USDT', 25, ${RAIL}, ${sql.json({ kind: 'crypto', ref: ADDRESS })}, 'w-old', 'pending')`;
@@ -303,7 +288,7 @@ describe('a send out of the platform: signer, saved address, quote and fee (real
     });
 
     it('an expired quote refuses withdrawal_quote.expired', async () => {
-      quoteClock = () => new Date(Date.now() - 91_000);
+      quoteClock = () => new Date('2020-01-01T00:00:00.000Z');
       await quote('q-old');
       expect(await codeOf(send(money(), 'w-1', 'q-old'))).toBe('withdrawal_quote.expired');
       await nothingHappened('q-old');
@@ -348,7 +333,6 @@ describe('a send out of the platform: signer, saved address, quote and fee (real
     });
 
     it('a refusal later in the claim accepts nothing, and the purchase hold check counts the fee the hold takes', async () => {
-      // TEST: 274 of the 300 bought by card and still held, so 26 may leave. 25 alone would fit; 25 and its 1.5 fee do not.
       const holds: PurchaseHoldGuard = {
         held: async () => ({ heldAmount: amt('274'), periodSet: true, earliestReleaseAt: '2026-11-01T00:00:00.000Z' }),
       };
@@ -405,8 +389,7 @@ describe('a send out of the platform: signer, saved address, quote and fee (real
       expect(await available()).toBe('300');
       expect(await feePot()).toBe('0');
       expect(await rows()).toMatchObject([{ status: 'failed', attempts: 1, fee: '1.500000000000000000' }]);
-      // The quote has expired by now in the real world; the next attempt keeps the fee the claim accepted, it is not asked again.
-      quoteClock = () => new Date(Date.now() + 3_600_000);
+      quoteClock = () => new Date('2040-01-01T01:00:00.000Z');
       const sent = await send(service, 'w-1', 'q-1');
       expect(sent).toMatchObject({ status: 'sent', attempts: 1, fee: FEE });
       expect(await available()).toBe('273.5');
@@ -463,7 +446,6 @@ describe('a send out of the platform: signer, saved address, quote and fee (real
       await quote('q-1');
       flaky.fail(plan);
       expect(await codeOf(send(service, 'w-1', 'q-1'))).toBe(code);
-      // Whose funds, and where: either still in available, or in this withdrawal's own hold, fee included.
       expect(await available()).toBe(between);
       const sent = await send(service, 'w-1', 'q-1');
       expect(sent.status).toBe('sent');
@@ -522,16 +504,13 @@ describe('a send out of the platform: signer, saved address, quote and fee (real
       const service = money(composeGuards(limitGuards()));
       await quote('q-a', '10');
       await quote('q-b', '3.5');
-      // 10 is the most one withdrawal may send: its 1.5 fee does not make it 11.5 against that figure.
       expect((await send(service, 'w-a', 'q-a', { amount: '10' })).status).toBe('sent');
-      // 11.5 left the balance; 3.5 and its fee (5) would make 16.5 of 15. Counting amounts alone (13.5) would let it go.
       expect(await codeOf(send(service, 'w-b', 'q-b', { amount: '3.5' }))).toBe('pay.guard_withdrawal_limit_exceeded');
       expect(await acceptedBy('q-b')).toBeNull();
       expect(await available()).toBe('288.5');
     });
 
     it('exactly one goes through; the other holds nothing and leaves its quote free', async () => {
-      // TEST limits, illustrative only: 10 a withdrawal, 15 a day.
       const limits = createWithdrawalLimitGuards({
         sql,
         env: {

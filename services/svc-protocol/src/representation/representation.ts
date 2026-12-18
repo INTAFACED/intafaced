@@ -1,19 +1,8 @@
 import { isExplicitDevOrTest } from '@intafaced/config';
 import { getAddress as toChecksum, hashMessage, recoverAddress, type Address, type Hex } from 'viem';
 
-/**
- * THE FIRST-SIGNING REPRESENTATION (D-developer-compliance-03).
- *
- * Before a wallet's first signing action in the Web3 rooms, the person accepts a sanctions representation once, per
- * version. It is a recorded consent with its version and time, not a screening: the edge geo-block stays the gate.
- *
- * The record is keyed by wallet address and the visitor may be signed out, so a row is written only on proof that
- * the address itself signed the exact text of the current version. Nobody can record a consent for someone else's
- * address. The wording is counsel's and the version the owner's; either blank refuses and no signing action starts.
- */
-
 export const REPRESENTATION_UNSET = 'compliance.representation_unset' as const;
-export const REPRESENTATION_VERSION_STALE = 'compliance.representation_version_stale' as const;
+const REPRESENTATION_VERSION_STALE = 'compliance.representation_version_stale' as const;
 export const REPRESENTATION_SIGNATURE_NOT_OWNER = 'compliance.representation_signature_not_owner' as const;
 
 export type RepresentationRefusalCode =
@@ -29,17 +18,11 @@ export class RepresentationRefusedError extends Error {
   }
 }
 
-/** The owner's published representation. Null when either half is blank. */
 export interface RepresentationSetting {
   readonly version: string;
   readonly text: string;
 }
 
-/**
- * Read once at boot. A version labelled TEST (the local test stack's placeholder, not counsel's text) is honoured only
- * when the raw APP_ENV is exactly `dev` or `test`; anywhere else it refuses to boot, so no wallet ever records a
- * consent to placeholder wording.
- */
 export function representationFromSetting(
   version: string | undefined,
   text: string | undefined,
@@ -66,12 +49,10 @@ export interface RepresentationRecord {
 
 export interface RepresentationStore {
   find(chainId: number, address: Address, version: string): Promise<RepresentationRecord | null>;
-  /** Inserts once per (chain, address, version) and returns the stored row: a second accept keeps the first time. */
   put(record: Omit<RepresentationRecord, 'acceptedAt'>): Promise<RepresentationRecord>;
 }
 
-/** The exact text the wallet signs. Scoped to one chain, one address and one version; it authorises nothing. */
-export function representationMessage(args: { setting: RepresentationSetting; chainId: number; address: Address }): string {
+function representationMessage(args: { setting: RepresentationSetting; chainId: number; address: Address }): string {
   return [
     'INTAFACED — representation before signing',
     '',
@@ -142,29 +123,8 @@ export async function acceptRepresentation(
   } catch {
     recovered = null;
   }
-  // An externally owned wallet only: a smart-account (contract) signature does not recover and is refused here.
   if (!recovered || toChecksum(recovered) !== owner) {
     throw new RepresentationRefusedError(REPRESENTATION_SIGNATURE_NOT_OWNER, 'The signature does not come from this wallet address.');
   }
   return store.put({ chainId, address: owner, version: current.version, message, signature: input.signature });
-}
-
-/** In-memory store for tests. */
-export class MemoryRepresentationStore implements RepresentationStore {
-  readonly rows = new Map<string, RepresentationRecord>();
-  constructor(private readonly now: () => Date = () => new Date()) {}
-  private key(chainId: number, address: Address, version: string) {
-    return `${chainId}:${toChecksum(address)}:${version}`;
-  }
-  async find(chainId: number, address: Address, version: string) {
-    return this.rows.get(this.key(chainId, address, version)) ?? null;
-  }
-  async put(record: Omit<RepresentationRecord, 'acceptedAt'>) {
-    const key = this.key(record.chainId, record.address, record.version);
-    const existing = this.rows.get(key);
-    if (existing) return existing;
-    const stored = { ...record, acceptedAt: this.now() };
-    this.rows.set(key, stored);
-    return stored;
-  }
 }

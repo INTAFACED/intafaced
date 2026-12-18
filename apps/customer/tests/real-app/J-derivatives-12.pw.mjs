@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { approverSessions, makeContext } from '../../../../tooling/scripts/local-test-gates.mjs';
-import { api, journeyState, restartWithSetting, toUnits } from './stack.mjs';
+import { api, fromUnits, journeyState, restartWithSetting, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { connectWhenAsked } from './dex.mjs';
@@ -199,7 +199,10 @@ test(`${J} #1 opens My Fees: the venue's maker and taker rates and our builder f
   const panel = await accountTab(page, s, 'My fees');
   for (const venue of venues) {
     const box = section(panel, venue).getByTestId('venue-my-fees');
-    const theirs = new Map((await marketsOn(venue)).map((m) => [m.symbol, m]));
+    const tier = await record(venue, s.owner, '/fee-status');
+    const theirs = new Map(
+      (tier.ratesByTier ? await record(venue, s.owner, '/markets') : await marketsOn(venue)).map((m) => [m.symbol, m]),
+    );
     const ours = (await client.get(`/api/v1/venue/fees?venueId=${venue.id}`)).body.value.markets;
     expect(ours.length, `${venue.name} lists markets`).toBeGreaterThan(0);
     for (const m of ours) {
@@ -221,18 +224,52 @@ test(`${J} #1 opens My Fees: the venue's maker and taker rates and our builder f
       if (m.kind === 'perpetual') expect(sameDecimal(m.builderFeeBps.value, s.builder.feeBps)).toBe(true);
       await expect(builder).not.toHaveText('fee schedule not set');
     }
-    // Each family's line: the account's own rates as the venue reports them for it, or "each market's own rate".
-    const tier = await record(venue, s.owner, '/fee-status');
-    for (const family of ['perpetual', 'spot']) {
-      const fam = box.locator(`div[data-family="${family}"]`);
-      if ((await fam.count()) === 0) continue;
-      const rates = tier.account?.[family];
-      for (const side of ['maker', 'taker']) {
-        const rate = rates?.[`${side}FeeBps`];
-        const cell = fam.locator(`[data-line="family-rates"] [data-cell="${side}"]`);
-        if (rate?.known) await shows(attrOf(cell, 'data-value'), rate.value, `${venue.name} ${family} ${side}`);
+    // Both product families are listed on each TEST venue, so each has its own line below (#1's "per product family").
+    expect(new Set(ours.map((m) => m.kind)), `${venue.name} lists both families`).toEqual(new Set(['perpetual', 'spot']));
+  }
+
+  // Each family's line, in both ways a venue can report it, each produced here on each TEST venue (its own switch, put back
+  // after): a venue that charges by account tier reports the account's own maker and taker rates for each family, shown
+  // digit for digit; one that reports none for the account's base tier leaves each market's own rate, and the line says so.
+  const families = [
+    ['perpetual', 'Perpetuals'],
+    ['spot', 'Spot'],
+  ];
+  const before = new Map();
+  for (const venue of venues) before.set(venue.id, (await at(venue.base, '/test/switches', {})).ratesByTier);
+  try {
+    for (const venue of venues) await at(venue.base, '/test/switches', { ratesByTier: true });
+    const byTier = await accountTab(page, s, 'My fees', { again: true });
+    for (const venue of venues) {
+      const status = await record(venue, s.owner, '/fee-status');
+      expect(status.ratesByTier).toBe(true);
+      for (const [family, label] of families) {
+        const line = section(byTier, venue).locator(`div[data-family="${family}"] [data-line="family-rates"]`);
+        await expect(line).toContainText(`Your rates on ${label}:`, { timeout: 20_000 });
+        for (const side of ['maker', 'taker']) {
+          const rate = status.account[family][`${side}FeeBps`];
+          expect(rate.known, `${venue.name} reports its ${family} ${side} rate for the account's tier`).toBe(true);
+          await shows(attrOf(line.locator(`[data-cell="${side}"]`), 'data-value'), rate.value, `${venue.name} ${family} ${side}`);
+        }
       }
     }
+    for (const venue of venues) await at(venue.base, '/test/switches', { ratesByTier: false });
+    const perMarket = await accountTab(page, s, 'My fees', { again: true });
+    for (const venue of venues) {
+      const status = await record(venue, s.owner, '/fee-status');
+      expect(status.account.tierName, `${venue.name} placed the account in its base tier`).toBe(status.schedule.tiers[0].name);
+      for (const [family, label] of families) {
+        expect(status.account[family], `${venue.name} reports no ${family} rate for the base tier`).toEqual({
+          makerFeeBps: { known: false },
+          takerFeeBps: { known: false },
+        });
+        const line = section(perMarket, venue).locator(`div[data-family="${family}"] [data-line="family-rates"]`);
+        await expect(line).toHaveText(`Your tier pays each market’s own rate on ${label}.`, { timeout: 20_000 });
+        await expect(line.locator('[data-cell]')).toHaveCount(0);
+      }
+    }
+  } finally {
+    for (const venue of venues) await at(venue.base, '/test/switches', { ratesByTier: before.get(venue.id) });
   }
 
   // A builder fee not set (the owner value blank): every row reads "fee schedule not set", and an open refuses by name.
@@ -357,7 +394,8 @@ test(`${J} #3 opens the account summary and account configuration: free plus loc
     ])
       await shows(async () => (await textOf(summary.locator(`[data-line="${line}"]`))()).split(' ')[0], sum[k], line);
     const ratio = summary.locator('[data-line="ratio"]');
-    if (sum.marginRatio.known) await shows(textOf(ratio), sum.marginRatio.value, 'margin ratio');
+    // The venue reports the ratio as a fraction; the desk shows it as a percent, exact to its last digit, as /trade/positions does.
+    if (sum.marginRatio.known) await expect(ratio).toHaveText(`${fromUnits(toUnits(sum.marginRatio.value) * 100n)}%`, { timeout: 20_000 });
     else await expect(ratio).toHaveText('not reported by the venue');
 
     // Each perpetual's margin mode and leverage as the venue holds them for the account, and the collateral it takes.

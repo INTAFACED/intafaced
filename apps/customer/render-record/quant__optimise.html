@@ -1,7 +1,8 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<header data-testid="tb" class="tb" data-obscures="top">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
 <svg data-slot="brand-lockup" data-layout="horizontal" viewBox="0 0 6310.5 1000" width="151.45" height="24" fill="currentColor" focusable="false" aria-hidden="true">
@@ -12,94 +13,62 @@
 </svg>
 </span>
 </a>
-<nav data-testid="tb-nav" class="tb-nav" aria-label="Main navigation">
-<ul>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/home">Home</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/money" aria-expanded="false">Money<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/trade" aria-expanded="false">Trade<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/pay" aria-expanded="false">Pay<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/more" aria-current="page" aria-expanded="false">More<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-</ul>
+<nav aria-label="Main navigation">
+<a href="/home">Home</a>
+<a href="/trade">Trade</a>
+<a href="/money">Money</a>
+<a href="/uc/account" aria-current="page">Account</a>
+<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
-<div data-testid="tb-right" class="tb-right">
-<nav class="web3-switch max-[1280px]:hidden" aria-label="Switch between the Exchange and Web3">
-<a href="/quant/optimise" aria-current="page">Exchange</a>
-<a href="/dex">Web3</a>
-</nav>
-<div class="tb-search ">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true" focusable="false">
-<path d="m21 21-4.34-4.34">
+<span class="app-topbar-l__space">
+</span>
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search markets and screens" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
 </path>
-<circle cx="11" cy="11" r="8">
-</circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" type="text" value="" name="global-search">
+<span class="app-search__words">Search markets and screens</span>
 <kbd aria-hidden="true">Ctrl K</kbd>
+</button>
 </div>
-<span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Simple or Pro layout" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-fit h-7 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(0%);" class="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-pill transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-raised">
-</span>
-<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Simple</button>
-<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Pro</button>
-</div>
-</span>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
 <path d="M10.268 21a2 2 0 0 0 3.464 0">
 </path>
 <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
 </path>
 </svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
-<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
-</path>
-<circle cx="12" cy="7" r="4">
-</circle>
-</svg>
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
+<span aria-hidden="true">TE</span>
 </button>
 </div>
-</div>
 </header>
-<main id="main" tabindex="-1">
-<div class="legacy-room">
-<div lang="en" style="display: contents;">
+<header class="app-topbar-p" data-obscures="top">
+<a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+</path>
+</svg>
+</a>
+<h1 class="app-title">Optimiser</h1>
+</header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<p class="room-blocker" role="note" data-room-blocker="quant">Waits for: a later release: algo trading is not part of the first one</p>
+<div class="desk-room algo-room">
+<div lang="en" class="more-density">
 <div class="more-feature">
 <div data-testid="page" class="page">
 <header data-testid="page-heading" class="page-heading">
 <div>
 <p class="eyebrow">More</p>
 <h1>Optimiser</h1>
-<p class="lt-muted">Every row here is TEST sample data. The engines behind these rooms are not built in this build.</p>
+<p class="lt-muted">Every row here is sample data. The engines behind these rooms are not built in this build.</p>
 </div>
 </header>
 <nav class="lt-tabs" aria-label="Algo dev rooms" data-region="section-tabs">
@@ -122,21 +91,20 @@
 <p class="badge" role="note">
 <strong>Preview · sample data</strong>
 </p>
-<section class="if-panel" data-live="false" aria-label="Optimisation passes">
-<header class="if-panel__header">
-<h2 class="if-panel__title">Optimisation passes</h2>
-</header>
-<div class="if-panel__body">
-<button type="button" class="button button--primary ">Start</button>
+<section aria-label="Optimisation passes" class="lt-panel" data-live="false">
+<div class="lt-panel-head" data-part="panel-head">
+<h2 class="lt-panel-title">Optimisation passes</h2>
+</div>
+<button type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Start</button>
 <label class="lt-field">
-<span>Show passes</span>
-<select aria-label="Show passes">
+<span id="_r_2_-label">Show passes</span>
+<select aria-labelledby="_r_2_-label">
 <option value="all">All passes</option>
 <option value="loss">Loss-making passes</option>
 </select>
 </label>
-<div data-testid="preview-engine" data-blurred="true" aria-label="Best parameters: sample data, not a result" class="preview-engine" style="filter: blur(0.125rem);">
-<p lang="zxx">TEST fast average 10 bars, slow average 30 bars</p>
+<div data-testid="preview-engine" data-blurred="true" aria-label="Best parameters: sample data, not a result" class="preview-engine" style="filter: blur(0.109375rem);">
+<p lang="zxx">DEMO fast average 10 bars, slow average 30 bars</p>
 </div>
 <p role="note">Passes sort by their number only. A performance column does not sort, so the table never ranks the best-looking pass first.</p>
 <div data-testid="optimise-passes">
@@ -144,81 +112,81 @@
 <thead>
 <tr>
 <th scope="col" aria-sort="none">
-<button type="button" class="lt-link">Pass</button>
+<button type="button" class="lit-bare preview-sort" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Pass</button>
 </th>
 <th scope="col">
-<button type="button" class="lt-link">Profit</button>
+<button type="button" class="lit-bare preview-sort" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Profit</button>
 </th>
 <th scope="col">
-<button type="button" class="lt-link">Profit factor</button>
+<button type="button" class="lit-bare preview-sort" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Profit factor</button>
 </th>
 <th scope="col">
-<button type="button" class="lt-link">Drawdown</button>
+<button type="button" class="lit-bare preview-sort" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Drawdown</button>
 </th>
 <th scope="col">
-<button type="button" class="lt-link">Trades</button>
+<button type="button" class="lit-bare preview-sort" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Trades</button>
 </th>
 </tr>
 </thead>
 <tbody>
 <tr data-pass="3">
-<td lang="zxx">TEST 3</td>
+<td lang="zxx">DEMO 3</td>
 <td lang="zxx">412.50</td>
 <td lang="zxx">1.62</td>
 <td lang="zxx">8.1%</td>
 <td lang="zxx">41</td>
 </tr>
 <tr data-pass="7">
-<td lang="zxx">TEST 7</td>
+<td lang="zxx">DEMO 7</td>
 <td lang="zxx">-120.25</td>
 <td lang="zxx">0.84</td>
 <td lang="zxx">12.4%</td>
 <td lang="zxx">38</td>
 </tr>
 <tr data-pass="1">
-<td lang="zxx">TEST 1</td>
+<td lang="zxx">DEMO 1</td>
 <td lang="zxx">95.00</td>
 <td lang="zxx">1.11</td>
 <td lang="zxx">6.0%</td>
 <td lang="zxx">22</td>
 </tr>
 <tr data-pass="9">
-<td lang="zxx">TEST 9</td>
+<td lang="zxx">DEMO 9</td>
 <td lang="zxx">-310.75</td>
 <td lang="zxx">0.61</td>
 <td lang="zxx">19.8%</td>
 <td lang="zxx">57</td>
 </tr>
 <tr data-pass="4">
-<td lang="zxx">TEST 4</td>
+<td lang="zxx">DEMO 4</td>
 <td lang="zxx">220.10</td>
 <td lang="zxx">1.34</td>
 <td lang="zxx">7.3%</td>
 <td lang="zxx">30</td>
 </tr>
 <tr data-pass="6">
-<td lang="zxx">TEST 6</td>
+<td lang="zxx">DEMO 6</td>
 <td lang="zxx">-15.40</td>
 <td lang="zxx">0.97</td>
 <td lang="zxx">9.9%</td>
 <td lang="zxx">26</td>
 </tr>
 <tr data-pass="2">
-<td lang="zxx">TEST 2</td>
+<td lang="zxx">DEMO 2</td>
 <td lang="zxx">58.80</td>
 <td lang="zxx">1.07</td>
 <td lang="zxx">5.2%</td>
 <td lang="zxx">19</td>
 </tr>
 <tr data-pass="8">
-<td lang="zxx">TEST 8</td>
+<td lang="zxx">DEMO 8</td>
 <td lang="zxx">-88.00</td>
 <td lang="zxx">0.89</td>
 <td lang="zxx">11.0%</td>
 <td lang="zxx">33</td>
 </tr>
 <tr data-pass="5">
-<td lang="zxx">TEST 5</td>
+<td lang="zxx">DEMO 5</td>
 <td lang="zxx">301.30</td>
 <td lang="zxx">1.48</td>
 <td lang="zxx">6.6%</td>
@@ -227,59 +195,39 @@
 </tbody>
 </table>
 </div>
-<button type="button" class="button button--secondary ">Walk-forward</button>
-</div>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Walk-forward</button>
 </section>
 </div>
 </div>
 </div>
 </div>
 </div>
+</div>
 </main>
-<nav class="mobile-doors" data-obscures="bottom" aria-label="Customer doors on phone">
+<nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-house lucide-home" aria-hidden="true" focusable="false">
-<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8">
-</path>
-<path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
 </path>
 </svg>Home</a>
-<a href="/money">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wallet" aria-hidden="true" focusable="false">
-<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1">
-</path>
-<path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4">
-</path>
-</svg>Money</a>
 <a href="/trade">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chart-no-axes-column lucide-bar-chart-2" aria-hidden="true" focusable="false">
-<path d="M5 21v-6">
-</path>
-<path d="M12 21V3">
-</path>
-<path d="M19 21V9">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>Trade</a>
-<a href="/pay">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-square-arrow-up lucide-arrow-up-square" aria-hidden="true" focusable="false">
-<rect width="18" height="18" x="3" y="3" rx="2">
-</rect>
-<path d="m16 12-4-4-4 4">
+<a href="/money">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
 </path>
-<path d="M12 16V8">
+</svg>Money</a>
+<a href="/uc/account" aria-current="page">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4.7a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM4.5 20c1.4-3.6 4.4-5.3 7.5-5.3s6.1 1.7 7.5 5.3">
 </path>
-</svg>Pay</a>
-<a href="/more" aria-current="page">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layout-grid" aria-hidden="true" focusable="false">
-<rect width="7" height="7" x="3" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="14" rx="1">
-</rect>
-<rect width="7" height="7" x="3" y="14" rx="1">
-</rect>
-</svg>More</a>
+</svg>Account</a>
 </nav>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>
 </div>

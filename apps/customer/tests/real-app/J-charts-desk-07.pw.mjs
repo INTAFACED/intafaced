@@ -1,6 +1,6 @@
 // World: book
 import { test, expect } from './journey.mjs';
-import { chosePro, signIn, signUp } from './desk.mjs';
+import { signIn, signUp } from './desk.mjs';
 import { ORIGIN } from './stack.mjs';
 import { clickPlot, openWorkbench, pick, pointText, rows } from './charts-desk.mjs';
 import { readFileSync } from 'node:fs';
@@ -20,7 +20,6 @@ let who;
 test.beforeAll(async ({ browser }) => {
   const context = await browser.newContext({ baseURL: ORIGIN });
   page = await context.newPage();
-  await chosePro(page);
   who = await signUp(page, 'jcd07');
 });
 test.afterAll(async () => {
@@ -45,6 +44,14 @@ const layoutsMenu = () => page.getByRole('dialog', { name: 'Desk layout' });
 async function openDesk() {
   await page.goto(DESK);
   await expect(page.getByRole('button', { name: 'Buy BTC' })).toBeVisible();
+}
+
+/** The desk of `symbol` drawn: its ticker shows a price and its chart the plotted prices, not their loading placeholders. */
+async function expectDeskDrawn(p, symbol) {
+  await expect(p.getByTestId('dk-last')).toHaveText(/\d/);
+  const deskChart = p.getByTestId('dk-chart');
+  await expect(deskChart.getByTestId('dk-chart-skeleton')).toHaveCount(0);
+  await expect(deskChart.getByRole('img', { name: `Price chart of ${symbol}`, exact: true })).toBeVisible();
 }
 
 test(`${J} #1 opens the desk in Classic and picks Advanced from Layouts; the widget set changes and the choice is kept on this device`, async () => {
@@ -112,7 +119,7 @@ test(`${J} #7 opens the desk with a locale set; chart labels and number formats 
     await signIn(fr, who);
     await fr.evaluate((key) => {
       const saved = JSON.parse(localStorage.getItem(key) ?? '{}');
-      localStorage.setItem(key, JSON.stringify({ ...saved, layoutMode: 'pro', language: 'fr' }));
+      localStorage.setItem(key, JSON.stringify({ ...saved, language: 'fr' }));
     }, PREFERENCES);
     await fr.goto(DESK);
     const canvas = fr.getByRole('img', { name: /^Graphique des prix de / });
@@ -144,7 +151,9 @@ test(`${J} #7 opens the desk with a locale set; chart labels and number formats 
 // their first control, quickly.
 const saveLayout = () => page.getByRole('button', { name: 'Save layout' });
 
-test(`${J} #3 saves the layout as "Scalp"; it appears in the list with its symbol and interval, and the same name asks to replace`, async () => {
+test(`${J} #3 saves the layout as "Scalp"; it appears in the list with its symbol and interval, and the same name asks to replace`, async ({
+  stepPicture,
+}) => {
   await openDesk();
   // The interval the desk chart is on: its pressed chip, or the More button when it is one of the longer list.
   const chart = page.getByTestId('dk-chart');
@@ -169,9 +178,15 @@ test(`${J} #3 saves the layout as "Scalp"; it appears in the list with its symbo
   await page.getByRole('alertdialog', { name: 'Replace “Scalp”?' }).getByRole('button', { name: 'Replace' }).click();
   await layouts().click();
   await expect(layoutsMenu().getByRole('listitem').filter({ hasText: 'Scalp' })).toHaveCount(1);
+  // The step's picture: the list with the one "Scalp", the menu faded in whole over the desk.
+  await expect(layoutsMenu()).toHaveCSS('opacity', '1');
+  await stepPicture(page);
 });
 
-test(`${J} #4 opens the same account on another device; the layout and its autosaved changes are there`, async ({ browser }) => {
+test(`${J} #4 opens the same account on another device; the layout and its autosaved changes are there`, async ({
+  browser,
+  stepPicture,
+}) => {
   await openDesk();
   await layouts().click();
   await expect(layoutsMenu().getByRole('listitem').filter({ hasText: 'Scalp' })).toHaveCount(1, { timeout: 5_000 });
@@ -188,7 +203,6 @@ test(`${J} #4 opens the same account on another device; the layout and its autos
   const other = await browser.newContext({ baseURL: ORIGIN });
   const second = await other.newPage();
   try {
-    await chosePro(second);
     await signIn(second, who);
     await second.goto(DESK);
     const otherDesk = second.getByTestId('if-desk');
@@ -202,11 +216,15 @@ test(`${J} #4 opens the same account on another device; the layout and its autos
     // A fresh device has no arrangement of its own (Classic is markets, chart, book): it opens the account's layout in
     // use, "Scalp", with the change autosaved on the first device, the swapped order this device never arranged.
     await expect.poll(otherIds).toEqual(swapped);
+    await expectDeskDrawn(second, 'BTC/USDT');
     await second.getByRole('button', { name: 'Layouts' }).click();
     const list = second.getByRole('dialog', { name: 'Desk layout' });
     const scalp = list.getByRole('listitem').filter({ has: second.getByText('Scalp', { exact: true }) });
     await expect(scalp).toHaveCount(1);
     await expect(scalp).toContainText('BTC/USDT');
+    // The step's picture: this device's desk in the swapped order, with "Scalp" in its list, before Open closes the list.
+    await expect(list).toHaveCSS('opacity', '1');
+    await stepPicture(second);
     await scalp.getByRole('button', { name: 'Open' }).click();
     // Opened from the list on this device, it is the same: the layout with its autosaved change.
     await expect.poll(otherIds).toEqual(swapped);
@@ -215,7 +233,7 @@ test(`${J} #4 opens the same account on another device; the layout and its autos
   }
 });
 
-test(`${J} #5 copies, exports and deletes a layout, then recovers the deleted one with its charts`, async () => {
+test(`${J} #5 copies, exports and deletes a layout, then recovers the deleted one with its charts`, async ({ stepPicture }) => {
   await openDesk();
   await layouts().click();
   // A row by its exact name: "Scalp" must not also match "Scalp (copy)".
@@ -264,6 +282,9 @@ test(`${J} #5 copies, exports and deletes a layout, then recovers the deleted on
     // An interval from More: the More button names it.
     await expect(page.getByTestId('dk-chart').locator('.dk-more')).toContainText(label(savedInterval));
   }
+  // The step ends on the recovered layout with its chart drawn, not the skeleton the desk opens on.
+  await expectDeskDrawn(page, 'BTC/USDT');
+  await stepPicture(page);
 });
 
 test(`${J} #6 saves a chart template with indicators and drawings and applies it to another symbol; the desk's chart options are honoured`, async ({
@@ -273,7 +294,7 @@ test(`${J} #6 saves a chart template with indicators and drawings and applies it
   const rsiSeries = async (p) =>
     JSON.parse((await host(p).getAttribute('data-study-series')) ?? '[]').filter((x) => x.key.split(':')[0] === 'rsi-1');
   const rsiChip = (p) => p.getByRole('button', { name: 'Settings for Relative Strength Index' });
-  const canvas = (p, symbol) => p.getByRole('img', { name: `Price chart of ${symbol}` }).first();
+  const canvas = (p, symbol) => p.getByRole('application', { name: `Price chart of ${symbol}` }).first();
 
   // On BTC/USDT: an indicator in a sub-pane, the Heikin Ashi style and a drawing on the price pane.
   await openWorkbench(page);
@@ -301,7 +322,6 @@ test(`${J} #6 saves a chart template with indicators and drawings and applies it
   const other = await browser.newContext({ baseURL: ORIGIN });
   const second = await other.newPage();
   try {
-    await chosePro(second);
     await signIn(second, who);
     await second.goto('/charts/ETH-USDT');
     await expect(host(second)).toBeVisible();
@@ -327,7 +347,7 @@ test(`${J} #6 saves a chart template with indicators and drawings and applies it
     // Drawings belong to the prices and times they were drawn on: on ETH/USDT none is placed, and the chart says so.
     await expect(rows(second)).toHaveCount(0);
     await expect(second.getByTestId('cw-template')).toHaveAttribute('data-drawings-kept-for', 'BTC/USDT');
-    await expect(second.getByTestId('cw-template')).toContainText('stay with BTC/USDT');
+    await expect(second.getByTestId('cw-template')).toContainText('Its 1 drawing stays with BTC/USDT');
     // Applied on BTC/USDT on this device, which has no drawings of its own, the template places the drawing it kept.
     await second.goto('/charts/BTC-USDT');
     await expect(host(second)).toBeVisible();
@@ -349,6 +369,8 @@ test(`${J} #6 saves a chart template with indicators and drawings and applies it
     await expect(deskChart.getByRole('button', { name: 'Templates' })).toHaveCount(0);
     await expect(deskChart.getByRole('button', { name: 'Indicators' })).toHaveCount(0);
     await expect(deskStyles.locator('[aria-pressed="true"]')).toHaveCount(1);
+    // The step ends on the desk's chart drawn on its own options: its ETH/USDT prices plotted, not the skeleton.
+    await expectDeskDrawn(second, 'ETH/USDT');
   } finally {
     await other.close();
   }

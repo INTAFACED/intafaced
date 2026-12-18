@@ -1,7 +1,7 @@
-// volt-room: /agents/runs/:runId
-import { useEffect, useState } from 'react';
+import { betaDropsLink } from '../../app/beta-links';
+import { useRef, useState } from 'react';
 import { type SessionRun } from '@intafaced/contracts/agents-runs';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Text } from '@intafaced/ui/lit';
 import {
   CheckField,
   KeyValue,
@@ -12,10 +12,15 @@ import {
   TextField,
 } from '@intafaced/ui/lit/templates';
 import { useApi } from '../session';
+import { useBackoffPoll } from '../../shared/backoff-poll';
+import { useResource } from '../../shared/resource';
+import { useMounted } from '../../shared/outside';
 import { serviceOffCopy } from '../../shared/service-off';
-import { displayAmount } from '../../shared/money';
-import { channelStatus } from '../../screens/notifications/notify-api';
+import { num } from '../../data/figures';
+import { channelStatus } from '../notifications';
 import { agentRunCopy } from './agent-run-copy';
+import { agentRefusal } from './AgentsCatalogue';
+import { RefusalReference } from '../../shared/refusal-reference';
 import {
   AGENTS_RUN_BACKGROUND_GET,
   AGENTS_RUN_BACKGROUND_STOP,
@@ -29,21 +34,13 @@ export type AgentRun = SessionRun;
 
 const NOTICES = ['inapp', 'email', 'sms', 'push'] as const satisfies readonly AgentRun['notice'][];
 const ENDED: readonly AgentRun['state'][] = ['completed', 'stopped', 'failed'];
-/** How often the page reads the run again while it is still going. */
 const POLL_MS = 1000;
 
-/** The run id in /agents/runs/:runId, or null. */
 export function agentRunId(path: string): string | null {
   const match = /^\/agents\/runs\/([0-9a-f-]{36})$/i.exec(path);
   return match ? match[1]! : null;
 }
 
-/**
- * One background run (/agents/runs/:runId, J-agents-06): its status, every step it took with its reply and cost, and
- * its result. While it is still going the page reads it again every second; it can be paused, resumed, asked more and
- * stopped. Every answer is svc-agents': a refusal shows its code, and someone else's run id reads as not found. On the
- * reading template: the run's status and steps are its body.
- */
 export function AgentRunPage({ runId }: { runId: string }) {
   const api = useApi();
   const { t } = agentRunCopy.useCopy();
@@ -54,38 +51,30 @@ export function AgentRunPage({ runId }: { runId: string }) {
   const [repeated, setRepeated] = useState(false);
   const [more, setMore] = useState('');
   const [busy, setBusy] = useState(false);
-  const [channelOff, setChannelOff] = useState<'vendor.email' | 'vendor.sms' | 'vendor.push' | null>(null);
 
   const live = run === null || !ENDED.includes(run.state);
-  useEffect(() => {
-    if (!live) return;
-    const controller = new AbortController();
-    const read = () =>
-      void api.call(AGENTS_RUN_BACKGROUND_GET, { runId }, { signal: controller.signal }).then((res) => {
-        if (controller.signal.aborted) return;
-        if (res.ok) return setRun(res.data);
-        if (res.message === 'agents.run_not_found' || res.code === 'NOT_FOUND') setMissing(true);
-      });
-    read();
-    const timer = setInterval(read, POLL_MS);
-    return () => {
-      controller.abort();
-      clearInterval(timer);
-    };
-  }, [api, runId, live]);
+  const shown = useMounted(true);
+  const polling = useRef(runId);
+  polling.current = runId;
+  useBackoffPoll(
+    live ? `agent-run:${runId}` : null,
+    async (signal) => {
+      const asked = runId;
+      const res = await api.call(AGENTS_RUN_BACKGROUND_GET, { runId: asked }, { signal });
+      if (!shown.current || polling.current !== asked) return;
+      if (res.ok) return setRun(res.data);
+      if (res.message === 'agents.run_not_found' || res.code === 'NOT_FOUND') setMissing(true);
+    },
+    () => POLL_MS,
+  );
 
-  // The channel the person asked to be told on, when it has no vendor: named as switched off, the inbox row stands.
   const notice = run?.notice ?? 'inapp';
-  useEffect(() => {
-    if (notice === 'inapp') return;
-    const controller = new AbortController();
-    void channelStatus(api, controller.signal).then((res) => {
-      if (!res.ok || controller.signal.aborted) return;
-      const row = res.data.find((c) => c.channel === notice);
-      setChannelOff(row && !row.configured ? (`vendor.${notice}` as const) : null);
-    });
-    return () => controller.abort();
-  }, [api, notice]);
+  const channels = useResource(
+    (signal) => (notice === 'inapp' ? Promise.resolve({ ok: true as const, data: [] }) : channelStatus(api, signal)),
+    `agent-run-channels:${notice}`,
+  );
+  const channel = channels.resource.status === 'ready' ? channels.resource.data.find((c) => c.channel === notice) : undefined;
+  const channelOff = channel && !channel.configured && notice !== 'inapp' ? (`vendor.${notice}` as const) : null;
 
   if (missing) {
     return (
@@ -94,7 +83,9 @@ export function AgentRunPage({ runId }: { runId: string }) {
         state={{ kind: 'ready' }}
         body={
           <section aria-labelledby="agent-run-missing">
-            <h2 id="agent-run-missing">{t('notFound')}</h2>
+            <Text as="h2" variant="heading" id="agent-run-missing">
+              {t('notFound')}
+            </Text>
             <p>{t('notFoundBody')}</p>
           </section>
         }
@@ -143,7 +134,9 @@ export function AgentRunPage({ runId }: { runId: string }) {
       state={{ kind: 'ready' }}
       body={
         <section aria-label={t('run')}>
-          <h2>{t('run')}</h2>
+          <Text as="h2" variant="heading">
+            {t('run')}
+          </Text>
           <KeyValue
             rows={[
               { label: t('status'), value: <span data-testid="run-status">{t(`state_${run.state}`)}</span> },
@@ -153,7 +146,7 @@ export function AgentRunPage({ runId }: { runId: string }) {
           />
           {run.failureCode ? (
             <p role="alert">
-              {t('failed')} <code>{run.failureCode}</code>
+              <AgentRefusal message={run.failureCode} lead={t('failed')} />
             </p>
           ) : null}
           {run.resumedAt ? <p>{t('resumedFrom')}</p> : null}
@@ -182,28 +175,30 @@ export function AgentRunPage({ runId }: { runId: string }) {
                     <td data-label={t('colReply')} lang="und">
                       {step.reply ?? '—'}
                     </td>
-                    <td data-label={t('colCost')}>{step.cost === null ? '—' : displayAmount(step.cost)}</td>
+                    <td data-label={t('colCost')}>{step.cost === null ? '—' : num.asSent(step.cost)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           <section role="region" aria-label={t('reply')}>
-            <h3>{t('reply')}</h3>
+            <Text as="h3" variant="label">
+              {t('reply')}
+            </Text>
             {run.state === 'completed' && run.reply ? <p lang="und">{run.reply}</p> : <p>{t('noReply')}</p>}
           </section>
           {run.state === 'stopped' ? (
             <>
               <p>{t('stoppedNote')}</p>
               {run.stop ? (
-                <p>{run.stop.unpaid ? t('unpaid') : t('settled', { amount: displayAmount(run.stop.billed), asset: run.stop.assetId })}</p>
+                <p>{run.stop.unpaid ? t('unpaid') : t('settled', { amount: num.asSent(run.stop.billed), asset: run.stop.assetId })}</p>
               ) : null}
             </>
           ) : null}
           {repeated ? <p role="status">{t('alreadyStopped')}</p> : null}
           {refusal ? (
             <p role="alert">
-              {t('refused')} <code>{refusal}</code>
+              <AgentRefusal message={refusal} lead={t('refused')} />
             </p>
           ) : null}
           <div className="lt-actions">
@@ -230,11 +225,6 @@ export function AgentRunPage({ runId }: { runId: string }) {
   );
 }
 
-/**
- * The workspace's background option (J-agents-06 #1): ticked, the ask runs as a background run on this session, which
- * goes on when the person leaves the page; it shows the run's id and status and links to its page. Unticked, the
- * workspace's own Run button runs the ask in the page as before.
- */
 export function BackgroundRunStart({
   sessionId,
   task,
@@ -263,7 +253,6 @@ export function BackgroundRunStart({
     if (!task || count === null) return;
     setBusy(true);
     setRefusal(null);
-    // One click is one run: a retry of this request is the same run, never a second one.
     const requestId = `bg:${crypto.randomUUID()}`;
     const res = await api.call(AGENTS_RUN_BACKGROUND_START, { sessionId, requestId, task, ask, steps: count, notice });
     setBusy(false);
@@ -289,7 +278,7 @@ export function BackgroundRunStart({
           </Button>
           {refusal ? (
             <p role="alert">
-              {t('refused')} <code>{refusal}</code>
+              <AgentRefusal message={refusal} lead={t('refused')} />
             </p>
           ) : null}
           {started ? (
@@ -298,12 +287,26 @@ export function BackgroundRunStart({
               <code data-testid="run-id" lang="zxx">
                 {started.runId}
               </code>{' '}
-              · <span data-testid="run-status">{t(`state_${started.state}`)}</span> ·{' '}
-              <a href={`/agents/runs/${started.runId}`}>{t('open')}</a>
+              · <span data-testid="run-status">{t(`state_${started.state}`)}</span>
+              {betaDropsLink(`/agents/runs/${started.runId}`) ? null : (
+                <>
+                  {' · '}
+                  <a href={`/agents/runs/${started.runId}`}>{t('open')}</a>
+                </>
+              )}
             </p>
           ) : null}
         </>
       ) : null}
     </div>
+  );
+}
+
+function AgentRefusal({ message, lead }: { message: string; lead: string }) {
+  const refusal = agentRefusal(message);
+  return (
+    <>
+      {lead} {refusal.words} {refusal.code ? <RefusalReference code={refusal.code} /> : null}
+    </>
   );
 }

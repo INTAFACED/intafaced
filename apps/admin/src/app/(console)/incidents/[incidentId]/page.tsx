@@ -6,16 +6,13 @@ import { formatAsOf } from '@/lib/as-of';
 import { requireFounderPage } from '@/lib/founder-page';
 import { loadIncident } from '@/lib/incidents/server';
 import { requireModulePage } from '@/lib/module-page-guard';
+import { endSentence } from '@/lib/sentence';
 import '@/components/desk.css';
 
 export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * One incident (`/incidents/:incidentId`, OPS-oncall-02): who takes part, its timeline and tasks, and the changes. A private
- * incident you do not take part in reads as not found, exactly like one that does not exist.
- */
 export default async function IncidentPage({ params }: { params: Promise<{ incidentId: string }> }) {
   requireModulePage('killswitches');
   const founder = await requireFounderPage();
@@ -34,7 +31,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ incid
           </p>
         ) : (
           <p className="dk-why" role="alert" data-state="unavailable">
-            Could not read this incident from svc-ops: {read.kind === 'unknown' ? read.message : 'it has no incident storage'}.
+            Could not read this incident from svc-ops: {endSentence(read.kind === 'unknown' ? read.message : 'it has no incident storage')}
           </p>
         )}
       </main>

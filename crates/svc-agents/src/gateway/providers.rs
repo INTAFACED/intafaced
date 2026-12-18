@@ -1,10 +1,3 @@
-//! The gateway's adapters (`services/svc-agents/src/providers/`): the interface every engine sits behind, the
-//! deterministic mock (`mock.ts`) and the HTTP upstream described only by configuration (`upstream.ts`). No vendor is
-//! named: the upstream's address, paths, auth header and model ids are all `AGENTS_UPSTREAM_*`.
-//!
-//! Token counts come from the engine, never estimated here (the mock's are a fixed function of the request, so a test
-//! can predict a bill). A completion whose counts the upstream does not report is refused, never billed as zero.
-
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -17,16 +10,13 @@ use service_kit::time::Instant;
 
 use super::routing::{Capability, Engine};
 
-/// `PROVIDER_UNPROBED_REASON`: an HTTP adapter that has not been called yet. Not an outage, and not live.
 pub const UNPROBED: &str = "no call made yet";
 
-/// `ProviderHealth`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Health {
     pub healthy: bool,
     pub latency_ms: i64,
     pub last_update: Instant,
-    /// Operator-facing only.
     pub reason: Option<String>,
 }
 
@@ -51,7 +41,6 @@ pub struct ChatMessage {
     pub content: String,
 }
 
-/// `CompletionRequest`: the model as the routing table names it, and a hard output ceiling.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompletionRequest {
     pub model: String,
@@ -62,7 +51,6 @@ pub struct CompletionRequest {
     pub stop_sequences: Option<Vec<String>>,
 }
 
-/// Exact counts as the engine reported them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TokenUsage {
     pub input_tokens: i64,
@@ -87,7 +75,6 @@ impl StopReason {
         }
     }
 
-    /// `STOP_REASONS[raw] ?? 'end'`.
     fn of_upstream(raw: &str) -> StopReason {
         match raw {
             "stop_sequence" => StopReason::StopSequence,
@@ -101,7 +88,6 @@ impl StopReason {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompletionResult {
     pub provider_id: String,
-    /// The alias the routing table asked for, never the upstream's concrete id.
     pub model: String,
     pub text: String,
     pub usage: TokenUsage,
@@ -122,7 +108,6 @@ pub struct EmbedResult {
     pub usage: TokenUsage,
 }
 
-/// `ProviderError`: an engine's failure, retryable or not. Its message is operator-facing only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderError {
     pub message: String,
@@ -142,7 +127,6 @@ impl ProviderError {
     }
 }
 
-/// What an adapter call can fail with: its own typed error, or anything else (a body of the wrong shape).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Failure {
     Provider(ProviderError),
@@ -155,25 +139,19 @@ impl From<ProviderError> for Failure {
     }
 }
 
-/// `ModelProvider`.
 pub trait Provider: Send + Sync {
-    /// The configuration id (`primary`), never a vendor name.
     fn id(&self) -> &str;
     fn capabilities(&self) -> &[Capability];
-    /// `engineOfAdapter`: the adapter's own class decides it.
     fn engine(&self) -> Engine;
     fn health(&self, now: Instant) -> Health;
     fn complete(&self, request: &CompletionRequest) -> Result<CompletionResult, Failure>;
-    /// `None` when the adapter does not implement embedding.
     fn embed(&self, request: &EmbedRequest) -> Option<Result<EmbedResult, Failure>>;
 }
 
-/// `supports`.
 pub fn supports(provider: &dyn Provider, capability: Capability) -> bool {
     provider.capabilities().contains(&capability)
 }
 
-/// `isUsable`: healthy, and heard from within the last minute.
 pub fn is_usable(provider: &dyn Provider, now: Instant) -> bool {
     let h = provider.health(now);
     h.healthy && now.0 - h.last_update.0 <= 60_000
@@ -186,12 +164,10 @@ fn sha256_hex(text: &str) -> String {
         .collect()
 }
 
-/// JavaScript's `.length`.
 fn js_len(s: &str) -> i64 {
     i64::try_from(s.encode_utf16().count()).unwrap_or(i64::MAX)
 }
 
-/// `Math.ceil(n / 4)` for a count.
 fn ceil_quarter(n: i64) -> i64 {
     (n + 3).div_euclid(4)
 }
@@ -205,9 +181,6 @@ fn messages_json(messages: &[ChatMessage]) -> Json {
     )
 }
 
-// ── The mock ────────────────────────────────────────────────────────────────
-
-/// `mockInputTokens`: four characters a token, over the system prompt and `role:content` lines.
 pub fn mock_input_tokens(request: &CompletionRequest) -> i64 {
     let system = request.system.as_deref().unwrap_or("");
     let body = request
@@ -219,7 +192,6 @@ pub fn mock_input_tokens(request: &CompletionRequest) -> i64 {
     ceil_quarter(js_len(system) + js_len(&body))
 }
 
-/// The mock's request digest (`requestDigest`): it covers temperature and stop sequences too.
 fn mock_digest(request: &CompletionRequest) -> String {
     let canonical = Json::obj([
         ("model", Json::str(request.model.clone())),
@@ -248,7 +220,6 @@ fn mock_digest(request: &CompletionRequest) -> String {
     sha256_hex(&canonical.compact())
 }
 
-/// `mockOutputTokens`: a pseudo-length in `[1, maxOutputTokens]` from the digest.
 pub fn mock_output_tokens(request: &CompletionRequest) -> i64 {
     let digest = mock_digest(request);
     let nibble = digest
@@ -258,7 +229,6 @@ pub fn mock_output_tokens(request: &CompletionRequest) -> i64 {
     1 + nibble.rem_euclid(request.max_output_tokens.max(1))
 }
 
-/// `MockProviderOptions`, as `index.ts` and the tests set them.
 #[derive(Debug, Clone, Default)]
 pub struct MockOptions {
     pub id: Option<String>,
@@ -266,9 +236,7 @@ pub struct MockOptions {
     pub fail_with: Option<ProviderError>,
     pub fail_first: u32,
     pub latency_ms: Option<i64>,
-    /// `AGENTS_MOCK_DELAY_MS`: how long each answer takes.
     pub answer_delay_ms: u64,
-    /// `AGENTS_MOCK_HOLD_FILE`: while it exists, a completion parks before it answers (a TEST stand-in control).
     pub hold_file: Option<PathBuf>,
     pub hold_max_ms: Option<u64>,
 }
@@ -281,7 +249,6 @@ struct MockState {
     fail_first: u32,
 }
 
-/// `MockModelProvider`: deterministic, in process, and the default engine. It never reaches an upstream.
 pub struct MockProvider {
     id: String,
     capabilities: Vec<Capability>,
@@ -321,28 +288,20 @@ impl MockProvider {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Test control: fail every call with this error until repaired.
     pub fn break_with(&self, error: ProviderError) {
         self.state().fail_with = Some(error);
     }
 
-    /// Test control: stop failing.
     pub fn repair(&self) {
         let mut s = self.state();
         s.fail_with = None;
         s.fail_first = 0;
     }
 
-    /// How many times the gateway reached the engine.
     pub fn call_count(&self) -> u64 {
         self.state().calls
     }
 
-    pub fn failure_count(&self) -> u64 {
-        self.state().failures
-    }
-
-    /// Counts the call and records that the engine answered; then fails if it is broken.
     fn reached(&self, delay: bool) -> Result<(), Failure> {
         self.state().calls += 1;
         if delay {
@@ -378,7 +337,6 @@ impl MockProvider {
         Ok(())
     }
 
-    /// Waits while the hold file exists, marking itself parked; answers anyway after `hold_max_ms`.
     fn park_while_held(&self) {
         let Some(hold) = self.hold_file.as_ref().filter(|h| h.exists()) else {
             return;
@@ -415,7 +373,6 @@ impl Provider for MockProvider {
                 last_update: s.last_update,
                 reason: Some(e.message.clone()),
             },
-            // Never called: healthy, and fresh as of now.
             None => Health {
                 healthy: true,
                 latency_ms: self.latency_ms,
@@ -486,22 +443,16 @@ impl Provider for MockProvider {
     }
 }
 
-// ── The upstream ────────────────────────────────────────────────────────────
-
-/// `UpstreamProviderConfig`, from `AGENTS_UPSTREAM_*`.
 #[derive(Debug, Clone, Default)]
 pub struct UpstreamConfig {
     pub id: String,
     pub base_url: String,
-    /// Secret: placed on the request and nowhere else.
     pub api_key: String,
     pub auth_header: Option<String>,
     pub auth_prefix: Option<String>,
     pub headers: Vec<(String, String)>,
     pub completions_path: Option<String>,
-    /// Only when set does the adapter declare `embed`.
     pub embeddings_path: Option<String>,
-    /// Routing-table alias to the upstream's model id; an alias with no entry passes through.
     pub models: Vec<(String, String)>,
     pub timeout_ms: Option<u64>,
     pub supports_streaming: Option<bool>,
@@ -515,8 +466,6 @@ struct UpstreamState {
     ever_attempted: bool,
 }
 
-/// `UpstreamModelProvider`: an HTTP model service speaking the messages protocol. Unprobed until a call is observed;
-/// three failures in a row mark it unhealthy.
 pub struct UpstreamProvider {
     config: UpstreamConfig,
     base_url: String,
@@ -575,7 +524,6 @@ impl UpstreamProvider {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// `resolveModel`.
     pub fn resolve_model(&self, alias: &str) -> String {
         self.config
             .models
@@ -609,7 +557,6 @@ impl UpstreamProvider {
         ))
     }
 
-    /// `call`: one POST, its status judged, its body read as JSON.
     fn call(&self, path: &str, body: &Json) -> Result<Json, Failure> {
         let mut headers = vec![
             ("content-type".to_owned(), "application/json".to_owned()),
@@ -626,7 +573,6 @@ impl UpstreamProvider {
                 ),
             ),
         ];
-        // `{ ...base, ...config.headers }`: a key already there keeps its place and takes the new value.
         for (k, v) in &self.config.headers {
             match headers.iter_mut().find(|(h, _)| h == k) {
                 Some(slot) => slot.1.clone_from(v),
@@ -665,7 +611,6 @@ impl UpstreamProvider {
             }
         };
         if !response.ok() {
-            // The upstream's error body is never read into our error: a vendor name would arrive there.
             let retryable = response.status == 429 || response.status >= 500;
             self.record_failure(&format!("upstream status {}", response.status));
             return Err(self.fail(
@@ -692,7 +637,6 @@ impl UpstreamProvider {
     }
 }
 
-/// `raw?.a ?? raw?.b`, as a JSON value; `null` counts as absent.
 fn either<'a>(raw: Option<&'a Json>, a: &str, b: &str) -> Option<&'a Json> {
     let pick = |k: &str| {
         raw.and_then(|r| r.get(k))
@@ -701,7 +645,6 @@ fn either<'a>(raw: Option<&'a Json>, a: &str, b: &str) -> Option<&'a Json> {
     pick(a).or_else(|| pick(b))
 }
 
-/// A non-negative whole JSON number.
 fn count(v: Option<&Json>) -> Option<i64> {
     match v {
         Some(Json::Number(n)) if n.fract() == 0.0 && *n >= 0.0 && *n <= 9_007_199_254_740_991.0 => {
@@ -716,13 +659,11 @@ fn count(v: Option<&Json>) -> Option<i64> {
     }
 }
 
-/// `readUsage`: both counts, or the call is refused (`partial`: embeddings report input only).
 pub fn read_usage(
     raw: Option<&Json>,
     provider_id: &str,
     partial: bool,
 ) -> Result<TokenUsage, ProviderError> {
-    // A usage that is not an object reads as no counts at all.
     let raw = raw.filter(|r| matches!(r, Json::Object(_)));
     let input = count(either(raw, "input_tokens", "prompt_tokens"));
     let output = match either(raw, "output_tokens", "completion_tokens") {
@@ -811,7 +752,6 @@ impl Provider for UpstreamProvider {
         }
         let body = Json::Object(body.into_iter().map(|(k, v)| (k.to_owned(), v)).collect());
         let parsed = self.call(&self.completions_path, &body)?;
-        // `parsed.content ?? []`, each block `(type ?? 'text') === 'text'`: any other shape throws in the TypeScript.
         if !matches!(parsed, Json::Object(_)) {
             return Err(Failure::Unexpected);
         }

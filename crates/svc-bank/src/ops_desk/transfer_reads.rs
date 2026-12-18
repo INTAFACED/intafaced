@@ -1,11 +1,3 @@
-//! The operator's transfer reads (`ops/transfer-source.ts`, `transfer-health.ts`, `failed-transfers.ts`,
-//! `transfer-detail.ts`): health by status over a window, the rejected standing orders newest first with the people's
-//! handles, and one transfer by id.
-//!
-//! Counts come from rows that exist. A source with no failed status (one-off sends: a refusal deletes the reservation)
-//! says so rather than counting zero. Ratios are exact (`3/12` is `0.25`; a recurring one is a reduced fraction). No
-//! page names a user id, except the one-transfer read for compliance, which logs who read what first.
-
 use postgres::{GenericClient, Row};
 use service_kit::json::Json;
 use service_kit::money::{format_amount, js_trim, parse_amount};
@@ -19,14 +11,12 @@ use crate::transfers::ports::PartyHandles;
 
 const HOUR_MS: i64 = 60 * 60 * 1000;
 
-/// `assertWindowHours`: a whole number of hours from 1 to 720, never defaulted.
 pub fn window_hours(hours: Option<f64>, code: &str, name: &str) -> Result<i64, Refusal> {
-    match hours {
-        #[allow(
-            clippy::cast_possible_truncation,
-            reason = "a whole number from 1 to 720"
-        )]
-        Some(h) if h.fract() == 0.0 && (1.0..=720.0).contains(&h) => Ok(h as i64),
+    match hours
+        .and_then(service_kit::json::whole)
+        .filter(|h| (1..=720).contains(h))
+    {
+        Some(h) => Ok(h),
         _ => Err(refuse(
             code,
             format!("{name} needs windowHours from 1 to 720 ({code})"),
@@ -38,7 +28,6 @@ fn window_start(now: Instant, hours: i64) -> Instant {
     Instant(now.0 - hours * HOUR_MS)
 }
 
-/// `exactRatio`: none when nothing was counted; terminating decimals stay decimals, recurring ones a reduced fraction.
 pub fn exact_ratio(numerator: i64, denominator: i64) -> Result<Option<String>, Refusal> {
     if denominator == 0 {
         return Ok(None);
@@ -79,7 +68,6 @@ fn gcd(a: u64, b: u64) -> u64 {
     x
 }
 
-/// `ageSeconds`: whole seconds, or none.
 fn age_seconds(value: Option<String>) -> Result<Json, Refusal> {
     match value {
         None => Ok(Json::Null),
@@ -99,14 +87,12 @@ fn age_not_whole() -> Refusal {
 
 const MAX_SAFE: i64 = 9_007_199_254_740_991;
 
-/// `money`: a stored amount in canonical decimal form.
 fn money(amount: &str) -> Result<String, Refusal> {
     parse_amount(js_trim(amount))
         .map(format_amount)
         .map_err(Refusal::Other)
 }
 
-/// `rejectionReason`: the one sentence this service states for a code it knows; any other code as stored.
 fn rejection_reason(code: Option<&str>) -> Option<String> {
     code.map(|c| {
         if c == "bank.recipient_cannot_receive" {
@@ -117,7 +103,6 @@ fn rejection_reason(code: Option<&str>) -> Option<String> {
     })
 }
 
-/// `EXECUTION_ID`: a uuid in any case.
 fn is_execution_id(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() == 36
@@ -143,7 +128,6 @@ fn first_row(rows: &[Row], what: &str) -> Result<Row, Refusal> {
         .ok_or_else(|| Refusal::Other(format!("transfer health returned no {what} aggregate")))
 }
 
-/// `readTransferHealth`: the window's standing orders, one-off sends and bills by status, at `now`.
 pub fn health(c: &mut impl GenericClient, hours: i64, now: Instant) -> Result<Json, Refusal> {
     let since = window_start(now, hours);
     let k = |k: &str, v: Json| (k.to_owned(), v);
@@ -285,7 +269,6 @@ fn limit_unset() -> Refusal {
     )
 }
 
-/// `assertFailedTransfersLimit`: a page size the caller named, floored, at most 200.
 pub fn failed_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     let Some(l) = limit.filter(|l| l.is_finite()) else {
         return Err(limit_unset());
@@ -294,8 +277,7 @@ pub fn failed_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     if n < 1.0 {
         return Err(limit_unset());
     }
-    #[allow(clippy::cast_possible_truncation, reason = "at most 200 once capped")]
-    Ok((n.min(LIST_CAP as f64)) as i64)
+    service_kit::json::whole(n.min(LIST_CAP as f64)).ok_or_else(limit_unset)
 }
 
 fn cursor_invalid() -> Refusal {
@@ -307,7 +289,6 @@ fn cursor_invalid() -> Refusal {
 
 const B64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
-/// `Buffer.from(text).toString('base64url')`: no padding.
 fn base64url(bytes: &[u8]) -> String {
     let mut out = String::new();
     for chunk in bytes.chunks(3) {
@@ -326,8 +307,6 @@ fn base64url(bytes: &[u8]) -> String {
     out
 }
 
-/// `Buffer.from(text, 'base64url')`: either alphabet, anything else skipped, stopping at `=`; a lone last character
-/// carries no byte.
 fn unbase64(text: &str) -> Vec<u8> {
     let mut sextets = Vec::new();
     for c in text.bytes() {
@@ -357,12 +336,10 @@ fn unbase64(text: &str) -> Vec<u8> {
     out
 }
 
-/// `encodeCursor`.
 fn encode_cursor(us: &str, id: &str) -> String {
     base64url(format!("{us}\n{id}").as_bytes())
 }
 
-/// `decodeCursor`: the microsecond and the id of the last row a page showed.
 fn decode_cursor(cursor: &str) -> Result<(String, String), Refusal> {
     let text = String::from_utf8_lossy(&unbase64(cursor)).into_owned();
     let (us, id) = match text.find('\n') {
@@ -383,7 +360,6 @@ fn handles_unset() -> Refusal {
     )
 }
 
-/// `party`: a person's handle, or none with `handle_unresolved`; no identity wired refuses.
 fn party(handles: Option<&dyn PartyHandles>, user_id: &str) -> Result<Json, Refusal> {
     let port = handles.ok_or_else(handles_unset)?;
     let handle = port.handle_of(user_id).map_err(|_| {
@@ -404,7 +380,6 @@ fn party(handles: Option<&dyn PartyHandles>, user_id: &str) -> Result<Json, Refu
     })
 }
 
-/// `readFailedTransfers`: one page of rejected standing orders in the window, newest first, at `now`.
 pub fn failed(
     c: &mut impl GenericClient,
     handles: Option<&dyn PartyHandles>,
@@ -481,7 +456,6 @@ pub fn failed(
     ]))
 }
 
-/// `writeTransferDetailAudit`: one line naming who read which id, before anything is read.
 pub fn detail_audit(actor: &str, id: &str) -> Result<(), Refusal> {
     use std::io::Write;
     let line = Json::obj([
@@ -494,8 +468,6 @@ pub fn detail_audit(actor: &str, id: &str) -> Result<(), Refusal> {
     writeln!(std::io::stdout(), "{}", line.compact()).map_err(|e| Refusal::Other(e.to_string()))
 }
 
-/// `readTransferDetail`: a standing-order execution by its id, else a one-off send by its transfer id; unknown and
-/// malformed ids are the same not-found.
 pub fn detail(c: &mut impl GenericClient, id: &str) -> Result<Json, Refusal> {
     let k = |k: &str, v: Json| (k.to_owned(), v);
     let opt = |v: Option<String>| v.map_or(Json::Null, Json::str);
@@ -582,8 +554,6 @@ pub fn detail(c: &mut impl GenericClient, id: &str) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `writeCustomerReadAudit('bank.ops.customer_transfers_read', ...)`: the line is written before any payment is read; a
-/// line that cannot be written refuses the read and reads nothing.
 pub fn customer_transfers_audit(actor: &str, owner: &str) -> Result<(), Refusal> {
     use std::io::Write;
     let line = Json::obj([
@@ -601,9 +571,6 @@ pub fn customer_transfers_audit(actor: &str, owner: &str) -> Result<(), Refusal>
     })
 }
 
-/// `readCustomerTransfers` (`ops/customer-transfers.ts`): the customer's one-off sends to and from other people, newest
-/// first, each with its direction from the customer's side and the other person's account id; no note, reference or
-/// handle is read. `limit` (1 to 200, held by the schema) rows are shown; `truncated` says an older one exists.
 pub fn customer_transfers(
     c: &mut impl GenericClient,
     owner: &str,
@@ -685,7 +652,6 @@ mod tests {
             decode_cursor(&c).unwrap(),
             ("1763800000123456".to_owned(), id.to_owned())
         );
-        // Node's decoder skips characters outside both alphabets.
         let noisy = format!("{c}!!");
         assert_eq!(decode_cursor(&noisy).unwrap().1, id);
         for bad in [

@@ -28,7 +28,7 @@ describe('the agent builder save answer', { timeout: BROWSER_TEST_TIMEOUT }, () 
     if (!browser) return t.skip(`no Chromium to drive: ${why}`);
     const { builder, close } = await builderOf(LOADING + SAVED);
     // The fault, as the helper stood before: two statuses in the form, so the strict locator throws.
-    await expect(builder.getByRole('status').textContent({ timeout: 1_000 })).rejects.toThrow(/strict mode violation/);
+    await expect(builder.getByRole('status').textContent({ timeout: BROWSER_TEST_TIMEOUT })).rejects.toThrow(/strict mode violation/);
     expect(await draftSaved(builder).count()).toBe(1);
     await close();
   });

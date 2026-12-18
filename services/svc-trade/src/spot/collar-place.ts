@@ -2,15 +2,9 @@ import type { Principal } from '@intafaced/auth';
 import { formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client';
 import { TradeError } from './types.js';
 import { TradeService, type PlaceOrderInput } from './trade-service.js';
-import type { EngineSubmitRequest, EngineSubmitResult } from './matching-client.js';
+import type { EngineSubmitResult } from './matching-client.js';
 import type { Market } from './types.js';
 import { carriedPlacementBody } from './placement-extras.js';
-
-/**
- * Place a price collar through the matching door that landed in #3410.
- * Caller min/max decimal strings. Submit outside the band refuses.
- * Missing band when collar is requested refuses. Trade does not invent last or mid.
- */
 
 type PlaceWithCollar = PlaceOrderInput & {
   collar?: boolean | null;
@@ -18,10 +12,8 @@ type PlaceWithCollar = PlaceOrderInput & {
   max?: Amount | null;
 };
 
-const FLAG = Symbol.for('intafaced.trade.collarPlace');
-
-export const COLLAR_MISSING = 'missing_collar' as const;
-export const COLLAR_OUTSIDE = 'outside_collar' as const;
+const COLLAR_MISSING = 'missing_collar' as const;
+const COLLAR_OUTSIDE = 'outside_collar' as const;
 
 const MISSING_MESSAGE = 'collar requires caller min and max; trade does not invent last or mid';
 const OUTSIDE_MESSAGE = 'submit price is outside the caller collar; trade does not invent last or mid';
@@ -36,36 +28,33 @@ function flagFromRaw(value: unknown): boolean | null {
   return Boolean(value);
 }
 
-/** Caller collar. Missing, null, or false is not set. */
-export function readCollar(order: { readonly collar?: boolean | null }): boolean {
+function readCollar(order: { readonly collar?: boolean | null }): boolean {
   return order.collar === true;
 }
 
-/** Caller min. Null/zero/negative is missing — never last or mid. */
-export function readMin(order: { readonly min?: Amount | null }): Amount | null {
+function readMin(order: { readonly min?: Amount | null }): Amount | null {
   if (order.min === undefined || order.min === null || order.min <= ZERO) return null;
   return order.min;
 }
 
-/** Caller max. Null/zero/negative is missing — never last or mid. */
-export function readMax(order: { readonly max?: Amount | null }): Amount | null {
+function readMax(order: { readonly max?: Amount | null }): Amount | null {
   if (order.max === undefined || order.max === null || order.max <= ZERO) return null;
   return order.max;
 }
 
-export function missingCollarRefuse(min: Amount | null, max: Amount | null): TradeError | null {
+function missingCollarRefuse(min: Amount | null, max: Amount | null): TradeError | null {
   if (min !== null && max !== null) return null;
   return new TradeError(MISSING_MESSAGE, 'trade.missing_collar');
 }
 
-export function outsideCollarRefuse(price: Amount | null, min: Amount, max: Amount): TradeError | null {
+function outsideCollarRefuse(price: Amount | null, min: Amount, max: Amount): TradeError | null {
   if (price === null || price < min || price > max) {
     return new TradeError(OUTSIDE_MESSAGE, 'trade.outside_collar');
   }
   return null;
 }
 
-export function collarIntentRefuse(order: {
+function collarIntentRefuse(order: {
   readonly collar?: boolean | null;
   readonly min?: Amount | null;
   readonly max?: Amount | null;
@@ -78,7 +67,7 @@ export function collarIntentRefuse(order: {
   return outsideCollarRefuse(order.price ?? null, min, max);
 }
 
-export function matchingCollarRefuse(rejected: { readonly code: string; readonly message?: string } | null | undefined): TradeError | null {
+function matchingCollarRefuse(rejected: { readonly code: string; readonly message?: string } | null | undefined): TradeError | null {
   if (rejected?.code === COLLAR_MISSING) {
     return new TradeError(rejected.message && rejected.message.length > 0 ? rejected.message : MISSING_MESSAGE, 'trade.missing_collar');
   }
@@ -88,7 +77,7 @@ export function matchingCollarRefuse(rejected: { readonly code: string; readonly
   return null;
 }
 
-export function matchingSubmitCollarRefuse(
+function matchingSubmitCollarRefuse(
   result:
     | {
         readonly rejected?: { readonly code: string; readonly message?: string } | null;
@@ -112,7 +101,6 @@ function collarRejectResult(code: typeof COLLAR_MISSING | typeof COLLAR_OUTSIDE,
   };
 }
 
-/** What this request's own body asks for; null when it asks for nothing. */
 function stashedFor(
   body: Readonly<Record<string, unknown>> | null,
 ): { collar: boolean | null; min: string | null; max: string | null } | null {
@@ -139,54 +127,44 @@ export function bindCollar(input: PlaceOrderInput): PlaceWithCollar {
   };
 }
 
-export function installCollarPlace(ctor: typeof TradeService): void {
-  const proto = ctor.prototype as unknown as {
-    placeOrder: (principal: Principal, input: PlaceOrderInput) => Promise<{ id: string; status: string; rejectCode?: string | null }>;
-    applySubmitResult: (market: Market, orderId: string, result: EngineSubmitResult) => Promise<void>;
-    toEngineRequest: (...args: unknown[]) => EngineSubmitRequest;
-    [FLAG]?: true;
-  };
-  if (proto[FLAG]) return;
-  proto[FLAG] = true;
+export function withCollarPlace(Base: typeof TradeService): typeof TradeService {
+  return class CollarPlace extends Base {
+    override async placeOrder(principal: Principal, input: PlaceOrderInput): ReturnType<TradeService['placeOrder']> {
+      const bound = bindCollar(input);
+      const local = collarIntentRefuse(bound);
+      if (local) throw local;
+      const order = await super.placeOrder(principal, bound);
+      const refuse = matchingCollarRefuse(order.rejectCode ? { code: order.rejectCode } : null);
+      if (refuse) throw refuse;
+      return order;
+    }
 
-  const origPlace = proto.placeOrder;
-  proto.placeOrder = async function (this: TradeService, principal: Principal, input: PlaceOrderInput) {
-    const bound = bindCollar(input);
-    const local = collarIntentRefuse(bound);
-    if (local) throw local;
-    const order = await origPlace.call(this, principal, bound);
-    const refuse = matchingCollarRefuse(order.rejectCode ? { code: order.rejectCode } : null);
-    if (refuse) throw refuse;
-    return order;
-  };
-
-  if (typeof proto.applySubmitResult === 'function') {
-    const origApply = proto.applySubmitResult;
-    proto.applySubmitResult = async function (this: TradeService, market: Market, orderId: string, result: EngineSubmitResult) {
+    override async applySubmitResult(
+      market: Market,
+      orderId: string,
+      result: EngineSubmitResult,
+    ): ReturnType<TradeService['applySubmitResult']> {
       const refuse = matchingSubmitCollarRefuse(result);
       if (refuse) {
         const code = result.rejected?.code === COLLAR_MISSING ? COLLAR_MISSING : COLLAR_OUTSIDE;
-        await origApply.call(this, market, orderId, collarRejectResult(code, refuse.message));
+        await super.applySubmitResult(market, orderId, collarRejectResult(code, refuse.message));
         throw refuse;
       }
-      return origApply.call(this, market, orderId, result);
-    };
-  }
+      return super.applySubmitResult(market, orderId, result);
+    }
 
-  const origToEngine = proto.toEngineRequest;
-  proto.toEngineRequest = function (this: TradeService, ...args: unknown[]) {
-    const req = origToEngine.apply(this, args);
-    const input = args[2] as PlaceWithCollar | undefined;
-    if (!input || !readCollar(input)) return req;
-    const min = readMin(input);
-    const max = readMax(input);
-    return {
-      ...req,
-      collar: true,
-      ...(min !== null ? { min: formatAmount(min) } : {}),
-      ...(max !== null ? { max: formatAmount(max) } : {}),
-    };
+    override toEngineRequest(...args: unknown[]): ReturnType<TradeService['toEngineRequest']> {
+      const req = super.toEngineRequest(...(args as Parameters<TradeService['toEngineRequest']>));
+      const input = args[2] as PlaceWithCollar | undefined;
+      if (!input || !readCollar(input)) return req;
+      const min = readMin(input);
+      const max = readMax(input);
+      return {
+        ...req,
+        collar: true,
+        ...(min !== null ? { min: formatAmount(min) } : {}),
+        ...(max !== null ? { max: formatAmount(max) } : {}),
+      };
+    }
   };
 }
-
-installCollarPlace(TradeService);

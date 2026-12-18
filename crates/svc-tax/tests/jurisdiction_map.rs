@@ -1,6 +1,3 @@
-//! `jurisdiction-map.test.ts`, case for case. In Rust the map is parsed when the service is
-//! built and its two checks run inside the export, so each is asked through the service: a map that maps nothing
-//! refuses every region, a mapped one admits exactly its regions.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -46,8 +43,6 @@ fn admits(map: &str, region: &str) -> bool {
     }
 }
 
-// parseJurisdictionMap
-
 #[test]
 fn blank_empty_object_and_empty_array_are_unmapped() {
     for map in ["", "   ", "{}", "[]"] {
@@ -81,8 +76,6 @@ fn invalid_json_is_a_named_refusal() {
     }
 }
 
-// requireMappedRegion
-
 #[test]
 fn refuses_unmapped_and_unknown_regions() {
     assert_eq!(
@@ -100,8 +93,6 @@ fn accepts_a_mapped_region_in_any_case() {
     let p = export(r#"["DE"]"#, "de", None).unwrap();
     assert_eq!(text(&p, "jurisdiction"), some("DE"));
 }
-
-// refuseExportCompleteness
 
 #[test]
 fn lets_a_pack_proceed_when_completeness_is_not_claimed() {

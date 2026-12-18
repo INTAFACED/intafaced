@@ -13,6 +13,7 @@ import {
   ResidencyActions,
   VendorActions,
 } from '@/components/ops-actions';
+import { DisputeRuling } from '@/components/dispute-ruling';
 import { CustomerBalances } from '@/components/customer-balances';
 import { DeskSectionSet } from '@/components/desk-section-set';
 import { DepositAddressActions } from '@/components/deposit-address-actions';
@@ -34,14 +35,6 @@ import { displayCell, rowCountText, tableCells, withNames } from '@/lib/ops-desk
 import type { Cell, DeskSection, DeskSpec, DeskView, ReadData, ReadOutcome, ReadSpec, Row } from '@/lib/ops-desk/types';
 import './desk.css';
 import { formatAsOf } from '@/lib/as-of';
-
-/**
- * A MODULE OPS DESK: lists, then detail, then figures with the time they were read, then actions.
- *
- * Everything on the page is a field a service returned, stamped with when this console read it. A figure a service does
- * not give is printed as "Not available" with the reason and the number of the back-end need that would fix it, never
- * as a zero. A read that was refused or is down says so in words and does not hide the reads beside it.
- */
 
 function Failed({
   title,
@@ -89,7 +82,7 @@ function RecordFacts({ cells }: { cells: readonly Cell[] }) {
   );
 }
 
-export interface RowActionContext {
+interface RowActionContext {
   readonly userId: string;
   readonly onChanged: () => void;
 }
@@ -111,6 +104,9 @@ function DetailPanel({ spec, row, ctx }: { spec: ReadSpec; row: Row; ctx: RowAct
       {spec.rowAction === 'academy.ambassador' && <AmbassadorActions row={row} userId={ctx.userId} onChanged={ctx.onChanged} />}
       {spec.rowAction === 'academy.residency' && <ResidencyActions row={row} userId={ctx.userId} onChanged={ctx.onChanged} />}
       {spec.rowAction === 'market.listing.takedown' && <ListingActions row={row} userId={ctx.userId} onChanged={ctx.onChanged} />}
+      {(spec.rowAction === 'p2p.dispute.escalate' || spec.rowAction === 'p2p.dispute.sign') && (
+        <DisputeRuling row={row} userId={ctx.userId} onChanged={ctx.onChanged} />
+      )}
       {spec.rowAction === 'p2p.dispute.escalate' && <DisputeActions row={row} userId={ctx.userId} onChanged={ctx.onChanged} />}
       {spec.rowAction === 'pay.transfer.detail' && <TransferRecord key={row.id} id={row.id} />}
       {spec.rowAction === 'identity.kyc_document.open' && <KycDocumentOpen row={row} userId={ctx.userId} onChanged={ctx.onChanged} />}
@@ -124,19 +120,16 @@ function DetailPanel({ spec, row, ctx }: { spec: ReadSpec; row: Row; ctx: RowAct
   );
 }
 
-export interface ListViewProps {
+interface ListViewProps {
   readonly spec: ReadSpec;
   readonly data: Extract<ReadData, { shape: 'list' }>;
   readonly ctx: RowActionContext;
-  /** The row open across the whole desk, as `${readId}:${rowId}`, so only one detail (and one form) is open at a time. */
   readonly openKey: string | null;
   readonly onOpen: (key: string | null) => void;
-  /** When the console read this list. It goes into the CSV filename and the note beside the button. */
   readonly asOf?: string;
 }
 
-/** "Export CSV": the rows on screen, nothing more. The note beside it says so, and says when the page was full. */
-export function ExportCsv({ spec, data, asOf }: { spec: ReadSpec; data: Extract<ReadData, { shape: 'list' }>; asOf: string }) {
+function ExportCsv({ spec, data, asOf }: { spec: ReadSpec; data: Extract<ReadData, { shape: 'list' }>; asOf: string }) {
   const [failed, setFailed] = useState(false);
   return (
     <div className="dk-row" data-testid="export-csv">
@@ -155,7 +148,7 @@ export function ExportCsv({ spec, data, asOf }: { spec: ReadSpec; data: Extract<
   );
 }
 
-export function ListView({ spec, data, ctx, openKey, onOpen, asOf }: ListViewProps) {
+function ListView({ spec, data, ctx, openKey, onOpen, asOf }: ListViewProps) {
   if (data.rows.length === 0) {
     return (
       <p className="dk-muted" data-testid="list-empty">
@@ -233,12 +226,7 @@ function RowFragment({ children, open, detail, columns }: { children: ReactNode;
   );
 }
 
-/**
- * A list whose service gives a page marker: the rows read so far, and a button that reads the next page when the service says one
- * exists. The next page is read on request through the console's own server; rows already shown are never repeated, and a refused
- * or failed page keeps what is already on screen and says why.
- */
-export function PagedList({ spec, data, ctx, openKey, onOpen, asOf }: ListViewProps) {
+function PagedList({ spec, data, ctx, openKey, onOpen, asOf }: ListViewProps) {
   const [extra, setExtra] = useState<readonly Row[]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>(data.nextCursor);
   const [busy, setBusy] = useState(false);
@@ -299,7 +287,6 @@ export interface ReadBlockProps {
   readonly ctx: RowActionContext;
   readonly openKey: string | null;
   readonly onOpen: (key: string | null) => void;
-  /** The desk read that names this list's rows (`spec.namesFrom`), when it has one. */
   readonly names?: ReadOutcome | undefined;
 }
 
@@ -341,7 +328,7 @@ export function ReadBlock({ spec, outcome: raw, ctx, openKey, onOpen, names }: R
   );
 }
 
-export function SectionView({
+function SectionView({
   section,
   view,
   ctx,
@@ -429,13 +416,11 @@ export interface OpsDeskViewProps {
   readonly openKey: string | null;
   readonly onOpen: (key: string | null) => void;
   readonly onRefresh: () => void;
-  /** The last refresh did not reach the server, so what is shown is the earlier read. */
   readonly stale?: boolean;
 }
 
 export function OpsDeskView({ spec, view, loading, userId, openKey, onOpen, onRefresh, stale = false }: OpsDeskViewProps) {
   const ctx: RowActionContext = { userId, onChanged: onRefresh };
-  // Only this desk's own reads: the mining desk shares the More modules read, which also answers for agents, market and the rest.
   const counts = view ? spec.sections.flatMap((s) => s.reads.map((r) => view.reads[r.id])).filter((o) => o !== undefined) : [];
   const failed = counts.filter((o) => o.part.kind === 'failed').length;
   return (
@@ -500,10 +485,8 @@ export function OpsDesk({ spec, initial, userId }: { spec: DeskSpec; initial: De
   const reload = useCallback(async () => {
     const mine = ++sequence.current;
     setLoading(true);
-    // A desk page that shows part of a desk (mining) refreshes only that part.
     const next = await fetchDesk(spec.id, undefined, spec === DESKS[spec.id] ? undefined : spec.sections.map((s) => s.id), spec.filter);
     if (mine === sequence.current) {
-      // A failed refresh keeps the last good read on screen with its own time, rather than blanking the page.
       if (next) setView(next);
       setStale(next === null);
       setLoading(false);

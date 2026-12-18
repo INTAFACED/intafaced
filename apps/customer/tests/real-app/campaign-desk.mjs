@@ -1,8 +1,9 @@
 import { privateKeyToAccount } from 'viem/accounts';
 import { expect } from './journey.mjs';
-import { chosePro, signIn, signUp } from './desk.mjs';
+import { walletSection } from './wallet-page.mjs';
+import { signIn, signUp, verifyBasic } from './desk.mjs';
 import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
-import { api, tool } from './stack.mjs';
+import { api } from './stack.mjs';
 import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
 import { testVenue, venueRecord } from './venue.mjs';
 import { sheet } from './venue-room.mjs';
@@ -126,23 +127,12 @@ export function usdUnits(amount) {
   return BigInt(w + f.padEnd(6, '0').slice(0, 6));
 }
 
-/** Basic verification through the verification room, granted by the stack's TEST reviewer. */
-export async function verifyBasic(page) {
-  await page.goto('/verification');
-  await page.getByLabel('Level to request').selectOption({ label: 'Basic' });
-  await page.getByLabel('Country code').fill('DE');
-  await page.getByRole('button', { name: 'Review request' }).click();
-  await page.getByRole('button', { name: 'Submit this request' }).click();
-  await expect(page.getByText('Your reviewed request')).toBeVisible();
-  tool('local-test-gates.mjs', 'verify');
-}
-
 /** Connects the person's TEST wallet to their account on Wallet's Venue account tab, as svc-protocol records it. */
 export async function connectWallet(page, who, privateKey) {
   await installTestWallet(page, { chainId: CHAIN_ID, privateKey, rpcUrl: testChain().gateUrl });
   await signIn(page, who);
   await page.goto('/wallet');
-  await page.getByRole('button', { name: 'Venue account', exact: true }).click();
+  await walletSection(page, 'Venue account');
   await expect(page).toHaveURL(/\/wallet\/venue$/);
   await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` }).click();
   await page.getByRole('button', { name: 'Connect to my account' }).click();
@@ -151,17 +141,16 @@ export async function connectWallet(page, who, privateKey) {
 }
 
 /**
- * A new Pro person, verified, whose TEST wallet (from the file's own `walletKeyOf`) is funded on the TEST chain and
- * connected to their venue account: `{ who, key, wallet }`. A file that verifies or connects its own way passes its own.
+ * A new person, verified, whose TEST wallet (from the file's own `walletKeyOf`) is funded on the TEST chain and
+ * connected to their venue account: `{ who, key, wallet }`. A file that connects its own way passes its own.
  */
 export function traderOf(walletKeyOf, ways = {}) {
-  const { verifyBasic: verify = verifyBasic, connectWallet: connect = connectWallet } = ways;
+  const { connectWallet: connect = connectWallet } = ways;
   return async function trader(browser, prefix) {
     const context = await browser.newContext();
     const page = await context.newPage();
-    await chosePro(page);
     const who = await signUp(page, prefix);
-    await verify(page);
+    await verifyBasic(who);
     const key = walletKeyOf(who);
     const wallet = privateKeyToAccount(key).address.toLowerCase();
     fundOnTestChain(wallet, 'venue');

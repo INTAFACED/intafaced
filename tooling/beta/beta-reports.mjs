@@ -1,20 +1,4 @@
 #!/usr/bin/env node
-/**
- * A beta tester's trouble reaches a builder (#11218): each STUCK invited tester, and each help request a tester opens
- * from /support, becomes one `bug` + `beta` issue on this repo, which the pull hands out first.
- *
- *   node tooling/beta/beta-reports.mjs pass [--root <dir>] [--dry]   on the beta stack (beta-host.mjs runs it every 5 min)
- *
- * What an issue names: the account id, the stage the tester reached, their last call and the venue's refusal words; a
- * help request's id, category and the tester's stage. Never an email or a viewer token, and never the tester's own words:
- * this repo is public and its issues are read by agents, so the request's text stays on the box
- * (`beta-host.mjs testers` prints it). The agents' own walks (beta-invited.mjs agentsInvite) are never reported.
- *
- * One issue per tester's stuck and per help request: reports.json in the beta's folder records each key's issue. A tester
- * seen stuck again (a new stage or a new kind of trouble, beta-testers.mjs stuckSince) gets a comment on their issue, not
- * a second one. Before a new issue the key's marker is searched for on the repo, so a pass that died after creating one
- * adopts it instead of filing it again.
- */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -25,9 +9,7 @@ const SELF = fileURLToPath(import.meta.url);
 export const REPORT_REPO = 'INTAFACED/intafaced';
 export const REPORT_LABELS = Object.freeze(['bug', 'beta']);
 const STAGE_WORDS = { signedUp: 'signed up', wallet: 'wallet made', funded: 'funded', desk: 'desk reached', firstOrder: 'first order' };
-/** A marker in each issue's body: the key it reports, searched for before a new one is filed. */
 export const marker = (key) => `<!-- beta-report: ${key} -->`;
-/** Venue words are outside text: one line, quoted as code, never longer than this. */
 const WORDS_MAX = 200;
 const quoted = (text) =>
   `\`${String(text ?? '(no words)')
@@ -50,19 +32,38 @@ function stuckFacts(row) {
 
 const READ_ON_BOX = "Read the tester's whole record on the box: `node tooling/beta/beta-host.mjs testers`.";
 
-/**
- * What a pass does, from the testers' view (beta-testers.mjs readView rows) and what was filed before. Pure. Returns the
- * actions in order: `{ kind: 'open', key, title, body }` or `{ kind: 'comment', key, issue, body }`, and the
- * record of who is stuck now (`stuckSince` per stuck key, cleared when a tester is no longer stuck).
- */
-export function planReports({ rows, filed = {} }) {
+export const REPORTS_PER_DAY = 10;
+const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
+const idleLine = (row) => `- \`${row.accountId}\` at "${stageOf(row)}": ${row.stuck}`;
+
+export function planReports({ rows, front = [], filed = {}, now = Date.now(), opened = {} }) {
   const actions = [];
-  const now = {};
+  const record = {};
+  const idle = [];
+  for (const g of front) {
+    if (!g.report || filed[g.key]?.issue) continue;
+    const seen = `- Seen: ${g.viewers} tester(s), ${g.times} time(s), first ${g.first}, last ${g.last}`;
+    actions.push(
+      g.kind === 'identity'
+        ? {
+            kind: 'open',
+            key: g.key,
+            title: `beta: a tester's identity call failed: ${g.call} answered ${g.status}${g.code ? ` ${g.code}` : ''}`,
+            body: `The beta's public front saw an identity call fail (tooling/beta/beta-front.mjs), signed in or out.\n\n- Call: \`${g.call}\`\n- Answered: ${g.status}${g.code ? ` \`${g.code}\`` : ''}\n${seen}\n\n${READ_ON_BOX}\n\n${marker(g.key)}\n`,
+          }
+        : {
+            kind: 'open',
+            key: g.key,
+            title: `beta: the app crashed on ${g.where}: ${g.error}`,
+            body: `The beta app's page sent an uncaught ${g.error === 'rejection' ? 'promise rejection' : 'error'} (tooling/beta/beta-front.mjs BEACON_PATH).\n\n- Room: \`${g.where}\`\n- Words: ${quoted(g.message)}\n${seen}\n\n${READ_ON_BOX}\n\n${marker(g.key)}\n`,
+          },
+    );
+  }
   for (const row of rows) {
     if (row.agents) continue;
     const key = `stuck:${row.accountId}`;
-    if (row.stuck) {
-      now[key] = row.stuckSince;
+    if (row.stuck && row.stuckKind !== 'idle') {
+      record[key] = row.stuckSince;
       const had = filed[key];
       if (!had?.issue)
         actions.push({
@@ -70,10 +71,20 @@ export function planReports({ rows, filed = {} }) {
           key,
           title: `beta: tester ${row.accountId.slice(0, 8)} is stuck at "${stageOf(row)}"`,
           body: `A beta tester is STUCK (tooling/beta/beta-testers.mjs).\n\n${stuckFacts(row)}\n\n${READ_ON_BOX}\n\n${marker(key)}\n`,
+          record: { stuckSince: row.stuckSince },
         });
       else if (had.stuckSince !== row.stuckSince)
-        actions.push({ kind: 'comment', key, issue: had.issue, body: `Seen STUCK again.\n\n${stuckFacts(row)}\n` });
-    } else now[key] = null;
+        actions.push({
+          kind: 'comment',
+          key,
+          issue: had.issue,
+          body: `Seen STUCK again.\n\n${stuckFacts(row)}\n`,
+          record: { ...had, stuckSince: row.stuckSince },
+        });
+    } else {
+      record[key] = null;
+      if (row.stuck) idle.push(row);
+    }
     for (const h of row.help ?? []) {
       const helpKey = `help:${h.id}`;
       if (filed[helpKey]?.issue) continue;
@@ -94,13 +105,58 @@ export function planReports({ rows, filed = {} }) {
           marker(helpKey),
           '',
         ].join('\n'),
+        record: { stuckSince: null },
       });
     }
   }
-  return { actions, now };
+  const day = dayOf(now);
+  if (idle.length) {
+    const key = `idle:${day}`;
+    const had = filed[key];
+    const accounts = idle.map((r) => r.accountId);
+    if (!had?.issue)
+      actions.push({
+        kind: 'open',
+        key,
+        title: `beta: ${idle.length} tester${idle.length === 1 ? '' : 's'} idle short of a first order on ${day}`,
+        body: [
+          `Beta testers who made no new stage for a while short of a first order, with no failed call after it (tooling/beta/beta-testers.mjs). One issue a day: they may only have stepped away. Look for a stage many stop at.`,
+          '',
+          ...idle.map(idleLine),
+          '',
+          READ_ON_BOX,
+          '',
+          marker(key),
+          '',
+        ].join('\n'),
+        record: { accounts },
+      });
+    else {
+      const fresh = idle.filter((r) => !(had.accounts ?? []).includes(r.accountId));
+      if (fresh.length)
+        actions.push({
+          kind: 'comment',
+          key,
+          issue: had.issue,
+          body: `Idle since:\n\n${fresh.map(idleLine).join('\n')}\n`,
+          record: { ...had, accounts: [...(had.accounts ?? []), ...fresh.map((r) => r.accountId)] },
+        });
+    }
+  }
+  let room = Math.max(0, REPORTS_PER_DAY - (opened.day === day ? (opened.count ?? 0) : 0));
+  const held = [];
+  const allowed = actions.filter((a) => {
+    if (a.kind !== 'open') return true;
+    if (room > 0) {
+      room -= 1;
+      return true;
+    }
+    held.push(a.key);
+    return false;
+  });
+  return { actions: allowed, now: record, held };
 }
 
-/** gh as the box is signed in: open an issue (its number), find a marker's issue (its number or null), comment. */
 export function ghDeps(sh = (args, input) => spawnSync('gh', args, { input, encoding: 'utf8', timeout: 60_000 })) {
   const run = (args, input) => {
     const r = sh(args, input);
@@ -142,6 +198,10 @@ export function ghDeps(sh = (args, input) => spawnSync('gh', args, { input, enco
     comment({ issue, body }) {
       run(['issue', 'comment', String(issue), '-R', REPORT_REPO, '--body-file', '-'], body);
     },
+    close({ issue, body }) {
+      run(['issue', 'comment', String(issue), '-R', REPORT_REPO, '--body-file', '-'], body);
+      run(['issue', 'close', String(issue), '-R', REPORT_REPO]);
+    },
   };
 }
 
@@ -160,29 +220,29 @@ const writePrivate = (file, value) => {
 };
 const reportsPath = (root) => path.join(root, 'reports.json');
 
-/**
- * One pass: plan, then carry out each action, saving the record after each, so a failed call loses nothing done before
- * it. Returns the log lines.
- */
-export function runReports({ rows, file, deps }) {
+export function runReports({ rows, front = [], file, deps, now = Date.now() }) {
   const doc = readJson(file, null) ?? { kind: 'intafaced-beta-reports', filed: {} };
-  const { actions, now } = planReports({ rows, filed: doc.filed });
+  const day = new Date(now).toISOString().slice(0, 10);
+  if (doc.opened?.day !== day) doc.opened = { day, count: 0 };
+  const plan = planReports({ rows, front, filed: doc.filed, now, opened: doc.opened });
   const lines = [];
   const save = () => writePrivate(file, doc);
-  for (const a of actions) {
+  for (const a of plan.actions) {
     if (a.kind === 'open') {
       const issue = deps.find(a.key) ?? deps.open(a);
-      doc.filed[a.key] = { issue, stuckSince: now[a.key] ?? null };
+      doc.opened.count += 1;
+      doc.filed[a.key] = { ...a.record, issue };
       lines.push(`reports: ${a.key} is issue #${issue}`);
     } else {
       deps.comment(a);
-      doc.filed[a.key] = { ...doc.filed[a.key], stuckSince: now[a.key] };
-      lines.push(`reports: ${a.key} seen stuck again, commented on #${a.issue}`);
+      doc.filed[a.key] = a.record;
+      lines.push(`reports: ${a.key} commented on #${a.issue}`);
     }
     save();
   }
-  // A tester no longer stuck is recorded so, and their next STUCK is a new comment.
-  for (const [key, since] of Object.entries(now))
+  if (plan.held.length)
+    lines.push(`reports: daily cap of ${REPORTS_PER_DAY} new issues reached; held for a later day: ${plan.held.join(', ')}`);
+  for (const [key, since] of Object.entries(plan.now))
     if (doc.filed[key]?.issue && since === null && doc.filed[key].stuckSince !== null)
       doc.filed[key] = { ...doc.filed[key], stuckSince: null };
   save();
@@ -194,11 +254,11 @@ async function main(argv) {
   const i = argv.indexOf('--root');
   const root = i >= 0 && argv[i + 1] ? path.resolve(argv[i + 1]) : path.join(os.homedir(), '.intafaced', 'beta');
   const { readView } = await import('./beta-testers.mjs');
-  const { rows, helpUnread } = await readView({ root });
+  const { rows, helpUnread, front } = await readView({ root, keep: !argv.includes('--dry') });
   if (helpUnread) console.log(`reports: help requests not read: ${helpUnread}`);
   if (argv.includes('--dry'))
-    return void console.log(JSON.stringify(planReports({ rows, filed: readJson(reportsPath(root), {})?.filed }), null, 2));
-  for (const line of runReports({ rows, file: reportsPath(root), deps: ghDeps() })) console.log(line);
+    return void console.log(JSON.stringify(planReports({ rows, front, filed: readJson(reportsPath(root), {})?.filed }), null, 2));
+  for (const line of runReports({ rows, front, file: reportsPath(root), deps: ghDeps() })) console.log(line);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {

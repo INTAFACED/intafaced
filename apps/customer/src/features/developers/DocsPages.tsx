@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type Ref } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { REQUEST_SIGN_VERSION, type RequestSigningPolicy } from '@intafaced/contracts/api-keys';
 import { useSession } from '../session';
@@ -76,7 +76,7 @@ export function ReferencePage({ title }: { title: string }) {
             <h2 id={`dev-ref-${product}`}>{t(productKey(product))}</h2>
             {routes.length === 0 && streams.length === 0 ? <p>{t('fundingNone')}</p> : null}
             {routes.length ? (
-              <div>
+              <div className="lt-table-scroll">
                 <table className="lt-table">
                   <thead>
                     <tr>
@@ -91,11 +91,13 @@ export function ReferencePage({ title }: { title: string }) {
                         <th scope="row">
                           <code>{routeLine(route)}</code>
                         </th>
-                        <td>
-                          <code>{route.name}</code>
-                          {route.onlyWithFuturesMatching ? <> · {t('onlyWithMatching')}</> : null}
+                        <td data-label={t('colName')}>
+                          <span>
+                            <code>{route.name}</code>
+                            {route.onlyWithFuturesMatching ? <> · {t('onlyWithMatching')}</> : null}
+                          </span>
                         </td>
-                        <td>
+                        <td data-label={t('colPermission')}>
                           {route.access === 'public'
                             ? t('publicRoute', { scope: scopeText(route) })
                             : route.access === 'internal'
@@ -109,7 +111,7 @@ export function ReferencePage({ title }: { title: string }) {
               </div>
             ) : null}
             {streams.length ? (
-              <div>
+              <div className="lt-table-scroll">
                 <table className="lt-table">
                   <thead>
                     <tr>
@@ -124,10 +126,14 @@ export function ReferencePage({ title }: { title: string }) {
                         <th scope="row">
                           <code>{streamName(stream)}</code>
                         </th>
-                        <td>
-                          {t(`door_${stream.door}`)} <code>{STREAM_DOOR_PATH[stream.door]}</code>
+                        <td data-label={t('colDoor')}>
+                          <span>
+                            {t(`door_${stream.door}`)} <code>{STREAM_DOOR_PATH[stream.door]}</code>
+                          </span>
                         </td>
-                        <td>{stream.private ? t('privateStream', { scope: 'trade:read' }) : t('publicStream')}</td>
+                        <td data-label={t('colPermission')}>
+                          {stream.private ? t('privateStream', { scope: 'trade:read' }) : t('publicStream')}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -143,28 +149,50 @@ export function ReferencePage({ title }: { title: string }) {
   );
 }
 
-export function PermissionsPage({ title }: { title: string }) {
+export function PermissionsPart({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
   const { t } = docsCopy.useCopy();
+  const { t: portal } = developersCopy.useCopy();
   return (
-    <Page id="permissions" title={title} lead={t('permissionsLead')}>
-      <section>
-        <div>
-          <table className="lt-table" aria-label={t('permissionsTable')}>
-            <thead>
-              <tr>
-                <th scope="col">{t('colScope')}</th>
-                <th scope="col" data-align="start">
-                  {t('colEndpoints')}
+    <section id="dev-permissions-part" className="lt-stack" data-testid="developers-permissions" aria-labelledby="dev-permissions">
+      <h2 id="dev-permissions" ref={headingRef} tabIndex={-1}>
+        {portal('section_permissions')}
+      </h2>
+      <p>{t('permissionsLead')}</p>
+      <div>
+        <table className="lt-table" aria-label={t('permissionsTable')}>
+          <thead>
+            <tr>
+              <th scope="col">{t('colScope')}</th>
+              <th scope="col" data-align="start">
+                {t('colEndpoints')}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {permissionTable().map((row) => (
+              <tr key={row.scope} data-scope={row.scope}>
+                <th scope="row" data-valign="top">
+                  <code className="lt-mono lt-nowrap">{row.scope}</code>
                 </th>
+                <td data-align="start" data-valign="top" data-label={t('colEndpoints')}>
+                  <ul>
+                    {row.routes.map((route) => (
+                      <li key={routeLine(route)}>
+                        <code className="lt-mono">{routeLine(route)}</code>
+                      </li>
+                    ))}
+                  </ul>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {permissionTable().map((row) => (
-                <tr key={row.scope} data-scope={row.scope}>
-                  <th scope="row" data-valign="top">
-                    <code className="lt-mono lt-nowrap">{row.scope}</code>
-                  </th>
-                  <td data-align="start" data-valign="top">
+            ))}
+            {neverOnAKeyTable().map((row) => (
+              <tr key={row.scope} data-scope={row.scope} data-never-on-key="">
+                <th scope="row" data-valign="top">
+                  <code className="lt-mono lt-nowrap">{row.scope}</code>
+                </th>
+                <td data-align="start" data-valign="top" data-label={t('colEndpoints')}>
+                  {row.routes.length > 0 ? t('neverOnKeyStaff') : t('neverOnKey')}
+                  {row.routes.length > 0 ? (
                     <ul>
                       {row.routes.map((route) => (
                         <li key={routeLine(route)}>
@@ -172,33 +200,14 @@ export function PermissionsPage({ title }: { title: string }) {
                         </li>
                       ))}
                     </ul>
-                  </td>
-                </tr>
-              ))}
-              {neverOnAKeyTable().map((row) => (
-                <tr key={row.scope} data-scope={row.scope} data-never-on-key="">
-                  <th scope="row" data-valign="top">
-                    <code className="lt-mono lt-nowrap">{row.scope}</code>
-                  </th>
-                  <td data-align="start" data-valign="top">
-                    {row.routes.length > 0 ? t('neverOnKeyStaff') : t('neverOnKey')}
-                    {row.routes.length > 0 ? (
-                      <ul>
-                        {row.routes.map((route) => (
-                          <li key={routeLine(route)}>
-                            <code className="lt-mono">{routeLine(route)}</code>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </Page>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 
@@ -219,7 +228,7 @@ export function OpenApiPage({ title }: { title: string }) {
             </a>
           </li>
           <li>
-            <a className="lt-link lt-link-alone" href="/developers/llms.txt">
+            <a className="lt-link lt-link-alone" href="/developers/llms.txt" target="_blank" rel="noreferrer">
               {t('llmsOpen')}
             </a>
           </li>
@@ -231,7 +240,6 @@ export function OpenApiPage({ title }: { title: string }) {
   );
 }
 
-/** The owner's window as identity publishes it: seconds, `null` while not set, or `failed` when it could not be read. */
 type PublishedWindow = number | null | 'failed';
 type ClockState =
   | { status: 'idle' }
@@ -239,8 +247,7 @@ type ClockState =
   | { status: 'failed' }
   | { status: 'ready'; reading: ServerClockReading; window: PublishedWindow };
 
-/** The clock check: a button, then the offset and round trip, and whether this clock is inside the published signing window. */
-export function ClockCheck({ testId }: { testId: string }) {
+function ClockCheck({ testId }: { testId: string }) {
   const { t } = docsCopy.useCopy();
   const { api } = useSession();
   const [state, setState] = useState<ClockState>({ status: 'idle' });
@@ -296,7 +303,6 @@ function ClockResult({ state, testId, t }: { state: ClockState; testId: string; 
 
 const VECTOR_FIELDS = ['method', 'path', 'timestamp', 'nonce', 'body', 'bodySha256', 'secret', 'canonical', 'signature'] as const;
 
-/** /developers/authentication (DV-auth-01): how a key is sent and a request signed, with the live window and test vector. */
 export function AuthenticationPage({ title }: { title: string }) {
   const { t } = docsCopy.useCopy();
   const live = liveCopy.useCopy().t;
@@ -440,7 +446,6 @@ export function ConnectivityPage({ title }: { title: string }) {
   const { api } = useSession();
   const { read, reload } = useRead((signal) => readDeveloperHosts(api, signal), [api]);
   const view = hostsView(read);
-  // The parked options name their hardware blocker whatever the hosts read says; only the host rows wait for it.
   const options =
     view.kind === 'table'
       ? connectivityOptions(hostTable(view.read))
@@ -556,10 +561,6 @@ export function DataTermsPage({ title }: { title: string }) {
   );
 }
 
-/**
- * /developers/websocket (J-developer-09): the stream endpoints with their primary and failover hosts as svc-trade
- * publishes them, the protocol choice guide, and svc-ws's own keepalive interval and per-address policy, read live.
- */
 export function WebSocketPage({ title }: { title: string }) {
   const { t } = docsCopy.useCopy();
   const { t: live } = liveCopy.useCopy();
@@ -686,13 +687,12 @@ export function WebSocketPage({ title }: { title: string }) {
   );
 }
 
-/** The cap and the ban as svc-ws publishes them; a blank ban time says no address is banned. */
 function PerIpRules({ perIp, t }: { perIp: PerIpPolicy; t: Copy }) {
   const banned = perIp.ban === 'set' && perIp.banSeconds !== null && perIp.stormsBeforeBan !== null;
   return (
     <div data-testid="developers-websocket-policy" data-policy-state="published">
       <p data-cap-state={perIp.maxConnections === null ? 'unset' : 'set'}>
-        {perIp.maxConnections === null ? t('wsCapUnset') : t('wsCap', { n: perIp.maxConnections })}
+        {perIp.maxConnections === null ? t('wsCapUnset') : t('wsCap', { count: perIp.maxConnections })}
       </p>
       <p data-ban-state={banned ? 'set' : 'unset'}>
         {banned ? t('wsBan', { storms: perIp.stormsBeforeBan!, seconds: perIp.banSeconds! }) : t('wsBanUnset')}

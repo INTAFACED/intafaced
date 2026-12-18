@@ -1,13 +1,7 @@
 import type { QuantEscapeCorpus, QuantQuotaProfile } from '@intafaced/contracts';
 import type { Part } from '@/lib/part';
 
-/**
- * Plan quotas and sandbox limits on the quant desk (J-algo-dev-12, AL-limits-01 and AL-limits-02). Pure, so the route,
- * the server and the browser share one list of what the desk may do.
- *
- * The proxy names its actions one by one: any other `op` is refused before anything reaches svc-quant.
- */
-export const LIMITS_DESK_OPS = ['set', 'sandbox', 'assign', 'corpus'] as const;
+const LIMITS_DESK_OPS = ['set', 'sandbox', 'assign', 'corpus'] as const;
 export type LimitsDeskOp = (typeof LIMITS_DESK_OPS)[number];
 export const isLimitsDeskOp = (op: unknown): op is LimitsDeskOp => (LIMITS_DESK_OPS as readonly unknown[]).includes(op);
 
@@ -27,7 +21,6 @@ export type LimitsDeskReply =
       readonly changed: 'no' | 'unknown';
     };
 
-/** The refusal the proxy gives an action it does not list. svc-quant is never called. */
 export const NOT_LISTED = {
   ok: false,
   title: 'That action is not on this desk',
@@ -37,7 +30,6 @@ export const NOT_LISTED = {
   changed: 'no',
 } as const satisfies LimitsDeskReply;
 
-/** What each quota resource counts, as the desk names it. */
 export const RESOURCE_WORDS = {
   strategies: 'Saved strategies (source files)',
   versions: 'Versions per strategy',
@@ -50,7 +42,6 @@ export const RESOURCE_WORDS = {
   notifications: 'Notifications per day',
 } as const;
 
-/** What each sandbox limit bounds, as the desk names it. */
 export const SANDBOX_WORDS = {
   wall_clock_ms: 'Wall-clock time per run (ms)',
   memory_bytes: 'Memory per run (bytes)',

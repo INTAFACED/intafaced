@@ -4,13 +4,6 @@ import { MemoryProjectionStore } from './memory-store.js';
 import type { ChainBlock } from '../chain/source.js';
 import { CHAIN_ID, runProjectionConformance } from '../testing/conformance.js';
 
-/**
- * The reference implementation, under the same suite the Postgres store runs.
- *
- * Requires nothing: no database, no chain, no network. That is deliberate —
- * the reorg property this service is built around is checked on every
- * `pnpm test`, not only where infrastructure happens to be up.
- */
 runProjectionConformance('MemoryProjectionStore', async () => {
   let store = new MemoryProjectionStore(CHAIN_ID);
   return {
@@ -31,10 +24,6 @@ const GENESIS = '0x' + '00'.repeat(32);
 const H0 = '0x' + '11'.repeat(32);
 const H1 = '0x' + '22'.repeat(32);
 
-/**
- * `assertAddress` only runs the address regex, which stringifies. The event
- * loop then calls `toLowerCase`. A throw there is after earlier events.
- */
 function addressThatThrowsOnLowerCase(): string {
   return {
     toString() {
@@ -117,8 +106,6 @@ describe('MemoryProjectionStore · applyBlock commits the block and its events t
     expect(formatAmount((await store.position(MARKET, ALICE))!.size)).toBe('2');
     expect((await store.position(MARKET, ALICE))!.blockHash).toBe(H0);
 
-    // Same hash, different fill price. A leftover poison fill shares
-    // (hash, log index) and would keep 101 instead of inserting 100.
     const clean: ChainBlock = {
       chainId: CHAIN_ID,
       height: 1,

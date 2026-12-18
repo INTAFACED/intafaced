@@ -1,3 +1,4 @@
+import { payLedgerOver } from '../ledger-client.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   InsufficientFundsError,
@@ -9,12 +10,6 @@ import {
   userAvailable,
 } from '@intafaced/ledger-client';
 import { DepositBlockReorg, type ChainHeightHash } from './deposit-reorg.js';
-
-/**
- * WAL-0070. A deposit credited from block hash H is taken back when the node
- * reports a different hash at that height. One reversing ledger entry. A
- * withdrawal of that amount is refused.
- */
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const ASSET = 'USDT';
@@ -46,7 +41,7 @@ describe('WAL-0070 rewritten deposit block reverses the credit', () => {
   beforeEach(async () => {
     ledger = new MemoryLedger();
     chain = new MapHeightHash();
-    reorg = new DepositBlockReorg(chain, ledger);
+    reorg = new DepositBlockReorg(chain, payLedgerOver(ledger));
     await ledger.post(
       recipes.deposit({
         userId: USER,

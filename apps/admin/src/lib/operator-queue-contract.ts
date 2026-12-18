@@ -2,7 +2,7 @@ import type { InvokeResponse } from '@/lib/operator-tools-browser';
 
 export const KYC_QUEUE_TOOL_ID = 'identity.kyc.pending';
 
-export type KycTier = 'none' | 'basic' | 'full' | 'institutional';
+type KycTier = 'none' | 'basic' | 'full' | 'institutional';
 
 export interface KycQueueRow {
   readonly id: string;
@@ -13,9 +13,10 @@ export interface KycQueueRow {
   readonly reviewedAt: null;
   readonly expiresAt: string | null;
   readonly createdAt: string;
+  readonly screeningHeld: boolean;
 }
 
-export type QueueFailureKind = 'refused' | 'unauthorized' | 'malformed' | 'unreachable';
+type QueueFailureKind = 'refused' | 'unauthorized' | 'malformed' | 'unreachable';
 
 export type KycQueueSnapshot =
   | { readonly kind: 'loading'; readonly requestedLimit: number }
@@ -57,6 +58,7 @@ export function parseKycQueueRow(value: unknown): KycQueueRow | null {
   if (row.status !== 'pending' || row.reviewedAt !== null) return null;
   if (row.expiresAt !== null && !iso(row.expiresAt)) return null;
   if (!iso(row.createdAt)) return null;
+  if (typeof row.screeningHeld !== 'boolean') return null;
   return row as unknown as KycQueueRow;
 }
 

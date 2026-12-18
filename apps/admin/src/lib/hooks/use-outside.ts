@@ -1,18 +1,5 @@
 'use client';
-/**
- * Something outside React kept in step with a desk: a timer, a listener, a focus, a mark on the page's body. A desk calls these instead of writing its own effect (garden/no-effect-in-product), the way it loads through
- * use-resource.ts. Each keeps the latest callback, so a desk passes a fresh closure every render and nothing is
- * subscribed again for it. The customer app's equivalents are apps/customer/src/shared/outside.ts.
- *
- * - `useInterval` / `useTimeout`: a callback every `ms` / once after `ms`; `null` stops it.
- * - `useEventListener`: a listener on `window`, `document` or an element while the desk is on screen.
- * - `useCommittedRef`: a ref the latest committed render's value is written into, for async work and listeners that
- *   must read what is on screen now, not what a render that never landed computed.
- * - `useFocusOnChange`: focus moves to the element behind a ref when it appears and whenever `key` changes.
- * - `useBodyData`: `data-*` marks on `document.body` (for parts the layout owns, like the skip link) while the desk is on
- *   screen; an `undefined` value is no mark.
- */
-import { useEffect, useRef, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore, type RefObject } from 'react';
 
 function useLatest<T>(value: T): RefObject<T> {
   const latest = useRef(value);
@@ -20,7 +7,27 @@ function useLatest<T>(value: T): RefObject<T> {
   return latest;
 }
 
-/** Calls `callback` every `ms` while `ms` is not `null`. */
+export function useMounted(): RefObject<boolean> {
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  return mounted;
+}
+
+export function useLeaveSignal(): () => AbortSignal | undefined {
+  const alive = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    alive.current = controller;
+    return () => controller.abort();
+  }, []);
+  return useCallback(() => alive.current?.signal, []);
+}
+
 export function useInterval(callback: () => void, ms: number | null): void {
   const latest = useLatest(callback);
   useEffect(() => {
@@ -30,7 +37,6 @@ export function useInterval(callback: () => void, ms: number | null): void {
   }, [ms, latest]);
 }
 
-/** Calls `callback` once, `ms` after mount (or after `ms` became non-null); `null` cancels it. */
 export function useTimeout(callback: () => void, ms: number | null): void {
   const latest = useLatest(callback);
   useEffect(() => {
@@ -40,7 +46,6 @@ export function useTimeout(callback: () => void, ms: number | null): void {
   }, [ms, latest]);
 }
 
-/** Listens for `type` on `target` while the desk is on screen; the latest `handler` runs. */
 export function useEventListener<E extends Event = Event>(
   target: EventTarget | null | undefined,
   type: string,
@@ -55,21 +60,18 @@ export function useEventListener<E extends Event = Event>(
   }, [target, type, latest]);
 }
 
-/** Writes `value` into `ref` after every committed render. */
 export function useCommittedRef<T>(ref: RefObject<T>, value: T): void {
   useEffect(() => {
     ref.current = value;
   });
 }
 
-/** Focuses the element behind `ref` once it is there, and again whenever `key` changes. */
 export function useFocusOnChange(ref: RefObject<HTMLElement | null>, key: unknown): void {
   useEffect(() => {
     ref.current?.focus();
   }, [ref, key]);
 }
 
-/** Sets each `data-*` mark of `marks` on `document.body` while mounted; a changed mark replaces the old ones. */
 export function useBodyData(marks: Record<string, string | undefined>): void {
   const signature = JSON.stringify(marks);
   useEffect(() => {
@@ -82,4 +84,26 @@ export function useBodyData(marks: Record<string, string | undefined>): void {
       for (const name of Object.keys(set)) delete document.body.dataset[name];
     };
   }, [signature]);
+}
+
+const noSubscription = () => () => {};
+
+export function useHydrated(): boolean {
+  return useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
+}
+
+export function useBodyDataWatch(attributes: readonly string[], onChange: () => void, active = true): void {
+  const latest = useLatest(onChange);
+  const signature = attributes.join(' ');
+  useEffect(() => {
+    if (!active) return;
+    latest.current();
+    const observer = new MutationObserver(() => latest.current());
+    observer.observe(document.body, { attributes: true, attributeFilter: signature.split(' ') });
+    return () => observer.disconnect();
+  }, [active, signature, latest]);
 }

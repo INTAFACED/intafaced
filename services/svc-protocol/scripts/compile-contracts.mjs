@@ -1,63 +1,24 @@
 #!/usr/bin/env node
-/**
- * THE SOLIDITY TOOLCHAIN (§13 socket `socket.contract-toolchain`, closed here).
- *
- * Until this script existed, `contracts/*.sol` had never been executed. It had
- * never even been *compiled*: `src/chain/abi.ts` says so in its own header —
- * "hand-written ... because there is no Solidity compiler in this toolchain
- * yet". A contract nobody has compiled is a design document that looks like
- * code, and `AccountFactory.getAddress` was the one function in this repository
- * whose disagreement with TypeScript would cost a user real money.
- *
- * Historical note: the first run proved the point — see the `amm` suite in
- * `contract-sources.mjs`. `ConstantProductPool` once failed to compile (external
- * `swap` call by name); that is fixed via private `_swap`. The suite now
- * `expect: 'compiles'` and artefacts are committed under `contracts/out/`.
- *
- * ── Why solc-js and not Foundry/Hardhat ─────────────────────────────────────
- *
- * `solc` is the Solidity compiler itself, published to npm as the emscripten
- * build the Solidity team release alongside every native binary. That buys
- * three things this monorepo needs and a native toolchain does not give:
- *
- *   1. It is a pinned devDependency in `pnpm-lock.yaml`, so every machine and
- *      every CI runner compiles with the same compiler. `forge build` downloads
- *      a solc at first use into a user-level cache, which is a version nobody
- *      reviews.
- *   2. It needs no second package manager, no Rust toolchain, no `foundry.toml`
- *      as the *compiler*, and no `lib/` submodules. `pnpm install` is the whole
- *      compile setup — on Windows too. Foundry is added only as a fuzzer
- *      (`test/forge`, `pnpm test:forge`) and does not write `contracts/out/`.
- *   3. It is a *compiler*, not a framework. Anvil is still the dev chain (the
- *      `evm` service in docker-compose.yml); this only turns source into
- *      bytecode. Keeping those jobs separate is why the local chain can be
- *      swapped without touching how contracts are built.
- *
- * ── Why the output is committed ─────────────────────────────────────────────
- *
- * `contracts/out/` is in git. A reviewer can see the exact bytecode a
- * deployment will push, `deploy-dev.ts` and the test suite do not each pay a
- * multi-second wasm compile, and CI does not have to run a compiler to run
- * tests.
- *
- * Committed output is only trustworthy if it can be shown to match the source,
- * so every artefact records `sourceHash`. `src/chain/artifacts.test.ts`
- * recomputes it from the tree and fails if somebody edits a `.sol` without
- * re-running this script. Stale bytecode that still looks authoritative is the
- * failure mode being prevented.
- *
- *   pnpm --filter @intafaced/svc-protocol contracts:build
- */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
-import { collectSources, computeSourceHash, EXPECTED_SOLC, OUT_DIR, SETTINGS, SUITES, suiteSources } from './contract-sources.mjs';
+import {
+  artefactDrift,
+  collectSources,
+  computeSourceHash,
+  EXPECTED_SOLC,
+  OUT_DIR,
+  SETTINGS,
+  SUITES,
+  suiteSettings,
+  suiteSources,
+} from './contract-sources.mjs';
 
 const require = createRequire(import.meta.url);
 const solc = require('solc');
 
-function compile(sources) {
-  const output = JSON.parse(solc.compile(JSON.stringify({ language: 'Solidity', sources, settings: SETTINGS })));
+function compile(sources, settings) {
+  const output = JSON.parse(solc.compile(JSON.stringify({ language: 'Solidity', sources, settings })));
   return {
     output,
     errors: (output.errors ?? []).filter((e) => e.severity === 'error'),
@@ -73,12 +34,14 @@ if (!actualVersion.startsWith(EXPECTED_SOLC)) {
 
 const all = collectSources();
 let failed = false;
-let written = 0;
+const textByFileName = new Map();
 
 for (const suite of SUITES) {
   const sources = suiteSources(suite, all);
-  const sourceHash = computeSourceHash(sources);
-  const { output, errors, warnings } = compile(sources);
+  const settings = suiteSettings(suite);
+  const { evmVersion } = settings;
+  const sourceHash = computeSourceHash(sources, EXPECTED_SOLC, suite.settings ?? {});
+  const { output, errors, warnings } = compile(sources, settings);
 
   if (suite.expect === 'fails') {
     const signature = errors.map((e) => e.formattedMessage ?? e.message).join('\n');
@@ -109,19 +72,16 @@ for (const suite of SUITES) {
     continue;
   }
 
-  mkdirSync(OUT_DIR, { recursive: true });
   console.log(`\n[${suite.name}] sourceHash ${sourceHash}`);
   for (const [sourceName, contracts] of Object.entries(output.contracts ?? {})) {
     for (const [contractName, artefact] of Object.entries(contracts)) {
       const bytecode = `0x${artefact.evm.bytecode.object}`;
-      // Interfaces and internal-only libraries compile to empty bytecode.
-      // Writing them would be an artefact nobody can deploy.
       if (bytecode === '0x') continue;
-      // MemeLaunch compiles LaunchLpLock to `new` it; vaults owns the artefact.
+      if (artefact.abi.length === 0 && new RegExp(`^library ${contractName}\\b`, 'm').test(sources[sourceName].content)) continue;
       if (suite.name === 'meme' && contractName === 'LaunchLpLock') continue;
 
-      writeFileSync(
-        join(OUT_DIR, `${contractName}.json`),
+      textByFileName.set(
+        `${contractName}.json`,
         `${JSON.stringify(
           {
             _generated: 'pnpm --filter @intafaced/svc-protocol contracts:build — do not edit by hand',
@@ -129,14 +89,14 @@ for (const suite of SUITES) {
             sourceName,
             suite: suite.name,
             solcVersion: EXPECTED_SOLC,
-            evmVersion: SETTINGS.evmVersion,
+            evmVersion,
             optimizer: SETTINGS.optimizer,
             sourceHash,
             abi: artefact.abi,
             bytecode,
             deployedBytecode: `0x${artefact.evm.deployedBytecode.object}`,
             /**
-             * Byte ranges the CONSTRUCTOR writes into the runtime — Solidity
+             * External: Byte ranges the CONSTRUCTOR writes into the runtime — Solidity
              * `immutable` values. Zero placeholders in the output above, real
              * values on chain.
              *
@@ -151,13 +111,22 @@ for (const suite of SUITES) {
           null,
           2,
         )}\n`,
-        'utf8',
       );
-      written += 1;
       console.log(`  ${contractName.padEnd(22)} ${((bytecode.length - 2) / 2).toString().padStart(6)} bytes  ${sourceName}`);
     }
   }
 }
 
-console.log(`\nsolc ${actualVersion} · evmVersion ${SETTINGS.evmVersion} · ${written} artefacts → contracts/out`);
-process.exit(failed ? 1 : 0);
+if (failed) process.exit(1);
+
+if (process.argv.includes('--check')) {
+  const drift = artefactDrift(textByFileName, OUT_DIR);
+  for (const line of drift) console.error(`  ${line}`);
+  console.log(`\nsolc ${actualVersion} · ${textByFileName.size} artefacts compiled, ${drift.length} differ from contracts/out`);
+  if (drift.length > 0) console.error('Run: pnpm --filter @intafaced/svc-protocol contracts:build, and commit only what it writes.');
+  process.exit(drift.length > 0 ? 1 : 0);
+}
+
+mkdirSync(OUT_DIR, { recursive: true });
+for (const [name, text] of textByFileName) writeFileSync(join(OUT_DIR, name), text, 'utf8');
+console.log(`\nsolc ${actualVersion} · evmVersion ${SETTINGS.evmVersion} · ${textByFileName.size} artefacts → contracts/out`);

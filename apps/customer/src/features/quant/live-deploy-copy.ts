@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// The deploy wizard (AL-live-02, RC-algo-dev-01; J-algo-dev-06 #3 #6 #7). Figures enter through parameters; every amount here is TEST.
 const en = {
   title: 'Deploy a strategy live',
   intro:
@@ -36,10 +35,10 @@ const en = {
   notCompiles:
     'Version {version} does not compile for live: {count} of its orders can’t be placed. Change them in Quant Studio and save a new version.',
   nothing: 'This version places no order.',
-  amount: 'Amount your wallet moves (TEST USDC)',
+  amount: 'Amount your wallet moves (USDC)',
   fundingBlank: 'Enter the amount your wallet will move to the strategy’s sub-account.',
   funding:
-    'TEST: your own wallet will sign one move of {amount} TEST USDC from your venue account to this strategy’s own venue sub-account. INTAFACED moves nothing and the ledger posts nothing; the venue holds the funds.',
+    'Your own wallet will sign one move of {amount} USDC from your venue account to this strategy’s own venue sub-account. INTAFACED moves nothing and the ledger posts nothing; the venue holds the funds.',
   deploy: 'Deploy version {version}',
   deploying: 'Deploying…',
   refusedTitle: 'Not deployed',

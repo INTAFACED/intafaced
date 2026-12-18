@@ -12,10 +12,6 @@ const listDir = (dir) => {
   }
 };
 
-/**
- * The Postgres client and server binaries the local test stack uses: LOCAL_STACK_PG_BIN, else Homebrew's (macOS), else
- * the newest major Debian and Ubuntu install under /usr/lib/postgresql (Linux), else Debian's 16 (so the error names it).
- */
 export function localPgBin(env = process.env, { exists = fs.existsSync, list = listDir } = {}) {
   if (env.LOCAL_STACK_PG_BIN) return env.LOCAL_STACK_PG_BIN;
   if (exists('/opt/homebrew/bin/pg_ctl')) return '/opt/homebrew/bin';
@@ -27,28 +23,17 @@ export function localPgBin(env = process.env, { exists = fs.existsSync, list = l
   return debian ?? '/usr/lib/postgresql/16/bin';
 }
 
-/** As root (a cloud container's default user) the database runs as this OS user: initdb and postgres refuse root. */
 export function localPgOsUser(env = process.env, uid = process.getuid?.()) {
   return uid === 0 ? env.LOCAL_STACK_PG_USER || 'postgres' : null;
 }
 
-// The state folder rule lives in local-test-facts.mjs, so the journeys read it without this script.
 import { localStackState } from './local-test-facts.mjs';
 import { profileOff } from './local-stack-profile.mjs';
 
 export { localStackState };
 
-/** The services the journey helpers require running (assertActiveLocalStack); a first `start --only` must name them. */
 export const DEFAULT_SERVICES = ['edge', 'identity', 'trade', 'matching', 'ledger', 'customer'];
 
-/**
- * The custody switch (OWNER 226, OWNER 288) the stack's running svc-ledger was started with: `on` or `off`. The stack
- * records `LEDGER_CUSTODY_LAYER` on each process it starts with one (run/processes.json, local-test-stack.mjs
- * startProc), so the TEST tools follow the ledger that is running, not the environment they happen to be called in.
- * A ledger record without one was started before the switch was recorded, when every TEST stack ran it on.
- * With it off INTAFACED's ledger holds no customer money: the TEST rig never posts to a person's account then
- * (docs/LOCAL-TEST-STACK.md, "Custody off"). Throws when the stack has no ledger record.
- */
 export function stackCustodyLayer(stateDir = localStackState()) {
   let records;
   try {
@@ -60,10 +45,6 @@ export function stackCustodyLayer(stateDir = localStackState()) {
   return custodyLayerOf(records);
 }
 
-/**
- * Whether the stack's running svc-ledger runs custody off. False when the stack has no process records yet: each tool's
- * own checks then refuse, naming what is missing, as before. A recorded value that is neither on nor off still throws.
- */
 export function stackCustodyOff(stateDir = localStackState()) {
   if (!fs.existsSync(path.join(stateDir, 'run', 'processes.json'))) return false;
   let records;
@@ -75,12 +56,6 @@ export function stackCustodyOff(stateDir = localStackState()) {
   return custodyLayerOf(records) === 'off';
 }
 
-/**
- * The custody switch this stack starts its services with (OWNER 226, OWNER 288): `LOCAL_STACK_CUSTODY_LAYER` on a start,
- * `on` when unset, for the journeys marked Later: custody. Every service that carries `LEDGER_CUSTODY_LAYER` (svc-ledger,
- * svc-bank, svc-pay, svc-trade, svc-matching: local-stack-services/) takes this one value, so the stack never runs a
- * ledger and a book on different switches. `off` runs them as the launch build does (the beta, #11019).
- */
 export function startCustodyLayer(env = process.env) {
   const value = env.LOCAL_STACK_CUSTODY_LAYER ?? '';
   if (value === '') return 'on';
@@ -89,15 +64,13 @@ export function startCustodyLayer(env = process.env) {
   return value;
 }
 
-/** stackCustodyLayer's reading of the process records alone (pure): svc-ledger's recorded switch, `on` when unrecorded. */
 export function custodyLayerOf(records) {
   const value = records?.ledger?.custodyLayer ?? 'on';
   if (value !== 'on' && value !== 'off') throw new Error(`refusing: svc-ledger's recorded custody switch is "${value}", not on or off`);
   return value;
 }
 
-/** The typed refusal the TEST tools give for a person's money on a custody-off stack (`local:fund`, the seed, the world). */
-export const CUSTODY_OFF_CODE = 'local_test.custody_layer_off';
+const CUSTODY_OFF_CODE = 'local_test.custody_layer_off';
 export function custodyOffRefusal(what) {
   return (
     `${CUSTODY_OFF_CODE}: ${what} refused. This stack runs LEDGER_CUSTODY_LAYER off, as the launch build will, so ` +
@@ -107,19 +80,10 @@ export function custodyOffRefusal(what) {
   );
 }
 
-/**
- * The kernel's own birth mark for a process on Linux: field 22 of /proc/<pid>/stat, clock ticks since boot. It never
- * moves while the process lives. The 2-second allowance below compares ps's lstart (on Linux derived from a boot time
- * rounded to whole seconds, and moved by clock corrections) with a time written after spawn (late on a loaded runner);
- * on CI one or both put a live service outside it and the stack refused its own service's port (#7488: trade in main
- * run 42400147448; market in main run 42440617559). The mark comes from neither clock, so either cause is closed.
- * Elsewhere (macOS) it is null and the start time is checked as before. Read only; never the process environment.
- */
 export function readKernelStart(pid, { platform = process.platform, read = fs.readFileSync } = {}) {
   if (platform !== 'linux' || !Number.isSafeInteger(pid) || pid <= 0) return null;
   try {
     const stat = String(read(`/proc/${pid}/stat`, 'utf8'));
-    // The command name (field 2) sits in parentheses and may hold spaces or ')'; the fields after the last ')' start at 3.
     const ticks = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[22 - 3];
     return /^\d+$/.test(ticks ?? '') ? ticks : null;
   } catch {
@@ -127,18 +91,12 @@ export function readKernelStart(pid, { platform = process.platform, read = fs.re
   }
 }
 
-/**
- * ps exposes seconds; launch records are written immediately after spawn, in milliseconds. A record that carries the
- * kernel's birth mark (readKernelStart, taken at spawn) is held to that mark exactly wherever the kernel reports one,
- * which is stricter than the 2-second allowance and immune to clock drift.
- */
-export function processStartMatches(startedAt, actual, kernelStart) {
+function processStartMatches(startedAt, actual, kernelStart) {
   if (typeof kernelStart === 'string' && kernelStart && typeof actual?.kernelStart === 'string') return actual.kernelStart === kernelStart;
   const recorded = typeof startedAt === 'number' ? startedAt : Date.parse(startedAt);
   return Number.isFinite(recorded) && Number.isFinite(actual?.startedAt) && Math.abs(actual.startedAt - recorded) <= 2000;
 }
 
-/** A stale PID, including one reused by an identical command, must not authorize a signal. */
 export function processRecordMatches(record, actual) {
   return Boolean(
     Number.isSafeInteger(record?.pid) &&
@@ -151,7 +109,6 @@ export function processRecordMatches(record, actual) {
   );
 }
 
-/** Read only command and birth time, never the process environment. */
 export function readProcessIdentity(pid) {
   if (!Number.isSafeInteger(pid) || pid <= 0) return null;
   const ps = spawnSync('ps', ['-p', String(pid), '-o', 'lstart=,command='], {
@@ -163,22 +120,50 @@ export function readProcessIdentity(pid) {
   return match ? { startedAt: Date.parse(match[1]), command: match[2], kernelStart: readKernelStart(pid) } : null;
 }
 
-/** Match the whole -D value, so a sibling directory with the same prefix cannot pass. */
-export function postgresProcessMatches(pgdata, startedAt, actual) {
+export function postgresProcessMatches(pgdata, startedAt, actual, kernelStart) {
   return Boolean(
     actual?.command &&
     /^(?:\S*\/)?postgres\s/.test(actual.command) &&
     `${actual.command} `.includes(` -D ${pgdata} `) &&
-    processStartMatches(startedAt, actual),
+    processStartMatches(startedAt, actual, kernelStart),
   );
 }
+
+const postgresMarkFile = (stateDir) => path.join(stateDir, 'run', 'postgres-mark.json');
+export function readPostgresMark(stateDir) {
+  try {
+    const mark = JSON.parse(fs.readFileSync(postgresMarkFile(stateDir), 'utf8'));
+    return Number.isSafeInteger(mark?.pid) && mark.pid > 0 && typeof mark.kernelStart === 'string' && /^\d+$/.test(mark.kernelStart)
+      ? { pid: mark.pid, kernelStart: mark.kernelStart }
+      : null;
+  } catch {
+    return null;
+  }
+}
+export function writePostgresMark(stateDir, mark) {
+  const file = postgresMarkFile(stateDir);
+  if (!mark) return fs.rmSync(file, { force: true });
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify({ pid: mark.pid, kernelStart: mark.kernelStart }), { mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
+export const postgresMarkFor = (mark, pid) => (mark && mark.pid === pid ? mark.kernelStart : undefined);
 
 const refuse = (reason) => {
   throw new Error(`refusing: selected local stack is not active (${reason})`);
 };
 
-/** Pure ownership check: stale files alone never authorize requests to fixed loopback ports. */
-export function assertStackOwnership({ stateDir, marker, records, postgres, processes, listeners, services = DEFAULT_SERVICES }) {
+export function assertStackOwnership({
+  stateDir,
+  marker,
+  records,
+  postgres,
+  postgresMark,
+  processes,
+  listeners,
+  services = DEFAULT_SERVICES,
+}) {
   if (marker?.kind !== 'intafaced-local-test-stack' || !path.isAbsolute(marker.repo ?? '')) refuse('invalid marker or checkout');
   const pgdata = path.join(stateDir, 'data', 'postgres');
   const [pgPid, pgDirectory, pgStarted, pgPort] = postgres;
@@ -189,7 +174,8 @@ export function assertStackOwnership({ stateDir, marker, records, postgres, proc
       pid: Number(pgPid),
       port: marker.ports.postgres,
       startedAt: Number(pgStarted) * 1000,
-      matches: (actual) => postgresProcessMatches(pgdata, Number(pgStarted) * 1000, actual),
+      kernelStart: postgresMarkFor(postgresMark, Number(pgPid)),
+      matches: (actual) => postgresProcessMatches(pgdata, Number(pgStarted) * 1000, actual, postgresMarkFor(postgresMark, Number(pgPid))),
     },
   ];
   for (const name of services) {
@@ -198,11 +184,9 @@ export function assertStackOwnership({ stateDir, marker, records, postgres, proc
       name === 'customer'
         ? [path.join(marker.repo, 'tooling', 'scripts', 'local-test-stack.mjs'), '__serve-customer']
         : [path.join(marker.repo, 'services', `svc-${name}`, 'dist', 'index.js')];
-    // A Node service may start with this checkout's code-reach preload first (service-reach.mjs), and nothing else.
     const preload = ['--import', pathToFileURL(path.join(marker.repo, 'tooling', 'scripts', 'service-reach.mjs')).href];
     const rest = record?.argv?.slice(1) ?? [];
     const args = name !== 'customer' && preload.every((value, i) => rest[i] === value) ? rest.slice(preload.length) : rest;
-    // A Rust service (local-stack-services/<name>.mjs says `rust: true`) runs this checkout's own release binary, alone.
     const rustBinary = path.join(marker.repo, 'crates', `svc-${name}`, 'dist', `svc-${name}`);
     const ownBinary = record?.argv?.length === 1 && record.argv[0] === rustBinary;
     if (!ownBinary && (!record?.argv || args.length !== entry.length || !entry.every((value, i) => args[i] === value)))
@@ -219,27 +203,15 @@ export function assertStackOwnership({ stateDir, marker, records, postgres, proc
   for (const check of checks) {
     const actual = processes.get(check.pid);
     if (!Number.isSafeInteger(check.pid) || check.pid <= 0 || !actual || !check.matches(actual)) refuse(`${check.name} process differs`);
-    // ps reports seconds, while the stack records milliseconds immediately after spawning.
     if (!processStartMatches(check.startedAt, actual, check.kernelStart)) refuse(`${check.name} process was replaced`);
     if (!listeners.get(check.pid)?.has(`127.0.0.1:${check.port}`)) refuse(`${check.name} does not own its loopback port`);
   }
   return { stateDir, marker };
 }
 
-/**
- * A tester compose stack's marker (docker-compose.tester.yml, written by local-test-compose-env.mjs): `runtime: compose`.
- * Its services run in containers, so no process ID or listener of theirs is visible to check. Its proof instead is the
- * stack id: compose-env draws it at random and writes it both into the marker and into the env file compose starts that
- * stack's Postgres with (`-c intafaced.tester_stack_id=<id>`), so only the database that compose up started answers it.
- */
 export const COMPOSE_RUNTIME = 'compose';
 const STACK_ID_RE = /^[0-9a-f]{32}$/;
 
-/**
- * What answers on the compose marker's loopback ports, read by a child process so this check stays synchronous like the
- * process check: the stack id the database on the Postgres port was started with (as the compose role `svc_<x>`, whose
- * password is the compose default), and each named service's /health status. Never reads anything else.
- */
 function readComposeStack(marker, services) {
   const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
   const script = `
@@ -272,7 +244,6 @@ function readComposeStack(marker, services) {
   }
 }
 
-/** Runs one read-only query on `db` in a child process (the image has no psql); its rows as text, null as ''. */
 function runComposeSql(db, sql) {
   const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
   const script = `
@@ -292,11 +263,6 @@ function runComposeSql(db, sql) {
   return JSON.parse(res.stdout);
 }
 
-/**
- * One read on a compose marker's loopback Postgres as a service role, with compose's own LOCAL TEST password (the role's
- * name, tooling/infra/postgres-init): what the gates read with psql on a `pnpm local:stack` stack. Refuses anything but a
- * compose marker whose database is on loopback at its Postgres port, and any role but a service's own.
- */
 export function composeSqlRead(marker, role, sql, { run = runComposeSql } = {}) {
   if (marker?.runtime !== COMPOSE_RUNTIME) refuse('not a compose marker');
   const db = marker.database ?? {};
@@ -307,11 +273,6 @@ export function composeSqlRead(marker, role, sql, { run = runComposeSql } = {}) 
   return run(`postgres://${role}:${role}@127.0.0.1:${db.port}/${db.name}`, sql);
 }
 
-/**
- * Pure ownership check of a compose marker: the database on its loopback Postgres port was started with its stack id, and
- * each named service on its loopback port answers its health check. Stale files alone never pass: a stack id is drawn per
- * state folder, so another stack on the same ports does not hold it.
- */
 export function assertComposeOwnership({ marker, services, read = readComposeStack }) {
   if (marker?.kind !== 'intafaced-local-test-stack' || marker.runtime !== COMPOSE_RUNTIME) refuse('not a compose marker');
   if (!STACK_ID_RE.test(String(marker.stackId ?? ''))) refuse('compose marker has no stack id');
@@ -331,7 +292,6 @@ export function assertComposeOwnership({ marker, services, read = readComposeSta
   return { marker };
 }
 
-/** Check selected Postgres and service PID/argv/start time/listeners without exposing their environment. */
 export function assertActiveLocalStack({ stateDir = localStackState(), services = DEFAULT_SERVICES.filter((n) => !profileOff(n)) } = {}) {
   let marker, records, postgres;
   try {
@@ -340,7 +300,6 @@ export function assertActiveLocalStack({ stateDir = localStackState(), services 
     refuse('missing ownership records');
   }
   if (marker?.runtime === COMPOSE_RUNTIME) {
-    // A compose stack has no customer process of its own on a stack port; its other services are checked.
     const named = services.filter((name) => name !== 'customer');
     return { stateDir, ...assertComposeOwnership({ marker, services: named }) };
   }
@@ -380,18 +339,22 @@ export function assertActiveLocalStack({ stateDir = localStackState(), services 
       listeners.set(pid, new Set());
     } else if (line.startsWith('n') && listeners.has(pid)) listeners.get(pid).add(line.slice(1));
   }
-  return assertStackOwnership({ stateDir, marker, records, postgres, processes, listeners, services });
+  return assertStackOwnership({
+    stateDir,
+    marker,
+    records,
+    postgres,
+    postgresMark: readPostgresMark(stateDir),
+    processes,
+    listeners,
+    services,
+  });
 }
 
-/** Same file the local stack's identity process writes. */
 export function localEmailOutboxPath(env = process.env, home = os.homedir()) {
   return path.join(localStackState(home, env), 'email-outbox.log');
 }
 
-/**
- * Newest LOCAL-TEST confirm link for this address, or null.
- * Line shape: `LOCAL-TEST purpose=email-confirm email=<email> expires=<iso> link=confirm-email?token=<encoded>` (the customer page; older lines used `confirmEmail`).
- */
 export function readLatestEmailConfirmToken(text, email) {
   const want = String(email ?? '')
     .trim()

@@ -26,7 +26,7 @@ url = "2"
 svc-agents = { path = "../svc-agents" }
 # svc-bank's own ledger client (`spaces::ports::LedgerHttp`), held to this door in `tests/bank_ledger_http_pg.rs`.
 svc-bank = { path = "../svc-bank" }
-ed25519-dalek = { version = "2", features = ["pkcs8"] }
+ed25519-dalek = { version = "3", features = ["pkcs8"] }
 hmac = "0.12"
 
 [[test]]

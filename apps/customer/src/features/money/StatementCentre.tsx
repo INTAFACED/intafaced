@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Download } from 'lucide-react';
 import { Button } from '../../shared/ui';
 import { useSession } from '../session';
-import { decodeBase64, lastFullMonth, monthIsOver, monthRange, saveFile, shortFingerprint } from '../../screens/money/statement-model';
+import { decodeBase64, lastFullMonth, monthIsOver, monthRange, saveFile, shortFingerprint } from './screen/statement-model';
 import { type LineTotal } from './contracts';
 import { LineTotals } from './LineTotals';
 import { DepthPanel } from './DepthParts';
@@ -13,7 +13,7 @@ import { refusedWords } from './statement-refusals';
 import { StatementDocuments } from './StatementDocuments';
 import './bank-depth.css';
 import { BANK_STATEMENTS_EXPORT, BANK_STATEMENTS_JOBS_CREATE } from '@intafaced/contracts/bank-statements-procedures';
-import { DateInput } from '@intafaced/ui/lit';
+import { DateInput, Radio, Select } from '@intafaced/ui/lit';
 
 type Said =
   | { kind: 'done'; name: string; count: number; fingerprint: string; totals: readonly LineTotal[] | null }
@@ -21,11 +21,6 @@ type Said =
   | { kind: 'refused'; words: string; code: string | null }
   | null;
 
-/**
- * `/bank/statements` (PF-statements-01): the statement and export centre. One signed door, `bank.statements.export`,
- * makes each file of the person's own posted lines: a month's account statement, the ledger or the trades between two
- * UTC days, or a balance snapshot. A month still running is not offered; every other limit is the bank's, refused in words.
- */
 export function StatementCentre() {
   const { t } = statementCentreCopy.useCopy();
   const documents = statementDocumentsCopy.useCopy();
@@ -34,7 +29,6 @@ export function StatementCentre() {
   const [report, setReport] = useState<StatementReport>('statement');
   const [month, setMonth] = useState(() => lastFullMonth(new Date()));
   const [days, setDays] = useState(() => last30Days(new Date()));
-  // A snapshot is of a day that is over: yesterday, in UTC.
   const [asOf, setAsOf] = useState(() => utcDay(new Date(Date.now() - 86_400_000)));
   const [format, setFormat] = useState<'pdf' | 'csv'>('pdf');
   const [busy, setBusy] = useState(false);
@@ -58,11 +52,9 @@ export function StatementCentre() {
 
   function choose(next: StatementReport) {
     setReport(next);
-    // A month's statement opens as a PDF; dates that may cross months open as a CSV, which any range up to 366 days takes.
     setFormat(next === 'statement' ? 'pdf' : 'csv');
     setSaid(null);
   }
-  /** Any change to what is asked clears the last answer, which was about the old choice. */
   function changed<T>(set: (value: T) => void) {
     return (value: T) => {
       set(value);
@@ -94,7 +86,6 @@ export function StatementCentre() {
     });
   }
 
-  /** The same request, made in the background (PF-statements-02): it appears in the documents below. */
   async function makeLater() {
     if (busy || !range || problem) return;
     setBusy(true);
@@ -123,18 +114,30 @@ export function StatementCentre() {
           <legend>{t('kind')}</legend>
           <div className="bd-choice-row" role="radiogroup" aria-label={t('kind')}>
             {STATEMENT_REPORTS.map((kind) => (
-              <label key={kind} className={`bd-choice ${report === kind ? 'bd-choice--on' : ''}`} data-report={kind}>
-                <input type="radio" name="statement-report" value={kind} checked={report === kind} onChange={() => choose(kind)} />
+              <Radio
+                key={kind}
+                className={`bd-choice ${report === kind ? 'bd-choice--on' : ''}`}
+                data-report={kind}
+                name="statement-report"
+                value={kind}
+                checked={report === kind}
+                onSelect={() => choose(kind)}
+              >
                 <strong>{t(`report_${kind}`)}</strong>
                 <span className="lt-muted">{t(`report_${kind}_hint`)}</span>
-              </label>
+              </Radio>
             ))}
           </div>
         </fieldset>
         {report === 'statement' ? (
           <label className="lt-field">
             <span>{t('month')}</span>
-            <input type="month" value={month} max={lastFullMonth(new Date())} onChange={(event) => changed(setMonth)(event.target.value)} />
+            <DateInput
+              type="month"
+              value={month}
+              max={lastFullMonth(new Date())}
+              onChange={(event) => changed(setMonth)(event.target.value)}
+            />
           </label>
         ) : report === 'balances' ? (
           <label className="lt-field">
@@ -153,13 +156,15 @@ export function StatementCentre() {
             </label>
           </div>
         )}
-        <label className="lt-field">
-          <span>{t('format')}</span>
-          <select value={format} onChange={(event) => changed(setFormat)(event.target.value as 'pdf' | 'csv')}>
-            <option value="pdf">PDF</option>
-            <option value="csv">CSV</option>
-          </select>
-        </label>
+        <Select
+          label={t('format')}
+          value={format}
+          onChange={(value) => changed(setFormat)(value as 'pdf' | 'csv')}
+          options={[
+            { value: 'pdf', label: 'PDF' },
+            { value: 'csv', label: 'CSV' },
+          ]}
+        />
         <p className="lt-muted">
           {t('noBalance')} {t('utcNote')}
         </p>

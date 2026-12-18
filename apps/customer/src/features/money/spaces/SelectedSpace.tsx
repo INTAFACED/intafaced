@@ -3,7 +3,7 @@ import { ReadFailure as Failure, ReadLoading as Loading } from '../../../shared/
 import type { Resource } from '../../../shared/resource';
 import type { Space } from '../client';
 import { funds } from '../components';
-import { stamp } from '../../../screens/money/time';
+import { stamp } from '../../../shared/time';
 import { Text } from '../copy';
 import { usePreferences } from '../../../shared/preferences';
 import { GoalProgress } from './GoalAndMovement';
@@ -25,7 +25,6 @@ export function SelectedSpace({
   owner: string;
   reload: () => void;
   actions: (space: Space) => ReactNode;
-  /** The rest of the space's own page, under its goal: what flows into it and its statement. */
   below?: (space: Space, all: Space[]) => ReactNode;
 }) {
   const { Copy, t, languageFor, directionFor } = spaceCopy.useCopy();

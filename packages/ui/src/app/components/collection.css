@@ -1,0 +1,759 @@
+@import './scale.css';
+/* The canvas stays matte. Only floating controls and the command window refract it. */
+.app-shell.app-canvas {
+  color-scheme: dark;
+  background-color: var(--app-page);
+  background-image: var(--app-canvas-light);
+  background-repeat: no-repeat;
+  color: var(--app-text-1);
+}
+.app-workspace > .app-main {
+  max-inline-size: none;
+}
+.app-canvas:not(.app-workspace) > .app-main {
+  max-inline-size: var(--app-canvas-width);
+}
+.app-canvas > .app-main {
+  margin-inline: auto;
+  inline-size: 100%;
+  box-sizing: border-box;
+}
+:root .app-shell.app-canvas > :is(.app-topbar-l, .app-topbar-p) {
+  border: 0;
+  background: var(--app-canvas-header);
+}
+.app-canvas .app-search {
+  border-radius: var(--app-r-round);
+  background: var(--app-veil);
+  box-shadow: var(--app-hair-inset-edge);
+}
+.app-canvas > .app-tabbar,
+.app-plane--glass,
+.app-canvas .app-sheet[role='dialog'],
+dialog.app-sheet.app-plane--glass {
+  background: var(--app-glass-film);
+  box-shadow: var(--app-glass-rim), var(--app-glass-shadow);
+  -webkit-backdrop-filter: var(--app-frost);
+  backdrop-filter: var(--app-frost);
+}
+/* Scattering increases on the command window, which can sit over small, busy text. */
+.app-plane--glass[role='dialog'],
+dialog.app-plane--glass,
+.app-canvas .app-sheet[role='dialog'] {
+  background: var(--app-glass-film), var(--app-veil);
+}
+/* Solid focus sheets (Move money and its receipt) keep an opaque backing behind the graphite polish so sharp background text never shows through. */
+.app-canvas [data-focus-sheet='v2-solid'] .app-sheet[role='dialog'] {
+  background: var(--app-glass-film), var(--app-e3);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  [data-system='app']:not(.app-bare) {
+    --app-glass-film: var(--app-polish), linear-gradient(var(--app-raised), var(--app-raised));
+    --app-frost: none;
+  }
+}
+.app-plane--solid {
+  background: var(--app-raised);
+}
+.app-plane {
+  border-radius: var(--app-r-sheet);
+  color: var(--app-text-1);
+}
+/* A modal owns the foreground. Don't composite a third lens behind it. */
+@media (max-width: 1023.98px) {
+  body:has(> .finder-portal, > dialog[open], > [aria-modal='true']) .app-canvas > .app-tabbar,
+  .app-canvas:has(dialog[open], [aria-modal='true']) > .app-tabbar {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--app-raised);
+  }
+}
+.app-actionbar {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  padding: var(--app-sp-1);
+  isolation: isolate;
+}
+.app-actionbar > :is(button, a) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--app-sp-2);
+  padding: var(--app-sp-3) var(--app-sp-1);
+  border: 0;
+  border-radius: var(--app-r-card);
+  color: var(--app-text-1);
+  background: none;
+  text-decoration: none;
+  cursor: pointer;
+  text-align: center;
+  font: inherit;
+  font-size: var(--app-t-label);
+  font-weight: var(--app-w-body);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.app-actionbar > .app-act--lime {
+  color: var(--app-on-key);
+  background-color: var(--app-key);
+  background-image: var(--app-ingot);
+  box-shadow: var(--app-e2-depth);
+  font-weight: var(--app-w-strong);
+}
+.app-actionbar > .app-act--lime:hover {
+  background: var(--app-key-hover);
+}
+.app-actionbar > .app-act--lime:active {
+  background: var(--app-key-press);
+}
+.app-actionbar > .app-act--danger {
+  color: var(--app-down);
+}
+.app-actionbar > button:disabled {
+  color: var(--app-text-3);
+  cursor: not-allowed;
+}
+.app-actionbar > :is(button:enabled, a):not(.app-act--lime):is(:hover, :focus-visible) {
+  background-color: var(--app-glass-edge);
+}
+.app-actionbar > *,
+.app-accountcard,
+.app-widget {
+  transition:
+    background-color var(--app-m-tab) var(--app-ease),
+    scale var(--app-m-quick) var(--app-ease),
+    box-shadow var(--app-m-tab) var(--app-ease),
+    translate var(--app-m-tab) var(--app-ease);
+}
+.app-actionbar > :focus-visible,
+.app-widget:focus-visible,
+.app-ledger-line:has(.app-account-trigger:focus-visible),
+.app-history .app-chart:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: var(--app-sp-1);
+}
+.app-ledger-line .app-account-trigger:focus-visible {
+  outline: none;
+}
+.app-actionbar > :active,
+.app-widget:active,
+.app-accountcard:active {
+  scale: var(--app-press-scale);
+}
+.app-statement,
+.app-wealth,
+.app-columns,
+.app-breakdown {
+  display: grid;
+  gap: var(--app-sp-5);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.app-breakdown {
+  scroll-margin-block-start: calc(var(--app-topbar-laptop) + var(--app-sp-6));
+}
+.app-wealth {
+  gap: var(--app-sp-3);
+}
+.app-balance-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(var(--app-sp-5), auto);
+  align-items: center;
+  gap: var(--app-sp-2);
+}
+.app-balance-stack .app-hero.app-skel__bar {
+  block-size: 1lh;
+}
+[inert] > .app-actionbar > button:disabled {
+  background: var(--app-e2);
+  box-shadow: none;
+}
+[inert] > .app-actionbar > button > * {
+  visibility: hidden;
+}
+.app-amount {
+  --app-t-hero: var(--app-balance-size);
+  --app-lh-hero: 1.08;
+  --app-w-hero: var(--app-w-strong);
+  --app-track-hero: var(--app-balance-track);
+  --app-cents: 1em;
+}
+.app-amount .app-hero,
+.app-amount [data-slot='hero-figure'] {
+  font-family: var(--app-font-ui);
+  font-size: var(--app-balance-size);
+  line-height: 1.08;
+  letter-spacing: var(--app-balance-track);
+  font-weight: var(--app-w-strong);
+  overflow-wrap: anywhere;
+}
+.app-amount .app-hero + .app-balance__change {
+  padding-block-start: var(--app-sp-1);
+}
+.app-amount .app-hero__cents,
+.app-amount [data-slot='hero-figure'] > span {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+.app-wealth .app-chips {
+  justify-self: start;
+  padding: var(--app-sp-1);
+  background: var(--app-veil);
+  border-radius: var(--app-r-round);
+}
+.app-wealth .app-chip {
+  border-radius: var(--app-r-round);
+}
+.app-history .app-chart {
+  touch-action: pan-y;
+  isolation: isolate;
+}
+.app-history .app-chart__pill {
+  z-index: 1;
+  border-radius: var(--app-r-panel);
+  padding: var(--app-sp-2) var(--app-sp-3);
+  box-shadow: var(--app-glass-rim), var(--app-glass-shadow);
+  background: var(--app-panel);
+}
+.app-history .app-chart__line {
+  stroke-width: 2;
+}
+.app-history .app-chart__grid {
+  stroke-dasharray: 1 4;
+  stroke-linecap: round;
+}
+.app-history .app-chart .app-chart__endpoint {
+  stroke-width: 7;
+  filter: drop-shadow(0 0 var(--app-sp-1) var(--app-glass-edge));
+}
+.app-history .app-chart .app-chart__fill {
+  stop-color: var(--app-foil-alt);
+}
+.app-history .app-chart__side {
+  font-variant-numeric: tabular-nums;
+}
+.app-history .app-chart__x {
+  stroke: var(--app-text-2);
+  stroke-dasharray: 3 4;
+}
+.app-history .app-chart[data-scrubbing='true'] .app-chart__trace {
+  mask-image: linear-gradient(to right, var(--app-text-1) var(--cursor), var(--app-glass-edge) var(--cursor));
+}
+.app-lens {
+  position: absolute;
+  inline-size: var(--app-sp-2);
+  block-size: var(--app-sp-2);
+  border-radius: var(--app-r-round);
+  background: var(--app-text-1);
+  translate: -50% -50%;
+  box-shadow: 0 0 0 var(--app-sp-1) var(--app-glass-edge);
+  pointer-events: none;
+}
+.app-ledger-list {
+  min-inline-size: 0;
+  border-block-start: var(--app-hairline) solid var(--app-glass-edge);
+}
+.app-ledger-list :is(.app-panel__head, .app-panel__tools, .app-row) {
+  padding-inline: 0;
+}
+.app-ledger-list .app-panel__head {
+  padding-block: var(--app-sp-3);
+}
+.app-ledger-list .app-panel__head .app-link {
+  margin-inline-end: 0;
+  padding-inline-end: 0;
+}
+.app-ledger-list .app-row {
+  background: none;
+}
+.app-ledger-list .app-head {
+  letter-spacing: -0.025em;
+}
+.app-ledger-list .app-chip {
+  border-radius: var(--app-r-round);
+}
+.app-ledger-line {
+  display: grid;
+  position: relative;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, auto);
+  align-items: center;
+  gap: var(--app-sp-1) var(--app-sp-3);
+  padding-block: var(--app-sp-3);
+  font-size: var(--app-t-body);
+}
+.app-ledger-line:has(.app-account-trigger) {
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, auto) auto;
+}
+.app-ledger-line + .app-ledger-line {
+  border-block-start: var(--app-hairline) solid var(--app-line-2);
+}
+.app-ledger-icon {
+  grid-row: 1 / span 2;
+  display: grid;
+  place-items: center;
+  inline-size: var(--app-sp-6);
+  aspect-ratio: 1;
+  border-radius: var(--app-r-round);
+  color: var(--app-text-2);
+  background: var(--app-e2);
+}
+.app-ledger-more {
+  display: flex;
+  grid-column: -2;
+  grid-row: 1 / span 2;
+  color: var(--app-text-2);
+}
+.app-ledger-line small {
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+  grid-column: 2/4;
+  overflow-wrap: anywhere;
+}
+.app-ledger-line strong {
+  text-align: end;
+  font-weight: var(--app-w-strong);
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.app-ledger-line:has(small) strong {
+  grid-row: 1;
+}
+.app-ledger-line:not(:has(small)) > :nth-child(2) {
+  grid-row: 1 / span 2;
+}
+.app-ledger-line:has(.app-account-trigger:hover) .app-ledger-icon {
+  background: var(--app-glass-edge);
+  color: var(--app-text-1);
+}
+.app-account-title {
+  margin: 0;
+  font-size: var(--app-t-body);
+  font-weight: var(--app-w-body);
+}
+.app-ledger-line .app-account-trigger {
+  padding: 0;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  color: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.app-account-trigger::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+@media (min-width: 1024px) {
+  .app-canvas .app-scope {
+    --app-gap-panel: var(--app-sp-5);
+  }
+  .app-canvas > .app-topbar-l {
+    padding-inline: max(var(--app-margin-laptop), calc((100% - var(--app-canvas-width)) / 2 + var(--app-margin-laptop)));
+    block-size: calc(var(--app-sp-7) + var(--app-sp-5));
+    gap: var(--app-sp-4);
+  }
+  .app-canvas .app-topbar-l nav {
+    padding: var(--app-sp-1);
+    border-radius: var(--app-r-round);
+    background: var(--app-veil);
+    box-shadow: inset 0 0 0 var(--app-hairline) var(--app-line-2);
+  }
+  .app-canvas .app-topbar-l nav :is(a, button) {
+    display: inline-flex;
+    align-items: center;
+    padding-inline: var(--app-sp-4);
+    border: 0;
+    border-radius: var(--app-r-round);
+    background: transparent;
+    color: var(--app-text-2);
+    font-size: var(--app-t-body);
+    font-weight: var(--app-w-strong);
+    cursor: pointer;
+  }
+  .app-canvas .app-topbar-l nav :is([aria-current], a:hover, button:hover) {
+    background: var(--app-raised-hover);
+    color: var(--app-text-1);
+  }
+  .app-canvas .app-topbar-l nav [aria-current] {
+    color: var(--app-text-1);
+    box-shadow: var(--app-e2-depth);
+    background: var(--app-polish), var(--app-raised);
+  }
+  .app-statement > .app-wealth,
+  .app-columns {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: var(--app-sp-7);
+  }
+  .app-statement > .app-wealth {
+    align-items: center;
+  }
+  .app-history .app-chart {
+    margin-inline-end: var(--app-chart-gutter);
+  }
+  .app-history .app-chart__side {
+    inset-inline-end: calc(-1 * var(--app-chart-gutter));
+  }
+  .app-wealth:has(.app-history) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .app-wealth:has(.app-history) > :not(:first-child, .app-chips) {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 1023.98px) {
+  .app-wealth > .app-chips {
+    justify-self: center;
+  }
+  .app-actionbar > :is(a, button) {
+    letter-spacing: -0.02em;
+  }
+}
+.app-commandbar {
+  flex: none;
+  display: flex;
+  gap: var(--app-sp-2);
+  align-items: center;
+  padding: var(--app-sp-3);
+}
+.app-commandbar label {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  gap: var(--app-sp-3);
+  align-items: center;
+  min-block-size: var(--app-hit);
+  color: var(--app-text-2);
+  padding-inline: var(--app-sp-2);
+  border-radius: var(--app-r-panel);
+  transition: box-shadow var(--app-m-tab) var(--app-ease);
+}
+.app-commandbar label:focus-within {
+  box-shadow: inset 0 0 0 var(--app-hairline) var(--app-control-edge);
+}
+.app-commandbar label input {
+  flex: 1;
+  min-block-size: var(--app-hit);
+  min-inline-size: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--app-text-1);
+  caret-color: var(--app-foil);
+  font: inherit;
+  font-size: var(--app-t-head);
+}
+.app-commandbar label input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.app-commandbar input::placeholder {
+  color: var(--app-text-3);
+}
+.app-widgetgrid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--app-sp-2);
+}
+.app-widget {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: var(--app-sp-2);
+  padding: var(--app-sp-3);
+  border-radius: var(--app-r-bento);
+  text-decoration: none;
+  color: var(--app-text-1);
+  box-shadow: var(--app-e-sunk);
+  background: var(--app-veil);
+}
+.app-widget[data-tone='accent'] {
+  background: var(--app-brushed);
+  box-shadow: var(--app-metal-depth);
+}
+.app-widget[data-tone='accent'] svg {
+  color: var(--app-foil);
+}
+.app-widget > span,
+.app-widget > small,
+.app-widget > strong {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-1);
+  font-size: var(--app-t-label);
+}
+.app-widget > span {
+  color: var(--app-text-2);
+}
+.app-widget > strong {
+  font-weight: var(--app-w-strong);
+  font-size: var(--app-t-body);
+  letter-spacing: -0.02em;
+}
+.app-widget[data-tone='market'] > strong {
+  font-size: var(--app-t-label);
+  white-space: nowrap;
+}
+.app-widget > small {
+  inline-size: 100%;
+  justify-content: space-between;
+}
+.app-widget .app-spark {
+  inline-size: 42%;
+  block-size: var(--app-sp-4);
+}
+.app-widget .app-down .app-spark {
+  color: var(--app-down);
+}
+.app-widget .app-coin {
+  inline-size: var(--app-sp-4);
+  block-size: var(--app-sp-4);
+}
+.app-widget:is(:hover, :focus-visible) {
+  background-color: var(--app-raised-hover);
+  translate: 0 calc(-2 * var(--app-hairline));
+  box-shadow: var(--app-glass-rim);
+}
+@media (min-width: 1024px) {
+  .app-commandbar > span {
+    display: none;
+  }
+}
+@media (max-width: 650px) {
+  .app-widgetgrid {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .app-widgetgrid > .app-widget:last-child:nth-child(odd) {
+    grid-column: 1/-1;
+  }
+  .app-widget {
+    padding: var(--app-sp-2) var(--app-sp-3);
+    gap: var(--app-sp-1);
+  }
+  .app-commandbar {
+    padding: var(--app-sp-2);
+    gap: 0;
+  }
+}
+@media (max-width: 360px) {
+  .app-widgetgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app-widget {
+    display: grid;
+    min-block-size: var(--app-hit);
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .app-widget > small {
+    grid-column: 1/-1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-widget:is(:hover, :focus-visible),
+  .app-widget:active,
+  .app-actionbar > :active,
+  .app-accountcard:active {
+    translate: none;
+    scale: none;
+  }
+}
+
+.app-gridscroll {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+.app-gridtable :is(td, th)[data-align='start'] {
+  text-align: start;
+}
+.app-gridtable :is(td, th):first-child {
+  padding-inline-start: 0;
+}
+.app-gridtable :is(td, th):last-child {
+  padding-inline-end: 0;
+}
+.app-gridtable[data-pin] :is(td, th):first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: var(--app-page);
+}
+.app-gridtable tbody tr:is(:hover, :focus-within) td {
+  background: var(--app-row-hover);
+}
+.app-gridtable .app-skel__bar {
+  display: block;
+}
+.app-gridlines {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--app-sp-1);
+  min-inline-size: 0;
+}
+.app-gridmore,
+.app-gridpair,
+.app-gridasset,
+.app-sortkey {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+}
+.app-gridasset > :is(a, button):first-child {
+  min-inline-size: var(--app-hit);
+  min-block-size: var(--app-hit);
+  padding: 0;
+}
+.app-gridasset [aria-pressed='true'] svg {
+  fill: currentColor;
+}
+.app-gridlink {
+  display: flex;
+  min-block-size: var(--app-hit);
+  align-items: center;
+  color: var(--app-text-1);
+  font-weight: var(--app-w-strong);
+  text-decoration: none;
+}
+.app-gridmore {
+  justify-content: space-between;
+  padding-block: var(--app-sp-3);
+}
+.app-sortkey {
+  display: inline-flex;
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+  min-block-size: var(--app-hit);
+}
+.app-sortkey:hover,
+.app-gridtable th:not([aria-sort='none']) .app-sortkey {
+  color: var(--app-text-1);
+}
+.app-sortkey span {
+  inline-size: var(--app-sp-3);
+}
+@media (max-width: 1023.98px) {
+  .app-gridtable[data-phone='line'] thead {
+    position: absolute;
+    inline-size: var(--app-hairline);
+    block-size: var(--app-hairline);
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .app-gridtable[data-phone='line'] thead .app-sortkey {
+    display: none;
+  }
+  .app-gridtable td[data-phone='hide'] {
+    display: none;
+  }
+  .app-gridtable[data-phone='line'] thead th[data-said]::before {
+    content: attr(data-said);
+  }
+  .app-gridtable,
+  .app-gridtable tbody {
+    display: block;
+  }
+  .app-gridtable tr[data-row] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'name top' 'name bottom';
+    column-gap: var(--app-sp-2);
+    align-items: center;
+    border-block-start: var(--app-hairline) solid var(--app-line);
+    padding-block: var(--app-sp-3);
+  }
+  .app-gridtable tr[data-row] td {
+    padding: 0;
+    border: 0;
+    block-size: auto;
+  }
+  .app-gridtable[data-pin] td:first-child {
+    position: static;
+    background: transparent;
+  }
+  .app-gridtable td[data-phone='name'] {
+    grid-area: name;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-inline-size: 0;
+  }
+  .app-gridtable td[data-phone='top'] {
+    grid-area: top;
+    font-weight: var(--app-w-strong);
+  }
+  .app-gridtable td[data-phone='bottom'] {
+    grid-area: bottom;
+  }
+  .app-gridtable td:not([data-phone]) {
+    display: flex;
+    grid-column: 1/-1;
+    justify-content: space-between;
+  }
+  .app-gridtable td:not([data-phone])::before {
+    content: attr(data-label);
+    color: var(--app-text-2);
+  }
+  .app-gridpair {
+    flex-wrap: wrap;
+  }
+}
+
+.app-marketpage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--app-sp-5);
+}
+.app-marketlead {
+  display: grid;
+  min-inline-size: 0;
+  align-content: start;
+  gap: var(--app-sp-2);
+  grid-template-columns: minmax(0, 1fr);
+}
+.app-marketlead .app-gridmore {
+  flex-wrap: wrap;
+  gap: var(--app-sp-2);
+  padding-block: var(--app-sp-2);
+}
+.app-marketlead .app-title {
+  overflow-wrap: anywhere;
+}
+.app-marketfilters:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-sp-3);
+  align-items: center;
+}
+.app-marketfilters .app-actsearch {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: var(--app-hit);
+}
+.app-marketfilters .app-actsearch input {
+  min-block-size: var(--app-hit);
+  min-inline-size: 0;
+}
+.app-marketfilters .app-chips {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+.app-gridtable tr[data-empty] td {
+  white-space: normal;
+  text-align: center;
+  overflow-wrap: anywhere;
+}

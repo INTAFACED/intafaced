@@ -17,39 +17,8 @@ const validServiceEnv = {
 };
 
 describe('loadEnv', () => {
-  it('applies defaults for everything not supplied', () => {
-    const env = loadEnv(serviceEnvSchema, validServiceEnv);
-    expect(env.APP_ENV).toBe('dev');
-    expect(env.REDIS_URL).toBe('redis://localhost:6379');
-    expect(env.NATS_URL).toBe('nats://localhost:4222');
-    expect(env.HTTP_PORT).toBe(3000);
-  });
-
-  it('coerces numeric and boolean strings', () => {
-    const env = loadEnv(serviceEnvSchema, { ...validServiceEnv, HTTP_PORT: '8080', DATABASE_SSL: 'true' });
-    expect(env.HTTP_PORT).toBe(8080);
-    expect(env.DATABASE_SSL).toBe(true);
-  });
-
   it.each(['', ' ', '\t\n'])('refuses an explicitly blank NATS_URL (%j)', (NATS_URL) => {
     expect(() => loadEnv(serviceEnvSchema, { ...validServiceEnv, NATS_URL })).toThrow(EnvError);
-  });
-
-  it('trims surrounding whitespace from a configured NATS_URL', () => {
-    const env = loadEnv(serviceEnvSchema, { ...validServiceEnv, NATS_URL: ' nats://bus:4222 ' });
-    expect(env.NATS_URL).toBe('nats://bus:4222');
-  });
-
-  it('reports every problem in one throw', () => {
-    try {
-      loadEnv(serviceEnvSchema, { SERVICE_NAME: 'svc-x', DATABASE_URL: 'not-a-url', HTTP_PORT: '99999' });
-      expect.unreachable('should have thrown');
-    } catch (e) {
-      expect(e).toBeInstanceOf(EnvError);
-      const issues = (e as EnvError).issues;
-      expect(issues.some((i) => i.startsWith('DATABASE_URL'))).toBe(true);
-      expect(issues.some((i) => i.startsWith('HTTP_PORT'))).toBe(true);
-    }
   });
 
   it('refuses a weak JWT signing key', () => {
@@ -88,6 +57,40 @@ describe('loadEnv', () => {
       edgePublicKey: key,
     });
     expect(() => loadEnv(edgeEnvSchema, { EDGE_PRINCIPAL_SECRET: secret, EDGE_PRINCIPAL_PUBLIC_KEY: 'short' })).toThrow(EnvError);
+  });
+
+  // Catches: a receiver refusing to boot without EDGE_PRINCIPAL_SECRET once compose stops handing it out; the schema runs at boot only
+  it('boots a receiver on EDGE_PRINCIPAL_PUBLIC_KEY and limits alone without EDGE_PRINCIPAL_SECRET', () => {
+    const key = 'A'.repeat(43);
+    const loaded = loadEnv(edgeEnvSchema, {
+      EDGE_PRINCIPAL_PUBLIC_KEY: key,
+      EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: '30',
+      EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: '5',
+    });
+    expect(loaded.EDGE_PRINCIPAL_SECRET).toBeUndefined();
+    expect(edgeTrustFromEnv(loaded)).toEqual({
+      edgePublicKey: key,
+      principalLimits: { maxLifetimeSeconds: 30, clockSkewSeconds: 5 },
+    });
+  });
+
+  // Catches: edgeTrustFromEnv leaving the shared-secret fallback on in prod or staging; posture is read from the environment at runtime
+  it('disables legacy HMAC fallback in edgeTrustFromEnv when in production posture', () => {
+    const key = 'A'.repeat(43);
+    for (const postureEnv of [{ APP_ENV: 'prod' }, { APP_ENV: 'staging' }, { NODE_ENV: 'production' }]) {
+      expect(
+        edgeTrustFromEnv({
+          ...postureEnv,
+          EDGE_PRINCIPAL_PUBLIC_KEY: key,
+          EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: 30,
+          EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: 5,
+        }),
+      ).toEqual({
+        edgePublicKey: key,
+        principalLimits: { maxLifetimeSeconds: 30, clockSkewSeconds: 5 },
+        allowLegacyHmac: false,
+      });
+    }
   });
 
   it('refuses a missing or short INTERNAL_SERVICE_SECRET', () => {

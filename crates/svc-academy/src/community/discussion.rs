@@ -1,13 +1,3 @@
-//! AC-rooms-01: the discussion of a course staff made (`curriculum/discussion.ts`): topics, posts, replies, the
-//! accepted answer, follow and like.
-//!
-//! Every course has a default General topic, which is not a row; staff add course-wide topics with a pin and a
-//! position, and pinned topics always come first. Only a learner enrolled in the published course reads or writes its
-//! discussion. An anonymous post hides its author from classmates only. A post may carry one image, checked by its
-//! leading bytes and kept under the owner's size limit; post length and image size are owner values with no default
-//! (`ACADEMY_POST_MAX_CHARS`, `ACADEMY_POST_IMAGE_MAX_BYTES`). A retry with the same client request id answers with the
-//! stored post. A post a moderator deleted keeps its row and leaves every learner read. No money moves here.
-
 use postgres::GenericClient;
 use service_kit::json::Json;
 use service_kit::time::Instant;
@@ -17,10 +7,8 @@ use super::{academy, at, col, first, int, iso, ms, rows, serializable, sha256_he
 use crate::db::with_client;
 use crate::errors::Refusal;
 
-/// `ACADEMY_DISCUSSION_GENERAL_TOPIC`.
 pub const GENERAL_TOPIC: &str = "general";
 const GENERAL_TITLE: &str = "General";
-/// `ACADEMY_DISCUSSION_IMAGE_TYPES`, each with its leading bytes (`FILE_SIGNATURES` in `curriculum/media.ts`).
 const IMAGE_SIGNATURES: [(&str, &[u8]); 3] = [
     (
         "image/png",
@@ -30,7 +18,6 @@ const IMAGE_SIGNATURES: [(&str, &[u8]); 3] = [
     ("image/gif", &[0x47, 0x49, 0x46, 0x38]),
 ];
 
-/// `DiscussionLimits`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
     pub post_max_chars: Option<i64>,
@@ -44,7 +31,6 @@ struct CourseRow {
     title: String,
 }
 
-/// `PostRow`.
 #[derive(Debug, Clone)]
 pub struct PostRow {
     pub id: String,
@@ -65,7 +51,6 @@ pub struct PostRow {
     pub following: bool,
 }
 
-/// `classmateLabel`: a classmate's name within one course, stable for the course, and no account id.
 pub fn classmate_label(course_id: &str, user_id: &str) -> String {
     let hex = sha256_hex(&format!("discussion:{course_id}:{user_id}"));
     format!("Learner {}", hex.get(0..6).unwrap_or_default())
@@ -90,7 +75,6 @@ fn author_of(row: &PostRow, reader_id: &str) -> Json {
     ])
 }
 
-/// `postView`, in `academyDiscussionPostSchema`'s key order.
 pub fn post_view(row: &PostRow, reader_id: &str) -> Json {
     Json::obj([
         ("id", Json::str(row.id.clone())),
@@ -109,7 +93,6 @@ pub fn post_view(row: &PostRow, reader_id: &str) -> Json {
     ])
 }
 
-/// `replyView`, in `academyDiscussionReplySchema`'s key order.
 pub fn reply_view(row: &PostRow, reader_id: &str, accepted_id: Option<&str>) -> Json {
     Json::obj([
         ("id", Json::str(row.id.clone())),
@@ -130,8 +113,6 @@ fn course_json(c: &CourseRow) -> Json {
     ])
 }
 
-/// `checkDiscussionImage`: the decoded image, or the typed refusal for one the owner's limit or the type check does
-/// not allow.
 pub fn check_image(
     content_type: &str,
     base64: &str,
@@ -179,7 +160,6 @@ pub fn check_image(
     Ok(bytes)
 }
 
-/// `checkPostLength`: refuses a post body while the owner's length is blank, or over it (in code points).
 pub fn check_post_length(body: &str, max_chars: Option<i64>) -> Result<(), Refusal> {
     let Some(max) = max_chars else {
         return Err(academy(
@@ -197,7 +177,6 @@ pub fn check_post_length(body: &str, max_chars: Option<i64>) -> Result<(), Refus
     Ok(())
 }
 
-/// The published course at that address, or `academy.course_not_found`.
 fn course<C: GenericClient>(db: &mut C, slug: &str) -> Result<CourseRow, Refusal> {
     let row = first(
         db,
@@ -212,7 +191,6 @@ fn course<C: GenericClient>(db: &mut C, slug: &str) -> Result<CourseRow, Refusal
     })
 }
 
-/// Refuses `academy.enrolment_required` unless the reader holds an open enrolment in the course.
 fn assert_enrolled<C: GenericClient>(
     db: &mut C,
     course_id: &str,
@@ -267,7 +245,6 @@ fn assert_topic<C: GenericClient>(
     Ok(())
 }
 
-/// Which posts `rows` reads.
 pub enum Where<'a> {
     Id(&'a str),
     Parent {
@@ -315,7 +292,6 @@ fn post_row(r: &postgres::Row) -> Result<PostRow, Refusal> {
     })
 }
 
-/// The posts still showing that `w` names, as the reader sees them.
 pub fn post_rows<C: GenericClient>(
     db: &mut C,
     reader_id: &str,
@@ -359,7 +335,6 @@ fn not_found(post_id: &str) -> Refusal {
     )
 }
 
-/// The post or reply with that id in a course the reader is enrolled in, or `academy.post_not_found`.
 fn entry<C: GenericClient>(db: &mut C, post_id: &str, reader_id: &str) -> Result<PostRow, Refusal> {
     let row = post_rows(db, reader_id, &Where::Id(post_id))?
         .into_iter()
@@ -388,7 +363,6 @@ fn entry<C: GenericClient>(db: &mut C, post_id: &str, reader_id: &str) -> Result
     Ok(row)
 }
 
-/// The published courses the reader is enrolled in, newest enrolment first.
 pub fn courses(pool: &Db<'_>, user_id: &str, limit: i64) -> Result<Json, Refusal> {
     with_client(pool.get()?, |db| {
         let found = rows(
@@ -412,7 +386,6 @@ pub fn courses(pool: &Db<'_>, user_id: &str, limit: i64) -> Result<Json, Refusal
     })
 }
 
-/// The course's topics in order: pinned first, then by position; General sits at position 0 and is never pinned.
 pub fn topics(pool: &Db<'_>, user_id: &str, course_slug: &str) -> Result<Json, Refusal> {
     with_client(pool.get()?, |db| {
         let c = enrolled_course(db, course_slug, user_id)?;
@@ -434,7 +407,6 @@ pub fn topics(pool: &Db<'_>, user_id: &str, course_slug: &str) -> Result<Json, R
         for r in &counts {
             posts_in.push((col(r, 0)?, col(r, 1)?));
         }
-        // (slug, title, pinned, position, general, at)
         let mut topics: Vec<(String, String, bool, i32, bool, i64)> = vec![(
             GENERAL_TOPIC.to_owned(),
             GENERAL_TITLE.to_owned(),
@@ -494,7 +466,6 @@ fn topic_json(
     ])
 }
 
-/// One topic's posts, newest first.
 pub fn posts(
     pool: &Db<'_>,
     user_id: &str,
@@ -520,7 +491,6 @@ pub fn posts(
     })
 }
 
-/// A post and up to `limit` replies: the accepted answer first, then oldest first. A reply's id opens nothing here.
 pub fn thread(pool: &Db<'_>, user_id: &str, post_id: &str, limit: i64) -> Result<Json, Refusal> {
     with_client(pool.get()?, |db| {
         let post = entry(db, post_id, user_id)?;
@@ -571,7 +541,6 @@ pub fn thread(pool: &Db<'_>, user_id: &str, post_id: &str, limit: i64) -> Result
     })
 }
 
-/// A post's image, or null when it has none.
 pub fn image(pool: &Db<'_>, user_id: &str, post_id: &str) -> Result<Json, Refusal> {
     with_client(pool.get()?, |db| {
         let post = entry(db, post_id, user_id)?;
@@ -594,8 +563,8 @@ pub fn image(pool: &Db<'_>, user_id: &str, post_id: &str) -> Result<Json, Refusa
     })
 }
 
-/// What a send under a request id must match to be the same send.
 struct Same<'a> {
+    course_id: &'a str,
     parent_id: Option<&'a str>,
     topic_slug: &'a str,
     kind: Option<&'a str>,
@@ -605,8 +574,6 @@ struct Same<'a> {
     image: Option<&'a [u8]>,
 }
 
-/// The row an earlier send with this request id stored, or none; a different send under it refuses
-/// `academy.request_reused`.
 fn by_request<C: GenericClient>(
     db: &mut C,
     user_id: &str,
@@ -616,7 +583,7 @@ fn by_request<C: GenericClient>(
     let found = first(
         db,
         "SELECT id::text,
-                (parent_id IS NOT DISTINCT FROM $1::text::uuid AND topic_slug = $2::text
+                (course_id = $10::text::uuid AND parent_id IS NOT DISTINCT FROM $1::text::uuid AND topic_slug = $2::text
                  AND kind IS NOT DISTINCT FROM $3::text AND title IS NOT DISTINCT FROM $4::text
                  AND body = $5::text AND anonymous = $6::bool AND image IS NOT DISTINCT FROM $7::bytea) AS same
            FROM academy.discussion_posts WHERE author_id = $8::text::uuid AND client_request_id = $9::text",
@@ -630,6 +597,7 @@ fn by_request<C: GenericClient>(
             &same.image,
             &user_id,
             &client_request_id,
+            &same.course_id,
         ],
     )?;
     let Some(found) = found else {
@@ -643,7 +611,6 @@ fn by_request<C: GenericClient>(
             format!("academy.request_reused request={client_request_id} answers another post"),
         ));
     }
-    // The stored post was deleted by a moderator: the retry answers what a read would.
     post_rows(db, user_id, &Where::Id(&id))?
         .into_iter()
         .next()
@@ -651,7 +618,6 @@ fn by_request<C: GenericClient>(
         .ok_or_else(|| not_found(&id))
 }
 
-/// A new post's input.
 pub struct NewPost<'a> {
     pub course_slug: &'a str,
     pub topic_slug: &'a str,
@@ -659,14 +625,12 @@ pub struct NewPost<'a> {
     pub title: &'a str,
     pub body: &'a str,
     pub anonymous: bool,
-    /// `(contentType, base64)`.
     pub image: Option<(&'a str, &'a str)>,
     pub client_request_id: &'a str,
     pub user_id: &'a str,
     pub now: Instant,
 }
 
-/// A new question or discussion. A retry with the same client request id answers with the stored post.
 pub fn create_post(pool: &Db<'_>, limits: Limits, input: &NewPost<'_>) -> Result<Json, Refusal> {
     with_client(pool.get()?, |db| {
         let c = enrolled_course(db, input.course_slug, input.user_id)?;
@@ -677,6 +641,7 @@ pub fn create_post(pool: &Db<'_>, limits: Limits, input: &NewPost<'_>) -> Result
             None => None,
         };
         let same = Same {
+            course_id: &c.id,
             parent_id: None,
             topic_slug: input.topic_slug,
             kind: Some(input.kind),
@@ -723,7 +688,6 @@ fn missing() -> Refusal {
     }
 }
 
-/// A reply to a post. Replies nest one level: a reply to a reply refuses `academy.post_not_found`.
 #[allow(
     clippy::too_many_arguments,
     reason = "the TypeScript method's input, field for field"
@@ -745,6 +709,7 @@ pub fn reply(
         }
         check_post_length(body, limits.post_max_chars)?;
         let same = Same {
+            course_id: &post.course_id,
             parent_id: Some(&post.id),
             topic_slug: &post.topic_slug,
             kind: None,
@@ -778,7 +743,6 @@ pub fn reply(
     })
 }
 
-/// The asker marks one reply of their question as accepted; marking another moves the mark.
 pub fn accept(
     pool: &Db<'_>,
     user_id: &str,
@@ -817,7 +781,6 @@ pub fn accept(
     })
 }
 
-/// Follow a post, or stop. Set-style: a repeat changes nothing.
 pub fn follow(
     pool: &Db<'_>,
     user_id: &str,
@@ -851,7 +814,6 @@ pub fn follow(
     })
 }
 
-/// Like a post or a reply, or take the like back. Set-style: a repeat changes nothing.
 pub fn like(
     pool: &Db<'_>,
     user_id: &str,
@@ -892,7 +854,6 @@ pub fn like(
     })
 }
 
-/// A topic staff save.
 pub struct SaveTopic<'a> {
     pub course_id: &'a str,
     pub slug: &'a str,
@@ -904,7 +865,6 @@ pub struct SaveTopic<'a> {
     pub now: Instant,
 }
 
-/// Staff: create a topic, or change its title, pin and position, with an event row naming the operator and the reason.
 pub fn save_topic(pool: &Db<'_>, input: &SaveTopic<'_>) -> Result<Json, Refusal> {
     serializable(pool.get()?, |tx| {
         if first(
@@ -972,7 +932,6 @@ pub fn save_topic(pool: &Db<'_>, input: &SaveTopic<'_>) -> Result<Json, Refusal>
     })
 }
 
-/// Staff: a post and its replies with the account behind each, anonymous or not.
 pub fn staff_thread(pool: &Db<'_>, post_id: &str, limit: i64) -> Result<Json, Refusal> {
     with_client(pool.get()?, |db| {
         let cols = format!(

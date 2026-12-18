@@ -5,10 +5,6 @@ import { IDENTITY_REVOKE_ALL_API_KEYS } from '@intafaced/contracts/identity-revo
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from './record-refusal.js';
 
-/**
- * Top-level revoke-all (not nested under apiKeys) so mergeRouters cannot
- * replace apiKeys.exchange. identity:write. Named userId required.
- */
 export function createApiKeyRevokeAllRouter(sql: Sql) {
   return router({
     revokeAllApiKeys: mountRecord(

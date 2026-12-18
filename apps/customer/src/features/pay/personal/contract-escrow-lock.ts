@@ -1,18 +1,14 @@
-import { waitMined, type MinedOutcome } from '../../protocol';
+import type { ProtocolEscrowDeal } from '@intafaced/contracts/protocol-escrow';
+import { waitMined, type MinedOutcome, type ReadReceipt } from '../../protocol';
 
-/** How long the room waits for one deal transaction to be mined before it says it is still pending. */
 export const DEAL_MINED_TIMEOUT_MS = 60_000;
 
 type Refusal = { ok: false; message?: string; code?: string };
 
-/**
- * What became of the seller's lock: attached to the order, reverted on the chain, still not mined, or mined and
- * then refused by the order. The deal is attached only once its lock receipt says success.
- */
 export type LockOutcome = { kind: 'attached' } | { kind: 'reverted' } | { kind: 'pending' } | { kind: 'refused'; message: string };
 
 export async function attachWhenLocked(input: {
-  readReceipt: (hash: string) => Promise<unknown>;
+  readReceipt: ReadReceipt;
   lockHash: string;
   attach: () => Promise<{ ok: true } | Refusal>;
   timeoutMs?: number;
@@ -20,16 +16,39 @@ export async function attachWhenLocked(input: {
   const mined: MinedOutcome = await waitMined(input.readReceipt, input.lockHash, input.timeoutMs ?? DEAL_MINED_TIMEOUT_MS);
   if (mined.status === 'reverted') return { kind: 'reverted' };
   if (mined.status === 'timeout') return { kind: 'pending' };
-  const attached = await input.attach();
+  return attachNow(input.attach);
+}
+
+async function attachNow(attach: () => Promise<{ ok: true } | Refusal>): Promise<LockOutcome> {
+  const attached = await attach();
   return attached.ok
     ? { kind: 'attached' }
     : { kind: 'refused', message: attached.message || attached.code || 'the deal could not be attached' };
 }
 
-/** A lock sent but not yet attached, kept in this browser so a reload or a slow chain does not lose the deal id. */
+export type PendingOutcome = LockOutcome | { kind: 'open' };
+
+export async function attachPendingLock(
+  tradeId: string,
+  lock: PendingLock,
+  input: Omit<Parameters<typeof attachWhenLocked>[0], 'lockHash'> & { readState: () => Promise<ProtocolEscrowDeal['state'] | null> },
+): Promise<PendingOutcome> {
+  let outcome: PendingOutcome =
+    lock.lockHash === null ? { kind: 'pending' } : await attachWhenLocked({ ...input, lockHash: lock.lockHash });
+  if (outcome.kind === 'pending' || outcome.kind === 'reverted') {
+    const state = await input.readState();
+    if (state !== null && state !== 'open') outcome = await attachNow(input.attach);
+    else if (state === 'open' && lock.lockHash === null) outcome = { kind: 'open' };
+    else if (state === null && outcome.kind === 'reverted') outcome = { kind: 'pending' };
+  }
+  if (outcome.kind === 'attached') pendingLocks.clear(tradeId);
+  if (outcome.kind === 'reverted') pendingLocks.write(tradeId, { dealId: lock.dealId, lockHash: null });
+  return outcome;
+}
+
 export interface PendingLock {
   dealId: string;
-  lockHash: string;
+  lockHash: string | null;
 }
 
 const key = (tradeId: string) => `pay.contract-lock:${tradeId}`;
@@ -40,25 +59,24 @@ export const pendingLocks = {
       const raw = localStorage.getItem(key(tradeId));
       if (!raw) return null;
       const value = JSON.parse(raw) as Partial<PendingLock>;
-      return typeof value.dealId === 'string' && typeof value.lockHash === 'string'
+      return typeof value.dealId === 'string' && (value.lockHash === null || typeof value.lockHash === 'string')
         ? { dealId: value.dealId, lockHash: value.lockHash }
         : null;
     } catch {
       return null;
     }
   },
-  write(tradeId: string, lock: PendingLock) {
+  write(tradeId: string, lock: PendingLock): boolean {
     try {
       localStorage.setItem(key(tradeId), JSON.stringify(lock));
+      return localStorage.getItem(key(tradeId)) !== null;
     } catch {
-      /* storage unavailable: the deal id stays on screen for this visit */
+      return false;
     }
   },
   clear(tradeId: string) {
     try {
       localStorage.removeItem(key(tradeId));
-    } catch {
-      /* nothing to clear */
-    }
+    } catch {}
   },
 };

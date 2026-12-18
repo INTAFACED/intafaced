@@ -1,7 +1,18 @@
 // World: restart
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { UNBUILT, agentCard, agentsRun, createOwnAgent, openAgents, openOwnAgent, tableIn } from './agents.mjs';
+import {
+  UNBUILT,
+  agentCard,
+  agentDetails,
+  agentsRun,
+  createOwnAgent,
+  everyAgent,
+  openAgents,
+  openOwnAgent,
+  tableIn,
+  agentPages,
+} from './agents.mjs';
 import { free, held, signIn } from './desk.mjs';
 import { api, fromUnits, toUnits } from './stack.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
@@ -22,8 +33,8 @@ import { continueInWallet, testDeposit, testVenue, venueAccount, venueForThisFil
 // #3 is not built yet and fails at its first missing part, quickly (UNBUILT): leader cards have no Copy-Intel stats or
 // audited badge (RC-agents-07).
 // #5 is red by name (BLOCKED below; D's ruling 2026-10-31 by product law): the Launch and Growth agents keep no run
-// history or drafts (services/svc-agents/README.md, "v2 agents"), so the step first asserts what the app does today,
-// then fails with its name.
+// history or drafts (RC-agents-04 in docs/roadmap/slices.json, not built), so the step first asserts what the app does
+// today, then fails with its name.
 const J = 'J-agents-18';
 const agents = agentsRun(J);
 
@@ -141,9 +152,9 @@ function expectedLeg(proposal, percent) {
 }
 
 /** The step that stays red by name, and why. Every failure inside it carries the name (`blockedBy`). */
-const V2 = 'services/svc-agents/README.md: v2 agents are "Doctrine names only — no factory until product law"';
+const UNBUILT_SLICE = "RC-agents-04 in docs/roadmap/slices.json, the agents' run history and drafts, is not built";
 const BLOCKED = {
-  5: `${J} #5 BLOCKED (${V2}; RC-agents-04): the Launch check and Growth drafts agents keep no run history or drafts`,
+  5: `${J} #5 BLOCKED (${UNBUILT_SLICE}): the Launch check and Growth drafts agents keep no run history or drafts`,
 };
 
 /**
@@ -232,7 +243,7 @@ test(`${J} #1 asks the Portfolio agent for a rebalance: a proposal listing each 
   await openPortfolio(page);
   const article = await ask(page, 'BTC 25');
   await expect(article.getByTestId('proposal-status')).toHaveText('Proposed: nothing has been sent');
-  await expect(article.getByRole('heading', { name: /Rebalance proposal TEST/ })).toBeVisible();
+  await expect(article.getByRole('heading', { name: /Rebalance proposal/ })).toBeVisible();
   // The proposal as svc-trade stored it: the holdings as the venue reports them on Sub-account A, at the venue's mids.
   const [stored] = await trading('rebalances');
   expect(stored).toMatchObject({ status: 'proposed', asset: 'USDC', subAccount: await subA() });
@@ -266,7 +277,7 @@ test(`${J} #1 asks the Portfolio agent for a rebalance: a proposal listing each 
   expect(await usdt()).toEqual(ledgerBefore);
   // Stored, not the page's: a fresh load lists the same proposal, still proposed.
   await page.reload();
-  await page.getByRole('group', { name: 'Agent pages' }).getByRole('button', { name: 'Portfolio', exact: true }).click();
+  await (await agentPages(page)).getByRole('button', { name: 'Portfolio', exact: true }).click();
   await expect(proposals(page)).toHaveCount(1);
   await expect(proposals(page).first().getByTestId('proposal-status')).toHaveText('Proposed: nothing has been sent');
 });
@@ -375,7 +386,8 @@ test(`${J} #3 opens a leader's card: stats computed from fills, with the audited
 test(`${J} #4 asks Copy-Intel for a returns ranking: a typed refusal and no board`, async ({ page }) => {
   const CODE = 'agents.copy_intel.returns_board_refused';
   await openAgents(page, agents);
-  await agentCard(page, 'Copy intelligence').getByRole('button', { name: 'Open a session' }).click();
+  // The drawn row's one key is Details, which holds the open button.
+  await (await agentDetails(page, 'Copy intelligence')).getByRole('button', { name: 'Open a session' }).click();
   await main(page).getByRole('button', { name: 'Review session' }).click();
   await page.getByRole('dialog', { name: 'Review agent session' }).getByRole('button', { name: 'Open agent session' }).click();
   await expect(page.getByText('Agent session opened')).toBeVisible();
@@ -421,7 +433,7 @@ test(`${J} #4 asks Copy-Intel for a returns ranking: a typed refusal and no boar
   await expect(log).toHaveCount(2);
   const refusal = log.filter({ hasText: CODE });
   await expect(refusal).toHaveCount(1);
-  await expect(refusal.locator('span[lang="zxx"]')).toHaveText(CODE);
+  await expect(refusal.getByTestId('refusal-reference')).toHaveText(`Reference · ${CODE}`);
   await expect(refusal.locator('strong')).toContainText('Refused');
   await expect(
     refusal
@@ -442,11 +454,13 @@ test(`${J} #5 opens the Launch, Risk and Compliance, and Growth agent pages: run
     // history or drafts; Risk and compliance is staff only, its card says so.
     for (const name of ['Launch check', 'Growth drafts']) {
       await openAgents(page, agents);
+      await everyAgent(page);
       await agentCard(page, name).getByRole('button', { name: 'Details' }).click();
       await expect(main(page).getByRole('table', { name: 'Run history' })).toHaveCount(0);
       await expect(main(page).getByRole('table', { name: 'Drafts' })).toHaveCount(0);
     }
     await openAgents(page, agents);
+    await everyAgent(page);
     await expect(agentCard(page, 'Risk and compliance')).toContainText('Staff only');
   });
 });

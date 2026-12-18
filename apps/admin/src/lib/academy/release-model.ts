@@ -1,10 +1,6 @@
 import type { AcademyCourseRelease } from '@intafaced/contracts/academy-course-release';
 import type { Part } from '@/lib/part';
 
-/**
- * A course's pacing and its sections' release rules on the founder console (AC-release-access-01). Pure, so the server
- * loader, the route and the browser component share it.
- */
 export type { AcademyCourseRelease };
 
 export interface ReleaseView {

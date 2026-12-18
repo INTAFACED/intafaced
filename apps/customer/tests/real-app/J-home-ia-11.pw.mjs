@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, expect } from './journey.mjs';
+import { APEX_DESCRIPTOR } from '../../deployment/host-dispatch.mjs';
 import { founderTotp, makeContext, stackFounderScopes } from '../../../../tooling/scripts/local-test-gates.mjs';
 import { LOCAL_TEST_DEVICE_KEY } from '../../../../tooling/scripts/local-test-device.mjs';
 import { FOUNDER_VAULT_NAME, foundersEnrolled } from '../../../../tooling/scripts/local-test-founders.mjs';
@@ -35,8 +36,8 @@ import { sameDecimal, venueBalance, venueForThisFile, venueInfo } from './venue.
 // #5 runs on the stack's LOCAL TEST hosts (local-test-stack.mjs localTestHosts: its own loopback sites, labelled TEST),
 // never on an owner's hosts: no deployment is named on this stack. The apex there is a TEST stand-in the stack writes
 // (the real apex is built outside this repo), so it proves the check, not the apex's build; the app and join hosts serve
-// this repo's own builds. The deployed hosts are their own #5 test, red by name (BLOCKED deployed_hosts) until a
-// deployment names the hosts; in that mode the check refuses a TEST apex, so only the real apex can turn it green.
+// this repo's own builds. The deployed hosts are their own #5 test (below), red by name (BLOCKED deployed_hosts) until
+// they serve their builds; in that mode the check refuses a TEST apex, so only the real apex can turn it green.
 const J = 'J-home-ia-11';
 // The stack's own rule for its state folder (LOCAL_STACK_STATE, else per user, else /var/lib as root).
 const STATE = localStackState();
@@ -46,6 +47,14 @@ const APEX = stackUrl('apex');
 const INVITATION = stackUrl('invitation');
 
 test.describe.configure({ mode: 'default' });
+
+/** Home's bell, pressed: the inbox's rows, one tap from Home's one-row card. */
+async function openBell(page) {
+  await page.getByTestId('tb-bell').click();
+  const inbox = page.getByTestId('nf-pop');
+  await expect(inbox.getByTestId('nf-row').first()).toBeVisible();
+  return inbox;
+}
 
 /** The documented tester step (tooling/scripts/local-test-entry.mjs) for founder a: the one value it prints after `label`. */
 const ENTRY_SCRIPT = 'tooling/scripts/local-test-entry.mjs';
@@ -387,8 +396,8 @@ test(`${J} #3 the founder's Home shows a TEST wallet with TEST venue funds and a
   for (const [id, label, adapter] of named) {
     await expect(part(id)).toHaveAttribute('data-state', 'read');
     await expect(part(id).getByTestId('standing-part-label')).toHaveText(label);
-    await expect(part(id).getByTestId('standing-part-test')).toHaveText('TEST');
-    await expect(part(id).getByTestId('standing-part-adapter')).toHaveText(`from the TEST adapter ${adapter}`);
+    await expect(part(id).getByText('TEST', { exact: true })).toHaveCount(0);
+    await expect(part(id).getByTestId('standing-part-adapter')).toHaveText(`from ${adapter}`);
   }
   // The wallet holds the TEST chain's TEST ETH and TEST USD; neither has a published price, so it is named, never $0.
   await expect(part('wallet')).toHaveAttribute('data-value-usd', '');
@@ -408,27 +417,32 @@ test(`${J} #3 the founder's Home shows a TEST wallet with TEST venue funds and a
   await expect(part('partner').getByTestId('standing-part-value')).toHaveText(cents(partnerUsd));
   const total = standing.getByTestId('standing-figure').locator('[data-slot="hero-number"] [role=img]');
   await expect(total).toHaveAttribute('aria-label', cents(venueUsd + partnerUsd));
-  await expect(standing.getByTestId('standing-test')).toHaveText('TEST');
+  await expect(standing.getByText('TEST', { exact: true })).toHaveCount(0);
 
-  // One TEST notice, the one the seed published (drafted by one founder and published by the other).
+  // One seeded notice, the one the seed published (drafted by one founder and published by the other); its words say
+  // this is a practice build, with no visible "TEST" on a customer screen.
   const shown = page.getByTestId('home-notice').filter({ hasText: HOME_NOTICE_TITLE });
   await expect(shown).toHaveCount(1);
-  expect(HOME_NOTICE_TITLE).toContain('TEST');
-  await expect(shown.getByTestId('home-notice__title')).toContainText('TEST');
-  // One inbox row on Home, the one svc-notify filed for founder b's TEST payment, and it says TEST beside the amount.
-  const inbox = page.getByTestId('home-inbox');
-  await expect(inbox.getByTestId('nf-row')).toHaveCount(1);
+  await expect(shown.getByTestId('home-notice__title')).toHaveText(HOME_NOTICE_TITLE);
+  await expect(shown).not.toContainText(/\bTEST\b/);
+  // One inbox row behind Home's bell, the one svc-notify filed for founder b's TEST payment, and it says TEST beside the amount.
+  const inbox = await openBell(page);
   const row = inbox.getByTestId('nf-row').filter({ hasText: `${HOME_TRANSFER_AMOUNT} ${HOME_PARTNER_ASSET}` });
   await expect(row).toHaveCount(1);
-  await expect(row.getByTestId('nf-test')).toHaveText('TEST');
-  // Home shows only the newest row, so the inbox's own count is read from the services: exactly one row for that payment.
+  await expect(row.getByText('TEST', { exact: true })).toHaveCount(0);
+  // The bell shows the newest rows, so the inbox's own count is read from the services: exactly one row for that payment.
   const status = seedStatus();
   expect(status.status, status.out).toBe(0);
   expect(status.out).toContain(`  inbox  1 transfer-received row  ${founder.handle}`);
   await stepPicture();
 });
 
-test(`${J} #4 the same image started as staging or production: the seed service exits with an error and creates nothing`, async () => {
+test(`${J} #4 the same image started as staging or production: the seed service exits with an error and creates nothing`, async ({
+  page,
+  stepPicture,
+}) => {
+  // The refused starts (each a node run) and then the founder's sign-in and Home: as long as #3's own budget.
+  test.setTimeout(240_000);
   const secrets = path.join(ROOT, '.env.founder-secrets.local');
   const secretsAt = () => (existsSync(secrets) ? statSync(secrets).mtimeMs : null);
   const founderVault = path.join(STATE, FOUNDER_VAULT_NAME);
@@ -470,6 +484,24 @@ test(`${J} #4 the same image started as staging or production: the seed service 
   expect(secretsAt()).toBe(secretsBefore);
   expect(vaultText()).toBe(vaultBefore);
   expect(content()).toBe(contentBefore);
+
+  // In the app: the founder signs in with the same details as before the refused starts (the vault is unchanged) and Home
+  // shows only what the test build's seed made in #3, one inbox row labelled TEST: the refused starts added nothing.
+  const founder = vault().founders[0];
+  const ctx = await makeContext({ log: () => {} });
+  await page.goto('/login?redirect=%2Fhome');
+  await page.fill('input[name=identifier]', founder.handle ?? founder.email);
+  await page.fill('input[name=password]', founder.password);
+  await page.fill('input[name=totp]', await founderTotp(ctx, 'a', founder.totpSecret));
+  await page.getByRole('button', { name: /^sign in$/i }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  const inbox = await openBell(page);
+  const row = inbox.getByTestId('nf-row').filter({ hasText: `${HOME_TRANSFER_AMOUNT} ${HOME_PARTNER_ASSET}` });
+  await expect(row).toHaveCount(1);
+  await expect(row.getByText('TEST', { exact: true })).toHaveCount(0);
+  // Read again after the page: still exactly the one row the test build's seed filed.
+  expect(content()).toBe(contentBefore);
+  await stepPicture();
 });
 
 /** `pnpm local:stack restart customer`, with `env` on top; the stack re-runs its LOCAL TEST host check as it starts. */
@@ -569,6 +601,7 @@ test(`${J} #5 the apex, app and join hosts are checked: a receipt of three serve
     expect(await publishedReceipt(page)).toBeNull();
     expect((await page.request.get('/host-dispatch.json')).status(), 'no receipt is published').toBe(404);
     await page.goto('/help');
+    await page.getByRole('link', { name: 'Official channels and scam guides', exact: true }).click();
     await expect(page.getByTestId('host-dispatch')).toBeVisible();
     for (const role of ['apex', 'app', 'join'])
       await expect(page.getByTestId(`host-dispatch-${role}`)).toHaveAttribute('data-result', 'host.receipt_missing');
@@ -590,21 +623,22 @@ test(`${J} #5 the apex, app and join hosts are checked: a receipt of three serve
     Object.entries(want).map(([role, host]) => [role, host, 'served']),
   );
   expect(JSON.parse(readFileSync(HOST_RECEIPT, 'utf8'))).toEqual(served);
-  // Each build id is the stack's own build: the apex stand-in's descriptor and the Customer descriptor as built on disk,
-  // and the invitation index as served at /join, which loads the invitation build's own assets.
+  // Each build id is the stack's own build: the apex stand-in's descriptor, and the Customer and invitation descriptors as
+  // built on disk; the invitation index served at /join loads the invitation build's own assets.
   const buildIds = Object.fromEntries(served.hosts.map((host) => [host.role, host.buildId]));
   expect(buildIds.apex).toBe(buildIdOf(readFileSync(path.join(STATE, 'apex-test', 'apex-deployment.json'))));
   expect(buildIds.app).toBe(buildIdOf(readFileSync(path.join(customerDist(), 'customer-deployment.json'))));
+  expect(buildIds.join).toBe(buildIdOf(readFileSync(path.join(ROOT, 'apps', 'invitation', 'dist', 'invitation-deployment.json'))));
   const join = await page.request.get(`${INVITATION}/join`);
   const joinBody = await join.text();
-  expect(buildIds.join).toBe(buildIdOf(joinBody));
   const builtAssets = readFileSync(path.join(ROOT, 'apps', 'invitation', 'dist', 'index.html'), 'utf8').match(/\/assets\/[^"']+/g);
   expect(builtAssets?.length, 'the invitation build references its assets').toBeGreaterThan(0);
   for (const asset of builtAssets) expect(joinBody).toContain(asset);
   expect(new Set(Object.values(buildIds)).size, 'three distinct builds').toBe(3);
   await page.goto('/help');
+  await page.getByRole('link', { name: 'Official channels and scam guides', exact: true }).click();
   await expect(page.getByTestId('host-dispatch')).toBeVisible();
-  await expect(page.getByTestId('host-dispatch-test')).toHaveText('TEST');
+  await expect(page.getByTestId('host-dispatch-test')).toHaveCount(0);
   for (const [role, host] of Object.entries(want)) {
     const row = page.getByTestId(`host-dispatch-${role}`);
     await expect(row).toHaveAttribute('data-result', 'served');
@@ -617,27 +651,35 @@ test(`${J} #5 the apex, app and join hosts are checked: a receipt of three serve
 });
 
 // The one clause the stack cannot give: the deployment's own apex, app and join hosts, over HTTPS, each serving its build.
-// The check runs in its deployment mode with the hosts the run is given (none on the stack), so this stays red by name
-// until a deployment names the hosts.
+// They are private behind a sign-in, and each publishes to anyone only what this check reads: its build descriptor, and
+// on the join host one api probe. So the check runs on every run with no secret, red by name (BLOCKED deployed_hosts)
+// until the hosts serve their builds; in this mode it refuses a TEST apex, so only the real apex can turn it green.
+/** The hosts the owner named for the deployment. */
+const DEPLOYED_HOSTS = { apex: 'https://intafaced.com', app: 'https://beta.intafaced.com', join: 'https://join.intafaced.com' };
 test(`${J} #5 the deployed apex, app and join hosts are served (BLOCKED until a deployment names the hosts)`, () => {
   const out = path.join(mkdtempSync(path.join(tmpdir(), 'host-dispatch-')), 'host-dispatch.json');
-  const hosts = Object.fromEntries(
-    ['INTAFACED_APEX_HOST', 'INTAFACED_APP_HOST', 'INTAFACED_JOIN_HOST'].map((name) => [name, process.env[name] ?? '']),
-  );
-  const deployed = run('apps/customer/deployment/host-dispatch.mjs', ['--out', out], hosts);
+  const deployed = run('apps/customer/deployment/host-dispatch.mjs', ['--out', out], {
+    INTAFACED_APEX_HOST: DEPLOYED_HOSTS.apex,
+    INTAFACED_APP_HOST: DEPLOYED_HOSTS.app,
+    INTAFACED_JOIN_HOST: DEPLOYED_HOSTS.join,
+  });
   const receipt = existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null;
-  // Red only for this clause: a failure here is the check's own typed host refusal (a blank host, a dark one, the wrong
-  // build, each with its detail), never a crash. This test also carries the apex's own build: the real apex is built
-  // outside this repo, so the stack's TEST stand-in in the test above proves the check, never the apex's build.
-  if (deployed.status !== 0)
-    expect(deployed.out).toMatch(/^host dispatch: (apex|app|join) (\(not checked\)|\S+) host\.[a-z_]+( \(.*\))?$/m);
+  // Red only for this clause: a refused host is the check's own typed refusal (a dark host, the wrong build, each with
+  // its detail), never a crash.
+  for (const h of (receipt?.hosts ?? []).filter((x) => x.result !== 'served')) expect(h.result).toMatch(/^host\.[a-z_]+$/);
   expect(
     deployed.status === 0 && receipt?.status === 'served' && receipt.test === undefined,
     `BLOCKED deployed_hosts: until a deployment names the hosts and serves them, the deployment check refuses:\n${deployed.out}`,
   ).toBe(true);
-  expect(receipt.hosts.map((host) => [host.role, host.result])).toEqual([
-    ['apex', 'served'],
-    ['app', 'served'],
-    ['join', 'served'],
+  expect(receipt.hosts.map((host) => [host.role, host.host, host.result])).toEqual([
+    ['apex', DEPLOYED_HOSTS.apex, 'served'],
+    ['app', DEPLOYED_HOSTS.app, 'served'],
+    ['join', DEPLOYED_HOSTS.join, 'served'],
   ]);
+  // The right builds, byte for byte: the apex serves its agreed descriptor (APEX_DESCRIPTOR, built outside this repository),
+  // and the app and join hosts serve this repository's own Customer and invitation descriptors.
+  const buildIds = Object.fromEntries(receipt.hosts.map((host) => [host.role, host.buildId]));
+  expect(buildIds.apex).toBe(buildIdOf(JSON.stringify(APEX_DESCRIPTOR)));
+  expect(buildIds.app).toBe(buildIdOf(readFileSync(path.join(ROOT, 'apps', 'customer', 'public', 'customer-deployment.json'))));
+  expect(buildIds.join).toBe(buildIdOf(readFileSync(path.join(ROOT, 'apps', 'invitation', 'public', 'invitation-deployment.json'))));
 });

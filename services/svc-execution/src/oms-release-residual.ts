@@ -1,15 +1,8 @@
-/**
- * Release leftover residual already on an expired parent.
- *
- * Hands the retained leftover through ledger-client. This door never
- * invents an amount from duration, slices, or the clock, never invents
- * a fill or cancel, and does not touch matching.
- */
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import type { EmsOrderStore } from './oms-ems-store.js';
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 
-export type OmsReleaseResidualOk = {
+type OmsReleaseResidualOk = {
   readonly ok: true;
   readonly released: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
@@ -17,7 +10,7 @@ export type OmsReleaseResidualOk = {
   readonly residual: { readonly remaining: string; readonly released: true };
 };
 
-export type OmsReleaseResidualRefuse =
+type OmsReleaseResidualRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'not_found'; readonly detail: string }

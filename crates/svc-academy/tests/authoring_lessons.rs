@@ -1,6 +1,3 @@
-//! `curriculum/lessons.db.test.ts` (AC-course-structure-03 and -04) against a real Postgres: revisions of ordered
-//! blocks, revert, publish to learners, duplicate, outline saves that keep an item (and its lesson) by id, the import and
-//! the authoring assistant.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -60,7 +57,6 @@ struct Draft {
     link: Json,
 }
 
-/// A draft course with one section: a subheader, a lesson and a link.
 fn draft_with_outline(st: &Store) -> Draft {
     let c = courses();
     let course = c
@@ -156,7 +152,6 @@ fn pairs(j: &Json, path: &str, fields: &[&str]) -> Vec<String> {
     }
 }
 
-/// `{ id, kind, title, indent, url }` of an item.
 fn keep(i: &Json) -> Json {
     Json::obj([
         ("id", i.get("id").unwrap().clone()),
@@ -195,8 +190,6 @@ fn outline_save(
     ]);
     c.save_outline(st, &v(&input.compact()), A, now())
 }
-
-// ── lesson revisions (AC-course-structure-03) ───────────────────────────────────────────────────────────────────────
 
 #[test]
 fn every_save_is_a_new_revision_a_repeat_answers_with_it_an_old_read_is_stale_a_label_or_a_link_holds_no_lesson()
@@ -253,7 +246,6 @@ fn learners_keep_the_published_revision_while_staff_edit_republish_moves_them_re
     let live = publish(&l, &id, 1, course_revision, "first cut", now()).unwrap();
     assert_eq!(n(&live, "item.liveRevision"), 1);
     assert_eq!(n(&live, "courseRevision"), course_revision + 1);
-    // A repeat after a lost reply answers with the same state; nothing moves twice.
     same(
         &publish(&l, &id, 1, course_revision, "first cut", later()).unwrap(),
         &live,
@@ -373,7 +365,6 @@ fn an_outline_save_keeps_an_item_and_its_lesson_by_id_an_id_from_another_course_
         code(outline_save(&c, &st, &course_id, moved_rev, &foreign)),
         "academy.outline_item_unknown"
     );
-    // Dropping the item from the outline deletes it with its lesson.
     let only_link = Json::Array(vec![Json::obj([
         ("id", d.section.get("id").unwrap().clone()),
         ("title", Json::str("Start here")),
@@ -433,7 +424,6 @@ fn a_duplicate_copies_the_item_and_its_newest_lesson_right_after_it_not_live_and
         at_path(&detail, "events.0"),
         &format!(r#"{{"kind":"outline","actor":"{A}"}}"#),
     );
-    // The item limit (3 a learner opens) is now full: lesson, copy and link.
     assert_eq!(
         code(duplicate(&l, &id, n(&detail, "course.revision"), now())),
         "academy.outline_too_large"
@@ -468,7 +458,6 @@ fn a_course_duplicate_is_a_draft_at_its_own_address_with_the_outline_and_newest_
         )
         .unwrap();
     assert_eq!(s(&published, "state"), "published");
-    // A learner is enrolled on the source: the record a duplicate must leave behind.
     let learner = "55555555-5555-4555-8555-555555555555";
     db.client()
         .execute(
@@ -513,7 +502,6 @@ fn a_course_duplicate_is_a_draft_at_its_own_address_with_the_outline_and_newest_
             r#"[{{"kind":"created","revision":1,"fromState":null,"toState":"draft","actor":"{A}","reason":"duplicated from risk-basics: next cohort","at":"{LATER}"}}]"#
         ),
     );
-    // The copied lesson starts at revision 1 with the newest words, and nothing is live on it.
     let copied = l.get(&s(&detail, "outline.0.items.1.id")).unwrap();
     matches(
         &copied,
@@ -526,17 +514,14 @@ fn a_course_duplicate_is_a_draft_at_its_own_address_with_the_outline_and_newest_
             text("Two")
         ),
     );
-    // No learner record on the copy; the source keeps its learner.
     assert_eq!(
         db.texts("SELECT course_id::text FROM academy.course_enrolments"),
         std::slice::from_ref(&course_id)
     );
-    // The source is unchanged.
     same(
         at_path(&c.get(&st, &course_id).unwrap(), "course"),
         at_path(&source, "course"),
     );
-    // A repeat after a lost reply answers with the stored copy; anyone else at that address is a taken slug.
     same(
         &c.duplicate(
             &st,
@@ -595,11 +580,9 @@ fn review_findings_image_replay_another_items_publish_a_lessonless_duplicate_rep
         import_max_bytes: None,
     };
     let id = s(&d.lesson, "id");
-    // jsonb reorders keys; a repeat of an image block still answers with its own revision.
     let image = r#"[{"type":"image","url":"https://example.com/a.png","alt":"A chart"}]"#;
     let saved = save(&l, &id, 0, image, A, now()).unwrap();
     same(&save(&l, &id, 0, image, A, later()).unwrap(), &saved);
-    // A second lesson item, published; then a stale publish of it over the first item's publish is refused.
     let copy = duplicate(&l, &id, n(&d.course, "revision"), now()).unwrap();
     let copy_id = s(&copy, "item.id");
     let first = publish(
@@ -631,7 +614,6 @@ fn review_findings_image_replay_another_items_publish_a_lessonless_duplicate_rep
         )),
         "academy.course_revision_stale"
     );
-    // A subheader duplicates (with no lesson), and a repeat after a lost reply finds that copy.
     let sub = s(&d.subheader, "id");
     let label = duplicate(&l, &sub, n(&other, "courseRevision"), now()).unwrap();
     matches(
@@ -642,7 +624,6 @@ fn review_findings_image_replay_another_items_publish_a_lessonless_duplicate_rep
         &duplicate(&l, &sub, n(&other, "courseRevision"), later()).unwrap(),
         &label,
     );
-    // An item with a lesson does not become a link.
     let course_id = s(&d.course, "id");
     let detail = c.get(&st, &course_id).unwrap();
     let items: Vec<Json> = match at_path(&detail, "outline.0.items") {
@@ -707,8 +688,6 @@ fn the_live_revision_is_in_the_read_even_when_50_newer_revisions_are_saved_after
     assert_eq!(n(&read, "item.liveRevision"), 1);
 }
 
-// ── lesson import (AC-course-structure-03) ──────────────────────────────────────────────────────────────────────────
-
 fn file(blocks: &str) -> String {
     Json::str(format!(
         r#"{{"format":"intafaced.lesson.v1","blocks":{blocks}}}"#
@@ -741,7 +720,6 @@ fn a_blank_size_limit_refuses_a_file_over_it_refuses_before_it_is_parsed_nothing
         code(import(&blank, &id, r#""{}""#, now())),
         "academy.import_limit_unset"
     );
-    // Not JSON at all, and over the limit: the size answers first, so the file was never parsed.
     let small = Lessons {
         pool: &st,
         courses: &c,
@@ -806,8 +784,6 @@ fn an_unknown_block_and_a_bad_block_are_each_listed_and_nothing_is_created_a_goo
     same(&import(&importer, &id, &good, later()).unwrap(), &done);
     assert_eq!(n(&done, "lesson.importMaxBytes"), 8192);
 }
-
-// ── the authoring assistant (AC-course-structure-04) ────────────────────────────────────────────────────────────────
 
 fn assist(
     l: &Lessons<'_>,
@@ -884,10 +860,8 @@ fn the_model_path_waits_for_an_owner_decision_the_template_draft_is_stored_and_g
         ])
         .compact(),
     );
-    // Nothing moved: no revision was written and learners see revision 1.
     assert_eq!(pairs(&drafted, "revisions", &["revision"]), ["1"]);
     assert_eq!(n(&drafted, "item.liveRevision"), 1);
-    // A repeat answers with the same draft.
     same(
         &assist(&l, &id, 1, "template", B, later()).unwrap(),
         &drafted,
@@ -998,9 +972,6 @@ fn a_stored_draft_over_the_block_limit_is_refused_by_name_on_accept_and_writes_n
         code(decide(&l, &id, 0, "accept", A, now())),
         "academy.lesson_blocks_invalid"
     );
-    // The TypeScript reads the class back; here the read carries the router's output check, which answers an
-    // over-limit stored draft as tRPC does (500, output validation). What the assertion holds is read from the rows:
-    // no revision was written, and the draft is still stored, open, at revision 0.
     assert_eq!(
         db.texts(&format!(
             "SELECT revision::text FROM academy.lesson_revisions WHERE item_id = '{id}'"
@@ -1027,7 +998,6 @@ fn a_draft_from_an_old_revision_is_not_accepted_over_newer_words_it_can_be_disca
     let id = s(&d.lesson, "id");
     assist(&l, &id, 0, "template", A, now()).unwrap();
     let saved = save(&l, &id, 0, &text("Mine"), A, now()).unwrap();
-    // The old draft is no longer offered to accept.
     assert!(is_null(&saved, "draft"));
     assert_eq!(
         code(decide(&l, &id, 0, "accept", A, now())),

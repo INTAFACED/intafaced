@@ -38,6 +38,8 @@ const WAYS = [
   ['card', 'Card', 'rail.card'],
   ['wallet_pay', 'Wallet pay', 'rail.card'],
 ];
+/** The rail each way to pay needs, as the sentence names it in words; the id itself is only the refusal's reference. */
+const RAIL_WORDS = { 'rail.bank': 'bank payments', 'rail.card': 'card payments' };
 
 /** Expected pay amount from the TEST rate stand-in's catalogue for one ask (exact decimal arithmetic, no float). */
 function cataloguePayAmount(country, method, asset, amount) {
@@ -250,8 +252,8 @@ async function payByBankFromNL(page, amount) {
   const quote = methods.find((m) => m.method === 'pay_by_bank')?.quote;
   if (!quote) throw new Error(`no pay-by-bank price from NL: ${JSON.stringify(methods)}`);
   const row = page.getByTestId('method-pay_by_bank');
-  await expect(row).toContainText('TEST price from a stand-in');
-  await expect(row).toContainText('TEST payment page from a stand-in');
+  await expect(row).toContainText('Sample price from a stand-in');
+  await expect(row).toContainText('Sample payment page from a stand-in');
   return { quote, row };
 }
 
@@ -312,7 +314,7 @@ test(`${J} #1 presses Add money: every way to pay with its fee and delivery esti
     await expect(row).toContainText(label);
     // No rate source on the stack: the fee, the arrival and the pay amount are blank, never a made-up zero.
     await expect(row.getByText('not set')).toHaveCount(3);
-    await expect(row).toContainText(`Needs a partner for ${rail}. It is switched off in this build.`);
+    await expect(row).toContainText(`Needs a partner for ${RAIL_WORDS[rail]}, which are switched off in this build.`);
     // A Bank refusal no step names ends in plain words; its code stays on data-code.
     await expect(row.locator('[data-code="bank.fiat_ramp_socket"]')).toHaveCount(1);
     await expect(row).not.toContainText('bank.fiat_ramp_socket');
@@ -340,7 +342,7 @@ test(`${J} #1 presses Add money: every way to pay with its fee and delivery esti
       await expect(row.getByText('not set')).toHaveCount(quote.deliveryEstimate === null ? 1 : 0);
     } else {
       await expect(row.getByText('not set')).toHaveCount(3);
-      await expect(row).toContainText(`Needs a partner for ${rail}. It is switched off in this build.`);
+      await expect(row).toContainText(`Needs a partner for ${RAIL_WORDS[rail]}, which are switched off in this build.`);
     }
   }
 });
@@ -394,7 +396,7 @@ test(`${J} #2 picks bank transfer: the partner's reference code and the account 
   expect(quote, 'the TEST rate stand-in prices a bank transfer from NL').toBeTruthy();
   const expectedPay = cataloguePayAmount('NL', 'bank_transfer', 'USDT', '20');
   expect(quote).toMatchObject({ payAmount: expectedPay.payAmount, payCurrency: expectedPay.payCurrency });
-  await expect(page.getByTestId('method-bank_transfer')).toContainText('TEST bank details from a stand-in');
+  await expect(page.getByTestId('method-bank_transfer')).toContainText('Sample bank details from a stand-in');
   const withPartnerConfirm = await ask(page, 'bank_transfer');
   await expect(withPartnerConfirm).toContainText('The account you pay from must be in your name');
   await withPartnerConfirm.getByRole('button', { name: 'Ask for this payment', exact: true }).click();
@@ -547,14 +549,14 @@ test(`${J} #4 accepts a price after it ran out: refused as expired, nothing kept
   await page.getByRole('button', { name: 'See ways to pay' }).click();
   const row = page.getByTestId('method-bank_transfer');
   // The stand-in's TEST price: 20 USDT at a TEST rate of 2 EUR plus a TEST fee of 1 EUR, labelled as a stand-in.
-  await expect(row).toContainText('TEST price from a stand-in');
+  await expect(row).toContainText('Sample price from a stand-in');
   await expect(row).toContainText(/You pay: 41(\.0+)? EUR/);
   await expect(row).toContainText(/Fee: 1(\.0+)? EUR/);
   await expect(row).toContainText('Price holds until');
   const holds = (await row.innerText()).match(/Price holds until: (.+)/)?.[1];
   // Every way it does not list stays refused by name: wallet pay, which it does not price from NL.
   const walletPay = page.getByTestId('method-wallet_pay');
-  await expect(walletPay).toContainText('Needs a partner for rail.card. It is switched off in this build.');
+  await expect(walletPay).toContainText('Needs a partner for card payments, which are switched off in this build.');
   await expect(walletPay.locator('[data-code="bank.fiat_ramp_socket"]')).toHaveCount(1);
   const confirm = await ask(page, 'bank_transfer');
   // The person stays on the review past the 20 seconds the TEST price holds, then asks.
@@ -568,7 +570,7 @@ test(`${J} #4 accepts a price after it ran out: refused as expired, nothing kept
   expect(await usdt(who)).toBe('50');
   // Asking for the ways to pay again gives a fresh price, never the one that ran out.
   await page.getByRole('button', { name: 'See ways to pay' }).click();
-  await expect(row).toContainText('TEST price from a stand-in');
+  await expect(row).toContainText('Sample price from a stand-in');
   await expect(row).not.toContainText(`Price holds until: ${holds}`);
 
   // The partner's own word that its quote expired (the TEST ramp switched to expire every quote it gave): a price still
@@ -799,7 +801,7 @@ test(`${J} #7 reads incoming payments: when each arrived, that it is available, 
   // The TEST funding is the one payment that came in; the refused requests added nothing, so they are not here.
   const lines = incoming.getByTestId('incoming-line');
   await expect(lines).toHaveCount(1);
-  await expect(lines.first()).toContainText('TEST funds');
+  await expect(lines.first()).toContainText('Welcome funds');
   await expect(lines.first()).toContainText('50 USDT');
   await expect(lines.first()).toContainText(/Arrived .+\. Available to use since then\./);
   const rules = page.getByTestId('incoming-rules');

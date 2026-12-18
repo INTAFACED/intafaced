@@ -2,21 +2,12 @@ import type { AdminOrderRow, LifecycleRow, LifecycleState, MarketRecordStatus, M
 import type { FeeCell } from './fees-model';
 import type { Outcome } from './outcome';
 
-/**
- * Pure logic for the Markets and Health rooms: how a lifecycle state is worded and grouped, how open orders are
- * counted per market, the list filters, the tile counts, and the check an action must pass before it is sent.
- * No network, no clock, no browser: safe to run in tests. Counts are whole numbers; money stays a decimal string elsewhere.
- */
-
-// ── Lifecycle wording ────────────────────────────────────────────────────────
-
-export type StatusGroup = 'open' | 'restricted' | 'halted' | 'ended' | 'not_live' | 'unknown';
+type StatusGroup = 'open' | 'restricted' | 'halted' | 'ended' | 'not_live' | 'unknown';
 
 export interface LifecycleLook {
   readonly word: string;
   readonly group: StatusGroup;
   readonly tone: 'neutral' | 'warn' | 'error' | 'lime';
-  /** A shape that carries the meaning without colour. */
   readonly glyph: string;
 }
 
@@ -41,13 +32,12 @@ const LOOKS: Record<LifecycleState, LifecycleLook> = {
   ARCHIVED: { word: 'Archived', group: 'ended', tone: 'neutral', glyph: '✕' },
 };
 
-export const UNKNOWN_LOOK: LifecycleLook = { word: 'Unknown', group: 'unknown', tone: 'neutral', glyph: '?' };
+const UNKNOWN_LOOK: LifecycleLook = { word: 'Unknown', group: 'unknown', tone: 'neutral', glyph: '?' };
 
 export function lifecycleLook(state: LifecycleState | null): LifecycleLook {
   return state ? LOOKS[state] : UNKNOWN_LOOK;
 }
 
-/** The market record status (svc-trade), which is coarser than the lifecycle state. */
 export function recordStatusLook(status: MarketRecordStatus): { word: string; tone: 'neutral' | 'warn' | 'error' | 'lime'; glyph: string } {
   switch (status) {
     case 'active':
@@ -61,28 +51,22 @@ export function recordStatusLook(status: MarketRecordStatus): { word: string; to
   }
 }
 
-// ── Joining markets, lifecycle and open orders ──────────────────────────────
-
 export interface OrderTally {
   readonly open: number;
   readonly seeded: number;
   readonly held: number;
 }
 
-/** One list row: the market record, its lifecycle read (null = not read), and its open-order tally (null = orders not read). */
 export interface MarketRowView {
   readonly market: MarketRow;
   readonly lifecycle: Outcome<LifecycleRow> | null;
   readonly orders: OrderTally | null;
-  /** The fee customers are charged on this market (not the listing-row bps). */
   readonly fee: FeeCell;
-  /** Seeded share of open quantity, whole percent; null = unread or nothing open; absent = orders not read. */
   readonly seededShare?: number | null;
 }
 
-export const ZERO_TALLY: OrderTally = { open: 0, seeded: 0, held: 0 };
+const ZERO_TALLY: OrderTally = { open: 0, seeded: 0, held: 0 };
 
-/** Count open orders per symbol. Only status "open" counts; held (recovery) orders are counted as open AND held. */
 export function tallyOrders(orders: readonly AdminOrderRow[]): Map<string, OrderTally> {
   const out = new Map<string, OrderTally>();
   for (const o of orders) {
@@ -100,7 +84,6 @@ export function sumTallies(orders: readonly AdminOrderRow[]): OrderTally {
   return t;
 }
 
-/** Whole-number percent of open orders that are seeded. null when there are no open orders (not 0%). */
 export function seededPercent(t: OrderTally | null): number | null {
   if (!t || t.open === 0) return null;
   return Math.round((t.seeded * 100) / t.open);
@@ -108,18 +91,12 @@ export function seededPercent(t: OrderTally | null): number | null {
 
 const SCALE_DIGITS = 18;
 
-/** An exact unsigned decimal string as an integer scaled by 10^18; null when it is not one. */
-export function scaledQty(v: string): bigint | null {
+function scaledQty(v: string): bigint | null {
   const m = /^(\d+)(?:\.(\d{1,18}))?$/.exec(v.trim());
   if (!m) return null;
   return BigInt(m[1]!) * 10n ** BigInt(SCALE_DIGITS) + BigInt((m[2] ?? '').padEnd(SCALE_DIGITS, '0'));
 }
 
-/**
- * The seeded share of each market's open quantity (J-cex-spot-20 #4): seeded remaining quantity over all remaining
- * quantity, from the same `seeded` flag, as a whole percent rounded down. A market with nothing open has no entry
- * ("unknown", never 0%); one with a remaining that is not an exact decimal is null (unread, never a guess).
- */
 export function seededQtyShares(orders: readonly AdminOrderRow[]): Map<string, number | null> {
   const sums = new Map<string, { open: bigint; seeded: bigint } | null>();
   for (const o of orders) {
@@ -137,11 +114,9 @@ export function lifecycleOf(view: MarketRowView): LifecycleRow | null {
   return view.lifecycle?.kind === 'ok' ? view.lifecycle.data : null;
 }
 
-export function viewLook(view: MarketRowView): LifecycleLook {
+function viewLook(view: MarketRowView): LifecycleLook {
   return lifecycleLook(lifecycleOf(view)?.state ?? null);
 }
-
-// ── Filters ──────────────────────────────────────────────────────────────────
 
 export interface MarketFilter {
   readonly status: 'all' | MarketRecordStatus;
@@ -161,15 +136,11 @@ export function filterMarkets(rows: readonly MarketRowView[], f: MarketFilter): 
   );
 }
 
-// ── Health counts ────────────────────────────────────────────────────────────
-
 export interface MarketCounts {
   readonly total: number;
   readonly byGroup: Readonly<Record<StatusGroup, number>>;
   readonly byRecord: Readonly<Record<MarketRecordStatus, number>>;
-  /** Markets whose lifecycle was read successfully. */
   readonly lifecycleRead: number;
-  /** Distinct refusal / unknown codes seen when reading lifecycles, for the tile text. */
   readonly lifecycleProblems: readonly string[];
 }
 
@@ -189,7 +160,6 @@ export function countMarkets(rows: readonly MarketRowView[]): MarketCounts {
   return { total: rows.length, byGroup, byRecord, lifecycleRead: read, lifecycleProblems: [...problems] };
 }
 
-/** The oldest of several ISO times, or null if there are none. Used for "data freshness: oldest as-of". */
 export function oldestAsOf(times: readonly (string | null | undefined)[]): string | null {
   let best: { ms: number; iso: string } | null = null;
   for (const t of times) {
@@ -201,7 +171,6 @@ export function oldestAsOf(times: readonly (string | null | undefined)[]): strin
   return best?.iso ?? null;
 }
 
-/** "14:03:07 UTC" from an ISO time; "—" when missing. */
 export function clockUtc(iso: string | null | undefined): string {
   return iso && iso.length >= 19 ? `${iso.slice(11, 19)} UTC` : '—';
 }

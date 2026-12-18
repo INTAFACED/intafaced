@@ -2,13 +2,6 @@ import type { Sql } from 'postgres';
 import { z } from 'zod';
 import { add, compare, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 
-/**
- * Auto top-up of an isolated position's margin on the person's own venue account (J-derivatives-06 #4), held in
- * `trade.user_venue_auto_top_up_*` (drizzle/20261123124904_user_venue_auto_top_up.sql). No balance, no post: the venue
- * holds the margin, and every amount here is what the person set or what one signed venue change added.
- */
-
-/** The agent permission for auto top-up on one venue account, with its own cap. Set once, with the wallet's approval. */
 export interface AutoTopUpPermission {
   readonly userId: string;
   readonly venueId: string;
@@ -21,7 +14,6 @@ export interface AutoTopUpPermission {
 
 export type AutoTopUpStop = 'cap' | 'permission_cap';
 
-/** One position's auto top-up: the level that starts it, the amount each adds, its cap, and where it stands. */
 export interface AutoTopUpSetting {
   readonly id: string;
   readonly userId: string;
@@ -42,7 +34,6 @@ export interface AutoTopUpSetting {
 
 export type AutoTopUpAddState = 'sending' | 'added' | 'refused';
 
-/** One top-up our engine sent (or is sending): one agent-signed `update_isolated_margin` under its own key. */
 export interface AutoTopUpAdd {
   readonly settingId: string;
   readonly sequence: number;
@@ -62,7 +53,6 @@ export interface AutoTopUpAdd {
 }
 
 export interface AutoTopUpSave {
-  /** Used only when the position has no setting yet. */
   readonly id: string;
   readonly userId: string;
   readonly venueId: string;
@@ -74,7 +64,6 @@ export interface AutoTopUpSave {
   readonly at: Date;
 }
 
-/** One position on one venue account of one person. */
 export interface AutoTopUpPosition {
   readonly userId: string;
   readonly venueId: string;
@@ -100,38 +89,31 @@ export interface AutoTopUpClaim {
 export type AutoTopUpClaimed =
   | { readonly kind: 'claimed'; readonly add: AutoTopUpAdd }
   | { readonly kind: 'stopped'; readonly reason: AutoTopUpStop }
-  /** Off, not armed, or no permission: nothing to do. */
   | { readonly kind: 'none' };
 
 export interface AutoTopUpStore {
   permission(userId: string, venueId: string, owner: string): Promise<AutoTopUpPermission | null>;
-  /** Stores the permission, or returns the one already stored for the account (its cap never changes). */
+  permissionsForUser(userId: string): Promise<readonly AutoTopUpPermission[]>;
   createPermissionOnce(p: AutoTopUpPermission): Promise<AutoTopUpPermission>;
+  rotatePermissionAgent(input: {
+    readonly userId: string;
+    readonly venueId: string;
+    readonly owner: string;
+    readonly agentAddress: string;
+  }): Promise<void>;
   setting(position: AutoTopUpPosition): Promise<AutoTopUpSetting | null>;
   settingById(id: string): Promise<AutoTopUpSetting | null>;
-  /** Every setting that is on, oldest first: the engine's work. */
+  listForUser(userId: string): Promise<readonly AutoTopUpSetting[]>;
   enabled(): Promise<readonly AutoTopUpSetting[]>;
-  /**
-   * Turns the position's auto top-up on with these terms, or changes the terms of one that is on (its run, its armed
-   * state and its sequence kept). Turning on again after off starts a new run, armed. Either way a stop is cleared.
-   */
   save(input: AutoTopUpSave): Promise<AutoTopUpSetting>;
   turnOff(id: string, at: Date): Promise<void>;
   setArmed(id: string, armed: boolean, at: Date): Promise<void>;
-  /**
-   * The one crossing of an armed setting, decided atomically against both caps (the permission's row and the setting's
-   * row locked, so two workers or two positions never pass a cap together): a top-up row written `sending` under the
-   * next sequence, or the cap it would pass recorded as the stop. Either way the setting is no longer armed.
-   */
   claim(input: AutoTopUpClaim): Promise<AutoTopUpClaimed>;
   adds(settingId: string): Promise<readonly AutoTopUpAdd[]>;
-  /** Moves a sending top-up to its definite state, once; false when it was already settled. */
   settle(input: AutoTopUpSettle): Promise<boolean>;
-  /** What the permission's top-ups added, or are adding, together on every position (refused ones moved nothing). */
   used(permission: Pick<AutoTopUpPermission, 'userId' | 'venueId' | 'owner' | 'agentAddress'>): Promise<Amount>;
 }
 
-/** The one row a statement must return; its absence is a bug, never a silent empty answer. */
 function one<T>(rows: readonly T[], what: string): T {
   const row = rows[0];
   if (row === undefined) throw new Error(`trade.user_venue_auto_top_up: ${what} returned no row`);
@@ -141,7 +123,6 @@ function one<T>(rows: readonly T[], what: string): T {
 const counts = (a: AutoTopUpAdd) => a.state === 'sending' || a.state === 'added';
 const total = (xs: readonly AutoTopUpAdd[]) => xs.reduce((s, a) => add(s, a.amount), ZERO);
 
-/** The decision `claim` makes, the same in memory and in SQL. */
 function decide(
   setting: AutoTopUpSetting,
   permission: AutoTopUpPermission | null,
@@ -163,12 +144,25 @@ export class InMemoryAutoTopUpStore implements AutoTopUpStore {
   async permission(userId: string, venueId: string, owner: string) {
     return this.permissions.get(this.pk(userId, venueId, owner)) ?? null;
   }
+  async permissionsForUser(userId: string) {
+    return [...this.permissions.values()].filter((p) => p.userId === userId);
+  }
   async createPermissionOnce(p: AutoTopUpPermission) {
     const k = this.pk(p.userId, p.venueId, p.owner);
     const had = this.permissions.get(k);
     if (had) return had;
     this.permissions.set(k, p);
     return p;
+  }
+  async rotatePermissionAgent(input: {
+    readonly userId: string;
+    readonly venueId: string;
+    readonly owner: string;
+    readonly agentAddress: string;
+  }) {
+    const k = this.pk(input.userId, input.venueId, input.owner);
+    const had = this.permissions.get(k);
+    if (had) this.permissions.set(k, { ...had, agentAddress: input.agentAddress.toLowerCase() });
   }
   async setting({ userId, venueId, owner, symbol }: AutoTopUpPosition) {
     for (const s of this.settings.values())
@@ -177,6 +171,9 @@ export class InMemoryAutoTopUpStore implements AutoTopUpStore {
   }
   async settingById(id: string) {
     return this.settings.get(id) ?? null;
+  }
+  async listForUser(userId: string) {
+    return [...this.settings.values()].filter((s) => s.userId === userId);
   }
   async enabled() {
     return [...this.settings.values()].filter((s) => s.enabled);
@@ -213,22 +210,12 @@ export class InMemoryAutoTopUpStore implements AutoTopUpStore {
     if (s && s.enabled) this.settings.set(id, { ...s, armed, updatedAt: at });
   }
   async claim(input: AutoTopUpClaim): Promise<AutoTopUpClaimed> {
-    // No await between the reads and the writes: one claim at a time, as the SQL locks make it.
     const s = this.settings.get(input.settingId);
     if (!s) return { kind: 'none' };
     const permission = this.permissions.get(this.pk(s.userId, s.venueId, s.owner)) ?? null;
     const runAdded = total(this.rows.filter((a) => a.settingId === s.id && a.run === s.run && counts(a)));
     const used = permission
-      ? total(
-          this.rows.filter(
-            (a) =>
-              a.userId === s.userId &&
-              a.venueId === s.venueId &&
-              a.owner === s.owner &&
-              a.agentAddress === permission.agentAddress &&
-              counts(a),
-          ),
-        )
+      ? total(this.rows.filter((a) => a.userId === s.userId && a.venueId === s.venueId && a.owner === s.owner && counts(a)))
       : ZERO;
     const d = decide(s, permission, { run: runAdded, used });
     if (d.kind === 'none' || !permission) return { kind: 'none' };
@@ -267,12 +254,8 @@ export class InMemoryAutoTopUpStore implements AutoTopUpStore {
     this.rows[i] = { ...row, state, refusal, updatedAt: at };
     return true;
   }
-  async used({ userId, venueId, owner, agentAddress }: Pick<AutoTopUpPermission, 'userId' | 'venueId' | 'owner' | 'agentAddress'>) {
-    return total(
-      this.rows.filter(
-        (a) => a.userId === userId && a.venueId === venueId && a.owner === owner && a.agentAddress === agentAddress && counts(a),
-      ),
-    );
+  async used({ userId, venueId, owner }: Pick<AutoTopUpPermission, 'userId' | 'venueId' | 'owner' | 'agentAddress'>) {
+    return total(this.rows.filter((a) => a.userId === userId && a.venueId === venueId && a.owner === owner && counts(a)));
   }
 }
 
@@ -380,6 +363,13 @@ export class SqlAutoTopUpStore implements AutoTopUpStore {
     return rows[0] ? permissionOf(rows[0]) : null;
   }
 
+  async permissionsForUser(userId: string) {
+    const rows = PermissionRow.array().parse(
+      await this.sql`SELECT * FROM trade.user_venue_auto_top_up_permissions WHERE user_id = ${userId}`,
+    );
+    return rows.map(permissionOf);
+  }
+
   async createPermissionOnce(p: AutoTopUpPermission) {
     await this.sql`
       INSERT INTO trade.user_venue_auto_top_up_permissions (user_id, venue_id, owner, agent_address, asset, cap, created_at)
@@ -388,6 +378,17 @@ export class SqlAutoTopUpStore implements AutoTopUpStore {
     const stored = await this.permission(p.userId, p.venueId, p.owner);
     if (!stored) throw new Error('trade.user_venue_auto_top_up_permissions: the permission was not stored');
     return stored;
+  }
+
+  async rotatePermissionAgent(input: {
+    readonly userId: string;
+    readonly venueId: string;
+    readonly owner: string;
+    readonly agentAddress: string;
+  }) {
+    await this.sql`
+      UPDATE trade.user_venue_auto_top_up_permissions SET agent_address = ${input.agentAddress.toLowerCase()}
+      WHERE user_id = ${input.userId} AND venue_id = ${input.venueId} AND owner = ${input.owner.toLowerCase()}`;
   }
 
   async setting({ userId, venueId, owner, symbol }: AutoTopUpPosition) {
@@ -402,6 +403,13 @@ export class SqlAutoTopUpStore implements AutoTopUpStore {
   async settingById(id: string) {
     const rows = SettingRow.array().parse(await this.sql`SELECT * FROM trade.user_venue_auto_top_ups WHERE id = ${id}`);
     return rows[0] ? settingOf(rows[0]) : null;
+  }
+
+  async listForUser(userId: string) {
+    const rows = SettingRow.array().parse(
+      await this.sql`SELECT * FROM trade.user_venue_auto_top_ups WHERE user_id = ${userId} ORDER BY created_at, id`,
+    );
+    return rows.map(settingOf);
   }
 
   async enabled() {
@@ -450,7 +458,6 @@ export class SqlAutoTopUpStore implements AutoTopUpStore {
     const claimed = await this.sql.begin(async (tx): Promise<AutoTopUpClaimed> => {
       const first = SettingRow.array().parse(await tx`SELECT * FROM trade.user_venue_auto_top_ups WHERE id = ${input.settingId}`);
       if (!first[0]) return { kind: 'none' };
-      // The permission first, then the setting: every claim on the account takes the locks in the same order.
       const perms = PermissionRow.array().parse(
         await tx`
         SELECT * FROM trade.user_venue_auto_top_up_permissions
@@ -471,7 +478,7 @@ export class SqlAutoTopUpStore implements AutoTopUpStore {
             await tx`
             SELECT COALESCE(SUM(amount), 0)::text AS total FROM trade.user_venue_auto_top_up_adds
             WHERE user_id = ${s.userId} AND venue_id = ${s.venueId} AND owner = ${s.owner}
-              AND agent_address = ${permission.agentAddress} AND state IN ('sending', 'added')`,
+              AND state IN ('sending', 'added')`,
           )
         : [{ total: '0' }];
       const d = decide(s, permission, { run: parseAmount(run?.total ?? '0'), used: parseAmount(perm?.total ?? '0') });
@@ -517,11 +524,11 @@ export class SqlAutoTopUpStore implements AutoTopUpStore {
     return rows.length === 1;
   }
 
-  async used({ userId, venueId, owner, agentAddress }: Pick<AutoTopUpPermission, 'userId' | 'venueId' | 'owner' | 'agentAddress'>) {
+  async used({ userId, venueId, owner }: Pick<AutoTopUpPermission, 'userId' | 'venueId' | 'owner' | 'agentAddress'>) {
     const [row] = TotalRow.array().parse(
       await this.sql`
       SELECT COALESCE(SUM(amount), 0)::text AS total FROM trade.user_venue_auto_top_up_adds
-      WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner} AND agent_address = ${agentAddress}
+      WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner}
         AND state IN ('sending', 'added')`,
     );
     return parseAmount(row?.total ?? '0');

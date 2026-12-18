@@ -1,11 +1,16 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Button, Field } from '@intafaced/ui/lit';
+import { useRef, useState, type FormEvent } from 'react';
+import { useInterval } from '../../shared/outside';
+import { useFocusStep } from '../../shared/focus-step';
+import { CardNote, Door, Icon, Key, Row, Rows, StatusWord, TextField } from '@intafaced/ui/app';
 import type { ApiResult, DeviceAuthorisation } from '../../shared/api';
-import { FailureNote } from '../../shared/failure-note';
 import { useSession, type Session } from '../session';
 import { validAuthSession } from './public-auth-guards';
+import { RefusalWords, WayInFailure, WayInFoot, WayInLede, WayInRefusal } from './way-in/WayInFrame';
 import { deviceApprovalCopy } from './device-approval-copy';
 import { IDENTITY_AUTH_DEVICE_COMPLETE, IDENTITY_AUTH_DEVICE_APPROVE } from '@intafaced/contracts/identity-auth-procedures';
+import { usePreferences } from '../../shared/preferences';
+import { clockTime } from '../../shared/time';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -19,7 +24,6 @@ const WORDED = [
 ] as const;
 type Worded = (typeof WORDED)[number];
 const worded = (code: string | undefined): code is Worded => (WORDED as readonly string[]).includes(code ?? '');
-/** Refusals after which this request can never sign in: the person starts over. */
 const FINAL = new Set([
   'auth.code_expired',
   'auth.too_many_attempts',
@@ -28,31 +32,28 @@ const FINAL = new Set([
 ]);
 const POLL_MS = 4000;
 
-/**
- * "Authorise this device" on /login (I-signin-sessions-07, J-identity-02 #5). Shown after every factor passed on a
- * browser with no trusted device for the account. The mailed code approves it here; an approval from a trusted session
- * is picked up by a quiet check every few seconds (or Continue). The flow's secret stays in memory only.
- */
 export function DeviceApproval({
   waiting,
   onSignedIn,
   onCancel,
+  titled = false,
 }: {
   waiting: DeviceAuthorisation;
   onSignedIn: (session: Session) => void;
   onCancel: () => void;
+  titled?: boolean;
 }) {
   const { t } = deviceApprovalCopy.useCopy();
   const { api, commit } = useSession();
+  const { timeZone } = usePreferences();
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [final, setFinal] = useState(false);
-  // The request on the wire, if any. A press waits for a background check to land instead of being dropped.
   const inFlight = useRef<Promise<void> | null>(null);
   const done = useRef(false);
-  const heading = useRef<HTMLHeadingElement>(null);
+  const top = useRef<HTMLElement>(null);
 
-  useEffect(() => heading.current?.focus(), []);
+  useFocusStep([], () => top.current);
 
   function finish(answer: ApiResult<Session>, quiet: boolean): void {
     if (done.current) return;
@@ -94,19 +95,16 @@ export function DeviceApproval({
     }
   }
 
-  useEffect(() => {
-    if (final) return;
-    const timer = setInterval(() => {
-      void call(() => api.call(IDENTITY_AUTH_DEVICE_COMPLETE, { flowId: waiting.flowId, secret: waiting.secret }), true);
-    }, POLL_MS);
-    return () => clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- one poll per waiting request
-  }, [waiting.flowId, final]);
+  useInterval(
+    () => void call(() => api.call(IDENTITY_AUTH_DEVICE_COMPLETE, { flowId: waiting.flowId, secret: waiting.secret }), true),
+    final ? null : POLL_MS,
+  );
 
   function approve(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     const input = event.currentTarget.elements.namedItem('deviceCode');
-    const code = input instanceof HTMLInputElement ? input.value.trim() : '';
+    const code = input instanceof HTMLInputElement ? input.value.replace(/\s/g, '') : '';
     if (!code) {
       setRefusal({ ok: false, reason: 'error', message: t('codeMissing'), code: 'codeMissing' });
       return;
@@ -115,67 +113,90 @@ export function DeviceApproval({
     void call(() => api.call(IDENTITY_AUTH_DEVICE_APPROVE, { flowId: waiting.flowId, secret: waiting.secret, code }));
   }
 
-  const expires = new Date(waiting.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  return (
-    <section className="lt-stack" aria-labelledby="device-approval-title">
-      <h2 id="device-approval-title" ref={heading} tabIndex={-1}>
-        {t('title')}
-      </h2>
-      <p>{t('intro')}</p>
-      <p className="lt-muted" role="status">
-        {waiting.mailed ? t('mailed') : t('unmailed')}
-      </p>
-      {waiting.mailed && !final && (
-        <form method="post" className="lt-stack" onSubmit={approve}>
-          <Field
+  const expires = clockTime(Date.parse(waiting.expiresAt), timeZone);
+  const readNow = () => void call(() => api.call(IDENTITY_AUTH_DEVICE_COMPLETE, { flowId: waiting.flowId, secret: waiting.secret }));
+  const byCode = waiting.mailed && !final;
+  const card = (
+    <section ref={top} tabIndex={-1} aria-label={t('title')} data-focus-sheet="v2-solid">
+      <form method="post" className="app-wi__form" onSubmit={approve}>
+        {!titled && <h2 className="app-head">{t('title')}</h2>}
+        <WayInLede>{t('intro')}</WayInLede>
+        {!final && (
+          <div className="app-box">
+            <Rows>
+              <li>
+                <Row
+                  size="card"
+                  lead={<Icon name="mobile" small />}
+                  name={t('approveThere')}
+                  sub={t('approveWhere')}
+                  trailing={<StatusWord tone="live">{t('waiting')}</StatusWord>}
+                />
+              </li>
+            </Rows>
+          </div>
+        )}
+        {byCode ? (
+          <TextField
             label={t('code')}
-            name="deviceCode"
+            formName="deviceCode"
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={12}
+            placeholder={t('digits')}
             required
             disabled={busy}
+            hint={
+              <span>
+                <span role="status">{t('mailed')}</span> {t('expires', { time: expires })}
+              </span>
+            }
           />
-          <div className="lt-actions">
-            <Button tone="primary" type="submit" disabled={busy}>
-              {busy ? t('checking') : t('approve')}
-            </Button>
-          </div>
-        </form>
-      )}
-      {!final && (
-        <>
-          <p className="lt-muted">{t('fromOther')}</p>
-          <div className="lt-actions">
-            <Button
-              tone="secondary"
-              disabled={busy}
-              onClick={() => void call(() => api.call(IDENTITY_AUTH_DEVICE_COMPLETE, { flowId: waiting.flowId, secret: waiting.secret }))}
-            >
-              {t('continue')}
-            </Button>
-          </div>
-          <small className="lt-muted">{t('expires', { time: expires })}</small>
-        </>
-      )}
-      {refusal &&
-        (refusal.code === 'codeMissing' || worded(refusal.code) ? (
-          <div className="lt-refusal" role="alert">
-            <p className="lt-refusal-body">{refusal.code === 'codeMissing' ? t('codeMissing') : t(refusal.code as Worded)}</p>
-            {refusal.code !== 'codeMissing' && (
-              <small className="lt-ref" lang="zxx">
-                {refusal.code}
-              </small>
-            )}
-          </div>
         ) : (
-          <FailureNote result={refusal} />
-        ))}
-      <div className="lt-actions">
-        <Button tone="quiet" disabled={busy} onClick={onCancel}>
-          {t('cancel')}
-        </Button>
-      </div>
+          !final && <WayInLede role="status">{t('unmailed')}</WayInLede>
+        )}
+        {refusal &&
+          (refusal.code === 'codeMissing' || worded(refusal.code) ? (
+            <WayInRefusal>
+              <RefusalWords text={refusal.code === 'codeMissing' ? t('codeMissing') : t(refusal.code as Worded)} />
+              {refusal.code !== 'codeMissing' && <RefusalReference code={refusal.code} />}
+            </WayInRefusal>
+          ) : (
+            <WayInFailure result={refusal} />
+          ))}
+        {!titled && !final && (
+          <div className="app-wi__doors">
+            {byCode && (
+              <Door disabled={busy} onPress={readNow}>
+                {t('continue')}
+              </Door>
+            )}
+            <Door disabled={busy} onPress={onCancel}>
+              {t('cancel')}
+            </Door>
+          </div>
+        )}
+        {!final && !byCode && <p className="app-wi__lede app-label">{t('expires', { time: expires })}</p>}
+        {!final && <CardNote quiet icon="trade" name={t('positions')} sub={t('positionsSub')} />}
+        <WayInFoot label={byCode ? t('orCode') : undefined}>
+          {byCode ? (
+            <Key variant="lime" type="submit" aria-disabled={busy || undefined}>
+              {busy ? t('checking') : t('approve')}
+            </Key>
+          ) : (
+            <Key variant="lime" aria-disabled={busy || undefined} onClick={() => !busy && (final ? onCancel() : readNow())}>
+              {t(final ? 'cancel' : 'continue')}
+            </Key>
+          )}
+        </WayInFoot>
+      </form>
     </section>
+  );
+  return titled ? (
+    card
+  ) : (
+    <div data-system="app" className="app-shell app-wi__solo">
+      {card}
+    </div>
   );
 }

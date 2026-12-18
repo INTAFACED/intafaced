@@ -1,18 +1,7 @@
-/**
- * Voluntary close planner (trade.futures residual).
- *
- * PURE: position + external exit price → ledger recipe inputs for realized
- * PnL + full margin release. Does NOT invent marks, does NOT post, does NOT
- * mutate position rows. Job/REST supplies exit price + posts recipes + closes.
- *
- * Profit → futuresRealizeProfit (the clearing pot pays user available; owed while short)
- * Loss   → futuresRealizeLoss (margin first, optional insurance shortfall)
- * Flat   → margin release only
- */
-import { formatAmount, parseAmount, recipes, type Amount, type PostRequest } from '@intafaced/ledger-client';
+import { parseAmount, type Amount } from '@intafaced/ledger-client';
+import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { futuresLossCall, futuresProfitCall, futuresReleaseCall } from './close-calls.js';
 import { unrealizedPnl } from './liquidation-planner.js';
-
-const SCALE = 10n ** 18n;
 
 export interface ClosePosition {
   positionId: string;
@@ -25,18 +14,8 @@ export interface ClosePosition {
 }
 
 export interface ClosePlanInput {
-  /**
-   * Idempotency root for this close — `:profit` and `:loss` hang off it.
-   *
-   * ONE PER CLOSE, NOT ONE PER ATTEMPT. This used to read "unique close attempt
-   * id", and `position-service.ts` obliged with a fresh `randomUUID()` on every
-   * call — which made `futures.profit:${profitId}` unique per attempt and left
-   * the ledger nothing to dedupe on, so concurrent and replayed closes each paid
-   * the same realised profit over again. Build it with `closeIdFor(positionId)`.
-   */
   closeId: string;
   position: ClosePosition;
-  /** External exit mark — decimal string. Never invent. */
   exitPrice: string;
 }
 
@@ -50,7 +29,8 @@ export type ClosePlan =
       fromMargin: Amount;
       fromInsurance: Amount;
       residualRelease: Amount;
-      recipes: PostRequest[];
+      calls: PostRecipeCall[];
+      profitId: string | null;
       reason: 'profit' | 'loss' | 'flat';
     }
   | { close: false; reason: string };
@@ -69,7 +49,8 @@ export function planClose(input: ClosePlanInput): ClosePlan {
   }
 
   const pnl = unrealizedPnl(position.side, position.size, position.entryPrice, exit);
-  const posts: PostRequest[] = [];
+  const calls: PostRecipeCall[] = [];
+  let profitId: string | null = null;
 
   let profit = 0n;
   let loss = 0n;
@@ -81,13 +62,14 @@ export function planClose(input: ClosePlanInput): ClosePlan {
   if (pnl > 0n) {
     reason = 'profit';
     profit = pnl;
-    posts.push(
-      recipes.futuresRealizeProfit({
+    profitId = `${input.closeId}:profit`;
+    calls.push(
+      futuresProfitCall({
         positionId: position.positionId,
         userId: position.userId,
         assetId: position.marginAsset,
         amount: profit,
-        profitId: `${input.closeId}:profit`,
+        profitId,
       }),
     );
   } else if (pnl < 0n) {
@@ -97,8 +79,8 @@ export function planClose(input: ClosePlanInput): ClosePlan {
     fromInsurance = loss > position.margin ? loss - position.margin : 0n;
     residualRelease = position.margin - fromMargin;
     if (fromMargin > 0n || fromInsurance > 0n) {
-      posts.push(
-        recipes.futuresRealizeLoss({
+      calls.push(
+        futuresLossCall({
           positionId: position.positionId,
           userId: position.userId,
           assetId: position.marginAsset,
@@ -111,13 +93,13 @@ export function planClose(input: ClosePlanInput): ClosePlan {
   }
 
   if (residualRelease > 0n) {
-    posts.push(
-      recipes.futuresMarginRelease({
+    calls.push(
+      futuresReleaseCall({
         positionId: position.positionId,
         userId: position.userId,
         assetId: position.marginAsset,
         amount: residualRelease,
-        sequence: 1,
+        releaseId: 1,
       }),
     );
   }
@@ -131,17 +113,8 @@ export function planClose(input: ClosePlanInput): ClosePlan {
     fromMargin,
     fromInsurance,
     residualRelease,
-    recipes: posts,
+    calls,
+    profitId,
     reason,
   };
-}
-
-export function summarizeClose(plan: ClosePlan): string {
-  if (!plan.close) return `skip (${plan.reason})`;
-  return `close ${plan.reason} pnl=${formatAmount(plan.realizedPnl)} release=${formatAmount(plan.residualRelease)} recipes=${plan.recipes.length}`;
-}
-
-/** Exposed for tests — notional helper if needed later. */
-export function notionalAt(size: Amount, price: Amount): Amount {
-  return (size * price) / SCALE;
 }

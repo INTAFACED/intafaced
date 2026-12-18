@@ -1,18 +1,11 @@
-/**
- * Liquidation and insurance fund desk reads (D-ops-06). Read-only: nothing here posts or moves a row.
- *
- * Every figure comes from a row this service wrote or from a ledger balance. A figure that cannot be
- * known is null with a reason, never 0: a missing mark is not a distance of zero, and an insurance
- * top-up this service never books (it has no writer for one yet) is not an empty history.
- */
 import type { Sql } from 'postgres';
 import { formatAmount, parseAmount, type AccountRef } from '@intafaced/ledger-client';
 import { recipeInsuranceAccount } from '../futures/insurance-bound.js';
 import { pendingPayoutTotals } from '../futures/futures-payouts.js';
 
-export const INSURANCE_TOPUPS_NOT_BOOKED_HERE = 'insurance_topups_not_booked_here' as const;
-export const MARK_NOT_ACCEPTED = 'mark_not_accepted' as const;
-export const LIQ_PRICE_NOT_RECORDED = 'liq_price_not_recorded' as const;
+const INSURANCE_TOPUPS_NOT_BOOKED_HERE = 'insurance_topups_not_booked_here' as const;
+const MARK_NOT_ACCEPTED = 'mark_not_accepted' as const;
+const LIQ_PRICE_NOT_RECORDED = 'liq_price_not_recorded' as const;
 
 export interface DeskRung {
   readonly rungId: string;
@@ -35,7 +28,6 @@ export interface DeskNearThreshold {
   readonly size: string;
   readonly markPrice: string | null;
   readonly liqPrice: string | null;
-  /** |mark − liq| / mark in basis points, floored. Null with a reason when either price is missing. */
   readonly distanceBps: number | null;
   readonly reason: string | null;
 }
@@ -53,14 +45,10 @@ export interface DeskAdlPair {
 }
 
 export interface LiquidationDesk {
-  /** Rungs newest first; live (planned, posted) and parked (abandoned) rows are the ones to act on. */
   readonly rungs: readonly DeskRung[];
-  /** Open positions whose latest rung was abandoned, or that still carry an old-style claim. */
   readonly parked: readonly string[];
-  /** Open positions ordered by how close their accepted mark is to their liquidation price. */
   readonly nearThreshold: readonly DeskNearThreshold[];
   readonly adlPairs: readonly DeskAdlPair[];
-  /** What the clearing pot owes winners, per asset (futures ADR section 4). */
   readonly owedPayouts: readonly { assetId: string; owed: string; count: number }[];
 }
 
@@ -68,7 +56,6 @@ function plain(raw: string | null): string | null {
   return raw == null ? null : formatAmount(parseAmount(raw));
 }
 
-/** One page of the liquidation desk. `market` narrows positions and rungs to one market. */
 export async function readLiquidationDesk(sql: Sql, input: { market: string | null; limit: number }): Promise<LiquidationDesk> {
   const market = input.market;
   const rungs = await sql<
@@ -137,7 +124,6 @@ export async function readLiquidationDesk(sql: Sql, input: { market: string | nu
         reason,
       };
     })
-    // Known distances first, closest first; unknown ones after, never ranked as zero.
     .sort((a, b) =>
       a.distanceBps === b.distanceBps
         ? a.positionId.localeCompare(b.positionId)
@@ -201,9 +187,7 @@ export async function readLiquidationDesk(sql: Sql, input: { market: string | nu
 export interface InsuranceHistory {
   readonly asset: string;
   readonly balance: { value: string | null; reason: string | null };
-  /** Insurance draws this service booked: applied liquidation rungs with an insurance leg, newest first. */
   readonly draws: readonly { rungId: string; positionId: string; amount: string; at: string }[];
-  /** Top-ups are booked outside this service; their history is not readable here. */
   readonly topUps: { value: null; reason: typeof INSURANCE_TOPUPS_NOT_BOOKED_HERE };
 }
 
@@ -215,9 +199,7 @@ export async function readInsuranceHistory(
   let balance: InsuranceHistory['balance'];
   if (!ledger) balance = { value: null, reason: 'insurance_fund_unconfigured' };
   else {
-    // A failed read throws: the desk shows an error, never 0.
     const read = await ledger.balance(recipeInsuranceAccount(input.asset));
-    // Same rule as the futures snapshot: an account that was never created is not a configured fund.
     balance = read.accountId ? { value: formatAmount(read.amount), reason: null } : { value: null, reason: 'insurance_fund_unconfigured' };
   }
   const draws = await sql<{ rung_id: string; position_id: string; from_insurance: string; updated_at: Date }[]>`

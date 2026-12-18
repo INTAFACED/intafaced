@@ -9,7 +9,6 @@ export type ChangelogCode =
   | 'notify.changelog_example_incomplete'
   | 'notify.changelog_migration_note_unset';
 
-/** The stored and wire shape. Dates are calendar days (`YYYY-MM-DD`). */
 export type Changelog = {
   readonly area: ChangelogArea;
   readonly breaking: boolean;
@@ -73,7 +72,6 @@ function text(value: string | null | undefined, max: number): string | null {
   return trimmed;
 }
 
-/** Validate an author's changelog fields. A breaking entry needs a migration note; the dates are checked, never defaulted. */
 export function normaliseChangelog(input: ChangelogInput): Changelog {
   const area = input.area ?? null;
   if (area === null || area === '') throw new ChangelogError('notify.changelog_area_unset');
@@ -101,7 +99,6 @@ export function normaliseChangelog(input: ChangelogInput): Changelog {
   };
 }
 
-/** What a changelog notice reads as, for a row that stored these fields. */
 export function fromStored(value: unknown): Changelog | null {
   if (value == null) return null;
   return normaliseChangelog(value as ChangelogInput);
@@ -121,12 +118,10 @@ export type RetiredEndpoint = {
   readonly releaseOn: string | null;
 };
 
-/** The calendar day of an instant, in UTC. */
-export function utcDay(at: Date): string {
+function utcDay(at: Date): string {
   return at.toISOString().slice(0, 10);
 }
 
-/** Breaking entries whose release date has not passed. An entry with no release date is never upcoming. Soonest first. */
 export function upcomingEntries<T extends ChangelogEntryRef>(entries: readonly T[], at: Date): T[] {
   const today = utcDay(at);
   return entries
@@ -134,14 +129,12 @@ export function upcomingEntries<T extends ChangelogEntryRef>(entries: readonly T
     .sort((a, b) => (a.changelog?.releaseOn ?? '').localeCompare(b.changelog?.releaseOn ?? '') || a.id.localeCompare(b.id));
 }
 
-/** Every endpoint a published entry retires, with the entry that retires it. The same endpoint named twice keeps the earliest release date. */
 export function retiredEndpoints(entries: readonly ChangelogEntryRef[]): RetiredEndpoint[] {
   const byEndpoint = new Map<string, RetiredEndpoint>();
   for (const entry of entries) {
     for (const endpoint of entry.changelog?.retired ?? []) {
       const next: RetiredEndpoint = { endpoint, entryId: entry.id, title: entry.title, releaseOn: entry.changelog?.releaseOn ?? null };
       const known = byEndpoint.get(endpoint);
-      // A dated retirement outranks an undated one; between two dates the earlier wins.
       if (!known || (next.releaseOn !== null && (known.releaseOn === null || next.releaseOn < known.releaseOn)))
         byEndpoint.set(endpoint, next);
     }

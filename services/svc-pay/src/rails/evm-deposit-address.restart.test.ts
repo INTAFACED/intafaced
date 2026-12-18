@@ -38,7 +38,6 @@ describe('a deposit address is a function of the payment, not of the order they 
     const bBefore = await first.acceptanceAddress(b, 'ETH');
     const restarted = mk();
     const aAfter = await restarted.acceptanceAddress(a, 'ETH');
-    // restart: b is requested first this time
     const restarted2 = mk();
     await restarted2.acceptanceAddress(b, 'ETH');
     const aAfter2 = await restarted2.acceptanceAddress(a, 'ETH');

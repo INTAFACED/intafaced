@@ -1,7 +1,8 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<header data-testid="tb" class="tb" data-obscures="top">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
 <svg data-slot="brand-lockup" data-layout="horizontal" viewBox="0 0 6310.5 1000" width="151.45" height="24" fill="currentColor" focusable="false" aria-hidden="true">
@@ -12,420 +13,1601 @@
 </svg>
 </span>
 </a>
-<nav data-testid="tb-nav" class="tb-nav" aria-label="Main navigation">
-<ul>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/home">Home</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/money" aria-expanded="false">Money<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/trade" aria-current="page" aria-expanded="false">Trade<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/pay" aria-expanded="false">Pay<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/more" aria-expanded="false">More<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-</ul>
+<nav aria-label="Main navigation">
+<a href="/home" aria-current="page">Home</a>
+<a href="/trade">Trade</a>
+<a href="/money">Money</a>
+<a href="/uc/account">Account</a>
+<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
-<div data-testid="tb-right" class="tb-right">
-<nav class="web3-switch max-[1280px]:hidden" aria-label="Switch between the Exchange and Web3">
-<a href="/coin/BTC" aria-current="page">Exchange</a>
-<a href="/dex">Web3</a>
-</nav>
-<div class="tb-search ">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true" focusable="false">
-<path d="m21 21-4.34-4.34">
+<span class="app-topbar-l__space">
+</span>
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search markets and screens" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
 </path>
-<circle cx="11" cy="11" r="8">
-</circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" type="text" value="" name="global-search">
+<span class="app-search__words">Search markets and screens</span>
 <kbd aria-hidden="true">Ctrl K</kbd>
+</button>
 </div>
-<span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Simple or Pro layout" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-fit h-7 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(0%);" class="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-pill transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-raised">
-</span>
-<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Simple</button>
-<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Pro</button>
-</div>
-</span>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
 <path d="M10.268 21a2 2 0 0 0 3.464 0">
 </path>
 <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
 </path>
 </svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
-<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
-</path>
-<circle cx="12" cy="7" r="4">
-</circle>
-</svg>
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
+<span aria-hidden="true">TE</span>
 </button>
 </div>
-</div>
 </header>
-<main id="main" tabindex="-1">
+<header class="app-topbar-p" data-obscures="top">
+<a class="app-iconkey" href="/home" aria-label="Back to Home">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+</path>
+</svg>
+</a>
+</header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
 <div data-testid="if-coin">
-<div class="lt-room" data-template="monitor" data-state="ready" data-mode="simple">
-<div class="lt-room-bar" data-region="room-bar" data-testid="coin-bar">
-<div class="lt-toolbar">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="BTC" data-size="lg">
-<span class="lit-asset__art">
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M24 0H0V24H24V0Z" fill="#F7931A">
-</path>
-<path d="M18.0114 10.4321C18.2596 8.7478 16.9846 7.84972 15.2284 7.23992L15.7972 4.97038L14.4103 4.62522L13.857 6.83884L12.7501 6.57419L13.3113 4.34467L11.9239 4L11.3546 6.27773L10.4724 6.069V6.06128L8.55582 5.5797L8.18656 7.06348C8.18656 7.06348 9.21334 7.3045 9.19696 7.31222C9.75855 7.45684 9.85497 7.82562 9.83905 8.11437L9.19696 10.7127L9.34158 10.7609L9.18924 10.7286L8.28296 14.3618C8.21885 14.5306 8.04194 14.787 7.64954 14.6824C7.66545 14.7066 6.64686 14.4419 6.64686 14.4419L5.95752 16.022L7.76186 16.4708L8.74816 16.7278L8.17065 19.0296L9.55802 19.3742L10.1196 17.0966L11.2341 17.3853L10.6653 19.6549L12.0522 20L12.6215 17.6982C14.9874 18.147 16.7682 17.9711 17.5143 15.8292C18.1155 14.1054 17.4821 13.1186 16.2388 12.4611C17.1451 12.2606 17.8267 11.6589 18.0032 10.4316L18.0114 10.4321ZM14.8433 14.8753C14.4181 16.5996 11.5151 15.661 10.577 15.4363L11.3387 12.381C12.2768 12.6216 15.2925 13.0786 14.8433 14.867V14.8753ZM15.2684 10.408C14.8833 11.9718 12.4614 11.1778 11.6834 10.9855L12.3727 8.21849C13.159 8.41131 15.6772 8.78009 15.2684 10.408Z" fill="white">
-</path>
-</svg>
+<div data-system="app" class="app-shell app-scope" aria-label="Bitcoin price">
+<div class="app-grid">
+<div class="app-c8 app-stack app-stack--col">
+<section aria-label="Bitcoin price" data-testid="coin-price-card" class="app-amount app-heropanel app-heropanel--open coin-hero">
+<div class="app-balance" data-testid="coin-price-card__figure">
+<div style="display: flex; align-items: center; gap: var(--app-sp-3);" data-testid="coin-head">
+<span class="app-coin app-coin--l" data-asset="BTC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
 </span>
+<div style="display: grid; min-inline-size: 0;">
+<h1 class="coin-said" data-sr-only="">Bitcoin price</h1>
+<span class="coin-said" data-sr-only="" data-testid="coin-bar__ticker">BTC</span>
+<span class="app-body" style="font-weight: var(--app-w-body);" data-testid="coin-name" aria-hidden="true">Bitcoin</span>
+<span class="app-label app-t2">
+<span data-testid="pair">BTC/USDT, spot</span>
 </span>
-<span class="lt-lines">
-<span data-testid="coin-name">Bitcoin</span>
-<span data-testid="coin-bar__ticker" class="lt-hint">BTC</span>
+</div>
+</div>
+<span class="coin-said" data-sr-only="" data-testid="price-label">Last trade price</span>
+<p class="app-hero" data-testid="price">
+<span role="img" aria-label="67,812.40 USDT">
+<span class="app-hero__figure">67,812<span class="app-hero__cents">.40</span>
 </span>
-<button aria-pressed="false" aria-label="Add BTC to watchlist" type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-star" aria-hidden="true">
-<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z">
-</path>
-</svg>
-</button>
-</div>
-<div data-testid="coin-bar__tabs">
-<div class="lt-tabs" role="group" aria-label="Coin sections">
-<button type="button" class="lt-tab" aria-pressed="true">Overview</button>
-<button type="button" class="lt-tab" aria-pressed="false">About</button>
-</div>
-</div>
-</div>
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Bitcoin price</h1>
-</div>
-<div class="lt-room-action">
-<span class="lt-hint" data-testid="pair">BTC/USDT</span>
-</div>
-</header>
-<div class="lt-body">
-<div class="lt-grid lt-grid-main-side">
-<div class="lt-col-main">
-<section class="lt-region" data-region="chart" aria-label="Chart">
-<section data-testid="coin-price-card" class="lt-stack" aria-label="BTC price">
-<div class="lt-title-row lt-title-row-wrap">
-<div data-testid="coin-price-card__figure" class="lt-stack lt-unbroken">
-<div data-kind="error" class="lt-refusal" data-refusal="unreachable" role="alert">
-<p class="lt-refusal-title">Couldn’t load the price.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
-</div>
-<label class="lt-field">
-<span id="_r_3_-label">Price in USDT</span>
-<select aria-label="Price in USDT" data-testid="quote-pill">
-<option value="USDT">USDT</option>
-<option value="USDC">USDC</option>
-</select>
-</label>
-</div>
-<div class="lt-chart-box" data-testid="chart-area">
-<div class="lt-chart-canvas" role="figure" aria-label="Price chart of BTC" data-testid="coin-chart">
-<div class="lt-chart-canvas-host" data-testid="coin-chart__host">
-</div>
-</div>
-</div>
-<div data-testid="coin-ranges" class="lit-segmented" role="group" aria-label="Chart range">
-<button type="button" aria-pressed="true" aria-label="Last day" title="Last day">1D</button>
-<button type="button" aria-pressed="false" aria-label="Last week" title="Last week">1W</button>
-<button type="button" aria-pressed="false" aria-label="Last month" title="Last month">1M</button>
-<button type="button" aria-pressed="false" aria-label="Last six months" title="Last six months">6M</button>
-<button type="button" aria-pressed="false" aria-label="Last year" title="Last year">1Y</button>
-<button type="button" aria-pressed="false" aria-label="All time" title="All time">All</button>
-</div>
-<p class="lt-hint" data-testid="updated">
+<span class="app-hero__cur">USDT</span>
+</span>
 </p>
-</section>
-</section>
-<section class="lt-region" data-region="panels" aria-label="Details">
-<div class="lt-stack">
-<section class="lt-stack" aria-label="Your BTC" data-testid="your-coin">
-<div class="lt-lines">
-<h2 data-testid="coin-h2">Your BTC</h2>
-<span class="lt-figure">
-<span data-slot="amount" dir="ltr" data-ltr="">0.1 BTC</span>
+<div class="app-balance__change" data-testid="change">
+<span class="app-num app-gain" dir="ltr">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" fill="currentColor" stroke="none" style="display: inline-block; margin-inline-end: var(--app-sp-1); vertical-align: middle;" aria-hidden="true" focusable="false" data-arrow="up">
+<path d="M12 6.5 18.5 17h-13z">
+</path>
+</svg>1,812.40 (2.75%)</span>
+<span class="app-balance__when">past 24 h</span>
+</div>
+</div>
+<div style="display: contents;" data-testid="coin-ranges">
+<div class="app-chips" role="group" aria-label="Chart range">
+<button type="button" class="app-chip" aria-pressed="true">1D</button>
+<button type="button" class="app-chip" aria-pressed="false">1W</button>
+<button type="button" class="app-chip" aria-pressed="false">1M</button>
+<button type="button" class="app-chip" aria-pressed="false">3M</button>
+<button type="button" class="app-chip" aria-pressed="false">1Y</button>
+</div>
+</div>
+<div class="app-heropanel__keys">
+<a class="app-key app-key--grey" href="/trade/buy?asset=BTC" data-testid="buy-button">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>Buy or sell</a>
+<a class="app-key app-key--grey" href="/trade/spot/BTC-USDT" data-testid="trade-button">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM3.5 9h17M9.5 9v10.5">
+</path>
+</svg>Pro Desk</a>
+</div>
+<div style="grid-column: 1 / -1; order: 2; padding-inline: var(--app-pad); margin-block-end: var(--app-sp-2);" data-testid="coin-stats">
+<div class="app-bento app-bento--3 app-bento--compact" role="group" aria-label="The past 24 hours">
+<div class="app-bento__tile">
+<span class="app-bento__top">
+<span class="app-bento__label">24 h high</span>
 </span>
-<span data-slot="money" data-testid="coin-yours__value" dir="ltr" data-ltr="">$6,781.24</span>
+<span class="app-bento__value app-num">
+<span data-testid="stat-high">67,812.40</span>
+</span>
 </div>
-<dl class="lt-kv">
-<div>
-<dt>Available</dt>
-<dd>
-<span data-slot="amount" dir="ltr" data-ltr="">0.1 BTC</span>
-</dd>
+<div class="app-bento__tile">
+<span class="app-bento__top">
+<span class="app-bento__label">24 h low</span>
+</span>
+<span class="app-bento__value app-num">
+<span data-testid="stat-low">66,000.00</span>
+</span>
 </div>
-<div>
-<dt>In orders</dt>
-<dd>
-<span data-slot="amount" dir="ltr" data-ltr="">0 BTC</span>
-</dd>
+<div class="app-bento__tile">
+<span class="app-bento__top">
+<span class="app-bento__label">24 h volume</span>
+</span>
+<span class="app-bento__value app-num">
+<span data-testid="stat-volume">—</span>
+</span>
 </div>
-</dl>
-<section class="lt-stack" data-testid="coin-position" aria-label="Your position">
-<h3>Your position</h3>
-<p class="lt-hint" role="status">Your lot book could not be read, so the cost of this position is not shown.</p>
-</section>
-<div class="lt-actions">
-<a href="/pay/send" class="lt-button lt-button-secondary">Send</a>
-<a href="/trade/convert?from=BTC" class="lt-button lt-button-secondary">Convert</a>
 </div>
-</section>
-<section id="coin-about" class="lt-stack" aria-labelledby="coin-about-title" data-testid="about">
-<h2 id="coin-about-title" data-testid="coin-h2">About Bitcoin</h2>
-<div class="lt-prose">
-<p>Bitcoin is a digital currency that runs on its own network of computers instead of being issued by a bank or a company.</p>
-<p>People use it to hold value and to send money to anyone, anywhere, at any hour.</p>
-<p>Its price moves with what buyers and sellers are willing to pay, so it can change quickly.</p>
 </div>
-</section>
-<section class="lt-stack" aria-labelledby="coin-recent-title" data-testid="recent">
-<div class="lt-title-row">
-<h2 id="coin-recent-title" data-testid="coin-h2">Recent BTC activity</h2>
-<a data-testid="coin-recent__all" class="lt-link" href="/money/activity?tab=trades&amp;asset=BTC">View all</a>
+<div class="app-chartwrap" data-testid="chart-area">
+<div data-testid="coin-chart">
+<div data-testid="coin-chart__host">
+<div class="app-scale" data-kind="market" style="--scale-rail: 10ch;">
+<div class="app-foil" data-chart="" data-scrubbing="false" tabindex="0" role="slider" aria-label="Price chart of BTC" aria-describedby="_r_2_" aria-valuemin="0" aria-valuemax="287" aria-valuenow="287" aria-valuetext="67,812.40 USDT Interval start Today, 12:00">
+<svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<defs>
+<path id="_r_3_line" data-line="" d="M37.282 92H39.373M79.094 92H81.185M120.906 92H122.997M162.718 92H164.809M204.53 92H206.621M246.341 92H248.432M288.153 92H290.244M329.965 92H332.056M371.777 92H373.868M413.589 92H415.68M455.401 92H457.492M497.213 92H499.304M539.024 92H541.115M580.836 92H582.927M622.648 92H624.739M664.46 92H666.551M706.272 92H708.363M748.084 92H750.175M789.895 92H791.986M831.707 92H833.798M873.519 92H875.61M915.331 92H917.422M957.143 92H959.234M997.909 8H1000" vector-effect="non-scaling-stroke">
+</path>
+</defs>
+<path d="M0 8h1000M0 29h1000M0 50h1000M0 71h1000M0 92h1000" stroke="var(--app-line-2)" stroke-dasharray="1 5" vector-effect="non-scaling-stroke">
+</path>
+<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+<path d="M38.3 8V92M80.1 8V92M122 8V92M163.8 8V92M205.6 8V92M247.4 8V92M289.2 8V92M331 8V92M372.8 8V92M414.6 8V92M456.4 8V92M498.3 8V92M540.1 8V92M581.9 8V92M623.7 8V92M665.5 8V92M707.3 8V92M749.1 8V92M790.9 8V92M832.8 8V92M874.6 8V92M916.4 8V92M958.2 8V92M1000 8V92" opacity=".52" stroke-width="1" vector-effect="non-scaling-stroke">
+</path>
+<path d="M38.3 92h.1M80.1 92h.1M122 92h.1M163.8 92h.1M205.6 92h.1M247.4 92h.1M289.2 92h.1M331 92h.1M372.8 92h.1M414.6 92h.1M456.4 92h.1M498.3 92h.1M540.1 92h.1M581.9 92h.1M623.7 92h.1M665.5 92h.1M707.3 92h.1M749.1 92h.1M790.9 92h.1M832.8 92h.1M874.6 92h.1M916.4 92h.1M958.2 92h.1M1000 92h.1" stroke-width="1.5" opacity=".8" vector-effect="non-scaling-stroke">
+</path>
+<use href="#_r_3_line" stroke-width="1.65">
+</use>
+<use href="#_r_3_line" stroke-width=".65" stroke="var(--app-text-1)" opacity=".76">
+</use>
+</g>
+</svg>
+<span class="app-scale__level" style="left: 100%; top: 8%;">
+</span>
+<span class="app-scale__wedge" style="top: 8%;">
+</span>
 </div>
-<div>
-<table data-testid="dk-table" class="lt-table" data-layout="activity">
+<div class="app-scale__values app-chart__side app-num" aria-hidden="true">
+<span style="top: 8%;">67,812.40</span>
+<span style="top: 92%;">66,000.00</span>
+</div>
+<svg class="app-scale__activity" viewBox="0 0 1000 24" preserveAspectRatio="none" aria-hidden="true">
+<path d="M38.3 22v-20M80.1 22v-20M122 22v-20M163.8 22v-20M205.6 22v-20M247.4 22v-20M289.2 22v-20M331 22v-20M372.8 22v-20M414.6 22v-20M456.4 22v-20M498.3 22v-20M540.1 22v-20M581.9 22v-20M623.7 22v-20M665.5 22v-20M707.3 22v-20M749.1 22v-20M790.9 22v-20M832.8 22v-20M874.6 22v-20M916.4 22v-20M958.2 22v-20M1000 22v-20" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+</svg>
+<span class="app-scale__unit">Vol BTC</span>
+<div class="app-scale__times" aria-hidden="true">
+<span style="left: 0%; transform: translateX(-0%);">12:05</span>
+<span style="left: 49.825783972125436%; transform: translateX(-49.825783972125436%);">00:00</span>
+<span style="left: 100%; transform: translateX(-100%);">12:00</span>
+</div>
+<div class="app-scale__tools">
+<div id="_r_2_">5m close · Gaps in history</div>
+<button aria-pressed="false" type="button" class="app-key app-key--quiet">Measure</button>
+</div>
+<div class="app-scale__tables">
+<table>
+<caption>Price chart of BTC</caption>
 <thead>
 <tr>
-<th>Time</th>
-<th>Trade</th>
-<th data-align="end">Price</th>
-<th data-align="end">Total</th>
-<th data-align="end">Fee</th>
+<th>Interval start</th>
+<th>5m close</th>
+<th>Open</th>
+<th>High</th>
+<th>Low</th>
+<th>Vol BTC</th>
 </tr>
 </thead>
-<tbody>
-<tr data-fill="f1">
-<td>14 Oct, 08:02</td>
-<td>
-<span class="lt-lines">
-<span data-testid="dk-trade-what" data-side="buy">Bought 0.00015 BTC</span>
-<span class="lt-hint">BTC/USDT</span>
-</span>
-</td>
-<td data-align="end">65,083.66</td>
-<td data-align="end">9.762549 <span class="lt-hint">USDT</span>
-</td>
-<td data-align="end">0.00000015 BTC</td>
+<tbody class="app-num">
+<tr>
+<th scope="row">Yesterday, 12:05</th>
+<td colspan="5">Unavailable</td>
 </tr>
-<tr data-fill="f2">
-<td>13 Oct, 10:30</td>
-<td>
-<span class="lt-lines">
-<span data-testid="dk-trade-what" data-side="sell">Sold 0.002 BTC</span>
-<span class="lt-hint">BTC/USDT</span>
-</span>
-</td>
-<td data-align="end">64,000.00</td>
-<td data-align="end">128.000000 <span class="lt-hint">USDT</span>
-</td>
-<td data-align="end">0.128 USDT</td>
+<tr>
+<th scope="row">Yesterday, 12:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 12:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 12:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 12:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 12:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 12:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 12:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 12:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 12:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 12:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:00</th>
+<td>66,000.00 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:05</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 13:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:00</th>
+<td>66,000.00 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:05</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:00</th>
+<td>66,000.00 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:05</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:00</th>
+<td>66,000.00 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:05</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:00</th>
+<td>66,000.00 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:05</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 17:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:00</th>
+<td>66,000.00 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:05</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 18:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:00</th>
+<td>66,000.00 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:05</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:00</th>
+<td>66,000.00 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:05</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:00</th>
+<td>66,000.00 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:05</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:00</th>
+<td>66,000.00 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:05</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 22:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:00</th>
+<td>66,000.00 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:05</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:00</th>
+<td>66,000.00 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:05</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:00</th>
+<td>66,000.00 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:05</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 01:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:00</th>
+<td>66,000.00 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:05</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:00</th>
+<td>66,000.00 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:05</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 03:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:00</th>
+<td>66,000.00 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:05</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 04:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:00</th>
+<td>66,000.00 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:05</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:00</th>
+<td>66,000.00 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:05</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:00</th>
+<td>66,000.00 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:05</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:00</th>
+<td>66,000.00 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:05</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 08:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:00</th>
+<td>66,000.00 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:05</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:00</th>
+<td>66,000.00 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:05</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:00</th>
+<td>66,000.00 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:05</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:10</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:15</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:20</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:25</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:30</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:35</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:40</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:45</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:50</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:55</th>
+<td colspan="5">Unavailable</td>
+</tr>
+<tr>
+<th scope="row">Today, 12:00</th>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>67,812.40 USDT</td>
+<td>66,000.00 USDT</td>
+<td>1 BTC</td>
 </tr>
 </tbody>
 </table>
 </div>
-</section>
-</div>
-</section>
-</div>
-<div class="lt-col-side">
-<section class="lt-region" data-region="related" aria-label="Related">
-<div class="lt-stack">
-<section data-testid="buy-card" class="lt-region lt-stack" data-compact="true" aria-label="Buy or sell">
-<div class="lt-stack">
-<div data-testid="buy-form__top">
-<div class="lit-segmented" role="group" aria-label="Buy or sell">
-<button type="button" aria-pressed="true">Buy</button>
-<button type="button" aria-pressed="false">Sell</button>
 </div>
 </div>
-<div class="lt-stack">
-<div class="lt-field">
-<label for="_r_4_">Amount in USD</label>
-<input inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="0" id="_r_4_" type="text" value="">
 </div>
-<div class="lt-actions">
-<button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">Max</button>
-<button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">
-<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-down-up" aria-hidden="true">
-<path d="m3 16 4 4 4-4">
-</path>
-<path d="M7 20V4">
-</path>
-<path d="m21 8-4-4-4 4">
-</path>
-<path d="M17 4v16">
-</path>
-</svg>Enter in BTC</button>
-</div>
-<p class="lt-hint">
-<span data-testid="approx">—</span>
-</p>
-</div>
-<div class="lt-stack">
-<div data-testid="buy-row" class="lt-actions" data-static="true">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="BTC" data-size="md">
-<span class="lit-asset__art">
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M24 0H0V24H24V0Z" fill="#F7931A">
-</path>
-<path d="M18.0114 10.4321C18.2596 8.7478 16.9846 7.84972 15.2284 7.23992L15.7972 4.97038L14.4103 4.62522L13.857 6.83884L12.7501 6.57419L13.3113 4.34467L11.9239 4L11.3546 6.27773L10.4724 6.069V6.06128L8.55582 5.5797L8.18656 7.06348C8.18656 7.06348 9.21334 7.3045 9.19696 7.31222C9.75855 7.45684 9.85497 7.82562 9.83905 8.11437L9.19696 10.7127L9.34158 10.7609L9.18924 10.7286L8.28296 14.3618C8.21885 14.5306 8.04194 14.787 7.64954 14.6824C7.66545 14.7066 6.64686 14.4419 6.64686 14.4419L5.95752 16.022L7.76186 16.4708L8.74816 16.7278L8.17065 19.0296L9.55802 19.3742L10.1196 17.0966L11.2341 17.3853L10.6653 19.6549L12.0522 20L12.6215 17.6982C14.9874 18.147 16.7682 17.9711 17.5143 15.8292C18.1155 14.1054 17.4821 13.1186 16.2388 12.4611C17.1451 12.2606 17.8267 11.6589 18.0032 10.4316L18.0114 10.4321ZM14.8433 14.8753C14.4181 16.5996 11.5151 15.661 10.577 15.4363L11.3387 12.381C12.2768 12.6216 15.2925 13.0786 14.8433 14.867V14.8753ZM15.2684 10.408C14.8833 11.9718 12.4614 11.1778 11.6834 10.9855L12.3727 8.21849C13.159 8.41131 15.6772 8.78009 15.2684 10.408Z" fill="white">
-</path>
-</svg>
-</span>
-</span>
-<span data-testid="buy-row__text" class="lt-stack">
-<span class="lt-hint">Buy</span>
-<span>BTC</span>
-</span>
-</div>
-<div data-testid="buy-row" class="lt-stack" data-static="true">
-<span data-testid="buy-row__text" class="lt-stack">
-<label class="lt-field">
-<span id="_r_5_-label">Pay with</span>
-<select aria-labelledby="_r_5_-label">
-<option value="USDT">USDT balance</option>
-<option value="USDC">USDC balance</option>
-</select>
-</label>
-</span>
-<span class="lt-hint" data-testid="available">Available 4,100 USDT</span>
-</div>
-</div>
-<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="lg" data-block="true">Enter an amount</button>
 </div>
 </section>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md" data-block="true">Recurring buy</button>
-<section data-testid="coin-stats" class="lt-stack" aria-label="Key stats">
-<dl class="lt-kv">
-<div data-testid="stat-high">
-<dt>24h high <span class="lit-tip" data-side="below">
-<button type="button" class="lit-tip__button" data-testid="coin-term" aria-label="About 24h high" aria-describedby="_r_6_-text" aria-expanded="false">
-<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
-<circle cx="12" cy="12" r="9">
-</circle>
-<path d="M12 11v5M12 8h.01">
-</path>
-</svg>
-</button>
-<span id="_r_6_-text" class="lit-sr">The highest price traded in the last 24 hours.</span>
-</span>
-</dt>
-<dd data-testid="coin-stats__value">—</dd>
+<section class="app-panel coin-recent" aria-labelledby="coin-recent-title" data-testid="recent">
+<div class="app-panel__head">
+<h2 class="app-head" id="coin-recent-title" data-testid="coin-h2">Your Bitcoin activity</h2>
+<a class="app-link" href="/money/activity?asset=BTC" data-testid="coin-recent__all">
+<span>All</span>
+</a>
 </div>
-<div data-testid="stat-low">
-<dt>24h low <span class="lit-tip" data-side="below">
-<button type="button" class="lit-tip__button" data-testid="coin-term" aria-label="About 24h low" aria-describedby="_r_7_-text" aria-expanded="false">
-<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
-<circle cx="12" cy="12" r="9">
-</circle>
-<path d="M12 11v5M12 8h.01">
+<ul class="app-rows" aria-label="Your Bitcoin activity">
+<li data-row="fill" data-fill="test-fill-1">
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>
-</button>
-<span id="_r_7_-text" class="lit-sr">The lowest price traded in the last 24 hours.</span>
 </span>
-</dt>
-<dd data-testid="coin-stats__value">—</dd>
+<span class="app-row__main">
+<span class="app-row__name">Bought on BTC-PERP</span>
+<span class="app-row__sub">Today, 07:00<span class="app-only-l">, 0.15 BTC at 45,210.00</span>
+</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span data-slot="money" dir="ltr" data-ltr="">−2.71 USDC</span>
+</span>
+<span class="app-row__note app-num">Fee paid</span>
+</span>
 </div>
-<div data-testid="stat-volume">
-<dt>24h volume (BTC) <span class="lit-tip" data-side="below">
-<button type="button" class="lit-tip__button" data-testid="coin-term" aria-label="About 24h volume (BTC)" aria-describedby="_r_8_-text" aria-expanded="false">
-<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
-<circle cx="12" cy="12" r="9">
-</circle>
-<path d="M12 11v5M12 8h.01">
-</path>
-</svg>
-</button>
-<span id="_r_8_-text" class="lit-sr">How much of this coin traded in the last 24 hours.</span>
-</span>
-</dt>
-<dd data-testid="coin-stats__value">—</dd>
+</li>
+</ul>
+</section>
 </div>
-<div data-testid="stat-balance">
-<dt>Your balance <span class="lit-tip" data-side="below">
-<button type="button" class="lit-tip__button" data-testid="coin-term" aria-label="About Your balance" aria-describedby="_r_9_-text" aria-expanded="false">
-<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
-<circle cx="12" cy="12" r="9">
-</circle>
-<path d="M12 11v5M12 8h.01">
-</path>
-</svg>
-</button>
-<span id="_r_9_-text" class="lit-sr">What you hold now, with its value at the last price.</span>
+<div class="app-c4 app-stack app-stack--col coin-side">
+<section class="app-panel" aria-labelledby="coin-yours-title" data-testid="your-coin">
+<div class="app-panel__head">
+<h2 class="app-head" id="coin-yours-title" data-testid="coin-h2">Your position<span class="app-panel__count">Long 5×</span>
+</h2>
+</div>
+<div data-testid="coin-perp-position">
+<dl class="app-figs app-figs--wrap" data-count="2">
+<div>
+<dt>Unrealised P&amp;L</dt>
+<dd class="app-num">
+<span class=" app-gain">
+<span data-slot="money" dir="ltr" data-ltr="">+$256.95</span> <span class="app-label">+3.79%</span>
 </span>
-</dt>
-<dd data-testid="coin-stats__value">
-<span data-slot="amount" dir="ltr" data-ltr="">0.1 BTC</span>
-<span data-slot="money" dir="ltr" data-ltr="">$6,781.24</span>
 </dd>
 </div>
-<div data-testid="stat-market-cap">
-<dt>Market cap <span class="lit-tip" data-side="below">
-<button type="button" class="lit-tip__button" data-testid="coin-term" aria-label="About Market cap" aria-describedby="_r_10_-text" aria-expanded="false">
-<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
-<circle cx="12" cy="12" r="9">
-</circle>
-<path d="M12 11v5M12 8h.01">
-</path>
-</svg>
-</button>
-<span id="_r_10_-text" class="lit-sr">Price times the coins in circulation. No circulating supply figure is published here, so it is not worked out.</span>
-</span>
-</dt>
-<dd data-testid="coin-stats__value">not published</dd>
-</div>
-<div data-testid="coin-network">
-<dt>Networks <span class="lit-tip" data-side="below">
-<button type="button" class="lit-tip__button" data-testid="coin-term" aria-label="About Networks" aria-describedby="_r_11_-text" aria-expanded="false">
-<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
-<circle cx="12" cy="12" r="9">
-</circle>
-<path d="M12 11v5M12 8h.01">
-</path>
-</svg>
-</button>
-<span id="_r_11_-text" class="lit-sr">The networks you can deposit or withdraw this coin on here, as the platform lists them.</span>
-</span>
-</dt>
-<dd data-testid="coin-stats__value">couldn’t load, try again soon</dd>
+<div>
+<dt>Value</dt>
+<dd class="app-num">
+<span data-slot="money" data-testid="coin-yours__value" dir="ltr" data-ltr="">$7,038.45</span>
+</dd>
 </div>
 </dl>
-</section>
+<dl class="app-lines">
+<div>
+<dt>Size</dt>
+<dd class="app-num" data-figure="size">
+<span data-slot="amount" dir="ltr" data-ltr="">0.15 BTC</span>
+</dd>
 </div>
+<div>
+<dt>Entry</dt>
+<dd class="app-num" data-figure="entry">45,210.00</dd>
+</div>
+</dl>
+</div>
+</section>
+<section id="coin-about" class="app-panel" aria-labelledby="coin-about-title" data-testid="about">
+<div class="app-panel__head">
+<h2 class="app-head" id="coin-about-title" data-testid="coin-h2">
+<button aria-haspopup="dialog" type="button" class="app-key app-key--quiet app-key--head" data-testid="coin-details-open">About Bitcoin</button>
+</h2>
+</div>
+<p class="app-pline">Decentralised digital currency running on its own peer-to-peer network.</p>
+</section>
+<section class="app-panel" aria-labelledby="coin-movers-title" data-testid="coin-movers">
+<div class="app-panel__head">
+<h2 class="app-head" id="coin-movers-title">Also moving</h2>
+<a class="app-link" href="/trade">
+<span>All markets</span>
+</a>
+</div>
+<ul class="app-rows" aria-label="Also moving">
+<li data-row="mover">
+<a class="app-row" href="/coin/DOGE">
+<span class="app-row__lead">
+<span class="app-coin" data-asset="DOGE" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/doge.svg">
+</span>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">DOGE-USDT</span>
+<span class="app-row__sub">Dogecoin, spot</span>
+</span>
+<svg class="app-spark app-spark--loss" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<path stroke-linecap="round" d="M0 8L43.5 8L87 8L130.4 8L173.9 8L217.4 8L260.9 8L304.3 8L347.8 8L391.3 8L434.8 8L478.3 8L521.7 8L565.2 8L608.7 8L652.2 8L695.7 8L739.1 8L782.6 8L826.1 8L869.6 8L913 8L956.5 8L1000 92">
+</path>
+</svg>
+<span class="app-row__end">
+<span class="app-row__value app-num">0.1235</span>
+<span class="app-row__note app-num app-down">−4.94%</span>
+</span>
+</a>
+</li>
+<li data-row="mover">
+<a class="app-row" href="/coin/XRP">
+<span class="app-row__lead">
+<span class="app-coin" data-asset="XRP" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/xrp.svg">
+</span>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">XRP-USDT</span>
+<span class="app-row__sub">XRP, spot</span>
+</span>
+<svg class="app-spark app-spark--gain" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<path stroke-linecap="round" d="M0 92L43.5 92L87 92L130.4 92L173.9 92L217.4 92L260.9 92L304.3 92L347.8 92L391.3 92L434.8 92L478.3 92L521.7 92L565.2 92L608.7 92L652.2 92L695.7 92L739.1 92L782.6 92L826.1 92L869.6 92L913 92L956.5 92L1000 8">
+</path>
+</svg>
+<span class="app-row__end">
+<span class="app-row__value app-num">0.5230</span>
+<span class="app-row__note app-num app-gain">+2.15%</span>
+</span>
+</a>
+</li>
+<li data-row="mover">
+<a class="app-row" href="/coin/IFC">
+<span class="app-row__lead">
+<span class="app-coin" data-asset="IFC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/ifc.svg">
+</span>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">IFC-USDT</span>
+<span class="app-row__sub">IFC, spot</span>
+</span>
+<svg class="app-spark app-spark--loss" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<path stroke-linecap="round" d="M0 8L43.5 8L87 8L130.4 8L173.9 8L217.4 8L260.9 8L304.3 8L347.8 8L391.3 8L434.8 8L478.3 8L521.7 8L565.2 8L608.7 8L652.2 8L695.7 8L739.1 8L782.6 8L826.1 8L869.6 8L913 8L956.5 8L1000 92">
+</path>
+</svg>
+<span class="app-row__end">
+<span class="app-row__value app-num">0.4120</span>
+<span class="app-row__note app-num app-down">−2.14%</span>
+</span>
+</a>
+</li>
+</ul>
 </section>
 </div>
 </div>
@@ -433,50 +1615,30 @@
 </div>
 </div>
 </main>
-<nav class="mobile-doors" data-obscures="bottom" aria-label="Customer doors on phone">
-<a href="/home">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-house lucide-home" aria-hidden="true" focusable="false">
-<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8">
-</path>
-<path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z">
+<nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
+<a href="/home" aria-current="page">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
 </path>
 </svg>Home</a>
-<a href="/money">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wallet" aria-hidden="true" focusable="false">
-<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1">
-</path>
-<path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4">
-</path>
-</svg>Money</a>
-<a href="/trade" aria-current="page">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chart-no-axes-column lucide-bar-chart-2" aria-hidden="true" focusable="false">
-<path d="M5 21v-6">
-</path>
-<path d="M12 21V3">
-</path>
-<path d="M19 21V9">
+<a href="/trade">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>Trade</a>
-<a href="/pay">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-square-arrow-up lucide-arrow-up-square" aria-hidden="true" focusable="false">
-<rect width="18" height="18" x="3" y="3" rx="2">
-</rect>
-<path d="m16 12-4-4-4 4">
+<a href="/money">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
 </path>
-<path d="M12 16V8">
+</svg>Money</a>
+<a href="/uc/account">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4.7a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM4.5 20c1.4-3.6 4.4-5.3 7.5-5.3s6.1 1.7 7.5 5.3">
 </path>
-</svg>Pay</a>
-<a href="/more">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layout-grid" aria-hidden="true" focusable="false">
-<rect width="7" height="7" x="3" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="14" rx="1">
-</rect>
-<rect width="7" height="7" x="3" y="14" rx="1">
-</rect>
-</svg>More</a>
+</svg>Account</a>
 </nav>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>
 </div>

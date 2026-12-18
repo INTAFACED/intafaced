@@ -1,10 +1,3 @@
-/**
- * Quiet hours are a local wall-clock window in a zone the platform tz database
- * accepts. There is no default window. End is exclusive. A notice inside the
- * window is held until the UTC instant this module names, including across
- * midnight and a daylight-saving gap.
- */
-
 export type QuietHoursCode =
   'notify.quiet_zone_invalid' | 'notify.quiet_hours_invalid' | 'notify.quiet_hours_empty' | 'notify.quiet_hours_incomplete';
 
@@ -15,11 +8,6 @@ export class QuietHoursError extends Error {
   }
 }
 
-/**
- * Node's `supportedValuesOf('timeZone')` omits these even though the IANA
- * database and `Intl.DateTimeFormat` accept them. Anything else must be on
- * the platform list, exact case.
- */
 const EXTRA_PLATFORM_ZONES = new Set(['UTC', 'Etc/UTC', 'Etc/GMT']);
 
 const ZONE_SHAPE = /^[A-Za-z0-9_/+-]{1,64}$/;
@@ -31,7 +19,7 @@ export type QuietWindow = {
   readonly timeZone: string;
 };
 
-export function assertIanaTimeZone(zone: string): string {
+function assertIanaTimeZone(zone: string): string {
   if (typeof zone !== 'string' || !ZONE_SHAPE.test(zone)) {
     throw new QuietHoursError('notify.quiet_zone_invalid');
   }
@@ -47,8 +35,7 @@ export function assertIanaTimeZone(zone: string): string {
   return zone;
 }
 
-/** Minutes from local midnight. Refuses anything that is not HH:MM. */
-export function parseClock(value: string): number {
+function parseClock(value: string): number {
   const match = CLOCK.exec(value);
   if (!match) throw new QuietHoursError('notify.quiet_hours_invalid');
   return Number(match[1]) * 60 + Number(match[2]);
@@ -66,7 +53,7 @@ export function assertQuietWindow(input: { start?: string; end?: string; timeZon
   return { start: input.start, end: input.end, timeZone };
 }
 
-export function localMinutes(instant: Date, timeZone: string): number {
+function localMinutes(instant: Date, timeZone: string): number {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone,
     hourCycle: 'h23',
@@ -87,10 +74,6 @@ export function inQuietHours(instant: Date, window: QuietWindow): boolean {
   return local >= start || local < end;
 }
 
-/**
- * First UTC instant at which `instant`'s quiet window has ended.
- * Null when `instant` is already outside the window.
- */
 export function quietReleaseUtc(instant: Date, window: QuietWindow): Date | null {
   if (!inQuietHours(instant, window)) return null;
   let lo = instant.getTime();

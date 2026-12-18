@@ -2,16 +2,16 @@
 import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
+import { shownStamp } from './clock.mjs';
 import { api, fromUnits, journeyState, restartService, restartWithSetting, toUnits } from './stack.mjs';
-import { signUp, verify } from './desk.mjs';
+import { signIn, signUp, verify } from './desk.mjs';
 import { connectWhenAsked } from './dex.mjs';
-import { testWalletKey } from './test-wallet.mjs';
+import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { keyHolder, makeKey, withKey } from './developer.mjs';
 import { venueListingWrite } from './own-market.mjs';
 import { approverSessions, makeContext } from '../../../../tooling/scripts/local-test-gates.mjs';
 import {
   continueInWallet,
-  openVenuePage,
   otherTraderKey,
   otherTraderRun,
   sameDecimal,
@@ -63,6 +63,11 @@ function state() {
 
 const card = (page) => page.getByTestId('cvt-card');
 const amountBox = (page) => card(page).getByRole('textbox', { name: 'Amount to convert' });
+const previewKey = (page) => card(page).getByRole('button', { name: 'Preview conversion', exact: true });
+const closeSheet = async (page) => {
+  await card(page).getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await expect(card(page)).toHaveCount(0);
+};
 const review = (page) => page.getByRole('dialog', { name: 'Review conversion' });
 const line = (scope, name) => scope.locator(`[data-line="${name}"]`);
 const picker = (page) => page.getByRole('dialog', { name: 'Choose an asset' });
@@ -95,8 +100,18 @@ function convertCalls(page) {
 /** The person's signing requests to the browser TEST wallet: typed-data signatures only. */
 const signatures = (wallet) => wallet.requests.filter((r) => /signTypedData/i.test(String(r.method))).length;
 
+/** Waits for the Trade sheet on this wallet's venue account, connecting the wallet when the sheet asks. */
+const connected = (page, wallet) => connectWhenAsked(page, page.locator(`[data-testid="cvt-card"][data-wallet="${wallet.address}" i]`));
+
 /** Opens the Convert room with the person's TEST wallet connected. */
-const openRoom = (page, s, path = ROOM, key = s.walletKey) => openVenuePage(page, s.account, path, key);
+async function openRoom(page, s, path = ROOM, key = s.walletKey) {
+  const { chainId } = await venueInfo();
+  const wallet = await installTestWallet(page, { chainId, privateKey: key });
+  await signIn(page, s.account);
+  await page.goto(path);
+  await connected(page, wallet);
+  return wallet;
+}
 
 /** Picks From and To through the room's pickers, as a person picks them. */
 async function pick(page, from, to) {
@@ -109,11 +124,10 @@ async function pick(page, from, to) {
   await expect(page.getByTestId('to-field')).toContainText(to);
 }
 
-/** Types an amount, asks for a price and returns the quote the venue priced (the answer the page shows). */
+/** Types an amount; the sheet asks for a price by itself. Returns the quote the venue priced (the answer the page shows). */
 async function getPrice(page, amount) {
-  await amountBox(page).fill(amount);
   const answer = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/convert/quote');
-  await card(page).getByRole('button', { name: 'Get a price', exact: true }).click();
+  await amountBox(page).fill(amount);
   const res = await answer;
   const body = await res.json();
   expect(res.status(), JSON.stringify(body).slice(0, 400)).toBe(200);
@@ -282,7 +296,7 @@ test(`${J} #1 opens /trade/convert and picks the coins: only coins that can be c
   expect(pairs.assets).not.toContain(C.base);
   expect(pairs.restricted).toContain(C.base);
 
-  await openRoom(page, s);
+  const wallet = await openRoom(page, s);
   await expect(card(page)).toHaveAttribute('data-mode', 'venue');
   // The From picker lists only convertible coins, each with a limit line; the restricted coin is not there.
   await card(page).getByRole('button', { name: 'Change the From asset' }).click();
@@ -307,9 +321,11 @@ test(`${J} #1 opens /trade/convert and picks the coins: only coins that can be c
   await pickerRow(page, A.base).click();
   await expect(page.getByTestId('from-field')).toContainText('USDC');
   await expect(page.getByTestId('to-field')).toContainText(A.base);
-  await expect(page.getByTestId('cvt-available')).toHaveText('Available on your trading account: 100 USDC');
+  await expect(page.getByTestId('from-field')).toContainText('USDC');
+  await expect(page.getByTestId('cvt-available')).toHaveText('100.00 Available');
   // A link to the restricted pair shows it can't be converted, priced nothing.
   await page.goto(`${ROOM}?from=USDC&to=${C.base}`);
+  await connected(page, wallet);
   await expect(page.getByTestId('cvt-route-refused')).toHaveAttribute('data-code', 'trade.convert_pair_unlisted');
 });
 
@@ -321,20 +337,20 @@ test(`${J} #2 types a TEST amount below the minimum or above the balance: "Too s
   await openRoom(page, s);
   const sent = convertCalls(page);
   await pick(page, 'USDC', s.marketA.base);
-  const priceButton = card(page).getByRole('button', { name: 'Get a price', exact: true });
 
   await amountBox(page).fill('1');
-  await expect(card(page).getByTestId('cvt-too-small')).toHaveText('Too small: the smallest conversion is about 5 USDC.');
-  await expect(priceButton).toBeDisabled();
+  await expect(card(page).getByTestId('cvt-too-small')).toHaveText('Too small: the minimum is about 5.00 USDC.');
+  await expect(previewKey(page)).toHaveCount(0);
 
   await amountBox(page).fill('150');
   const short = card(page).getByTestId('cvt-short');
-  await expect(short).toContainText('Not enough USDC: you have 100 USDC available on your trading account.');
+  await expect(short).toHaveText('Not enough USDC. You have 100.00 available.');
   await expect(card(page).getByTestId('cvt-too-small')).toHaveCount(0);
-  await expect(priceButton).toBeDisabled();
-  await short.getByRole('link', { name: 'Deposit USDC' }).click();
-  const deposit = page.getByRole('dialog', { name: 'Deposit into your venue account' });
+  await expect(previewKey(page)).toHaveCount(0);
+  await card(page).getByRole('button', { name: 'Deposit USDC', exact: true }).click();
+  const deposit = page.getByRole('dialog', { name: 'Move money', exact: true });
   await expect(deposit).toBeVisible();
+  await expect(deposit.getByRole('tab', { name: 'Deposit', exact: true })).toHaveAttribute('aria-selected', 'true');
 
   expect(sent, 'no price was asked for and nothing was sent').toEqual([]);
 });
@@ -354,7 +370,9 @@ test(`${J} #3 gets a price: the venue's best price, our builder fee as none on a
   // The venue's best price: the maker's ask at 10, the only ask on A.
   expect(q).toMatchObject({ side: 'buy', market: A.symbol, from: 'USDC', to: A.base, held: false, test: true });
   expect(sameDecimal(q.bestPrice.price, '10')).toBe(true);
-  const shownQuote = card(page).getByTestId('cvt-quote');
+  await previewKey(page).click();
+  const shownQuote = review(page).getByTestId('cvt-review');
+  await expect(shownQuote.getByTestId('dlg-breakdown')).toHaveAttribute('data-quote-id', q.quoteId);
   await expect(line(shownQuote, 'best-price')).toHaveText(`1 ${A.base} = 10 USDC`);
   // The slippage limit: the limit price the order is sent at, at the owner's TEST cap from the best price.
   expect(toUnits(q.limitPrice)).toBeGreaterThan(toUnits(q.bestPrice.price));
@@ -363,7 +381,7 @@ test(`${J} #3 gets a price: the venue's best price, our builder fee as none on a
   );
   // Our builder fee: none on a buy.
   expect(q.builderFee).toEqual({ kind: 'none', reason: 'buy' });
-  await expect(line(shownQuote, 'builder-fee')).toHaveText('None on a buy: the venue charges builder fees only in the quote asset');
+  await expect(line(shownQuote, 'builder-fee')).toHaveText('None on a buy');
   await expect(line(shownQuote, 'venue-fee')).toBeVisible();
   // Never more than the typed spend: the size at the limit price is at most 20 USDC.
   expect(toUnits(q.maxCost)).toBeLessThanOrEqual(toUnits('20'));
@@ -390,7 +408,7 @@ test(`${J} #4 waits past the slippage window with the review open: a fresh price
   const sent = convertCalls(page);
   await pick(page, 'USDC', A.base);
   const q = await getPrice(page, '20');
-  await card(page).getByRole('button', { name: 'Review', exact: true }).click();
+  await previewKey(page).click();
   await expect(review(page)).toBeVisible();
   await expect(review(page).getByRole('button', { name: 'Convert now' })).toBeVisible();
 
@@ -412,7 +430,8 @@ test(`${J} #4 waits past the slippage window with the review open: a fresh price
   await expect(review(page).getByTestId('dlg-breakdown')).toHaveAttribute('data-quote-id', fresher.quoteId);
   await expect(review(page).getByTestId('dlg-stale')).toHaveCount(0);
   await expect(review(page).getByRole('button', { name: 'Convert now' })).toBeVisible();
-  await review(page).getByRole('button', { name: 'Close' }).last().click();
+  await review(page).getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(card(page).getByTestId('from-field')).toBeVisible();
   run.write({ notTaken: [...state().notTaken, q.quoteId, fresher.quoteId] });
 
   expect(
@@ -433,7 +452,7 @@ test(`${J} #5 presses Convert now, twice: one signed swap; a receipt from the ve
   const sent = convertCalls(page);
   await pick(page, 'USDC', A.base);
   const q = await getPrice(page, '20');
-  await card(page).getByRole('button', { name: 'Review', exact: true }).click();
+  await previewKey(page).click();
   await review(page).getByRole('button', { name: 'Convert now' }).dblclick();
   await continueInWallet(page);
   const receipt = card(page).getByTestId('cvt-receipt');
@@ -464,9 +483,13 @@ test(`${J} #5 presses Convert now, twice: one signed swap; a receipt from the ve
   const coinAfter = await balanceOf(s.owner, A.base);
   expect(fromUnits(toUnits(usdcBefore.total) - toUnits(usdcAfter.total))).toBe(fromUnits(toUnits(got.paid)));
   expect(fromUnits(toUnits(coinAfter.total) - toUnits(coinBefore.total))).toBe(fromUnits(toUnits(got.received)));
-  const balances = card(page).getByTestId('cvt-balances');
-  await expect(balances.locator(`tr[data-asset="${A.base}"]`)).toBeVisible();
-  await shows(balances.locator(`tr[data-asset="${A.base}"] [data-cell="total"]`), A.base, coinAfter.total);
+  // The new balance on the page the receipt closes to, read from the venue again.
+  await card(page).getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(card(page)).toHaveCount(0);
+  const have = page.getByTestId('trade-have').and(page.locator(`[data-asset="${A.base}"]`));
+  await expect(have).toBeVisible();
+  await expect(have).toHaveAttribute('data-total', coinAfter.total, { timeout: 30_000 });
+  await shows(have, A.base, coinAfter.total);
 
   // Money: the ledger posts nothing for the swap, and a buy carries no builder fee, so none is posted for any fill.
   for (const f of fills) {
@@ -490,12 +513,12 @@ test(`${J} #6 loses the connection on accept: the note stays; Check again reads 
   // The venue applies the next submit on this account and its answer is lost on the way back (a timeout).
   const lose = await testVenue('/test/account-switches', { owner: s.owner, loseAnswers: 1 });
   expect(lose.status, JSON.stringify(lose.body)).toBe(200);
-  await card(page).getByRole('button', { name: 'Review', exact: true }).click();
+  await previewKey(page).click();
   await review(page).getByRole('button', { name: 'Convert now' }).click();
   await continueInWallet(page);
   const note = card(page).getByTestId('cvt-unknown');
   await expect(note).toBeVisible({ timeout: 30_000 });
-  await expect(note).toContainText('We couldn’t confirm this conversion');
+  await expect(note).toContainText('Your order is still being worked on');
   const cloid = await note.getAttribute('data-client-id');
   expect(cloid).toBeTruthy();
   // The note stays: a poll of the room later it is still there, with no receipt in its place.
@@ -504,20 +527,20 @@ test(`${J} #6 loses the connection on accept: the note stays; Check again reads 
   await expect(card(page).getByTestId('cvt-receipt')).toHaveCount(0);
   // The note stays across a reload, for the same client id.
   await page.reload();
-  await connectWhenAsked(page, page.getByTestId('venue-wallet-address'));
+  await connected(page, wallet);
   await expect(note).toBeVisible({ timeout: 30_000 });
   await expect(note).toHaveAttribute('data-client-id', cloid);
   await expect(card(page).getByTestId('cvt-receipt')).toHaveCount(0);
   // The order did reach the venue once.
   expect(await orders(s.owner, cloid)).toHaveLength(1);
 
-  // Check again reads the venue by this client id; it sends nothing again.
+  // Checking again ("Check order") reads the venue by this client id; it sends nothing again.
   const before = sent.length;
-  await note.getByRole('button', { name: 'Check again' }).click();
+  await card(page).getByRole('button', { name: 'Check order', exact: true }).click();
   const receipt = card(page).getByTestId('cvt-receipt');
   await expect(receipt).toHaveAttribute('data-client-id', cloid, { timeout: 30_000 });
   await expect(note).toHaveCount(0);
-  expect(sent.slice(before), 'Check again sent nothing').toEqual([]);
+  expect(sent.slice(before), 'Check order sent nothing').toEqual([]);
   expect(signatures(wallet)).toBe(1);
   const placed = await orders(s.owner, cloid);
   expect(placed).toHaveLength(1);
@@ -543,7 +566,7 @@ test(`${J} #7 converts while instant buys are paused: "Use Spot" with the reason
     await expect(paused).toContainText('Instant buy is paused');
     await expect(paused).toContainText('Conversions are paused on this platform. Nothing was priced or sent.');
     await expect(paused.getByRole('link', { name: 'Use Spot' })).toHaveAttribute('href', `/trade/spot/${encodeURIComponent(A.symbol)}`);
-    await expect(card(page).getByRole('button', { name: 'Get a price', exact: true })).toBeDisabled();
+    await expect(previewKey(page)).toHaveCount(0);
     // The service refuses a price the same way, with its typed reason.
     const asked = await (
       await api(s.account)
@@ -572,7 +595,7 @@ test(`${J} #8 sets a limit convert at a target rate: a resting venue order at th
   const B = s.marketB;
   const wallet = await openRoom(page, s);
   await pick(page, 'USDC', B.base);
-  await card(page).getByRole('tab', { name: 'Limit' }).click();
+  await card(page).getByRole('button', { name: 'Limit', exact: true }).click();
   await amountBox(page).fill('20');
   await card(page).getByRole('textbox', { name: 'Target rate' }).fill('9.5');
   await card(page).getByRole('button', { name: 'Place limit convert' }).click();
@@ -629,11 +652,11 @@ async function nineAtTheDesk(page, s, A) {
   await amountBox(page).fill('5000');
   const routed = card(page).getByRole('note').filter({ hasText: 'Too large for an instant conversion' });
   await expect(routed).toContainText('Up to 1,000 USDC converts in one go.');
-  await routed.getByRole('link', { name: 'Use the quote desk' }).click();
+  await expect(previewKey(page)).toHaveCount(0);
+  await routed.getByRole('button', { name: 'Use the quote desk' }).click();
   const desk = page.getByRole('region', { name: 'Large conversions at the desk price' });
   await expect(desk).toBeFocused();
   await expect(desk).toContainText('The quote desk is closed for conversions until its rules are published.');
-  await expect(card(page).getByRole('button', { name: 'Get a price', exact: true })).toBeDisabled();
   expect(sent.filter((p) => p === 'convert/quote')).toHaveLength(0);
   expect(signatures(wallet)).toBe(0);
 }
@@ -649,6 +672,7 @@ test(`${J} #10 opens Recent conversions: the conversion with paid and received a
     'the conversions #5, #6 and #8 made',
   ).toEqual([5, 6, 8]);
   await openRoom(page, s);
+  await closeSheet(page);
   const recent = page.getByTestId('cvt-recent');
   await expect(recent.getByRole('heading', { name: /Recent conversions/ })).toBeVisible();
   const rows = recent.getByTestId('cvt-recent-row');
@@ -658,10 +682,13 @@ test(`${J} #10 opens Recent conversions: the conversion with paid and received a
     const row = recent.locator(`[data-testid="cvt-recent-row"][data-client-id="${a.cloid}"]`);
     await expect(row).toHaveAttribute('data-state', 'filled');
     const base = markets[i].base;
-    const got = fromFills(await fillsOf(s.owner, a.cloid), 'buy', base, 'USDC');
+    const fills = await fillsOf(s.owner, a.cloid);
+    const got = fromFills(fills, 'buy', base, 'USDC');
     await shows(row.locator('[data-cell="paid"]'), 'USDC', got.paid);
     await shows(row.locator('[data-cell="received"]'), base, got.received);
-    await expect(row.locator('[data-cell="time"]')).toHaveText(/\d{4}.*\d{2}:\d{2}:\d{2}/);
+    // Its time: the venue's last fill, in the trader's own clock.
+    const ownClock = await shownStamp(page, Math.max(...fills.map((f) => Date.parse(f.filledAt))));
+    await expect(row.locator('[data-cell="time"]')).toHaveText(ownClock);
   }
   // Never the quotes that were not taken (#3's and #4's).
   expect(s.notTaken.length).toBeGreaterThanOrEqual(3);
@@ -672,9 +699,11 @@ test(`${J} #10 opens Recent conversions: the conversion with paid and received a
   const other = await browser.newPage();
   try {
     await openRoom(other, s, ROOM, testWalletKey());
-    const empty = other.getByTestId('cvt-recent');
-    await expect(empty).toContainText('No conversions on this account');
-    await expect(empty.getByTestId('cvt-recent-row')).toHaveCount(0);
+    await closeSheet(other);
+    const empty = other.getByTestId('trade-empty');
+    await expect(empty).toContainText('No orders');
+    await expect(empty).toContainText('Orders and conversions you make show up here.');
+    await expect(other.getByTestId('cvt-recent-row')).toHaveCount(0);
   } finally {
     await other.close();
   }
@@ -716,13 +745,13 @@ test(`${J} #11 converts a cash currency through a crypto leg: two linked legs sh
     expect(sameDecimal(q.cashLeg.coinSpend, '21.6')).toBe(true);
     // The venue order never spends more coin than the partner's leg pays in.
     expect(toUnits(q.maxCost)).toBeLessThanOrEqual(toUnits('21.6'));
-    const quoted = card(page).getByTestId('cvt-quote');
+    await previewKey(page).click();
+    const quoted = review(page).getByTestId('cvt-review');
     await expect(line(quoted, 'cash-leg')).toContainText('20 EUR for 21.6 USDC');
     await expect(line(quoted, 'coin-leg')).toContainText(`21.6 USDC for ${A.base}`);
     // A price moves nothing: the partner holds all the cash still.
     expect(toUnits((await venueBalance(session.userId, 'EUR', PARTNER_RECORD)).total)).toBe(eurBefore);
 
-    await card(page).getByRole('button', { name: 'Review', exact: true }).click();
     await review(page).getByRole('button', { name: 'Convert now', exact: true }).dblclick();
     await continueInWallet(page);
     const receipt = card(page).getByTestId('cvt-receipt');
@@ -733,7 +762,9 @@ test(`${J} #11 converts a cash currency through a crypto leg: two linked legs sh
     await expect(legs.locator('[data-leg="venue"]')).toHaveAttribute('data-state', 'filled');
     await expect(line(receipt, 'paid')).toContainText('EUR');
 
-    // One record in Recent conversions, holding both legs.
+    // One record in Recent conversions, holding both legs, on the page the receipt closes to.
+    await card(page).getByRole('button', { name: 'Done', exact: true }).click();
+    await expect(card(page)).toHaveCount(0);
     const key = `convert:${s.owner}:${q.quoteId}`;
     const row = page.getByTestId('cvt-recent-row').and(page.locator(`[data-key="${key}"]`));
     await expect(row).toHaveCount(1, { timeout: 30_000 });
@@ -778,10 +809,11 @@ test(`${J} #11 converts a cash currency through a crypto leg: two linked legs sh
     const quiet = convertCalls(page);
     const signedBefore = signatures(wallet);
     await page.goto(`${ROOM}?from=EUR&to=${A.base}`);
+    await connected(page, wallet);
     const refused = page.getByTestId('cvt-route-refused');
     await expect(refused).toHaveAttribute('data-code', 'trade.convert_cash_not_offered');
     await expect(refused).toContainText('Cash through a coin isn’t offered here');
-    await expect(card(page).getByRole('button', { name: 'Get a price', exact: true })).toBeDisabled();
+    await expect(previewKey(page)).toHaveCount(0);
     for (const [from, to] of [
       ['EUR', A.base],
       [A.base, 'EUR'],
@@ -924,6 +956,7 @@ test(`${J} #13 the developer accepts the same quote id twice through the convert
   expect(history.body.conversions.filter((c) => c.quoteId === quote.body.quoteId)).toHaveLength(1);
   // The developer's own Recent conversions shows that one convert once, filled.
   await openRoom(page, { account: dev.who, walletKey: dev.walletKey });
+  await closeSheet(page);
   const recent = page.getByTestId('cvt-recent');
   const row = recent.locator(`[data-testid="cvt-recent-row"][data-client-id="${cloid}"]`);
   await expect(row).toHaveCount(1, { timeout: 30_000 });

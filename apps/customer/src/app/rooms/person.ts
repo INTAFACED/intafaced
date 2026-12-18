@@ -1,9 +1,5 @@
 import { areaCopy, areaRooms } from './room';
 
-/**
- * The person area's room labels, in English and as written in each other language: every title and description of a row
- * in `personRooms` is a key here, or one that more than one area uses (`sharedNavigationCopy` in ../navigation-copy.ts).
- */
 export const personCopy = areaCopy({
   en: {
     'Authorise an app': 'Authorise an app',
@@ -11,9 +7,13 @@ export const personCopy = areaCopy({
     Account: 'Account',
     'Your account and security': 'Your account and security',
     'Your profile and account ID': 'Your profile and account ID',
+    'Account overview': 'Account overview',
+    'Your trading account’s value, holdings and programmes': 'Your trading account’s value, holdings and programmes',
     'Passkeys, sign-in checks and your devices': 'Passkeys, sign-in checks and your devices',
     'Create an API key': 'Create an API key',
     'Keys for your own programs to read and trade': 'Keys for your own programs to read and trade',
+    'Post-quantum account': 'Post-quantum account',
+    'An account where moving money out needs a post-quantum signature': 'An account where moving money out needs a post-quantum signature',
     'Staff access': 'Staff access',
     'Trading permissions': 'Trading permissions',
     'The builder fee you let us charge on each venue, and its revoke': 'The builder fee you let us charge on each venue, and its revoke',
@@ -124,9 +124,9 @@ export const personCopy = areaCopy({
   },
 });
 
-/** The person area's rooms, in the order lookup and search meet them (`rooms` in ../navigation.ts). */
 export const personRooms = areaRooms('person', personCopy, [
   { path: '/uc', title: 'Account', description: 'Your account and security', area: 'person', alias: '/uc/account' },
+  { path: '/account', title: 'Account', description: 'Your account and security', area: 'person', alias: '/uc/account' },
   {
     path: '/oauth/authorize',
     title: 'Authorise an app',
@@ -135,6 +135,15 @@ export const personRooms = areaRooms('person', personCopy, [
     hidden: true,
   },
   { path: '/uc/account', title: 'Account', description: 'Your profile and account ID', area: 'person', screen: 'account' },
+  {
+    path: '/account/investing',
+    title: 'Account overview',
+    description: 'Your trading account’s value, holdings and programmes',
+    area: 'person',
+    screen: 'money',
+    alias: '/money?at=trading',
+    inPlace: true,
+  },
   { path: '/uc/safe', title: 'Security', description: 'Passkeys, sign-in checks and your devices', area: 'person', screen: 'account' },
   {
     path: '/uc/safe/compromised',
@@ -143,6 +152,15 @@ export const personRooms = areaRooms('person', personCopy, [
     area: 'person',
     hidden: true,
     screen: 'account',
+    alias: '/uc/safe?at=compromised',
+    inPlace: true,
+  },
+  {
+    path: '/uc/safe/post-quantum',
+    title: 'Post-quantum account',
+    description: 'An account where moving money out needs a post-quantum signature',
+    area: 'person',
+    screen: 'account',
   },
   {
     path: '/uc/safe/staff-access',
@@ -150,6 +168,8 @@ export const personRooms = areaRooms('person', personCopy, [
     description: 'Who on our staff looked at or acted on your trading account, and when',
     area: 'person',
     screen: 'account',
+    alias: '/uc/safe?at=staff-access',
+    inPlace: true,
   },
   {
     path: '/uc/safe/api-keys',
@@ -201,5 +221,5 @@ export const personRooms = areaRooms('person', personCopy, [
   },
   { path: '/uc/invitingmining', title: 'Invitations', description: 'Your invitation activity', area: 'person' },
   { path: '/uc/paydividends', title: 'Dividend records', description: 'Your dividend history', area: 'person' },
-  { path: '/uc/trade', title: 'Trading settings', description: 'Personal trade settings', area: 'person', alias: '/view' },
+  { path: '/uc/trade', title: 'Trading settings', description: 'Personal trade settings', area: 'person', alias: '/view', inPlace: true },
 ]);

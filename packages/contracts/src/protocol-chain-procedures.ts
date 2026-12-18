@@ -3,6 +3,7 @@ import {
   BRIDGE_AMOUNT_INVALID,
   BRIDGE_BURN_MISMATCH,
   BRIDGE_KEY_CONFLICT,
+  BRIDGE_NOT_LEAVABLE,
   BRIDGE_PROVIDER_UNSET,
   BRIDGE_ROUTE_KIND_FORBIDDEN,
   BRIDGE_ROUTE_UNKNOWN,
@@ -13,6 +14,7 @@ import {
   BRIDGE_UNREACHABLE,
   bridgeRoutesListOutputSchema,
   bridgeTransferBurnInputSchema,
+  bridgeTransferLeaveInputSchema,
   bridgeTransferSchema,
   bridgeTransferStartInputSchema,
   bridgeTransfersListInputSchema,
@@ -36,6 +38,7 @@ import {
   ESCROW_AMOUNT_INVALID,
   ESCROW_AUDIT_EXTERNAL,
   ESCROW_DEAL_NOT_FOUND,
+  ESCROW_JUDGE_UNSET,
   ESCROW_NOT_DEPLOYED,
   protocolEscrowBuildInputSchema,
   protocolEscrowBuildOutputSchema,
@@ -97,24 +100,15 @@ import {
   TX_SPEEDUP_CREATE,
 } from './protocol-wallet-tx.js';
 
-/**
- * svc-protocol's chain reads and unsigned-call builders, one record per call: the sovereign escrow, the trading venue's
- * funds, the lending position, the contract tabs, the bridge route table, the token pages, the portfolio, claim links and
- * the same-nonce replacement. Each is permissionless behind the Protocol Plane's jurisdiction guard; nothing here signs,
- * sends or posts. The service mounts each from here (`mountRecord`), so path, guard, input, output and refusals are this file.
- */
-
 const base = { service: 'svc-protocol', module: 'protocol', transport: 'trpc', kind: 'query' } as const;
 const PROTOCOL = { caller: 'jurisdiction', module: 'protocol', plane: 'protocol' } as const;
 
-/** The chain being absent, unreachable or another chain: `toTrpcError` sends each as SERVICE_UNAVAILABLE. */
 const CHAIN = [
   'protocol.chain_not_configured',
   'protocol.chain_unreachable',
   'protocol.contract_not_deployed',
   'protocol.chain_id_mismatch',
 ] as const;
-/** The AMM factory unset (`PROTOCOL_AMM_FACTORY_ADDRESS`), refused before any chain read. */
 const AMM_FACTORY_UNSET = 'protocol.amm_factory_unset';
 
 const refusals = (...groups: (readonly [readonly string[], RefusalStatus])[]): Refusals =>
@@ -124,14 +118,12 @@ const ADDRESS = '0x00000000000000000000000000000000000000a1';
 const NOT_ADDRESS = '';
 const TX_HASH = `0x${'ab'.repeat(32)}`;
 
-// ── escrow ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 export const PROTOCOL_ESCROW_STATUS = defineProcedure({
   ...base,
   name: 'protocol.escrow.status',
   path: 'escrow.status',
   access: PROTOCOL,
-  refusals: refusals([[ESCROW_AUDIT_EXTERNAL], 'PRECONDITION_FAILED']),
+  refusals: refusals([[ESCROW_AUDIT_EXTERNAL], 'PRECONDITION_FAILED'], [CHAIN, 'SERVICE_UNAVAILABLE']),
   input: NO_INPUT,
   output: protocolEscrowStatusOutputSchema,
   samples: [{ verdict: 'accept' }],
@@ -161,18 +153,22 @@ export const PROTOCOL_ESCROW_BUILD = defineProcedure({
   name: 'protocol.escrow.build',
   path: 'escrow.build',
   access: PROTOCOL,
-  refusals: refusals([[ESCROW_AUDIT_EXTERNAL, ESCROW_NOT_DEPLOYED], 'PRECONDITION_FAILED'], [[ESCROW_AMOUNT_INVALID], 'BAD_REQUEST']),
+  refusals: refusals(
+    [[ESCROW_AUDIT_EXTERNAL, ESCROW_NOT_DEPLOYED, ESCROW_JUDGE_UNSET], 'PRECONDITION_FAILED'],
+    [[ESCROW_AMOUNT_INVALID], 'BAD_REQUEST'],
+    [CHAIN, 'SERVICE_UNAVAILABLE'],
+  ),
   input: protocolEscrowBuildInputSchema,
   output: protocolEscrowBuildOutputSchema,
   samples: [
     { verdict: 'accept', input: { action: 'approve', token: ADDRESS, amount: '1000' } },
     { verdict: 'accept', input: { action: 'release', dealId: '7' } },
+    { verdict: 'accept', input: { action: 'rule', dealId: '7', releaseToBuyer: true } },
+    { verdict: 'refuse', input: { action: 'rule', dealId: '7' } },
     { verdict: 'refuse', input: { action: 'approve', token: ADDRESS, amount: '0' } },
     { verdict: 'refuse', input: { action: 'withdraw', dealId: '7' } },
   ],
 });
-
-// ── venue ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const VENUE_READ = refusals([[VENUE_UNSET], 'PRECONDITION_FAILED'], [CHAIN, 'SERVICE_UNAVAILABLE']);
 const VENUE_BUILD = refusals(
@@ -247,8 +243,6 @@ export const PROTOCOL_VENUE_READS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-// ── lending ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 export const PROTOCOL_LENDING_POSITION = defineProcedure({
   ...base,
   name: 'protocol.lending.position',
@@ -262,8 +256,6 @@ export const PROTOCOL_LENDING_POSITION = defineProcedure({
     { verdict: 'refuse', input: { account: NOT_ADDRESS } },
   ],
 });
-
-// ── contract tabs ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const CONTRACT_CALL = refusals(
   [[CONTRACT_INTERFACE_UNKNOWN], 'PRECONDITION_FAILED'],
@@ -316,8 +308,6 @@ export const PROTOCOL_CONTRACT_BUILD_WRITE = defineProcedure({
   ],
 });
 
-// ── bridge ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 export const PROTOCOL_BRIDGE_ROUTES_LIST = defineProcedure({
   ...base,
   name: 'protocol.bridge.routes.list',
@@ -332,7 +322,6 @@ export const PROTOCOL_BRIDGE_ROUTES_LIST = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Every transfer call: no provider or table, an unreachable chain or attester. */
 const BRIDGE_TRANSFER = [
   [[BRIDGE_ROUTES_UNSET, BRIDGE_PROVIDER_UNSET], 'PRECONDITION_FAILED'],
   [[BRIDGE_ROUTES_INVALID, BRIDGE_ROUTE_KIND_FORBIDDEN, BRIDGE_UNREACHABLE], 'SERVICE_UNAVAILABLE'],
@@ -340,10 +329,6 @@ const BRIDGE_TRANSFER = [
 const WALLET = '0x00000000000000000000000000000000000a11ce';
 const TRANSFER_ID = '00000000-0000-4000-8000-000000000001';
 
-/**
- * Starts one transfer on a listed route: the intent is stored before anything is signed, and the burn to sign comes
- * back. The same key answers the same transfer. Non-custodial: the wallet signs the burn; nothing posts to the ledger.
- */
 export const PROTOCOL_BRIDGE_TRANSFERS_START = defineProcedure({
   ...base,
   kind: 'mutation',
@@ -369,7 +354,6 @@ export const PROTOCOL_BRIDGE_TRANSFERS_START = defineProcedure({
   ],
 });
 
-/** The burn's hash, once the wallet sent it: checked on the source chain against the transfer's intent before it is kept. */
 export const PROTOCOL_BRIDGE_TRANSFERS_BURN_SUBMITTED = defineProcedure({
   ...base,
   kind: 'mutation',
@@ -385,10 +369,21 @@ export const PROTOCOL_BRIDGE_TRANSFERS_BURN_SUBMITTED = defineProcedure({
   ],
 });
 
-/**
- * A wallet's transfers, each brought up to date from the chains and the provider: a stored intent whose burn is on chain
- * resumes as burn submitted, never a second burn; an attested burn offers its mint; a mint on chain reads minted.
- */
+export const PROTOCOL_BRIDGE_TRANSFERS_LEAVE = defineProcedure({
+  ...base,
+  kind: 'mutation',
+  name: 'protocol.bridge.transfers.leave',
+  path: 'bridge.transfers.leave',
+  access: PROTOCOL,
+  refusals: refusals(...BRIDGE_TRANSFER, [[BRIDGE_TRANSFER_NOT_FOUND], 'NOT_FOUND'], [[BRIDGE_NOT_LEAVABLE], 'CONFLICT']),
+  input: bridgeTransferLeaveInputSchema,
+  output: bridgeTransferSchema,
+  samples: [
+    { verdict: 'accept', input: { wallet: WALLET, id: TRANSFER_ID } },
+    { verdict: 'refuse', input: { wallet: WALLET, id: 'not-a-transfer' } },
+  ],
+});
+
 export const PROTOCOL_BRIDGE_TRANSFERS_LIST = defineProcedure({
   ...base,
   name: 'protocol.bridge.transfers.list',
@@ -403,9 +398,6 @@ export const PROTOCOL_BRIDGE_TRANSFERS_LIST = defineProcedure({
   ],
 });
 
-// ── tokens ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/** Every tokens read: the factory and the quote token are owner settings, and the read is bounded. */
 const TOKENS_READ = [AMM_FACTORY_UNSET, TOKENS_QUOTE_UNSET, TOKEN_UNSUPPORTED, TOKENS_READ_TOO_LARGE] as const;
 
 export const PROTOCOL_TOKENS_LIST = defineProcedure({
@@ -463,8 +455,6 @@ export const PROTOCOL_TOKENS_BRIEF = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-// ── portfolio ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 export const PROTOCOL_PORTFOLIO_READ = defineProcedure({
   ...base,
   name: 'protocol.portfolio.read',
@@ -481,8 +471,6 @@ export const PROTOCOL_PORTFOLIO_READ = defineProcedure({
     { verdict: 'refuse', input: { address: NOT_ADDRESS } },
   ],
 });
-
-// ── claim links and replacement ───────────────────────────────────────────────────────────────────────────────────────
 
 const CLAIM_READ = refusals([[CLAIM_ESCROW_UNSET], 'PRECONDITION_FAILED'], [CHAIN, 'SERVICE_UNAVAILABLE']);
 
@@ -547,7 +535,6 @@ export const PROTOCOL_TX_BUILD_REPLACEMENT = defineProcedure({
   ],
 });
 
-/** Every chain-read record, in the order svc-protocol mounts them. */
 export const PROTOCOL_CHAIN_PROCEDURES = [
   PROTOCOL_ESCROW_STATUS,
   PROTOCOL_ESCROW_DEAL,
@@ -564,6 +551,7 @@ export const PROTOCOL_CHAIN_PROCEDURES = [
   PROTOCOL_BRIDGE_ROUTES_LIST,
   PROTOCOL_BRIDGE_TRANSFERS_START,
   PROTOCOL_BRIDGE_TRANSFERS_BURN_SUBMITTED,
+  PROTOCOL_BRIDGE_TRANSFERS_LEAVE,
   PROTOCOL_BRIDGE_TRANSFERS_LIST,
   PROTOCOL_TOKENS_LIST,
   PROTOCOL_TOKENS_PAGE,

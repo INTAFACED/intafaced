@@ -25,11 +25,6 @@ import {
 import { founderRecordCall, type FounderCallContext, type FounderCallResult, partFrom, type PartLabels, explainRefusal } from '@/lib/desk';
 import { COURSE_PAGE, type CourseDeskReply, type CourseDetailView, type CourseDraftInput, type CourseListView } from './courses-model';
 
-/**
- * The course desk as the signed-in founder. svc-academy holds the courses (`admin.courses`, `admin.course`) and records
- * the founder from their own token on every create, edit and move. No money moves: a price is a catalogue figure.
- */
-
 const ACADEMY: PartLabels = {
   service: 'svc-academy',
   forbiddenMessage:
@@ -54,11 +49,9 @@ export async function loadCourseDetail(ctx: FounderCallContext, courseId: string
   };
 }
 
-/** A change that answers with the whole course detail, read as the course it changed. */
 const courseOf = (result: FounderCallResult<AcademyCourseDetail>): FounderCallResult<AcademyCourse> =>
   result.kind === 'ok' ? { ...result, data: result.data.course } : result;
 
-/** AC-articles-01: the topics the course is filed under, as a whole. */
 export function checkTopics(input: unknown): CheckedInput<AcademySetCourseTopicsInput> {
   const parsed = academySetCourseTopicsInputSchema.safeParse(input);
   return parsed.success
@@ -91,7 +84,6 @@ function reply(result: FounderCallResult<AcademyCourse>, what: string): { status
   }
 }
 
-/** The shapes are checked here as svc-academy checks them, so a form mistake is named before anything is sent. */
 export type CheckedInput<T> = { ok: true; input: T } | { ok: false; why: string };
 
 const why = (issues: readonly { path: readonly PropertyKey[] }[]): string => {
@@ -117,7 +109,6 @@ export async function createCourse(ctx: FounderCallContext, draft: CourseDraftIn
   return reply(await founderRecordCall(ctx, ACADEMY_ADMIN_CREATE_COURSE, draft), 'created');
 }
 
-/** AC-course-structure-03: a draft copy of this course at its own address, with a reason. No learner record is copied. */
 export function checkDuplicate(input: { courseId: string; slug: string; title: string; reason: string }) {
   const parsed = academyDuplicateCourseInputSchema.safeParse(input);
   return parsed.success ? ({ ok: true, input: parsed.data } as const) : ({ ok: false, why: why(parsed.error.issues) } as const);
@@ -148,13 +139,11 @@ export async function moveCourse(ctx: FounderCallContext, input: { courseId: str
   return reply(await founderRecordCall(ctx, ACADEMY_ADMIN_SET_COURSE_STATE, input), input.to);
 }
 
-/** An outline save: the outline's own shape is checked here as svc-academy checks it; the owner's limits are the service's. */
 export function checkOutline(input: unknown): CheckedInput<AcademySaveOutlineInput> {
   const parsed = academySaveOutlineInputSchema.safeParse(input);
   if (parsed.success) return { ok: true, input: parsed.data };
   const path = parsed.error.issues[0]?.path ?? [];
   const last = path[path.length - 1];
-  // The link rule is checked on the whole item, so its issue ends at the item's index (or at `url` for a bad address).
   const onItem = path.includes('items') && (last === 'url' || typeof last === 'number');
   return {
     ok: false,

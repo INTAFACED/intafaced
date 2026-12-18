@@ -1,11 +1,3 @@
-//! Score changes after a quiz attempt is graded: key fixes, rescores, overrides and curves
-//! (`curriculum/course-quiz-trail.ts`).
-//!
-//! An attempt row stays as the learner finished it; every later change is an event in its score trail, numbered per
-//! attempt, and the score shown is the newest event's. A key fix is a new revision that changes only keys; a rescore
-//! applies the current keys where they change the points (`rescore:<attempt>:<revision>`); an override sets one
-//! question's points (`override:<attempt>:<question>:<n>`); a curve file sets learners' totals, whole or not at all.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use postgres::GenericClient;
@@ -22,10 +14,8 @@ use super::{
 };
 use crate::errors::Refusal;
 
-/// The points entry a curve keeps its difference under.
 pub const CURVE_ENTRY: &str = "~curve";
 
-/// An event of the score trail (`EventRow`).
 #[derive(Debug, Clone)]
 pub struct Event {
     pub attempt_id: String,
@@ -44,7 +34,6 @@ pub struct Event {
     pub at: i64,
 }
 
-/// `SELECT *` of an event, as typed columns.
 pub fn event_columns(prefix: &str) -> String {
     let p = prefix;
     format!(
@@ -76,10 +65,8 @@ impl Event {
     }
 }
 
-/// `effectiveScoreSql`: the newest event's score, else the attempt's own. The attempts table is `t`.
 pub const EFFECTIVE_SCORE: &str = "coalesce((SELECT e.score FROM academy.course_quiz_score_events e WHERE e.attempt_id = t.id ORDER BY e.n DESC LIMIT 1), t.score)";
 
-/// `newestEvents(sql, attemptIds)`.
 pub fn newest_events<C: GenericClient>(
     c: &mut C,
     ids: &[String],
@@ -101,7 +88,6 @@ pub fn newest_events<C: GenericClient>(
         .collect()
 }
 
-/// `keyOf(q)`: a question's key fields.
 pub fn key_of(q: &Json) -> Json {
     let get = |k: &str| field(q, k).cloned().unwrap_or(Json::Null);
     match score::kind(q) {
@@ -134,7 +120,6 @@ fn without_key(q: &Json) -> Json {
     )
 }
 
-/// `checkKeyFix(was, next)`: the same questions in order with only keys changed; the ids whose key changed.
 pub fn check_key_fix(was: &[Json], next: &[Json]) -> Result<Vec<String>, Refusal> {
     if was.len() != next.len() {
         return refuse(
@@ -169,7 +154,6 @@ pub fn check_key_fix(was: &[Json], next: &[Json]) -> Result<Vec<String>, Refusal
     Ok(changed)
 }
 
-/// The parts of an attempt the trail reads.
 pub struct TrailAttempt {
     pub id: String,
     pub user_id: String,
@@ -199,7 +183,6 @@ pub const TRAIL_COLUMNS: &str = "t.id::text AS id, t.item_id::text AS item_id, t
     floor(extract(epoch from t.finished_at) * 1000)::int8 AS finished_at, t.state, t.quiz::text AS quiz, \
     t.answers::text AS answers, t.essay_points::text AS essay_points, t.score, t.max_score, t.passed";
 
-/// `ALIASES(itemId)`: each learner's per-quiz alias, by first start then account (the item is `$1`).
 const ALIASES: &str = "SELECT user_id, row_number() OVER (ORDER BY min(started_at), user_id)::int AS alias \
     FROM academy.course_quiz_attempts WHERE item_id = $1::text::uuid GROUP BY user_id";
 
@@ -220,7 +203,6 @@ pub fn read_trail(r: &postgres::Row, with_alias: bool) -> Result<TrailAttempt, R
     })
 }
 
-/// `finishedPoints(attempt)`.
 pub fn finished_points(questions: &[Json], answers: &Json, essay_points: Option<&Json>) -> Json {
     let mut out: Vec<(String, Json)> = Vec::new();
     for q in questions {
@@ -233,7 +215,6 @@ pub fn finished_points(questions: &[Json], answers: &Json, essay_points: Option<
     Json::Object(service_kit::json::js_key_order(out))
 }
 
-/// `finishedKeys(attempt)`.
 pub fn finished_keys(questions: &[Json]) -> Json {
     let mut out: Vec<(String, Json)> = Vec::new();
     for q in questions {
@@ -250,7 +231,6 @@ fn set_key(obj: &Json, key: &str, value: Json) -> Json {
     )))
 }
 
-/// `rescoredPoints(attempt, points, keys, current)`.
 pub fn rescored_points(
     questions: &[Json],
     answers: &Json,
@@ -284,7 +264,6 @@ pub fn rescored_points(
     (out_points, out_keys)
 }
 
-/// `onOlderKeys(attempt, keys, current)`.
 pub fn on_older_keys(questions: &[Json], keys: &Json, current: &[Json]) -> bool {
     questions.iter().any(|q| {
         let id = score::id(q);
@@ -307,7 +286,6 @@ fn total(points: &Json) -> i64 {
         .sum()
 }
 
-/// `scoreOf(points, maxScore)`: the sum held to 0 and the maximum.
 pub fn score_of(points: &Json, max_score: Option<i32>) -> i64 {
     total(points)
         .max(0)
@@ -340,7 +318,6 @@ fn row_json(line: i64, alias: i64, number: i64, from: i64, to: i64) -> Json {
     ])
 }
 
-/// `curve(input)`.
 #[expect(
     clippy::too_many_arguments,
     reason = "the call's fields, as the TypeScript takes them"
@@ -590,7 +567,6 @@ pub fn curve(
     })
 }
 
-/// `fixKey(input)`: the next revision of a published graded quiz with only keys changed.
 pub fn fix_key(
     pool: &Store,
     item_id: &str,
@@ -652,7 +628,6 @@ pub fn fix_key(
     })
 }
 
-/// `rescore(input)`.
 pub fn rescore(
     pool: &Store,
     item_id: &str,
@@ -764,7 +739,6 @@ pub fn rescore(
     ]))
 }
 
-/// `override(input)`: one question's points as score event `n`; the same `n` again answers as stored.
 #[expect(
     clippy::too_many_arguments,
     reason = "the call's fields, as the TypeScript takes them"
@@ -894,7 +868,6 @@ pub fn override_score(
     attempts(pool, item_id)
 }
 
-/// `attempts(itemId)`: every finished attempt under its alias, with its points and score trail.
 pub fn attempts(pool: &Store, item_id: &str) -> Result<Json, Refusal> {
     with_client(pool, |c| {
         let quiz = first(

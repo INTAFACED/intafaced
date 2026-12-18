@@ -1,3 +1,4 @@
+// tooling-tests: first. It takes about 30 s on CI (#14528).
 // The lint ratchet on planted pull requests in a throwaway repository: a rise fails and names the rule, a rise paid for
 // in the same file passes, a change that switches the rule off in its own .oxlintrc.json is still judged by main's, a
 // moved function passes, no rule only prints (a printOnly key left in ratchet.json excuses nothing), a new fixed wait
@@ -9,13 +10,12 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symli
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compare, countedIn, ruleOf, suppressionsOf, TEST_FILE } from './lint-ratchet.mjs';
+import { compare, countedIn, enabledRules, newRules, ruleOf, suppressionsOf, TEST_FILE } from './lint-ratchet.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, 'tooling', 'ci', 'lint-ratchet.mjs');
 const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
 const skip = { skip: !existsSync(OXLINT) && 'no node_modules' };
-// A hook's GIT_* variables would point git at the real repository; CI's GITHUB_ACTIONS would make it fetch main.
 const ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_') && k !== 'GITHUB_ACTIONS'));
 
 const CAST = 'export const n = ("1" as unknown as number) + 1;\n';
@@ -25,7 +25,6 @@ const CONFIG = {
   rules: { 'garden/no-double-cast': 'error', 'garden/no-promise-copy': 'error' },
 };
 
-/** A repository whose main holds the config, the real plugin, `starts` and `onMain`; returns helpers to plant a pull request. */
 function repo(starts, config = CONFIG, onMain = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'lint-ratchet-'));
   const git = (...args) => execFileSync('git', args, { cwd: dir, env: ENV, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -64,6 +63,8 @@ function repo(starts, config = CONFIG, onMain = {}) {
       const run = spawnSync(process.execPath, [SCRIPT], { cwd: dir, env: ENV, encoding: 'utf8' });
       return { code: run.status, out: `${run.stdout}${run.stderr}` };
     },
+    git,
+    write,
     done: () => rmSync(dir, { recursive: true, force: true }),
   };
 }
@@ -146,14 +147,13 @@ test("main's ratchet.json fails a new fixed wait in a journey and in a unit test
     assert.match(failed.out, /garden\/no-real-clock-wait-in-tests rose from 0 to 1/u);
     assert.match(
       failed.out,
-      /agePast \(the test-age helper in apps\/customer\/tests\/real-app; svc-trade, svc-campaigns and svc-bank have the door today/u,
+      /agePast \(the test-age helper in apps\/customer\/tests\/real-app; a service with TEST_AGE_DOOR in tooling\/scripts\/local-stack-services has the door/u,
     );
   } finally {
     r.done();
   }
   const k = repo(starts, { ...CONFIG, rules: { ...CONFIG.rules, ...waits } });
   try {
-    // A garden rule silenced in a test file counts like one silenced anywhere (intafaced #9041).
     const silenced = k.pr({
       'apps/customer/tests/real-app/y.pw.mjs':
         'export async function t(page) {\n  // oxlint-disable-next-line garden/no-wait-for-timeout -- proves no second toast arrives\n  await page.waitForTimeout(500);\n}\n',
@@ -168,7 +168,7 @@ test("main's ratchet.json fails a new fixed wait in a journey and in a unit test
 test('a copy rule fails a planted promise in the Trade lane', skip, () => {
   const r = repo(ENFORCING);
   try {
-    const { code, out } = r.pr({ 'apps/customer/src/screens/trade/x/copy.ts': "export const a = { title: 'Coming soon' };\n" });
+    const { code, out } = r.pr({ 'apps/customer/src/features/trade/screen/x/copy.ts': "export const a = { title: 'Coming soon' };\n" });
     assert.equal(code, 1, out);
     assert.match(out, /garden\/no-promise-copy rose from 0 to 1/u);
   } finally {
@@ -184,10 +184,8 @@ test('one rule with several kinds: a removed copy of one kind never pays for an 
     { [svc]: 'export const get = (u: string) => fetch(u);\n' },
   );
   try {
-    // The known-good state: the same kind removed and added in one file passes.
     const same = r.pr({ [svc]: 'export const get = (u: string) => fetch(`${u}/v2`);\n' });
     assert.equal(same.code, 0, same.out);
-    // The planted fault: the fetch copy goes and a local money scale arrives in the same file.
     const { code, out } = r.pr({ [svc]: 'export const SCALE = 10n ** 18n;\n' });
     assert.equal(code, 1, out);
     assert.match(out, /garden\/use-shared-helper\[local-scale\] rose from 0 to 1/u);
@@ -198,7 +196,6 @@ test('one rule with several kinds: a removed copy of one kind never pays for an 
 
 test('the verdict: names and sums', () => {
   assert.equal(ruleOf({ code: 'garden(no-double-cast)' }), 'garden/no-double-cast');
-  // One rule, several kinds: each kind is its own count, so one kind's removal never pays for another's addition.
   assert.equal(
     ruleOf({ code: 'garden(use-shared-helper)', message: '[local-scale] local `10n ** 18n` scale: import the scale' }),
     'garden/use-shared-helper[local-scale]',
@@ -222,8 +219,6 @@ test('a rule that replaced a test of added files fails in an added file even whe
   }
 });
 
-// project-state#2963: main's config turns on four built-in rules for service and package source outside tests; each
-// planted new finding in a touched file fails and prints its fix, and an untouched file's old findings do not count.
 const REAL_CONFIG = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
 const REAL_STARTS = JSON.parse(readFileSync(join(ROOT, 'tooling', 'lint', 'ratchet.json'), 'utf8'));
 const OLD = 'services/svc-x/src/old.ts';
@@ -266,7 +261,6 @@ test('a new suppression in a touched product file fails like the finding it sile
   try {
     const held = r.pr({ [silenced]: '// oxlint-disable-next-line no-console -- kept\nconsole.log(2);\n' });
     assert.equal(held.code, 0, held.out);
-    // The past mistake (product suppressions rose 89 to 100, 11 to 18 Nov): a finding silenced instead of fixed.
     const { code, out } = r.pr({
       'services/svc-x/src/new.ts': 'export function f() {\n  // oxlint-disable-next-line no-console -- quiet\n  console.log("x");\n}\n',
     });
@@ -299,9 +293,6 @@ test('suppressions: names, lines and the test-file door', () => {
   assert.ok(!countedIn('services/a/src/x.test.ts', 'suppression/no-console'));
 });
 
-// The past mistake (intafaced #9041, planted 19 Nov on main c198fc1b): in a test file a suppression got a new garden-rule
-// copy past the ratchet, because test-file suppressions were not counted at all. The directive is spelled in two pieces so
-// this file's own text holds none.
 const OFF = ['oxlint', 'disable'].join('-');
 test('a new suppression of a garden rule, or a bare disable, in a test file fails; other test-file suppressions stay free', skip, () => {
   const oldTest = 'services/svc-x/src/router.test.ts';
@@ -329,4 +320,126 @@ test('a new suppression of a garden rule, or a bare disable, in a test file fail
   } finally {
     r.done();
   }
+});
+
+const QUIET = `// oxlint-${'disable'}-next-line garden/no-double-cast -- the reason it stays`;
+const WITHOUT_CAST = { ...CONFIG, rules: { 'garden/no-promise-copy': 'error' } };
+
+test('the rules a config turns on, and the ones a change adds', () => {
+  const head = {
+    rules: { 'no-console': 'error', 'typescript/no-explicit-any': ['error'], 'garden/x': 'off' },
+    overrides: [{ files: ['a/**'], rules: { '@typescript-eslint/no-non-null-assertion': 'error' } }],
+  };
+  assert.deepEqual([...enabledRules(head)].sort(), ['eslint/no-console', 'typescript/no-explicit-any', 'typescript/no-non-null-assertion']);
+  assert.deepEqual(newRules({ rules: { 'no-console': 'warn' } }, head), ['typescript/no-explicit-any', 'typescript/no-non-null-assertion']);
+  assert.deepEqual(newRules(head, { rules: {} }), []);
+});
+
+test('turning on a rule whose old cases are left on main fails and names them', skip, () => {
+  const r = repo(ENFORCING, WITHOUT_CAST);
+  try {
+    const { code, out } = r.pr({ '.oxlintrc.json': CONFIG });
+    assert.equal(code, 1, out);
+    assert.match(out, /turns on garden\/no-double-cast; the whole tree at the head holds 2 finding/u);
+    assert.match(out, /a rule lands at zero findings/u);
+    assert.match(out, /src\/a\.ts:1 {2}garden\/no-double-cast/u);
+  } finally {
+    r.done();
+  }
+});
+
+test('turning on a rule with every old case fixed, or given a reasoned suppression, in the same change passes', skip, () => {
+  for (const a of [
+    'export const n = Number("1") + 1;\nexport function moved() {\n  return Number("x") * 2;\n}\n',
+    `${QUIET}\n${CAST}export function moved() {\n  ${QUIET}\n  return ("x" as unknown as number) * 2;\n}\n`,
+  ]) {
+    const r = repo(ENFORCING, WITHOUT_CAST);
+    try {
+      const { code, out } = r.pr({ '.oxlintrc.json': CONFIG, 'src/a.ts': a });
+      assert.equal(code, 0, out);
+      assert.match(out, /the whole tree at the head holds 0 finding/u);
+    } finally {
+      r.done();
+    }
+  }
+});
+
+test('a rule main turned on after the branch began is not new here: its fresh suppressions fail as any suppression does', skip, () => {
+  const r = repo(ENFORCING, WITHOUT_CAST);
+  try {
+    r.git('checkout', '-q', 'main');
+    r.write({ '.oxlintrc.json': CONFIG });
+    r.git('commit', '-q', '--no-verify', '-am', 'main turns the rule on');
+    r.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    r.git('checkout', '-q', 'pr');
+    const { code, out } = r.pr({ '.oxlintrc.json': CONFIG, 'src/b.ts': `${QUIET}\n${CAST}` });
+    assert.equal(code, 1, out);
+    assert.match(out, /suppression\/garden\/no-double-cast rose from 0 to 1/u);
+    assert.doesNotMatch(out, /this change turns on/u);
+  } finally {
+    r.done();
+  }
+});
+
+const casts = (k) => Array.from({ length: k }, (_, i) => `export const n${i} = ("1" as unknown as number) + 1;\n`).join('');
+
+function mainDeletes(r, path, date) {
+  r.git('checkout', '-q', 'main');
+  r.write({ [path]: null });
+  r.git('add', '-A');
+  r.git('commit', '-q', '--no-verify', ...(date ? [`--date=${date}`] : []), '-m', 'a purge deletes a test');
+  r.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  r.git('checkout', '-q', '-B', 'pr');
+}
+
+// Catches: a restore window that excuses the restored file's new findings too (a base read at the head, or every rule
+// skipped for it): the ratchet would let a restore smuggle in fresh casts, and no type, schema or other test reads its base side.
+test('a test main deleted lately comes back with the findings it had; one more fails (project-state#4594)', skip, () => {
+  const r = repo(ENFORCING, CONFIG, { 'src/old.test.ts': casts(2) });
+  try {
+    mainDeletes(r, 'src/old.test.ts');
+    const back = r.pr({ 'src/old.test.ts': casts(2) });
+    assert.equal(back.code, 0, back.out);
+    const more = r.pr({ 'src/old.test.ts': casts(3) });
+    assert.equal(more.code, 1, more.out);
+    assert.match(more.out, /garden\/no-double-cast/);
+  } finally {
+    r.done();
+  }
+});
+
+// Catches: a window that never closes, or a file main never held read as a restore: any new file could then carry
+// findings unjudged; only this repository-level run of the script sees which base the file is read at.
+test('a file main deleted over 90 days ago, or never held, is judged as added', skip, () => {
+  const r = repo(ENFORCING, CONFIG, { 'src/old.test.ts': CAST });
+  try {
+    mainDeletes(r, 'src/old.test.ts', '200 days ago');
+    const old = r.pr({ 'src/old.test.ts': CAST });
+    assert.equal(old.code, 1, old.out);
+    const fresh = r.pr({ 'src/never.test.ts': CAST });
+    assert.equal(fresh.code, 1, fresh.out);
+  } finally {
+    r.done();
+  }
+});
+
+// Catches: restoredFiles pairing a modified, deleted, unrestored or product file with an old base, which would judge it against
+// the wrong version; types can't tell one path's base ref from another's.
+test('restoredFiles: only an added test file main deleted in the window reads its base from before the deletion', async () => {
+  const { restoredFiles } = await import('./lint-ratchet.mjs');
+  const files = [
+    { base: 'a.ts', head: 'a.ts' },
+    { base: null, head: 'back.test.ts' },
+    { base: null, head: 'new.ts' },
+    { base: 'gone.ts', head: null },
+  ];
+  assert.deepEqual(
+    restoredFiles(files, (p) => (p === 'back.test.ts' ? 'abc' : null)),
+    [
+      { base: 'a.ts', head: 'a.ts' },
+      { base: 'back.test.ts', head: 'back.test.ts', baseRef: 'abc^' },
+      { base: null, head: 'new.ts' },
+      { base: 'gone.ts', head: null },
+    ],
+  );
 });

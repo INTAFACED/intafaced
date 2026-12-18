@@ -20,17 +20,8 @@ import { Chip } from '@/components/chip';
 import { formatAsOf } from '@/lib/as-of';
 import { fetchAnnouncements, postConsoleChange, type ConsoleChangeReply } from '@/lib/console-announcements/browser';
 import { KIND_LABEL, type AnnouncementsView } from '@/lib/console-announcements/model';
-import { formatInZone, zonedInputToIso } from '@/lib/time-zone';
+import { formatInZone, zonedWindowToIso } from '@/lib/time-zone';
 import './desk.css';
-
-/**
- * ANNOUNCEMENT BANNER (OPS-admin-access-08, admin-access-035).
- *
- * A message to every founder on every console page while its window is open: a kind, a title, a message, and a link or a
- * longer text behind "Read more". Save it as a draft and publish it later, or publish at once. Only one shows at a time:
- * svc-ops refuses to publish a window that overlaps another published one. The window is typed in the founder's own time
- * zone (Profile and preferences). This is the console's own banner; customers' announcements are on Notify.
- */
 
 const PHASE_LABEL: Readonly<Record<AnnouncementPhase, string>> = {
   draft: 'Draft',
@@ -98,8 +89,6 @@ function DraftForm({
   busy: boolean;
   onSubmit: Submit;
 }) {
-  // The newest announcement when this form opened. It stays the same until a save lands, so a save sent again after an
-  // unknown outcome carries the same key and finds what the first one stored.
   const [frozenBasis] = useState(basis);
   const [kind, setKind] = useState<AnnouncementKind>('information');
   const [title, setTitle] = useState('');
@@ -110,8 +99,7 @@ function DraftForm({
   const [text, setText] = useState('');
   const [start, setStart] = useState(defaultStart);
   const [end, setEnd] = useState(defaultEnd);
-  const startsAt = zonedInputToIso(start, timeZone);
-  const endsAt = zonedInputToIso(end, timeZone);
+  const { startsAt, endsAt } = zonedWindowToIso(start, end, timeZone);
   const action = actionOf(actionType, url, label, text);
   const why =
     title.trim() === ''
@@ -333,7 +321,6 @@ export function AnnouncementsDesk({
     const next = await fetchAnnouncements();
     setLoadFailed(next === null);
     if (next) setView(next);
-    // The banner lives in the console layout: re-render it with the announcement now showing.
     router.refresh();
     return next !== null;
   }, [router]);

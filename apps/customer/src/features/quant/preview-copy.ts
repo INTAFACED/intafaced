@@ -1,10 +1,8 @@
 import { defineCopy } from '../../shared/i18n';
 
-// The Algo dev Preview rooms (AL-order-01, AL-editor-04, AL-tester-01, AL-optimise-01/02; J-algo-dev-15). Every row is
-// TEST sample data and every engine action is refused by the service with the typed Preview refusal.
 const en = {
   label: 'Preview · sample data',
-  sampleNote: 'Every row here is TEST sample data. The engines behind these rooms are not built in this build.',
+  sampleNote: 'Every row here is sample data. The engines behind these rooms are not built in this build.',
   blurred: '{name}: sample data, not a result',
   refusal: '{action} needs the {engine}. It is a preview in this build.',
   refusalBody: 'Nothing was sent to an engine and nothing was stored.',
@@ -21,14 +19,14 @@ const en = {
   compile: 'Compile',
   debugger: 'Debugger',
   profiler: 'Profiler',
-  compileSample: 'Sample build log (TEST), not a result of this code',
-  debuggerSample: 'Sample variables (TEST)',
-  profilerSample: 'Sample timings (TEST)',
+  compileSample: 'Sample build log, not a result of this code',
+  debuggerSample: 'Sample variables',
+  profilerSample: 'Sample timings',
   breakpoint: 'Breakpoint on line {line}',
   fold: 'Fold block at line {line}',
   sandbox: 'Open the working sandbox',
   debug: 'Debug',
-  replay: 'Sample replay (TEST)',
+  replay: 'Sample replay',
   speed: 'Replay speed',
   pause: 'Pause',
   play: 'Play',
@@ -50,7 +48,7 @@ const en = {
   walkForward: 'Walk-forward',
   preset: 'Forward preset',
   windowRow: 'Window {n}: in-sample {inSample} bars, forward {outSample} bars',
-  gateLine: 'Gate: a forward window must keep at least half of its in-sample return (TEST sample rule)',
+  gateLine: 'Gate: a forward window must keep at least half of its in-sample return (sample rule)',
   stop: 'Stop',
   resume: 'Resume',
   export: 'Export',

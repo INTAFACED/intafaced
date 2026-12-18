@@ -15,30 +15,12 @@ import type { TradeCtx } from '@/lib/trade-ops/edge';
 import { readMatchingApproval } from '@/lib/trade-ops/matching-edge';
 import { ok, refused, type Outcome } from '@/lib/trade-ops/outcome';
 
-/**
- * Copy trading room, through svc-trade `copy.ops.*` and identity's two-person approvals (CB-ops-01, CB-copy-12).
- *
- *   POST { action: 'read' }                                 the queue oldest first, the criteria, the leads, the audit
- *   POST { action: 'criteria', minTrackRecordDays }         set the lead criteria (a founder's setting, audited)
- *   POST { action: 'approve', applicationId }               founder A: file the approval and mark the application
- *                                                           waiting for a second founder; on a waiting application,
- *                                                           a new approval replaces one that expired or no longer
- *                                                           matches the criteria
- *   POST { action: 'confirm', applicationId }               founder B: approve it in identity, then list the lead
- *   POST { action: 'reject', applicationId, reason }        reject; the applicant reads the reason
- *   POST { action: 'suspend', leaderRef, reason }           suspend a listed lead (audited with the reason)
- *
- * The approval is bound to the application, the name it lists under and the criteria in force when it was filed; an
- * approval while the criteria are unset is refused here before anything is filed (svc-trade refuses it the same way,
- * `trade.copy_lead_criteria_unset`). Request ids are business keys: the change they make from the state now.
- */
 export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REF = /^[A-Za-z0-9_.:-]{1,80}$/;
 const CRITERIA_UNSET = 'The lead criteria are not set. Set the minimum track record on this desk before approving; nothing was filed.';
 
-/** The application as svc-trade holds it now, and the criteria in force. */
 async function current(ctx: TradeCtx, applicationId: string): Promise<Outcome<{ application: LeadApplication; days: number | null }>> {
   const read = await readLeadDesk(ctx);
   if (read.kind !== 'ok') return read;
@@ -56,7 +38,6 @@ async function handler(ctx: TradeCtx, body: Record<string, unknown>): Promise<Ou
     if (!days.ok) return refused('trade_ops.copy_lead_criteria_invalid', days.message, 400);
     const read = await readLeadDesk(ctx);
     if (read.kind !== 'ok') return read;
-    // The change from the criteria in force now to these: the same save sent twice is one row.
     const from = read.data.queue.criteria?.setAt ?? 'unset';
     return setLeadCriteria(ctx, { minTrackRecordDays: days.days, clientRequestId: `${from}>${days.days}` });
   }
@@ -104,7 +85,6 @@ async function handler(ctx: TradeCtx, body: Record<string, unknown>): Promise<Ou
     return proposeLead(ctx, { applicationId, approvalId: filed.data.approvalId });
   }
 
-  // confirm
   if (application.status !== 'awaiting_second' || !application.approvalId)
     return refused('trade_ops.copy_lead_not_waiting', 'No approval is waiting for a second founder on this application.', 409);
   if (application.proposedBy?.toLowerCase() === ctx.session.userId.toLowerCase())
@@ -119,7 +99,6 @@ async function handler(ctx: TradeCtx, body: Record<string, unknown>): Promise<Ou
   if (approval.data.actionType !== COPY_LEAD_ACTION_TYPE || approval.data.targetId !== applicationId)
     return refused('approval_mismatch', 'The approval on this application was filed for something else. Nothing was listed.', 409);
   if (approval.data.status === 'PENDING') {
-    // The hash this desk computes for what it shows now: an approval filed under other criteria or another name is refused.
     const approved = await approveLeadApproval(ctx, { approvalId, expectedPayloadHash: copyLeadPayloadHash(payload) });
     if (approved.kind !== 'ok') return approved;
   } else if (approval.data.status !== 'APPROVED' && approval.data.status !== 'CONSUMED') {

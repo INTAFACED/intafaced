@@ -1,6 +1,5 @@
-// hand-declared-ok: svc-identity declares the profile.get answer inside its router and packages/contracts has no browser-safe schema for it
 import { useId } from 'react';
-import { SegmentedControl } from '@intafaced/ui';
+import { Button } from '@intafaced/ui/lit';
 import { IDENTITY_ME } from '@intafaced/contracts/identity-handles';
 import { handleNamed } from '../data/identity';
 import { useAccountViewStatus } from '../features/account/ViewSync';
@@ -13,16 +12,12 @@ import { useResource } from '../shared/resource';
 import { accountMenuCopy } from './account-menu-copy';
 import { isHiddenPath } from './feature-registry';
 import { navigate } from './location';
-import { shellCopy } from './shell-copy';
-import { proCopy } from '../screens/home/pro-copy';
-import { ShellSwitch } from '../features/protocol/ShellSwitch';
 import { IDENTITY_PROFILE_GET } from '@intafaced/contracts/identity-profile-procedures';
 import { callAs } from '../shared/api';
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 
-/** The person's name, handle and verification level, each read on its own so one that fails shows "Not shown" and the rest stand. */
 function Summary() {
-  const { api, userId } = useSession();
+  const { api, userId, profiles } = useSession();
   const { t } = accountMenuCopy.useCopy();
   const copy = accountMenuCopy.useCopy();
   const me = useResource((signal) => api.call(IDENTITY_ME, undefined, { signal, accept: handleNamed }), `menu-me:${userId}`);
@@ -57,11 +52,15 @@ function Summary() {
       )}
       {userId ? <small lang="zxx">{copy.t('summaryAccountId', { id: `${userId.slice(0, 8)}…` })}</small> : null}
       {!loading ? <small>{copy.t('summaryVerification', { level: levelKey ? t(levelKey) : t('summaryUnread') })}</small> : null}
+      {profiles.business ? (
+        <small aria-label={t('chipLabel')} data-testid="profile-chip">
+          {copy.t('chip', { name: profiles.business.name })}
+        </small>
+      ) : null}
     </li>
   );
 }
 
-/** Personal, each business the person belongs to, sub-accounts and the way to open a business. Choosing changes the view only. */
 function Profiles({ close }: { close: () => void }) {
   const { profiles } = useSession();
   const { t } = accountMenuCopy.useCopy();
@@ -77,35 +76,35 @@ function Profiles({ close }: { close: () => void }) {
         {t('profilesTitle')}
       </li>
       <li>
-        <button
-          type="button"
+        <Button
+          tone="bare"
           className="tb-account-item"
           aria-pressed={profiles.active === PERSONAL_PROFILE}
           data-testid="profile-personal"
           onClick={() => choose(PERSONAL_PROFILE)}
         >
           {t('personal')}
-        </button>
+        </Button>
       </li>
       {profiles.businesses.map((row) => (
         <li key={row.id}>
-          <button
-            type="button"
+          <Button
+            tone="bare"
             className="tb-account-item"
             aria-pressed={profiles.active === row.id}
             data-testid="profile-business"
             onClick={() => choose(row.id)}
           >
             {copy.t('businessNamed', { name: row.name })}
-          </button>
+          </Button>
         </li>
       ))}
       {profiles.status === 'unread' ? (
         <li className="tb-account-note" role="status">
           {t('businessUnread')}{' '}
-          <button type="button" className="tb-account-link" onClick={profiles.reload}>
+          <Button tone="bare" className="tb-account-link" onClick={profiles.reload}>
             {t('businessRetry')}
-          </button>
+          </Button>
         </li>
       ) : null}
       {profiles.notice === 'gone' ? (
@@ -129,29 +128,6 @@ function Profiles({ close }: { close: () => void }) {
   );
 }
 
-/** Simple · Pro, where the control exists below 1000 px (the bar shows it above that). */
-function ModeRow() {
-  const { t: tp } = proCopy.useCopy();
-  const { t } = shellCopy.useCopy();
-  const { layoutMode } = usePreferences();
-  return (
-    <li className="tb-account-mode min-[1000px]:hidden">
-      <span className="tb-account-mode__label">{tp('Switch name')}</span>
-      <SegmentedControl
-        size={28}
-        aria-label={tp('Switch name')}
-        value={layoutMode}
-        onValueChange={(value) => savePreferences({ layoutMode: value === 'pro' ? 'pro' : 'simple' })}
-        items={[
-          { value: 'simple', label: t('Simple') },
-          { value: 'pro', label: t('Pro') },
-        ]}
-      />
-    </li>
-  );
-}
-
-/** The contents of the account menu, in the order of the navigation spec (IA-SPEC 1.7). Mounted only while the menu is open. */
 export function AccountMenuBody({ close, onSignOut }: { close: () => void; onSignOut: () => void }) {
   const { t } = accountMenuCopy.useCopy();
   const { theme } = usePreferences();
@@ -176,11 +152,6 @@ export function AccountMenuBody({ close, onSignOut }: { close: () => void; onSig
       <li className="tb-account-divider" role="separator" />
       <Profiles close={close} />
       <li className="tb-account-divider" role="separator" />
-      <ModeRow />
-      {/* The bar has no room for the Exchange | Web3 switch below 1280 px, so the menu carries it there. */}
-      <li className="tb-account-mode min-[1280px]:hidden">
-        <ShellSwitch current="exchange" here={typeof location === 'undefined' ? '/' : location.pathname + location.search} />
-      </li>
       <li className="tb-account-language">
         <LanguageMenu keptIn={status === 'not-saved' ? 'not-saved' : 'account'} onSelect={(next) => savePreferences({ language: next })} />
       </li>
@@ -192,8 +163,8 @@ export function AccountMenuBody({ close, onSignOut }: { close: () => void; onSig
       {row('/developers', t('developer'))}
       <li className="tb-account-divider" role="separator" />
       <li>
-        <button
-          type="button"
+        <Button
+          tone="bare"
           className="tb-account-item"
           onClick={() => {
             close();
@@ -201,7 +172,7 @@ export function AccountMenuBody({ close, onSignOut }: { close: () => void; onSig
           }}
         >
           {t('signOut')}
-        </button>
+        </Button>
       </li>
     </ul>
   );

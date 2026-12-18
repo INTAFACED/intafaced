@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The bot policy and order types pages' words (J-cex-spot-15 #3, #4, and the algo order states of #6). The policy text is the owner's, and the type
-// list, its fields and its codes come from svc-trade's GET /api/v1/order-types.
 export const tradingApiCopy = defineCopy(
   'developers-trading-api',
   {
@@ -20,7 +18,7 @@ export const tradingApiCopy = defineCopy(
     colBodyType: 'Body type',
     colFields: 'Fields that make it this type',
     colTif: 'Time in force',
-    colExample: 'Example body (TEST figures)',
+    colExample: 'Example body (sample figures)',
     colNote: 'Note',
     note_market: 'Never rests. GTC here is the engine’s immediate rule; FOK fills whole or not at all.',
     note_venue_market: 'Sent as IOC at the worst price accepted (the slippage limit).',
@@ -64,7 +62,7 @@ export const tradingApiCopy = defineCopy(
       colBodyType: 'Tipo en el cuerpo',
       colFields: 'Campos que lo hacen de este tipo',
       colTif: 'Vigencia',
-      colExample: 'Cuerpo de ejemplo (cifras TEST)',
+      colExample: 'Cuerpo de ejemplo (cifras de ejemplo)',
       colNote: 'Nota',
       note_market: 'Nunca queda en el libro. GTC aquí es la regla inmediata del motor; FOK se ejecuta entera o nada.',
       note_venue_market: 'Se envía como IOC al peor precio aceptado (el límite de deslizamiento).',
@@ -107,7 +105,7 @@ export const tradingApiCopy = defineCopy(
       colBodyType: 'Type dans le corps',
       colFields: 'Champs qui en font ce type',
       colTif: 'Durée de validité',
-      colExample: 'Corps d’exemple (chiffres TEST)',
+      colExample: 'Corps d’exemple (chiffres d’exemple)',
       colNote: 'Remarque',
       note_market: 'Ne reste jamais au carnet. GTC désigne ici la règle immédiate du moteur ; FOK s’exécute en entier ou pas du tout.',
       note_venue_market: 'Envoyé en IOC au pire prix accepté (la limite de glissement).',

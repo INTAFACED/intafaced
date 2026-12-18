@@ -1,14 +1,9 @@
-// volt-room: /protocol
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
 import { Answer, flag, Rows } from '../volt/answer';
 import { Banner, useProtocolTab } from '../volt/frame';
 import { Panel } from '../volt/parts';
 import { ChainStatusPanel } from '../volt/status';
 
-/**
- * /protocol on the monitor template: the chain's status and the Protocol Plane's own health (relay and factory), then the
- * tab's actions, each disabled with its first blocker. Nothing here reads as INTACHAIN mainnet or audited.
- */
 export function OverviewRoom() {
   const tab = useProtocolTab('protocol', 'overview');
   const { t } = tab.room;

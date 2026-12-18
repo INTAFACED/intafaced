@@ -55,7 +55,8 @@ async function clients(who) {
   };
 }
 
-const assetPicker = (page) => page.getByRole('combobox', { name: /^Asset Coins you hold/ });
+/** Deposit's own asset chooser: named Asset, its hint its description; the first Asset box, above the records' filter. */
+const assetPicker = (page) => page.getByRole('combobox', { name: 'Asset', exact: true }).first();
 const records = (page) => page.locator('section', { has: page.getByRole('heading', { name: 'Deposit records' }) });
 const recordRow = (page, tx) => records(page).locator('tbody tr', { hasText: tx });
 

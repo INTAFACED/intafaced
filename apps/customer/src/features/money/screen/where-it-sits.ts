@@ -1,0 +1,140 @@
+import { formatAmount, parseAmount } from '../../../shared/money';
+import { APP_CHAIN_ID, depositCoin, exactUnits, type VenueDepositRoute } from '../../protocol';
+
+export interface WalletToken {
+  address: string | null;
+  symbol: string;
+  decimals: number;
+}
+
+export function walletTokens(
+  native: { symbol: string; decimals: number } | null,
+  list: { status: 'loading' } | { status: 'ready'; data: { tokens: readonly WalletToken[] } } | { status: 'failed' },
+  venue: { chainId: number; deposit: VenueDepositRoute | null },
+): WalletToken[] | null {
+  const swapsHere = venue.chainId === APP_CHAIN_ID;
+  if (swapsHere && list.status === 'loading') return null;
+  const listed = swapsHere && list.status === 'ready' ? list.data.tokens : [];
+  const paid = venue.deposit?.chainId === venue.chainId ? venue.deposit : null;
+  const unlisted = paid && !listed.some((token) => token.address?.toLowerCase() === paid.token.toLowerCase()) ? paid : null;
+  return [
+    ...(native ? [{ address: null, symbol: native.symbol, decimals: native.decimals }] : []),
+    ...listed.map((token) => ({ address: token.address, symbol: token.symbol, decimals: token.decimals })),
+    ...(unlisted ? [{ address: unlisted.token, symbol: depositCoin(unlisted), decimals: unlisted.tokenDecimals }] : []),
+  ];
+}
+
+export type NodeRead = (method: 'eth_getBlockByNumber' | 'eth_getBalance' | 'eth_call', params: unknown[]) => Promise<unknown>;
+
+export interface WalletRow {
+  symbol: string;
+  token: string | null;
+  amount: string;
+}
+
+export type WalletRead =
+  { ok: true; chainId: number; address: string; block: string; asOf: string; rows: WalletRow[]; unread: string[] } | { ok: false };
+
+/** External: `balanceOf(owner)` calldata: the ERC-20 selector, then the address left-padded to one word. */
+function balanceOfData(owner: string): string {
+  return `0x70a08231${owner.toLowerCase().replace(/^0x/, '').padStart(64, '0')}`;
+}
+
+const word = (answer: unknown): bigint | null =>
+  typeof answer === 'string' && /^0x[0-9a-fA-F]{1,64}$/.test(answer) ? BigInt(answer) : null;
+
+export async function readWallet(read: NodeRead, chainId: number, address: string, tokens: WalletToken[]): Promise<WalletRead> {
+  const block = (await read('eth_getBlockByNumber', ['latest', false]).catch(() => null)) as {
+    number?: unknown;
+    timestamp?: unknown;
+  } | null;
+  const number = word(block?.number ?? null);
+  const time = word(block?.timestamp ?? null);
+  if (number === null || time === null) return { ok: false };
+  const at = `0x${number.toString(16)}`;
+  const answers = await Promise.all(
+    tokens.map((token) =>
+      (token.address === null
+        ? read('eth_getBalance', [address, at])
+        : read('eth_call', [{ to: token.address, data: balanceOfData(address) }, at])
+      ).then(word, () => null),
+    ),
+  );
+  const rows: WalletRow[] = [];
+  const unread: string[] = [];
+  tokens.forEach((token, i) => {
+    const units = answers[i];
+    if (units === null || units === undefined) unread.push(token.symbol);
+    else if (units > 0n) rows.push({ symbol: token.symbol, token: token.address, amount: exactUnits(units.toString(), token.decimals) });
+  });
+  return { ok: true, chainId, address, block: number.toString(), asOf: new Date(Number(time) * 1000).toISOString(), rows, unread };
+}
+
+export interface VenueBalanceRow {
+  asset: string;
+  free: string;
+  locked: string;
+  total: string;
+  lockedBy?: { inOrders: string; margin: string; staked: string; delegated?: string; unstaking?: string };
+}
+export interface VenueOrderLock {
+  venueOrderId: string | null;
+  venueClientOrderId: string | null;
+  symbol: string;
+  side: 'buy' | 'sell';
+  locked: string;
+  lockedAsset: string;
+}
+
+export interface VenueRow extends VenueBalanceRow {
+  withdrawable: string;
+  orders: Array<{ id: string; symbol: string; side: 'buy' | 'sell'; locked: string }>;
+  split: { inOrders: string; collateral: string; stake: string; delegated?: string; unstaking?: string } | null;
+}
+
+const isZero = (decimal: string) => !/[1-9]/.test(decimal);
+
+export function venueRows(
+  balances: VenueBalanceRow[],
+  orders: VenueOrderLock[],
+  summary?: { asset: string; withdrawable?: string } | null,
+): VenueRow[] {
+  return balances
+    .filter((row) => !isZero(row.total))
+    .map(({ lockedBy, ...row }) => ({
+      ...row,
+      withdrawable: summary?.asset === row.asset && summary.withdrawable !== undefined ? summary.withdrawable : row.free,
+      split: lockedBy
+        ? {
+            inOrders: lockedBy.inOrders,
+            collateral: lockedBy.margin,
+            stake: lockedBy.staked,
+            ...(lockedBy.delegated !== undefined ? { delegated: lockedBy.delegated } : {}),
+            ...(lockedBy.unstaking !== undefined ? { unstaking: lockedBy.unstaking } : {}),
+          }
+        : null,
+      orders: orders
+        .filter((order) => order.lockedAsset === row.asset && !isZero(order.locked))
+        .map((order) => ({
+          id: order.venueClientOrderId ?? order.venueOrderId ?? '',
+          symbol: order.symbol,
+          side: order.side,
+          locked: order.locked,
+        })),
+    }));
+}
+
+const LOCK_ROUNDING_SHARE = 10_000n;
+
+export function orderLock(row: Pick<VenueRow, 'locked' | 'orders'>): { byOrders: string; rest: string } {
+  const locked = parseAmount(row.locked);
+  const orders = row.orders.reduce((sum, order) => sum + parseAmount(order.locked), 0n);
+  const left = locked > orders ? locked - orders : 0n;
+  const rest = left * LOCK_ROUNDING_SHARE < locked ? 0n : left;
+  return { byOrders: formatAmount(locked - rest), rest: formatAmount(rest) };
+}
+
+export function shortOrderId(id: string): string {
+  const tail = id.split(':').pop() ?? id;
+  return tail.length > 10 ? tail.slice(-10) : tail;
+}

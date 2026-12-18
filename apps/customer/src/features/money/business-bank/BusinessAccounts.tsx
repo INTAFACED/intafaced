@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useKept } from '../../../shared/kept';
+import { useResource } from '../../../shared/resource';
 import {
   BANK_BUSINESS_LIST,
   BANK_BUSINESS_APPROVE,
@@ -61,7 +63,6 @@ export function ApprovalRow({
   approval: Approval;
   me: string | null;
   myHandle: string | null;
-  /** The role the bank reports for this person. When it could not be read, every action stays offered and the bank decides. */
   role: Role | null;
   spaces: readonly OwnSpace[];
   open: (spec: ActionSpec) => void;
@@ -71,7 +72,6 @@ export function ApprovalRow({
   const unnamed = (id: string) => t('destinationUnnamed', { ref: id });
   const label = (id: string) => ownSpaceName(spaces, id) ?? unnamed(id);
   const destinationNamed = ownSpaceName(spaces, approval.toSpaceId) !== null;
-  // Names come from the bank's own reading of the directory. Where it could not name someone, say so and keep the reference.
   const maker =
     whoMade(approval, me) === 'you'
       ? myHandle
@@ -85,14 +85,12 @@ export function ApprovalRow({
       ? `${approval.receiverOwnerName} (@${approval.receiverOwnerHandle})`
       : `@${approval.receiverOwnerHandle}`
     : null;
-  // Approving sends money to the receiving account, so the approver must be able to see whose it is.
   const blockApprove = !destinationNamed && owner === null;
   const act = (action: ApprovalAction) =>
     open({
       title: action === 'approve' ? t('approveTitle') : action === 'reject' ? t('rejectTitle') : t('cancelTitle'),
       record: action === 'approve' ? BANK_BUSINESS_APPROVE : action === 'reject' ? BANK_BUSINESS_REJECT : BANK_BUSINESS_CANCEL,
       facts: [
-        // The decision is about this exact figure, so the confirmation never masks it.
         [t('amountLabel'), exactAmount(approval.amount, approval.assetId)],
         [t('makerLabel'), maker],
         [t('fromAccount'), label(approval.fromSpaceId)],
@@ -180,14 +178,11 @@ function Approvals({
 }) {
   const { t } = businessCopy.useCopy();
   const { api, userId } = useSession();
-  const [myHandle, setMyHandle] = useState<string | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchMe(api, controller.signal).then((me) => {
-      if (!controller.signal.aborted && me.kind === 'ok') setMyHandle(me.handle);
-    });
-    return () => controller.abort();
-  }, [api, userId]);
+  const me = useResource<string | null>(
+    (signal) => fetchMe(api, signal).then((read) => ({ ok: true as const, data: read.kind === 'ok' ? read.handle : null })),
+    `business-me:${userId}`,
+  );
+  const myHandle = useKept(me.resource.status === 'ready' ? me.resource.data : null);
   const [limit, setLimit] = usePageLimit();
   const query = useBankRecordAs(BANK_BUSINESS_PENDING, { accountId, limit }, pendingApprovalsSchema);
   return (
@@ -314,7 +309,6 @@ function AccountCard({ account, spaces, open }: { account: Business; spaces: rea
   );
 }
 
-/** `/bank/business`'s sections: open a company account, pay with a second person's approval, and decide on waiting payments. */
 export function BusinessSections({ open }: { open: (spec: ActionSpec) => void }) {
   const { t } = businessCopy.useCopy();
   const [limit, setLimit] = usePageLimit();
@@ -341,7 +335,6 @@ export function BusinessSections({ open }: { open: (spec: ActionSpec) => void })
       ],
       notes: [t('openLead'), t('openNote')],
       submit: t('openButton'),
-      // The request id is the new account's id, so a resend after a lost answer opens the same account once.
       input: (values, requestId) => ({
         accountId: requestId,
         name: (values.name ?? '').trim(),

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { extensionResults } from '../../shared/passkey-extensions';
 import { credentialBytes, credentialId, credentialReference } from './security-guards';
 
 const descriptor = z.object({ id: credentialId, type: z.literal('public-key'), transports: z.array(z.string()).optional() });
@@ -44,7 +45,6 @@ export function nativeRegistration(options: z.infer<ReturnType<typeof registrati
     },
   };
 }
-/** Browser attestation remains in memory; only canonical public references enter the journal. */
 export function registrationPayload(credential: Credential | null) {
   if (!(credential instanceof PublicKeyCredential) || !(credential.response instanceof AuthenticatorAttestationResponse)) return null;
   const rawId = credentialReference(credential.rawId);
@@ -58,6 +58,6 @@ export function registrationPayload(credential: Credential | null) {
       attestationObject: credentialReference(credential.response.attestationObject),
       transports: credential.response.getTransports(),
     },
-    clientExtensionResults: credential.getClientExtensionResults(),
+    clientExtensionResults: extensionResults(credential),
   };
 }

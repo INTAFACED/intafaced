@@ -1,13 +1,6 @@
 import type { Sql } from 'postgres';
 import type { EventBus } from '@intafaced/events';
 
-/**
- * The owner's own freeze on the bus (`selfFreezeApplied`, J-wallet-13 #1). The freeze commits first (sessions and API
- * keys end in its transaction, `applySelfFreeze`); this relay then announces each freeze whose `published_at` is null,
- * at least once, with the business key `identity.self_freeze.frozen:<freezeId>`, so every service that keeps a
- * permission for an agent to act for the person revokes it and stops their scheduled agent orders. A row another run
- * holds is skipped; a publish that fails leaves the row for the next run. Moves no money.
- */
 export interface SelfFreezeRelayDeps {
   readonly sql: Sql;
   readonly bus: Pick<EventBus, 'publish'>;

@@ -1,6 +1,6 @@
 import http from 'node:http';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, beforeEach, vi } from 'vitest';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
@@ -9,12 +9,14 @@ import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { attachUserVenueRoutes } from './user-venue-rest.js';
 import { UserVenueRouter } from './venue-router.js';
-
-/**
- * J-algo-dev-02 #5 through svc-trade's venue door: the margin rules the TEST venue publishes for the listed perpetual on an
- * asset (`/margin-rules?base=BTC`), public and signed out, as a margin backtest reads them: its maximum leverage and its one
- * maintenance rate, each the venue's own; an asset with no listed perpetual refuses `not_offered`.
- */
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 let app: FastifyInstance;
 let server: http.Server;
@@ -38,12 +40,11 @@ async function mount(listed: string[]) {
     slippageCapBps: null,
     closeSlippageBps: 1000,
     spreadLimitBps: 100,
-    now: () => new Date(),
+    now: () => new Date(TEST_NOW_MS),
     listings: new StoreVenueRoutingGate(listedTestStore(listed)),
   });
-  const router = new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date() });
+  const router = new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date(TEST_NOW_MS) });
   attachUserVenueRoutes(app, router, {
-    // Signed out: the route is public market data and never asks for a principal.
     requirePrincipal: (_req, reply) => {
       void reply.code(401).send({ code: 'AuthenticationError', message: 'signed out', intafacedCode: 'auth.required' });
       return null;

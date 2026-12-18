@@ -1,4 +1,3 @@
-/** A Blueprint card SVG is drawn only when it holds nothing but plain shapes and text: no entity, script, outside link or data URL. */
 export function safeCardSvg(svg: string) {
   if (/<!DOCTYPE|<!ENTITY/i.test(svg)) return false;
   const document = new DOMParser().parseFromString(svg, 'image/svg+xml');

@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Button, Checkbox, Field, Segmented } from '@intafaced/ui/lit';
 import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { displayAmount } from '../../../shared/money';
 import { Section, Waiting } from '../../more';
 import {
@@ -17,21 +18,9 @@ import { dailyLossCopy } from './daily-loss-copy';
 type T = ReturnType<typeof dailyLossCopy.useCopy>['t'];
 const LIMIT_RE = /^[0-9]+(\.[0-9]+)?$/;
 
-/** A time in the person's chosen zone (the device's own clock unless they picked one, which is then named). */
-function useWhen(): (iso: string) => string {
+export function useWhen(): (iso: string) => string {
   const { timeZone } = usePreferences();
-  return useCallback(
-    (iso: string) => {
-      try {
-        const zone = timeZone === 'UTC' ? 'UTC' : timeZone === 'UTC+8' ? 'Etc/GMT-8' : undefined;
-        const text = new Intl.DateTimeFormat('en-GB', { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
-        return zone ? `${text} ${timeZone}` : text;
-      } catch {
-        return iso;
-      }
-    },
-    [timeZone],
-  );
+  return useCallback((iso: string) => stamp(iso, timeZone), [timeZone]);
 }
 
 const amount = (v: string) => displayAmount(v);
@@ -40,7 +29,6 @@ function termsText(t: T, terms: DailyLossTerms, asset: string) {
   return t(terms.mode === 'advisory' ? 'termsAdvisory' : 'termsBlocking', { limit: amount(terms.limit), asset });
 }
 
-/** The Risk rules room's daily loss limit: its state, today's loss, a loosening waiting, and the form that changes it. */
 export function DailyLossRule({ owner }: { owner: string }) {
   const { t } = dailyLossCopy.useCopy();
   const view = useDailyLoss(owner);
@@ -82,6 +70,7 @@ function Rule({ owner, view }: { owner: string; view: CountedDailyLoss }) {
   const today = view.today;
 
   async function apply(change: Parameters<typeof save>[0]) {
+    setSaved(null);
     const answer = await save(change);
     if (!answer.ok) return setSaved({ text: t('saveFailed', { detail: answer.message }), failed: true });
     const after = answer.data;
@@ -237,8 +226,7 @@ function RuleForm({
   );
 }
 
-/** The desk's line once today's loss has reached the limit in force (or could not be read with one on); nothing while off. */
-export function DeskDailyLoss({ view }: { view: CountedDailyLoss | null }) {
+export function DeskDailyLoss({ view, where = 'ticket' }: { view: CountedDailyLoss | null; where?: 'ticket' | 'account' }) {
   const { t } = dailyLossCopy.useCopy();
   const when = useWhen();
   const active = view?.active ?? null;
@@ -246,9 +234,10 @@ export function DeskDailyLoss({ view }: { view: CountedDailyLoss | null }) {
   const asset = view.asset;
   const limit = amount(active.limit);
   const loss = view.today.loss;
+  const testId = where === 'account' ? 'daily-loss-account' : 'daily-loss-desk';
   if (loss === null)
     return (
-      <p role="alert" className="lt-callout" data-testid="daily-loss-desk" data-state="unread">
+      <p role="alert" className="lt-callout" data-testid={testId} data-state="unread">
         {t('deskUnread', { limit, asset, venue: view.venue.name })} <a href="/trade/risk/rules">{t('openRules')}</a>
       </p>
     );
@@ -257,7 +246,7 @@ export function DeskDailyLoss({ view }: { view: CountedDailyLoss | null }) {
     <p
       role="alert"
       className="lt-callout"
-      data-testid="daily-loss-desk"
+      data-testid={testId}
       data-state={active.mode}
       data-loss={loss}
       data-limit={active.limit}
@@ -271,7 +260,6 @@ export function DeskDailyLoss({ view }: { view: CountedDailyLoss | null }) {
   );
 }
 
-/** The review's confirm for an opening order past an advisory limit: names the limit, and must be ticked to send. */
 export function DailyLossConfirm({
   view,
   accepted,
@@ -306,27 +294,36 @@ export function DailyLossConfirm({
   );
 }
 
-/** What the review shows when svc-trade refused an opening order on a blocking limit: the limit, today's loss and the reset. */
-export function DailyLossRefused({ view }: { view: CountedDailyLoss | null }) {
+export type DailyLossRefusalCode = 'trade.daily_loss_limit_reached' | 'trade.daily_loss_unreadable';
+
+export function dailyLossRefusal(code: string | undefined): DailyLossRefusalCode | null {
+  return code === 'trade.daily_loss_limit_reached' || code === 'trade.daily_loss_unreadable' ? code : null;
+}
+
+export function DailyLossRefused({ view, code }: { view: CountedDailyLoss | null; code: DailyLossRefusalCode }) {
   const { t } = dailyLossCopy.useCopy();
   const when = useWhen();
   if (!view || !view.active) return null;
+  const limit = amount(view.active.limit);
   return (
     <section
       role="alert"
       aria-label={t('refusedHeading')}
       data-testid="daily-loss-refused"
+      data-code={code}
       data-resets-at={view.today.resetsAt}
       className="lt-callout lt-stack-tight"
     >
       <h3 className="lt-strong">{t('refusedHeading')}</h3>
       <p>
-        {t('refusedBody', {
-          loss: view.today.loss === null ? '—' : amount(view.today.loss),
-          asset: view.asset,
-          limit: amount(view.active.limit),
-          time: when(view.today.resetsAt),
-        })}
+        {code === 'trade.daily_loss_unreadable'
+          ? t('refusedUnreadable', { limit, asset: view.asset })
+          : t('refusedBody', {
+              loss: view.today.loss === null ? '—' : amount(view.today.loss),
+              asset: view.asset,
+              limit,
+              time: when(view.today.resetsAt),
+            })}
       </p>
     </section>
   );

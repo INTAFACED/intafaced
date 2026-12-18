@@ -1,6 +1,3 @@
-//! What the slice is handed (`LoanServiceOptions`): the owner's values, who buys seized collateral, where a margin
-//! call is delivered, and svc-identity's affiliate doors after a house fee posts.
-
 use service_kit::http::{Fetch, HttpRequest};
 use service_kit::json::Json;
 use service_kit::money::{Amount, Rounding, format_amount, mul_div};
@@ -13,7 +10,6 @@ use crate::spaces::ports::{Ledger, LedgerAccount};
 use crate::transfers::Approvals;
 use crate::transfers::ports::Bus;
 
-/// The owner's missed-payment policy (`LoanMissedPaymentPolicy`), as `index.ts` reads it; none while blank.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MissedPaymentPolicy {
     pub grace_days: i64,
@@ -21,31 +17,19 @@ pub struct MissedPaymentPolicy {
     pub late_fee: String,
 }
 
-/// The owner's values the slice reads, as `index.ts` hands them in.
 #[derive(Debug, Clone)]
 pub struct Settings {
-    /// `BANK_LOANS_ENABLED`: off, a new loan, a quote and a seizure refuse `bank.loans_disabled`.
     pub module_enabled: bool,
-    /// `LOAN_ACCRUAL_ENABLED`.
     pub accrual_enabled: bool,
-    /// `LOAN_RISK_SWEEP_ENABLED`.
     pub risk_sweep_enabled: bool,
-    /// `LOAN_SWEEP_BATCH_SIZE`: the job door's batch; none refuses.
     pub sweep_batch: Option<f64>,
-    /// `BANK_LOAN_PAYOFF_FEE`, raw.
     pub payoff_fee: Option<String>,
-    /// `BANK_LOAN_ORIGINATION_FEE_BPS`, raw.
     pub origination_fee_bps: Option<String>,
-    /// `BANK_LOAN_PAYOFF_WINDOW_MINUTES`, raw.
     pub payoff_window_minutes: Option<String>,
-    /// Signs `loans.statement` (the activity cursor secret unless the loans name their own); blank refuses.
     pub statement_secret: Option<String>,
-    /// `BANK_MARGIN_WARNING_LTV_BPS`; none while blank.
     pub margin_warning_ltv_bps: Option<i64>,
-    /// `BANK_LOAN_MISSED_PAYMENT_*`; none while blank.
     pub missed_payment: Option<MissedPaymentPolicy>,
     pub mark_policy: MarkPolicy,
-    /// `daysPerYear`: 365 unless a test names another.
     pub days_per_year: i64,
 }
 
@@ -68,7 +52,6 @@ impl Default for Settings {
     }
 }
 
-/// Who takes a seized tranche, and the accounts that settle it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VenueQuote {
     pub proceeds: Amount,
@@ -76,7 +59,6 @@ pub struct VenueQuote {
     pub proceeds_from: LedgerAccount,
 }
 
-/// What a sale asks the venue.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SaleAsk<'a> {
     pub loan_id: &'a str,
@@ -86,15 +68,12 @@ pub struct SaleAsk<'a> {
     pub mark_price: Amount,
 }
 
-/// `LiquidationVenue`: who buys seized collateral. `None` is nobody, and a liquidation with no buyer does not proceed.
 pub trait Venue: Send + Sync {
     fn quote(&self, ask: &SaleAsk<'_>) -> Result<Option<VenueQuote>, String>;
 }
 
-/// `marketMakerVenue`: the platform's own market maker takes the other side, at the mark, with no slippage model.
 pub struct MarketMaker;
 
-/// `marketMaker(assetId)`.
 pub fn market_maker(asset_id: &str) -> LedgerAccount {
     LedgerAccount {
         owner_type: "house",
@@ -105,7 +84,6 @@ pub fn market_maker(asset_id: &str) -> LedgerAccount {
     }
 }
 
-/// One whole unit, scaled.
 pub const ONE: Amount = Amount::whole(1);
 
 impl Venue for MarketMaker {
@@ -118,12 +96,10 @@ impl Venue for MarketMaker {
     }
 }
 
-/// One margin call as it is delivered (`MarginCallSink.send`'s input).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MarginCallNotice {
     pub loan_id: String,
     pub user_id: String,
-    /// Per-loan call number, from 1: half of the consumer's business key.
     pub sequence: i64,
     pub ltv_bps: i64,
     pub cure_collateral_amount: Amount,
@@ -132,12 +108,10 @@ pub struct MarginCallNotice {
     pub grace_expires_at: Instant,
 }
 
-/// `MarginCallSink`: raising a call and telling the borrower stay two facts; an `Err` is a delivery that failed.
 pub trait MarginCalls: Send + Sync {
     fn send(&self, n: &MarginCallNotice) -> Result<(), String>;
 }
 
-/// `recordOnlyMarginCallSink`: records the call and nothing else.
 pub struct RecordOnly;
 
 impl MarginCalls for RecordOnly {
@@ -146,7 +120,6 @@ impl MarginCalls for RecordOnly {
     }
 }
 
-/// `eventMarginCallSink`: `bankMarginCalled` on the bus, keyed `bank.margin_call:<loanId>:<sequence>`.
 pub struct BusMarginCalls<'a> {
     pub bus: &'a dyn Bus,
     pub producer: &'a str,
@@ -157,7 +130,6 @@ impl MarginCalls for BusMarginCalls<'_> {
     fn send(&self, n: &MarginCallNotice) -> Result<(), String> {
         let key = format!("bank.margin_call:{}:{}", n.loan_id, n.sequence);
         let subject = "intafaced.bank.margin_call.created";
-        // The catalogue's schema (`bankMarginCalled`): a payload outside it is refused before it is sent.
         if !service_kit::tokens::is_guid(&n.loan_id)
             || n.sequence < 1
             || n.ltv_bps < 0
@@ -199,7 +171,6 @@ impl MarginCalls for BusMarginCalls<'_> {
     }
 }
 
-/// One house fee leg an affiliate may earn on (`AffiliateBankFeeLeg`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FeeLeg {
     pub user_id: String,
@@ -208,7 +179,6 @@ pub struct FeeLeg {
     pub fee_event_id: String,
 }
 
-/// `affiliateLegAfterLoanRepay`: the interest a repayment paid, if any.
 pub fn leg_after_repay(
     loan_id: &str,
     borrower: &str,
@@ -227,7 +197,6 @@ pub fn leg_after_repay(
     }]
 }
 
-/// `affiliateLegAfterLoanLiquidate`: the interest and penalty a sale paid the house, if any.
 pub fn leg_after_liquidate(
     loan_id: &str,
     borrower: &str,
@@ -248,14 +217,11 @@ pub fn leg_after_liquidate(
     }]
 }
 
-/// svc-identity's affiliate doors (`AffiliateAccruePort`, `AffiliatePayoutPort`). Best effort: a failure never unwinds
-/// the post that already happened.
 pub trait Affiliates: Send + Sync {
     fn accrue(&self, leg: &FeeLeg) -> Result<(), String>;
     fn payout(&self, fee_event_id: &str) -> Result<(), String>;
 }
 
-/// No `IDENTITY_URL`: nothing is told.
 pub struct NoAffiliates;
 
 impl Affiliates for NoAffiliates {
@@ -267,7 +233,6 @@ impl Affiliates for NoAffiliates {
     }
 }
 
-/// `fireAffiliateAccrue` then `fireAffiliatePayout`: every failure swallowed.
 pub fn tell_affiliates(a: &dyn Affiliates, legs: &[FeeLeg]) {
     for leg in legs {
         let _ = a.accrue(leg);
@@ -277,8 +242,6 @@ pub fn tell_affiliates(a: &dyn Affiliates, legs: &[FeeLeg]) {
     }
 }
 
-/// `createAffiliateAccrueClient` / `createAffiliatePayoutClient`: signed POSTs to svc-identity, 2 s each; 2xx and 412
-/// are fine.
 pub struct AffiliatesHttp {
     base: String,
     signer: CallSigner,
@@ -343,13 +306,10 @@ impl Affiliates for AffiliatesHttp {
     }
 }
 
-/// What every part of the slice is handed for one call or one pass.
 pub struct Deps<'a> {
     pub store: &'a Store,
     pub ledger: &'a dyn Ledger,
-    /// `LEDGER_CUSTODY_LAYER`: `on`, or anything else for off.
     pub custody_layer: &'a str,
-    /// svc-identity's consume of an operator's approval.
     pub approvals: &'a dyn Approvals,
     pub prices: &'a dyn PriceSource,
     pub venue: &'a dyn Venue,

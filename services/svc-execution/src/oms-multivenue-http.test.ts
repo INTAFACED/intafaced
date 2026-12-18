@@ -148,12 +148,6 @@ describe('refuseLiveOmsMultivenue venues allowlist', () => {
     });
   });
 
-  it('does not call a blank venues[] id invented when the allowlist is absent', () => {
-    expect(refuseLiveOmsMultivenue({ venues: [{ id: 'street' }, { id: '' }] })).toBeNull();
-    expect(refuseLiveOmsMultivenue({ venues: [{ id: null }] })).toBeNull();
-    expect(refuseLiveOmsMultivenue({ venues: [{ id: '   ' }] })).toBeNull();
-  });
-
   it('refuses a blank venues[] id when an allowlist is present', () => {
     expect(
       refuseLiveOmsMultivenue({

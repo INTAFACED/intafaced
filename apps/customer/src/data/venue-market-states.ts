@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import {
+  venueChartCandlesReadSchema,
   venueMarketStatesSchema,
   venueTickersReadSchema,
   type VenueMarketState,
@@ -10,19 +11,14 @@ import {
 import { maintenanceOf, type MaintenanceWindowSoon } from '../shared/market-maintenance';
 import { useDataEnv, useSource } from './hooks';
 import type { Fetcher } from './poll';
-import type { ListingState, Loadable, MarketRow, TickerRow } from './types';
+import type { DataEnv } from './queries';
+import { combine, constantSource, newestAsOf, type Source } from './source';
+import type { Decimal, ListingState, Loadable, MarketRow, TickerRow } from './types';
 
 export type { VenueMarketState, VenueMarketStates, VenueTickersRead };
 
-/**
- * The venue's own market states (J-cex-spot-14 #1 #2 #5 #6 #7): svc-trade's public `GET /api/v1/venue/market-states`,
- * each market we show with the venue's trading state, session, opening window, zone, our listing and upcoming
- * maintenance beside them. Where the deployment's venue door is off the read refuses `trade.user_venue_off`, and the
- * screens keep reading what they read today.
- */
 export const VENUE_DOOR_OFF = 'trade.user_venue_off';
 
-/** Re-read every 30 seconds, as /status re-reads its other parts. */
 const INTERVAL_MS = 30_000;
 
 export function useVenueMarketStates(): Loadable<VenueMarketStates> {
@@ -35,11 +31,6 @@ export function useVenueMarketStates(): Loadable<VenueMarketStates> {
   );
 }
 
-/**
- * The venue's own prices on each spot market it lists (J-cex-spot-14 #8): svc-trade's public `GET /api/v1/venue/tickers`,
- * the last print, best bid and ask and the 24h range and volume from the venue's own book and tape. Re-read on the same
- * 30 seconds as the market states.
- */
 export function useVenueTickers(): Loadable<VenueTickersRead> {
   const env = useDataEnv();
   return useSource(
@@ -50,11 +41,46 @@ export function useVenueTickers(): Loadable<VenueTickersRead> {
   );
 }
 
-/**
- * A venue ticker as a markets-list price row: what the venue publishes, and null (never zero) for what it does not. A
- * perpetual has no last print here: its price is the venue's mark, and its 24h move is from the venue's own price 24
- * hours ago.
- */
+type VenueSparkline = { closes: Decimal[]; times: number[]; opening?: string };
+const DAY_LINE = { interval: '1h', limit: 25 } as const;
+const DAY_LINE_MS = 300_000;
+
+function venueSparklinesSource(env: DataEnv, symbols: readonly string[]): Source<Record<string, VenueSparkline>> {
+  const wanted = [...new Set(symbols)];
+  if (wanted.length === 0) return constantSource<Record<string, VenueSparkline>>({ status: 'empty' });
+  const reads = wanted.map((symbol) =>
+    env.poller.source(
+      `venue-day-line:${symbol}`,
+      (signal) => env.api.rest('/venue/chart-candles', venueChartCandlesReadSchema, { query: { symbol, ...DAY_LINE }, signal }),
+      { intervalMs: DAY_LINE_MS },
+    ),
+  );
+  return combine(reads, (snaps): Loadable<Record<string, VenueSparkline>> => {
+    const lines = snaps.flatMap((snap, i): [string, VenueSparkline][] =>
+      snap.status === 'ready' && snap.data.value.length > 1
+        ? [
+            [
+              wanted[i]!,
+              {
+                opening: snap.data.value[0]?.openPrice,
+                closes: snap.data.value.map((candle) => candle.closePrice),
+                times: snap.data.value.map((c) => Date.parse(c.openAt)),
+              },
+            ],
+          ]
+        : [],
+    );
+    if (lines.length === 0 && snaps.some((snap) => snap.status === 'loading')) return { status: 'loading' };
+    return { status: 'ready', data: Object.fromEntries(lines), asOf: newestAsOf(snaps) };
+  });
+}
+
+export function useVenueSparklines(symbols: readonly string[]): Loadable<Record<string, VenueSparkline>> {
+  const env = useDataEnv();
+  const key = [...new Set(symbols)].join(',');
+  return useSource(useMemo(() => venueSparklinesSource(env, key ? key.split(',') : []), [env, key]));
+}
+
 export function venueTickerRow(t: VenueTickerRow): TickerRow {
   return {
     symbol: t.symbol,
@@ -73,17 +99,10 @@ export function venueTickerRow(t: VenueTickerRow): TickerRow {
   };
 }
 
-/** True when the read says the venue door is off here: the own-engine reads stand. */
 export const venueDoorOff = (load: Loadable<unknown>): boolean => load.status === 'refused' && load.code === VENUE_DOOR_OFF;
 
-/** A trading mode /status has words for: the one that decides what a new order on this market meets now. */
 export type VenueModeKey = 'OPEN' | 'PRELAUNCH' | 'LIMIT_ONLY' | 'HALTED' | 'CANCEL_ONLY' | 'REDUCE_ONLY' | 'DELISTING';
 
-/**
- * A market's trading mode now, from the venue's own state and our listing, the stricter first: our stop, delisting or
- * opening time refuses a new order whatever the venue says; then the venue's own state or closed session; then our
- * close-only routing. `null` when the venue reports no state for it: never assumed open.
- */
 export function venueModeOf(m: VenueMarketState): VenueModeKey | null {
   if (m.listing.delisted || m.status === 'delisted') return 'DELISTING';
   if (m.listing.routing === 'stop') return 'HALTED';
@@ -97,7 +116,6 @@ export function venueModeOf(m: VenueMarketState): VenueModeKey | null {
   return 'OPEN';
 }
 
-/** The listing state the markets list names on a row: open, upcoming, delisting (dated), delisted, or paused (halted). */
 export function venueListingOf(m: VenueMarketState): ListingState {
   if (!m.listing.open) return 'upcoming';
   if (m.listing.delisted || m.status === 'delisted') return 'delisted';
@@ -105,24 +123,25 @@ export function venueListingOf(m: VenueMarketState): ListingState {
   return venueModeOf(m) === 'OPEN' ? 'open' : 'halted';
 }
 
-/** A venue spot market as a row of the markets list: tradeable only when it is open, with no delisting set, in mode OPEN. */
 export function venueMarketRow(m: VenueMarketState): MarketRow {
   const listing = venueListingOf(m);
   return {
     symbol: m.symbol,
     base: m.baseAsset,
     quote: m.quoteAsset,
-    orderable: listing === 'open',
+    orderable: listing === 'open' && m.assetClass !== 'equity',
     tickSize: m.tickSize,
     lotSize: m.lotSize,
     minAmount: null,
     listedAt: m.listing.opensAt,
     listing,
     delistsAt: m.listing.delistsAt,
+    assetClass: m.assetClass ?? null,
+    venue: true,
+    ...(m.zone === 'higher_risk' || m.status === 'limit_only' ? { limitOnly: true as const } : {}),
   };
 }
 
-/** Session and maintenance status per venue market for MarketsList (J-cex-spot-14 #5 #6). */
 export function venueListingStatuses(states: VenueMarketStates): Readonly<
   Record<
     string,

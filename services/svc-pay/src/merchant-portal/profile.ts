@@ -22,12 +22,6 @@ import { SHUT } from '../owner-pay-grant-recheck.js';
 
 type PayLookup = Pick<PayService, 'getMerchant' | 'getMerchantByUserId'>;
 
-/**
- * The person writing a profile change, and the scope their session still holds for it (`profileWrite`
- * in router.ts). `pay:write` is the verified owner's scope. A session on `pay:onboard` alone may write
- * only as the owner of a business that is not verified yet, or as an admin of a verified one: the two
- * people the owner grant law never gives `pay:write`.
- */
 export interface ProfileWriter {
   readonly userId: string;
   readonly scope: 'pay:write' | 'pay:onboard';
@@ -201,9 +195,6 @@ export class MerchantProfileService {
          WHERE merchant_id = ${input.merchantId} AND status IN ('pending', 'pending_review') LIMIT 1`;
         if (pending[0] && sensitiveKeys.length > 0) throw new PortalError('pay.profile_change_pending', 'conflict');
         const before = fieldsOf(current);
-        // A dossier already in review must not pick up a new legal identity.
-        // Any sensitive key refuses the whole request: display name and contact
-        // fields in the same body are not written, and the version stays put.
         if (sensitiveKeys.length > 0 && current.kyb_status === 'pending') {
           throw new PortalError('pay.profile_kyb_pending', 'conflict');
         }
@@ -303,12 +294,6 @@ export class MerchantProfileService {
     );
   }
 
-  /**
-   * INTAFACED compliance decide. Applies a sensitive proposal only on approve.
-   * The caller is an operator: there is no merchant-ownership fence, matching
-   * `merchant.decideKyb`. A maker who is no longer owner or active admin is
-   * auto-rejected and the live identity is left as it was.
-   */
   async review(
     reviewerId: string,
     input: {
@@ -356,10 +341,6 @@ export class MerchantProfileService {
     );
   }
 
-  /**
-   * Merchant opt-in for a second owner/admin before compliance review. Default off. The owner's alone: an admin it
-   * binds must not be able to switch it off and then submit straight to review.
-   */
   async setSecondApproval(writer: ProfileWriter, input: { merchantId: string; enabled: boolean }) {
     await this.manageFence(writer, input.merchantId, { ownerOnly: true });
     const rows = await this.sql<Array<{ profile_second_approval: boolean }>>`
@@ -372,12 +353,6 @@ export class MerchantProfileService {
     return { merchantId: input.merchantId, enabled: row.profile_second_approval };
   }
 
-  /**
-   * Compliance review must see a real `pending_review` row, bound to the change
-   * hash the reviewer presented, before it consumes a founder approval. A
-   * missing id, a closed or still-with-the-merchant row, and a different hash
-   * refuse here, so the approval is not spent.
-   */
   async assertPendingReview(merchantId: string, requestId: string, expectedChangeHash: string): Promise<void> {
     const rows = await this.sql<Array<{ status: string; change_hash: string }>>`
       SELECT status, change_hash FROM pay.merchant_profile_changes
@@ -415,7 +390,6 @@ export class MerchantProfileService {
        WHERE request_id = ${requestId}`;
   }
 
-  /** Owner of the merchant row, or an active admin. A removed or demoted maker is not. */
   private async makerAuthorized(sql: Queryable, merchantId: string, makerId: string): Promise<boolean> {
     const owners = await sql<Array<{ user_id: string }>>`SELECT user_id FROM pay.merchants WHERE id = ${merchantId}`;
     if (owners[0]?.user_id === makerId) return true;
@@ -437,16 +411,6 @@ export class MerchantProfileService {
     });
   }
 
-  /**
-   * Owner, or an active admin of this merchant. A PayFac parent is not a writer. Missing and foreign are one refusal.
-   * The rules then hang on this merchant, never on the scope alone, because a `pay:write` session may be one an admin
-   * holds as the owner of some other business:
-   * - nobody writes to a suspended or closed business;
-   * - the owner writes on `pay:write`, or on `pay:onboard` before verification (a verified owner without `pay:write`
-   *   has had it withdrawn);
-   * - an admin writes only on a verified business, on either scope (the owner grant law never gives an admin
-   *   `pay:write` for the business they work for).
-   */
   private async manageFence(writer: ProfileWriter, merchantId: string, opts: { ownerOnly?: boolean } = {}): Promise<void> {
     const userId = writer.userId;
     const [merchant, role] = await Promise.all([

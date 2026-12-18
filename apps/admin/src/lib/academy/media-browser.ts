@@ -1,4 +1,3 @@
-/** Browser hop for course files. Same-origin BFF only; the CSRF nonce is fetched per change. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { MediaDeskReply, MediaView } from './media-model';
 import { isRecord } from '@intafaced/contracts/guards';
@@ -46,7 +45,6 @@ function answerOf(answer: unknown): MediaDeskReply {
   return unknown('The console answered in a shape it does not understand.');
 }
 
-/** A caption file or a second confirm. A dropped connection is an unknown outcome, never repeated on its own. */
 export async function postMediaChange(body: Record<string, unknown>): Promise<MediaDeskReply> {
   let headers: Record<string, string>;
   try {
@@ -70,7 +68,6 @@ export async function postMediaChange(body: Record<string, unknown>): Promise<Me
 
 const hex = (buffer: ArrayBuffer) => Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, '0')).join('');
 
-/** One file: its SHA-256 here, then its bytes to the console, which declares, uploads and has svc-academy check it. */
 export async function uploadCourseFile(itemId: string, kind: 'video' | 'handout', file: File): Promise<MediaDeskReply> {
   let headers: Record<string, string>;
   try {

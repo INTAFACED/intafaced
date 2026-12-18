@@ -1,8 +1,3 @@
-/**
- * The legs of an OCO parent, stored under its deterministic order id before the hold is placed, so a resubmit
- * from a booked hold_unknown row sends the same legs instead of a plain limit.
- * Its own module: trade-service.ts reads it, and oco-place.ts imports trade-service.ts.
- */
 import type { Sql } from 'postgres';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { orderIdFor } from './ids.js';
@@ -44,27 +39,6 @@ export async function rememberOcoIntent(
   }
 }
 
-/** The stored OCO legs for a parent order id, shaped as placement input, or null when it is not an OCO. */
-export async function readOcoIntent(
-  sql: Sql,
-  orderId: string,
-): Promise<{ oco: true; takeProfit: { stopPrice: string }; stopLoss: { stopPrice: string; price?: string } } | null> {
-  const rows = await sql<Array<{ take_profit: string; stop_loss: string; stop_loss_limit: string | null }>>`
-    SELECT take_profit::text, stop_loss::text, stop_loss_limit::text FROM trade.order_oco_intent WHERE order_id = ${orderId}
-  `;
-  const row = rows[0];
-  if (!row) return null;
-  return {
-    oco: true,
-    takeProfit: { stopPrice: formatAmount(parseAmount(row.take_profit)) },
-    stopLoss: {
-      stopPrice: formatAmount(parseAmount(row.stop_loss)),
-      ...(row.stop_loss_limit === null ? {} : { price: formatAmount(parseAmount(row.stop_loss_limit)) }),
-    },
-  };
-}
-
-/** Remove the intent for this parent id when no order row exists under it. A real order keeps its intent. */
 export async function forgetOcoIntentWithoutOrder(
   sql: Sql,
   userId: string,
@@ -80,7 +54,6 @@ export async function forgetOcoIntentWithoutOrder(
   `;
 }
 
-/** The stored legs for many parent order ids at once (orders lists), keyed by order id; ids with no intent are absent. */
 export async function readOcoIntents(
   sql: Sql,
   orderIds: readonly string[],

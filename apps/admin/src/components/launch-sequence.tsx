@@ -7,16 +7,6 @@ import { Chip } from '@/components/chip';
 import { DROP_LABELS, dropLabel, flagsTurnedOnAt, isDrop, offClockFlags } from '@/lib/drops';
 import { flagStates } from '@/lib/flag-state';
 
-/**
- * LAUNCH SEQUENCE — §11 "the drop sequence is configuration, not deployment
- * risk", rendered so an operator can check that claim before pulling the lever.
- *
- * The table is derived from `FLAG_REGISTRY` (each flag's `drop`) and every
- * cumulative count comes from `resolveAll()`. The only thing this file adds is
- * the six human drop names, which live in the doctrine table and not yet in
- * `flags.ts` — see `src/lib/drops.ts`.
- */
-
 export interface LaunchSequenceProps {
   currentDrop: Drop;
   flagEnv: Record<string, string>;
@@ -88,7 +78,7 @@ export function LaunchSequence({ currentDrop, flagEnv }: LaunchSequenceProps) {
       )}
 
       <Panel title="§11 drop table" className="adm-flush">
-        <div className="adm-scroll">
+        <div className="adm-scroll" tabIndex={0} role="region" aria-label="Drop table">
           <table className="adm-table">
             <thead>
               <tr>
@@ -134,8 +124,6 @@ export function LaunchSequence({ currentDrop, flagEnv }: LaunchSequenceProps) {
                         )}
                         {isPreview && !isCurrent && <Chip tone="info">Previewing</Chip>}
                         {!isCurrent && !isPreview && (
-                          // `DROP_ORDER` is private to flags.ts, so ordering is read
-                          // off the exported `DROPS` tuple rather than guessed at.
                           <Chip tone="dark">{DROPS.indexOf(row.drop) < DROPS.indexOf(currentDrop) ? 'Passed' : 'Ahead'}</Chip>
                         )}
                       </span>
@@ -162,7 +150,7 @@ export function LaunchSequence({ currentDrop, flagEnv }: LaunchSequenceProps) {
           {newlyLive.length === 0 ? (
             <p className="adm-empty">Nothing changes. Drop {preview} turns on no flag that is not already live.</p>
           ) : (
-            <div className="adm-scroll">
+            <div className="adm-scroll" tabIndex={0} role="region" aria-label="Flags newly live">
               <table className="adm-table">
                 <thead>
                   <tr>

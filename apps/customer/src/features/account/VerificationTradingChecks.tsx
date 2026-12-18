@@ -3,13 +3,13 @@ import { countryOptions } from '../public';
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import { Button, Checkbox, Field } from '@intafaced/ui/lit';
+import { SelectField } from '@intafaced/ui/lit/templates';
 import { Failure, Loading } from './kit-parts';
 import { verificationTradingCopy as copy } from './verification-trading-copy';
 import { IDENTITY_KYC_TRADING_CHECKS_READ, IDENTITY_KYC_TRADING_CHECKS_RUN } from '@intafaced/contracts/identity-kyc-procedures';
 
 type Words = 'paused' | 'unconfigured' | 'birthUnknown' | 'unconfirmed' | 'countryInvalid' | 'regionBlocked' | 'nameInvalid' | 'levelHeld';
 
-/** What a refusal from `kyc.tradingChecks.run` says, by its code. A code not listed shows the service's own failure. */
 const REFUSED: Readonly<Record<string, Words>> = {
   'kyc.screening_list_unset': 'paused',
   'kyc.trading_checks_unconfigured': 'unconfigured',
@@ -21,24 +21,13 @@ const REFUSED: Readonly<Record<string, Words>> = {
   'kyc.level_held': 'levelHeld',
 };
 
-/**
- * The trading checks (J-cex-spot-01 #3; OWNER 258 (4): "trading-only users get country and sanctions checks. The full ID
- * vendor comes with the bank."). The person gives their legal name and confirms the country they live in (the one given
- * at sign-up comes pre-filled); identity runs the checks. Cleared reads "Verified for trading"; a hold reads a neutral
- * "under review". No document, photo or outside check is asked for here. `onDone` reads the page again.
- */
 export function VerificationTradingChecks({
   disabled,
   onDone,
   levelHeld = false,
 }: {
   disabled: boolean;
-  onDone: () => void;
-  /**
-   * Whether the account already holds a verification level (any level above none), read from `kyc.status`; `null` while
-   * that read is in flight. A held level already covers trading, and identity refuses the checks with `kyc.level_held`,
-   * so the form is never offered to a verified person.
-   */
+  onDone: (state: 'cleared' | 'held') => void;
   levelHeld?: boolean | null;
 }) {
   const { api, userId } = useSession();
@@ -81,7 +70,7 @@ export function VerificationTradingChecks({
     setBusy(false);
     if (!answer.ok) return setRefused({ code: answer.code ?? null, failure: answer });
     reload();
-    onDone();
+    onDone(answer.data.state);
   }
 
   if (view.state !== 'not_run')
@@ -130,30 +119,18 @@ export function VerificationTradingChecks({
           onChange={(event) => setLegalName(event.target.value)}
           hint={t('legalNameHint')}
         />
-        <label className="lt-field">
-          <span>
-            <Copy k="country" />
-          </span>
-          <select
-            name="trading-country"
-            required
-            value={chosen}
-            disabled={disabled || busy}
-            onChange={(event) => {
-              setCountry(event.target.value);
-              setConfirmed(false);
-            }}
-          >
-            <option value="" disabled>
-              {t('countryPick')}
-            </option>
-            {countries.map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SelectField
+          label={<Copy k="country" />}
+          name="trading-country"
+          required
+          value={chosen}
+          disabled={disabled || busy}
+          onChange={(value) => {
+            setCountry(value);
+            setConfirmed(false);
+          }}
+          options={[{ value: '', label: t('countryPick'), disabled: true }, ...countries.map((c) => ({ value: c.code, label: c.name }))]}
+        />
         <Checkbox required checked={confirmed} disabled={disabled || busy || !chosen} onCheckedChange={setConfirmed}>
           {t('confirm', { country: chosenName || '…' })}
         </Checkbox>

@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { type AcademyAnswerMode, type AcademyAssignmentView, type AcademySubmissionState } from '@intafaced/contracts/academy-courses';
 import { Button } from '@intafaced/ui/lit';
 import { FileField, TextAreaField } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 import { useResource } from '../../shared/resource';
+import { useKept } from '../../shared/kept';
 import { useApi } from '../session';
 import { academyCodeOf, academyRefusalText } from './academy-flows';
 import { academyLmsCopy as copy } from './academy-lms-copy';
@@ -33,20 +35,11 @@ const STATE_KEYS = {
   withdrawn: 'asgStateWithdrawn',
 } as const satisfies Record<AcademySubmissionState, string>;
 
-/** A byte count in the largest binary unit it fills: 1048576 is "1 MiB". */
 export function byteSize(bytes: number): string {
   if (bytes >= 1_048_576) return `${+(bytes / 1_048_576).toFixed(1)} MiB`;
   if (bytes >= 1024) return `${+(bytes / 1024).toFixed(1)} KiB`;
   return `${bytes} B`;
 }
-
-const when = (iso: string, language: string) => {
-  try {
-    return new Intl.DateTimeFormat(language, { dateStyle: 'long', timeStyle: 'short' }).format(new Date(iso));
-  } catch {
-    return iso;
-  }
-};
 
 async function base64Of(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -55,21 +48,18 @@ async function base64Of(file: File): Promise<string> {
   return btoa(binary);
 }
 
-/** A share of the points ("0.1", up to four places) as a percentage with up to two places ("10", "3.33"), worked out in digits. */
-export function percentOf(share: string): string {
+function percentOf(share: string): string {
   const [whole, frac = ''] = share.split('.');
   const basis = BigInt(whole! + frac.padEnd(4, '0').slice(0, 4));
   const hundredths = (basis % 100n).toString().padStart(2, '0').replace(/0+$/, '');
   return hundredths ? `${basis / 100n}.${hundredths}` : `${basis / 100n}`;
 }
 
-/** A refusal this page words itself, with the code the service would have sent. */
 const refusalOf = (code: string): Failure => ({ ok: false, reason: 'error', message: code, code });
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Outcome = { kind: 'refused'; failure: Failure } | { kind: 'uncertain' } | { kind: 'done'; version: number };
 
-/** The outcome line under the form: a typed refusal with its code, a lost reply, or the version handed in. */
 function OutcomeLine({ outcome, retry }: { outcome: Outcome; retry?: () => void }) {
   const { t } = copy.useCopy();
   if (outcome.kind === 'done')
@@ -84,7 +74,6 @@ function OutcomeLine({ outcome, retry }: { outcome: Outcome; retry?: () => void 
         {t('asgUncertain')}
       </p>
     );
-  // Here the store that would hold the file is what is missing, not a recording.
   const words =
     academyCodeOf(outcome.failure) === 'academy.video_storage_unconfigured' ? t('asgStorageUnset') : academyRefusalText(outcome.failure, t);
   return (
@@ -94,7 +83,6 @@ function OutcomeLine({ outcome, retry }: { outcome: Outcome; retry?: () => void 
   );
 }
 
-/** What the brief asks for, line by line, with the owner's file limits or that they are not set. */
 function Asks({ data, t }: { data: AcademyAssignmentView; t: T }) {
   const fileMode = t(MODE_KEYS[data.file]);
   const { maxBytes, types } = data.fileLimits;
@@ -115,10 +103,9 @@ function Asks({ data, t }: { data: AcademyAssignmentView; t: T }) {
   );
 }
 
-/** The learner's own hand-ins, newest first. Pure: the view arrives as props. */
-export function AssignmentSubmissions({ data }: { data: AcademyAssignmentView }) {
+function AssignmentSubmissions({ data }: { data: AcademyAssignmentView }) {
   const { t } = copy.useCopy();
-  const { language } = usePreferences();
+  const { timeZone } = usePreferences();
   if (data.submissions.length === 0)
     return (
       <p className="lt-muted" data-testid="assignment-submissions">
@@ -133,7 +120,7 @@ export function AssignmentSubmissions({ data }: { data: AcademyAssignmentView })
           <span data-testid="academy-lms-meta" className="lt-actions lt-hint">
             <span>{t(STATE_KEYS[s.state])}</span>
             <span>{s.late ? t('asgLate') : data.dueAt ? t('asgOnTime') : null}</span>
-            <span>{t('asgSubmittedAt', { date: when(s.submittedAt, language) })}</span>
+            <span>{t('asgSubmittedAt', { date: stamp(s.submittedAt, timeZone) })}</span>
           </span>
           {s.text && (
             <p className="lt-muted" lang="und">
@@ -151,11 +138,7 @@ export function AssignmentSubmissions({ data }: { data: AcademyAssignmentView })
   );
 }
 
-/**
- * The learner's grade on their newest graded hand-in (AC-assignments-02): score of points and the comment, never who
- * graded it. Mark as read is sent once per grade; the same version again is answered as stored.
- */
-export function AssignmentGrade({
+function AssignmentGrade({
   grade,
   marking,
   onMarkRead,
@@ -165,7 +148,7 @@ export function AssignmentGrade({
   onMarkRead: (version: number, n: number) => void;
 }) {
   const { t } = copy.useCopy();
-  const { language } = usePreferences();
+  const { timeZone } = usePreferences();
   if (!grade)
     return (
       <p className="lt-muted" data-testid="assignment-grade">
@@ -178,7 +161,7 @@ export function AssignmentGrade({
       <strong>{t('grdScore', { score: grade.score, points: grade.points })}</strong>
       {grade.entered !== null && <p data-testid="assignment-grade-late">{t('grdLate', { entered: grade.entered })}</p>}
       <span data-testid="academy-lms-meta" className="lt-actions lt-hint">
-        {t('grdForVersion', { version: grade.version, date: when(grade.gradedAt, language) })}
+        {t('grdForVersion', { version: grade.version, date: stamp(grade.gradedAt, timeZone) })}
       </span>
       <p lang="und" className="lt-pre-wrap">
         {grade.comment ?? t('grdNoComment')}
@@ -194,10 +177,9 @@ export function AssignmentGrade({
   );
 }
 
-/** The brief, its due date and points, what to hand in and the course's late rule. Pure. */
-export function AssignmentBrief({ data }: { data: AcademyAssignmentView }) {
+function AssignmentBrief({ data }: { data: AcademyAssignmentView }) {
   const { t } = copy.useCopy();
-  const { language } = usePreferences();
+  const { timeZone } = usePreferences();
   return (
     <div className="lt-stack">
       <nav className="lt-toolbar" aria-label={t('breadcrumb')}>
@@ -206,12 +188,12 @@ export function AssignmentBrief({ data }: { data: AcademyAssignmentView }) {
         </a>
       </nav>
       <p data-testid="academy-lms-meta" className="lt-actions lt-hint">
-        <span data-testid="assignment-due">{data.dueAt ? t('asgDue', { date: when(data.dueAt, language) }) : t('asgNoDue')}</span>
+        <span data-testid="assignment-due">{data.dueAt ? t('asgDue', { date: stamp(data.dueAt, timeZone) }) : t('asgNoDue')}</span>
         <span data-testid="assignment-points">{t('asgPoints', { points: data.points })}</span>
       </p>
       {data.extension && (
         <p className="lt-actions lt-hint" data-testid="assignment-extension">
-          <span lang="und">{t('asgExtended', { date: when(data.extension.dueAt, language), reason: data.extension.reason })}</span>
+          <span lang="und">{t('asgExtended', { date: stamp(data.extension.dueAt, timeZone), reason: data.extension.reason })}</span>
         </p>
       )}
       <section aria-label={t('asgBrief')}>
@@ -230,12 +212,6 @@ export function AssignmentBrief({ data }: { data: AcademyAssignmentView }) {
   );
 }
 
-/**
- * An assignment's page in a course staff made (AC-assignments-01), signed in. The brief and the learner's own hand-ins
- * come from one read. Hand in sends the file first (when there is one), then version n of the hand-in, where n is the
- * version this page read: a lost reply re-reads the stored hand-ins and never sends again under a new version, so a
- * retry is the same hand-in. A refusal names its reason and leaves the answer on the page.
- */
 export function AcademyAssignment({ slug, itemId }: { slug: string; itemId: string }) {
   const api = useApi();
   const { t } = copy.useCopy();
@@ -246,16 +222,13 @@ export function AcademyAssignment({ slug, itemId }: { slug: string; itemId: stri
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const inFlight = useRef(false);
-  // After a lost reply the next press resends the same version, so a hand-in that did land is answered, not repeated.
   const [retryVersion, setRetryVersion] = useState<number | null>(null);
-  // A re-read after a hand-in keeps the page (and what is typed in it) on screen until the new read lands.
-  const [last, setLast] = useState<AcademyAssignmentView | null>(null);
+  const [marked, setMarked] = useState<AcademyAssignmentView | null>(null);
   const [marking, setMarking] = useState(false);
   const [readRefused, setReadRefused] = useState<Failure | null>(null);
   const ready = view.resource.status === 'ready' ? view.resource.data : null;
-  useEffect(() => {
-    if (ready) setLast(ready);
-  }, [ready]);
+  if (ready && marked) setMarked(null);
+  const last = useKept(ready ?? marked);
 
   const wrongAddress = !GUID.test(itemId) || (ready !== null && ready.courseSlug !== slug);
   if (view.resource.status === 'failed' || wrongAddress) {
@@ -294,7 +267,6 @@ export function AcademyAssignment({ slug, itemId }: { slug: string; itemId: stri
           contentType: file.type || 'application/octet-stream',
           contentBase64: await base64Of(file),
         });
-        // The same file again is the same stored row, so a lost upload reply is safe to send again from here.
         if (!uploaded.ok)
           return setOutcome(uploaded.reason === 'uncertain' ? { kind: 'uncertain' } : { kind: 'refused', failure: uploaded });
         fileId = uploaded.data.id;
@@ -310,7 +282,6 @@ export function AcademyAssignment({ slug, itemId }: { slug: string; itemId: stri
     } finally {
       inFlight.current = false;
       setSending(false);
-      // What Academy stored is what the page shows, whatever the reply said.
       view.reload();
     }
   };
@@ -320,7 +291,7 @@ export function AcademyAssignment({ slug, itemId }: { slug: string; itemId: stri
     setReadRefused(null);
     const marked = await api.call(ACADEMY_MARK_FEEDBACK_READ, { itemId, version, n });
     setMarking(false);
-    if (marked.ok) setLast(marked.data);
+    if (marked.ok) setMarked(marked.data);
     else if (marked.reason !== 'uncertain') setReadRefused(marked);
     view.reload();
   };

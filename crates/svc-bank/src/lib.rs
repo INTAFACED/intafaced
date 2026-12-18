@@ -28,6 +28,7 @@ pub mod env;
 pub mod errors;
 pub mod errors_table;
 pub mod global;
+pub mod kyc_gates;
 pub mod loans;
 pub mod migrate;
 pub mod ops_approval;

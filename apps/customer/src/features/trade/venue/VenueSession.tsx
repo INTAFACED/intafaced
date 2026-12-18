@@ -1,29 +1,37 @@
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { bindLiveKey, createTradingSessionApi, heldKey, joinLiveSession, keyFor, usePolled, useWallet, type HeldKey } from '../../protocol';
+import { Sheet } from '@intafaced/ui/lit/templates';
+import { uiCopy } from '../../../shared/ui-copy';
+import {
+  bindLiveKey,
+  createTradingSessionApi,
+  heldKey,
+  joinLiveSession,
+  keyFor,
+  useConnectWallet,
+  usePolled,
+  useWallet,
+  WalletAccountLink,
+  type HeldKey,
+} from '../../protocol';
+import { isHiddenPath } from '../../../app/feature-registry';
+import { useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { useSession } from '../../session';
 import { venueCopy } from './venue-copy';
 import { VENUE_POLL_MS } from './poll';
 import { useVenueApi } from './venue-words';
-import { DeskSigningContext } from './VenueKit';
+import { DeskSigningContext, SESSION_NEEDED } from './VenueKit';
 import { sessionLine, startSession, type SessionSigning, type SessionStartResult } from './session-signer';
 import { preparedAnswerSchema, walletTypedData, type VenueUp } from '../venue-api';
 
-/**
- * The trading session on the desk (session-signer.ts): on a venue whose orders a session key signs, this sign-in's
- * session for the connected wallet, read every VENUE_POLL_MS from svc-trade's record (which reads the venue's own list of
- * agents), and the key this tab holds for it. `signing` is what `useVenueActions` signs with; nothing here signs an order.
- */
 export function useDeskSession(owner: string | null, status: VenueUp) {
   const { api, userId } = useSession();
   const tradesSignedBy = status.tradesSignedBy ?? 'owner_wallet';
   const on = tradesSignedBy === 'session_key' && owner !== null && userId !== null;
   const sessions = useMemo(() => createTradingSessionApi(api), [api]);
-  // The key this tab holds for the person, re-read from the tab's storage whenever this desk starts or ends a session.
   const [held, setHeld] = useState<HeldKey | null>(() => (userId ? heldKey(userId) : null));
-  // Each read of the session: when it is live under a key another of the person's tabs holds, this tab takes that key
-  // too (the venue keeps one per account), so no tab needs its own approval.
   const read = usePolled(
     async (signal) => {
       if (!on || !owner) return null;
@@ -41,18 +49,45 @@ export function useDeskSession(owner: string | null, status: VenueUp) {
   const current = read.data?.current ?? null;
   const live = on && read.data && keyFor(current, held) === 'use' ? held : null;
   const signing: SessionSigning = useMemo(() => ({ tradesSignedBy, live }), [tradesSignedBy, live]);
-  return { on, read: read.data !== null, failure: read.failure, current, held, setHeld, reload: read.reload, signing, sessions, userId };
+  const replaces = read.data?.next?.replaces ?? null;
+  return {
+    on,
+    read: read.data !== null,
+    failure: read.failure,
+    current,
+    replaces,
+    held,
+    setHeld,
+    reload: read.reload,
+    signing,
+    sessions,
+    userId,
+  };
 }
 export type DeskSession = ReturnType<typeof useDeskSession>;
 
 const DeskSessionContext = createContext<{ session: DeskSession; owner: string | null; status: VenueUp } | null>(null);
 
-/**
- * A desk's trading session for every room inside it: what its actions sign with (DeskSigningContext, which
- * `useVenueActions` and `useSignPrepared` read) and the panel `DeskSessionLine` shows where the desk places it.
- */
 export function DeskSessionProvider({ owner, status, children }: { owner: string | null; status: VenueUp; children: ReactNode }) {
   const session = useDeskSession(owner, status);
+  return (
+    <DeskSessionScope session={session} owner={owner} status={status}>
+      {children}
+    </DeskSessionScope>
+  );
+}
+
+export function DeskSessionScope({
+  session,
+  owner,
+  status,
+  children,
+}: {
+  session: DeskSession;
+  owner: string | null;
+  status: VenueUp;
+  children: ReactNode;
+}) {
   const value = useMemo(() => ({ session, owner, status }), [session, owner, status]);
   return (
     <DeskSessionContext.Provider value={value}>
@@ -61,33 +96,70 @@ export function DeskSessionProvider({ owner, status, children }: { owner: string
   );
 }
 
-/** The provided desk's session panel; nothing outside a `DeskSessionProvider`, with no wallet, or on a venue the wallet signs. */
 export function DeskSessionLine() {
   const desk = useContext(DeskSessionContext);
   return desk?.owner ? <VenueSessionPanel session={desk.session} owner={desk.owner} status={desk.status} /> : null;
 }
 
-/** The one panel: why the session is needed, its state in words, and Start or End. Nothing on a venue the wallet signs. */
-export function VenueSessionPanel({ session, owner, status }: { session: DeskSession; owner: string; status: VenueUp }) {
+export function useSessionWanted(code: string | undefined): boolean {
+  const desk = useContext(DeskSessionContext);
+  return code === SESSION_NEEDED && Boolean(desk?.owner) && desk?.session.on === true && desk.session.signing.live === null;
+}
+
+export function SessionStartHere({ code, onLive }: { code: string | undefined; onLive?: () => void }) {
+  const desk = useContext(DeskSessionContext);
+  const [startedHere, setStartedHere] = useState(false);
+  const live = Boolean(desk?.session.signing.live);
+  useWhenSet(startedHere && live ? true : null, () => {
+    setStartedHere(false);
+    onLive?.();
+  });
+  if (code !== SESSION_NEEDED || !desk?.owner) return null;
+  return (
+    <div data-testid="venue-session-here">
+      <VenueSessionPanel
+        session={desk.session}
+        owner={desk.owner}
+        status={desk.status}
+        startOnly
+        onStart={(result) => setStartedHere(result.kind === 'joined' || (result.kind === 'sent' && result.answer === 'accepted'))}
+      />
+    </div>
+  );
+}
+
+export function VenueSessionPanel({
+  session,
+  owner,
+  status,
+  startOnly = false,
+  onStart,
+}: {
+  session: DeskSession;
+  owner: string;
+  status: VenueUp;
+  startOnly?: boolean;
+  onStart?: (result: SessionStartResult) => void;
+}) {
   const { t } = venueCopy.useCopy();
   const { timeZone } = usePreferences();
   const wallet = useWallet();
+  const connect = useConnectWallet(wallet.sign);
   const venue = useVenueApi();
   const [said, setSaid] = useState<{ tone: 'status' | 'alert'; text: string } | null>(null);
+  const [unconnected, setUnconnected] = useState(false);
   const [busy, setBusy] = useState<'start' | 'end' | null>(null);
   const inFlight = useRef(false);
   if (!session.on || !session.userId) return null;
   const userId = session.userId;
   const line = session.read ? sessionLine(session.current, session.held) : null;
 
+  const at = (iso: string) => stamp(iso, timeZone);
+  const replaces = line?.offer === 'start' ? session.replaces : null;
+
   const until = (iso: string | null) => {
     if (!iso) return t('Session line live open');
-    try {
-      const time = new Intl.DateTimeFormat('en-GB', { timeZone, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
-      return t('Session line live', { time });
-    } catch {
-      return t('Session line live', { time: iso });
-    }
+    return t('Session line live', { time: stamp(iso, timeZone) });
   };
   const lineText = (): string | null => {
     if (!line) return null;
@@ -108,6 +180,7 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
     inFlight.current = true;
     setBusy(kind);
     setSaid(null);
+    setUnconnected(false);
     try {
       await work();
     } catch {
@@ -125,6 +198,7 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
         sessions: session.sessions,
         submit: venue.submit,
         sign: (typedData) => wallet.sign({ kind: 'typedData', typedData }),
+        connect,
         userId,
         owner,
         current: session.current,
@@ -133,6 +207,8 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
         forget: () => session.setHeld(null),
       });
       setSaid(startWords(result, t));
+      setUnconnected(result.kind === 'unconnected');
+      onStart?.(result);
     });
 
   const end = () =>
@@ -163,6 +239,13 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
           {lineText()}
         </p>
       ) : null}
+      {replaces ? (
+        <p role="status" data-testid="venue-session-replaces" data-started-in={replaces.startedIn}>
+          {t(replaces.startedIn === 'another_sign_in' ? 'Session start replaces other' : 'Session start replaces here', {
+            time: at(replaces.startedAt),
+          })}
+        </p>
+      ) : null}
       {said?.tone === 'alert' ? (
         <p role="alert" className="lt-refusal" data-testid="venue-session-said">
           {said.text}
@@ -172,7 +255,8 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
           {said.text}
         </p>
       ) : null}
-      {line ? (
+      {unconnected ? <WalletAccountLink address={owner} href={isHiddenPath('/wallet/venue') ? null : '/wallet/venue'} /> : null}
+      {line && !(startOnly && line.offer === 'end') ? (
         <div className="lt-actions">
           {line.offer === 'start' ? (
             <Button tone="primary" disabled={busy !== null} onClick={() => void start()} data-testid="venue-session-start">
@@ -189,7 +273,16 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
   );
 }
 
-/** The words for a start's result. A start that reached the venue says nothing more: the re-read line says the state. */
+export function ApproveDeskSheet({ onClose, ...panel }: { session: DeskSession; owner: string; status: VenueUp; onClose: () => void }) {
+  const { t } = venueCopy.useCopy();
+  const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
+  return (
+    <Sheet open title={t('Session ask')} onClose={onClose} closeLabel={ui('closeDialog')} closeLang={uiLanguage('closeDialog')}>
+      <VenueSessionPanel {...panel} />
+    </Sheet>
+  );
+}
+
 function startWords(
   result: SessionStartResult,
   t: ReturnType<typeof venueCopy.useCopy>['t'],
@@ -203,6 +296,10 @@ function startWords(
       return { tone: 'alert', text: result.detail ? t('Session line refused', { detail: result.detail }) : t('Session refused no detail') };
     case 'refused':
       return { tone: 'alert', text: result.message ? t('Session start refused', { detail: result.message }) : t('Session start failed') };
+    case 'unconnected':
+      return result.detail
+        ? { tone: 'alert', text: t('Session start refused', { detail: result.detail }) }
+        : { tone: 'status', text: t('Session connect declined') };
     case 'rejected':
       return { tone: 'status', text: t('Session rejected') };
     case 'wallet_failed':

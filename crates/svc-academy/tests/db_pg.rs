@@ -1,7 +1,3 @@
-//! The Academy's database parts against a real Postgres (`TEST_DATABASE_URL_ACADEMY` or `TEST_DATABASE_URL`, a server
-//! whose admin database name ends in `_test`): `svc-academy migrate` applies every built-in migration once and
-//! `--down` reverses them all; the transaction helper commits, rolls back on a refusal and runs at the isolation
-//! level asked; a failure carries its SQLSTATE. Without a URL it skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -77,7 +73,6 @@ impl TestDb {
         };
         let mut c = db.client();
         assert_test_database(&mut c);
-        // The database bootstrap's part (tooling/infra/postgres-init): the extensions and the schema.
         c.batch_execute(
             "CREATE EXTENSION IF NOT EXISTS \"pgcrypto\"; CREATE EXTENSION IF NOT EXISTS \"citext\"; CREATE SCHEMA IF NOT EXISTS \"academy\"",
         )
@@ -89,7 +84,6 @@ impl TestDb {
         Client::connect(&self.url, NoTls).unwrap()
     }
 
-    /// `svc-academy migrate [--down]`, the binary itself: its exit code and what it printed.
     fn migrate(&self, down: bool) -> (i32, String) {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_svc-academy"));
         cmd.arg("migrate").env("DATABASE_URL", &self.url);

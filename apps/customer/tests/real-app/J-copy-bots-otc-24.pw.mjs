@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import { approverSessions, makeContext, setFeeDiscountSchedule } from '../../../../tooling/scripts/local-test-gates.mjs';
 import { api, fromUnits, fund, journeyState, signOutBrowser, toUnits, tool } from './stack.mjs';
-import { fundedTrader, signIn, signUp } from './desk.mjs';
+import { fundedTrader, signIn, signUp, verifyBasic } from './desk.mjs';
 import { agePast } from './test-age.mjs';
 
 // J-copy-bots-otc-24, in the running app (docs/roadmap/journeys.json): ask the quote desk at /otc for a firm price on a
@@ -125,6 +125,12 @@ async function listedMakers(client) {
  */
 async function pickPair(page, scope, name, options = {}) {
   const select = scope.getByRole('combobox', { name });
+  // A native select (the app system's ChooseField) is picked by its value; its options are never "visible" to a click.
+  if ((await select.evaluate((node) => node.tagName, undefined, options)) === 'SELECT') {
+    await select.selectOption('BTC/USDT', options);
+    await expect(select).toHaveValue('BTC/USDT', options);
+    return;
+  }
   await expect(async () => {
     if ((await select.getAttribute('aria-expanded')) !== 'true') await select.click({ timeout: 5_000 });
     await page.getByRole('option', { name: 'BTC/USDT', exact: true }).click({ timeout: 5_000 });
@@ -387,15 +393,9 @@ test(`${J} #3 account below the desk level: refused trade.otc_level_insufficient
   expect(/(?:^| )minTier=(\S+)/.exec(status.statusLine)?.[1]).toBe(status.minTier);
 
   // A fresh account verified at Basic only: trade opens at Basic, so the request reaches the desk, which wants Full.
-  // (An account with no verification at all is refused earlier by the trade product's own gate, denied.kyc_required.)
+  // (An account cleared for trading only is refused earlier by the trade product's own gate, denied.kyc_required.)
   const below = await signUp(page, 'ob');
-  await page.goto('/verification');
-  await page.getByLabel('Level to request').selectOption({ label: 'Basic' });
-  await page.getByLabel('Country code').fill('DE');
-  await page.getByRole('button', { name: 'Review request' }).click();
-  await page.getByRole('button', { name: 'Submit this request' }).click();
-  await expect(page.getByText('Your reviewed request')).toBeVisible();
-  tool('local-test-gates.mjs', 'verify');
+  await verifyBasic(below);
   const gates = tool('local-test-gates.mjs', 'status');
   const tiers = JSON.parse(gates.slice(gates.indexOf('{'))).accounts.find((a) => a.handle === below.handle)?.tiers;
   expect(tiers).toContain('basic');
@@ -685,7 +685,7 @@ test(`${J} #5 board of requests: one quote per provider asked, grouped by status
   for (const g of served.groups) expect(g.count, g.status).toBe(g.requests.length);
 
   // The room shows that board: each group under "<Status> (<count>)" with the desk's count, its requests in the
-  // desk's order, and each request's quotes best first, with only the first marked Best and each TEST quote labelled.
+  // desk's order, and each request's quotes best first, with only the first marked Best.
   await page.reload();
   await expect(board(page)).toBeVisible();
   await expect(async () => {
@@ -697,7 +697,7 @@ test(`${J} #5 board of requests: one quote per provider asked, grouped by status
     );
   }).toPass({ timeout: 20_000 });
   const shownRequest = (await shownBoard(page)).flatMap((g) => g.requests).find((r) => r.rfqId === rfqId);
-  expect(shownRequest.quotes.map((q) => q.badges)).toEqual([['Best', 'TEST'], ['TEST'], ['TEST']]);
+  expect(shownRequest.quotes.map((q) => q.badges)).toEqual([['Best'], [], []]);
   const nameOf = Object.fromEntries(listed.makers.map((m) => [m.id, m.name]));
   expect(shownRequest.quotes.map((q) => q.line.split(': ')[0])).toEqual(request.quotes.map((q) => nameOf[q.makerId]));
   // Each line shows the service's price for that quote, in the request's quote asset.
@@ -809,7 +809,9 @@ test(`${J} #7 deferred settle: one posting inside the window, refused past it, "
   const before = await balances();
   await page.goto(`/otc?quoteId=${soonId}`);
   await expect(card(page).getByTestId('phase-line')).toContainText('Accepted, not settled');
-  await expect(card(page).getByTestId('settle-by')).toHaveText(/^Settle by \d{2} [A-Z][a-z]{2}, \d{2}:\d{2}/);
+  await expect(card(page).getByTestId('settle-by')).toHaveText(
+    /^Settle by (?:Today|Yesterday|\d{1,2} [A-Z][a-z]{2}(?: \d{4})?), \d{2}:\d{2}/,
+  );
   await card(page).getByRole('button', { name: 'Settle', exact: true }).click();
   await dialog(page).getByRole('button', { name: 'Settle now' }).click();
   await expect(card(page).getByTestId('phase-line')).toContainText('Settled. The trade is complete.');
@@ -850,7 +852,7 @@ test(`${J} #7 deferred settle: one posting inside the window, refused past it, "
     expect(blankBound.settleWindowMs).toBeNull();
     expect(blankBound.settleBy).toBe(blankBound.expiresAt);
     await expect(blank.getByTestId('settle-by')).toHaveText(
-      /^Not set: no deferral, settle by the quote expiry \d{2} [A-Z][a-z]{2}, \d{2}:\d{2}/,
+      /^Not set: no deferral, settle by the quote expiry (?:Today|Yesterday|\d{1,2} [A-Z][a-z]{2}(?: \d{4})?), \d{2}:\d{2}/,
     );
     const beforeBlank = await balances();
     await agePast('trade', 'otc-quote', blankId, blankBound.expiresAt);
@@ -934,7 +936,7 @@ test(`${J} #9 Convert at the desk price: the range, the quoted price and the set
   const range = await convertBounds(me);
   expect(range).not.toBeNull();
   const rangeText = await panel.getByTestId('convert-otc-range').textContent();
-  const [, min, max] = /^Desk size range:(\S+) to (\S+) BTC$/.exec(rangeText ?? '') ?? [];
+  const [, min, max] = /^Desk size range:\s*(\S+) to (\S+) BTC$/.exec(rangeText ?? '') ?? [];
   expect([shown(min), shown(max)]).toEqual([units(range.minQty), units(range.maxQty)]);
 
   // A size inside the range (and inside what the account holds after #7) is priced by the desk. The price on the page is
@@ -991,7 +993,7 @@ test(`${J} #9 Convert at the desk price: the range, the quoted price and the set
     await page.goto('/trade/convert');
     await pickPair(page, panel, 'Desk pair');
     await expect(panel.getByTestId('convert-otc-range')).toHaveText(
-      'Desk size range:Not setThe desk has no size range for conversions, so a request refuses.',
+      /^Desk size range:\s*Not set\s*The desk has no size range for conversions, so a request refuses\.$/,
     );
     const quotesBefore = await listedQuotes(me);
     const balancesBefore = await balances();

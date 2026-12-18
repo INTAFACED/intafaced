@@ -1,0 +1,51 @@
+/*
+ * The Support room (/support, /support/new, /support/tickets, /support/chat) draws on the desk's kit and renders
+ * outside the old wrapper. Its own element defaults, on the kit's roles, keep its headings, lines and links as
+ * the wrapper drew them; the kit's own parts and the global focus ring (components.css) do the rest. Each rule is
+ * wrapped in :where() as the old wrapper's were, so a kit part's own class still wins.
+ */
+.support-room {
+  min-inline-size: 0;
+}
+:where(.support-room),
+:where(.support-room) * {
+  box-sizing: border-box;
+}
+:where(.support-room) :is(h1, h2, h3, p) {
+  margin: 0;
+}
+:where(.support-room) h1 {
+  font-size: var(--lit-type-title-size);
+  line-height: var(--lit-type-title-line);
+  font-weight: 600;
+}
+:where(.support-room) h2 {
+  font-size: var(--lit-type-heading-size);
+  line-height: var(--lit-type-heading-line);
+  font-weight: 600;
+}
+:where(.support-room) h3 {
+  font-size: var(--lit-type-body-size);
+  line-height: var(--lit-type-body-line);
+  font-weight: 600;
+}
+:where(.support-room) small {
+  font-size: var(--lit-type-label-size);
+}
+:where(.support-room) a {
+  color: inherit;
+  text-decoration: none;
+}
+:where(.support-room) :is(button, input, select, textarea) {
+  font: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+:where(.support-room) :is(button, select) {
+  cursor: pointer;
+}
+:where(.support-room) button {
+  color: inherit;
+}
+:where(.support-room) button:disabled {
+  cursor: not-allowed;
+}

@@ -4,21 +4,19 @@ import type { AsOf, UserVenue, UserVenueAccount, UserVenueBalance, UserVenueFill
 import { VenueRefusalError } from '@intafaced/venue-contracts';
 import { partial } from '@intafaced/service-kit/testing';
 import { postBuilderFees } from '../builder-fee/builder-fee-poster.js';
+import { builderFeeRecon } from '../builder-fee/builder-fee-recon.js';
 import { InMemoryBuilderFeeStore, type BuilderFeeAccount } from '../builder-fee/builder-fee-store.js';
-import { AccountPace } from './account-pace.js';
+import { AccountPace, AccountReadPace } from './account-pace.js';
 import { InMemoryBalanceWatchStore } from './balance-watch-store.js';
 import { VenueBalanceWatch } from './balance-watch.js';
-
-// The balance watch and the builder-fee poster read a paced share of the accounts, so the box's weight at a venue
-// that limits it a minute stays the same however many accounts there are. A venue stand-in counts each read by account.
 
 const VENUE = 'hl-testnet';
 const owner = (i: number) => `0x${i.toString(16).padStart(40, '0')}`;
 
 const none = <T>(): AsOf<readonly T[]> => ({ venueId: VENUE, value: [], asOf: new Date(0), reportedAt: null });
 
-function countingVenue(opts: { refuse?: ReadonlySet<string> } = {}) {
-  const reads = { balances: new Map<string, number>(), fills: new Map<string, number>() };
+function countingVenue(opts: { refuse?: ReadonlySet<string>; now?: () => Date } = {}) {
+  const reads = { balances: new Map<string, number>(), fills: new Map<string, number>(), fillsAt: [] as number[] };
   const bump = (m: Map<string, number>, a: UserVenueAccount) => m.set(a.owner, (m.get(a.owner) ?? 0) + 1);
   const venue = partial<UserVenue>({
     venue: partial<UserVenue['venue']>({ id: VENUE }),
@@ -29,6 +27,7 @@ function countingVenue(opts: { refuse?: ReadonlySet<string> } = {}) {
     },
     fills: async (a: UserVenueAccount) => {
       bump(reads.fills, a);
+      reads.fillsAt.push(opts.now?.().getTime() ?? 0);
       if (opts.refuse?.has(a.owner)) throw new VenueRefusalError({ venueId: VENUE, code: 'not_offered', detail: 'TEST refusal' });
       return none<UserVenueFill>();
     },
@@ -56,7 +55,6 @@ describe('background readers keep their pace whatever the account count', () => 
     });
     const first = await watch.tick();
     expect(first).toMatchObject({ accounts: 200, read: 24, failed: 0 });
-    // Ticks every 15 s: 6 accounts each after the first minute's credit; 24 a minute.
     let perMinute = 0;
     for (let t = 0; t < 4; t++) {
       c.advance(15_000);
@@ -67,7 +65,6 @@ describe('background readers keep their pace whatever the account count', () => 
       c.advance(15_000);
       await watch.tick();
     }
-    // Ten minutes: 24 + 24 × 10 reads, each account once before any is read twice.
     expect(v.total(v.reads.balances)).toBe(264);
     expect(v.reads.balances.size).toBe(200);
     expect(Math.max(...v.reads.balances.values())).toBe(2);
@@ -100,7 +97,7 @@ describe('background readers keep their pace whatever the account count', () => 
     const run = () =>
       postBuilderFees({
         venue: async () => v.venue,
-        ledger: { post: async () => partial<LedgerTx>({ id: 'tx' }) },
+        ledger: { postRecipe: async () => partial<LedgerTx>({ id: 'tx' }) },
         store,
         ourOrders: async () => new Set(),
         now: c.now,
@@ -130,7 +127,7 @@ describe('background readers keep their pace whatever the account count', () => 
     const run = () =>
       postBuilderFees({
         venue: async () => v.venue,
-        ledger: { post: async () => partial<LedgerTx>({ id: 'tx' }) },
+        ledger: { postRecipe: async () => partial<LedgerTx>({ id: 'tx' }) },
         store,
         ourOrders: async () => new Set(),
         now: c.now,
@@ -144,5 +141,37 @@ describe('background readers keep their pace whatever the account count', () => 
     const began = c.now();
     expect(await run()).toMatchObject({ read: 2, complete: true });
     expect((await store.runState(VENUE)).lastCompleteAt).toEqual(began);
+  });
+
+  it('the scheduled recon reads 6 accounts a minute of 30, every account once, and never more than 6 in any minute', async () => {
+    const c = clock();
+    const v = countingVenue({ now: c.now });
+    const accounts: BuilderFeeAccount[] = Array.from({ length: 30 }, (_, i) => ({
+      userId: `user-${i}`,
+      account: { venueId: VENUE, owner: owner(i), subAccount: null },
+      since: new Date(Date.UTC(2026, 10, 27, 10, 0, 0)),
+    }));
+    const to = c.now();
+    const from = new Date(to.getTime() - 86_400_000);
+    const recon = await builderFeeRecon(
+      {
+        venue: async () => v.venue,
+        ledger: { getTxByKey: async () => null, balances: async () => [] },
+        store: new InMemoryBuilderFeeStore(() => accounts),
+        routedOrders: async () => new Map(),
+        builder: null,
+        now: c.now,
+        readPace: new AccountReadPace(6, c.now, async (ms) => {
+          c.advance(ms);
+        }),
+      },
+      from,
+      to,
+    );
+    expect(recon.venues[0]).toMatchObject({ state: 'read', verdict: 'nothing_to_compare' });
+    expect(v.reads.fills.size).toBe(30);
+    expect(v.total(v.reads.fills)).toBe(30);
+    for (const at of v.reads.fillsAt) expect(v.reads.fillsAt.filter((t) => t >= at && t < at + 60_000).length).toBeLessThanOrEqual(6);
+    expect(v.reads.fillsAt.at(-1)! - v.reads.fillsAt[0]!).toBe(290_000);
   });
 });

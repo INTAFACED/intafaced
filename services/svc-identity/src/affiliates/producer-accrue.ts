@@ -1,28 +1,14 @@
-/**
- * D26-P1-O2 residual — S2S producer accrue door.
- *
- * Trade/pay already post fees into `houseFees(<module>)`. Accrual rows were
- * operator-supplied via `affiliates.accrue` (`admin:write`). Producers cannot
- * hold that scope. This route is the same durable accrue (no ledger post)
- * behind service credentials, so a fill/fee can claim commission without
- * inventing rates.
- *
- * Path fence: does not wire svc-trade / svc-pay callers.
- * Does not invent IDENTITY_AFFILIATE_ACCRUAL_TIERS_JSON.
- */
-
 import type { FastifyInstance } from 'fastify';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { serviceOfRequest, type IdentityS2s } from '../s2s-door.js';
 import { z } from 'zod';
 import { accrueTreeUnderRateAuthority } from './accrual-tree-authority.js';
-import type { AccrualStore } from './accrual-store.js';
+import { AccrualConflictError, type AccrualStore } from './accrual-store.js';
 import { AccrualRateRefuseError } from './commission-rate-law.js';
 import type { AccrualTierLaw } from './commission-rate-law.js';
 import { CommissionError } from './commission.js';
-import { AffiliateProgrammeDepthUnsetError, requireProgrammeDepth } from './programme-depth.js';
+import { AffiliateProgrammeDepthInvalidError, AffiliateProgrammeDepthUnsetError, requireProgrammeDepth } from './programme-depth.js';
 
-/** Callers that own a live fee pool this mountain may accrue from. */
 export const AFFILIATE_PRODUCER_SOURCE_BY_SERVICE = {
   'svc-trade': 'trade',
   'svc-pay': 'pay',
@@ -48,24 +34,15 @@ const bodySchema = z
 
 export type AffiliateProducerAccrueDeps = {
   readonly internalSecret: string;
-  /** Per-service keys (S2S v3). Unset keeps the shared secret alone. */
   readonly s2s?: IdentityS2s;
   readonly referral: { loadParentMap(): Promise<ReadonlyMap<string, string>> };
   readonly freeze: { frozenIds(): Promise<ReadonlySet<string>> };
   readonly accruals: AccrualStore;
   readonly accrualTierLaw: AccrualTierLaw | undefined;
-  /** The partner programme depth (RC-campaigns-07). Undefined (blank) refuses every accrual. */
   readonly programmeDepth: number | undefined;
-  /** Stamps the payer's latest fee event for the referral lapse (CM-referral-01 RF-4), whether or not it earns commission. */
   readonly activity?: { recordFeeEvent(userId: string): Promise<void> };
 };
 
-/**
- * POST /internal/affiliates/accrue — durable tree accrue for fee producers.
- *
- * `retainRawBody` lives here so the route is reachable in tests without
- * booting `index.ts` (same reason as pay subscription cycle routes).
- */
 export function registerAffiliateProducerAccrue(app: FastifyInstance, deps: AffiliateProducerAccrueDeps): void {
   retainRawBody(app);
 
@@ -104,7 +81,6 @@ export function registerAffiliateProducerAccrue(app: FastifyInstance, deps: Affi
     }
 
     try {
-      // A fee event is activity even when it earns nothing (rates unset, a frozen referrer, a zero rate).
       await deps.activity?.recordFeeEvent(body.userId);
       const maxDepth = requireProgrammeDepth(deps.programmeDepth);
       const parent = await deps.referral.loadParentMap();
@@ -145,6 +121,12 @@ export function registerAffiliateProducerAccrue(app: FastifyInstance, deps: Affi
     } catch (err) {
       if (err instanceof AffiliateProgrammeDepthUnsetError) {
         return reply.code(412).send({ error: err.message, code: err.code });
+      }
+      if (err instanceof AffiliateProgrammeDepthInvalidError) {
+        return reply.code(400).send({ error: err.message, code: err.code });
+      }
+      if (err instanceof AccrualConflictError) {
+        return reply.code(409).send({ error: err.message, code: err.code });
       }
       if (err instanceof AccrualRateRefuseError) {
         return reply.code(412).send({

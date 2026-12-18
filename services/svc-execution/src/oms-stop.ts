@@ -1,19 +1,11 @@
-/**
- * Stop one running TWAP/VWAP/POV parent.
- *
- * Marks a running parent `stopped` and pauses so children take no new.
- * Residual is reported from confirmed EMS fills via ledger-client.
- * Existing children stay as EMS recorded them. This door never
- * invents a canceled order and does not touch matching.
- */
 import { add, formatAmount, ZERO, type Amount } from '@intafaced/ledger-client';
 import type { EmsOrderEvidence, EmsOrderStore } from './oms-ems-store.js';
 import type { AlgoPauseStore } from './oms-pause.js';
 import type { AlgoKind, ApprovedAlgoParentStore, RetainedAlgoSchedule } from './oms-start.js';
 
-export type OmsStopChildOutcome = 'live' | 'unknown' | 'already_stopped';
+type OmsStopChildOutcome = 'live' | 'unknown' | 'already_stopped';
 
-export type OmsStopChild = {
+type OmsStopChild = {
   readonly clientOrderId: string;
   readonly venueId: string;
   readonly outcome: OmsStopChildOutcome;
@@ -21,12 +13,12 @@ export type OmsStopChild = {
   readonly reason?: string;
 };
 
-export type OmsStopResidual = {
+type OmsStopResidual = {
   readonly filled: string;
   readonly remaining: string | null;
 };
 
-export type OmsStopOk = {
+type OmsStopOk = {
   readonly ok: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
   readonly stopped: true;
@@ -35,7 +27,7 @@ export type OmsStopOk = {
   readonly schedule: RetainedAlgoSchedule;
 };
 
-export type OmsStopRefuse =
+type OmsStopRefuse =
   | { readonly ok: false; readonly reason: 'parent_only'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }

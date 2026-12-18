@@ -6,7 +6,8 @@ import { expect, test } from './journey.mjs';
 import { answerAfterNavigation } from './navigation.mjs';
 import { settledAction } from './header-action.mjs';
 import { FAIL_FAST } from '../../../../tooling/scripts/journey-fail-fast.mjs';
-import { DEVICE_KEY, EDGE, ORIGIN, ROOT } from './stack.mjs';
+import { DEVICE_KEY, EDGE, ORIGIN, ROOT, pause } from './stack.mjs';
+import { untilBalanceRead } from './pay-read-retry.mjs';
 import { signUp, verify } from './desk.mjs';
 import { addAuthenticator, forgetSession, nextCode } from './identity-factors.mjs';
 
@@ -204,8 +205,8 @@ export async function payApiOf(who, kept) {
   const totp = (await import(path.join(ROOT, 'services/svc-identity/dist/auth/totp.js'))).totp;
   const next = await nextCode(totp, who.secret, who.step);
   kept(next.step);
-  // A refusal keeps its status and whole body, so a step can read the service's code past the message.
-  const send = async (route, body, token) => {
+  // One request, answered as its status, parsed body (null when not JSON) and raw text.
+  const once = async (route, body, token) => {
     const res = await fetch(`${EDGE}${route}`, {
       method: body === undefined ? 'GET' : 'POST',
       headers: { origin: ORIGIN, authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
@@ -218,8 +219,17 @@ export async function payApiOf(who, kept) {
     } catch {
       /* the body is kept as text for the error */
     }
-    if (!res.ok || !json?.result)
-      throw Object.assign(new Error(`${route} refused: ${res.status} ${text.slice(0, 400)}`), { status: res.status, body: text });
+    return { status: res.status, body: json, text };
+  };
+  // A read svc-pay refused because its ledger read missed its budget is read again (pay-read-retry.mjs); a write is
+  // sent once.
+  const request = (route, body, token) =>
+    body === undefined ? untilBalanceRead(() => once(route, body, token), { wait: pause }) : once(route, body, token);
+  // A refusal keeps its status and whole body, so a step can read the service's code past the message.
+  const send = async (route, body, token) => {
+    const { status, body: json, text } = await request(route, body, token);
+    if (status < 200 || status >= 300 || !json?.result)
+      throw Object.assign(new Error(`${route} refused: ${status} ${text.slice(0, 400)}`), { status, body: text });
     return json.result.data;
   };
   const login = await fetch(`${EDGE}/api/identity/trpc/auth.login`, {
@@ -239,10 +249,12 @@ export async function payApiOf(who, kept) {
     },
     /** The same query, answered whole (status and parsed body) and never thrown, so a step can read a refusal's typed code. */
     answer: async (procedure, input) => {
-      const res = await fetch(`${EDGE}/api/pay/trpc/${procedure}?input=${encodeURIComponent(JSON.stringify(input))}`, {
-        headers: { origin: ORIGIN, authorization: `Bearer ${token}` },
-      });
-      return { status: res.status, body: await res.json().catch(() => null) };
+      const { status, body } = await request(
+        `/api/pay/trpc/${procedure}?input=${encodeURIComponent(JSON.stringify(input))}`,
+        undefined,
+        token,
+      );
+      return { status, body };
     },
   };
 }
@@ -356,4 +368,29 @@ export async function everyRoomOpens(page) {
   expect(errors).toEqual([]);
   expect(asked.filter((url) => /founderAdmin/i.test(url))).toEqual([]);
   return visited;
+}
+
+let drainCtx;
+/**
+ * One whole pass of svc-pay's merchant webhook drain, begun after this call, through its signed job door
+ * (`/internal/jobs/webhook-drain`): what the 15 s timer's next pass does, without waiting for it. Answers what that pass
+ * did ({ ok, delivered, failed, unknown, disabled, paused? }); anything but a 200 fails the step with the answer.
+ */
+export async function drainPayWebhooks() {
+  drainCtx ??= import('../../../../tooling/scripts/local-test-gates.mjs').then((gates) => gates.makeContext({ log: () => {} }));
+  const ctx = await drainCtx;
+  const raw = '{}';
+  const res = await fetch(`${ctx.url('pay')}/internal/jobs/webhook-drain`, {
+    method: 'POST',
+    redirect: 'error',
+    headers: {
+      'content-type': 'application/json',
+      ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
+    },
+    body: raw,
+    signal: AbortSignal.timeout(120_000),
+  });
+  const answer = await res.json().catch(() => null);
+  if (res.status !== 200) throw new Error(`svc-pay webhook drain door refused: ${res.status} ${JSON.stringify(answer).slice(0, 300)}`);
+  return answer;
 }

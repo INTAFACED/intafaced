@@ -9,7 +9,6 @@ import { privacyReadLock } from './privacy.js';
 
 const retryableRefusals = new Set(['guest.notification_unconfigured', 'guest.configuration_unverified', 'guest.address_rate_limited']);
 
-/** Durable ingress retries use the same immutable business key. Notify owns provider-attempt uncertainty. */
 export class OutreachNotificationWorker {
   constructor(
     private readonly sql: Sql,
@@ -60,7 +59,6 @@ export class OutreachNotificationWorker {
       }
     } catch (error) {
       if (error instanceof OutreachNotificationError) failureCode = error.code;
-      /* The next ingress retry must retain the exact original wire. */
     }
     let status = 'pending',
       code: string | null = 'ops.crm.notification_acceptance_unknown',

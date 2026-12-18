@@ -14,23 +14,12 @@ export async function signIn(page, who) {
   await expect(page).not.toHaveURL(/\/login/);
 }
 
-/**
- * This browser has chosen Pro, as a person who switched once would have. The app opens in Simple for everyone (owner
- * decision 2026-10-26); a step whose text is about what Pro shows says so with this. A choice the page saves later stays.
- */
-export async function chosePro(page) {
-  await page.addInitScript((key) => {
-    const saved = JSON.parse(localStorage.getItem(key) ?? '{}');
-    if (!('layoutMode' in saved)) localStorage.setItem(key, JSON.stringify({ ...saved, layoutMode: 'pro' }));
-  }, 'intafaced.customer.view.v1');
-}
-
 /** A fresh TEST account, signed up in the browser (details, then the code the stack mails to its outbox file), with a
  * TEST password kept only in the run file (mode 600). */
-export async function signUp(page, prefix) {
+export async function signUp(page, prefix, options) {
   const handle = `${prefix}${Date.now().toString(36)}`;
   const who = { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(9).toString('base64url')}-9a` };
-  await signUpInBrowser(page, who);
+  await signUpInBrowser(page, who, options);
   await expect(page).not.toHaveURL(/\/register/);
   return who;
 }
@@ -62,15 +51,79 @@ async function verifyPending() {
   }
 }
 
+/**
+ * How long Review and Submit may wait for their button; each answers in well under a second. A tab made with
+ * `browser.newContext()` has no action timeout and is not in the test's failure pictures, so an unbounded press whose
+ * button never comes waits out the whole test and keeps nothing. Bounded, the press fails while the tab is open, and the
+ * failure names what the page showed.
+ */
+const PRESS_MS = 60_000;
+
+/** What the verification page showed when a press did not land, read from the page: never fails, never asserts. */
+async function verificationShown(page) {
+  try {
+    const shown = await page.evaluate(() => {
+      const form = document.querySelector('form:has([name="kyc-country"])');
+      const review = [...(form?.querySelectorAll('button[type=submit]') ?? [])][0];
+      const texts = (selector) => [...document.querySelectorAll(selector)].map((el) => el.textContent?.trim().slice(0, 160));
+      return {
+        path: location.pathname + location.search,
+        form: form ? 'shown' : 'absent',
+        level: form?.querySelector('select')?.value ?? null,
+        country: form?.querySelector('[name="kyc-country"]')?.value ?? null,
+        countryValid: form?.querySelector('[name="kyc-country"]')?.checkValidity() ?? null,
+        reviewDisabled: review ? review.disabled : null,
+        dialogs: texts('[role=dialog], [role=alertdialog], dialog[open]'),
+        alerts: texts('[role=alert], .lt-refusal'),
+        signInPrompt: document.body.innerText.includes('Sign in to continue'),
+        attempts: document.querySelector('[data-testid="verification__attempts"]')?.getAttribute('data-state') ?? null,
+      };
+    });
+    return `verification page: ${JSON.stringify(shown)}`;
+  } catch (err) {
+    return `verification page unread: ${String(err?.message ?? err).split('\n')[0]}`;
+  }
+}
+
+/**
+ * The account holds an approved Basic level. Verification offers a person cleared for trading (every sign-up) Full and
+ * up, so Basic is asked of identity's own door, and the stack's two TEST operators approve it.
+ */
+export async function verifyBasic(who) {
+  const client = await api(who);
+  const asked = await client.post('/api/identity/trpc/kyc.submit', { tier: 'basic', jurisdiction: 'DE' });
+  expect(asked.status, JSON.stringify(asked.body).slice(0, 300)).toBe(200);
+  const { refused } = await verifyPending();
+  const { body } = await client.get(`/api/identity/trpc/kyc.status?input=${encodeURIComponent(JSON.stringify({ limit: 10 }))}`);
+  const held = body.result.data;
+  expect(held.tier, JSON.stringify(refused)).toBe('basic');
+  expect(held.records.find((r) => r.id === asked.body.result.data.id)?.status, JSON.stringify(refused)).toBe('approved');
+}
+
 /** The signed-in person asks for a verification level (Full unless named); the stack's two TEST operators approve it
  * through identity's own door. The cookies are cleared after, so the next sign-in carries the new tier. */
 export async function verify(page, who, level = 'Full') {
+  if (level === 'Basic') {
+    await verifyBasic(who);
+    await signOutBrowser(page.context());
+    return;
+  }
   await page.goto('/verification');
-  await page.getByLabel('Level to request').selectOption({ label: level });
-  await page.getByLabel('Country code').fill('DE');
-  await page.getByRole('button', { name: 'Review request' }).click();
-  await page.getByRole('button', { name: 'Submit this request' }).click();
-  await expect(page.getByText('Your reviewed request')).toBeVisible();
+  try {
+    // The request form is one tap away, in the level's own rung.
+    await page
+      .locator(`[data-testid="verification__rung"][data-level="${level.toLowerCase()}"]`)
+      .getByRole('button', { name: 'Verify to unlock', exact: true })
+      .click({ timeout: PRESS_MS });
+    await page.getByLabel('Level to request').selectOption({ label: level });
+    await page.getByLabel('Country code').fill('DE');
+    await page.getByRole('button', { name: 'Review request' }).click({ timeout: PRESS_MS });
+    await page.getByRole('button', { name: 'Submit this request' }).click({ timeout: PRESS_MS });
+    await expect(page.getByText('Your reviewed request')).toBeVisible();
+  } catch (err) {
+    err.message += `\n${await verificationShown(page)}`;
+    throw err;
+  }
   const { accounts, refused } = await verifyPending();
   expect(accounts.find((a) => a.handle === who.handle)?.tiers, JSON.stringify(refused)).toContain(level.toLowerCase());
   await signOutBrowser(page.context());
@@ -181,12 +234,25 @@ export function placements(page) {
 }
 
 /**
- * Opens Home's "How this is worked out", the total's own fold where its provenance lines sit (closed by default). With
- * `within`, the fold of that total (Home can draw the partner's total before a wallet beside its own), else the first.
+ * Opens Home's "Where you stand": pressing the total opens the sheet where its parts, sources, "Needs you", "Get started"
+ * and the Money link sit. The sheet is modal, so close it (closeHow) before pressing anything on Home itself.
  */
-export async function openHow(page, within) {
-  const scope =
-    within ?? page.locator('[data-testid="home-standing"], [data-testid="home-standing-before-wallet"], [data-testid="home-hero"]');
-  const fold = scope.locator('[data-testid="standing-worked-out"], [data-testid="home-worked-out"]').first();
-  if ((await fold.getAttribute('open')) === null) await fold.locator('summary').click();
+export async function openHow(page) {
+  const sheet = page.getByTestId('home-where');
+  if (await sheet.isVisible()) return;
+  await page.getByTestId('home-label').getByRole('button', { name: 'Total balance', exact: true }).click({ timeout: 30_000 });
+  await expect(sheet).toBeVisible();
 }
+
+/** Opens Home's "Spendable now" from its figure: what it is made of, each part with its source, and Pay yourself. */
+export async function openSpendable(page) {
+  if (!(await page.getByTestId('home-spendable-sheet').isVisible())) await page.getByTestId('home-spendable').click({ timeout: 30_000 });
+  await expect(page.getByTestId('pay-yourself-home')).toBeVisible({ timeout: 30_000 });
+}
+
+async function closeSheet(sheet) {
+  await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(sheet).toBeHidden();
+}
+export const closeHow = (page) => closeSheet(page.getByTestId('home-where'));
+export const closeSpendable = (page) => closeSheet(page.getByTestId('home-spendable-sheet'));

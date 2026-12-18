@@ -3,11 +3,13 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
+import { walletSection } from './wallet-page.mjs';
 import { ROOT, api, fromUnits, journeyState, restartService, tool, toUnits } from './stack.mjs';
 import { reviewSheet, signIn, signUp, verify } from './desk.mjs';
 import { TEST_WALLET, installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { CHAIN_ID, TOKEN_USD, connectWhenAsked } from './dex.mjs';
 import { chainReceipt, payFault, rewardFunds, usdTransfers } from './reward-funds.mjs';
+import { claimVoucher, rebateAccrualProgress } from './rebate-coupon.mjs';
 import { ageRecord } from './test-age.mjs';
 import {
   continueInWallet,
@@ -397,7 +399,7 @@ test(`${J} #1 opens /campaigns/mine: the coupon, its kind and what it will do`, 
   await form.getByRole('button', { name: /Check this code/i }).click();
   await expect(page.getByTestId('voucher-validation')).toContainText('a fee-saver coupon');
   await expect(page.getByTestId('voucher-validation')).toContainText('50% off our builder fee on 2 venue orders');
-  await form.getByRole('button', { name: /Claim this voucher/i }).click();
+  await claimVoucher(page, form);
   const coupon = await couponOf(account, code);
   expect(coupon).toMatchObject({
     kind: 'fee_saver',
@@ -440,7 +442,7 @@ test(`${J} #2 places and fills an order with the coupon and a rank discount: the
   // The coupon (half off) beats the rank (25 bps of the fee off): the sheet names it, and our builder fee is the venue's own
   // preview of this order at the coupon's rate, not at the rate in force.
   const { sheet, price: worst } = await reviewSell(page, { type: 'market', amount: SELL.amount });
-  const clientId = (await line(sheet, 'client-id').innerText()).trim();
+  const clientId = await line(sheet, 'client-id').getAttribute('data-order-key');
   await expect(line(sheet, 'builder-fee-discount')).toHaveText(`Coupon ${code}: 50% off our builder fee, never the venue’s`);
   await expect(line(sheet, 'builder-fee-discount')).toHaveAttribute('data-source', 'coupon');
   const at = (p) => `${p.builderFee.value.amount} ${p.builderFee.value.asset}`;
@@ -479,7 +481,7 @@ test(`${J} #2 places and fills an order with the coupon and a rank discount: the
     tool('local-test-stack.mjs', 'stop', 'campaigns');
     await desk(page);
     const { sheet: down, price: downWorst } = await reviewSell(page, { type: 'market', amount: SELL.amount });
-    downClientId = (await line(down, 'client-id').innerText()).trim();
+    downClientId = await line(down, 'client-id').getAttribute('data-order-key');
     await expect(line(down, 'builder-fee-discount')).toHaveCount(0);
     const normal = await venuePreviewAt(owner, { type: 'market', price: downWorst, amount: SELL.amount }, downClientId, RATE.full);
     await expect(line(down, 'builder-fee')).toHaveText(at(normal));
@@ -502,7 +504,7 @@ test(`${J} #3 the coupon runs out during an order: that order keeps the builder 
 
   // A TEST limit sell resting above the book takes the coupon's last order.
   const { sheet } = await reviewSell(page, { type: 'limit', price: REST.price, amount: REST.amount });
-  const restingId = (await line(sheet, 'client-id').innerText()).trim();
+  const restingId = await line(sheet, 'client-id').getAttribute('data-order-key');
   await expect(line(sheet, 'builder-fee-discount')).toHaveAttribute('data-source', 'coupon');
   await expect(await confirmAndSign(page, sheet)).toContainText('Open on the venue.');
   const spent = await couponOf(account, code);
@@ -511,7 +513,7 @@ test(`${J} #3 the coupon runs out during an order: that order keeps the builder 
 
   // The next order: no coupon left, so it carries the rank's rate.
   const { sheet: next, price: nextWorst } = await reviewSell(page, { type: 'market', amount: SELL.amount });
-  const nextId = (await line(next, 'client-id').innerText()).trim();
+  const nextId = await line(next, 'client-id').getAttribute('data-order-key');
   await expect(line(next, 'builder-fee-discount')).toHaveText('Your rank: 0.25% off our builder fee, never the venue’s');
   const rank = await venuePreviewAt(owner, { type: 'market', price: nextWorst, amount: SELL.amount }, nextId, RATE.rank);
   await expect(line(next, 'builder-fee')).toHaveText(`${rank.builderFee.value.amount} ${rank.builderFee.value.asset}`);
@@ -574,7 +576,7 @@ async function connectToAccount(browser, account, walletKey) {
     await installTestWallet(page, { chainId: CHAIN_ID, privateKey: walletKey });
     await signIn(page, account);
     await page.goto('/wallet');
-    await page.getByRole('button', { name: 'Venue account', exact: true }).click();
+    await walletSection(page, 'Venue account');
     const connected = page.getByRole('heading', { name: 'Connected', exact: true });
     const connect = page.getByRole('button', { name: `Connect ${TEST_WALLET.name}`, exact: true });
     await expect(connected.or(connect).first()).toBeVisible({ timeout: 30_000 });
@@ -592,7 +594,7 @@ async function connectToAccount(browser, account, walletKey) {
 async function filledMarket(page, owner, side) {
   await desk(page);
   const { sheet } = await reviewOrder(page, side, { type: 'market', amount: SELL.amount });
-  const clientId = (await line(sheet, 'client-id').innerText()).trim();
+  const clientId = await line(sheet, 'client-id').getAttribute('data-order-key');
   await expect(await confirmAndSign(page, sheet, side)).toContainText('Filled on the venue.');
   let fills = [];
   await expect
@@ -620,7 +622,7 @@ test(`${J} #5 trades with a rebate coupon: each eligible fill accrues; redeliver
   await expect(page.getByTestId('voucher-validation')).toContainText(
     `a fee rebate coupon from TEST fee rebate ${tag}: 50% of our builder fee back on each venue fill, paid 2 hours after it, up to ${REBATE.face} USDC`,
   );
-  await form.getByRole('button', { name: 'Claim this voucher', exact: true }).click();
+  await claimVoucher(page, form);
   await expect.poll(async () => (await couponOf(account, rebateCode))?.state, { timeout: 15_000 }).toBe('claimed');
   const claimed = await rebateCoupon(account, rebateCode);
   expect(claimed).toMatchObject({
@@ -646,8 +648,14 @@ test(`${J} #5 trades with a rebate coupon: each eligible fill accrues; redeliver
   const firstFees = first.fills.reduce((t, f) => t + rebateOf(f.builderFee), 0n);
   expect(firstFees, 'the first sell earns less than the face, so the coupon has room left after it').toBeLessThan(toUnits(REBATE.face));
   await expect
-    .poll(async () => (await rebateCoupon(account, rebateCode)).feeRebate.accruals.length, { timeout: 60_000 })
-    .toBe(first.fills.length);
+    .poll(
+      async () => {
+        const s = rebateAccrualProgress(await rebateCoupon(account, rebateCode));
+        return { accruals: s.accruals, redemptionsMatched: s.redemptionsMatched, pending: s.pending };
+      },
+      { timeout: 60_000 },
+    )
+    .toEqual({ accruals: first.fills.length, redemptionsMatched: true, pending: [] });
   const once = await rebateCoupon(account, rebateCode);
   for (const f of first.fills) {
     const a = once.feeRebate.accruals.find((x) => x.fillId === f.fillId);
@@ -663,9 +671,19 @@ test(`${J} #5 trades with a rebate coupon: each eligible fill accrues; redeliver
   const before = accrualsOf(once);
   await restartService('campaigns');
 
-  // The next sell accrues only what is left: the total stops at the face value exactly.
+  // The next sell accrues only what is left: the total stops at the face value exactly. Wait until every accrued
+  // redemption has also finished posting to `owed`: `FeeRebateService.accrue()` updates `remaining` before
+  // `PayoutSaga.attempt()` records the ledger answer.
   const second = await filledMarket(page, owner, 'sell');
-  await expect.poll(async () => (await rebateCoupon(account, rebateCode)).remaining, { timeout: 60_000 }).toBe('0');
+  await expect
+    .poll(
+      async () => {
+        const s = rebateAccrualProgress(await rebateCoupon(account, rebateCode));
+        return { remaining: s.remaining, redemptionsMatched: s.redemptionsMatched, pending: s.pending };
+      },
+      { timeout: 60_000 },
+    )
+    .toEqual({ remaining: '0', redemptionsMatched: true, pending: [] });
   const full = await rebateCoupon(account, rebateCode);
   expect(full).toMatchObject({ state: 'used', used: REBATE.face, remaining: '0' });
   let left = toUnits(REBATE.face);

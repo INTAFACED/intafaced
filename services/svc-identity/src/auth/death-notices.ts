@@ -1,23 +1,3 @@
-/**
- * Death notices (RC-identity-02, J-identity-05 #7) and the recovery claim check (RC-identity-08).
- *
- * - Staff with `admin:compliance` and a second factor on a live session record a notice that an account holder has
- *   died. Recording changes nothing on the account: a false report must never lock a living person. The same case
- *   reference for the same account is one notice. Nobody records a notice for their own account.
- * - A received notice is rejected by one person (it changes nothing), or confirmed with a four-eyes
- *   `identity.death_notice_confirm` approval filed at svc-identity against the account, over the notice id
- *   (`approvalProposal`). The person confirming is the requester; the approver is someone else, and neither is the
- *   account. Confirming freezes the account and revokes its sessions, API keys and sub-accounts in the same
- *   transaction, as the founder freeze does. One confirmed notice per account.
- * - Each notice is published twice from its own row, `identity.death_notice.created` and, once confirmed,
- *   `identity.death_notice.confirmed`, at least once, with the business key `identity.death_notice.<verb>:<noticeId>`.
- * - `verifyRecoveryClaim` is what svc-bank asks before it sweeps the trading balances to the heir: under the account's
- *   row lock, the account is still in the freeze its confirmed notice made (no restore, freeze or closure since: the
- *   account's control version is the one the confirmation left), the heir is the one the owner named and still active, a
- *   threshold is set, and at least that many distinct live keys the owner added signed this claim. A heir, threshold or
- *   key set after the notice was recorded does not count: by then the change may be anyone's doing. Anything else is
- *   one typed refusal, and nothing here moves value.
- */
 import { createPublicKey, verify } from 'node:crypto';
 import { transaction, type Queryable } from '@intafaced/db';
 import { founderChangeHash } from '@intafaced/contracts/founder-change-hash';
@@ -32,10 +12,12 @@ import {
   type RecoveryClaimVerdict,
   type RecoveryClaimVerifyRequest,
   type RecoveryEstate,
+  type RecoveryPublicJwk,
 } from '@intafaced/contracts/identity-recovery';
 import type { EventBus } from '@intafaced/events';
 import type { Sql } from 'postgres';
 import { sqlCasConsume, sqlGetApprovalForUpdate } from './action-approval-store.js';
+import { verifyHybrid } from './hybrid-signature.js';
 import { fingerprintOf } from './recovery-keys.js';
 
 export type DeathNoticeErrorCode =
@@ -61,14 +43,12 @@ export interface DeathNoticeDeps {
   readonly now: () => Date;
 }
 
-/** Bound to the account and the notice. */
 export function deathNoticePayloadHash(userId: string, noticeId: string): string {
   return founderChangeHash({ userId: userId.toLowerCase(), noticeId: noticeId.toLowerCase() }, DEATH_NOTICE_VERSION);
 }
 
 type Operator = { readonly userId: string; readonly sessionId: string };
 
-/** `admin:compliance` with a second factor, on a person's own session: no API key, sub-account or service. */
 function requireOperator(context: Context): Operator {
   const principal = context.principal;
   if (!principal || context.service !== null || principal.kid || principal.sub_account || !principal.scopes.includes('admin:compliance')) {
@@ -78,7 +58,6 @@ function requireOperator(context: Context): Operator {
   return { userId: principal.userId.toLowerCase(), sessionId: principal.sid };
 }
 
-/** The operator's own session must still be live and carry its second factor, read in the transaction that acts. */
 async function lockOperatorSession(tx: Queryable, actor: Operator, now: Date): Promise<void> {
   const [session] = await tx<Array<{ revoked: boolean; mfa: boolean; expires_at: Date }>>`
     SELECT revoked, mfa, expires_at FROM sessions WHERE id = ${actor.sessionId} AND user_id = ${actor.userId} FOR UPDATE`;
@@ -131,10 +110,6 @@ function sameIds(a: readonly string[], b: readonly string[]): boolean {
   return left.size === new Set(b).size && b.every((id) => left.has(id));
 }
 
-/**
- * Record a notice (RC-identity-02). The account must exist and not be closed. The same case reference for the same
- * account answers the notice already recorded; with another reporter or other evidence it is refused.
- */
 export async function recordDeathNotice(
   deps: DeathNoticeDeps,
   context: Context,
@@ -163,7 +138,6 @@ export async function recordDeathNotice(
       }
       return noticeView(prior);
     }
-    // A closed record is read-only, as for every other writer of the account (an archived one is closed: users_archive_ck).
     if (account.status === 'closed') throw new DeathNoticeError('identity.death_notice_account_closed');
     const [row] = await tx<NoticeRow[]>`
       INSERT INTO death_notices (subject_user_id, case_ref, reporter_kind, evidence_document_ids, recorded_by, received_at)
@@ -173,7 +147,6 @@ export async function recordDeathNotice(
   });
 }
 
-/** The notices of one account, newest first. */
 export async function listDeathNotices(deps: DeathNoticeDeps, context: Context, userId: string): Promise<DeathNoticeView[]> {
   const actor = requireOperator(context);
   return transaction(
@@ -189,7 +162,6 @@ export async function listDeathNotices(deps: DeathNoticeDeps, context: Context, 
   );
 }
 
-/** The account row first, then the notice, in the order every writer of the account takes them. */
 async function lockNotice(tx: Queryable, noticeId: string): Promise<{ row: NoticeRow; status: string }> {
   const [named] = await tx<Array<{ subject_user_id: string }>>`SELECT subject_user_id FROM death_notices WHERE id = ${noticeId}`;
   if (!named) throw new DeathNoticeError('identity.death_notice_not_found');
@@ -199,7 +171,6 @@ async function lockNotice(tx: Queryable, noticeId: string): Promise<{ row: Notic
   return { row, status: account.status };
 }
 
-/** A received notice found to be wrong. One person may reject it; it changes nothing on the account. */
 export async function rejectDeathNotice(deps: DeathNoticeDeps, context: Context, noticeId: string): Promise<DeathNoticeView> {
   const actor = requireOperator(context);
   return transaction(deps.sql, async (tx) => {
@@ -216,12 +187,6 @@ export async function rejectDeathNotice(deps: DeathNoticeDeps, context: Context,
   });
 }
 
-/**
- * Confirm a received notice. Only with an approved, unexpired, unspent `identity.death_notice_confirm` approval for
- * this account and notice, requested by the person confirming and approved by someone else; it is spent here. Then, in
- * the same transaction, the account is frozen and its sessions, API keys and sub-accounts revoked. Confirming again
- * answers the notice as it stands.
- */
 export async function confirmDeathNotice(
   deps: DeathNoticeDeps,
   context: Context,
@@ -273,7 +238,6 @@ export async function confirmDeathNotice(
     });
     if (!consumed) throw new DeathNoticeError('identity.death_notice_approval_required');
 
-    // The freeze, as the founder freeze takes it (founder-controls.ts `change`): nothing signs in or trades for the account.
     const [frozen] = await tx<Array<{ version: string }>>`
       UPDATE users SET status = 'frozen', identity_control_version = identity_control_version + 1, updated_at = now()
       WHERE id = ${row.subject_user_id} RETURNING identity_control_version::text AS version`;
@@ -297,13 +261,6 @@ export interface DeathNoticeRelayDeps {
   readonly now: () => Date;
 }
 
-/**
- * Publish the notices not yet published, oldest first, one row per short transaction: `created` first, then
- * `confirmed` once the notice is confirmed. A row is claimed under SKIP LOCKED and marked only after its publish
- * returns, so a crash in between publishes again with the same business key and never loses it. The two events of one
- * notice keep their order; notices are of different accounts, so a row whose publish throws is left for the next run
- * and the others still go out. The first error is thrown once the run is over.
- */
 export async function relayDeathNoticeEvents(deps: DeathNoticeRelayDeps, limit = 50): Promise<number> {
   const due = await deps.sql<Array<{ id: string }>>`
     SELECT id FROM death_notices
@@ -336,7 +293,6 @@ async function relayOne(deps: DeathNoticeRelayDeps, id: string): Promise<number>
     >`
         SELECT subject_user_id, status, received_at, decided_at, created_published_at, confirmed_published_at
         FROM death_notices WHERE id = ${id} FOR UPDATE SKIP LOCKED`;
-    // Another run holds it: nothing to do here.
     if (!row) return 0;
     let sent = 0;
     if (!row.created_published_at) {
@@ -361,7 +317,13 @@ async function relayOne(deps: DeathNoticeRelayDeps, id: string): Promise<number>
   });
 }
 
-function signatureValid(publicKey: RecoveryClaimVerifyRequest['signatures'][number]['publicKey'], message: string, signature: string) {
+function claimSignatureValid(entry: RecoveryClaimVerifyRequest['signatures'][number], message: string): boolean {
+  if ('alg' in entry.publicKey) return verifyHybrid(entry.publicKey, message, entry.signature);
+  if (typeof entry.signature !== 'string') return false;
+  return signatureValid(entry.publicKey, message, entry.signature);
+}
+
+function signatureValid(publicKey: RecoveryPublicJwk, message: string, signature: string) {
   try {
     const key = createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: publicKey.x, y: publicKey.y }, format: 'jwk' });
     return verify('sha256', Buffer.from(message, 'utf8'), { key, dsaEncoding: 'ieee-p1363' }, Buffer.from(signature, 'base64url'));
@@ -370,11 +332,6 @@ function signatureValid(publicKey: RecoveryClaimVerifyRequest['signatures'][numb
   }
 }
 
-/**
- * svc-bank's question before a recovery sweep (RC-identity-08). Read under the account's row lock, so a key revoked or
- * a plan changed before it counts and nothing changes while it answers. Fails closed: the first thing that does not hold
- * is the answer.
- */
 export async function verifyRecoveryClaim(sql: Sql, input: RecoveryClaimVerifyRequest): Promise<RecoveryClaimVerdict> {
   const userId = input.userId.toLowerCase();
   const heirUserId = input.heirUserId.toLowerCase();
@@ -386,7 +343,6 @@ export async function verifyRecoveryClaim(sql: Sql, input: RecoveryClaimVerifyRe
       SELECT id, frozen_control_version::text AS frozen_version, created_at FROM death_notices
       WHERE subject_user_id = ${userId} AND status = 'confirmed'`;
     if (!account || !notice) return refuse('identity.recovery_notice_unconfirmed');
-    // Still the freeze the confirmation made: a restore, another freeze or a closure since moves the version on.
     if (account.status !== 'frozen' || account.version !== notice.frozen_version) return refuse('identity.recovery_account_changed');
     const [plan] = await tx<
       Array<{ heir_user_id: string | null; threshold: number | null; heir_status: string | null; changed_after: boolean }>
@@ -396,7 +352,6 @@ export async function verifyRecoveryClaim(sql: Sql, input: RecoveryClaimVerifyRe
     if (!plan || plan.threshold === null || plan.threshold < 1) return refuse('identity.recovery_threshold_unset');
     if (!plan.heir_user_id || plan.heir_user_id.toLowerCase() !== heirUserId) return refuse('identity.recovery_heir_mismatch');
     if (plan.heir_status !== 'active') return refuse('identity.recovery_heir_inactive');
-    // Only the owner's own setup counts: a heir named, or a key added, once the notice was in may be anyone's doing.
     if (plan.changed_after) return refuse('identity.recovery_changed_after_notice');
 
     const message = recoveryClaimMessage({ userId, heirUserId, claimId: input.claimId });
@@ -414,7 +369,7 @@ export async function verifyRecoveryClaim(sql: Sql, input: RecoveryClaimVerifyRe
       if (!key) return refuse('identity.recovery_key_unknown');
       if (key.revoked_at) return refuse('identity.recovery_key_revoked');
       if (key.added_after) return refuse('identity.recovery_changed_after_notice');
-      if (!signatureValid(entry.publicKey, message, entry.signature)) return refuse('identity.recovery_signature_invalid');
+      if (!claimSignatureValid(entry, message)) return refuse('identity.recovery_signature_invalid');
       signers.add(key.id);
     }
     if (signers.size < plan.threshold) return refuse('identity.recovery_signatures_short');
@@ -422,11 +377,6 @@ export async function verifyRecoveryClaim(sql: Sql, input: RecoveryClaimVerifyRe
   });
 }
 
-/**
- * The accounts `heirUserId` may claim (RC-identity-08): the owner named them, a death notice is confirmed, the account is
- * still in the freeze that confirmation made, and the plan was set before the notice. The same rules as
- * `verifyRecoveryClaim`, so the claim room never offers an account the check would refuse for those reasons.
- */
 export async function listRecoveryEstates(sql: Sql, heirUserId: string): Promise<RecoveryEstate[]> {
   const rows = await sql<Array<{ user_id: string; handle: string; notice_id: string; threshold: number; live_keys: number }>>`
     SELECT u.id AS user_id, u.handle, n.id AS notice_id, p.threshold,

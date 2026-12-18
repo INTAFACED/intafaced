@@ -1,23 +1,12 @@
-//! Tracing and logs.
-//!
-//! Tracing (`@intafaced/telemetry` `startTelemetry`): with `OTEL_ENABLED`, each request becomes one server span, batched
-//! and sent as OTLP/HTTP JSON to `${OTEL_EXPORTER_OTLP_ENDPOINT}/v1/traces` with the service name and environment on the
-//! resource; an incoming `traceparent` is continued. An export that fails is logged at warn, never silent, and never
-//! stops the service. Shutdown flushes what is queued (`registerProcessHooks`). Off: nothing is started.
-//!
-//! Logs: one JSON line per event in pino's shape (`level` number, `time`, `pid`, `hostname`, `msg`), as Fastify's
-//! logger writes them, at or above `LOG_LEVEL`.
-
 use std::io::Write as _;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::http::{Fetch, HttpRequest};
 use crate::json::Json;
 
-/// pino's level numbers.
 pub fn level_number(name: &str) -> u8 {
     match name {
         "fatal" => 60,
@@ -43,7 +32,6 @@ fn now_nanos() -> u128 {
         .unwrap_or(0)
 }
 
-/// A pino-shaped JSON logger.
 #[derive(Clone)]
 pub struct Logger {
     min: u8,
@@ -103,7 +91,6 @@ impl Logger {
     }
 }
 
-/// One finished server span.
 #[derive(Debug, Clone)]
 pub struct Span {
     pub trace_id: String,
@@ -120,13 +107,11 @@ pub struct Span {
 fn random_hex(bytes: usize) -> String {
     let mut b = vec![0u8; bytes];
     if getrandom::fill(&mut b).is_err() {
-        // No randomness: a fixed id still exports, and only correlation is lost.
         b.fill(1);
     }
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-/// A W3C `traceparent`: `00-<32 hex trace id>-<16 hex parent id>-<2 hex flags>`; ids all-zero are invalid.
 fn parse_traceparent(v: &str) -> Option<(String, String)> {
     let parts: Vec<&str> = v.trim().split('-').collect();
     let [version, trace, parent, flags] = parts.as_slice() else {
@@ -147,7 +132,6 @@ fn parse_traceparent(v: &str) -> Option<(String, String)> {
     Some(((*trace).to_owned(), (*parent).to_owned()))
 }
 
-/// A span being timed.
 pub struct Started {
     trace_id: String,
     parent: Option<String>,
@@ -182,7 +166,6 @@ impl Started {
     }
 }
 
-/// The OTLP/HTTP JSON body for a batch of spans.
 pub fn otlp_body(service: &str, environment: &str, spans: &[Span]) -> String {
     let attr = |k: &str, v: Json| Json::obj([("key", Json::str(k)), ("value", v)]);
     let s = |v: &str| Json::obj([("stringValue", Json::str(v))]);
@@ -199,7 +182,6 @@ pub fn otlp_body(service: &str, environment: &str, spans: &[Span]) -> String {
             }
             fields.extend([
                 ("name".to_owned(), Json::str(sp.name.clone())),
-                // SPAN_KIND_SERVER
                 ("kind".to_owned(), Json::int(2)),
                 (
                     "startTimeUnixNano".to_owned(),
@@ -219,7 +201,6 @@ pub fn otlp_body(service: &str, environment: &str, spans: &[Span]) -> String {
                 ),
                 (
                     "status".to_owned(),
-                    // STATUS_CODE_ERROR for a server error, else UNSET.
                     Json::obj([("code", Json::int(if sp.status >= 500 { 2 } else { 0 }))]),
                 ),
             ]);
@@ -254,14 +235,12 @@ pub fn otlp_body(service: &str, environment: &str, spans: &[Span]) -> String {
 const BATCH: usize = 512;
 const FLUSH_EVERY: Duration = Duration::from_secs(5);
 
-/// The span exporter. `None` inside when tracing is off.
 pub struct Telemetry {
     sender: Mutex<Option<Sender<Span>>>,
     worker: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl Telemetry {
-    /// `startTelemetry({ serviceName, endpoint, enabled, environment })`.
     pub fn start(
         enabled: bool,
         service: &str,
@@ -300,7 +279,6 @@ impl Telemetry {
         }
     }
 
-    /// Flushes what is queued and stops. Safe to call more than once.
     pub fn shutdown(&self) {
         if let Ok(mut s) = self.sender.lock() {
             s.take();
@@ -346,15 +324,20 @@ fn export_loop(
         }
         batch.clear();
     };
+    let mut due = Instant::now() + FLUSH_EVERY;
     loop {
-        match rx.recv_timeout(FLUSH_EVERY) {
+        match rx.recv_timeout(due.saturating_duration_since(Instant::now())) {
             Ok(span) => {
                 batch.push(span);
-                if batch.len() >= BATCH {
+                if batch.len() >= BATCH || Instant::now() >= due {
                     send(&mut batch);
+                    due = Instant::now() + FLUSH_EVERY;
                 }
             }
-            Err(RecvTimeoutError::Timeout) => send(&mut batch),
+            Err(RecvTimeoutError::Timeout) => {
+                send(&mut batch);
+                due = Instant::now() + FLUSH_EVERY;
+            }
             Err(RecvTimeoutError::Disconnected) => {
                 send(&mut batch);
                 return;

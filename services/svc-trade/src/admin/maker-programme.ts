@@ -36,17 +36,6 @@ import {
   type TermsInput,
 } from './maker-programme-model.js';
 
-/**
- * The maker incentive programme (RC-cex-spot-06) and the launch-liquidity plan per market (RC-cex-spot-09), for
- * J-cex-spot-20 #8. Terms, members and plans are each a versioned two-person write: one operator files the request
- * bound to a hash of exactly the values and the version they follow, a second approves it, and the write consumes that
- * approval inside the transaction that inserts the version, its audit row and the request's answer. A blank refuses by
- * name before any approval is spent. A plan names only active programme members as its makers.
- *
- * Nothing here holds or moves value. Period measurement, settlement, incentive payment and clawback posting are a
- * later change; clawback records are read here and nothing writes them yet.
- */
-
 function must<T>(checked: Checked<T>): T {
   if (!checked.ok) throw new TradeOpsError(checked.code, checked.message);
   return checked.value;
@@ -71,7 +60,6 @@ export interface MarketPlan {
   readonly market: string;
   readonly symbol: string;
   readonly status: string;
-  /** The market's latest plan version; null when it has none. */
   readonly plan: PlanRow | null;
 }
 
@@ -207,8 +195,6 @@ const PLAN_COLUMNS = (sql: Queryable) => sql`
 export class MakerProgrammeAdmin {
   constructor(private readonly deps: { sql: Sql; approvals: ApprovalBook }) {}
 
-  // ── reads ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-
   async terms(principal: Principal): Promise<{ terms: TermsRow | null }> {
     requireOperator(principal);
     return { terms: await latestTerms(this.deps.sql) };
@@ -255,7 +241,6 @@ export class MakerProgrammeAdmin {
     };
   }
 
-  /** Every spot market with its latest plan, or null when it has none. */
   async plans(principal: Principal): Promise<{ markets: MarketPlan[] }> {
     requireOperator(principal);
     const sql = this.deps.sql;
@@ -281,8 +266,6 @@ export class MakerProgrammeAdmin {
     return { versions: rows.map(planOf) };
   }
 
-  // ── writes ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-
   async setTerms(
     principal: Principal,
     input: { terms: TermsInput; expectedVersion: string; approvalId: string; clientRequestId: string },
@@ -295,8 +278,6 @@ export class MakerProgrammeAdmin {
     const prior = await loadRequest(this.deps.sql, clientRequestId, 'maker_programme_terms', fingerprint);
     if (prior) return prior as TermsRow;
     return this.deps.sql.begin(async (q) => {
-      // One terms writer at a time: a second write bound to the same version waits here and is refused as stale before
-      // its approval is spent.
       await q`SELECT pg_advisory_xact_lock(hashtext('trade.maker_programme_terms'))`;
       const [latest] = await q<Array<{ version: string }>>`
         SELECT version::text FROM trade.maker_programme_terms ORDER BY version DESC LIMIT 1`;
@@ -357,7 +338,6 @@ export class MakerProgrammeAdmin {
     if (prior) return prior as MemberRow;
     return this.deps.sql.begin(async (q) => {
       await q`SELECT pg_advisory_xact_lock(hashtext(${`trade.maker_programme_members:${member.accountId}`}))`;
-      // The tier is one the current terms define; with no terms there is no programme to admit anyone to.
       const terms = await latestTerms(q);
       if (!terms)
         throw new TradeOpsError(MAKER_PROGRAMME_TERM_UNSET, 'the programme has no terms; write the terms before admitting a member');
@@ -400,7 +380,6 @@ export class MakerProgrammeAdmin {
         approvalId: input.approvalId,
         writtenAt: writtenAt.toISOString(),
       };
-      // The audit row keeps every version of the member, since the member row holds only the latest.
       await writeOperatorAudit(q, {
         kind: 'maker_programme.member',
         operatorId: principal.userId,
@@ -422,7 +401,6 @@ export class MakerProgrammeAdmin {
     requireOperatorWrite(principal);
     const clientRequestId = requireClientRequestId(input.clientRequestId);
     const plan = must(checkPlan(input.plan));
-    // The band's order, exactly, before any approval is spent (the table's CHECK holds it too).
     if (parseAmount(plan.inventoryMin!) > parseAmount(plan.inventoryMax!)) {
       throw new TradeOpsError(LAUNCH_PLAN_INVALID, 'inventory band low is at most its high');
     }
@@ -430,17 +408,13 @@ export class MakerProgrammeAdmin {
     const fingerprint = payloadHash({ kind: 'launch_liquidity_plan', ...body });
     const prior = await loadRequest(this.deps.sql, clientRequestId, 'launch_liquidity_plan', fingerprint);
     if (prior) return prior as PlanRow;
-    // A plan's exit review is ahead of it: a review date already past is refused before any approval is spent.
     if (plan.exitReviewDate! <= new Date().toISOString().slice(0, 10)) {
       throw new TradeOpsError(LAUNCH_PLAN_INVALID, 'exit criteria: review date is after today');
     }
     return this.deps.sql.begin(async (q) => {
-      // One writer per market at a time, as the seeding configuration does.
       const [market] = await q<Array<{ id: string; symbol: string }>>`
         SELECT id::text, symbol FROM trade.markets WHERE id = ${input.market} AND kind = 'spot' FOR UPDATE`;
       if (!market) throw new TradeOpsError('market_not_found', 'no such spot market');
-      // Every maker is an active member of the programme, read in this transaction under each member's own lock (the
-      // lock setMember takes, in a fixed order), so a suspension committing alongside cannot slip under this plan.
       const accounts = plan.makers.map((m) => m.accountId!);
       for (const a of [...accounts].sort()) await q`SELECT pg_advisory_xact_lock(hashtext(${`trade.maker_programme_members:${a}`}))`;
       const active = await q<Array<{ account_id: string }>>`
@@ -467,8 +441,6 @@ export class MakerProgrammeAdmin {
       });
       const next = (BigInt(version) + 1n).toString();
       const writtenAt = new Date();
-      // Written under a second operator's approval, so the version is approved. Moving a plan to active or exited with its
-      // market's listing lifecycle is a separate change; nothing here writes those states.
       await q`INSERT INTO trade.launch_liquidity_plans (
         market_id, version, state, makers, max_spread_bps, min_depth, depth_band_bps, min_uptime_pct, inventory_min,
         inventory_max, exit_review_date, exit_uptime_below_pct, exit_spread_above_bps, operator_id, approver_id, approval_id,

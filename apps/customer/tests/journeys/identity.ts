@@ -4,11 +4,6 @@ import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { stack } from './env';
 import { LOCAL_TEST_DEVICE_KEY } from '../../../../tooling/scripts/local-test-device.mjs';
 
-/**
- * The identity doors a journey walks through, the way the edge and the operator desk do: public doors are called bare, a
- * signed-in door carries the principal header the edge builds from the session's access token. Everything the service
- * answers is real; the only thing added here is that header.
- */
 export type Claims = { sub: string; sid: string; scopes: string[]; tier: string; mfa: boolean; exp: number };
 export type Issued = { userId: string; accessToken: string };
 
@@ -32,7 +27,6 @@ export function principalHeaders(claims: Claims): Record<string, string> {
   };
 }
 
-/** Sign-in and sign-up doors that take a device key: the rig is one TEST client, as the stack's journeys are one browser. */
 const DEVICE_DOORS = new Set(['auth.login', 'auth.loginWithCode', 'auth.register', 'auth.registerFounder']);
 
 export async function identityCall<T = unknown>(procedure: string, input: unknown, claims: Claims | null): Promise<T> {
@@ -48,7 +42,6 @@ export async function identityCall<T = unknown>(procedure: string, input: unknow
   return JSON.parse(text).result.data as T;
 }
 
-/** The newest LOCAL-TEST confirm token mailed to `email` in the rig's outbox, or null. */
 function latestConfirmToken(email: string): string | null {
   let text = '';
   try {
@@ -67,10 +60,6 @@ function latestConfirmToken(email: string): string | null {
   return token;
 }
 
-/**
- * New custodial orders need a proved email (RC-identity-01). The customer proves it the way a person does: asks for a
- * confirmation, then opens the link identity mailed (the rig's outbox). Nothing writes the proof directly.
- */
 export async function proveEmail(email: string, claims: Claims, waitMs = 15_000): Promise<void> {
   const before = latestConfirmToken(email);
   await identityCall('auth.requestEmailConfirmation', {}, claims);
@@ -84,7 +73,7 @@ export async function proveEmail(email: string, claims: Claims, waitMs = 15_000)
   await identityCall('auth.confirmEmail', { token }, null);
 }
 
-export class IdentityRefusal extends Error {
+class IdentityRefusal extends Error {
   constructor(
     readonly procedure: string,
     readonly status: number,
@@ -110,7 +99,7 @@ function base32Decode(input: string): Buffer {
   return Buffer.from(out);
 }
 
-/** RFC 6238 (SHA-1, 30 s, 6 digits): what any authenticator app computes. */
+/** External: RFC 6238 (SHA-1, 30 s, 6 digits): what any authenticator app computes. */
 export function totpCode(secretBase32: string, atMs: number): string {
   const counter = Buffer.alloc(8);
   counter.writeBigUInt64BE(BigInt(Math.floor(atMs / 1000 / 30)));
@@ -122,7 +111,6 @@ export function totpCode(secretBase32: string, atMs: number): string {
 
 export type Founder = { handle: string; email: string; password: string; userId: string; totpSecret: string };
 
-/** The two throwaway founders the CX-8 boot enrolled (it passes them in CX8_FOUNDERS_JSON). */
 export function founders(): [Founder, Founder] {
   const raw = process.env.CX8_FOUNDERS_JSON?.trim();
   if (!raw) throw new Error('journey stack: CX8_FOUNDERS_JSON is not set. Run through "pnpm journeys:trade".');
@@ -131,13 +119,6 @@ export function founders(): [Founder, Founder] {
   return [list[0]!, list[1]!];
 }
 
-/**
- * A real password + TOTP sign-in for a founder: the session carries the MFA flag and the operator scope identity grants.
- * A TOTP step is single-use and identity refuses a step it has already seen; the enrolment and the smoke's own sign-in spent
- * the earlier ones. So this signs in with the step AFTER the current one (inside identity's one-step drift window) and, if
- * that step was already spent, waits for the next step boundary and tries once more. Called once per founder per run, by
- * the global setup.
- */
 export async function founderSession(founder: Founder): Promise<Claims> {
   for (let attempt = 0; ; attempt += 1) {
     try {

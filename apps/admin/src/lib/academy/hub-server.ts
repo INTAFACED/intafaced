@@ -23,11 +23,6 @@ import {
 } from '@intafaced/contracts/academy-admin-records';
 import { ACADEMY_ADMIN_TOPICS } from '@intafaced/contracts/academy-admin-procedures';
 
-/**
- * The Learn hub desk as the signed-in founder. svc-academy records the founder from their own token. No money moves and
- * no learner record is written.
- */
-
 const ACADEMY: PartLabels = {
   service: 'svc-academy',
   forbiddenMessage:

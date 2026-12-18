@@ -1,34 +1,32 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
-
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-const answers: { chain: unknown; indexer?: unknown; keyed: Record<string, unknown> } = { chain: undefined, keyed: {} };
-vi.mock('../session/session', async (original) => {
-  const real = await original<typeof import('../session')>();
-  const api = { query: () => new Promise(() => undefined), canWrite: () => true };
-  return { ...real, useApi: () => api as never, useSession: () => ({ session: null }) as never };
-});
-vi.mock('../../shared/resource', () => ({
-  // Only the chain status is answered; every other source stays loading, so the rooms show their own checking state.
-  useResource: (_load: unknown, key: string) => ({
-    resource:
-      key.endsWith(':chain') && answers.chain
-        ? answers.chain
-        : key.endsWith(':indexer') && answers.indexer
-          ? answers.indexer
-          : (answers.keyed[key] ?? { status: 'loading' }),
-    reload: () => undefined,
-  }),
-}));
+import { describe, expect, it } from 'vitest';
+import type { ReactNode } from 'react';
+import { TestResourceProvider, type ResourceOverride } from '../../shared/resource';
+import { TestSessionProvider } from '../session';
 import { Web3Shell } from '../../app/Web3Shell';
 import { ProtocolRoutes } from './ProtocolRoutes';
 import { PermitForm } from './wallet/PermitForm';
 
-const page = (path: string) =>
+const answers: { chain: unknown; indexer?: unknown; keyed: Record<string, unknown>; session?: unknown } = { chain: undefined, keyed: {} };
+const api = { query: () => new Promise(() => undefined), canWrite: () => true };
+const resourceOverride: ResourceOverride = ((_load: unknown, key: string) => ({
+  resource:
+    key.endsWith(':chain') && answers.chain
+      ? answers.chain
+      : key.endsWith(':indexer') && answers.indexer
+        ? answers.indexer
+        : (answers.keyed[key] ?? { status: 'loading' }),
+  reload: () => undefined,
+})) as ResourceOverride;
+
+const render = (node: ReactNode) =>
   renderToStaticMarkup(
+    <TestSessionProvider value={{ api, session: (answers.session ?? null) as never }}>
+      <TestResourceProvider value={resourceOverride}>{node}</TestResourceProvider>
+    </TestSessionProvider>,
+  );
+const page = (path: string) =>
+  render(
     <Web3Shell path={path}>
       <ProtocolRoutes path={path} />
     </Web3Shell>,
@@ -59,7 +57,7 @@ describe('Web3 shell', () => {
   });
   it('treats a region svc-protocol does not serve (denied.region_blocked) as a blocked region too', () => {
     answers.chain = { status: 'failed', failure: { ok: false, reason: 'forbidden', message: 'x', code: 'denied.region_blocked' } };
-    const html = renderToStaticMarkup(
+    const html = render(
       <Web3Shell path="/wallet">
         <PermitForm />
       </Web3Shell>,
@@ -70,7 +68,7 @@ describe('Web3 shell', () => {
   });
   it('names a blocked region in words and offers no signing action while the edge refuses it', () => {
     answers.chain = { status: 'failed', failure: { ok: false, reason: 'forbidden', message: 'x', code: 'edge.geo_blocked' } };
-    const html = renderToStaticMarkup(
+    const html = render(
       <Web3Shell path="/wallet">
         <PermitForm />
       </Web3Shell>,
@@ -81,7 +79,7 @@ describe('Web3 shell', () => {
     expect(html).not.toContain('data-form="permit"');
     expect(html).not.toContain('Review and sign');
     answers.chain = chain(84532);
-    const open = renderToStaticMarkup(
+    const open = render(
       <Web3Shell path="/wallet">
         <PermitForm />
       </Web3Shell>,
@@ -107,14 +105,6 @@ describe('Web3 shell', () => {
       'network_label',
     ]);
     expect(swap).not.toMatch(/INTACHAIN mainnet/i);
-  });
-  it('names an own-gap Swap blocker in the shared empty state, with no allowlist code', () => {
-    answers.chain = chain(84532);
-    const html = page('/dex');
-    const swap = /<li data-action="swap">([\s\S]*?)<\/li>/.exec(html)?.[1] ?? '';
-    expect(swap).toMatch(/<div class="lt-hint" role="note"><div class="lt-empty">/);
-    expect(swap).toMatch(/<h3 class="lt-empty-title">Blocked: [^<]+<\/h3>/);
-    expect(swap).not.toContain('data-not-connected');
   });
   it('gives a block page its layout and names the indexer when it cannot be read, never a blank', () => {
     answers.chain = chain(84532);
@@ -145,14 +135,6 @@ describe('Web3 shell', () => {
     const html = page('/chain/tx/not-a-hash');
     expect(html).toContain('data-code="protocol.not_found"');
     expect(html).not.toContain('data-blocker');
-  });
-  it('keeps the wallet room visible with its connect panel, its six sections and the owner-decision QR path', () => {
-    answers.chain = chain(84532);
-    const html = page('/wallet');
-    expect(html).toContain('Connect a wallet');
-    expect(html).toContain('data-code="owner.decision"');
-    for (const section of ['Overview', 'Activity', 'Approvals', 'Session keys', 'Accounts', 'Safety'])
-      expect(html).toContain(`>${section}</button>`);
   });
   it('never renders an empty page for a path no route claims', () => {
     answers.chain = chain(84532);

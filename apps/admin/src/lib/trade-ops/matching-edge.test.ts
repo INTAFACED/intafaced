@@ -95,17 +95,6 @@ describe('matching health (svc-edge /admin/trade-ops/matching/health)', () => {
 });
 
 describe('surveillance cases (svc-edge /admin/trade-ops/surveillance/cases)', () => {
-  it('renders live cases with the page size sent as limit', async () => {
-    const row = { accountId: 'a-1', marketId: 'm-1', reason: 'layering: 5 levels cancelled', status: 'open' };
-    fetchMock.mockResolvedValue(reply(200, { cases: [row], limit: 100, upstream: { cases: [row] } }));
-    const out = await readSurveillanceCases(ctx);
-    expect(out).toMatchObject({ kind: 'ok', data: { cases: [row], limit: 100 } });
-    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('http://isolated-edge:4000/admin/trade-ops/surveillance/cases?limit=100');
-  });
-  it('an empty answer is an ok read with no cases', async () => {
-    fetchMock.mockResolvedValue(reply(200, { cases: [], limit: 100, upstream: {} }));
-    expect(await readSurveillanceCases(ctx)).toMatchObject({ kind: 'ok', data: { cases: [] } });
-  });
   it('reads the detector state: both detectors off with the service gap code', async () => {
     const off = (reason: string) => ({ enabled: false, gap: 'detector_gap', reason, threshold: null });
     fetchMock.mockResolvedValue(

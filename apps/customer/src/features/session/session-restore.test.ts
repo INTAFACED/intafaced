@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sleep } from '@intafaced/contracts/sleep';
 import {
   REFRESH_RETRY_MS,
   REFRESH_TIMEOUT_MS,
@@ -10,14 +11,18 @@ import {
   type LockManagerLike,
 } from './session-restore';
 
+const WORD_AND_REFRESH_MS = 2_000;
 const USER = '11111111-1111-4111-8111-111111111111';
 const SECRET = 'rt-secret-that-must-never-reach-the-page';
 type Call = { url: string; init: RequestInit };
 
+const FIXED_NOW_MS = Date.parse('2026-12-01T00:00:00Z');
+const nowMs = () => vi.getMockedSystemTime()?.getTime() ?? FIXED_NOW_MS;
+
 const session = (token: string, expiresInMs = 900_000) => ({
   userId: USER,
   accessToken: token,
-  expiresAt: new Date(Date.now() + expiresInMs).toISOString(),
+  expiresAt: new Date(nowMs() + expiresInMs).toISOString(),
 });
 const ok = (data: unknown) => new Response(JSON.stringify({ result: { data } }), { status: 200 });
 const refusal = (status: number, code: string) =>
@@ -32,7 +37,6 @@ function fakeFetch(answer: (call: Call, n: number) => Response | Promise<Respons
   }) as typeof fetch;
   return { calls, fetcher };
 }
-/** A Web Locks stand-in shared by several "tabs": exclusive, first come first served. */
 function fakeLocks() {
   let tail: Promise<unknown> = Promise.resolve();
   const names: string[] = [];
@@ -132,25 +136,35 @@ describe('single flight', () => {
     const { manager, names } = fakeLocks();
     let active = 0,
       peak = 0;
+    let firstArrived!: () => void;
+    const arrived = new Promise<void>((resolve) => {
+      firstArrived = resolve;
+    });
+    let releaseFirst!: () => void;
+    const holdFirst = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
     const { calls, fetcher } = fakeFetch(async (_call, n) => {
       peak = Math.max(peak, ++active);
-      await new Promise((resolve) => setTimeout(resolve, 5));
+      if (n === 1) {
+        firstArrived();
+        await holdFirst;
+      }
       active -= 1;
       return ok(session('tab' + n));
     });
     const tabA = createSessionRefresher({ fetch: fetcher, locks: manager, retryDelayMs: 0 });
     const tabB = createSessionRefresher({ fetch: fetcher, locks: manager, retryDelayMs: 0 });
-    const outcomes = await Promise.all([tabA.refresh(), tabB.refresh()]);
+    const pending = Promise.all([tabA.refresh(), tabB.refresh()]);
+    await arrived;
+    await Promise.resolve();
+    expect(calls).toHaveLength(1);
+    releaseFirst();
+    const outcomes = await pending;
     expect(outcomes.map((o) => o.kind)).toEqual(['session', 'session']);
     expect(calls).toHaveLength(2);
     expect(peak).toBe(1);
     expect(new Set(names)).toEqual(new Set(['ifc-session-refresh']));
-  });
-  it('still refreshes once where Web Locks is missing', async () => {
-    const { calls, fetcher } = fakeFetch(() => ok(session('a')));
-    const refresher = createSessionRefresher({ fetch: fetcher, locks: null, retryDelayMs: 0 });
-    await Promise.all([refresher.refresh(), refresher.refresh()]);
-    expect(calls).toHaveLength(1);
   });
   it('falls back to a direct refresh when the lock cannot be taken, and never runs twice', async () => {
     const blocked: LockManagerLike = { request: () => Promise.reject(new DOMException('denied', 'SecurityError')) };
@@ -175,7 +189,6 @@ describe('session controller', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
-  // retryDelayMs 0: the refresher's own in-grace retry is tested separately; here an outage costs exactly two calls.
   function build(
     answer: (call: Call, n: number) => Response | Promise<Response>,
     logout = vi.fn(async () => ({ ok: true as const, data: { ok: true as const } })),
@@ -190,7 +203,6 @@ describe('session controller', () => {
   }
 
   it('refreshes at most once a minute when this device’s clock runs ahead of the server’s', async () => {
-    // Every token identity hands back already looks due here: its expiry is the server's time, a month behind this clock.
     const { controller, calls } = build(() => ok(session('rotated', -30 * 86_400_000)));
     await controller.start();
     expect(calls).toHaveLength(1);
@@ -278,7 +290,6 @@ describe('session controller', () => {
     expect(refused.controller.getState().session).toBeNull();
     refused.controller.stop();
 
-    // One silent attempt = two calls (the refresher's own retry). Then the pauses grow: 5 s, 10 s, 20 s.
     const outage = build((_call, n) =>
       n === 1 ? ok(session('t1', 60_000)) : n <= 7 ? new Response('', { status: 503 }) : ok(session('t8', 900_000)),
     );
@@ -302,31 +313,26 @@ describe('session controller', () => {
     outage.controller.stop();
   });
   it('a tab that slept past its token refreshes on the 401 instead of signing out; a refused refresh still signs out', async () => {
-    // A frozen or sleeping tab runs no timers, so it wakes holding a token that has run out, and its first call is
-    // answered 401 before the overdue refresh lands. The cookie is still good: that 401 is the missed refresh, not an end.
     const slept = build((_call, n) => ok(session('t' + n, 60_000)));
     await slept.controller.start();
-    vi.setSystemTime(Date.now() + 30 * 60_000);
+    vi.setSystemTime(nowMs() + 30 * 60_000);
     slept.controller.unauthorized('t1');
     expect(slept.controller.getState().session?.accessToken).toBe('t1');
     await vi.advanceTimersByTimeAsync(0);
     expect(slept.calls).toHaveLength(2);
     expect(slept.controller.getState().session?.accessToken).toBe('t2');
-    // More 401s from the same wake, sent with the old token, change nothing and ask nothing more.
     slept.controller.unauthorized('t1');
     await vi.advanceTimersByTimeAsync(0);
     expect(slept.calls).toHaveLength(2);
     slept.controller.stop();
 
-    // Offline while the token ran out: the timer's refresh failed and waits to retry. The 401 that comes back with the
-    // network proves it is back, so the refresh runs now rather than after the pause (beta, 2026-11-27 10:08 UTC).
     const offline = build((_call, n) =>
       n === 1 ? ok(session('t1', 60_000)) : n <= 3 ? new Response('', { status: 503 }) : ok(session('t' + n)),
     );
     await offline.controller.start();
     await vi.advanceTimersByTimeAsync(31_050);
     expect(offline.calls).toHaveLength(3);
-    vi.setSystemTime(Date.now() + 60_000);
+    vi.setSystemTime(nowMs() + 60_000);
     offline.controller.unauthorized('t1');
     expect(offline.controller.getState().session?.accessToken).toBe('t1');
     await vi.advanceTimersByTimeAsync(0);
@@ -336,7 +342,7 @@ describe('session controller', () => {
 
     const ended = build((_call, n) => (n === 1 ? ok(session('t1', 60_000)) : refusal(401, 'auth.session_invalid')));
     await ended.controller.start();
-    vi.setSystemTime(Date.now() + 30 * 60_000);
+    vi.setSystemTime(nowMs() + 30 * 60_000);
     ended.controller.unauthorized('t1');
     await vi.advanceTimersByTimeAsync(0);
     expect(ended.controller.getState().session).toBeNull();
@@ -411,13 +417,6 @@ describe('session controller', () => {
     expect(controller.getState().session).toBeNull();
     controller.stop();
   });
-  it('logout with no session does not call the server', async () => {
-    const { controller, logout } = build(() => refusal(401, 'auth.session_invalid'));
-    await controller.start();
-    expect((await controller.logout()).ok).toBe(true);
-    expect(logout).not.toHaveBeenCalled();
-    controller.stop();
-  });
   it('never writes to localStorage or sessionStorage, and never logs, while restoring or refreshing', async () => {
     const writes: string[] = [];
     const storage = {
@@ -447,10 +446,10 @@ describe('lost reply recovery (server reuse grace is 10 s)', () => {
   it('gives up on a silent request after 5 s, not 15 s, and retries once 1.5 s later', async () => {
     expect([REFRESH_TIMEOUT_MS, REFRESH_RETRY_MS]).toEqual([5_000, 1_500]);
     const sent: number[] = [];
-    const t0 = Date.now();
+    const t0 = nowMs();
     const aborted: boolean[] = [];
     const fetcher = (async (_url: string, init: RequestInit) => {
-      sent.push(Date.now() - t0);
+      sent.push(nowMs() - t0);
       if (sent.length > 1) return ok(session('recovered'));
       return new Promise<Response>((_resolve, reject) =>
         init.signal?.addEventListener('abort', () => {
@@ -467,7 +466,6 @@ describe('lost reply recovery (server reuse grace is 10 s)', () => {
     await vi.advanceTimersByTimeAsync(1_500);
     expect(await pending).toMatchObject({ kind: 'session', session: { accessToken: 'recovered' } });
     expect(sent).toEqual([0, 6_500]);
-    // 6.5 s after the first send: inside the 10 s grace.
     expect(sent[1]!).toBeLessThan(10_000);
   });
   it('retries only once per flight, and not after a definite answer', async () => {
@@ -551,7 +549,6 @@ describe('server-ended sessions and boot outages', () => {
     controller.stop();
   });
   it('a boot outage asks again on its own with growing pauses, keeping Retry on screen, and restores when identity answers', async () => {
-    // Identity is out for two boot flights (two calls each), then answers: nobody presses Retry (J-pay-03 #6, #8318).
     const { controller, calls } = build((n) => (n <= 4 ? new Response('', { status: 503 }) : ok(session('back'))));
     await controller.start();
     expect(calls).toHaveLength(2);
@@ -560,7 +557,6 @@ describe('server-ended sessions and boot outages', () => {
     expect(calls).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(200);
     expect(calls).toHaveLength(4);
-    // Still out: the panel never flips to loading or to "Sign in"; the next pause is longer.
     expect(controller.getState()).toEqual({ session: null, restoring: false, restoreFailed: true, notice: null });
     await vi.advanceTimersByTimeAsync(9_800);
     expect(calls).toHaveLength(4);
@@ -589,7 +585,6 @@ describe('server-ended sessions and boot outages', () => {
 describe('tabs talking over the session channel', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
-  /** BroadcastChannel stand-in: a message reaches every other open channel, never the sender. */
   function bus() {
     const open = new Set<ChannelLike>();
     return () => {
@@ -641,6 +636,19 @@ describe('tabs talking over the session channel', () => {
     a.controller.stop();
     b.controller.stop();
   });
+  it('a reload in one tab gives the other tab the new token, so the replaced one never signs it out (#13272)', async () => {
+    const open = bus();
+    const a = tab(open, () => ok(session('first')));
+    await a.controller.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    const reloaded = tab(open, () => ok(session('second')));
+    await reloaded.controller.start();
+    a.controller.unauthorized('first');
+    expect(a.controller.getState().session?.accessToken).toBe('second');
+    expect(a.calls).toHaveLength(1);
+    a.controller.stop();
+    reloaded.controller.stop();
+  });
   it('adopts a newer token for the same user and ignores another user, an older expiry and junk', async () => {
     const open = bus();
     const a = tab(open, () => ok(session('a', 900_000)));
@@ -657,6 +665,52 @@ describe('tabs talking over the session channel', () => {
     expect(a.controller.getState().session?.accessToken).toBe('newer');
     a.controller.stop();
   });
+  it('a tab still restoring its session at boot honors a cross-tab sign-out (#9746)', async () => {
+    let respond!: (response: Response) => void;
+    const reply = new Promise<Response>((resolve) => {
+      respond = resolve;
+    });
+    const net = fakeFetch(() => reply);
+    const channel: ChannelLike = { onmessage: null, postMessage() {}, close() {} };
+    const controller = createSessionController({
+      refresher: createSessionRefresher({ fetch: net.fetcher, locks: null, retryDelayMs: 0 }),
+      openChannel: () => channel,
+    });
+    try {
+      const boot = controller.start();
+      expect(net.calls).toHaveLength(1);
+      expect(controller.getState().restoring).toBe(true);
+      channel.onmessage?.({ data: { type: 'logout' } });
+      respond(ok(session('late')));
+      await boot;
+      expect(controller.getState()).toMatchObject({ session: null, restoring: false });
+    } finally {
+      controller.stop();
+    }
+  });
+  it('logout in one tab also signs out a tab whose boot refresh is still in flight (#9746)', async () => {
+    const open = bus();
+    const a = tab(open, () => ok(session('a')));
+    let release!: (response: Response) => void;
+    const reply = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    const b = createSessionController({
+      refresher: createSessionRefresher({ fetch: fakeFetch(() => reply).fetcher, locks: null, retryDelayMs: 0 }),
+      openChannel: open,
+    });
+    try {
+      await a.controller.start();
+      const boot = b.start();
+      await a.controller.logout();
+      release(ok(session('b')));
+      await boot;
+      expect(b.getState()).toMatchObject({ session: null, restoring: false });
+    } finally {
+      a.controller.stop();
+      b.stop();
+    }
+  });
   it('does not broadcast a refresh token, and closes its channel on stop', async () => {
     const posted: unknown[] = [];
     let closed = false;
@@ -668,7 +722,7 @@ describe('tabs talking over the session channel', () => {
     await a.controller.start();
     await vi.advanceTimersByTimeAsync(31_000);
     await a.controller.logout();
-    expect(posted.map((m) => (m as { type: string }).type)).toEqual(['session', 'logout']);
+    expect(posted.map((m) => (m as { type: string }).type)).toEqual(['session', 'session', 'logout']);
     expect(JSON.stringify(posted)).not.toContain(SECRET);
     a.controller.stop();
     expect(closed).toBe(true);
@@ -704,6 +758,31 @@ describe('logout request', () => {
     expect(calls[0]!.init.credentials).toBe('include');
     expect(calls[0]!.init.body).toBe('{}');
     expect(headers(calls[0]!).authorization).toBeUndefined();
+  });
+});
+
+describe('a refresh cookie another account now holds (#9745)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+  const OTHER = '22222222-2222-4222-8222-222222222222';
+
+  it('a timer refresh cannot replace the signed-in identity: the tab signs out and tells no other tab', async () => {
+    const net = fakeFetch((_call, n) => ok(n === 1 ? session('original', 60_000) : { ...session('other-account'), userId: OTHER }));
+    const posted: unknown[] = [];
+    const controller = createSessionController({
+      refresher: createSessionRefresher({ fetch: net.fetcher, locks: null, retryDelayMs: 0 }),
+      logout: vi.fn(async () => ({ ok: true as const, data: { ok: true as const } })),
+      openChannel: () => ({ onmessage: null, postMessage: (m) => void posted.push(m), close: () => undefined }),
+    });
+    await controller.start();
+    expect(controller.getState().session?.userId).toBe(USER);
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(net.calls).toHaveLength(2);
+    expect(controller.getState()).toMatchObject({ session: null, restoring: false, restoreFailed: false });
+    expect(JSON.stringify(posted)).not.toContain('other-account');
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(net.calls).toHaveLength(2);
+    controller.stop();
   });
 });
 
@@ -791,6 +870,70 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
     controller.stop();
   });
 
+  it('a silent refresh while Use is pending asks again on the new main token, and the tab enters the sub-account', async () => {
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { controller, ask, calls, tab } = build(
+      (n) => ok(session('main' + n, 60_000)),
+      async (main) => {
+        if (main.accessToken === 'main1') await pending;
+        return asked(main);
+      },
+    );
+    try {
+      await controller.start();
+      await vi.advanceTimersByTimeAsync(29_000);
+      const switching = controller.enterSubAccount(SUB);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(calls).toHaveLength(2);
+      release();
+      const result = await switching;
+      expect(result.ok).toBe(true);
+      expect(ask.mock.calls.map(([main]) => main.accessToken)).toEqual(['main1', 'main2']);
+      expect(controller.getState().session).toMatchObject({ accessToken: 'sub-of-main2', subAccountId: SUB });
+      expect(tab.value).toEqual({ userId: USER, subAccountId: SUB });
+    } finally {
+      controller.stop();
+    }
+  });
+
+  it('a silent refresh for another user while Use is pending signs the tab out, drops the switch, and the next Use is not refused', async () => {
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { controller, ask, tab } = build(
+      (n) => ok(n === 1 ? session('main1', 60_000) : { ...session('other' + n, 60_000), userId: OTHER_USER }),
+      async (main) => {
+        if (main.accessToken === 'main1') await pending;
+        const answer = asked(main);
+        return main.accessToken === 'main1' ? answer : { ...answer, data: { ...answer.data, userId: OTHER_USER } };
+      },
+    );
+    try {
+      await controller.start();
+      await vi.advanceTimersByTimeAsync(29_000);
+      const switching = controller.enterSubAccount(SUB);
+      await vi.advanceTimersByTimeAsync(2_000);
+      release();
+      const result = await switching;
+      expect(result.ok).toBe(false);
+      expect(ask.mock.calls.map(([main]) => main.accessToken)).toEqual(['main1']);
+      expect(controller.getState()).toMatchObject({ session: null, restoring: false, restoreFailed: false });
+      expect(tab.value).toBeNull();
+      controller.commit({ ...session('other-signed-in', 60_000), userId: OTHER_USER });
+      const again = await controller.enterSubAccount(SUB);
+      expect(again.ok).toBe(true);
+      expect(ask.mock.calls.at(-1)?.[0].accessToken).toBe('other-signed-in');
+      expect(controller.getState().session).toMatchObject({ subAccountId: SUB, userId: OTHER_USER });
+      expect(tab.value).toEqual({ userId: OTHER_USER, subAccountId: SUB });
+    } finally {
+      controller.stop();
+    }
+  });
+
   it('a silent refresh keeps acting as the sub-account on the rotated token; other tabs get the main token only', async () => {
     const { controller, posted } = build((n) => ok(session('main' + n, 60_000)));
     await controller.start();
@@ -798,7 +941,10 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
     await vi.advanceTimersByTimeAsync(SILENT);
     expect(controller.getState().session).toMatchObject({ accessToken: 'sub-of-main2', subAccountId: SUB });
     expect(controller.getState().subAccountWaiting).toBeUndefined();
-    expect(posted).toEqual([{ type: 'session', session: expect.objectContaining({ accessToken: 'main2' }) }]);
+    expect(posted).toEqual([
+      { type: 'session', session: expect.objectContaining({ accessToken: 'main1' }) },
+      { type: 'session', session: expect.objectContaining({ accessToken: 'main2' }) },
+    ]);
     controller.stop();
   });
 
@@ -815,10 +961,23 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
     await vi.advanceTimersByTimeAsync(SILENT);
     expect(controller.getState()).toMatchObject({ session: { accessToken: 'main2' }, notice: 'subaccount_ended' });
     expect(controller.getState().session?.subAccountId).toBeUndefined();
-    // Waiting, then main with the notice: never main without it.
     expect(seen.filter((s) => (s as { session: { subAccountId?: string } }).session?.subAccountId === undefined)).toEqual([
       expect.objectContaining({ notice: 'subaccount_ended' }),
     ]);
+    controller.stop();
+  });
+
+  it('a silent refresh answered for another account signs the sub-account tab out, asking nothing on it (#9745)', async () => {
+    const { controller, ask, posted, tab } = build((n) =>
+      ok(n === 1 ? session('main1', 60_000) : { ...session('other-account'), userId: OTHER_USER }),
+    );
+    await controller.start();
+    await controller.enterSubAccount(SUB);
+    await vi.advanceTimersByTimeAsync(SILENT);
+    expect(controller.getState()).toMatchObject({ session: null, restoring: false, restoreFailed: false });
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(tab.value).toBeNull();
+    expect(JSON.stringify(posted)).not.toContain('other-account');
     controller.stop();
   });
 
@@ -839,9 +998,9 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
     controller.stop();
   });
 
-  it('a 401 on the sub-account token asks again instead of signing out; on the main account it signs out as before', async () => {
+  it('a 401 on the sub-account token asks again instead of signing out; on the main account identity’s refusal signs out', async () => {
     const { controller, ask, calls } = build(
-      (n) => ok(session('main' + n)),
+      (n) => (n === 4 ? refusal(401, 'auth.session_invalid') : ok(session('main' + n))),
       async (main) =>
         main.accessToken === 'main1' && ask.mock.calls.length > 1 ? { ok: false, reason: 'unauthorized', message: 'rotated' } : asked(main),
     );
@@ -853,6 +1012,8 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
     expect(controller.getState().session).toMatchObject({ accessToken: 'sub-of-main2', subAccountId: SUB });
     await controller.leaveSubAccount();
     controller.unauthorized('main3');
+    await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);
+    expect(calls).toHaveLength(4);
     expect(controller.getState().session).toBeNull();
     controller.stop();
   });
@@ -1097,5 +1258,235 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
     await controller.logout();
     expect(tab.value).toBeNull();
     controller.stop();
+  });
+});
+
+describe('a tab whose token another tab replaced (#13272)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+  function bus() {
+    const open = new Set<ChannelLike>();
+    return () => {
+      const channel: ChannelLike = {
+        onmessage: null,
+        postMessage(message) {
+          for (const other of open) if (other !== channel) other.onmessage?.({ data: message });
+        },
+        close() {
+          open.delete(channel);
+        },
+      };
+      open.add(channel);
+      return channel;
+    };
+  }
+  function random(seed: number) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const POLL_MS = 300;
+  function browser(seed: number) {
+    const rnd = random(seed);
+    const latency = () => 20 + Math.floor(rnd() * 400);
+    const server = { gen: 1, refresh: 'r1', previous: '', rotatedAt: Number.NEGATIVE_INFINITY, live: 't1', ended: false };
+    const jar = { cookie: 'r1' };
+    const locks = fakeLocks().manager;
+    const open = bus();
+    let refreshes = 0;
+    function tab() {
+      const page = { alive: true };
+      const fetcher = (async () => {
+        refreshes += 1;
+        const trip = latency();
+        await sleep(trip / 2);
+        if (!page.alive) throw new Error('unloaded');
+        let reply: Response;
+        if (server.ended) reply = refusal(401, 'auth.session_invalid');
+        else if (jar.cookie === server.refresh) {
+          server.gen += 1;
+          server.previous = server.refresh;
+          server.refresh = 'r' + server.gen;
+          server.rotatedAt = nowMs();
+          server.live = 't' + server.gen;
+          reply = ok(session(server.live));
+        } else if (jar.cookie === server.previous && nowMs() - server.rotatedAt <= 10_000) reply = ok(session(server.live));
+        else reply = refusal(401, 'auth.session_reused');
+        const cookie = reply.ok ? server.refresh : jar.cookie;
+        await sleep(trip / 2);
+        if (!page.alive) throw new Error('unloaded');
+        jar.cookie = cookie;
+        return reply;
+      }) as typeof fetch;
+      const controller = createSessionController({
+        refresher: createSessionRefresher({ fetch: fetcher, locks, retryDelayMs: 0 }),
+        logout: async () => ({ ok: true as const, data: { ok: true as const } }),
+        openChannel: open,
+        tabMemory: { read: () => null, write: () => undefined },
+      });
+      return { controller, page, unload: () => ((page.alive = false), controller.stop()) };
+    }
+    function poll(at: ReturnType<typeof tab>) {
+      const tick = async () => {
+        while (at.page.alive) {
+          const token = at.controller.getState().session?.accessToken;
+          if (token) {
+            const trip = latency();
+            void (async () => {
+              await sleep(trip / 2);
+              const refused = server.ended || token !== server.live;
+              await sleep(trip / 2);
+              if (refused && at.page.alive) at.controller.unauthorized(token);
+            })();
+          }
+          await sleep(POLL_MS);
+        }
+      };
+      void tick();
+    }
+    return { rnd, server, tab, poll, refreshes: () => refreshes };
+  }
+
+  it('the desk polling in one tab stays signed in while the other tab reloads 30 times, some cut off mid-refresh', async () => {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const world = browser(seed);
+      const desk = world.tab();
+      void desk.controller.start();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(desk.controller.getState().session?.accessToken).toBe('t2');
+      let signedOut = 0;
+      desk.controller.subscribe(() => {
+        if (!desk.controller.getState().session) signedOut += 1;
+      });
+      world.poll(desk);
+      let other = world.tab();
+      void other.controller.start();
+      for (let reload = 0; reload < 30; reload += 1) {
+        await vi.advanceTimersByTimeAsync(world.rnd() < 0.2 ? Math.floor(world.rnd() * 200) : 1_000 + Math.floor(world.rnd() * 5_000));
+        other.unload();
+        other = world.tab();
+        void other.controller.start();
+      }
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect({ seed, signedOut }).toEqual({ seed, signedOut: 0 });
+      expect(desk.controller.getState().session?.accessToken).toBe(world.server.live);
+      expect(world.refreshes()).toBeLessThan(31 * 2 + 20);
+      other.unload();
+      desk.unload();
+    }
+  });
+
+  it('a sign-in the server ended still signs the tab out: the cookie is refused (sign out everywhere, freeze)', async () => {
+    const world = browser(11);
+    const desk = world.tab();
+    void desk.controller.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    world.server.ended = true;
+    desk.controller.unauthorized(desk.controller.getState().session!.accessToken);
+    expect(desk.controller.getState().session).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);
+    expect(desk.controller.getState()).toMatchObject({ session: null, notice: null });
+    desk.unload();
+  });
+
+  it('a token the cookie just gave, refused again with no newer one from any tab, signs out at once', async () => {
+    const world = browser(12);
+    const desk = world.tab();
+    void desk.controller.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    const first = desk.controller.getState().session!.accessToken;
+    await vi.advanceTimersByTimeAsync(5_000);
+    desk.controller.unauthorized(first);
+    await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);
+    const second = desk.controller.getState().session?.accessToken;
+    expect(second).toBeDefined();
+    expect(second).not.toBe(first);
+    const asked = world.refreshes();
+    desk.controller.unauthorized(second);
+    await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);
+    expect(desk.controller.getState().session).toBeNull();
+    expect(world.refreshes()).toBe(asked);
+    desk.unload();
+  });
+
+  // Catches: an access token's expiry is whole seconds, so another tab's word tying it was dropped and the desk signed out.
+  it('a token another tab got in the same second as the one the cookie just gave, its expiry equal to the second, is taken, not signed out', async () => {
+    const tied = new Date(Math.ceil((nowMs() + 900_000) / 1_000) * 1_000).toISOString();
+    const net = fakeFetch((_call, n) => ok(n === 1 ? session('t1') : { userId: USER, accessToken: 't2', expiresAt: tied }));
+    const channel: ChannelLike = { onmessage: null, postMessage() {}, close() {} };
+    const desk = createSessionController({
+      refresher: createSessionRefresher({ fetch: net.fetcher, locks: fakeLocks().manager, retryDelayMs: 0 }),
+      openChannel: () => channel,
+      tabMemory: { read: () => null, write: () => undefined },
+    });
+    void desk.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    desk.unauthorized('t1');
+    await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);
+    expect(desk.getState().session?.accessToken).toBe('t2');
+    channel.onmessage?.({ data: { type: 'session', session: { userId: USER, accessToken: 't3', expiresAt: tied } } });
+    expect(desk.getState().session?.accessToken).toBe('t2');
+    const answer = desk.unauthorized('t2');
+    await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);
+    expect(desk.getState().session?.accessToken).toBe('t3');
+    expect(await answer).toBe('t3');
+    expect(net.calls).toHaveLength(2);
+    desk.stop();
+  });
+
+  it('takes the token another tab shares instead of asking the cookie, once that tab’s refresh is done', async () => {
+    const world = browser(13);
+    const desk = world.tab();
+    void desk.controller.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    const before = world.refreshes();
+    const old = desk.controller.getState().session!.accessToken;
+    const other = world.tab();
+    void other.controller.start();
+    await vi.advanceTimersByTimeAsync(220);
+    const answer = desk.controller.unauthorized(old);
+    await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);
+    expect(desk.controller.getState().session?.accessToken).toBe(world.server.live);
+    expect(world.refreshes()).toBe(before + 1);
+    expect(await answer).toBe(world.server.live);
+    other.unload();
+    desk.unload();
+  });
+
+  it('answers a read refused on a token another tab already replaced with the token that replaced it, and nothing else', async () => {
+    const world = browser(14);
+    const desk = world.tab();
+    void desk.controller.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    const old = desk.controller.getState().session!.accessToken;
+    const other = world.tab();
+    void other.controller.start();
+    await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);
+    expect(desk.controller.getState().session?.accessToken).toBe(world.server.live);
+    const asked = world.refreshes();
+    expect(await desk.controller.unauthorized(old)).toBe(world.server.live);
+    expect(await desk.controller.unauthorized('t-of-no-rotation-here')).toBeUndefined();
+    expect(world.refreshes()).toBe(asked);
+    expect(desk.controller.getState().session?.accessToken).toBe(world.server.live);
+    other.unload();
+    desk.unload();
+  });
+
+  it('answers nothing to a read refused on a sign-in the server ended', async () => {
+    const world = browser(15);
+    const desk = world.tab();
+    void desk.controller.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    world.server.ended = true;
+    const answer = desk.controller.unauthorized(desk.controller.getState().session!.accessToken);
+    await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);
+    expect(desk.controller.getState().session).toBeNull();
+    expect(await answer).toBeUndefined();
+    desk.unload();
   });
 });

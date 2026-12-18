@@ -4,6 +4,7 @@ import { test, expect } from './journey.mjs';
 import { api, fromUnits, fund, journeyState, restartService, tool, toUnits } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
+import { agePast } from './test-age.mjs';
 import {
   METHOD,
   RETIRING_METHOD,
@@ -17,6 +18,7 @@ import {
   refusalCode,
   restorePasskey,
   registerRetiringMethod,
+  sweepP2p,
   registerSlowMethod,
   retireRetiringMethod,
   holderOf,
@@ -57,6 +59,8 @@ async function ledgerTradeEscrow(sellerId, asset, tradeId) {
 const J = 'J-p2p-01';
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 const AD = { price: '0.92', min: '10', max: '50', total: '200' };
+/** What the app calls METHOD: the label the stack registers it under. */
+const METHOD_NAME = 'TEST bank transfer';
 
 test.describe.configure({ mode: 'default' });
 
@@ -70,10 +74,20 @@ function journey() {
   return state;
 }
 
+/** Keeps how far the seller's TEST passkey counter went, as each confirmation signs, for the steps after. */
+const keepSellerPasskey = (saved) => run.write({ sellerPasskey: saved });
+
 /** The seller's user id, as the ad itself names its maker. */
 const sellerId = async (client, offerId) => (await client.query('offers.get', { offerId })).makerId;
 
 const eligibility = (page) => page.getByRole('region', { name: 'Before you trade' });
+/** Trading access, as a trader reaches it: the board's Verification row, then its link. */
+async function openTradingAccess(page) {
+  await page.goto('/p2p');
+  await page.getByTestId('p2p-verification').click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Trading access', exact: true }).click();
+  await expect(page).toHaveURL(/\/p2p\/access$/);
+}
 const check = (page, id) => eligibility(page).locator(`li[data-check="${id}"]`);
 
 test('J-p2p-01 #1 the P2P hub opens from More, lists every requirement, and a take without a confirmed email is refused', async ({
@@ -123,6 +137,10 @@ test('J-p2p-01 #1 the P2P hub opens from More, lists every requirement, and a ta
     .first()
     .click();
   await expect(page).toHaveURL(/\/p2p$/);
+  // The board shows one Verification row; its sheet leads to Trading access, with every room and requirement.
+  await page.getByTestId('p2p-verification').click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Trading access', exact: true }).click();
+  await expect(page).toHaveURL(/\/p2p\/access$/);
   // Every room by a real path.
   const rooms = page.getByRole('navigation', { name: 'P2P rooms' });
   for (const [name, href] of [
@@ -159,13 +177,9 @@ test('J-p2p-01 #1 the P2P hub opens from More, lists every requirement, and a ta
   await expect(page).toHaveURL(/\/uc\/account$/);
   await expect(page.getByRole('region', { name: 'Verify your email address' })).toBeVisible();
   await confirmEmail(await api(buyer), buyer);
-  await page.goto('/p2p');
+  await openTradingAccess(page);
   await expect(check(page, 'contact')).toHaveAttribute('data-state', 'met');
   await expect(check(page, 'contact')).toContainText('Your email address is confirmed.');
-  // The Trading access room lists the same requirements at its own address.
-  await rooms.getByRole('link', { name: 'Trading access', exact: true }).click();
-  await expect(page).toHaveURL(/\/p2p\/access$/);
-  await expect(check(page, 'contact')).toHaveAttribute('data-state', 'met');
   await expect(check(page, 'risk')).toHaveCount(0);
   await expect(eligibility(page)).toContainText('You meet every requirement to take an ad.');
 });
@@ -213,41 +227,54 @@ test('J-p2p-01 #2 the ad board shows each ad’s price, limits, method and maker
 
   await signIn(page, state.buyer);
   await page.goto(`/p2p?makerId=${maker}`);
-  const rows = page.locator('li[data-testid="p2p-offer-row"]');
+  const rows = page.getByTestId('p2p-offer-row');
+  const rowOf = (id) => page.locator(`[data-testid="p2p-offer-row"][data-offer-id="${id}"]`);
   const order = () => rows.evaluateAll((items) => items.map((item) => item.getAttribute('data-offer-id')));
   await expect(rows).toHaveCount(3);
   expect(await order()).toEqual([cheap, first, dear]);
-  // Each row: its price, its limits, its method and its maker, exactly as the service lists the ad.
+  // Each row: its price, its limits in the money paid (the ad's coin limits at its price), its method and its maker.
   const { handle } = await buyer.query('reputation.get', { userId: maker });
   expect(handle, 'the seller has no public handle for the board to name').toBeTruthy();
   const exact = (row, where) => row.getByTestId(where).locator('[data-exact-amount]');
   const shown = async (row, where, n = 0) => toUnits(await exact(row, where).nth(n).getAttribute('data-exact-amount'));
-  for (const [id, price, min] of [
-    [cheap, '0.90', '30'],
-    [first, AD.price, AD.min],
-    [dear, '0.95', '10'],
+  for (const [id, price, min, max] of [
+    [cheap, '0.90', '27', '45'],
+    [first, AD.price, '9.2', '46'],
+    [dear, '0.95', '9.5', '47.5'],
   ]) {
-    const row = page.locator(`li[data-offer-id="${id}"]`);
+    const row = rowOf(id);
     await expect(exact(row, 'p2p-offer-limits')).not.toHaveCount(0);
     expect(await shown(row, 'p2p-offer-price')).toBe(toUnits(price));
     expect(await shown(row, 'p2p-offer-limits', 0)).toBe(toUnits(min));
-    expect(await shown(row, 'p2p-offer-limits', 1)).toBe(toUnits(AD.max));
-    await expect(row.getByTestId('p2p-offer-methods')).toHaveText(METHOD);
+    expect(await shown(row, 'p2p-offer-limits', 1)).toBe(toUnits(max));
+    await expect(row.getByTestId('p2p-offer-methods')).toHaveText(METHOD_NAME);
     await expect(row.getByTestId('p2p-offer-trader')).toHaveText(`@${handle}`);
   }
-  await expect(page.getByText('That is every open offer for these filters.')).toBeVisible();
 
-  // Coin, fiat, method and a 20 EUR amount, dearest first: the cheap ad (30 USDT minimum) drops out.
-  await page.getByText('Filters', { exact: true }).click();
-  const filters = page.locator('form[data-testid="pay-filters"]');
-  await filters.getByLabel('Asset', { exact: true }).fill('USDT');
-  await filters.getByLabel('Amount in fiat').fill('20');
-  await filters.getByRole('button', { name: /Apply/ }).click();
-  await expect(page.getByText('Choose a fiat currency to search by amount.')).toBeVisible();
-  await filters.locator('select').nth(0).selectOption('EUR');
-  await filters.locator('select').nth(2).selectOption(METHOD);
-  await filters.locator('select').nth(3).selectOption('price_desc');
-  await filters.getByRole('button', { name: /Apply/ }).click();
+  // Coin, fiat, method and a 20 EUR amount, dearest first: the cheap ad (30 USDT minimum) drops out. Each pick opens its
+  // list and applies at once.
+  const pick = (name) => page.getByTestId('pay-filters').getByRole('button', { name });
+  const list = page.getByRole('dialog');
+  const choose = async (name, choice) => {
+    await pick(name).click();
+    await list.getByRole('button', { name: choice, exact: true }).click();
+    await expect(list).toHaveCount(0);
+  };
+  const askAmount = async () => {
+    await pick(/^Amount in fiat/).click();
+    await list.getByRole('textbox', { name: /^Amount in fiat/ }).fill('20');
+    await list.getByRole('button', { name: 'Show offers', exact: true }).click();
+  };
+  await choose(/^Asset/, 'USDT');
+  await askAmount();
+  await expect(list).toContainText('Choose a fiat currency to search by amount.');
+  await list.getByRole('button', { name: 'Close', exact: true }).click();
+  await pick(/^Fiat/).click();
+  await list.getByRole('button', { name: /^EUR · / }).click();
+  await choose(/^Payment method/, METHOD_NAME);
+  await askAmount();
+  await expect(list).toHaveCount(0);
+  await choose(/^Sort/, 'Price: highest first');
   await expect(rows).toHaveCount(2);
   expect(await order()).toEqual([dear, first]);
   await expect(page.getByText('Floating-price ads are left out of an amount search')).toBeVisible();
@@ -273,11 +300,13 @@ test('J-p2p-01 #2 the ad board shows each ad’s price, limits, method and maker
     await page.goto(`/p2p?makerId=${maker}`);
     await expect(rows).toHaveCount(4);
     expect(await order()).toEqual([cheap, first, dear, floating]);
-    const feedless = page.locator(`li[data-offer-id="${floating}"]`);
-    await expect(feedless.getByTestId('p2p-offer-needs-feed')).toHaveText(
+    await expect(rowOf(floating).getByTestId('p2p-offer-needs-feed')).toHaveText('Needs a market feed');
+    await expect(page.getByTestId('p2p-offer-needs-feed')).toHaveCount(1);
+    // Opened, the ad says why in full.
+    await rowOf(floating).click();
+    await expect(page.getByRole('region', { name: 'Current offer', exact: true }).getByTestId('p2p-offer-needs-feed')).toHaveText(
       'Needs a market feed: no EUR / USDT reference price is published, so this ad cannot be priced or taken.',
     );
-    await expect(page.getByTestId('p2p-offer-needs-feed')).toHaveCount(1);
   } finally {
     if (floating) await s.mutate('offers.close', { offerId: floating });
   }
@@ -307,7 +336,7 @@ test('J-p2p-01 #3 an ad shows the seller’s record and terms, and its requireme
       : secs < 3600
         ? `${Math.floor(secs / 60)} min`
         : `${Math.floor(secs / 3600)} h ${Math.floor((secs % 3600) / 60)} min`;
-  await expect(current).toContainText(`1 order · 100% completed · releases in about ${releases}`);
+  await expect(current).toContainText(new RegExp(`Orders\\s*1\\s*Completion\\s*100(\\.00)?%\\s*Average release\\s*${releases}`));
   await expect(current).toContainText('TEST terms: pay from an account in your own name; no third-party payments.');
 
   // Every requirement met with no risk notice to read or accept (owner decision 2026-10-27): the take panel lists none,
@@ -319,15 +348,16 @@ test('J-p2p-01 #3 an ad shows the seller’s record and terms, and its requireme
   expect(eligible.canTake).toBe(true);
   expect(eligible.checks.map((c) => c.id)).toEqual(['verification', 'contact', 'jurisdiction', 'deposit']);
   expect(eligible.checks.map((c) => c.state)).toEqual(['met', 'met', 'met', 'met']);
-  // The fraud-safety guidance stays, read-only beside the take: nothing to tick or accept.
+  // The fraud-safety guidance stays, read-only, one tap away in the offer: nothing to tick or accept.
+  await take.getByText('Stay safe', { exact: true }).click();
   const safe = take.getByTestId('p2p-stay-safe');
   await expect(safe).toBeVisible();
   await expect(safe).toContainText('It is not the other side of your trade.');
   await expect(safe).toContainText('Never cancel an order after you paid.');
   await expect(safe.getByRole('button')).toHaveCount(0);
   await expect(safe.getByRole('checkbox')).toHaveCount(0);
-  // The take panel lists only what is unmet, so it is empty here; the hub shows each requirement as met.
-  await page.goto('/p2p');
+  // The take panel lists only what is unmet, so it is empty here; Trading access shows each requirement as met.
+  await openTradingAccess(page);
   await expect(eligibility(page)).toContainText('You meet every requirement to take an ad.');
   for (const id of ['verification', 'contact', 'jurisdiction', 'deposit'])
     await expect(check(page, id)).toHaveAttribute('data-state', 'met');
@@ -342,7 +372,8 @@ test('J-p2p-01 #4 a fiat amount becomes a quote held with a countdown, and a quo
   const session = await api(state.buyer);
   const key = await testPasskey(session);
   const b = p2p(session, key);
-  // A quote held through the service's own window (the stack's TEST escrow window, 120 s), placed after it ends.
+  // A quote held for the service's own window (the stack's TEST escrow window, 120 s), placed after it ends.
+  const asked = Date.now();
   const held = await b.mutate('trades.lockQuote', {
     quoteId: randomUUID(),
     offerId: state.offerId,
@@ -368,6 +399,9 @@ test('J-p2p-01 #4 a fiat amount becomes a quote held with a countdown, and a quo
   });
   const percent = String(schedule.feeBps / 100);
 
+  // The browser's clock only, so the dialog's own countdown can be moved past its quote's end below. Until then it runs
+  // at the real pace.
+  await page.clock.install();
   await signIn(page, state.buyer);
   await page.goto(`/p2p?offerId=${state.offerId}`);
   const take = page.getByTestId('take-offer');
@@ -391,7 +425,11 @@ test('J-p2p-01 #4 a fiat amount becomes a quote held with a countdown, and a quo
 
   // Past the window: the service refuses the held quote by name and reserves nothing; the dialog turns placing off.
   const before = (await b.query('offers.get', { offerId: state.offerId })).remainingAmount;
-  await page.waitForTimeout(Math.max(0, Date.parse(held.expiresAt) - Date.now()) + 1_000);
+  // The held quote is aged past its end through svc-p2p's TEST age door, as waiting out its window would have: its made
+  // and end times move back together, and no other quote or clock moves.
+  const aged = await agePast('p2p', 'take_quote', held.quoteId, held.expiresAt);
+  expect(aged).toMatchObject({ subject: 'take_quote', id: held.quoteId });
+  expect(Date.parse(aged.expiresAt)).toBeLessThan(Date.now());
   const refused = await b.raw.mutate('trades.take', {
     offerId: state.offerId,
     tradeId: randomUUID(),
@@ -402,9 +440,14 @@ test('J-p2p-01 #4 a fiat amount becomes a quote held with a countdown, and a quo
   expect(refused.status).toBe(409);
   expect(refusalCode(refused)).toBe('p2p.quote_expired');
   expect((await b.query('offers.get', { offerId: state.offerId })).remainingAmount).toBe(before);
+  // The dialog's quote was locked after `held`, for the same window: the browser's clock goes past its end (no window is
+  // longer than `held`'s as measured from before it was asked), and the countdown turns placing off by itself.
+  await page.clock.fastForward(Date.parse(held.expiresAt) - asked + 1_000);
   await expect(countdown).toHaveAttribute('data-ended', 'true');
   await expect(countdown).toContainText('This quote ended at');
   await expect(passkey).toBeDisabled();
+  // Back to the real time, which the renewed quote's window is counted from.
+  await page.clock.setSystemTime(new Date());
   await dialog.getByTestId('take-quote-renew').click();
   await expect(countdown).toContainText(/held for 1:[45]\d/);
   await expect(passkey).toBeEnabled();
@@ -752,8 +795,10 @@ test('J-p2p-01 #6 the payment details name the seller’s account holder and num
   page,
 }) => {
   const state = journey();
-  // Changing a saved account is confirmed with the seller's TEST passkey (P-ads-merchant-18).
-  const s = p2p(await api(state.seller), await restorePasskey(state.sellerPasskey));
+  // Changing a saved account is confirmed with the seller's TEST passkey (P-ads-merchant-18). A passkey's counter only
+  // goes up: each confirmation keeps how far it went as it signs, so the release in #8 starts past it even when this
+  // step fails after a change.
+  const s = p2p(await api(state.seller), await restorePasskey(state.sellerPasskey, { keep: keepSellerPasskey }));
   await signIn(page, state.buyer);
 
   // While escrow is held: the account holder and IBAN under their labels, and the name the payment must carry.
@@ -797,8 +842,6 @@ test('J-p2p-01 #6 the payment details name the seller’s account holder and num
     instrumentId: saved.id,
     details: { account_holder: holderOf(state.seller), iban: TEST_IBAN },
   });
-  // A passkey's counter only goes up: keep how far it went for the release in #8.
-  run.write({ sellerPasskey: s.passkey().saved() });
 });
 
 test('J-p2p-01 #7 the buyer ticks the checklist and marks paid; the order moves to Paid with the release countdown, and the seller is told once', async ({
@@ -839,8 +882,10 @@ test('J-p2p-01 #7 the buyer ticks the checklist and marks paid; the order moves 
     return res.body.result.data.items.filter((n) => n.kind === 'p2p.trade.fiat_sent' && n.params?.tradeId === state.tradeId);
   };
   await expect.poll(async () => (await notices()).length, { timeout: 30_000 }).toBe(1);
-  // Still one after the next svc-p2p sweep (every 30 s on the stack) has had its chance to hand it over again.
-  await page.waitForTimeout(35_000);
+  // Still one after svc-p2p's next sweep has had its chance to hand it over again: a whole pass, run now, hands nothing
+  // for this order.
+  const pass = await sweepP2p();
+  expect(pass.handed.fiatSentNotices).not.toContain(state.tradeId);
   expect(await notices()).toHaveLength(1);
 });
 
@@ -892,13 +937,14 @@ test('J-p2p-01 #7 a method that is not instant shows its settlement window on th
 
   // The board names the slow method and its window on the ad's row.
   await page.goto(`/p2p?methodId=${SLOW_METHOD}&makerId=${offer.makerId}`);
-  const row = page.locator(`li[data-offer-id="${offer.id}"]`);
-  await expect(row.getByTestId('offer-settlement')).toContainText(`${SLOW_METHOD}: not instant, the money can take up to 2 days to arrive`);
+  const row = page.locator(`[data-testid="p2p-offer-row"][data-offer-id="${offer.id}"]`);
+  await expect(row.getByTestId('p2p-offer-methods')).toContainText(registered.label);
+  await expect(row.getByTestId('offer-settlement')).toHaveText('Up to 2 days to arrive');
 
   // The ad says it too, with the seller's consent; the take tells the buyer the window when they choose that method.
   await page.goto(`/p2p?offerId=${offer.id}`);
-  const settlement = page.getByRole('main').getByTestId('offer-settlement').first();
-  await expect(settlement).toContainText(`${SLOW_METHOD}: not instant, the money can take up to 2 days to arrive`);
+  const settlement = page.getByRole('region', { name: 'Current offer', exact: true }).getByTestId('offer-settlement');
+  await expect(settlement).toContainText(`${registered.label}: not instant, the money can take up to 2 days to arrive`);
   await expect(settlement).toContainText('The seller accepts payment methods that are not instant.');
   const take = page.getByTestId('take-offer');
   await take.locator('select').selectOption(SLOW_METHOD);
@@ -941,7 +987,7 @@ test('J-p2p-01 #8 the seller releases; the order says Completed with the coins a
   const before = await usdt();
 
   // The seller saw the money in their own bank and releases the escrow once, confirmed with their passkey.
-  const sellerPasskey = await restorePasskey(state.sellerPasskey);
+  const sellerPasskey = await restorePasskey(state.sellerPasskey, { keep: keepSellerPasskey });
   expect((await p2p(seller, sellerPasskey).mutate('trades.confirmReceived', { tradeId: state.tradeId })).status).toBe('released');
   const trade = await p2p(buyer).query('trades.get', { tradeId: state.tradeId });
   expect(trade).toMatchObject({ status: 'released', displayStatus: 'completed' });
@@ -980,7 +1026,10 @@ test('J-p2p-01 #8 the seller releases; the order says Completed with the coins a
   // The order list puts it under Completed, in the same words.
   await page.goto('/uc/order');
   const row = page.locator(`tr[data-order="${state.tradeId}"]`);
-  await expect(row).toContainText('Completed');
+  // The row's status: the Completed chip in the done tone, with the escrow settled under it.
+  await expect(row.locator('[data-status]')).toHaveText('Completed');
+  await expect(row.locator('[data-status]')).toHaveAttribute('data-status', 'done');
+  await expect(row).toContainText('Escrow settled');
   await page
     .getByTestId('order-filters')
     .getByRole('button', { name: /^Completed \(\d+\)$/ })

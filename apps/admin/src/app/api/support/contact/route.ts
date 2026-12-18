@@ -4,15 +4,7 @@ import { AdminSessionError, adminSessionErrorResponse } from '@/lib/founder-sess
 import { moduleDisabledResponse } from '@/lib/modules';
 import { readContactSetRequest } from '@/lib/support/contact';
 import { explainContactFailure } from '@/lib/support/contact-refusal';
-import { loadContact, setContact } from '@/lib/support/contact-server';
-
-/**
- * Support contact channels (SP-help-centre-01). GET reads the owner-set email, phone and chat hours; POST sets one or more.
- *
- * Runs as the signed-in founder: svc-support takes the actor from the verified session and lets only a staff lead write.
- * The page names the revision it read, so a second operator's change is never overwritten unseen. Done is reported only when
- * the record svc-support returns holds a higher revision than the one sent; any other answer is "outcome unknown".
- */
+import { approveContactApproval, loadContact, proposeContactApproval, setContact } from '@/lib/support/contact-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,8 +44,31 @@ export async function POST(request: Request) {
   const change = readContactSetRequest(raw);
   if (!change) return Response.json(INVALID, { status: 400, headers: NO_STORE });
 
+  if (raw.action === 'propose') {
+    const proposed = await proposeContactApproval(session, change);
+    if (proposed.kind === 'ok') {
+      const a = proposed.data;
+      return Response.json(
+        { ok: true, approval: { approvalId: a.approvalId, operationId: a.operationId, status: a.status, expiresAt: a.expiresAt } },
+        { headers: NO_STORE },
+      );
+    }
+    const status = proposed.kind === 'forbidden' ? (proposed.refusal.status === 401 ? 401 : 403) : proposed.kind === 'refused' ? 409 : 502;
+    return Response.json({ ok: false, refusal: explainContactFailure(proposed) }, { status, headers: NO_STORE });
+  }
+
+  if (raw.action === 'approve') {
+    if (!change.approvalId) return Response.json(INVALID, { status: 400, headers: NO_STORE });
+    const approved = await approveContactApproval(session, change, change.approvalId);
+    if (approved.kind === 'ok') {
+      const a = approved.data;
+      return Response.json({ ok: true, approval: { approvalId: a.approvalId, status: a.status } }, { headers: NO_STORE });
+    }
+    const status = approved.kind === 'forbidden' ? (approved.refusal.status === 401 ? 401 : 403) : approved.kind === 'refused' ? 409 : 502;
+    return Response.json({ ok: false, refusal: explainContactFailure(approved) }, { status, headers: NO_STORE });
+  }
+
   const result = await setContact(session, change);
-  // The audit line names who changed which fields. It never carries the values or the reason.
   console.warn(
     JSON.stringify({
       audit: 'admin.support_contact_set',

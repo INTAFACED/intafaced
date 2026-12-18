@@ -1,8 +1,3 @@
-/**
- * Open a private stream on the recovered session after a recovery redeem.
- * Refuse if the code is spent or missing.
- * Not a redo of drop-other-streams.
- */
 export class RecoveryCodeOpenStreamError extends Error {
   constructor(
     message: string,

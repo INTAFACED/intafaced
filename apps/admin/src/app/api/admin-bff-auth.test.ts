@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { GET as warehouseGet, POST as warehousePost } from './analytics/warehouse/route.js';
 import { GET as killSwitchGet, POST as killSwitchPost } from './kill-switch/route.js';
 import { GET as ledgerFreezeGet, POST as ledgerFreezePost } from './ledger-freeze/route.js';
@@ -10,6 +10,7 @@ import { GET as payOpsGet } from './pay-ops/route.js';
 import { GET as payOpsTransferGet } from './pay-ops/transfer/route.js';
 import { GET as payOpsPageGet } from './pay-ops/page/route.js';
 import { GET as p2pOpsGet } from './p2p-ops/route.js';
+import { GET as p2pRulingGet, POST as p2pRulingPost } from './p2p-ops/ruling/route.js';
 import { GET as academyOpsGet, POST as academyOpsPost } from './academy-ops/route.js';
 import { GET as moreOpsGet, POST as moreOpsPost } from './more-ops/route.js';
 import { GET as protocolOpsGet, POST as protocolOpsPost } from './protocol-ops/route.js';
@@ -18,6 +19,14 @@ import { GET as custodyOpsGet, POST as custodyOpsPost } from './custody-ops/rout
 import { GET as identityKeysGet, POST as identityKeysPost } from './identity-ops/keys/route.js';
 import { GET as identityOauthGet, POST as identityOauthPost } from './identity-ops/oauth/route.js';
 import { ADMIN_COOKIE, founderCookie, sealFounderSession, type FounderSession } from '../../lib/founder-session.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const ORIGINAL_ENV = { ...process.env };
 const ORIGIN = 'https://admin.example';
@@ -25,7 +34,7 @@ const EDGE = 'http://edge:4000';
 const KEY = Buffer.alloc(32, 4);
 const SECRET = KEY.toString('base64url');
 const USER_ID = '11111111-1111-4111-8111-111111111111';
-const NOW = new Date();
+const NOW = new Date(TEST_NOW_MS);
 
 const routes = [
   ['GET /api/analytics/warehouse', warehouseGet, 'GET'],
@@ -43,6 +52,8 @@ const routes = [
   ['GET /api/pay-ops/transfer', payOpsTransferGet, 'GET'],
   ['GET /api/pay-ops/page', payOpsPageGet, 'GET'],
   ['GET /api/p2p-ops', p2pOpsGet, 'GET'],
+  ['GET /api/p2p-ops/ruling', p2pRulingGet, 'GET'],
+  ['POST /api/p2p-ops/ruling', p2pRulingPost, 'POST'],
   ['GET /api/academy-ops', academyOpsGet, 'GET'],
   ['POST /api/academy-ops', academyOpsPost, 'POST'],
   ['GET /api/more-ops', moreOpsGet, 'GET'],

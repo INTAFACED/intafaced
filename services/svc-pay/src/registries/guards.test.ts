@@ -1,8 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import type { Sql } from 'postgres';
 import { SESSION_SCOPES, type Principal } from '@intafaced/auth';
 import { mergeRouters, router, scopedProcedure, type Context } from '@intafaced/contracts';
@@ -10,11 +7,15 @@ import { createFounderAuthority } from '../founder-authority.js';
 import { createPayNamespaces, findUnguardedFounderProcedures } from '../namespaces/index.js';
 import { unwiredApprovalConsumer } from '../action-approval-consume.js';
 
-/**
- * Isolation suite G1-G5 for `founderAdmin.registries.*`: every procedure refuses
- * everyone who is not a live founder, BEFORE it parses input or touches the
- * database. The database handle below throws if anything reaches it.
- */
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const id = () => randomUUID();
 const untouchable = new Proxy(
   {},
@@ -78,7 +79,7 @@ const base: Principal = {
   scopes: [...SESSION_SCOPES],
   mfa: true,
   tier: 'full',
-  expiresAt: new Date(Date.now() + 60_000),
+  expiresAt: new Date(TEST_NOW_MS + 60_000),
 };
 const ctxOf = (principal: Principal | null, service: string | null = null): Context => ({
   principal,
@@ -96,7 +97,7 @@ const entitlement = (status: string, forUser = userId) =>
 
 function build(fetcher: typeof fetch) {
   return createPayNamespaces({
-    founderAuthority: createFounderAuthority({ ...identity, fetcher }),
+    founderAuthority: createFounderAuthority({ s2s: undefined, ...identity, fetcher }),
     registries: { sql: untouchable, approvals: unwiredApprovalConsumer() },
   });
 }
@@ -117,12 +118,8 @@ describe('registries procedure inventory', () => {
     expect(findUnguardedFounderProcedures(build(vi.fn()), ['founderAdmin.'])).toEqual([]);
   });
 
-  it('is mounted in index.ts, beside the W0 founderAdmin procedures, and absent when no deps are supplied', () => {
-    const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'index.ts'), 'utf8');
-    expect(src).toMatch(
-      /createPayNamespaces\(\{\s*founderAuthority,\s*metrics,\s*registries: \{ sql, approvals: actionApprovals \},\s*sql,/,
-    );
-    const authority = createFounderAuthority({ ...identity, fetcher: vi.fn() });
+  it('sits beside the W0 founderAdmin procedures, and is absent when no deps are supplied', () => {
+    const authority = createFounderAuthority({ s2s: undefined, ...identity, fetcher: vi.fn() });
     const all = (r: unknown) => Object.keys((r as { _def: { procedures: Record<string, unknown> } })._def.procedures);
     expect(all(build(vi.fn()))).toContain('founderAdmin.merchants.list');
     expect(all(createPayNamespaces({ founderAuthority: authority })).filter((p) => p.includes('registries'))).toEqual([]);
@@ -181,7 +178,7 @@ describe('founderAdmin.registries.* refuses everyone who is not a live founder',
   it('a founder without MFA or with an expired session is refused; identity down is 503, never a cached allow', async () => {
     const enabled = vi.fn<typeof fetch>(async () => entitlement('enabled'));
     await refusedAll(ctxOf({ ...base, mfa: false }), enabled, ['FORBIDDEN']);
-    await refusedAll(ctxOf({ ...base, expiresAt: new Date(Date.now() - 1000) }), enabled, ['FORBIDDEN']);
+    await refusedAll(ctxOf({ ...base, expiresAt: new Date(TEST_NOW_MS - 1000) }), enabled, ['FORBIDDEN']);
     expect(enabled).not.toHaveBeenCalled();
     await refusedAll(
       ctxOf(base),

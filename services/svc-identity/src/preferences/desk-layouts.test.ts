@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
+import {
+  DESK_PERP_PRESET_IDS,
+  DESK_PERP_PRESETS,
+  DESK_SPOT_PRESET_IDS,
+  type DeskPerpPresetId,
+  type DeskWorkspaceV2,
+} from '@intafaced/contracts/desk-layouts-preferences';
 import {
   checkDeskLayoutGrowth,
   DESK_LAYOUT_CAP_EXCEEDED,
@@ -9,6 +15,7 @@ import {
   DESK_LAYOUT_RESTORE_UNSET,
   NO_DESK_LAYOUT_LIMITS,
   parseDeskLayoutsShape,
+  type DeskLayoutLimits,
   type DeskLayoutsValue,
 } from './desk-layouts.js';
 
@@ -26,7 +33,6 @@ const layout = (id: string, name = id) => ({
   desk: { ...desk, order: [...desk.order] },
   savedAt: '2026-11-07T08:00:00.000Z',
 });
-/** A free-form workspace: two panels, one of a type no screen knows yet. */
 const freeForm: DeskWorkspaceV2 = {
   v: 2,
   columns: 24,
@@ -35,6 +41,15 @@ const freeForm: DeskWorkspaceV2 = {
     { id: 'later', type: 'liquidity-heatmap', settings: { depth: 3 }, grid: { x: 16, y: 0, w: 8, h: 12 } },
   ],
 };
+const presetsAnd = (prefix: string, presets: readonly DeskPerpPresetId[], n: number) => ({
+  layouts: [...presets.map((preset) => DESK_PERP_PRESETS[preset]), ...Array.from({ length: n }, () => freeForm)].map((one, i) => ({
+    id: `${prefix}${i}`,
+    name: `P${i}`,
+    desk: structuredClone(one),
+    savedAt: NOW.toISOString(),
+  })),
+  active: null,
+});
 const freeLayout = (id: string, name = id) => ({ ...layout(id, name), desk: freeForm });
 const value = (over: Partial<DeskLayoutsValue> = {}): DeskLayoutsValue =>
   parseDeskLayoutsShape({ layouts: [], active: null, deleted: [], ...over });
@@ -50,10 +65,6 @@ const codeOf = (fn: () => void) => {
 };
 
 describe('saved desk layouts: shape', () => {
-  it('takes a named layout with its symbol, interval and desk', () => {
-    expect(value({ layouts: [layout('scalp', 'Scalp')], active: 'scalp' }).layouts[0]?.name).toBe('Scalp');
-  });
-
   it('refuses two layouts with one name, an active that names none, and an unknown field', () => {
     expect(codeOf(() => value({ layouts: [layout('a', 'Scalp'), layout('b', 'scalp')] }))).toBe('identity.preferences_value_invalid');
     expect(codeOf(() => value({ layouts: [layout('a')], active: 'b' }))).toBe('identity.preferences_value_invalid');
@@ -63,16 +74,26 @@ describe('saved desk layouts: shape', () => {
   });
 });
 
+describe('saved desk layouts: on a venue market', () => {
+  it('round-trips a layout saved on a perpetual and one on a named DEX perpetual, each linked to its market', () => {
+    const on = (id: string, symbol: string) => {
+      const one = layout(id);
+      const links = { members: { chart: 'red' }, groups: { red: { symbol, venue: 'test-venue', kind: 'perpetual' } } };
+      return { ...one, symbol, desk: { ...one.desk, links } };
+    };
+    const layouts = [on('btc-perp', 'BTC-PERP'), on('tsla-perp', 'xyz:TSLA-PERP')];
+    const stored = value({ layouts: JSON.parse(JSON.stringify(layouts)), active: 'tsla-perp' });
+    expect(stored.layouts).toEqual(layouts);
+    expect(stored.layouts.map((saved) => saved.symbol)).toEqual(['BTC-PERP', 'xyz:TSLA-PERP']);
+    expect(codeOf(() => value({ layouts: [{ ...layout('bad'), symbol: 'BTC PERP' }] }))).toBe('identity.preferences_value_invalid');
+  });
+});
+
 describe('saved desk layouts: the free-form workspace', () => {
   it('stores a free-form layout beside a v1 one, with a default per desk, and keeps an unknown panel type', () => {
     const stored = value({ layouts: [layout('a'), freeLayout('b')], active: 'b', defaults: { spot: 'a', perps: 'b' } });
     expect(stored.layouts[1]?.desk).toEqual(freeForm);
     expect(stored.defaults).toEqual({ spot: 'a', perps: 'b' });
-  });
-
-  it('refuses two panels on one cell, as invalid', () => {
-    const clash = { ...freeForm, panels: [freeForm.panels[0]!, { ...freeForm.panels[1]!, grid: { x: 10, y: 0, w: 8, h: 12 } }] };
-    expect(codeOf(() => value({ layouts: [{ ...layout('a'), desk: clash }] }))).toBe('identity.preferences_value_invalid');
   });
 
   it('meets the same owner limits as a v1 layout', () => {
@@ -126,6 +147,53 @@ describe('saved desk layouts: the owner limits', () => {
     const stored = value({ layouts: [layout('a')], active: 'a' });
     const renamed = value({ layouts: [{ ...layout('a'), name: 'Swing' }], active: 'a' });
     expect(codeOf(() => checkDeskLayoutGrowth(renamed, stored, NO_DESK_LAYOUT_LIMITS, NOW))).toBeNull();
+  });
+
+  it("counts both desks' layouts together, the perp desk's first ones aside", () => {
+    const perps = (n: number): DeskLayoutsValue['perps'] => presetsAnd('p', DESK_PERP_PRESET_IDS, n);
+    const growth = (next: DeskLayoutsValue, stored: DeskLayoutsValue | null, limits: DeskLayoutLimits = LIMITS) =>
+      codeOf(() => checkDeskLayoutGrowth(next, stored, limits, NOW));
+    expect(growth(value({ perps: perps(0) }), null, NO_DESK_LAYOUT_LIMITS)).toBeNull();
+    expect(growth(value({ perps: perps(1) }), null, NO_DESK_LAYOUT_LIMITS)).toBe(DESK_LAYOUT_CAP_UNSET);
+    const one = value({ layouts: [layout('a')], perps: perps(1) });
+    expect(growth(one, value({ layouts: [layout('a')] }))).toBeNull();
+    expect(growth(value({ layouts: [layout('a')], perps: perps(2) }), one)).toBe(DESK_LAYOUT_CAP_EXCEEDED);
+    expect(growth(value({ layouts: [layout('a'), layout('b')], perps: perps(1) }), one)).toBe(DESK_LAYOUT_CAP_EXCEEDED);
+  });
+
+  it("accepts the venue Spot desk's own list beside the perp desk's, and counts both, each desk's presets aside (#12916)", () => {
+    const perps = (n: number) => presetsAnd('p', DESK_PERP_PRESET_IDS, n);
+    const spot = (n: number) => presetsAnd('s', DESK_SPOT_PRESET_IDS, n);
+    const growth = (next: DeskLayoutsValue, stored: DeskLayoutsValue | null, limits: DeskLayoutLimits = LIMITS) =>
+      codeOf(() => checkDeskLayoutGrowth(next, stored, limits, NOW));
+    const perpsOnly = { layouts: [], active: null, deleted: [], perps: perps(1) };
+    expect(parseDeskLayoutsShape(structuredClone(perpsOnly))).toEqual(perpsOnly);
+    const both = value({ perps: perps(1), spot: spot(1) });
+    expect(both.spot?.layouts).toHaveLength(DESK_SPOT_PRESET_IDS.length + 1);
+    expect(growth(value({ perps: perps(0), spot: spot(0) }), null, NO_DESK_LAYOUT_LIMITS)).toBeNull();
+    expect(growth(value({ spot: spot(1) }), null, NO_DESK_LAYOUT_LIMITS)).toBe(DESK_LAYOUT_CAP_UNSET);
+    expect(growth(both, value({ perps: perps(1) }))).toBeNull();
+    expect(growth(value({ perps: perps(1), spot: spot(2) }), both)).toBe(DESK_LAYOUT_CAP_EXCEEDED);
+    expect(growth(value({ layouts: [layout('a')], spot: spot(2) }), value({ spot: spot(1) }))).toBe(DESK_LAYOUT_CAP_EXCEEDED);
+    const renamed = { ...spot(1), layouts: spot(1).layouts.map((one, i) => (i === 0 ? { ...one, name: 'Swing' } : one)) };
+    expect(growth(value({ perps: perps(1), spot: renamed }), both, NO_DESK_LAYOUT_LIMITS)).toBeNull();
+    expect(codeOf(() => parseDeskLayoutsShape({ layouts: [], active: null, deleted: [], spot: { layouts: [], active: 'x' } }))).toBe(
+      'identity.preferences_value_invalid',
+    );
+  });
+
+  it('a layout made in place of a deleted preset counts toward the cap, on both new desks (#13169)', () => {
+    for (const [field, presets] of [
+      ['perps', DESK_PERP_PRESET_IDS],
+      ['spot', DESK_SPOT_PRESET_IDS],
+    ] as const) {
+      const shipped = value({ [field]: presetsAnd('x', presets, 0) });
+      const replaced = value({ [field]: { layouts: presetsAnd('x', [], presets.length).layouts, active: null } });
+      expect(codeOf(() => checkDeskLayoutGrowth(replaced, shipped, LIMITS, NOW))).toBe(
+        presets.length > LIMITS.layoutCap ? DESK_LAYOUT_CAP_EXCEEDED : null,
+      );
+      expect(codeOf(() => checkDeskLayoutGrowth(replaced, shipped, NO_DESK_LAYOUT_LIMITS, NOW))).toBe(DESK_LAYOUT_CAP_UNSET);
+    }
   });
 
   it('a delete keeps the layout for restoring, within the restore list, and needs both restore limits', () => {

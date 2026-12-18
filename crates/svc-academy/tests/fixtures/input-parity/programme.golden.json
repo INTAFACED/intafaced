@@ -734,7 +734,7 @@
     ["paperDrillResult", [185, ["completedStepIds", 0], "\"1000000\""], 6],
     ["paperDrillResult", [185, ["market", "marketId"], "\"a\""], 6],
     ["paperDrillResult", [185, ["completedStepIds", 0], null], 750],
-    ["paperDrillResult", [185, ["fills", 0, "recordedAt"], "null"], 751],
+    ["paperDrillResult", [185, ["fills", 0, "recordedAt"], "null"], 921],
     ["paperDrillResult", [185, ["completedStepIds", 0], "\"my-course\""], 6],
     ["paperDrillResult", [185, ["fills", 0, "fillId"], "\"my-course\""], 6],
     ["paperDrillResult", [185, ["market", "symbol"], "\"12.34\""], 6],

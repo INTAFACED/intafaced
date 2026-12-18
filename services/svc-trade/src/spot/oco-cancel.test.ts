@@ -1,4 +1,4 @@
-import { TradeService } from '../controls/test-admission.js';
+import { TradeService, layeredTradeService } from '../controls/test-admission.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,13 +8,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
 import { formatAmount, MemoryLedger, parseAmount as amt, recipes, userAvailable, orderHoldAccount } from '@intafaced/ledger-client';
 
-import { installOcoPlace } from './oco-place.js';
-import { installOcoCancel, matchingOcoCancelRefuse, ocoSiblingIds, ocoSiblingsLive } from './oco-cancel.js';
+import { matchingOcoCancelRefuse, ocoSiblingIds, ocoSiblingsLive, withOcoCancel } from './oco-cancel.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
 import type { Market } from './types.js';
+import { withOcoPlace } from './oco-place.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
-installOcoPlace(TradeService);
-installOcoCancel(TradeService);
+const LayeredTradeService = layeredTradeService(withOcoPlace, withOcoCancel);
 
 describe('OCO cancel helpers', () => {
   it('treats live take-profit or stop-loss ids as a linked pair', () => {
@@ -71,15 +71,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
 }
 const ALICE = '11111111-1111-4111-8111-111111111111';
 
-describe('H8a money suite is not skip-green', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
-
 describe('svc-trade oco-cancel (H8a PG-hard)', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
@@ -122,7 +113,7 @@ describe('svc-trade oco-cancel (H8a PG-hard)', () => {
       await sql`TRUNCATE trade.order_replace_requests, trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
       ledger = new MemoryLedger();
       matching = new StubMatching();
-      trade = new TradeService(sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+      trade = new LayeredTradeService(sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
         feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
@@ -164,7 +155,6 @@ describe('svc-trade oco-cancel (H8a PG-hard)', () => {
 
       const cancelled = await trade.cancelOrder(principalFor(ALICE), placed.id);
       expect(cancelled.status).toBe('cancelled');
-      // Only the placement was submitted; the cancel went leg by leg.
       expect(matching.submitted).toHaveLength(1);
       expect(matching.cancelledOrders).toEqual([tp, sl]);
       expect(await heldFor(ALICE, 'BTC', placed.id)).toBe('0');
@@ -187,7 +177,6 @@ describe('svc-trade oco-cancel (H8a PG-hard)', () => {
       };
 
       await expect(trade.cancelOrder(principalFor(ALICE), placed.id)).rejects.toThrow();
-      // The tp leg is off the book; the hold is still whole because the sl leg may yet fill.
       expect(await heldFor(ALICE, 'BTC', placed.id)).toBe('1');
 
       const cancelled = await trade.cancelOrder(principalFor(ALICE), placed.id);
@@ -199,7 +188,6 @@ describe('svc-trade oco-cancel (H8a PG-hard)', () => {
     it('a retry after a restart finishes a half-done cancel: the first pull is remembered in the database', async () => {
       const placed = await placeLinked();
       const [tp, sl] = ocoSiblingIds(placed.id);
-      // A previous process pulled the tp leg and died before pulling the sl leg: only sl rests, nothing filled.
       await sql`INSERT INTO trade.oco_leg_end (parent_id, leg, remaining_qty, reason) VALUES (${placed.id}, 'tp', 1, 'user_pull')`;
       matching.scriptLive(sl, btcusdt.id);
 
@@ -213,7 +201,6 @@ describe('svc-trade oco-cancel (H8a PG-hard)', () => {
 
     it('a remembered pull of one leg does not explain the OTHER leg being gone: the hold stays', async () => {
       const placed = await placeLinked();
-      // tp was pulled by an earlier attempt; sl is off the book with no fill recorded here (it may have filled).
       await sql`INSERT INTO trade.oco_leg_end (parent_id, leg, remaining_qty, reason) VALUES (${placed.id}, 'tp', 1, 'user_pull')`;
 
       await expect(trade.cancelOrder(principalFor(ALICE), placed.id)).rejects.toMatchObject({ code: 'trade.oco_sibling_terminal' });

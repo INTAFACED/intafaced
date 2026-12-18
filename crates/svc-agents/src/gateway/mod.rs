@@ -1,12 +1,3 @@
-//! The model gateway (`services/svc-agents/src/gateway/`, `providers/`, `readiness.ts`): a task in, its route
-//! resolved, its provider found, capability and health checked, the provider called. It does not meter, audit or know
-//! what an agent is; the runtime composes those on top.
-//!
-//! The gateway is the one owner of the routing table: the configured table (`AGENTS_ROUTING_TABLE`, or the default
-//! with every rate blank) and the founders' confirmed changes over it (`changes`), read from `route_overrides` at boot,
-//! after each confirm, on the desk's read and every 30 s. The table in force is computed at the moment it is asked
-//! for, so a rate confirmed for the next usage window takes effect at that window's first instant.
-
 pub mod changes;
 pub mod desk;
 pub mod providers;
@@ -23,45 +14,32 @@ use service_kit::time::Instant;
 use crate::errors::AgentError;
 use changes::{RouteOverride, with_overrides};
 use providers::{
-    ChatMessage, CompletionRequest, CompletionResult, EmbedRequest, EmbedResult, Failure, Provider,
-    UNPROBED, is_usable, supports,
+    ChatMessage, CompletionRequest, CompletionResult, Failure, Provider, UNPROBED, is_usable,
+    supports,
 };
 use routing::{Engine, Route, RoutingTable, resolve_route, route_is_metered};
 
-/// What a caller asks a task for; the model and the ceiling come from the route.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TaskRequest {
     pub system: Option<String>,
     pub messages: Vec<ChatMessage>,
-    /// Can only tighten the route's ceiling, never loosen it.
     pub max_output_tokens: Option<i64>,
     pub temperature: Option<f64>,
     pub stop_sequences: Option<Vec<String>>,
 }
 
-/// One completion and the route it ran on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GatewayCompletion {
     pub route: Route,
     pub result: CompletionResult,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct GatewayEmbedding {
-    pub route: Route,
-    pub result: EmbedResult,
-}
-
-/// `ModelGateway`, holding the routing table.
 pub struct Gateway {
     providers: Vec<Arc<dyn Provider>>,
-    /// The configured table: provider and model aliases are only ever its.
     base: RoutingTable,
-    /// The founders' confirmed changes, as last read.
     overrides: RwLock<Vec<RouteOverride>>,
 }
 
-/// The engine error codes the gateway answers with, all declared in `errors.ts`.
 pub const CODES: [&str; 4] = [
     "agents.route_not_found",
     "agents.capability_unavailable",
@@ -82,7 +60,6 @@ impl Gateway {
         }
     }
 
-    /// The configured table, before any founder's change.
     pub fn base(&self) -> &RoutingTable {
         &self.base
     }
@@ -91,7 +68,6 @@ impl Gateway {
         &self.providers
     }
 
-    /// Lays a fresh read of `route_overrides` over the configured table.
     pub fn set_overrides(&self, overrides: Vec<RouteOverride>) {
         *self
             .overrides
@@ -99,7 +75,6 @@ impl Gateway {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = overrides;
     }
 
-    /// `gateway.routingTable`: the table in force at `now`.
     pub fn routing_table(&self, now: Instant) -> RoutingTable {
         let overrides = self
             .overrides
@@ -108,12 +83,10 @@ impl Gateway {
         with_overrides(&self.base, &overrides, now)
     }
 
-    /// `registeredProvider`: the adapter under this id, if any.
     pub fn registered(&self, provider_id: &str) -> Option<&Arc<dyn Provider>> {
         self.providers.iter().find(|p| p.id() == provider_id)
     }
 
-    /// The router's `routeEngine`: the engine the route's adapter is, and whether the route would be billed.
     pub fn route_engine(&self, route: &Route, metering_enabled: Option<bool>) -> (Engine, bool) {
         let engine = self
             .registered(&route.provider_id)
@@ -124,7 +97,6 @@ impl Gateway {
         )
     }
 
-    /// `providerFor`: the route's provider, proven able to serve it before any request is built.
     pub fn provider_for(
         &self,
         route: &Route,
@@ -154,7 +126,6 @@ impl Gateway {
         }
         if !is_usable(provider.as_ref(), now) {
             let health = provider.health(now);
-            // Unprobed is not an outage: the next call is the probe. A stale but healthy engine is called too.
             if !health.healthy && health.reason.as_deref() != Some(UNPROBED) {
                 return Err(engine_unavailable(
                     "agents.provider_unavailable",
@@ -169,54 +140,62 @@ impl Gateway {
         Ok(provider)
     }
 
-    /// `complete(task, request)`.
     pub fn complete(
         &self,
         task: &str,
         request: &TaskRequest,
         now: Instant,
     ) -> Result<GatewayCompletion, AgentError> {
-        let table = self.routing_table(now);
-        let route = resolve_route(&table, task)?.clone();
-        let provider = self.provider_for(&route, now)?;
-        let completion = build_request(&route, request);
-        let result = provider
-            .complete(&completion)
-            .map_err(|f| rethrow(provider.id(), f))?;
-        Ok(GatewayCompletion { route, result })
-    }
-
-    /// `embed(task, inputs)`.
-    pub fn embed(
-        &self,
-        task: &str,
-        inputs: &[String],
-        now: Instant,
-    ) -> Result<GatewayEmbedding, AgentError> {
-        let table = self.routing_table(now);
-        let route = resolve_route(&table, task)?.clone();
-        let provider = self.provider_for(&route, now)?;
-        let request = EmbedRequest {
-            model: route.model.clone(),
-            inputs: inputs.to_vec(),
-        };
-        match provider.embed(&request) {
-            None => Err(AgentError::declared(
-                "agents.capability_unavailable",
-                "agents.error.capability_unavailable",
-                format!(
-                    "Provider \"{}\" declared the embed capability but does not implement it",
-                    provider.id()
-                ),
-            )),
-            Some(out) => out
-                .map(|result| GatewayEmbedding { route, result })
-                .map_err(|f| rethrow(provider.id(), f)),
-        }
+        self.complete_checked(task, request, now)
+            .map_err(|e| e.error)
     }
 }
 
-/// `rethrowAsAgentError`: an engine's failure, re-shaped once at the gateway; the copy key is decided here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GatewayError {
+    pub error: AgentError,
+    pub refusal_established: bool,
+}
+
+fn failure_establishes_refusal(failure: &Failure) -> bool {
+    match failure {
+        Failure::Provider(e) => matches!(e.status, Some(400..=499 | 503)),
+        Failure::Unexpected => false,
+    }
+}
+
+impl Gateway {
+    pub fn complete_checked(
+        &self,
+        task: &str,
+        request: &TaskRequest,
+        now: Instant,
+    ) -> Result<GatewayCompletion, GatewayError> {
+        let table = self.routing_table(now);
+        let route = resolve_route(&table, task)
+            .map_err(|error| GatewayError {
+                error,
+                refusal_established: true,
+            })?
+            .clone();
+        let provider = self
+            .provider_for(&route, now)
+            .map_err(|error| GatewayError {
+                error,
+                refusal_established: true,
+            })?;
+        let completion = build_request(&route, request);
+        let result = provider.complete(&completion).map_err(|f| {
+            let refusal_established = failure_establishes_refusal(&f);
+            GatewayError {
+                error: rethrow(provider.id(), f),
+                refusal_established,
+            }
+        })?;
+        Ok(GatewayCompletion { route, result })
+    }
+}
+
 fn rethrow(provider_id: &str, failure: Failure) -> AgentError {
     match failure {
         Failure::Provider(e) => engine_unavailable(
@@ -234,7 +213,6 @@ fn rethrow(provider_id: &str, failure: Failure) -> AgentError {
     }
 }
 
-/// `buildRequest`: the route's ceiling is a maximum; asking for more is clamped, not refused.
 pub fn build_request(route: &Route, request: &TaskRequest) -> CompletionRequest {
     CompletionRequest {
         model: route.model.clone(),
@@ -252,7 +230,6 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// `digestOf`: SHA-256 over the canonical request, so a trace and an audit row can be matched without the prompt.
 pub fn digest_of(request: &CompletionRequest) -> String {
     let canonical = Json::obj([
         ("model", Json::str(request.model.clone())),
@@ -277,7 +254,6 @@ pub fn digest_of(request: &CompletionRequest) -> String {
     hex(&Sha256::digest(canonical.compact().as_bytes()))
 }
 
-/// `digestOfText`.
 pub fn digest_of_text(text: &str) -> String {
     hex(&Sha256::digest(text.as_bytes()))
 }

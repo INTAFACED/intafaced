@@ -3,15 +3,17 @@ import { test, expect } from './journey.mjs';
 import { signUp } from './desk.mjs';
 import { EDGE, ORIGIN, stackUrl } from './stack.mjs';
 import { answerAfterNavigation } from './navigation.mjs';
+import { shownStamp } from './clock.mjs';
 
 // J-charts-desk-09, in the running app (docs/roadmap/journeys.json): a person sets price alerts, manages them and reads
 // what fired. One test per step, titled "J-charts-desk-09 #<n>", run in order on one TEST account in one browser. #8 (the
 // quota and the burst stop, about nine minutes of sweeps) is in J-charts-desk-09-quota.pw.mjs, on an account of its own. The
-// alert engine is the stack's own svc-notify: it reads the TEST market maker's book and sweeps once a minute. Prices are
+// alert engine is the stack's own svc-notify: it reads the TEST market maker's book and sweeps every 3 s. Prices are
 // TEST prices worked from what Edge serves for BTC/USDT, never typed in.
 const J = 'J-charts-desk-09';
 const ALERTS = '/notifications?view=alerts';
-// svc-notify sweeps every minute (ALERT_SWEEP_INTERVAL_MS, services/svc-notify/src/alerts/service.ts).
+// svc-notify sweeps every 3 s (ALERT_SWEEP_INTERVAL_MS, services/svc-notify/src/alerts/service.ts); this is the wait a
+// step allows for a sweep to come round, with room for a slow stack.
 const SWEEP_MS = 60_000;
 
 test.describe.configure({ mode: 'serial' });
@@ -59,15 +61,16 @@ const cents = (text) => {
 const fromCents = (n) => `${n / 100n}.${String(n % 100n).padStart(2, '0')}`;
 
 /**
- * The mid of two decimal strings as svc-notify writes it (midDecimalString): both scaled to the larger number of decimal
- * places, summed, halved with the remainder dropped, and trailing zeros trimmed. Worked in bigint, never a JS number.
+ * The mid of two decimal strings as svc-notify writes it (midDecimalString): both scaled to one place past the larger number
+ * of decimal places, summed, halved exactly, and trailing zeros trimmed. Worked in bigint, never a JS number.
  */
 function midOf(bidText, askText) {
   const [bi, bf = ''] = bidText.split('.');
   const [ai, af = ''] = askText.split('.');
-  const scale = Math.max(bf.length, af.length);
+  // One digit past the inputs' own scale holds the half tick exactly, as svc-notify's midDecimalString does:
+  // bid 65198.2 and ask 65276.5 have the mid 65237.35, never 65237.3.
+  const scale = Math.max(bf.length, af.length) + 1;
   const mid = (BigInt(bi + bf.padEnd(scale, '0')) + BigInt(ai + af.padEnd(scale, '0'))) / 2n;
-  if (scale === 0) return mid.toString();
   const raw = mid.toString().padStart(scale + 1, '0');
   const frac = raw.slice(-scale).replace(/0+$/, '');
   return frac ? `${raw.slice(0, -scale)}.${frac}` : raw.slice(0, -scale);
@@ -155,7 +158,7 @@ test(`${J} #1 creates an alert crossing up through a TEST price with a 30-day ex
   await expect(row).toContainText(`Crossing up through ${target} USDT`);
   await expect(row).toContainText('TEST: BTC/USDT broke out');
   await expect(row).toContainText('Active');
-  await expect(row).toContainText(`Expires ${inUtc8(expiresAt)}`);
+  await expect(row).toContainText(`Expires ${await shownStamp(page, expiresAt, { zone: 'UTC+8' })}`);
 });
 
 /** The alert with this name in a `notify.alerts` reply, wherever the reply's wrapping puts the list. */
@@ -173,16 +176,6 @@ function alertNamed(body, name) {
     }
   }
   return null;
-}
-
-/** An instant as the person in UTC+8 reads it: "11 Dec, 03:07 UTC+8", with the year when it is not this year's. */
-function inUtc8(ms) {
-  const at = new Date(ms + 8 * 3_600_000);
-  const thisYear = new Date(Date.now() + 8 * 3_600_000).getUTCFullYear();
-  const month = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' }).format(at);
-  const pad = (n) => String(n).padStart(2, '0');
-  const year = at.getUTCFullYear() === thisYear ? '' : ` ${at.getUTCFullYear()}`;
-  return `${at.getUTCDate()} ${month}${year}, ${pad(at.getUTCHours())}:${pad(at.getUTCMinutes())} UTC+8`;
 }
 
 test(`${J} #3 manages alerts: each shows its market, side, exact price and status; sort, edit, stop, resume, cancel and delete`, async () => {
@@ -290,7 +283,7 @@ test(`${J} #4 edits an alert from one price to another: the new price and a modi
   await expect(rowWith('TEST edit me').getByTestId('nf-body').first()).toHaveText(`At or below ${price} USDT`);
   // A modified time, in the person's zone (UTC+8), within the last few minutes there, after the created time.
   const muted = await rowWith('TEST edit me').getByTestId('alert-dates').textContent();
-  const m = /Modified (\d{1,2} [A-Z][a-z]{2,3}(?: \d{4})?), (\d\d):(\d\d) UTC\+8/.exec(muted);
+  const m = /Modified (Today|Yesterday|\d{1,2} [A-Z][a-z]{2,3}(?: \d{4})?), (\d\d):(\d\d) UTC\+8/.exec(muted);
   expect(m, `"${muted}" names a UTC+8 modified time`).toBeTruthy();
   const nowThere = new Date(Date.now() + 8 * 3_600_000);
   const minutes = (nowThere.getUTCHours() * 60 + nowThere.getUTCMinutes() - (Number(m[2]) * 60 + Number(m[3])) + 1440) % 1440;
@@ -311,16 +304,37 @@ async function pricePaneBox() {
   return { x: box.x, y: box.y + top, width: box.width, height };
 }
 
-/** The price the chart names under the pointer at a fraction of the price pane's height, from the price-axis plus button. */
+/**
+ * The price the chart names under the pointer at a fraction of the price pane's height, from the price-axis plus button.
+ * The chart only follows a pointer that moves: if the page shifts the chart after the pointer is placed (a row loading
+ * above it), the plus stays where the old pointer was. So each round reads the pane where it is now, places the
+ * pointer there, and counts only when the plus sits on the pointer and the pane has not moved since it was read.
+ */
 async function axisPriceAt(fy) {
-  const box = await pricePaneBox();
-  const y = box.y + box.height * fy;
-  await page.mouse.move(box.x + box.width * 0.5, y - 1);
-  await page.mouse.move(box.x + box.width * 0.5, y);
   const plus = page.getByTestId('chart-axis-plus');
-  await expect(plus).toBeVisible();
-  await expect.poll(async () => Math.abs((await plus.boundingBox()).y + (await plus.boundingBox()).height / 2 - y)).toBeLessThan(2);
-  return { y, price: Number(await plus.getAttribute('data-price')) };
+  let at = null;
+  await expect
+    .poll(
+      async () => {
+        at = null;
+        const box = await pricePaneBox();
+        const x = box.x + box.width * 0.5;
+        const y = box.y + box.height * fy;
+        await page.mouse.move(x, y - 1);
+        await page.mouse.move(x, y);
+        const mark = await plus.boundingBox();
+        if (!mark) return 'no plus button';
+        const off = Math.abs(mark.y + mark.height / 2 - y);
+        if (off >= 2) return `the plus sits ${off} px from the pointer`;
+        const still = await pricePaneBox();
+        if (still.y !== box.y || still.height !== box.height) return 'the price pane moved';
+        at = { y, price: Number(await plus.getAttribute('data-price')) };
+        return 'on the pointer';
+      },
+      { message: `the price-axis plus follows the pointer at ${fy} of the price pane` },
+    )
+    .toBe('on the pointer');
+  return at;
 }
 
 /** The chart's own price-to-pixel line, from two readings of the price axis (the scale is linear). */
@@ -437,7 +451,7 @@ test(`${J} #6 reads the trigger log: when it fired, at what price, in the person
   await expect(fired.getByTestId('nf-title')).toHaveText('BTC/USDT');
   // When: in the person's zone (UTC+8), named, and within the last few minutes there.
   const when = await fired.getByTestId('alert-trigger-when').textContent();
-  const m = /^Triggered (\d{1,2} [A-Z][a-z]{2,3}(?: \d{4})?), (\d\d):(\d\d) UTC\+8$/.exec(when.trim());
+  const m = /^Triggered (Today|Yesterday|\d{1,2} [A-Z][a-z]{2,3}(?: \d{4})?), (\d\d):(\d\d) UTC\+8$/.exec(when.trim());
   expect(m, `"${when}" is a UTC+8 time`).toBeTruthy();
   const nowThere = new Date(Date.now() + 8 * 3_600_000);
   const shownMinutes = Number(m[2]) * 60 + Number(m[3]);
@@ -460,7 +474,7 @@ test(`${J} #6 reads the trigger log: when it fired, at what price, in the person
   expect(entries, `one entry for the alert at ${target}`).toHaveLength(1);
   const [entry] = entries;
   expect(cents(String(entry.markPrice)), `entry mark ${entry.markPrice}`).toBe(cents(mark));
-  expect(when.trim()).toBe(`Triggered ${inUtc8(Date.parse(entry.firedAt))}`);
+  expect(when.trim()).toBe(`Triggered ${await shownStamp(page, entry.firedAt, { zone: 'UTC+8' })}`);
   // Every entry the log answers lies inside that window, none older than its days and none in the future.
   const now = Date.now();
   expect(logData.items.length, 'the log holds entries').toBeGreaterThan(0);
@@ -506,25 +520,66 @@ test(`${J} #2 chooses the bid, the ask or the last trade as the source, adds con
   const source = form().getByRole('combobox', { name: 'Price to watch' });
   const MID = 'Mid price (the last trade when one side of the book is empty)';
   await expect(source.locator('option')).toHaveText([MID, 'Best bid', 'Best ask', 'Last trade']);
-  // One alert per source, each at or above its own level far under the market, so one sweep fires all four together.
+  // One alert per source, each saved at or above a level far over the market, so none fires while the four are made.
+  // Then all four are moved at once to their own levels far under the market, so one sweep fires all four together.
   // The TEST market maker moves the book further in a minute than its spread, so a level between two sides would be luck:
   // the price each alert fired at is what shows which price it watched.
   const watches = [
-    { name: 'TEST on the mid', label: MID, suffix: '', level: testPrice(80, String(last)) },
-    { name: 'TEST on the ask', label: 'Best ask', suffix: ' · Best ask', level: testPrice(79, String(last)) },
-    { name: 'TEST on the bid', label: 'Best bid', suffix: ' · Best bid', level: testPrice(78, String(last)) },
-    { name: 'TEST on the last trade', label: 'Last trade', suffix: ' · Last trade', level: testPrice(77, String(last)) },
+    { name: 'TEST on the mid', label: MID, suffix: '', held: testPrice(300, String(last)), level: testPrice(80, String(last)) },
+    {
+      name: 'TEST on the ask',
+      label: 'Best ask',
+      suffix: ' · Best ask',
+      held: testPrice(301, String(last)),
+      level: testPrice(79, String(last)),
+    },
+    {
+      name: 'TEST on the bid',
+      label: 'Best bid',
+      suffix: ' · Best bid',
+      held: testPrice(302, String(last)),
+      level: testPrice(78, String(last)),
+    },
+    {
+      name: 'TEST on the last trade',
+      label: 'Last trade',
+      suffix: ' · Last trade',
+      held: testPrice(303, String(last)),
+      level: testPrice(77, String(last)),
+    },
   ];
-  // Sweeps are a minute apart. Start right after one lands, so all four are saved well before the next.
-  const sweptBefore = await lastSweepAt();
-  await expect.poll(lastSweepAt, { timeout: SWEEP_MS + 15_000, intervals: [1_000] }).not.toBe(sweptBefore);
-  const sweptAt = Date.parse(await lastSweepAt());
-  for (const { name, label, suffix, level } of watches) {
+  for (const { name, label, suffix, held } of watches) {
     await source.selectOption({ label });
-    await createAlert({ condition: 'At or above', price: level, name });
-    await expect(rowWith(name).getByTestId('nf-body').first()).toHaveText(`At or above ${level} USDT${suffix}`);
+    await createAlert({ condition: 'At or above', price: held, name });
+    await expect(rowWith(name).getByTestId('nf-body').first()).toHaveText(`At or above ${held} USDT${suffix}`);
   }
-  expect(Date.now() - sweptAt, 'all four were saved inside one sweep interval').toBeLessThan(SWEEP_MS - 5_000);
+  const fourListed = await answerAfterNavigation(
+    page,
+    (r) => /notify\.alerts\b/.test(r.url()) && r.request().method() === 'GET' && r.ok(),
+    () => page.reload(),
+  );
+  const fourAnswer = await fourListed;
+  const four = alertsIn(await fourAnswer.json());
+  const bearer = fourAnswer.request().headers().authorization;
+  expect(bearer, "the page's own session signs its calls").toMatch(/^Bearer /);
+  const ids = watches.map(({ held }) => four.find((a) => cents(a.targetPrice) === cents(held))?.id);
+  for (const id of ids) expect(id, 'each of the four is saved').toBeTruthy();
+  // The sweep runs every few seconds. Right after one lands, the four moves go out together, through the same call the
+  // page's own edit makes, and land long before the next pass reads them.
+  const sweptBefore = await lastSweepAt();
+  await expect.poll(lastSweepAt, { timeout: SWEEP_MS, intervals: [100] }).not.toBe(sweptBefore);
+  const sweptAt = await lastSweepAt();
+  const moves = await Promise.all(
+    watches.map(({ level }, i) =>
+      fetch(`${EDGE}/api/notify/trpc/notify.updateAlert`, {
+        method: 'POST',
+        headers: { origin: ORIGIN, authorization: bearer, 'content-type': 'application/json' },
+        body: JSON.stringify({ id: ids[i], targetPrice: level }),
+      }).then((r) => r.status),
+    ),
+  );
+  expect(moves, 'the four moves were saved').toEqual([200, 200, 200, 200]);
+  expect(await lastSweepAt(), 'no sweep finished while the four moved').toBe(sweptAt);
   const log = page.getByTestId('alerts-log');
   const trigger = (level) => log.getByTestId('alert-trigger').filter({ hasText: `At or above ${level}.` });
   await expect(async () => {
@@ -685,37 +740,55 @@ test(`${J} #7 creates one alert for every market in a watchlist; a market added 
   await expect(rule).toHaveAttribute('data-status', 'active');
   await expect(rule).toContainText(`At or above ${level} · ETH/USDT, BTC/USDT`);
 
-  // A market added to the list later: the next sweep gives it the same alert, once. The add is made right after a sweep
-  // has finished, so it lands well inside one sweep interval and "the next sweep" is the next one svc-notify finishes.
+  // A market added to the list later: the next sweep gives it the same alert, once. The sweep runs every few seconds, so the
+  // add is made ready first and saved right after a sweep lands; the list is read straight after, before the next sweep.
+  const signed = page.waitForRequest((r) => /\/api\//.test(r.url()) && (r.headers().authorization ?? '').startsWith('Bearer '));
+  await page.goto(CHART);
+  const bearer = (await signed).headers().authorization;
+  await expect.poll(async () => await watchlists().getAttribute('data-status'), "the person's saved lists were read").toBe('ready');
+  await watchlists().getByRole('searchbox', { name: 'Add a market', exact: true }).fill('ifc');
+  const add = watchlists().getByRole('button', { name: 'Add IFC/USDT', exact: true });
+  await expect(add).toBeVisible();
   const sweptFirst = await lastSweepAt();
-  await expect.poll(lastSweepAt, { timeout: SWEEP_MS + 15_000, intervals: [1_000] }).not.toBe(sweptFirst);
+  await expect.poll(lastSweepAt, { timeout: SWEEP_MS, intervals: [100] }).not.toBe(sweptFirst);
   const before = await lastSweepAt();
-  await addToWatchlist('IFC/USDT');
+  const addedFrom = Date.now();
+  const saved = page.waitForResponse((res) => /preferences/.test(res.url()) && res.request().method() !== 'GET' && res.ok());
+  await add.click();
+  await saved;
   // Still before the next sweep: the list's new market has no alert yet, so nothing but a sweep can add it.
-  await page.goto(ALERTS);
-  await expect(marketSelect()).toBeEnabled();
-  await expect(ruleRows()).toHaveCount(2);
+  const rightAfter = await fetch(`${EDGE}/api/notify/trpc/notify.alerts?input=${encodeURIComponent(JSON.stringify({ limit: 100 }))}`, {
+    headers: { origin: ORIGIN, authorization: bearer },
+  }).then((r) => {
+    expect(r.status, 'the list read right after the add').toBe(200);
+    return r.json();
+  });
   expect(await lastSweepAt(), 'no sweep ran between the add and that read').toBe(before);
+  expect(
+    alertsIn(rightAfter).filter((a) => cents(a.targetPrice) === cents(level)),
+    'no alert for the added market yet',
+  ).toHaveLength(2);
+  await expect(watchlists().locator('tr[data-symbol="IFC/USDT"]')).toBeVisible();
   // The next sweep finishes.
-  await expect.poll(lastSweepAt, { timeout: SWEEP_MS + 15_000, intervals: [1_000] }).not.toBe(before);
+  await expect.poll(lastSweepAt, { timeout: SWEEP_MS + 15_000, intervals: [100] }).not.toBe(before);
   const next = await lastSweepAt();
-  // Read right after that one sweep, before another can run: the service now holds three alerts of the rule, and the
-  // one for the added market was made by that sweep (after the sweep before it, no later than its end).
+  // The service now holds three alerts of the rule; the one for the added market was made after the add, by the next sweep.
   const listed = await answerAfterNavigation(
     page,
     (r) => /notify\.alerts\b/.test(r.url()) && r.request().method() === 'GET' && r.ok(),
-    () => page.reload(),
+    () => page.goto(ALERTS),
   );
   const ofRule = alertsIn(await (await listed).json()).filter((a) => cents(a.targetPrice) === cents(level));
-  expect(await lastSweepAt(), 'read before the sweep after it').toBe(next);
   expect(ofRule, 'one alert per market of the list').toHaveLength(3);
   const added = ofRule.filter((a) => Date.parse(a.createdAt) > Date.parse(before));
   expect(added, 'exactly one alert made since the sweep before the add').toHaveLength(1);
+  expect(Date.parse(added[0].createdAt), 'made after the add').toBeGreaterThanOrEqual(addedFrom);
   // On a market of its own: the two first alerts' markets are the list's first two, so this one is the added market.
   const earlier = ofRule.filter((a) => a !== added[0]).map((a) => a.marketId);
   expect(new Set(earlier).size, 'the first two alerts are on two markets').toBe(2);
   expect(earlier, `the new alert's market (${added[0].marketId}) is not one of the first two`).not.toContain(added[0].marketId);
   expect(Date.parse(added[0].createdAt), `made by the sweep that finished at ${next}`).toBeLessThanOrEqual(Date.parse(next));
+  await expect(marketSelect()).toBeEnabled();
   expect(added[0].status).toBe('active');
   await expect(ruleRows()).toHaveCount(3);
   expect(await marketsOfRule()).toEqual(['BTC/USDT', 'ETH/USDT', 'IFC/USDT']);

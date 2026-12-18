@@ -16,25 +16,6 @@ import {
   type DevChainClients,
 } from '../../../scripts/dev-venue.js';
 
-/**
- * THE ADAPTER, AGAINST A CHAIN THAT REALLY EXISTS.
- *
- * Everything this service knew about EVM behaviour until now came from
- * `MemoryChainSource` — a deterministic fake whose block hashes this repository
- * computes itself. That proves the projection matches the design and proves
- * nothing at all about whether the design survives an EVM: it never linked a
- * real `parentHash`, never decoded a log a chain produced, and never asked a
- * node a question it could answer wrongly.
- *
- * This file runs against the shared dev chain (`evm`, port 8545) and is
- * deliberately NON-DESTRUCTIVE — it deploys and it reads, and it never rewinds
- * the node. The suite that reorgs runs against its own chain; see
- * `reorg.live.test.ts` and the `evm-reorg` service in docker-compose.yml.
- *
- * Skips without a chain, hard-fails on CI where `REQUIRE_EVM_CHAIN=1`. A
- * silently skipped proof is how "we tested the adapter" quietly stops being true.
- */
-
 const rpcUrl = devRpcUrl();
 const reachable = await devChainReachable(rpcUrl);
 
@@ -49,13 +30,6 @@ interface RecordedCall {
   readonly params: readonly unknown[];
 }
 
-/**
- * A JSON-RPC endpoint that forwards to `target` and records every call.
- *
- * Exists because there is no reliable way to observe what viem sends by patching
- * the client object — see the test that uses it. Recording on the wire is what
- * the assertion actually wants to be about.
- */
 async function recordingProxy(target: string): Promise<{ url: string; calls: RecordedCall[]; close: () => Promise<void> }> {
   const calls: RecordedCall[] = [];
   const server = createServer((req, res) => {
@@ -65,17 +39,13 @@ async function recordingProxy(target: string): Promise<{ url: string; calls: Rec
       const body = chunks.length > 0 ? Buffer.concat(chunks).toString('utf8') : '';
       try {
         const parsed: unknown = JSON.parse(body);
-        // JSON-RPC permits a batch; record either shape rather than assuming one.
         for (const entry of Array.isArray(parsed) ? parsed : [parsed]) {
           const call = entry as { method?: unknown; params?: unknown };
           if (typeof call.method === 'string') {
             calls.push({ method: call.method, params: Array.isArray(call.params) ? call.params : [] });
           }
         }
-      } catch {
-        // Not JSON-RPC. Forward it untouched and record nothing — a proxy that
-        // threw here would fail the test for the wrong reason.
-      }
+      } catch {}
       void fetch(target, { method: 'POST', headers: { 'content-type': 'application/json' }, body })
         .then(async (upstream) => {
           const text = await upstream.text();
@@ -103,10 +73,6 @@ if (!reachable) {
     it('skipped', () => undefined);
   });
 } else {
-  // Account index 6: svc-protocol reserves 0 for its deploy script and uses low
-  // indices in its own suites. Two workers on one deployer race the same nonce,
-  // which surfaces as `nonce too low` in whichever one loses — intermittently, on
-  // a chain that is behaving perfectly.
   const clients: DevChainClients = devChainClients(rpcUrl, DEV_CHAIN_ID, 6);
   let venue: Address;
   let abi: Abi;
@@ -121,7 +87,6 @@ if (!reachable) {
     source = new EvmChainSource({ chainId: DEV_CHAIN_ID, rpcUrl, venue });
   }, 60_000);
 
-  /** One transaction, one block, three logs. Returns the block it landed in. */
   async function publishAll(overrides: {
     price: string;
     quantity: string;
@@ -165,12 +130,6 @@ if (!reachable) {
       expect(head!.hash).toMatch(/^0x[0-9a-f]{64}$/);
     });
 
-    /**
-     * The property the whole reorg design rests on and that `MemoryChainSource`
-     * could only assert about hashes it invented: consecutive blocks LINK. If
-     * `parentHash` did not really chain, the fork detector in `indexer.ts` would
-     * be comparing noise.
-     */
     it('produces blocks whose parentHash really is the previous block’s hash', async () => {
       const head = await source.head();
       const tip = await source.blockAt(head!.height);
@@ -202,16 +161,9 @@ if (!reachable) {
       expect(block!.events[0]).toMatchObject({ market: MARKET, side: 'bid', price: '3000.5', quantity: '2.25' });
       expect(block!.events[1]).toMatchObject({ market: MARKET, price: '3000.5', quantity: '0.5', takerSide: 'buy' });
       expect(block!.events[2]).toMatchObject({ market: MARKET, size: '0.5', entryPrice: '3000.5' });
-      // Log indices are the chain's own, and they are what a fill's primary key
-      // is built from.
       expect(block!.events.map((e) => e.logIndex)).toEqual([0, 1, 2]);
     });
 
-    /**
-     * The eighteenth decimal place, through a real EVM word, a real log, a real
-     * ABI decode and back to a string. This is the number a float loses and
-     * nothing downstream would ever notice.
-     */
     it('carries eighteen decimal places through the chain intact', async () => {
       const height = await publishAll({
         price: '0.999999999999999999',
@@ -226,35 +178,7 @@ if (!reachable) {
       expect(block!.events[2]).toMatchObject({ size: '-0.999999999999999999' });
     });
 
-    /**
-     * THE MOST IMPORTANT LINE IN THE ADAPTER, PINNED.
-     *
-     * Logs must be fetched by `blockHash`, never by `fromBlock`/`toBlock`.
-     * Reading a header at height N and then logs "at height N" asks about height
-     * N twice, and a reorg between the two calls has the node answer both
-     * correctly about two different blocks — stapling branch B's logs onto branch
-     * A's header. The result is a block that never existed, carrying a hash that
-     * says it did, recorded canonical, with nothing left to detect it by.
-     *
-     * That race cannot be staged deterministically, so this asserts the SHAPE of
-     * the call instead: it proves the adapter asks the reorg-safe question. It
-     * does not prove the node is honest about it, which is not something a test
-     * can establish. Without this, swapping the two is a one-line change nothing
-     * in the suite notices.
-     *
-     * ── Recorded on the WIRE, and the first attempt was not ──────────────────
-     *
-     * The obvious way to do this is to wrap `source.client.request`. It does not
-     * work, and worse, it does not work SILENTLY: viem's `createPublicClient`
-     * builds a base client and then `.extend()`s it, which returns a NEW object
-     * whose actions have closed over the base. Patching the extended client's
-     * `request` therefore intercepts nothing, `requests` stays empty, and the
-     * assertion fails for a reason that has nothing to do with the adapter.
-     *
-     * So the recording happens in a proxy the adapter actually talks to. That is
-     * strictly better evidence anyway: it asserts what goes over the wire rather
-     * than what a client object was asked to do.
-     */
+    // External: a node answers header and logs queries by height independently, so a reorg between the two calls mixes branches; logs must be fetched by blockHash.
     it('fetches logs by block hash, never by block number', async () => {
       const proxy = await recordingProxy(rpcUrl);
       try {
@@ -271,19 +195,10 @@ if (!reachable) {
       expect(filter).toHaveProperty('blockHash');
       expect(filter).not.toHaveProperty('fromBlock');
       expect(filter).not.toHaveProperty('toBlock');
-      // …and it is scoped to the venue, which is the other half of "these logs
-      // are ours".
       expect(String(filter.address).toLowerCase()).toBe(venue.toLowerCase());
-      // The control: the proxy really did see traffic, so an empty `calls` array
-      // could never make the assertions above pass vacuously.
       expect(proxy.calls.map((c) => c.method)).toContain('eth_getBlockByNumber');
     });
 
-    /**
-     * A venue emits events this adapter never claimed. Stopping the projection
-     * on one would be a service outage caused by a log that was none of its
-     * business.
-     */
     it('ignores a log it does not claim, and still projects the rest of the block', async () => {
       const hash = await clients.walletClient.writeContract({
         address: venue,
@@ -299,10 +214,6 @@ if (!reachable) {
       expect(block!.events).toEqual([]);
     });
 
-    /**
-     * Logs are filtered by ADDRESS, so a second venue's trades cannot appear in
-     * this one's book. Proven by deploying a second one and emitting from it.
-     */
     it('reads only the configured venue’s logs', async () => {
       const other = await deployDevVenue(clients);
       const hash = await clients.walletClient.writeContract({
@@ -318,9 +229,6 @@ if (!reachable) {
       const block = await source.blockAt(Number(receipt.blockNumber));
       expect(block!.events).toEqual([]);
 
-      // The control: the same block, read through a source pointed at the OTHER
-      // venue, does contain it. Without this the assertion above would pass if
-      // the adapter simply decoded nothing.
       const otherSource = new EvmChainSource({ chainId: DEV_CHAIN_ID, rpcUrl, venue: other.address });
       const seen = await otherSource.blockAt(Number(receipt.blockNumber));
       expect(seen!.events).toHaveLength(1);
@@ -329,12 +237,6 @@ if (!reachable) {
   });
 
   describe('svc-indexer · EVM adapter — refusals, never an empty answer', () => {
-    /**
-     * The most dangerous configuration mistake available to this service.
-     * `eth_getLogs` against an address with no code SUCCEEDS and returns `[]` —
-     * so without this check the projection would stay empty and every read would
-     * report an empty book, confidently, forever.
-     */
     it('refuses when the venue address holds no code', async () => {
       const absent = new EvmChainSource({
         chainId: DEV_CHAIN_ID,
@@ -351,8 +253,6 @@ if (!reachable) {
       });
       await expect(absent.blockAt(1)).rejects.toMatchObject({ code: 'indexer.venue_not_deployed' });
 
-      // …and the control: eth_getLogs against that address really does succeed
-      // with an empty array, which is the whole reason the check has to exist.
       const logs = await absent.client.getLogs({ address: '0x000000000000000000000000000000000000dEaD' });
       expect(logs).toEqual([]);
     });
@@ -363,12 +263,6 @@ if (!reachable) {
       );
     });
 
-    /**
-     * `blocks.chain_id` is part of every primary key in the read model.
-     * Projecting one chain's blocks into rows stamped with another chain's id
-     * produces a book that claims to describe a chain it has never read, and no
-     * later query can tell.
-     */
     it('refuses an RPC that is answering for a different chain', async () => {
       const wrongChain = new EvmChainSource({ chainId: DEV_CHAIN_ID + 1, rpcUrl, venue });
       await expect(wrongChain.head()).rejects.toMatchObject({ code: 'indexer.chain_id_mismatch' });
@@ -378,14 +272,7 @@ if (!reachable) {
       expect(probe.reason).toContain(String(DEV_CHAIN_ID));
     });
 
-    /**
-     * The refusal that must never be `null`. A dead endpoint returning "no
-     * chain" would be indistinguishable from `NullChainSource`: the loop would
-     * idle, the cursor would freeze, and `book` would keep serving its last
-     * projection as current with nothing anywhere saying otherwise.
-     */
     it('throws rather than returning null when the endpoint is dead', async () => {
-      // Port 1 — reserved, and nothing has ever listened on it.
       const dead = new EvmChainSource({ chainId: DEV_CHAIN_ID, rpcUrl: 'http://127.0.0.1:1', venue, requestTimeoutMs: 2_000 });
       await expect(dead.head()).rejects.toMatchObject({ code: 'indexer.chain_unreachable' });
       await expect(dead.blockAt(1)).rejects.toMatchObject({ code: 'indexer.chain_unreachable' });
@@ -402,8 +289,6 @@ if (!reachable) {
       expect(probe.chainHeight).toBeGreaterThanOrEqual(deploymentBlock);
       expect(probe.refusalCode).toBeNull();
 
-      // It is LIVE, not a cached copy of what the last sync saw: mine a block and
-      // the number moves.
       const before = probe.chainHeight!;
       await publishAll({ price: '1', quantity: '1', fillQuantity: '1', size: '1' });
       expect((await source.probe()).chainHeight!).toBeGreaterThan(before);

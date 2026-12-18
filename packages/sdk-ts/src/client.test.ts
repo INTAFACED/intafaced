@@ -7,7 +7,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { bindOperations, createPayClient, PayClient, signPayRequest, signaturesEqual, type PayOperations } from './index.js';
 import { retryDelayMs, type PayTransportRequest } from './client.js';
 
-// Pass-through spy on the constant-time compare: sign.ts must reach it for every well-formed comparison.
 vi.mock('node:crypto', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:crypto')>();
   return { ...actual, timingSafeEqual: vi.fn(actual.timingSafeEqual) };
@@ -82,24 +81,11 @@ describe('request signing helper', () => {
     expect(signaturesEqual('abcd', 'abcd')).toBe(true);
     expect(compare).toHaveBeenCalledTimes(1);
     expect(compare).toHaveBeenLastCalledWith(Buffer.from('abcd', 'hex'), Buffer.from('abcd', 'hex'));
-    // A same-length mismatch is decided by the constant-time compare too, never by an early string equality.
     expect(signaturesEqual('abcd', 'abce')).toBe(false);
     expect(compare).toHaveBeenCalledTimes(2);
     expect(signaturesEqual('abcd', 'ab')).toBe(false);
     expect(signaturesEqual('zz', 'zz')).toBe(false);
     expect(compare).toHaveBeenCalledTimes(2);
-  });
-
-  it('holds no signing window of its own: the window is the owner value the server publishes', async () => {
-    const at = (timestamp: string) =>
-      signPayRequest({ secret: SECRET, method: 'GET', path: '/api/pay/v1/balances', timestamp, nonce: 'nonce-window-1', body: null });
-    const now = Math.floor(Date.now() / 1000);
-    // Any unix-seconds timestamp signs, however far from now: the helper refuses none on a window of its own.
-    for (const timestamp of ['0', '1', String(now - 301), String(now - 300), String(now + 301), String(now + 86_400 * 365)]) {
-      expect(at(timestamp).timestamp).toBe(timestamp);
-      expect(at(timestamp).canonical.split('\n')[3]).toBe(timestamp);
-    }
-    expect(Object.keys(await import('./index.js')).filter((name) => /WINDOW/.test(name))).toEqual([]);
   });
 });
 

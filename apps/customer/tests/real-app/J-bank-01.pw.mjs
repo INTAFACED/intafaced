@@ -193,7 +193,8 @@ test(`${J} #1 opens /bank and sees its own Overview with the Bank rooms`, async 
   await expect(page.locator('main [data-testid="money-space-row"]').filter({ hasText: 'Main' }).first()).toContainText('100 USDT');
   // An address the bank does not have is an honest unavailable page, not a blank one.
   await page.goto('/bank/no-such-room');
-  await expect(page.getByText('This address is not available')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Not found', exact: true })).toBeVisible();
+  await expect(page.getByText('Nothing lives at this address.', { exact: true })).toBeVisible();
 });
 
 test(`${J} #2 reads the account panel: the published TEST terms, and with the owner's terms blank "terms not published" with its code and no fee-free claim`, async ({
@@ -461,7 +462,7 @@ test(`${J} #5 moves TEST 20 from the main balance into the space, and a locked s
   // The move is in the history, on the space it went to.
   await page.goto('/money/activity');
   const move = page.locator('main tr, main li, main article').filter({ hasText: 'Moved between your accounts' }).filter({ hasText: SPACE });
-  await expect(move.first()).toContainText('+20 USDT');
+  await expect(move.first()).toContainText('+20.00');
 
   // A space locked until next year cannot be a source; the app says so and sends nothing.
   const locked = named(after, 'Space 2 TEST');
@@ -570,7 +571,9 @@ test(`${J} #7 switches to a business profile: every bank read carries it, and a 
   const api = await bank(who);
   const accountId = randomUUID();
   const business = `business:${accountId}`;
-  const opened = await api.mutate('business.create', { accountId, name: 'Studio TEST', assetId: 'USDT', spendThreshold: '10' });
+  // A name of this attempt's own: a retry opens a second business, and the menu must pick this one, not the first.
+  const name = `Studio TEST ${accountId.slice(0, 8)}`;
+  const opened = await api.mutate('business.create', { accountId, name, assetId: 'USDT', spendThreshold: '10' });
   expect(opened.ok, JSON.stringify(opened.body ?? {}).slice(0, 300)).toBe(true);
 
   await signIn(page, who);
@@ -579,12 +582,12 @@ test(`${J} #7 switches to a business profile: every bank read carries it, and a 
 
   // Switch in the account menu, then open the bank again and watch what it asks for.
   await page.getByRole('button', { name: 'Account menu' }).click();
-  await page.getByTestId('profile-business').filter({ hasText: 'Studio TEST' }).click();
+  await page.getByTestId('profile-business').filter({ hasText: name }).click();
   await expect(page).toHaveURL(/\/pay\/merchant/);
   const reads = bankReads(page);
   await page.goto('/bank');
   const profile = page.getByTestId('account-profile');
-  await expect(profile).toContainText('Studio TEST');
+  await expect(profile).toContainText(name);
   await expect(profile).toContainText('Your role: Administrator');
   // A business has no account of its own: no company terms, currencies or details, and no personal money shown as its own.
   const home = page.getByTestId('account-home');

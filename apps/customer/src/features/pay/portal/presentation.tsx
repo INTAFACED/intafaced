@@ -1,13 +1,11 @@
 import { createContext, useContext, useState } from 'react';
-import { Amount, Button } from '@intafaced/ui';
+import { Amount, Button } from '@intafaced/ui/lit';
 import { layoutCopy } from './home-layout/copy';
 import type { Payment } from './schemas';
 import { useExactMoneyScope } from './ui/ExactMoneyScope';
 import { formatMoney, isRounded } from './ui/format';
 
-/** Full precision is an explicit choice in a detail, statement or review, never the headline default. */
 export const ExactMoneyContext = createContext(false);
-/** The portal's one money formatter (ui/format.ts), kept under this name for the pages that already import it. */
 export function portalAmount(value: string, asset: string): string {
   return formatMoney(value, asset);
 }
@@ -24,10 +22,8 @@ export function MoneyDisplay({
   asset: string;
   className?: string;
   sensitive?: boolean;
-  /** The asset code to show right after the amount, so "Show exact" sits after both and never between them. */
   unit?: string;
   unitClassName?: string;
-  /** A test id for the amount itself. */
   testId?: string;
 }) {
   const canShowExact = useContext(ExactMoneyContext);
@@ -36,7 +32,6 @@ export function MoneyDisplay({
   const { t } = layoutCopy.useCopy();
   const compact = portalAmount(value, asset);
   const full = formatMoney(value, asset, { exact: true });
-  // In a review the exact amount is the default and needs no toggle. In a detail view the compact amount keeps a "Show exact" button.
   const unitText = unit ? (
     <span className={unitClassName} lang="zxx">
       {unit}
@@ -56,7 +51,7 @@ export function MoneyDisplay({
       <Amount data-testid={testId} className={className} value={exact && canShowExact ? full : compact} sensitive={sensitive} />
       {unitText}
       {canShowExact && hasExtraPrecision && (
-        <Button variant="ghost" aria-pressed={exact} onClick={() => setExact(!exact)}>
+        <Button tone="quiet" aria-pressed={exact} onClick={() => setExact(!exact)}>
           {t(exact ? 'hideExact' : 'showExact')}
         </Button>
       )}

@@ -1,12 +1,3 @@
-/**
- * Historical market data datasets (RC-cex-spot-05; J-cex-spot-15 #10).
- *
- * Builds deterministic gzipped NDJSON files with SHA-256 checksums, sequence-based completeness and gap lists, and
- * append-only corrections for trades (from `trade.fills` via `publicTapePrint`), 1m candles (from real taker fills),
- * and book snapshots (captured at the owner-published `TRADE_HISTORY_BOOK_INTERVAL_MS`).
- *
- * Public market data only: no account identifier and no order id ever appear in a dataset row.
- */
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import type { Sql } from 'postgres';
@@ -14,8 +5,10 @@ import { z } from 'zod';
 import {
   HISTORY_PROVENANCE,
   HISTORY_SCHEMA_VERSION,
+  HISTORY_VENUE_PROVENANCE,
   TRADE_HISTORY_BOOK_INTERVAL_UNSET,
   TRADE_HISTORY_DATASET_NOT_FOUND,
+  TRADE_HISTORY_VENUE_FILE_NOT_CORRECTED,
   historyGapSchema,
   historyKindSchema,
   type HistoryCorrection,
@@ -23,6 +16,7 @@ import {
   type HistoryDatasetManifest,
   type HistoryGap,
   type HistorySchemasResponse,
+  type HistorySource,
 } from '@intafaced/contracts/trade-history';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { publicTapePrint } from './public-tape.js';
@@ -30,13 +24,11 @@ import type { EngineDepth } from './matching-client.js';
 import type { Market, OrderSide } from './types.js';
 import { TradeError } from './types.js';
 
-/** Business key for a day's dataset. Rerunning the job for the same day targets this exact key. */
-export function datasetKeyFor(symbol: string, kind: HistoryDatasetKind, day: string): string {
+function datasetKeyFor(symbol: string, kind: HistoryDatasetKind, day: string): string {
   return `history:${symbol}:${kind}:${day}`;
 }
 
-/** Business key for an append-only superseding dataset linked from a correction row. */
-export function correctionDatasetKeyFor(input: {
+function correctionDatasetKeyFor(input: {
   readonly symbol: string;
   readonly kind: HistoryDatasetKind;
   readonly day: string;
@@ -45,7 +37,6 @@ export function correctionDatasetKeyFor(input: {
   return `history:${input.symbol}:${input.kind}:${input.day}:correction:${input.correctionTag}`;
 }
 
-/** `[windowStart, windowEnd)` UTC bounds for `YYYY-MM-DD`. */
 export function utcDayBounds(day: string): { windowStart: Date; windowEnd: Date } {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
     throw new RangeError(`invalid history day ${day}: expected YYYY-MM-DD`);
@@ -58,10 +49,6 @@ export function utcDayBounds(day: string): { windowStart: Date; windowEnd: Date 
   return { windowStart, windowEnd };
 }
 
-/**
- * Deterministic gzipped NDJSON encoding: canonical JSON lines, gzip level 9, header MTIME zeroed and OS byte pinned to
- * Unix (3) so identical rows always produce byte-for-byte identical output and SHA-256 across runs and hosts.
- */
 export function encodeDeterministicNdjsonGzip(rows: readonly Record<string, unknown>[]): {
   readonly payloadGzip: Buffer;
   readonly byteLength: number;
@@ -69,7 +56,7 @@ export function encodeDeterministicNdjsonGzip(rows: readonly Record<string, unkn
 } {
   const ndjson = rows.map((row) => JSON.stringify(row)).join('\n') + (rows.length > 0 ? '\n' : '');
   const gzipped = Buffer.from(gzipSync(Buffer.from(ndjson, 'utf8'), { level: 9 }));
-  // RFC 1952 header: bytes 4..7 = MTIME (0 = none), byte 9 = OS (3 = Unix).
+  // External: RFC 1952 header: bytes 4..7 = MTIME (0 = none), byte 9 = OS (3 = Unix).
   gzipped[4] = 0;
   gzipped[5] = 0;
   gzipped[6] = 0;
@@ -79,14 +66,6 @@ export function encodeDeterministicNdjsonGzip(rows: readonly Record<string, unkn
   return { payloadGzip: gzipped, byteLength: gzipped.byteLength, sha256 };
 }
 
-/**
- * Sequence completeness and gap report for a file's rows, measured against the sequences the venue's own record says
- * the file should hold (`expected`). The matching engine numbers every accept, fill and cancel of a market, so the
- * numbers between two trades are not trades and a hole in them is never a gap. A gap is a run of expected
- * sequences the file does not hold, reported as `{ fromSequence, toSequence }` (the first and last missing sequence
- * of the run). With no `expected` set (candles, book snapshots: checkpoints, not one row per numbered event),
- * completeness is 100.00 for the observed rows without fabricating missing gaps.
- */
 export function computeSequenceCompleteness(
   sequences: readonly number[],
   opts: { expected?: readonly number[] } = {},
@@ -125,7 +104,6 @@ export function computeSequenceCompleteness(
     }
   }
   if (run) gaps.push(run);
-  // Exact scaled integer math: round(present * 10000 / expected) → two decimals.
   const total = BigInt(expected.length);
   const scaled = (BigInt(present) * 10_000n + total / 2n) / total;
   const whole = scaled / 100n;
@@ -133,28 +111,47 @@ export function computeSequenceCompleteness(
   return { firstSequence, lastSequence, completenessPct: `${whole}.${frac}`, gaps };
 }
 
-/** Documented public schemas served by GET /api/v1/history/schemas. */
-export function publishedHistorySchemas(): HistorySchemasResponse {
-  return {
+const SOURCE_WORDS = {
+  own_book: {
     provenance: HISTORY_PROVENANCE,
+    tradeId: 'Public tape id (the engine match sequence as a string; never an order or account id).',
+    tradeSequence: 'Monotonic matching engine sequence number for this market.',
+    side: 'Taker side: "buy" or "sell".',
+    bookSequence: 'Matching engine book sequence at capture time.',
+    candleOrder: 'engine sequence',
+  },
+  venue: {
+    provenance: HISTORY_VENUE_PROVENANCE,
+    tradeId: "The venue's own trade id for the print (never an order or account id).",
+    tradeSequence:
+      "INTAFACED's reading order for this market's prints: each print is numbered once, when first read. A gap in the manifest runs between two kept prints where the venue may have printed more.",
+    side: 'Taker side as the venue publishes it: "buy", "sell", or null where the venue does not say.',
+    bookSequence: "INTAFACED's capture number for this book snapshot.",
+    candleOrder: 'trade time, then reading order',
+  },
+} as const satisfies Record<HistorySource, Record<string, string>>;
+
+export function publishedHistorySchemas(source: HistorySource = 'own_book'): HistorySchemasResponse {
+  const w = SOURCE_WORDS[source];
+  const common = {
+    schemaVersion: HISTORY_SCHEMA_VERSION,
+    format: 'ndjson',
+    compression: 'gzip',
+    checksumAlgorithm: 'sha256',
+    provenance: w.provenance,
+  } as const;
+  return {
+    provenance: w.provenance,
     schemas: [
       {
         kind: 'trades',
-        schemaVersion: HISTORY_SCHEMA_VERSION,
-        format: 'ndjson',
-        compression: 'gzip',
-        checksumAlgorithm: 'sha256',
-        provenance: HISTORY_PROVENANCE,
+        ...common,
         fields: [
           { name: 'schemaVersion', type: 'string', description: 'Schema version identifier ("1").' },
           { name: 'symbol', type: 'string', description: 'Market symbol (e.g. BTC/USDT).' },
-          {
-            name: 'id',
-            type: 'string',
-            description: 'Public tape id (the engine match sequence as a string; never an order or account id).',
-          },
-          { name: 'sequence', type: 'integer', description: 'Monotonic matching engine sequence number for this market.' },
-          { name: 'side', type: 'string', description: 'Taker side: "buy" or "sell".' },
+          { name: 'id', type: 'string', description: w.tradeId },
+          { name: 'sequence', type: 'integer', description: w.tradeSequence },
+          { name: 'side', type: 'string', description: w.side },
           { name: 'price', type: 'decimal_string', description: 'Execution price as an exact decimal string.' },
           { name: 'qty', type: 'decimal_string', description: 'Executed base quantity as an exact decimal string.' },
           { name: 'quoteAmount', type: 'decimal_string', description: 'Executed quote notional as an exact decimal string.' },
@@ -163,35 +160,27 @@ export function publishedHistorySchemas(): HistorySchemasResponse {
       },
       {
         kind: 'candles',
-        schemaVersion: HISTORY_SCHEMA_VERSION,
-        format: 'ndjson',
-        compression: 'gzip',
-        checksumAlgorithm: 'sha256',
-        provenance: HISTORY_PROVENANCE,
+        ...common,
         fields: [
           { name: 'schemaVersion', type: 'string', description: 'Schema version identifier ("1").' },
           { name: 'symbol', type: 'string', description: 'Market symbol.' },
           { name: 'timeframe', type: 'string', description: 'Candle bucket interval ("1m").' },
           { name: 'openTimeMs', type: 'integer', description: 'Bucket start time in Unix milliseconds.' },
           { name: 'openTime', type: 'iso8601_utc', description: 'Bucket start time in UTC ISO-8601.' },
-          { name: 'open', type: 'decimal_string', description: 'First trade price in the bucket, ordered by engine sequence.' },
+          { name: 'open', type: 'decimal_string', description: `First trade price in the bucket, ordered by ${w.candleOrder}.` },
           { name: 'high', type: 'decimal_string', description: 'Highest trade price in the bucket.' },
           { name: 'low', type: 'decimal_string', description: 'Lowest trade price in the bucket.' },
-          { name: 'close', type: 'decimal_string', description: 'Last trade price in the bucket, ordered by engine sequence.' },
+          { name: 'close', type: 'decimal_string', description: `Last trade price in the bucket, ordered by ${w.candleOrder}.` },
           { name: 'volume', type: 'decimal_string', description: 'Summed base trade quantity in the bucket.' },
         ],
       },
       {
         kind: 'book_snapshots',
-        schemaVersion: HISTORY_SCHEMA_VERSION,
-        format: 'ndjson',
-        compression: 'gzip',
-        checksumAlgorithm: 'sha256',
-        provenance: HISTORY_PROVENANCE,
+        ...common,
         fields: [
           { name: 'schemaVersion', type: 'string', description: 'Schema version identifier ("1").' },
           { name: 'symbol', type: 'string', description: 'Market symbol.' },
-          { name: 'sequence', type: 'integer', description: 'Matching engine book sequence at capture time.' },
+          { name: 'sequence', type: 'integer', description: w.bookSequence },
           { name: 'capturedAt', type: 'iso8601_utc', description: 'UTC capture timestamp.' },
           { name: 'bids', type: 'array<[decimal_string, decimal_string]>', description: 'Bid levels [price, qty], highest price first.' },
           { name: 'asks', type: 'array<[decimal_string, decimal_string]>', description: 'Ask levels [price, qty], lowest price first.' },
@@ -201,13 +190,12 @@ export function publishedHistorySchemas(): HistorySchemasResponse {
   };
 }
 
-/** Public trade row shape written into trades datasets (built through `publicTapePrint`). */
 export interface HistoryTradeRow extends Record<string, unknown> {
   readonly schemaVersion: string;
   readonly symbol: string;
   readonly id: string;
   readonly sequence: number;
-  readonly side: OrderSide;
+  readonly side: OrderSide | null;
   readonly price: string;
   readonly qty: string;
   readonly quoteAmount: string;
@@ -244,7 +232,7 @@ const pgBigint = z.union([z.string(), z.number()]).transform((v) => Number(v));
 const datasetRecordSchema = z.object({
   id: z.string(),
   dataset_key: z.string(),
-  market_id: z.string(),
+  market_id: z.string().nullable(),
   symbol: z.string(),
   kind: historyKindSchema,
   day: z.string(),
@@ -353,7 +341,7 @@ export interface HistoryDatasetDownload {
   readonly payloadGzip: Buffer;
 }
 
-export function safeDownloadFileName(input: {
+function safeDownloadFileName(input: {
   readonly symbol: string;
   readonly kind: HistoryDatasetKind;
   readonly day: string;
@@ -366,29 +354,28 @@ export function safeDownloadFileName(input: {
 
 export interface HistoryDatasetsPort {
   readonly bookIntervalMs: number | null;
+  readonly source?: HistorySource;
   listDatasets(filter?: { symbol?: string; kind?: HistoryDatasetKind; day?: string }): Promise<HistoryDatasetManifest[]>;
   downloadDataset(id: string): Promise<HistoryDatasetDownload | null>;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * SQL-backed historical dataset store and builder.
- *
- * Crash safety: payload compression and checksum calculation finish in memory before a single atomic INSERT/UPSERT
- * writes both the bytes and manifest metadata together, so a crash mid-file never leaves a partial manifest row.
- */
+const inlineSchema1 = z.object({ sequence: pgBigint }).array();
+const inlineSchema2 = z.object({ day: z.string(), need_trades: z.boolean(), need_candles: z.boolean() }).array();
+
 export class SqlHistoryDatasets implements HistoryDatasetsPort {
   readonly bookIntervalMs: number | null;
+  readonly source: HistorySource;
 
   constructor(
     private readonly sql: Sql,
-    opts: { bookIntervalMs?: number | null } = {},
+    opts: { bookIntervalMs?: number | null; source?: HistorySource } = {},
   ) {
     this.bookIntervalMs = opts.bookIntervalMs ?? null;
+    this.source = opts.source ?? 'own_book';
   }
 
-  /** Store one matching-engine book snapshot. Refuses if `bookIntervalMs` is unset. */
   async captureBookSnapshot(market: Pick<Market, 'id' | 'symbol'>, depth: EngineDepth, capturedAt: Date = new Date()): Promise<void> {
     if (this.bookIntervalMs === null) {
       throw new TradeError('TRADE_HISTORY_BOOK_INTERVAL_MS is blank — no book snapshot is captured', TRADE_HISTORY_BOOK_INTERVAL_UNSET);
@@ -407,11 +394,6 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
     `;
   }
 
-  /**
-   * Build (or idempotently verify/refresh) the `trades` dataset for one market and UTC day from `trade.fills` via
-   * `publicTapePrint` (excluding seeded orders, carrying no order or account ids). Returns null when the day has no
-   * real trades.
-   */
   async buildTradesDataset(market: Pick<Market, 'id' | 'symbol'>, day: string): Promise<HistoryDatasetManifest | null> {
     const { windowStart, windowEnd } = utcDayBounds(day);
     const fills = fillRecordSchema.array().parse(
@@ -455,8 +437,6 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
       };
     });
 
-    // Measured against the trades the venue recorded for the window (one taker fill each), never against the
-    // engine's numbering, which also numbers accepts and cancels.
     const stats = computeSequenceCompleteness(
       rows.map((r) => r.sequence),
       { expected: fills.map((f) => f.sequence) },
@@ -474,10 +454,6 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
     });
   }
 
-  /**
-   * Build the 1m `candles` dataset for one market and UTC day from real non-seeded taker fills.
-   * Empty buckets are absent, never invented. Returns null when the day has no trades.
-   */
   async buildCandlesDataset(market: Pick<Market, 'id' | 'symbol'>, day: string): Promise<HistoryDatasetManifest | null> {
     const { windowStart, windowEnd } = utcDayBounds(day);
     const spanMs = 60_000;
@@ -541,10 +517,6 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
     });
   }
 
-  /**
-   * Build the `book_snapshots` dataset for one market and UTC day. Refuses `trade.history_book_interval_unset` when
-   * `TRADE_HISTORY_BOOK_INTERVAL_MS` is blank so no book dataset is ever created without an owner interval.
-   */
   async buildBookSnapshotsDataset(market: Pick<Market, 'id' | 'symbol'>, day: string): Promise<HistoryDatasetManifest | null> {
     if (this.bookIntervalMs === null) {
       throw new TradeError(
@@ -588,13 +560,9 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
     });
   }
 
-  /** Sequences of the trades a trades file publishes for a window: non-seeded taker fills, one per trade. */
   private async recordedTradeSequences(marketId: string, windowStart: Date, windowEnd: Date): Promise<number[]> {
-    const rows = z
-      .object({ sequence: pgBigint })
-      .array()
-      .parse(
-        await this.sql`
+    const rows = inlineSchema1.parse(
+      await this.sql`
           SELECT f.sequence
             FROM trade.fills f
             INNER JOIN trade.orders o ON o.id = f.order_id
@@ -606,14 +574,10 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
              AND f.ts >= ${windowStart}
              AND f.ts < ${windowEnd}
         `,
-      );
+    );
     return rows.map((r) => r.sequence);
   }
 
-  /**
-   * Append-only correction: never modifies the original dataset row. Stores a new superseding dataset and links it
-   * through `trade.history_corrections` so the manifest shows both the original file and every correction.
-   */
   async recordCorrection(input: {
     readonly datasetId: string;
     readonly sequenceFrom: number;
@@ -636,9 +600,13 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
     if (!orig) {
       throw new TradeError('Historical dataset not found', TRADE_HISTORY_DATASET_NOT_FOUND);
     }
+    if (orig.market_id === null) {
+      throw new TradeError('A venue file is not corrected: it is the venue record as read', TRADE_HISTORY_VENUE_FILE_NOT_CORRECTED);
+    }
+    const marketId = orig.market_id;
     const stats = computeSequenceCompleteness(
       input.sequences,
-      orig.kind === 'trades' ? { expected: await this.recordedTradeSequences(orig.market_id, orig.window_start, orig.window_end) } : {},
+      orig.kind === 'trades' ? { expected: await this.recordedTradeSequences(marketId, orig.window_start, orig.window_end) } : {},
     );
     const superseding = await this.upsertDataset({
       key: correctionDatasetKeyFor({
@@ -647,7 +615,7 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
         day: orig.day,
         correctionTag: input.correctionTag,
       }),
-      marketId: orig.market_id,
+      marketId,
       symbol: orig.symbol,
       kind: orig.kind,
       day: orig.day,
@@ -665,7 +633,69 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
     return { original: presentManifest(orig, corrections.get(orig.id) ?? []), superseding };
   }
 
-  /** Find distinct UTC days that have non-seeded fills or book snapshots for a market. */
+  async daysToBuildForMarket(marketId: string, symbol: string): Promise<{ tradeDays: string[]; candleDays: string[]; bookDays: string[] }> {
+    const tradesPrefix = `history:${symbol}:trades:`;
+    const candlesPrefix = `history:${symbol}:candles:`;
+    const booksPrefix = `history:${symbol}:book_snapshots:`;
+    const [rawTrades, rawBooks] = await Promise.all([
+      this.sql`
+        WITH days AS (
+          SELECT to_char(f.ts AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+                 MAX(f.sequence) AS max_seq,
+                 COUNT(*)::int AS cnt
+            FROM trade.fills f
+            INNER JOIN trade.orders o ON o.id = f.order_id
+            INNER JOIN trade.orders c ON c.id = f.counter_order_id
+           WHERE f.market_id = ${marketId}
+             AND f.liquidity = 'taker'
+             AND o.seeded = false
+             AND c.seeded = false
+           GROUP BY 1
+           ORDER BY 1 DESC
+           LIMIT 31
+        )
+        SELECT d.day,
+               (dt.dataset_key IS NULL OR (dt.window_end <= now() AND (dt.last_sequence IS DISTINCT FROM d.max_seq OR dt.row_count IS DISTINCT FROM d.cnt))) AS need_trades,
+               (dc.dataset_key IS NULL OR (dc.window_end <= now() AND dc.last_sequence IS DISTINCT FROM d.max_seq)) AS need_candles
+          FROM days d
+          LEFT JOIN trade.history_datasets dt ON dt.dataset_key = ${tradesPrefix} || d.day
+          LEFT JOIN trade.history_datasets dc ON dc.dataset_key = ${candlesPrefix} || d.day
+         WHERE dt.dataset_key IS NULL
+            OR dc.dataset_key IS NULL
+            OR (dt.window_end <= now() AND (dt.last_sequence IS DISTINCT FROM d.max_seq OR dt.row_count IS DISTINCT FROM d.cnt))
+            OR (dc.window_end <= now() AND dc.last_sequence IS DISTINCT FROM d.max_seq)
+         ORDER BY d.day DESC
+      `,
+      this.bookIntervalMs !== null
+        ? this.sql`
+            WITH days AS (
+              SELECT to_char(captured_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+                     MAX(sequence) AS max_seq,
+                     COUNT(*)::int AS cnt
+                FROM trade.history_book_snapshots
+               WHERE market_id = ${marketId}
+               GROUP BY 1
+               ORDER BY 1 DESC
+               LIMIT 31
+            )
+            SELECT d.day
+              FROM days d
+              LEFT JOIN trade.history_datasets db ON db.dataset_key = ${booksPrefix} || d.day
+             WHERE db.dataset_key IS NULL
+                OR (db.window_end <= now() AND (db.last_sequence IS DISTINCT FROM d.max_seq OR db.row_count IS DISTINCT FROM d.cnt))
+             ORDER BY d.day DESC
+          `
+        : Promise.resolve([]),
+    ]);
+    const tradeRows = inlineSchema2.parse(rawTrades);
+    const bookRows = dayRecordSchema.array().parse(rawBooks);
+    return {
+      tradeDays: tradeRows.filter((r) => r.need_trades).map((r) => r.day),
+      candleDays: tradeRows.filter((r) => r.need_candles).map((r) => r.day),
+      bookDays: bookRows.map((r) => r.day),
+    };
+  }
+
   async activeDaysForMarket(marketId: string): Promise<{ tradeDays: string[]; bookDays: string[] }> {
     const [rawTrades, rawBooks] = await Promise.all([
       this.sql`
@@ -771,9 +801,11 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
     return map;
   }
 
-  private async upsertDataset(input: {
+  async upsertDataset(input: {
     readonly key: string;
-    readonly marketId: string;
+    readonly marketId: string | null;
+    readonly venueId?: string;
+    readonly provenance?: string;
     readonly symbol: string;
     readonly kind: HistoryDatasetKind;
     readonly day: string;
@@ -786,12 +818,13 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
     const [row] = datasetRecordSchema.array().parse(
       await this.sql`
         INSERT INTO trade.history_datasets (
-          dataset_key, market_id, symbol, kind, day, window_start, window_end,
+          dataset_key, market_id, venue_id, symbol, kind, day, window_start, window_end,
           schema_version, row_count, byte_length, sha256, first_sequence, last_sequence,
           completeness_pct, gaps, provenance, payload_gzip
         ) VALUES (
           ${input.key},
           ${input.marketId},
+          ${input.venueId ?? null},
           ${input.symbol},
           ${input.kind},
           ${input.day},
@@ -805,7 +838,7 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
           ${input.stats.lastSequence},
           ${input.stats.completenessPct}::numeric,
           ${JSON.stringify(input.stats.gaps)}::text::jsonb,
-          ${HISTORY_PROVENANCE},
+          ${input.provenance ?? HISTORY_PROVENANCE},
           ${encoded.payloadGzip}
         )
         ON CONFLICT (dataset_key) DO UPDATE SET
@@ -829,7 +862,6 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
                   completeness_pct::text AS completeness_pct, gaps, provenance, generated_at
       `,
     );
-    // No row: the window is still open and its published file stays as it is.
     const [kept] = row
       ? [row]
       : datasetRecordSchema.array().parse(

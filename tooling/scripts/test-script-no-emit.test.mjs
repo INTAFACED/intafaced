@@ -1,21 +1,8 @@
-/**
- * No workspace package's `test` script compiles into `dist` (flaky #9381; the fix was #9461).
- *
- * CI runs `turbo run test --concurrency=3`, so one package's test starts while another's vitest is reading the first
- * package's `dist`. `@intafaced/contracts`' test was `tsc -p tsconfig.json && vitest run`: its tsc rewrote every
- * `dist/*.js` file under svc-notify's and svc-support's running tests, a half-written file loaded with no exports, and
- * every file of the reading service failed at import (`z.enum(undefined)` in merchant-checkout-branding.ts on main run
- * 44872355939). The type check belongs to the package's `build`, which turbo runs before any test that reads it
- * (turbo.json `<pkg>#test` depends on its own `build`). A `tsc --noEmit` writes nothing and is allowed.
- *
- * Usage: node --test tooling/scripts/test-script-no-emit.test.mjs   (from the repo root; tooling-tests.mjs runs it)
- */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** Why a `test` script writes a build into `dist` while other tests run, or null when it does not. */
 export function emitsBuild(script) {
   for (const part of script.split(/&&|\|\||;/).map((s) => s.trim())) {
     const tsc = /(^|[\s/])(tsc|tsc\.mjs)(\s|$)/.test(part);

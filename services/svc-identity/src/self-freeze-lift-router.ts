@@ -1,8 +1,12 @@
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { SelfFreezeLiftError, type SelfFreezeLift } from './auth/self-freeze-lift.js';
-import { toSecurityStepUpTrpc, type SecurityStepUp } from './auth/security-step-up.js';
+import { SecurityStepUpError, toSecurityStepUpTrpc, type SecurityStepUp } from './auth/security-step-up.js';
 import { userCopy } from './user-copy.js';
-import { IDENTITY_SELF_FREEZE_MANAGE_LIFT } from '@intafaced/contracts/identity-self-freeze-manage-procedures';
+import {
+  IDENTITY_SELF_FREEZE_MANAGE_ASK,
+  IDENTITY_SELF_FREEZE_MANAGE_LIFT,
+  IDENTITY_SELF_FREEZE_MANAGE_WAIT,
+} from '@intafaced/contracts/identity-self-freeze-manage-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from './record-refusal.js';
 
@@ -11,7 +15,6 @@ function mapError(err: unknown): never {
     throw new TRPCError({
       code: 'PRECONDITION_FAILED',
       message: userCopy(err.code),
-      // The seconds left (database clock) ride the shared retry-after field, so the customer app can say how long the wait runs.
       cause: err.availableAt
         ? {
             code: err.code,
@@ -24,14 +27,23 @@ function mapError(err: unknown): never {
   return toSecurityStepUpTrpc(err);
 }
 
-/**
- * Top-level `selfFreezeManage` (W-security-accounts-03). Order: the owner wait must be published,
- * the open freeze must be due (read-only), then the step-up approval is spent, then the lift runs under the row lock. Self-freeze itself
- * stays at `auth.selfFreeze` and applies at once.
- */
 export function createSelfFreezeLiftRouter(lift: SelfFreezeLift, stepUp: SecurityStepUp) {
   return router({
     selfFreezeManage: router({
+      wait: mountRecord(IDENTITY_SELF_FREEZE_MANAGE_WAIT, () => ({ waitSeconds: lift.wait() }), codedRefusal),
+      ask: mountRecord(
+        IDENTITY_SELF_FREEZE_MANAGE_ASK,
+        async ({ ctx }) => {
+          try {
+            if (ctx.principal.kid || ctx.principal.sub_account) throw new SecurityStepUpError('identity.delegated_refused');
+            const ask = await lift.ask(ctx.principal.userId);
+            return { ask: ask && { ...ask, askedAt: ask.askedAt.toISOString(), availableAt: ask.availableAt.toISOString() } };
+          } catch (err) {
+            return mapError(err);
+          }
+        },
+        codedRefusal,
+      ),
       lift: mountRecord(
         IDENTITY_SELF_FREEZE_MANAGE_LIFT,
         async ({ ctx, input }) => {

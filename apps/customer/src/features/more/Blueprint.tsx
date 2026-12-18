@@ -1,6 +1,6 @@
 import { birthDateOptions } from './birth-date';
 import { copy, t as copyText, Text } from './copy';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { BLUEPRINT_ERASE, BLUEPRINT_EXPORT, BLUEPRINT_SET_VISIBILITY } from '@intafaced/contracts/blueprint-procedures';
 import { useApi, useSession } from '../session';
 import { Button, Field, Panel } from '../../shared/ui';
@@ -21,7 +21,6 @@ import {
 } from './blueprint-reads';
 import './blueprint.css';
 
-/** The old view of the Blueprint room, which the /blueprint/crew section still draws; /blueprint itself is `BlueprintRoom` on the kit. */
 export function Blueprint({ path = '/blueprint' }: { path?: string }) {
   const api = useApi(),
     { userId } = useSession(),
@@ -36,13 +35,15 @@ export function Blueprint({ path = '/blueprint' }: { path?: string }) {
   const { me, mentors, share, reload } = useBlueprintReads(size);
   const currentMentors = useRef(mentors.resource);
   currentMentors.current = mentors.resource;
-  // /blueprint/crew opens on the crew section.
-  useEffect(() => {
-    if (/^\/blueprint\/crew\/?$/.test(path.split(/[?#]/)[0] ?? ''))
-      document.getElementById('blueprint-crew')?.scrollIntoView({ block: 'start' });
-  }, [path]);
+  const openOnCrew = useCallback(
+    (columns: HTMLDivElement | null) => {
+      if (columns && /^\/blueprint\/crew\/?$/.test(path.split(/[?#]/)[0] ?? ''))
+        document.getElementById('blueprint-crew')?.scrollIntoView({ block: 'start' });
+    },
+    [path],
+  );
   return (
-    <div className="more-columns">
+    <div className="more-columns" ref={openOnCrew}>
       <div>
         <BlueprintCrew />
         <BlueprintSharedCard path={path} />

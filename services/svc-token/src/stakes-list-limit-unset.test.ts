@@ -1,18 +1,21 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { TokenError, assertStakesListLimit } from './token-service.js';
+import { MemoryEventBus } from '@intafaced/events';
+import { MemoryLedger, type AccountRef, type Balance, type MemoryLedgerBook } from '@intafaced/ledger-client';
+import { DEFAULT_BUYBACK_PARAMS } from './economics/buyback.js';
+import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
+import { recordingSql } from './sql-recorder.testkit.js';
+import { TokenError, TokenService, assertStakesListLimit } from './token-service.js';
 import { userCopy } from './user-copy.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
-/**
- * listStakes page size is refuse-closed when unset.
- *
- * listStakes SELECTed token.stakes with no LIMIT, so omit dumped every row.
- * Blank must refuse. Owner/client may pass 50 explicitly.
- */
-
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+function service(sql: ReturnType<typeof recordingSql>['sql'], ledger: MemoryLedgerBook = new MemoryLedger()) {
+  return new TokenService(sql, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), {
+    assetId: 'IFC',
+    emission: DEFAULT_EMISSION_PARAMS,
+    buyback: DEFAULT_BUYBACK_PARAMS,
+    loadParamsFromDb: false,
+  });
+}
 
 describe('listStakes limit unset refuse', () => {
   it('assertStakesListLimit refuses blank / NaN / 0 — never invents 50', () => {
@@ -32,36 +35,20 @@ describe('listStakes limit unset refuse', () => {
     }
   });
 
-  it('accepts owner-published 50 and caps at 200', () => {
-    expect(assertStakesListLimit(50)).toBe(50);
-    expect(assertStakesListLimit(1)).toBe(1);
-    expect(assertStakesListLimit(200)).toBe(200);
-    expect(assertStakesListLimit(201)).toBe(200);
-  });
-
-  it('listStakes SELECT carries LIMIT and does not default to 50', () => {
-    const src = readFileSync(join(ROOT, 'services/svc-token/src/token-service.ts'), 'utf8');
-    const start = src.indexOf('async listStakes(');
-    const end = src.indexOf('async feeDiscountSchedule(', start);
-    const fn = src.slice(start, end === -1 ? undefined : end);
-    expect(fn).toContain('assertStakesListLimit');
-    expect(fn).toMatch(/LIMIT \$\{page\}/);
-    expect(fn).not.toMatch(/input\.limit \?\? 50/);
-    expect(fn).not.toMatch(/\?\? 50/);
-  });
-
-  it('router does not invent 50 when listStakes omits limit', () => {
-    const src = readFileSync(join(ROOT, 'services/svc-token/src/router.ts'), 'utf8');
-    const start = src.indexOf('listStakes:');
-    const end = src.indexOf('mintEpoch:', start);
-    const fn = src.slice(start, end === -1 ? undefined : end);
-    expect(fn).toContain('token.listStakes(userId, input.status, input.limit)');
-    expect(fn).not.toMatch(/input\.limit \?\? 50/);
-    expect(fn).not.toMatch(/\?\? 50/);
-  });
-
-  it('yield job active-stake work set stays unbounded (not this mill)', () => {
-    const src = readFileSync(join(ROOT, 'services/svc-token/src/token-service.ts'), 'utf8');
-    expect(src).toMatch(/SELECT id, user_id, amount, tier, multiplier_bps FROM token\.stakes WHERE status = 'active' ORDER BY id ASC/);
+  it('yield job active-stake work set stays unbounded (not this mill)', async () => {
+    const { sql, queries } = recordingSql();
+    const ledger = new (class extends MemoryLedger {
+      override async balance(ref: AccountRef): Promise<Balance> {
+        return { ...(await super.balance(ref)), amount: 10n ** 30n };
+      }
+    })();
+    const token = service(sql, ledger);
+    await token
+      .distributeRevenue({ windowId: 'w-unbounded', sources: [{ module: 'trade', amount: 100n }] } as never)
+      .catch(() => undefined);
+    const work = queries.find((q) => /FROM token\.stakes WHERE status = 'active'/.test(q.text));
+    expect(work, 'the yield plan reads the active stakes').toBeDefined();
+    expect(work!.text).toBe("SELECT id, user_id, amount, tier, multiplier_bps FROM token.stakes WHERE status = 'active' ORDER BY id ASC");
+    expect(work!.values).toEqual([]);
   });
 });

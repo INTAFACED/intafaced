@@ -1,41 +1,23 @@
 import { add, formatAmount, isNegative, isZero, mul, neg, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { Payload } from '@intafaced/events';
-import {
-  VenueRefusalError,
-  type UserVenue,
-  type UserVenueAccount,
-  type UserVenueArrival,
-  type UserVenueBalance,
-  type UserVenueFill,
-  type UserVenueMarket,
+import type {
+  UserVenue,
+  UserVenueAccount,
+  UserVenueArrival,
+  UserVenueBalance,
+  UserVenueFill,
+  UserVenueMarket,
 } from '@intafaced/venue-contracts';
+import { isTestVenue } from '@intafaced/venue-contracts';
 import type { BalanceWatchCursor, BalanceWatchStore } from './balance-watch-store.js';
 import type { AccountPace } from './account-pace.js';
 import type { OwnerSignedAccount } from './prepared-action-store.js';
+import { isNotOfferedError, isRateLimitError } from './venue-capabilities.js';
 
-/**
- * THE VENUE BALANCE WATCH (J-cex-spot-15 #9): one `venueBalanceChanged` event per change in the balance of a person's own
- * venue account, with its source and the venue's new total, for `/private/stream?channel=balances` (svc-ws).
- *
- * Money (J-cex-spot-15 "Money"): INTAFACED holds none of it and the ledger posts nothing. The venue holds the balance and
- * is its record; this only reads it. The accounts read are the ones the person's own wallet signed for through our door
- * (`ownerSignedAccountsAll`), so a stream never carries an account the person has not shown is theirs.
- *
- * Each reading compares the venue's totals with the ones last reported, and names each change by the venue's own record
- * behind it: a credit from outside (`arrivals`: a deposit or a transfer in) or a spot fill (`fills`: the base and quote
- * it moved and its fee). A change the venue reports no such record for, or whose records do not add up to it (a
- * withdrawal, a perpetual's margin, funding), is published once as `other`, with the venue's total. Each event's id is a
- * business key: the venue's id for the record, the account and the asset, or the account's own count of unreported
- * changes, so a reading published twice publishes the same ids and the stream ignores the repeat.
- *
- * Crash points (whose funds are stranded? none: nothing moves): the events are published before the cursor is written;
- * a watch that stops between the two publishes the same changes again under the same ids on its next reading.
- */
-
-/** How far back each reading reads fills again, so a fill the venue reports a little late is still named. */
 const BALANCE_WATCH_FILL_OVERLAP_MS = 10 * 60_000;
 
 export type VenueBalanceChange = Omit<Payload<'venueBalanceChanged'>, 'userId'>;
+export type VenueFillNotice = Omit<Payload<'venueOrderFilled'>, 'userId'>;
 
 interface VenueRecord {
   readonly id: string;
@@ -57,12 +39,10 @@ function arrivalRecord(arrival: UserVenueArrival): VenueRecord {
   };
 }
 
-/** What a spot fill moved, by asset: the base and quote it traded and the fee the venue charged. Null for any other fill. */
 function fillRecord(fill: UserVenueFill, market: UserVenueMarket | undefined): VenueRecord | null {
   if (!market || market.kind !== 'spot') return null;
   const deltas = new Map<string, Amount>();
   const move = (asset: string, by: Amount) => deltas.set(asset, add(deltas.get(asset) ?? ZERO, by));
-  // The venue rounds a fill's quote amount up (the TEST venue's QUOTE_ROUND); a difference of rounding lands in `other`.
   const notional = mul(fill.price, fill.amount, 'ceil');
   move(market.baseAsset, fill.side === 'buy' ? fill.amount : neg(fill.amount));
   move(market.quoteAsset, fill.side === 'buy' ? neg(notional) : notional);
@@ -72,7 +52,6 @@ function fillRecord(fill: UserVenueFill, market: UserVenueMarket | undefined): V
 
 export interface BalanceReading {
   readonly balances: readonly UserVenueBalance[];
-  /** Null when the venue does not read its credits from outside. */
   readonly arrivals: readonly UserVenueArrival[] | null;
   readonly fills: readonly UserVenueFill[];
   readonly markets: readonly UserVenueMarket[];
@@ -84,10 +63,6 @@ export interface BalanceStep {
   readonly newlySeen: readonly string[];
 }
 
-/**
- * One reading of one account against its cursor. Pure. The first reading (no cursor) publishes nothing: it is where the
- * watch starts, and every record the venue already holds counts as seen.
- */
 function balanceStep(input: {
   account: UserVenueAccount;
   cursor: BalanceWatchCursor | null;
@@ -104,7 +79,11 @@ function balanceStep(input: {
   }
 
   const fresh: VenueRecord[] = [];
-  for (const arrival of reading.arrivals ?? []) if (!cursor.seen.has(`arrival:${arrival.arrivalId}`)) fresh.push(arrivalRecord(arrival));
+  for (const arrival of reading.arrivals ?? []) {
+    // External: a credit older than the last read is already in its totals, even when the venue only now lists it.
+    if (cursor.seen.has(`arrival:${arrival.arrivalId}`) || arrival.arrivedAt < cursor.fillsSince) continue;
+    fresh.push(arrivalRecord(arrival));
+  }
   for (const fill of reading.fills) {
     if (cursor.seen.has(`fill:${fill.fillId}`)) continue;
     const record = fillRecord(fill, markets.get(fill.symbol));
@@ -140,9 +119,6 @@ function balanceStep(input: {
       total: formatAmount(after),
       ts: now.toISOString(),
     });
-    // An unreported debit (a withdrawal) is placed first and an unreported credit last, so each total in between is one
-    // the account could hold. Where even so a total would fall below zero, the records cannot be placed in the venue's
-    // order and the whole change is published once, as `other`, with the venue's total.
     const steps: { record: VenueRecord | null; delta: Amount }[] = [...named];
     if (!isZero(residual)) {
       if (isNegative(residual)) steps.unshift({ record: null, delta: residual });
@@ -180,14 +156,46 @@ function balanceStep(input: {
     changes.push(...out);
     if (!isZero(residual)) unreported.set(asset, nextUnreported);
   }
-  // Records seen in this reading are seen whether or not they moved a total (a perpetual's fill, a zero fee).
   const newlySeen = recordIds.filter((id) => !cursor.seen.has(id));
   return { changes, next: { totals, unreported, fillsSince: maxDate(cursor.fillsSince, fillsSince) }, newlySeen };
 }
 
+function fillNotices(input: {
+  venue: UserVenue;
+  account: UserVenueAccount;
+  cursor: BalanceWatchCursor;
+  fills: readonly UserVenueFill[];
+  markets: readonly UserVenueMarket[];
+}): VenueFillNotice[] {
+  const { venue, account, cursor } = input;
+  const kinds = new Map(input.markets.map((m) => [m.symbol, m.kind]));
+  const test = isTestVenue(venue.venue);
+  return [...input.fills]
+    .filter((f) => !cursor.seen.has(`fill:${f.fillId}`))
+    .sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime() || a.fillId.localeCompare(b.fillId))
+    .flatMap((f) => {
+      const market = kinds.get(f.symbol);
+      if (market === undefined) return [];
+      return [
+        {
+          fillKey: `venue-fill:${accountTag(account)}:${f.fillId}`,
+          venueId: account.venueId,
+          owner: account.owner.toLowerCase(),
+          subAccount: account.subAccount,
+          symbol: f.symbol,
+          market,
+          side: f.side,
+          price: formatAmount(f.price),
+          amount: formatAmount(f.amount),
+          test,
+          filledAt: f.filledAt.toISOString(),
+        },
+      ];
+    });
+}
+
 const maxDate = (a: Date, b: Date) => (a.getTime() >= b.getTime() ? a : b);
 
-/** True when every asset's total in the reading is the one last reported (an asset absent from either counts as zero). */
 function sameTotals(before: ReadonlyMap<string, Amount>, balances: readonly UserVenueBalance[]): boolean {
   const now = new Map(balances.map((b) => [b.asset, b.total]));
   for (const asset of new Set([...before.keys(), ...now.keys()]))
@@ -195,89 +203,159 @@ function sameTotals(before: ReadonlyMap<string, Amount>, balances: readonly User
   return true;
 }
 
-/**
- * The venue's credits from outside, or null when it reads none: a venue that refuses the read `not_offered` (Hyperliquid's
- * test network) reads none, and its changes are named by fills or published as `other`. Without this, every reading of
- * such a venue failed, its cursor was never written, and each tick read the account's fills again.
- */
-async function readArrivals(venue: UserVenue, account: UserVenueAccount): Promise<readonly UserVenueArrival[] | null> {
-  if (!venue.arrivals) return null;
+async function readArrivals(
+  venue: UserVenue,
+  account: UserVenueAccount,
+  noArrivalsVenues: Set<string>,
+): Promise<readonly UserVenueArrival[] | null> {
+  if (!venue.arrivals || noArrivalsVenues.has(venue.venue.id)) return null;
   try {
     return (await venue.arrivals(account)).value;
   } catch (err) {
-    if (err instanceof VenueRefusalError && err.refusal.code === 'not_offered') return null;
+    if (isNotOfferedError(err)) {
+      noArrivalsVenues.add(venue.venue.id);
+      return null;
+    }
     throw err;
   }
 }
 
+const BALANCE_WATCH_RATE_LIMIT_BASE_MS = 30_000;
+const BALANCE_WATCH_RATE_LIMIT_MAX_MS = 15 * 60_000;
+
+export const BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE = 120;
+
+const BALANCE_WATCH_LIST_EVERY_MS = 30_000;
+
+type WatchedAccount = OwnerSignedAccount & { readonly userId: string };
+
 export interface VenueBalanceWatchDeps {
   readonly venue: () => Promise<UserVenue>;
-  /** Every person's accounts on this venue their own wallet signed for. */
-  readonly accounts: (venueId: string) => Promise<readonly (OwnerSignedAccount & { readonly userId: string })[]>;
+  readonly accounts: (venueId: string) => Promise<readonly WatchedAccount[]>;
+  readonly onDesk?: {
+    readonly users: () => ReadonlyMap<string, number>;
+    readonly accountsOf: (venueId: string, userId: string) => Promise<readonly OwnerSignedAccount[]>;
+  };
   readonly store: BalanceWatchStore;
-  /** Publish one change to one person, under its business key. */
   readonly publish: (userId: string, change: VenueBalanceChange) => Promise<void>;
+  readonly publishFill?: (userId: string, fill: VenueFillNotice) => Promise<void>;
   readonly now: () => Date;
-  /**
-   * How many accounts a tick may read, a minute's worth at a time: on a venue that limits the box by weight a
-   * minute, the watch's spend stays the same however many accounts there are. Omitted: every account on every tick.
-   */
   readonly pace?: AccountPace;
 }
 
 export class VenueBalanceWatch {
+  private listed: { venueId: string; at: number; accounts: readonly WatchedAccount[] } | null = null;
+  private readonly deskAccounts = new Map<string, { venueId: string; at: number; accounts: readonly OwnerSignedAccount[] }>();
+  private readonly noArrivalsVenues = new Set<string>();
+  private rateLimitStreak = 0;
+  private backoffUntilMs = 0;
+
   constructor(private readonly deps: VenueBalanceWatchDeps) {}
 
-  /**
-   * One reading of every watched account, or with a pace of the accounts it hands out. An account whose reading fails is
-   * read again on the next tick, or with a pace in the next round.
-   */
+  private noteRateLimit(): void {
+    this.rateLimitStreak += 1;
+    const waitMs = Math.min(BALANCE_WATCH_RATE_LIMIT_BASE_MS * 2 ** (this.rateLimitStreak - 1), BALANCE_WATCH_RATE_LIMIT_MAX_MS);
+    this.backoffUntilMs = this.deps.now().getTime() + waitMs;
+  }
+
+  private async everyone(venueId: string): Promise<readonly WatchedAccount[]> {
+    const at = this.deps.now().getTime();
+    const kept = this.listed;
+    if (this.deps.onDesk && kept && kept.venueId === venueId && at - kept.at >= 0 && at - kept.at < BALANCE_WATCH_LIST_EVERY_MS)
+      return kept.accounts;
+    const accounts = await this.deps.accounts(venueId);
+    this.listed = { venueId, at, accounts };
+    return accounts;
+  }
+
   async tick(): Promise<{ accounts: number; read: number; published: number; failed: number }> {
+    if (this.deps.now().getTime() < this.backoffUntilMs) return { accounts: 0, read: 0, published: 0, failed: 0 };
     const venue = await this.deps.venue();
     const venueId = venue.venue.id;
-    const owners = new Map<string, { account: UserVenueAccount; users: string[] }>();
-    for (const a of await this.deps.accounts(venueId)) {
-      const account: UserVenueAccount = { venueId, owner: a.owner.toLowerCase(), subAccount: a.subAccount };
-      const k = accountTag(account);
-      const entry = owners.get(k) ?? { account, users: [] };
-      if (!entry.users.includes(a.userId)) entry.users.push(a.userId);
-      owners.set(k, entry);
+    const group = (list: readonly WatchedAccount[]) => {
+      const owners = new Map<string, { account: UserVenueAccount; users: string[] }>();
+      for (const a of list) {
+        const account: UserVenueAccount = { venueId, owner: a.owner.toLowerCase(), subAccount: a.subAccount };
+        const k = accountTag(account);
+        const entry = owners.get(k) ?? { account, users: [] };
+        if (!entry.users.includes(a.userId)) entry.users.push(a.userId);
+        owners.set(k, entry);
+      }
+      return owners;
+    };
+    const deskList: WatchedAccount[] = [];
+    if (this.deps.onDesk) {
+      const users = this.deps.onDesk.users();
+      for (const userId of this.deskAccounts.keys()) if (!users.has(userId)) this.deskAccounts.delete(userId);
+      for (const [userId, lastCall] of [...users].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))) {
+        let kept = this.deskAccounts.get(userId);
+        if (!kept || kept.venueId !== venueId || lastCall >= kept.at) {
+          kept = { venueId, at: this.deps.now().getTime(), accounts: await this.deps.onDesk.accountsOf(venueId, userId) };
+          this.deskAccounts.set(userId, kept);
+        }
+        for (const a of kept.accounts) deskList.push({ userId, ...a });
+      }
     }
-    const due = this.deps.pace ? this.deps.pace.take([...owners.values()], (e) => accountTag(e.account)).due : [...owners.values()];
+    const desk = group(deskList);
+    const owners = group([...(await this.everyone(venueId)), ...deskList]);
+    for (const [k, entry] of desk) desk.set(k, owners.get(k) ?? entry);
+    const rest = [...owners.entries()].filter(([k]) => !desk.has(k)).map(([, e]) => e);
+    const paced = this.deps.pace ? this.deps.pace.take(rest, (e) => accountTag(e.account)).due : rest;
+    const due = [...desk.values(), ...paced];
     if (due.length === 0) return { accounts: owners.size, read: 0, published: 0, failed: 0 };
-    const markets = (await venue.markets(null)).value;
+    let marketsPromise: Promise<readonly UserVenueMarket[]> | null = null;
+    const loadMarkets = () => (marketsPromise ??= venue.markets(null).then((r) => r.value));
     let published = 0;
     let failed = 0;
+    let read = 0;
+    let rateLimited = false;
     for (const { account, users } of due) {
+      read++;
       try {
-        published += await this.readOne({ venue, account, users, markets });
+        published += await this.readOne({ venue, account, users, loadMarkets });
       } catch (err) {
         failed++;
         process.stderr.write(
           `${JSON.stringify({ level: 'warn', msg: 'trade.venue_balance_watch.read_failed', account: accountTag(account), message: String(err) })}\n`,
         );
+        if (isRateLimitError(err)) {
+          this.noteRateLimit();
+          rateLimited = true;
+          break;
+        }
       }
     }
-    return { accounts: owners.size, read: due.length, published, failed };
+    if (!rateLimited && read > failed) {
+      this.rateLimitStreak = 0;
+      this.backoffUntilMs = 0;
+    }
+    return { accounts: owners.size, read, published, failed };
   }
 
   private async readOne(input: {
     venue: UserVenue;
     account: UserVenueAccount;
     users: readonly string[];
-    markets: readonly UserVenueMarket[];
+    loadMarkets: () => Promise<readonly UserVenueMarket[]>;
   }) {
-    const { venue, account, users, markets } = input;
+    const { venue, account, users, loadMarkets } = input;
     const now = this.deps.now();
     const cursor = await this.deps.store.read(account);
     const since = cursor ? cursor.fillsSince : new Date(now.getTime() - BALANCE_WATCH_FILL_OVERLAP_MS);
     const balances = (await venue.balances(account)).value;
-    // Totals that did not move have no record to name: the records (a fill read weighs ten balance reads on Hyperliquid)
-    // are read only for the first reading and a reading whose totals moved. A record seen later is still named by its id.
+    // External: A fill read weighs ten balance reads on Hyperliquid.
     if (cursor && sameTotals(cursor.totals, balances)) return 0;
-    const [arrivals, fills] = await Promise.all([readArrivals(venue, account), venue.fills(account, since)]);
+    const [arrivals, fills, markets] = await Promise.all([
+      readArrivals(venue, account, this.noArrivalsVenues),
+      venue.fills(account, since),
+      loadMarkets(),
+    ]);
     const step = balanceStep({ account, cursor, reading: { balances, arrivals, fills: fills.value, markets }, now });
     for (const change of step.changes) for (const userId of users) await this.deps.publish(userId, change);
+    const publishFill = this.deps.publishFill;
+    if (cursor && publishFill)
+      for (const notice of fillNotices({ venue, account, cursor, fills: fills.value, markets }))
+        for (const userId of users) await publishFill(userId, notice);
     await this.deps.store.write(account, step.next, step.newlySeen);
     return step.changes.length * users.length;
   }

@@ -1,10 +1,3 @@
-/**
- * Lookup of a stratum job by id.
- *
- * No production adapter is built. A real upstream node is a partner rail the
- * lead has to provide. Tests pass an in-memory source. A missing source is
- * `mining.job_source_unconfigured`, not `job_not_found`.
- */
 export interface MiningJob {
   readonly id: string;
 }

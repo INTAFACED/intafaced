@@ -4,14 +4,6 @@ import { carryOutBust, proposeBust, startReconcileSweep } from '@/lib/trade-ops/
 import { readMatchingApproval } from '@/lib/trade-ops/matching-edge';
 import { blocked, refused } from '@/lib/trade-ops/outcome';
 
-/**
- * Actions for the Orders room.
- *   sweep         admin.orders.startReconcileSweep (J-cex-spot-18 #3): one run under the request id the page minted
- *   bust_propose  identity actionApproval.propose for trade.bust on one order (J-cex-spot-18 #4)
- *   bust          admin.orders.bust under an APPROVED request; svc-trade answers trade_bust_recipe_missing today
- * Still blocked, with their typed blockers: fills and history by id for a closed order (orders_by_id_cross_user_missing),
- * cancel for an operator (mass_cancel_operator_missing) and a single-order reconcile (reconcile_route_missing).
- */
 export const dynamic = 'force-dynamic';
 
 const ACTIONS = ['fills', 'history', 'cancel', 'reconcile', 'sweep', 'bust_propose', 'bust'] as const;
@@ -53,7 +45,6 @@ export const POST = (req: Request) =>
       if (typeof body.approvalId !== 'string' || !TOKEN.test(body.approvalId.trim()))
         return refused('trade_ops.approval_id_invalid', 'Enter the id of an APPROVED request.', 400);
       const approvalId = body.approvalId.trim();
-      // The bust is bound to the approval's own operation id, which identity minted when it was proposed.
       const approval = await readMatchingApproval(ctx, approvalId);
       if (approval.kind !== 'ok') return approval;
       if (approval.data.status !== 'APPROVED')

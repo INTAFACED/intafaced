@@ -1,14 +1,3 @@
-/**
- * Reconciliation alerts (OPS-reconciliation-03, -04).
- *
- * svc-ops owns the alert store. It reads every settled evaluation from svc-ledger's `reconciliationEvaluations` door and
- * keeps one alert per control, failing asset, period and cause. A FAIL is a money discrepancy raised to finance; an ERROR
- * (the run could not finish) is raised to the platform team, never to finance. Acknowledge, snooze, resolve and accept never
- * change a balance or a freeze, and never turn a period green: a period is green only when its latest evaluation passed and
- * it has no open or acknowledged alert. A resolved alert reopens on a repeat failure in its period; a passing run of the
- * same control and period resolves it automatically.
- */
-
 import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
 import {
@@ -18,38 +7,24 @@ import {
 } from './ledger-reconciliation.js';
 
 export const OPS_ALERT_NOT_FOUND = 'ops.alert_not_found' as const;
-/** The move does not fit the alert's state, or another founder moved it first. The stored alert is unchanged. */
 export const OPS_ALERT_STATE_ILLEGAL = 'ops.alert_state_illegal' as const;
-/** No owner value for how often a still-failing alert may notify again. Nothing is re-sent; the alert still counts. */
 export const OPS_ALERT_REPEAT_UNSET = 'ops.alert_repeat_unset' as const;
-/** svc-ops could not read the ledger's evaluations (unwired, refused, timed out or malformed). Never an empty list. */
 export const OPS_ALERT_SOURCE_UNAVAILABLE = 'ops.alert_source_unavailable' as const;
-/** An acknowledgement needs a note. */
 export const OPS_ALERT_NOTE_REQUIRED = 'ops.alert_note_required' as const;
-/** A snooze must end after it starts. */
 export const OPS_ALERT_SNOOZE_END_INVALID = 'ops.alert_snooze_end_invalid' as const;
 
-/** A corrective transaction id the ledger has never booked. Nothing was changed. */
 export const OPS_RESOLVE_TRANSACTION_NOT_FOUND = 'ops.resolve_transaction_not_found' as const;
-/** Accepting a discrepancy needs a note. Nothing was changed and no approval was spent. */
 export const OPS_RESOLVE_NOTE_REQUIRED = 'ops.resolve_note_required' as const;
-/** svc-ops could not ask the ledger whether the corrective transactions exist (unwired, refused, timed out). Nothing was changed. */
 export const OPS_RESOLVE_LEDGER_UNAVAILABLE = 'ops.resolve_ledger_unavailable' as const;
 
-/** The four-eyes action a discrepancy acceptance spends. */
 export const OPS_ALERT_ACCEPT_ACTION = 'ops.reconciliation_alert.accept' as const;
-/** How many corrective transactions one fix may link. */
 export const OPS_ALERT_CORRECTIVE_MAX = 20;
 
 export const OPS_ALERT_KINDS = ['reconciliation'] as const;
-/** `fail`: the books disagree. `error`: the run could not finish. */
 export const OPS_ALERT_CAUSES = ['fail', 'error'] as const;
-/** Who an alert is raised to: a FAIL to finance, an ERROR to the platform team. */
 export const OPS_ALERT_TEAMS = ['finance', 'platform'] as const;
-/** `fixed`: an operator linked the corrective ledger transactions. `auto`: a later run of the same control and period passed. */
 export const OPS_ALERT_RESOLUTIONS = ['fixed', 'auto'] as const;
 export const OPS_ALERT_RECORD_STATES = ['open', 'acknowledged', 'resolved', 'accepted'] as const;
-/** What happened to the in-console notice when an alert opened or failed again. */
 export const OPS_ALERT_NOTICE_OUTCOMES = ['sent', 'not_due', 'repeat_unset', 'snoozed'] as const;
 export const OPS_ALERT_TIMELINE_KINDS = [
   'opened',
@@ -74,7 +49,6 @@ export const opsAlertSnoozeSchema = z
     endsAt: isoSchema,
     by: z.string().min(1),
     reason: z.string().nullable(),
-    /** Set when a later snooze replaced it or it was lifted; an expired snooze stays readable. */
     expiredAt: isoSchema.nullable(),
   })
   .strict();
@@ -85,15 +59,12 @@ export const opsAlertSchema = z
     id: z.string().uuid(),
     kind: z.enum(OPS_ALERT_KINDS),
     state: z.enum(OPS_ALERT_RECORD_STATES),
-    /** Part of the fingerprint. A FAIL goes to finance; an ERROR to the platform team. */
     cause: z.enum(OPS_ALERT_CAUSES),
     team: z.enum(OPS_ALERT_TEAMS),
-    /** The ERROR run's own code and phase; null for a FAIL. */
     error: z
       .object({ code: z.string().min(1), phase: z.string().min(1).nullable() })
       .strict()
       .nullable(),
-    /** The fingerprint: one alert per control, failing asset, period and cause. No asset (a broken chain, an ERROR) is null. */
     controlId: z.string().uuid(),
     assetId: assetIdSchema.nullable(),
     periodStart: isoSchema,
@@ -102,7 +73,6 @@ export const opsAlertSchema = z
     occurrences: z.number().int().min(1),
     firstSeen: isoSchema,
     lastSeen: isoSchema,
-    /** The latest failing evaluation: both sides with their as-of times, and this asset's figures as decimal strings. */
     evidence: z
       .object({
         run: reconciliationControlRunSchema.pick({
@@ -123,26 +93,18 @@ export const opsAlertSchema = z
       .object({ by: z.string().min(1), at: isoSchema, note: z.string().min(1) })
       .strict()
       .nullable(),
-    /** The snooze in force now, if any. It mutes notices only; the alert still counts. */
     snooze: opsAlertSnoozeSchema.nullable(),
-    /** Set while the alert is resolved; a reopen clears it, and the timeline keeps it. */
     resolved: z
       .object({
         resolution: z.enum(OPS_ALERT_RESOLUTIONS),
-        /** The operator, or `auto`. */
         by: z.string().min(1),
         at: isoSchema,
-        /** Each checked to exist in the ledger; empty for `auto`. */
         correctiveTxIds: z.array(z.string().guid()).max(OPS_ALERT_CORRECTIVE_MAX),
         passingRunId: z.string().uuid().nullable(),
         note: z.string().nullable(),
       })
       .strict()
       .nullable(),
-    /**
-     * Set once a discrepancy is accepted by two founders. The evidence is frozen at the hash both signed: a later failure with
-     * the same figures changes nothing, and one with different figures opens a new alert.
-     */
     accepted: z
       .object({
         requestedBy: z.string().min(1),
@@ -161,7 +123,6 @@ export const opsAlertSchema = z
           z.object({ status: z.literal('set'), seconds: z.number().int().nonnegative(), nextDueAt: isoSchema.nullable() }).strict(),
           z.object({ status: z.literal('unset'), code: z.literal(OPS_ALERT_REPEAT_UNSET) }).strict(),
         ]),
-        /** Notices that leave the platform are not built; each names its vendor code. */
         outside: z.object({ email: z.literal('vendor.email'), push: z.literal('vendor.push') }).strict(),
       })
       .strict(),
@@ -180,13 +141,11 @@ export const opsAlertTimelineEntrySchema = z
     runId: z.string().uuid().nullable(),
     notice: z.enum(OPS_ALERT_NOTICE_OUTCOMES).nullable(),
     snoozeId: z.string().uuid().nullable(),
-    /** The corrective ledger transactions a `resolved` entry linked; empty otherwise. */
     txIds: z.array(z.string().guid()),
   })
   .strict();
 export type OpsAlertTimelineEntry = z.infer<typeof opsAlertTimelineEntrySchema>;
 
-/** Where svc-ops last read the ledger's evaluations. A failed read names its code; the list never reads it as empty. */
 export const opsAlertSourceSchema = z.union([
   z.object({ status: z.literal('ok'), readAt: isoSchema }).strict(),
   z.object({ status: z.literal('never_read') }).strict(),
@@ -207,7 +166,6 @@ export type OpsAlertCursor = z.infer<typeof opsAlertCursorSchema>;
 
 export const opsAlertListInputSchema = z
   .object({
-    /** Null reads from the newest. Newest first on (lastSeen, id). */
     after: opsAlertCursorSchema.nullable(),
     limit: z.number().int().min(1).max(OPS_ALERT_LIST_MAX),
     state: z.enum(OPS_ALERT_RECORD_STATES).optional(),
@@ -219,7 +177,6 @@ export const opsAlertListSchema = z
   .object({
     source: opsAlertSourceSchema,
     alerts: z.array(opsAlertSchema),
-    /** The cursor for the next page, or null when this page was the last. */
     next: opsAlertCursorSchema.nullable(),
   })
   .strict();
@@ -230,9 +187,7 @@ export const opsAlertDetailSchema = z
   .object({
     source: opsAlertSourceSchema,
     alert: opsAlertSchema,
-    /** Append-only, oldest first. */
     timeline: z.array(opsAlertTimelineEntrySchema),
-    /** Every snooze the alert ever had, newest first, expired ones included. */
     snoozes: z.array(opsAlertSnoozeSchema),
   })
   .strict();
@@ -261,7 +216,6 @@ export const opsAlertResolveInputSchema = z
   .strict();
 export type OpsAlertResolveInput = z.infer<typeof opsAlertResolveInputSchema>;
 
-/** Runs a discrepancy acceptance two founders approved. The approval binds the alert, the note and the evidence hash. */
 export const opsAlertAcceptInputSchema = z
   .object({
     alertId: z.string().uuid(),
@@ -273,32 +227,22 @@ export const opsAlertAcceptInputSchema = z
   .strict();
 export type OpsAlertAcceptInput = z.infer<typeof opsAlertAcceptInputSchema>;
 
-/**
- * The text an acceptance freezes: the alert's period and failing asset's figures (observed, expected, difference, tolerance),
- * parsed by this contract so its keys always come in the same order, as JSON. The run id and read times are left out, so a
- * later run that fails with the same figures does not void an approval in flight. svc-ops and the console hash it with
- * SHA-256 (hex); the approval binds that hash.
- */
 export function opsAlertEvidenceCanonical(evidence: unknown): string {
   const parsed = opsAlertSchema.shape.evidence.parse(evidence);
   return JSON.stringify({ periodStart: parsed.run.periodStart, periodEnd: parsed.run.periodEnd, asset: parsed.asset });
 }
 
-/** The approval fields an acceptance binds. svc-ops and the console hash `{ actionType, ...fields }` the same way. */
 export function opsAlertAcceptFields(alertId: string, note: string, evidenceHash: string) {
   return { targetId: `reconciliation-alert:${alertId}`, note, evidenceHash };
 }
 
-/** A ledger reconciliation run that could not finish, as svc-ops received it from `ledger.reconciliation_run.failed`. */
 export const opsPlatformIncidentSchema = z
   .object({
-    /** The event's business key: the same event delivered twice is one incident. */
     eventKey: z.string().min(1),
     team: z.literal('platform'),
     errorCode: z.string().min(1),
     phase: z.string().min(1),
     consecutiveIncomplete: z.number().int().min(1),
-    /** The ledger's own reconcile run id, when it had one. Not a control run. */
     ledgerRunId: z.string().nullable(),
     occurredAt: isoSchema,
     receivedAt: isoSchema,
@@ -309,7 +253,6 @@ export type OpsPlatformIncident = z.infer<typeof opsPlatformIncidentSchema>;
 export const opsPlatformIncidentsInputSchema = z.object({ limit: z.number().int().min(1).max(OPS_ALERT_LIST_MAX) }).strict();
 export const opsPlatformIncidentsSchema = z
   .object({
-    /** Whether svc-ops is attached to the event bus now; detached, nothing new arrives and the list says so. */
     bus: z.enum(['attached', 'detached']),
     incidents: z.array(opsPlatformIncidentSchema),
   })
@@ -331,7 +274,6 @@ export const opsReconciliationPeriodSchema = z
     lastStatus: reconciliationControlRunSchema.shape.status,
     open: z.number().int().nonnegative(),
     acknowledged: z.number().int().nonnegative(),
-    /** True only when the latest evaluation passed and no alert in the period is open or acknowledged. An ERROR, UNSET or NOTHING_TO_COMPARE period is never green. */
     green: z.boolean(),
   })
   .strict();
@@ -342,11 +284,6 @@ export const opsReconciliationPeriodsSchema = z
   .strict();
 export type OpsReconciliationPeriods = z.infer<typeof opsReconciliationPeriodsSchema>;
 
-/**
- * The teams' reconciliation alert feed (J-ops-console-07 #10): svc-notify's own record of each alert transition svc-ops
- * published, one row per business key `ops:reconciliation-alert:<alertId>:<sequence>`, so a transition received twice is
- * applied once. Read with `notify.reconciliationAlertFeed.list` (`admin:read`).
- */
 export const NOTIFY_RECON_ALERT_FEED_KINDS = [
   'opened',
   'acknowledged',
@@ -365,7 +302,6 @@ export const notifyReconAlertFeedEntrySchema = z
     kind: z.enum(NOTIFY_RECON_ALERT_FEED_KINDS),
     team: z.enum(['finance', 'platform']).nullable(),
     state: z.enum(['open', 'acknowledged', 'snoozed', 'resolved', 'accepted']),
-    /** The signed operator, the approver of an acceptance, or `auto`. */
     actor: z.string(),
     occurredAt: z.string(),
     receivedAt: z.string(),
@@ -375,7 +311,6 @@ export type NotifyReconAlertFeedEntry = z.infer<typeof notifyReconAlertFeedEntry
 export const notifyReconAlertFeedSchema = z
   .object({
     alertId: z.string(),
-    /** Whether svc-notify's four transition consumers are attached to the bus now; detached, nothing new arrives. */
     bus: z.enum(['attached', 'detached']),
     entries: z.array(notifyReconAlertFeedEntrySchema),
   })

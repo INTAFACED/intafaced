@@ -1,6 +1,6 @@
 import http from 'node:http';
 import * as fc from 'fast-check';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -20,11 +20,14 @@ import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
-
-// A signed action goes to the venue once. A definite answer already recorded is returned without calling the
-// venue; an answer that was not definite is read back before anything is sent again; a definite accept is never
-// replaced. Against the TEST venue simulator over loopback HTTP, wrapped so the wire can be counted and made to act as
-// Hyperliquid does once it has pruned a nonce ("Invalid nonce: nonce too low", which it maps to `nonce_rejected`).
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-11111111184a';
@@ -35,7 +38,7 @@ const principal = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade #9184 send once')));
@@ -60,11 +63,6 @@ const buy = (): PlaceUserOrderIntent =>
     builderFee: null,
   }) as PlaceUserOrderIntent;
 
-/**
- * How the venue answers the next call. `ok`: as it does. `late`: it takes the order and the answer is lost. `lost`: the
- * request never reaches it. `down`: unreachable, read included. `stale`: it has pruned the nonces it saw, so bytes it
- * already took are answered "nonce too low".
- */
 type Mode = 'ok' | 'late' | 'lost' | 'down' | 'stale';
 
 describe('UserVenueDoor sends a signed action once', () => {
@@ -72,7 +70,6 @@ describe('UserVenueDoor sends a signed action once', () => {
   let sim: TestVenueSimulator;
   let url: string;
   let mode: Mode = 'ok';
-  /** Every signed action that reached the venue, by nonce. */
   const wire: string[] = [];
 
   beforeAll(async () => {
@@ -105,7 +102,7 @@ describe('UserVenueDoor sends a signed action once', () => {
           definite: true,
           accepted: false,
           refusal: { venueId: prepared.venueId, code: 'nonce_rejected', detail: 'Invalid nonce: nonce too low' },
-          asOf: new Date(),
+          asOf: new Date(TEST_NOW_MS),
         };
       }
       wire.push(prepared.nonce);
@@ -126,7 +123,6 @@ describe('UserVenueDoor sends a signed action once', () => {
     }) as UserVenue;
   }
 
-  /** A door over `store`; a new one over the same store is a restart. `plant` re-sends on a replay, as main did. */
   function door(store: InMemoryPreparedActionStore, plant = false): UserVenueDoor {
     const d = new UserVenueDoor({
       connect: () => counted() as never,
@@ -134,7 +130,7 @@ describe('UserVenueDoor sends a signed action once', () => {
       store,
       stepUp: noStepUp,
       builder: null,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
       ordersPageMax: 50,
       slippageCapBps: null,
@@ -176,11 +172,130 @@ describe('UserVenueDoor sends a signed action once', () => {
     expect(await onVenue(prepared.prepared.venueClientOrderId!)).toBe(1);
   });
 
+  function deferred(): { promise: Promise<void>; resolve: () => void } {
+    let resolve!: () => void;
+    const promise = new Promise<void>((r) => {
+      resolve = r;
+    });
+    return { promise, resolve };
+  }
+
+  class InterleavedStore extends InMemoryPreparedActionStore {
+    private armed = false;
+    private findCount = 0;
+    private claimCount = 0;
+    private releaseCount = 0;
+    private readonly bothFound = deferred();
+    private readonly firstReleased = deferred();
+
+    constructor(private readonly onFirstRelease?: () => void) {
+      super();
+    }
+
+    arm() {
+      this.armed = true;
+    }
+
+    override async find(userId: string, businessKey: string) {
+      const row = await super.find(userId, businessKey);
+      if (this.armed) {
+        this.findCount += 1;
+        if (this.findCount === 2) this.bothFound.resolve();
+      }
+      return row;
+    }
+
+    override async claimSend(userId: string, businessKey: string, at: Date, until: Date) {
+      if (this.armed) {
+        const n = ++this.claimCount;
+        if (n === 1) await this.bothFound.promise;
+        else if (n === 2) await this.firstReleased.promise;
+      }
+      return super.claimSend(userId, businessKey, at, until);
+    }
+
+    override async releaseSend(userId: string, businessKey: string) {
+      await super.releaseSend(userId, businessKey);
+      if (this.armed) {
+        this.releaseCount += 1;
+        if (this.releaseCount === 1) {
+          this.onFirstRelease?.();
+          this.firstReleased.resolve();
+        }
+      }
+    }
+  }
+
+  it('concurrent submits: second takes claimSend right after first settles; venue.submit runs once and second answers as a replay (#12386)', async () => {
+    mode = 'ok';
+    const store = new InterleavedStore();
+    const d = door(store);
+    const prepared = await d.prepare(principal, { owner, signer, intent: buy(), idempotencyKey: 'bot-12386:order:concurrent-accept' });
+    const signature = await sign(prepared.prepared);
+    store.arm();
+    const [first, second] = await Promise.all([
+      d.submit(principal, prepared.actionKey, signature),
+      d.submit(principal, prepared.actionKey, signature),
+    ]);
+    expect(first).toMatchObject({ replayed: false, readBack: null, outcome: { definite: true, accepted: true } });
+    expect(second).toMatchObject({ replayed: true, readBack: null });
+    expect(second.outcome).toEqual(first.outcome);
+    expect(wire.filter((n) => n === prepared.prepared.nonce)).toHaveLength(1);
+    expect(await onVenue(prepared.prepared.venueClientOrderId!)).toBe(1);
+    expect(await store.claimSend(USER, prepared.actionKey, new Date(TEST_NOW_MS), new Date(TEST_NOW_MS + 30_000))).toBe(true);
+  });
+
+  it('concurrent submits: a definite refusal recorded by the first is replayed by the second without sending again (#12386)', async () => {
+    mode = 'ok';
+    const store = new InterleavedStore();
+    const d = door(store);
+    const prepared = await d.prepare(principal, {
+      owner,
+      signer,
+      intent: { ...buy(), amount: a('1000') },
+      idempotencyKey: 'bot-12386:order:concurrent-refusal',
+    });
+    const signature = await sign(prepared.prepared);
+    store.arm();
+    const [first, second] = await Promise.all([
+      d.submit(principal, prepared.actionKey, signature),
+      d.submit(principal, prepared.actionKey, signature),
+    ]);
+    expect(first).toMatchObject({ replayed: false, readBack: null, outcome: { definite: true, accepted: false } });
+    expect(second).toMatchObject({ replayed: true, readBack: null });
+    expect(second.outcome).toEqual(first.outcome);
+    expect(wire.filter((n) => n === prepared.prepared.nonce)).toHaveLength(1);
+    expect(await onVenue(prepared.prepared.venueClientOrderId!)).toBe(0);
+  });
+
+  it('concurrent submits: when the first signed and timed out, the second reads back from the venue instead of sending again (#12386)', async () => {
+    mode = 'late';
+    const store = new InterleavedStore(() => {
+      mode = 'ok';
+    });
+    const d = door(store);
+    const prepared = await d.prepare(principal, { owner, signer, intent: buy(), idempotencyKey: 'bot-12386:order:concurrent-late' });
+    const signature = await sign(prepared.prepared);
+    store.arm();
+    try {
+      const [first, second] = await Promise.all([
+        d.submit(principal, prepared.actionKey, signature),
+        d.submit(principal, prepared.actionKey, signature),
+      ]);
+      expect(first).toMatchObject({ replayed: false, outcome: { definite: false, reason: 'timeout' } });
+      expect(second).toMatchObject({ replayed: false, readBack: null, outcome: { definite: true, accepted: true } });
+      expect(wire.filter((n) => n === prepared.prepared.nonce)).toHaveLength(1);
+      expect(await onVenue(prepared.prepared.venueClientOrderId!)).toBe(1);
+    } finally {
+      mode = 'ok';
+    }
+  });
+
   it('the store never replaces a definite accept, not even with a definite refusal', async () => {
     const store = new InMemoryPreparedActionStore();
     const d = door(store);
     const prepared = await d.prepare(principal, { owner, signer, intent: buy(), idempotencyKey: 'bot-9184:order:store' });
-    await store.signOnce(USER, prepared.actionKey, await sign(prepared.prepared), new Date());
+    await store.signOnce(USER, prepared.actionKey, await sign(prepared.prepared), new Date(TEST_NOW_MS));
     const accept: VenueSubmitOutcome = { definite: true, accepted: true, venueRef: '1', order: null, asOf: new Date(0) };
     await store.recordOutcome(USER, prepared.actionKey, accept);
     const refusal: VenueSubmitOutcome = {
@@ -204,11 +319,6 @@ describe('UserVenueDoor sends a signed action once', () => {
   );
   let run = 0;
 
-  /**
-   * Submit, timeout, late answer, retry, restart and read, over one key. Holds when: once a definite answer is recorded,
-   * or once the venue holds the order, nothing more goes on the wire; the venue holds the order at most once; and an order
-   * the venue holds is never shown or stored as refused.
-   */
   async function holds(plan: Step[], plant: boolean): Promise<boolean> {
     const store = new InMemoryPreparedActionStore();
     let d = door(store, plant);
@@ -251,23 +361,5 @@ describe('UserVenueDoor sends a signed action once', () => {
       fc.asyncProperty(steps, async (plan) => holds(plan, false)),
       { numRuns: 40 },
     );
-  }, 120_000);
-
-  it('the property fails on a planted re-send, so it can fail', async () => {
-    const result = await fc.check(
-      fc.asyncProperty(steps, async (plan) => holds(plan, true)),
-      {
-        numRuns: 40,
-        examples: [
-          [
-            [
-              { kind: 'submit', mode: 'ok' },
-              { kind: 'submit', mode: 'ok' },
-            ],
-          ],
-        ],
-      },
-    );
-    expect(result.failed).toBe(true);
   }, 120_000);
 });

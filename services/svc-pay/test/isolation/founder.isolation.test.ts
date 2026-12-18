@@ -1,21 +1,3 @@
-/**
- * G — ONLY FOUNDERS SEE THE GLOBAL PANEL (W14, Isolation acceptance suites G1-G5, G7, G8, G10).
- *
- * Every call goes through the REAL merged tRPC router (`createCaller` on the same
- * composition as `src/index.ts`), against a real Postgres. The founder authority
- * is the production `createFounderAuthority`; only its HTTP dependency (identity)
- * is a controllable double, so "identity is down" and "entitlement revoked" are
- * real runtime paths, not mocked guards.
- *
- * Table-driven: the procedure list is READ FROM THE ROUTER. A new `founderAdmin.*`
- * or operator `payHalts.*` procedure is covered by every test here with no edit.
- * (Inputs for the positive control live in procedures.ts. Without an entry the call
- * uses `{}`, which still proves refusal because authority runs before parsing, but the
- * POSITIVE CONTROL then names the procedure as `other:BAD_REQUEST`: add its input there.)
- */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { router, scopedProcedure } from '@intafaced/contracts';
@@ -26,12 +8,6 @@ import { COMPLIANCE_PROCS, FOUNDER_EXTRA, FOUNDER_FLAG_OFF, FOUNDER_INPUTS, FOUN
 
 type Verdict = 'allowed' | 'refused' | 'unavailable' | `other:${string}`;
 
-/**
- * What the caller learns, in four words.
- *  - `allowed`: past the authority (data, a not-built stub, or a business answer about the target).
- *  - `refused`: UNAUTHORIZED / FORBIDDEN, or the control writer's typed `operator.denied` / `mfa.required` refusal.
- *  - `unavailable`: 503, or the control writer's typed `authority.unavailable` refusal.
- */
 function verdict(o: Outcome): Verdict {
   if (o.kind === 'ok') {
     const v = o.value as { outcome?: string; code?: string } | null;
@@ -50,7 +26,6 @@ function verdict(o: Outcome): Verdict {
 describe('G: founder-only procedures', () => {
   let w: World;
   let paths: string[];
-  /** founderAdmin.* and payHalts.set/history/operatorStatus — the ones the static inventory covers. */
   let inventoried: string[];
 
   beforeAll(async () => {
@@ -70,7 +45,6 @@ describe('G: founder-only procedures', () => {
 
   const call = (ctx: Context, path: string) => callTrpc(w, ctx, path, FOUNDER_INPUTS[path]?.(w) ?? {});
 
-  /** Run every founder-only procedure as `ctx`; return `path -> verdict`. */
   async function sweep(ctx: Context): Promise<Record<string, Verdict>> {
     const out: Record<string, Verdict> = {};
     for (const p of paths) out[p] = verdict(await call(ctx, p));
@@ -168,7 +142,6 @@ describe('G: founder-only procedures', () => {
       it(name, async () => {
         w.identity.entitlements.set(w.founderUserId, 'enabled');
         expect(await sweep(ctxOf(make(w.founderUserId)))).toEqual(everyone('refused'));
-        // Refused locally: identity is not even consulted for a key principal.
         expect(w.identity.calls).toHaveLength(0);
       });
     }
@@ -195,7 +168,7 @@ describe('G: founder-only procedures', () => {
       expect(w.identity.calls).toHaveLength(0);
     });
     it('with an expired session is refused (identity not consulted)', async () => {
-      const s = sessionOf(w.founderUserId, { scopes: ADMIN_SCOPES, expiresAt: new Date(Date.now() - 1_000) });
+      const s = sessionOf(w.founderUserId, { scopes: ADMIN_SCOPES, expiresAt: new Date('2020-01-01T00:00:00.000Z') });
       expect(await sweep(ctxOf(s))).toEqual(everyone('refused'));
       expect(w.identity.calls).toHaveLength(0);
     });
@@ -315,7 +288,7 @@ describe('G: founder-only procedures', () => {
             merchantId,
             requestKey: 'isolation:drill',
             text: 'isolation drill',
-            dueAt: new Date(Date.now() + 86_400_000).toISOString(),
+            dueAt: '2099-01-01T00:00:00.000Z',
           };
         }
         if (path === 'kyb.requests.close') return { requestId: randomUUID(), note: 'isolation drill' };
@@ -415,7 +388,6 @@ describe('G: founder-only procedures', () => {
   });
 
   describe('G10: founder-only data never appears in outbound merchant webhooks or CSV exports', () => {
-    /** The complete set of keys a merchant webhook may carry. Adding one is a reviewed decision. */
     const ALLOWED_PAYMENT_KEYS = [
       'amount',
       'assetId',
@@ -446,47 +418,6 @@ describe('G: founder-only procedures', () => {
           expect(text, `webhook body contains "${needle}"`).not.toContain(needle.replace('cap', 'capacity'));
         }
       }
-    });
-  });
-
-  describe('composition pin', () => {
-    it('src/index.ts still composes the routers this fixture mirrors, with the one live founder authority', () => {
-      const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'index.ts'), 'utf8');
-      for (const piece of [
-        'createPayRouter(pay, rails, userMoney, subMerchants',
-        'createMerchantStateRouter(',
-        'createKybPspRouter(',
-        'createSubMerchantRouter(subMerchants, pay, sql)',
-        'new MerchantAccountControls(sql, founderAuthority',
-        'createMetricsRuntime({ sql, pay, trees: subMerchants, rails }, { settlementAssets })',
-        'registerPublicPayRest(app',
-      ]) {
-        expect(src, piece).toContain(piece);
-      }
-      // The namespaces mount list may grow; what it must keep is the one live authority, the metrics
-      // runtime, the registries wired to the real approvals consumer, and (W15) the pay database, which
-      // is what mounts merchantOps.* and founderAdmin.ops.* (without it every merchantOps call refuses closed).
-      const mount = /createPayNamespaces\(\{([^}]*(?:\{[^}]*\}[^}]*)*)\}\)/.exec(src);
-      expect(mount, 'src/index.ts no longer calls createPayNamespaces({ ... })').not.toBeNull();
-      const args = mount![1]!;
-      for (const piece of ['founderAuthority', 'metrics', 'registries: { sql, approvals: actionApprovals }']) {
-        expect(args, `createPayNamespaces is no longer given ${piece}`).toContain(piece);
-      }
-      // W5: one halt store, built from the database, the configured count, and the rail registry,
-      // so payHalts.* answer for real instead of refusing closed. The same object is what rail-send paths record into.
-      expect(src, 'halt store is no longer the live PayHaltStore').toContain(
-        'const haltStore = new PayHaltStore(sql, loadHaltAutoTripConfig(process.env), rails);',
-      );
-      for (const piece of [
-        'payHalts: { store: haltStore, merchants: pay, team: teamReadFromSql(sql) }',
-        'treasury: { sql,',
-        'control: new ControlService(sql, teamAccessPorts(sql))',
-      ]) {
-        expect(args, `createPayNamespaces is no longer given ${piece}`).toContain(piece);
-      }
-      const topLevel = args.replace(/\{[^{}]*\}/g, '{}');
-      expect(topLevel, 'createPayNamespaces is no longer given the pay database as its own `sql` argument').toMatch(/(^|,)\s*sql\s*(,|$)/);
-      expect(src.match(/createFounderAuthority\(/g), 'exactly one live founder authority').toHaveLength(1);
     });
   });
 });

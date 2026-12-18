@@ -4,7 +4,7 @@ const messages = {
   title: 'My account is compromised',
   intro: 'Use this if someone else may have signed in, or you saw money leave that you did not send.',
   whatTitle: 'What happens when you press it',
-  whatSessions: 'Every sign-in and every API key ends, this one too.',
+  whatSessions: 'Every sign-in and every API key ends, this one too. A password reset alone leaves your API keys working.',
   whatFreeze: 'Your account is frozen, so no money can leave it.',
   whatCase: 'One case opens, with a checklist of what to do next.',
   whatAfter:
@@ -15,7 +15,7 @@ const messages = {
   working: 'Working…',
   securedTitle: 'Your account is secured',
   securedBody: 'Every sign-in and API key has ended, and the account is frozen. Sign in again to work through your checklist.',
-  refusedPassword: 'That password is not right. Nothing was changed.',
+  refusedPassword: 'That password or passkey is not right. Nothing was changed.',
   refusedDelegated: 'Sign in on this device. An API key or a sub-account cannot do this.',
   caseTitle: 'Your case',
   caseOpened: 'Opened on {date}. {sessions} sign-ins and {keys} API keys were ended.',
@@ -39,6 +39,7 @@ const messages = {
   addressesWhy: 'Remove any address you did not add, then say you reviewed them.',
   addressesLink: 'Your addresses',
   addressesReviewed: 'I reviewed my addresses',
+  notInBeta: 'This page is not in this beta, so this item cannot be done here.',
   doneOn: 'Done on {date}',
   stolenTitle: 'Report stolen funds',
   stolenBody: 'This report is a note on your case. It moves no money and does not promise any back.',
@@ -57,4 +58,3 @@ const messages = {
 } as const;
 
 export const compromiseCopy = defineCopy('account.compromise', messages);
-export type CompromiseCopyKey = keyof typeof messages;

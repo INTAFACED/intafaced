@@ -222,32 +222,24 @@ test(`${J} #3 attaching a screenshot: the control states the service's limits, a
     expect(set.missing).toBeNull();
     const now = await limits();
     expect(now.missing).toBeNull();
-    const size =
-      now.maxBytes < 1024
-        ? `${now.maxBytes} bytes`
-        : now.maxBytes < 1048576
-          ? `${Math.round(now.maxBytes / 1024)} KB`
-          : `${(now.maxBytes / 1048576).toFixed(1)} MB`;
+    expect(now).toMatchObject(TEST_LIMITS);
     await page.goto(`/support/tickets/${ticket.id}`);
-    await expect(main.getByTestId('attach-limits')).toHaveText(
-      `Up to ${now.maxCount} files per request, each up to ${size}. Accepted types: ${now.allowedTypes.join(', ')}.`,
-    );
+    await expect(main.getByTestId('attach-limits')).toHaveText('Up to 5 files, each up to 1 MB. PNG or TXT.');
     // The screenshot: while the service checks it, the list shows the service's own row as being checked, with nothing
     // to download, and the service lists it as scanning; then it shows checked, with Download, and the service as clean.
     await main.getByLabel('File to attach').setInputFiles({ name: 'screenshot.png', mimeType: 'image/png', buffer: PNG });
-    await main.getByRole('button', { name: 'Review attachment' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Attach file' }).click();
+    await main.getByRole('button', { name: 'Send reply' }).click();
     const file = main.getByTestId('attach-files').getByRole('listitem');
     await expect(file).toHaveCount(1, { timeout: 3_000 });
-    await expect(file.first()).toContainText('image/png');
+    await expect(file.first()).toContainText('screenshot.png');
     await expect(file.first().locator('[data-scan-state]')).toHaveText('Being checked');
-    await expect(file.first().getByRole('button', { name: 'Download' })).toHaveCount(0);
+    await expect(file.first().getByRole('button', { name: /^Download / })).toHaveCount(0);
     const checking = await stored();
     expect(checking).toHaveLength(1);
     expect(checking[0].scanState).toBe('scanning');
     await expect(file.first().locator('[data-scan-state]')).toHaveText('Checked', { timeout: 20_000 });
     await expect(file).toHaveCount(1);
-    await expect(file.first().getByRole('button', { name: 'Download' })).toBeVisible();
+    await expect(file.first().getByRole('button', { name: 'Download screenshot.png' })).toBeVisible();
     const rows = await stored();
     expect(rows).toHaveLength(1);
     expect(rows[0].scanState).toBe('clean');
@@ -273,14 +265,10 @@ test(`${J} #4 a file the scanner blocks shows as not accepted and is never offer
   await page.goto(`/support/tickets/${ticket.id}`);
   const main = page.locator('main');
   await main.getByLabel('File to attach').setInputFiles({ name: 'blocked.txt', mimeType: 'text/plain', buffer: Buffer.from(EICAR) });
-  await main.getByRole('button', { name: 'Review attachment' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Attach file' }).click();
-  const blocked = main.getByTestId('attach-files').getByRole('listitem').filter({ hasText: 'text/plain' });
-  await expect(async () => {
-    await main.getByRole('button', { name: 'Check for new replies' }).last().click();
-    await expect(blocked).toContainText('Not accepted', { timeout: 1_000 });
-  }).toPass({ timeout: 20_000 });
-  await expect(blocked.getByRole('button', { name: 'Download' })).toHaveCount(0);
+  await main.getByRole('button', { name: 'Send reply' }).click();
+  const blocked = main.getByTestId('attach-files').getByRole('listitem').filter({ hasText: 'blocked.txt' });
+  await expect(blocked).toContainText('Not accepted', { timeout: 20_000 });
+  await expect(blocked.getByRole('button', { name: /^Download / })).toHaveCount(0);
   // The service refuses its bytes too.
   const files = await (await api(shared.who)).get(query('ticketAttachments', { ticketId: ticket.id, limit: 50 }));
   const infected = files.body.result.data.find((file) => file.contentType === 'text/plain');
@@ -310,11 +298,11 @@ test(`${J} #5 a reply moves the request back to "Open" and the team sees it; a r
 }) => {
   const { ticket, page } = await answered(browser);
   const main = page.locator('main');
-  const reply = async (words) => {
+  const reply = async (words, { solved: reopens = false } = {}) => {
     await page.goto(`/support/tickets/${ticket.id}`);
+    if (reopens) await main.getByRole('button', { name: 'Ask a follow-up' }).click();
     await main.getByLabel('Write a reply').fill(words);
-    await main.getByRole('button', { name: 'Review reply' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Send reply' }).click();
+    await main.getByRole('button', { name: 'Send reply' }).click();
     await expect(main.getByText(words)).toBeVisible();
   };
   const first = `TEST ${J} ${RUN} here is my answer`;
@@ -324,7 +312,7 @@ test(`${J} #5 a reply moves the request back to "Open" and the team sees it; a r
 
   await lead('mutation', 'setStatus', { ticketId: ticket.id, status: 'resolved', note: `TEST ${J} #5 solved` });
   const again = `TEST ${J} ${RUN} it is back`;
-  await reply(again);
+  await reply(again, { solved: true });
   await expect(main.getByTestId('support-status').first()).toHaveText('Open');
   // The same request: its earlier replies are still on it, and no second request was made.
   await expect(main.getByText(first)).toBeVisible();
@@ -338,11 +326,18 @@ test(`${J} #6 once the team marks it solved, the request asks for a rating in th
   await solved(ticket, '#6');
   await page.goto(`/support/tickets/${ticket.id}`);
   const main = page.locator('main');
-  await expect(main.getByText('Thank you for your patience while we worked on this.')).toBeVisible();
   await expect(main.getByText('This request is solved. Tell us how it went by rating it below.')).toBeVisible();
-  await expect(main.getByRole('combobox', { name: 'Your score' })).toBeVisible();
+  const score = main.getByRole('group', { name: 'Your score' });
+  await expect(score.getByRole('button')).toHaveText(['1', '2', '3', '4', '5']);
   await expect(main.getByLabel('Anything to add (optional)')).toBeVisible();
-  await expect(main.getByRole('button', { name: 'Review rating' })).toBeEnabled();
+  // No score is picked for the customer, so the rating sends only once they pick one.
+  const sendRating = main.getByRole('button', { name: 'Send rating' });
+  await expect(sendRating).toHaveAttribute('aria-disabled', 'true');
+  await score.getByRole('button', { name: '4' }).click();
+  await expect(sendRating).not.toHaveAttribute('aria-disabled', 'true');
+  // The thank-you is one tap away, behind the status.
+  await main.getByTestId('support-detail-head').getByRole('button', { name: 'Solved' }).click();
+  await expect(page.getByRole('dialog').getByText('Thank you for your patience while we worked on this.')).toBeVisible();
 });
 
 test(`${J} #7 a rating with a note is stored once; opening it again shows the stored rating, never a second`, async ({ browser }) => {
@@ -350,14 +345,13 @@ test(`${J} #7 a rating with a note is stored once; opening it again shows the st
   await solved(ticket, '#7');
   await page.goto(`/support/tickets/${ticket.id}`);
   const main = page.locator('main');
-  await main.getByRole('combobox', { name: 'Your score' }).selectOption({ label: '4 · Helpful' });
+  await main.getByRole('group', { name: 'Your score' }).getByRole('button', { name: '4' }).click();
   await main.getByLabel('Anything to add (optional)').fill(`TEST ${J} ${RUN} quick answer`);
-  await main.getByRole('button', { name: 'Review rating' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Send rating' }).click();
+  await main.getByRole('button', { name: 'Send rating' }).click();
   await expect(main.getByText('Thank you. You rated this request 4 out of 5.')).toBeVisible();
   await page.reload();
   await expect(main.getByText('Thank you. You rated this request 4 out of 5.')).toBeVisible();
-  await expect(main.getByRole('combobox', { name: 'Your score' })).toHaveCount(0);
+  await expect(main.getByRole('group', { name: 'Your score' })).toHaveCount(0);
   // A second rating, under a key of its own, is refused and the stored one stays.
   const client = await api(shared.who);
   const second = await client.post('/api/support/trpc/rate', { ticketId: ticket.id, score: 1, clientRequestId: `j04:${RUN}:rate-again` });
@@ -382,23 +376,24 @@ test(`${J} #8 solved with no mail sender set: the in-app prompt shows and the ra
     ask = asks[0];
   }).toPass({ timeout: 20_000 });
   // The mailed ask has no sender on this stack: its email delivery waits, named vendor.email, and nothing claims it sent.
-  const deliveries = await client.get(
-    `/api/notify/trpc/notify.deliveries?input=${encodeURIComponent(JSON.stringify({ notificationId: ask.id }))}`,
-  );
-  expect(deliveries.status, JSON.stringify(deliveries.body).slice(0, 300)).toBe(200);
-  const email = deliveries.body.result.data.find((row) => row.channel === 'email');
-  expect(email, `the rating ask's deliveries: ${JSON.stringify(deliveries.body.result.data)}`).toMatchObject({
-    status: 'pending',
-    refusalCode: 'vendor.email',
-    acceptedAt: null,
-  });
+  // The delivery row is written after the notice itself, so the read waits for it as a person refreshing would.
+  await expect(async () => {
+    const deliveries = await client.get(
+      `/api/notify/trpc/notify.deliveries?input=${encodeURIComponent(JSON.stringify({ notificationId: ask.id }))}`,
+    );
+    expect(deliveries.status, JSON.stringify(deliveries.body).slice(0, 300)).toBe(200);
+    const email = deliveries.body.result.data.find((row) => row.channel === 'email');
+    expect(email, `the rating ask's deliveries: ${JSON.stringify(deliveries.body.result.data)}`).toMatchObject({
+      status: 'pending',
+      refusalCode: 'vendor.email',
+      acceptedAt: null,
+    });
+  }).toPass({ timeout: 20_000 });
   // The in-app prompt shows on the request, with the form to answer it.
   await page.goto(`/support/tickets/${ticket.id}`);
   const main = page.locator('main');
-  await expect(main.getByTestId('support-rate-ask')).toHaveText(
-    'This request is solved. Tell us how it went by rating it below. It takes one tap and you can add a note.',
-  );
-  await expect(main.getByRole('combobox', { name: 'Your score' })).toBeVisible();
+  await expect(main.getByTestId('support-rate-ask')).toHaveText('This request is solved. Tell us how it went by rating it below.');
+  await expect(main.getByRole('group', { name: 'Your score' })).toBeVisible();
   // The inbox row the ask is: "How did we do?".
   expect(ask).toMatchObject({ kind: 'support.rate_request' });
 });

@@ -1,32 +1,16 @@
-/**
- * Framework-free reactive sources.
- *
- * A `Source<T>` is the contract React's `useSyncExternalStore` wants
- * (`subscribe` + a referentially stable `getSnapshot`), with the snapshot being
- * a `Loadable<T>` from `types.ts`. Keeping this outside React lets the polling,
- * derivations and combinations be unit-tested without a DOM.
- */
 import type { Loadable } from './types';
 
 export interface Source<T> {
   subscribe(listener: () => void): () => void;
-  /** Must return the same object until the state actually changes. */
   getSnapshot(): Loadable<T>;
 }
 
 type Snap<S> = S extends Source<infer T> ? Loadable<T> : never;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type AnySource = Source<any>;
+export type AnySource = Source<unknown>;
 export type Snaps<I extends readonly AnySource[]> = { [K in keyof I]: Snap<I[K]> };
 
-/** A state that has no data to show. */
 export type Blocking = Exclude<Loadable<never>, { status: 'ready' }>;
 
-/**
- * If any input has no data, the state that should win: a typed refusal first
- * (it carries words), then a network error (retries every failed input), then
- * loading, then empty. Null when every input is ready.
- */
 export function blockingState(snaps: ReadonlyArray<Loadable<unknown>>): Blocking | null {
   const refused = snaps.find((s) => s.status === 'refused');
   if (refused && refused.status === 'refused') return { status: 'refused', code: refused.code };
@@ -37,22 +21,16 @@ export function blockingState(snaps: ReadonlyArray<Loadable<unknown>>): Blocking
   return null;
 }
 
-/** The latest `asOf` among ready inputs (a composite is as fresh as its newest part). */
 export function newestAsOf(snaps: ReadonlyArray<Loadable<unknown>>): number {
   let best = 0;
   for (const s of snaps) if (s.status === 'ready' && s.asOf > best) best = s.asOf;
   return best;
 }
 
-/** A source that never changes. */
 export function constantSource<T>(value: Loadable<T>): Source<T> {
   return { subscribe: () => () => undefined, getSnapshot: () => value };
 }
 
-/**
- * Combine several sources into one. `project` runs only when an input snapshot
- * changed, so the result keeps its identity between unrelated notifications.
- */
 export function combine<const I extends readonly AnySource[], R>(sources: I, project: (snaps: Snaps<I>) => Loadable<R>): Source<R> {
   let lastInputs: readonly Loadable<unknown>[] | null = null;
   let lastResult: Loadable<R> = { status: 'loading' };
@@ -71,11 +49,6 @@ export function combine<const I extends readonly AnySource[], R>(sources: I, pro
   };
 }
 
-/**
- * Follow an outer source whose data decides which inner source to read, for
- * example "the markets list decides which candle series to fetch". The inner
- * source is rebuilt only when `keyOf` changes, so it is cached between renders.
- */
 export function switchMap<A, R>(outer: Source<A>, keyOf: (data: A) => string, build: (data: A) => Source<R>): Source<R> {
   let current: { key: string; source: Source<R> } | null = null;
 

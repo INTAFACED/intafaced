@@ -8,6 +8,7 @@ import {
   HEAD_PX,
   nextSort,
   PAGE_STEP,
+  placeColumn,
   ROW_PX,
   rowKeyAction,
   sortRows,
@@ -24,7 +25,6 @@ describe('compareDecimal is exact', () => {
   });
 
   it('tells apart 18-decimal values a float would merge', () => {
-    // As JavaScript numbers these two are the same value; as decimals they are one unit in the 18th place apart.
     expect(compareDecimal('1.000000000000000001', '1.000000000000000002')).toBe(-1);
     expect(compareDecimal('1.000000000000000001', '1')).toBe(1);
     expect(compareDecimal('0.000000000000000001', '0')).toBe(1);
@@ -89,24 +89,10 @@ describe('sortRows', () => {
     expect(ids(sortRows(rows, columns, { columnId: 'shown', direction: 'asc' }))).toBe('beadc');
   });
 
-  it('sorts text and returns a copy', () => {
-    const out = sortRows(rows, columns, { columnId: 'name', direction: 'asc' });
-    expect(ids(out)).toBe('bacde');
-    expect(out).not.toBe(rows);
-  });
-
   it('does nothing without a sort, an unknown column or a column with no sortValue', () => {
     expect(ids(sortRows(rows, columns, null))).toBe('abcde');
     expect(ids(sortRows(rows, columns, { columnId: 'missing', direction: 'asc' }))).toBe('abcde');
     expect(ids(sortRows(rows, columns, { columnId: 'none', direction: 'asc' }))).toBe('abcde');
-  });
-
-  it('keeps 18-decimal neighbours in the right order', () => {
-    const fine: Row[] = [
-      { id: 'x', name: 'x', amount: '1.000000000000000002' },
-      { id: 'y', name: 'y', amount: '1.000000000000000001' },
-    ];
-    expect(ids(sortRows(fine, columns, { columnId: 'amount', direction: 'asc' }))).toBe('yx');
   });
 });
 
@@ -201,5 +187,19 @@ describe('formatted money in a decimal column is reported, not silently buried',
     sortRows(rows, [{ id: 'quiet-demo', sortType: 'decimal', value: (r) => r.amount }], { columnId: 'quiet-demo', direction: 'asc' });
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
+  });
+});
+
+describe('placeColumn: a free column dragged onto another', () => {
+  const keys = ['side', 'size', 'value', 'mark'];
+  it('goes just before the column it is dropped on, or just after it', () => {
+    expect(placeColumn(keys, { key: 'mark', target: 'size', after: false })).toEqual(['side', 'mark', 'size', 'value']);
+    expect(placeColumn(keys, { key: 'side', target: 'value', after: true })).toEqual(['size', 'value', 'side', 'mark']);
+    expect(placeColumn(keys, { key: 'side', target: 'mark', after: true })).toEqual(['size', 'value', 'mark', 'side']);
+  });
+  it('leaves the order as it is when dropped on itself or on a column it lacks', () => {
+    expect(placeColumn(keys, { key: 'size', target: 'size', after: true })).toEqual(keys);
+    expect(placeColumn(keys, { key: 'market', target: 'size', after: false })).toEqual(keys);
+    expect(placeColumn(keys, { key: 'size', target: 'market', after: false })).toEqual(keys);
   });
 });

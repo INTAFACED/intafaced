@@ -1,25 +1,8 @@
-/**
- * Set-Cookie and Cookie for the refresh cookie.
- *
- * Set-Cookie is copied on identity auth procedures and on passkey verify
- * (`webauthn.authVerify`). Each Path is rewritten from the identity path
- * (`/trpc/auth.refresh` or `/trpc/auth.logout`) to the public path
- * (`/api/identity/trpc/auth.refresh` or `/api/identity/trpc/auth.logout`).
- * The Cookie request header is forwarded only on the auth procedures,
- * which are the ones that read it.
- *
- * A state-changing auth request that presents `ifc_rt` must show either an
- * Origin on the customer allowlist or `x-session-request: 1`. Missing both
- * is `auth.csrf_origin_required` and the edge returns 403 before the
- * upstream runs, so the refresh token is not rotated and the session is
- * not revoked. An Origin that is not on the allowlist is
- * `edge.origin_not_allowed`. An empty allowlist matches no Origin
- * (fail closed). SameSite=Strict already blocks cross-site browsers.
- */
-
 const REFRESH_COOKIE_NAME = 'ifc_rt';
 const REFRESH_COOKIE_PATHS = ['/trpc/auth.refresh', '/trpc/auth.logout'] as const;
 const PUBLIC_REFRESH_COOKIE_PATHS = ['/api/identity/trpc/auth.refresh', '/api/identity/trpc/auth.logout'] as const;
+const IDENTITY_AUTH_PREFIX = '/api/identity/trpc/auth.';
+const IDENTITY_PASSKEY_VERIFY_PATH = '/api/identity/trpc/webauthn.authVerify';
 
 function headerOne(value: string | string[] | undefined): string | undefined {
   const raw = Array.isArray(value) ? value[0] : value;
@@ -30,13 +13,12 @@ function headerOne(value: string | string[] | undefined): string | undefined {
 
 export function isRefreshCookieRoute(pathname: string): boolean {
   const path = pathname.split('?')[0] ?? '';
-  return path.includes('/trpc/auth.');
+  return path.startsWith(IDENTITY_AUTH_PREFIX);
 }
 
-/** Login, register, refresh, logout, and passkey verify all set the cookie. */
-function issuesRefreshCookie(pathname: string): boolean {
+function carriesIdentityCookies(pathname: string): boolean {
   const path = pathname.split('?')[0] ?? '';
-  return isRefreshCookieRoute(path) || path.includes('/trpc/webauthn.authVerify');
+  return isRefreshCookieRoute(path) || path === IDENTITY_PASSKEY_VERIFY_PATH;
 }
 
 function readRefreshCookie(header: string | undefined): string | null {
@@ -52,7 +34,7 @@ function readRefreshCookie(header: string | undefined): string | null {
   return null;
 }
 
-export function rewriteRefreshCookiePath(line: string): string {
+function rewriteRefreshCookiePath(line: string): string {
   let out = line;
   for (let i = 0; i < REFRESH_COOKIE_PATHS.length; i++) {
     out = out.replaceAll(`Path=${REFRESH_COOKIE_PATHS[i]}`, `Path=${PUBLIC_REFRESH_COOKIE_PATHS[i]}`);
@@ -60,7 +42,7 @@ export function rewriteRefreshCookiePath(line: string): string {
   return out;
 }
 
-export function setCookieLines(headers: { getSetCookie?: () => string[]; get(name: string): string | null }): string[] {
+function setCookieLines(headers: { getSetCookie?: () => string[]; get(name: string): string | null }): string[] {
   if (typeof headers.getSetCookie === 'function') {
     const lines = headers.getSetCookie().filter((line) => line.length > 0);
     if (lines.length > 0) return lines;
@@ -76,7 +58,7 @@ export function forwardUpstreamResponseHeaders(
   const out: Record<string, string | string[]> = {
     'content-type': upstream.get('content-type') ?? 'application/json',
   };
-  if (!issuesRefreshCookie(pathname)) return out;
+  if (!carriesIdentityCookies(pathname)) return out;
   const lines = setCookieLines(upstream).map(rewriteRefreshCookiePath);
   if (lines.length === 1) out['set-cookie'] = lines[0]!;
   else if (lines.length > 1) out['set-cookie'] = lines;
@@ -84,7 +66,7 @@ export function forwardUpstreamResponseHeaders(
 }
 
 export function prepareUpstreamRequestHeaders(pathname: string, headers: Record<string, string>): Record<string, string> {
-  if (isRefreshCookieRoute(pathname) || !('cookie' in headers)) return headers;
+  if (carriesIdentityCookies(pathname) || !('cookie' in headers)) return headers;
   const next = { ...headers };
   delete next.cookie;
   return next;
@@ -105,7 +87,7 @@ export function refuseCookieCsrf(input: {
 }): { code: 'auth.csrf_origin_required' | 'edge.origin_not_allowed' } | null {
   const method = input.method.toUpperCase();
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return null;
-  if (!isRefreshCookieRoute(input.pathname)) return null;
+  if (!carriesIdentityCookies(input.pathname)) return null;
   if (!readRefreshCookie(headerOne(input.headers.cookie))) return null;
   if (sessionRequestHeader(input.headers) === '1') return null;
   const origin = headerOne(input.headers.origin) ?? null;

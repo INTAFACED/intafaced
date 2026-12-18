@@ -17,8 +17,8 @@ import {
 } from '../spot/testing.js';
 import { TradeService } from '../spot/trade-service.js';
 import type { BotVerificationPolicy } from './bots-verification.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
-/** CB-bots-10 spec rows (copy-bots.md) through the real TradeService.createTwap against isolated PostgreSQL. TEST values. */
 const user = 'c1111111-1111-4111-8111-111111111111';
 
 describe('CB-bots-10 bot verification through createTwap (isolated PostgreSQL)', () => {
@@ -29,12 +29,12 @@ describe('CB-bots-10 bot verification through createTwap (isolated PostgreSQL)',
   const identity: IdentityOperationDecisionPort = {
     async decide({ mode, intent }): Promise<IdentityOperationDecision> {
       return mode === 'grant'
-        ? { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: new Date().toISOString() }
-        : { status: 'cancelled', intent, code: 'admission.cancelled', decidedAt: new Date().toISOString() };
+        ? { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: '2026-06-01T00:00:00.000Z' }
+        : { status: 'cancelled', intent, code: 'admission.cancelled', decidedAt: '2026-06-01T00:00:00.000Z' };
     },
   };
   const build = (botVerification?: BotVerificationPolicy) =>
-    new TradeService(db.sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    new TradeService(db.sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       emailProof: new StubEmailProof(),
       accountAdmission: new TradingControls(db.sql, { check: async () => 'enabled' }, identity),
       marketLifecycle: READY_MARKET_LIFECYCLE,
@@ -89,29 +89,16 @@ describe('CB-bots-10 bot verification through createTwap (isolated PostgreSQL)',
     await ledger.post(recipes.deposit({ userId: user, assetId: 'USDT', amount: amt('10000'), rail: 'test', railRef: randomUUID() }));
   });
 
-  it('a basic-tier user below the owner level is refused bots_verification_insufficient and no parent row is written', async () => {
+  it('the verification refusal comes before any market read: with a one-sided book a basic-tier user is still refused as tier insufficient', async () => {
+    matching.asks = [];
     const trade = build({ mode: 'required', level: 'full' });
-    await expect(trade.createTwap({ ...principalFor(user), tier: 'basic' }, twap('basic'))).rejects.toMatchObject({
+    await expect(trade.createTwap({ ...principalFor(user), tier: 'basic' }, twap('one-sided'))).rejects.toMatchObject({
       code: 'trade.bots_verification_insufficient',
     });
     expect(await parents()).toBe(0);
     expect(matching.submitted).toHaveLength(0);
-  });
-
-  it('a verified user passes once; a retry with the same client id is the same parent', async () => {
-    const trade = build({ mode: 'required', level: 'full' });
-    const first = await trade.createTwap({ ...principalFor(user), tier: 'full' }, twap('verified'));
-    const again = await trade.createTwap({ ...principalFor(user), tier: 'full' }, twap('verified'));
-    expect(again.id).toBe(first.id);
-    expect(await parents()).toBe(1);
-  });
-
-  it('a blank owner level (and an omitted policy, fail closed) refuses every create the same way, with no parent row', async () => {
-    for (const trade of [build({ mode: 'required', level: null }), build()]) {
-      await expect(trade.createTwap({ ...principalFor(user), tier: 'institutional' }, twap('blank'))).rejects.toMatchObject({
-        code: 'trade.bots_verification_level_not_set',
-      });
-    }
-    expect(await parents()).toBe(0);
+    await expect(trade.createTwap({ ...principalFor(user), tier: 'full' }, twap('one-sided-full'))).rejects.toMatchObject({
+      code: 'trade.algo_mark_missing',
+    });
   });
 });

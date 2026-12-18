@@ -17,8 +17,7 @@ const SELFIE_COPY: Record<SelfieDecision, { label: string; consequence: string; 
   },
 };
 
-/** Why no new decision can be asked for on this row, or null when the selfie waits and has an id identity can be asked about. */
-export function selfieDecideHold(selfieId: string | null, status: string): string | null {
+function selfieDecideHold(selfieId: string | null, status: string): string | null {
   if (selfieId === null || !UUID.test(selfieId))
     return 'This row has no selfie id the console can ask identity about, so no decision can be asked for here.';
   if (status !== 'provided')
@@ -26,12 +25,6 @@ export function selfieDecideHold(selfieId: string | null, status: string): strin
   return null;
 }
 
-/**
- * Decide one selfie from a list row (I-kyc-compliance-09). Compare it first: its photo is the document named in the row, opened
- * from the identity documents list. Only a selfie still waiting ("provided") can be asked for; you ask, a different founder
- * approves that selfie and that decision, and you run it. Identity refuses if either of you is the person. The workbench stays
- * on every row, so a pending approval can still be approved, rejected, withdrawn or run whatever the row now says.
- */
 export function KycSelfieDecide({ row, userId, onChanged }: { row: Row; userId: string; onChanged: () => void }) {
   const selfieId = rowText(row, 'id');
   const status = rowText(row, 'status') ?? '';

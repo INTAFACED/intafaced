@@ -1,4 +1,3 @@
-import './settings.css';
 import { extensionCopy, portalCopy } from './copy';
 import type { RoomTable } from '../rooms-model';
 import { NotificationPreferencesRoom, NotificationsRoom } from './Notifications';

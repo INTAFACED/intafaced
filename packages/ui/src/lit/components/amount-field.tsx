@@ -1,37 +1,23 @@
-/**
- * AmountField: the box someone types an amount of money into. A text input with `inputMode="decimal"` (never
- * `type="number"`, which holds a float), its unit beside the figure, what is available and a Max key under it, and a
- * refusal that marks it invalid and is announced. The value is a canonical decimal string ("1234.5", "" when empty):
- * typing, pasting and Max are string work, never a number. A second decimal mark and decimals past `precision` are
- * refused as they are typed; a pasted amount drops group separators and currency words and is cut (down) to `precision`;
- * an unfinished trailing mark is dropped on leaving. Words arrive as props.
- */
 import * as React from 'react';
 import { clsx } from 'clsx';
-import { parsePasted, parseTyped, toDisplay, type DecimalSeparator } from '../../components/amount-input-logic.js';
+import { parsePasted, toDisplay, type DecimalSeparator } from '../../components/amount-input-logic.js';
+import { decimalRefusalWords, readTypedDecimal, type DecimalRefusal } from '../../components/input-logic.js';
+import { draftAfterTyping, keepCaretAfterRefusedKey, useDecimalDraft } from '../../components/decimal-draft.js';
 
 export type AmountFieldProps = {
-  /** The field's name, shown above it (or only to a screen reader with `hideLabel`, as on a hero amount). */
   label: string;
   hideLabel?: boolean;
-  /** Canonical decimal string with "." and no group separators; "" when empty. Never a number. */
   value: string;
   onChange: (value: string) => void;
-  /** Most decimals the asset takes: typing more is refused, pasting more is cut down. */
   precision: number;
-  /** The unit beside the figure: an asset code, or the asset's mark with its code. */
   unit?: React.ReactNode;
-  /** `hero`: the one large amount a flow is about, centred. */
   size?: 'md' | 'hero';
-  /** What can be spent, in words ("Available 9,218.50 USDT"), under the box. */
   available?: React.ReactNode;
-  /** A key that fills in the whole available amount; the caller sets the value. */
   max?: { label: string; onSelect: () => void };
   hint?: React.ReactNode;
-  /** Why the amount is refused: takes the hint's place, is announced, and marks the box invalid. */
   error?: React.ReactNode;
-  /** The person's decimal mark while typing; the value stays canonical. Default ".". */
   decimalSeparator?: DecimalSeparator;
+  refusalWords?: (refused: DecimalRefusal, precision: number) => string;
   placeholder?: string;
   disabled?: boolean;
   readOnly?: boolean;
@@ -54,8 +40,9 @@ export function AmountField({
   available,
   max,
   hint,
-  error,
+  error: callerError,
   decimalSeparator = '.',
+  refusalWords = decimalRefusalWords,
   placeholder = '0',
   disabled,
   readOnly,
@@ -67,14 +54,15 @@ export function AmountField({
   'data-testid': testId,
 }: AmountFieldProps) {
   const auto = React.useId();
+  const { draft, setDraft, refusesKey } = useDecimalDraft(value);
+  const error = callerError ?? (draft?.refused ? refusalWords(draft.refused, precision) : undefined);
   const inputId = id ?? auto;
   const inputRef = React.useRef<HTMLInputElement>(null);
   const caret = React.useRef<number | null>(null);
-  const display = toDisplay(value, decimalSeparator);
+  const display = draft?.text ?? toDisplay(value, decimalSeparator);
   const note = error || hint;
   const describedBy = [available ? `${inputId}-available` : null, note ? `${inputId}-note` : null].filter(Boolean).join(' ') || undefined;
 
-  // Put the caret back where the person was typing after a refused or cleaned keystroke.
   React.useLayoutEffect(() => {
     const input = inputRef.current;
     if (caret.current === null || !input) return;
@@ -116,18 +104,26 @@ export function AmountField({
           onChange={(e) => {
             const raw = e.currentTarget.value;
             const at = e.currentTarget.selectionStart ?? raw.length;
-            const next = parseTyped(raw, { precision, decimalSeparator });
-            if (next === null) {
-              // A refused keystroke: React keeps the old text; the caret stays where it was.
-              caret.current = Math.max(0, at - 1);
+            const read = readTypedDecimal(raw, { precision, decimalSeparator });
+            const shown = display;
+            if (refusesKey({ read, raw, shown, caret: at })) {
+              keepCaretAfterRefusedKey(e.currentTarget, raw, shown);
               return;
             }
-            caret.current = Math.max(0, at - (raw.length - toDisplay(next, decimalSeparator).length));
+            const kept = draftAfterTyping(raw, read, { precision, decimalSeparator });
+            setDraft(kept);
+            if ('refused' in read) {
+              if (value !== '') onChange('');
+              return;
+            }
+            const next = read.value;
+            caret.current = Math.max(0, at - (raw.length - (kept?.text ?? toDisplay(next, decimalSeparator)).length));
             if (next !== value) onChange(next);
           }}
           onPaste={(e) => {
             if (readOnly) return;
             e.preventDefault();
+            setDraft(null);
             const pasted = parsePasted(e.clipboardData.getData('text'), { precision, decimalSeparator });
             if (pasted === null || pasted === value) return;
             caret.current = toDisplay(pasted, decimalSeparator).length;

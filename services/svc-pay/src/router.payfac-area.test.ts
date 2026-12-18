@@ -10,13 +10,6 @@ import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import type { MerchantAreaFence } from './merchant-ownership.js';
 import { SubMerchantError, type PermissionArea } from './submerchants.js';
 
-/**
- * Gateway tRPC money doors must use the shared PayFac area map, not ownership
- * alone. A descendant without `payment` / `payment.refund` is refused; an
- * ancestor with the area (or the leaf owner) still works. Actor identity is
- * the principal — `actorMerchantId` on the wire cannot widen scope.
- */
-
 const authConfig = {
   secret: 'a-test-signing-secret-that-is-long-enough',
   issuer: 'intafaced',
@@ -69,6 +62,7 @@ function paymentView(overrides: Partial<PaymentView> = {}): PaymentView {
     capturedAmount: 0n,
     refundedAmount: 0n,
     createdAt: new Date('2026-08-16T12:00:00.000Z'),
+    customerRef: null,
     ...overrides,
   };
 }

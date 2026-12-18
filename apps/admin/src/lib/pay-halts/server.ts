@@ -11,11 +11,6 @@ import { founderRecordCall, type FounderCallContext, type FounderCallResult, par
 import { HALT_REASON_MAX, HALT_REASON_MIN, scopeTargetProblem } from './model';
 import type { PayHaltsRead } from './types';
 
-/**
- * svc-pay halts, read and written as the signed-in founder. `payHalts.*` is behind svc-pay's own founder authority:
- * the service checks the caller is a live founder and records WHICH founder. This console adds no authority.
- */
-
 const LABELS: PartLabels = {
   service: 'svc-pay',
   forbiddenMessage: 'svc-pay did not accept your founder session for this read.',
@@ -48,7 +43,6 @@ export interface SetBody {
   readonly expectedVersion: string;
 }
 
-/** The service's own schema is the last word on shape; this runs it so a malformed body never leaves the console. */
 export function readSetBody(raw: unknown): SetBody | null {
   const parsed = payHaltSetInputSchema.safeParse(raw);
   if (!parsed.success) return null;

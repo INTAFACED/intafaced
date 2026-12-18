@@ -15,14 +15,14 @@ import { HubMarketResolver } from './resolver.js';
 import type { MarketDirectory } from './sources.js';
 import { TickerHub } from './ticker-hub.js';
 
-/**
- * THE MULTIPLEXED DOOR, OVER A REAL SOCKET — beside the original one.
- *
- * The session tests prove the protocol against a fake socket. These prove the
- * glue: that `GET /stream` with no `market` is the multiplexed door, that every
- * `?market=` request is still exactly the socket it was (including ignoring
- * what the client says), and that the byte-level bounds hold on a real wire.
- */
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const BTC = 'BTC-USDT';
 
@@ -266,11 +266,9 @@ describe('the multiplexed door, over a real socket', () => {
     it('BACKWARD COMPATIBLE: ?market= is still the original socket — snapshot then deltas, bare frames, inbound ignored', async () => {
       const legacy = connect(`/stream?market=${BTC}`);
       await legacy.until(() => legacy.frames.length >= 1);
-      // A bare DepthMessage, not an envelope: nothing about today's clients changed.
       expect(legacy.frames[0]).toMatchObject({ type: 'snapshot', marketId: BTC, sequence: 10 });
       expect(legacy.frames[0]).not.toHaveProperty('ch');
 
-      // A mux-shaped message to a legacy socket is not interpreted.
       legacy.send({ op: 'subscribe', channels: [{ ch: 'ticker' }] });
       hub.ingest(snapshot(11, [['100', '2']]));
       await legacy.until(() => legacy.frames.length >= 2);
@@ -454,7 +452,7 @@ describe('the multiplexed door, over a real socket', () => {
       idle.send({ op: 'unsubscribe', channels: [{ ch: 'ticker' }] });
       await idle.until(() => idle.frames.filter((f) => f.op === 'ack').length >= 2);
 
-      mux.sweepIdle(Date.now() + 1_000);
+      mux.sweepIdle(TEST_NOW_MS + 1_000);
       await idle.until(() => idle.closed !== null);
       expect(idle.closed).toMatchObject({ code: 1008 });
       expect(idle.closed?.reason).toContain('mux_idle');

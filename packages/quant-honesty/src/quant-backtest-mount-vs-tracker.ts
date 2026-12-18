@@ -1,8 +1,3 @@
-/**
- * quant.backtest mount vs tracker — contract/refusal boundary (D-S-18).
- *
- * Event-level engine + walk-forward shipped (backtest.run). Residual: Monte Carlo.
- */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,28 +6,28 @@ export const QUANT_BACKTEST_TRACKER_ID = 'quant.backtest' as const;
 
 export const QUANT_BACKTEST_HONEST_GAPS = ['gap.monte_carlo'] as const;
 
-export const QUANT_BACKTEST_CONTRACT_FILES = ['quant-honesty.ts', 'quant-honesty.test.ts'] as const;
+const QUANT_BACKTEST_CONTRACT_FILES = ['quant-honesty.ts', 'quant-honesty.test.ts'] as const;
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
-export function connectDataLakeTrackerDone(): boolean {
+function connectDataLakeTrackerDone(): boolean {
   const src = readFileSync(join(ROOT, 'tooling/tracker/features.mjs'), 'utf8');
   const match = src.match(/f\('connect\.data-lake'[\s\S]*?status:\s*'([^']+)'/);
   return match?.[1] === 'done';
 }
 
-export function quantStudioTrackerDone(): boolean {
+function quantStudioTrackerDone(): boolean {
   const src = readFileSync(join(ROOT, 'tooling/tracker/features.mjs'), 'utf8');
   const match = src.match(/f\('quant\.studio'[\s\S]*?status:\s*'([^']+)'/);
   return match?.[1] === 'done';
 }
 
-export function quantBacktestContractFilesPresent(): boolean {
+function quantBacktestContractFilesPresent(): boolean {
   const here = dirname(fileURLToPath(import.meta.url));
   return QUANT_BACKTEST_CONTRACT_FILES.every((file) => existsSync(join(here, file)));
 }
 
-export function quantBacktestRefusalBoundaryInSource(): boolean {
+function quantBacktestRefusalBoundaryInSource(): boolean {
   const here = dirname(fileURLToPath(import.meta.url));
   const src = readFileSync(join(here, 'quant-honesty.ts'), 'utf8');
   return (

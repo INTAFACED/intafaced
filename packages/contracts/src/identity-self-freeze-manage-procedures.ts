@@ -1,10 +1,43 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
-
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-identity `selfFreezeManage.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
+import { defineProcedure, NO_INPUT } from './procedure.js';
 
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+
+export const IDENTITY_SELF_FREEZE_MANAGE_WAIT = defineProcedure({
+  ...base,
+  name: 'identity.selfFreezeManage.wait',
+  kind: 'query',
+  path: 'selfFreezeManage.wait',
+  access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
+  input: NO_INPUT,
+  output: z.object({ waitSeconds: z.number().int().min(0).nullable() }),
+  samples: [{ verdict: 'accept' }],
+});
+
+export const IDENTITY_SELF_FREEZE_MANAGE_ASK = defineProcedure({
+  ...base,
+  name: 'identity.selfFreezeManage.ask',
+  kind: 'mutation',
+  path: 'selfFreezeManage.ask',
+  access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
+  input: z.object({}).strict().optional(),
+  output: z.object({
+    ask: z
+      .object({
+        askedAt: z.string(),
+        availableAt: z.string(),
+        secondsLeft: z.number().int().min(0),
+        told: z.object({ emails: z.array(z.string()), sms: z.literal('vendor.sms').nullable() }),
+      })
+      .nullable(),
+  }),
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
 
 export const IDENTITY_SELF_FREEZE_MANAGE_LIFT = defineProcedure({
   ...base,

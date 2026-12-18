@@ -18,6 +18,7 @@ import { PayHaltStore } from '../halts/store.js';
 import { createPayNamespaces } from './index.js';
 import { loadTreasuryLimits } from '../treasury/config.js';
 import { UNWIRED_CONVERSION_INVENTORY } from '../treasury/exposure.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
@@ -49,7 +50,7 @@ const principalFor = (userId: string, over: Partial<Principal> = {}): Principal 
   scopes: [...SESSION_SCOPES],
   mfa: true,
   tier: 'full',
-  expiresAt: new Date(Date.now() + 60_000),
+  expiresAt: new Date('2099-01-01T00:00:00Z'),
   ...over,
 });
 const ctxOf = (principal: Principal | null, service: string | null = null): Context => ({
@@ -59,7 +60,6 @@ const ctxOf = (principal: Principal | null, service: string | null = null): Cont
   requestId: id(),
   forwardedPrincipal: principal ? { raw: 'test-principal', signature: 'test-signature', region: 'DE' } : undefined,
 });
-/** Identity answers "enabled" only for the founders listed. */
 const fetcherFor = (founders: string[]) =>
   vi.fn<typeof fetch>(async (_url, init) => {
     const body = JSON.parse(String((init as RequestInit).body)) as { userId: string };
@@ -87,7 +87,7 @@ describe('payHalts.* with a real halt store', () => {
     new PayHaltStore(sql, loadHaltAutoTripConfig({}), knownRails);
   const router = (fetcher: typeof fetch, knownRails?: { has(railId: string): boolean }) =>
     createPayNamespaces({
-      founderAuthority: createFounderAuthority({ ...identity, fetcher }),
+      founderAuthority: createFounderAuthority({ s2s: undefined, ...identity, fetcher }),
       payHalts: { store: knownRails ? store(knownRails) : store(), merchants: pay },
     });
 
@@ -96,7 +96,7 @@ describe('payHalts.* with a real halt store', () => {
     adminStop = admin.stop;
     db = await createTestDatabase({ service: 'pay', url: admin.url, migrations });
     sql = db.sql;
-    pay = new PayService(sql, new MemoryLedger(), new RailRegistry([]), { payoutDestinations: memoryPayoutDestinations() });
+    pay = new PayService(sql, payLedgerOver(new MemoryLedger()), new RailRegistry([]), { payoutDestinations: memoryPayoutDestinations() });
   }, 120_000);
 
   beforeEach(async () => {
@@ -312,7 +312,6 @@ describe('payHalts.* with a real halt store', () => {
       ]) {
         expect(wire).not.toContain(leak);
       }
-      // Without a merchant id: the global switches only.
       const global = await merchantCaller.payHalts.status({});
       expect(global.states.every((s) => s.target.level === 'global')).toBe(true);
     });
@@ -362,7 +361,7 @@ describe('payHalts.* with a real halt store', () => {
       await sql`INSERT INTO pay.withdrawals (user_id, asset_id, amount, rail, destination, client_ref, status) VALUES ('u1', 'USDT', 4, 'crypto-native', '{}'::jsonb, 'c1', 'held')`;
       const fetcher = fetcherFor([founderA]);
       const r = createPayNamespaces({
-        founderAuthority: createFounderAuthority({ ...identity, fetcher }),
+        founderAuthority: createFounderAuthority({ s2s: undefined, ...identity, fetcher }),
         treasury: {
           sql,
           limits: loadTreasuryLimits({ PAY_TREASURY_EXPOSURE_LIMITS: JSON.stringify({ EUR: '50' }) }),

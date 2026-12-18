@@ -30,6 +30,7 @@ import {
 } from './reads';
 import { PAY_FRAUD_LIST_OPEN_REVIEWS } from '@intafaced/contracts/pay-fraud-procedures';
 import { IDENTITY_AUTH_FOUNDER_ENROLMENT_STATUS } from '@intafaced/contracts/identity-auth-procedures';
+import { treasuryReadTransport } from '@/lib/ledger';
 
 export interface FraudRow {
   id: string;
@@ -37,9 +38,11 @@ export interface FraudRow {
   paymentId: string | null;
   amount: string;
   assetId: string;
-  status: 'open' | 'allowed' | 'declined';
+  status: 'open' | 'claimed' | 'allowed' | 'declined';
   createdAt: string;
   reasons: { ruleId: string; detail: string }[];
+  claimedBy: string | null;
+  claimedAt: string | null;
 }
 export function parseFraud(raw: unknown): FraudRow[] | null {
   if (!Array.isArray(raw) || raw.length > 100) return null;
@@ -52,7 +55,7 @@ export function parseFraud(raw: unknown): FraudRow[] | null {
       typeof r.amount !== 'string' ||
       !/^\d+(\.\d{1,18})?$/.test(r.amount) ||
       (r.paymentId !== null && typeof r.paymentId !== 'string') ||
-      !['open', 'allowed', 'declined'].includes(String(r.status)) ||
+      !['open', 'claimed', 'allowed', 'declined'].includes(String(r.status)) ||
       !Number.isFinite(Date.parse(String(r.createdAt))) ||
       !Array.isArray(r.reasons) ||
       !r.reasons.every(
@@ -61,6 +64,13 @@ export function parseFraud(raw: unknown): FraudRow[] | null {
       )
     )
       return null;
+    const claimedBy = r.claimedBy ?? null;
+    const claimedAt = r.claimedAt ?? null;
+    const claimed = r.status === 'claimed';
+    if (claimed) {
+      if (typeof claimedBy !== 'string' || !claimedBy || typeof claimedAt !== 'string' || !Number.isFinite(Date.parse(claimedAt)))
+        return null;
+    } else if (r.status === 'open' && (claimedBy !== null || claimedAt !== null)) return null;
     out.push({
       id: r.id as string,
       merchantId: r.merchantId as string,
@@ -70,9 +80,20 @@ export function parseFraud(raw: unknown): FraudRow[] | null {
       status: r.status as FraudRow['status'],
       createdAt: r.createdAt as string,
       reasons: r.reasons as FraudRow['reasons'],
+      claimedBy: typeof claimedBy === 'string' ? claimedBy : null,
+      claimedAt: typeof claimedAt === 'string' ? claimedAt : null,
     });
   }
   return out;
+}
+async function loadOpenFraudReviews(ctx: PayCallContext, merchant: string | undefined): Promise<PayCallResult<FraudRow[]>> {
+  const transport = treasuryReadTransport();
+  if ('reason' in transport) return { kind: 'unavailable', uncertain: false, requestId: null };
+  const treasury: PayCallContext = {
+    session: { ...ctx.session, accessToken: transport.token },
+    config: { ...ctx.config, edgeUrl: transport.edgeUrl },
+  };
+  return payRecordRead(treasury, PAY_FRAUD_LIST_OPEN_REVIEWS, { limit: 100, ...(merchant ? { merchantId: merchant } : {}) }, parseFraud);
 }
 export interface OpsData {
   readAt: string;
@@ -84,7 +105,6 @@ export interface OpsData {
   treasury?: TreasuryData;
   metrics?: DashboardData;
   approvals?: PayCallResult<ApprovalQueueData>;
-  /** F07-F23: each merchant section the page shows, read on its own so one failure never hides the rest. */
   sections?: Partial<Record<FounderMerchantSection, PayCallResult<FounderMerchantSectionPage>>>;
   balances?: PayCallResult<MerchantMetricsSnapshot>;
   notes?: PayCallResult<NotePage>;
@@ -94,19 +114,14 @@ export interface OpsData {
   live?: PayCallResult<ReadOf<typeof loadLiveSummary>>;
   risk?: PayCallResult<ReadOf<typeof loadRiskSummary>>;
   riskWindow?: RiskWindowKey;
-  /** F54 */
   tiers?: PayCallResult<TierView[]>;
-  /** F58 */
   limitRequests?: PayCallResult<LimitRequestList>;
-  /** F64: the read, or the reasons the filters could not be sent. */
   audit?: PayCallResult<ControlAuditList>;
   auditErrors?: string[];
 }
 type ReadOf<F extends (...args: never[]) => Promise<PayCallResult<unknown>>> = Extract<Awaited<ReturnType<F>>, { kind: 'ok' }>['data'];
 export interface OpsOptions {
-  /** Present on a merchant drilldown page. */
   readonly merchantId?: string | undefined;
-  /** The page's own query string: cursors, status filters and search per list. */
   readonly query?: Query | undefined;
 }
 export async function loadOps(
@@ -122,13 +137,7 @@ export async function loadOps(
     userId: ctx.session.userId,
     expiresAt: ctx.session.expiresAt,
   };
-  if (screen.id === 'F30' || screen.id === 'F31')
-    data.fraud = await payRecordRead(
-      ctx,
-      PAY_FRAUD_LIST_OPEN_REVIEWS,
-      { limit: 100, ...(merchant ? { merchantId: merchant } : {}) },
-      parseFraud,
-    );
+  if (screen.id === 'F30' || screen.id === 'F31') data.fraud = await loadOpenFraudReviews(ctx, merchant);
   if (screen.id === 'F73')
     data.enrolment = await payRecordRead(ctx, IDENTITY_AUTH_FOUNDER_ENROLMENT_STATUS, undefined, (raw) => {
       if (!raw || typeof raw !== 'object' || !('open' in raw) || typeof raw.open !== 'boolean') return null;

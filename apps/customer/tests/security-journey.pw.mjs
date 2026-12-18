@@ -51,7 +51,6 @@ async function network(context, options = {}) {
     const procedure = decodeURIComponent(url.pathname.split('/').at(-1));
     const input = request.method() === 'GET' ? JSON.parse(url.searchParams.get('input') || 'null') : request.postDataJSON();
     const reply = (data) => route.fulfill({ status: 200, json: { result: { data } } });
-    // Models the HttpOnly `ifc_rt` cookie: sign-in sets it, logout clears it, and a bare refresh without it is session_invalid.
     if (procedure === 'auth.refresh' && !state.cookie)
       return route.fulfill({
         status: 401,
@@ -395,7 +394,7 @@ test('native ceremony cancellation sends no account registration', async ({ page
   });
   await login(page);
   await add(page);
-  await expect(page.locator('#main')).toContainText('The browser ceremony stopped');
+  await expect(page.locator('#main')).toContainText('Adding the passkey was cancelled, so nothing changed on your account.');
   expect(writeCount(state, 'webauthn.registerVerify')).toBe(0);
   expect(await journal(page)).toBeNull();
 });
@@ -681,7 +680,7 @@ for (const width of [320, 390, 768])
       body: document.documentElement.scrollWidth,
       viewport: innerWidth,
       rail: getComputedStyle(document.querySelector('.rail')).display,
-      doors: document.querySelector('.mobile-doors').getBoundingClientRect().top,
+      doors: document.querySelector('.app-tabbar').getBoundingClientRect().top,
     }));
     expect(measure.body <= measure.viewport).toBe(true);
     const button = page.getByRole('button', { name: 'Sign out everywhere', exact: true });
@@ -692,7 +691,7 @@ for (const width of [320, 390, 768])
       .poll(async () =>
         button.evaluate((node) => {
           const r = node.getBoundingClientRect(),
-            nav = document.querySelector('.mobile-doors').getBoundingClientRect();
+            nav = document.querySelector('.app-tabbar').getBoundingClientRect();
           return r.bottom <= nav.top + 1 && r.top >= 0;
         }),
       )
@@ -911,7 +910,6 @@ for (const target of ['replacementOriginalOwner', 'laterActor'])
     await returnLogin(page);
     const markerOwner = target === 'laterActor' ? other : owner;
     const replacement = { ...originalRecord, owner: markerOwner, requestId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' };
-    // An isolated nonsecret valid replacement record stresses old-callback equality; no additional provider action is fabricated.
     const guardTab = await context.newPage();
     await login(guardTab);
     await guardTab.evaluate(({ key, record }) => localStorage.setItem(key, JSON.stringify([record])), {
@@ -940,7 +938,6 @@ test('actual post-write Rank port domain400 remains uncertain with consumed pend
   expect(writeCount(state, 'totp.confirm')).toBe(1);
 });
 
-// Candidate 4: readiness is nonsecret and belongs only to the original current setup.
 async function keyboardSetup(page) {
   await auth(page).getByRole('button', { name: 'Start authenticator setup', exact: true }).focus();
   await page.keyboard.press('Enter');
@@ -1067,7 +1064,7 @@ for (const width of [320, 390, 768])
       .poll(() =>
         heading.evaluate((node) => {
           const box = node.getBoundingClientRect(),
-            doors = document.querySelector('.mobile-doors').getBoundingClientRect();
+            doors = document.querySelector('.app-tabbar').getBoundingClientRect();
           return box.top >= 0 && box.bottom <= doors.top + 1 && document.documentElement.scrollWidth <= innerWidth;
         }),
       )
@@ -1081,7 +1078,7 @@ for (const width of [320, 390, 768])
       .poll(() =>
         reveal.evaluate((node) => {
           const box = node.getBoundingClientRect(),
-            doors = document.querySelector('.mobile-doors').getBoundingClientRect();
+            doors = document.querySelector('.app-tabbar').getBoundingClientRect();
           return box.top >= 0 && box.bottom <= doors.top + 1 && box.height >= 44;
         }),
       )

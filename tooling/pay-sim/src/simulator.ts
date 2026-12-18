@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import type { Sql } from 'postgres';
 import { MemoryLedger, parseAmount as amt } from '@intafaced/ledger-client';
 import { PayService } from '../../../services/svc-pay/src/payment-service.js';
+import { payLedgerOver } from '../../../services/svc-pay/src/ledger-client.js';
 import { memoryPayoutDestinations } from '../../../services/svc-pay/src/merchant-payout-destination.js';
 import { RailRegistry } from '../../../services/svc-pay/src/rails/registry.js';
 import { CryptoNativeAdapter } from '../../../services/svc-pay/src/rails/crypto-native.js';
@@ -14,13 +15,7 @@ import { assertProjection, recompute, type Sources } from './oracle.js';
 import { SimulationDatabase } from './database.js';
 import { syntheticPayoutAddress } from './fixtures.js';
 
-/** origin/main this manifest was read against. */
 export const BASE = '6e618f75a8ffd2ef7d254f72bbecbf29c559331f';
-/**
- * What this simulator does not assert. Status is the service on `BASE`, not a pass.
- * W1 and W5 guards are real. W6's conversion service is on main; its pay seam slot still returns nothing.
- * W9's screening slot still returns nothing.
- */
 export const NOT_BUILT = [
   {
     id: 'W1',
@@ -44,17 +39,11 @@ export const NOT_BUILT = [
   },
 ] as const;
 
-/** Archetypes are scenario metadata only. All rates and amounts below are TEST VALUES. */
 const SCENARIOS = [
   { archetype: 'PSP', amount: '100.25', refund: '10.01' },
   { archetype: 'broker', amount: '80', refund: '5' },
   { archetype: 'gaming', amount: '40', refund: '1' },
 ] as const;
-/**
- * SANDBOX-ONLY webhook signing secret for the in-memory chain. Never a real key.
- * Taken from PAY_SIM_WEBHOOK_SECRET when set, otherwise a random value per run, so no
- * secret is committed to the repository.
- */
 function sandboxWebhookSecret(): string {
   return process.env.PAY_SIM_WEBHOOK_SECRET || `sandbox-pay-sim-${randomBytes(24).toString('hex')}`;
 }
@@ -87,10 +76,6 @@ async function sources(sql: Sql): Promise<Sources> {
   };
 }
 
-/** Runs real svc-pay paths against an isolated PostgreSQL database and reference adapters.
- * SQL connect/statement/lock waits are bounded. Deadline closes active SQL clients,
- * and finally drops only this run's database (never sweeps another run).
- */
 export async function runSimulation(input: Options, signal?: AbortSignal) {
   const options = parseOptions(['--iterations', String(input.iterations), '--timeout-ms', String(input.timeoutMs)], {
     APP_ENV: process.env.APP_ENV,
@@ -122,7 +107,7 @@ export async function runSimulation(input: Options, signal?: AbortSignal) {
       await step(() => sql.unsafe(readFileSync(new URL(file, drizzle), 'utf8')));
     }
     const destinations = memoryPayoutDestinations();
-    const pay = new PayService(sql, ledger, new RailRegistry([crypto]), { payoutDestinations: destinations });
+    const pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([crypto]), { payoutDestinations: destinations });
     const projector = new MetricsProjector(sql);
     for (const scenario of SCENARIOS) {
       const merchant = await step(() => pay.createMerchant({ userId: randomUUID(), pricing: { feeBps: 0 } }));
@@ -191,7 +176,6 @@ export async function runSimulation(input: Options, signal?: AbortSignal) {
           checkBook();
         }
 
-        // Actual PostgreSQL failure after external send, BEFORE the durable rail outcome.
         await step(() =>
           sql.unsafe(`CREATE FUNCTION pay.sim_fail_outcome() RETURNS trigger LANGUAGE plpgsql AS $$
           BEGIN IF NEW.kind = 'rail_accepted' THEN RAISE EXCEPTION 'TEST_DATA_DB_AFTER_SEND'; END IF; RETURN NEW; END; $$;
@@ -217,8 +201,6 @@ export async function runSimulation(input: Options, signal?: AbortSignal) {
           );
           checkBook();
         } finally {
-          // Cleanup runs even when the budget expires. A closed client is harmless:
-          // the enclosing finally destroys this run's entire isolated database.
           await sql.unsafe(
             'DROP TRIGGER IF EXISTS sim_fail_outcome ON pay.payout_outcomes; DROP FUNCTION IF EXISTS pay.sim_fail_outcome();',
           );

@@ -1,41 +1,73 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, createElement, useCallback, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { documentVisibility } from '../../../data/poll';
 import type { ApiResult } from '../../../shared/api';
+import { useBackoffPoll } from '../../../shared/backoff-poll';
+import { sameRefusal, share } from '../../../shared/same-answer';
 
-/**
- * Reads `load` now and every `everyMs` while mounted, keeping the last good answer on screen between reads (a list that
- * blinks empty on every refresh would make its counts jump). `failure` is the last read's refusal, cleared by a good one.
- * A load that answers null means there is nothing to read yet (no wallet), and clears the data.
- */
-export function usePolled<T>(load: (signal: AbortSignal) => Promise<ApiResult<T> | null>, key: string, everyMs: number) {
+export type PolledOverride = <T>(
+  load: (signal: AbortSignal) => Promise<ApiResult<T> | null>,
+  key: string,
+  everyMs: number,
+) => { data: T | null; failure: Extract<ApiResult<T>, { ok: false }> | null; reload: () => void };
+
+const PolledOverrideContext = createContext<PolledOverride | null>(null);
+
+export function TestPolledProvider({ value, children }: { value: PolledOverride; children: ReactNode }) {
+  return createElement(PolledOverrideContext.Provider, { value }, children);
+}
+
+const page = documentVisibility();
+const always = () => true;
+const noSubscription = () => () => undefined;
+
+export function usePolled<T>(
+  load: (signal: AbortSignal) => Promise<ApiResult<T> | null>,
+  key: string,
+  everyMs: number,
+  when: 'always' | 'foreground' = 'always',
+) {
+  const visible = useSyncExternalStore(
+    when === 'foreground' ? page.subscribe : noSubscription,
+    when === 'foreground' ? page.isVisible : always,
+    always,
+  );
+  const override = useContext(PolledOverrideContext);
   const [state, setState] = useState<{ key: string; data: T | null; failure: Extract<ApiResult<T>, { ok: false }> | null }>({
     key,
     data: null,
     failure: null,
   });
   const [revision, setRevision] = useState(0);
-  const loader = useRef(load);
-  loader.current = load;
-  useEffect(() => {
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const read = async () => {
+  useBackoffPoll(
+    override || !visible ? null : JSON.stringify([key, everyMs, revision]),
+    async (signal) => {
+      if (override) return;
       try {
-        const result = await loader.current(controller.signal);
-        if (controller.signal.aborted) return;
-        if (result === null) setState({ key, data: null, failure: null });
-        else if (result.ok) setState({ key, data: result.data, failure: null });
-        else setState((previous) => ({ key, data: previous.key === key ? previous.data : null, failure: result }));
-      } catch {
-        /* a read that threw is tried again on the next tick */
-      }
-      if (!controller.signal.aborted) timer = setTimeout(() => void read(), everyMs);
-    };
-    void read();
-    return () => {
-      controller.abort();
-      if (timer) clearTimeout(timer);
-    };
-  }, [key, everyMs, revision]);
-  const current = state.key === key ? state : { data: null, failure: null };
-  return { data: current.data, failure: current.failure, reload: () => setRevision((value) => value + 1) };
+        const result = await load(signal);
+        if (signal.aborted) return;
+        setState((previous) => {
+          const same = previous.key === key;
+          const data =
+            result === null
+              ? null
+              : result.ok
+                ? same
+                  ? (share(previous.data, result.data) as T)
+                  : result.data
+                : same
+                  ? previous.data
+                  : null;
+          const failure = result === null || result.ok ? null : same && sameRefusal(previous.failure, result) ? previous.failure : result;
+          return same && data === previous.data && failure === previous.failure ? previous : { key, data, failure };
+        });
+      } catch {}
+    },
+    () => everyMs,
+  );
+  const data = state.key === key ? state.data : null;
+  const failure = state.key === key ? state.failure : null;
+  const reload = useCallback(() => setRevision((value) => value + 1), []);
+  const live = useMemo(() => ({ data, failure, reload }), [data, failure, reload]);
+  if (override) return override(load, key, everyMs);
+  return live;
 }

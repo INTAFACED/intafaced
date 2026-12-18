@@ -18,8 +18,9 @@ import {
   OPS_REVERSAL_STORAGE_UNCONFIGURED,
   OpsError,
 } from '../codes.js';
+import { POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
 import { consumeFounderApproval, type ApprovalConsumer } from '../operator-desks.js';
-import type { ReversalLedger, ReverseOutcome } from './ledger.js';
+import { refusalNeedsOnlySend, type ReversalLedger, type ReverseOutcome } from './ledger.js';
 import type { FirstReversal, ReversalPatch, ReversalRow, ReversalStore } from './store.js';
 
 export interface LedgerReversalDeskDeps {
@@ -27,14 +28,16 @@ export interface LedgerReversalDeskDeps {
   readonly ledger: ReversalLedger | undefined;
   readonly approvals: ApprovalConsumer | undefined;
   readonly now: () => Date;
-  /** Called when the worker fails on one request; it carries on with the next. */
   readonly onWorkerError?: (requestNo: string, err: unknown) => void;
 }
 
-/** A send still `posting` this long after it went out has no live caller: its process died, and the worker sends it again. */
 const IN_FLIGHT_MS = 60_000;
-/** The worker sends a `pending_retry` request again this long after its last send. */
 const RETRY_AFTER_MS = 30_000;
+const EARLIER_SENDS_DEAD_MS = POST_IN_FLIGHT_BOUND_SECONDS * 1000;
+
+function retryAfterMs(row: ReversalRow): number {
+  return row.code !== null && refusalNeedsOnlySend(row.code) ? EARLIER_SENDS_DEAD_MS : RETRY_AFTER_MS;
+}
 
 const open = (row: ReversalRow) => row.state === 'posting' || row.state === 'pending_retry';
 
@@ -67,27 +70,6 @@ function alreadyReversed(original: string, first: FirstReversal): OpsError {
   );
 }
 
-/**
- * An operator's corrective reversal of a posted ledger transaction (OPS-ledger-desk-02; ENGINE LC-1 to LC-6, LG-2, LG-3).
- *
- * `request` writes the intent row first and nothing else: the original, the next ordinal for it, the reason and the case
- * reference, under the requester's name. It refuses `ops.reversal_already_reversed` when a reversal of that original is
- * known, posted here or named by the ledger refusing one of ours. `execute` spends a different person's approval of
- * exactly that request (`ops.ledger.reverse`, target `reversal:<requestNo>`, signed over the original, the reason and the
- * case reference) under the row's lock, moves the row to `posting`, then asks svc-ledger's `operatorReverse` door once,
- * outside the lock, and records the answer. The ledger builds the compensating transaction from its own stored original
- * under `ops:reversal:<originalTxId>:<ordinal>`; svc-ops sends no leg.
- *
- * A lost or unreadable reply and the posting freeze leave the row `pending_retry`. The next send, from the requester asking
- * again with the same approval or from the worker, is the stored key and body: never a new ordinal, never a second approval.
- * The door answers a key it booked with that booking, so a send after a lost reply cannot book twice. A proven refusal is
- * stored and settles the row; a new request for the same original takes the next ordinal and a new key.
- *
- * Known limit, the same as every console-mode founder action here: if this process dies after identity spends the approval
- * and before the row commits, the approval is spent and the row is still `intent`. A retry is refused
- * `action_approval.not_founders` (identity's replay of a spent approval carries no founder attestation); nothing posted, and
- * the founders issue a fresh approval of the same request.
- */
 export class LedgerReversalDesk {
   constructor(private readonly deps: LedgerReversalDeskDeps) {}
 
@@ -113,7 +95,6 @@ export class LedgerReversalDesk {
     return this.deps.now().toISOString();
   }
 
-  /** Whether the worker has anything to work with: storage and the ledger are both wired. */
   get active(): boolean {
     return this.deps.store !== undefined && this.deps.ledger !== undefined;
   }
@@ -150,7 +131,6 @@ export class LedgerReversalDesk {
     const approvalId = input.approvalId.trim();
     const claimed = await store.update(input.requestNo, async (row, first) => {
       if (row.approvalId !== null) {
-        // The same approval again is the requester asking again (a lost reply): answer from the row, send nothing new.
         if (row.approvalId !== approvalId)
           throw new OpsError(OPS_REVERSAL_STATE_ILLEGAL, `Reversal request ${row.requestNo} was already run with another approval.`);
         return { result: false };
@@ -160,7 +140,6 @@ export class LedgerReversalDesk {
           OPS_REVERSAL_REQUESTER_ONLY,
           'Only the person who asked for this reversal runs it, with a different person’s approval.',
         );
-      // Checked before the approval is spent, so a second reversal of the same original spends nothing.
       if (first) throw alreadyReversed(row.originalTxId, first);
       const consumed = await consumeFounderApproval(differentApprover(this.deps.approvals, row.requestedBy), {
         approvalId,
@@ -185,7 +164,6 @@ export class LedgerReversalDesk {
     return this.get(input.requestNo);
   }
 
-  /** Send every open request again whose last send is old enough: the same key and body, never a new one. */
   async resolve(limit = 20): Promise<number> {
     const store = this.store();
     this.ledger();
@@ -200,11 +178,6 @@ export class LedgerReversalDesk {
     return sent;
   }
 
-  /**
-   * One send of the stored request under its key, its answer recorded. `claimed`: the approval was just spent. `asked_again`:
-   * the requester asks again with the same approval: a `pending_retry` row is sent now. `worker`: sent when due. A row still
-   * `posting` is sent again only once its last send is older than the in-flight bound (its sender died).
-   */
   private async send(requestNo: string, why: 'claimed' | 'asked_again' | 'worker'): Promise<boolean> {
     const store = this.store();
     const ledger = this.ledger();
@@ -215,22 +188,24 @@ export class LedgerReversalDesk {
       const go =
         row.state === 'posting'
           ? (why === 'claimed' && row.attempts === 0) || stale
-          : why === 'asked_again' || row.lastAttemptAt === null || Date.parse(row.lastAttemptAt) + RETRY_AFTER_MS <= now;
+          : row.lastAttemptAt === null ||
+            Date.parse(row.lastAttemptAt) + retryAfterMs(row) <= now ||
+            (why === 'asked_again' && retryAfterMs(row) === RETRY_AFTER_MS);
       if (!go) return { result: null };
       return { patch: { state: 'posting', attempts: row.attempts + 1, lastAttemptAt: this.iso() }, result: row };
     });
     const row = sending?.result;
     if (!row) return false;
+    const onlySend = row.lastAttemptAt === null || Date.parse(row.lastAttemptAt) + EARLIER_SENDS_DEAD_MS <= now;
     const outcome: ReverseOutcome = await ledger
       .reverse({ originalTxId: row.originalTxId, ordinal: row.ordinal, reason: row.reason, caseRef: row.caseRef }, row.ledgerKey)
       .catch((): ReverseOutcome => ({ kind: 'retry', code: 'ledger.reply_lost' }));
     await store.update(requestNo, async (now) => {
-      // Another send settled it first: the book has one answer for the key, and the first one recorded stands.
       if (!open(now)) return { result: null };
       const at = this.iso();
       if (outcome.kind === 'posted')
         return { patch: { state: 'posted', reversingTxId: outcome.txId, code: null, settledAt: at }, result: null };
-      if (outcome.kind === 'refused')
+      if (outcome.kind === 'refused' && (onlySend || !refusalNeedsOnlySend(outcome.code)))
         return { patch: { state: 'refused', code: outcome.code, reversedBy: outcome.reversedBy, settledAt: at }, result: null };
       return { patch: { state: 'pending_retry', code: outcome.code }, result: null };
     });
@@ -238,7 +213,6 @@ export class LedgerReversalDesk {
   }
 }
 
-/** Identity refuses the requester approving their own request; svc-ops refuses it again on the approval it spends. */
 function differentApprover(approvals: ApprovalConsumer | undefined, requesterId: string): ApprovalConsumer | undefined {
   if (!approvals) return undefined;
   return {

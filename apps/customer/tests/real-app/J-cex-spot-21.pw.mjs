@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { journeyState, toUnits } from './stack.mjs';
+import { fromUnits, journeyState, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { personDoor } from './person-door.mjs';
 import { testWalletKey } from './test-wallet.mjs';
@@ -18,6 +18,7 @@ import {
   venueRecord,
 } from './venue.mjs';
 import { doorCalls, ledgerView } from './venue-door.mjs';
+import { shownStamp } from './clock.mjs';
 
 // J-cex-spot-21, "I stake HYPE with a validator, see my trading-fee discount, and unstake", in the running app against the
 // stack's TEST venue simulator. One test per step, titled "J-cex-spot-21 #<n>", run in order on one TEST person. Staking
@@ -36,6 +37,7 @@ const START = '1000';
 const STAKE = '200';
 const DELEGATE = '150';
 const UNSTAKE = '50';
+const STAKED_FOR_PARTS = '150';
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 
 test.describe.configure({ mode: 'default' });
@@ -67,7 +69,6 @@ const validator = async (name) => {
   return v;
 };
 const signatures = (wallet) => wallet.requests.filter((r) => r.method === 'eth_signTypedData_v4').length;
-const localTime = (page, iso) => page.evaluate((x) => new Date(x).toLocaleString(), iso);
 
 // ── the room ──
 
@@ -158,7 +159,7 @@ test(`${J} #1 opens Staking: the venue's validators, each with its commission, s
   await expect.poll(() => replied.includes(asOf)).toBe(true);
   expect(Date.parse(asOf)).toBeGreaterThanOrEqual(Date.parse(before));
   expect(Date.parse(asOf)).toBeLessThanOrEqual(Date.parse(after));
-  expect(asOfText).toBe(`As of ${await localTime(page, asOf)}`);
+  expect(asOfText).toBe(`As of ${await shownStamp(page, asOf)}`);
   // Each validator is the venue's own figures.
   for (const v of t.validators) {
     const row = validatorRow(page, v.address);
@@ -280,7 +281,7 @@ test(`${J} #3 delegates it to one validator and signs: one signed venue action, 
   expect(toUnits(stakedBefore) - toUnits(after.staked)).toBe(toUnits(DELEGATE));
   // The room shows the delegation and the venue's lock-up end.
   await expect(form(page).getByTestId('staking-result-line')).toHaveText(
-    `Delegated ${DELEGATE} HYPE to ${v.name}: delegated there 0 → ${d.amount}, and the lock-up ends ${await localTime(page, d.lockUpEndsAt)}, as ${(await venueInfo()).displayName} reports them.`,
+    `Delegated ${DELEGATE} HYPE to ${v.name}: delegated there 0 → ${d.amount}, and the lock-up ends ${await shownStamp(page, d.lockUpEndsAt)}, as ${(await venueInfo()).displayName} reports them.`,
   );
   const row = delegationRow(page, v.address);
   await expect
@@ -298,13 +299,18 @@ test(`${J} #4 opens My tier: the venue's staking discount for the staked amount,
 }) => {
   test.setTimeout(240_000);
   const { owner, builder } = state();
-  await openRoom(page, '/fees/my-tier');
+  // The wallet connects in the staking room; Fees then reads the tier for it.
+  await openRoom(page);
+  await page.goto('/fees');
   const discount = (await feeStatus(owner)).account.stakingDiscount;
   // The venue counts the delegated stake and places it in a tier with a discount above zero.
   expect(sameDecimal(discount.countedStake, DELEGATE)).toBe(true);
   expect(discount.tierName).not.toBeNull();
   expect(discount.discountBps).toBeGreaterThan(0);
-  const line = page.getByTestId('tier-staking-line');
+  // My tier's staking discount, one tap from Fees: the staking row in Pay less opens it once the venue reports one.
+  await page.locator('[data-fees="less-stake"]').getByRole('button').click({ timeout: 30_000 });
+  const sheet = page.getByRole('dialog', { name: 'Your staking discount on the venue’s fee', exact: true });
+  const line = sheet.getByTestId('tier-staking-line');
   await expect(line).toHaveAttribute('data-tier', discount.tierName, { timeout: 30_000 });
   await expect(line).toHaveAttribute('data-discount', String(discount.discountBps));
   await expect(line).toHaveText(
@@ -314,7 +320,7 @@ test(`${J} #4 opens My tier: the venue's staking discount for the staked amount,
   // Each market: the venue's fee before and after the discount, as the venue reports them; at least one fee is lowered.
   let lowered = 0;
   for (const m of discount.markets) {
-    const row = page.locator(`[data-fees="staking-markets"] tr[data-market="${m.symbol}"]`);
+    const row = sheet.locator(`[data-fees="staking-markets"] tr[data-market="${m.symbol}"]`);
     for (const [cell, rate] of [
       ['maker-before', m.before.makerFeeBps],
       ['maker-after', m.after.makerFeeBps],
@@ -344,7 +350,7 @@ test(`${J} #4 opens My tier: the venue's staking discount for the staked amount,
   expect(lowered).toBeGreaterThan(0);
   const now = await (await door()).get('/api/v1/venue/fees');
   expect(Object.fromEntries(now.body.value.markets.map((m) => [m.symbol, m.builderFeeBps]))).toEqual(builder);
-  await expect(page.getByTestId('tier-staking-builder')).toHaveText(
+  await expect(sheet.getByTestId('tier-staking-builder')).toHaveText(
     'Our builder fee is not the venue’s fee. The staking discount leaves it as it is.',
   );
   expect(await ledgerView(state().who)).toEqual(state().ledger);
@@ -432,7 +438,7 @@ test(`${J} #7 unstakes to spot and signs: one signed venue action, sent once; th
   expect((await hypeOf(owner)).free).toBe(spotBefore);
   await expect(form(page).getByTestId('staking-result')).toHaveAttribute('data-nonce', p.nonce);
   await expect(form(page).getByTestId('staking-result-line')).toHaveText(
-    `Asked to move ${UNSTAKE} HYPE from staking to spot: it waits in ${(await venueInfo()).displayName}’s unstaking queue and arrives ${await localTime(page, p.arrivesAt)}, as ${(await venueInfo()).displayName} reports it.`,
+    `Asked to move ${UNSTAKE} HYPE from staking to spot: it waits in ${(await venueInfo()).displayName}’s unstaking queue and arrives ${await shownStamp(page, p.arrivesAt)}, as ${(await venueInfo()).displayName} reports it.`,
   );
   const pendingRow = page.getByTestId('staking-pending').locator(`tr[data-nonce="${p.nonce}"]`);
   await expect(pendingRow.locator('[data-cell="arrives"]')).toHaveAttribute('data-value', p.arrivesAt, { timeout: 20_000 });
@@ -470,6 +476,19 @@ test(`${J} #8 opens /money: staked, delegated and unstaking HYPE under Locked, e
   // unstaking beside what stays staked, and the TEST venue pays a TEST reward into the delegation.
   const v = await validator('TEST Validator Two');
   const draft = randomBytes(4).toString('hex');
+  // This step's moves need 150 HYPE in the staking balance, not delegated: 100 to delegate, 20 to unstake and 30 that
+  // stays staked, which #9 fills its queue from. #7 leaves exactly 150, but a retry of #7 (or of this step) moves its
+  // amount a second time. So the person first moves from spot, with their own signed action, what the
+  // staking balance lacks of 150 and 1 HYPE more, so the move is never empty.
+  const staked = toUnits((await mine(owner)).staked);
+  const lacks = toUnits(STAKED_FOR_PARTS) > staked ? toUnits(STAKED_FOR_PARTS) - staked : 0n;
+  await signAndSend({
+    kind: 'staking_transfer',
+    direction: 'to_staking',
+    asset: HYPE,
+    amount: fromUnits(lacks + toUnits('1')),
+    moveKey: `stake-move:${owner}:to-staking:${draft}`,
+  });
   await signAndSend({
     kind: 'staking_delegate',
     validator: v.address,

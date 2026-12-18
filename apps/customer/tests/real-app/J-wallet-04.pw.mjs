@@ -20,6 +20,8 @@ import {
   totpLib,
   withBankSetting,
 } from './withdraw-addresses.mjs';
+import { usePassword } from './way-in.mjs';
+import { openSecurity } from './security-room.mjs';
 
 // J-wallet-04, in the running app (docs/roadmap/journeys.json): I save a withdrawal address. One test per step, titled
 // "J-wallet-04 #<n>", run in order on one verified TEST account with an authenticator app, because saving and removing
@@ -78,9 +80,6 @@ async function saveWithCode(page, { label, network, address, tag }) {
   const res = await answer;
   return { status: res.status(), body: await res.json().catch(() => null) };
 }
-
-/** The refusal code in a tRPC error answer. */
-const codeOf = (body) => body?.error?.data?.code ?? body?.error?.json?.data?.code ?? body?.error?.message ?? JSON.stringify(body);
 
 test(`${J} #1 opens the address book from Withdraw: empty, with only the assets and networks the registry publishes`, async ({ page }) => {
   test.setTimeout(180_000);
@@ -253,7 +252,7 @@ test(`${J} #1 (the listed book): each entry shows its asset, network, tag and st
   expect([lookalike.assetId, lookalike.network, lookalike.tag, lookalike.state]).toEqual(['USDT', 'base', 'TEST-MEMO-7', 'pending']);
   await expect(savedRows(page).filter({ hasText: 'TEST look-alike' }).locator('td').nth(2)).toHaveText('USDT · base · TEST-MEMO-7');
   await expect(savedRows(page).filter({ hasText: 'TEST cold wallet' }).locator('td').nth(6)).toHaveText('Waiting for approval');
-  await expect(page.locator('tbody')).not.toContainText(/0x52908400098527886e0f/i, { useInnerText: true });
+  await expect(page.getByTestId('address-table').locator('tbody')).not.toContainText(/0x52908400098527886e0f/i, { useInnerText: true });
 });
 
 test(`${J} #4 renaming an entry keeps its cooling-off clock as it was; removing one needs a fresh confirmation, and it is gone after a reload`, async ({
@@ -280,6 +279,7 @@ test(`${J} #4 renaming an entry keeps its cooling-off clock as it was; removing 
     const away = await other.newPage();
     await away.goto(link);
     await away.getByRole('link', { name: 'Sign in' }).last().click();
+    await usePassword(away);
     await expect(away).toHaveURL(/\/login\?redirect=/);
     const state = account();
     const { totp } = await totpLib();
@@ -429,6 +429,7 @@ test(`${J} #7 (the bank's half): with the security lock on, the bank refuses add
   test.setTimeout(420_000);
   await signInWithCode(page);
   await page.goto('/uc/safe');
+  await openSecurity(page, 'lock');
   const card = page.getByTestId('security__lock');
   await card.getByRole('button', { name: 'Turn on the lock' }).click();
   await card.getByRole('button', { name: 'Turn it on now' }).click();
@@ -460,6 +461,7 @@ test(`${J} #7 (the bank's half): with the security lock on, the bank refuses add
 
   // Asking to unlock fixes an end time; the bank's refusal then names it, and still nothing can be withdrawn.
   await page.goto('/uc/safe');
+  await openSecurity(page, 'lock');
   await card.getByRole('button', { name: 'Ask to unlock' }).click();
   const state = account();
   const { totp } = await totpLib();
@@ -479,8 +481,10 @@ test(`${J} #7 (the bank's half): with the security lock on, the bank refuses add
   const { account: who } = account();
   expect(tool('local-test-stack.mjs', 'end-security-lock-wait', who.email)).toContain('1 security lock(s)');
   await page.goto('/uc/safe');
+  await openSecurity(page, 'lock');
   await expect(card).toContainText('The lock is off.');
   // The password changes again.
+  await openSecurity(page, 'password');
   const password = page.getByTestId('security__password');
   const next = `${who.password}-2`;
   await password.getByLabel('Current password').fill(who.password);

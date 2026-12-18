@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** Words of an own agent's automatic reviewer on its Rules page (AG-approvals-02; J-agents-05 #7). */
 const en = {
   title: 'Automatic reviewer',
   intro:
@@ -12,7 +11,7 @@ const en = {
   turnedOn: 'Automatic reviewer on.',
   turnedOff: 'Automatic reviewer off. Calls your rules ask about come to you.',
   ownerDecision: 'The owner has not chosen the reviewer’s model, so every call goes to you.',
-  engineTest: 'TEST engine: it reviews by rule from the call’s input and calls no model.',
+  engineTest: 'Rule engine: it reviews by rule from the call’s input and calls no model.',
   engineLive: 'The chosen model has no review connection yet, so every call goes to you.',
   decisionsTitle: 'Reviewer decisions',
   decisionsEmpty: 'No decisions yet. The reviewer has not been asked about a call of this agent.',
@@ -43,7 +42,7 @@ const es = {
   turnedOn: 'Revisor automático activado.',
   turnedOff: 'Revisor automático desactivado. Las llamadas que tus reglas consultan te llegan a ti.',
   ownerDecision: 'El propietario no ha elegido el modelo del revisor, así que cada llamada te llega a ti.',
-  engineTest: 'Motor TEST: revisa por reglas a partir de la entrada de la llamada y no llama a ningún modelo.',
+  engineTest: 'Motor de reglas: revisa por reglas a partir de la entrada de la llamada y no llama a ningún modelo.',
   engineLive: 'El modelo elegido aún no tiene conexión de revisión, así que cada llamada te llega a ti.',
   decisionsTitle: 'Decisiones del revisor',
   decisionsEmpty: 'Aún no hay decisiones. No se ha consultado al revisor sobre ninguna llamada de este agente.',
@@ -74,7 +73,7 @@ const fr = {
   turnedOn: 'Relecteur automatique activé.',
   turnedOff: 'Relecteur automatique désactivé. Les appels que vos règles soumettent vous reviennent.',
   ownerDecision: 'Le propriétaire n’a pas choisi le modèle du relecteur : chaque appel vous revient.',
-  engineTest: 'Moteur TEST : il relit par règles à partir de l’entrée de l’appel et n’appelle aucun modèle.',
+  engineTest: 'Moteur de règles : il relit par règles à partir de l’entrée de l’appel et n’appelle aucun modèle.',
   engineLive: 'Le modèle choisi n’a pas encore de connexion de relecture : chaque appel vous revient.',
   decisionsTitle: 'Décisions du relecteur',
   decisionsEmpty: 'Aucune décision pour l’instant. Le relecteur n’a été consulté sur aucun appel de cet agent.',

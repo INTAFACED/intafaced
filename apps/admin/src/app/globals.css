@@ -939,6 +939,17 @@ body[data-crm-view]:not([data-crm-view='enquiries']) .adm-skip-link {
   .adm-workspace > .adm-filters.is-open .adm-filter-field {
     display: flex;
   }
+  /*
+   * The two columns above are the enquiry list's search and its Filters button. A workspace form with no Filters button
+   * (/accounts: area, id, Inspect) stacks one part a row; in two columns its select was squeezed under its own name (#11477).
+   */
+  .adm-workspace > .adm-filters:not(:has(.adm-filters-toggle)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .adm-workspace > .adm-filters:not(:has(.adm-filters-toggle)) label:not(.adm-check) input {
+    flex: 1;
+    min-width: 0;
+  }
 }
 
 /* Local founder tokens. The public journey uses the same approved palette. */
@@ -956,8 +967,6 @@ body[data-crm-view]:not([data-crm-view='enquiries']) .adm-skip-link {
   --if-text-on-accent: #11170a;
   --if-radius-md: 8px;
   --if-radius-lg: 14px;
-  --if-font-display: var(--adm-font-body), 'Inter', system-ui, sans-serif;
-  --if-font-body: var(--adm-font-body), 'Inter', system-ui, -apple-system, sans-serif;
   --if-phosphor: var(--if-accent);
   /*
    * tokens.css does not define --if-black / --if-glass*. Undefined --if-black
@@ -1182,6 +1191,15 @@ code {
   display: flex;
   flex-direction: column;
   gap: var(--adm-gap);
+}
+
+/* The console's hydration gate (components/console-controls.tsx): it disables, never lays out. */
+.adm-console-controls {
+  display: contents;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .adm-pagehead {
@@ -1442,10 +1460,16 @@ code {
 }
 
 @media (max-width: 600px) {
+  /* A chip wraps between words, and breaks inside a word only when that word alone is wider than the line: never
+     'WIRE D' or 'ADMIN:COMPLIANC E' because a header squeezed it (#11455). */
   .adm-chip {
     max-width: 100%;
     white-space: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+  }
+  /* A panel's chips go under its title when both do not fit on one line, instead of squeezing either. */
+  .if-panel__header {
+    flex-wrap: wrap;
   }
 }
 
@@ -1640,6 +1664,11 @@ code {
   border-radius: var(--if-radius-md);
   font-size: 12px;
   color: var(--if-text-muted);
+}
+
+/* A chip inside a callout's sentence keeps a gap from the words either side, so their text never touches its border. */
+.adm-callout .adm-chip {
+  margin-inline: 0.25em;
 }
 
 .adm-callout strong {
@@ -2200,6 +2229,33 @@ code {
     min-height: 40px;
     padding: 8px;
     font-size: 12px;
+  }
+  /* The phone bar in two rows, so nothing runs past the right edge (#11455): the mark, the menu (it takes what is left and
+     shortens with an ellipsis) and the session first; the search and the palette opener share the second row. */
+  .adm-topbar {
+    flex-wrap: wrap;
+  }
+  .adm-topbar > .adm-nav-mobile {
+    flex: 1 1 0;
+  }
+  .adm-session,
+  .adm-session > span,
+  .adm-session button {
+    white-space: nowrap;
+  }
+  .adm-session {
+    flex: 0 0 auto;
+  }
+  .adm-topbar > .adm-console-search {
+    order: 2;
+    flex: 1 1 60%;
+  }
+  .adm-topbar .adm-console-search input {
+    flex: 1 1 auto;
+    inline-size: auto;
+  }
+  .adm-topbar > .adm-palette-open {
+    order: 2;
   }
 
   .adm-alertstrip {

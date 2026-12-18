@@ -1,18 +1,36 @@
-//! The chain's hash (`hashTx`, `packages/ledger-client/src/memory-ledger.ts`): sha256 over the previous hash, one space,
-//! and the transaction's canonical JSON (`id`, `module`, `reason`, `postedAt`, then each entry's `accountId`, `assetId`,
-//! `direction` and `amount`, in that order; amounts in `formatAmount`'s form). Reconciliation recomputes it for every
-//! stored row. The fields a row may also carry (`assetHashes`, `previousAssetHashes`, `crossShardAnchor`) are the
-//! `posting` slice's; a row without them keeps this digest.
-
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount};
 use service_kit::time::Instant;
 use sha2::{Digest, Sha256};
 
-/// `8.64e15`: the largest distance from the epoch a JavaScript `Date` holds, in milliseconds.
+use crate::posting::rules;
+
 const DATE_LIMIT_MS: i64 = 8_640_000_000_000_000;
 
-/// One entry as the hash reads it.
+pub const V2_PREFIX: &str = "v2:";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HashVersion {
+    V1,
+    V2,
+}
+
+fn is_hex64(s: &str) -> bool {
+    s.len() == 64
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+pub fn hash_version(hash: &str) -> Option<HashVersion> {
+    if is_hex64(hash) {
+        Some(HashVersion::V1)
+    } else if hash.strip_prefix(V2_PREFIX).is_some_and(is_hex64) {
+        Some(HashVersion::V2)
+    } else {
+        None
+    }
+}
+
 pub struct HashEntry<'a> {
     pub account_id: &'a str,
     pub asset_id: &'a str,
@@ -20,8 +38,6 @@ pub struct HashEntry<'a> {
     pub amount: Amount,
 }
 
-/// One transaction as the hash reads it. `posted_at_ms` is the instant as `new Date(column)` reads it: cut to the
-/// millisecond.
 pub struct HashTx<'a> {
     pub id: &'a str,
     pub module: &'a str,
@@ -30,13 +46,18 @@ pub struct HashTx<'a> {
     pub entries: &'a [HashEntry<'a>],
 }
 
-/// `hashTx(tx, previousHash)`. `None` where `toISOString` throws: an instant no JavaScript `Date` holds.
-pub fn hash_tx(tx: &HashTx<'_>, previous: Option<&str>) -> Option<String> {
-    if !(-DATE_LIMIT_MS..=DATE_LIMIT_MS).contains(&tx.posted_at_ms) {
-        return None;
-    }
-    let entries = tx
-        .entries
+pub struct HashTxV2<'a> {
+    pub id: &'a str,
+    pub idempotency_key: &'a str,
+    pub module: &'a str,
+    pub reason: &'a str,
+    pub meta: &'a Json,
+    pub posted_at_ms: i64,
+    pub entries: &'a [HashEntry<'a>],
+}
+
+fn hash_entries_json(entries: &[HashEntry<'_>]) -> Vec<Json> {
+    entries
         .iter()
         .map(|e| {
             Json::obj([
@@ -46,17 +67,22 @@ pub fn hash_tx(tx: &HashTx<'_>, previous: Option<&str>) -> Option<String> {
                 ("amount", Json::str(format_amount(e.amount))),
             ])
         })
-        .collect();
+        .collect()
+}
+
+pub fn hash_tx(tx: &HashTx<'_>, previous: Option<&str>) -> Option<String> {
+    if !(-DATE_LIMIT_MS..=DATE_LIMIT_MS).contains(&tx.posted_at_ms) {
+        return None;
+    }
     let body = Json::obj([
         ("id", Json::str(tx.id)),
         ("module", Json::str(tx.module)),
         ("reason", Json::str(tx.reason)),
         ("postedAt", Json::str(Instant(tx.posted_at_ms).iso())),
-        ("entries", Json::Array(entries)),
+        ("entries", Json::Array(hash_entries_json(tx.entries))),
     ]);
     let mut h = Sha256::new();
     h.update(previous.unwrap_or("").as_bytes());
-    // Space, not NUL: every stored `ledger_tx.hash` was written with this byte.
     h.update(b" ");
     h.update(body.compact().as_bytes());
     Some(
@@ -67,12 +93,38 @@ pub fn hash_tx(tx: &HashTx<'_>, previous: Option<&str>) -> Option<String> {
     )
 }
 
+pub fn hash_tx_v2(tx: &HashTxV2<'_>, previous: Option<&str>) -> Option<String> {
+    if !(-DATE_LIMIT_MS..=DATE_LIMIT_MS).contains(&tx.posted_at_ms) {
+        return None;
+    }
+    let Json::Object(meta_fields) = tx.meta else {
+        return None;
+    };
+    let canonical_meta = rules::canonical_meta(Some(meta_fields));
+    let body = Json::obj([
+        ("v", Json::int(2)),
+        ("id", Json::str(tx.id)),
+        ("idempotencyKey", Json::str(tx.idempotency_key)),
+        ("module", Json::str(tx.module)),
+        ("reason", Json::str(tx.reason)),
+        ("meta", canonical_meta),
+        ("postedAt", Json::str(Instant(tx.posted_at_ms).iso())),
+        ("entries", Json::Array(hash_entries_json(tx.entries))),
+    ]);
+    let mut h = Sha256::new();
+    h.update(b"v2\0");
+    h.update(previous.unwrap_or("").as_bytes());
+    h.update(b" ");
+    h.update(body.compact().as_bytes());
+    let hex: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    Some(format!("{V2_PREFIX}{hex}"))
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test: a failure is the point")]
     use super::*;
 
-    // The digests `hashTx` gives for these two transactions (node, `@intafaced/ledger-client`).
     #[test]
     fn the_digest_is_the_typescripts() {
         let entries = [
@@ -122,5 +174,78 @@ mod tests {
             entries: &[],
         };
         assert_eq!(hash_tx(&tx, None), None);
+    }
+
+    #[test]
+    fn version_2_binds_key_and_canonical_meta_and_identifies_version() {
+        let entries = [
+            HashEntry {
+                account_id: "a0000000-0000-4000-8000-000000000001",
+                asset_id: "USDT",
+                direction: "debit",
+                amount: Amount::whole(10),
+            },
+            HashEntry {
+                account_id: "a0000000-0000-4000-8000-000000000002",
+                asset_id: "USDT",
+                direction: "credit",
+                amount: Amount::whole(10),
+            },
+        ];
+        let meta_a = Json::obj([
+            ("z", Json::int(1)),
+            ("a", Json::obj([("b", Json::int(2)), ("a", Json::int(1))])),
+            ("10", Json::str("ten")),
+            ("2", Json::str("two")),
+        ]);
+        let meta_b = Json::obj([
+            ("2", Json::str("two")),
+            ("a", Json::obj([("a", Json::int(1)), ("b", Json::int(2))])),
+            ("z", Json::int(1)),
+            ("10", Json::str("ten")),
+        ]);
+        let tx_a = HashTxV2 {
+            id: "70000000-0000-4000-8000-000000000001",
+            idempotency_key: "deposit:test:v2-1",
+            module: "ledger",
+            reason: "deposit.credited",
+            meta: &meta_a,
+            posted_at_ms: 1_795_000_000_123,
+            entries: &entries,
+        };
+        let tx_b = HashTxV2 {
+            meta: &meta_b,
+            ..tx_a
+        };
+        let d_a = hash_tx_v2(&tx_a, None).unwrap();
+        let d_b = hash_tx_v2(&tx_b, None).unwrap();
+        assert_eq!(d_a, d_b, "meta key order must canonicalize identically");
+        assert_eq!(hash_version(&d_a), Some(HashVersion::V2));
+
+        let different_key = hash_tx_v2(
+            &HashTxV2 {
+                idempotency_key: "deposit:test:v2-2",
+                ..tx_a
+            },
+            None,
+        )
+        .unwrap();
+        assert_ne!(d_a, different_key);
+
+        let different_meta = Json::obj([("z", Json::int(2))]);
+        let d_meta = hash_tx_v2(
+            &HashTxV2 {
+                meta: &different_meta,
+                ..tx_a
+            },
+            None,
+        )
+        .unwrap();
+        assert_ne!(d_a, d_meta);
+
+        let v1 = "4f52510a9b1f1720b6df37043b284a9b3ed70cbf533bcde3ea2a13aec8dab173";
+        assert_eq!(hash_version(v1), Some(HashVersion::V1));
+        assert_eq!(hash_version(&format!("v3:{v1}")), None);
+        assert_eq!(hash_version("not-a-hash"), None);
     }
 }

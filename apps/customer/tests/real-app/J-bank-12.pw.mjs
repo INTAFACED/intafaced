@@ -49,7 +49,7 @@ async function previewRoom(page, path, title, room) {
   for (const panel of await engines.all()) {
     await expect(panel).toHaveAttribute('data-sample', 'true');
     await expect(panel).toHaveAttribute('aria-label', /sample data, not an offer/);
-    await expect(panel).toContainText('TEST');
+    await expect(panel).toContainText(/sample/i);
   }
 }
 
@@ -71,7 +71,7 @@ async function everyFigureTest(page) {
       const at = text.indexOf(f);
       // A figure is an amount or a rate; a count ("12 months", "Repayment 3 of 12") is not a money figure.
       if (!/%| [A-Z]{3}$/.test(f)) continue;
-      expect(text.slice(at, at + f.length + 6), `figure "${f}" says TEST`).toMatch(/TEST/);
+      expect(text.slice(at, at + f.length + 9), `figure "${f}" says (sample)`).toContain('(sample)');
     }
   }
 }
@@ -113,24 +113,26 @@ test(`${J} #1 opens the overdraft, personal loan and business term loan pages: s
   // Overdraft: the limit, rate and the cost of a month at each limit are the bank's sample figures.
   await previewRoom(page, '/bank/loans/overdraft', 'Overdraft', 'overdraft');
   const od = page.getByTestId('preview-engine').filter({ hasText: 'Interest rate a year' });
-  await expect(od).toContainText(`${view.overdraft.rate}% TEST`);
-  await expect(od).toContainText(`${view.overdraft.limits[0]} EUR TEST`);
+  await expect(od).toContainText(`${view.overdraft.rate}% (sample)`);
+  await expect(od).toContainText(`${view.overdraft.limits[0]} EUR (sample)`);
   const last = view.overdraft.monthlyCost.at(-1);
   await choose(page, 'Overdraft limit', view.overdraft.limits.indexOf(last.limit));
-  await expect(od).toContainText(`${last.cost} EUR TEST`);
-  await expect(od).toContainText(`${view.overdraft.repaymentWindowMonths} months TEST`);
-  await expect(page.getByRole('region', { name: 'Credit bureau reporting', exact: true })).toContainText('TEST');
+  await expect(od).toContainText(`${last.cost} EUR (sample)`);
+  await expect(od).toContainText(
+    `${view.overdraft.repaymentWindowMonths} ${view.overdraft.repaymentWindowMonths === 1 ? 'month' : 'months'} (sample)`,
+  );
+  await expect(page.getByRole('region', { name: 'Credit bureau reporting', exact: true })).toContainText('Sample');
   await everyFigureTest(page);
 
   // Personal loan: the calculator moves with the term, on the bank's sample table; the name stays on the page.
   await previewRoom(page, '/bank/loans/personal', 'Personal loan', 'personal_loan');
   const calc = page.getByTestId('preview-engine');
-  await expect(calc).toContainText(`${view.personalLoan.amount} EUR TEST`);
-  await expect(calc).toContainText(`${view.personalLoan.rate}% TEST`);
+  await expect(calc).toContainText(`${view.personalLoan.amount} EUR (sample)`);
+  await expect(calc).toContainText(`${view.personalLoan.rate}% (sample)`);
   for (const [i, t] of view.personalLoan.terms.entries()) {
-    await choose(page, 'Term', i, `${t.termMonths} months`);
-    await expect(calc).toContainText(`${t.monthly} EUR TEST`);
-    await expect(calc).toContainText(`${t.totalInterest} EUR TEST`);
+    await choose(page, 'Term', i, `${t.termMonths} ${t.termMonths === 1 ? 'month' : 'months'}`);
+    await expect(calc).toContainText(`${t.monthly} EUR (sample)`);
+    await expect(calc).toContainText(`${t.totalInterest} EUR (sample)`);
   }
   await page.getByLabel('Name this loan', { exact: true }).fill('TEST new bike');
   await expect(page.locator('dl[aria-label="TEST new bike"]')).toBeVisible();
@@ -141,10 +143,10 @@ test(`${J} #1 opens the overdraft, personal loan and business term loan pages: s
   const biz = page.getByTestId('preview-engine');
   for (const [i, t] of view.businessTermLoan.terms.entries()) {
     await choose(page, 'Term', i, `${t.weeks} weeks`);
-    await expect(biz).toContainText(`${t.weekly} EUR TEST`);
-    await expect(biz).toContainText(`${t.fee} EUR TEST`);
+    await expect(biz).toContainText(`${t.weekly} EUR (sample)`);
+    await expect(biz).toContainText(`${t.fee} EUR (sample)`);
   }
-  await expect(biz).toContainText(`${view.businessTermLoan.flatFee}% TEST`);
+  await expect(biz).toContainText(`${view.businessTermLoan.flatFee}% (sample)`);
   await everyFigureTest(page);
 });
 
@@ -185,7 +187,7 @@ test(`${J} #3 opens the unsecured loan schedule and changes the repayment date: 
   await previewRoom(page, '/bank/loans/schedule', 'Unsecured loan schedule', 'loan_schedule');
   const table = page.getByTestId('preview-engine').locator('table');
   await expect(table.locator('tbody tr')).toHaveCount(schedule.termMonths);
-  await expect(table.locator('tbody tr').first()).toContainText(`${schedule.rows[0].amount} EUR TEST`);
+  await expect(table.locator('tbody tr').first()).toContainText(`${schedule.rows[0].amount} EUR (sample)`);
   await everyFigureTest(page);
 
   // The policy is the owner's; blank, each value reads "not set", as the bank answers it.
@@ -214,7 +216,7 @@ test(`${J} #4 opens the credit-card application and rules: Submit shows the Prev
 
   const rows = page.getByTestId('credit-card-row');
   await expect(rows).toHaveCount(card.rows.length);
-  for (const row of await rows.all()) await expect(row).toContainText('TEST');
+  for (const row of await rows.all()) await expect(row).toContainText('Sample');
   const rules = page.getByTestId('credit-card-rules');
   for (const heading of ['Application', 'Credit limit', 'Repayment', 'Usage rules and fees', 'Statements'])
     await expect(rules.getByRole('heading', { name: heading })).toBeVisible();
@@ -252,7 +254,7 @@ test(`${J} #5 opens the revolving credit page over test data: a labelled preview
   const statement = statements.getByTestId('preview-engine');
   await expect(statement).toHaveAttribute('data-sample', 'true');
   const balance = view.rows.find((r) => r.item === 'statement_balance');
-  await expect(statement).toContainText(`${balance.figure} EUR TEST`);
+  await expect(statement).toContainText(`${balance.figure} EUR (sample)`);
   await everyFigureTest(page);
 
   await refused(page, page.getByRole('button', { name: 'Borrow', exact: true }), {

@@ -1,6 +1,9 @@
 import { copy, Text } from './copy';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { useEventListener, useMounted } from '../../shared/outside';
+import { held, useResource } from '../../shared/resource';
+import type { ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
 import { useSession } from '../session';
 import { MutationDialog, type ActionSpec, type BankActionContext } from './components';
@@ -12,9 +15,9 @@ import { WithdrawalApprovals } from './WithdrawalApprovals';
 import { WithdrawalAddresses } from './WithdrawalAddresses';
 import { ApproveAddress } from './ApproveAddress';
 import { Deposit } from './Deposit';
-import { SupportedAssets } from './SupportedAssets';
 import { pendingKey, pendingOutcomes, restorePendingOutcomes } from './pending-outcomes';
 import './money.css';
+import './bank-room.css';
 
 export function MoneyRoutes({ path }: { path: string }) {
   const { requestedLocale } = copy.useCopy();
@@ -37,7 +40,7 @@ function MoneyRooms({ path }: { path: string }) {
   )
     version.current = { api, userId, token, href: location.href, epoch: version.current.epoch + 1 };
   const context = version.current;
-  const mounted = useRef(true);
+  const mounted = useMounted(true);
   type OpenedAction = { key: number; spec: ActionSpec; context: BankActionContext };
   const original = useRef<OpenedAction | null>(null);
   const nextAction = useRef(0);
@@ -45,8 +48,6 @@ function MoneyRooms({ path }: { path: string }) {
   const rendered = useRef(rendering);
   rendered.current = rendering;
   const sameContext = () => mounted.current && version.current === context && location.href === context.href && api.canWrite();
-  // canWrite here is the API's synchronous client/session identity lease,
-  // not a service write permission. Owned reads still use their read contract.
   const sameReadContext = () => mounted.current && version.current === context && location.href === context.href && api.canWrite();
   const pending = pendingOutcomes(userId);
   const [action, setAction] = useState<OpenedAction | null>(null);
@@ -56,54 +57,36 @@ function MoneyRooms({ path }: { path: string }) {
     original.current = null;
     setAction(null);
   }
-  useLayoutEffect(() => {
-    mounted.current = true;
-    const departed = () => {
-      const previous = version.current;
-      if (previous.href === location.href) return;
-      // Observe every full-URL departure before React can batch A→B→A.
-      version.current = { ...previous, href: location.href, epoch: previous.epoch + 1 };
-      original.current = null;
-      // Unmount private fields and handlers in this event, before retained
-      // native controls can be invoked. Dispatched journal bytes stay intact.
-      flushSync(() => {
-        setAction(null);
-        invalidateNavigation((value) => value + 1);
-      });
-    };
-    window.addEventListener('popstate', departed);
-    window.addEventListener('hashchange', departed);
-    return () => {
-      mounted.current = false;
-      original.current = null;
-      window.removeEventListener('popstate', departed);
-      window.removeEventListener('hashchange', departed);
-    };
-  }, []);
-  useLayoutEffect(() => {
+  const departed = () => {
+    const previous = version.current;
+    if (previous.href === location.href) return;
+    version.current = { ...previous, href: location.href, epoch: previous.epoch + 1 };
+    original.current = null;
+    flushSync(() => {
+      setAction(null);
+      invalidateNavigation((value) => value + 1);
+    });
+  };
+  useEventListener(window, 'popstate', departed);
+  useEventListener(window, 'hashchange', departed);
+  const [contextSeen, setContextSeen] = useState(context);
+  if (context !== contextSeen) {
+    setContextSeen(context);
     if (original.current && !original.current.context.current()) discard();
-  }, [context]);
-  useEffect(() => {
-    let live = true;
-    if (userId)
-      void restorePendingOutcomes(userId)
-        .catch(() => {
-          // Unreadable or conflicting originals remain a conservative guard.
-        })
-        .finally(() => {
-          if (live && mounted.current && version.current === context) setRevision((value) => value + 1);
-        });
-    return () => {
-      live = false;
-    };
-  }, [userId, context]);
-  useEffect(() => {
-    const changed = (event: StorageEvent) => {
-      if (userId && event.key === pendingKey(userId)) setRevision((value) => value + 1);
-    };
-    window.addEventListener('storage', changed);
-    return () => window.removeEventListener('storage', changed);
-  }, [userId]);
+  }
+  useResource(
+    (): Promise<ApiResult<null>> =>
+      userId
+        ? restorePendingOutcomes(userId).then(
+            () => ({ ok: true, data: null }),
+            () => ({ ok: true, data: null }),
+          )
+        : held(),
+    `pending-restore:${userId}:${context.epoch}`,
+  );
+  useEventListener<StorageEvent>(window, 'storage', (event) => {
+    if (userId && event.key === pendingKey(userId)) setRevision((value) => value + 1);
+  });
   function open(spec: ActionSpec) {
     if (rendered.current !== rendering || !sameContext() || !userId || original.current) return;
     if (pendingOutcomes(userId).length) {
@@ -122,10 +105,8 @@ function MoneyRooms({ path }: { path: string }) {
   const match = pathname.match(/^\/(?:portfolio|money\/asset)\/([^/]+)(\/repeat-buy)?$/);
   let content;
   if (pathname === '/uc/recharge') content = <Deposit />;
-  else if (pathname === '/uc/assets') content = <SupportedAssets />;
   else if (pathname === '/uc/withdraw/address')
     content = <WithdrawalAddresses key={`addresses:${revision}:${context.epoch}`} open={open} />;
-  // Read once: the page takes the link's token out of the address bar.
   else if (pathname === '/approveAddress') content = <ApproveAddress search={new URL(context.href).search} />;
   else if (pathname === '/uc/withdraw/allowlist')
     content = (

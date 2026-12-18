@@ -1,21 +1,32 @@
 import http from 'node:http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
+import fc from 'fast-check';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { VenueRefusalError, type PlaceUserOrderIntent, type PreparedVenueAction, type VenueTrigger } from '@intafaced/venue-contracts';
+import {
+  VenueRefusalError,
+  venueClientOrderId,
+  type PlaceUserOrderIntent,
+  type PreparedVenueAction,
+  type VenueTrigger,
+} from '@intafaced/venue-contracts';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, UserVenueDoorError, type BuilderFeeValue } from './user-venue-door.js';
-
-// J-derivatives-04 #6 at the door (its words of 17 Nov 2026): one take profit and one stop loss for the whole position may
-// rest together; part ones don't count; another whole close is refused before anything is prepared. Against the TEST
-// venue simulator over loopback HTTP, on a TEST long of 1 ETH-PERP. Every figure is TEST.
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111f6';
@@ -26,7 +37,7 @@ const principal = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade J-derivatives-04 whole close')));
@@ -57,7 +68,6 @@ const sell = (k: string, over: Partial<PlaceUserOrderIntent> = {}): PlaceUserOrd
   builderFee: null,
   ...over,
 });
-/** A trigger order closing the long: a take profit above the TEST mark (3000), a stop loss below it. */
 const trigger = (k: string, role: VenueTrigger['role'], amount = '1'): PlaceUserOrderIntent =>
   sell(k, {
     type: 'market',
@@ -81,7 +91,14 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
   const account = () => ({ venueId: venue.sim.venue.id, owner, subAccount: null });
 
   beforeAll(async () => {
-    venue = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532, ordersPerAction: 10 });
+    venue = await startTestVenueServer({
+      host: '127.0.0.1',
+      port: 0,
+      appEnv: 'test',
+      chainId: 84532,
+      ordersPerAction: 10,
+      cancelsPerAction: 10,
+    });
     await seedTestVenue(venue.sim);
     venue.sim.deposit(account(), 'USDC', a('100000'), 'deposit:test:jd4-whole-close');
     d = new UserVenueDoor({
@@ -90,7 +107,7 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
       store,
       stepUp: noStepUp,
       builder: BUILDER,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(['ETH-PERP'])),
       slippageCapBps: 50,
       closeSlippageBps: 1000,
@@ -106,11 +123,10 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
   });
   afterAll(async () => closeServer(venue.server));
 
-  async function run(intent: Parameters<UserVenueDoor['prepare']>[1]['intent'], actionKey?: string) {
-    const prepared = await d.prepare(principal, { owner, signer, intent, ...(actionKey ? { actionKey } : {}) });
+  async function run(intent: Parameters<UserVenueDoor['prepare']>[1]['intent'], actionKey?: string, removesStop = false) {
+    const prepared = await d.prepare(principal, { owner, signer, intent, removesStop, ...(actionKey ? { actionKey } : {}) });
     return d.submit(principal, prepared.actionKey, await sign(prepared.prepared));
   }
-  /** Our door's refusal, or null when the door let the order through to the venue (which may still refuse it itself). */
   async function refusal(intent: PlaceUserOrderIntent): Promise<UserVenueDoorError | null> {
     try {
       await d.prepare(principal, { owner, signer, intent });
@@ -130,7 +146,6 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
     };
     const keyed = (k: string, intent: PlaceUserOrderIntent): PlaceUserOrderIntent => ({ ...intent, clientOrderKey: k });
     const taken = { code: 'trade.venue_whole_close_taken', status: 409 };
-    // Two whole take profits, or two whole stop losses, or a whole limit after both: refused, the sibling named.
     await expect(
       batch('two-tps', (k) => [keyed(`${k}:1`, trigger('x', 'take_profit')), keyed(`${k}:2`, trigger('x', 'take_profit'))]),
     ).rejects.toMatchObject({ ...taken, message: expect.stringContaining(`batch:${owner}:two-tps:1, earlier in this batch`) });
@@ -145,8 +160,6 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
       ]),
     ).rejects.toMatchObject(taken);
     for (const name of ['two-tps', 'two-sls', 'tp-sl-limit']) expect(await store.find(USER, `batch:${owner}:${name}`), name).toBeNull();
-    // One whole take profit and one whole stop loss together, and part ones beside them, pass the door (this TEST venue
-    // then signs trigger orders only one by one: its own refusal, not ours).
     const passes = (p: Promise<unknown>) =>
       p.then(
         () => true,
@@ -164,7 +177,6 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
         ]),
       ),
     ).toBe(true);
-    // A whole limit close and a part one, with no whole take profit or stop loss beside them, pass the door.
     expect(
       await passes(batch('limits', (k) => [keyed(`${k}:limit`, sell('x')), keyed(`${k}:part`, sell('x', { amount: a('0.2') }))])),
     ).toBe(true);
@@ -176,7 +188,6 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
     expect((await run(trigger('tp-whole', 'take_profit'))).outcome).toMatchObject({ accepted: true });
     expect((await run(trigger('sl-part', 'stop_loss', '0.5'))).outcome).toMatchObject({ accepted: true });
     expect((await run(trigger('sl-whole', 'stop_loss'))).outcome).toMatchObject({ accepted: true });
-    // A second part one still rests: parts don't count.
     expect((await run(trigger('tp-part-2', 'take_profit', '0.3'))).outcome).toMatchObject({ accepted: true });
     expect(await resting()).toHaveLength(5);
   });
@@ -187,7 +198,6 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
       ['tp-whole-2', trigger('tp-whole-2', 'take_profit')],
       ['sl-whole-2', trigger('sl-whole-2', 'stop_loss')],
       ['limit-whole', sell('limit-whole')],
-      // More than the position is a whole close too.
       ['limit-more', sell('limit-more', { amount: a('1.5') })],
     ] as const) {
       const refused = await refusal(intent);
@@ -207,13 +217,117 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
 
   it('only its own role is taken while the other whole one is missing', async () => {
     const sl = (await resting()).find((o) => o.trigger?.role === 'stop_loss' && o.remaining === a('1'))!;
-    expect((await run({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: `order:${owner}:sl-whole` })).outcome).toMatchObject({
-      accepted: true,
-    });
+    expect(
+      (await run({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: `order:${owner}:sl-whole` }, undefined, true)).outcome,
+    ).toMatchObject({ accepted: true });
     expect((await resting()).some((o) => o.venueClientOrderId === sl.venueClientOrderId)).toBe(false);
     expect((await refusal(trigger('tp-whole-3', 'take_profit')))?.code).toBe('trade.venue_whole_close_taken');
-    // A whole limit close is refused only while both rest; a whole stop loss may rest again.
     expect(await refusal(sell('limit-whole-2'))).toBeNull();
     expect((await run(trigger('sl-whole-again', 'stop_loss'))).outcome).toMatchObject({ accepted: true });
+  });
+
+  it('a resting stop is never amended or replaced as a plain limit: refused by name, nothing prepared, the stop untouched (#12954)', async () => {
+    const stop = (await resting()).find(
+      (o) => o.venueClientOrderId?.length && o.trigger?.role === 'stop_loss' && o.remaining === a('0.5'),
+    )!;
+    expect(stop.trigger).toMatchObject({ price: a('2800'), role: 'stop_loss', state: 'waiting' });
+    const before = await resting();
+    const changes = [
+      [
+        `amend:${owner}:stop`,
+        { kind: 'amend_order', symbol: 'ETH-PERP', venueClientOrderId: stop.venueClientOrderId!, amount: a('0.4'), price: stop.price },
+      ],
+      [
+        `replace:${owner}:stop`,
+        {
+          kind: 'replace_order',
+          symbol: 'ETH-PERP',
+          venueClientOrderId: stop.venueClientOrderId!,
+          order: sell('stop-as-limit', { amount: a('0.4'), price: a('2800') }),
+        },
+      ],
+    ] as const;
+    for (const [actionKey, intent] of changes) {
+      const refused = await d.prepare(principal, { owner, signer, intent, actionKey }).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(refused, intent.kind).toBeInstanceOf(UserVenueDoorError);
+      expect((refused as UserVenueDoorError).code).toBe('trade.venue_order_is_trigger');
+      expect((refused as UserVenueDoorError).status).toBe(409);
+      expect((refused as UserVenueDoorError).message).toContain('a stop loss changes only by moving its trigger');
+      expect(await store.find(USER, actionKey), actionKey).toBeNull();
+    }
+    expect(await resting()).toEqual(before);
+  });
+
+  it("a stop move's new whole stop is judged without the one it replaces, and the old one is cancelled after it rests", async () => {
+    const wholeStops = async () => (await resting()).filter((o) => o.trigger?.role === 'stop_loss' && o.remaining === a('1'));
+    const [old] = await wholeStops();
+    expect(old?.venueClientOrderId).toBeTruthy();
+    const tp = (await resting()).find((o) => o.trigger?.role === 'take_profit' && o.remaining === a('1'))!;
+    const moved = trigger('sl-moved', 'stop_loss');
+    const prepareMove = (replacesClose: string) =>
+      d.prepare(principal, { owner, signer, intent: moved }, { replacesClose }).then(
+        (p) => p,
+        (e: unknown) => e,
+      );
+    expect(((await prepareMove(tp.venueClientOrderId!)) as UserVenueDoorError).code).toBe('trade.venue_whole_close_taken');
+    expect((await refusal(moved))?.code).toBe('trade.venue_whole_close_taken');
+    const prepared = await prepareMove(old!.venueClientOrderId!);
+    expect(prepared).not.toBeInstanceOf(Error);
+    const p = prepared as Awaited<ReturnType<UserVenueDoor['prepare']>>;
+    expect((await d.submit(principal, p.actionKey, await sign(p.prepared))).outcome).toMatchObject({ accepted: true });
+    expect(await wholeStops()).toHaveLength(2);
+    expect(
+      (await run({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: `order:${owner}:sl-whole-again` })).outcome,
+    ).toMatchObject({ accepted: true });
+    const left = await wholeStops();
+    expect(left).toHaveLength(1);
+    expect(left[0]?.venueClientOrderId).not.toBe(old!.venueClientOrderId);
+  });
+
+  // Catches: any flow that cancels a stop before its replacement rests, through either cancel, without saying the person asked for it; the order of two calls is no type's business.
+  it('no run of cancels and stops leaves the position with less stop than it had, unless the person asked for the stop to go', async () => {
+    const cover = async () => {
+      const stops = (await resting()).filter((o) => o.trigger?.role === 'stop_loss').reduce((sum, o) => sum + o.remaining, 0n);
+      return stops < a('1') ? stops : a('1');
+    };
+    const placed: string[] = [];
+    let n = 0;
+    const step = fc.record({
+      does: fc.constantFrom('stop', 'cancel', 'cancel_many', 'asked'),
+      tenths: fc.integer({ min: 1, max: 9 }),
+      pick: fc.nat(),
+    });
+    await fc.assert(
+      fc.asyncProperty(fc.array(step, { minLength: 2, maxLength: 8 }), async (steps) => {
+        for (const { does, tenths, pick } of steps) {
+          const before = await cover();
+          n += 1;
+          const stops = (await resting()).filter((o) => o.trigger?.role === 'stop_loss');
+          const target = stops[pick % Math.max(1, stops.length)];
+          if (does === 'stop' || !target) {
+            placed.push(`prop-${n}`);
+            await run(trigger(`prop-${n}`, 'stop_loss', `0.${tenths}`));
+            continue;
+          }
+          const id = target.venueClientOrderId!;
+          const ours = placed.find((k) => venueClientOrderId(venue.sim.venue.id, `order:${owner}:${k}`).toLowerCase() === id.toLowerCase());
+          const intent =
+            does === 'cancel_many' || !ours
+              ? { kind: 'cancel_orders' as const, orders: [{ symbol: 'ETH-PERP', venueClientOrderId: id }] }
+              : { kind: 'cancel_order' as const, symbol: 'ETH-PERP', clientOrderKey: `order:${owner}:${ours}` };
+          const said = await run(intent, `cancel:${owner}:prop-${n}`, does === 'asked').then(
+            () => 'sent',
+            (e: unknown) => (e instanceof UserVenueDoorError ? e.code : e),
+          );
+          expect(['sent', 'trade.venue_stop_left_open']).toContain(said);
+          if (does === 'asked') expect(said).toBe('sent');
+          else expect(await cover()).toBe(before);
+        }
+      }),
+      { numRuns: 15 },
+    );
   });
 });

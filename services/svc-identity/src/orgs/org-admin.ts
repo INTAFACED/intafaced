@@ -1,11 +1,3 @@
-/**
- * Organisation reads and membership upkeep (I-account-lifecycle-05, first half).
- *
- * `listOrgs` returns the caller's own organisations. `getOrg` returns one organisation and its members to a member
- * only; anyone else gets the same not-found as a missing organisation. `removeOrgMember` lets an admin remove a
- * member, or any member remove themselves, and never leaves an organisation without an admin. `renameOrg` is admin
- * only. Every change is one transaction with its history row. No balance, no ledger, no KYC shortcut.
- */
 import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
 import { OrgError, requireActorId, requireMemberId, requireOrgId, requireOrgRole, type OrgRole } from './org-service.js';
@@ -54,7 +46,6 @@ export async function getOrg(sql: Sql, actorUserId: string | null | undefined, o
       EXISTS (SELECT 1 FROM organization_members m WHERE m.org_id = o.id AND m.user_id = ${actor}) AS is_member
     FROM organizations o WHERE o.id = ${org}
   `;
-  // A non-member cannot tell an organisation that exists from one that does not.
   if (!row || !row.is_member) throw new OrgError('Organization not found', 'org.not_found');
   const members = await sql<Array<{ user_id: string; handle: string; role: string; created_at: Date }>>`
     SELECT m.user_id, u.handle, m.role, m.created_at
@@ -71,7 +62,6 @@ export async function getOrg(sql: Sql, actorUserId: string | null | undefined, o
   };
 }
 
-/** Locks the organisation row and returns the actor's seat, or the not-found / not-a-member refusals. */
 async function lockedSeat(tx: Queryable, actor: string, org: string): Promise<{ name: string; role: OrgRole }> {
   const [row] = await tx<Array<{ name: string }>>`SELECT name FROM organizations WHERE id = ${org} FOR UPDATE`;
   if (!row) throw new OrgError('Organization not found', 'org.not_found');
@@ -95,13 +85,11 @@ export async function removeOrgMember(
     const [target] = await tx<Array<{ role: string }>>`SELECT role FROM organization_members WHERE org_id = ${org} AND user_id = ${member}`;
     if (!target) throw new OrgError('Member not found', 'org.member_not_found');
     if (requireOrgRole(target.role) === 'admin') {
-      // Lock every admin seat so a concurrent removal or role change cannot leave the organisation with none.
       const admins = await tx<Array<{ user_id: string }>>`
         SELECT user_id FROM organization_members WHERE org_id = ${org} AND role = 'admin' ORDER BY user_id FOR UPDATE`;
       if (admins.length <= 1) throw new OrgAdminError('An organization must keep at least one admin', 'org.last_admin');
     }
     await tx`DELETE FROM organization_members WHERE org_id = ${org} AND user_id = ${member}`;
-    // A developer role (J-developer-15 #4) ends with the seat, so someone removed and added again starts with none.
     await tx`DELETE FROM org_developer_roles WHERE org_id = ${org} AND user_id = ${member}`;
     await tx`
       INSERT INTO organization_history (org_id, actor_id, kind, subject_id, before)

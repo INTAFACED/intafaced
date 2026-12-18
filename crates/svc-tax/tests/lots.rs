@@ -1,4 +1,3 @@
-//! `lots.test.ts`, case for case.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,

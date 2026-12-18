@@ -46,16 +46,10 @@ import {
   PAY_FOUNDER_ADMIN_APPROVALS_LIST,
 } from '@intafaced/contracts/pay-founder-admin-procedures';
 
-/**
- * One loader per page. Each returns named outcomes (`PayCallResult`), never
- * throws on a refusal, and never fills a gap with a made-up number: a stubbed
- * procedure (`pay.not_built`) comes back as `not_built` and the page says so.
- */
+const DASHBOARD_DAYS = 7;
+const SERIES_DAYS = 30;
 
-export const DASHBOARD_DAYS = 7;
-export const SERIES_DAYS = 30;
-
-export const METRIC_PRESETS = ['today', 'rolling_7d', 'rolling_30d'] as const;
+const METRIC_PRESETS = ['today', 'rolling_7d', 'rolling_30d'] as const;
 export type MetricPreset = (typeof METRIC_PRESETS)[number];
 
 export function parsePreset(value: string | string[] | undefined): MetricPreset {
@@ -68,7 +62,6 @@ const dayWindow = (day: string) => ({ kind: 'range' as const, from: midnight(day
 
 export interface DashboardData {
   readonly today: PayCallResult<FounderGlobalMetrics>;
-  /** Oldest first, ending with today. `result` for today re-uses the preset read. */
   readonly days: readonly { day: string; result: PayCallResult<FounderGlobalMetrics> }[];
   readonly generatedAt: string;
 }
@@ -90,7 +83,7 @@ export async function loadDashboard(
   };
 }
 
-export function loadMerchantList(ctx: PayCallContext, query: MerchantListQuery): Promise<PayCallResult<FounderMerchantList>> {
+function loadMerchantList(ctx: PayCallContext, query: MerchantListQuery): Promise<PayCallResult<FounderMerchantList>> {
   return payRecordCall(ctx, PAY_FOUNDER_ADMIN_MERCHANTS_LIST, listInputFor(query));
 }
 
@@ -98,11 +91,6 @@ export interface MerchantDetailData {
   readonly metrics: PayCallResult<MerchantMetricsSnapshot>;
   readonly series: PayCallResult<MerchantMetricsSeries>;
   readonly drilldown: PayCallResult<FounderMerchantDrilldown>;
-  /**
-   * The merchant's own list row, read for its name. The drill-down is the intended
-   * source and is not built on the service yet; this keeps the page title honest
-   * in the meantime. A failed read means "name unknown", never "no name".
-   */
   readonly identity: PayCallResult<FounderMerchantList>;
 }
 
@@ -156,11 +144,8 @@ export function loadRegistryHistory(
 export interface TreasuryData {
   readonly exposure: PayCallResult<FounderTreasuryExposure>;
   readonly halts: PayCallResult<PayHaltEvent[]>;
-  /** Current halt switches and the auto-trip posture (`payHalts.operatorStatus`). */
   readonly status: PayCallResult<PayHaltOperatorStatus>;
-  /** Clears one founder proposed and a different founder has not yet confirmed (`payHalts.pendingClears`). */
   readonly pending: PayCallResult<{ proposals: PayHaltPendingClear[]; nextCursor: string | null }>;
-  /** When the halt reads were taken. Halts are read live from the store, so this is the as-of time. */
   readonly readAt: string;
 }
 
@@ -174,13 +159,10 @@ export async function loadTreasury(ctx: PayCallContext, now: Date = new Date()):
   return { exposure, halts, status, pending, readAt: now.toISOString() };
 }
 
-// ── merchant drill-down tabs: Controls, Approvals, Halts ────────────────────
-
 export interface ControlsData {
   readonly profile: PayCallResult<MerchantControlProfile>;
   readonly usage: PayCallResult<UsageView>;
   readonly tiers: PayCallResult<TierView[]>;
-  /** Live pricing rules of the global layer, this merchant's tier layer and this merchant's own layer. */
   readonly pricing: PayCallResult<PricingRuleView[]>;
   readonly readAt: string;
 }
@@ -193,7 +175,6 @@ export async function loadMerchantControls(ctx: PayCallContext, merchantId: stri
     payRecordRead(ctx, PAY_FOUNDER_ADMIN_CONTROL_MERCHANT_USAGE, { merchantId }, asUsage),
     payRecordRead(ctx, PAY_FOUNDER_ADMIN_CONTROL_TIERS_LIST, {}, (raw) => asList(raw, asTier)),
   ]);
-  // The tier layer is only asked for when the merchant has a tier; the first failure of the three layers is the one shown.
   const layers: Array<Promise<PayCallResult<PricingRuleView[]>>> = [
     payRecordRead(ctx, PAY_FOUNDER_ADMIN_CONTROL_PRICING_RULES, { layer: 'global' }, parseRules),
     payRecordRead(ctx, PAY_FOUNDER_ADMIN_CONTROL_PRICING_RULES, { layer: 'merchant', scopeId: merchantId }, parseRules),
@@ -209,16 +190,14 @@ export async function loadMerchantControls(ctx: PayCallContext, merchantId: stri
   return { profile, usage, tiers, pricing, readAt: now.toISOString() };
 }
 
-export const APPROVAL_PAGE = 200;
-export const APPROVAL_MAX_PAGES = 5;
+const APPROVAL_PAGE = 200;
+const APPROVAL_MAX_PAGES = 5;
 
 export interface ApprovalQueueData {
   readonly approvals: FounderApprovalQueueItem[];
-  /** True when the queue is longer than the pages read; the page says so rather than implying it is complete. */
   readonly truncated: boolean;
 }
 
-/** Every payout approval waiting at the founder step, oldest first. The service pages by sequence; this reads a bounded number of pages. */
 export async function loadApprovalQueue(ctx: PayCallContext): Promise<PayCallResult<ApprovalQueueData>> {
   const approvals: FounderApprovalQueueItem[] = [];
   let cursor: string | undefined;
@@ -232,8 +211,7 @@ export async function loadApprovalQueue(ctx: PayCallContext): Promise<PayCallRes
   return { kind: 'ok', data: { approvals, truncated: true } };
 }
 
-/** Merchant names for a set of ids, one exact-id read each, bounded. A merchant whose name could not be read maps to `undefined`. */
-export async function loadMerchantNames(ctx: PayCallContext, ids: readonly string[]): Promise<Map<string, string | null>> {
+async function loadMerchantNames(ctx: PayCallContext, ids: readonly string[]): Promise<Map<string, string | null>> {
   const unique = [...new Set(ids)].slice(0, 40);
   const out = new Map<string, string | null>();
   await Promise.all(
@@ -291,7 +269,6 @@ export async function loadMerchantHalts(ctx: PayCallContext, merchantId: string,
 
 export interface MerchantListPageData {
   readonly list: PayCallResult<FounderMerchantList>;
-  /** Status and KYB counts for the KPI strip. A failure here only removes the strip. */
   readonly counts: PayCallResult<FounderGlobalMetrics>;
 }
 

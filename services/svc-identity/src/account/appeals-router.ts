@@ -45,7 +45,6 @@ function mapError(err: unknown): never {
   throw toTrpcError(err);
 }
 
-/** The person's own appeals: a live session of the account holder, never an API key or a sub-account. */
 function refuseDelegated(ctx: Context): void {
   const p = ctx.principal;
   if (!p || p.kid || p.sub_account)
@@ -56,7 +55,6 @@ function refuseDelegated(ctx: Context): void {
     });
 }
 
-/** A decision is a person's at the console with a second factor: never a service, an API key or a sub-account. */
 function refuseNonOperator(ctx: Context): void {
   const p = ctx.principal;
   if (!p || p.kid || p.sub_account)
@@ -64,25 +62,17 @@ function refuseNonOperator(ctx: Context): void {
   if (!p.mfa) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'A second factor is required', cause: { code: 'mfa.required' } });
 }
 
-/**
- * `accountAppeal` (I-account-lifecycle-12). `submit` and `mine` are the account holder's, `submitSignedOut` a
- * staff-frozen holder's; `queue` and `decide` are
- * compliance's (`admin:compliance`, a person with a second factor). Mounted on its own so it shares no file with the
- * `account.*` change doors or `accountStatus`.
- */
+const inlineSchema1 = z.object({ limit: z.number().int().min(1).max(100) }).strict();
+const inlineSchema2 = z.object({ appeals: z.array(appealForStaffSchema) });
+
 export function createAppealsRouter(appeals: AccountAppeals, auth: Pick<AuthService, 'proveAppellant'>) {
   return router({
     accountAppeal: router({
-      /**
-       * A staff-frozen person cannot sign in, so their appeal is filed here, signed out: the sign-in name and password
-       * prove the account exactly as sign-in does (lockout, one answer for an unknown name and a wrong password), and only
-       * then is the state named.
-       */
       submitSignedOut: mountRecord(
         IDENTITY_ACCOUNT_APPEAL_SUBMIT_SIGNED_OUT,
         async ({ input }) => {
           try {
-            const proved = await auth.proveAppellant({ identifier: input.identifier, password: input.password });
+            const proved = await auth.proveAppellant(input);
             return await appeals.submitSignedOut(proved, { text: input.text, clientRequestId: input.clientRequestId });
           } catch (err) {
             return mapError(err);
@@ -111,8 +101,8 @@ export function createAppealsRouter(appeals: AccountAppeals, auth: Pick<AuthServ
         codedRefusal,
       ),
       queue: scopedProcedure('admin:compliance', { person: true })
-        .input(z.object({ limit: z.number().int().min(1).max(100) }).strict())
-        .output(z.object({ appeals: z.array(appealForStaffSchema) }))
+        .input(inlineSchema1)
+        .output(inlineSchema2)
         .query(async ({ ctx, input }) => {
           refuseNonOperator(ctx);
           return { appeals: await appeals.queue(input.limit) };

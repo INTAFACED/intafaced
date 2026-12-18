@@ -2,8 +2,6 @@ import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { BusinessCategory, CategoryPolicyPreview, CategoryPolicyPreviewInput } from '@intafaced/contracts/business-category';
 import type { ApprovalView, RefusalView } from './registry-client';
 
-/** Browser hop to `/api/merchants/categories`. The CSRF nonce is fetched per call; no token is ever stored. */
-
 export type CategoryReply =
   | {
       readonly ok: true;
@@ -22,8 +20,8 @@ export type CategoryRequest =
 
 const UNREACHABLE: RefusalView = {
   title: 'Could not reach the console',
-  body: 'The request did not get through, so nothing was changed.',
-  next: 'Check your connection and try again.',
+  body: 'This may or may not have been saved.',
+  next: 'Check before sending it again.',
   code: null,
   requestId: null,
 };
@@ -72,7 +70,6 @@ export async function postCategory(request: CategoryRequest): Promise<CategoryRe
   }
 }
 
-/** What the first founder copies to the second: the change and the approval reference, nothing else. */
 export function categoryHandoff(change: CategoryPolicyPreviewInput, approvalId: string): string {
   return JSON.stringify({ kind: 'business_category', approvalId, change }, null, 2);
 }
@@ -84,7 +81,6 @@ export const CLASS_WORDS: Record<string, string> = {
   prohibited: 'Prohibited',
 };
 
-/** What each class does, in the words the console and the business both read. */
 export const CLASS_RULE: Record<string, string> = {
   standard: 'Every rail: cards, crypto-native and bank transfer. No extra documents.',
   permissionless: 'Crypto-native payments only. No extra documents.',

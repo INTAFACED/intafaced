@@ -1,11 +1,3 @@
-//! `team/team-moderation.db.test.ts` in Rust, against Postgres: course team roles (AC-roles-01) and discussion
-//! moderation (AC-rooms-02).
-//!
-//! Roles narrow a founder only where they hold one; a role change waits for a second founder; nobody gives a role above
-//! their own; a switched-off custom role permits nothing; a blank custom role limit refuses by name. A report is one per
-//! account; the queue lists reported posts still showing; a read-only session deletes nothing; a delete needs a reason
-//! and a moderator's role, leaves learner reads, keeps the row, and waits in the outbox until the bus took the author's
-//! notice; bulk delete takes one course's posts and no other course's.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -64,7 +56,6 @@ const LIMITS: Limits = Limits {
     image_max_bytes: None,
 };
 
-/// A published course created by founder A, with the author and the peer enrolled.
 fn a_course(db: &TestDb, slug: &str) -> String {
     let id = course(db, slug, "published", A, NOW_ISO);
     for user in [AUTHOR, PEER] {
@@ -73,7 +64,6 @@ fn a_course(db: &TestDb, slug: &str) -> String {
     id
 }
 
-/// A post in the General topic, numbered by `seq`.
 fn post(store: &Store, slug: &str, user_id: &str, seq: &mut u32) -> String {
     *seq += 1;
     let title = format!("TEST post {seq}");
@@ -121,7 +111,6 @@ fn propose(
     )
 }
 
-/// Founder A gives founder B `role` on the course and founder B confirms it.
 fn give(store: &Store, course_id: Option<&str>, role: &str) -> Json {
     let req = format!("r-{role}-{}", course_id.unwrap_or("null"));
     let change = propose(store, course_id, B, role, &req, A).unwrap();
@@ -143,8 +132,6 @@ fn ids(list: &Json) -> Vec<String> {
         .collect()
 }
 
-// ── course team roles (AC-roles-01) ───────────────────────────────────────────
-
 #[test]
 fn a_role_change_waits_for_a_second_founder_and_the_proposer_cannot_confirm_it() {
     let Some((db, store)) = setup() else { return };
@@ -161,7 +148,6 @@ fn a_role_change_waits_for_a_second_founder_and_the_proposer_cannot_confirm_it()
         )),
         "academy.second_founder_required"
     );
-    // A retry of the same proposal is the same change.
     let again = propose(&store, Some(&c), B, "moderator", "r1", A).unwrap();
     assert_eq!(s(&again, "id"), s(&change, "id"));
     let done = team::confirm(&Db(&store), &s(&change, "id"), founder(B), now()).unwrap();
@@ -174,7 +160,6 @@ fn a_role_change_waits_for_a_second_founder_and_the_proposer_cannot_confirm_it()
             permissions: strings(&["discussion.moderate", "discussion.endorse"]),
         }
     );
-    // Only on that course: elsewhere B keeps the founder's reach.
     let other = a_course(&db, "team-b");
     assert!(!permissions_of(&db, B, &other).narrowed);
 }
@@ -288,8 +273,6 @@ fn a_blank_custom_role_limit_refuses_by_name_with_it_set_the_role_saves_and_swit
     );
 }
 
-// ── discussion moderation (AC-rooms-02) ───────────────────────────────────────
-
 fn no_log(_: &str, _: &str) {}
 
 fn outbox(bus: &FakeBus) -> Outbox<'_> {
@@ -300,7 +283,6 @@ fn outbox(bus: &FakeBus) -> Outbox<'_> {
     }
 }
 
-/// The notices the bus took, as the TypeScript test's `ModerationNotice` list.
 fn notices(bus: &FakeBus) -> Vec<Json> {
     bus.sent()
         .into_iter()
@@ -404,7 +386,6 @@ fn a_delete_needs_a_reason_and_a_moderator_role_it_leaves_learner_reads_keeps_th
         )),
         "academy.reason_required"
     );
-    // Limited staff on the course may not moderate.
     give(&store, Some(&c), "limited_staff");
     assert_eq!(
         code(moderation::delete_post(
@@ -439,7 +420,6 @@ fn a_delete_needs_a_reason_and_a_moderator_role_it_leaves_learner_reads_keeps_th
         notices(&bus),
         vec![notice(&id, "TEST mod-b", 1, "TEST off-topic")]
     );
-    // A repeat answers with the same event and tells nobody again.
     let again = event(
         moderation::delete_post(
             &Db(&store),
@@ -453,7 +433,6 @@ fn a_delete_needs_a_reason_and_a_moderator_role_it_leaves_learner_reads_keeps_th
     );
     assert_eq!(s(&again, "id"), id);
     assert_eq!(notices(&bus).len(), 1);
-    // Gone from learners, the reply with it; the queue has no open report; the row is kept with who and why.
     assert_eq!(
         discussion::posts(&Db(&store), PEER, "mod-b", "general", 50).unwrap(),
         Json::Array(vec![])
@@ -554,7 +533,6 @@ fn bulk_delete_takes_one_authors_posts_in_one_course_and_none_elsewhere() {
         notices(&bus),
         vec![notice(&s(&ev, "id"), "TEST mod-x", 2, "TEST spam account")]
     );
-    // Nothing left to delete: a second bulk delete is recorded with 0 posts and tells nobody.
     let none = event(
         moderation::bulk_delete(
             &Db(&store),
@@ -571,10 +549,6 @@ fn bulk_delete_takes_one_authors_posts_in_one_course_and_none_elsewhere() {
     assert_eq!(notices(&bus).len(), 1);
 }
 
-// ── through the door ──────────────────────────────────────────────────────────
-
-/// The router's own checks on a team call: a read-only session may not propose; a founder's proposal waits; the same
-/// founder confirming it is refused by its code.
 #[test]
 fn the_door_answers_a_team_change_and_refuses_its_proposer_confirming_it() {
     let Some((db, store)) = setup() else { return };
@@ -616,4 +590,27 @@ fn the_door_answers_a_team_change_and_refuses_its_proposer_confirming_it() {
     ));
     assert_eq!(s(&done, "state"), "confirmed");
     assert_eq!(s(&done, "confirmedBy"), B);
+}
+
+#[test]
+fn a_narrowed_founder_without_roles_assign_cannot_create_a_custom_role() {
+    let Some((db, store)) = setup() else { return };
+    give(&store, None, "limited_staff");
+    let attempt = team::save_custom_role(
+        &Db(&store),
+        Some(5),
+        &SaveCustomRole {
+            name: "report_viewer",
+            permissions: strings(&["reports"]),
+            reason: "TEST",
+            request_id: "cr-narrowed",
+            caller: founder(B),
+            now: now(),
+        },
+    );
+    assert_eq!(code(attempt), "academy.permission_denied");
+    assert_eq!(
+        one(&db, "SELECT count(*)::text FROM academy.custom_roles"),
+        "0"
+    );
 }

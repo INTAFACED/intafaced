@@ -1,5 +1,3 @@
-// volt-room: /pay/developer/docs
-// volt-room: portal:developer-docs
 import { ReadingTemplate, Tabs, type RoomState } from '@intafaced/ui/lit/templates';
 import { useMerchantAccess } from '../../access/MerchantAccess';
 import { portalCopy } from '../../copy';
@@ -11,12 +9,6 @@ import { Docs } from './Docs';
 
 const HERE = '/pay/developer/docs';
 
-/**
- * /pay/developer/docs (the merchant portal's developer-docs page), on the reading template: how to start, keys and
- * scopes, signing a request, the events we send with their catalogue and the receiver's guide and checker, and the
- * libraries that are not published. The developer pages stay one link each. The page draws its own title, so the
- * portal frame draws none for it; a person with no merchant account is sent to set one up, as every developer page does.
- */
 export function DocsRoom({ api }: { api?: Pick<SettingsBApi, 'webhookCatalogue' | 'webhookGuide'> }) {
   const { t } = c.useCopy();
   const { t: p } = portalCopy.useCopy();

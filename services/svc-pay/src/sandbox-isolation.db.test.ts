@@ -1,3 +1,4 @@
+import { payLedgerOver } from './ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +20,7 @@ import {
   userAvailable,
   parseAmount as amt,
   type AccountRef,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { PayService } from './payment-service.js';
 import { createPayRouter } from './router.js';
@@ -33,11 +34,6 @@ import { CryptoNativeAdapter } from './rails/crypto-native.js';
 import { BankPayoutAbsentAdapter } from './rails/bank-payout.js';
 import { MemoryChain } from './rails/chain-port.js';
 
-/**
- * A sandbox key, a test card, and the card-sandbox dispute simulator must not
- * post a live settlement, a live payout, chargebackOpen, or any other recipe
- * against the live book.
- */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -55,9 +51,6 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
   if (envUrl) {
     const parsed = new URL(envUrl);
     const name = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
-    // createTestDatabase refuses an admin connection whose database does not
-    // end in _test. The shared lead Postgres is named "test"; intafaced_test
-    // is already on that server.
     if (!name.endsWith('_test')) parsed.pathname = '/intafaced_test';
     return { url: parsed.toString(), stop: async () => undefined };
   }
@@ -98,7 +91,7 @@ describe('sandbox payments cannot reach the live book', { timeout: 30_000 }, () 
       new CryptoNativeAdapter({ chain: new MemoryChain(), secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 }),
       new BankPayoutAbsentAdapter(),
     ]);
-    pay = new PayService(sql, ledger as LedgerClient, rails, {});
+    pay = new PayService(sql, payLedgerOver(ledger as MemoryLedgerBook), rails, {});
   }, 30_000);
 
   afterAll(async () => {
@@ -134,7 +127,7 @@ describe('sandbox payments cannot reach the live book', { timeout: 30_000 }, () 
   it('refuses settlement, payout, chargebackOpen, and live balance movement', async () => {
     const merchant = await pay.createMerchant({ userId: OWNER, pricing: { feeBps: 0 } });
     merchantId = merchant.id;
-    const bounds = { from: new Date(Date.now() - 24 * 3600_000), to: new Date(Date.now() + 24 * 3600_000) };
+    const bounds = { from: new Date(0), to: new Date('2099-01-01T00:00:00Z') };
 
     await ledger.post(
       recipes.deposit({
@@ -196,7 +189,7 @@ describe('sandbox payments cannot reach the live book', { timeout: 30_000 }, () 
           amount: '25',
           assetId: ASSET,
           disputeId: 'dp_sandbox_1',
-          occurredAt: new Date().toISOString(),
+          occurredAt: '2026-06-01T00:00:00.000Z',
         }),
       ),
     ).rejects.toMatchObject({ code: 'pay.sandbox_live_account_refused' });
@@ -239,7 +232,7 @@ describe('sandbox payments cannot reach the live book', { timeout: 30_000 }, () 
       scopes: ['pay:read', 'pay:write', 'pay:refund', 'pay:payout'],
       tier: 'full',
       mfa: false,
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: new Date('2099-01-01T00:00:00Z'),
     } as Principal);
     const headers = {
       'x-intafaced-principal': raw,
@@ -312,12 +305,12 @@ describe('sandbox payments cannot reach the live book', { timeout: 30_000 }, () 
       scopes: ['pay:write', 'pay:read'],
       tier: 'full',
       mfa: false,
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: new Date('2099-01-01T00:00:00Z'),
     };
     const api = createPayRouter(
       pay,
       rails,
-      new UserMoneyService(sql, ledger as LedgerClient, rails, { operatorCreditRails: [] }),
+      new UserMoneyService(sql, payLedgerOver(ledger as MemoryLedgerBook), rails, { operatorCreditRails: [] }),
     ).createCaller({
       principal,
       service: null,

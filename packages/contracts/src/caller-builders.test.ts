@@ -7,11 +7,13 @@ import {
   protectedProcedure,
   publicProcedure,
   router,
+  scopedOrServiceProcedure,
   scopedProcedure,
   serviceProcedure,
   type Context,
   type OperatorAuthority,
 } from './trpc.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const USER = '11111111-1111-4111-8111-111111111111';
 
@@ -23,7 +25,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: [...SESSION_SCOPES],
     tier: 'full',
     mfa: true,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }
@@ -38,6 +40,7 @@ const app = router({
   open: publicProcedure.query(() => 'ok'),
   bare: protectedProcedure.query(() => 'ok'),
   scoped: scopedProcedure('identity:read').query(() => 'ok'),
+  scopedOrS2s: scopedOrServiceProcedure('identity:read').mutation(({ ctx }) => ctx.caller.kind),
   self: personProcedure().mutation(() => 'ok'),
   selfScoped: personProcedure('identity:write').mutation(() => 'ok'),
   desk: router({ read: operatorProcedure('admin:read').query(() => 'ok') }),
@@ -70,6 +73,7 @@ describe('procedureCallers', () => {
       { path: 'open', type: 'query', caller: 'public' },
       { path: 's2s', type: 'mutation', caller: 'service' },
       { path: 'scoped', type: 'query', caller: 'scope' },
+      { path: 'scopedOrS2s', type: 'mutation', caller: 'scope-or-service' },
       { path: 'self', type: 'mutation', caller: 'person' },
       { path: 'selfScoped', type: 'mutation', caller: 'person' },
     ]);
@@ -144,9 +148,17 @@ describe('operatorProcedure: operators only', () => {
     expect(await refusalOf(() => app.createCaller(down).desk.read())).toBe('operator.authority_unavailable');
     expect(await refusalOf(() => app.createCaller(ctx(op)).desk.read())).toBe('operator.authority_unconfigured');
   });
+});
 
-  it('does not type an ordinary session scope', () => {
-    // @ts-expect-error `ops:read` is in every customer session; an operator procedure cannot name it.
-    expect(() => operatorProcedure('ops:read')).not.toThrow();
+describe('scopedOrServiceProcedure: scoped principal or authenticated service', () => {
+  it('accepts a principal holding the named scope and an authenticated service', async () => {
+    await expect(app.createCaller(ctx(principal({ scopes: ['identity:read'] }))).scopedOrS2s()).resolves.toBe('principal');
+    await expect(app.createCaller(ctx(null, { service: 'svc-trade' })).scopedOrS2s()).resolves.toBe('service');
+  });
+
+  it('refuses a signed-out caller as UNAUTHORIZED and a principal missing the scope as FORBIDDEN', async () => {
+    expect(await codeOf(() => app.createCaller(ctx(null)).scopedOrS2s())).toBe('UNAUTHORIZED');
+    expect(await codeOf(() => app.createCaller(ctx(principal({ scopes: [] }))).scopedOrS2s())).toBe('FORBIDDEN');
+    expect(await refusalOf(() => app.createCaller(ctx(principal({ scopes: [] }))).scopedOrS2s())).toBe('scope.denied');
   });
 });

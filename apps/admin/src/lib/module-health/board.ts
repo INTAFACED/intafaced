@@ -1,19 +1,9 @@
 import type { ModuleId } from '@intafaced/config';
 import { formatDuration, readSpecFor, type OpsDeskId, type ReadData, type ReadOutcome, type ReadSpec } from '@/lib/ops-desk';
 
-/**
- * The module health board (`/health`, OPS-ORD-01, ORD-002): one row per platform module with its volume, its failures and
- * the oldest item still waiting, each figure from that module's own operator read and labelled with exactly what it counts.
- *
- * A module with no such read wired here says "no source" and why (`ops.health_source_unwired`), with no count. A module whose
- * read fails refuses its own row (`ops.health_source_unavailable`) and every other row still shows. A figure a read does not
- * give is "not given" with the reason, never a zero. Nothing is cached, summed across modules or estimated.
- */
-
 export const HEALTH_SOURCE_UNWIRED = 'ops.health_source_unwired';
 export const HEALTH_SOURCE_UNAVAILABLE = 'ops.health_source_unavailable';
 
-/** One figure: the value as text (counts are summed as whole numbers, never floats), or null with the reason. */
 export interface Figure {
   readonly value: string | null;
   readonly note: string;
@@ -37,7 +27,6 @@ interface Unwired {
 export interface HealthRowSpec {
   readonly module: ModuleId;
   readonly label: string;
-  /** The console page where the module's own reads and controls are. */
   readonly desk: { readonly href: string; readonly label: string } | null;
   readonly source: Sourced | Unwired;
 }
@@ -70,9 +59,6 @@ export type HealthRow =
       readonly asOf: string;
     };
 
-// ─── Reading figures out of a read ─────────────────────────────────────────────────────────────────────────────────
-
-/** A whole count: an int, or a decimal string of digits (some services send counts as text). Anything else is unknown. */
 function parseCount(value: unknown): bigint | null {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
   if (typeof value === 'string' && /^\d+$/.test(value)) return BigInt(value);
@@ -83,12 +69,10 @@ function count(data: ReadData, key: string): bigint | null {
   return data.shape === 'record' ? parseCount(data.cells.find((c) => c.key === key)?.value) : null;
 }
 
-/** Sum of counts, or null if ANY is unknown: a total with a part missing is not given, never shown as complete. */
 function sum(values: readonly (bigint | null)[]): bigint | null {
   return values.some((v) => v === null) ? null : (values as bigint[]).reduce((a, b) => a + b, 0n);
 }
 
-/** Sum of one column over a list's rows (an empty list is a real zero); null if any row's value is unknown. */
 function listSum(data: ReadData, key: string): { total: bigint | null; pageFull: boolean } {
   if (data.shape !== 'list') return { total: null, pageFull: false };
   return { total: sum(data.rows.map((row) => parseCount(row.cells.find((c) => c.key === key)?.value))), pageFull: data.pageFull };
@@ -104,8 +88,6 @@ const spec = (desk: OpsDeskId, id: string): ReadSpec => {
   if (!found) throw new Error(`module health: desk ${desk} has no read ${id}`);
   return found;
 };
-
-// ─── The rows ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const unwired = (module: ModuleId, label: string, desk: HealthRowSpec['desk'], blocker?: string): HealthRowSpec => ({
   module,
@@ -190,7 +172,6 @@ export const HEALTH_ROWS: readonly HealthRowSpec[] = [
           count(read('pay.oneoff-24h'), 'oneOff.oldestPendingAgeSeconds'),
           count(read('pay.bills-24h'), 'bills.oldestPendingAgeSeconds'),
         ].filter((v): v is bigint => v !== null);
-        // svc-bank gives a null age when nothing created in the window is still pending, so a null is "none", not "unknown".
         if (ages.length === 0) return notGiven('nothing created in the last 24 hours is still pending');
         const oldest = ages.reduce((a, b) => (a > b ? a : b));
         return { value: formatDuration(Number(oldest)), note: 'oldest transfer still pending, of those created in the last 24 hours' };
@@ -265,7 +246,6 @@ export const HEALTH_ROWS: readonly HealthRowSpec[] = [
   unwired('dex', 'DEX', { href: '/protocol-ops', label: 'Protocol ops' }),
 ];
 
-/** Every read the board makes, once each. */
 export function boardReads(rows: readonly HealthRowSpec[] = HEALTH_ROWS): ReadSpec[] {
   const seen = new Map<string, ReadSpec>();
   for (const row of rows) if (row.source.kind === 'sourced') for (const r of row.source.reads) seen.set(r.id, r);
@@ -279,7 +259,6 @@ const SERVICE_OF: Partial<Record<ReadSpec['module'], string>> = {
   mining: 'svc-mining-pool',
 };
 
-/** The board from what was read. A row's failed read refuses that row only. */
 export function buildBoard(outcomes: Readonly<Record<string, ReadOutcome>>, rows: readonly HealthRowSpec[] = HEALTH_ROWS): HealthRow[] {
   return rows.map((row): HealthRow => {
     const base = { module: row.module, label: row.label, desk: row.desk };

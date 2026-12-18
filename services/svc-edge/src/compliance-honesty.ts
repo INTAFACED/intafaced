@@ -1,15 +1,3 @@
-/**
- * EDGE OPS HONESTY — wire packages/config + contracts analytics refuse to the door.
- *
- * TRK-ops.compliance / ops.analytics residual after #1551 (pure config) and
- * Stage-1 warehouse contracts: operators must SEE unset≠clear, partner_cleared
- * refuse, sole ledger freeze authority, and dark analytics — not invent green
- * ticks from silence on `/admin/status`.
- *
- * No sanctions list content (Class X). No VPN vendor invent. No fake cubes.
- * No second freeze path. Money freeze remains ledger-only.
- */
-
 import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
@@ -47,12 +35,7 @@ import {
 export type EdgeNetworkHonesty = {
   readonly signal: NetworkSignalStatus;
   readonly access: NetworkAccessDecision;
-  /** Compact line for logs / status. */
   readonly statusLine: string;
-  /**
-   * Env keys this surface reads — names only, never secrets or vendor brands.
-   * Operators set fail-closed when they mean enforcement (Class X partner first).
-   */
   readonly envKeys: {
     readonly configured: typeof NETWORK_SIGNAL_CONFIGURED_ENV;
     readonly failClosed: typeof NETWORK_SIGNAL_FAIL_CLOSED_ENV;
@@ -63,41 +46,26 @@ export type EdgeFreezeHonesty = {
   readonly soleKey: typeof FREEZE_AUTHORITY_FLAG_KEY;
   readonly note: string;
   readonly authorities: readonly string[];
-  /**
-   * Hostile path: free-text invent freezes ("trade freeze") must refuse.
-   * Always evaluated for the probe labels below so status cannot stay silent.
-   */
   readonly inventProbes: Readonly<Record<'trade freeze' | 'pay freeze' | 'ledger.posting', FreezeAuthorityCheck>>;
 };
 
 export type EdgeAnalyticsHonesty = {
   readonly replicaConfigured: boolean;
   readonly replicaCount: number;
-  /** Writer-looking URLs refuse before any cube is painted. */
   readonly refuse: string | null;
   readonly surface: WarehouseSurfaceResult;
   readonly statusLine: string;
-  /**
-   * ETL watermark honesty residual (ops.analytics / D26-P1-O4 Done bar).
-   *
-   * `absent` — no parseable operator stamp: empty cannot claim "ETL ran and
-   * found nothing" vs "ETL never ran". `present` — ISO stamp from
-   * ANALYTICS_ETL_WATERMARK_AT. Never invent cubes from a stamp alone.
-   */
   readonly etlWatermark: EtlWatermarkState;
-  /** ISO-8601 when present; otherwise null. */
   readonly etlWatermarkAt: string | null;
   readonly etlNote: string;
 };
 
-/** Disposition audit entry — process-local; durable case product residual. */
 export type ComplianceQueueAuditEntry = {
   readonly at: string;
   readonly itemId: string;
   readonly ok: boolean;
   readonly status: string | null;
   readonly actor: string | null;
-  /** Approver from the consumed approval. Absent on a refuse that never reached one. */
   readonly approverId?: string | null;
   readonly code?: string;
   readonly reason?: string;
@@ -105,7 +73,6 @@ export type ComplianceQueueAuditEntry = {
 
 export type ComplianceQueueDoorSnapshot = ComplianceQueueSnapshot & {
   readonly recentAudit: readonly ComplianceQueueAuditEntry[];
-  /** `file` survives a process restart. `memory` does not. */
   readonly store: 'file' | 'memory';
 };
 
@@ -114,19 +81,9 @@ export type EdgeComplianceHonesty = {
   readonly freeze: EdgeFreezeHonesty;
   readonly complianceQueue: ComplianceQueueSnapshot;
   readonly analytics: EdgeAnalyticsHonesty;
-  /**
-   * Screening list posture already asserted at boot — partnerConfigured for the
-   * queue is the screening list being configured (listed OR reviewed-empty),
-   * never invent of a vendor pass.
-   */
   readonly screeningPartnerConfigured: boolean;
 };
 
-/**
- * Resolve all edge-facing ops honesty from env + optional network observation.
- *
- * Pure enough for unit tests: pass env maps; no I/O, no list content invent.
- */
 export function edgeComplianceHonesty(
   env: Record<string, string | undefined> = process.env,
   options: {
@@ -146,10 +103,8 @@ export function edgeComplianceHonesty(
   } as const;
 
   const authorities = listFreezeAuthorities().map((f) => f.key);
-  // Sole authority must still assert clean — misconfigured registry is a halt lie.
   const sole = assertFreezeAuthority(FREEZE_AUTHORITY_FLAG_KEY);
   if (!sole.ok) {
-    // freezeAuthorityNote already spells MISCONFIGURED; keep authorities empty of lies.
   }
 
   return {
@@ -209,8 +164,6 @@ function analyticsHonesty(env: Record<string, string | undefined>): EdgeAnalytic
     }
   }
 
-  // Sync status snapshot stays I/O-free. The warehouse door probes via
-  // createSqlWarehouseLagProbe (admin.probeWarehouse). Unknown here is honest.
   const surface = queryWarehouseSurface({
     replicaConfigured: true,
     lagSeconds: null,
@@ -226,13 +179,14 @@ function analyticsHonesty(env: Record<string, string | undefined>): EdgeAnalytic
   });
 }
 
-/**
- * In-memory compliance queue for the operator door.
- *
- * Persistence/UI product remains residual. Mechanism Done bar: partner_cleared
- * refuses without screening partner; empty is honest empty; no invent cases.
- * Wave 13: explicit open path + disposition audit (process-local).
- */
+export class ComplianceQueueUnreadableError extends Error {
+  readonly code = 'edge.compliance_queue_unreadable';
+  constructor(because: string) {
+    super(`edge.compliance_queue_unreadable: ${because}`);
+    this.name = 'ComplianceQueueUnreadableError';
+  }
+}
+
 export class EdgeComplianceQueue {
   private readonly items = new Map<string, ComplianceQueueItem>();
   private readonly audit: ComplianceQueueAuditEntry[] = [];
@@ -248,19 +202,18 @@ export class EdgeComplianceQueue {
     if (this.statePath) this.hydrate();
   }
 
+  assertReadable(): void {
+    if (this.unreadable) throw new ComplianceQueueUnreadableError(this.unreadable);
+  }
+
   snapshot(): ComplianceQueueDoorSnapshot {
-    if (this.unreadable) {
-      throw new Error(`edge.compliance_queue_unreadable: ${this.unreadable}`);
-    }
+    this.assertReadable();
     const base = complianceQueueSnapshot([...this.items.values()], assertScreeningConfigured(this.env()).configured);
     return { ...base, recentAudit: [...this.audit], store: this.statePath ? 'file' : 'memory' };
   }
 
-  /**
-   * Seed a case for review. Does not invent cases on empty — caller must open.
-   * Used by tests and by the admin open route; not auto-filled.
-   */
   open(item: ComplianceQueueItem): ComplianceQueueDoorSnapshot {
+    this.assertReadable();
     const id = item.id.trim();
     if (id === '') throw new Error('compliance queue: item id required');
     if (this.items.has(id)) throw new Error(`compliance queue: item ${id} already open`);
@@ -283,6 +236,7 @@ export class EdgeComplianceQueue {
     request: ComplianceQueueDispositionRequest,
     meta: { readonly approverId?: string | null; readonly reason?: string | null } = {},
   ): ComplianceQueueDispositionResult {
+    this.assertReadable();
     const item = this.items.get(itemId.trim()) ?? null;
     const partnerConfigured = assertScreeningConfigured(this.env()).configured;
     const result = applyComplianceQueueDisposition(item, request, partnerConfigured);

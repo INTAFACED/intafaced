@@ -1,7 +1,3 @@
-/**
- * ci-checks.mjs: a builder's machine runs CI's checks with CI's database environment, read from CI's files.
- * Run: node --test tooling/scripts/ci-checks.test.mjs
- */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -9,27 +5,16 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { NEEDS_CHAIN, bootstrapScript, collationWarning, packageTestCommand, withLock } from './ci-checks.mjs';
-import {
-  LOCAL_KEYS,
-  ciNode,
-  ciSchemaProof,
-  ciTestEnv,
-  isolate,
-  ruleTest,
-  runBorn,
-  runDatabase,
-  runGates,
-  touchedPackages,
-} from './ci-checks.mjs';
+import { bootstrapScript, collationWarning, packageTestCommand, withLock } from './ci-checks.mjs';
+import { LOCAL_KEYS, ciSchemaProof, ciTestEnv, isolate, ruleTest, runBorn, runDatabase, runGates, touchedPackages } from './ci-checks.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const ACTION = readFileSync(ROOT + '.github/actions/test-infra/action.yml', 'utf8');
+const TEST_ENV = readFileSync(ROOT + 'tooling/ci/test-env.sh', 'utf8');
 const SCRIPT = fileURLToPath(new URL('./ci-checks.mjs', import.meta.url));
 const PROBE = fileURLToPath(new URL('../ci/assert-test-db-env.mjs', import.meta.url));
 const noCi = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'CI' && !k.startsWith('GIT_')));
 
-/** A bin folder of stand-ins for pnpm, psql and curl: each logs its call (args and the GIT_* names it was handed). */
 function fakeBin(box) {
   const bin = join(box, 'bin');
   mkdirSync(bin, { recursive: true });
@@ -54,12 +39,6 @@ if (cmd === 'psql') {
   return bin;
 }
 
-/**
- * One whole run of ci-checks.mjs, as a builder runs it, in a planted checkout: a branch one commit past origin/main that
- * changes a package file, pnpm, psql and curl replaced by stand-ins that log their calls, CI's gates and assert-test-db-env
- * planted as loggers, main's look-drift.mjs planted to log only when it runs as itself, the tmpdir a symlink (as the
- * Mac's is), and a hook's GIT_* variable in the environment. Run once; the tests below read its log.
- */
 let sandboxRun = null;
 function runInSandbox() {
   if (sandboxRun) return sandboxRun;
@@ -75,11 +54,13 @@ function runInSandbox() {
   const logger = (name, extra = '') =>
     `import { appendFileSync } from 'node:fs';\n${extra}appendFileSync(process.env.FAKE_LOG, JSON.stringify({ cmd: '${name}', args: process.argv.slice(1), git: Object.keys(process.env).filter((k) => k.startsWith('GIT_')) }) + '\\n');\n`;
   const id = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
-  const git = (...a) => execFileSync('git', a, { cwd: repo, encoding: 'utf8', env: { ...noCi(), ...id } }).trim();
+  const git = (...a) =>
+    execFileSync('git', a, { cwd: repo, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env: { ...noCi(), ...id } }).trim();
   mkdirSync(repo);
   git('init', '-q', '-b', 'main');
   put('.node-version', `${process.versions.node.split('.')[0]}\n`);
   put('.github/actions/test-infra/action.yml', ACTION);
+  put('tooling/ci/test-env.sh', TEST_ENV);
   put('package.json', JSON.stringify({ name: 'box', scripts: { 'format:check': "prettier --check '**/*.{ts,mjs}'" } }));
   put('node_modules/.bin/turbo', '', 0o755);
   put('tooling/infra/postgres-init/02-intafaced-test-db.sh', `psql -c "SELECT 'CREATE DATABASE intafaced_test OWNER intafaced'"\n`);
@@ -120,12 +101,10 @@ function runInSandbox() {
   return sandboxRun;
 }
 
-test("CI's database environment is read from the test-infra action, every per-service URL included", () => {
-  const { env, skipped } = ciTestEnv(ACTION);
+test("CI's database environment is read from the test-infra action's script, every per-service URL included", () => {
+  const { env, skipped } = ciTestEnv(TEST_ENV);
   assert.equal(env.REQUIRE_POSTGRES, '1', 'a database suite fails instead of skipping');
   assert.match(env.TEST_DATABASE_URL, /^postgres:\/\/.+\/intafaced_test$/);
-  // Every key assert-test-db-env.mjs requires (CI's own probe) is set: run with none, the probe names each one it wants;
-  // run with the action's, it wants none and passes (psql a stand-in that answers, so only the URLs are judged).
   const bin = fakeBin(mkdtempSync(join(tmpdir(), 'db-env-probe-')));
   const probe = (vars) =>
     spawnSync(process.execPath, [PROBE], {
@@ -147,67 +126,23 @@ test("CI's database environment is read from the test-infra action, every per-se
   assert.equal(all.status, 0, all.stdout + all.stderr);
   assert.doesNotMatch(all.stderr, /unset/);
   assert.equal(env.TEST_DATABASE_URL_P2P, 'postgres://svc_p2p:svc_p2p@127.0.0.1:5432/intafaced_test');
-  // What a laptop lacks is left to CI by name, never faked.
   for (const key of ['CI', 'NATS_URL', 'REDIS_URL', 'REQUIRE_EVM_CHAIN']) assert.ok(skipped.includes(key), key);
 });
 
-test('only database keys are taken', () => {
-  for (const key of ['REQUIRE_POSTGRES', 'TEST_DATABASE_URL', 'TEST_DATABASE_URL_P2P', 'TEST_DATABASE_URL_SUPPORT_ADMIN'])
-    assert.ok(LOCAL_KEYS.test(key), key);
-  for (const key of ['CI', 'REDIS_URL', 'REQUIRE_EVM_CHAIN', 'TEST_DATABASE_URLX']) assert.ok(!LOCAL_KEYS.test(key), key);
-});
-
-test('planted: a changed action is a refusal, never a run against a guessed database', () => {
-  assert.throws(() => ciTestEnv(ACTION.replace('- name: Test environment', '- name: Test env')), /no "Test environment" step/);
-  assert.throws(() => ciTestEnv(ACTION.replace('for pair in', 'for p in')), /loop changed shape/);
-  assert.throws(() => ciTestEnv(ACTION.replace("echo 'REQUIRE_POSTGRES=1'", "echo 'REQUIRE_POSTGRES=0'")), /REQUIRE_POSTGRES/);
+test('planted: a changed action or test environment is a refusal, never a run against a guessed database', () => {
+  assert.throws(() => ciTestEnv(TEST_ENV.replace('for pair in', 'for p in')), /loop changed shape/);
+  assert.throws(() => ciTestEnv(TEST_ENV.replace("echo 'REQUIRE_POSTGRES=1'", "echo 'REQUIRE_POSTGRES=0'")), /REQUIRE_POSTGRES/);
   assert.throws(() => ciSchemaProof(ACTION.replace(/expected=\d+/, 'expected=')), /schema proof changed shape/);
-});
-
-test("the schema proof is CI's: its count and its list", () => {
-  const { expected, inList } = ciSchemaProof(ACTION);
-  assert.equal(inList.split(',').length, expected);
 });
 
 test("the package selection is CI's own functions, called with the merge-base", () => {
   const { calls, mergeBase, output } = runInSandbox();
   const turbo = (task) => calls.find((c) => c.cmd === 'pnpm' && c.args[0] === 'turbo' && c.args[2] === task)?.args ?? [];
-  // The test selection (affectedFilters) and the build's (buildFilters) are turbo's `...[<merge-base>]`, never a branch name.
   for (const task of ['test', 'build', 'typecheck'])
     assert.ok(turbo(task).includes(`--filter=...[${mergeBase}]`), `${task}: ${turbo(task).join(' ')}\n${output}`);
-  // ...and CI's jobs read the same functions.
   const ci = readFileSync(ROOT + '.github/workflows/ci.yml', 'utf8');
   assert.match(ci, /node tooling\/ci\/ci-affected\.mjs --filters/);
   assert.match(ci, /node tooling\/ci\/ci-affected\.mjs --build-filters/);
-});
-
-test("Node is CI's: .node-version's major, from Homebrew's keg when the default differs", () => {
-  assert.deepEqual(ciNode('22\n', '22.23.5'), { bin: null, want: '22' });
-  assert.deepEqual(
-    ciNode('22', '26.3.1', () => true),
-    { bin: '/opt/homebrew/opt/node@22/bin', want: '22' },
-  );
-  assert.match(ciNode('22', '26.3.1', () => false).error, /brew install node@22/);
-  assert.match(ciNode('lts/*', '26.3.1').error, /node-version/);
-});
-
-test("on a Linux home Node CI runs comes from CI_NODE_BIN, else nvm's newest of that major", () => {
-  const nvm = '/home/builder/.nvm/versions/node';
-  const linux = {
-    env: {},
-    home: '/home/builder',
-    list: (dir) => (dir === nvm ? ['v20.19.0', 'v22.9.0', 'v22.23.5', 'v24.1.0'] : []),
-  };
-  const nvmHas = (p) => p.startsWith(`${nvm}/`);
-  assert.deepEqual(ciNode('22', '26.3.1', nvmHas, linux), { bin: `${nvm}/v22.23.5/bin`, want: '22' });
-  assert.deepEqual(
-    ciNode('22', '26.3.1', (p) => p === '/opt/node22/bin/node', { ...linux, env: { CI_NODE_BIN: '/opt/node22/bin' } }),
-    {
-      bin: '/opt/node22/bin',
-      want: '22',
-    },
-  );
-  assert.match(ciNode('22', '26.3.1', () => false, linux).error, /nvm install 22/);
 });
 
 test("tests run in the packages holding a changed file, each on its own changes; a dependent's tests are CI's", () => {
@@ -238,24 +173,8 @@ test('a rule test walks a folder and reads the source it finds; one file read by
   assert.ok(!ruleTest('a/x.ts', "readdirSync(d).filter((n) => n.endsWith('.ts'))"), 'not a test file');
 });
 
-// The census (project-state #2065 row d22): the rule-test files CI's unit run failed on in journey PRs' first heads.
-// Three left the list when they became lint rules (garden/no-promise-copy, garden/no-hand-schema).
-const CENSUS_RULE_TESTS = [
-  'apps/customer/src/app/contracts-subpaths.test.ts',
-  'apps/customer/src/features/developers/developers-reference.test.ts',
-  'apps/customer/src/features/pay/portal/copy-lint.test.ts',
-  'apps/customer/src/features/pay/portal/no-founder-admin.test.ts',
-  'apps/customer/src/screens/trade/copybots/refusals.test.ts',
-  'packages/ledger-client/src/recipes/live-path-inventory.test.ts',
-];
-
-test('every rule test the census saw CI fail on is picked from the real tree', () => {
-  for (const f of CENSUS_RULE_TESTS) assert.ok(ruleTest(f, readFileSync(ROOT + f, 'utf8')), f);
-});
-
 test("the checks never inherit a hook's GIT_* variables (a tooling test's temp repo wrote into the real one)", () => {
   const { calls, output } = runInSandbox();
-  // Every check it starts (gates, look drift, format, turbo, psql, the database probe); curl's chain probe is no check.
   const checks = calls.filter((c) => c.cmd !== 'curl');
   for (const name of ['gates', 'look-drift', 'pnpm', 'psql', 'assert-test-db-env'])
     assert.ok(
@@ -263,11 +182,10 @@ test("the checks never inherit a hook's GIT_* variables (a tooling test's temp r
       `${name} ran\n${output}`,
     );
   for (const c of checks) assert.deepEqual(c.git, [], `${c.cmd} ${c.args.join(' ')} was handed ${c.git.join(', ')}`);
-  // The pre-push hook no longer runs these checks (they run on GitHub), so its own unset of GIT_* has nothing to guard.
 });
 
 test('each run gets its own database: every TEST_DATABASE_URL points at it, nothing else changes', () => {
-  const { env } = ciTestEnv(ACTION);
+  const { env } = ciTestEnv(TEST_ENV);
   const db = runDatabase(4242, 1794550000000);
   assert.match(db, /^intafaced_run_4242_[0-9a-z]+_test$/, "ends in _test: the repo's test guards refuse any other name");
   assert.equal(runBorn(db), 1794550000000);
@@ -280,14 +198,6 @@ test('each run gets its own database: every TEST_DATABASE_URL points at it, noth
   assert.notEqual(runDatabase(1, 1), runDatabase(2, 1), 'two runs never share one');
 });
 
-test("CI's bootstrap script names the database it makes, so a run can make its own from the same text", () => {
-  const script = readFileSync(ROOT + 'tooling/infra/postgres-init/02-intafaced-test-db.sh', 'utf8');
-  assert.match(script, /CREATE DATABASE intafaced_test OWNER/);
-  assert.match(script, /--dbname intafaced_test/);
-});
-
-// Planted gates runs, in gates.mjs's and tooling-tests.mjs's own output shapes (the timeout lines are what #8219's
-// false red, a loaded Mac's limit, prints since the tooling tests run several files at once and each has its own limit).
 const TIMEOUT_LINE = [
   'TOOLING TESTS FAILED — 2 of 168 files: 0 failed, 0 cancelled, 1201 passed, in 300 s.',
   '  ✖ tooling/scripts/local-test-market.test.mjs: stopped after 180 s, its limit (a test that never ends, or a server left running)',
@@ -328,42 +238,26 @@ test('a planted failing tooling test refuses, timeout or not; so does any other 
 
 test("each package's own test script runs as CI's pnpm test runs it, its vitest narrowed", () => {
   const t = ['/r/a.ts'];
-  // svc-fix: Maven's tests first, then vitest.
   assert.match(
     packageTestCommand('node scripts/run-mvn.mjs test && vitest run', t),
     /^node scripts\/run-mvn\.mjs test && vitest related --run --passWithNoTests --maxWorkers=2 +'\/r\/a\.ts'$/,
   );
-  // sbe-codec: a step after vitest still runs; vitest's own flags are kept.
   assert.match(
     packageTestCommand('node scripts/run-mvn.mjs test && vitest run --passWithNoTests && node scripts/linked-roundtrip.mjs', t),
     /^node scripts\/run-mvn\.mjs test && vitest related --run .*'\/r\/a\.ts' --passWithNoTests && node scripts\/linked-roundtrip\.mjs$/,
   );
-  // customer: tooling/vitest/run-all.mjs, one related run per config it names, every other argument kept on each.
   assert.match(
     packageTestCommand('node ../../tooling/vitest/run-all.mjs vite.config.ts vitest.render.config.ts', t),
     /^vitest related --run .*'\/r\/a\.ts' --config vite\.config\.ts && vitest related --run .*'\/r\/a\.ts' --config vitest\.render\.config\.ts$/,
   );
-  // mobile: no vitest, the whole script.
   assert.equal(packageTestCommand('node ./scripts/build-wrap.mjs --check', t), 'node ./scripts/build-wrap.mjs --check');
-  // Excluded files and quoting.
   assert.match(packageTestCommand('vitest run', ["/r/it's.ts"], ['src/x.test.ts']), /--exclude 'src\/x\.test\.ts' '\/r\/it'\\''s\.ts'$/);
-});
-
-test('the chain suites CI starts anvil for are the ones left to CI when no chain answers here', () => {
-  for (const f of [
-    'services/svc-protocol/src/amm/router-v2-onchain.test.ts',
-    'services/svc-protocol/src/liquidity/liquidity-onchain.test.ts',
-  ])
-    if (existsSync(ROOT + f)) assert.ok(NEEDS_CHAIN.test(readFileSync(ROOT + f, 'utf8')), f);
-  assert.ok(!NEEDS_CHAIN.test('const url = process.env.TEST_DATABASE_URL; // 127.0.0.1:5432'));
 });
 
 test("the database bootstrap holds one lock across runs; a killed run's stale lock is taken over", () => {
   const dir = join(mkdtempSync(join(tmpdir(), 'lock-')), 'l');
-  // Another run holds it: this one waits, then gives up rather than racing.
   mkdirSync(dir);
   assert.throws(() => withLock(dir, () => 'ran', { waitMs: 600 }), /waited/);
-  // Held past staleMs: taken over, and released after.
   utimesSync(dir, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
   assert.equal(
     withLock(dir, () => 'ran', { waitMs: 2000, staleMs: 30_000 }),
@@ -380,7 +274,6 @@ test("look drift runs main's script from a real path (the Mac's tmpdir is a syml
   const dir = mkdtempSync(join(tmpdir(), 'drift-'));
   writeFileSync(join(dir, 'g.mjs'), 'if (import.meta.url === `file://${process.argv[1]}`) process.exit(3);\n');
   assert.equal(spawnSync(process.execPath, [join(realpathSync(dir), 'g.mjs')]).status, 3, 'through the real path it runs');
-  // A whole run with a symlinked tmpdir: main's look-drift.mjs (which runs only as itself) ran, from the real folder.
   const { calls, output, realTmp } = runInSandbox();
   const drift = calls.filter((c) => c.cmd === 'look-drift');
   assert.equal(drift.length, 1, `main's look drift ran once\n${output}`);

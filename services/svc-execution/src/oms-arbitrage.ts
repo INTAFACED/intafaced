@@ -1,9 +1,3 @@
-/**
- * OMS external arb scan door (D26-P1-X4) — wraps `@intafaced/execution-arb`.
- *
- * Caller supplies quotes, §28 cost terms, inventory, clock, and owner max age.
- * This module never invents mids, spreads, fees, or freshness windows.
- */
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import {
   scanArbClass,
@@ -18,13 +12,8 @@ import type { SorCostTerms, VenueKind } from '@intafaced/venue-adapter';
 export type OmsArbQuoteInput = {
   readonly venueId: string;
   readonly kind: VenueKind;
-  /**
-   * Null stays null so the scanner can refuse a missing quote.
-   * A blank or non-decimal string is a typed refusal at this door — never a throw, never a mid.
-   */
   readonly price: string | null;
   readonly amount: string;
-  /** Observation time (ms). Null = missing — refused as stale/missing. */
   readonly asOfMs: number | null;
 };
 
@@ -35,7 +24,6 @@ export type OmsArbScanInput = {
   readonly costTermsByVenue: Readonly<Record<string, SorCostTerms>>;
   readonly inventory: { readonly prePositionedByVenue: Readonly<Record<string, boolean>> };
   readonly nowMs: number;
-  /** Owner freshness window. Null → every quote stale (not invented). */
   readonly maxQuoteAgeMs: number | null;
   readonly scanClass?: ArbScanClass;
   readonly fundingRate?: string | null;

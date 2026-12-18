@@ -3,11 +3,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-/**
- * The deadline table and the created-expiry crash row must not state live
- * clocks. Production installs owner-published integers and throws when blank.
- */
-
 const readme = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'README.md'), 'utf8');
 const lines = readme.split('\n');
 

@@ -1,6 +1,3 @@
-//! `tax-service.test.ts`, case for case. `requirePublishedHistoryYears` is not a function of its
-//! own in Rust: the window check sits in `export`, so it is asked through the service; a NaN from the environment
-//! is the I/O side's to parse (named in the port's report).
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -237,8 +234,6 @@ fn the_export_door_never_claims_complete() {
     assert!(!raw.contains(r#""status":"ok""#));
 }
 
-// Q-tax: an env URL is not a live lake or indexer
-
 #[test]
 fn a_blank_url_is_absent_not_ok() {
     for url in [None, Some(""), Some("   ")] {
@@ -257,10 +252,7 @@ fn a_set_url_is_configured_and_unprobed_never_ok() {
         LakeStatus::indexer(Some("http://indexer.example")),
         LakeStatus::IndexerConfigured
     );
-    // What each status says on the wire is checked above, through the pack.
 }
-
-// requirePublishedHistoryYears
 
 #[test]
 fn unset_zero_or_past_a_hundred_refuse_by_name() {

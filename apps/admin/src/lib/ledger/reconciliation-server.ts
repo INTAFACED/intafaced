@@ -2,18 +2,11 @@ import 'server-only';
 import { describeUnconfigured, readConsoleStatus } from '@/lib/console-status';
 import type { AdminSessionConfig, FounderSession } from '@/lib/founder-session';
 import type { RunAnswer } from './reconciliation-run';
-
-/**
- * The console's two hops to svc-edge's reconciliation control doors (OPS-reconciliation-01).
- *
- * The list goes as the signed-in founder (their own token: svc-ledger lets a compliance or treasury reader list). Define,
- * update and run go on the treasury transport (`ADMIN_TREASURY_TOKEN`), as the posting freeze does, because founder sessions
- * never carry `admin:treasury`. A console without that credential sends nothing and says which setting is missing.
- */
+import { explainRefusal, type RefusalView } from '@/lib/refusal-copy';
+import { treasuryHolderRefusal } from './treasury-holder';
 
 const PATH = '/admin/ledger/reconciliation/controls' as const;
 const READ_TIMEOUT_MS = 6_000;
-/** Above the edge's own 15 s upstream budget for a run, so the console never gives up before the edge does. */
 const WRITE_TIMEOUT_MS = 20_000;
 
 export type TreasuryAnswer = RunAnswer;
@@ -22,19 +15,46 @@ export type ControlDoor = 'define' | 'update' | 'run';
 
 const DOOR_PATH: Readonly<Record<ControlDoor, `/admin/ledger/${string}`>> = { define: PATH, update: `${PATH}/update`, run: `${PATH}/run` };
 
-/**
- * The edge address and treasury token, or why this console has none. `readConsoleStatus` decides what configured means (a
- * trimmed, non-empty token and an edge address), the same answer the posting freeze uses.
- */
-export function treasuryTransport(): { readonly edgeUrl: string; readonly token: string } | { readonly reason: string } {
+export function treasuryReadTransport(): { readonly edgeUrl: string; readonly token: string } | { readonly reason: string } {
   const status = readConsoleStatus();
   if (!status.treasury.configured || !status.edgeUrl) return { reason: describeUnconfigured(status.treasury) };
   return { edgeUrl: status.edgeUrl, token: (process.env[status.treasury.tokenVar] ?? '').trim() };
 }
 
-/** Why this console cannot reach the treasury doors, or null when it holds the transport. */
-export function treasuryParked(): string | null {
-  const transport = treasuryTransport();
+export interface TreasuryWriteBlock {
+  readonly status: number;
+  readonly refusal: RefusalView;
+  readonly detail: string;
+}
+
+export function treasuryWriteTransport(
+  founderUserId: string,
+): { readonly edgeUrl: string; readonly token: string } | { readonly blocked: TreasuryWriteBlock } {
+  const transport = treasuryReadTransport();
+  if ('reason' in transport)
+    return {
+      blocked: {
+        status: 503,
+        refusal: { ...explainRefusal('admin.ledger_unconfigured', 503, false), body: transport.reason },
+        detail: transport.reason,
+      },
+    };
+  const holder = treasuryHolderRefusal(transport.token, founderUserId);
+  if (holder) return { blocked: { ...holder, detail: holder.refusal.body } };
+  return transport;
+}
+
+export function treasuryStepCheck(founderUserId: string, step: string): { readonly refusal: RefusalView; readonly status: number } | null {
+  if (step !== 'execute') {
+    const reason = treasuryUnconfigured();
+    return reason ? { refusal: { ...explainRefusal('admin.ledger_unconfigured', 503, false), body: reason }, status: 503 } : null;
+  }
+  const transport = treasuryWriteTransport(founderUserId);
+  return 'blocked' in transport ? { refusal: transport.blocked.refusal, status: transport.blocked.status } : null;
+}
+
+export function treasuryUnconfigured(): string | null {
+  const transport = treasuryReadTransport();
   return 'reason' in transport ? transport.reason : null;
 }
 
@@ -63,10 +83,6 @@ export async function listControlsAsFounder(
   }
 }
 
-/**
- * One control's evaluations, newest first (OPS-reconciliation-02), read as the signed-in founder like the list: svc-ledger lets
- * a compliance or treasury reader see them, and a retired control keeps every one. Null when svc-edge did not answer.
- */
 export async function listRunsAsFounder(
   session: FounderSession,
   config: AdminSessionConfig,
@@ -87,17 +103,13 @@ export async function listRunsAsFounder(
   }
 }
 
-export async function sendTreasuryControl(door: ControlDoor, body: unknown): Promise<TreasuryAnswer> {
-  return postTreasury(DOOR_PATH[door], body);
+export async function sendTreasuryControl(founderUserId: string, door: ControlDoor, body: unknown): Promise<TreasuryAnswer> {
+  return postTreasury(founderUserId, DOOR_PATH[door], body);
 }
 
-/**
- * One POST to a named svc-edge treasury door (`/admin/ledger/...`). Also used by the account metadata writes
- * (J-ops-console-03 #6, #7). Never throws: an unconfigured console sends nothing and says why.
- */
-export async function postTreasury(path: `/admin/ledger/${string}`, body: unknown): Promise<TreasuryAnswer> {
-  const transport = treasuryTransport();
-  if ('reason' in transport) return { reached: false, sent: false, detail: transport.reason };
+export async function postTreasury(founderUserId: string, path: `/admin/ledger/${string}`, body: unknown): Promise<TreasuryAnswer> {
+  const transport = treasuryWriteTransport(founderUserId);
+  if ('blocked' in transport) return { reached: false, sent: false, ...transport.blocked };
   try {
     const res = await fetch(`${transport.edgeUrl}${path}`, {
       method: 'POST',

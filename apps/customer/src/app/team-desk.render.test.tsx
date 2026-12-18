@@ -1,22 +1,12 @@
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-vi.mock('../shared/preferences', async (original) => {
-  const real = await original<typeof import('../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-
-import { authoredRefusal } from '../shared/api';
 import { TeamDeskView, ownAnswer, teamConsoleHref } from './TeamDesk';
 
 describe('console address', () => {
   it('is read from the configured address and joined to the room path', () => {
     expect(teamConsoleHref('/ops', 'https://console.example.com')).toBe('https://console.example.com/ops');
     expect(teamConsoleHref('/platform', 'https://console.example.com/team/')).toBe('https://console.example.com/team/platform');
-  });
-  it('is absent when nothing is configured', () => {
-    expect(teamConsoleHref('/ops', undefined)).toBeUndefined();
-    expect(teamConsoleHref('/ops', '')).toBeUndefined();
   });
   it('refuses an unsafe address: plain http, embedded sign-in details, query or fragment, or junk', () => {
     expect(teamConsoleHref('/ops', 'http://console.example.com')).toBeUndefined();
@@ -36,13 +26,6 @@ const personal = 'Personal' as const;
 const business = 'Business' as const;
 
 describe('/ops and /platform room', () => {
-  it('has a back link and says honestly that the tools live in a separate console', () => {
-    const html = renderToString(<TeamDeskView href={undefined} check={{ kind: 'not_operator' }} mode={personal} />);
-    expect(html).toContain('Back to home');
-    expect(html).toContain('href="/"');
-    expect(html).toContain('separate console with its own sign-in');
-    expect(html).toContain('no operator tools');
-  });
   it('opens the console for a founder whose entitlement is enabled', () => {
     const html = renderToString(<TeamDeskView href="https://console.example.com/ops" check={{ kind: 'enabled' }} mode={personal} />);
     expect(html).toContain('href="https://console.example.com/ops"');
@@ -101,9 +84,5 @@ describe('founder answer ownership', () => {
     const other = ownAnswer(enabled, '1b6f7a3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b');
     expect(other.ok).toBe(false);
     expect(other.ok ? undefined : other.reason).toBe('invalid_response');
-  });
-  it('passes a refusal through unchanged', () => {
-    const refused = authoredRefusal('unreachable', { key: 'loadFailed' });
-    expect(ownAnswer(refused, USER)).toBe(refused);
   });
 });

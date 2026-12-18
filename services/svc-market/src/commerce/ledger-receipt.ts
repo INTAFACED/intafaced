@@ -1,13 +1,11 @@
-import { IDEMPOTENCY_CONFLICT_CODE, LedgerError, type LedgerClient, type LedgerTx, type PostRequest } from '@intafaced/ledger-client';
+import { IDEMPOTENCY_CONFLICT_CODE, LedgerError, type LedgerTx, type PostRequest } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import type { MarketLedger } from '../ledger-client.js';
 import { MarketError } from '../vendor-service.js';
 
 const mismatch = () => new MarketError('Ledger receipt does not match this purchase', 'market.purchase_receipt_mismatch');
 
-/**
- * The posted transaction is this request: same key, module, reason, meta and legs. Each leg's account id is read from
- * the ledger by its ref, so a receipt for other accounts never passes.
- */
-export async function requireMatchingReceipt(ledger: LedgerClient, tx: LedgerTx, request: PostRequest): Promise<void> {
+export async function requireMatchingReceipt(ledger: Pick<MarketLedger, 'balance'>, tx: LedgerTx, request: PostRequest): Promise<void> {
   if (
     !tx.id ||
     tx.idempotencyKey !== request.idempotencyKey ||
@@ -40,27 +38,27 @@ export async function requireMatchingReceipt(ledger: LedgerClient, tx: LedgerTx,
   }
 }
 
-/**
- * Post one recipe and prove the receipt. A reused key with another body (`ledger.idempotency_conflict`) and a receipt
- * for other terms are both `market.purchase_receipt_mismatch`; too little balance is `market.insufficient_funds`, or
- * the caller's own error where the short account is not the buyer's (a held pot). A retry under the same key and body
- * gets the original transaction back, so a lost reply is recovered by posting again.
- */
+export function marketPost(call: PostRecipeCall): PostRequest {
+  return postRecipeRequest(call).request;
+}
+
+const REFUSAL_WORDS: Readonly<Record<string, ((options: { insufficient?: () => Error }) => Error) | undefined>> = {
+  'ledger.insufficient_funds': (options) =>
+    options.insufficient?.() ?? new MarketError('Insufficient balance for this purchase', 'market.insufficient_funds'),
+};
+
 export async function postWithReceipt(
-  ledger: LedgerClient,
-  request: PostRequest,
+  ledger: MarketLedger,
+  call: PostRecipeCall,
   options: { insufficient?: () => Error } = {},
 ): Promise<LedgerTx> {
-  const tx = await ledger.post(request).catch((error: unknown) => {
+  const request = marketPost(call);
+  const tx = await ledger.postRecipe(call).catch((error: unknown) => {
     if (error instanceof LedgerError && error.code === IDEMPOTENCY_CONFLICT_CODE) throw mismatch();
-    const code = error && typeof error === 'object' && 'code' in error ? (error as { code: unknown }).code : undefined;
-    if (code === 'ledger.insufficient_funds') {
-      if (options.insufficient) throw options.insufficient();
-      throw new MarketError('Insufficient balance for this purchase', 'market.insufficient_funds');
-    }
+    const word = error instanceof LedgerError ? REFUSAL_WORDS[error.code] : undefined;
+    if (word) throw word(options);
     throw error;
   });
-  // Older clients return the original receipt even when this key was used with different terms.
   if (tx.entries.length > 0) await requireMatchingReceipt(ledger, tx, request);
   return tx;
 }

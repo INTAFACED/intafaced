@@ -1,11 +1,13 @@
 {
   "inputs": {
-    "beginEnrollPasskey": { "sample": "null", "sample-nulls": "null" }
+    "beginEnrollPasskey": { "sample": "{}", "sample-nulls": "{}" }
   },
   "bodies": [
-    "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"beginEnrollPasskey\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"Scope \\\"identity:write\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"beginEnrollPasskey\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
-    "{\"error\":{\"message\":\"replay stub: sql\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"stack\":\"<stack>\",\"path\":\"beginEnrollPasskey\",\"requestId\":\"replay-request\"}}}"
+    "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"beginEnrollPasskey\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"Scope \\\"identity:write\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"beginEnrollPasskey\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
+    "{\"error\":{\"message\":\"replay stub: sql\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"path\":\"beginEnrollPasskey\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"beginEnrollPasskey\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"beginEnrollPasskey\",\"requestId\":\"replay-request\"}}}"
   ],
   "answers": {
     "beginEnrollPasskey": {
@@ -15,12 +17,12 @@
       "absent all-US": [500, 2],
       "null anon": [401, 0],
       "null no-scope": [403, 1],
-      "null all": [500, 2],
-      "null all-US": [500, 2],
+      "null all": [400, 3],
+      "null all-US": [400, 3],
       "wrong-type anon": [401, 0],
       "wrong-type no-scope": [403, 1],
-      "wrong-type all": [500, 2],
-      "wrong-type all-US": [500, 2],
+      "wrong-type all": [400, 4],
+      "wrong-type all-US": [400, 4],
       "empty anon": [401, 0],
       "empty no-scope": [403, 1],
       "empty all": [500, 2],

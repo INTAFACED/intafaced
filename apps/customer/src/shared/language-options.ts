@@ -6,14 +6,11 @@ export type LanguageOption = {
   code: UiLocale;
   nativeName: string;
   englishName: string;
-  /** Strings written in this language out of all the app's strings, rounded down: `0`, `<1`, or a whole number. Never rounded up. */
   share: string;
   written: boolean;
-  /** `machine` when the words came from a program and no person has read them; `human`; `null` for English and for a language with no file. */
   provenance: 'human' | 'machine' | null;
 };
 
-/** How much of the app is written in a language, measured from the registered copy and never claimed. English is the source. */
 export function writtenShare(code: UiLocale): { translated: number; total: number; label: string } {
   const rows = customerCopyCoverage(code);
   if (code === 'en') return { translated: 1, total: 1, label: '100' };
@@ -24,7 +21,6 @@ export function writtenShare(code: UiLocale): { translated: number; total: numbe
   return { translated, total, label: percent < 1 ? '<1' : String(Math.floor(percent)) };
 }
 
-/** Every language the app declares: those with written copy first (English, then by native name), then the rest in registry order. */
 export function languageOptions(): { written: LanguageOption[]; unwritten: LanguageOption[] } {
   const written: LanguageOption[] = [];
   const unwritten: LanguageOption[] = [];

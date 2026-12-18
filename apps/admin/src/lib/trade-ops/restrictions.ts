@@ -1,23 +1,14 @@
-/**
- * Trading restrictions in plain words: the pure half of the Freezes room. No network here, so the browser and the
- * tests can use it. It checks what the operator typed, reads the service's answers with the real contract schemas,
- * and says each outcome and refusal code in a sentence.
- *
- * Three different freezes exist (see FREEZE_KINDS): this file is only about the first, the per-account TRADING
- * restriction that svc-identity keeps and svc-trade enforces on new orders.
- */
 import type { AccountControlResult, AccountControlState } from '@intafaced/contracts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
 
-export const HISTORY_LIMIT_MAX = 200;
+const HISTORY_LIMIT_MAX = 200;
 
 export type Validated<T> =
   { readonly ok: true; readonly value: T } | { readonly ok: false; readonly code: string; readonly message: string };
 const bad = (code: string, message: string): { ok: false; code: string; message: string } => ({ ok: false, code, message });
 
-/** What the three kinds of freeze are, for the explainer. Source of truth for the wording. */
 export const FREEZE_KINDS = [
   {
     id: 'trading',
@@ -44,8 +35,6 @@ export const FREEZE_KINDS = [
   },
 ] as const;
 
-// ── What the operator types ─────────────────────────────────────────────────
-
 export function validateUserId(raw: unknown): Validated<string> {
   const v = typeof raw === 'string' ? raw.trim() : '';
   if (!v) return bad('trade_ops.user_id_required', 'Enter the account user id (a UUID).');
@@ -61,7 +50,6 @@ export function validateLimit(raw: unknown): Validated<number> {
   return { ok: true, value: n };
 }
 
-/** The state version the service gave: digits, no leading zero (except 0 itself), at most 40 long. */
 export const isVersion = (v: unknown): v is string => typeof v === 'string' && v.length <= 40 && /^(?:0|[1-9]\d*)$/.test(v);
 
 export interface RestrictionChange {
@@ -89,8 +77,6 @@ export function validateChange(body: Record<string, unknown>): Validated<Restric
   return { ok: true, value: { userId: user.value, action: body.action, reason, expectedVersion: body.expectedVersion } };
 }
 
-// ── In words ────────────────────────────────────────────────────────────────
-
 export const REFUSAL_WORDS: Record<string, string> = {
   'operator.denied': 'You are not allowed to change this. Your operator access is missing or was revoked.',
   'mfa.required': 'A second sign-in factor is needed. Verify your second factor, then try again.',
@@ -107,8 +93,7 @@ export const wordsForRefusal = (code: string): string => REFUSAL_WORDS[code] ?? 
 export const stateWords = (s: Pick<AccountControlState, 'restricted'>): string =>
   s.restricted ? 'Restricted: new orders are blocked, cancels still work' : 'Not restricted: trading normally';
 
-/** One sentence per history row. */
-export function describeResult(r: AccountControlResult): string {
+function describeResult(r: AccountControlResult): string {
   const verb = r.action === 'restrict' ? 'restrict trading' : 'lift the restriction';
   switch (r.outcome) {
     case 'changed':

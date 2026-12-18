@@ -1,16 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useTimeout } from '../../shared/outside';
 import type { AccountRestriction } from '@intafaced/contracts/identity-account-status';
 import { Button } from '@intafaced/ui/lit';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { accountStatusCopy, selfFreezeCopy } from '../account';
 import { frozenByYouCopy } from './frozen-by-you-copy';
 
-/**
- * After a sign-in to an account its owner froze (J-identity-11 #3, I-account-lifecycle-09): the freeze is named as the
- * person's own, from identity's account status, with when it started, what it stops and how they lift it, never as a
- * generic error. Security holds the lift itself; Continue goes where the sign-in was headed.
- */
 export function FrozenByYou({
   freeze,
   onContinue,
@@ -20,24 +16,19 @@ export function FrozenByYou({
   freeze: AccountRestriction;
   onContinue: () => void;
   onSecurity: () => void;
-  /** `none` when the room frame draws the single `h1`. */
   heading?: 'h1' | 'none';
 }) {
   const { t, languageFor } = frozenByYouCopy.useCopy();
   const freezeCopy = selfFreezeCopy.useCopy();
   const status = accountStatusCopy.useCopy();
   const { timeZone } = usePreferences();
-  const lift = freeze.lift.by === 'owner_after_wait' ? freeze.lift.availableAt : null;
+  const byAsk = freeze.lift.by === 'owner_after_ask';
+  const lift = freeze.lift.by === 'owner_after_wait' || freeze.lift.by === 'owner_after_ask' ? freeze.lift.availableAt : null;
+  const notAsked = freeze.lift.by === 'owner_after_ask' && freeze.lift.askedAt === null;
   const liftAt = lift === null ? NaN : Date.parse(lift);
   const [now, setNow] = useState(() => Date.now());
-  // The page turns to "reactivate now" when the wait ends while it is open.
-  useEffect(() => {
-    if (!(liftAt > now)) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(liftAt - now + 50, 2 ** 31 - 1));
-    return () => clearTimeout(timer);
-  }, [liftAt, now]);
-  // An owner wait identity could not state reads as unset, never as open.
-  const liftKey = Number.isNaN(liftAt) ? 'liftUnset' : liftAt > now ? 'liftAt' : 'liftNow';
+  useTimeout(() => setNow(Date.now()), liftAt > now ? Math.min(liftAt - now + 50, 2 ** 31 - 1) : null, now);
+  const liftKey = notAsked ? 'liftAsk' : Number.isNaN(liftAt) ? 'liftUnset' : byAsk ? 'liftAsked' : liftAt > now ? 'liftAt' : 'liftNow';
   return (
     <section
       data-testid="frozen-by-you"
@@ -79,9 +70,11 @@ export function FrozenByYou({
       >
         {liftKey === 'liftAt'
           ? t('liftAt', { date: stamp(lift!, timeZone) })
-          : liftKey === 'liftNow'
-            ? t('liftNow')
-            : freezeCopy.t('liftWaitUnset')}
+          : liftKey === 'liftAsked'
+            ? t('liftAsked', { date: stamp(lift!, timeZone) })
+            : liftKey === 'liftUnset'
+              ? freezeCopy.t('liftWaitUnset')
+              : t(liftKey)}
       </p>
       <div className="lt-actions">
         <Button tone="primary" onClick={onSecurity}>

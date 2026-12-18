@@ -16,22 +16,6 @@ import type { Part } from '@/lib/part';
 import { Failed } from '@/components/academy-courses-desk';
 import { ControlDesk, type ControlAction } from '@/components/control-desk';
 
-/**
- * CERTIFICATE DESIGNS AND THE ISSUED LIST (AC-certificates-03).
- *
- * A design is what a published certificate prints: title, body, signatories, the disclaimer, language, size and hours of
- * effort. Every save is a new revision with its reason. Activation is a separate move and svc-academy refuses it with no
- * signatory or a blank disclaimer (the wording is the owner's; nothing is filled in here). An active design that is edited
- * stays active under its new revision, and every certificate already issued keeps printing the revision it was issued
- * under, which this page says before and after the save. The issued list counts every certificate by status, and an
- * export is a stored snapshot of the whole list with its time and SHA-256. Logo, template and serial-number format are
- * later parts.
- *
- * AC-certificates-02: each design card also sets how its certificate is issued (manual, automatic, or after the owner's
- * delay), with a reason. The issued list revokes one certificate, or issues one learner a certificate as an exception,
- * each with a reason under the two-founder flow every Academy control uses; svc-academy binds the reason to the approval.
- */
-
 function Outcome({ reply }: { reply: CertDeskReply | null }) {
   if (!reply) return null;
   if (reply.ok)
@@ -93,7 +77,6 @@ function ruleNow(rule: AcademyCertIssueRule | null): string {
   return `Issue rule revision ${rule.revision}, set ${formatWhen(new Date(rule.updatedAt).toISOString())}: ${rule.mode}${wait}.`;
 }
 
-/** How this certificate is issued, and the form that changes it with a reason. */
 function IssueRuleForm({
   certId,
   rule,
@@ -128,7 +111,6 @@ function IssueRuleForm({
             op: 'setIssueRule',
             certId,
             mode,
-            // A blank delay is sent as none: svc-academy refuses a delayed rule without one, in words.
             delayMinutes: mode === 'delayed' && minutes !== '' ? Number(minutes) : null,
             reason,
           });
@@ -231,7 +213,6 @@ function DesignCard({
             title: draft.title,
             body: draft.body,
             signatories: draft.signatories,
-            // A blank disclaimer is sent blank: a draft may hold none, and activation then refuses it by name.
             disclaimer: draft.disclaimer.trim() === '' ? null : draft.disclaimer,
             language: draft.language.trim(),
             size: draft.size,
@@ -386,8 +367,6 @@ function useDesk<T>(initial: T | null, reload: () => Promise<T | null>) {
   const send = async (body: Record<string, unknown>) => {
     setBusy(true);
     const answer = await postCertDeskChange(body);
-    // Whatever the answer, the page shows what svc-academy holds now. The outcome shows once that read is in, so the
-    // forms it rebuilds never drop what is typed after the outcome appears.
     await read();
     setReply(answer);
     setBusy(false);
@@ -436,7 +415,6 @@ const TWO_PEOPLE =
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const CERT_ID = /^[a-z0-9:_-]{1,64}$/;
 
-/** Revoke one issued certificate, with a reason, under the two-founder flow. */
 function RevokeCertAction({ publicId, userId, onChanged }: { publicId: string; userId: string; onChanged: () => void }) {
   const action: ControlAction = {
     heading: `Revoke certificate ${publicId}`,
@@ -461,7 +439,6 @@ function RevokeCertAction({ publicId, userId, onChanged }: { publicId: string; u
   );
 }
 
-/** Issue one learner a certificate without every required item, with a reason, under the two-founder flow. */
 function CertExceptionAction({ userId, onChanged }: { userId: string; onChanged: () => void }) {
   const [learner, setLearner] = useState('');
   const [certId, setCertId] = useState('');

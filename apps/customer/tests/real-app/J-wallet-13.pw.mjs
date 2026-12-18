@@ -11,6 +11,7 @@ import { OWN_AGENT, createOwnAgent } from './agents.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { body200 } from './answers.mjs';
 import { TEST_VENUE, testDeposit, testVenue, venueAccount, venueForThisFile, venueRecord } from './venue.mjs';
+import { openSecurity } from './security-room.mjs';
 
 // J-wallet-13, in the running app (docs/roadmap/journeys.json): I freeze everything in an emergency. One test per step,
 // titled "J-wallet-13 #<n>", run in order on one TEST person: a verified account with a passkey and a live API key, its
@@ -130,18 +131,21 @@ async function liveRun(s, session) {
 /** Freezes the person's own account on Safe (/uc/safe) with their password. Returns the time just before the press. */
 async function freezeOnSafe(page, who) {
   await page.goto('/uc/safe');
-  const card = page.getByTestId('security__card').filter({ has: page.getByRole('heading', { name: 'Freeze your account', exact: true }) });
+  await openSecurity(page, 'freeze');
+  const card = page.getByRole('region', { name: 'Freeze your account', exact: true });
   // Before the press the card says what the freeze does, all of it at once.
   await expect(card).toContainText(
     'Freezing applies at once: every device is signed out, every API key and every permission you gave an agent or app is revoked, and your scheduled agent orders stop.',
   );
+  await card.getByRole('radio', { name: 'I want to pause for a while', exact: true }).check();
   await card.getByLabel('Your password', { exact: true }).fill(who.password);
   const at = Date.now();
   await card.getByRole('button', { name: 'Freeze my account', exact: true }).click();
   await expect(
     page
       .getByRole('heading', { name: 'You froze this account', exact: true })
-      .or(page.getByRole('heading', { name: 'Sign in to continue', exact: true })),
+      .or(page.getByRole('heading', { name: 'Sign in to continue', exact: true }))
+      .first(),
   ).toBeVisible();
   return at;
 }
@@ -379,6 +383,7 @@ test(`${J} #3 Looks at the wallet: a notice that funds stay in their own wallet 
 /** Presses Reactivate on the frozen card and confirms with the person's passkey; the account reads active again. */
 async function reactivate(page) {
   await page.goto('/uc/safe');
+  await openSecurity(page, 'freeze');
   const frozen = page
     .getByTestId('security__card')
     .filter({ has: page.getByRole('heading', { name: 'You froze this account', exact: true }) });
@@ -452,6 +457,7 @@ test(`${J} #4 Asks to unfreeze before the wait is over, then after it: refused w
   const second = await freezeOnSafe(page, s.who);
   await signInFrozen(page, s.who);
   await page.goto('/uc/safe');
+  await openSecurity(page, 'freeze');
   const frozen = page
     .getByTestId('security__card')
     .filter({ has: page.getByRole('heading', { name: 'You froze this account', exact: true }) });

@@ -1,7 +1,3 @@
-/**
- * `subAccounts.deleteCheck` and `subAccounts.delete`. Own sub-account, session only.
- * The check reads the money services for this one sub-account; delete spends a step-up, re-reads, then revokes.
- */
 import { TRPCError } from '@intafaced/contracts/trpc';
 import { userCopy } from '../user-copy.js';
 import { SubAccountDeleteError, type SubAccountDeleteService } from './sub-account-delete.js';
@@ -13,7 +9,7 @@ import {
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from '../record-refusal.js';
 
-export function subAccountDeleteToTrpc(err: unknown): never {
+function subAccountDeleteToTrpc(err: unknown): never {
   if (err instanceof TRPCError) throw err;
   if (err instanceof SubAccountDeleteError) {
     const code =

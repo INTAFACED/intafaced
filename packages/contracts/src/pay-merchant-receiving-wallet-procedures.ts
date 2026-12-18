@@ -2,14 +2,13 @@ import { defineProcedure } from './procedure.js';
 import {
   outsideFundsGetInputSchema,
   outsideFundsSchema,
+  receivingWalletCancelPendingInputSchema,
+  receivingWalletCancelledSchema,
   receivingWalletGetInputSchema,
   receivingWalletSchema,
   receivingWalletSaveInputSchema,
   receivingWalletSavedSchema,
 } from './merchant-receiving-wallet.js';
-
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-pay `merchantReceivingWallet.*`, one record per call: svc-pay mounts each (`mountRecord`) and every app caller calls it by its record. */
 
 const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
@@ -28,7 +27,6 @@ export const PAY_MERCHANT_RECEIVING_WALLET_GET = defineProcedure({
   ],
 });
 
-/** The business's money in its own wallet or with the partner, as the chain or the partner last reported it. */
 export const PAY_MERCHANT_RECEIVING_WALLET_OUTSIDE_FUNDS = defineProcedure({
   ...base,
   name: 'pay.merchantReceivingWallet.outsideFunds',
@@ -58,6 +56,21 @@ export const PAY_MERCHANT_RECEIVING_WALLET_SAVE = defineProcedure({
       verdict: 'accept',
       input: { requestId: '11111111-1111-4111-8111-111111111111', expectedVersion: 0, family: 'evm', extendedPublicKey: 'USDC' },
     },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_RECEIVING_WALLET_CANCEL_PENDING = defineProcedure({
+  ...base,
+  name: 'pay.merchantReceivingWallet.cancelPending',
+  kind: 'mutation',
+  path: 'merchantReceivingWallet.cancelPending',
+  access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
+  input: receivingWalletCancelPendingInputSchema,
+  output: receivingWalletCancelledSchema,
+  samples: [
+    { verdict: 'accept', input: {} },
     { verdict: 'refuse', input: 42 },
   ],
 });

@@ -4,12 +4,12 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
-import { signIn } from './desk.mjs';
+import { signIn, verifyBasic } from './desk.mjs';
 import { TOKEN_USD, fundOnTestChain } from './dex.mjs';
 import { api, EDGE, journeyState, restartService, signUpInBrowser, stackUrl } from './stack.mjs';
 import { chainBalance, venueForThisFile } from './venue.mjs';
 import { chainReceipt, rewardFunds } from './reward-funds.mjs';
-import { campaignLauncher, connectWallet, myRewards, usdUnits, verifyBasic } from './campaign-desk.mjs';
+import { campaignLauncher, connectWallet, myRewards, usdUnits } from './campaign-desk.mjs';
 
 /** The public invitation site on the stack (apps/invitation), where the waitlist lives at /waitlist. */
 const JOIN = process.env.JOURNEY_JOIN_URL ?? stackUrl('invitation');
@@ -347,7 +347,7 @@ test(`${J} #4 the drop room shows my rank, wave, season points and each limited 
   const house = person(`jc20h${tag}`.slice(0, 20));
   const housePage = await customer(browser);
   await signUpInBrowser(housePage, house);
-  await verifyBasic(housePage);
+  await verifyBasic(house);
   await housePage.context().close();
   const fees = await funds.earnBuilderFees(house, 4);
   await funds.fundPotFromFees(`TEST-${J}-${tag}`, fees);
@@ -406,7 +406,7 @@ test(`${J} #4 the drop room shows my rank, wave, season points and each limited 
   const myWallet = walletOf(myWalletKey);
   const page = await customer(browser);
   await signUpInBrowser(page, me);
-  await verifyBasic(page);
+  await verifyBasic(me);
   fundOnTestChain(myWallet, 'venue');
   const connecting = await customer(browser);
   await connectWallet(connecting, me, myWalletKey);

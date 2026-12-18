@@ -3,11 +3,6 @@ import { hashMessage, hashTypedData, recoverMessageAddress, recoverTypedDataAddr
 import { generatePrivateKey, privateKeyToAccount, sign } from 'viem/accounts';
 import { OWNER_PROVIDER_API, joinSignature, ownerProviderClient, stampChallenge, type WalletAssertion } from './provider-client';
 
-/**
- * J-wallet-22 #8: a wallet at the owner's provider signs the venue's challenge (EIP-191) and the trading
- * session's approval (EIP-712) at the provider, after the person's passkey answers a challenge that commits to the
- * exact request. The fake provider below signs with a real secp256k1 key the way the provider answers (r, s, v hex).
- */
 const KEY = generatePrivateKey();
 const ACCOUNT = privateKeyToAccount(KEY);
 const WALLET = { address: ACCOUNT.address, providerWalletId: 'sub-org-1/wallet-1' };
@@ -37,7 +32,6 @@ interface Sent {
   body: string;
 }
 
-/** A provider that signs the payload it was sent with `key`, answering `status` and the activity's `activityStatus`. */
 function provider(opts: { key?: `0x${string}`; status?: number; activityStatus?: string } = {}) {
   const sent: Sent[] = [];
   const fetch = async (url: string, init: { headers: Record<string, string>; body: string }) => {
@@ -86,7 +80,6 @@ describe('the owner’s provider signs after the person’s passkey', () => {
         hashFunction: 'HASH_FUNCTION_NO_OP',
       },
     });
-    // The passkey answered a challenge made from this exact body, and that assertion is the request's stamp.
     expect(k.challenges).toEqual([[await stampChallenge(req!.body), []]]);
     expect(JSON.parse(req!.headers['X-Stamp-WebAuthn']!)).toEqual({
       authenticatorData: 'AA',
@@ -107,7 +100,6 @@ describe('the owner’s provider signs after the person’s passkey', () => {
   });
 
   it('the challenge is the UTF-8 hex SHA-256 of the body, as the provider checks it', async () => {
-    // sha256("abc") = ba7816bf...; the challenge is those 64 hex characters as bytes, base64url.
     const expected = Buffer.from('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', 'utf8').toString('base64url');
     expect(await stampChallenge('abc')).toBe(expected);
   });
@@ -134,10 +126,8 @@ describe('the owner’s provider signs after the person’s passkey', () => {
     const cases: Array<[Parameters<typeof provider>[0], string]> = [
       [{ status: 500 }, 'down'],
       [{ status: 401 }, 'refused'],
-      // A provider over its signing quota answers 429: its own limit, not the person's passkey.
       [{ status: 429 }, 'busy'],
       [{ activityStatus: 'ACTIVITY_STATUS_FAILED' }, 'refused'],
-      // A signature from any other key never passes as the wallet's.
       [{ key: generatePrivateKey() }, 'refused'],
     ];
     for (const [opts, failure] of cases) {
@@ -157,7 +147,6 @@ describe('the owner’s provider signs after the person’s passkey', () => {
       failure: 'down',
     });
 
-    // No wallet, or another wallet's id: refused before the passkey is asked.
     const k = passkey();
     expect(await ownerProviderClient({ assert: k.assert, fetch: provider().fetch }).signMessage('sub-org-1/wallet-1', 'm')).toEqual({
       ok: false,
@@ -173,63 +162,72 @@ describe('the owner’s provider signs after the person’s passkey', () => {
   });
 });
 
-describe('each signature outcome at the owner’s provider is told to the stack', () => {
+describe('direct provider signing maps every HTTP outcome with no stack outcome report (#12498)', () => {
   const run = async (
     fetch: (url: string, init: { headers: Record<string, string>; body: string }) => Promise<Response>,
     assertOk = true,
   ) => {
-    const reports: Array<[string, number | null]> = [];
+    const sent: string[] = [];
     const k = assertOk ? passkey() : passkey({ ok: false, failure: 'passkey' });
     const client = ownerProviderClient({
       wallet: WALLET,
       assert: k.assert,
-      fetch,
-      report: (outcome, status) => reports.push([outcome, status]),
+      fetch: async (url, init) => {
+        sent.push(url);
+        return fetch(url, init);
+      },
     });
     const result = await client.signMessage(WALLET.providerWalletId, 'TEST');
-    return { result, reports };
+    return { result, sent };
   };
 
-  it('signed, the quota (429), another refusal, a server error and no answer each report once, with the result unchanged', async () => {
+  it('signed, quota (429), other refusal, server error, malformed answer and network error each return their typed result after one direct provider call', async () => {
     const signed = await run(provider().fetch);
     expect(signed.result.ok).toBe(true);
-    expect(signed.reports).toEqual([['signed', 200]]);
+    expect(signed.sent).toEqual([`${OWNER_PROVIDER_API}/public/v1/submit/sign_raw_payload`]);
 
     const quota = await run(async () => new Response('{"message":"over its allotted quota"}', { status: 429 }));
     expect(quota.result).toEqual({ ok: false, failure: 'busy' });
-    expect(quota.reports).toEqual([['quota', 429]]);
+    expect(quota.sent).toEqual([`${OWNER_PROVIDER_API}/public/v1/submit/sign_raw_payload`]);
 
     const refused = await run(async () => new Response('{}', { status: 401 }));
     expect(refused.result).toEqual({ ok: false, failure: 'refused' });
-    expect(refused.reports).toEqual([['refused', 401]]);
+    expect(refused.sent).toEqual([`${OWNER_PROVIDER_API}/public/v1/submit/sign_raw_payload`]);
 
     const incomplete = await run(provider({ activityStatus: 'ACTIVITY_STATUS_FAILED' }).fetch);
     expect(incomplete.result).toEqual({ ok: false, failure: 'refused' });
-    expect(incomplete.reports).toEqual([['refused', 200]]);
+    expect(incomplete.sent).toEqual([`${OWNER_PROVIDER_API}/public/v1/submit/sign_raw_payload`]);
 
     const server = await run(async () => new Response('{}', { status: 503 }));
     expect(server.result).toEqual({ ok: false, failure: 'down' });
-    expect(server.reports).toEqual([['down', 503]]);
+    expect(server.sent).toEqual([`${OWNER_PROVIDER_API}/public/v1/submit/sign_raw_payload`]);
+
+    const badJson = await run(async () => new Response('not-json', { status: 200 }));
+    expect(badJson.result).toEqual({ ok: false, failure: 'down' });
+    expect(badJson.sent).toEqual([`${OWNER_PROVIDER_API}/public/v1/submit/sign_raw_payload`]);
+
+    const badSig = await run(
+      async () =>
+        new Response(
+          JSON.stringify({
+            activity: { status: 'ACTIVITY_STATUS_COMPLETED', result: { signRawPayloadResult: { r: 'zz', s: '2', v: '00' } } },
+          }),
+          { status: 200 },
+        ),
+    );
+    expect(badSig.result).toEqual({ ok: false, failure: 'down' });
+    expect(badSig.sent).toEqual([`${OWNER_PROVIDER_API}/public/v1/submit/sign_raw_payload`]);
 
     const none = await run(async () => {
       throw new TypeError('network');
     });
     expect(none.result).toEqual({ ok: false, failure: 'down' });
-    expect(none.reports).toEqual([['down', null]]);
+    expect(none.sent).toEqual([`${OWNER_PROVIDER_API}/public/v1/submit/sign_raw_payload`]);
   });
 
-  it('a passkey that does not pass reaches no provider and reports nothing; a report that throws changes nothing', async () => {
+  it('a passkey that does not pass reaches no provider', async () => {
     const cancelled = await run(provider().fetch, false);
     expect(cancelled.result).toEqual({ ok: false, failure: 'passkey' });
-    expect(cancelled.reports).toEqual([]);
-    const client = ownerProviderClient({
-      wallet: WALLET,
-      assert: passkey().assert,
-      fetch: provider().fetch,
-      report: () => {
-        throw new Error('report failed');
-      },
-    });
-    expect((await client.signMessage(WALLET.providerWalletId, 'TEST')).ok).toBe(true);
+    expect(cancelled.sent).toEqual([]);
   });
 });

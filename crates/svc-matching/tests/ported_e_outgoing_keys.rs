@@ -1,19 +1,3 @@
-//! svc-matching's outgoing calls under its own key, ported from the TypeScript service's `replay-ledger-client-keys.test.ts`
-//! and `action-approval-keys.test.ts` (both run `s2s-keys-fixture.ts`'s four `keyCases`). Each call goes through the
-//! client the binary builds (`main.rs`) into a recording `Fetch`, and the request exactly as it went on the wire is
-//! judged by the kit's verifier (`service_kit::s2s_verify::verify_request`, `verifyServiceRequest`) with a keyring
-//! generated per run. Each test is named after the `it` it ports, prefixed with its client (`ledger`, `identity`).
-//!
-//! - The replay hold check's ledger read (`holds::LedgerHttp`, `createReplayLedgerClient`): all four cases. The TypeScript
-//!   read `balance(userAvailable(...))`; the Rust hold check's one read is `balances` (`POST /trpc/balances`), so
-//!   that is the call judged.
-//! - The approval consume (`approval::Identity`, `createIdentityApprovalClient`): only the first case, the shared
-//!   secret without a key. `Identity::new` takes no key and `main.rs` passes none, while the TypeScript's
-//!   `index.ts` passes `s2sKey` to it; so `dual`, `keypair` and "moved to another path or method" have no Rust call
-//!   to make. That is a protection the port lost, not a TypeScript-only wrapper, and it is not ported here.
-//!
-//! The fixture's "x-intafaced-signature is undefined" names a header no signer writes; the shared secret's signature
-//! header is `x-intafaced-service-sig`, so that is the header asserted absent.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -38,7 +22,6 @@ use svc_matching::holds::{LedgerHttp, ReplayHoldLedger};
 
 const SECRET: &str = "matching-internal-service-secret-32c";
 
-/// A fetch that records the request and answers 200 with an empty JSON object.
 #[derive(Default)]
 struct Recorder {
     sent: Mutex<Vec<HttpRequest>>,
@@ -74,7 +57,6 @@ fn pkcs8(seed: &[u8; 32]) -> String {
     URL_SAFE_NO_PAD.encode(der)
 }
 
-/// `makeKeys(audience)`: svc-matching's key, generated per run, and the keyring that publishes it.
 struct Keys {
     keyring: Vec<KeyringEntry>,
     signer: Arc<ServiceSigner>,
@@ -108,7 +90,6 @@ impl Keys {
         Some((self.signer.clone(), mode))
     }
 
-    /// `createServiceVerifier({ self: audience, keyring, bootSecond: 0 })`, fresh for each judgement as the fixture's is.
     fn verifier(&self) -> ServiceVerifier {
         ServiceVerifier::new(self.audience, &self.keyring, system_seconds)
             .unwrap()
@@ -116,7 +97,6 @@ impl Keys {
     }
 }
 
-/// `judged(sent, verifier, mode)`: the request exactly as it went on the wire.
 fn judged(sent: &HttpRequest, keys: &Keys, mode: Mode) -> RequestAuth {
     let url = url::Url::parse(&sent.url).unwrap();
     let target = match url.query() {
@@ -152,7 +132,6 @@ fn has_s2s_header(sent: &HttpRequest) -> bool {
         .any(|(k, _)| k.starts_with("x-intafaced-s2s-"))
 }
 
-/// `moved`: the same signed request sent to another path, or with the other method.
 fn moved_path(sent: &HttpRequest) -> HttpRequest {
     let url = url::Url::parse(&sent.url).unwrap();
     HttpRequest {
@@ -168,12 +147,8 @@ fn moved_method(sent: &HttpRequest) -> HttpRequest {
     }
 }
 
-// ═══ replay-ledger-client-keys.test.ts ══════════════════════════════════
-
 const LEDGER: &str = "svc-ledger";
 
-/// One read through the replay hold check's ledger client, as `main.rs` builds it; its answer (`{}` is no balance
-/// list) is not judged, only the request.
 fn ledger_call(s2s: Option<(Arc<ServiceSigner>, Mode)>) -> HttpRequest {
     let recorder = Arc::new(Recorder::default());
     let ledger = LedgerHttp {
@@ -232,24 +207,18 @@ fn ledger_a_signed_call_moved_to_another_path_or_method_is_refused() {
         judged(&moved_method(&sent), &keys, Mode::Keypair).service,
         None
     );
-    // The request itself is accepted, so the refusals above are the move's.
     assert_eq!(
         judged(&sent, &keys, Mode::Keypair).service.as_deref(),
         Some("svc-matching")
     );
 }
 
-// ═══ action-approval-keys.test.ts ═══════════════════════════════════════
-
 fn now_seconds() -> i64 {
     system_seconds()
 }
 
-/// One consume through the approval client `main.rs` builds on `IDENTITY_URL`. The recorder's empty reply is not a
-/// consumed approval, so the consume is refused after the request went out; only the request is judged.
 fn identity_call() -> HttpRequest {
     let recorder = Arc::new(Recorder::default());
-    // No key: the shared-secret case; the keyed cases are tests/approval_keys.rs's.
     let identity = Identity::new(
         "http://identity.test",
         SECRET,

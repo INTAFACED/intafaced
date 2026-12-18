@@ -1,11 +1,7 @@
-/**
- * Negative controls for the closure parser. Exits non-zero on failure.
- * Computed import/require must not look like a clean pure graph.
- */
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { dependencyFacts, walk } from './browser-entry-closure.lib.mjs';
+import { dependencyFacts, parsesSoFar, walk } from './browser-entry-closure.lib.mjs';
 
 function assert(cond, message) {
   if (!cond) throw new Error(message);
@@ -21,7 +17,6 @@ assert(typesOnly.specifiers.length === 0, 'type-only import counted');
 const typeEquals = dependencyFacts('import type runtime = require("node:fs");\n', 'types.ts');
 assert(typeEquals.specifiers.length === 0 && typeEquals.unresolved.length === 0, 'type-only import-equals counted');
 
-// verbatimModuleSyntax retains these module loads despite erasing the named types.
 const namedTypes = dependencyFacts('import { type X } from "node:fs";\nexport { type Y } from "node:path";\n');
 assert(namedTypes.specifiers.includes('node:fs') && namedTypes.specifiers.includes('node:path'), 'named type module loads missed');
 
@@ -72,6 +67,27 @@ try {
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });
+}
+
+const shared = mkdtempSync(join(tmpdir(), 'closure-shared-'));
+try {
+  writeFileSync(join(shared, 'common.ts'), 'export const c = 1;\n');
+  writeFileSync(join(shared, 'a.ts'), 'export * from "./common.js";\n');
+  writeFileSync(join(shared, 'b.ts'), 'export * from "./common.js";\n');
+  const before = parsesSoFar();
+  walk(join(shared, 'a.ts'), { followNodeModules: true });
+  const afterA = parsesSoFar();
+  const graphB = walk(join(shared, 'b.ts'), { followNodeModules: true });
+  assert(afterA - before === 2, `first walk parsed ${afterA - before} files, not 2`);
+  assert(parsesSoFar() - afterA === 1, `second walk parsed ${parsesSoFar() - afterA} files, not only its own entry`);
+  assert(graphB.fileCount === 2 && graphB.forbidden.length === 0, 'shared parse changed the second graph');
+  writeFileSync(join(shared, 'common.ts'), 'import "node:fs";\nexport const c = 1;\n');
+  const beforeRewrite = parsesSoFar();
+  const graphA = walk(join(shared, 'a.ts'), { followNodeModules: true });
+  assert(parsesSoFar() - beforeRewrite === 1, 'a rewritten file was not parsed again, or an unchanged one was');
+  assert(graphA.forbidden.includes('node:fs'), `walk after rewrite missed node:fs: ${graphA.forbidden.join(',')}`);
+} finally {
+  rmSync(shared, { recursive: true, force: true });
 }
 
 process.stdout.write('negative-controls-ok\n');

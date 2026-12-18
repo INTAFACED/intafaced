@@ -32,17 +32,8 @@ import {
 } from './protocol-representation.js';
 import { protocolSessionsListInputSchema, protocolSessionsListSchema } from './protocol-sessions.js';
 
-/**
- * svc-protocol's root calls, one record per call: health and audit, the chain probe and gas, the blockers read, the network
- * and deployment registries, the smart-account address and session-key builders, the listing ownership proof, the
- * representation and the session-key list. svc-protocol mounts each from here (`mountRecord`), so its path, guard, input,
- * output and named refusals are this file, not its router. Every schema here is the one the router used before, so the
- * wire did not move (`services/svc-protocol/src/wire-replay.test.ts`).
- */
-
 const base = { service: 'svc-protocol', module: 'protocol', transport: 'trpc' } as const;
 
-/** No login, but a region the protocol module is not served in is refused (`publicJurisdictionProcedure('protocol', 'protocol')`). */
 const JURISDICTION = { caller: 'jurisdiction', module: 'protocol', plane: 'protocol' } as const;
 const PUBLIC = { caller: 'public' } as const;
 
@@ -50,7 +41,6 @@ const refuse = (status: RefusalStatus, ...codes: readonly string[]): Refusals =>
   Object.fromEntries(codes.map((code) => [code, status] as const));
 const refusals = (...parts: readonly Refusals[]): Refusals => Object.freeze(Object.assign({}, ...parts) as Refusals);
 
-/** A chain that is absent, unreachable or the wrong one: sent as 503 with the code leading the message. */
 const CHAIN_DOWN = refuse(
   'SERVICE_UNAVAILABLE',
   'protocol.chain_not_configured',
@@ -59,7 +49,6 @@ const CHAIN_DOWN = refuse(
   'protocol.chain_id_mismatch',
 );
 
-/** svc-protocol's `SessionScopeError` codes: a session scope the contract would refuse is refused before it is signable. */
 const SESSION_SCOPE = refuse(
   'BAD_REQUEST',
   'session.key_required',
@@ -79,12 +68,6 @@ const SESSION_SCOPE = refuse(
   'session.spend_limit_overflow',
 );
 
-// ── Inputs that lived only in the router ────────────────────────────────────────────────────────────────────────────
-
-/**
- * An EVM address in any letter case (viem `isAddress(v, { strict: false })`: `0x` and 40 hex digits, the checksum not
- * read). A predicate, not a pattern, so the refusal reads as it always has; the service checksums the address itself.
- */
 const evmAddress = z.string().refine((v) => /^0x[a-fA-F0-9]{40}$/.test(v), { message: 'not an EVM address' });
 const EVM_ADDRESS_SAYS = 'an EVM address: 0x and 40 hex digits, in any letter case (the checksum is not read)';
 const evmAddressCheck = (first: string, ...rest: readonly string[]): InputCheck => ({
@@ -92,7 +75,6 @@ const evmAddressCheck = (first: string, ...rest: readonly string[]): InputCheck 
   says: EVM_ADDRESS_SAYS,
 });
 
-/** The salt a wallet's first smart account is derived with when none is given: 32 zero bytes. */
 export const PROTOCOL_DEFAULT_USER_SALT = `0x${'00'.repeat(32)}` as const;
 
 export const protocolPredictAddressInputSchema = z.object({
@@ -109,7 +91,6 @@ const uint48 = z
   .min(0)
   .max(2 ** 48 - 1);
 
-/** A session key's scope as it arrives: unix seconds, wei as a decimal string, exact targets and 4-byte selectors. */
 export const protocolSessionSpecInputSchema = z.object({
   key: evmAddress,
   validAfter: uint48.default(0),
@@ -124,9 +105,6 @@ export const protocolBuildSessionGrantInputSchema = z.object({ account: evmAddre
 export const protocolBuildSessionRevokeInputSchema = z.object({ account: evmAddress, sessionKey: evmAddress });
 export const protocolBuildRevokeAllSessionsInputSchema = z.object({ account: evmAddress });
 
-// ── Outputs that lived only in the router ───────────────────────────────────────────────────────────────────────────
-
-/** An unsigned owner call this service built. `value` is always "0": nothing it builds moves native value. */
 export const protocolUnsignedOwnerCallSchema = z.object({
   to: z.string(),
   data: z.string(),
@@ -138,26 +116,16 @@ export const protocolSessionGrantOutputSchema = protocolUnsignedOwnerCallSchema.
   validUntil: z.number(),
 });
 
-/** `auditStatus`: the committed internal package; `audited` is a literal false until an external package hashes. */
 export const protocolAuditStatusOutputSchema = protocolAuditStatusSchema.extend({ artifactHash: z.string().regex(/^0x[0-9a-f]{64}$/) });
 
-/**
- * `chainStatus`: what the chain answered, in the order the service sends it. `expectedChainId` and `actualChainId` are set only
- * for `protocol.chain_id_mismatch`; `usable` and `launchUsable` are true only when a real chain answered and that suite is
- * deployed on it.
- */
 export const protocolChainStatusOutputSchema = z.object({
   reachable: z.boolean(),
   configuredChainId: z.number(),
   observedChainId: z.number().nullable(),
   blockNumber: z.string().nullable(),
-  /** Factory AND implementation are both non-zero. Config, not evidence. */
   suiteConfigured: z.boolean(),
-  /** READ FROM THE CHAIN: both addresses hold contract code. */
   suiteDeployed: z.boolean(),
-  /** `PROTOCOL_TOKEN_FACTORY_ADDRESS` is non-zero. Config, not evidence. */
   tokenFactoryConfigured: z.boolean(),
-  /** READ FROM THE CHAIN: the launch factory holds contract code. */
   tokenFactoryDeployed: z.boolean(),
   refusalCode: z.string().nullable(),
   reason: z.string().nullable(),
@@ -166,8 +134,6 @@ export const protocolChainStatusOutputSchema = z.object({
   usable: z.boolean(),
   launchUsable: z.boolean(),
 });
-
-// ── The records ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const ADDRESS = '0x00000000000000000000000000000000000000aa';
 const ADDRESS_MIXED = '0x00000000000000000000000000000000000000Aa';
@@ -208,7 +174,6 @@ export const PROTOCOL_AUDIT_PRODUCTS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The one read that returns a missing chain as data (`refusalCode`), never as a refusal. */
 export const PROTOCOL_CHAIN_STATUS = defineProcedure({
   ...base,
   name: 'protocol.chainStatus',
@@ -262,7 +227,6 @@ export const PROTOCOL_NETWORKS_LIST = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** A chain with no recorded deployment is NOT_FOUND (`protocol.deployments_unknown_chain` leads its message; no named code). */
 export const PROTOCOL_DEPLOYMENTS_LIST = defineProcedure({
   ...base,
   name: 'protocol.deployments.list',
@@ -295,7 +259,6 @@ export const PROTOCOL_CAPABILITIES = defineProcedure({
   ],
 });
 
-/** Arithmetic over public constants; refused while the factory and implementation are still the zero-address defaults. */
 export const PROTOCOL_PREDICT_ADDRESS = defineProcedure({
   ...base,
   name: 'protocol.predictAddress',
@@ -323,7 +286,6 @@ const SPEC = {
   selectors: ['0x38ed1739'],
 };
 
-/** Nothing is granted here: a scope the contract would refuse, including any withdrawal power, is refused before signing. */
 export const PROTOCOL_BUILD_SESSION_GRANT = defineProcedure({
   ...base,
   name: 'protocol.buildSessionGrant',
@@ -361,7 +323,6 @@ export const PROTOCOL_BUILD_SESSION_REVOKE = defineProcedure({
   ],
 });
 
-/** The panic button: one unsigned owner call that ends every session key at once. */
 export const PROTOCOL_BUILD_REVOKE_ALL_SESSIONS = defineProcedure({
   ...base,
   name: 'protocol.buildRevokeAllSessions',
@@ -388,7 +349,6 @@ const LISTING = {
   challengeExpired: 'protocol.listing.challenge_expired',
 } as const;
 
-/** A fresh one-time message for the token's owner to sign. Public: the owner may be signed out. */
 export const PROTOCOL_LISTING_OWNERSHIP_CHALLENGE = defineProcedure({
   ...base,
   name: 'protocol.listing.ownershipChallenge',
@@ -405,7 +365,6 @@ export const PROTOCOL_LISTING_OWNERSHIP_CHALLENGE = defineProcedure({
   ],
 });
 
-/** Stores a proof only when the token's on-chain owner signed the challenge. */
 export const PROTOCOL_LISTING_VERIFY_OWNERSHIP = defineProcedure({
   ...base,
   name: 'protocol.listing.verifyOwnership',
@@ -430,7 +389,6 @@ export const PROTOCOL_LISTING_VERIFY_OWNERSHIP = defineProcedure({
 
 const [REPRESENTATION_UNSET, REPRESENTATION_VERSION_STALE, REPRESENTATION_SIGNATURE_NOT_OWNER] = PROTOCOL_REPRESENTATION_REFUSALS;
 
-/** The representation a wallet signs once per version, and whether this address has. Public: the visitor may be signed out. */
 export const PROTOCOL_REPRESENTATION_STATUS = defineProcedure({
   ...base,
   name: 'protocol.representation.status',
@@ -446,7 +404,6 @@ export const PROTOCOL_REPRESENTATION_STATUS = defineProcedure({
   ],
 });
 
-/** Writes only on proof that the address signed `status.message`. */
 export const PROTOCOL_REPRESENTATION_ACCEPT = defineProcedure({
   ...base,
   name: 'protocol.representation.accept',
@@ -468,7 +425,6 @@ export const PROTOCOL_REPRESENTATION_ACCEPT = defineProcedure({
   ],
 });
 
-/** Every key the account granted, from its own logs, with the on-chain status at one block. Public, like the chain. */
 export const PROTOCOL_SESSIONS_LIST = defineProcedure({
   ...base,
   name: 'protocol.sessions.list',

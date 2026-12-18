@@ -1,19 +1,10 @@
-/**
- * Agent-set ticket properties: priority, type and labels.
- *
- * Operator-only and kept beside the ticket rather than on it, because the
- * ticket owner reads the ticket. A ticket nobody has touched has none set
- * (null, null, no labels); nothing is guessed.
- */
 import type { Sql } from 'postgres';
 import type { SupportTicketPriority, SupportTicketProperties, SupportTicketPropertyChange, SupportTicketType } from '@intafaced/contracts';
 
 export interface PropertyChange {
   readonly ticketId: string;
-  /** undefined leaves the field alone; null clears it. */
   readonly priority?: SupportTicketPriority | null;
   readonly ticketType?: SupportTicketType | null;
-  /** Replaces the whole set when given. */
   readonly labels?: readonly string[];
   readonly by: string;
   readonly reason: string | null;
@@ -22,17 +13,13 @@ export interface PropertyChange {
 
 export interface PropertiesBook {
   get(ticketId: string): Promise<SupportTicketProperties>;
-  /** Writes and logs one row only when something actually changed. */
   set(change: PropertyChange): Promise<SupportTicketProperties>;
-  /** Ids of tickets carrying a label. */
   ticketsWithLabel(label: string): Promise<Set<string>>;
-  /** The newest `limit` saves on one ticket (log rows, not fields), oldest first, as one entry per field that changed. */
   changes(ticketId: string, limit: number): Promise<SupportTicketPropertyChange[]>;
 }
 
 const empty = (ticketId: string): SupportTicketProperties => ({ ticketId, priority: null, ticketType: null, labels: [], updatedAt: null });
 
-/** Sorted, de-duplicated label set so equal sets compare equal. */
 export function normaliseLabels(labels: readonly string[]): string[] {
   return [...new Set(labels)].sort();
 }
@@ -63,8 +50,7 @@ type LogEntry = {
   readonly at: string;
 };
 
-/** One log row as the fields it changed, in a fixed order: priority, type, labels. */
-export function fieldChanges(entry: LogEntry): SupportTicketPropertyChange[] {
+function fieldChanges(entry: LogEntry): SupportTicketPropertyChange[] {
   const base = { logId: entry.id, ticketId: entry.ticketId, setBy: entry.by, reason: entry.reason, setAt: entry.at };
   const out: SupportTicketPropertyChange[] = [];
   const { before, after } = entry;
@@ -161,7 +147,6 @@ export class SqlPropertiesBook implements PropertiesBook {
 
   async set(change: PropertyChange): Promise<SupportTicketProperties> {
     return this.sql.begin(async (tx) => {
-      // The ticket row is the lock: writers of one ticket's properties serialise on it.
       await tx`SELECT 1 FROM support.tickets WHERE id = ${change.ticketId} FOR UPDATE`;
       const rows = await tx<Row[]>`
         SELECT ticket_id, priority, ticket_type, labels, updated_at FROM support.ticket_properties WHERE ticket_id = ${change.ticketId}

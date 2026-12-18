@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { CellValueView } from '@/components/ops-desk';
 import { searchTerm } from '@/lib/account-search/search';
 import type { ReadOutcome, ReadSpec, Row } from '@/lib/ops-desk/types';
+import { useResource } from '@/lib/hooks/use-resource';
 import './desk.css';
 
 type Answer = { readonly spec: ReadSpec; readonly outcome: ReadOutcome };
@@ -23,11 +24,6 @@ async function fetchSearch(q: string, cursor: string | null): Promise<Answer | {
   }
 }
 
-/**
- * Find customers by the start of their handle or their whole email (identity's operator search). Results page with identity's
- * own marker, so a long result is never cut; each row opens that customer's record. `initialQuery` (from `/accounts?q=`, the
- * cross-desk search's link to every match) is searched once on opening.
- */
 export function AccountSearch({ initialQuery = null }: { initialQuery?: string | null }) {
   const [query, setQuery] = useState(initialQuery ?? '');
   const [term, setTerm] = useState<string | null>(null);
@@ -67,15 +63,14 @@ export function AccountSearch({ initialQuery = null }: { initialQuery?: string |
   }
 
   const opened = useRef(false);
-  useEffect(() => {
+  useResource(async () => {
     if (opened.current || initialQuery === null) return;
     opened.current = true;
     const parsed = searchTerm(initialQuery);
     if ('error' in parsed) return setProblem({ title: 'Search not run', message: parsed.error, code: null });
     setTerm(initialQuery.trim());
     void run(initialQuery.trim(), null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on opening
-  }, []);
+  }, 'account-search:opening');
 
   return (
     <section className="adm-callout dk-stack" data-tone="info" aria-labelledby="h-account-search" data-testid="account-search">
@@ -86,7 +81,6 @@ export function AccountSearch({ initialQuery = null }: { initialQuery?: string |
           event.preventDefault();
           const parsed = searchTerm(query);
           if ('error' in parsed) {
-            // The results below must always belong to the box: an unrun search clears the last one.
             setShown(null);
             setTerm(null);
             return setProblem({ title: 'Search not run', message: parsed.error, code: null });
@@ -98,7 +92,14 @@ export function AccountSearch({ initialQuery = null }: { initialQuery?: string |
       >
         <label>
           Handle or email
-          <input name="account-search" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" spellCheck={false} />
+          <input
+            className="adm-input"
+            name="account-search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+          />
         </label>
         <button type="submit" className="adm-btn" data-tone="primary" disabled={busy}>
           Search

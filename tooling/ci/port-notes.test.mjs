@@ -1,11 +1,3 @@
-/**
- * Every crate's port notes (`crates/<service>/PORT.md`) end in a `## Slices` list that the garden can read: lines
- * "- `<name>` (after `<name>`, ...): <its calls>", each slice named once, each `after` naming a slice listed above it.
- * The garden opens one item per line from main's copy, and stops at the first list that does not read, so a slice
- * PR that adds a second line for its slice instead of editing the first (#10037 did) leaves the whole service stuck.
- * This catches it on the PR. The reader is project-state's `tooling/garden/shape.mjs` `portSlices`, kept identical.
- * No network. Run: node --test tooling/ci/port-notes.test.mjs
- */
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,7 +5,6 @@ import { test } from 'node:test';
 
 const NAME = '[a-z0-9][a-z0-9-]*';
 
-/** The garden's reader: `{ slices }`, or `{ error }` naming what does not read. */
 export function portSlices(text) {
   const sec = /^## Slices[ \t]*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(text ?? '')?.[1];
   if (sec == null) return { error: 'no `## Slices` section' };
@@ -36,12 +27,6 @@ const notes = existsSync(join(ROOT, 'crates'))
       .map((c) => `crates/${c}/PORT.md`)
       .filter((p) => existsSync(join(ROOT, p)))
   : [];
-
-// Every port so far has finished and its notes became the crate's README.md (svc-bank last); a new port's PORT.md is
-// read below the moment it lands. Run from anywhere else, there is nothing to read and that is the mistake.
-test('the checkout is the repo root, where port notes are read', () => {
-  assert.ok(existsSync(join(ROOT, 'crates')), 'no crates/ here: run from the repo root');
-});
 
 for (const p of notes) {
   test(`${p}'s slices read: each named once, each after one above it`, () => {

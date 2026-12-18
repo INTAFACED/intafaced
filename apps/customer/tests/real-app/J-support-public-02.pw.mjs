@@ -10,6 +10,7 @@ import {
 } from './help-centre.mjs';
 import { signUp } from './desk.mjs';
 import { api, ORIGIN } from './stack.mjs';
+import { usePassword } from './way-in.mjs';
 
 // J-support-public-02, in the running app (docs/roadmap/journeys.json): a person who found no answer in the help centre
 // sends one request to support and follows it at its own address. Tests titled "J-support-public-02 #<n>" prove a step.
@@ -32,9 +33,9 @@ async function emptySearch(page) {
   await page.goto('/help');
   const main = page.locator('main');
   await main.getByRole('textbox', { name: 'Search answers' }).fill(WORDS);
-  await main.getByRole('button', { name: 'Search', exact: true }).click();
+  await page.keyboard.press('Enter');
+  await expect(main.getByText('No matches')).toBeVisible();
   const empty = main.getByTestId('help-empty');
-  await expect(empty.getByText('No matches')).toBeVisible();
   return empty;
 }
 
@@ -98,6 +99,7 @@ test(`${J} #2 signed out, the request button asks for a sign-in, keeps the searc
   await expect(prompt).toBeVisible();
   await expect(main.getByRole('textbox', { name: 'Search answers' })).toHaveValue(WORDS);
   await prompt.getByRole('link', { name: 'Sign in' }).click();
+  await usePassword(page);
   await page.fill('input[name=identifier]', shared.who.email);
   await page.fill('input[name=password]', shared.who.password);
   await page.getByRole('button', { name: /^sign in$/i }).click();
@@ -263,7 +265,11 @@ test(`${J} #5 the review step sends one request with an audit event and "Open"; 
   shared.ticket = mine[0];
   await expect(main.getByRole('heading', { name: subject })).toBeVisible();
   await expect(main.getByTestId('support-status').first()).toHaveText('Open');
-  await expect(main.getByText('Request opened')).toBeVisible();
+  // The request's history is one tap away, behind its status.
+  await main.getByTestId('support-detail-head').getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(
+    page.getByRole('dialog', { name: 'About this request', exact: true }).getByText('Request opened', { exact: true }),
+  ).toBeVisible();
 });
 
 test(`${J} #6 the request has its own address: a fresh page at /support/tickets/:ticketId opens it`, async ({ browser }) => {
@@ -322,12 +328,17 @@ test(`${J} #6 the request shows its type and priority where the owner allows it`
   const main = page.locator('main');
   await expect(main.getByRole('heading', { name: ticket.subject })).toBeVisible();
   // The owner lets customers read both (priority,type on this stack); the desk has set neither, so each says so.
+  // The type is in Details; the priority is one tap away, behind the status.
   const details = main.getByTestId('support-detail-head');
-  await expect(details).toContainText('Priority');
-  await expect(details).toContainText('None set');
+  const about = page.getByRole('dialog', { name: 'About this request', exact: true });
+  const openAbout = () => details.locator('button[aria-haspopup="dialog"]').click();
+  await expect(details).toContainText('TypeNone set');
+  await openAbout();
+  await expect(about).toContainText('PriorityNone set');
   // Once the desk sets them, the customer reads them on a fresh load.
   await setPropertiesAsLead(ticket.id, 'high', 'problem');
   await page.reload();
-  await expect(details).toContainText('High');
   await expect(details).toContainText('Problem');
+  await openAbout();
+  await expect(about).toContainText('High');
 });

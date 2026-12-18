@@ -33,7 +33,7 @@
     },
     "OPS_HOME_WORK_LIST_ORDER": {
       "service": "ops",
-      "value": "verification,payout_waiting,margin_health,loan_payment_due,card_frozen",
+      "value": "verification,payout_waiting,margin_health,margin_use,loan_payment_due,card_frozen",
       "note": "TEST order of work item kinds on Home. Not an owner decision."
     },
     "OPS_HOME_SEARCH_RESULT_CAP": {

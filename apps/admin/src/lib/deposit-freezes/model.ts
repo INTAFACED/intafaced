@@ -2,15 +2,6 @@ import { depositFreezeAnswerSchema, depositUnfreezeAnswerSchema } from '@intafac
 import { DEPOSIT_ADDRESS, NETWORK_ID, REASON_MAX, REASON_MIN, UUID } from '@/lib/approval-fields';
 import { isRecord } from '@intafaced/contracts/guards';
 
-/**
- * A compliance freeze on one customer deposit address (W-compliance-notices-03, J-wallet-03 #4), as this console asks for it.
- *
- * Placing a freeze is one founder with a reason: it moves no money, it only holds deposits that are not credited yet. Lifting it
- * is the two-founder desk request `pay.deposit_address.unfreeze`, because a lift credits what the freeze held.
- *
- * Pure, so the browser builds the request with the same rules the server checks.
- */
-
 export interface DepositFreezeRequest {
   readonly userId: string;
   readonly networkId: string;
@@ -18,7 +9,6 @@ export interface DepositFreezeRequest {
   readonly reason: string;
 }
 
-/** Strict reader. The reason is trimmed the way svc-pay keeps it; anything off-shape is null. */
 export function readFreezeRequest(raw: unknown): DepositFreezeRequest | null {
   if (!isRecord(raw) || Object.keys(raw).sort().join(',') !== 'address,networkId,reason,userId') return null;
   if (typeof raw.userId !== 'string' || !UUID.test(raw.userId)) return null;
@@ -35,7 +25,6 @@ export interface FreezeOutcome {
   readonly creditedUntouched: number;
 }
 
-/** What the founder reads after a freeze. A credited deposit (or one whose credit already started) is never undone here: that is the account freeze, at identity. */
 export function freezeDetail(address: string, outcome: FreezeOutcome): string {
   const held =
     outcome.held === 0
@@ -48,7 +37,6 @@ export function freezeDetail(address: string, outcome: FreezeOutcome): string {
   return `svc-pay froze deposit address ${address}. ${held}${credited}`;
 }
 
-/** What the founder reads after the lift ran. */
 export function unfreezeDetail(address: string, released: number, credited: number): string {
   if (released === 0) return `svc-pay lifted the freeze on ${address}. No deposit was held by it.`;
   const waiting = released - credited;
@@ -64,11 +52,6 @@ export interface FreezeAnswer {
   readonly address: string;
 }
 
-/**
- * svc-pay's `founderAdmin.depositFreezes.freeze` answer, or null when it is not that shape. The shape and its checks (counts
- * are safe non-negative integers; the freeze carries its id, user, network and address) are the contracts schema svc-pay
- * declares its output from.
- */
 export function readFreezeAnswer(raw: unknown): (FreezeAnswer & FreezeOutcome) | null {
   const parsed = depositFreezeAnswerSchema.safeParse(raw);
   if (!parsed.success) return null;
@@ -76,7 +59,6 @@ export function readFreezeAnswer(raw: unknown): (FreezeAnswer & FreezeOutcome) |
   return { freezeId: freeze.id, userId: freeze.userId, networkId: freeze.networkId, address: freeze.address, held, creditedUntouched };
 }
 
-/** svc-pay's `founderAdmin.depositFreezes.unfreeze` answer, or null when it is not that shape (or credits more than it released). */
 export function readUnfreezeAnswer(raw: unknown): (FreezeAnswer & { released: number; credited: number }) | null {
   const parsed = depositUnfreezeAnswerSchema.safeParse(raw);
   if (!parsed.success) return null;

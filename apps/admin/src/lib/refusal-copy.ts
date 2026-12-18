@@ -1,11 +1,3 @@
-/**
- * Plain-English answers for the typed refusals the desks can receive. A founder at 3am should read what happened
- * and what to do next, never a status number or a raw service sentence.
- *
- * `changed` says whether anything may have changed: 'no' for a definite refusal before any effect, 'unknown' when
- * the outcome could not be established. A desk must never call an 'unknown' a failure or a success.
- */
-
 export interface RefusalView {
   readonly title: string;
   readonly body: string;
@@ -22,8 +14,6 @@ interface Entry {
 }
 
 const BY_CODE: Readonly<Record<string, Entry>> = {
-  // svc-token governance founder doors (J-more-catalogue-10). Each is checked before the approval is spent, except a
-  // founder approving a role for their own account, which only the approval names.
   'token.settings_invalid': {
     title: 'Those settings are outside what governance stores',
     body: 'The voting delay is 0 to one year and the voting period more than 0 and at most one year. Nothing was changed.',
@@ -44,8 +34,6 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     body: 'The account is no longer at the role revision this request was built on. Nothing was changed.',
     next: 'Read the roles again and decide again.',
   },
-  // Same-person step-ups (a governance role change, J-more-catalogue-10 #6): the owning service refuses a run without
-  // the running person's fresh step-up for exactly that change.
   'identity.step_up_required': {
     title: 'Your fresh authenticator code is needed to run this',
     body: 'This change runs only with a fresh step-up by the person who runs it, for exactly this change. Nothing was changed.',
@@ -66,7 +54,6 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     body: 'Identity paused codes for your account for a while. Nothing was changed.',
     next: 'Wait a few minutes, then run it again with a fresh code.',
   },
-  // svc-token launch founder doors (J-more-catalogue-14). Every one is refused before the approval is spent.
   'launch.issuer_not_onboarded': {
     title: 'This issuer is not onboarded',
     body: 'svc-token announces, snapshots or opens a launch only for an onboarded issuer. The launch status did not change.',
@@ -172,7 +159,6 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     body: 'The ledger refused: the customer does not have that much available. Nothing was moved.',
     next: 'Read the customer’s balance and ask for less.',
   },
-  // Operator reversals of a posted ledger transaction (svc-ops `ledgerReversals`, OPS-ledger-desk-02, J-ops-console-05 #1-#3).
   'ops.reversal_storage_unconfigured': {
     title: 'Reversals have no storage',
     body: 'svc-ops has no database configured for ledger reversals, so none can be asked for or read. Nothing was changed.',
@@ -857,6 +843,11 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     body: 'Identity approves only a verification that is still pending; this one was already decided or has lapsed. Nothing was approved.',
     next: 'Read the person’s verification cases again to see its state.',
   },
+  'kyc.screening_held': {
+    title: 'Held on a sanctions match',
+    body: 'Identity refused because this account has an undecided sanctions match. No verification request for this person can be approved while the match is held.',
+    next: 'Resolve the sanctions screening hold before approving any verification for this account.',
+  },
   'action_approval.consume_failed': {
     title: 'Identity refused to release the approval',
     body: 'Most often the second founder has not approved yet, or the approval expired. The command was not run.',
@@ -901,6 +892,16 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     title: 'The console is not set up to reach the ledger',
     body: 'The edge address or the treasury credential is missing on this deployment, so nothing was sent.',
     next: 'Ask engineering to configure the console. Nothing was changed.',
+  },
+  'admin.treasury_holder_unreadable': {
+    title: 'This console cannot tell whose treasury credential it holds',
+    body: 'A treasury change is recorded under the founder the treasury credential belongs to, and this console cannot read that founder from the credential. Nothing was sent rather than record the change under a name nobody checked.',
+    next: 'Issue the console a treasury credential that names its founder (a signed token with their id).',
+  },
+  'admin.treasury_holder_mismatch': {
+    title: 'Treasury changes go out under the treasury credential, which is not yours',
+    body: 'A treasury change is recorded under the founder the treasury credential belongs to. That is another founder on this console, so nothing was sent rather than record your change under their name.',
+    next: 'Ask the founder who holds the treasury credential to do this step, or have it issued to you. You can still approve their requests.',
   },
   'edge.ledger_unreachable': {
     title: 'The edge cannot reach the ledger',
@@ -1227,6 +1228,36 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     title: 'No P2P moderators are set up',
     body: 'svc-p2p has an empty moderator list, so it refuses every dispute action rather than guess who may act.',
     next: 'Nothing was changed. Tell engineering.',
+  },
+  'p2p.dispute_resolve_no_four_eyes': {
+    title: 'This ruling has no second person’s approval',
+    body: 'svc-p2p records a ruling on a contract escrow only with an approval that a different person gave.',
+    next: 'Nothing was changed. Ask for the approval, then run the request.',
+  },
+  'p2p.dispute_resolve_approval_mismatch': {
+    title: 'That approval is for a different ruling',
+    body: 'The approval svc-p2p found is not for this dispute, this winner and this reason, so nothing was ruled.',
+    next: 'Nothing was changed. Start a new request.',
+  },
+  'p2p.dispute_resolve_approval_consumed': {
+    title: 'That approval was already used',
+    body: 'An approval works once.',
+    next: 'Read the dispute again: the ruling may already be recorded.',
+  },
+  'p2p.contract_escrow_unavailable': {
+    title: 'The escrow contract could not be read',
+    body: 'svc-p2p reads a contract deal from the chain before anyone rules on it, and it could not.',
+    next: 'Nothing was changed. Try again in a moment.',
+  },
+  'p2p.escrow_deal_mismatch': {
+    title: 'The contract deal does not match this order',
+    body: 'svc-p2p read the deal and could not tie it to this order, so it recorded nothing.',
+    next: 'Nothing was changed. Tell engineering.',
+  },
+  'p2p.trade_terminal': {
+    title: 'This order has already closed',
+    body: 'The buyer and the seller ended the dispute themselves, or the ruling was carried out.',
+    next: 'Read the dispute list again. Nothing was changed.',
   },
   'p2p.ruling_not_attributed': {
     title: 'This action must be tied to a person',
@@ -1723,7 +1754,6 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     body: 'The request carried an old session marker, so it was refused.',
     next: 'Reload the page and try again. Nothing was changed.',
   },
-  // svc-edge's own refusal: identity did not confirm who is calling in time (asked twice), so nothing was forwarded.
   'edge.authority_unavailable': {
     title: 'Your access could not be confirmed in time',
     body: 'The gateway could not reach identity to check your session, so this step was not sent to the service.',
@@ -1742,10 +1772,6 @@ export function isKnownCode(code: string | null | undefined): code is string {
   return typeof code === 'string' && Object.hasOwn(BY_CODE, code);
 }
 
-/**
- * `uncertain` defaults to "the service failed (5xx)". A known code is always a definite answer, whatever the status.
- * Pass `true` for a timeout or a dropped connection on a write.
- */
 export function explainRefusal(code: string | null, status: number, uncertain = status >= 500): RefusalView {
   const entry = isKnownCode(code) ? BY_CODE[code] : undefined;
   if (entry) return { title: entry.title, body: entry.body, next: entry.next, code, changed: entry.changed ?? 'no' };
@@ -1786,18 +1812,10 @@ export function explainRefusal(code: string | null, status: number, uncertain = 
   };
 }
 
-/**
- * Edge and ledger wrap identity's failure into a sentence that carries the typed code in square brackets
- * (`identity refused consumeForEdge (412) ... [action_approval.not_approved]`). Pull it out so the desk can
- * explain it. A bracketed code is identity's own and wins over the wrapper's: svc-ops sends
- * `action_approval.identity_unwired — identity refused consume (412) ... [action_approval.not_approved]` for any refusal, and
- * the founder must read "not approved yet", not "not connected". Otherwise the first known `action_approval.*` code, or null.
- */
 export function codeInText(text: string | null | undefined): string | null {
   if (!text) return null;
   for (const match of text.matchAll(/\[(action_approval\.[a-z_]+)\]/g)) if (isKnownCode(match[1])) return match[1];
   for (const match of text.matchAll(/\b(action_approval\.[a-z_]+)\b/g)) if (isKnownCode(match[1])) return match[1];
-  // svc-pay's deposit address freezes put their code first: `deposit_freeze.not_frozen: …`.
   const freeze = /^(deposit_freeze\.[a-z_]+):/.exec(text)?.[1];
   if (freeze && isKnownCode(freeze)) return freeze;
   return null;

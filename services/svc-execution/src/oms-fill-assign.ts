@@ -1,18 +1,9 @@
-/**
- * Assign or correct an existing child fill on a live TWAP/VWAP/POV parent.
- *
- * Operator door: tag a venue-EMS child fill to a client/account, or append
- * a qty/price correction. EMS fill evidence must already exist — this never
- * invents a print, never posts ledger, and does not touch matching.
- * First assign is append-only; a second assign refuses unless the operator
- * records an explicit correction. Corrections append; they never rewrite.
- */
 import { formatAmount, parseAmount, ZERO } from '@intafaced/ledger-client';
 import type { EmsOrderStore } from './oms-ems-store.js';
 import { fillFacts, type ChildFillFacts } from './oms-fill-confirm.js';
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 
-export type FillAssignKind = 'assign' | 'correct';
+type FillAssignKind = 'assign' | 'correct';
 
 export type ChildFillAssignment = {
   readonly clientOrderId: string;
@@ -26,13 +17,9 @@ export type ChildFillAssignment = {
 };
 
 export interface FillAssignStore {
-  /** Latest trail row, if any. */
   get(clientOrderId: string): ChildFillAssignment | null;
-  /** Append-only history. Empty when never assigned or corrected. */
   trail(clientOrderId: string): readonly ChildFillAssignment[];
-  /** First assign only. Returns null when that child already has a tag. */
   assign(row: ChildFillAssignment): ChildFillAssignment | null;
-  /** Always appends. Never rewrites prior rows. */
   correct(row: ChildFillAssignment): ChildFillAssignment;
 }
 
@@ -93,7 +80,7 @@ export class InMemoryFillAssignStore implements FillAssignStore {
   }
 }
 
-export type OmsAssignFillOk = {
+type OmsAssignFillOk = {
   readonly ok: true;
   readonly assigned: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
@@ -104,7 +91,7 @@ export type OmsAssignFillOk = {
   readonly assignedAt: string;
 };
 
-export type OmsCorrectFillOk = {
+type OmsCorrectFillOk = {
   readonly ok: true;
   readonly corrected: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
@@ -115,7 +102,7 @@ export type OmsCorrectFillOk = {
   readonly correctedAt: string;
 };
 
-export type OmsFillAssignRefuse =
+type OmsFillAssignRefuse =
   | { readonly ok: false; readonly reason: 'missing_operator'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'missing_target'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }

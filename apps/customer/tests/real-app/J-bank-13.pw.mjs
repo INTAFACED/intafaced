@@ -2,19 +2,19 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { test, expect } from './journey.mjs';
+import { walletSection } from './wallet-page.mjs';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { DEVICE_KEY, EDGE, ORIGIN, ROOT, api, fromUnits, fund, journeyState, json, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { addAuthenticator } from './identity-factors.mjs';
-import { CHAIN_ID, TOKEN_USD, fundOnTestChain } from './dex.mjs';
+import { CHAIN_ID, TOKEN_USD } from './dex.mjs';
 import { installTestWallet, TEST_WALLET, testWalletKey } from './test-wallet.mjs';
 import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueRecord } from './venue.mjs';
-import { GATE_URL } from '../../../../tooling/scripts/local-test-facts.mjs';
-import { TEST_VENUE_DEPOSIT_ADDRESS } from '../../../../tooling/scripts/local-test-venue.mjs';
 import { bankPerson, cardsOf, staffDoors, stepUpRuleOf } from './bank-desk.mjs';
 import { data as reply } from './campaign-desk.mjs';
-import { chainTransfers, chainUsd, mineBlocks, tokenUsdUnits as usdUnits } from './chain-node.mjs';
+import { chainTransfers, chainUsd, tokenUsdUnits as usdUnits } from './chain-node.mjs';
+import { rewardFunds } from './reward-funds.mjs';
 import { userVenue } from './venue-room.mjs';
 
 // J-bank-13, in the running app (docs/roadmap/journeys.json): I get a card. One TEST account, signed up in Germany,
@@ -297,7 +297,13 @@ test(`${J} #3 orders a physical card with a design and a speed: design choice, d
   await expect(delivery).toContainText('Express');
   await expect(delivery).toContainText('Ordered');
   const estimate = new Date(ordered + 2 * 86_400_000);
-  const expected = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(estimate);
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric' })
+      .formatToParts(estimate)
+      .map((p) => [p.type, p.value]),
+  );
+  const expected =
+    parts.year === String(new Date().getFullYear()) ? `${parts.day} ${parts.month}` : `${parts.day} ${parts.month} ${parts.year}`;
   await expect(delivery.getByTestId('card-delivery-estimate')).toContainText(expected);
   // Tracking: the bank itself names what delivery cannot do here (no printer or courier: `hardware`), and the page
   // shows the bank's code, with no tracking number until a carrier gives one.
@@ -713,35 +719,11 @@ async function earnBuilderFees(session) {
 }
 
 /**
- * Pays INTAFACED's TEST rewards wallet from our own TEST builder fees, as the launch money model moves them: the TEST
- * trader sends 20 TEST USD to the TEST venue's deposit address on the chain (so the venue holds tokens to pay a withdrawal
- * from), then the TEST venue records a claim of our unclaimed builder fees (its TEST claim control). svc-trade books it
- * collected and sweeps what is above the TEST float to the rewards wallet; nothing here moves our money itself.
+ * Pays INTAFACED's TEST rewards wallet from our own TEST builder fees: reward-funds.mjs's claim, by the same TEST trader,
+ * covers every unclaimed fee, a retry's earlier attempt included (claim-cover.mjs), never a fixed amount. This file
+ * earns its fees its own way, so it names the builder address. It funds no pot through it.
  */
-async function claimOurBuilderFees(builder) {
-  fundOnTestChain(traderOwner, 'venue');
-  const { createWalletClient, encodeFunctionData, http, parseAbiItem } = await import('viem');
-  const chain = {
-    id: CHAIN_ID,
-    name: 'TEST chain',
-    nativeCurrency: { name: 'TEST ETH', symbol: 'ETH', decimals: 18 },
-    rpcUrls: { default: { http: [GATE_URL] } },
-  };
-  const before = await chainUsd(TEST_VENUE_DEPOSIT_ADDRESS);
-  const wallet = createWalletClient({ account: traderKey, chain, transport: http(GATE_URL) });
-  await wallet.sendTransaction({
-    to: TOKEN_USD.address,
-    data: encodeFunctionData({
-      abi: [parseAbiItem('function transfer(address to, uint256 value) returns (bool)')],
-      functionName: 'transfer',
-      args: [TEST_VENUE_DEPOSIT_ADDRESS, 20_000_000n],
-    }),
-  });
-  await mineBlocks(4);
-  expect(await chainUsd(TEST_VENUE_DEPOSIT_ADDRESS)).toBe(before + 20_000_000n);
-  const claimed = await testVenue('/test/builder-claim', { builder });
-  expect(claimed.status, JSON.stringify(claimed.body)).toBe(200);
-}
+const { claimOurBuilderFees } = rewardFunds({ J, RUN, operators: null });
 
 /** The person's own campaigns API through Edge, on the bank client's session. */
 async function campaignsAs(api, procedure, input) {
@@ -799,7 +781,7 @@ test(`${J} #7 sees cashback in USDC on card spend with the rank-linked tier: rec
   await installTestWallet(page, { chainId: CHAIN_ID, privateKey: walletKey });
   await signInPerson(page);
   await page.goto('/wallet');
-  await page.getByRole('button', { name: 'Venue account', exact: true }).click();
+  await walletSection(page, 'Venue account');
   await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` }).click();
   await page.getByRole('button', { name: 'Connect to my account' }).click();
   await page.locator('[data-sheet="sign"]').getByRole('button', { name: 'Continue in wallet' }).click();
@@ -994,7 +976,7 @@ test(`${J} #8 adds the card to the phone's wallet: the card shows as added, as t
   await wallets.getByRole('button', { name: 'Add to Google Wallet' }).click();
   const google = wallets.locator('li[data-wallet="google"]');
   await expect(google).toHaveText('Google Wallet: Added');
-  await expect(wallets).toContainText('TEST wallet tokens from a stand-in card partner');
+  await expect(wallets).toContainText('Sample wallet tokens from a stand-in card partner');
   // As the partner reports it: svc-bank's read of the card partner's tokens, labelled TEST, one token in state added.
   const tokens = await (await bank()).query('cards.walletTokens', { cardId });
   expect(tokens).toMatchObject({ ok: true, data: { test: true } });

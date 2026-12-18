@@ -1,11 +1,9 @@
-import { defineCopy } from '../../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../../shared/i18n';
 
-// The credit previews (J-bank-12; BK-loan-08, BK-loan-09, BK-loan-10, BK-cops-09). Every figure is TEST sample data the
-// bank serves, and every engine action is refused by the bank with the typed Preview refusal.
 const en = {
   label: 'Preview · sample data',
   noticeBody:
-    'These credit products are not offered: the engine behind this page is not built and needs a licence we do not hold. Every figure is TEST sample data, not an offer.',
+    'These credit products are not offered: the engine behind this page is not built and needs a licence we do not hold. Every figure is sample data, not an offer.',
   sampleData: '{name}: sample data, not an offer',
   refusalTitle: '{action} is a preview in this build',
   refusalBody: 'The bank refused it: the {engine} is not built. Nothing was stored and no money moved.',
@@ -14,9 +12,9 @@ const en = {
   signedOutBody: 'The sample figures are read from the bank for a signed-in person.',
   signIn: 'Sign in',
   readFailedTitle: 'The preview could not be read',
-  test: 'TEST',
-  testFigure: '{figure} TEST',
-  percent: '{rate}% TEST',
+  test: 'Sample',
+  testFigure: '{figure} (sample)',
+  percent: '{rate}% (sample)',
   notSet: 'not set',
 
   engine_overdraft: 'overdraft engine',
@@ -43,7 +41,7 @@ const en = {
   overdraftRate: 'Interest rate a year',
   overdraftMonthly: 'A month fully used at this limit',
   overdraftWindow: 'Time to repay if you cancel',
-  months: '{n} months TEST',
+  months: { one: '{count} month (sample)', other: '{count} months (sample)' },
   bureauTitle: 'Credit bureau reporting',
   bureau_account_history: 'Account history reported to credit reference agencies',
   bureau_repayment_history: 'Repayment history reported',
@@ -55,7 +53,7 @@ const en = {
   loanNameHint: 'Kept on this page only.',
   amount: 'Amount',
   term: 'Term',
-  termMonths: '{n} months',
+  termMonths: { one: '{count} month', other: '{count} months' },
   rate: 'Rate',
   monthly: 'Monthly payment',
   totalInterest: 'Total interest',
@@ -63,7 +61,7 @@ const en = {
 
   businessTitle: 'Business term loan',
   businessDescription: 'A term or working-capital loan for a business, with its fee and weekly repayments.',
-  weeks: '{n} weeks',
+  weeks: { one: '{count} week', other: '{count} weeks' },
   flatFee: 'Flat fee',
   fee: 'Fee',
   weekly: 'Weekly payment',
@@ -93,7 +91,6 @@ const en = {
   tab_repayment: 'Repayment',
   tab_usage_rules: 'Usage rules and fees',
   tab_statements: 'Statements',
-  // Each rule the bank serves (`creditCard.preview` rows), in words; the bank's item key is never shown.
   rule_soft_eligibility_check: 'Soft eligibility check, with no mark on your credit file',
   rule_personalised_rate: 'Your personalised rate',
   rule_representative_apr: 'Representative APR',
@@ -139,6 +136,5 @@ const en = {
   item_missed_payment_steps: 'What happens after a missed payment',
 } as const;
 
-export const creditPreviewWords: Readonly<Record<string, string>> = en;
+export const creditPreviewWords: Readonly<Record<string, CopyMessage>> = en;
 export const creditPreviewCopy = defineCopy('money.creditPreview', en);
-export type CreditPreviewCopyKey = keyof typeof en;

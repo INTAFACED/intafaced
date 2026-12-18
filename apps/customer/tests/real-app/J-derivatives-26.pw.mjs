@@ -2,7 +2,8 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { journeyState, toUnits } from './stack.mjs';
+import { fromUnits, journeyState, toUnits } from './stack.mjs';
+import { ledgerRead } from './ledger-door.mjs';
 import { MINUTE, minuteStart, utcDay } from './clock.mjs';
 import { signUp, verify } from './desk.mjs';
 import { partnerBookMoves, partnerMainBalance, personDoor } from './person-door.mjs';
@@ -10,7 +11,7 @@ import { staffDoors } from './bank-desk.mjs';
 import { ADMIN } from './admin.mjs';
 import { CHAIN_ID, connectWhenAsked } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
-import { doorOk, otherTraderKey, sameDecimal, testDeposit, venueForThisFile, venueRecord, walletDoorAct } from './venue.mjs';
+import { doorOk, otherTraderKey, sameDecimal, testDeposit, testVenue, venueForThisFile, venueRecord, walletDoorAct } from './venue.mjs';
 import { signedOnVenue, venueAt, venueNow } from './venue-door.mjs';
 
 // J-derivatives-26, in the running app (docs/roadmap/journeys.json): my spending money stays untouched when my cross
@@ -220,10 +221,10 @@ test(`${J} #1 waits while the TEST mark moves against the long, to below the acc
   const venue = await venueNow();
   await expect(alert).toContainText(`Margin call on your trading account at ${venue.name}`);
   await expect(cross).toHaveAttribute('data-state', 'margin_call');
-  // The margin ratio shown is the venue's, exact.
+  // The margin ratio shown is the venue's, exact: its fraction as a percent to the last digit, as /trade/positions shows it.
   expect(venueSays.marginRatio.known).toBe(true);
   await expect(cross.locator('[data-line="ratio"]')).toHaveAttribute('data-value', venueSays.marginRatio.value);
-  await expect(cross.locator('[data-line="ratio"] dd')).toHaveText(venueSays.marginRatio.value);
+  await expect(cross.locator('[data-line="ratio"] dd')).toHaveText(`${fromUnits(toUnits(venueSays.marginRatio.value) * 100n)}%`);
   await expect(cross.locator('[data-line="equity"]')).toHaveAttribute('data-value', venueSays.equity);
   await expect(cross.locator('[data-line="maintenance"]')).toHaveAttribute('data-value', venueSays.maintenanceMargin);
   // The venue's margin-call reading, for the founder's ratio history in #8.
@@ -357,10 +358,29 @@ test(`${J} #5 pays TEST 20.00 by card right after the liquidation (TEST partner 
 
 test(`${J} #6 for the second TEST person, the mark gaps past the account's bankruptcy level in one step: the venue account ends at 0.00 and never below, as the venue reports it; any shortfall is the venue's under its own rules and INTAFACED posts nothing; that person's spending balances are unchanged`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(420_000);
   await startsFor(page, two, second, 'jd26b');
   const { owner, ledger } = second.read();
+  // Let our builder fee on the opening fill settle in svc-ledger before the gap, so the whole book is quiet at
+  // setMark('80') and any entry posted afterwards can only come from the liquidation itself.
+  const venue = await venueNow();
+  const openFills = (await venueRecord(owner, '/fills', { since: new Date(0).toISOString() })).value.filter(
+    (f) => toUnits(f.builderFee) > 0n,
+  );
+  expect(openFills.length, 'opening the cross long produced a fill with our builder fee').toBeGreaterThan(0);
+  for (const f of openFills) {
+    const key = `builder-fee:${venue.id}:${owner}:${f.fillId}`;
+    await expect
+      .poll(async () => (await ledgerRead(`/operator/trace?businessKey=${encodeURIComponent(key)}`)).found, { timeout: 90_000 })
+      .toBe(true);
+  }
+  const ledgerBook = async () => {
+    const { transactions, postings, accounts, lastSeq } = await ledgerRead('/operator/stats');
+    return { transactions, postings, accounts, lastSeq };
+  };
+  const bookBefore = await ledgerBook();
   const before = (await summaryOf(owner)).cross;
   const fundBefore = await fundNow();
   // The bankruptcy level: where the long's loss takes the whole equity. One step from 100 to 80 is past it (a 1000 loss).
@@ -384,8 +404,15 @@ test(`${J} #6 for the second TEST person, the mark gaps past the account's bankr
   const usdcRow = page.getByTestId('group-trading').locator('tr[data-asset="USDC"] [data-cell="total"]');
   await expect(usdcRow).toHaveText('0.00', { timeout: 30_000 });
   await spendingUntouched(page, second);
-  // INTAFACED posts nothing.
+  await stepPicture();
+  // INTAFACED posts nothing to any account (customer, house, treasury, module or system): both the person's own balances
+  // and the whole ledger's transaction, posting and account counts and sequence tip are unchanged since before the gap.
   expect(await (await two.door()).balances()).toEqual(ledger);
+  const bookAfter = await ledgerBook();
+  const sinceSeq = bookBefore.lastSeq === null ? 0n : BigInt(bookBefore.lastSeq);
+  const postedAfter = (await ledgerRead('/operator/transactions')).rows.filter((r) => BigInt(r.seq) > sinceSeq);
+  expect(postedAfter, 'no ledger transaction posted to any account during the bankruptcy gap').toEqual([]);
+  expect(bookAfter, 'whole-ledger transaction, posting, account and sequence counts unchanged').toEqual(bookBefore);
 });
 
 /** The file a Playwright download saved, as text. */
@@ -408,65 +435,75 @@ test(`${J} #7 opens the trading account statement: the venue's liquidation and f
 }) => {
   test.setTimeout(300_000);
   const { owner, ledger } = run.read();
-  // The one liquidation #3 saw, as the venue reports it.
-  const [liquidation, ...more] = await liquidationsOf(owner);
-  expect(more, 'the venue liquidated the account once').toEqual([]);
-  expect(liquidation.parts.length).toBeGreaterThan(0);
-  const lastPart = Math.max(...liquidation.parts.map((p) => Date.parse(p.liquidatedAt)));
-  // A statement that ends today ends at the last whole minute that has been over for a minute: wait until that end is
-  // past the liquidation, so it is inside the range.
-  await expect.poll(() => minuteStart(Date.now() - MINUTE), { timeout: 130_000, intervals: [1000] }).toBeGreaterThan(lastPart);
-  const today = utcDay(lastPart);
+  // Trading statements require a venue that reports `/arrivals` (strict real-venue mode refuses arrivals `not_offered`
+  // by default); enable arrivals for this step only and restore in finally.
+  const prevSwitches = (await testVenue('/test/switches', {})).body;
+  if (prevSwitches.arrivalsNotOffered) expect((await testVenue('/test/switches', { arrivalsNotOffered: false })).status).toBe(200);
+  try {
+    // The one liquidation #3 saw, as the venue reports it.
+    const [liquidation, ...more] = await liquidationsOf(owner);
+    expect(more, 'the venue liquidated the account once').toEqual([]);
+    expect(liquidation.parts.length).toBeGreaterThan(0);
+    const lastPart = Math.max(...liquidation.parts.map((p) => Date.parse(p.liquidatedAt)));
+    // A statement that ends today ends at the last whole minute that has been over for a minute: wait until that end is
+    // past the liquidation, so it is inside the range.
+    await expect.poll(() => minuteStart(Date.now() - MINUTE), { timeout: 130_000, intervals: [1000] }).toBeGreaterThan(lastPart);
+    const today = utcDay(lastPart);
 
-  await openAccount(page, one, run);
-  const statement = page.getByTestId('trading-statement');
-  const venue = await venueNow();
-  await expect(statement).toContainText(`liquidations and money movements for the days you pick, as ${venue.name} records them.`);
-  await statement.getByLabel('From', { exact: true }).fill(today);
-  await statement.getByLabel('To (included)', { exact: true }).fill(today);
-  const asked = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/statements' && r.request().method() === 'POST');
-  await statement.getByRole('button', { name: 'Make statement', exact: true }).click();
-  const job = await (await asked).json();
-  expect(job).toMatchObject({ status: 'finished', owner, from: `${today}T00:00:00.000Z` });
-  expect(job.rows.liquidations).toBe(liquidation.parts.length);
-  await expect(statement.getByTestId('statement-job')).toHaveText(
-    `Statement ${job.id}: ${job.rows.orders} orders, ${job.rows.trades} trades, ${liquidation.parts.length} liquidation parts and ${job.rows.movements} money movements, from ${venue.name}’s records.`,
-    { timeout: 30_000 },
-  );
+    await openAccount(page, one, run);
+    const statement = page.getByTestId('trading-statement');
+    const venue = await venueNow();
+    await expect(statement).toContainText(`liquidations and money movements for the days you pick, as ${venue.name} records them.`);
+    await statement.getByLabel('From', { exact: true }).fill(today);
+    await statement.getByLabel('To (included)', { exact: true }).fill(today);
+    const asked = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/statements' && r.request().method() === 'POST');
+    await statement.getByRole('button', { name: 'Make statement', exact: true }).click();
+    const job = await (await asked).json();
+    expect(job).toMatchObject({ status: 'finished', owner, from: `${today}T00:00:00.000Z` });
+    expect(job.rows.liquidations).toBe(liquidation.parts.length);
+    // Each count is said with its noun in the form the count needs: 1 trade, 2 orders.
+    const counted = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+    await expect(statement.getByTestId('statement-job')).toHaveText(
+      `Statement ${job.id}: ${counted(job.rows.orders, 'order')}, ${counted(job.rows.trades, 'trade')}, ${counted(liquidation.parts.length, 'liquidation part')} and ${counted(job.rows.movements, 'money movement')}, from ${venue.name}’s records.`,
+      { timeout: 30_000 },
+    );
 
-  // The statement shows each part of the venue's liquidation, with its fee and the venue's part and liquidation ids.
-  const shown = statement.getByTestId('statement-liquidations');
-  await expect(shown).toContainText(`${liquidation.parts.length} liquidation parts, with ${venue.name}’s fee and ids:`);
-  await expect(shown.locator('tr[data-part]')).toHaveCount(liquidation.parts.length);
-  for (const part of liquidation.parts) {
-    const row = shown.locator(`tr[data-part="${part.partId}"]`);
-    await expect(row.locator('[data-cell="id"]')).toHaveText(part.partId);
-    await expect(row.locator('[data-cell="liquidation"]')).toHaveText(liquidation.liquidationId);
-    await expect(row.locator('[data-cell="market"]')).toHaveText(`${XCRS} · ${liquidation.side}`);
-    await expect.poll(async () => sameDecimal(await row.locator('[data-cell="size"]').innerText(), part.size)).toBe(true);
-    await expect.poll(async () => sameDecimal(await row.locator('[data-cell="price"]').innerText(), part.price)).toBe(true);
-    await expect(row.locator('[data-cell="fee"]')).toHaveText(new RegExp(` ${part.feeAsset}$`));
-    await expect.poll(async () => sameDecimal((await row.locator('[data-cell="fee"]').innerText()).split(' ')[0], part.fee)).toBe(true);
+    // The statement shows each part of the venue's liquidation, with its fee and the venue's part and liquidation ids.
+    const shown = statement.getByTestId('statement-liquidations');
+    await expect(shown).toContainText(`${counted(liquidation.parts.length, 'liquidation part')}, with ${venue.name}’s fee and ids:`);
+    await expect(shown.locator('tr[data-part]')).toHaveCount(liquidation.parts.length);
+    for (const part of liquidation.parts) {
+      const row = shown.locator(`tr[data-part="${part.partId}"]`);
+      await expect(row.locator('[data-cell="id"]')).toHaveText(part.partId);
+      await expect(row.locator('[data-cell="liquidation"]')).toHaveText(liquidation.liquidationId);
+      await expect(row.locator('[data-cell="market"]')).toHaveText(`${XCRS} · ${liquidation.side}`);
+      await expect.poll(async () => sameDecimal(await row.locator('[data-cell="size"]').innerText(), part.size)).toBe(true);
+      await expect.poll(async () => sameDecimal(await row.locator('[data-cell="price"]').innerText(), part.price)).toBe(true);
+      await expect(row.locator('[data-cell="fee"]')).toHaveText(new RegExp(` ${part.feeAsset}$`));
+      await expect.poll(async () => sameDecimal((await row.locator('[data-cell="fee"]').innerText()).split(' ')[0], part.fee)).toBe(true);
+    }
+    await stepPicture();
+
+    // The file itself, the one the job fingerprinted, lists exactly the venue's parts with the venue's fee and ids.
+    const download = page.waitForEvent('download');
+    await statement.getByRole('button', { name: 'Download', exact: true }).click();
+    const saved = await download;
+    expect(saved.suggestedFilename()).toBe(`statement-${today}-${today}.csv`);
+    const text = await downloaded(saved);
+    expect(createHash('sha256').update(text, 'utf8').digest('hex')).toBe(job.sha256);
+    const rows = csvRows(text).filter((r) => r.record === 'liquidation');
+    expect(rows.map((r) => r.id).sort()).toEqual(liquidation.parts.map((p) => p.partId).sort());
+    for (const part of liquidation.parts) {
+      const row = rows.find((r) => r.id === part.partId);
+      expect(row).toMatchObject({ source: venue.name, market: XCRS, side: liquidation.side, source_ref: liquidation.liquidationId });
+      expect(sameDecimal(row.fee, part.fee) && row.fee_asset === part.feeAsset).toBe(true);
+      expect(sameDecimal(row.amount, part.size) && sameDecimal(row.price, part.price)).toBe(true);
+    }
+    // A statement moves nothing, and our ledger posted nothing for the liquidation.
+    expect(await (await one.door()).balances()).toEqual(ledger);
+  } finally {
+    if (prevSwitches.arrivalsNotOffered) await testVenue('/test/switches', { arrivalsNotOffered: true });
   }
-  await stepPicture();
-
-  // The file itself, the one the job fingerprinted, lists exactly the venue's parts with the venue's fee and ids.
-  const download = page.waitForEvent('download');
-  await statement.getByRole('button', { name: 'Download', exact: true }).click();
-  const saved = await download;
-  expect(saved.suggestedFilename()).toBe(`statement-${today}-${today}.csv`);
-  const text = await downloaded(saved);
-  expect(createHash('sha256').update(text, 'utf8').digest('hex')).toBe(job.sha256);
-  const rows = csvRows(text).filter((r) => r.record === 'liquidation');
-  expect(rows.map((r) => r.id).sort()).toEqual(liquidation.parts.map((p) => p.partId).sort());
-  for (const part of liquidation.parts) {
-    const row = rows.find((r) => r.id === part.partId);
-    expect(row).toMatchObject({ source: venue.name, market: XCRS, side: liquidation.side, source_ref: liquidation.liquidationId });
-    expect(sameDecimal(row.fee, part.fee) && row.fee_asset === part.feeAsset).toBe(true);
-    expect(sameDecimal(row.amount, part.size) && sameDecimal(row.price, part.price)).toBe(true);
-  }
-  // A statement moves nothing, and our ledger posted nothing for the liquidation.
-  expect(await (await one.door()).balances()).toEqual(ledger);
 });
 
 test(`${J} #8 a founder opens /trade-ops/accounts: the person's venue account with its ratio history and their partner balance side by side, read-only, each with its source and as-of time`, async ({

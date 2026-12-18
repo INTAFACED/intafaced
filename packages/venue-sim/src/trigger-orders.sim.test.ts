@@ -7,10 +7,6 @@ import { TEST_VENUE_MARKETS, moveTestLadder, pullTestLadder, seedTestVenue } fro
 import type { TestVenueTypedData } from './signing.js';
 import { TestVenueSimulator, crossed } from './simulator.js';
 
-// J-derivatives-03 at the venue: trigger orders on the TEST perpetual ETH-PERP (a take profit, a stop loss, a stop
-// market and a stop limit), judged on the mark or the last trade, resting on the venue until their price is crossed,
-// firing once, and failing in the venue's words when nothing is there to fill them. Every figure is TEST.
-
 const a = parseAmount;
 const ETH = 'ETH-PERP';
 
@@ -49,7 +45,6 @@ const tp = (price: string, over: Partial<PlaceUserOrderIntent> = {}) =>
 const sl = (price: string, over: Partial<PlaceUserOrderIntent> = {}) =>
   order({ trigger: { price: a(price), source: 'mark', role: 'stop_loss' }, price: a('2900'), ...over });
 
-/** Seeded, funded, 5x isolated on ETH-PERP and long 1 ETH, bought at the TEST ladder's best ask (3001). */
 async function long() {
   const w = world();
   await seedTestVenue(w.sim);
@@ -95,6 +90,73 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
     expect(() => w.sim.setTriggerSources('BTC-USDC', ['mark'])).toThrow(/cash spot/);
   });
 
+  it('a TEST control lets cash spot hold stops judged on its last trade (J-cex-spot-08 #1): locked at placement, off the book until a trade crosses, cancel releases', async () => {
+    const w = world();
+    await seedTestVenue(w.sim);
+    const SPOT = 'BTC-USDC';
+    w.sim.deposit(w.account, 'BTC', a('4'), 'chain:spot-stop:btc');
+    w.sim.deposit(w.account, 'USDC', a('200000'), 'chain:spot-stop:usdc');
+    const spot = (over: Partial<PlaceUserOrderIntent>) => order({ symbol: SPOT, reduceOnly: false, builderFee: null, ...over });
+    const stop = (price: bigint) => ({ price, source: 'last' as const, role: 'stop_loss' as const });
+    const balance = async (asset: string) => (await w.sim.balances(w.account)).value.find((b) => b.asset === asset)!;
+    const { bids, asks } = (await w.sim.book(SPOT, 10)).value;
+    const bid = bids[0]!.price;
+    expect((await w.sim.markets(null)).value.find((m) => m.symbol === SPOT)!.triggerSources).toEqual([]);
+    await expect(w.sim.prepare(w.account, { role: 'owner', address: w.account.owner }, spot({ trigger: stop(bid) }))).rejects.toMatchObject(
+      {
+        refusal: { code: 'not_offered' },
+      },
+    );
+    w.sim.setTriggerSources(SPOT, ['last']);
+    expect((await w.sim.markets(null)).value.find((m) => m.symbol === SPOT)!.triggerSources).toEqual(['last']);
+    expect(await w.run(spot({ side: 'buy', type: 'limit', timeInForce: 'IOC', amount: a('0.01'), price: asks[0]!.price }))).toMatchObject({
+      accepted: true,
+      order: { status: 'filled' },
+    });
+    const last = asks[0]!.price;
+    const before = await balance('BTC');
+    const trigger = bids[1]!.price;
+    const placed = await w.run(
+      spot({ type: 'limit', timeInForce: 'GTC', price: bids[2]!.price, trigger: stop(trigger), clientOrderKey: 'order:spot-stop:sell' }),
+    );
+    expect(placed).toMatchObject({ accepted: true, order: { status: 'open', locked: a('1'), lockedAsset: 'BTC', reduceOnly: false } });
+    const held = await byKey(w, 'order:spot-stop:sell');
+    expect(held.trigger).toMatchObject({ price: trigger, source: 'last', state: 'waiting' });
+    expect((await balance('BTC')).locked - before.locked).toBe(a('1'));
+    expect((await balance('BTC')).free).toBe(before.free - a('1'));
+    expect((await w.sim.book(SPOT, 10)).value.asks.some((l) => l.price === bids[2]!.price)).toBe(false);
+    const usdc = await balance('USDC');
+    const buy = await w.run(
+      spot({
+        side: 'buy',
+        type: 'limit',
+        timeInForce: 'GTC',
+        price: asks[3]!.price,
+        amount: a('0.5'),
+        trigger: stop(asks[2]!.price),
+        clientOrderKey: 'order:spot-stop:buy',
+      }),
+    );
+    expect(buy).toMatchObject({ accepted: true, order: { status: 'open', lockedAsset: 'USDC', trigger: { state: 'waiting' } } });
+    expect((await balance('USDC')).locked - usdc.locked).toBe((await byKey(w, 'order:spot-stop:buy')).locked);
+    expect((await byKey(w, 'order:spot-stop:buy')).locked).toBeGreaterThan(ZERO);
+    expect(await w.run({ kind: 'cancel_order', symbol: SPOT, clientOrderKey: 'order:spot-stop:buy' })).toMatchObject({ accepted: true });
+    expect(await balance('USDC')).toEqual(usdc);
+    expect(last).toBeGreaterThan(trigger);
+    expect(
+      await w.run(spot({ type: 'limit', timeInForce: 'IOC', amount: bids[0]!.amount + bids[1]!.amount, price: bids[1]!.price })),
+    ).toMatchObject({ accepted: true, order: { status: 'filled' } });
+    expect(await byKey(w, 'order:spot-stop:sell')).toMatchObject({
+      status: 'filled',
+      filled: a('1'),
+      locked: ZERO,
+      trigger: { state: 'triggered' },
+    });
+    expect((await fillsOf(w, 'order:spot-stop:sell')).every((f) => f.price >= bids[2]!.price)).toBe(true);
+    expect((await balance('BTC')).locked).toBe(before.locked);
+    w.sim.setTriggerSources(SPOT, []);
+  });
+
   it('#1 a take profit and a stop loss rest on the venue, waiting and off the book, each with its own venue order id', async () => {
     const w = await long();
     const book = (await w.sim.book(ETH, 10)).value;
@@ -112,7 +174,6 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
     });
     expect(slOrder.trigger).toMatchObject({ price: a('2950'), role: 'stop_loss', state: 'waiting' });
     expect(tpOrder.venueOrderId).not.toBe(slOrder.venueOrderId);
-    // Waiting trigger orders are listed as the account's open orders, and the public book does not show them.
     expect((await w.sim.openOrders(w.account)).value.map((o) => o.venueClientOrderId)).toEqual([
       tpOrder.venueClientOrderId,
       slOrder.venueClientOrderId,
@@ -157,14 +218,12 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
     w.sim.setMark(ETH, a('3050'));
     expect((await byKey(w, 'order:trigger-trader:tp')).trigger!.state).toBe('waiting');
     w.sim.setMark(ETH, a('3100'));
-    // Fired: a reduce-only sell against the TEST bids, best first (2999 is the best bid).
     const fired = await byKey(w, 'order:trigger-trader:tp');
     expect(fired).toMatchObject({ status: 'filled', filled: a('1'), averagePrice: a('2999'), trigger: { state: 'triggered' } });
     expect(fired.trigger!.triggeredAt).toBeInstanceOf(Date);
     expect(await fillsOf(w, 'order:trigger-trader:tp')).toHaveLength(1);
     expect(await position(w)).toBeUndefined();
     expect(await byKey(w, 'order:trigger-trader:sl')).toMatchObject({ status: 'canceled', cancelReason: 'position_closed', locked: ZERO });
-    // Once: the mark crossing again fires nothing more.
     w.sim.setMark(ETH, a('3200'));
     expect(await fillsOf(w, 'order:trigger-trader:tp')).toHaveLength(1);
     const usdc = (await w.sim.balances(w.account)).value.find((b) => b.asset === 'USDC')!;
@@ -208,10 +267,8 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
         clientOrderKey: 'order:trigger-trader:limit',
       }),
     );
-    // The mark moving below 2997 does not fire the stop judged on the last trade (the last trade is still the open, 3001).
     w.sim.setMark(ETH, a('2989'));
     expect((await byKey(w, 'order:trigger-trader:last')).trigger!.state).toBe('waiting');
-    // Another trader sells 3 ETH into the TEST bids, 2999 to 2997: the last trade is 2997 and the stop fires.
     const other = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet trigger other')));
     const otherAccount: UserVenueAccount = { venueId: w.sim.venue.id, owner: other.address.toLowerCase(), subAccount: null };
     w.sim.deposit(otherAccount, 'USDC', a('100000'), 'chain:trigger:other');
@@ -229,7 +286,6 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
       trigger: { state: 'triggered' },
     });
     expect((await byKey(w, 'order:trigger-trader:limit')).trigger!.state).toBe('waiting');
-    // The mark at 2980 fires the stop limit, which rests at its limit, 3000, above every bid, as a reduce-only order.
     w.sim.setMark(ETH, a('2980'));
     const limit = await byKey(w, 'order:trigger-trader:limit');
     expect(limit).toMatchObject({ status: 'open', trigger: { state: 'triggered' }, price: a('3000'), remaining: a('0.3'), filled: ZERO });
@@ -252,9 +308,31 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
       },
     });
     expect(await position(w)).toMatchObject({ size: a('1'), side: 'long' });
-    // The ladder rests again on a second seed.
     await seedTestVenue(w.sim);
     expect((await w.sim.book(ETH, 10)).value.bids).toHaveLength(5);
+  });
+
+  it('a stop limit outside the price band cannot fill when its trigger fires (#9963)', async () => {
+    const w = await long();
+    w.sim.setMarketLimits(ETH, { priceBandBps: a('10') });
+    const key = 'order:trigger-trader:stop-band';
+    expect(await w.run(sl('2980', { type: 'limit', timeInForce: 'GTC', price: a('2950'), clientOrderKey: key }))).toMatchObject({
+      accepted: true,
+    });
+
+    w.sim.setMark(ETH, a('2980'));
+    expect(await fillsOf(w, key)).toHaveLength(0);
+    expect(await position(w)).toMatchObject({ size: a('1') });
+    expect(await byKey(w, key)).toMatchObject({
+      status: 'rejected',
+      filled: ZERO,
+      locked: ZERO,
+      trigger: {
+        state: 'failed',
+        failure: 'ETH-PERP takes limit prices from 2997.4995 to 3003.5005 USDC right now, so the triggered order at 2950 USDC did not rest',
+      },
+    });
+    expect((await w.sim.openOrders(w.account)).value).toHaveLength(0);
   });
 
   it('#4 a protection attached to an entry waits while the entry has filled nothing, then arms on what it filled', async () => {
@@ -262,7 +340,6 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
     await seedTestVenue(w.sim);
     w.sim.deposit(w.account, 'USDC', a('5000'), 'chain:trigger:d1');
     await w.run({ kind: 'update_leverage', symbol: ETH, leverageBps: 50_000, marginMode: 'isolated' });
-    // A resting entry below the asks: nothing filled yet.
     await w.run(
       order({
         side: 'buy',
@@ -277,11 +354,9 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
     await w.run(
       tp('3100', { amount: a('2'), parentClientOrderKey: 'order:trigger-trader:entry', clientOrderKey: 'order:trigger-trader:child' }),
     );
-    // Crossed while the entry has filled nothing: it waits.
     w.sim.setMark(ETH, a('3200'));
     expect(await byKey(w, 'order:trigger-trader:child')).toMatchObject({ status: 'open', amount: a('2'), trigger: { state: 'waiting' } });
     w.sim.setMark(ETH, a('3000'));
-    // Another trader sells 0.5 into the entry: the protection arms on 0.5, and the mark above its price fires it for 0.5.
     const other = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet trigger seller')));
     const otherAccount: UserVenueAccount = { venueId: w.sim.venue.id, owner: other.address.toLowerCase(), subAccount: null };
     w.sim.deposit(otherAccount, 'USDC', a('100000'), 'chain:trigger:seller');
@@ -292,11 +367,9 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
       return w.sim.submit(prepared, { digest: prepared.digest, signature, signedBy: otherAccount.owner });
     };
     await otherRun({ kind: 'update_leverage', symbol: ETH, leverageBps: 50_000, marginMode: 'isolated' });
-    // A sell IOC at 2998 meets the TEST bids at 2999 first (1 ETH), so it is priced to reach only the entry.
     await pullTestLadder(w.sim, ETH, 'bid');
     await otherRun(order({ reduceOnly: false, amount: a('0.5'), price: a('2998'), clientOrderKey: 'order:trigger-seller:hit' }));
     expect(await byKey(w, 'order:trigger-trader:entry')).toMatchObject({ filled: a('0.5') });
-    // The protection is sized to the 0.5 filled and still waits for 3100 (the oracle mark is 3000; a fill does not move it).
     expect(await byKey(w, 'order:trigger-trader:child')).toMatchObject({ amount: a('0.5'), trigger: { state: 'waiting' } });
     await seedTestVenue(w.sim);
     w.sim.setMark(ETH, a('3100'));
@@ -305,7 +378,6 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
 
   it('#8 a linked pair on part of the position: one leg fills, the venue cancels the other as linked, and the rest stays open', async () => {
     const w = await long();
-    // An entry of 0.5 on top of the long 1, with a take profit and a stop loss attached to it.
     await w.run(order({ side: 'buy', reduceOnly: false, amount: a('0.5'), price: a('3010'), clientOrderKey: 'order:trigger-trader:e8' }));
     await w.run(
       tp('3100', { amount: a('0.5'), parentClientOrderKey: 'order:trigger-trader:e8', clientOrderKey: 'order:trigger-trader:tp8' }),
@@ -323,7 +395,6 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
     expect(await byKey(w, 'order:trigger-trader:sl8')).toMatchObject({ status: 'filled', filled: a('0.5') });
     expect(await byKey(w, 'order:trigger-trader:tp8')).toMatchObject({ status: 'canceled', cancelReason: 'linked', locked: ZERO });
     expect(await position(w)).toMatchObject({ side: 'long', size: a('1') });
-    // The cancelled leg never fires: the mark at its price closes nothing more.
     w.sim.setMark(ETH, a('3100'));
     expect(await fillsOf(w, 'order:trigger-trader:tp8')).toHaveLength(0);
     expect(await position(w)).toMatchObject({ side: 'long', size: a('1') });
@@ -332,12 +403,10 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
   it('the TEST ladder moved to the mark: a take profit far above the old book closes at the new prices', async () => {
     const w = await long();
     await w.run(tp('3200', { price: a('3040'), clientOrderKey: 'order:trigger-trader:tp-far' }));
-    // Its worst price (3040) is above every bid of the old book (best 2999): the book moves with the mark first.
     expect(await moveTestLadder(w.sim, ETH, a('3250'))).toBeGreaterThan(0);
     w.sim.setMark(ETH, a('3250'));
     expect(await byKey(w, 'order:trigger-trader:tp-far')).toMatchObject({ status: 'filled', filled: a('1'), averagePrice: a('3249') });
     expect(await position(w)).toBeUndefined();
-    // A later seed keeps the moved mid, and moving it back rests the ladder around 3000 again.
     await seedTestVenue(w.sim);
     await moveTestLadder(w.sim, ETH, a('3000'));
     const opened = await w.run(order({ side: 'buy', reduceOnly: false, price: a('3010'), clientOrderKey: 'order:trigger-trader:back' }));
@@ -370,5 +439,31 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
       true,
       false,
     ]);
+  });
+
+  it('a resting stop limit cannot close more than the position still holds (#9961)', async () => {
+    const w = await long();
+    const key = 'order:trigger-trader:stop-rest';
+    expect(
+      await w.run(
+        sl('2980', {
+          type: 'limit',
+          timeInForce: 'GTC',
+          price: a('3000'),
+          clientOrderKey: key,
+        }),
+      ),
+    ).toMatchObject({ accepted: true });
+
+    w.sim.setMark(ETH, a('2980'));
+    expect(await byKey(w, key)).toMatchObject({ status: 'open', trigger: { state: 'triggered' } });
+    expect(await w.run(order({ amount: a('0.6') }))).toMatchObject({ order: { filled: a('0.6') } });
+    expect(await position(w)).toMatchObject({ size: a('0.4') });
+
+    await moveTestLadder(w.sim, ETH, a('3001'));
+    const fills = await fillsOf(w, key);
+    expect(fills.reduce((size, fill) => size + fill.amount, 0n)).toBe(a('0.4'));
+    expect(await position(w)).toBeUndefined();
+    expect(await byKey(w, key)).toMatchObject({ filled: a('0.4'), locked: ZERO });
   });
 });

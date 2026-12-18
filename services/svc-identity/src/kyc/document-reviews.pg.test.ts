@@ -12,11 +12,6 @@ import { AuthService } from '../auth/auth-service.js';
 import { KycDocumentStore } from './document-store.js';
 import { bindProviderRefToDocument, documentReviews } from './provider-ref-bind.js';
 
-/**
- * The review status each of one subject's documents shows on the console's document list (J-ops-console-02 #5): the
- * newest KYC record of that same subject that points at the document, read from identity's own tables.
- */
-
 const drizzleDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -85,7 +80,6 @@ if (!databaseUrl) {
     return (await auth.register({ handle, email: `${handle}@example.com`, password: 'correct horse battery staple' })).userId;
   };
   const doc = (userId: string) => vault.put({ userId, contentType: 'image/png', bytes: Buffer.from('TEST scan'), storedBy: 'op' });
-  /** A settled record pointing at `documentId`, written directly: approve and reject are covered by their own tests. */
   const settled = async (userId: string, documentId: string, status: 'approved' | 'rejected', expiresAt: Date | null) => {
     const rows = await db.sql<Array<{ id: string }>>`
       INSERT INTO kyc_records (user_id, tier, jurisdiction, provider_ref, status, reviewed_by, reviewed_at, expires_at)
@@ -122,10 +116,10 @@ if (!databaseUrl) {
       const user = await register();
       const scan = await doc(user);
       await settled(user, scan.id, 'rejected', null);
-      const newer = await settled(user, scan.id, 'approved', new Date(Date.now() - 60_000));
+      const newer = await settled(user, scan.id, 'approved', new Date('2020-01-01T00:00:00.000Z'));
       expect((await documentReviews(db.sql, user, [scan.id])).get(scan.id)).toEqual({ recordId: newer, tier: 'basic', status: 'expired' });
 
-      const live = await settled(user, scan.id, 'approved', new Date(Date.now() + 86_400_000));
+      const live = await settled(user, scan.id, 'approved', new Date('2099-01-01T00:00:00.000Z'));
       expect((await documentReviews(db.sql, user, [scan.id])).get(scan.id)?.status).toBe('approved');
       expect((await documentReviews(db.sql, user, [scan.id])).get(scan.id)?.recordId).toBe(live);
     });

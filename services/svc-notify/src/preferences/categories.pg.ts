@@ -1,18 +1,12 @@
-/**
- * Durable category choices and their history.
- * SQL matches drizzle/0012_notify_category_prefs.sql.
- */
-
 import type { Sql } from 'postgres';
-import type { CategoryPrefStore, SwitchableCategory } from './categories.js';
-import type { MuteableChannel } from './mute.js';
+import type { CategoryPrefStore, StoredChannel, SwitchableCategory } from './categories.js';
 
-type CategoryPg = { category: SwitchableCategory; channel: MuteableChannel; enabled: boolean };
+type CategoryPg = { category: SwitchableCategory; channel: StoredChannel; enabled: boolean };
 
 export class PostgresCategoryPrefStore implements CategoryPrefStore {
   constructor(private readonly sql: Sql) {}
 
-  async get(userId: string, category: SwitchableCategory, channel: MuteableChannel): Promise<boolean> {
+  async get(userId: string, category: SwitchableCategory, channel: StoredChannel): Promise<boolean> {
     const rows = await this.sql<{ enabled: boolean }[]>`
       SELECT enabled FROM notify.category_prefs
        WHERE user_id = ${userId} AND category = ${category} AND channel = ${channel}
@@ -26,7 +20,7 @@ export class PostgresCategoryPrefStore implements CategoryPrefStore {
     `;
   }
 
-  async set(userId: string, category: SwitchableCategory, channel: MuteableChannel, enabled: boolean): Promise<{ changed: boolean }> {
+  async set(userId: string, category: SwitchableCategory, channel: StoredChannel, enabled: boolean): Promise<{ changed: boolean }> {
     return this.sql.begin(async (tx) => {
       const rows = await tx<{ enabled: boolean }[]>`
         INSERT INTO notify.category_prefs (user_id, category, channel, enabled)

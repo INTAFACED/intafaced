@@ -1,7 +1,18 @@
 // World: restart
 import { readFileSync } from 'node:fs';
 import { test, expect } from './journey.mjs';
-import { OWN_AGENT, UNBUILT, agentsRun, createOwnAgent, openAgents, openFounderDesk, openOwnAgent, tableIn } from './agents.mjs';
+import {
+  OWN_AGENT,
+  UNBUILT,
+  agentSection,
+  agentsRun,
+  createOwnAgent,
+  openAgents,
+  openFounderDesk,
+  openOwnAgent,
+  tableIn,
+  agentPages,
+} from './agents.mjs';
 import { signIn } from './desk.mjs';
 import { api, tool } from './stack.mjs';
 
@@ -277,7 +288,7 @@ test(`${J} #3 quarantines one agent with a reason: new sessions refuse as disabl
       if (latest.state !== 'stopped') {
         const read = runsRead();
         await own.reload();
-        await own.getByRole('group', { name: 'Agent pages' }).getByRole('button', { name: 'Runs', exact: true }).click(UNBUILT);
+        await (await agentPages(own)).getByRole('button', { name: 'Runs', exact: true }).click(UNBUILT);
         latest = await newestRun(await read);
       }
       expect(latest.state).toBe('stopped');
@@ -474,7 +485,8 @@ test(`${J} #7 checks as the customer: the quarantined agent shows its disabled s
       tableIn(own.getByRole('main'), 'Agents you made')
         .getByRole('row')
         .filter({ has: own.getByRole('link', { name: OWN_AGENT, exact: true }) });
-    await openAgents(own, agents);
+    // "Agents you made", with its open button, is in Sessions since the drawn home.
+    await openAgents(own, agents, 'Sessions');
     // #4 restored it: before the quarantine it reads Active with its open button on.
     await expect(made().getByTestId('agent-status')).toHaveText('Active', UNBUILT);
     await expect(made().getByRole('button', { name: 'Open a session' })).toBeEnabled();
@@ -492,6 +504,7 @@ test(`${J} #7 checks as the customer: the quarantined agent shows its disabled s
     // The catalogue read again: the quarantined agent reads Disabled and its open button is off.
     await own.reload();
     await expect(own.getByRole('main').getByRole('heading', { name: 'Agents', level: 1 })).toBeVisible();
+    await agentSection(own, 'Sessions');
     await expect(made().getByTestId('agent-status')).toHaveText('Disabled');
     await expect(made().getByRole('button', { name: 'Open a session' })).toBeDisabled();
   } finally {

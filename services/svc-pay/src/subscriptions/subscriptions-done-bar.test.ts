@@ -1,23 +1,4 @@
 import { truncatePayForTest } from '../payment-events-test-reset.js';
-/**
- * D26-P1-P6 Done bar — Mandates product-complete; notify gaps honest.
- *
- * Promise: ONE crypto mandate lifecycle is product-complete end-to-end without
- * inventing money or inventing pre-charge delivery; card refuses by name;
- * price change without re-consent refuses on the mounted door; cancel is
- * immediate; bounded dunning stalls with a named reason after MAX_ATTEMPTS.
- * Break: mock ledger invent, card pull invent, notified:true invent, infinite
- * retry, cancel retention delay, silent re-consent.
- * Class: M. Leverage: SubscriptionService + PayService + mandate-product matrix
- * + merchant tRPC doors (Phase A — wire/extend, no second book).
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run database via `createTestDatabase` so schema-qualified
- * `pay.*` SQL stays on `pay`). Local without that env starts Testcontainers
- * `postgres:16-alpine`. Docker/PG down is a failed suite, not a green skip.
- * The admin URL is `TEST_DATABASE_URL`, not `TEST_DATABASE_URL_PAY`: creating a
- * database needs CREATEDB, which the per-service roles deliberately lack.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -45,6 +26,7 @@ import {
   mandateChargeDisposition,
   subscriptionsProductPosture,
 } from './index.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -71,7 +53,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: ['pay:read', 'pay:write'],
     tier: 'full',
     mfa: true,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date('2099-01-01T00:00:00Z'),
     ...overrides,
   } as Principal;
 }
@@ -134,7 +116,6 @@ describe('pay.subscriptions Done bar PG-hard', () => {
   let pay: PayService;
   let opened: Array<{ occurrence: number; idempotencyKey: string; paymentId: string }>;
   let failOn: Set<number>;
-  /** Controllable clock — internal route refuses body `now` by law. */
   let clock: Date;
 
   beforeAll(async () => {
@@ -156,7 +137,7 @@ describe('pay.subscriptions Done bar PG-hard', () => {
     `,
     );
     ledger = new MemoryLedger();
-    card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
+    card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300, now: () => new Date('2026-06-01T00:00:00.000Z') });
     opened = [];
     failOn = new Set();
     clock = JAN;
@@ -199,7 +180,8 @@ describe('pay.subscriptions Done bar PG-hard', () => {
 
   function build(): { subs: SubscriptionService } {
     let subs: SubscriptionService;
-    pay = new PayService(sql, ledger, new RailRegistry([card]), {
+    pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([card]), {
+      now: () => new Date('2026-06-01T00:00:00.000Z'),
       defaultFeeBps: 250,
       afterPaymentEvent: async (event) => {
         if (event.type === 'payment.captured') await subs.markExecutionSettledForPayment(event.payment.id);
@@ -213,12 +195,11 @@ describe('pay.subscriptions Done bar PG-hard', () => {
   }
 
   async function settleLanded(paymentId: string): Promise<void> {
-    for (let attempt = 0; attempt < 100; attempt++) {
+    for (let attempt = 0; attempt < 2_000; attempt++) {
       const rows = await sql<Array<{ status: string }>>`
         SELECT status FROM pay.subscription_executions WHERE payment_id = ${paymentId}
       `;
       if (rows.length === 0 || rows[0]!.status === 'settled') return;
-      await new Promise((resolve) => setTimeout(resolve, 20));
     }
     throw new Error(`capture watch did not settle ${paymentId}`);
   }
@@ -226,7 +207,7 @@ describe('pay.subscriptions Done bar PG-hard', () => {
   async function payInvoice(paymentId: string, amount: string): Promise<void> {
     const payment = await pay.authorize(paymentId);
     const body = JSON.stringify({ id: `evt_${paymentId}`, type: 'captured', ref: payment.railRef, amount });
-    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const timestamp = Math.floor(Date.parse('2026-06-01T00:00:00.000Z') / 1000).toString();
     await pay.handleWebhook('card-sandbox', {
       body,
       headers: {
@@ -373,7 +354,6 @@ describe('pay.subscriptions Done bar PG-hard', () => {
       expect(cancelMandate.statusCode).toBe(200);
       expect((cancelMandate.body.result!.data as { status: string }).status).toBe('cancelled');
 
-      // Immediate — no retention: a later due pass does not reopen money.
       opened.length = 0;
       clock = utc(2026, 2, 1);
       await app.inject({

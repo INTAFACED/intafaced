@@ -11,13 +11,6 @@ import { UserVenueDoor } from './user-venue-door.js';
 import { attachUserVenueRoutes } from './user-venue-rest.js';
 import { UserVenueRouter } from './venue-router.js';
 
-/**
- * J-cex-spot-14 #1 #2 through svc-trade's venue door: `GET /api/v1/venue/market-states`, signed in or not, answers each
- * market we show with the venue's own state and session and our listing beside them (opening time, delisting date,
- * routing), as of the venue read's time. A market we do not list is not there, and with the door off the read refuses
- * `trade.user_venue_off` so the app keeps its own reads. Every figure is TEST.
- */
-
 const NOW = new Date('2026-11-24T10:00:00.000Z');
 const HOUR = 3_600_000;
 
@@ -35,7 +28,6 @@ afterEach(async () => {
   await app?.close();
 });
 
-/** BTC-USDC open, BTC-PERP opening in an hour, ETH-PERP open and delisting in a day; nothing else listed. */
 function gate(): VenueRoutingGate {
   const shown = (opensAt: Date, delistsAt: Date | null): ShownListing => ({
     version: 1,
@@ -81,7 +73,6 @@ async function mount(
   });
   const router = new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => NOW });
   attachUserVenueRoutes(app, on ? router : null, {
-    // Signed out by default: public reads never ask for a principal.
     requirePrincipal: (_req, reply) => {
       if (opts.signedIn) return { userId: 'u-test', kycLevel: 2, jurisdiction: 'US', scopes: ['trade:read', 'trade:write'] } as never;
       void reply.code(401).send({ code: 'AuthenticationError' });
@@ -105,7 +96,6 @@ describe('/api/v1/venue/market-states (J-cex-spot-14 #1 #2)', () => {
     expect(body.value.label).toBe('TEST');
     expect(Number.isNaN(Date.parse(body.asOf))).toBe(false);
     const bySymbol = new Map(body.value.markets.map((m: { symbol: string }) => [m.symbol, m]));
-    // Only what we list: the venue's other markets are not on the read.
     expect([...bySymbol.keys()].sort()).toEqual(['BTC-PERP', 'BTC-USDC', 'ETH-PERP']);
     expect(bySymbol.get('BTC-USDC')).toMatchObject({
       kind: 'spot',
@@ -134,6 +124,19 @@ describe('/api/v1/venue/market-states (J-cex-spot-14 #1 #2)', () => {
     expect((await read()).status).toBe('halted');
     sim.setMarketStatus('BTC-USDC', null);
     expect((await read()).status).toBeNull();
+  });
+
+  it("carries each perpetual's maximum leverage, hourly funding and open interest as the venue publishes them (#12317)", async () => {
+    const a = await mount();
+    const res = await a.inject({ url: '/api/v1/venue/market-states' });
+    expect(res.statusCode, res.body).toBe(200);
+    const bySymbol = new Map(res.json().value.markets.map((m: { symbol: string }) => [m.symbol, m]));
+    expect(bySymbol.get('BTC-PERP')).toMatchObject({ maxLeverage: '20', funding1h: '0.0000125', openInterest: null });
+    expect(bySymbol.get('ETH-PERP')).toMatchObject({ maxLeverage: '20', funding1h: null, openInterest: null });
+    const spot = bySymbol.get('BTC-USDC') as Record<string, unknown>;
+    expect(spot.maxLeverage ?? null).toBeNull();
+    expect(spot.funding1h ?? null).toBeNull();
+    expect(spot.openInterest ?? null).toBeNull();
   });
 
   it('refuses trade.user_venue_off where the door is off, so the app keeps its own reads', async () => {
@@ -184,13 +187,11 @@ describe('/api/v1/venue/market-states (J-cex-spot-14 #1 #2)', () => {
     const tickersRes = await a.inject({ url: '/api/v1/venue/tickers' });
     expect(tickersRes.statusCode, tickersRes.body).toBe(200);
     expect(tickersRes.json().value['BTC-USDC']).toMatchObject({ symbol: 'BTC-USDC' });
-    // Each listed perpetual is priced from the venue's own published prices: its mark, with no last print.
     const marks = new Map((await sim.perpetualPrices()).value.map((p) => [p.symbol, formatAmount(p.markPrice)]));
     for (const symbol of ['BTC-PERP', 'ETH-PERP']) {
       expect(marks.get(symbol), symbol).toMatch(/^\d/);
       expect(tickersRes.json().value[symbol], symbol).toMatchObject({ symbol, mark: marks.get(symbol), last: null });
     }
-    // A failed perpetual read leaves the perpetuals out and keeps the spot rows.
     const read = sim.perpetualPrices.bind(sim);
     sim.perpetualPrices = async () => {
       throw new Error('TEST: the perpetual price read failed');

@@ -1,24 +1,22 @@
 import { useId, useMemo, useState } from 'react';
 import { usePreferences } from '../../shared/preferences';
 import { Button, Failure, Field } from '../../shared/ui';
+import { Select } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { RailForm, filled, type Key } from './rail-form';
 import { date } from './components';
-import { railPayeeCheckSchema, railPayeeSchema, type RailPayee, type RailRequirements } from './contracts';
+import { type RailPayee, type RailRequirements } from './contracts';
 import { DepthPanel } from './DepthParts';
 import { railSendCopy } from './rail-send-copy';
 import { WithdrawStepUp } from './WithdrawStepUp';
-import { BANK_RAIL_SENDS_INVITE_PAYEE, BANK_RAIL_SENDS_REMOVE_PAYEE } from '@intafaced/contracts/bank-rail-sends-procedures';
+import {
+  BANK_RAIL_SENDS_INVITE_PAYEE,
+  BANK_RAIL_SENDS_REMOVE_PAYEE,
+  BANK_RAIL_SENDS_CHECK_PAYEE,
+  BANK_RAIL_SENDS_ADD_PAYEE,
+} from '@intafaced/contracts/bank-rail-sends-procedures';
 import { RefusalCode } from '../../shared/RefusalCode';
 
-/**
- * The recipient book for bank rails (J-bank-04 #2): save an account by its country (which picks the forms it takes), see
- * each recipient's name check (cannot check: rail.bank) and its cooling-off as the bank answers it, remove one, and an
- * invite that the bank refuses by name while no email delivery is connected. Saving checks the form first, then needs a
- * fresh confirmation (`trade:withdraw`). Every state shown is the service's own answer.
- */
-
-/** The cooling-off of one recipient, in words, with the code where the bank names one. */
 export function CoolingWords({ payee }: { payee: RailPayee }) {
   const { t } = railSendCopy.useCopy();
   if (payee.cooling.state === 'active') return <>{t('coolingActive', { time: date(payee.cooling.endsAt) })}</>;
@@ -30,7 +28,6 @@ export function CoolingWords({ payee }: { payee: RailPayee }) {
   );
 }
 
-/** How many recipients the book reads at once: the service's page size. */
 export const PAYEE_PAGE = 50;
 
 function regionNames(language: string) {
@@ -90,7 +87,6 @@ export function RecipientBook({
   retry,
   failure,
 }: {
-  /** Null while the forms are not read; the book still shows, with the failure where there is one. */
   requirements: RailRequirements | null;
   payees: readonly RailPayee[] | null;
   reload: () => void;
@@ -127,11 +123,10 @@ export function RecipientBook({
     fn();
   }
 
-  /** The bank checks the form first, so a typo is answered here before a code is spent. */
   async function save() {
     if (!ask || checking) return;
     setChecking(true);
-    const checked = await api.query('bank', 'railSends.checkPayee', ask, railPayeeCheckSchema);
+    const checked = await api.call(BANK_RAIL_SENDS_CHECK_PAYEE, ask);
     setChecking(false);
     if (!checked.ok) {
       setProblem(checked.message || t('missing'));
@@ -190,48 +185,35 @@ export function RecipientBook({
           )}
         </div>
 
-        <label className="lt-field" htmlFor={countryField}>
-          <span>{t('country')}</span>
-          <select
-            id={countryField}
-            value={country}
-            onChange={(event) =>
+        <Select
+          id={countryField}
+          label={t('country')}
+          value={country}
+          onChange={(next) =>
+            edit(() => {
+              setCountry(next);
+              setRailId('');
+              setValues({});
+            })
+          }
+          options={[
+            { value: '', label: '' },
+            ...countries.map((row) => ({ value: row.country, label: names.of(row.country) ?? row.country })),
+          ]}
+        />
+        {country && (
+          <Select
+            id={railField}
+            label={t('howPaid')}
+            value={rail?.rail ?? ''}
+            onChange={(next) =>
               edit(() => {
-                setCountry(event.target.value);
-                setRailId('');
+                setRailId(next);
                 setValues({});
               })
             }
-          >
-            <option value="" />
-            {countries.map((row) => (
-              <option key={row.country} value={row.country}>
-                {names.of(row.country) ?? row.country}
-              </option>
-            ))}
-          </select>
-        </label>
-        {country && (
-          <label className="lt-field" htmlFor={railField}>
-            <span>{t('howPaid')}</span>
-            <select
-              id={railField}
-              value={rail?.rail ?? ''}
-              onChange={(event) =>
-                edit(() => {
-                  setRailId(event.target.value);
-                  setValues({});
-                })
-              }
-            >
-              <option value="" />
-              {offered.map((id) => (
-                <option key={id} value={id}>
-                  {t(`rail_${id}` as Key)}
-                </option>
-              ))}
-            </select>
-          </label>
+            options={[{ value: '', label: '' }, ...offered.map((id) => ({ value: id, label: t(`rail_${id}` as Key) }))]}
+          />
         )}
         {rail && (
           <>
@@ -264,7 +246,7 @@ export function RecipientBook({
         {confirming && ask && (
           <WithdrawStepUp
             why={t('saveWhy')}
-            run={(token) => api.mutate('bank', 'railSends.addPayee', ask, railPayeeSchema, { bearer: token })}
+            run={(token) => api.call(BANK_RAIL_SENDS_ADD_PAYEE, ask, { bearer: token })}
             onDone={() => {
               setConfirming(false);
               setCountry('');

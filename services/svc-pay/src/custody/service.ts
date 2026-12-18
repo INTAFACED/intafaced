@@ -13,11 +13,6 @@ import type {
   WalletView,
 } from './schemas.js';
 
-/**
- * The custody account model (W-custody-ops-01): entities, vault accounts and the wallets inside them. It holds no
- * balance and moves no value; the ledger stays the only book. Every write appends to `pay.custody_events` in the same
- * transaction. A vault is renamed or hidden, never deleted, and the reconciliation read lists hidden vaults too.
- */
 export interface CustodyServiceDeps {
   readonly sql: Sql;
 }
@@ -90,7 +85,6 @@ const walletView = (r: WalletRow): WalletView => ({
 export class CustodyService {
   constructor(private readonly deps: CustodyServiceDeps) {}
 
-  /** The networks and assets a wallet can be for: the network registry, as it stands. Empty until a founder adds one. */
   async walletTypes(): Promise<WalletTypeView[]> {
     const rows = await this.deps.sql<Array<{ network_id: string; display_name: string; enabled: boolean; asset_codes: unknown }>>`
       SELECT network_id, display_name, enabled, asset_codes FROM pay.network_registry ORDER BY network_id`;
@@ -147,7 +141,6 @@ export class CustodyService {
     return rows.map(entityView);
   }
 
-  /** The ownership read: entity-owned versus customer-attributed, with counts only. */
   async listAccounts(input: EntityListInput): Promise<AccountView[]> {
     const rows = await this.deps.sql<Array<EntityRow & { vaults: string; hidden_vaults: string; wallets: string }>>`
       SELECT e.*,
@@ -180,7 +173,6 @@ export class CustodyService {
     return { ...entityView(r), vaults: Number(r.vaults), hiddenVaults: Number(r.hidden_vaults), wallets: Number(r.wallets) };
   }
 
-  /** The same business key twice is one vault; the same key with another name is a conflict, never a second vault. */
   async createVault(actor: string, input: VaultCreateInput): Promise<VaultView> {
     return transaction(this.deps.sql, async (tx) => {
       const [entity] = await tx<
@@ -218,7 +210,6 @@ export class CustodyService {
     });
   }
 
-  /** Hiding only takes a vault out of the default list. The reconciliation read always lists it. */
   async setVaultHidden(actor: string, vaultId: string, hidden: boolean, expectedVersion: number): Promise<VaultView> {
     return transaction(this.deps.sql, async (tx) => {
       const current = await this.lockVault(tx, vaultId, expectedVersion);
@@ -241,7 +232,6 @@ export class CustodyService {
     return rows.map(vaultView);
   }
 
-  /** Every vault of every entity, hidden ones included. Nothing can filter a vault out of this read. */
   async reconciliationVaults(limit: number, after?: string): Promise<VaultView[]> {
     const rows = await this.deps.sql<VaultRow[]>`
       SELECT * FROM pay.custody_vaults WHERE (${after ?? null}::uuid IS NULL OR vault_id > ${after ?? null})
@@ -249,7 +239,6 @@ export class CustodyService {
     return rows.map(vaultView);
   }
 
-  /** A wallet is a network and asset inside a vault. It has no address until address assignment fills it in. */
   async addWallet(actor: string, vaultId: string, networkId: string, assetCode: string): Promise<WalletView> {
     return transaction(this.deps.sql, async (tx) => {
       const [vault] = await tx<VaultRow[]>`SELECT * FROM pay.custody_vaults WHERE vault_id = ${vaultId}`;
@@ -294,7 +283,6 @@ export class CustodyService {
     return walletView(row);
   }
 
-  /** The owner of an address, or a typed not-found. An address no wallet holds is never guessed at. */
   async lookupByAddress(networkId: string, address: string): Promise<OwnerLookup> {
     const [row] = await this.deps.sql<WalletRow[]>`
       SELECT w.wallet_id, w.vault_id, v.entity_id, w.network_id, w.asset_code, w.address, w.created_at, w.created_by

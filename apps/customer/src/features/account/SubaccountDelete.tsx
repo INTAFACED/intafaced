@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -8,13 +8,10 @@ import { subAccountDeleteCopy as copy } from './sub-account-delete-copy';
 import { BLOCKER_KEYS, DELETE_REFUSAL_KEYS, deleteStepUp, isSixDigits } from './sub-account-delete';
 import { confirmWithStepUp } from './security-step-up';
 import { IDENTITY_SUB_ACCOUNTS_DELETE_CHECK, IDENTITY_SUB_ACCOUNTS_DELETE } from '@intafaced/contracts/identity-sub-accounts-procedures';
+import { useMounted } from '../../shared/outside';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/**
- * Delete one sub-account (slice I-account-lifecycle-03): what the money services still show for this one sub-account, then a
- * confirmation with a fresh factor. An unreadable service is shown as such, never as "nothing open". Deleting moves no money.
- */
 export function SubaccountDelete({ subAccountId, onDeleted }: { subAccountId: string; onDeleted: () => void }) {
   const { t } = copy.useCopy();
   const { api, userId } = useSession();
@@ -22,13 +19,7 @@ export function SubaccountDelete({ subAccountId, onDeleted }: { subAccountId: st
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failed | null>(null);
   const [problem, setProblem] = useState(false);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
   const check = useResource(
     (signal) =>
       userId && asking
@@ -52,7 +43,6 @@ export function SubaccountDelete({ subAccountId, onDeleted }: { subAccountId: st
         clientRequestId: requestId,
       });
       if (!mounted.current) return;
-      // The service spends the approval first, so after any refusal the next try starts a new confirmation.
       if (!answer.ok) {
         check.reload();
         return setFailure(answer);

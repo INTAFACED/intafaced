@@ -1,9 +1,5 @@
 import { areaCopy, areaRooms } from './room';
 
-/**
- * The public area's room labels, in English and as written in each other language: every title and description of a row
- * in `publicRooms` is a key here, or one that more than one area uses (`sharedNavigationCopy` in ../navigation-copy.ts).
- */
 export const publicCopy = areaCopy({
   en: {
     Intafaced: 'Intafaced',
@@ -58,7 +54,7 @@ export const publicCopy = areaCopy({
     Partners: 'Partners',
     'Work with Intafaced': 'Work with Intafaced',
     Developers: 'Developers',
-    'Connect to Intafaced from your own code': 'Connect to Intafaced from your own code',
+    'Connect to INTAFACED from your own code': 'Connect to INTAFACED from your own code',
     'Base addresses': 'Base addresses',
     'Service status': 'Service status',
     'Components, incidents and maintenance': 'Components, incidents and maintenance',
@@ -87,6 +83,8 @@ export const publicCopy = areaCopy({
     'Maker and taker rates by pair group and tier': 'Maker and taker rates by pair group and tier',
     'Trading rulebook': 'Trading rulebook',
     'The published trading rules, by version': 'The published trading rules, by version',
+    'Post-quantum protections, each listed while its live check passes':
+      'Post-quantum protections, each listed while its live check passes',
     'My fee tier': 'My fee tier',
     'Your tier, the volume counted toward the next one, and the snapshots':
       'Your tier, the volume counted toward the next one, and the snapshots',
@@ -166,6 +164,8 @@ export const publicCopy = areaCopy({
     'Maker and taker rates by pair group and tier': 'Comisiones maker y taker por grupo de pares y nivel',
     'Trading rulebook': 'Reglamento de trading',
     'The published trading rules, by version': 'Las normas de trading publicadas, por versión',
+    'Post-quantum protections, each listed while its live check passes':
+      'Protecciones poscuánticas, cada una mostrada mientras su comprobación en vivo se cumple',
     'My fee tier': 'Mi nivel de comisiones',
     'Your tier, the volume counted toward the next one, and the snapshots':
       'Tu nivel, el volumen contado para el siguiente y las instantáneas',
@@ -245,6 +245,8 @@ export const publicCopy = areaCopy({
     'Maker and taker rates by pair group and tier': 'Frais maker et taker par groupe de paires et niveau',
     'Trading rulebook': 'Règlement de trading',
     'The published trading rules, by version': 'Les règles de trading publiées, par version',
+    'Post-quantum protections, each listed while its live check passes':
+      'Protections post-quantiques, chacune affichée tant que sa vérification en direct réussit',
     'My fee tier': 'Mon niveau de frais',
     'Your tier, the volume counted toward the next one, and the snapshots': 'Votre niveau, le volume compté pour le suivant et les relevés',
     'Money mule policy': 'Politique sur les mules financières',
@@ -257,7 +259,6 @@ export const publicCopy = areaCopy({
   },
 });
 
-/** The public area's rooms, in the order lookup and search meet them (`rooms` in ../navigation.ts). */
 export const publicRooms = areaRooms('public', publicCopy, [
   { path: '/', title: 'Home', description: 'Intafaced', area: 'public', hidden: true, publicFrame: true },
   { path: '/index', title: 'Home', description: 'Intafaced', area: 'public', alias: '/' },
@@ -278,6 +279,8 @@ export const publicRooms = areaRooms('public', publicCopy, [
     title: 'Password recovery',
     description: 'Recover account access',
     area: 'public',
+    alias: '/findPwd',
+    inPlace: true,
     hidden: true,
     publicFrame: true,
   },
@@ -294,16 +297,18 @@ export const publicRooms = areaRooms('public', publicCopy, [
     title: 'Cannot sign in',
     description: 'Ask Support to recover your account',
     area: 'public',
+    alias: '/findPwd?at=locked-out',
+    inPlace: true,
     hidden: true,
-    publicFrame: true,
   },
   {
     path: '/recover-account',
     title: 'Recover account',
     description: 'Use the recovery link Support sent',
     area: 'public',
+    alias: '/findPwd?at=recovery-link',
+    inPlace: true,
     hidden: true,
-    publicFrame: true,
   },
   {
     path: '/freeze/confirm',
@@ -318,6 +323,8 @@ export const publicRooms = areaRooms('public', publicCopy, [
     title: 'Appeal a freeze',
     description: 'Ask staff to look again at a freeze',
     area: 'public',
+    alias: '/findPwd?at=appeal',
+    inPlace: true,
     hidden: true,
     publicFrame: true,
   },
@@ -329,12 +336,16 @@ export const publicRooms = areaRooms('public', publicCopy, [
     title: 'Money mule policy',
     description: 'Passing money on for someone else, and how to report it',
     area: 'public',
+    alias: '/help?at=mule-policy',
+    inPlace: true,
   },
   {
     path: '/help/official-channels',
     title: 'Official channels',
     description: 'Our real web addresses, email senders and support channels, and scam guides',
     area: 'public',
+    alias: '/help?at=official-channels',
+    inPlace: true,
   },
   {
     path: '/help/category/:id',
@@ -358,26 +369,28 @@ export const publicRooms = areaRooms('public', publicCopy, [
     title: 'Confirm status updates',
     description: 'Start status emails',
     area: 'public',
+    alias: '/status?at=confirm',
+    inPlace: true,
     hidden: true,
-    publicFrame: true,
   },
   {
     path: '/status/manage',
     title: 'Status updates',
     description: 'Choose what you are told about',
     area: 'public',
+    alias: '/status?at=manage',
+    inPlace: true,
     hidden: true,
-    publicFrame: true,
   },
   {
     path: '/status/unsubscribe',
     title: 'Stop status updates',
     description: 'Leave status emails',
     area: 'public',
+    alias: '/status?at=unsubscribe',
+    inPlace: true,
     hidden: true,
-    publicFrame: true,
   },
-  // The links in a guest's support mail (SP-tickets-01): open the request, then read and reply on it. Neither is a sign-in.
   {
     path: '/support/guest/verify',
     title: 'Open your request',
@@ -396,41 +409,86 @@ export const publicRooms = areaRooms('public', publicCopy, [
   },
   { path: '/notice', title: 'Notices', description: 'Product announcements', area: 'public' },
   { path: '/notice/:id', title: 'Notice', description: 'Product announcement', area: 'public', hidden: true },
-  // A backtest result shared by link (AL-report-03): public, as the service returns only the simulated result.
   { path: '/quant/share/:token', title: 'Shared backtest', description: 'A backtest result shared by link', area: 'public', hidden: true },
-  { path: '/announcement', title: 'Notices', description: 'Product announcements', area: 'public', alias: '/notice' },
-  { path: '/announcement/:id', title: 'Notice', description: 'Product announcement', area: 'public', hidden: true },
+  { path: '/announcement', title: 'Notices', description: 'Product announcements', area: 'public', alias: '/notice', inPlace: true },
+  {
+    path: '/announcement/:id',
+    title: 'Notice',
+    description: 'Product announcement',
+    area: 'public',
+    hidden: true,
+    alias: '/notice/:id',
+    inPlace: true,
+  },
   { path: '/about-us', title: 'About Intafaced', description: 'One account, connected experiences', area: 'public' },
   { path: '/invite', title: 'Invite', description: 'Invite someone to Intafaced', area: 'public' },
-  { path: '/app', title: 'Get the app', description: 'Mobile availability', area: 'public' },
+  { path: '/app', title: 'Get the app', description: 'Mobile availability', area: 'public', alias: '/help?at=app', inPlace: true },
   { path: '/partner', title: 'Partners', description: 'Work with Intafaced', area: 'public' },
-  { path: '/developers', title: 'Developers', description: 'Connect to Intafaced from your own code', area: 'public' },
-  { path: '/developers/hosts', title: 'Base addresses', description: 'Hosts per protocol, environment and region', area: 'public' },
-  { path: '/developers/status', title: 'Service status', description: 'Components, incidents and maintenance', area: 'public' },
-  { path: '/developers/changelog', title: 'Changelog', description: 'What changed in the developer interfaces', area: 'public' },
+  { path: '/developers', title: 'Developers', description: 'Connect to INTAFACED from your own code', area: 'public' },
+  {
+    path: '/developers/hosts',
+    title: 'Base addresses',
+    description: 'Hosts per protocol, environment and region',
+    area: 'public',
+    alias: '/developers?at=hosts',
+    inPlace: true,
+  },
+  {
+    path: '/developers/status',
+    title: 'Service status',
+    description: 'Components, incidents and maintenance',
+    area: 'public',
+    alias: '/status?at=api',
+    inPlace: true,
+  },
+  {
+    path: '/developers/changelog',
+    title: 'Changelog',
+    description: 'What changed in the developer interfaces',
+    area: 'public',
+    alias: '/developers?at=changelog',
+    inPlace: true,
+  },
   {
     path: '/developers/changelog/upcoming',
     title: 'Upcoming breaking changes',
     description: 'Breaking changes and retired endpoints',
     area: 'public',
+    alias: '/developers?at=upcoming',
+    inPlace: true,
   },
   {
     path: '/developers/errors/auth',
     title: 'Authentication and permission errors',
     description: 'Codes a refused key or token carries',
     area: 'public',
+    alias: '/developers?at=errors-auth',
+    inPlace: true,
   },
   {
     path: '/developers/permissions',
     title: 'API permissions',
     description: 'Every permission a key may hold and the endpoints it reaches',
     area: 'public',
+    alias: '/developers?at=permissions',
+    inPlace: true,
   },
   {
     path: '/developers/idempotency',
     title: 'Idempotent order placement',
     description: 'Safe API order retries with Idempotency-Key and cursor pagination',
     area: 'public',
+    alias: '/developers?at=idempotency',
+    inPlace: true,
+  },
+  {
+    path: '/developers/downloads',
+    kit: true,
+    title: 'Data downloads',
+    description: 'Historical tick, book and trade files with checksums',
+    area: 'public',
+    alias: '/developers?at=downloads',
+    inPlace: true,
   },
   {
     path: '/developers/sandbox/:sandboxId',
@@ -457,10 +515,18 @@ export const publicRooms = areaRooms('public', publicCopy, [
   { path: '/fees', title: 'Trading fees', description: 'Maker and taker rates by pair group and tier', area: 'public' },
   { path: '/rulebook', title: 'Trading rulebook', description: 'The published trading rules, by version', area: 'public' },
   {
+    path: '/security',
+    title: 'Security',
+    description: 'Post-quantum protections, each listed while its live check passes',
+    area: 'public',
+  },
+  {
     path: '/fees/my-tier',
     title: 'My fee tier',
     description: 'Your tier, the volume counted toward the next one, and the snapshots',
     area: 'public',
+    alias: '/fees?at=my-tier',
+    inPlace: true,
     returnAfterSignIn: true,
   },
   { path: '/lab/detail/:id', title: 'Lab entry', description: 'One Lab entry', area: 'public', hidden: true },

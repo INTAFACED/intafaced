@@ -1,15 +1,6 @@
 import type { FounderCallFailure } from '@/lib/desk';
 import { explainRefusal, type RefusalView } from '@/lib/refusal-copy';
 
-/**
- * Plain-English answers for what svc-support says back to a founder acting on a ticket or an article.
- *
- * svc-support names a refusal with a dotted code (`support.transition_illegal`) in the message of its answer. This turns
- * each code the desk can receive into a title, what it means and what to do next, and says whether anything changed.
- * A refusal this file does not know falls through to the general answers in `explainRefusal`, never to a raw code.
- */
-
-/** The sentence a founder reads when svc-support says the session lacks the support permission. Said the same everywhere. */
 export const SUPPORT_OPS_FORBIDDEN = 'Your console session does not have support operations permission';
 
 export const SUPPORT_OPS_FORBIDDEN_BODY =
@@ -229,7 +220,7 @@ const BY_SUPPORT_CODE: Readonly<Record<string, Entry>> = {
   },
   'support.ticket_closed': {
     title: 'This ticket is closed',
-    body: 'svc-support does not change the properties of a closed ticket.',
+    body: 'svc-support changes nothing on a closed ticket: no properties, no links and no account freeze.',
     next: 'Nothing was changed.',
   },
   'support.kb_revision_stale': {
@@ -252,6 +243,21 @@ const BY_SUPPORT_CODE: Readonly<Record<string, Entry>> = {
     body: 'The audience must be everyone, signed-in customers only, or staff only.',
     next: 'Pick one of the three and try again. Nothing was changed.',
   },
+  'support.link_record_not_owned': {
+    title: 'That record is not this customer’s',
+    body: 'svc-support links only an order, withdrawal or deposit that already belongs to the customer on this request, and the service that holds it did not say it is theirs. It may be another customer’s, of another kind, or not exist.',
+    next: 'Nothing was linked. Check the kind and the id the customer gave, then try again.',
+  },
+  'support.link_record_unverifiable': {
+    title: 'Whose record it is could not be checked',
+    body: 'The service that holds the record did not answer, so svc-support linked nothing rather than guess.',
+    next: 'Nothing was linked. Try again in a moment.',
+  },
+  'support.account_freeze_unavailable': {
+    title: 'svc-identity could not record the freeze',
+    body: 'svc-support asked svc-identity to freeze the account and got no clear answer.',
+    next: 'Read the freezes below before asking again: a repeat from this request answers the first record and never freezes twice.',
+  },
   'support.kb_vendor_name': {
     title: 'Article keys may not name another company’s product',
     body: 'The help library refuses keys that carry a third-party product name.',
@@ -264,12 +270,10 @@ export function supportCodeOf(message: string, code: string | null): string | nu
   return SUPPORT_CODE.exec(message)?.[0] ?? (code && SUPPORT_CODE.test(code) ? code : null);
 }
 
-/** Every non-ok answer to a support write or read, as a view the page and the BFF share. Never a success, never a raw code. */
 export function explainSupportFailure(result: FounderCallFailure<unknown>): RefusalView {
   switch (result.kind) {
     case 'forbidden': {
       const staffCode = supportCodeOf(result.refusal.message, result.refusal.code);
-      // A refusal svc-support names (not a lead, not the request's owner) is that refusal, not a missing permission.
       if (staffCode && BY_SUPPORT_CODE[staffCode]) return { ...BY_SUPPORT_CODE[staffCode], code: staffCode, changed: 'no' };
       if (result.refusal.status === 401) return explainRefusal('admin.session_required', 401, false);
       return {

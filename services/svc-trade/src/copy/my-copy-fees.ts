@@ -1,8 +1,3 @@
-/**
- * A follower's copied venue fills and what each one cost (J-copy-bots-otc-06 #1): the venue's fee and our builder fee as
- * the venue reports them on the fill, each named with its source, and the lead's share of our builder fee as svc-trade
- * recorded it (venue-fee-share.ts), paid by INTAFACED and never charged to the follower. Read only: nothing is posted.
- */
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { z } from 'zod';
 import type { copyFeeShareStateSchema, myCopyFeesSchema } from '@intafaced/contracts/trade-copy-procedures';
@@ -14,7 +9,6 @@ import { venueFeeShareOweKey, venueFeeShareRowId, type VenueCopyFill } from './v
 export type MyCopyFees = z.infer<typeof myCopyFeesSchema>;
 type FeeShareState = z.infer<typeof copyFeeShareStateSchema>;
 
-/** A stored share, as this read needs it. */
 export interface StoredCopyShare {
   readonly rowId: string;
   readonly leaderId: string;
@@ -33,8 +27,7 @@ export interface MyCopyFeesDeps {
   readonly now: () => Date;
 }
 
-/** Pure: what one fill's share comes to, from its builder fee and its stored row. */
-export function feeShareState(fill: VenueCopyFill, share: StoredCopyShare | undefined): FeeShareState {
+function feeShareState(fill: VenueCopyFill, share: StoredCopyShare | undefined): FeeShareState {
   if (fill.fill.builderFee <= 0n) return { state: 'none' };
   if (!share) return { state: 'recording' };
   if (share.skippedReason !== null) return { state: 'not_owed', reason: share.skippedReason };
@@ -98,7 +91,6 @@ const ShareRow = z.object({
   settled: z.boolean(),
 });
 
-/** The SQL read of the stored shares behind a follower's copied fills (svc-trade's own table). */
 export function sqlCopyShares(sql: Sql): MyCopyFeesDeps['shares'] {
   return async (rowIds) => {
     const out = new Map<string, StoredCopyShare>();

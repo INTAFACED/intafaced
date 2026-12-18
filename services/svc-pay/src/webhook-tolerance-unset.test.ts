@@ -1,41 +1,37 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-
-/**
- * Owner signed-webhook replay window is refuse-closed when unset.
- *
- * `z.coerce.number().default(300)` treated blank skew env as a published
- * 300s replay window. Blank is unset; 300 only when the owner publishes it.
- */
-
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+import { CardSandboxAdapter } from './rails/card-sandbox.js';
+import { MemoryChain } from './rails/chain-port.js';
+import { CryptoNativeAdapter } from './rails/crypto-native.js';
 
 describe('PAY_WEBHOOK_TOLERANCE_SECONDS unset refuse', () => {
-  it('env.ts does not default blank to 300', () => {
-    const envTs = readFileSync(join(ROOT, 'services/svc-pay/src/env.ts'), 'utf8');
-    expect(envTs).toMatch(/PAY_WEBHOOK_TOLERANCE_SECONDS:\s*z\.coerce\.number\(\)\.int\(\)\.min\(30\),/);
-    expect(envTs).not.toMatch(/PAY_WEBHOOK_TOLERANCE_SECONDS:[\s\S]{0,80}\.default\(300\)/);
-  });
-
-  it('compose refuses missing — never a baked 300', () => {
-    const compose = readFileSync(join(ROOT, 'docker-compose.apps.yml'), 'utf8');
-    const start = compose.indexOf('\n  svc-pay:');
-    const rest = compose.slice(start + 1);
-    const next = rest.search(/\n  svc-[a-z]+:/);
-    const block = next === -1 ? rest : rest.slice(0, next);
-    expect(block).toMatch(/PAY_WEBHOOK_TOLERANCE_SECONDS:\s*\$\{PAY_WEBHOOK_TOLERANCE_SECONDS:\?missing — copy \.env\.example to \.env\}/);
-    expect(block).not.toMatch(/PAY_WEBHOOK_TOLERANCE_SECONDS:\s*\$\{PAY_WEBHOOK_TOLERANCE_SECONDS:-300\}/);
-    expect(block).not.toMatch(/PAY_WEBHOOK_TOLERANCE_SECONDS:\s*['"]?300/);
-  });
-
-  it('inbound rails do not invent 300', () => {
-    const card = readFileSync(join(ROOT, 'services/svc-pay/src/rails/card-sandbox.ts'), 'utf8');
-    const crypto = readFileSync(join(ROOT, 'services/svc-pay/src/rails/crypto-native.ts'), 'utf8');
-    expect(card).not.toMatch(/toleranceSeconds \?\? 300/);
-    expect(crypto).not.toMatch(/toleranceSeconds \?\? 300/);
-    expect(card).toMatch(/readonly toleranceSeconds: number;/);
-    expect(crypto).toMatch(/readonly toleranceSeconds: number;/);
+  it('inbound rails take the window they are given — never 300 of their own', () => {
+    const now = new Date('2026-11-28T12:00:00.000Z');
+    const secret = 'webhook-tolerance-secret-at-least-32-chars';
+    const payload = { id: 'evt_1', ref: 'ch_1', type: 'captured', amount: '1' };
+    const ago = (seconds: number) => new Date(now.getTime() - seconds * 1000);
+    for (const windowSeconds of [60, 600]) {
+      const card = new CardSandboxAdapter({ secret, toleranceSeconds: windowSeconds, now: () => now });
+      const crypto = new CryptoNativeAdapter({
+        chain: new MemoryChain(),
+        secret,
+        minConfirmations: 6,
+        toleranceSeconds: windowSeconds,
+        now: () => now,
+      });
+      for (const rail of [card, crypto]) {
+        expect(
+          rail.verifyWebhook(rail.signWebhook(payload, ago(windowSeconds - 10))),
+          `${rail.id} inside ${windowSeconds}s`,
+        ).not.toBeNull();
+        expect(rail.verifyWebhook(rail.signWebhook(payload, ago(windowSeconds + 10))), `${rail.id} past ${windowSeconds}s`).toBeNull();
+      }
+    }
+    const cardOptions = { secret, toleranceSeconds: 300, now: () => now };
+    const cryptoOptions = { chain: new MemoryChain(), secret, minConfirmations: 6, toleranceSeconds: 300, now: () => now };
+    Reflect.deleteProperty(cardOptions, 'toleranceSeconds');
+    Reflect.deleteProperty(cryptoOptions, 'toleranceSeconds');
+    const unset = expect.objectContaining({ name: 'WebhookToleranceUnsetError', code: 'pay.webhook_tolerance_unset' });
+    expect(() => new CardSandboxAdapter(cardOptions)).toThrow(unset);
+    expect(() => new CryptoNativeAdapter(cryptoOptions)).toThrow(unset);
   });
 });

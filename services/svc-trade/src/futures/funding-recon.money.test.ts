@@ -1,22 +1,10 @@
-/**
- * CARD F7 money proof — funding recon across surfaces (PTX-M10-R05).
- *
- * Hitch: fundingRecipeForSurface / reconFundingSurfaces share planFundingSettlement.
- * Settle posts recipes.futuresFundingPay; predict/accrue/correct/report do not post.
- * Unset rate refuses all five surfaces. Divergent surface rate refuses.
- * Not a redo of F6/#3764. router.ts / svc-ledger not recut.
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run `createTestDatabase`, not shared table mutations).
- * Local without that env starts Testcontainers `postgres:16-alpine`. Docker/PG
- * down is a failed suite, not a green skip.
- */
 import { readdirSync, readFileSync } from 'node:fs';
+import { postRecipeRequest, recipePosterOver } from '@intafaced/ledger-client/post-recipe';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount as amt, recipes, type PostRequest } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   FUNDING_RATE_UNSET,
@@ -25,13 +13,14 @@ import {
   fundingRecipeForSurface,
   reconFundingSurfaces,
   requireOwnerFundingRate,
-  settleRecipesFromRecon,
+  settleCallsFromRecon,
 } from './funding-recon.js';
-import type { FundingOpenPosition } from './funding-settlement.js';
+import { planFundingSettlement, type FundingOpenPosition } from './funding-settlement.js';
+import { fixedFundingRateSource } from './funding-rate-source.js';
+import { memoryFundingMarginApplier, memoryFundingPeriodStore, runFundingTick } from './funding-tick.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
-const repoRoot = join(here, '..', '..', '..', '..');
 const migrations = readdirSync(drizzle)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
   .sort()
@@ -68,7 +57,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
 
-/** Owner-published F7 fixture — test label only, never product law. */
 const OWNER_RATE = '0.0001';
 const OWNER_MAX = '0.01';
 
@@ -99,39 +87,76 @@ const BASE = {
 };
 
 describe('funding recon hitch (source) — one recipe, no invented rate', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-
   it('funding-recon.ts uses planFundingSettlement and does not invent a rate', () => {
-    const mill = readFileSync(join(here, 'funding-recon.ts'), 'utf8');
-    expect(mill).toMatch(/planFundingSettlement/);
-    expect(mill).toMatch(/requireOwnerFundingRate/);
-    expect(mill).toMatch(/predict/);
-    expect(mill).toMatch(/accrue/);
-    expect(mill).toMatch(/settle/);
-    expect(mill).toMatch(/correct/);
-    expect(mill).toMatch(/report/);
-    expect(mill).not.toMatch(/rate\s*=\s*['"]0['"]/);
-    expect(mill).not.toMatch(/\?\?\s*['"]0/);
+    const plan = planFundingSettlement({
+      periodId: BASE.periodId,
+      marketId: BASE.marketId,
+      rate: OWNER_RATE,
+      maxAbsRate: OWNER_MAX,
+      positions: POSITIONS,
+    });
+    expect(plan.length).toBeGreaterThan(0);
+    for (const surface of FUNDING_SURFACES) {
+      const check = fundingRecipeForSurface(surface, { ...BASE, rate: OWNER_RATE });
+      expect(check, surface).toMatchObject({ ok: true, rate: OWNER_RATE, legs: plan });
+    }
+    expect(reconFundingSurfaces({ ...BASE, rate: OWNER_RATE })).toMatchObject({ ok: true, rate: OWNER_RATE, legs: plan });
+    for (const rate of [undefined, null, '', '  ', 0]) {
+      for (const surface of FUNDING_SURFACES) {
+        expect(fundingRecipeForSurface(surface, { ...BASE, rate }), `${surface} ${String(rate)}`).toEqual({
+          ok: false,
+          code: FUNDING_RATE_UNSET,
+          reason: expect.any(String),
+        });
+      }
+      expect(() => requireOwnerFundingRate(rate)).toThrow(/unset/);
+      expect(reconFundingSurfaces({ ...BASE, rate }), String(rate)).toMatchObject({ ok: false, code: FUNDING_RATE_UNSET });
+    }
+    const recon = reconFundingSurfaces({ ...BASE, rate: OWNER_RATE });
+    if (!recon.ok) throw new Error('owner rate must reconcile');
+    expect(settleCallsFromRecon(recon)).toEqual(plan.map((leg) => leg.call));
   });
 
-  it('funding-tick.ts still plans via planFundingSettlement; no invented rate', () => {
-    const tick = readFileSync(join(here, 'funding-tick.ts'), 'utf8');
-    expect(tick).toMatch(/planFundingSettlement/);
-    expect(tick).toMatch(/never invent/);
-  });
-
-  it('router.ts / svc-ledger (crates/svc-ledger) not recut', () => {
-    const routerSrc = readFileSync(join(here, '..', 'router.ts'), 'utf8');
-    expect(routerSrc).not.toMatch(/funding-recon/);
-    expect(routerSrc).not.toMatch(/funding_recon_diverged/);
-    const ledgerDir = join(repoRoot, 'crates', 'svc-ledger', 'src');
-    const ledgerFiles = readdirSync(ledgerDir, { recursive: true, encoding: 'utf8' }) as string[];
-    expect(ledgerFiles.some((f) => String(f).includes('funding-recon'))).toBe(false);
+  it('funding-tick.ts still plans via planFundingSettlement; no invented rate', async () => {
+    const run = async (quote: { marketId: string; rate: string; periodId: string } | null) => {
+      const posts: PostRequest[] = [];
+      const result = await runFundingTick(
+        {
+          rates: fixedFundingRateSource(quote),
+          positions: { listOpenForMarket: async () => [...POSITIONS] },
+          periods: memoryFundingPeriodStore(),
+          margins: memoryFundingMarginApplier(),
+          maxAbsRate: OWNER_MAX,
+          ledger: recipePosterOver({
+            async post(req) {
+              posts.push(req);
+              return { id: req.idempotencyKey, idempotencyKey: req.idempotencyKey } as never;
+            },
+          }),
+          now: () => new Date('2026-09-03T00:00:00.000Z'),
+        },
+        BASE.marketId,
+      );
+      return { result, posts };
+    };
+    const plan = planFundingSettlement({
+      periodId: BASE.periodId,
+      marketId: BASE.marketId,
+      rate: OWNER_RATE,
+      maxAbsRate: OWNER_MAX,
+      positions: POSITIONS,
+    });
+    const settled = await run({ marketId: BASE.marketId, rate: OWNER_RATE, periodId: BASE.periodId });
+    expect(settled.result).toMatchObject({ status: 'settled', rate: OWNER_RATE, legCount: plan.length });
+    expect(settled.posts).toEqual(plan.map((leg) => postRecipeRequest(leg.call).request));
+    const none = await run(null);
+    expect(none.result).toMatchObject({ status: 'skipped', reason: 'no_rate' });
+    expect(none.posts).toEqual([]);
+    for (const rate of ['', '  ', 'not-a-rate']) {
+      const blank = await run({ marketId: BASE.marketId, rate, periodId: BASE.periodId });
+      expect(blank.posts, JSON.stringify(rate)).toEqual([]);
+      expect(blank.result.status, JSON.stringify(rate)).not.toBe('settled');
+    }
   });
 });
 
@@ -196,17 +221,8 @@ describe('svc-trade funding recon F7 money', () => {
     await adminStop();
   }, 30_000);
 
-  it('unset rate: recon refuses; settle posts zero futuresFundingPay', async () => {
-    const ledger = new MemoryLedger();
-    const refused = reconFundingSurfaces({ ...BASE, rate: undefined });
-    expect(refused).toMatchObject({ ok: false, code: FUNDING_RATE_UNSET });
-    expect(ledger.journal().filter((tx) => tx.reason === 'futures.funding.pay')).toHaveLength(0);
-  });
-
   it('published owner rate: settle posts the recon recipe once; predict does not post', async () => {
     const ledger = new MemoryLedger();
-    // Fixture never funded the payer (5 USDT due from position collateral); hidden by skip-without-Postgres until
-    // #3954/#3924 made it hard-fail. Deposit, then lock margin into pos-long.
     await ledger.post(
       recipes.deposit({ userId: ALICE, assetId: 'USDT', amount: amt('100'), rail: 'test', railRef: 'funding-recon-alice' }),
     );
@@ -216,9 +232,9 @@ describe('svc-trade funding recon F7 money', () => {
     if (!recon.ok) return;
     const predict = fundingRecipeForSurface('predict', { ...BASE, rate: OWNER_RATE });
     expect(predict.ok && predict.fingerprint).toBe(recon.fingerprint);
-    expect(ledger.journal()).toHaveLength(2); // deposit + margin lock only: predict posted nothing
-    for (const recipe of settleRecipesFromRecon(recon)) {
-      await ledger.post(recipe);
+    expect(ledger.journal()).toHaveLength(2);
+    for (const call of settleCallsFromRecon(recon)) {
+      await recipePosterOver(ledger).postRecipe(call);
     }
     const pays = ledger.journal().filter((tx) => tx.reason === recipes.futuresFundingPay.name || tx.reason.includes('funding'));
     expect(pays.length).toBe(recon.legs.length);

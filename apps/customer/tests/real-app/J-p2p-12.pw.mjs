@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import { api, fund, journeyState, tool } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
-import { METHOD, operatorP2p, p2p, readyTaker, refusalCode, restorePasskey, testInstrument, testPasskey } from './p2p.mjs';
+import { METHOD, operatorP2p, p2p, readyTaker, refusalCode, restorePasskey, sweepP2p, testInstrument, testPasskey } from './p2p.mjs';
 
 // J-p2p-12, in the running app (docs/roadmap/journeys.json): I check a trader, follow them, rate a trade, and block
 // someone. One test per step, titled "J-p2p-12 #<n>", run in order on one verified TEST person. The journey starts
@@ -358,8 +358,10 @@ test('J-p2p-12 #4 following the trader gives one notification per follower when 
   // The person sees it in their notifications.
   await page.goto('/notifications');
   await expect(page.getByText('A trader you follow posted an ad').first()).toBeVisible();
-  // Still one each after the edits and the next svc-p2p sweep (every 30 s on the stack) had its chance to hand it again.
-  await page.waitForTimeout(35_000);
+  // Still one each after the edits and svc-p2p's next sweep had its chance to hand it again: a whole pass, run now,
+  // hands nothing for this ad.
+  const pass = await sweepP2p();
+  expect(pass.handed.followerNotices.filter((n) => n.offerId === posted.id)).toEqual([]);
   expect(await postedNotices(personSession, posted.id)).toHaveLength(1);
   expect(await postedNotices(otherSession, posted.id)).toHaveLength(1);
 });
@@ -406,7 +408,7 @@ test('J-p2p-12 #5 blocking the trader, confirmed, hides their ads for both, stop
   expect(await boardOf(b, state.traderId)).toEqual([]);
   expect(await boardOf(t, state.personId)).toEqual([]);
   await page.goto(`/p2p?makerId=${state.traderId}`);
-  await expect(page.locator('li[data-testid="p2p-offer-row"]')).toHaveCount(0);
+  await expect(page.getByTestId('p2p-offer-row')).toHaveCount(0);
 
   // A blocked pair cannot take, either way, or chat, either way.
   const take = await b.raw.mutate('trades.take', { offerId: state.offerId, tradeId: randomUUID(), amount: AD.min, method: METHOD });
@@ -425,6 +427,6 @@ test('J-p2p-12 #5 blocking the trader, confirmed, hides their ads for both, stop
   expect(await boardOf(b, state.traderId)).toContain(state.offerId);
   expect(await boardOf(t, state.personId)).toContain(personAd.id);
   await page.goto(`/p2p?makerId=${state.traderId}`);
-  await expect(page.locator(`li[data-testid="p2p-offer-row"][data-offer-id="${state.offerId}"]`)).toHaveCount(1);
+  await expect(page.locator(`[data-testid="p2p-offer-row"][data-offer-id="${state.offerId}"]`)).toHaveCount(1);
   await b.mutate('offers.close', { offerId: personAd.id });
 });

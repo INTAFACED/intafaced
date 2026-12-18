@@ -1,50 +1,44 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { Button, Field } from '@intafaced/ui/lit';
+import { useId, useRef, useState, type FormEvent, type Ref } from 'react';
+import { useMounted } from '../../shared/outside';
+import { useLeave } from '../../shared/leave';
+import { CardNote, Door, Key, TextField } from '@intafaced/ui/app';
 import { singleFlight } from '../../shared/password';
 import { passwordCopy } from '../../shared/password-copy';
+import { RefusalReference } from '../../shared/refusal-reference';
 import { useSession } from '../session';
+import { CardRefusal, GetBackInCard } from './GetBackInFrame';
 import { recoveryCopy } from './password-recovery-copy';
-import { requestProblem, validEmail, type RecoveryProblem } from './password-recovery';
+import { maskedEmail, requestProblem, validEmail, type RecoveryProblem } from './password-recovery';
 import { handleRecoveryCopy } from './handle-recovery-copy';
 import { IDENTITY_AUTH_REQUEST_HANDLE_RECOVERY } from '@intafaced/contracts/identity-auth-procedures';
 
-/**
- * "I forgot my handle" on /findPwd (I-signin-sessions-03). The service mails the handle to the address when an account
- * uses it, and answers the same either way; a refusal that would tell the two apart reads as "on its way" here too
- * (`requestProblem`, shared with the reset request), so this page never says whether the account exists.
- */
-export function HandleRecovery() {
+export function HandleRecovery({
+  headingRef,
+  signInHref,
+  onReset,
+}: {
+  headingRef: Ref<HTMLHeadingElement>;
+  signInHref: string;
+  onReset: () => void;
+}) {
   const { t } = handleRecoveryCopy.useCopy();
   const { t: pw } = passwordCopy.useCopy();
   const recovery = recoveryCopy.useCopy();
   const { api } = useSession();
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
   const [problem, setProblem] = useState<RecoveryProblem | null>(null);
   const flight = useRef(singleFlight()).current;
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const abort = useRef<AbortController | null>(null);
-  const field = useRef<HTMLFormElement | null>(null);
   const problemId = useId();
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      abort.current?.abort();
-    };
-  }, []);
-  // The panel replaces its button, so focus moves to the new email field.
-  useEffect(() => {
-    if (open) field.current?.querySelector<HTMLInputElement>('input')?.focus();
-  }, [open]);
+  useLeave(() => abort.current?.abort());
 
   async function ask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const email = String(new FormData(event.currentTarget).get('handle-email') ?? '').trim();
     if (flight.busy) return;
-    setSent(false);
     if (!validEmail(email)) {
       setProblem('invalidEmail');
       return;
@@ -59,17 +53,28 @@ export function HandleRecovery() {
       setBusy(false);
       const refused = requestProblem(result);
       setProblem(refused);
-      setSent(refused === null);
+      setSent(refused === null ? email : null);
     });
   }
 
-  if (!open) {
+  if (sent !== null)
     return (
-      <Button tone="quiet" onClick={() => setOpen(true)}>
-        {t('open')}
-      </Button>
+      <GetBackInCard
+        title={t('sentTitle')}
+        headingRef={headingRef}
+        lede={t('sent', { email: maskedEmail(sent) })}
+        done
+        action={
+          <Key variant="lime" href={signInHref}>
+            {recovery.t('signIn')}
+          </Key>
+        }
+      >
+        <div className="app-gbi__doors">
+          <Door onPress={onReset}>{recovery.t('backToReset')}</Door>
+        </div>
+      </GetBackInCard>
     );
-  }
   const problemText = !problem
     ? null
     : problem === 'invalidEmail' || problem === 'codeMissing'
@@ -80,34 +85,31 @@ export function HandleRecovery() {
           ? recovery.t(problem === 'mailOff' ? 'mailOff' : 'resetLimitUnnamed')
           : pw(problem);
   return (
-    <section className="lt-stack" aria-labelledby={`${problemId}-title`}>
-      <h2 id={`${problemId}-title`}>{t('title')}</h2>
-      <p className="lt-muted">{t('body')}</p>
-      <form ref={field} method="post" className="lt-stack" onSubmit={ask} noValidate>
-        <Field
-          label={t('emailField')}
-          name="handle-email"
-          type="email"
-          autoComplete="email"
-          maxLength={320}
-          required
-          disabled={busy}
-          aria-describedby={problemText ? problemId : undefined}
-        />
-        <Button tone="primary" type="submit" disabled={busy}>
+    <GetBackInCard
+      title={t('title')}
+      headingRef={headingRef}
+      lede={t('body')}
+      onSubmit={(event) => void ask(event)}
+      action={
+        <Key variant="lime" type="submit" aria-disabled={busy || undefined}>
           {busy ? t('sending') : t('send')}
-        </Button>
-      </form>
-      {sent && (
-        <p role="status" className="lt-muted">
-          {t('sent')}
-        </p>
-      )}
+        </Key>
+      }
+    >
+      <TextField
+        label={t('emailField')}
+        formName="handle-email"
+        type="email"
+        autoComplete="email"
+        maxLength={320}
+        required
+        disabled={busy}
+        aria-describedby={problemText ? problemId : undefined}
+      />
       {problemText && (
-        <p id={problemId} className="lt-refusal" role="alert">
-          {problemText}
-        </p>
+        <CardRefusal id={problemId} name={problemText} sub={problem === 'mailOff' ? <RefusalReference code="vendor.email" /> : undefined} />
       )}
-    </section>
+      <CardNote icon="mail" name={t('never')} sub={t('neverSub')} quiet />
+    </GetBackInCard>
   );
 }

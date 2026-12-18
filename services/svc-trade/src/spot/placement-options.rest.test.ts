@@ -1,12 +1,19 @@
 import Fastify from 'fastify';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { fakeOrder, registerPrivateRest, type PrivateRestDeps } from '../private-rest.js';
 import { fakeMarket } from '../public-rest.js';
 import type { PlaceOrderInput } from './trade-service.js';
 
-/** The create door refuses a spent deadline, an unsupported self-trade mode and a tag before any order or hold. */
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'a-trade-placement-options-edge-secret-long-xxxx';
 const ALICE = '11111111-1111-4111-8111-111111111111';
@@ -21,9 +28,7 @@ function signed(): Record<string, string> {
     scopes: ['trade:read', 'trade:write'],
     tier: 'basic',
     mfa: false,
-    // The edge checks the principal's expiry against the wall clock, not the route's injected `now`, so a
-    // fixed date here stops authenticating once the real time passes it.
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
   const raw = encodePrincipal(p);
   return {
@@ -121,7 +126,6 @@ describe('the create door and the options spot does not act on', () => {
       payload: { ...BASE, clientOrderId: 'f-2', feeCurrency: 'btc' },
     });
     expect(same.statusCode, same.body).toBe(201);
-    // The service decides the token (its terms, the stake); the asset received is the default and is not carried.
     expect(placed.map((p) => [p.clientOrderId, p.feeCurrency])).toEqual([
       ['f-1', 'IFC'],
       ['f-2', undefined],

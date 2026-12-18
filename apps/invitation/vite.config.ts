@@ -1,5 +1,4 @@
 import { defineConfig } from 'vite';
-import tailwind from '@tailwindcss/postcss';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 const publicSource = fileURLToPath(new URL('./src/vendored/', import.meta.url));
@@ -27,7 +26,6 @@ export default defineConfig({
     alias: Object.fromEntries(Object.entries(modules).map(([name, file]) => ['@outreach/' + name, publicSource + file])),
   },
   optimizeDeps: { include: Object.keys(modules).map((name) => '@outreach/' + name) },
-  css: { postcss: { plugins: [tailwind()] } },
   define: {
     'process.env.OUTREACH_CONTACT_URL': JSON.stringify(process.env.OUTREACH_CONTACT_URL || ''),
     'process.env.OUTREACH_RETENTION_NOTICE': JSON.stringify(process.env.OUTREACH_RETENTION_NOTICE || ''),

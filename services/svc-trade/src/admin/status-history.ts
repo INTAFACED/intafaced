@@ -1,7 +1,3 @@
-/**
- * Append-only market status transitions. Rows before this migration do not
- * exist; the read says so with `history_starts_at`.
- */
 import type { Queryable } from '@intafaced/db';
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';

@@ -1,5 +1,3 @@
-// The four repeat rules on planted files: each fires on its weed and names the fix, and stays quiet on the clean form.
-// Each planted weed is a copy of one on main (named beside it).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -13,7 +11,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
 const skip = !existsSync(OXLINT) && 'no node_modules';
 
-/** Each planted file's findings of `rule`, as unix-format lines. */
 function findings(rule, files) {
   const config = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
   const dir = mkdtempSync(join(tmpdir(), 'garden-repeat-'));
@@ -71,9 +68,7 @@ test(
     const out = findings('no-class-selector', {
       [J]: lines(
         "test('J-x-01 #3', async ({ page }) => {",
-        // J-charts-desk-03.pw.mjs:234 on main.
         "  await expect(quietLegend.locator('.st-row').first()).toBeVisible();",
-        // J-ops-console-01.pw.mjs:58 on main.
         '  await expect(page.locator(`.adm-session > span[title="${id}"]`)).toHaveText(name);',
         "  const n = await page.evaluate(() => document.querySelectorAll('li.row').length);",
         "  await page.getByRole('row', { name: 'BTC', exact: true }).click();",
@@ -82,7 +77,6 @@ test(
         '  await page.locator(\'[data-testid="money-row"]\').first().click();',
         '});',
       ),
-      // merchant.mjs:346 on main.
       [HELPER]: "export const off = (head) => head.locator('.pfo-action-off');\n",
       'apps/customer/src/screens/x.ts': "export const el = () => document.querySelector('.st-row');\n",
     });
@@ -105,7 +99,6 @@ test(
     const S = 'services/svc-x/src/a.ts';
     const out = findings('switch-needs-default', {
       [S]: lines(
-        // svc-p2p/src/pricing.ts:87 on main: a new rounding mode would do nothing.
         "export function round(units: bigint, rounding: 'ceil' | 'floor'): bigint {",
         '  switch (rounding) {',
         "    case 'ceil': units += 1n; break;",
@@ -113,14 +106,12 @@ test(
         '  }',
         '  return units;',
         '}',
-        // svc-identity/src/router.ts:227 on main: a switch that falls through to code after it.
         'export function toTrpc(err: { code: string }): string {',
         '  switch (err.code) {',
         "    case 'a.not_found': return 'NOT_FOUND';",
         '  }',
         "  return 'INTERNAL';",
         '}',
-        // Clean: a never arm.
         "export function f(s: 'a' | 'b'): number {",
         '  switch (s) {',
         "    case 'a': return 1;",
@@ -128,7 +119,6 @@ test(
         '    default: { const unhandled: never = s; throw new Error(String(unhandled)); }',
         '  }',
         '}',
-        // Clean: ends a function declared to return a value, every arm returns: TypeScript checks it.
         "export function g(s: 'a' | 'b'): Promise<unknown> {",
         '  switch (s) {',
         "    case 'a':",
@@ -138,10 +128,8 @@ test(
         "export async function h(s: 'a' | 'b'): Promise<number> {",
         "  switch (s) { case 'a': return 1; case 'b': { return 2; } }",
         '}',
-        // Clean: numeric cases are not a state.
         'export function k(n: number): void { switch (n) { case 1: break; } }',
       ),
-      // Fires, though it ends the function: an async Promise<void> may return nothing, so TypeScript does not check it.
       'services/svc-x/src/b.ts': lines(
         "export async function v(s: 'a' | 'b'): Promise<void> {",
         "  switch (s) { case 'a': return; case 'b': return; }",
@@ -165,9 +153,7 @@ test(
     const out = findings('no-journey-sql-read', {
       [J]: lines(
         "test('J-x-01 #2', async () => {",
-        // J-academy-18.pw.mjs:318 on main.
         '  await academyDb((sql) => sql`SELECT id, course_id FROM academy.discussion_posts WHERE author_id = ${id}`);',
-        // J-campaigns-15.pw.mjs:289 on main, over two lines.
         '  const [row] = await sql`',
         '    SELECT id, state FROM campaigns.campaigns WHERE name = ${NAME}`;',
         '  await sql`WITH x AS (SELECT 1) SELECT * FROM x JOIN trade.orders o ON true`;',
@@ -194,7 +180,6 @@ test(
     const out = findings('no-hand-row', {
       [S]: lines(
         "import { z } from 'zod';",
-        // svc-ops/src/incidents/store.ts:48 on main.
         'type IncidentRow = { id: string; state: string };',
         'interface OverrideRow { id: string }',
         'export async function read(sql, tx, id) {',
@@ -206,7 +191,6 @@ test(
         '}',
         'const Order = z.object({ id: z.string() });',
         'type OrderRow = z.infer<typeof Order>;',
-        // A CSV line no query is typed with (svc-academy/src/curriculum/bulk-grade-file.ts:16 on main).
         'export type BulkGradeRow = { line: number; score: string };',
       ),
       'services/svc-x/src/store.test.ts': 'type TRow = { id: string };\nexport const t = (sql) => sql<TRow[]>`SELECT 1`;\n',

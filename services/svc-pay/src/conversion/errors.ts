@@ -1,13 +1,13 @@
 import { TRPCError } from '@intafaced/contracts/trpc';
 import { PayGuardRefusal } from '../seams/guards.js';
 
-/** A conversion refusal. `code` is what the client sees; `trpc` is the transport status. */
 export class ConversionError extends Error {
   constructor(
     readonly code: `pay.${string}`,
     readonly trpc: 'NOT_FOUND' | 'PRECONDITION_FAILED' | 'FORBIDDEN' | 'SERVICE_UNAVAILABLE' | 'BAD_REQUEST',
+    options?: ErrorOptions,
   ) {
-    super(code);
+    super(code, options);
     this.name = 'ConversionError';
   }
 }
@@ -20,7 +20,6 @@ export function merchantNotOnTeam(): ConversionError {
   return new ConversionError('pay.merchant_not_found', 'NOT_FOUND');
 }
 
-/** Map a conversion or guard failure onto a tRPC error. Anything else stays a typed unavailable. */
 export function mapConversionError(error: unknown): TRPCError {
   if (error instanceof TRPCError) return error;
   if (error instanceof ConversionError) {

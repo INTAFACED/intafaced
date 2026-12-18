@@ -1,15 +1,3 @@
-//! Webhooks for the runs a person started in their own session (`webhooks/run-webhooks.ts`; AG-sessions-04;
-//! J-agents-12 #5). A person's own code registers an endpoint with their API key (`agents:read`: registering starts and
-//! changes no run); every run of theirs that ends afterwards is delivered once to each endpoint they had when it ended,
-//! signed with that endpoint's secret.
-//!
-//! The delivery row is written in the transaction that ends the run ([`enqueue_run_finished`]: `runtime::runs::move_run`
-//! and each background run's end), so a run never ends without its delivery, and a crash after the commit leaves it due
-//! for the next drain. Each post is claimed with a lease, so two drains never post one at once, and carries its event id
-//! (`x-intafaced-event-id`, also its `idempotency-key`), so a receiver keeps it once. One attempt per delivery: an
-//! endpoint that does not take it is marked failed with its answer. The payload carries ids, the state, the reply, the
-//! cost and the refusal codes, never the prompt. Nothing here moves value.
-
 pub mod pinned_post;
 pub mod slice;
 pub mod url_guard;
@@ -27,9 +15,8 @@ use service_kit::time::Instant;
 use crate::db::{self, StoreError};
 use crate::runtime::ms;
 use pinned_post::{PinnedPost, PinnedTransport, Transport};
-use url_guard::{Resolver, UrlRefusal};
+use url_guard::Resolver;
 
-/// `FinishedRunKind`: one `run.complete` (the room's run) or a background run of the session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Run,
@@ -45,10 +32,8 @@ impl Kind {
     }
 }
 
-/// `FinishedRun`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FinishedRun<'a> {
-    /// The event's business key: one per run ending ([`finished_event_id`]).
     pub event_id: String,
     pub kind: Kind,
     pub user_id: &'a str,
@@ -62,7 +47,6 @@ pub struct FinishedRun<'a> {
     pub refusal_codes: Vec<String>,
 }
 
-/// `finishedEventId`.
 pub fn finished_event_id(kind: Kind, run_id: &str, sequence: i64) -> String {
     let name = match kind {
         Kind::Run => "run",
@@ -75,8 +59,6 @@ fn opt(v: Option<&str>) -> Json {
     v.map_or(Json::Null, Json::str)
 }
 
-/// `enqueueRunFinished`: the ended run's delivery to every endpoint the person has now, in the caller's transaction.
-/// The same event again writes nothing.
 pub fn enqueue_run_finished(
     tx: &mut impl GenericClient,
     run: &FinishedRun<'_>,
@@ -114,11 +96,9 @@ pub fn enqueue_run_finished(
     Ok(())
 }
 
-/// A webhook call's refusal: the URL guard's, a conflicting register, or the store failing.
 #[derive(Debug)]
 pub enum WebhookError {
-    Url(UrlRefusal),
-    /// `RunWebhookConflict`: `agents.webhook_endpoint_conflict`.
+    Url,
     Conflict,
     Store(StoreError),
 }
@@ -135,7 +115,6 @@ impl From<postgres::Error> for WebhookError {
     }
 }
 
-/// `RunWebhookEndpoint`.
 fn endpoint(id: String, url: String, created_at: i64, secret: Option<String>) -> Json {
     Json::obj([
         ("id", Json::String(id)),
@@ -145,24 +124,18 @@ fn endpoint(id: String, url: String, created_at: i64, secret: Option<String>) ->
     ])
 }
 
-/// `LEASE_MS`.
 const LEASE_MS: i64 = 60_000;
-/// `DRAIN_BATCH`.
 pub const DRAIN_BATCH: i64 = 20;
 
-/// `RunWebhooks`: the endpoints, the deliveries and the drain.
 pub struct RunWebhooks {
     allow_local_http: bool,
     transport: Box<dyn Transport>,
     resolver: Box<Resolver>,
     timeout_ms: u64,
-    /// One drain at a time in this process; a second waits for the first, then finds nothing it leased.
     draining: Mutex<()>,
 }
 
 impl RunWebhooks {
-    /// The service's: the real wire, the system's resolver (bounded), ten seconds an attempt. `allow_local_http` is the
-    /// URL guard's dev/test hatch (an endpoint on loopback, over http).
     pub fn new(allow_local_http: bool) -> RunWebhooks {
         RunWebhooks::with(
             allow_local_http,
@@ -171,7 +144,6 @@ impl RunWebhooks {
         )
     }
 
-    /// With the transport and resolver given (tests put a recorder in the transport's place).
     pub fn with(
         allow_local_http: bool,
         transport: Box<dyn Transport>,
@@ -186,8 +158,6 @@ impl RunWebhooks {
         }
     }
 
-    /// `register`: an endpoint once per `endpointId`; its signing secret is shown on the register that made it and
-    /// never again. Someone else's id, or the same id for another address, is refused and tells nothing of the other.
     pub fn register(
         &self,
         pool: &Pool,
@@ -196,7 +166,7 @@ impl RunWebhooks {
         url: &str,
     ) -> Result<Json, WebhookError> {
         let url = url_guard::assert_public_webhook_url(url, self.allow_local_http)
-            .map_err(WebhookError::Url)?
+            .map_err(|_| WebhookError::Url)?
             .to_string();
         let secret = new_secret().map_err(|e| WebhookError::Store(StoreError::new(e, None)))?;
         db::with_client(pool, |c| {
@@ -236,7 +206,6 @@ impl RunWebhooks {
         })?
     }
 
-    /// `list`: the person's live endpoints, oldest first; no secret.
     pub fn list(&self, pool: &Pool, user_id: &str, limit: i64) -> Result<Json, WebhookError> {
         let rows = db::with_client(pool, |c| {
             Ok(c.query(
@@ -255,7 +224,6 @@ impl RunWebhooks {
             .map_err(WebhookError::from)
     }
 
-    /// `deliveries`: the person's deliveries, oldest first, each with its attempts and the endpoint's last answer.
     pub fn deliveries(
         &self,
         pool: &Pool,
@@ -312,7 +280,6 @@ impl RunWebhooks {
             .map_err(WebhookError::from)
     }
 
-    /// `drain`: posts every delivery that is due, up to `limit`; returns how many it posted.
     pub fn drain(&self, pool: &Pool, limit: i64) -> Result<i64, StoreError> {
         let _one = self
             .draining
@@ -355,7 +322,6 @@ impl RunWebhooks {
     }
 
     fn post(&self, pool: &Pool, d: &Claimed) -> Result<(), StoreError> {
-        // The body is the stored payload as `JSON.stringify` writes what Postgres hands back.
         let body = json::parse(&d.payload)
             .map_err(|e| StoreError::new(e.message, None))?
             .compact();
@@ -424,7 +390,6 @@ struct Claimed {
     secret: String,
 }
 
-/// `whsec_` and 32 random bytes in hex.
 fn new_secret() -> Result<String, String> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
@@ -439,7 +404,6 @@ fn hex(bytes: &[u8]) -> String {
     })
 }
 
-/// HMAC-SHA256 of `message` under `secret`, in hex.
 pub fn sign(secret: &str, message: &str) -> String {
     #[expect(clippy::expect_used, reason = "HMAC takes a key of any length")]
     let mut mac =
@@ -473,7 +437,6 @@ mod tests {
 
     #[test]
     fn the_signature_is_hmac_sha256_in_hex() {
-        // RFC 4231 test case 2.
         assert_eq!(
             sign("Jefe", "what do ya want for nothing?"),
             "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"

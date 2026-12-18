@@ -1,18 +1,3 @@
-/**
- * Reviewed rebind (CM-referral-01, ENGINE RF-3; J-campaigns-05 #5 and #6).
- *
- * A person who can no longer attach a referrer through a link (their attach window is closed or unset, or they already
- * have a referrer) asks for a change, with a reason. Identity files a four-eyes action approval of type
- * `referral.rebind` with the person as requester, so the person can never approve it (`action_approval.same_person`
- * for anyone who is both). An operator who is a different person approves or rejects it; approval is consumed once
- * (request id `referral.rebind:<request>`) and changes the relationship from that time on. Stored accruals are not
- * touched: an accrual names its beneficiary when it is written. The request row is the audit record of who asked, why,
- * who decided, why, and when it applied.
- *
- * Crash points: a request saved before its approval was filed is filed on the person's next ask; an approval consumed
- * before the relationship changed is replayed by the same request id on the next decide, which then applies.
- */
-
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
@@ -23,7 +8,7 @@ import { attachWindowStart } from './referral-lapse.js';
 import { REFERRAL_GRAPH_LOCK_CLASS, REFERRAL_GRAPH_LOCK_OBJ } from './referral-service.js';
 import { DEFAULT_MAX_REFERRAL_DEPTH, ReferralError, chainDepth, chainHasCycle, wouldCreateCycle } from './referral-tree.js';
 
-export const REFERRAL_REBIND_ACTION_TYPE = 'referral.rebind';
+const REFERRAL_REBIND_ACTION_TYPE = 'referral.rebind';
 const TARGET_SERVICE = 'svc-identity';
 const POLICY_VERSION = 'CM-referral-01';
 
@@ -79,8 +64,7 @@ const toRequest = (r: Row): RebindRequest => ({
 });
 
 const targetIdOf = (id: string) => `${REFERRAL_REBIND_ACTION_TYPE}:${id}`;
-/** What the approver signs off on: this person, moving from this referrer (or none) to that one. */
-export const rebindPayloadHash = (r: Pick<Row, 'id' | 'user_id' | 'from_referrer_id' | 'to_referrer_id'>) =>
+const rebindPayloadHash = (r: Pick<Row, 'id' | 'user_id' | 'from_referrer_id' | 'to_referrer_id'>) =>
   identityActionPayloadHash(targetIdOf(r.id), {
     userId: r.user_id,
     fromReferrerId: r.from_referrer_id ?? '',
@@ -101,7 +85,6 @@ export class ReferralRebindService {
     return this.options.maxDepth ?? DEFAULT_MAX_REFERRAL_DEPTH;
   }
 
-  /** Refuses a new parent that would close a cycle or pass the depth cap, judged without the person's current edge. */
   private assertFits(parent: Map<string, string>, userId: string, toReferrerId: string): void {
     const without = new Map(parent);
     without.delete(userId);
@@ -124,7 +107,6 @@ export class ReferralRebindService {
     return rows[0] ?? null;
   }
 
-  /** The stored approval's status and decider (identity's own table), or null. */
   private async approvalOf(approvalId: string): Promise<{ status: string; approver_id: string | null } | null> {
     const rows = await this.sql<Array<{ status: string; approver_id: string | null }>>`
       SELECT status, approver_id FROM action_approvals WHERE approval_id = ${approvalId}
@@ -132,10 +114,6 @@ export class ReferralRebindService {
     return rows[0] ?? null;
   }
 
-  /**
-   * Marks a person's open requests whose review time lapsed as expired, so they may ask again. A request whose approval
-   * was already consumed is not lapsed: its change is applied by the next decide.
-   */
   private async expireLapsed(sql: Queryable, userId: string): Promise<void> {
     await sql`
       UPDATE referral_rebind_requests r SET state = 'expired', decided_at = now()
@@ -144,11 +122,6 @@ export class ReferralRebindService {
     `;
   }
 
-  /**
-   * Files the four-eyes approval for a saved request and moves it to review, holding the row so two asks cannot file
-   * two approvals. A typed refusal from the approval service (for example its lifetime unset) removes the saved request,
-   * so nothing is left behind; any other failure leaves it saved, and the person's next ask files it.
-   */
   private async file(id: string): Promise<Row> {
     let refused: ActionApprovalError | null = null;
     const filed = await transaction(
@@ -188,7 +161,6 @@ export class ReferralRebindService {
     return filed;
   }
 
-  /** Closes a request whose starting referrer no longer holds; the reviewer approved a change from someone else. */
   private async markStale(requestId: string): Promise<void> {
     await this.sql`
       UPDATE referral_rebind_requests SET state = 'expired', decision_reason = ${STALE_REASON}, decided_at = now()
@@ -196,7 +168,6 @@ export class ReferralRebindService {
     `;
   }
 
-  /** The person asks to be attached to `toReferrerId`. Asking again for the same referrer returns the open request. */
   async request(userId: string, toReferrerId: string, reason: string): Promise<RebindRequest> {
     const why = reason.trim();
     if (why.length < 3 || why.length > 500) throw new ReferralError('A reason of 3 to 500 characters is required', 'referral.invalid');
@@ -241,7 +212,6 @@ export class ReferralRebindService {
     return toRequest(saved.state === 'submitted' && !saved.approval_id ? await this.file(saved.id) : saved);
   }
 
-  /** The person's latest request, or null. */
   async latestOf(userId: string): Promise<RebindRequest | null> {
     await this.expireLapsed(this.sql, userId);
     const rows = await this.sql<Row[]>`
@@ -250,7 +220,6 @@ export class ReferralRebindService {
     return rows[0] ? toRequest(rows[0]) : null;
   }
 
-  /** Requests waiting for a second person, oldest first. */
   async queue(limit: number): Promise<RebindRequest[]> {
     const rows = await this.sql<Row[]>`
       SELECT r.* FROM referral_rebind_requests r
@@ -262,7 +231,6 @@ export class ReferralRebindService {
     return rows.map(toRequest);
   }
 
-  /** The person withdraws their own open request. */
   async withdraw(userId: string, requestId: string): Promise<RebindRequest> {
     const row = await this.load(this.sql, requestId);
     if (!row || row.user_id !== userId) throw new ReferralError('No such referrer change request', 'referral.rebind_not_found');
@@ -272,7 +240,6 @@ export class ReferralRebindService {
       try {
         await this.approvals.revoke(userId, row.approval_id);
       } catch (err) {
-        // Revoked by an earlier withdraw whose reply was lost: finish it. Rejected or consumed: a reviewer decided first.
         const revoked = err instanceof ActionApprovalError && (await this.approvalOf(row.approval_id))?.status === 'REVOKED';
         if (!revoked) {
           if (err instanceof ActionApprovalError)
@@ -288,10 +255,6 @@ export class ReferralRebindService {
     return toRequest(rows[0] ?? (await this.load(this.sql, requestId))!);
   }
 
-  /**
-   * A second person decides. Reject records the decision; approve approves, consumes once and applies the new referrer
-   * from now on. A repeat after a lost reply returns the decided request.
-   */
   async decide(operatorId: string, requestId: string, decision: 'approve' | 'reject', reason: string): Promise<RebindRequest> {
     const why = reason.trim();
     if (why.length < 3 || why.length > 500) throw new ReferralError('A reason of 3 to 500 characters is required', 'referral.invalid');
@@ -301,7 +264,6 @@ export class ReferralRebindService {
     if (row.state !== 'under_review' || !row.approval_id || !row.approval_operation_id) {
       throw new ReferralError('This request is not waiting for review', 'referral.rebind_not_open');
     }
-    // A reviewer who would gain or lose future commission by this change is not a second person for it.
     if (operatorId === row.to_referrer_id || operatorId === row.from_referrer_id) {
       throw new ReferralError('A referrer named in this request cannot decide it', 'referral.rebind_interested');
     }
@@ -312,7 +274,6 @@ export class ReferralRebindService {
       try {
         await this.expiring(row, () => this.approvals.reject(operatorId, approvalId));
       } catch (err) {
-        // Rejected by an earlier attempt whose reply was lost: record that rejection.
         const stored = err instanceof ActionApprovalError ? await this.approvalOf(approvalId) : null;
         if (stored?.status !== 'REJECTED') throw err;
         decidedBy = stored.approver_id ?? operatorId;
@@ -335,7 +296,6 @@ export class ReferralRebindService {
     try {
       await this.expiring(row, () => this.approvals.approve(operatorId, approvalId, payloadHash));
     } catch (err) {
-      // Approved (or consumed) by an earlier attempt whose reply was lost: the consume below replays it.
       const settled =
         err instanceof ActionApprovalError && (err.code === 'action_approval.not_pending' || err.code === 'action_approval.consumed');
       if (!settled) throw err;
@@ -354,7 +314,6 @@ export class ReferralRebindService {
     return toRequest(applied);
   }
 
-  /** Runs an approval step; an approval that lapsed marks the request expired before the refusal goes out. */
   private async expiring<T>(row: Row, step: () => Promise<T>): Promise<T> {
     try {
       return await step();
@@ -364,7 +323,6 @@ export class ReferralRebindService {
     }
   }
 
-  /** Changes the relationship from now on, under the graph lock, and closes the request. Idempotent. */
   private async apply(requestId: string, approverId: string, why: string): Promise<Row> {
     return transaction(
       this.sql,
@@ -377,7 +335,6 @@ export class ReferralRebindService {
         const parent = await this.parentMap(tx);
         const current = parent.get(row.user_id) ?? null;
         if (current !== row.from_referrer_id) {
-          // The relationship moved since the request (a link attach or another change): the approval does not apply.
           const [stale] = await tx<Row[]>`
             UPDATE referral_rebind_requests SET state = 'expired', decision_reason = ${STALE_REASON}, decided_at = now()
             WHERE id = ${requestId} RETURNING *

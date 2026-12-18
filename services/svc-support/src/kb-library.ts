@@ -1,11 +1,3 @@
-/**
- * The help library's categories and sections (SP-kb-01).
- *
- * Created and changed by support staff, never seeded: a fresh desk has none and the reader sees an empty library.
- * Retiring takes a category or section off the reader's list; nothing is deleted, so an article version filed under a
- * retired section keeps its history. Every change writes one log row with the actor and the reason, in the same
- * transaction as the change. Saving the same values again changes nothing and writes nothing.
- */
 import type { Sql } from 'postgres';
 
 export type KbCategoryRow = { id: string; name: string; position: number; retired: boolean };
@@ -28,7 +20,6 @@ export interface KbLibraryBook {
   sections(): Promise<KbSectionRow[]>;
   section(id: string): Promise<KbSectionRow | null>;
   saveCategory(row: KbCategoryRow, change: KbLibraryChange): Promise<KbCategoryRow>;
-  /** Refuses `KbCategoryUnknownError` when the category was never created. */
   saveSection(row: KbSectionRow, change: KbLibraryChange): Promise<KbSectionRow>;
 }
 
@@ -126,7 +117,6 @@ export class SqlKbLibraryBook implements KbLibraryBook {
 
   async saveSection(row: KbSectionRow, change: KbLibraryChange): Promise<KbSectionRow> {
     return this.sql.begin(async (tx) => {
-      // The category row is share-locked so it cannot be created or changed under the section being filed in it.
       const [category] = await tx<{ id: string }[]>`SELECT id FROM support.kb_categories WHERE id = ${row.categoryId} FOR SHARE`;
       if (!category) throw new KbCategoryUnknownError();
       const [locked] = await tx<PgSection[]>`

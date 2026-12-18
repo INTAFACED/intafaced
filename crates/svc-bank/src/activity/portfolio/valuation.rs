@@ -1,11 +1,3 @@
-//! The total-value rule (`portfolio/valuation.ts`, UI-SPEC §1.2), written once here: USDT, USDC and USD count as
-//! exactly 1 USD ("cash"); any other asset is priced at the last price of its asset/USDT market, else its asset/USDC
-//! market; no price means `unpriced`, never a guess and never zero. svc-trade leaves out a market whose book it cannot
-//! read: listed markets with none of them answered means svc-matching is down and the call refuses
-//! `bank.prices_unavailable`. `change24hUsd` is the price move on current holdings, not profit and loss, and null when
-//! any priced coin has no 24 h open. Per-asset values keep 18 places; the headline figures are rounded once, half away
-//! from zero, to 2 places.
-
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use service_kit::json::Json;
@@ -15,25 +7,19 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::ports::LedgerBalance;
 
-/// `PRICES_UNAVAILABLE_COPY`.
 pub const PRICES_UNAVAILABLE_COPY: &str =
     "Prices can't be loaded right now, so your total can't be shown. Try again in a minute.";
 
-/// `PAR_ASSETS`: counted as exactly 1 USD.
 pub const PAR_ASSETS: [&str; 3] = ["USDT", "USDC", "USD"];
 
-/// `PRICE_QUOTES`, tried in order.
 pub const PRICE_QUOTES: [&str; 2] = ["USDT", "USDC"];
 
-/// `LOCK_KIND_LIST` (ledger-client `types.ts`), in `ACCOUNT_KINDS` order.
 pub const LOCK_KINDS: [&str; 4] = ["hold", "escrow", "stake", "collateral"];
 
 const DAY_MS: i64 = 86_400_000;
 const CENT_UNIT: Amount = Amount::from_scaled(10_000_000_000_000_000);
-/// The purpose prefix of an earn position's stake account (`earnStakeAccount`).
 const EARN_PURPOSE: &str = "bank:earn:";
 
-/// `bank.prices_unavailable`.
 pub fn unavailable() -> Refusal {
     refuse("bank.prices_unavailable", PRICES_UNAVAILABLE_COPY)
 }
@@ -42,29 +28,22 @@ pub fn is_par(asset: &str) -> bool {
     PAR_ASSETS.contains(&asset.to_uppercase().as_str())
 }
 
-/// One holding: what the ledger says the person owns of one asset.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Holding {
     pub asset_id: String,
-    /// Spendable (`available` accounts).
     pub free: Amount,
-    /// Locked (hold, escrow, stake, collateral).
     pub used: Amount,
-    /// The part of `used` in the bank's earn positions; `None` for none.
     pub earn: Option<Amount>,
     pub total: Amount,
 }
 
-/// What the valuation needs from one svc-trade ticker. Anything unknown is `None`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TickerQuote {
     pub last: Option<Amount>,
     pub open: Option<Amount>,
-    /// Epoch ms the 24 h stats really start at (a finite number as svc-trade sent it).
     pub window_start: Option<f64>,
 }
 
-/// The tickers (by upper-case unified symbol) and the listed spot markets.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PriceBook {
     pub tickers: HashMap<String, TickerQuote>,
@@ -85,7 +64,6 @@ pub struct PricedRow {
 pub struct UnpricedRow {
     pub asset: String,
     pub amount: String,
-    /// `no_market` or `no_price_yet`.
     pub reason: &'static str,
 }
 
@@ -116,7 +94,6 @@ fn opt(s: Option<&String>) -> Json {
 }
 
 impl Summary {
-    /// The answer in `portfolioSummaryOutput`'s key order.
     pub fn fields(&self) -> Vec<(String, Json)> {
         let priced = self
             .priced
@@ -151,8 +128,6 @@ impl Summary {
     }
 }
 
-/// `holdingsFromBalances`: free = available, used = every lock kind, total = free + used, earn = the bank's earn
-/// stakes. Assets in code-unit order; a zero or negative total is dropped.
 pub fn holdings_from_balances(rows: &[LedgerBalance]) -> Vec<Holding> {
     let mut free: BTreeMap<String, Amount> = BTreeMap::new();
     let mut used: BTreeMap<String, Amount> = BTreeMap::new();
@@ -189,12 +164,10 @@ pub fn holdings_from_balances(rows: &[LedgerBalance]) -> Vec<Holding> {
     out
 }
 
-/// `needsPrices`: a held asset needs a market price.
 pub fn needs_prices(holdings: &[Holding]) -> bool {
     holdings.iter().any(|h| !is_par(&h.asset_id))
 }
 
-/// `formatUsd2`: 2 places, half away from zero.
 pub fn format_usd2(value: Amount) -> String {
     let negative = value < Amount::ZERO;
     let abs = value.scaled().unsigned_abs();
@@ -211,8 +184,6 @@ pub fn format_usd2(value: Amount) -> String {
     )
 }
 
-/// `String#localeCompare` for asset codes (printable ASCII), as ICU's root collation orders them: each character by
-/// its primary weight (punctuation, then digits, then letters without case), and on a tie lower case first.
 pub fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
     const ORDER: &str = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ";
     fn primary(c: char) -> (usize, char) {
@@ -238,7 +209,6 @@ struct Counted {
     cash: bool,
 }
 
-/// `valuePortfolio`.
 pub fn value_portfolio(
     holdings: &[Holding],
     book: &PriceBook,

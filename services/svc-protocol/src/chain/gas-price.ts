@@ -1,14 +1,7 @@
 import { GAS_PERCENTILES_UNSET } from '@intafaced/contracts/protocol-gas';
 import { classifyChainError } from './availability.js';
 
-/**
- * D-explorer-01 gas tracker. The three percentiles and the block count are owner
- * settings. Blank, or a value that is not three increasing percentiles in 0..100
- * and a block count in 1..1024, refuses `protocol.gas_percentiles_unset`.
- * Nothing here invents 10, 50 and 90.
- */
-
-export const MAX_GAS_HISTORY_BLOCKS = 1024;
+const MAX_GAS_HISTORY_BLOCKS = 1024;
 
 export class GasPercentilesUnsetError extends Error {
   readonly code = GAS_PERCENTILES_UNSET;
@@ -26,7 +19,6 @@ export interface GasPercentileSetting {
   readonly blocks: number;
 }
 
-/** Blank / malformed → null. Never coerces a blank to 0 or to 10/50/90. */
 export function parseGasPercentileSetting(
   percentilesRaw: string | null | undefined,
   blocksRaw: string | number | null | undefined,
@@ -53,15 +45,6 @@ export function parseGasPercentileSetting(
   const blocks = Number(blocksText);
   if (!Number.isInteger(blocks) || blocks < 1 || blocks > MAX_GAS_HISTORY_BLOCKS) return null;
   return { percentiles: [low, average, high], blocks };
-}
-
-export function requireGasPercentileSetting(
-  percentilesRaw: string | null | undefined,
-  blocksRaw: string | number | null | undefined,
-): GasPercentileSetting {
-  const setting = parseGasPercentileSetting(percentilesRaw, blocksRaw);
-  if (!setting) throw new GasPercentilesUnsetError();
-  return setting;
 }
 
 export interface GasPriceQuote {
@@ -92,7 +75,7 @@ function column(reward: readonly (readonly bigint[])[] | null, index: number): b
 }
 
 /**
- * A pre-EIP-1559 node reports no base fee. viem fills that as an all-zero array
+ * External: A pre-EIP-1559 node reports no base fee. viem fills that as an all-zero array
  * and omits rewards. All-zero base fees are absent only in that case. When reward
  * columns are present, the last base fee is returned, including 0. A zero beside
  * a non-zero base fee stays zero.
@@ -104,7 +87,7 @@ function reportedBaseFee(baseFeePerGas: readonly bigint[] | null, reward: readon
   return baseFeePerGas[baseFeePerGas.length - 1]!;
 }
 
-export function quoteFromHistory(input: {
+function quoteFromHistory(input: {
   gasPrice: bigint;
   baseFeePerGas: readonly bigint[] | null;
   reward: readonly (readonly bigint[])[] | null;
@@ -146,8 +129,7 @@ function causeChain(err: unknown): unknown[] {
   return chain;
 }
 
-/** The node answered, and it does not offer `eth_feeHistory`. A dead node is not this. */
-export function feeHistoryUnsupported(err: unknown): boolean {
+function feeHistoryUnsupported(err: unknown): boolean {
   for (const link of causeChain(err)) {
     const name = typeof (link as { name?: unknown }).name === 'string' ? (link as { name: string }).name : '';
     const code = (link as { code?: unknown }).code;
@@ -167,10 +149,6 @@ export interface GasHistoryReader {
   }>;
 }
 
-/**
- * `eth_gasPrice` plus `eth_feeHistory`. A node without fee history still returns
- * the gas price and null base fee. A node that does not answer refuses; no price is invented.
- */
 export async function readGasPrice(
   reader: GasHistoryReader,
   setting: GasPercentileSetting,

@@ -1,68 +1,33 @@
-/**
- * The trading API as the developer pages publish it: every route and stream, its product, the permission a key needs,
- * what one call costs and the refusals every caller can meet. Nothing here is invented. It mirrors, and
- * `developers-reference.test.ts` checks it against, these sources:
- *
- * - the contract route table and channel table, `REST_ROUTES` and `WS_CHANNELS` in `packages/exchange-contract/src/api.ts`
- *   (the browser build cannot import that package's root, so the rows are copied and the test fails when they drift);
- * - svc-trade's route inventory, `GET /api/v1/routes` (`services/svc-trade/src/route-inventory.ts`): every `/api/v1`
- *   route as svc-trade mounts it, each once, with the access and the scopes its registration declares. svc-trade refuses
- *   to boot a route without a declaration, so that list is every route. Each route's access and scopes are not written
- *   here: they come from `SERVED_ROUTES`, which `node tooling/ci/published-routes.mjs --write` generates from those
- *   registrations. A row here holds only a route's words; the journey reads the live list and makes a signed-out call
- *   to each route;
- * - the key plane in svc-edge: `requiredScopeFor` in `services/svc-edge/src/gateway-plane.ts` (a key needs `trade:read`
- *   for a read and `trade:write` for anything else on `/api/v1`), and `EDGE_RATE_COST` in `services/svc-edge/src/hardening.ts`
- *   (every counted request costs 1; there are no per-route weights);
- * - svc-trade's capability matrix, `CCXT_CAPABILITY_MATRIX` in `services/svc-trade/src/ccxt-capability-matrix.ts`, for
- *   the refusals named beyond the ones every route shares.
- */
 import { SERVED_ROUTES } from './served-routes.generated';
 
 export type Product = 'general' | 'spot' | 'derivatives' | 'funding' | 'accounts';
 export const PRODUCTS: readonly Product[] = ['general', 'spot', 'derivatives', 'funding', 'accounts'];
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-/** The scope the edge asks a key for on a method. */
 export type MethodScope = 'trade:read' | 'trade:write';
 export type Scope = MethodScope | 'admin:read' | 'copy:lead';
-/** Who may call a route, as its registration declares: anyone, a signed caller, or another service only. */
 export type Access = 'public' | 'private' | 'internal';
 
-/** What svc-trade answers a caller with no credential: 401, with `code` in the body field `field`. */
 export type SignedOut = { status: 401; field: 'intafacedCode' | 'error' | 'code'; code: string };
-/** The private REST refusal (`requirePrincipal` in services/svc-trade/src/private-rest.ts). */
 export const AUTH_REQUIRED: SignedOut = { status: 401, field: 'intafacedCode', code: 'auth.required' };
-/** The doors that answer `{ error, message }`: conditional orders, previews, outcomes and others. */
-export const TRADE_UNAUTHENTICATED: SignedOut = { status: 401, field: 'error', code: 'trade.unauthenticated' };
-/** The same code in a `code` field: the fee tier and VIP applications. */
-export const TRADE_UNAUTHENTICATED_CODE: SignedOut = { status: 401, field: 'code', code: 'trade.unauthenticated' };
-/** A service-to-service route asked without a service signature. */
-export const SERVICE_CREDENTIALS_REQUIRED: SignedOut = TRADE_UNAUTHENTICATED;
+const TRADE_UNAUTHENTICATED: SignedOut = { status: 401, field: 'error', code: 'trade.unauthenticated' };
+const TRADE_UNAUTHENTICATED_CODE: SignedOut = { status: 401, field: 'code', code: 'trade.unauthenticated' };
+const SERVICE_CREDENTIALS_REQUIRED: SignedOut = TRADE_UNAUTHENTICATED;
 
-/** A route's words: what the portal says about a route svc-trade serves. */
 export type RouteWords = {
-  /** The CCXT-style method name; the contract table's key where the route is in it. */
   name: string;
   method: Method;
   path: string;
   product: Product;
-  /** The refusal a signed-out caller gets where it is not `AUTH_REQUIRED`; a public route has none. */
   signedOut?: SignedOut;
-  /** Mounted only while futures orders go through matching (`TRADE_FUTURES_MATCHING_ENABLED`); otherwise not found. */
   onlyWithFuturesMatching?: true;
-  /** The signed-out refusal while futures matching is off, when the resting-order refusal answers this route instead. */
   signedOutWithoutMatching?: SignedOut;
-  /** One line for the machine-readable file. */
   summary: string;
-  /** Refusals named in svc-trade's capability matrix for this route, beyond the ones every route shares. */
   refusals?: readonly { status: '400' | '501'; codes: readonly string[] }[];
 };
 
-/** A published route: its words, and who may call it and the scopes a key needs, as svc-trade's registration declares. */
 export type RestRoute = RouteWords & { access: Access; scopes: readonly Scope[] };
 
-/** `SERVED_ROUTES` by route: `GET /api/v1/time` to its access and scopes. */
 const SERVED = new Map(
   SERVED_ROUTES.map((line) => {
     const [method, path, access, scopes] = line.split(' ');
@@ -70,33 +35,21 @@ const SERVED = new Map(
   }),
 );
 
-/** Every counted request costs 1 against the key's (or the address's) bucket at the edge: `EDGE_RATE_COST`. */
 export const CALL_COST = 1;
 
-/**
- * Whether a clock this far from the server's (ms, either way) still signs a timestamp the server accepts, given the
- * owner's window in seconds as identity publishes it (`requestSigningPolicy`, DV-auth-01). Within the window even at
- * the far edge of the reading: the offset is known only to half a round trip either way.
- */
 export const withinWindow = (offsetMs: number, roundTripMs: number, windowSeconds: number) =>
   Math.abs(offsetMs) + roundTripMs / 2 <= windowSeconds * 1000;
 
-/** A key on `/api/v1` needs `trade:read` for a read and `trade:write` for every other method (`requiredScopeFor`). */
 export const scopeFor = (method: Method): MethodScope => (method === 'GET' ? 'trade:read' : 'trade:write');
 
-/** Every scope a key needs on a route, as its registration declares: its method's and any more. None on an internal route. */
 export const scopesOf = (route: Pick<RestRoute, 'scopes'>): readonly Scope[] => route.scopes;
 
-/** What a signed-out caller gets on a route; a public route answers them. */
-/** The scopes a key needs, joined for a table cell. */
 export const scopeText = (route: RestRoute) => scopesOf(route).join(' + ');
 
 export const signedOutOf = (route: Pick<RestRoute, 'access' | 'signedOut'>): SignedOut | null =>
   route.access === 'public' ? null : (route.signedOut ?? AUTH_REQUIRED);
 
-/** Every route's words. A route svc-trade no longer serves is not published; the test names it and every unworded route. */
 export const ROUTE_WORDS: readonly RouteWords[] = [
-  // General
   {
     name: 'fetchTime',
     method: 'GET',
@@ -121,7 +74,6 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
 
     summary: 'Every /api/v1 route svc-trade mounts, each once, with who may call it and the scopes a key needs',
   },
-  // Spot: public
   { name: 'fetchMarkets', method: 'GET', path: '/api/v1/markets', product: 'spot', summary: 'Listed markets' },
   {
     name: 'fetchOrderTypes',
@@ -259,7 +211,6 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
 
     summary: 'The published fee schedule per market, pair group and tier; an unpublished schedule refuses',
   },
-  // Spot: private
   { name: 'createOrder', method: 'POST', path: '/api/v1/orders', product: 'spot', summary: 'Place an order' },
   {
     name: 'createConvertQuote',
@@ -453,7 +404,6 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
 
     summary: "A chart alert for one of your webhooks; the webhook's own token in the body, never an API key",
   },
-  // Derivatives
   {
     name: 'fetchFundingRate',
     method: 'GET',
@@ -914,14 +864,22 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     summary: 'Service to service only: settle an outcome market. No key or session reaches it',
     signedOut: SERVICE_CREDENTIALS_REQUIRED,
   },
-  // Your own venue account (signed by your wallet; off unless switched on)
   {
     name: 'venueStatus',
     method: 'GET',
     path: '/api/v1/venue/status',
     product: 'accounts',
 
-    summary: 'Whether the venue your own wallet trades on is switched on here, which venue it is, and whether it is TEST',
+    summary: 'Whether the venue your own wallet trades on is switched on here, which venue it is, and whether it runs in sandbox mode',
+  },
+  {
+    name: 'venueDemo',
+    method: 'GET',
+    path: '/api/v1/venue/demo',
+    product: 'accounts',
+
+    summary:
+      'The demo environment: the sandbox venue a bot trades in with the same doors and its venueId, paper assets only, nothing in our ledger; refused where there is none',
   },
   {
     name: 'venueMarkets',
@@ -1006,7 +964,7 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     product: 'accounts',
 
     summary:
-      "Candles of the venue's own prints on one listed market, oldest first, up to 720 bars with an optional start time, signed in or out",
+      "Candles of the venue's own prints on one listed market, oldest first, up to 720 bars with an optional start or end time, signed in or out",
   },
   {
     name: 'venueFundingHistory',
@@ -1107,6 +1065,14 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     summary: 'Credits into your venue account from outside it (deposits and transfers in), as the venue records them',
   },
   {
+    name: 'venueDepartures',
+    method: 'GET',
+    path: '/api/v1/venue/departures',
+    product: 'accounts',
+
+    summary: 'Sends out of your venue account to another address, as the venue records them, with any fee to open the receiving account',
+  },
+  {
     name: 'venueDepositRoutes',
     method: 'GET',
     path: '/api/v1/venue/deposit-routes',
@@ -1153,6 +1119,14 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     product: 'accounts',
 
     summary: 'Your equity, free collateral, used margin, maintenance and margin ratio as the venue reports them',
+  },
+  {
+    name: 'venueAccountHistory',
+    method: 'GET',
+    path: '/api/v1/venue/account-history',
+    product: 'accounts',
+
+    summary: 'Your venue account’s value and P&L over a day, week, month or all time, as the venue reports them',
   },
   {
     name: 'venueAccountMode',
@@ -1391,6 +1365,22 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     summary: 'Public order book and sequence for a listed venue market, signed in or out',
   },
   {
+    name: 'venuePublicBookStream',
+    method: 'GET',
+    path: '/api/v1/venue/public-book/stream',
+    product: 'accounts',
+
+    summary: 'The same public order book pushed as it moves, as server-sent events, signed in or out',
+  },
+  {
+    name: 'venuePublicTradesStream',
+    method: 'GET',
+    path: '/api/v1/venue/public-trades/stream',
+    product: 'accounts',
+
+    summary: 'The venue’s public trades on a listed market pushed as they happen, as server-sent events, signed in or out',
+  },
+  {
     name: 'venueTickers',
     method: 'GET',
     path: '/api/v1/venue/tickers',
@@ -1429,6 +1419,15 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     product: 'accounts',
 
     summary: 'Which venue your order goes to, its expected fill and fees, and why that venue',
+  },
+  {
+    name: 'venueWithdrawals',
+    method: 'GET',
+    path: '/api/v1/venue/withdrawals',
+    product: 'accounts',
+
+    summary:
+      'Every withdrawal you signed from your venue account, as the venue reports it now: pending, done or failed, with its hash and fees or "not known"',
   },
   {
     name: 'venueWithdrawal',
@@ -1730,6 +1729,15 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
       'Move your stop to breakeven: the price at which closing the whole perp position nets zero after the venue’s fees and ours, and the unsigned actions, in order, that leave exactly one reduce-only stop resting there on the venue',
   },
   {
+    name: 'venueProtectionMove',
+    method: 'POST',
+    path: '/api/v1/venue/protections/move',
+    product: 'accounts',
+
+    summary:
+      'Move a resting stop or take profit to a new trigger in place, on a venue that moves trigger orders in place: the one unsigned action for your wallet, the same order and client id, never a second one',
+  },
+  {
     name: 'venueProtectionCancel',
     method: 'DELETE',
     path: '/api/v1/venue/protections/:id',
@@ -1752,7 +1760,16 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     path: '/api/v1/venue/protection-agent/prepare',
     product: 'accounts',
 
-    summary: 'The unsigned approval of that agent key, for your wallet to sign and send through /api/v1/venue/submit',
+    summary: 'The unsigned approval (or renewal) of that agent key, for your wallet to sign and send through /api/v1/venue/submit',
+  },
+  {
+    name: 'venueProtectionAgentRevoke',
+    method: 'POST',
+    path: '/api/v1/venue/protection-agent/revoke',
+    product: 'accounts',
+
+    summary:
+      'Stops our engine from signing with the protection agent key, cancels armed engine stops, and prepares the venue revoke for your wallet',
   },
   {
     name: 'venueSpotOrders',
@@ -1811,7 +1828,17 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     path: '/api/v1/venue/spot-agent/prepare',
     product: 'accounts',
 
-    summary: 'The unsigned approval of the spot-order agent key, for your wallet to sign and send through /api/v1/venue/submit',
+    summary:
+      'The unsigned approval (or renewal) of the spot-order agent key, for your wallet to sign and send through /api/v1/venue/submit',
+  },
+  {
+    name: 'venueSpotAgentRevoke',
+    method: 'POST',
+    path: '/api/v1/venue/spot-agent/revoke',
+    product: 'accounts',
+
+    summary:
+      'Stops our engine from signing with the spot-order agent key, cancels live spot conditionals and TWAPs, and prepares the venue revoke for your wallet',
   },
   {
     name: 'liveRuns',
@@ -1879,7 +1906,7 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     path: '/api/v1/quant/live-runs/:id/test/kill-process',
     product: 'accounts',
 
-    summary: 'TEST venue only: stop the run’s process heartbeat, so the supervisor reconciles and restarts it within its attempt limit',
+    summary: 'Sandbox venue only: stop the run’s process heartbeat, so the supervisor reconciles and restarts it within its attempt limit',
   },
   {
     name: 'ownAgentOrderPreview',
@@ -1906,6 +1933,15 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     product: 'accounts',
 
     summary: 'Your own agent’s orders, each read back from the venue by its client order id',
+  },
+  {
+    name: 'ownAgentPnl',
+    method: 'GET',
+    path: '/api/v1/venue/own-agents/:agentId/pnl',
+    product: 'accounts',
+
+    summary:
+      'What your own agent made or lost: the venue’s realised profit and loss on the fills of the orders it placed, day by day for 30 days, in its allowance’s asset',
   },
   {
     name: 'ownAgentRebalances',
@@ -1983,7 +2019,6 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
 
     summary: 'Your wallet’s revoke of this sign-in’s session key. A key once used is never approved again',
   },
-  // Accounts
   {
     name: 'fetchBalance',
     method: 'GET',
@@ -2146,6 +2181,64 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
       'Refused for every key (403 trade.api_withdraw_not_allowed): no API key or bot can withdraw; you withdraw from the venue with your own wallet, and nothing moves',
   },
   {
+    name: 'fetchRecurringBuys',
+    method: 'GET',
+    path: '/api/v1/recurring',
+    product: 'spot',
+
+    summary: 'This account’s recurring buys, newest first',
+  },
+  {
+    name: 'fetchRecurringBuy',
+    method: 'GET',
+    path: '/api/v1/recurring/:id',
+    product: 'spot',
+
+    summary: 'One recurring buy, with its basket, runs and result',
+  },
+  {
+    name: 'fetchRecurringBuyRuns',
+    method: 'GET',
+    path: '/api/v1/recurring/:id/runs',
+    product: 'spot',
+
+    summary: 'A recurring buy’s runs in order, each with its status and venue orders',
+  },
+  {
+    name: 'createRecurringBuy',
+    method: 'POST',
+    path: '/api/v1/recurring',
+    product: 'spot',
+
+    summary:
+      'Save a recurring buy of a basket on your own venue account; the same clientId returns the same rule. It buys once you approve its agent permission in your own signed-in session',
+  },
+  {
+    name: 'amendRecurringBuy',
+    method: 'PATCH',
+    path: '/api/v1/recurring/:id',
+    product: 'spot',
+
+    summary: 'Change what the next runs spend and the most to invest; runs already made keep their amount',
+  },
+  {
+    name: 'topUpRecurringBuy',
+    method: 'POST',
+    path: '/api/v1/recurring/:id/top-up',
+    product: 'spot',
+
+    summary:
+      'Raise what a recurring buy may invest in all, once per clientId; past the cap refused (trade.recurring_topup_cap), and nothing moves',
+  },
+  {
+    name: 'stopRecurringBuy',
+    method: 'POST',
+    path: '/api/v1/recurring/:id/stop',
+    product: 'spot',
+
+    summary: 'End a recurring buy; what it bought is sold back to the quote once',
+  },
+  {
     name: 'fetchAlgoOrders',
     method: 'GET',
     path: '/api/v1/algo',
@@ -2263,8 +2356,7 @@ export const REST_REFERENCE: readonly RestRoute[] = ROUTE_WORDS.flatMap((words) 
   return served ? [{ ...words, ...served }] : [];
 });
 
-/** svc-ws's four doors: one market per socket, many channels on one socket, the account's own lifecycle, and the drop copy. */
-export const STREAM_DOORS = ['market', 'mux', 'private', 'drop-copy'] as const;
+const STREAM_DOORS = ['market', 'mux', 'private', 'drop-copy'] as const;
 export type StreamDoor = (typeof STREAM_DOORS)[number];
 export const STREAM_DOOR_PATH: Readonly<Record<StreamDoor, string>> = {
   market: '/stream',
@@ -2275,10 +2367,6 @@ export const STREAM_DOOR_PATH: Readonly<Record<StreamDoor, string>> = {
 
 export type Stream = { door: StreamDoor; channel: string; product: Product; private: boolean };
 
-/**
- * Every channel svc-ws serves, by door and product, as its live inventory (`GET /ws/streams`) lists them. A private
- * channel carries only the signed-in principal's own data. `futures.mark.` takes a listing symbol after it.
- */
 export const STREAM_REFERENCE: readonly Stream[] = [
   { door: 'market', channel: 'depth', product: 'spot', private: false },
   { door: 'market', channel: 'trades', product: 'spot', private: false },
@@ -2294,20 +2382,14 @@ export const STREAM_REFERENCE: readonly Stream[] = [
   { door: 'drop-copy', channel: 'drop_copy', product: 'accounts', private: true },
 ];
 
-/** How a stream is named on the page: the channel, with the symbol placeholder where it takes one. */
 export const streamName = (stream: Pick<Stream, 'channel'>) =>
   stream.channel.endsWith('.') ? `${stream.channel}<symbol>` : stream.channel;
 
-/**
- * Scopes that never reach a key (`INTERACTIVE_ONLY_SCOPES` in packages/auth). admin:read is held only by a staff session,
- * so a key is refused on every staff route; withdrawing is not reachable from the API at all.
- */
 export const NEVER_ON_A_KEY = ['admin:read', 'trade:withdraw'] as const;
 const neverOnAKey = (route: RestRoute) => scopesOf(route).some((scope) => (NEVER_ON_A_KEY as readonly string[]).includes(scope));
 
 export const routeLine = (route: Pick<RestRoute, 'method' | 'path'>) => `${route.method} ${route.path}`;
 
-/** The permission-to-endpoint table: one row per scope a key can hold, with every route a key with it may call. */
 export function permissionTable(): { scope: Scope; routes: RestRoute[] }[] {
   return (['trade:read', 'trade:write', 'copy:lead'] as const).map((scope) => ({
     scope,
@@ -2315,7 +2397,6 @@ export function permissionTable(): { scope: Scope; routes: RestRoute[] }[] {
   }));
 }
 
-/** The scopes no key holds, each with the routes that need it: the staff routes for admin:read, none for withdrawing. */
 export function neverOnAKeyTable(): { scope: (typeof NEVER_ON_A_KEY)[number]; routes: RestRoute[] }[] {
   return NEVER_ON_A_KEY.map((scope) => ({
     scope,
@@ -2327,7 +2408,6 @@ const openApiPath = (path: string) => path.replace(/:(\w+)/g, '{$1}');
 const pathParams = (path: string) => [...path.matchAll(/:(\w+)/g)].map((match) => match[1]!);
 const refusalText = (refusal: SignedOut) => `401 with ${refusal.field} ${refusal.code}`;
 
-/** The OpenAPI 3.0 document for the trading REST routes. No `servers`: no host is set, and none is guessed. */
 export function openApiDocument() {
   const paths: Record<string, Record<string, unknown>> = {};
   for (const route of REST_REFERENCE) {
@@ -2392,7 +2472,6 @@ export function openApiDocument() {
   };
 }
 
-/** A request collection (the v2.1 collection format) of the same routes. The base address is a variable left blank. */
 export function requestCollection() {
   return {
     info: {

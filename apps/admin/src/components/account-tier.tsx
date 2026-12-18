@@ -1,18 +1,14 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { AccountTier, AccountTierList, AccountTierResult, AccountTierState } from '@intafaced/contracts';
 import { ControlDesk } from '@/components/control-desk';
 import { TIER_TERM_KEYS, TIER_TERM_LABEL } from '@/lib/accounts/tier-terms';
+import { useResource } from '@/lib/hooks/use-resource';
 
 function blankTerms(tier: AccountTier) {
   return TIER_TERM_KEYS.filter((key) => tier.terms[key] === null);
 }
 
-/**
- * Account product tier of one identity account (J-ops-console-04 #11): the tiers the owner published with their terms,
- * the tier the account is on, and a move onto another tier as a two-founder request (you propose, the other founder
- * approves on their own console, you run it). A tier with a blank term cannot be chosen, and identity refuses it too.
- */
 export function AccountTierPanel({
   userId,
   founderId,
@@ -22,11 +18,9 @@ export function AccountTierPanel({
   userId: string;
   founderId: string;
   onChanged: () => void;
-  /** Why nothing here may change (an archived record), or null. */
   readOnly?: string | null;
 }) {
   const [list, setList] = useState<AccountTierList | null>(null);
-  /** undefined while reading or unreadable, null when identity has no such account. */
   const [state, setState] = useState<AccountTierState | null | undefined>(undefined);
   const [history, setHistory] = useState<AccountTierResult[]>([]);
   const [error, setError] = useState('');
@@ -50,9 +44,10 @@ export function AccountTierPanel({
     setHistory((await historyResponse.json()) as AccountTierResult[]);
   }, [userId]);
 
-  useEffect(() => {
-    void load().catch(() => setError('Identity (svc-identity) did not answer for this account’s tier.'));
-  }, [load]);
+  useResource(
+    () => load().catch(() => setError('Identity (svc-identity) did not answer for this account’s tier.')),
+    `account-tier:${userId}`,
+  );
 
   const refresh = () => {
     void load().catch(() => setError('The tier could not be read again. Inspect the account again.'));

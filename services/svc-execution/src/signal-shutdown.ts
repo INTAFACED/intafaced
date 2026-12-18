@@ -4,13 +4,6 @@ export type SignalShutdownSteps = {
   exit: (code: number) => void;
 };
 
-/**
- * Stop the capture lake, close the server, then exit.
- * The signal handler detaches this promise, so a rejection from stop or
- * close is caught here and shutdown still reaches process.exit. Close
- * still runs when stop rejects. A failure exits 1. A clean stop and close
- * exits 0.
- */
 export async function finishSignalShutdown(steps: SignalShutdownSteps): Promise<void> {
   let failed = false;
   try {

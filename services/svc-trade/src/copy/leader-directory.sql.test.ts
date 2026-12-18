@@ -1,6 +1,3 @@
-/**
- * COPYLEADERS acceptance. Postgres via TEST_DATABASE_URL. Does not start Docker.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,7 +31,7 @@ const LEADER_D = '00000000-0000-4000-8000-0000000000c4';
 const LEADER_E = '00000000-0000-4000-8000-0000000000c5';
 const FIXTURE_PNL = '987654321.123';
 const SECRET_REASON = 'OPERATOR-REASON-DO-NOT-LEAK';
-const futureExpiry = '2026-12-01T00:00:00.000Z';
+const futureExpiry = '2099-12-01T00:00:00.000Z';
 
 const publishedFee: CopyFeeShareLaw = {
   published: true,
@@ -69,7 +66,6 @@ describe('copy leader directory and events', () => {
   }, 30_000);
 
   beforeEach(async () => {
-    // order_events refuses TRUNCATE. Same reset as the other copy SQL suites.
     await truncateTradeExceptOrderEvents(db!.sql);
   });
 
@@ -215,7 +211,7 @@ describe('copy leader directory and events', () => {
       windowStart: { value: '2026-01-01T00:00:00.000Z', reason: null },
       windowEnd: { value: '2026-10-01T00:00:00.000Z', reason: null },
       netOfCosts: { value: true, reason: null },
-      copiersCount: 1,
+      copiersCount: 2,
       capacity: { value: 10, reason: null },
       leaderShareBps: { value: '5000', reason: null },
     });
@@ -241,7 +237,7 @@ describe('copy leader directory and events', () => {
     expect(followed.leaderRef).toBe(rowA.leaderRef);
     expect(JSON.stringify(followed)).not.toContain(LEADER_A);
 
-    const closed = sqlLeaderDirectory(db!.sql, { now: () => new Date(), feeShareLaw: { published: false } });
+    const closed = sqlLeaderDirectory(db!.sql, { now: () => new Date('2026-06-01T00:00:00.000Z'), feeShareLaw: { published: false } });
     const unpublishedShare = await closed.listLeaders({ limit: 10 });
     expect(unpublishedShare.leaders[0]?.leaderShareBps).toEqual({ value: null, reason: 'leader_share_unpublished' });
 
@@ -514,6 +510,26 @@ describe('copy leader directory and events', () => {
     expect(events).toEqual([{ kind: 'capacity_full', n: 1 }]);
     const page = await copy.listLeaders(follower(F1), { limit: 10 });
     expect(page.leaders[0]?.copiersCount).toBe(1);
+  });
+
+  // Catches: a paused follower's place given away, so resuming puts the leader over capacity, and an expired follow keeping its place for good; types pass, since the count is a number.
+  it('keeps a paused follower’s place and frees an expired one', async () => {
+    const { copy, now } = harness();
+    await copy.upsertListing(operator(), {
+      clientRequestId: 'cap-held',
+      leaderUserId: LEADER_A,
+      displayName: 'Full',
+      recordKind: 'paper',
+      state: 'listed',
+      capacity: 1,
+    });
+    const held = await copy.follow(follower(F1), followInput({ leaderId: LEADER_A }));
+    await copy.pause(follower(F1), { followId: held.followId });
+    await expect(copy.follow(follower(F2), followInput({ leaderId: LEADER_A }))).rejects.toMatchObject({
+      code: 'trade.copy_leader_capacity_full',
+    });
+    await db!.sql`UPDATE trade.copy_follows SET expires_at = ${now()} WHERE follow_id = ${held.followId}`;
+    await expect(copy.follow(follower(F2), followInput({ leaderId: LEADER_A }))).resolves.toHaveProperty('followId');
   });
 
   it('appends listing_edited, returns events after the follow began, and replays setLeaderState', async () => {

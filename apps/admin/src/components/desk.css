@@ -65,6 +65,11 @@
   overflow-wrap: anywhere;
   word-break: break-all;
 }
+/* An empty packet field shows words, not a packet: its placeholder wraps between words, never mid-word (#11455). */
+.dk-packet:placeholder-shown {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
 .dk-kv {
   display: grid;
   grid-template-columns: minmax(120px, 200px) minmax(0, 1fr);

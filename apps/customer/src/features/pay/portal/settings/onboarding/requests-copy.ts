@@ -1,9 +1,5 @@
 import { defineCopy } from '../../../../../shared/i18n';
 
-/**
- * Words only the information requests use (the Compliance page): what INTAFACED asked for, by when, the answer and who
- * closed it. Plain English: what happened, why, what to do next.
- */
 const en = {
   title: 'Information requests',
   body: 'When INTAFACED needs something more to verify your business, it asks here, with a date to answer by.',
@@ -32,7 +28,6 @@ const en = {
   noScanner: 'Files can’t be sent right now because the malware check isn’t connected. You can still answer with a note.',
   noRules: 'Files can’t be sent because no upload limits are published. You can still answer with a note.',
 
-  // ---- plain words for refusals
   rInfected: 'The malware check found a threat in this file, so it wasn’t kept. Send a clean copy.',
   rScanUnset: 'Files can’t be checked for malware right now, so nothing was sent. Answer with a note instead.',
   rScanFailed: 'The malware check didn’t answer, so nothing was sent. Try again in a moment.',
@@ -44,5 +39,4 @@ const en = {
 } as const;
 
 export const requestsCopy = defineCopy('pay.portal.settings.requests', en);
-/** The wording as written, for the copy lint. */
 export const requestsMessages: Record<string, string> = en;

@@ -1,39 +1,33 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { TestResourceProvider } from '../../shared/resource';
+import { TestSessionProvider } from '../session';
 import type { ActionSpec } from './components';
+import { LoanApply } from './LoanApply';
 
-/**
- * The loan application (J-bank-09 #1 to #3): the product's limits with rate tiers not set, the bank's quote shown as it
- * came, each eligibility condition by name, the fee line or "not set", and a review that opens with the quoted figures.
- * A refused quote says why in words with its code as a reference, and an ineligible loan keeps its review button off.
- */
-
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 const PRODUCT = '11111111-1111-4111-8111-111111111111';
 type Read =
   { status: 'ready'; data: unknown } | { status: 'failed'; failure: { ok: false; reason: string; code?: string; message: string } };
 let reads: Record<string, Read>;
 let asked: Array<[string, unknown, boolean]>;
 let reloaded: string[] = [];
-vi.mock('./components', async (original) => {
-  const real = await original<typeof import('./components')>();
-  // The room reads by its records now: each record's read is served from the same answers, by its path.
-  const useBankRead = (procedure: string, input: unknown, enabled = true) => {
-    asked.push([procedure, input, enabled]);
-    return { resource: (enabled && reads[procedure]) || { status: 'loading' }, reload: () => void reloaded.push(procedure) };
-  };
-  return {
-    ...real,
-    useBankRead,
-    useBankRecord: (record: { path: string }, input: unknown, enabled = true) => useBankRead(record.path, input, enabled),
-  };
-});
-import { LoanApply } from './LoanApply';
+const resourceOverride = (_load: unknown, key: string) => {
+  const m = /^[^:]*:([^:]+):(.*):(true|false):(true|false)$/.exec(key);
+  const procedure = m?.[1] ?? key;
+  const enabled = m ? m[3] === 'true' : true;
+  let input: unknown = undefined;
+  if (m?.[2] && m[2] !== 'undefined') {
+    try {
+      input = JSON.parse(m[2]);
+    } catch {
+      input = m[2];
+    }
+  }
+  asked.push([procedure, input, enabled]);
+  return { resource: (enabled && reads[procedure]) || { status: 'loading' as const }, reload: () => void reloaded.push(procedure) };
+};
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -105,7 +99,15 @@ afterEach(() => {
 async function mount() {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<LoanApply productId={PRODUCT} open={(spec) => opened.push(spec)} />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider value={{ userId: 'u1', api: {} }}>
+        <TestResourceProvider value={resourceOverride as never}>
+          <LoanApply productId={PRODUCT} open={(spec) => opened.push(spec)} />
+        </TestResourceProvider>
+      </TestSessionProvider>,
+    ),
+  );
 }
 
 const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === text)!;
@@ -153,7 +155,6 @@ describe('LoanApply', () => {
       productId: PRODUCT,
       principal: '1000',
       collateralAmount: '0.033333333333333334',
-      // The rate on the review: open refuses bank.loan_rate_changed if the product's rate moved since.
       expectedAprBps: 1000,
     });
   });

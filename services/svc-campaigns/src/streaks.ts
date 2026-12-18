@@ -1,9 +1,3 @@
-/**
- * Streak steps (CM-tasks-quests-01, J-campaigns-02 #8): a step done on consecutive calendar days in the platform time
- * zone. A day counts when it holds at least one matching event. A day with none breaks the run: the streak reads 0 from
- * the zone's midnight that ends the first missed day. Once a run reaches the target the step stays done.
- */
-
 const DAY_MS = 86_400_000;
 const MINUTE_MS = 60_000;
 
@@ -17,7 +11,6 @@ const formatFor = (timeZone: string) => {
   return f;
 };
 
-/** The zone's calendar day of an instant, as a day number (days since 1970-01-01), read from parts, never a locale's layout. */
 function dayNumberAt(at: Date, timeZone: string): number {
   const parts = Object.fromEntries(
     formatFor(timeZone)
@@ -30,18 +23,8 @@ function dayNumberAt(at: Date, timeZone: string): number {
 const dayOf = (n: number) => new Date(n * DAY_MS).toISOString().slice(0, 10);
 const dayNumber = (day: string) => Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))) / DAY_MS;
 
-/** The calendar day (`YYYY-MM-DD`) an instant falls on in the zone. */
-export function localDay(at: Date, timeZone: string): string {
-  return dayOf(dayNumberAt(at, timeZone));
-}
-
-/**
- * The first instant of the zone's calendar day, to the minute. Searched rather than computed from an offset, so a day
- * that starts at 01:00 because daylight saving begins at midnight still starts where the zone says.
- */
-export function zoneMidnight(day: string, timeZone: string): Date {
+function zoneMidnight(day: string, timeZone: string): Date {
   const target = dayNumber(day);
-  // Every zone's offset is within 14 hours of UTC.
   let lo = target * DAY_MS - 15 * 3_600_000;
   let hi = target * DAY_MS + 15 * 3_600_000;
   while (hi - lo > MINUTE_MS) {
@@ -53,14 +36,10 @@ export function zoneMidnight(day: string, timeZone: string): Date {
 }
 
 export interface Streak {
-  /** Consecutive days ending today or yesterday; 0 once a day was missed. */
   days: number;
-  /** The longest run so far. */
   best: number;
-  /** The run that ends on the last day done: the one a missed day broke, or the one still alive. */
   lastRun: number;
   lastDay: string | null;
-  /** While a run is alive: when it resets unless the next day is done. */
   resetsAt: Date | null;
 }
 

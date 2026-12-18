@@ -1,22 +1,19 @@
-import {
-  businessCategorySchema,
-  categoryPolicyPreviewInputSchema,
-  categoryPolicyPreviewSchema,
-  categoryPolicySetInputSchema,
-} from '@intafaced/contracts/business-category';
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import type { Sql } from 'postgres';
 import { ActionApprovalConsumeError, type ActionApprovalConsumer } from '../action-approval-consume.js';
 import { DualControlError } from '../dual-control.js';
 import type { FounderAuthority } from '../founder-authority.js';
-import { founderProcedure, type FounderContext } from '../namespaces/founder-procedure.js';
+import { founderProcedure } from '../namespaces/founder-procedure.js';
 import { CategoryPolicyError, CategoryPolicyService } from './category.js';
 import {
   PAY_FOUNDER_ADMIN_CATEGORY_POLICY_LIST,
   PAY_FOUNDER_ADMIN_CATEGORY_POLICY_HISTORY,
+  PAY_FOUNDER_ADMIN_CATEGORY_POLICY_PREVIEW,
+  PAY_FOUNDER_ADMIN_CATEGORY_POLICY_SET,
 } from '@intafaced/contracts/pay-founder-admin-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../record-refusal.js';
+import { founderActorOf as actorOf, makeTrpcWrap } from '../namespaces/trpc-domain-error.js';
 
 const KIND: Record<string, TRPCError['code']> = {
   'pay.business_category_policy_unset': 'PRECONDITION_FAILED',
@@ -28,7 +25,6 @@ const KIND: Record<string, TRPCError['code']> = {
   'pay.category_unchanged': 'BAD_REQUEST',
 };
 
-/** Category refusals keep their typed code as the cause; approval and dual-control refusals are preconditions. */
 export function categoryToTrpcError(error: unknown): unknown {
   if (error instanceof TRPCError) return error;
   if (error instanceof CategoryPolicyError) {
@@ -40,29 +36,13 @@ export function categoryToTrpcError(error: unknown): unknown {
   return error;
 }
 
-async function wrap<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    throw categoryToTrpcError(error);
-  }
-}
-
-function actorOf(ctx: unknown): string {
-  const id = (ctx as Partial<FounderContext>).founderUserId;
-  if (typeof id !== 'string' || id.trim() === '') throw new TRPCError({ code: 'FORBIDDEN', message: 'operator.denied' });
-  return id;
-}
+const wrap = makeTrpcWrap(categoryToTrpcError);
 
 export interface CategoryPolicyMountDeps {
   sql: Sql;
   approvals: ActionApprovalConsumer;
 }
 
-/**
- * `founderAdmin.categoryPolicy.*` (RC-merchant-08): the business category table. Founder-only, every procedure from
- * `founderProcedure`; every edit needs a second founder's approval bound to `preview`'s hash.
- */
 export function createCategoryPolicyRouter(deps: CategoryPolicyMountDeps & { founderAuthority: FounderAuthority }) {
   const founder = founderProcedure(deps.founderAuthority);
   const service = new CategoryPolicyService(deps.sql, deps.approvals);
@@ -72,13 +52,13 @@ export function createCategoryPolicyRouter(deps: CategoryPolicyMountDeps & { fou
       refusalOf: payRefusal,
       founder,
     }),
-    preview: founder
-      .input(categoryPolicyPreviewInputSchema)
-      .output(categoryPolicyPreviewSchema)
-      .query(({ input }) => wrap(() => service.preview(input))),
-    set: founder
-      .input(categoryPolicySetInputSchema)
-      .output(businessCategorySchema)
-      .mutation(({ ctx, input }) => wrap(() => service.set(actorOf(ctx), input))),
+    preview: mountRecord(PAY_FOUNDER_ADMIN_CATEGORY_POLICY_PREVIEW, ({ input }) => wrap(() => service.preview(input)), {
+      refusalOf: payRefusal,
+      founder,
+    }),
+    set: mountRecord(PAY_FOUNDER_ADMIN_CATEGORY_POLICY_SET, ({ ctx, input }) => wrap(() => service.set(actorOf(ctx), input)), {
+      refusalOf: payRefusal,
+      founder,
+    }),
   });
 }

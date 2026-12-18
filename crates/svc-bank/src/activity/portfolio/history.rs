@@ -1,13 +1,3 @@
-//! Value over time and holdings change (`portfolio/value-history.ts`, J-portfolio-05 #6-#7, J-portfolio-06 #3), worked
-//! out from svc-ledger's holdings history, never stored. The holdings at a moment are what is held now less every
-//! movement from that moment on, over the main account and named Spaces; each moment is valued at the close of the last
-//! candle that had ended by then (only the live end may use the candle still open); USDT, USDC and USD count as 1. A
-//! coin held with no price leaves that moment missing, never zero. The bridge sorts each movement by the ledger's own
-//! reason: deposits and withdrawals crossed the platform's edge, fees are fees, trades are left to the market move, and
-//! everything else is another flow; moves between the person's own accounts net to zero.
-//!
-//! Also here: svc-ledger's `holdingsHistory` port (`createLedgerHoldingsHistory`), with the history budget.
-
 use std::collections::{BTreeSet, HashMap};
 
 use service_kit::json::Json;
@@ -20,15 +10,12 @@ use crate::activity::pages::HISTORY;
 use crate::spaces::ports::LedgerHttp;
 
 const MAX_POINTS: i64 = 400;
-/// svc-trade answers a window only whole, at most 720 candles to now; one candle back from the start and one spare.
 const MAX_CANDLES_TO_NOW: i64 = 718;
 const DAY_SECONDS: i64 = 86_400;
 const ONE: Amount = Amount::whole(1);
 
-/// `LEDGER_HOLDINGS_HISTORY_BUCKETS`.
 const BUCKETS: [i64; 5] = [60, 300, 3_600, 14_400, 86_400];
 
-/// One movement row (`ledgerMovementSchema`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Movement {
     pub asset_id: String,
@@ -40,22 +27,18 @@ pub struct Movement {
     pub fee: Amount,
 }
 
-/// One owner's holdings now and its movements since `from` (`LedgerHoldingsHistory`).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Holdings {
     pub holdings: Vec<(String, Amount)>,
     pub movements: Vec<Movement>,
 }
 
-/// Why a holdings history read failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HistoryError {
-    /// `ledger.holdings_history_too_large`.
     TooLarge,
     Other(String),
 }
 
-/// svc-ledger's `holdingsHistory`.
 pub trait HoldingsHistory: Send + Sync {
     fn holdings_history(
         &self,
@@ -66,7 +49,53 @@ pub trait HoldingsHistory: Send + Sync {
     ) -> Result<Holdings, HistoryError>;
 }
 
-/// Nothing wired: every read fails.
+pub fn partner_holdings(
+    user_id: &str,
+    balances: &[crate::partner::Balance],
+    record: &[crate::partner::Move],
+    from_ms: i64,
+) -> Result<Holdings, String> {
+    let mut holdings: Vec<(String, Amount)> = Vec::new();
+    for b in balances {
+        let Some(amount) = b.amount.filter(|_| !b.unavailable && b.as_of.is_some()) else {
+            return Err(format!(
+                "the partner has not reported {}",
+                b.account.asset_id
+            ));
+        };
+        match holdings.iter_mut().find(|(a, _)| *a == b.account.asset_id) {
+            Some((_, held)) => *held += amount,
+            None => holdings.push((b.account.asset_id.clone(), amount)),
+        }
+    }
+    let names = std::collections::BTreeMap::new();
+    let movements = record
+        .iter()
+        .filter(|m| m.moved_at.0 >= from_ms)
+        .flat_map(|m| crate::activity::feed::partner::lines(user_id, m, &names))
+        .map(|line| {
+            let (inflow, outflow) = if line.direction == "in" {
+                (line.amount, Amount::ZERO)
+            } else {
+                (Amount::ZERO, line.amount)
+            };
+            Movement {
+                asset_id: line.asset,
+                module: "partner".to_owned(),
+                reason: line.kind.to_owned(),
+                bucket_start: line.posted_at.0,
+                inflow,
+                outflow,
+                fee: Amount::ZERO,
+            }
+        })
+        .collect();
+    Ok(Holdings {
+        holdings,
+        movements,
+    })
+}
+
 pub struct NoHistory;
 
 impl HoldingsHistory for NoHistory {
@@ -83,10 +112,8 @@ impl HoldingsHistory for NoHistory {
     }
 }
 
-/// `holdingsHistory` over svc-ledger's HTTP door.
 pub struct LedgerHoldings(pub LedgerHttp);
 
-/// `^\d+(\.\d{1,18})?$`.
 fn decimal(s: &str) -> Result<Amount, String> {
     let (whole, frac) = s.split_once('.').unwrap_or((s, ""));
     let ok = !whole.is_empty()
@@ -127,16 +154,14 @@ fn iso_time(s: &str) -> Result<i64, String> {
         .ok_or_else(|| format!("svc-ledger holdingsHistory: {s:?} is not a date"))
 }
 
-/// `ledgerHoldingsHistorySchema.parse`: a row that does not fit fails the read.
 pub fn parse_holdings(answer: &Json) -> Result<Holdings, String> {
     iso_time(text(answer, "asOf")?)?;
     iso_time(text(answer, "from")?)?;
     match answer.get("bucketSeconds") {
-        #[allow(
-            clippy::cast_possible_truncation,
-            reason = "checked to be one of five integers"
-        )]
-        Some(Json::Number(n)) if BUCKETS.iter().any(|b| *n == *b as f64) => {}
+        Some(Json::Number(n))
+            if BUCKETS
+                .iter()
+                .any(|b| i32::try_from(*b).is_ok_and(|b| *n == f64::from(b))) => {}
         _ => return Err("svc-ledger holdingsHistory: bucketSeconds".to_owned()),
     }
     let (Some(Json::Array(holdings)), Some(Json::Array(movements))) =
@@ -184,7 +209,6 @@ impl HoldingsHistory for LedgerHoldings {
             .0
             .call_with("/trpc/holdingsHistory", &body, HISTORY)
             .map_err(|f| {
-                // `rehydrateLedgerHttpError`: svc-ledger's own code from its answer.
                 let code = f
                     .detail
                     .as_deref()
@@ -203,7 +227,6 @@ impl HoldingsHistory for LedgerHoldings {
     }
 }
 
-/// `chooseInterval`: the finest candle size whose points fit a chart and whose window to now fits one read.
 pub fn choose_interval(from: i64, to: i64, now: i64) -> Option<&'static str> {
     INTERVALS.into_iter().find(|i| {
         let ms = timeframe_ms(i);
@@ -211,19 +234,16 @@ pub fn choose_interval(from: i64, to: i64, now: i64) -> Option<&'static str> {
     })
 }
 
-/// `bucketOf`: the interval itself, up to a day.
 pub fn bucket_of(interval: &str) -> i64 {
     (timeframe_ms(interval) / 1000).min(DAY_SECONDS)
 }
 
-/// The moments drawn and whether the end is live (`gridOf`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Grid {
     pub samples: Vec<i64>,
     pub live: bool,
 }
 
-/// `gridOf`.
 pub fn grid_of(from: i64, to: i64, now: i64, interval: &str) -> Option<Grid> {
     let bucket = bucket_of(interval) * 1000;
     let frame = timeframe_ms(interval);
@@ -255,9 +275,6 @@ enum Leg {
     OtherFlows,
 }
 
-/// `legOf(classify(...))`: which bridge leg a ledger reason feeds, from `activity-kind.ts`'s tables. Trades, converts and
-/// order reservations feed none (they are the market move). No rail or product reaches this read, so a welcome grant is
-/// a deposit and a convert fill a trade, as `classify` makes them without one.
 fn leg_of(module: &str, reason: &str) -> Option<Leg> {
     let key = format!("{module}/{reason}");
     match key.as_str() {
@@ -266,6 +283,9 @@ fn leg_of(module: &str, reason: &str) -> Option<Leg> {
             Some(Leg::Withdrawals)
         }
         "market/market.listing_fee" | "market/market.premium_placement" => Some(Leg::Fees),
+        "partner/deposit" => Some(Leg::Deposits),
+        "partner/withdrawal" => Some(Leg::Withdrawals),
+        "partner/fee" => Some(Leg::Fees),
         "trade/trade.fill"
         | "trade/trade.fill.mm_maker"
         | "trade/trade.fill.buyback"
@@ -281,8 +301,6 @@ fn leg_of(module: &str, reason: &str) -> Option<Leg> {
         | "p2p/p2p.escrow.lock"
         | "p2p/p2p.escrow.release"
         | "p2p/p2p.escrow.refund" => None,
-        // Every other row of the exact table is a kind that feeds the other flows, and none of them is a
-        // `fee.charged`, so `KIND_BY_REASON` decides only for a reason outside it.
         _ if reason == "fee.charged" => Some(Leg::Fees),
         _ => Some(Leg::OtherFlows),
     }
@@ -296,8 +314,6 @@ struct Row {
     fee: Amount,
 }
 
-/// What the replay reads: one answer per owner, the interval, the moments, whether the end is live, and each
-/// non-dollar coin's candles (`None`: the coin has no market).
 pub struct ValueInputs {
     pub histories: Vec<Holdings>,
     pub interval: &'static str,
@@ -306,7 +322,6 @@ pub struct ValueInputs {
     pub closes: HashMap<String, Option<CloseSeries>>,
 }
 
-/// `coinsOf`: every coin that is not a dollar coin, held at any point or moved in the range, in code-unit order.
 pub fn coins_of(histories: &[Holdings]) -> Vec<String> {
     let mut coins = BTreeSet::new();
     for h in histories {
@@ -387,7 +402,6 @@ fn replay(input: &ValueInputs) -> Replay<'_> {
     }
 }
 
-/// One row of the holdings change.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChangeRow {
     pub asset_id: String,
@@ -401,7 +415,6 @@ fn money(a: Option<Amount>) -> Json {
     a.map_or(Json::Null, |v| Json::str(format_amount(v)))
 }
 
-/// `bankHoldingsChangeSchema`'s answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HoldingsChange {
     pub from: i64,
@@ -441,7 +454,6 @@ impl HoldingsChange {
     }
 }
 
-/// `holdingsChange`: what rose and fell in amount between the first and last samples, per coin.
 pub fn holdings_change(input: &ValueInputs) -> HoldingsChange {
     let r = replay(input);
     let first = input.samples.first().copied().unwrap_or_default();
@@ -474,7 +486,6 @@ pub fn holdings_change(input: &ValueInputs) -> HoldingsChange {
     }
 }
 
-/// One moment's value: `None` when a coin held then has no price, with the coins named.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Point {
     pub at: i64,
@@ -482,7 +493,6 @@ pub struct Point {
     pub missing: Vec<String>,
 }
 
-/// `bankValueBridgeSchema`'s answer: every leg `None` when any part has no price.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bridge {
     pub opening: Option<Amount>,
@@ -490,6 +500,7 @@ pub struct Bridge {
     pub withdrawals: Option<Amount>,
     pub fees: Option<Amount>,
     pub other_flows: Option<Amount>,
+    pub flow_free: bool,
     pub market_move: Option<Amount>,
     pub closing: Option<Amount>,
     pub missing: Vec<String>,
@@ -547,6 +558,7 @@ impl ValueOverTime {
                     ("withdrawalsUsd", money(b.withdrawals)),
                     ("feesUsd", money(b.fees)),
                     ("otherFlowsUsd", money(b.other_flows)),
+                    ("flowFree", Json::Bool(b.flow_free)),
                     ("marketMoveUsd", money(b.market_move)),
                     ("closingUsd", money(b.closing)),
                     ("missing", missing_json(&b.missing)),
@@ -556,7 +568,6 @@ impl ValueOverTime {
     }
 }
 
-/// `valueOverTime`.
 pub fn value_over_time(input: &ValueInputs) -> ValueOverTime {
     let r = replay(input);
     let bucket = bucket_of(input.interval) * 1000;
@@ -597,6 +608,7 @@ pub fn value_over_time(input: &ValueInputs) -> ValueOverTime {
     let opening = points.first().unwrap_or(&empty);
     let closing = points.last().unwrap_or(&empty);
 
+    let mut flow_free = true;
     let mut deposits: Amount = Amount::ZERO;
     let mut withdrawals: Amount = Amount::ZERO;
     let mut fees: Amount = Amount::ZERO;
@@ -615,6 +627,12 @@ pub fn value_over_time(input: &ValueInputs) -> ValueOverTime {
         .iter()
         .filter(|row| input.live || row.bucket_start < end)
     {
+        if matches!(
+            row.leg,
+            Some(Leg::Deposits | Leg::Withdrawals | Leg::OtherFlows)
+        ) {
+            flow_free = false;
+        }
         if row.leg.is_none() && row.fee == Amount::ZERO {
             continue;
         }
@@ -650,6 +668,7 @@ pub fn value_over_time(input: &ValueInputs) -> ValueOverTime {
         withdrawals: usd(withdrawals),
         fees: usd(fees),
         other_flows: usd(other),
+        flow_free: known && flow_free && points.iter().all(|p| p.value.is_some()),
         market_move: usd(market_move),
         closing: closing.value,
         missing,
@@ -671,7 +690,6 @@ pub(crate) mod tests {
 
     pub const DAY: i64 = 86_400_000;
 
-    /// 2026-10-<d> at `hour`, UTC.
     pub fn day(d: i64, hour: i64) -> i64 {
         days_from_civil(2026, 10, d) * DAY + hour * 3_600_000
     }
@@ -710,8 +728,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// Day 2: TEST 1000 USDT deposited. Day 3: 1 BTC bought for 500 USDT, 0.01 BTC fee. Day 4: 0.5 BTC moved to the
-    /// person's own Space, and 100 USDT withdrawn.
     pub fn main_history() -> Holdings {
         history(
             &[("BTC", "0.5"), ("USDT", "400")],
@@ -748,7 +764,6 @@ pub(crate) mod tests {
         )
     }
 
-    /// Daily BTC/USDT candles: the one opening on day d closes at 100d.
     pub fn daily(first: i64) -> CloseSeries {
         CloseSeries {
             market: "BTC/USDT".to_owned(),
@@ -910,6 +925,28 @@ pub(crate) mod tests {
         assert_eq!((sol.start_price, sol.end_price), (None, None));
     }
 
+    // Catches: a deposit and its reversal netting to zero and painting a cash movement as a gain.
+    #[test]
+    fn a_reversed_deposit_is_not_a_flow_free_history() {
+        let btc = [("BTC", Some(daily(0)))];
+        let run = |moves| {
+            value_over_time(&inputs(
+                vec![history(&[("BTC", "1")], moves)],
+                samples(),
+                false,
+                &btc,
+            ))
+        };
+        let clean = run(vec![]);
+        assert!(clean.bridge.flow_free);
+        let reversal = run(vec![
+            mv(2, "USDT", "ledger", "deposit.credited", "1000", "0", "0"),
+            mv(3, "USDT", "ledger", "deposit.reversed", "0", "1000", "0"),
+        ]);
+        assert_eq!(reversal.bridge.deposits, Some(Amount::ZERO));
+        assert!(!reversal.bridge.flow_free);
+    }
+
     fn bridge_text(b: &Bridge) -> Vec<Option<String>> {
         [
             b.opening,
@@ -1037,5 +1074,89 @@ pub(crate) mod tests {
         )
         .unwrap();
         assert!(parse_holdings(&bad).is_err());
+    }
+
+    #[test]
+    fn a_partner_held_record_sorts_a_pay_in_a_payout_the_partners_fee_and_an_own_move_into_their_legs()
+     {
+        use crate::partner::{AccountRef, Balance, FEES_OWNER, Move, PAY_INS_OWNER, PAYOUTS_OWNER};
+        const ME: &str = "me";
+        let main = AccountRef::main(ME, "USDT");
+        let space = AccountRef {
+            space_id: Some("space-1".to_owned()),
+            ..main.clone()
+        };
+        let mv = |id: &str, from: &AccountRef, to: &AccountRef, amount: &str, at: i64| Move {
+            id: id.to_owned(),
+            key: id.to_owned(),
+            from: from.clone(),
+            to: to.clone(),
+            amount: parse_amount(amount).unwrap(),
+            moved_at: Instant(at),
+            label: "TEST partner",
+            payees: None,
+            sent_to: None,
+        };
+        let record = vec![
+            mv(
+                "m0",
+                &AccountRef::main(PAY_INS_OWNER, "USDT"),
+                &main,
+                "5",
+                day(0, 12),
+            ),
+            mv(
+                "m1",
+                &AccountRef::main(PAY_INS_OWNER, "USDT"),
+                &main,
+                "1000",
+                day(1, 12),
+            ),
+            mv("m2", &main, &space, "200", day(2, 12)),
+            mv(
+                "m3",
+                &main,
+                &AccountRef::main(PAYOUTS_OWNER, "USDT"),
+                "100",
+                day(3, 12),
+            ),
+            mv(
+                "m4",
+                &main,
+                &AccountRef::main(FEES_OWNER, "USDT"),
+                "1",
+                day(3, 12),
+            ),
+        ];
+        let reported = |account: &AccountRef, amount: &str| Balance {
+            account: account.clone(),
+            amount: Some(parse_amount(amount).unwrap()),
+            as_of: Some(Instant(day(5, 0))),
+            unavailable: false,
+            label: "TEST partner",
+        };
+        let balances = vec![reported(&main, "704"), reported(&space, "200")];
+        let held = partner_holdings(ME, &balances, &record, day(1, 0)).unwrap();
+        assert_eq!(held.movements.len(), 5);
+        let out = value_over_time(&inputs(vec![held], samples(), false, &[]));
+        assert_eq!(
+            values(&out),
+            vec![s("5"), s("1005"), s("1005"), s("904"), s("904")]
+        );
+        let b = &out.bridge;
+        assert_eq!(b.opening.map(format_amount), s("5"));
+        assert_eq!(b.deposits.map(format_amount), s("1000"));
+        assert_eq!(b.withdrawals.map(format_amount), s("100"));
+        assert_eq!(b.fees.map(format_amount), s("1"));
+        assert_eq!(b.other_flows.map(format_amount), s("0"));
+        assert_eq!(b.market_move.map(format_amount), s("0"));
+        assert_eq!(b.closing.map(format_amount), s("904"));
+
+        let unknown = Balance {
+            amount: None,
+            as_of: None,
+            ..reported(&main, "0")
+        };
+        assert!(partner_holdings(ME, &[unknown], &record, day(1, 0)).is_err());
     }
 }

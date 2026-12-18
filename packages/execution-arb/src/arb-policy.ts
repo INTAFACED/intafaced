@@ -1,9 +1,3 @@
-/**
- * execution.arbitrage product policy — external-only scan honesty (§28 / D26-P1-X4).
- *
- * Consolidates the public posture from `arbitrage.ts`. Rides execution.sor cost
- * model only — no second ranking rule, no default spread/mid, no bridge fantasy.
- */
 import { ARB_LEGS_ATOMIC } from './arb-legs.js';
 import {
   CROSS_EXCHANGE_DEFAULT_MID,
@@ -16,7 +10,6 @@ export const ARB_BRIDGE_FANTASY_REFUSE_REASON = 'bridge_fantasy' as const satisf
 
 export type ArbitragePolicySummary = ReturnType<typeof describeArbitragePolicy>;
 
-/** Public honesty board for execution.arbitrage external-only scanner. */
 export function describeArbitragePolicy() {
   return {
     externalOnlyV1: true as const,

@@ -1,4 +1,3 @@
-// volt-room: /trade/vaults
 import { useState, type ReactNode } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { MonitorTemplate, type RoomState } from '@intafaced/ui/lit/templates';
@@ -7,19 +6,14 @@ import { ScrollTable, Waiting } from '../../more';
 import { usePolled } from '../../protocol';
 import { useSession } from '../../session';
 import { useVenueMode } from '../use-venue-mode';
+import { useVenueLoading } from '../venue-loading';
 import { draftId, keys, type VenueUp, type VenueVault, type VenueVaultHoldings } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
-import { TestMark, VenueFrame, WalletBar } from '../venue/volt/VoltVenue';
+import { WalletBar, useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
+import { VenueFrame } from '../venue/volt/VoltVenue';
 import { vaultsCopy } from './vaults-copy';
-
-/**
- * Venue vaults (`/trade/vaults`, J-derivatives-31): the vaults the venue lists, each with its lock-up, leader profit share,
- * value and past return as the venue publishes them, and the person's own positions in them with each lock-up's end. A
- * deposit and a withdrawal are each one signed venue transfer, sent once under its own key; before a lock-up ends the
- * venue refuses the withdrawal at prepare, so nothing is signed. Every figure is the venue's own; one it doesn't publish
- * reads "not published". The vault and the money in it are the venue's, and the ledger posts nothing.
- */
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 
 type T = ReturnType<typeof vaultsCopy.useCopy>['t'];
 const USDC = 'USDC';
@@ -28,6 +22,7 @@ const DAY_S = 86_400;
 export function VaultsRoom() {
   const { t } = vaultsCopy.useCopy();
   const mode = useVenueMode();
+  const loading = useVenueLoading(mode);
   const { userId } = useSession();
   const off = (state: RoomState) => <MonitorTemplate title={t('title')} state={state} mode="pro" figures={[]} />;
   if (!userId)
@@ -37,7 +32,7 @@ export function VaultsRoom() {
       body: t('signedOutBody'),
       action: { label: t('signIn'), href: `/login?redirect=${encodeURIComponent(location.pathname + location.search)}` },
     });
-  if (mode.mode === 'checking') return off({ kind: 'loading' });
+  if (mode.mode === 'checking') return off(loading);
   if (mode.mode === 'off' || !mode.status.available)
     return off({ kind: 'refused', refusal: { variant: 'parked', title: t('title'), body: t('venueOff') } });
   const status = mode.status;
@@ -51,7 +46,6 @@ export function VaultsRoom() {
         figures={[]}
         actions={
           <div className="lt-stack">
-            <TestMark test={status.test} />
             <WalletBar />
           </div>
         }
@@ -67,23 +61,21 @@ export function VaultsRoom() {
 }
 
 function AsOf({ iso, t }: { iso: string | null | undefined; t: T }) {
+  const { timeZone } = usePreferences();
   if (!iso) return <span data-as-of="">{t('asOfUnknown')}</span>;
-  return <span data-as-of={iso}>{t('asOf', { time: new Date(iso).toLocaleString() })}</span>;
+  return <span data-as-of={iso}>{t('asOf', { time: stamp(iso, timeZone) })}</span>;
 }
 
-/** A whole number of basis points as a percent with two places, sign kept (`-35` → `-0.35`). */
 function bpsPercent(bps: number): string {
   const sign = bps < 0 ? '-' : '';
   const abs = Math.abs(bps);
   return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
 }
 
-/** A lock-up in seconds in words: whole days, else whole hours; `null` is not published. */
 function lockUpText(t: T, seconds: number | null): string {
   if (seconds === null) return t('notPublished');
-  if (seconds === DAY_S) return t('oneDay');
-  if (seconds % DAY_S === 0) return t('days', { n: String(seconds / DAY_S) });
-  return t('hours', { n: String(Math.round(seconds / 3600)) });
+  if (seconds % DAY_S === 0) return t('days', { count: String(seconds / DAY_S) });
+  return t('hours', { count: String(Math.round(seconds / 3600)) });
 }
 
 const shortAddress = (a: string) => (a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
@@ -107,9 +99,7 @@ function Room({ status }: { status: VenueUp }) {
   return (
     <>
       <section className="lt-stack" data-testid="vaults-list" aria-label={t('listTitle', { venue })}>
-        <h2>
-          {t('listTitle', { venue })} <TestMark test={status.test} />
-        </h2>
+        <h2>{t('listTitle', { venue })}</h2>
         <p className="lt-hint" data-testid="vaults-source">
           {t('source', { venue })} · <AsOf iso={list.data?.asOf} t={t} />
         </p>
@@ -142,7 +132,7 @@ function Room({ status }: { status: VenueUp }) {
                 <td data-cell="return" data-value={v.pastReturn ? `${v.pastReturn.bps}/${v.pastReturn.days}` : ''}>
                   {v.pastReturn === null
                     ? t('notPublished')
-                    : t('pastReturn', { percent: bpsPercent(v.pastReturn.bps), days: String(v.pastReturn.days) })}
+                    : t('pastReturn', { percent: bpsPercent(v.pastReturn.bps), count: String(v.pastReturn.days) })}
                 </td>
                 <td>
                   {owner ? (
@@ -196,6 +186,7 @@ function Positions({
   onWithdraw: (vault: VenueVault, amount: string) => void;
   t: T;
 }) {
+  const { timeZone } = usePreferences();
   const positions = holdings.data?.value.positions ?? [];
   return (
     <section className="lt-stack" data-testid="vault-positions" aria-label={t('positionsTitle')}>
@@ -222,7 +213,7 @@ function Positions({
                   {t('valueOf', { amount: displayAmount(p.equity, 2), asset: p.asset })}
                 </td>
                 <td data-cell="ends" data-value={p.lockUpEndsAt}>
-                  {new Date(p.lockUpEndsAt).toLocaleString()}
+                  {stamp(p.lockUpEndsAt, timeZone)}
                 </td>
                 <td>
                   {vault ? (
@@ -271,12 +262,9 @@ export function MoveForm({
   const [stage, setStage] = useState<Stage>({ at: 'idle' });
   const [problem, setProblem] = useState<string | null>(null);
   const balances = usePolled((signal) => api.balances(owner, signal), `vaults:free:${owner}`, VENUE_POLL_MS);
-  // Free USDC is the venue's figure once it has answered; before then it is unknown, never a zero of ours, and a deposit
-  // can't be reviewed against it.
   const free = balances.data ? freeOf(balances.data.value) : null;
   const unread = direction === 'deposit' && free === null;
 
-  /** The venue's figures now: free USDC, this vault's position and its lock-up end, and the transfers. */
   const figures = async (): Promise<Figures | null> => {
     const [b, h] = await Promise.all([api.balances(owner), api.vaultHoldings(owner)]);
     if (!b.ok || !h.ok) return null;
@@ -293,7 +281,6 @@ export function MoveForm({
       return setProblem(t('badAmount', { amount }));
     }
     if (value <= 0n) return setProblem(t('badAmount', { amount }));
-    // A deposit above the venue's own free figure, as it last reported it, is refused here; nothing is signed.
     if (direction === 'deposit') {
       if (free === null) return setProblem(t('freeReading', { venue }));
       if (value > parseAmount(free)) return setProblem(t('tooMuch', { venue, free, amount: formatAmount(value) }));
@@ -302,7 +289,6 @@ export function MoveForm({
   };
 
   const send = async (from: { amount: string; key: string }, again: boolean) => {
-    // Only the amount and key are carried on: `from` is a stage object, and its own `at` must not override the new one.
     const s = { amount: from.amount, key: from.key };
     const prior = stage.at === 'done' ? stage : null;
     setStage({ at: 'sending', ...s });
@@ -374,16 +360,15 @@ export function MoveForm({
   );
 }
 
-/** The venue's refusal in its own words; a refusal at prepare (before the wallet) also says nothing was signed. */
 function Refused({ stage, venue, t }: { stage: Extract<Stage, { at: 'refused' }>; venue: string; t: T }) {
-  // The venue names the lock-up's end as an ISO time in its refusal; it is shown again in the person's own time.
+  const { timeZone } = usePreferences();
   const ends = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/.exec(stage.message)?.[0] ?? null;
   return (
     <div role="alert" className="lt-refusal" data-testid="vault-refused" data-before-wallet={stage.beforeWallet ? 'true' : 'false'}>
       <p>{t('refused', { venue, detail: stage.message })}</p>
       {ends ? (
         <p data-testid="vault-refused-ends" data-value={ends}>
-          {t('lockUpEnds', { time: new Date(ends).toLocaleString() })}
+          {t('lockUpEnds', { time: stamp(ends, timeZone) })}
         </p>
       ) : null}
       {stage.beforeWallet ? <p data-testid="vault-nothing-signed">{t('nothingSigned')}</p> : null}
@@ -406,6 +391,7 @@ function Done({
   onAgain: () => void;
   t: T;
 }) {
+  const { timeZone } = usePreferences();
   const accepted = stage.result.kind === 'outcome' && stage.result.outcome.accepted;
   const nonce = stage.result.kind === 'outcome' ? stage.result.nonce : null;
   const transfer = stage.after?.holdings.transfers.find((x) => x.nonce === nonce) ?? null;
@@ -418,7 +404,7 @@ function Done({
           amount: stage.amount,
           vault: vault.name,
           position: stage.after.position ?? '0',
-          ends: stage.after.ends ? new Date(stage.after.ends).toLocaleString() : t('asOfUnknown'),
+          ends: stage.after.ends ? stamp(stage.after.ends, timeZone) : t('asOfUnknown'),
           before: stage.before.free,
           after: stage.after.free,
           venue,

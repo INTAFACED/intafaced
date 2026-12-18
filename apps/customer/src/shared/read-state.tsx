@@ -9,10 +9,6 @@ import { canTryAgain, failureRawCode } from './failure-words';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/**
- * A read on its way, a read that failed and the two together, drawn from the Volt kit. The words, the roles and when Try
- * again shows are the old kit's `Loading` and `Failure` (shared/ui.tsx), from the same copy and `failure-words.ts`.
- */
 export function ReadLoading({ label }: { label?: ReactNode }) {
   const { Copy } = uiCopy.useCopy();
   return (
@@ -32,7 +28,6 @@ export function ReadFailure({ result, retry }: { result: Failed; retry?: () => v
       </Button>
     ) : null;
   if (isServiceNotConnected(result.code)) {
-    // The gateway's own text is never shown for this answer: say plainly that the service is not connected here.
     return (
       <div data-testid="failure" className="lt-refusal" data-refusal="parked" role="status">
         <p className="lt-refusal-title">
@@ -48,7 +43,6 @@ export function ReadFailure({ result, retry }: { result: Failed; retry?: () => v
   const uncertain = result.reason === 'uncertain';
   const rawCode = failureRawCode(result);
   if (rawCode && !result.messageCopy) {
-    // Customers never read a raw code: the same plain sentences the other rooms use for typed refusals.
     const words = refusalCopy(result.code ?? rawCode);
     return (
       <div data-testid="failure" className="lt-refusal" data-refusal={variant} role={uncertain ? 'alert' : 'status'}>
@@ -83,7 +77,6 @@ export function ReadFailure({ result, retry }: { result: Failed; retry?: () => v
   );
 }
 
-/** A read's three states: on its way, failed with its words and Try again, or its data. */
 export function ReadView<T>({
   resource,
   reload,

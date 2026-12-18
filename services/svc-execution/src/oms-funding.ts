@@ -1,11 +1,3 @@
-/**
- * OMS venue funding-rate observation door.
- *
- * A FundingRate is a rumour with a timestamp — never a ledger input
- * (Doctrine §0.6). Missing injection / throw is observe_failed, not a
- * invented 0 rate. Null mark / index stay null. Internal venues refused.
- * Symbol is required — MarketDataAdapter.fundingRate is per-instrument.
- */
 import type { VenueKind } from '@intafaced/venue-adapter';
 import type { FundingRate } from '@intafaced/venue-contracts';
 
@@ -18,8 +10,8 @@ export type OmsFundingInput = {
   readonly fundingByVenue?: Readonly<Record<string, OmsFundingFn>>;
 };
 
-export type OmsFundingOk = { readonly ok: true; readonly funding: FundingRate };
-export type OmsFundingRefuse =
+type OmsFundingOk = { readonly ok: true; readonly funding: FundingRate };
+type OmsFundingRefuse =
   | { readonly ok: false; readonly reason: 'internal_venue'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'observe_failed'; readonly detail: string };
 

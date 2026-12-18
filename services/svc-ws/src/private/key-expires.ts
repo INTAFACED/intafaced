@@ -1,7 +1,3 @@
-/**
- * API-key expiresAt on `/private/stream`.
- * Past expiresAt drops the seat. Missing clock refuses. Never invent an expiry.
- */
 export class KeyExpiresError extends Error {
   constructor(
     message: string,
@@ -12,7 +8,7 @@ export class KeyExpiresError extends Error {
   }
 }
 
-export function requireNow(value: Date | string | number | null | undefined): Date {
+function requireNow(value: Date | string | number | null | undefined): Date {
   if (value === null || value === undefined) {
     throw new KeyExpiresError('clock is required', 'auth.clock_missing');
   }
@@ -26,7 +22,6 @@ export function requireNow(value: Date | string | number | null | undefined): Da
   return at;
 }
 
-/** Identity body only. Never invent an expiry. */
 export function optionalExpiresAt(body: unknown): Date | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const rec = body as Record<string, unknown>;
@@ -39,8 +34,7 @@ export function optionalExpiresAt(body: unknown): Date | undefined {
   return at;
 }
 
-/** After expiresAt the stream drops. Missing expiry stays open. Missing clock refuses. */
-export function keyPastExpiresAt(expiresAt: Date | string | null | undefined, now: Date | string | number | null | undefined): boolean {
+function keyPastExpiresAt(expiresAt: Date | string | null | undefined, now: Date | string | number | null | undefined): boolean {
   const clock = requireNow(now);
   if (expiresAt === null || expiresAt === undefined) return false;
   if (typeof expiresAt === 'string' && expiresAt.trim() === '') return false;

@@ -1,12 +1,3 @@
-//! A session's background runs against a real Postgres (`TEST_DATABASE_URL_AGENTS` or `TEST_DATABASE_URL`, a server
-//! whose admin database name ends in `_test`), each test in its own throwaway database migrated by the crate's own
-//! runner. Without a URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Ported case for case from `services/svc-agents/src/runs/background.db.test.ts`: through the `AgentsDoor` with a
-//! signed principal, with the real runtime and meter. The ledger and the bus are fakes; the engine is the crate's
-//! deterministic mock under the id `primary`, wrapped so every call it is asked is seen (the TypeScript's `calls`).
-//! The ticker is called by hand with a step time of 0, so each call is one boundary: a step in flight makes its call,
-//! and a running run starts its next step.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -46,10 +37,6 @@ use svc_agents::runtime::guardrails::{parse_guardrail, serialise_guardrail};
 use svc_agents::runtime::{Rt, Runtime};
 use svc_agents::self_freeze::{Reading, SelfFreezeRead, Unavailable};
 
-// ── The fakes ───────────────────────────────────────────────────────────────
-
-/// `MemoryLedger` as far as these tests read it: each recipe booked once under its key, every person's available
-/// balance, `houseFees('agents', 'IFC')` and the journal's reasons.
 #[derive(Default)]
 struct Book {
     by_key: BTreeMap<String, String>,
@@ -83,7 +70,6 @@ impl FakeLedger {
     fn house(&self) -> Amount {
         self.0.lock().unwrap().house
     }
-    /// `ledger.journal().filter(t => t.reason.startsWith('charge.'))`.
     fn charges(&self) -> Vec<&'static str> {
         self.0.lock().unwrap().journal.clone()
     }
@@ -132,7 +118,6 @@ impl Bus for FakeBus {
     }
 }
 
-/// The person's partner holds their money and refuses every collect (`insufficient_funds`), counting each ask.
 #[derive(Default, Clone)]
 struct RefusingPartner(Arc<Mutex<u32>>);
 
@@ -161,7 +146,6 @@ impl UsagePayment for RefusingPartner {
     }
 }
 
-/// The ledger's own charge (`ledgerOnlyPayment`).
 struct LedgerPays;
 
 impl UsagePayment for LedgerPays {
@@ -180,7 +164,6 @@ impl UsagePayment for LedgerPays {
     }
 }
 
-/// `MemorySelfFreezeRead`: the people frozen, by the freeze's start.
 #[derive(Default, Clone)]
 struct Freezes(Arc<Mutex<BTreeMap<String, String>>>);
 
@@ -195,7 +178,6 @@ impl SelfFreezeRead for Freezes {
     }
 }
 
-/// The mock engine, with every request it is asked recorded (the TypeScript's `calls`).
 struct Seen {
     mock: MockProvider,
     asked: Mutex<Vec<Vec<ChatMessage>>>,
@@ -223,11 +205,8 @@ impl Provider for Seen {
     }
 }
 
-// ── The world a test runs in ────────────────────────────────────────────────
-
 const USER: &str = "41414141-4141-4141-8141-414141414141";
 const OTHER: &str = "42424242-4242-4242-8242-424242424242";
-/// A person with no funds, so a stop's settlement is refused by the ledger.
 const UNFUNDED: &str = "44444444-4444-4444-8444-444444444444";
 const SECRET: &str = "an-agents-background-run-db-test-secret";
 const ASK: &str = "TEST: check each market";
@@ -240,7 +219,6 @@ fn now() -> Instant {
     svc_agents::door::system_now()
 }
 
-/// `SETTINGS`.
 fn settings() -> Settings {
     Settings {
         max_steps: Some(10),
@@ -256,7 +234,6 @@ struct World {
 }
 
 impl World {
-    /// `beforeEach`: the mock engine, the probe agent, and 1000 IFC for USER and OTHER.
     fn new() -> Option<World> {
         let db = TestDb::new()?;
         let mut sink = Vec::new();
@@ -276,7 +253,6 @@ impl World {
             }),
             freezes: Freezes::default(),
         };
-        // `runtime.registerAgent(PROBE)`.
         let raw = r#"{"agentId":"probe","version":1,"capacityMode":"confirm_each","tools":[{"name":"trade.quote","module":"trade","mode":"read"}],"limits":{"maxActionsPerSession":50,"maxOutputTokensPerCall":64,"maxSpendPerSession":null,"allowedModules":["trade"],"allowedTasks":["plan"]}}"#;
         let stored =
             serialise_guardrail(&parse_guardrail(&json::parse(raw).unwrap()).unwrap()).compact();
@@ -291,8 +267,6 @@ impl World {
         Some(w)
     }
 
-    /// `createAgentsRouter(deps(overrides))`: the real runtime and meter (metering on, the ledger's own charge unless
-    /// `payment` says otherwise), the deterministic engine, and the settings given.
     fn door(&self, settings: Settings, payment: Box<dyn UsagePayment>) -> AgentsDoor {
         let table = parse_routing_table(
             r#"{"routes":[{"task":"plan","providerId":"primary","model":"reasoning-lg","maxOutputTokens":64,"price":{"inputPerMillion":"3","outputPerMillion":"15"}}]}"#,
@@ -320,8 +294,6 @@ impl World {
             services: ServiceAuth::unwired(),
             env,
             now,
-            // The TypeScript suite's pool (`max: 6`): a stop holds its run's lock on one connection while the step's
-            // call uses others.
             store: db::open(&self.db.url, "svc-agents", 6, false).unwrap(),
             gateway: GatewaySlice {
                 gateway: Arc::new(Gateway::new(vec![self.seen.clone()], table)),
@@ -345,7 +317,6 @@ impl World {
         self.door(settings(), Box::new(LedgerPays))
     }
 
-    /// `calls`: every engine call made, by its messages.
     fn calls(&self) -> Vec<Vec<ChatMessage>> {
         self.seen.asked.lock().unwrap().clone()
     }
@@ -354,7 +325,6 @@ impl World {
         self.db.count("SELECT count(*) FROM agents.usage_records")
     }
 
-    /// The business key each metered call was made under, in order.
     fn metered_keys(&self) -> Vec<String> {
         self.db
             .client()
@@ -381,7 +351,6 @@ macro_rules! world_or_skip {
     };
 }
 
-/// `advanceSessionRuns(sql, runtime, 0)`.
 fn tick(door: &AgentsDoor) {
     let x = Rt {
         rt: door.runtime(),
@@ -392,8 +361,6 @@ fn tick(door: &AgentsDoor) {
     };
     background::advance(&x, 0, 50).unwrap();
 }
-
-// ── The door ────────────────────────────────────────────────────────────────
 
 fn signed(user: &str) -> Vec<(String, String)> {
     let raw = Json::obj([
@@ -463,7 +430,6 @@ fn ok(answer: (u16, Json)) -> Json {
         .unwrap()
 }
 
-/// `rejects.toMatchObject({ code, message })`.
 fn refused(answer: (u16, Json)) -> (String, String) {
     assert_ne!(answer.0, 200, "not refused: {}", answer.1.compact());
     let e = answer.1.get("error").unwrap();
@@ -526,7 +492,6 @@ fn start_input(session: &str, request_id: &str, steps: i64, notice: &str) -> Jso
     ])
 }
 
-/// `begin(steps, requestId, notice)`: USER opens a session and starts a run on it.
 fn begin(door: &AgentsDoor, steps: i64, request_id: &str, notice: &str) -> Json {
     let session = open_session(door, USER);
     ok(call(
@@ -560,8 +525,6 @@ fn assistant(text: &str) -> ChatMessage {
     }
 }
 
-// ── The cases ───────────────────────────────────────────────────────────────
-
 #[test]
 fn a_background_run_goes_on_without_the_caller_one_metered_call_per_step_completes_and_is_announced_once()
  {
@@ -579,7 +542,6 @@ fn a_background_run_goes_on_without_the_caller_one_metered_call_per_step_complet
     assert!(arr(&run, "steps").is_empty());
     let run_id = s(&run, "runId");
 
-    // The same request id again is that run; nothing new is made.
     let again = ok(call(
         &door,
         USER,
@@ -606,13 +568,11 @@ fn a_background_run_goes_on_without_the_caller_one_metered_call_per_step_complet
     assert_eq!(step_states(&done), ["done", "done"]);
     let second = s(&arr(&done, "steps")[1], "reply");
     assert_eq!(s(&done, "reply"), second);
-    // One call per step, each under its own business key, each metered once.
     assert_eq!(
         w.metered_keys(),
         [format!("bg:{run_id}:1"), format!("bg:{run_id}:2")]
     );
     assert_eq!(w.usage(), 2);
-    // The second step goes on from the first one's stored reply.
     let calls = w.calls();
     assert_eq!(calls.len(), 2);
     let first = s(&arr(&done, "steps")[0], "reply");
@@ -663,7 +623,7 @@ fn a_paused_run_starts_no_further_step_and_refuses_a_new_request_resumed_it_goes
     let w = world_or_skip!();
     let door = w.plain();
     let run_id = s(&begin(&door, 5, "background:db:run", "email"), "runId");
-    tick(&door); // step 1 in flight
+    tick(&door);
     ok(call(
         &door,
         USER,
@@ -671,7 +631,7 @@ fn a_paused_run_starts_no_further_step_and_refuses_a_new_request_resumed_it_goes
         &by_id(&run_id),
         false,
     ));
-    tick(&door); // step 1's call finishes; no step 2
+    tick(&door);
     tick(&door);
     tick(&door);
     let paused = get(&door, USER, &run_id);
@@ -696,11 +656,10 @@ fn a_paused_run_starts_no_further_step_and_refuses_a_new_request_resumed_it_goes
     ));
     assert_eq!(s(&resumed, "state"), "running");
     assert!(matches!(resumed.get("resumedAt"), Some(Json::String(_))));
-    tick(&door); // step 2 in flight
-    tick(&door); // step 2 done, step 3 in flight
+    tick(&door);
+    tick(&door);
     let after = get(&door, USER, &run_id);
     assert_eq!(step_states(&after), ["done", "done", "in_flight"]);
-    // Step 1 is never called again: step 2 is built on its stored reply.
     assert_eq!(
         w.metered_keys(),
         [format!("bg:{run_id}:1"), format!("bg:{run_id}:2")]
@@ -712,7 +671,6 @@ fn a_paused_run_starts_no_further_step_and_refuses_a_new_request_resumed_it_goes
         assistant(&s(&arr(&paused, "steps")[0], "reply"))
     );
 
-    // Running, a follow-up is one more step whose messages carry it.
     let grown = ok(call(&door, USER, "run.background.askMore", &more, false));
     assert_eq!(n(&grown, "stepsTotal"), 6.0);
     assert_eq!(
@@ -727,8 +685,8 @@ fn stop_lets_the_call_in_flight_finish_runs_nothing_more_settles_once_and_a_seco
     let w = world_or_skip!();
     let door = w.plain();
     let run_id = s(&begin(&door, 5, "background:db:run", "email"), "runId");
-    tick(&door); // step 1 in flight
-    tick(&door); // step 1 done, step 2 in flight
+    tick(&door);
+    tick(&door);
     let before = w.ledger.balance(USER);
 
     let stopped = ok(call(
@@ -752,14 +710,11 @@ fn stop_lets_the_call_in_flight_finish_runs_nothing_more_settles_once_and_a_seco
     let settlements = arr(&result, "settlements");
     assert_eq!(settlements.len(), 1);
     assert_eq!(settlements[0].get("settled"), Some(&Json::Bool(true)));
-    // The money invariant: what the person paid is what the house received, and it equals the stop's billed total,
-    // which covers the two steps.
     let billed = amt(&s(&result, "billed"));
     assert!(billed > Amount::ZERO);
     assert_eq!(before - w.ledger.balance(USER), billed);
     assert_eq!(w.ledger.house(), billed);
 
-    // Pressed again: the first result, nothing settled or charged again, nothing called.
     let twice = ok(call(
         &door,
         USER,
@@ -775,13 +730,11 @@ fn stop_lets_the_call_in_flight_finish_runs_nothing_more_settles_once_and_a_seco
     );
     assert_eq!(w.ledger.house(), billed);
 
-    // Nothing further runs, and every metered call is one stored step.
     tick(&door);
     tick(&door);
     assert_eq!(w.calls().len(), 2);
     assert_eq!(w.usage(), 2);
     assert_eq!(arr(&get(&door, USER, &run_id), "steps").len(), 2);
-    // A stopped run takes no more changes.
     assert_eq!(
         refused(call(
             &door,
@@ -794,7 +747,6 @@ fn stop_lets_the_call_in_flight_finish_runs_nothing_more_settles_once_and_a_seco
     );
 }
 
-/// `toMatchObject({ unpaid: 'agents.window_unpaid', billed: '0', settlements: [] })`.
 fn assert_unpaid(stop: &Json) {
     assert_eq!(s(stop, "unpaid"), "agents.window_unpaid");
     assert_eq!(s(stop, "billed"), "0");
@@ -815,8 +767,8 @@ fn a_stop_whose_window_the_ledger_refuses_for_funds_names_it_unpaid_charges_noth
         false,
     ));
     let run_id = s(&run, "runId");
-    tick(&door); // step 1 in flight
-    tick(&door); // step 1 done, step 2 in flight
+    tick(&door);
+    tick(&door);
     let stopped = ok(call(
         &door,
         UNFUNDED,
@@ -871,7 +823,6 @@ fn a_stop_whose_window_the_persons_partner_does_not_pay_names_it_unpaid_collects
     let stop = run.get("stop").unwrap().clone();
     assert_unpaid(&stop);
     assert_eq!(*partner.0.lock().unwrap(), 1);
-    // Earned in our book as owed, nothing collected: only the earn is posted for this window.
     assert_eq!(w.ledger.charges(), ["charge.earned"]);
     let twice = ok(call(
         &door,
@@ -940,7 +891,6 @@ fn another_persons_run_id_is_not_found_for_every_read_and_change() {
         refused(call(&door, OTHER, "run.background.askMore", &more, false)),
         not_found
     );
-    // Starting on someone else's session is refused as not found too.
     let mut theirs = start_input(&s(&run, "sessionId"), "background:db:theirs", 1, "inapp");
     if let Json::Object(fields) = &mut theirs {
         for (k, v) in fields.iter_mut() {
@@ -973,7 +923,7 @@ fn a_refused_call_stores_the_step_as_refused_and_fails_the_run_on_its_code_nothi
     let w = world_or_skip!();
     let door = w.plain();
     let run_id = s(&begin(&door, 3, "background:db:run", "email"), "runId");
-    tick(&door); // step 1 in flight
+    tick(&door);
     w.seen.mock.break_with(ProviderError {
         message: "upstream is down".to_owned(),
         provider_id: "primary".to_owned(),
@@ -990,8 +940,6 @@ fn a_refused_call_stores_the_step_as_refused_and_fails_the_run_on_its_code_nothi
     );
     assert_eq!(step_states(&failed), ["refused"]);
     assert_eq!(w.usage(), 0);
-    // The engine refused (an outage reaches no engine at all here: the gateway knows it is down); nothing is called
-    // again and no further step starts.
     let asked = w.calls().len();
     tick(&door);
     assert_eq!(w.calls().len(), asked);
@@ -1045,8 +993,6 @@ fn blank_owner_values_refuse_a_new_run_by_name_and_a_run_longer_than_the_most_st
     );
 }
 
-/// J-wallet-13: no agent runs for the person while their own freeze is on; a run they had stays paused until they
-/// resume it after the lift.
 #[test]
 fn the_persons_own_freeze_refuses_a_new_run_and_a_resume_until_it_is_lifted() {
     let w = world_or_skip!();
@@ -1103,4 +1049,99 @@ fn the_persons_own_freeze_refuses_a_new_run_and_a_resume_until_it_is_lifted() {
         ),
         "running"
     );
+}
+
+#[test]
+fn stop_retry_includes_the_window_already_billed() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use svc_agents::runtime::{self, ThinkInput};
+
+    #[derive(Default)]
+    struct FailSecondRead(AtomicUsize);
+
+    impl UsagePayment for FailSecondRead {
+        fn read(&self, _: &str, _: &str, _: Option<&str>) -> Result<HeldBy, PaymentUnavailable> {
+            match self.0.fetch_add(1, Ordering::SeqCst) {
+                1 => Err(PaymentUnavailable),
+                _ => Ok(HeldBy::Ledger),
+            }
+        }
+
+        fn collect(
+            &self,
+            _: &str,
+            _: &str,
+            _: Amount,
+            _: &str,
+            _: Option<&str>,
+        ) -> Result<Collected, PaymentUnavailable> {
+            unreachable!("the ledger holds the test funds")
+        }
+    }
+
+    let w = world_or_skip!();
+    let door = w.door(settings(), Box::new(FailSecondRead::default()));
+    let run = begin(&door, 1, "two-windows", "inapp");
+    let session_id = s(&run, "sessionId");
+    let run_id = s(&run, "runId");
+    let messages = [user_says(ASK)];
+    let mut expected = Amount::ZERO;
+
+    for (request_id, at) in [
+        ("first-window", now().0 - 3_600_000),
+        ("second-window", now().0),
+    ] {
+        let x = Rt {
+            rt: door.runtime(),
+            pool: door.store().pool().unwrap(),
+            gateway: &door.gateway().gateway,
+            m: door.metering(),
+            now: Instant(at),
+        };
+        let result = runtime::think(
+            &x,
+            &ThinkInput {
+                session_id: &session_id,
+                request_id,
+                task: "plan",
+                system: None,
+                messages: &messages,
+                max_output_tokens: None,
+                team_run: false,
+            },
+        )
+        .unwrap();
+        expected += result.cost;
+    }
+
+    let stop = || call(&door, USER, "run.background.stop", &by_id(&run_id), false);
+    assert_ne!(stop().0, 200);
+    assert!(w.ledger.house() > Amount::ZERO);
+    let answer = ok(stop());
+    assert_eq!(w.ledger.house(), expected);
+    let receipt = answer.get("run").unwrap().get("stop").unwrap();
+    assert_eq!(s(receipt, "billed"), format_amount(expected));
+}
+
+#[test]
+fn an_idle_paused_batch_does_not_starve_a_queued_run() {
+    let w = world_or_skip!();
+    let door = w.plain();
+    for i in 0..50 {
+        let run = begin(&door, 1, &format!("background:db:paused-{i}"), "inapp");
+        let run_id = s(&run, "runId");
+        let paused = ok(call(
+            &door,
+            USER,
+            "run.background.pause",
+            &by_id(&run_id),
+            false,
+        ));
+        assert_eq!(s(&paused, "state"), "paused");
+    }
+    let fresh = begin(&door, 1, "background:db:fresh", "inapp");
+    let fresh_id = s(&fresh, "runId");
+    tick(&door);
+    tick(&door);
+    assert_eq!(s(&get(&door, USER, &fresh_id), "state"), "completed");
 }

@@ -1,20 +1,3 @@
-//! The own-builder slice's tools against a real Postgres (`TEST_DATABASE_URL_AGENTS` or `TEST_DATABASE_URL`, a server
-//! whose admin database name ends in `_test`), each test in its own throwaway database migrated by the crate's own
-//! runner. Without a URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Ported case for case:
-//! - `services/svc-agents/src/own/guardrails.test.ts`, the database cases that reach `own.tool.try`, the reviewer, the
-//!   review list and check, the unpublished sweep, or the person's decisions and reads of held calls (`own.approval.*`,
-//!   `own.approvals`, `own.inbox`, `own.runs`, `own.session.*`), through the `AgentsDoor` with signed principals. Each
-//!   case's setup that is a later slice's call is done here as that call does it: `own.limits.set`,
-//!   `own.consents.grant` and `revoke` are their SQL. What only those calls' answers show (`own.consents.list`) is
-//!   named in each case as owed to its slice.
-//! - `services/svc-agents/src/runtime.test.ts`, the cases that run a tool (`runtime.act`): the tool, place,
-//!   research-only, capacity-mode and withdraw-scope cases, the binding at open, the failed tool, and the tool half of
-//!   the action-log and events cases, on `svc_agents::runtime` directly.
-//!
-//! The support desk, identity's account read and its freeze read are fakes; the bus is an in-memory list that can be
-//! taken down for the approval notice, as the TypeScript's `faulty` bus is.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -62,7 +45,6 @@ use svc_agents::self_freeze::{Reading, SelfFreezeRead, Unavailable};
 
 const USER: &str = "11111111-1111-4111-8111-111111111111";
 const OTHER: &str = "22222222-2222-4222-8222-222222222222";
-/// A support request the desk does not hold: a comment on it is refused for good.
 const MISSING_TICKET: &str = "44444444-4444-4444-8444-444444444444";
 const TICKET: &str = "33333333-3333-4333-8333-333333333333";
 const SECRET: &str = "an-agents-own-guardrails-test-secret-of-32-plus!";
@@ -75,9 +57,6 @@ const TIER_LAWS: &str = r#"{"support":{"published":true,"matrix":{"basic":["supp
 const COMMENT: &str = "support.ticket.comment";
 const SEARCH: &str = "support.kb.search";
 
-// ── The fakes ───────────────────────────────────────────────────────────────
-
-/// What identity answers for the owner's account.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Account {
     Active,
@@ -85,7 +64,6 @@ enum Account {
     Unreachable,
 }
 
-/// Where a held comment says it arrived, and what lets it go.
 type Gate = (mpsc::Sender<()>, Arc<Mutex<mpsc::Receiver<()>>>);
 
 #[derive(Default)]
@@ -93,11 +71,9 @@ struct DeskState {
     searches: Vec<String>,
     comments: Vec<CommentInput>,
     account: Option<Account>,
-    /// While set, a comment says it has reached the desk and waits to be let go: two calls are made to overlap.
     gate: Option<Gate>,
 }
 
-/// The TypeScript's `desk`: one help article, each comment by its key, the owner's account as set.
 #[derive(Clone, Default)]
 struct FakeDesk(Arc<Mutex<DeskState>>);
 
@@ -157,7 +133,6 @@ impl SupportDesk for FakeDesk {
     }
 }
 
-/// `MemorySelfFreezeRead`: nobody frozen.
 struct Open;
 impl SelfFreezeRead for Open {
     fn read(&self, _: &str) -> Result<Reading, Unavailable> {
@@ -165,7 +140,6 @@ impl SelfFreezeRead for Open {
     }
 }
 
-/// `MemoryEventBus` with the TypeScript's `busDown`: while set, the approval notice fails.
 #[derive(Default, Clone)]
 struct FakeBus {
     sent: Arc<Mutex<Vec<(String, String, Json)>>>,
@@ -206,7 +180,6 @@ impl Bus for FakeBus {
     }
 }
 
-/// A ledger that books every charge once under its key (the settle of the events case).
 #[derive(Default, Clone)]
 struct FakeLedger(Arc<Mutex<BTreeMap<String, String>>>);
 impl Ledger for FakeLedger {
@@ -219,8 +192,6 @@ impl Ledger for FakeLedger {
     }
 }
 
-// ── The world ───────────────────────────────────────────────────────────────
-
 const TABLE: &str = r#"{"routes":[
   {"task":"plan","providerId":"primary","model":"reasoning-lg","maxOutputTokens":256,"price":{"inputPerMillion":"3","outputPerMillion":"15"}},
   {"task":"own.run","providerId":"primary","model":"reasoning-md","maxOutputTokens":2048,"price":{"inputPerMillion":"1","outputPerMillion":"5"}}]}"#;
@@ -232,7 +203,6 @@ struct World {
     ledger: FakeLedger,
     desk: FakeDesk,
     gateway: Arc<Gateway>,
-    /// The suite's runtime for direct calls: no spend gate, the support tier law.
     rt: Runtime,
     m: Metering,
 }
@@ -299,7 +269,6 @@ impl World {
         }
     }
 
-    /// The router's tooling: this baseline, wait and reviewer model, the desk and an open freeze read.
     fn own(&self, baseline: &str, ttl: Option<i64>, reviewer: Option<&str>) -> Own {
         let mut own = Own::unwired();
         own.baseline = parse_policy_baseline(Some(baseline)).unwrap();
@@ -309,7 +278,6 @@ impl World {
         own
     }
 
-    /// `people(baseline, approvalTtlSeconds, reviewerModel)`.
     fn people(&self, baseline: &str, ttl: Option<i64>, reviewer: Option<&str>) -> People<'_> {
         let env: BTreeMap<String, String> = [
             ("APP_ENV", "test"),
@@ -356,7 +324,6 @@ impl World {
         self.db.client().query_one(sql, args).unwrap().get(0)
     }
 
-    /// `executed(tool)`.
     fn executed(&self, tool: &str) -> i64 {
         self.count(
             "SELECT count(*)::bigint FROM agents.agent_actions WHERE kind = 'tool_call' AND status = 'executed' AND tool = $1::text",
@@ -364,7 +331,6 @@ impl World {
         )
     }
 
-    /// `requests()`.
     fn requests(&self) -> i64 {
         self.count(
             "SELECT count(*)::bigint FROM agents.own_agent_approval_requests",
@@ -379,7 +345,6 @@ impl World {
         )
     }
 
-    /// `own.consents.grant` (own-controls), as its store writes it.
     fn grant(&self, agent: &str, class: &str) {
         self.db
             .client()
@@ -394,7 +359,6 @@ impl World {
             .unwrap();
     }
 
-    /// `own.consents.revoke` (own-controls), as its store writes it.
     fn revoke(&self, agent: &str, class: &str) {
         self.db
             .client()
@@ -437,8 +401,6 @@ macro_rules! world_or_skip {
     };
 }
 
-// ── The door ────────────────────────────────────────────────────────────────
-
 fn principal_headers(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
     let raw = Json::obj([
         ("sub", Json::str(user)),
@@ -461,7 +423,6 @@ fn principal_headers(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
     ]
 }
 
-/// What a call answered: its data, or its error's tRPC code and message.
 #[derive(Debug, Clone, PartialEq)]
 enum Answer {
     Data(Json),
@@ -501,7 +462,6 @@ fn answer_of(status: u16, body: &str) -> Answer {
     }
 }
 
-/// The person, another person, and the person without `identity:write` (`notSession`), over one router.
 struct People<'w> {
     w: &'w World,
     door: AgentsDoor,
@@ -599,7 +559,6 @@ impl People<'_> {
         answer_of(res.status, &res.body)
     }
 
-    /// `agentWithSession`: an agent with the help search and the comment tool, its cap set and a session open.
     fn agent_with_session(&self) -> (String, String) {
         let created = self
             .mutate(
@@ -633,7 +592,6 @@ impl People<'_> {
             ]),
         )
         .data();
-        // `own.limits.set` (own-controls), as its store writes it; `own.session.open` binds the agent's guardrail.
         self.w
             .db
             .client()
@@ -714,7 +672,6 @@ impl People<'_> {
         }
     }
 
-    /// `own.approval.approve`.
     fn approve(&self, who: Who, request_id: &str) -> Result<(Req, bool), Answer> {
         match self.mutate(
             who,
@@ -729,7 +686,6 @@ impl People<'_> {
         }
     }
 
-    /// `own.approval.reject`.
     fn reject(&self, who: Who, request_id: &str) -> Result<Req, Answer> {
         match self.mutate(
             who,
@@ -741,7 +697,6 @@ impl People<'_> {
         }
     }
 
-    /// `own.approval.edit`.
     fn edit(&self, who: Who, request_id: &str, input: &Json) -> Result<(Req, Req), Answer> {
         match self.mutate(
             who,
@@ -763,7 +718,6 @@ impl People<'_> {
         }
     }
 
-    /// `own.approvals({ id, limit: 10 })`.
     fn approvals(&self, id: &str) -> Vec<Json> {
         self.list(
             Who::Person,
@@ -772,12 +726,10 @@ impl People<'_> {
         )
     }
 
-    /// `own.inbox({ limit: 10 })`.
     fn inbox(&self, who: Who) -> Vec<Json> {
         self.list(who, "own.inbox", &Json::obj([("limit", Json::int(10))]))
     }
 
-    /// `own.runs({ id, limit: 10 })`.
     fn runs(&self, id: &str) -> Vec<Json> {
         self.list(
             Who::Person,
@@ -787,7 +739,6 @@ impl People<'_> {
     }
 }
 
-/// An approval request as the decision calls answer it (`ownAgentApprovalRequestSchema`).
 #[derive(Debug, Clone, PartialEq)]
 struct Req {
     id: String,
@@ -827,7 +778,6 @@ impl Req {
     }
 }
 
-/// `runtime.publishApprovalRequests(scope)`.
 fn sweep(w: &World, owner: Option<&str>, failed: Option<&Mutex<Vec<String>>>) -> i64 {
     let on_error = |_: &str, id: &str| {
         if let Some(f) = failed {
@@ -864,10 +814,6 @@ fn s(v: &str) -> Json {
     Json::str(v)
 }
 
-// ── standing rules (J-agents-05 #1) ─────────────────────────────────────────
-
-/// guardrails.test.ts: "saves "ask before" for the comment tool; refuses acting without asking on it and loosening the
-/// baseline, storing neither".
 #[test]
 fn saves_ask_before_and_refuses_acting_without_asking_or_loosening_the_baseline() {
     let w = world_or_skip!();
@@ -899,8 +845,6 @@ fn saves_ask_before_and_refuses_acting_without_asking_or_loosening_the_baseline(
     assert_eq!(list, Json::Array(vec![saved]));
 }
 
-/// guardrails.test.ts: "turns the comment the rule asks about into one approval request; the tool never runs, and a
-/// retry is the same request".
 #[test]
 fn turns_the_asked_comment_into_one_request_the_tool_never_runs_and_a_retry_is_the_same() {
     let w = world_or_skip!();
@@ -908,7 +852,6 @@ fn turns_the_asked_comment_into_one_request_the_tool_never_runs_and_a_retry_is_t
     let (id, session) = p.agent_with_session();
     w.grant(&id, "live_write");
     let a = comment_args();
-    // With no rule the baseline lets the call go on, and the comment's door is not built: refused, nothing sent.
     let refused = p.tool_try(&id, &session, "try:comment:0", COMMENT, &a);
     assert_eq!(refused.message(), "agents.tool_not_wired");
     assert_eq!(refused.code(), "BAD_REQUEST");
@@ -938,8 +881,6 @@ fn turns_the_asked_comment_into_one_request_the_tool_never_runs_and_a_retry_is_t
     assert_eq!(p.approvals(&id), vec![get(&first, &["request"]).clone()]);
 }
 
-/// guardrails.test.ts: "a baseline that requires asking asks without a rule; handing off refuses; a blank baseline
-/// refuses the call".
 #[test]
 fn a_baseline_that_asks_asks_without_a_rule_hand_off_refuses_and_blank_refuses() {
     let w = world_or_skip!();
@@ -972,10 +913,6 @@ fn a_baseline_that_asks_asks_without_a_rule_hand_off_refuses_and_blank_refuses()
     assert!(w.desk.searches().is_empty());
 }
 
-// ── a held call on Live runs and in the Approvals inbox (J-agents-05 #3) ────
-
-/// guardrails.test.ts: "lists the held comment as a waiting run with no action and no cost, and as the person’s inbox
-/// row; the tool never ran".
 #[test]
 fn a_held_comment_is_one_waiting_request_with_no_action_and_the_tool_never_ran() {
     let w = world_or_skip!();
@@ -989,7 +926,6 @@ fn a_held_comment_is_one_waiting_request_with_no_action_and_the_tool_never_ran()
         .data();
     assert_eq!(get(&held, &["outcome"]), &s("waiting"));
     assert_eq!(w.executed(COMMENT), 0);
-    // No action row at all for the held call: only the session's open.
     assert_eq!(
         w.log(&session)
             .iter()
@@ -1021,11 +957,8 @@ fn a_held_comment_is_one_waiting_request_with_no_action_and_the_tool_never_ran()
     row.push(("agentId".to_owned(), s(&id)));
     row.push(("agentName".to_owned(), s("TEST helper")));
     assert_eq!(p.inbox(Who::Person), vec![Json::Object(row)]);
-    // Another person's inbox never shows it.
     assert!(p.inbox(Who::Other).is_empty());
 }
-
-// ── the owner is told of a held call (J-agents-05 #4) ───────────────────────
 
 fn ruled(p: &People<'_>) -> (String, String) {
     let (id, session) = p.agent_with_session();
@@ -1034,8 +967,6 @@ fn ruled(p: &People<'_>) -> (String, String) {
     (id, session)
 }
 
-/// guardrails.test.ts: "publishes one notice per held request, on its request: a retried call is no second notice, an
-/// edit announces only the new request".
 #[test]
 fn publishes_one_notice_per_held_request_and_an_edit_announces_only_the_new_one() {
     let w = world_or_skip!();
@@ -1065,7 +996,6 @@ fn publishes_one_notice_per_held_request_and_an_edit_announces_only_the_new_one(
             ("expiresAt", request.get("expiresAt").unwrap().clone()),
         ])
     );
-    // The notice carries no part of what the agent wants to write.
     assert!(!emitted[0].1.compact().contains("TEST comment"));
     let edited = args(&[("ticketId", "TEST-ticket"), ("body", "TEST edited")]);
     let (_, fresh) = p.edit(Who::Person, &text(request, "id"), &edited).unwrap();
@@ -1074,8 +1004,6 @@ fn publishes_one_notice_per_held_request_and_an_edit_announces_only_the_new_one(
     assert_eq!(w.unpublished(), 0);
 }
 
-/// guardrails.test.ts: "a bus fault never fails the held call: the request waits unannounced and the sweep announces it
-/// once".
 #[test]
 fn a_bus_fault_never_fails_the_held_call_and_the_sweep_announces_it_once() {
     let w = world_or_skip!();
@@ -1096,13 +1024,11 @@ fn a_bus_fault_never_fails_the_held_call_and_the_sweep_announces_it_once() {
     assert!(w.bus.emitted(APPROVAL_REQUESTED).is_empty());
     assert_eq!(w.unpublished(), 1);
     w.bus.set_down(false);
-    // A later held call announces only itself: the backlog is the sweep's, so no call waits on it.
     let next = p
         .tool_try(&id, &session, "try:comment:2", COMMENT, &comment_args())
         .data();
     assert_eq!(w.bus.notices(), [text(get(&next, &["request"]), "id")]);
     assert_eq!(w.unpublished(), 1);
-    // Another person's sweep never announces this person's request.
     assert_eq!(sweep(&w, Some(OTHER), None), 0);
     assert_eq!(sweep(&w, None, None), 1);
     assert_eq!(sweep(&w, None, None), 0);
@@ -1110,8 +1036,6 @@ fn a_bus_fault_never_fails_the_held_call_and_the_sweep_announces_it_once() {
     assert_eq!(w.unpublished(), 0);
 }
 
-/// guardrails.test.ts: "a request a decision holds is left for the next sweep: it is read again under its lock, never
-/// announced as it was".
 #[test]
 fn a_request_a_decision_holds_is_left_for_the_next_sweep() {
     let w = world_or_skip!();
@@ -1143,8 +1067,6 @@ fn a_request_a_decision_holds_is_left_for_the_next_sweep() {
     assert_eq!(w.unpublished(), 0);
 }
 
-/// guardrails.test.ts: "a request decided before it could be announced is marked without a notice: nothing is left to
-/// approve".
 #[test]
 fn a_request_decided_before_its_notice_is_marked_without_one() {
     let w = world_or_skip!();
@@ -1162,13 +1084,10 @@ fn a_request_decided_before_its_notice_is_marked_without_one() {
     assert_eq!(w.unpublished(), 0);
 }
 
-// ── deciding a held call (J-agents-05 #5 #6) ────────────────────────────────
-
 fn ticket_args() -> Json {
     args(&[("ticketId", TICKET), ("body", "TEST comment")])
 }
 
-/// `held(person, requestId, input)`: an agent whose comment the rule holds, and one held comment of it.
 fn held(p: &People<'_>, request: &str, input: &Json) -> (String, String, Json) {
     let (id, session) = ruled(p);
     let call = p.tool_try(&id, &session, request, COMMENT, input).data();
@@ -1176,7 +1095,6 @@ fn held(p: &People<'_>, request: &str, input: &Json) -> (String, String, Json) {
     (id, session, get(&call, &["request"]).clone())
 }
 
-/// guardrails.test.ts: "a blank wait refuses holding the call: nothing is stored and the tool does not run".
 #[test]
 fn a_blank_wait_refuses_holding_the_call() {
     let w = world_or_skip!();
@@ -1188,8 +1106,6 @@ fn a_blank_wait_refuses_holding_the_call() {
     assert_eq!(w.requests(), 0);
 }
 
-/// guardrails.test.ts: "edit replaces the request with a new one; the old one can never be approved; approve runs once
-/// and a repeat returns the first result".
 #[test]
 fn edit_replaces_the_request_approve_runs_once_and_a_repeat_returns_the_first_result() {
     let w = world_or_skip!();
@@ -1220,7 +1136,6 @@ fn edit_replaces_the_request_approve_runs_once_and_a_repeat_returns_the_first_re
         p.edit(Who::Person, &rid, &other).unwrap_err().message(),
         "agents.approval.replaced"
     );
-    // The old approval does not carry over: the replaced request refuses, and nothing ran.
     let refused = p.approve(Who::Person, &rid).unwrap_err();
     assert_eq!(
         (refused.code(), refused.message()),
@@ -1237,7 +1152,6 @@ fn edit_replaces_the_request_approve_runs_once_and_a_repeat_returns_the_first_re
     assert_eq!(approved.id, fresh.id);
     assert_eq!(approved.status, "approved");
     assert_eq!(approved.refusal_code(), None);
-    // As jsonb keeps it: shorter keys first.
     assert_eq!(
         approved.result,
         json::parse(&format!(
@@ -1266,7 +1180,6 @@ fn edit_replaces_the_request_approve_runs_once_and_a_repeat_returns_the_first_re
     assert_eq!(again, (approved.clone(), true));
     assert_eq!(w.desk.comments().len(), 1);
     assert_eq!(w.executed(COMMENT), 1);
-    // The agent's own call of the original id follows the edit and reads what ran; rejecting the approved one refuses.
     assert_eq!(
         p.tool_try(&id, &session, "try:comment:1", COMMENT, &ticket_args())
             .data(),
@@ -1281,7 +1194,6 @@ fn edit_replaces_the_request_approve_runs_once_and_a_repeat_returns_the_first_re
         p.reject(Who::Person, &fresh.id).unwrap_err().message(),
         "agents.approval.decided"
     );
-    // An edit names only the tool's declared fields, none blank.
     let call = p
         .tool_try(&id, &session, "try:comment:2", COMMENT, &ticket_args())
         .data();
@@ -1308,8 +1220,6 @@ fn edit_replaces_the_request_approve_runs_once_and_a_repeat_returns_the_first_re
     }
 }
 
-/// guardrails.test.ts: "reject ends the step with a typed refusal the call reads; an expired request refuses and never
-/// runs".
 #[test]
 fn reject_ends_the_step_with_a_typed_refusal_and_an_expired_request_never_runs() {
     let w = world_or_skip!();
@@ -1377,8 +1287,6 @@ fn reject_ends_the_step_with_a_typed_refusal_and_an_expired_request_never_runs()
     assert_eq!(w.executed(COMMENT), 0);
 }
 
-/// guardrails.test.ts: "only the person’s own signed-in session approves: a principal without identity:write is
-/// refused and nothing runs".
 #[test]
 fn only_the_persons_own_signed_in_session_approves() {
     let w = world_or_skip!();
@@ -1398,8 +1306,6 @@ fn only_the_persons_own_signed_in_session_approves() {
     assert!(w.desk.comments().is_empty());
 }
 
-/// guardrails.test.ts: "runs the gates again at approve: a withdrawn consent or a hand-off rule refuses, still waiting,
-/// nothing ran".
 #[test]
 fn runs_the_gates_again_at_approve() {
     let w = world_or_skip!();
@@ -1427,8 +1333,6 @@ fn runs_the_gates_again_at_approve() {
     assert_eq!(w.executed(COMMENT), 0);
 }
 
-/// guardrails.test.ts: "two approves at once run the tool once: one runs, the other is refused as running or returns
-/// the first result".
 #[test]
 fn two_approves_at_once_run_the_tool_once() {
     let w = world_or_skip!();
@@ -1436,7 +1340,6 @@ fn two_approves_at_once_run_the_tool_once() {
     w.desk.set_account(Account::Active);
     let (_, _, request) = held(&p, "try:comment:1", &ticket_args());
     let rid = text(&request, "id");
-    // The first approve is held at the desk while the second one comes: the overlap is made, not hoped for.
     let (entered_tx, entered_rx) = mpsc::channel::<()>();
     let (release_tx, release_rx) = mpsc::channel::<()>();
     w.desk.0.lock().unwrap().gate = Some((entered_tx, Arc::new(Mutex::new(release_rx))));
@@ -1466,8 +1369,6 @@ fn two_approves_at_once_run_the_tool_once() {
     assert_eq!(w.executed(COMMENT), 1);
 }
 
-/// guardrails.test.ts: "a door that refuses for good ends the request failed with its code, which the call reads; no
-/// retry runs it".
 #[test]
 fn a_door_that_refuses_for_good_ends_the_request_failed() {
     let w = world_or_skip!();
@@ -1502,8 +1403,6 @@ fn a_door_that_refuses_for_good_ends_the_request_failed() {
     );
 }
 
-/// guardrails.test.ts: "a held call with no approval door refuses at approve before anything is decided, so it can
-/// still be rejected".
 #[test]
 fn a_held_call_with_no_approval_door_refuses_at_approve_and_can_still_be_rejected() {
     let w = world_or_skip!();
@@ -1533,8 +1432,6 @@ fn a_held_call_with_no_approval_door_refuses_at_approve_and_can_still_be_rejecte
     assert!(w.desk.searches().is_empty());
 }
 
-/// guardrails.test.ts: "fails closed when identity cannot be read or the owner is frozen: refused, still waiting,
-/// nothing ran; another person cannot decide".
 #[test]
 fn fails_closed_when_identity_is_unread_or_the_owner_frozen_and_another_person_cannot_decide() {
     let w = world_or_skip!();
@@ -1580,10 +1477,6 @@ fn fails_closed_when_identity_is_unread_or_the_owner_frozen_and_another_person_c
     assert_eq!(p.approve(Who::Person, &rid).unwrap().0.status, "approved");
 }
 
-// ── a held call is the session’s and its key’s ──────────────────────────────
-
-/// guardrails.test.ts: "a closed session holds nothing; a reused request id is that request even after the rule
-/// changes, never another call".
 #[test]
 fn a_closed_session_holds_nothing_and_a_reused_request_id_is_that_request() {
     let w = world_or_skip!();
@@ -1593,14 +1486,12 @@ fn a_closed_session_holds_nothing_and_a_reused_request_id_is_that_request() {
     let first = p
         .tool_try(&id, &session, "try:comment:1", COMMENT, &a)
         .data();
-    // The rule loosened to "act when I say so": the held id still answers with its request, and nothing runs.
     p.rule(&id, COMMENT, "act_on_request");
     assert_eq!(
         p.tool_try(&id, &session, "try:comment:1", COMMENT, &a)
             .data(),
         first
     );
-    // The same id with other input is not a retry of that call.
     assert_eq!(
         p.tool_try(
             &id,
@@ -1627,8 +1518,6 @@ fn a_closed_session_holds_nothing_and_a_reused_request_id_is_that_request() {
     assert_eq!(w.requests(), 1);
 }
 
-/// guardrails.test.ts: "the session binds the comment as a write that needs approval, so the runtime never runs it
-/// unapproved".
 #[test]
 fn the_session_binds_the_comment_as_a_write_that_needs_approval() {
     let w = world_or_skip!();
@@ -1658,14 +1547,12 @@ fn the_session_binds_the_comment_as_a_write_that_needs_approval() {
     assert_eq!(approval(SEARCH), Some(Json::Bool(false)));
 }
 
-/// guardrails.test.ts: "a help search its door refuses is a refusal, recorded as no read".
 #[test]
 fn a_help_search_its_door_refuses_is_a_refusal_recorded_as_no_read() {
     let w = world_or_skip!();
     let p = w.people_default();
     let (id, session) = p.agent_with_session();
     w.grant(&id, "own_data");
-    // No page size: the door refuses rather than invent one.
     assert_eq!(
         p.tool_try(
             &id,
@@ -1680,10 +1567,6 @@ fn a_help_search_its_door_refuses_is_a_refusal_recorded_as_no_read() {
     assert_eq!(w.executed(SEARCH), 0);
 }
 
-// ── connector-class consent (J-agents-05 #2) ────────────────────────────────
-
-/// guardrails.test.ts: "refuses the first use of a class until it is allowed, runs once allowed, and refuses again once
-/// revoked". The consents' own answers (`own.consents.list`, `grant`, `revoke`) are owed to own-controls.
 #[test]
 fn refuses_a_class_until_it_is_allowed_runs_once_allowed_and_refuses_once_revoked() {
     let w = world_or_skip!();
@@ -1726,9 +1609,6 @@ fn refuses_a_class_until_it_is_allowed_runs_once_allowed_and_refuses_once_revoke
     assert_eq!(w.executed(SEARCH), 1);
 }
 
-/// guardrails.test.ts: "a consent is per class: allowing own data does not allow a live write; revoking one never
-/// granted refuses". The revoke's refusal (`agents.consent_not_granted`) is `own.consents.revoke`'s, owed to
-/// own-controls.
 #[test]
 fn a_consent_is_per_class() {
     let w = world_or_skip!();
@@ -1748,8 +1628,6 @@ fn a_consent_is_per_class() {
     );
 }
 
-/// guardrails.test.ts: "another person can neither read, grant nor use this agent’s consents, rules or session". The
-/// consents' halves are owed to own-controls.
 #[test]
 fn another_person_can_neither_set_rules_on_nor_use_this_agent() {
     let w = world_or_skip!();
@@ -1791,8 +1669,6 @@ fn another_person_can_neither_set_rules_on_nor_use_this_agent() {
     );
 }
 
-// ── the automatic reviewer (AG-approvals-02; J-agents-05 #7) ────────────────
-
 fn reviewed_args() -> Json {
     args(&[
         ("ticketId", "TEST-ticket"),
@@ -1806,7 +1682,6 @@ fn steering() -> Json {
     ])
 }
 
-/// `reviewed(person, on)`.
 fn reviewed(p: &People<'_>, on: bool) -> (String, String) {
     let (id, session) = ruled(p);
     assert_eq!(
@@ -1816,8 +1691,6 @@ fn reviewed(p: &People<'_>, on: bool) -> (String, String) {
     (id, session)
 }
 
-/// guardrails.test.ts: "off by default; with it on, "proceed" runs a no-value call once, a retry reads the first
-/// result, and no notice is sent".
 #[test]
 fn off_by_default_and_with_it_on_proceed_runs_a_no_value_call_once_with_no_notice() {
     let w = world_or_skip!();
@@ -1872,13 +1745,10 @@ fn off_by_default_and_with_it_on_proceed_runs_a_no_value_call_once_with_no_notic
     assert_eq!(get(request, &["status"]), &s("approved"));
     assert_eq!(get(request, &["decidedBy"]), &s("reviewer"));
     assert!(matches!(get(request, &["ranAt"]), Json::String(_)));
-    // The person is not told of a call the reviewer decided, now or by the sweep.
     assert_eq!(sweep(&w, None, None), 0);
     assert!(w.bus.emitted(APPROVAL_REQUESTED).is_empty());
 }
 
-/// guardrails.test.ts: ""refuse" ends the call with agents.review_refused and its coded reason; no request is made,
-/// nothing runs, a retry reads it".
 #[test]
 fn refuse_ends_the_call_with_review_refused_and_no_request() {
     let w = world_or_skip!();
@@ -1895,7 +1765,6 @@ fn refuse_ends_the_call_with_review_refused_and_no_request() {
             .message(),
         "agents.review_refused"
     );
-    // The same request id for another input is not this call.
     assert_eq!(
         p.tool_try(&id, &session, "review:refuse", COMMENT, &reviewed_args())
             .message(),
@@ -1914,8 +1783,6 @@ fn refuse_ends_the_call_with_review_refused_and_no_request() {
     assert_eq!(w.executed(COMMENT), 0);
 }
 
-/// guardrails.test.ts: "with the model unset every call goes to the person (owner.decision); with the switch off the
-/// reviewer is not asked".
 #[test]
 fn with_the_model_unset_every_call_goes_to_the_person_and_off_asks_no_reviewer() {
     let w = world_or_skip!();
@@ -1980,8 +1847,6 @@ fn with_the_model_unset_every_call_goes_to_the_person_and_off_asks_no_reviewer()
     assert!(w.desk.comments().is_empty());
 }
 
-/// guardrails.test.ts: "never lifts a refusal before it: a call without consent is refused as before, and nothing is
-/// reviewed".
 #[test]
 fn never_lifts_a_refusal_before_it() {
     let w = world_or_skip!();
@@ -1997,8 +1862,6 @@ fn never_lifts_a_refusal_before_it() {
     assert!(p.review_list(&id).is_empty());
 }
 
-/// guardrails.test.ts: "a stored refusal holds on a retry even after the rule changes; a proceed with no approval door
-/// or not on the person’s session goes to the person".
 #[test]
 fn a_stored_refusal_holds_and_a_proceed_without_a_door_or_person_session_goes_to_the_person() {
     let w = world_or_skip!();
@@ -2010,7 +1873,6 @@ fn a_stored_refusal_holds_and_a_proceed_without_a_door_or_person_session_goes_to
             .message(),
         "agents.review_refused"
     );
-    // The rule no longer asks, so the gate would let the call go on: the stored refusal still ends it.
     p.rule(&id, COMMENT, "act_on_request");
     assert_eq!(
         p.tool_try(&id, &session, "review:refuse-hold", COMMENT, &steering())
@@ -2019,7 +1881,6 @@ fn a_stored_refusal_holds_and_a_proceed_without_a_door_or_person_session_goes_to
     );
     assert!(w.desk.comments().is_empty());
     p.rule(&id, COMMENT, "ask_before");
-    // The help search has no approval door: a proceed would leave nothing to run it, so it goes to the person.
     w.grant(&id, "own_data");
     p.rule(&id, SEARCH, "ask_before");
     let search = p
@@ -2033,7 +1894,6 @@ fn a_stored_refusal_holds_and_a_proceed_without_a_door_or_person_session_goes_to
         .data();
     assert_eq!(get(&search, &["outcome"]), &s("waiting"));
     assert_eq!(get(&search, &["request", "status"]), &s("waiting"));
-    // A caller that is not the person's own signed-in session never has the reviewer run the call for them.
     let not_person = p
         .try_as(
             Who::NotSession,
@@ -2055,8 +1915,6 @@ fn a_stored_refusal_holds_and_a_proceed_without_a_door_or_person_session_goes_to
     assert!(w.desk.comments().is_empty());
 }
 
-/// guardrails.test.ts: "a proceed refused before approval (identity unreadable) goes to the person, who is told, and
-/// nothing is sent".
 #[test]
 fn a_proceed_refused_before_approval_goes_to_the_person_who_is_told() {
     let w = world_or_skip!();
@@ -2072,8 +1930,6 @@ fn a_proceed_refused_before_approval_goes_to_the_person_who_is_told() {
     assert!(w.desk.comments().is_empty());
 }
 
-/// guardrails.test.ts: "a tool that can move value always goes to the person: check answers needs_person without asking
-/// the reviewer".
 #[test]
 fn a_value_tool_always_goes_to_the_person_and_check_answers_needs_person() {
     let w = world_or_skip!();
@@ -2110,8 +1966,6 @@ fn a_value_tool_always_goes_to_the_person_and_check_answers_needs_person() {
     );
 }
 
-/// guardrails.test.ts: "only the person’s own signed-in session reads or sets the switch, and only for their own
-/// agent".
 #[test]
 fn only_the_persons_own_session_reads_or_sets_the_switch_for_their_own_agent() {
     let w = world_or_skip!();
@@ -2138,9 +1992,6 @@ fn only_the_persons_own_session_reads_or_sets_the_switch_for_their_own_agent() {
         &Json::Bool(false)
     );
 }
-
-// ── runtime.test.ts: the log and event cases that need an own agent's tool call ─
-// The rest of runtime.test.ts's `act` cases run in tests/runtime_act_pg.rs, against the same one `act`.
 
 const PROBE: &str = r#"{"agentId":"probe","version":1,"capacityMode":"confirm_each",
   "tools":[{"name":"trade.quote","module":"trade","mode":"read"},
@@ -2175,6 +2026,7 @@ impl World {
                 tool,
                 approved,
                 idempotency_key: key,
+                request_digest: None,
             },
             execute,
         )
@@ -2217,8 +2069,6 @@ fn ok(v: &str) -> impl FnOnce() -> Result<Json, String> + use<> {
     move || Ok(Json::str(v))
 }
 
-/// runtime.test.ts, "agent_actions": "chains each session’s actions, so a rewrite around the service is detectable",
-/// with its tool call as the third row.
 #[test]
 fn chains_a_sessions_actions_through_its_tool_call() {
     let w = act_world_or_skip!();
@@ -2237,8 +2087,6 @@ fn chains_a_sessions_actions_through_its_tool_call() {
     assert_eq!(log[2].kind, "tool_call");
 }
 
-/// runtime.test.ts, "agent_actions": "keys every log line for i18n rather than shipping prose", with its refused tool
-/// call.
 #[test]
 fn keys_every_log_line_for_i18n_including_a_refused_tool_call() {
     let w = act_world_or_skip!();
@@ -2256,8 +2104,6 @@ fn keys_every_log_line_for_i18n_including_a_refused_tool_call() {
     }
 }
 
-/// runtime.test.ts, "events (§10)": "publishes a completed action, a rejected action, and a settled window", with the
-/// TypeScript's refused tool call.
 #[test]
 fn publishes_a_completed_action_a_rejected_tool_call_and_a_settled_window() {
     let w = act_world_or_skip!();

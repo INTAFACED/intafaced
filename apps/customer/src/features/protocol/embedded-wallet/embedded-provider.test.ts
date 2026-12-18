@@ -2,11 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ProtocolEmbeddedWalletProvider, ProtocolEmbeddedWalletRecord } from '@intafaced/contracts/protocol-embedded-wallet';
 import { discoverWallets, type DiscoveredWallet } from '../../../shared/eip1193';
 import { runSignRequest } from '../wallet/eip1193';
-import { announcedWallet } from './EmbeddedWalletAnnouncer';
+import { announcedWallet } from './announced-wallet';
 import { announce, embeddedProvider, EMBEDDED_WALLET_RDNS, type Announced } from './embedded-provider';
 import type { ClientFailure, ClientResult, EmbeddedWalletClient } from './provider-client';
 
-/** J-wallet-22: the person's embedded wallet as a browser wallet (EIP-1193), every signature the provider client's. */
 const ADDRESS = '0xAbCdEf0123456789abcdef0123456789ABCDEF01';
 const OWNER = ADDRESS.toLowerCase();
 const SIG = `0x${'ab'.repeat(65)}`;
@@ -80,7 +79,6 @@ describe('the embedded wallet as an EIP-1193 provider', () => {
       ['refused', 4100],
       ['unsupported', 4200],
       ['down', 4900],
-      // A provider over its signing limit is EIP-1474's "limit exceeded".
       ['busy', -32005],
     ];
     for (const [failure, expected] of cases) {
@@ -90,9 +88,12 @@ describe('the embedded wallet as an EIP-1193 provider', () => {
     }
   });
 
-  it('the desk’s own signing path reads a passkey failure as rejected, and a signature as signed', async () => {
+  it('the desk’s own signing path reads a passkey failure as rejected, in the wallet’s words (#14801), and a signature as signed', async () => {
     const rejected = connected(client({ signTypedData: fail('passkey') }));
-    expect(await runSignRequest(rejected, OWNER, { kind: 'typedData', typedData: TYPED })).toEqual({ status: 'rejected' });
+    expect(await runSignRequest(rejected, OWNER, { kind: 'typedData', typedData: TYPED })).toEqual({
+      status: 'rejected',
+      detail: 'The passkey check did not pass. Nothing was signed or sent.',
+    });
     expect(await runSignRequest(connected(client()), OWNER, { kind: 'typedData', typedData: TYPED })).toEqual({
       status: 'signed',
       signature: SIG,
@@ -125,11 +126,26 @@ describe('the embedded wallet as an EIP-1193 provider', () => {
     const c = client();
     const p = connected(c);
     expect(await p.request({ method: 'eth_getBalance', params: [OWNER, 'latest'] })).toBe('0x2a');
-    expect(c.read).toHaveBeenCalledWith('eth_getBalance', [OWNER, 'latest']);
+    expect(c.read).toHaveBeenCalledWith('eth_getBalance', [OWNER, 'latest'], 84532);
     await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x66eee' }] });
     expect(await code(p.request({ method: 'eth_getBalance', params: [OWNER, 'latest'] }))).toBe(4901);
     const silent = connected(client({ read: async () => null }));
     expect(await code(silent.request({ method: 'eth_call', params: [{ to: OWNER, data: '0x' }, 'latest'] }))).toBe(4900);
+  });
+
+  it('#11353 after a switch to the venue’s network, reads go to that network’s own node, never the app chain’s', async () => {
+    const nodes: Record<number, Record<string, string>> = {
+      84532: { eth_chainId: '0x14a34', eth_getBalance: '0x2a' },
+      421614: { eth_chainId: '0x66eee', eth_getBalance: '0x7' },
+    };
+    const read = vi.fn(async (method: string, _params: unknown[], chainId: number) => nodes[chainId]?.[method] ?? null);
+    const p = connected(client({ read }));
+    expect(await p.request({ method: 'eth_getBalance', params: [OWNER, 'latest'] })).toBe('0x2a');
+    await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x66eee' }] });
+    expect(await p.request({ method: 'eth_getBalance', params: [OWNER, 'latest'] })).toBe('0x7');
+    expect(read).toHaveBeenLastCalledWith('eth_getBalance', [OWNER, 'latest'], 421614);
+    await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0xaa36a7' }] });
+    expect(await code(p.request({ method: 'eth_getBalance', params: [OWNER, 'latest'] }))).toBe(4900);
   });
 
   it('sends a transaction once at the wallet’s nonce; a chosen fee or a replacement is refused, nothing sent', async () => {
@@ -172,7 +188,6 @@ describe('announcing it (EIP-6963)', () => {
   it('answers a room’s request only when the person has a wallet record, under its own name', () => {
     const target = new EventTarget();
     let answer: Announced | null = null;
-    // The announcer's answer to eip6963:requestProvider (EmbeddedWalletAnnouncer): the record decides whether there is one.
     const answering = (record: ProtocolEmbeddedWalletRecord | null) => {
       answer = record ? announcedWallet(PROVIDER, record, 'INTAFACED wallet (TEST)', () => client()) : null;
     };

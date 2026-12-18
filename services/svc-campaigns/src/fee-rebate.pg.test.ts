@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +14,7 @@ import {
   recipes,
   rewardOwedAccount,
   userAvailable,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import type { CampaignParticipant } from '@intafaced/contracts';
@@ -25,14 +26,6 @@ import { FeeRebateService } from './fee-rebates.js';
 import { PayoutSaga, ledgerRewardId } from './payouts.js';
 import { ageReward } from './test-age-door.js';
 import { VoucherService } from './vouchers.js';
-
-/**
- * Fee rebate coupons against real Postgres and the in-memory reference ledger (J-campaigns-09 #5 #6,
- * CM-vouchers-coupons-03). A claimed coupon accrues `rebateBps` of our builder fee on each eligible fill, once per fill,
- * never past its face value; each accrual is owed from the campaign's budget and held until its delay passes. Every test
- * ends with the invariant: no coupon accrued past its face, no fill accrued twice, each accrual is exactly one owed
- * redemption, the ledger owes exactly what the owed accruals say, and no customer balance holds anything.
- */
 
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
 if (!adminUrl && (process.env.REQUIRE_POSTGRES === '1' || process.env.CI === 'true' || process.env.CI === '1')) {
@@ -54,7 +47,7 @@ const A = 'operator-a';
 const B = 'operator-b';
 const ME = '00000000-0000-4000-8000-0000000000a7';
 const FUNDER = '00000000-0000-4000-8000-0000000000c7';
-const HOUR = 3_600_000;
+const BASE_ISO = '2040-01-01T00:00:00.000Z';
 const VENUE = 'test-venue';
 const participants = {
   read: async (userId: string): Promise<CampaignParticipant> => ({
@@ -75,16 +68,16 @@ const definition = (
   name: `TEST fee rebate ${(names += 1)}`,
   type: 'voucher',
   rules: 'TEST fee rebate rules',
-  startsAt: new Date(Date.now() - HOUR).toISOString(),
-  endsAt: new Date(Date.now() + 30 * 24 * HOUR).toISOString(),
+  startsAt: '2020-01-01T00:00:00.000Z',
+  endsAt: '2099-01-01T00:00:00.000Z',
   participation: { exclusions: [], regionScope: 'platform', restrictedRegions: null },
   budget: { asset: 'USDC', limit: '10' },
   reward: { asset: 'USDC', amount: face },
   limits: { perCustomer: { count: 100, periodSeconds: 86_400 }, totalRedemptions: null },
-  vouchers: { claimBy: new Date(Date.now() + 24 * HOUR).toISOString(), useBy: new Date(Date.now() + 48 * HOUR).toISOString(), feeRebate },
+  vouchers: { claimBy: '2090-01-01T00:00:00.000Z', useBy: '2095-01-01T00:00:00.000Z', feeRebate },
   ...over,
 });
-const campaigns = () => new CampaignService({ sql: db!.sql, timeZone: () => 'UTC', participants });
+const campaigns = () => new CampaignService({ sql: db!.sql, timeZone: () => 'UTC', participants, now: () => new Date(BASE_ISO) });
 async function live(def: CampaignDefinitionInput) {
   const s = campaigns();
   const c = await s.create({ definition: def, actor: A });
@@ -93,8 +86,7 @@ async function live(def: CampaignDefinitionInput) {
   return s.transition({ id: c.id, action: 'activate', revision: 1, actor: A });
 }
 
-/** svc-ledger with the custodial layer off: a post that touches a customer account is refused. */
-function custodyOff(inner: MemoryLedger): LedgerClient {
+function custodyOff(inner: MemoryLedger): MemoryLedgerBook {
   return {
     post: async (request: PostRequest) => {
       if (movesCustomerBalance(request.entries)) throw new LedgerError('custody layer off', CUSTODY_LAYER_OFF_CODE);
@@ -107,12 +99,11 @@ function custodyOff(inner: MemoryLedger): LedgerClient {
   };
 }
 
-/** A venue that answers each read with the fills the test put on it, every one every time (a redelivery each read). */
 let venue: { fills: CompetitionFill[]; unread: string | null };
 const fills: CompetitionFillSource = {
   async ourFills(_userId, since) {
     if (venue.unread) return { unread: venue.unread };
-    return { venueId: VENUE, asOf: new Date().toISOString(), fills: venue.fills.filter((f) => new Date(f.filledAt) >= since) };
+    return { venueId: VENUE, asOf: BASE_ISO, fills: venue.fills.filter((f) => new Date(f.filledAt) >= since) };
   },
 };
 let fillNo = 0;
@@ -124,7 +115,7 @@ const fill = (builderFee: string, over: Partial<CompetitionFill> = {}): Competit
   notional: '60',
   builderFee,
   feeAsset: 'USDC',
-  filledAt: new Date().toISOString(),
+  filledAt: BASE_ISO,
   ...over,
 });
 
@@ -133,8 +124,9 @@ let saga: PayoutSaga;
 let vouchers: VoucherService;
 let rebates: FeeRebateService;
 
+let seedNo = 0;
 async function seedRewardsEngine(amount: string) {
-  const ref = `seed-${Date.now()}-${Math.random()}`;
+  const ref = `seed-${(seedNo += 1)}`;
   await book.post(recipes.deposit({ userId: FUNDER, assetId: 'USDC', amount: parseAmount(amount), rail: 'test', railRef: ref }));
   await book.post(
     recipes.feeCharge({ chargeId: ref, userId: FUNDER, module: 'trade', mode: 'asset', assetId: 'USDC', amount: parseAmount(amount) }),
@@ -150,7 +142,6 @@ async function claimed(feeRebate = { rebateBps: 5000, delaySeconds: 3600 }, face
 }
 const mine = async () => (await vouchers.mine({ accountId: ME })).vouchers;
 
-/** The invariant, on every coupon and every accrual the database holds. */
 async function invariant() {
   const over = await db!.sql`
     SELECT v.id FROM campaigns.vouchers v
@@ -186,13 +177,20 @@ if (!db) {
       book = new MemoryLedger();
       saga = new PayoutSaga({
         sql: db.sql,
-        ledger: custodyOff(book),
+        ledger: campaignsLedgerOver(custodyOff(book)),
         reconcileAfterSeconds: 1,
         rewardCeiling: { perCampaign: parseAmount('100'), total: parseAmount('1000') },
       });
       const limits = { perAccount: 100, perAddress: 100, windowSeconds: 3600 };
-      vouchers = new VoucherService({ sql: db.sql, participants, campaigns: campaigns(), saga, attemptLimits: () => limits });
-      rebates = new FeeRebateService({ sql: db.sql, saga, fills, payDecimals: 6 });
+      vouchers = new VoucherService({
+        sql: db.sql,
+        participants,
+        campaigns: campaigns(),
+        saga,
+        attemptLimits: () => limits,
+        now: () => new Date(BASE_ISO),
+      });
+      rebates = new FeeRebateService({ sql: db.sql, saga, fills, payDecimals: 6, now: () => new Date(BASE_ISO) });
       venue = { fills: [], unread: null };
       await seedRewardsEngine('5');
     });
@@ -214,34 +212,30 @@ if (!db) {
       await claimed();
       const first = fill('0.0024');
       venue.fills.push(first);
-      expect(await rebates.accrueFor(ME, new Date(Date.now() - HOUR))).toHaveLength(1);
-      // The same fill again, read by the next passes and two at once: nothing more accrues.
+      expect(await rebates.accrueFor(ME, new Date('2020-01-01T00:00:00.000Z'))).toHaveLength(1);
       await Promise.all([rebates.tick(), rebates.tick()]);
       await rebates.tick();
       let [v] = await mine();
       expect(v!.feeRebate!.accruals).toEqual([
         expect.objectContaining({ sequence: 1, fillId: first.fillId, builderFee: '0.0024', amount: '0.0012' }),
       ]);
-      // A zero-fee fill (svc-trade leaves it out; here it is answered anyway) accrues nothing.
       venue.fills.push(fill('0'));
       await rebates.tick();
       [v] = await mine();
       expect(v!.feeRebate!.accruals).toHaveLength(1);
-      // Two more fills: the first takes another 0.0012, the second only the 0.0006 left; a fourth accrues nothing.
       venue.fills.push(fill('0.0024'), fill('0.0024'), fill('0.0024'));
       await rebates.tick();
       await rebates.tick();
       [v] = await mine();
       expect(v!.feeRebate!.accruals.map((a) => a.amount)).toEqual(['0.0012', '0.0012', '0.0006']);
       expect(v).toMatchObject({ state: 'used', used: '0.003', remaining: '0' });
-      // Each accrual is one redemption, owed now and held until its delay passes.
       expect(v!.redemptions.map((r) => [r.sequence, r.amount, r.reward.state])).toEqual([
         [1, '0.0012', 'owed'],
         [2, '0.0012', 'owed'],
         [3, '0.0006', 'owed'],
       ]);
       for (const a of v!.feeRebate!.accruals) {
-        expect(Date.parse(a.payableAt)).toBeGreaterThan(Date.now() + 3590_000);
+        expect(Date.parse(a.payableAt)).toBeGreaterThan(Date.parse(first.filledAt) + 3590_000);
       }
       await invariant();
     });
@@ -249,15 +243,27 @@ if (!db) {
     it('#5 a fill before the claim, after the use-by or in another asset accrues nothing; a rebate that rounds to nothing accrues nothing', async () => {
       await claimed({ rebateBps: 1, delaySeconds: 0 });
       venue.fills.push(
-        fill('5', { filledAt: new Date(Date.now() - 2 * HOUR).toISOString() }),
-        fill('5', { filledAt: new Date(Date.now() + 72 * HOUR).toISOString() }),
+        fill('5', { filledAt: '2020-01-01T00:00:00.000Z' }),
+        fill('5', { filledAt: '2096-01-01T00:00:00.000Z' }),
         fill('5', { feeAsset: 'BTC' }),
-        // 1 bp of 0.00001 USDC is below a millionth: it rounds to nothing in the paying token.
         fill('0.00001'),
       );
-      await rebates.accrueFor(ME, new Date(Date.now() - 3 * HOUR));
+      await rebates.accrueFor(ME, new Date('2019-01-01T00:00:00.000Z'));
       const [v] = await mine();
       expect(v!.feeRebate!.accruals).toEqual([]);
+      await invariant();
+    });
+
+    it('keeps a rebate payable when the coupon face caps the accrual', async () => {
+      const coupon = await claimed({ rebateBps: 5000, delaySeconds: 3600 }, '0.0010005');
+      venue.fills.push(fill('0.004'));
+      await rebates.tick();
+
+      const current = (await mine()).find((v) => v.id === coupon.id)!;
+      expect(current.redemptions.map((r) => r.amount)).toEqual(['0.001']);
+      venue.fills.push(fill('0.004'));
+      await rebates.tick();
+      expect((await mine()).find((v) => v.id === coupon.id)!.redemptions).toHaveLength(1);
       await invariant();
     });
 
@@ -281,10 +287,10 @@ if (!db) {
       const [v] = await mine();
       const key = v!.redemptions[0]!.reward.rewardKey;
       const [held] = await db.sql<{ hold_until: Date }[]>`SELECT hold_until FROM campaigns.reward_intents WHERE reward_key = ${key}`;
-      expect(held!.hold_until.getTime()).toBeGreaterThan(Date.now());
+      expect(held!.hold_until.getTime()).toBeGreaterThan(Date.parse(v!.claimedAt!));
       const aged = await ageReward(db.sql)(key, 601_000);
       expect(aged).toMatchObject({ state: 'owed' });
-      expect(Date.parse(aged!.holdUntil!)).toBeLessThan(Date.now());
+      expect(Date.parse(aged!.holdUntil!)).toBeLessThan(Date.parse(v!.claimedAt!));
       await saga.reconcile();
       expect((await mine())[0]!.redemptions[0]!.reward.state).toBe('owed');
       await invariant();

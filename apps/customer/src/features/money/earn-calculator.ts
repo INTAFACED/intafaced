@@ -1,17 +1,6 @@
 import { formatAmount, parseAmount } from '../../shared/money';
 
-/**
- * The pool page's calculator (BK-earn-03, crypto-credit-earn-045, J-bank-08 #3): what an amount earns in a pool, worked
- * out the way the bank pays it, so the figure shown is the figure paid.
- *
- *   each day:  floor( floor(amount x rate in bps / 10,000) / 365 )
- *   over N days: N x that day
- *
- * The bank pays simple interest once a day on what is saved, rounding each day down in the reserve's favour
- * (svc-bank `dailyInterest`); the interest goes to the main balance, so nothing compounds. Scaled integers only.
- * It holds while the rate stays as it is: a new rate pays from the first full UTC day after it is recorded.
- */
-export const DAYS_PER_YEAR = 365;
+const DAYS_PER_YEAR = 365;
 export const CALCULATOR_MAX_DAYS = 3650;
 
 export type EarnCalculation = { perDay: string; total: string; days: number };

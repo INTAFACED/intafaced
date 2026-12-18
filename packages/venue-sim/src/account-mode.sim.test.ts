@@ -7,12 +7,6 @@ import { TestVenueSimulator } from './simulator.js';
 import { TEST_VENUE_MARKETS } from './http-server.js';
 import type { TestVenueTypedData } from './signing.js';
 
-/**
- * J-derivatives-29 at the venue: the account's mode is the venue's setting on the person's own account. Standard mode
- * keeps spot and perps apart, so a spot buy pays from spot and USDC moves between them by one signed transfer; unified
- * holds one balance for each asset and caps the day's actions. Every figure is TEST.
- */
-
 const a = parseAmount;
 const BTC_USDC = { ...TEST_VENUE_MARKETS.find((m) => m.symbol === 'BTC-USDC')! };
 
@@ -74,7 +68,10 @@ async function world() {
   const mode = async () => (await sim.accountMode(account)).value;
   const fig = (rows: readonly { asset: string; total: bigint }[] | null, asset: string) =>
     formatAmount(rows?.find((r) => r.asset === asset)?.total ?? 0n);
-  return { sim, run, order, move, mode, fig, maker, makerAccount, person, account };
+  const advance = (ms: number) => {
+    now += ms;
+  };
+  return { sim, run, order, move, mode, fig, advance, maker, makerAccount, person, account };
 }
 
 describe('TEST venue account mode (J-derivatives-29)', () => {
@@ -87,14 +84,12 @@ describe('TEST venue account mode (J-derivatives-29)', () => {
     expect(start.actions).toEqual({ usedToday: 0, dailyLimit: null });
 
     await w.run(w.maker, w.makerAccount, w.order('sell', '0.01', '20000', 'maker:jd29:ask', 'GTC'));
-    // Nothing in spot: the buy is refused by the venue, and spot and perps are as they were.
     const refused = await w.run(w.person, w.account, w.order('buy', '0.01', '20000', 'order:jd29:early', 'IOC'));
     expect(refused.outcome).toMatchObject({ definite: true, accepted: false, refusal: { code: 'insufficient_balance' } });
     expect((refused.outcome as { refusal: { detail: string } }).refusal.detail).toContain('in spot');
 
     const moved = await w.run(w.person, w.account, w.move('perps_to_spot', '201', 'class-move:jd29:one'));
     expect(moved.outcome).toMatchObject({ accepted: true });
-    // The same signed move again: the venue answers the first result, and nothing moves twice.
     expect(await w.sim.submit(moved.prepared, moved.signature)).toEqual(moved.outcome);
     const after = await w.mode();
     expect(w.fig(after.perps, 'USDC')).toBe('299');
@@ -103,11 +98,9 @@ describe('TEST venue account mode (J-derivatives-29)', () => {
     const bought = await w.run(w.person, w.account, w.order('buy', '0.01', '20000', 'order:jd29:buy', 'IOC'));
     expect(bought.outcome).toMatchObject({ accepted: true });
     const filled = await w.mode();
-    // 200 USDC paid from spot; the taker fee (3.5 bps) taken in the BTC bought; perps untouched.
     expect(w.fig(filled.spot, 'USDC')).toBe('1');
     expect(w.fig(filled.spot, 'BTC')).toBe('0.0099965');
     expect(w.fig(filled.perps, 'USDC')).toBe('299');
-    // The refused buy, the move (its re-send is the same action, not a new one) and the buy.
     expect(filled.actions?.usedToday).toBe(3);
   });
 
@@ -125,7 +118,6 @@ describe('TEST venue account mode (J-derivatives-29)', () => {
   it("changes the mode only by the owner's signed action; a refused switch leaves it; unified holds one balance and caps the day", async () => {
     const w = await world();
     await w.run(w.person, w.account, w.move('perps_to_spot', '100', 'class-move:jd29:hundred'));
-    // An agent key may not sign it.
     await expect(
       w.sim.prepare(
         w.account,
@@ -148,12 +140,10 @@ describe('TEST venue account mode (J-derivatives-29)', () => {
     const unified = await w.mode();
     expect(unified).toMatchObject({ mode: 'unified', spot: null, perps: null, actions: { dailyLimit: 50_000 } });
     expect(formatAmount((await w.sim.balances(w.account)).value.find((b) => b.asset === 'USDC')!.total)).toBe('500');
-    // One balance: no move between spot and perps.
     await expect(w.sim.prepare(w.account, w.person.signer, w.move('perps_to_spot', '1', 'class-move:jd29:none'))).rejects.toThrow(
       /unified mode, which holds one balance for each asset/,
     );
 
-    // At the day's limit, the next order is refused in the venue's words, and counted once.
     w.sim.testAccountMode(w.account, { actionsToday: 50_000 });
     const capped = await w.run(w.person, w.account, w.order('buy', '0.001', '19000', 'order:jd29:capped', 'GTC'));
     expect(capped.outcome).toMatchObject({ accepted: false, refusal: { code: 'venue_rejected' } });
@@ -163,5 +153,68 @@ describe('TEST venue account mode (J-derivatives-29)', () => {
 
     w.sim.testAccountMode(w.account, { unreported: true });
     expect((await w.mode()).mode).toBeNull();
+  });
+
+  it("offers portfolio margin by the venue's own rule and figures, switched by one signed action; refused, naming what holds the account back (J-derivatives-25 #13 #14)", async () => {
+    const w = await world();
+    const pm = () => w.mode().then((m) => m.portfolioMargin!);
+    const toPm = (key: string): VenueIntent => ({ kind: 'set_account_mode', mode: 'portfolio_margin', changeKey: key });
+    expect(await pm()).toMatchObject({
+      minAccountValue: a('10000'),
+      asset: 'USDC',
+      accountValue: a('500'),
+      blocking: ['account value 500 USDC is not more than 10000 USDC'],
+      eligible: false,
+    });
+    expect((await pm()).rule).toMatch(/more than 10000 USDC, and no open positions, open orders or active TWAP orders/);
+    await expect(w.sim.prepare(w.account, w.person.signer, toPm('account-mode:jd25:low'))).rejects.toThrow(
+      /not eligible for portfolio margin: account value 500 USDC is not more than 10000 USDC/,
+    );
+    w.sim.deposit(w.account, 'USDC', a('10000'), 'chain:jd25:more');
+    await w.run(w.person, w.account, w.move('perps_to_spot', '10', 'class-move:jd25:spot'));
+    const rest = await w.run(w.person, w.account, w.order('buy', '0.001', '1000', 'order:jd25:rest', 'GTC'));
+    expect(rest.outcome).toMatchObject({ accepted: true });
+    expect(await pm()).toMatchObject({ accountValue: a('10500'), blocking: ['1 open order'], eligible: false });
+  });
+
+  it('switches an eligible account to portfolio margin by one signed action', async () => {
+    const w = await world();
+    w.sim.deposit(w.account, 'USDC', a('10000'), 'chain:jd25:eligible');
+    expect((await w.mode()).portfolioMargin).toMatchObject({ accountValue: a('10500'), blocking: [], eligible: true });
+    const yes = await w.run(w.person, w.account, { kind: 'set_account_mode', mode: 'portfolio_margin', changeKey: 'account-mode:jd25:pm' });
+    expect(yes.outcome).toMatchObject({ accepted: true });
+    expect((await w.mode()).mode).toBe('portfolio_margin');
+    expect(await w.sim.submit(yes.prepared, yes.signature)).toEqual(yes.outcome);
+    expect((await w.mode()).mode).toBe('portfolio_margin');
+  });
+});
+
+describe('the daily action count (J-derivatives-29 #9 #10, #9964)', () => {
+  it('a new day on the venue clock clears yesterday’s count and its cap', async () => {
+    let now = Date.UTC(2026, 10, 20, 12);
+    const sim = new TestVenueSimulator({ clock: () => new Date(now), markets: TEST_VENUE_MARKETS });
+    const owner = '0x0000000000000000000000000000000000000001';
+    const account: UserVenueAccount = { venueId: sim.venue.id, owner, subAccount: null };
+    sim.testAccountMode(account, { actionsToday: 50_000 });
+    expect((await sim.accountMode(account)).value.actions?.usedToday).toBe(50_000);
+
+    now = Date.UTC(2026, 10, 20, 23, 59, 59);
+    expect((await sim.accountMode(account)).value.actions?.usedToday).toBe(50_000);
+
+    now = Date.UTC(2026, 10, 21, 0, 0, 0);
+    expect((await sim.accountMode(account)).value.actions?.usedToday).toBe(0);
+  });
+
+  it('an account capped yesterday places an order today, and that order is today’s first action', async () => {
+    const w = await world();
+    w.sim.testAccountMode(w.account, { mode: 'unified', actionsToday: 50_000 });
+    const capped = await w.run(w.person, w.account, w.order('buy', '0.001', '19000', 'order:9964:capped', 'GTC'));
+    expect(capped.outcome).toMatchObject({ accepted: false, refusal: { code: 'venue_rejected' } });
+
+    w.advance(24 * 60 * 60 * 1000);
+    const next = await w.run(w.person, w.account, w.order('buy', '0.001', '19000', 'order:9964:next-day', 'GTC'));
+    expect(next.outcome).toMatchObject({ accepted: true });
+    expect((await w.mode()).actions?.usedToday).toBe(1);
+    expect((await w.sim.openOrders(w.account)).value).toHaveLength(1);
   });
 });

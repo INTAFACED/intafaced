@@ -1,12 +1,3 @@
-/**
- * AES-256-GCM wrap for venue API material. The wrap key is a KEK, not a chain
- * signing key — svc-protocol still originates no user transaction (§16.10).
- *
- * The GCM tag binds `aad` (the registering user, record id and venue). A blob
- * swapped onto another record fails authentication before secrets are opened.
- *
- * Production KEK belongs in an HSM (Class X / Nitro). An empty KEK fail-closes.
- */
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
 export class VenueVaultKekUnconfiguredError extends Error {

@@ -152,7 +152,7 @@ test(`${J} #1 opens the drawing toolbar and picks the trend line, then two click
   await expect(rows(page)).toHaveCount(1);
   const text = await pointText(rows(page).first()).textContent();
   // Two points, each stored as that bar's time and that price at the tick's places (two for BTC-USDT's 0.01 tick).
-  const times = timesOf(text);
+  const times = await timesOf(pointText(rows(page).first()));
   expect(times).toHaveLength(2);
   expect(pricesOf(text)).toHaveLength(2);
   pricesOf(text).forEach((price, i) => {
@@ -331,17 +331,18 @@ test(`${J} #3 adds text at the chosen point, with the font size and colour chose
   await expect(row.getByRole('textbox', { name: 'Text to place or edit' })).toHaveValue('Support');
   // At the chosen point: stored as the bar under the click and the price at its height.
   const stored = await pointText(row).textContent();
-  expect(timesOf(stored)).toHaveLength(1);
+  const storedTimes = await timesOf(pointText(row));
+  expect(storedTimes).toHaveLength(1);
   expect(
-    storedAsRead(timesOf(stored)[0], pricesOf(stored)[0], at),
-    `stored ${timesOf(stored)[0]} ${pricesOf(stored)[0]}, read ${JSON.stringify(at)}`,
+    storedAsRead(storedTimes[0], pricesOf(stored)[0], at),
+    `stored ${storedTimes[0]} ${pricesOf(stored)[0]}, read ${JSON.stringify(at)}`,
   ).toBe(true);
   // With the font size and colour chosen: stored with the text, and painted in that size and the Up colour.
   await expect(row).toHaveAttribute('data-size', '24');
   await expect(row).toHaveAttribute('data-tone', 'up');
   const id = await row.getAttribute('data-drawing-id');
-  const up = await token('--if-up');
-  const neutral = await token('--if-fg-2');
+  const up = await token('--market-up');
+  const neutral = await token('--lit-text-2');
   expect(up, 'the Up colour token').not.toBe('');
   expect(up, 'Up is not the neutral text colour').not.toBe(neutral);
   const paintedText = async () => (await drawn(page)).find((d) => d.id === id)?.texts.find((t) => t.text === 'Support') ?? null;
@@ -359,7 +360,7 @@ test(`${J} #3 adds text at the chosen point, with the font size and colour chose
   // The size and the colour are two choices, so the chart may paint the new size a frame before the new colour: each is
   // waited for on the canvas, and both must land.
   await expect.poll(async () => (await paintedText())?.font ?? '').toMatch(/(^|\s)18px\s/);
-  const down = await token('--if-down');
+  const down = await token('--market-down');
   expect(down, 'the Down colour token').not.toBe('');
   await expect.poll(async () => (await paintedText())?.colour ?? '').toBe(down);
   await expect(pointText(row)).toHaveText(stored);
@@ -370,6 +371,7 @@ test(`${J} #4 drags a line's middle handle, and both points move by the same bar
   await trend.getByRole('button', { name: /^Trend line \d+$/ }).click();
   const beforeText = await pointText(trend).textContent();
   const before = pricesOf(beforeText);
+  const beforeTimes = await timesOf(pointText(trend));
   // The line's middle handle where the chart draws it now (the scale may have moved since step 1), in page pixels.
   const host = page.getByTestId('cw').getByTestId('wc-host');
   const id = await trend.getAttribute('data-drawing-id');
@@ -406,7 +408,7 @@ test(`${J} #4 drags a line's middle handle, and both points move by the same bar
   expect(after).not.toEqual(before);
   // The same bar delta: both points moved by the same time, a whole number of bars, and not by zero.
   const ms = (t) => Date.parse(`${t.replace(' ', 'T')}:00Z`);
-  const [tb, ta] = [timesOf(beforeText).map(ms), timesOf(afterText).map(ms)];
+  const [tb, ta] = [beforeTimes.map(ms), (await timesOf(pointText(trend))).map(ms)];
   expect(ta[0] - tb[0]).toBe(ta[1] - tb[1]);
   expect(ta[0] - tb[0]).not.toBe(0);
   expect((ta[0] - tb[0]) % (15 * 60_000)).toBe(0);
@@ -513,7 +515,7 @@ async function magnetSnapsToClose() {
     expect(still, `the bar, the price axis and the chart's place on the page stayed still for one of ${attempt} placements`).toBe(true);
     // Stored at one of the bar's four prices (the nearest within the magnet's reach), not at the pointer's own price.
     const [stored] = pricesOf(placedText);
-    expect(timesOf(placedText)).toEqual([barTimeText(bar.time)]);
+    expect(await timesOf(pointText(placed))).toEqual([barTimeText(bar.time)]);
     expect(
       ohlc.map((p) => p.toFixed(2)),
       `stored ${stored}; pointer ${off.price}`,

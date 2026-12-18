@@ -1,19 +1,11 @@
-/**
- * Service directory for bank business screens.
- *
- * svc-bank asks here for a public handle or an exact active recipient. The
- * customer never calls this route. Emails are matched and never returned.
- * Frozen, closed and missing accounts are the same `{ found: false }`.
- */
-
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Sql } from 'postgres';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { z } from 'zod';
 import { serviceOfRequest, type IdentityS2s } from './s2s-door.js';
 
-export const BUSINESS_DIRECTORY_HANDLES_PATH = '/internal/business-directory/handles';
-export const BUSINESS_DIRECTORY_RECIPIENT_PATH = '/internal/business-directory/recipient';
+const BUSINESS_DIRECTORY_HANDLES_PATH = '/internal/business-directory/handles';
+const BUSINESS_DIRECTORY_RECIPIENT_PATH = '/internal/business-directory/recipient';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -67,7 +59,6 @@ export function registerBusinessDirectoryRoutes(
   app: FastifyInstance,
   deps: {
     readonly internalSecret: string;
-    /** Per-service keys (S2S v3). Unset keeps the shared secret alone. */
     readonly s2s?: IdentityS2s;
     readonly store: BusinessDirectoryStore;
     readonly installRawBody?: boolean;

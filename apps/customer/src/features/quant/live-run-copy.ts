@@ -1,14 +1,12 @@
 import { defineCopy } from '../../shared/i18n';
 
-// A live strategy run (J-algo-dev-07): stop it, liquidate it, send it a manual order, and read its safeguards and log.
-// Figures enter through parameters; every figure is the venue's own, read with its time.
 const en = {
   roomTitle: 'Live run',
   listTitle: 'Live runs',
   description: 'A strategy trading your own venue sub-account. Your funds stay there, under your own wallet.',
   intro:
     'This strategy trades your own venue sub-account through an agent permission your wallet signed for this run only. It can trade that sub-account and can never withdraw. We hold none of your funds: cash, positions and fills below are the venue’s own record.',
-  testLabel: 'TEST venue: every figure here is TEST.',
+  testLabel: 'Sandbox venue: simulated figures.',
   loading: 'Reading the run…',
   venueOff:
     'Live trading on your own venue account is off on this service, so no strategy can run live. Your strategies, backtests and paper runs still work.',

@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// A strategy's notification channels and fill alerts (AL-live-06, AL-alerts-01; J-algo-dev-04 #5, #6, #7).
 const en = {
   channelsTitle: 'Notifications',
   channelsIntro:
@@ -29,7 +28,7 @@ const en = {
   versionOf: 'Version {version}',
   template: 'Message',
   fields: 'Fields you can use: {fields}. Nothing else in braces is allowed.',
-  preview: 'Preview with TEST values: {text}',
+  preview: 'Preview with sample values: {text}',
   create: 'Save alert',
   creating: 'Saving',
   cancel: 'Cancel',

@@ -1,13 +1,3 @@
-//! The reads an item passes before its body is served, and the hub's slot, against a real Postgres: the ports of the
-//! assertions on what the curriculum calls read in `release/access.test.ts` (`decideRelease`, `refuseRelease`),
-//! `release/access.db.test.ts` ("sends no lesson body while locked"), `curriculum/public-catalogue.test.ts`
-//! (`assertMayReadSignedOut`), `learners/learner-desk.db.test.ts` (an ended record refuses and writes its expiry once),
-//! `curriculum/featured.db.test.ts` and `curriculum/learn-hub.db.test.ts` (what the hub shows). The rows those tests
-//! write through the authoring and staff calls (other slices') are written here as the rows those calls leave.
-//!
-//! The expiry is the one write a curriculum read makes, so its failure branches are proven at each point: a second
-//! read writes nothing more, two reads at once write one event, and a failure after the state change rolls the state
-//! back with nothing written.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -55,8 +45,6 @@ fn message<T: std::fmt::Debug>(r: Result<T, Refusal>) -> String {
         other => panic!("{other:?}"),
     }
 }
-
-// ── release/access.test.ts: the decision ────────────────────────────────────────────────────────────────────────────
 
 fn window(from: &str, until: &str, due: Option<&str>) -> Window {
     Window {
@@ -192,8 +180,6 @@ fn an_open_item_waits_for_its_course_to_start() {
     );
 }
 
-// ── Over Postgres ───────────────────────────────────────────────────────────────────────────────────────────────────
-
 fn db() -> Option<(TestDb, Pool)> {
     let db = TestDb::migrated()?;
     let pool = db.pool();
@@ -207,7 +193,6 @@ fn exec(db: &TestDb, sql: &str) {
 fn door(pool: Pool) -> AcademyDoor {
     AcademyDoor::new(DoorConfig {
         edge_secret: SECRET.to_owned(),
-        // The test process: the jurisdiction guard's switches off, as the TypeScript tests run.
         env: [
             ("APP_ENV", "test"),
             ("NODE_ENV", "test"),
@@ -225,7 +210,6 @@ fn door(pool: Pool) -> AcademyDoor {
     .unwrap()
 }
 
-/// `GET /trpc/<path>?input=...` as a learner with `academy:read`: the status and the parsed body.
 fn learner(door: &AcademyDoor, path: &str, input: &Json) -> (u16, Json) {
     let raw = Json::obj([
         ("sub", Json::str(USER)),
@@ -271,7 +255,6 @@ fn data(answer: &(u16, Json)) -> &Json {
     answer.1.get("result").and_then(|r| r.get("data")).unwrap()
 }
 
-/// The tRPC code and message of a refusal.
 fn refusal(answer: &(u16, Json)) -> (String, String, String) {
     let err = answer.1.get("error").unwrap();
     let s = |v: Option<&Json>| match v {
@@ -326,7 +309,6 @@ fn a_locked_item_sends_no_body_and_sends_it_once_the_learner_is_open() {
     let fr = learner(&door, "curriculumItemLocalized", &localized(FIRST, "fr"));
     assert_eq!(data(&fr).get("body"), Some(&Json::str(body.clone())));
     assert_eq!(data(&fr).get("fellBack"), Some(&Json::Bool(true)));
-    // `markCurriculumComplete`'s row (the learner slice's call).
     exec(
         &db,
         &format!(
@@ -402,11 +384,9 @@ fn the_signed_out_check_opens_asks_for_sign_in_and_applies_windows_and_the_cours
     );
     assert_eq!(code(check(FIRST)), "academy.window_invalid");
     assert_eq!(code(check("no-such-item")), "academy.curriculum_not_found");
-    // A slug is trimmed before it is looked up, as `requireCurriculumSlug` trims.
     assert_eq!(code(check(&format!(" {FIRST} "))), "academy.window_invalid");
 }
 
-/// The rows `LearnerDesk.grantAccess` leaves: the record and its `granted` event.
 fn grant(db: &TestDb, expires: &str) {
     exec(
         db,
@@ -440,7 +420,6 @@ fn an_ended_record_refuses_the_courses_items_and_writes_its_expiry_once() {
         eprintln!("skipped: no TEST_DATABASE_URL");
         return;
     };
-    // No record: the free enrolment decides.
     assert_eq!(
         gates::assert_access(&pool, USER, "foundations", at("2026-10-05T00:00:00Z")),
         Ok(())
@@ -457,7 +436,6 @@ fn an_ended_record_refuses_the_courses_items_and_writes_its_expiry_once() {
             "academy.grant_expired course=foundations ended=2026-10-10T00:00:00.123Z"
         );
     }
-    // Another course's items stay open: the record is the course's.
     assert_eq!(
         gates::assert_may_read(&pool, USER, "markets-reading-the-book", later),
         Ok(())
@@ -531,7 +509,6 @@ fn a_failure_after_the_state_change_rolls_it_back_and_the_next_read_writes_it() 
         return;
     };
     grant(&db, "2026-10-10T00:00:00Z");
-    // The crash point: the UPDATE has run and the event INSERT fails (its key is already taken).
     exec(
         &db,
         &format!(
@@ -564,8 +541,6 @@ fn a_failure_after_the_state_change_rolls_it_back_and_the_next_read_writes_it() 
     assert_eq!(state(&db), ["expired 2026-10-11T00:00:00.000Z"]);
     assert_eq!(events(&db).len(), 2);
 }
-
-// ── featured.db.test.ts and learn-hub.db.test.ts: what the hub shows ────────────────────────────────────────────────
 
 fn featured(db: &TestDb, item: &str) {
     exec(
@@ -625,7 +600,6 @@ fn the_hub_shows_a_published_lesson_names_its_course_only_while_published_and_dr
                VALUES ('hub', '66666666-6666-4666-8666-666666666666', 'TEST', '{STAFF}', now());"
         ),
     );
-    // Not published yet: no live revision, nothing shown.
     assert_eq!(gates::featured_lesson(&pool), Ok(Json::Null));
     exec(
         &db,
@@ -650,7 +624,6 @@ fn the_hub_shows_a_published_lesson_names_its_course_only_while_published_and_dr
     );
     exec(&db, "UPDATE academy.courses SET state = 'archived'");
     assert_eq!(gates::featured_lesson(&pool), Ok(Json::Null));
-    // A course lesson in the slot is not a curriculum item.
     assert_eq!(
         gates::featured_item(&pool, at("2026-10-23T12:00:00Z")),
         Ok(None)

@@ -1,16 +1,4 @@
-import { PositionService } from '../controls/test-admission.js';
-/**
- * CARD F8 money proof — collateral haircuts (PTX-M08-R03 PTX-M08-R11).
- *
- * Hitch: installCollateralHaircut wraps open before futuresMarginLock.
- * Haircuts are OWNER. Yield/staked refuse. Posted margin is not a loan.
- * Not a redo of F7/#3767 or F1/#3727. router.ts / margin-mode.ts not recut.
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run `createTestDatabase`, not shared table mutations).
- * Local without that env starts Testcontainers `postgres:16-alpine`. Docker/PG
- * down is a failed suite, not a green skip.
- */
+import { PositionService, layeredPositionService } from '../controls/test-admission.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,8 +16,13 @@ import {
   MARGIN_IS_NOT_A_LOAN,
   UNSUPPORTED_COLLATERAL_CLASS,
   checkPostedMarginCollateral,
-  installCollateralHaircut,
+  readOwnerHaircutBps,
+  withCollateralHaircutOpen,
 } from './collateral-haircut.js';
+import { COLLATERAL_CLASSES } from './margin-mode.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
+
+const LayeredPositionService = layeredPositionService(withCollateralHaircutOpen);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -46,7 +39,6 @@ const CREDIT_KEYS = ['TRADE_MAX_ORDER', 'TRADE_MAX_POSITION', 'TRADE_MAX_LOSS'] 
 const H8A_IMAGE = 'postgres:16-alpine';
 
 function setCreditEnv(): void {
-  // Whole quote units (#4725 compares them): roomy enough for a 1 BTC open at 50,000.
   process.env.TRADE_MAX_ORDER = '1000000';
   process.env.TRADE_MAX_POSITION = '5000000';
   process.env.TRADE_MAX_LOSS = '100000';
@@ -83,38 +75,47 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 }
 
-installCollateralHaircut();
-
 describe('collateral haircut hitch (source) — no invented bps, not a loan', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-
-  it('collateral-haircut.ts has no default 0/10 and does not lend IM', () => {
-    const mill = readFileSync(join(here, 'collateral-haircut.ts'), 'utf8');
-    expect(mill).toMatch(/checkPostedMarginCollateral/);
-    expect(mill).toMatch(/checkCollateralClassForMargin/);
-    expect(mill).toMatch(/origOpen\.call/);
-    expect(mill).toMatch(/refuse rather than invent a haircut/);
-    expect(mill).toMatch(/posted margin is not a loan/);
-    expect(mill).not.toMatch(/haircutBps\s*=\s*0/);
-    expect(mill).not.toMatch(/haircutBps\s*=\s*10/);
-    expect(mill).not.toMatch(/\?\?\s*0/);
-    expect(mill).not.toMatch(/\?\?\s*10/);
-  });
-
-  it('router.ts / margin-mode.ts / position-service.ts not recut', () => {
-    const routerSrc = readFileSync(join(here, '..', 'router.ts'), 'utf8');
-    const marginSrc = readFileSync(join(here, 'margin-mode.ts'), 'utf8');
-    const posSrc = readFileSync(join(here, 'position-service.ts'), 'utf8');
-    expect(routerSrc).not.toMatch(/collateral-haircut/);
-    expect(routerSrc).not.toMatch(/haircut_unset/);
-    expect(posSrc).not.toMatch(/collateral-haircut/);
-    expect(marginSrc).toMatch(/unsupported_collateral_class/);
-    expect(marginSrc).not.toMatch(/TRADE_COLLATERAL_HAIRCUT_BPS/);
+  it('collateral-haircut.ts has no default 0/10 and does not lend IM', async () => {
+    delete process.env.TRADE_COLLATERAL_HAIRCUT_BPS;
+    expect(readOwnerHaircutBps()).toBeUndefined();
+    for (const collateralClass of [undefined, null, '', 'cash', ...COLLATERAL_CLASSES, 'unknown']) {
+      for (const haircutBps of [undefined, null, '', '  ']) {
+        const check = checkPostedMarginCollateral({ collateralClass, haircutBps });
+        expect(check.ok, `${String(collateralClass)} ${String(haircutBps)}`).toBe(false);
+        expect([HAIRCUT_UNSET, UNSUPPORTED_COLLATERAL_CLASS], String(collateralClass)).toContain((check as { code: string }).code);
+      }
+      expect(checkPostedMarginCollateral({ collateralClass, haircutBps: '1000', asLoan: true })).toMatchObject({
+        ok: false,
+        code: MARGIN_IS_NOT_A_LOAN,
+      });
+    }
+    expect(checkPostedMarginCollateral({ haircutBps: '1000' })).toEqual({ ok: true, haircutBps: 1000 });
+    process.env.TRADE_COLLATERAL_HAIRCUT_BPS = '250';
+    expect(checkPostedMarginCollateral({})).toEqual({ ok: true, haircutBps: 250 });
+    expect(checkPostedMarginCollateral({ collateralClass: 'cash', haircutBps: '1000' })).toEqual({ ok: true, haircutBps: 1000 });
+    expect(checkPostedMarginCollateral({ collateralClass: 'staked' })).toMatchObject({ ok: false, code: UNSUPPORTED_COLLATERAL_CLASS });
+    delete process.env.TRADE_COLLATERAL_HAIRCUT_BPS;
+    const seen: unknown[] = [];
+    class Base {
+      async open(input: unknown) {
+        seen.push(input);
+        return { opened: true };
+      }
+    }
+    const layered: Base = Reflect.construct(withCollateralHaircutOpen(Base as never), []);
+    await expect(layered.open({ clientOpenId: 'x' })).rejects.toMatchObject({
+      name: 'FuturesError',
+      code: HAIRCUT_UNSET,
+      status: 400,
+    });
+    await expect(layered.open({ clientOpenId: 'y', asLoan: true, haircutBps: '1000' })).rejects.toMatchObject({
+      code: MARGIN_IS_NOT_A_LOAN,
+    });
+    expect(seen).toEqual([]);
+    const passing = { clientOpenId: 'z', haircutBps: '1000', collateralClass: 'cash' };
+    await expect(layered.open(passing)).resolves.toEqual({ opened: true });
+    expect(seen).toEqual([passing]);
   });
 });
 
@@ -192,7 +193,7 @@ describe('svc-trade collateral haircut F8 money', () => {
     ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-trade');
     marks = memoryMarkBook();
-    positions = new PositionService(sql, ledger, {
+    positions = new LayeredPositionService(sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -271,7 +272,6 @@ describe('svc-trade collateral haircut F8 money', () => {
   });
 
   describe('open credit counts the ledger collateral pot, not the margin mirror', () => {
-    // 10% haircut. Alice has 100,000 USDT; a 1 BTC open at 50,000 and 10x locks 5,000 into that position's pot.
     beforeEach(() => {
       process.env.TRADE_COLLATERAL_HAIRCUT_BPS = '1000';
     });
@@ -286,7 +286,6 @@ describe('svc-trade collateral haircut F8 money', () => {
     it('a mirror that claims more margin than the pot holds does not buy credit', async () => {
       await firstPosition();
       await sql`UPDATE trade.positions SET margin_current = '1000000'`;
-      // 18 BTC needs 90,000 more; credit is 0.9 x (95,000 free + 5,000 in the pot) = 90,000 against 95,000 required.
       await expect(open({ clientOpenId: 'mirror-2', size: amt('18') })).rejects.toMatchObject({
         name: 'FuturesError',
         code: 'trade.haircut_credit_short',
@@ -298,8 +297,6 @@ describe('svc-trade collateral haircut F8 money', () => {
     it('a mirror that claims less margin than the pot holds does not refuse an open the ledger covers', async () => {
       await firstPosition();
       await sql`UPDATE trade.positions SET margin_current = '0'`;
-      // A second market (one open position per market): 17 units at 50,000 need 85,000 more, so required 90,000 against
-      // credit 90,000 (ledger truth).
       const second = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
       await sql`
         INSERT INTO trade.markets (

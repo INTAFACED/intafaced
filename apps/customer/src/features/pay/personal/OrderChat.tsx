@@ -1,6 +1,8 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
-import { Button, StateBlock } from '@intafaced/ui/lit';
+import { useCallback, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
+import { Button, StateBlock, TextArea } from '@intafaced/ui/lit';
 import { uiCopy } from '../../../shared/ui-copy';
+import { useInView } from '../../../shared/in-view';
+import { useEventListener, useNow } from '../../../shared/outside';
 import { PaySection } from '../volt/parts';
 import type { PersonalPayApi } from '../pay-api';
 import type { Trade } from '../schemas';
@@ -11,7 +13,6 @@ import { TraderName, useTraders } from './Trader';
 import { FailureText } from './p2p-failure-text';
 import { ChatStore, MAX_CHAT_TEXT, chatTime, senderRole, type ChatState, type PendingMessage, type ServiceFailure } from './p2p-chat-model';
 
-/** Sending the same words again cannot help after these; the person edits or drops the message instead. */
 const NOT_RETRIABLE: ReadonlySet<ServiceFailure> = new Set(['notParty', 'textRequired', 'attachment', 'region', 'verify', 'self']);
 
 function PendingItem({
@@ -69,8 +70,7 @@ function PendingItem({
   );
 }
 
-/** The conversation exactly as the store holds it. Pure of timers and requests, so it renders the same on any path. */
-export function ChatView({
+function ChatView({
   state,
   trade,
   viewer,
@@ -90,13 +90,10 @@ export function ChatView({
   trade: Pick<Trade, 'buyerId' | 'sellerId' | 'status'>;
   viewer: string | null;
   now: number;
-  /** The other side's name: a handle or a plain word, never an account id. */
   counterparty: ReactNode;
-  /** Put on the box that holds the messages: the conversation counts as seen only while that box is on screen. */
   watch?: Ref<HTMLDivElement>;
   draft: string;
   onDraft: (value: string) => void;
-  /** Put a ready-made sentence in the box. Nothing is sent until the person sends it. */
   onQuick: (text: string) => void;
   onSend: () => void;
   onRefresh: () => void;
@@ -109,25 +106,23 @@ export function ChatView({
   const ui = uiCopy.useCopy();
   const hintId = useId();
   const box = useRef<HTMLTextAreaElement>(null);
-  const thread = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
   const count = state.messages.length + state.pending.length;
   const own = state.pending.length;
-  useLayoutEffect(() => {
-    const node = thread.current;
-    if (node && stuck.current) node.scrollTop = node.scrollHeight;
-  }, [count]);
-  // A message the person just sent always brings the thread to the bottom.
-  useLayoutEffect(() => {
-    const node = thread.current;
-    if (node && own > 0) node.scrollTop = node.scrollHeight;
-  }, [own]);
+  const placed = useRef<{ count: number; own: number } | null>(null);
+  const thread = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node) return;
+      const before = placed.current;
+      placed.current = { count, own };
+      if ((before?.count !== count && stuck.current) || (before?.own !== own && own > 0)) node.scrollTop = node.scrollHeight;
+    },
+    [count, own],
+  );
   const ready = state.phase === 'ready';
   const empty = draft.trim().length === 0;
   const me = viewer === trade.buyerId ? 'buyer' : viewer === trade.sellerId ? 'seller' : null;
   const closed = trade.status === 'released' || trade.status === 'cancelled';
-  // A ready-made sentence is offered only when it is true of the order's stage: "I have paid" before escrow, or
-  // "Payment received" before payment was marked sent, would be a false claim one tap away.
   const funded = trade.status === 'escrowed' || trade.status === 'fiat_sent';
   const quick =
     me === 'buyer' && funded
@@ -207,7 +202,7 @@ export function ChatView({
                                   ? t('roleSeller')
                                   : t('roleModerator')}
                           </strong>
-                          <time className="lt-muted" dateTime={message.createdAt} title={message.createdAt} lang={requestedLocale}>
+                          <time className="lt-muted" dateTime={message.createdAt} lang={requestedLocale}>
                             {chatTime(message.createdAt, requestedLocale, now)}
                           </time>
                         </div>
@@ -269,25 +264,22 @@ export function ChatView({
           if (ready && !empty) onSend();
         }}
       >
-        <label className="lt-field">
-          <span>{depth.t('chatLabel')}</span>
-          <textarea
-            ref={box}
-            value={draft}
-            rows={2}
-            maxLength={MAX_CHAT_TEXT}
-            placeholder={depth.t('chatPlaceholder')}
-            aria-describedby={hintId}
-            onChange={(event) => onDraft(event.target.value)}
-            onKeyDown={(event) => {
-              // Enter sends and Shift+Enter starts a new line. A key that confirms an input method's text is left alone.
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229 && ready && !empty) {
-                event.preventDefault();
-                onSend();
-              }
-            }}
-          />
-        </label>
+        <TextArea
+          label={depth.t('chatLabel')}
+          ref={box}
+          value={draft}
+          rows={2}
+          maxLength={MAX_CHAT_TEXT}
+          placeholder={depth.t('chatPlaceholder')}
+          aria-describedby={hintId}
+          onChange={onDraft}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229 && ready && !empty) {
+              event.preventDefault();
+              onSend();
+            }
+          }}
+        />
         <Button type="submit" tone="primary" disabled={!ready || empty} aria-describedby={hintId}>
           {depth.t('chatSend')}
         </Button>
@@ -312,15 +304,12 @@ export function ChatView({
 const newClientId = (): string =>
   globalThis.crypto?.randomUUID?.() ?? `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 
-/** The order conversation, read from and written to svc-p2p. Reading pauses while the page is hidden. */
 export function OrderChat({ pay, trade, userId }: { pay: PersonalPayApi; trade: Trade; userId: string | null }) {
   const { t } = p2pChatCopy.useCopy();
   const closed = useRef(false);
   closed.current = trade.status === 'released' || trade.status === 'cancelled';
-  // Reading the thread marks it read, so it is read only while it is on screen. Without a way to tell, it counts as seen.
   const inView = useRef(typeof IntersectionObserver === 'undefined');
   const frame = useRef<HTMLDivElement>(null);
-  // Text handed back for editing keeps its message's id, so sending it unchanged cannot post twice.
   const released = useRef(new Map<string, string>());
   const store = useMemo(
     () =>
@@ -336,38 +325,31 @@ export function OrderChat({ pay, trade, userId }: { pay: PersonalPayApi; trade: 
       }),
     [pay, trade.id, userId],
   );
-  useEffect(() => {
-    const onVisibility = () => store.visibilityChanged();
-    document.addEventListener('visibilitychange', onVisibility);
-    let observer: IntersectionObserver | undefined;
-    if (typeof IntersectionObserver !== 'undefined' && frame.current) {
-      observer = new IntersectionObserver(
-        (entries) => {
-          const seen = entries.some((entry) => entry.isIntersecting);
-          if (seen === inView.current) return;
-          inView.current = seen;
-          store.visibilityChanged();
-        },
-        { threshold: 0.1 },
-      );
-      observer.observe(frame.current);
-    }
-    store.start();
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibility);
-      observer?.disconnect();
-      store.stop();
-    };
-  }, [store]);
-  const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
+  useEventListener(typeof document === 'undefined' ? null : document, 'visibilitychange', () => store.visibilityChanged());
+  useInView(
+    frame,
+    (seen) => {
+      if (seen === inView.current) return;
+      inView.current = seen;
+      store.visibilityChanged();
+    },
+    0.1,
+  );
+  const reading = useCallback(
+    (listener: () => void) => {
+      const stop = store.subscribe(listener);
+      store.start();
+      return () => {
+        stop();
+        store.stop();
+      };
+    },
+    [store],
+  );
+  const state = useSyncExternalStore(reading, store.getState, store.getState);
   const [draft, setDraft] = useState('');
-  // The draft is also kept in a ref so a second press of Send in the same instant sees it already taken.
   const taken = useRef('');
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
+  const now = useNow(60_000);
   const otherId = trade.buyerId === userId ? trade.sellerId : trade.buyerId;
   const party = userId === trade.buyerId || userId === trade.sellerId;
   const traders = useTraders(pay, party ? [otherId] : []);

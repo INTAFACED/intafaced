@@ -8,10 +8,11 @@ import { AccountDetailsPanel } from '../account-details/AccountDetails';
 import { Panel as DepthPanel } from '../account-details/parts';
 import { accountHomeCopy } from '../account-home-copy';
 import { funds, useBankRecord } from '../components';
-import { currencyWrites, type AccountCurrency, type AccountTerms } from '../contracts';
+import { type AccountCurrency, type AccountTerms } from '../contracts';
 import { RefusalCode } from '../../../shared/RefusalCode';
-import { BANK_CURRENCIES_LIST } from '@intafaced/contracts/bank-currencies-procedures';
+import { BANK_CURRENCIES_LIST, BANK_CURRENCIES_REMOVE } from '@intafaced/contracts/bank-currencies-procedures';
 import { BANK_ACCOUNTS_FEATURES, BANK_ACCOUNTS_PROFILE } from '@intafaced/contracts/bank-accounts-procedures';
+import { BANK_CURRENCIES_ADD } from '@intafaced/contracts/bank-currencies-2-procedures';
 
 function Fact({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
@@ -21,15 +22,6 @@ function Fact({ label, children }: { label: ReactNode; children: ReactNode }) {
     </div>
   );
 }
-
-/**
- * The account itself on the Bank Overview (BK-acct-01, BK-acct-03): the base-tier terms the bank published, the currencies
- * the account holds with add and remove, and the account details per currency. Every figure is the service's own string; with
- * nothing published each panel says so with its reference, and no fee, feature or account number is claimed.
- *
- * Every read and write carries the profile in view (J-bank-01 #7). The bank proves it is held on each call; a business has no
- * account of its own here, so its panels say so and personal money is never shown as company money.
- */
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -44,7 +36,6 @@ function Refused({ title, body, code }: { title: string; body: string; code?: st
   );
 }
 
-/** svc-bank business roles to their copy keys. A role the bank adds later shows as sent. */
 const BUSINESS_ROLE_KEYS = {
   admin: 'role_admin',
   maker: 'role_maker',
@@ -56,12 +47,10 @@ const BUSINESS_ROLE_KEYS = {
   non_signing_admin: 'role_non_signing_admin',
 } as const;
 
-/** The profile in view, as the bank sends every account call. */
 function useProfile(): string {
   return useSession().profiles.active;
 }
 
-/** The two refusals that come from the profile rather than from the panel's own data. */
 function ProfileRefused({ failure }: { failure: Refusal }) {
   const { t } = accountHomeCopy.useCopy();
   if (failure.code === 'bank.company_account_unwired') {
@@ -70,7 +59,6 @@ function ProfileRefused({ failure }: { failure: Refusal }) {
   return <Refused title={t('profileNotHeldTitle')} body={t('profileNotHeldBody')} code={failure.code} />;
 }
 
-/** A panel's failure: the profile refusals say what they mean, anything else is the shared failure with a retry. */
 function PanelFailure({ failure, retry }: { failure: Refusal; retry: () => void }) {
   return failure.code === 'bank.company_account_unwired' || failure.code === 'bank.profile_not_held' ? (
     <ProfileRefused failure={failure} />
@@ -120,7 +108,6 @@ function TermsFacts({ terms }: { terms: AccountTerms }) {
         {terms.overdraftFee === null ? (
           t('noOverdraft')
         ) : (
-          // A published overdraft the bank cannot book yet (J-bank-02 #8): the fee, then the blocker by name.
           <>
             {funds(terms.overdraftFee, terms.currency)} · {t('overdraftOff')}{' '}
             <RefusalCode
@@ -200,8 +187,8 @@ function CurrenciesPanel() {
     setOutcome(null);
     const result =
       kind === 'add'
-        ? await api.mutate('bank', 'currencies.add', { assetId: asset, profile }, currencyWrites.add)
-        : await api.mutate('bank', 'currencies.remove', { assetId: asset, profile }, currencyWrites.remove);
+        ? await api.call(BANK_CURRENCIES_ADD, { assetId: asset, profile })
+        : await api.call(BANK_CURRENCIES_REMOVE, { assetId: asset, profile });
     setBusy(false);
     if (result.ok) {
       setOutcome({ kind: kind === 'add' ? 'added' : 'removed', asset });

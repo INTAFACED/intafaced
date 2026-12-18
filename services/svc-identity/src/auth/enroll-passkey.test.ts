@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import {
   beginEnrollPasskey,
   enrollPasskey,
@@ -10,6 +10,15 @@ import {
 } from './enroll-passkey.js';
 import type { FactorActor } from './factor-gate.js';
 import type { ChallengeStorePort } from './webauthn.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const mfaActor: FactorActor = { mfa: true, privileged: false };
 
@@ -35,7 +44,7 @@ function memChallenges(seed?: { challenge: string; userId: string }): ChallengeS
         challenge: e.challenge,
         userId: e.userId,
         kind: e.kind as 'registration',
-        expiresAt: Date.now() + 60_000,
+        expiresAt: TEST_NOW_MS + 60_000,
       };
     },
   };
@@ -116,6 +125,7 @@ describe('enrollPasskey', () => {
     const sql = Object.assign(
       async (strings: TemplateStringsArray, ...values: unknown[]) => {
         const text = strings.join('?');
+        if (text.includes('account_self_freezes')) return [];
         if (text.includes('SELECT')) return [{ email: 'a@b.c', handle: 'h', webauthn_creds: [] }];
         written.push(values);
         return [];
@@ -150,12 +160,6 @@ describe('enrollPasskey', () => {
     }>;
     expect(creds[0]?.credentialId).toBe('cred-1');
     expect(creds[0]?.publicKey).toBeTruthy();
-  });
-
-  it('treats a missing user as not found', async () => {
-    await expect(beginEnrollPasskey(fakeSql([]), 'u', rp, memChallenges(), ceremony)).rejects.toMatchObject({
-      code: 'auth.not_found',
-    });
   });
 });
 

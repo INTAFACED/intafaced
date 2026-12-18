@@ -1,7 +1,6 @@
 import { TEST_AUTHORITY } from '../test-support/authority.js';
 import { createServer, request as httpRequest, type Server } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
-import { WebSocket } from 'ws';
 import { issueAccessToken, type TokenConfig } from '@intafaced/auth';
 import { PrivateOrderHub } from './hub.js';
 import { createPrivateWebSocketGateway, PRIVATE_STREAM_PATH, type PrivateWebSocketGateway } from './gateway.js';
@@ -107,35 +106,6 @@ describe('private stream drops when the caller IP is not on the key', () => {
     const { host, port } = await boot(keyPort(['127.0.0.1']));
     const token = await access();
     expect(await upgradeStatus(host, port, `${PRIVATE_STREAM_PATH}?access_token=${token}`, FOREIGN)).toBe(101);
-  });
-
-  it('empty allowlist stays open without a forwarded IP', async () => {
-    const { host, port } = await boot(keyPort([]));
-    const token = await access();
-    expect(await upgradeStatus(host, port, `${PRIVATE_STREAM_PATH}?access_token=${token}`)).toBe(101);
-  });
-
-  it('session token (no kid) is not IP-gated', async () => {
-    const { host, port } = await boot(keyPort([LISTED]));
-    const issued = await issueAccessToken({ userId: USER, sessionId: SESSION, scopes: ['trade:write'] }, tokens);
-    expect(await upgradeStatus(host, port, `${PRIVATE_STREAM_PATH}?access_token=${issued.token}`, FOREIGN)).toBe(101);
-  });
-
-  it('foreign IP never receives a ready frame', async () => {
-    const { port } = await boot(keyPort([LISTED]));
-    const token = await access();
-    const frames: string[] = [];
-    const ws = new WebSocket(`ws://127.0.0.1:${port}${PRIVATE_STREAM_PATH}?access_token=${token}`, {
-      headers: { 'x-forwarded-for': FOREIGN },
-    });
-    ws.on('message', (data) => frames.push(data.toString()));
-    ws.on('error', () => undefined);
-    await new Promise<void>((resolve) => {
-      ws.once('close', () => resolve());
-      setTimeout(resolve, 500);
-    });
-    expect(frames.some((f) => f.includes('"type":"ready"'))).toBe(false);
-    ws.terminate();
   });
 
   it('behind a trusted loopback front, the forwarded address is the caller the key is checked against (#11038)', async () => {

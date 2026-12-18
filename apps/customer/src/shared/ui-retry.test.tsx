@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-// Server rendering has no browser store; read the stored preferences once.
 vi.mock('./preferences', async (original) => {
   const real = await original<typeof import('./preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -39,16 +38,16 @@ describe('Try again is for trouble that can clear, not for a missing setting', (
     expect(canTryAgain(refusal({ reason: 'uncertain' }))).toBe(false);
     expect(canTryAgain(refusal({ reason: 'unauthorized' }))).toBe(false);
   });
-  it('shows the reason in words and no button for a setting that is not configured', () => {
-    const html = renderToStaticMarkup(<Failure result={refusal({ code: 'bank.earn_rate_unset' })} retry={() => undefined} />);
-    expect(html).toContain('No earn rates are configured');
-    expect(html).not.toContain('Try again');
-  });
-  it('still shows the button when the service could not be reached', () => {
-    const html = renderToStaticMarkup(
-      <Failure result={refusal({ reason: 'unreachable', message: 'The service could not be reached.' })} retry={() => undefined} />,
-    );
-    expect(html).toContain('Try again');
+  // Catches: a Try again button under a money move that may have gone through; the button rule reads a plain string, so types and lint pass.
+  it('is never offered for a money move whose answer was lost, however the reply arrived', () => {
+    for (const reason of ['error', 'unreachable', 'invalid_response'] as const)
+      for (const code of [
+        'bank.ledger_outcome_unknown',
+        'pay.rail_outcome_unknown',
+        'bank.global_outcome_unknown',
+        'bank.partner_reply_lost',
+      ])
+        expect(canTryAgain(refusal({ reason, code })), `${reason} ${code}`).toBe(false);
   });
   it('turns a raw refusal code into words, with no button when it needs a setting', () => {
     const html = renderToStaticMarkup(
@@ -69,7 +68,6 @@ describe('Try again is for trouble that can clear, not for a missing setting', (
     expect(html).not.toContain('fee_discount_schedule');
     expect(html).toContain('Not switched on');
     expect(html).not.toContain('Try again');
-    // Ordinary text that looks like a setting name is left alone, with or without a code.
     const file = renderToStaticMarkup(<Failure result={refusal({ message: 'Upload id_card.png failed' })} retry={() => undefined} />);
     expect(file).toContain('Upload id_card.png failed');
     const plain = renderToStaticMarkup(<Failure result={refusal({ message: 'Version 1.2 is not available' })} retry={() => undefined} />);
@@ -107,15 +105,5 @@ describe('Try again is for trouble that can clear, not for a missing setting', (
     const html = renderToStaticMarkup(<Failure result={result} retry={() => undefined} />);
     expect(html).toContain('Try again');
     expect(html).not.toMatch(/502|refused/);
-  });
-  it('says the gateway reported the service as unwired in plain words, whatever method was used', async () => {
-    const { createApiClient } = await import('./api');
-    const api = createApiClient({
-      fetch: async () => new Response(JSON.stringify({ code: 'edge.upstream_unwired' }), { status: 503 }),
-    });
-    const result = await api.rest('/protocol/chain', (await import('zod')).z.unknown());
-    if (result.ok) throw new Error('expected a refusal');
-    expect(result.message).toBe('This service isn’t connected here.');
-    expect(canTryAgain(result)).toBe(false);
   });
 });

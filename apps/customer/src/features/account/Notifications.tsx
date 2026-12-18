@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { z } from 'zod';
 import {
   accountChannelsHold,
@@ -21,6 +21,10 @@ import { NotificationTargets } from './NotificationTargets';
 import './notifications.css';
 import { NOTIFY_LIST, NOTIFY_MUTE_PREFS, NOTIFY_SET_MUTE } from '@intafaced/contracts/notify-notify-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
+import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
+import { useMounted } from '../../shared/outside';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 const notification = accountNotificationSchema;
 const outOfApp = accountNotifyOutOfAppSchema;
@@ -40,7 +44,6 @@ function Read<T>({ resource, retry, children }: { resource: Resource<T>; retry: 
   );
 }
 
-/** Account keys remount local selection/actions before another owner's data can appear. */
 export function Notifications() {
   const { userId } = useSession();
   return userId ? <NotificationRoom key={userId} userId={userId} /> : null;
@@ -48,21 +51,16 @@ export function Notifications() {
 
 function NotificationRoom({ userId }: { userId: string }) {
   const { api } = useSession();
-  const { t, Copy, requestedLocale, languageFor } = copy.useCopy();
+  const { t, Copy, languageFor } = copy.useCopy();
+  const { timeZone } = usePreferences();
   const [cursor, setCursor] = useState<string | undefined>();
   const [unread, setUnread] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [readCycle, setReadCycle] = useState(0);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ApiResult<{ marked: number }> | null>(null);
-  const running = useRef(false),
-    mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const running = useRef(false);
+  const mounted = useMounted();
   const inbox = useResource(
     (signal) =>
       api.call(
@@ -156,7 +154,7 @@ function NotificationRoom({ userId }: { userId: string }) {
                           <span>
                             <Copy k={item.severity} /> · <Copy k={item.readAt ? 'read' : 'unread'} />
                           </span>
-                          <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString(requestedLocale)}</time>
+                          <time dateTime={item.createdAt}>{stamp(item.createdAt, timeZone)}</time>
                         </div>
                         <h3 id={`notification-title-${item.id}`} lang="und">
                           {!item.title || item.title === item.titleKey ? <Copy k="titleAbsent" /> : item.title}
@@ -239,7 +237,8 @@ function NotificationRoom({ userId }: { userId: string }) {
 
 function DeliveryDetails({ item }: { item: Notification }) {
   const { api } = useSession();
-  const { t, Copy, requestedLocale } = copy.useCopy();
+  const { t, Copy } = copy.useCopy();
+  const { timeZone } = usePreferences();
   const records = useResource(
     (signal) => api.call(NOTIFY_DELIVERIES, { notificationId: item.id }, { signal, accept: accountDeliveriesHold }),
     `deliveries:${item.userId}:${item.id}`,
@@ -274,17 +273,17 @@ function DeliveryDetails({ item }: { item: Notification }) {
                     </span>
                     {row.attemptedAt && (
                       <time dateTime={row.attemptedAt}>
-                        <Copy k="attemptedAt" />: {new Date(row.attemptedAt).toLocaleString(requestedLocale)}
+                        <Copy k="attemptedAt" />: {stamp(row.attemptedAt, timeZone, Date.now(), true)}
                       </time>
                     )}
                     {row.acceptedAt && (
                       <time dateTime={row.acceptedAt}>
-                        <Copy k="acceptedAt" />: {new Date(row.acceptedAt).toLocaleString(requestedLocale)}
+                        <Copy k="acceptedAt" />: {stamp(row.acceptedAt, timeZone, Date.now(), true)}
                       </time>
                     )}
                     {row.refusalCode && (
                       <span className="notifications-reason">
-                        <Copy k="reason" />: <span lang="zxx">{row.refusalCode}</span>
+                        <Copy k="reason" />: <RefusalReference code={row.refusalCode} />
                       </span>
                     )}
                   </div>
@@ -314,14 +313,8 @@ function NotificationSettings({ userId }: { userId: string }) {
   const [result, setResult] = useState<ApiResult<ProcedureOutput<typeof NOTIFY_MUTE_PREFS>> | null>(null);
   const [confirmed, setConfirmed] = useState<{ channel: OutOfApp; muted: boolean } | null>(null);
   const [readNote, setReadNote] = useState(false);
-  const running = useRef(false),
-    mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const running = useRef(false);
+  const mounted = useMounted();
   const status = useResource(
     (signal) => api.call(NOTIFY_CHANNELS, undefined, { signal, accept: accountChannelsHold }),
     `notification-channels:${userId}:${revision}`,
@@ -334,13 +327,11 @@ function NotificationSettings({ userId }: { userId: string }) {
     (signal) => api.call(NOTIFY_MUTE_PREFS, undefined, { signal }),
     `notification-preferences:${userId}:${revision}`,
   );
-  useEffect(() => {
-    if (blocked && revision > blocked.revision && prefs.resource.status === 'ready') {
-      setBlocked(null);
-      setResult(null);
-      setReadNote(true);
-    }
-  }, [blocked, revision, prefs.resource]);
+  if (blocked && revision > blocked.revision && prefs.resource.status === 'ready') {
+    setBlocked(null);
+    setResult(null);
+    setReadNote(true);
+  }
   function refresh() {
     setRevision((value) => value + 1);
     setConfirmed(null);

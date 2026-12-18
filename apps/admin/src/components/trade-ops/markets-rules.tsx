@@ -6,10 +6,6 @@ import type { Outcome } from '@/lib/trade-ops/outcome';
 import type { MarketRow } from '@/lib/trade-ops/reads';
 import { RecordStatusBadge } from './markets-lifecycle-badge';
 
-/**
- * The market's trading rules and fees as a plain list. Quantities are the exact decimal strings the service sent.
- * Fees charged come from the owner schedule; the listing-row bps are shown only as metadata, labelled not charged.
- */
 export function MarketRules({ market, asOf, fees }: { market: MarketRow; asOf: string; fees: Outcome<EffectiveFees> }) {
   const cell = feeCellFor(fees, market.symbol);
   const charged: KeyValueItem[] =

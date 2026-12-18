@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { API_KEY_ROTATE_REFUSALS, type ApiKeyRotateOutput } from '@intafaced/contracts/api-keys';
 import type { ApiResult } from '../../shared/api';
 import { defineCopy } from '../../shared/i18n';
@@ -8,6 +8,8 @@ import { useSession } from '../session';
 import { Failure } from './kit-parts';
 import { ShownOnce } from './ApiKeyCreate';
 import { rotateDeveloperKey } from './developer-keys-api';
+import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 
 const copy = defineCopy('api-key-rotate', {
   open: 'Rotate',
@@ -36,12 +38,9 @@ const copy = defineCopy('api-key-rotate', {
 type Refused = (typeof API_KEY_ROTATE_REFUSALS)[number];
 const REFUSED = new Set<string>(API_KEY_ROTATE_REFUSALS);
 
-/**
- * Rotate on the key detail (DV-keys-04, J-developer-07 #1 #2). The new key and its signing secret are shown once, with the
- * instant the old key stops. A lost reply leaves the dialog open: sending again answers with the replacement already made.
- */
 export function RotateKey({ keyId, onRotated }: { keyId: string; onRotated: () => void }) {
-  const { t, requestedLocale } = copy.useCopy();
+  const { t } = copy.useCopy();
+  const { timeZone } = usePreferences();
   const { api } = useSession();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -51,10 +50,6 @@ export function RotateKey({ keyId, onRotated }: { keyId: string; onRotated: () =
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [made, setMade] = useState<ApiKeyRotateOutput | null>(null);
   const sending = useRef(false);
-  const when = useMemo(
-    () => new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }),
-    [requestedLocale],
-  );
 
   async function rotate() {
     if (sending.current) return;
@@ -83,7 +78,7 @@ export function RotateKey({ keyId, onRotated }: { keyId: string; onRotated: () =
 
   const ends = made ? (
     <p data-testid="api-keys__overlap-ends">
-      {t('endsAt', { at: `${when.format(new Date(made.replaced.endsAt))} UTC` })} <time dateTime={made.replaced.endsAt} />
+      {t('endsAt', { at: stamp(made.replaced.endsAt, timeZone) })} <time dateTime={made.replaced.endsAt} />
     </p>
   ) : null;
 

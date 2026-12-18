@@ -1,7 +1,3 @@
-//! Two of the TEST partner's capabilities over its one book: the ramp's purchases and what it holds back of each
-//! (`partner/test-partner-purchases.ts`), and the bank a direct debit collects from (`test-partner-direct-debits.ts`).
-//! Neither keeps a balance of its own: each changes the book only through [`super::Book`].
-
 use std::collections::HashMap;
 
 use service_kit::money::{Amount, format_amount};
@@ -15,22 +11,18 @@ use crate::errors::Refusal;
 
 const DAY_MS: i64 = 86_400_000;
 
-/// How long the TEST partner holds back a purchase, by how it was paid (`TEST_PURCHASE_HOLD_DAYS`). TEST values.
 pub fn hold_days(paid_by: &str) -> i64 {
     if paid_by == "card" { 7 } else { 3 }
 }
 
-/// A purchase the ramp asks the partner to credit (`PartnerPurchase`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Purchase {
     pub key: String,
     pub asset_id: String,
     pub amount: Amount,
-    /// `card` or `bank_pull`.
     pub paid_by: String,
 }
 
-/// What the partner holds back of one purchase until its release time (`PartnerPurchaseHold`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PurchaseHold {
     pub id: String,
@@ -39,11 +31,9 @@ pub struct PurchaseHold {
     pub amount: Amount,
     pub paid_by: String,
     pub release_at: Instant,
-    /// Set once released (`PartnerPurchaseRelease`).
     pub released_at: Option<Instant>,
 }
 
-/// The partner's answer to a credit (`PartnerCredit`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Credit {
     pub id: String,
@@ -52,7 +42,6 @@ pub struct Credit {
     pub hold: Option<PurchaseHold>,
 }
 
-/// A purchase sent back (`PartnerReturn`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Return {
     pub id: String,
@@ -61,7 +50,6 @@ pub struct Return {
     pub returned_at: Instant,
 }
 
-/// What the partner reports it holds back (`PartnerPurchaseHolds`); `None` when it does not report it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Holds {
     pub as_of: Instant,
@@ -78,7 +66,6 @@ pub struct PurchaseDesk {
 }
 
 impl PurchaseDesk {
-    /// `releaseDue`: every open hold of the person past its release time, or all of them when `expired`.
     fn release_due(&mut self, user_id: &str, expired: bool, now: Instant) {
         let Some(open) = self.open.get_mut(user_id) else {
             return;
@@ -97,7 +84,6 @@ impl PurchaseDesk {
         }
     }
 
-    /// `heldBack`: what the partner holds back of a main balance now.
     pub fn held_back(&mut self, account: &AccountRef, expired: bool, now: Instant) -> Amount {
         if account.space_id.is_some() {
             return Amount::ZERO;
@@ -113,27 +99,21 @@ impl PurchaseDesk {
     }
 }
 
-/// One direct debit mandate as the partner keeps it (`PartnerMandate`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mandate {
     pub mandate_id: String,
     pub blocked_at: Option<Instant>,
 }
 
-/// The partner's report of every direct debit it answers for (`PartnerDirectDebitReport`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DebitReport {
     pub as_of: Instant,
-    /// (owner, mandate, blocked at, known at), in the order first known.
     pub mandates: Vec<(String, String, Option<Instant>, Instant)>,
-    /// (owner, mandate, collection, code), in the order refused.
     pub failures: Vec<(String, String, String, String)>,
-    /// When each of `failures` was refused, in the same order (`PartnerDirectDebitFailure.at`).
     pub failed_at: Vec<Instant>,
     pub refunds: Vec<Refund>,
 }
 
-/// A collected debit the partner gave back (`PartnerDirectDebitRefund`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refund {
     pub user_id: String,
@@ -145,11 +125,9 @@ pub struct Refund {
     pub refunded_at: Instant,
 }
 
-/// The refusal code a blocked mandate's collection carries (`TEST_PARTNER_DD_BLOCKED`).
 pub const DD_BLOCKED: &str = "test_partner.dd_mandate_blocked";
 const DD_COLLECTION_KEY: &str = "bank.dd.collection:";
 
-/// `ddCollectionOf`: the mandate and collection a collection's key names.
 fn dd_collection_of(key: &str) -> Option<(String, String)> {
     let rest = key.strip_prefix(DD_COLLECTION_KEY)?;
     let mut parts = rest.split(':');
@@ -205,7 +183,6 @@ impl DirectDebitDesk {
         }
     }
 
-    /// `refusedForFunds`: a collection the partner could not cover is on its report with its reason.
     pub fn refused_for_funds(&mut self, req: &MoveRequest, now: Instant) {
         if let Some((mandate, collection)) = dd_collection_of(&req.key) {
             self.refused(
@@ -227,7 +204,6 @@ impl DirectDebitDesk {
 }
 
 impl State {
-    /// `purchases.credit`: the ramp's paid purchase credited once per person and key, with its hold.
     pub fn purchase_credit(
         &mut self,
         user_id: &str,
@@ -287,7 +263,6 @@ impl State {
         Ok(credit)
     }
 
-    /// `purchases.returned`: a credited purchase sent back once; its hold goes with it.
     pub fn purchase_returned(
         &mut self,
         user_id: &str,
@@ -334,6 +309,7 @@ impl State {
                 moved_at: now,
                 label: LABEL,
                 payees: None,
+                sent_to: None,
             },
         );
         let back = Return {
@@ -346,7 +322,6 @@ impl State {
         Ok(back)
     }
 
-    /// `purchases.holds`: what the partner holds back of the person's purchases, or `None` when it does not say.
     pub fn purchase_holds(
         &mut self,
         user_id: &str,
@@ -378,7 +353,6 @@ impl State {
         }))
     }
 
-    /// `directDebits.block`.
     pub fn dd_block(
         &mut self,
         user_id: &str,
@@ -396,7 +370,6 @@ impl State {
         Ok(self.debits.mandate(user_id, mandate_id))
     }
 
-    /// `directDebits.unblock`.
     pub fn dd_unblock(&mut self, user_id: &str, mandate_id: &str) -> Result<Mandate, Refusal> {
         let key = format!("{user_id}|{mandate_id}");
         if self.debits.blocks.contains_key(&key) {
@@ -408,7 +381,6 @@ impl State {
         Ok(self.debits.mandate(user_id, mandate_id))
     }
 
-    /// `directDebits.mandate`: a blocked mandate's collection is on the report as refused.
     pub fn dd_mandate(
         &mut self,
         user_id: &str,
@@ -430,7 +402,6 @@ impl State {
         Ok(answer)
     }
 
-    /// `directDebits.setUp`.
     pub fn dd_set_up(
         &mut self,
         user_id: &str,
@@ -444,7 +415,6 @@ impl State {
         Ok(())
     }
 
-    /// `directDebitReport`: straight from the book.
     pub fn dd_report(&self, now: Instant) -> DebitReport {
         DebitReport {
             as_of: now,
@@ -463,7 +433,6 @@ impl State {
         }
     }
 
-    /// `refundDirectDebit`: one move back from the outbound-payments account under `bank.dd.refund:<m>:<c>`.
     pub fn dd_refund(
         &mut self,
         user_id: &str,

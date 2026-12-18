@@ -1,5 +1,5 @@
 import { DocPage } from '../DocPage';
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import type { ApiKeyRecord } from '@intafaced/contracts/api-keys';
 import type { LimitRequest, RateTiersOutput } from '@intafaced/contracts/api-rate-limits';
 import type { ApiResult } from '../../../shared/api';
@@ -18,6 +18,8 @@ import {
   sendLimitRequest,
   type LimitFormRefusal,
 } from './rate-limits-api';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 
 const perSecond = (perMinute: number) => {
   const value = perMinute / 60;
@@ -27,11 +29,6 @@ const perSecond = (perMinute: number) => {
 const liveKey = (key: ApiKeyRecord, now: number) =>
   !key.revoked && (key.expiresAt === null || Date.parse(key.expiresAt) > now) && key.mode === 'live';
 
-/**
- * /developers/rate-limits (DV-limits-01 to 03, J-developer-06 #1 #4 #5): the owner's tiers and the per-route costs as
- * the services enforce them (a banner while unset, never an invented number), what a 429 says, the backoff guidance,
- * and, signed in, the form to ask for a higher limit and the person's own requests with each answer.
- */
 export function RateLimitsPage({ title }: { title: string }) {
   const { t } = rateLimitsCopy.useCopy();
   const { api, userId } = useSession();
@@ -182,7 +179,8 @@ const STATUS_KEY: Record<
 };
 
 function LimitRequests({ tiers, tiersSet }: { tiers: RateTiersOutput | null; tiersSet: boolean }) {
-  const { t, requestedLocale } = rateLimitsCopy.useCopy();
+  const { t } = rateLimitsCopy.useCopy();
+  const { timeZone } = usePreferences();
   const { api, userId } = useSession();
   const keys = useRead((signal) => readDeveloperKeys(api, signal), [api, userId]);
   const mine = useRead((signal) => readMyLimitRequests(api, signal), [api, userId]);
@@ -191,10 +189,6 @@ function LimitRequests({ tiers, tiersSet }: { tiers: RateTiersOutput | null; tie
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [sent, setSent] = useState(false);
   const submission = useRef<{ fields: string; id: string } | null>(null);
-  const when = useMemo(
-    () => new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }),
-    [requestedLocale],
-  );
   const now = Date.now();
   const live = keys.read.status === 'ready' ? keys.read.data.keys.filter((key) => liveKey(key, now)) : [];
   const formOpen = tiersSet && live.length > 0;
@@ -209,7 +203,6 @@ function LimitRequests({ tiers, tiersSet }: { tiers: RateTiersOutput | null; tie
     const starts = String(data.get('spikeStarts') ?? '') || null;
     const ends = String(data.get('spikeEnds') ?? '') || null;
     const fields = JSON.stringify([data.get('keyId'), asked, starts, ends, data.get('note')]);
-    // The same fields sent again (a retry after a lost reply) reuse the id, so the service records one request.
     if (submission.current?.fields !== fields) submission.current = { fields, id: newSubmissionId() };
     setBusy(true);
     setRefusal(null);
@@ -294,7 +287,7 @@ function LimitRequests({ tiers, tiersSet }: { tiers: RateTiersOutput | null; tie
         {mine.read.status === 'ready' && (
           <>
             <p className="lt-hint">
-              {t('asOf', { at: `${when.format(new Date(mine.read.data.asOf))} UTC` })}{' '}
+              {t('asOf', { at: stamp(mine.read.data.asOf, timeZone) })}{' '}
               <Button tone="quiet" onClick={mine.reload}>
                 {t('refresh')}
               </Button>

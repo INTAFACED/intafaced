@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { HeldKey, SessionView } from '../../protocol';
 import type { VenueIntent } from '../venue-api';
 import { SESSION_SIGNED_KINDS, chooseSigner, sessionLine, signerOfSignature, startSession, type SessionStartDeps } from './session-signer';
+import { venueCopy } from './venue-copy';
 
-// The beta's "place an order" step on a venue whose orders the owner's wallet cannot sign (Hyperliquid's L1 actions name
+// External: The beta's "place an order" step on a venue whose orders the owner's wallet cannot sign (Hyperliquid's L1 actions name
 // chain 1337): who signs each desk action, what the desk says about the session, and every branch of starting one.
 
 const OWNER = '0x1111111111111111111111111111111111111111';
@@ -34,7 +35,6 @@ const ALL_KINDS: VenueIntent['kind'][] = [
   'staking_transfer',
   'staking_delegate',
 ];
-/** What svc-trade's door refuses from an agent key (venue-contracts OWNER_ONLY_INTENTS), and orders signed together. */
 const OWNER_ONLY: VenueIntent['kind'][] = [
   'withdraw',
   'approve_builder_fee',
@@ -67,7 +67,6 @@ describe('who signs a desk action', () => {
         signer: { role: 'owner', address: OWNER },
       });
     }
-    // Every kind is either the key's or the owner's: a new kind is the owner's until someone adds it here.
     expect(ALL_KINDS.filter((k) => !SESSION_SIGNED_KINDS.has(k)).sort()).toEqual([...OWNER_ONLY].sort());
   });
 
@@ -119,17 +118,26 @@ describe('what the desk says about the session', () => {
     expect(sessionLine(view(OTHER, 'live'), live)).toEqual({ line: 'elsewhere', offer: 'start' });
     expect(sessionLine(view(AGENT, 'live'), null)).toEqual({ line: 'elsewhere', offer: 'start' });
   });
-  it('an approval still out: Start sends the same one again', () => {
-    expect(sessionLine(view(AGENT, 'awaiting_signature'), live)).toEqual({ line: 'pending', offer: 'start' });
+  it('an approval sent with no answer from the venue: Start sends the same one again', () => {
     expect(sessionLine(view(AGENT, 'approving'), null)).toEqual({ line: 'pending', offer: 'start' });
+    expect(sessionLine(view(AGENT, 'approving'), live)).toEqual({ line: 'pending', offer: 'start' });
+  });
+  it('an approval the wallet has not signed, with the key held or after a reload: nothing was sent (#12996)', () => {
+    expect(sessionLine(view(AGENT, 'awaiting_signature'), live)).toEqual({ line: 'unsigned', offer: 'start' });
+    expect(sessionLine(view(AGENT, 'awaiting_signature'), null)).toEqual({ line: 'unsigned', offer: 'start' });
+  });
+  it('the words name the true reason: a reload for a live key not held, nothing sent for an unsigned approval (#12996)', () => {
+    const { t } = venueCopy.forLocale('en');
+    expect(t('Session line elsewhere')).toContain('the page was reloaded');
+    expect(t('Session line unsigned')).toContain('nothing was sent');
+    expect(t('Session line unsigned')).not.toContain('no answer from the venue');
+    expect(t('Session line unsigned')).not.toContain('same approval');
   });
   it('ended, expired, superseded or refused: says which, and offers a new start', () => {
     for (const state of ['ended', 'expired', 'replaced', 'refused'] as const)
       expect(sessionLine(view(AGENT, state), live)).toEqual({ line: state, offer: 'start' });
   });
 });
-
-// ── starting a session ────────────────────────────────────────────────────────────────────────────────────────────
 
 function memoryStorage() {
   const m = new Map<string, string>();
@@ -167,6 +175,7 @@ function deps(over: Partial<SessionStartDeps> = {}) {
     sessions: { start: vi.fn<SessionStartDeps['sessions']['start']>(async () => ({ ok: true, data: prepared() })) },
     submit: vi.fn<SessionStartDeps['submit']>(async () => ({ ok: true, data: { actionKey: 'k', outcome: accepted, readBack: null } })),
     sign: vi.fn<SessionStartDeps['sign']>(async () => ({ status: 'signed', signature: '0xsig' })),
+    connect: vi.fn<SessionStartDeps['connect']>(async () => ({ ok: true })),
     userId: 'user-1',
     owner: OWNER,
     current: null as SessionView | null,

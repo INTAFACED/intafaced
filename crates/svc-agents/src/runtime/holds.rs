@@ -1,11 +1,3 @@
-//! The runtime's spend holds (\`services/svc-agents/src/spend/store.ts\`, \`UserSpendStore.reserve\`, \`commitIn\`,
-//! \`release\`, \`releaseStaleHolds\`), with what they check under the person's lock: their own caps, the agent's cap per
-//! session, the caps and the month's hard limit of an agent they built (\`own/limits.ts\`, \`own/usage-limits.ts\`), a
-//! team session's allocation, project limits and pool (\`team/hold.ts\`), and the funds the run is checked against.
-//!
-//! A hold is not a balance and no ledger recipe is called: value moves only when a window settles. Two runs at once
-//! cannot both count one cap or one balance: every check runs under \`pg_advisory_xact_lock\` on the person.
-
 use postgres::{GenericClient, IsolationLevel, Transaction};
 
 use service_kit::json::Json;
@@ -20,10 +12,8 @@ use crate::runtime::funds::{self, Funds, Outcome, is_uuid};
 use crate::runtime::{Denied, denied};
 
 const OWN_PREFIX: &str = "own.";
-/// \`TEAM_RUN_KEY_PREFIX\`: only the team run route, which reads membership first, makes these holds.
 pub const TEAM_RUN_KEY_PREFIX: &str = "team:";
 
-/// Why a hold, commit or release did not happen.
 #[derive(Debug, Clone, PartialEq)]
 pub enum HoldError {
     Denied(Denied),
@@ -72,7 +62,6 @@ fn amount_text(t: &str) -> Result<Amount, StoreError> {
     parse_amount(t).map_err(|e| StoreError::new(format!("a stored amount is not one: {e}"), None))
 }
 
-/// One reservation (\`SpendReservationView\`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reservation {
     pub reservation_key: String,
@@ -118,7 +107,6 @@ fn sum_of(rows: &[postgres::Row]) -> Result<Amount, StoreError> {
 const HELD_OR_COMMITTED: &str = "COALESCE(SUM(CASE WHEN r.status = 'held' THEN r.amount
       WHEN r.status = 'committed' THEN r.committed_amount ELSE 0::numeric END), 0::numeric)::text";
 
-/// \`summed\`: held and committed holds of one session, or of the person since a period started.
 fn summed_session(
     tx: &mut impl GenericClient,
     user_id: &str,
@@ -147,7 +135,6 @@ fn summed_since(
     )?)
 }
 
-/// \`ownAgentUsed\`: held and committed holds on this person's sessions of one own agent since \`since\`.
 fn own_agent_used(
     tx: &mut impl GenericClient,
     user_id: &str,
@@ -166,7 +153,6 @@ fn own_agent_used(
     )?)
 }
 
-/// \`OwnCaps\`: what a hold of an own agent is checked against.
 pub(crate) struct OwnCaps {
     pub(crate) per_call: Amount,
     pub(crate) per_session: Amount,
@@ -174,7 +160,6 @@ pub(crate) struct OwnCaps {
     pub(crate) period: String,
 }
 
-/// \`readOwnCaps\`: the agent's own cap per session and the person's caps for it, or none when any is unset.
 pub(crate) fn read_own_caps(
     tx: &mut impl GenericClient,
     owner: &str,
@@ -212,14 +197,12 @@ pub(crate) fn read_own_caps(
     }))
 }
 
-/// `OwnUsageLimits`: what the person set; none is not set.
 pub(crate) struct UsageLimits {
     pub(crate) alert_at: Option<Amount>,
     pub(crate) hard_limit: Option<Amount>,
     pub(crate) email: bool,
 }
 
-/// `readOwnUsageLimits`: the person's usage limits for one own agent, or none when they set none.
 pub(crate) fn read_usage_limits(
     tx: &mut impl GenericClient,
     owner: &str,
@@ -251,12 +234,10 @@ pub(crate) fn read_usage_limits(
     }))
 }
 
-/// \`usageMonth\`: the UTC month a spend counts in, \`YYYY-MM\`.
 pub fn usage_month(at: Instant) -> String {
     at.iso().chars().take(7).collect()
 }
 
-/// \`usageAlertKey\`.
 pub fn usage_alert_key(agent_id: &str, month: &str) -> String {
     format!("agents.usage_alert:{agent_id}:{month}")
 }
@@ -267,8 +248,6 @@ fn next_month(since: Instant) -> Instant {
     Instant(days_from_civil(y, m, 1) * 86_400_000)
 }
 
-/// `ownAgentSpent`: committed holds of one own agent in the month starting at `since`; with `held`, runs still held
-/// count at their worst case too.
 pub(crate) fn own_agent_spent(
     tx: &mut impl GenericClient,
     user_id: &str,
@@ -294,7 +273,6 @@ pub(crate) fn own_agent_spent(
     )?)
 }
 
-/// \`assertBelowHardLimit\`.
 fn assert_below_hard_limit(
     tx: &mut impl GenericClient,
     user_id: &str,
@@ -327,7 +305,6 @@ fn assert_below_hard_limit(
     Ok(())
 }
 
-/// \`noteUsageAlert\`: the month's alert of the own agent behind this reservation, once its committed spend reached it.
 fn note_usage_alert(
     tx: &mut impl GenericClient,
     user_id: &str,
@@ -348,14 +325,10 @@ fn note_usage_alert(
         return Ok(());
     };
     let asset_id: String = r.try_get(1)?;
-    // The month the run was held in, which is the month its spend counts in, even when it commits after midnight.
     let at = Instant(r.try_get(2)?);
     record_usage_alert(tx, user_id, agent, &asset_id, at)
 }
 
-/// `recordUsageAlert`: the month's alert when this agent's committed spend in the month of `at` reached the alert the
-/// person set. Once per agent and month: a month already recorded is not summed again, and a second crossing writes
-/// nothing.
 pub(crate) fn record_usage_alert(
     tx: &mut impl GenericClient,
     user_id: &str,
@@ -414,7 +387,6 @@ fn team_exceeded(scope: &str, cap: Amount, asset_id: &str) -> HoldError {
     )
 }
 
-/// \`used\`: held and committed holds on the business's team sessions, of the members named (all when none).
 fn team_used(
     tx: &mut impl GenericClient,
     business: &str,
@@ -432,7 +404,6 @@ fn team_used(
     )?)
 }
 
-/// \`holdAgainstTeam\`: a team session's hold against the member's allocation, each project they are in, and the pool.
 fn hold_against_team(
     tx: &mut impl GenericClient,
     user_id: &str,
@@ -459,7 +430,6 @@ fn hold_against_team(
             vec![],
         ));
     }
-    // \`lockBusiness\` (team/store.ts).
     tx.query(
         "SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))",
         &[&format!("agents.team:{business}")],
@@ -529,23 +499,42 @@ fn hold_against_team(
     Ok(())
 }
 
-/// \`exposure\`: what the person owes or holds already: usage in every uncharged window of theirs, plus every hold
-/// still held in this asset; and the part of it in sealed windows the ledger refused.
 fn exposure(
     tx: &mut impl GenericClient,
     user_id: &str,
+    session_id: &str,
     asset_id: &str,
 ) -> Result<(Amount, Amount), StoreError> {
+    let business: Option<String> = tx
+        .query(
+            "SELECT business_id::text FROM agents.team_sessions WHERE session_id = $1::text::uuid",
+            &[&session_id],
+        )?
+        .first()
+        .map(|r| r.try_get(0))
+        .transpose()?;
+    let (payer, sessions) = match &business {
+        Some(b) => (
+            b.as_str(),
+            "SELECT t.session_id FROM agents.team_sessions t WHERE t.business_id = $1::text::uuid",
+        ),
+        None => (
+            user_id,
+            "SELECT s.id FROM agents.agent_sessions s WHERE s.user_id = $1::text
+                AND NOT EXISTS (SELECT 1 FROM agents.team_sessions t WHERE t.session_id = s.id)",
+        ),
+    };
     let rows = tx.query(
-        "SELECT r.session_id::text, r.window_id, w.sealed_at IS NOT NULL,
-                SUM(r.input_tokens)::text, SUM(r.output_tokens)::text,
-                r.input_price_per_million::text, r.output_price_per_million::text
-           FROM agents.usage_records r
-           JOIN agents.usage_windows w ON w.session_id = r.session_id AND w.window_id = r.window_id
-           JOIN agents.agent_sessions s ON s.id = r.session_id
-          WHERE s.user_id = $1::text AND w.charge_tx_id IS NULL
-          GROUP BY r.session_id, r.window_id, w.sealed_at, r.input_price_per_million, r.output_price_per_million",
-        &[&user_id],
+        &format!(
+            "SELECT r.session_id::text, r.window_id, w.sealed_at IS NOT NULL,
+                    SUM(r.input_tokens)::text, SUM(r.output_tokens)::text,
+                    r.input_price_per_million::text, r.output_price_per_million::text
+               FROM agents.usage_records r
+               JOIN agents.usage_windows w ON w.session_id = r.session_id AND w.window_id = r.window_id
+              WHERE r.session_id IN ({sessions}) AND w.charge_tx_id IS NULL
+              GROUP BY r.session_id, r.window_id, w.sealed_at, r.input_price_per_million, r.output_price_per_million"
+        ),
+        &[&payer],
     )?;
     let mut windows: Vec<(String, bool, Vec<UsageGroup>)> = Vec::new();
     for r in &rows {
@@ -584,9 +573,11 @@ fn exposure(
         }
     }
     let held = sum_of(&tx.query(
-        "SELECT COALESCE(SUM(amount), 0)::text FROM agents.spend_reservations
-          WHERE user_id = $1::text AND asset_id = $2::text AND status = 'held'",
-        &[&user_id, &asset_id],
+        &format!(
+            "SELECT COALESCE(SUM(amount), 0)::text FROM agents.spend_reservations
+              WHERE session_id IN ({sessions}) AND asset_id = $2::text AND status = 'held'"
+        ),
+        &[&payer, &asset_id],
     )?)?;
     Ok((owed + held, sealed_unpaid))
 }
@@ -623,7 +614,6 @@ fn own_cap_exceeded(cap: Amount, asset_id: &str, scope: &str) -> HoldError {
     )
 }
 
-/// What a hold is asked for (\`SpendGate.reserve\`'s input).
 pub struct ReserveInput<'a> {
     pub user_id: &'a str,
     pub session_id: &'a str,
@@ -631,9 +621,7 @@ pub struct ReserveInput<'a> {
     pub asset_id: &'a str,
     pub amount: Amount,
     pub now: Instant,
-    /// The agent's stored cap per session.
     pub agent_cap: Option<Amount>,
-    /// The funds this run is checked against, read under the hold's lock.
     pub funds: Option<(&'a dyn Funds, &'a str)>,
     pub overage_grace: Option<Amount>,
     pub team_run: bool,
@@ -648,7 +636,6 @@ fn unset(message: &str) -> HoldError {
     )
 }
 
-/// \`reserve\`: the worst case held before the engine is called, in one transaction under the person's lock.
 pub fn reserve(pool: &Pool, input: &ReserveInput<'_>) -> Result<Reservation, HoldError> {
     let wanted = format_amount(input.amount);
     let amount = spend::parse_spend_amount(Some(&wanted), "reservation")?;
@@ -791,10 +778,11 @@ pub fn reserve(pool: &Pool, input: &ReserveInput<'_>) -> Result<Reservation, Hol
             return Err(spend_limit(cap, asset_id, "session"));
         }
         if let Some((funds, agent)) = input.funds {
-            let (owed_all, sealed_unpaid) = exposure(tx, input.user_id, asset_id)?;
+            let (owed_all, sealed_unpaid) =
+                exposure(tx, input.user_id, input.session_id, asset_id)?;
             let grace = input.overage_grace.unwrap_or(Amount::ZERO);
             let owed = owed_all - sealed_unpaid.min(grace);
-            let read = funds.available(pool, input.user_id, asset_id, agent, input.session_id);
+            let read = funds.available(tx, input.user_id, asset_id, agent, input.session_id);
             let worst = format_amount(amount);
             let reading = match read {
                 Err(unread) => {
@@ -881,7 +869,6 @@ fn closed(message: String) -> HoldError {
     )
 }
 
-/// \`finish\`: a commit at \`amount\`, or a release.
 fn finish(
     tx: &mut impl GenericClient,
     user_id: &str,
@@ -958,8 +945,6 @@ fn finish(
     }
 }
 
-/// \`commitIn\`: the real cost recorded on the caller's transaction; the commit that brings an own agent's month to
-/// its alert records the alert with it, in a savepoint, so an alert that cannot be written never undoes the charge.
 pub fn commit_in(
     tx: &mut Transaction<'_>,
     user_id: &str,
@@ -976,7 +961,6 @@ pub fn commit_in(
     Ok(view)
 }
 
-/// \`release\`: a hold that never ran, dropped.
 pub fn release(
     pool: &Pool,
     user_id: &str,
@@ -988,8 +972,6 @@ pub fn release(
     })
 }
 
-/// How many committed holds of this person already use a request id (\`requestId\` or \`requestId:N\`): the next key
-/// a metering-off repeat holds under.
 pub fn committed_uses(pool: &Pool, user_id: &str, request_id: &str) -> Result<i64, StoreError> {
     db::with_client(pool, |c| {
         let r = c.query_one(
@@ -1004,8 +986,6 @@ pub fn committed_uses(pool: &Pool, user_id: &str, request_id: &str) -> Result<i6
     })
 }
 
-/// \`releaseStaleHolds\`: holds older than an owner-set age, released with their think claims; a hold whose usage was
-/// recorded stays held. No default age: blank refuses.
 pub fn release_stale_holds(
     pool: &Pool,
     max_age: Option<&str>,
@@ -1062,6 +1042,7 @@ pub fn release_stale_holds(
              dropped AS (
                DELETE FROM agents.think_claims c USING released_rows rel
                 WHERE c.session_id = rel.session_id AND c.request_id = rel.reservation_key
+                  AND c.outcome_state = 'claimed'
                RETURNING c.session_id
              )
              SELECT count(*)::text FROM released_rows",

@@ -8,6 +8,7 @@ import { signIn, signUp, verify } from './desk.mjs';
 import { tableIn } from './tables.mjs';
 import { PASSKEY_ORIGIN, addPasskey, virtualAuthenticator } from './identity-factors.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
+import { openSecurity } from './security-room.mjs';
 
 // J-more-catalogue-10, in the running app (docs/roadmap/journeys.json): set governance rules and roles. One test per step,
 // titled "J-more-catalogue-10 #<n>", run in order. Founders A and B work the governance panel in the admin app at
@@ -301,7 +302,7 @@ test(`${J} #4 A moderator cancels an open proposal with a reason: Status cancell
   await expect(pages.a.locator(`tr[data-role-user="${moderator.userId}"]`).getByTestId('role')).toHaveText('Moderator');
 
   // The proposer opens a proposal with no time of its own: the founders' settings open it now for one day.
-  const client = await api(author);
+  let client = await api(author);
   const title = `TEST ${nonce} to cancel`;
   const created = await client.post('/api/token/trpc/createProposal', { kind: 'grant', body: {}, handle: `${nonce}:cancel`, title });
   expect(created.status, JSON.stringify(created.body).slice(0, 300)).toBe(200);
@@ -316,6 +317,9 @@ test(`${J} #4 A moderator cancels an open proposal with a reason: Status cancell
   const wallet = await installTestWallet(walletPage, { chainId: 1, privateKey: walletKey });
   await signIn(walletPage, author);
   await addPasskey(walletPage);
+  // Adding a first passkey ends the account's other sessions, so the test signs in again for its own reads.
+  client = await api(author);
+  await openSecurity(walletPage, 'methods');
   const methods = walletPage.getByTestId('security__signin-methods');
   const walletsRow = methods.getByRole('listitem', { name: 'Wallets', exact: true });
   await walletsRow.getByRole('button', { name: 'Link a wallet' }).click();

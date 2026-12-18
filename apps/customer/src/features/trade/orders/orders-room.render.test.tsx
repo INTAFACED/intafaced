@@ -1,61 +1,142 @@
 // @vitest-environment happy-dom
-import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
-import type { VenueMode } from '../use-venue-mode';
-import { tabSpecs } from '../../../app/menus';
-import { findRoom } from '../../../app/navigation';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setDefaultPoller, type Poller } from '../../../data/poll';
+import { savePreferences } from '../../../shared/preferences';
+import { TestSessionProvider } from '../../session';
+import { TestVenueProvider } from '../venue/venue.testkit';
+import { TradeRoutes } from '../TradeRoutes';
 
-// The menus' Orders (Trade) and Order history (More) are one page, and with venue trading on it lists the trader's
-// venue orders, or says "No orders to show" in one plain line, never a wallet prompt standing in for the list.
-const state: { mode: VenueMode } = {
-  mode: {
-    mode: 'on',
-    status: { enabled: true, available: false, refusal: { code: 'venue_down', detail: 'TEST venue is down' } },
-    reload: () => undefined,
-  },
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const DESK_MARKETS = { status: 'ready' as const, data: [], asOf: 0 };
+const LOADING = { status: 'loading' as const };
+const testPoller: Poller = {
+  source: ((key: string) => ({
+    subscribe: () => () => undefined,
+    getSnapshot: () => (key === 'desk-markets' ? DESK_MARKETS : LOADING),
+  })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
+const venueStatus = { enabled: true, available: false, refusal: { code: 'venue_down', detail: 'TEST venue is down' } };
+const api = {
+  call: vi.fn(),
+  rest: async (path: string): Promise<unknown> =>
+    path === '/venue/status' ? { ok: true, data: venueStatus } : { ok: false, reason: 'not_mounted', message: 'unexpected' },
 };
 
-vi.mock('../use-venue-mode', () => ({ useVenueMode: () => state.mode }));
+beforeEach(() => setDefaultPoller(testPoller));
+afterEach(() => setDefaultPoller(null));
 
-vi.mock('../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../venue/VenueKit')>();
-  return {
-    ...real,
-    VenueFrame: ({ children }: { children: React.ReactNode }) => <div data-mock="venue-frame">{children}</div>,
-    WalletBar: () => <div data-mock="wallet-bar">Connect INTAFACED wallet</div>,
-    useOwner: () => null,
-  };
-});
-
-vi.mock('../../../data/hooks', async (original) => ({
-  ...(await original<typeof import('../../../data/hooks')>()),
-  useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }),
-}));
-
-vi.mock('../../../screens/trade/desk/data', async (original) => ({
-  ...(await original<typeof import('../../../screens/trade/desk/data')>()),
-  useDeskMarkets: () => ({ status: 'ready' as const, data: [] }),
-}));
-
-vi.mock('../../session', () => ({ useSession: () => ({ userId: 'u-1', api: { call: vi.fn() } }) }));
-
-const { TradeRoutes } = await import('../TradeRoutes');
+async function renderPath(path: string, userId: string | null) {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={{ userId, api }}>
+        <TestVenueProvider owner={null}>
+          <TradeRoutes path={path} />
+        </TestVenueProvider>
+      </TestSessionProvider>,
+    ),
+  );
+  await act(async () => {
+    for (let i = 0; i < 6; i += 1) await Promise.resolve();
+  });
+  const html = host.innerHTML;
+  act(() => root.unmount());
+  host.remove();
+  return html;
+}
 
 describe('Trade > Orders', () => {
-  it('opens the same page as More > Order history', () => {
-    for (const mode of ['simple', 'pro'] as const) {
-      const orders = tabSpecs(mode, true)
-        .find((tab) => tab.door === 'Trade')
-        ?.items.find((item) => item.id === 'orders');
-      expect(orders?.href).toBe('/trade/orders');
-    }
-    expect(findRoom('/trade/orders')?.title).toBe('Order history');
-  });
-
-  it('with venue trading on and no wallet yet, says "No orders to show" under the wallet bar', () => {
-    const html = renderToString(<TradeRoutes path="/trade/orders" />);
-    expect(html).toContain('data-mock="wallet-bar"');
-    expect(html).toContain('No orders to show');
+  it('with venue trading on, opens the desk (its skeleton while it loads), never the spot order history', async () => {
+    const html = await renderPath('/trade/orders', 'u-1');
+    expect(html).toContain('data-ghost="chart"');
     expect(html).not.toContain('You have no past orders');
   });
+
+  it('signed out with venue trading on, asks them to sign in, never opens the desk', async () => {
+    for (const path of ['/trade/orders', '/trade/orders?product=venue', `/trade/orders/0x${'ab'.repeat(16)}`]) {
+      const html = await renderPath(path, null);
+      expect(html).toContain('Sign in to see your orders');
+      expect(html).not.toContain('data-ghost="chart"');
+    }
+  });
 });
+
+// Catches: a venue order opens a desk behind the sheet. Hiding only the spot detail would still expose the other order routes.
+it('protects every signed-in order route, including the venue sheet and its underlying desk', async () => {
+  savePreferences({ hideBalances: true });
+  try {
+    for (const path of [
+      '/trade/orders',
+      '/trade/orders?product=venue&view=open',
+      '/trade/orders?product=spot',
+      '/trade/orders?product=futures',
+      '/trade/orders/0x' + 'ab'.repeat(16),
+      '/trade/orders/o1',
+      '/trade/orders/o1?product=futures',
+    ]) {
+      const html = await renderPath(path, 'u-1');
+      expect(html, path).toContain('Show balances');
+      expect(html, path).not.toMatch(/data-ghost="chart"|perps-frame|orders-list|venue-orders-panel/);
+    }
+  } finally {
+    savePreferences({ hideBalances: false });
+  }
+});
+
+// Catches: an empty execution page contradicts a positive filled quantity only at render time. Both are valid API results.
+it.each([
+  ['0.00', '0.01', false, 'Nothing has filled.'],
+  ['0.01', '0', false, 'Fill details are unavailable.'],
+  ['0.004', '0.006', false, 'Fill details are unavailable.'],
+  ['0.01', '0', true, 'The fills couldn’t be read.'],
+] as const)(
+  'distinguishes recorded quantity %s with %s remaining from execution refusal %s',
+  async (filled, remaining, refused, expected) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-15T00:00:00Z'));
+    const original = api.rest;
+    api.rest = async (path) => {
+      if (path === '/orders/o1')
+        return {
+          ok: true,
+          data: {
+            id: 'o1',
+            datetime: '2026-11-14T00:00:00Z',
+            timestamp: 1794614400000,
+            symbol: 'BTC/USDC',
+            side: 'buy',
+            price: '42100',
+            type: 'limit',
+            amount: '0.01',
+            filled,
+            remaining,
+            status: remaining === '0' ? 'closed' : 'open',
+            cost: filled === '0.00' ? '0' : filled === '0.004' ? '168.4' : '421',
+            average: null,
+            trades: [],
+          },
+        };
+      if (path === '/orders/o1/trades' && !refused) return { ok: true, data: [] };
+      return original(path);
+    };
+    try {
+      const html = await renderPath('/trade/orders/o1', 'u-1');
+      expect(html).toContain(expected);
+      if (filled !== '0.00') expect(html).not.toContain('Nothing has filled.');
+      if (remaining !== '0') expect(html).toContain('Cancel');
+      if (refused) expect(html).toContain('role="alert"');
+    } finally {
+      api.rest = original;
+      vi.useRealTimers();
+    }
+  },
+);

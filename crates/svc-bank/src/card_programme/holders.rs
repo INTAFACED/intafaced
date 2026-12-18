@@ -1,6 +1,3 @@
-//! Cardholders (`programme-ops.ts`): the KYC and KYB gate with screening and the review queue, the directory and one
-//! cardholder's cards and funds, bulk issue, reassign (`CardService.reassignOwner`) and the simulator's gate.
-
 use std::collections::BTreeSet;
 
 use icu_normalizer::ComposingNormalizerBorrowed;
@@ -21,7 +18,6 @@ use crate::spaces::ports::Lookup;
 use crate::spaces::space::{in_tx, pg, with};
 use crate::transfers::ports::RecipientStatus;
 
-/// `KYC_RANK`: an unknown tier ranks nothing, so it is never "below" full (`undefined < 2` is false).
 fn kyc_rank(tier: &str) -> Option<u8> {
     match tier {
         "none" => Some(0),
@@ -44,7 +40,6 @@ fn sha256_hex(text: &str) -> String {
     hex(&Sha256::digest(text.as_bytes()))
 }
 
-/// `uuidFromKey`: a uuid from a business key, so issuing the same bulk row twice is the same card.
 pub fn uuid_from_key(key: &str) -> String {
     let h = sha256_hex(key);
     let part = |a: usize, b: usize| h.get(a..b).unwrap_or_default();
@@ -59,7 +54,6 @@ pub fn uuid_from_key(key: &str) -> String {
     )
 }
 
-/// `fold`: NFKC, trimmed, each run of white space one space, lower case.
 pub fn fold(name: &str) -> String {
     let n = ComposingNormalizerBorrowed::new_nfkc().normalize(name);
     let mut out = String::new();
@@ -78,7 +72,6 @@ pub fn fold(name: &str) -> String {
     out.to_lowercase()
 }
 
-/// `readCardholderSanctions`: the list as folded names, or `None` when it is unset or blank.
 pub fn read_sanctions(raw: Option<&str>) -> Option<BTreeSet<String>> {
     let raw = raw?;
     if js_trim(raw).is_empty() {
@@ -88,7 +81,6 @@ pub fn read_sanctions(raw: Option<&str>) -> Option<BTreeSet<String>> {
     (!names.is_empty()).then_some(names)
 }
 
-/// `/^[^\s@]+@[^\s@]+\.[^\s@]+$/`.
 fn email_shape(e: &str) -> bool {
     if e.chars().any(is_js_whitespace) {
         return false;
@@ -103,7 +95,6 @@ fn email_shape(e: &str) -> bool {
             .any(|(i, c)| c == '.' && i > 0 && i + 1 < domain.len())
 }
 
-/// `findAccount`: an active account by exact email, or none.
 pub fn find_account(d: &Deps<'_>, email: &str) -> Result<Option<String>, Refusal> {
     let e = js_trim(email).to_lowercase();
     if !email_shape(&e) {
@@ -111,7 +102,6 @@ pub fn find_account(d: &Deps<'_>, email: &str) -> Result<Option<String>, Refusal
     }
     match d.cards.t.spaces.directory.find_active(&Lookup::Email(e)) {
         Ok(found) => Ok(found.map(|(id, _)| id)),
-        // `err.reason === 'unset'` keeps the directory's own sentence; any other failure is one sentence.
         Err(err) if err.unset() => Err(refuse("bank.business_directory_unset", err.sentence())),
         Err(_) => Err(refuse(
             "bank.business_directory_unavailable",
@@ -120,7 +110,6 @@ pub fn find_account(d: &Deps<'_>, email: &str) -> Result<Option<String>, Refusal
     }
 }
 
-/// `verifiedPerson`: whether one email is an active account at the full verification level; the gap in words when not.
 fn verified_person(d: &Deps<'_>, email: &str) -> Result<(Option<String>, Option<String>), Refusal> {
     let Some(user_id) = find_account(d, email)? else {
         return Ok((
@@ -147,7 +136,6 @@ fn verified_person(d: &Deps<'_>, email: &str) -> Result<(Option<String>, Option<
     Ok((Some(user_id), gap))
 }
 
-/// `CardholderRow`.
 pub struct Holder {
     pub id: String,
     pub kind: String,
@@ -194,7 +182,6 @@ impl Holder {
         })
     }
 
-    /// `toCardholder`, in the output's key order.
     pub fn fields(&self) -> Vec<(String, Json)> {
         let opt = |v: &Option<String>| v.clone().map_or(Json::Null, Json::str);
         let f = |k: &str, v: Json| (k.to_owned(), v);
@@ -221,7 +208,6 @@ impl Holder {
     }
 }
 
-/// The owners as the output schema reads them (`{ name, email }` each).
 fn owners_out(owners: &Json) -> Json {
     match owners {
         Json::Array(list) => Json::Array(
@@ -252,7 +238,6 @@ fn holder_by_key(c: &mut impl GenericClient, key: &str) -> Result<Option<Holder>
     .transpose()
 }
 
-/// `cardholderRow`: by id, or `bank.cardholder_not_found`; an id that is no uuid is not asked of the database.
 fn holder_row(d: &Deps<'_>, id: &str) -> Result<Holder, Refusal> {
     let not_found = || {
         refuse(
@@ -280,7 +265,6 @@ fn holder_by_id(c: &mut impl GenericClient, id: &str) -> Result<Option<Holder>, 
     .transpose()
 }
 
-/// What a create asked for, trimmed (`replay`'s `asked`).
 struct Asked {
     kind: String,
     name: String,
@@ -289,7 +273,6 @@ struct Asked {
     owners: Json,
 }
 
-/// `replay`: the same request key is the same cardholder; one in review refuses with its code.
 fn replay(row: &Holder, asked: &Asked) -> Result<Json, Refusal> {
     if row.kind != asked.kind
         || row.name != asked.name
@@ -319,13 +302,11 @@ fn replay(row: &Holder, asked: &Asked) -> Result<Json, Refusal> {
     Ok(row.json())
 }
 
-/// One beneficial owner as asked.
 pub struct Owner {
     pub name: String,
     pub email: String,
 }
 
-/// `CardholderInput`.
 pub struct HolderAsk<'a> {
     pub request_key: &'a str,
     pub kind: &'a str,
@@ -335,9 +316,6 @@ pub struct HolderAsk<'a> {
     pub owners: Vec<Owner>,
 }
 
-/// `createCardholder`: behind the KYC and KYB gate, after screening. Every name is screened first; an unset list
-/// refuses and stores nothing. A cardholder whose gate fails or whose name matches is stored in review with the gap
-/// named, and the create refuses with its code. The same request key returns the first answer.
 pub fn create_cardholder(d: &Deps<'_>, actor: &str, ask: &HolderAsk<'_>) -> Result<Json, Refusal> {
     let key = js_trim(ask.request_key);
     let name = js_trim(ask.name).to_owned();
@@ -490,7 +468,6 @@ pub fn create_cardholder(d: &Deps<'_>, actor: &str, ask: &HolderAsk<'_>) -> Resu
     replay(&stored, &asked)
 }
 
-/// `cardsOf`: the newest 50 cards of the cardholder's account.
 fn cards_of(c: &mut impl GenericClient, user_id: Option<&str>) -> Result<Json, Refusal> {
     let Some(user_id) = user_id else {
         return Ok(Json::Array(Vec::new()));
@@ -527,7 +504,6 @@ fn like_safe(q: &str) -> String {
     })
 }
 
-/// `cardholders`: the directory, by name, email or a card's last four digits; empty lists the newest.
 pub fn cardholders(c: &mut impl GenericClient, query: Option<&str>) -> Result<Json, Refusal> {
     let q = js_trim(query.unwrap_or_default());
     let rows = if q.is_empty() {
@@ -563,7 +539,6 @@ pub fn cardholders(c: &mut impl GenericClient, query: Option<&str>) -> Result<Js
     Ok(Json::Array(out))
 }
 
-/// `reviewQueue`: the newest 50 cardholders in review.
 pub fn review_queue(c: &mut impl GenericClient) -> Result<Json, Refusal> {
     let rows = c
         .query(
@@ -585,8 +560,6 @@ fn amount(s: &str) -> Result<Amount, Refusal> {
     parse_amount(s).map_err(Refusal::Other)
 }
 
-/// `CardService.cardholderFunds`: per asset, this app's open holds and captures on the person's cards beside the card
-/// partner's own figures for the person; a figure the partner does not report is null, never 0.
 fn cardholder_funds(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
     let rows = with(d.store(), |c| {
         c.query(
@@ -660,7 +633,6 @@ fn cardholder_funds(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
     Ok(Json::Array(out))
 }
 
-/// `cardholder`: one cardholder with their cards and their card funds beside the partner's own figures.
 pub fn cardholder(d: &Deps<'_>, id: &str) -> Result<Json, Refusal> {
     let h = holder_row(d, id)?;
     let funds = match h.user_id.as_deref() {
@@ -676,7 +648,6 @@ pub fn cardholder(d: &Deps<'_>, id: &str) -> Result<Json, Refusal> {
     Ok(Json::Object(fields))
 }
 
-/// `verifiedHolder`: a verified individual with an account; a business's cards are held by its people.
 fn verified_holder(d: &Deps<'_>, id: &str) -> Result<(Holder, String), Refusal> {
     let h = holder_row(d, id)?;
     if h.status == "review" {
@@ -701,7 +672,6 @@ fn verified_holder(d: &Deps<'_>, id: &str) -> Result<(Holder, String), Refusal> 
     }
 }
 
-/// One row of a bulk file (`BulkRow`).
 pub struct BulkRow {
     pub row: i64,
     pub cardholder_id: String,
@@ -710,7 +680,6 @@ pub struct BulkRow {
     pub error: Option<String>,
 }
 
-/// `validateBulk`: each row checked: `cardholder_id,asset,per_authorisation_limit`, one card per row.
 pub fn validate_bulk(d: &Deps<'_>, text: &str) -> Result<(String, Vec<BulkRow>), Refusal> {
     let lines: Vec<&str> = text
         .split('\n')
@@ -776,7 +745,6 @@ pub fn validate_bulk(d: &Deps<'_>, text: &str) -> Result<(String, Vec<BulkRow>),
     Ok((sha256_hex(&canonical.join("\n")), rows))
 }
 
-/// `validateBulk` as the call answers it.
 pub fn validate_bulk_json(d: &Deps<'_>, text: &str) -> Result<Json, Refusal> {
     let (batch, rows) = validate_bulk(d, text)?;
     let ok = rows.iter().all(|r| r.error.is_none());
@@ -802,8 +770,6 @@ pub fn validate_bulk_json(d: &Deps<'_>, text: &str) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `issueBulk`: nothing issues while any row is bad. Each row's card id comes from the file's hash and the row, so
-/// issuing the same file again returns the same cards, never more.
 pub fn issue_bulk(d: &Deps<'_>, actor: &str, text: &str) -> Result<Json, Refusal> {
     let (batch, rows) = validate_bulk(d, text)?;
     let bad: Vec<String> = rows
@@ -847,7 +813,7 @@ pub fn issue_bulk(d: &Deps<'_>, actor: &str, text: &str) -> Result<Json, Refusal
         with(d.store(), |c| {
             c.execute(
                 "INSERT INTO bank.card_bulk_cards (batch_id, row_no, cardholder_id, card_id) \
-                 VALUES ($1, $2::int8::int4, $3::text::uuid, $4::text::uuid) ON CONFLICT (batch_id, row_no) DO NOTHING",
+                 VALUES ($1, $2::int8::int4, $3::text::uuid, $4::text::uuid) ON CONFLICT DO NOTHING",
                 &[&batch, &r.row, &holder.id, &card.id],
             )
             .map_err(|e| pg(&e))?;
@@ -886,10 +852,6 @@ pub fn issue_bulk(d: &Deps<'_>, actor: &str, text: &str) -> Result<Json, Refusal
     ]))
 }
 
-/// `CardService.reassignOwner`: move a card to another person. A card holds no money, so nothing moves; it draws on its
-/// new holder's balance from the next authorisation. Refused for a closed card, for one with an approved authorisation
-/// not yet captured or given back (whose hold is the first holder's), and over the new holder's count limit. Runs in
-/// `tx`, so the caller records the move in the same transaction.
 fn reassign_owner(
     d: &Deps<'_>,
     tx: &mut postgres::Transaction<'_>,
@@ -930,7 +892,8 @@ fn reassign_owner(
         .query(
             "SELECT count(*)::int8 FROM bank.card_authorizations a \
               WHERE a.card_id = $1::text::uuid AND a.decision = 'approved' \
-                AND NOT EXISTS (SELECT 1 FROM bank.card_settlements s WHERE s.authorization_id = a.id AND s.status = 'settled')",
+                AND a.amount > COALESCE((SELECT SUM(s.amount) FROM bank.card_settlements s \
+                                          WHERE s.authorization_id = a.id AND s.status = 'settled'), 0)",
             &[&card_id],
         )
         .map_err(|e| pg(&e))?
@@ -963,7 +926,6 @@ fn reassign_owner(
     Ok((from, moved))
 }
 
-/// `reassign`: a card to a verified cardholder, recorded and audited in the move's transaction.
 pub fn reassign(d: &Deps<'_>, actor: &str, card_id: &str, to: &str) -> Result<Json, Refusal> {
     let (holder, user_id) = verified_holder(d, to)?;
     with(d.store(), |c| assert_may_change(c, actor))?;
@@ -996,9 +958,6 @@ pub fn reassign(d: &Deps<'_>, actor: &str, card_id: &str, to: &str) -> Result<Js
     ]))
 }
 
-/// `simulate`: one TEST card event on a simulated card, on a dev or test stack, through slice `card-ops`' own
-/// authorise, capture or reverse (`cards::moves`), then its audit row (`simulator.<kind>`, which the audit list leaves
-/// out and the decision log shows).
 pub fn simulate(d: &Deps<'_>, actor: &str, input: &Value) -> Result<Json, Refusal> {
     let text = |k: &str| input.get(k).as_str().unwrap_or_default().to_owned();
     let card = crate::cards::read_card(d.cards, &text("cardId"))?;

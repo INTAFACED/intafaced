@@ -1,3 +1,4 @@
+import { payLedgerOver } from '../ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +11,7 @@ import {
   recipes,
   userAvailable,
   withdrawalHoldAccount,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CardSandboxAdapter } from '../rails/card-sandbox.js';
@@ -19,7 +20,6 @@ import { UserMoneyService } from '../user-money-service.js';
 import { createWithdrawalHistory } from './history.js';
 import { isCancellable, WITHDRAWAL_CANCELED_CODE } from './status.js';
 
-/** Cancelling a withdrawal against a real Postgres and the reference ledger. TEST figures only. */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -68,7 +68,7 @@ describe('cancel a withdrawal (real Postgres)', () => {
     ledger = new MemoryLedger();
     card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
     rails = new RailRegistry([card]);
-    money = new UserMoneyService(db.sql, ledger, rails, { operatorCreditRails: ['card-sandbox'] });
+    money = new UserMoneyService(db.sql, payLedgerOver(ledger), rails, { operatorCreditRails: ['card-sandbox'] });
     await money.credit({
       userId: USER,
       assetId: 'USDT',
@@ -146,11 +146,10 @@ describe('cancel a withdrawal (real Postgres)', () => {
   it('a crash after the reverse and before the row update never lets a retry send the returned funds', async () => {
     const id = await row('pending', { clientRef: 'w-crash' });
     await holdFor(id);
-    // The ledger commits the reverse, then the caller dies before it hears back.
     const dying = new Proxy(ledger, {
       get(target, prop) {
         if (prop === 'post') {
-          return async (req: Parameters<LedgerClient['post']>[0]) => {
+          return async (req: Parameters<MemoryLedger['post']>[0]) => {
             const out = await target.post(req);
             if (req.idempotencyKey.startsWith('withdraw.reverse:')) throw new Error('process died');
             return out;
@@ -159,8 +158,8 @@ describe('cancel a withdrawal (real Postgres)', () => {
         const value = Reflect.get(target, prop) as unknown;
         return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
       },
-    }) as LedgerClient;
-    const crashing = new UserMoneyService(db.sql, dying, rails, { operatorCreditRails: ['card-sandbox'] });
+    }) as MemoryLedgerBook;
+    const crashing = new UserMoneyService(db.sql, payLedgerOver(dying), rails, { operatorCreditRails: ['card-sandbox'] });
     await expect(crashing.cancelWithdrawal({ userId: USER, withdrawalId: id })).rejects.toBeDefined();
     expect(await availableOf()).toBe('100');
     const [mid] = await db.sql<
@@ -168,7 +167,6 @@ describe('cancel a withdrawal (real Postgres)', () => {
     >`SELECT status::text, failure_code FROM pay.withdrawals WHERE id = ${id}`;
     expect(mid).toEqual({ status: 'pending', failure_code: WITHDRAWAL_CANCELED_CODE });
 
-    // The client retries the send with the same reference: refused, nothing leaves, nothing is held again.
     await expect(
       money.withdraw({
         userId: USER,
@@ -186,11 +184,65 @@ describe('cancel a withdrawal (real Postgres)', () => {
     >`SELECT count(*)::text AS n FROM pay.withdrawal_rail_attempts WHERE withdrawal_id = ${id}`;
     expect(attempts!.n).toBe('0');
 
-    // A repeat of the cancel finishes it, with the one reverse.
     const done = await money.cancelWithdrawal({ userId: USER, withdrawalId: id });
     expect(done).toMatchObject({ status: 'failed', failureCode: WITHDRAWAL_CANCELED_CODE });
     expect(await availableOf()).toBe('100');
     expect(await reverseTxs(id, 0)).toBe(true);
+  });
+
+  it('a cancel while a lost hold post may still land is refused; once the bound has passed the late hold goes back', async () => {
+    let queued: Parameters<MemoryLedger['post']>[0] | null = null;
+    const losing = new Proxy(ledger, {
+      get(target, prop) {
+        if (prop === 'post') {
+          return async (req: Parameters<MemoryLedger['post']>[0]) => {
+            if (req.idempotencyKey.startsWith('withdraw.hold:')) {
+              queued = req;
+              throw new Error('socket hang up');
+            }
+            return target.post(req);
+          };
+        }
+        const value = Reflect.get(target, prop) as unknown;
+        return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+      },
+    }) as MemoryLedgerBook;
+    const lost = new UserMoneyService(db.sql, payLedgerOver(losing), rails, { operatorCreditRails: ['card-sandbox'] });
+    await expect(
+      lost.withdraw({
+        userId: USER,
+        assetId: 'USDT',
+        amount: amt('40'),
+        rail: 'card-sandbox',
+        destination: DESTINATION,
+        clientRef: 'w-late',
+      }),
+    ).rejects.toMatchObject({ code: 'pay.ledger_outcome_unknown' });
+    const [made] = await db.sql<Array<{ id: string }>>`SELECT id FROM pay.withdrawals WHERE client_ref = 'w-late'`;
+    const id = made!.id;
+
+    await expect(money.cancelWithdrawal({ userId: USER, withdrawalId: id })).rejects.toMatchObject({ code: 'pay.ledger_outcome_unknown' });
+    const [mid] = await db.sql<Array<{ status: string; failure_code: string | null }>>`
+      SELECT status::text, failure_code FROM pay.withdrawals WHERE id = ${id}`;
+    expect(mid).toEqual({ status: 'pending', failure_code: null });
+
+    await ledger.post(queued!);
+    expect(await holdOf(id, 0)).toBe('40');
+    expect(await availableOf()).toBe('60');
+
+    await db.sql`UPDATE pay.withdrawals SET hold_attempted_at = now() - interval '8 minutes' WHERE id = ${id}`;
+    const done = await money.cancelWithdrawal({ userId: USER, withdrawalId: id });
+    expect(done).toMatchObject({ status: 'failed', failureCode: WITHDRAWAL_CANCELED_CODE, holdReleased: true });
+    expect(await holdOf(id, 0)).toBe('0');
+    expect(await availableOf()).toBe('100');
+  });
+
+  it('a pending withdrawal whose lost hold never landed is cancelled once the bound has passed, and nothing moves', async () => {
+    const id = await row('pending');
+    await db.sql`UPDATE pay.withdrawals SET hold_attempted_at = now() - interval '8 minutes' WHERE id = ${id}`;
+    const out = await money.cancelWithdrawal({ userId: USER, withdrawalId: id });
+    expect(out).toMatchObject({ status: 'failed', failureCode: WITHDRAWAL_CANCELED_CODE, holdReleased: false });
+    expect(await availableOf()).toBe('100');
   });
 
   it('a held withdrawal stays held with its funds in the hold', async () => {
@@ -251,8 +303,8 @@ describe('cancel a withdrawal (real Postgres)', () => {
         const value = Reflect.get(target, prop) as unknown;
         return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
       },
-    }) as LedgerClient;
-    const service = new UserMoneyService(db.sql, blind, rails, { operatorCreditRails: ['card-sandbox'] });
+    }) as MemoryLedgerBook;
+    const service = new UserMoneyService(db.sql, payLedgerOver(blind), rails, { operatorCreditRails: ['card-sandbox'] });
 
     await expect(service.cancelWithdrawal({ userId: USER, withdrawalId: id })).rejects.toMatchObject({
       code: 'pay.ledger_outcome_unknown',
@@ -306,9 +358,6 @@ describe('cancel a withdrawal (real Postgres)', () => {
     expect((await history.search(USER, { limit: 10, status: 'failed' })).items.map((i) => i.id)).toEqual([failed]);
   });
 
-  // ── W-withdraw-07: a held withdrawal, judged by its dispatch journal ──
-
-  /** A held row as `withdraw` leaves it: marked journalled, its hold booked, and optionally a journal row for its attempt. */
   async function heldRow(journal: 'requested' | 'accepted' | null, o: { clientRef?: string; hold?: boolean } = {}): Promise<string> {
     const id = await row('held', { clientRef: o.clientRef ?? 'w-held' });
     await db.sql`UPDATE pay.withdrawals SET dispatch_journaled = true WHERE id = ${id}`;
@@ -392,7 +441,7 @@ describe('cancel a withdrawal (real Postgres)', () => {
     const dying = new Proxy(ledger, {
       get(target, prop) {
         if (prop === 'post') {
-          return async (req: Parameters<LedgerClient['post']>[0]) => {
+          return async (req: Parameters<MemoryLedger['post']>[0]) => {
             const out = await target.post(req);
             if (req.idempotencyKey.startsWith('withdraw.reverse:')) throw new Error('process died');
             return out;
@@ -401,8 +450,8 @@ describe('cancel a withdrawal (real Postgres)', () => {
         const value = Reflect.get(target, prop) as unknown;
         return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
       },
-    }) as LedgerClient;
-    const crashing = new UserMoneyService(db.sql, dying, rails, { operatorCreditRails: ['card-sandbox'] });
+    }) as MemoryLedgerBook;
+    const crashing = new UserMoneyService(db.sql, payLedgerOver(dying), rails, { operatorCreditRails: ['card-sandbox'] });
     await expect(crashing.cancelWithdrawal({ userId: USER, withdrawalId: id })).rejects.toMatchObject({
       code: 'pay.ledger_outcome_unknown',
     });
@@ -443,12 +492,10 @@ describe('cancel a withdrawal (real Postgres)', () => {
     ]);
     const after = await statusOf(id);
     if (a.status === 'fulfilled') {
-      // The cancel won: the send is refused and the funds are back once.
       expect(b).toMatchObject({ status: 'rejected', reason: { code: 'pay.withdrawal_canceled' } });
       expect(after).toEqual({ status: 'failed', failure_code: WITHDRAWAL_CANCELED_CODE });
       expect(await availableOf()).toBe('100');
     } else {
-      // The send won: it was sent, and the cancel was refused.
       expect(a.reason).toMatchObject({ code: 'pay.withdrawal_not_cancellable' });
       expect(after!.status).toBe('sent');
       expect(await availableOf()).toBe('60');

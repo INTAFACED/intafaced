@@ -284,8 +284,6 @@ test('guest return and unreadable original storage do not confer customer submis
   });
 });
 
-// Hold the actual queued arrival callback to exercise the brief interval
-// between focusing the final control and traversing into browser chrome.
 test('a queued room arrival respects observed control focus and still focuses main when no control was focused', async ({ browser }) => {
   for (const focused of [true, false])
     await scenario(browser, focused ? 'queued-control-focus' : 'queued-default-focus', 1440, async ({ page, out }) => {

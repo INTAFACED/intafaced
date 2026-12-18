@@ -3,28 +3,8 @@ import type { AccountRef, EntryInput, PostRequest } from '../types.js';
 import { InvalidEntryError } from '../types.js';
 import { isOwnFundsPlace, ownFundsCostAccount, partnerReserve, treasuryWallet, venueBuilderAccount } from '../accounts.js';
 
-/**
- * OUR OWN FUNDS MOVING BETWEEN OUTSIDE PLACES (launch money model, rule 1; project-state OWNER.md item 288).
- *
- * `ownFundsMove` records INTAFACED's own money leaving one named place and arriving at another: collected builder fees
- * swept from our builder account at a venue to our treasury wallet, or our treasury wallet funding our reserve at a
- * partner. It is keyed on the outside world's own record of the move: the chain transaction, or the partner's statement
- * line (`own-funds-move:<from place>:<asset>:<reference>`), so the same transfer read twice posts once, and one transaction
- * that moves two assets posts two moves.
- *
- * - Both sides must be own-funds places (`isOwnFundsPlace`), so no customer account is ever touched and the recipe is not
- *   in the custody-layer inventory.
- * - A move of more than the book shows at the source is refused by the ledger itself (`balanceAllowed`): a place can never
- *   show less than nothing of ours.
- * - Revenue does not change: the money was already ours. Only where it is changes.
- * - What a move cost, as the outside record states it (`costs`: the venue's withdrawal fee, the network fee taken from what
- *   arrived), leaves the source in the same entry, to an `ownFundsCostAccount` per cost and payee. `amount` is what arrived
- *   at the destination, so the source comes down by `amount` plus every cost and the book keeps matching the outside
- *   record at both places (rule 6: nothing is left for a person to make agree).
- */
 export const OWN_FUNDS_MODULE = 'treasury';
 
-/** One of our named places, as a move names it. */
 export type OwnFundsPlace =
   | { readonly kind: 'venue-builder-account'; readonly venueId: string }
   | { readonly kind: 'partner-reserve'; readonly partnerId: string }
@@ -35,16 +15,12 @@ export interface OwnFundsMoveInput {
   readonly to: OwnFundsPlace;
   readonly assetId: string;
   readonly amount: Amount;
-  /** The outside record of the move: the chain transaction hash, or the partner's statement line id. */
   readonly reference: string;
-  /** What the move cost, from the same outside record. Absent or empty: it cost nothing in this asset. */
   readonly costs?: readonly OwnFundsMoveCost[];
 }
 
-/** One cost of a move, as its outside record states it, in the moved asset. */
 export interface OwnFundsMoveCost {
   readonly kind: 'venue-withdrawal-fee' | 'network-fee';
-  /** Who was paid: the venue id, or the chain network's name. Lower case, no spaces. */
   readonly paidTo: string;
   readonly amount: Amount;
 }
@@ -52,7 +28,6 @@ export interface OwnFundsMoveCost {
 const PLACE_ID = /^[a-z0-9][a-z0-9:_-]*$/;
 const REFERENCE = /^[^\s]+$/;
 
-/** The account a place names. */
 export function ownFundsPlaceAccount(place: OwnFundsPlace, assetId: string): AccountRef {
   const id = place.kind === 'venue-builder-account' ? place.venueId : place.kind === 'partner-reserve' ? place.partnerId : place.walletId;
   if (!PLACE_ID.test(id)) throw new InvalidEntryError(`${place.kind} needs a lower-case id, got ${JSON.stringify(id)}`);
@@ -98,8 +73,6 @@ export function ownFundsMove(input: OwnFundsMoveInput): PostRequest {
     return { account: ownFundsCostAccount(cost.kind, cost.paidTo, input.assetId), direction: 'credit', amount: cost.amount };
   });
   const entries: EntryInput[] = [
-    // The source's balance comes back toward zero (less of ours there) by what arrived and what it cost; the destination's
-    // goes further below (more there) by what arrived; each cost's account goes further below by what it took.
     { account: from, direction: 'debit', amount: input.amount + costTotal },
     { account: to, direction: 'credit', amount: input.amount },
     ...costEntries,

@@ -175,10 +175,14 @@ async function routeInventory(page) {
 /** A route path with each `:param` filled, so a signed-out call reaches the route's own handler. */
 const concrete = (path) => path.replace(/:\w+/g, '00000000-0000-4000-8000-000000000000');
 
+/** A section the portal publishes outside its own pages (/developers and below), in another area of the app. */
+const inAnotherArea = (section) => Boolean(section.href) && !/^\/developers(\/|$)/.test(section.href);
+
 const readDownload = async (download) => Buffer.concat(await (await download.createReadStream()).toArray()).toString('utf8');
 
 test(`${J} #1 opens /developers: sections per audience with an access statement each, no section hidden, and an unbuilt section names its blocker`, async ({
   page,
+  stepPicture,
 }) => {
   const portal = await portalSections(page);
   // The portal's own list has every audience, each with its sections.
@@ -192,8 +196,11 @@ test(`${J} #1 opens /developers: sections per audience with an access statement 
   const all = [...portal.values()].flatMap((audience) => audience.sections);
   expect(new Set(all.map((section) => section.title)).size).toBe(all.length);
 
+  // The home is the drawn screen; every section, with who may use it, is one press away.
   await page.goto('/developers');
-  await expect(page.getByRole('heading', { name: 'Developers', level: 1 })).toBeVisible();
+  await page.getByRole('main').getByRole('link', { name: 'Your own orders need a key', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'All developer sections', level: 2, exact: true })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Developers', level: 1, exact: true })).toBeVisible();
   await expect(card(page, 'Who gets access')).toContainText(
     'Access follows your account and the permissions on your API key. No separate access tiers are published.',
   );
@@ -229,6 +236,10 @@ test(`${J} #1 opens /developers: sections per audience with an access statement 
     }
   }
 
+  // The step's screen is the portal with every audience's sections: its picture is taken here, before the step opens
+  // each section.
+  await stepPicture();
+
   // Each section opens as itself. A section not yet built shows its named blocker and links to a real slice id.
   const sliceIds = new Set(JSON.parse(readFileSync(path.join(ROOT, 'docs/roadmap/slices.json'), 'utf8')).map((slice) => slice.id));
   for (const section of all) {
@@ -244,12 +255,29 @@ test(`${J} #1 opens /developers: sections per audience with an access statement 
         `No page is published for this section. It is waiting on ${section.blocker}.`,
       );
     } else if (section.href !== section.route) {
-      // A section published elsewhere links to that page, and the page opens as itself.
+      // A section published elsewhere links to that page, and the page opens as itself. One published in another area
+      // opens in the next test.
       await expect(main.getByRole('link', { name: /Open the published page/ }), section.title).toHaveAttribute('href', section.href);
-      await page.goto(section.href);
-      await expect(page.getByRole('main').getByRole('heading').first(), section.href).toBeVisible();
-      await expect(page.getByRole('heading', { name: /No such (developer )?page/ }), section.href).toHaveCount(0);
+      if (!inAnotherArea(section)) {
+        await page.goto(section.href);
+        await expect(page.getByRole('main').getByRole('heading').first(), section.href).toBeVisible();
+        await expect(page.getByRole('heading', { name: /No such (developer )?page/ }), section.href).toHaveCount(0);
+      }
     }
+  }
+});
+
+// Not a step: the pages the portal's sections are published at in another area (the webhooks guide in Pay, the card API in
+// the business bank) open as themselves. Step #1 is the portal (/developers and its own section pages, which the beta
+// serves); those areas are rooms the beta hides, so a step that opened them would never count as proven there.
+test(`${J}: every section the portal publishes in another area opens there as itself`, async ({ page }) => {
+  const elsewhere = [...(await portalSections(page)).values()].flatMap((audience) => audience.sections).filter(inAnotherArea);
+  // The portal publishes some sections outside itself; an empty list would leave this test checking nothing.
+  expect(elsewhere.length).toBeGreaterThan(0);
+  for (const section of elsewhere) {
+    await page.goto(section.href);
+    await expect(page.getByRole('main').getByRole('heading').first(), section.href).toBeVisible();
+    await expect(page.getByRole('heading', { name: /No such (developer )?page/ }), section.href).toHaveCount(0);
   }
 });
 
@@ -258,9 +286,11 @@ test(`${J} #2 opens the base-URL table: one row per protocol, environment and re
 }) => {
   test.setTimeout(240_000);
   await page.goto('/developers');
-  await page.getByRole('link', { name: /Open the table of base addresses/ }).click();
+  await page.getByRole('navigation', { name: 'Contents', exact: true }).getByRole('link', { name: 'Base addresses', exact: true }).click();
   await expect(page).toHaveURL(/\/developers\/hosts$/);
-  await expect(page.getByRole('heading', { name: 'Base addresses', level: 1 })).toBeVisible();
+  // The address opens Developers at its Base addresses part (beta blueprint fold), focus on the part's heading.
+  await expect(page.getByRole('heading', { name: 'Developers', level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Base addresses', level: 2, exact: true })).toBeFocused();
   const rows = bodyRows(page.getByRole('table'));
   await expect(rows).toHaveCount(9);
   const rowOf = (protocol, environment) =>
@@ -320,7 +350,7 @@ test(`${J} #3 opens the connectivity options: internet and redundant endpoints w
   // Four svc-trade restarts: hosts blank, back, regional hosts, back.
   test.setTimeout(300_000);
   await page.goto('/developers/connectivity');
-  await expect(page.getByRole('heading', { name: 'Connectivity', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Connectivity', level: 1, exact: true })).toBeVisible();
   const options = tableIn(page, 'Connectivity options');
   const OPTION_KEYS = { Internet: 'internet', 'Redundant endpoint': 'redundant', Colocation: 'colocation' };
   const endpoint = (option) => options.locator(`tbody tr[data-option="${OPTION_KEYS[option]}"]`);
@@ -410,7 +440,7 @@ test(`${J} #3 opens the connectivity options: internet and redundant endpoints w
   await page.reload();
   await redundantUnset();
 
-  await page.getByRole('button', { name: 'Check my clock' }).click();
+  await page.getByRole('button', { name: 'Check my clock', exact: true }).click();
   const probe = page.getByTestId('developers-time-probe');
   await expect(probe).toContainText(/Offset\s*-?\d+ ms/);
   await expect(probe).toContainText(/Round trip\s*\d+ ms/);
@@ -420,7 +450,7 @@ test(`${J} #4 reads the REST conventions and the trading API reference index: UR
   page,
 }) => {
   await page.goto('/developers/rest');
-  await expect(page.getByRole('heading', { name: 'REST conventions', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'REST conventions', level: 1, exact: true })).toBeVisible();
   const body = page.getByRole('main');
   // Each convention is stated whole, not only named: what a URL holds, the JSON encoding, what a time is, what an id is,
   // and that money is a decimal string.
@@ -451,7 +481,7 @@ test(`${J} #4 reads the REST conventions and the trading API reference index: UR
   expect(markets.headers()['content-type'] ?? '').toMatch(/^application\/json(;\s*charset=utf-8)?$/i);
 
   await page.goto('/developers/reference');
-  await expect(page.getByRole('heading', { name: 'API reference', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'API reference', level: 1, exact: true })).toBeVisible();
   const product = (tag) => page.getByRole('region', { name: tag[0].toUpperCase() + tag.slice(1), exact: true });
   // Every route in svc-trade's live inventory, read from the running stack, is listed under its product, by method and path.
   const live = await liveInventory(page);
@@ -528,7 +558,7 @@ test(`${J} #5 downloads the OpenAPI file and a collection, and opens the agent d
   expect(new Set(liveLines).size).toBe(liveLines.length);
 
   await page.goto('/developers/openapi');
-  await expect(page.getByRole('heading', { name: 'Machine-readable specs', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Machine-readable specs', level: 1, exact: true })).toBeVisible();
   const download = page.getByRole('link', { name: /Download the OpenAPI file/ });
   await expect(download).toBeVisible();
   const [file] = await Promise.all([page.waitForEvent('download'), download.click()]);
@@ -613,7 +643,7 @@ test(`${J} #5 downloads the OpenAPI file and a collection, and opens the agent d
   );
 
   // The agent index lists every portal docs page exactly once, each beside its markdown variant. The portal's docs pages
-  // are the home page, its base-address table, and each section /developers marks `data-section-state="page"`; the two of
+  // are the home page, its base-address table, and each section /developers?at=sections marks `data-section-state="page"`; the two of
   // those that read live notices (status, changelog) are listed once by their own address instead.
   const index = await page.request.get('/developers/llms.txt');
   expect(index.ok()).toBe(true);
@@ -621,6 +651,8 @@ test(`${J} #5 downloads the OpenAPI file and a collection, and opens the agent d
   // The stack answers a missing file with the app shell, so a 200 alone proves nothing: the file itself must come back.
   expect(indexText).not.toMatch(/<!doctype html/i);
   await page.goto('/developers');
+  await page.getByRole('main').getByRole('link', { name: 'Your own orders need a key', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'All developer sections', level: 2, exact: true })).toBeFocused();
   // evaluateAll does not wait, so wait for the rendered list first.
   const portalLinks = page.getByRole('main').locator('li[data-section-state="page"]').getByRole('link');
   await expect(portalLinks.first()).toBeVisible();
@@ -706,6 +738,8 @@ test(`${J} #6 reads which data products I may use and on what terms: redistribut
 
 test(`${J} #7 searches the docs for something that does not exist: the empty search state`, async ({ page }) => {
   await page.goto('/developers');
+  await page.getByRole('main').getByRole('link', { name: 'Your own orders need a key', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'All developer sections', level: 2, exact: true })).toBeFocused();
   const search = page.getByRole('searchbox', { name: /Search the developer docs/ });
   await expect(search).toBeVisible();
   await search.fill('zz-no-such-developer-topic');

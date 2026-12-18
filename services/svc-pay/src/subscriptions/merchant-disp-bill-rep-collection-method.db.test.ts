@@ -8,8 +8,7 @@ import { MemoryLedger, parseAmount as amt } from '@intafaced/ledger-client';
 import { PayService } from '../payment-service.js';
 import { RailRegistry } from '../rails/registry.js';
 import { SubscriptionService } from './subscription-service.js';
-
-/** M-bill-01 collection method against a real Postgres. */
+import { payLedgerOver } from '../ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', '..', 'drizzle'))
@@ -49,11 +48,11 @@ describe('M-bill-01 setCollectionMethod (Postgres)', () => {
     adminStop = admin.stop;
     db = await createTestDatabase({ service: 'pay', url: admin.url, migrations });
     sql = db.sql;
-    const pay = new PayService(sql, new MemoryLedger(), new RailRegistry([]), {});
+    const pay = new PayService(sql, payLedgerOver(new MemoryLedger()), new RailRegistry([]), {});
     merchantId = (await pay.createMerchant({ userId: 'owner-collection', pricing: { feeBps: 0 } })).id;
     subs = new SubscriptionService(
       sql,
-      () => new Date(),
+      () => new Date('2026-06-01T00:00:00.000Z'),
       async () => {
         throw new Error('no invoice is opened in this suite');
       },

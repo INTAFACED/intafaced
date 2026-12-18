@@ -1,12 +1,3 @@
-//! The card issuer port (`cards/issuer.ts`): the seam between the ledger half of cards, built here, and a live rail,
-//! which is a contract (`socket.live-issuer`). Exactly two settings: `none` (every card call refuses
-//! `bank.no_card_issuer`) and `card-sim` (a simulator; there is no card), and `card-sim` in a live posture refuses every
-//! mutation `bank.card_sim_not_live`. An issuer never moves value: no ledger is handed to it.
-//!
-//! The simulator keeps the TEST partner's book in this process (its provisional dispute credits, its programme funding
-//! instructions, and, with `secrets: "test"`, its PINs and the answers it gave to PIN checks), as the TypeScript's does;
-//! a restart forgets them.
-
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard};
 
@@ -17,7 +8,6 @@ use super::terms::PartnerTerms;
 use crate::errors::Refusal;
 use crate::partner::refuse;
 
-/// `CardProgramme`: what the programme calls itself, and whether it is real.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Programme {
     pub id: &'static str,
@@ -25,14 +15,12 @@ pub struct Programme {
     pub display_name: &'static str,
 }
 
-/// `IssuedCardHandle`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Handle {
     pub issuer_ref: String,
     pub pan_tail: String,
 }
 
-/// The answer to a PIN entered at a terminal (`verifyPin`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PinVerdict {
     Ok,
@@ -41,7 +29,6 @@ pub enum PinVerdict {
     Unset,
 }
 
-/// One provisional dispute credit the TEST partner gave.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Credit {
     pub user_id: String,
@@ -51,7 +38,6 @@ pub struct Credit {
     pub reversed: bool,
 }
 
-/// One programme funding instruction the TEST partner took (`TestCardPartnerBook['funding']`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FundingTaken {
     pub request_id: String,
@@ -62,29 +48,21 @@ pub struct FundingTaken {
     pub partner_ref: String,
 }
 
-/// The simulator's in-process book.
 #[derive(Debug, Default)]
 pub struct SimBook {
-    /// `cardId` → `(pin, wrong tries in a row)`.
     pins: BTreeMap<String, (String, i64)>,
-    /// `cardId:authorizationRef` → the answer given, so a redelivered purchase is never a second wrong try.
     answered: BTreeMap<String, PinVerdict>,
-    /// By request key, in the order taken.
     pub credits: Vec<(String, Credit)>,
     pub funding: Vec<FundingTaken>,
 }
 
-/// The issuer a deployment chose (`cardIssuerFor`).
 #[derive(Debug)]
 pub enum Issuer {
-    /// `noCardIssuer`: no card programme; everything refuses `bank.no_card_issuer`.
     None,
-    /// `cardSim()`: the simulator, with the TEST partner's answers.
     Sim {
         partner: Box<PartnerTerms>,
         book: Mutex<SimBook>,
     },
-    /// `cardSimNotLive()`: the simulator in a live posture; every mutation refuses `bank.card_sim_not_live`.
     SimNotLive,
 }
 
@@ -113,7 +91,6 @@ fn hex(bytes: &[u8]) -> String {
     })
 }
 
-/// `createHash('sha256').update(text).digest('hex')`.
 pub fn sha256_hex(text: &str) -> String {
     hex(&Sha256::digest(text.as_bytes()))
 }
@@ -122,7 +99,6 @@ fn hex_prefix(h: &str, from: usize, to: usize) -> u64 {
     u64::from_str_radix(h.get(from..to).unwrap_or("0"), 16).unwrap_or(0)
 }
 
-/// `testCardNumber`: the 999999 prefix (no scheme issues it), nine digits from the card id, and a Luhn check digit.
 pub fn test_card_number(card_id: &str) -> String {
     let h = sha256_hex(&format!("pan:{card_id}"));
     let body = format!("999999{:09}", hex_prefix(&h, 0, 15) % 1_000_000_000);
@@ -146,7 +122,6 @@ fn test_ref(kind: &str, key: &str) -> String {
 }
 
 impl Issuer {
-    /// `cardIssuerFor(setting, posture, partner)`. `live` is `cardSimIsLivePosture`.
     pub fn for_setting(setting: &str, live: bool, partner: PartnerTerms) -> Issuer {
         match setting {
             "card-sim" if live => Issuer::SimNotLive,
@@ -161,12 +136,10 @@ impl Issuer {
         }
     }
 
-    /// The simulator with the TEST partner's answers, for a test.
     pub fn sim(partner: PartnerTerms) -> Issuer {
         Issuer::for_setting("card-sim", false, partner)
     }
 
-    /// `cardProgrammeOutput(issuer.programme)`.
     pub fn programme(&self) -> Programme {
         match self {
             Issuer::None => Programme {
@@ -182,17 +155,14 @@ impl Issuer {
         }
     }
 
-    /// `mutationRefuse`: set only on the simulator in a live posture.
     pub fn mutation_refuse(&self) -> Option<&'static str> {
         matches!(self, Issuer::SimNotLive).then_some("bank.card_sim_not_live")
     }
 
-    /// `testSecrets`: the TEST partner adapter with `secrets: "test"`.
     pub fn test_secrets(&self) -> bool {
         matches!(self, Issuer::Sim { partner, .. } if partner.test_secrets)
     }
 
-    /// The TEST partner's answers, when this is the simulator.
     pub fn sim_partner(&self) -> Option<&PartnerTerms> {
         match self {
             Issuer::Sim { partner, .. } => Some(partner),
@@ -200,7 +170,6 @@ impl Issuer {
         }
     }
 
-    /// The simulator's book, when this is the simulator.
     pub fn sim_book(&self) -> Option<MutexGuard<'_, SimBook>> {
         match self {
             Issuer::Sim { book, .. } => Some(
@@ -211,7 +180,6 @@ impl Issuer {
         }
     }
 
-    /// `issue`: the issuer's handle on a card. The simulator's is derived from the card id, so the same id is the same card.
     pub fn issue(&self, card_id: &str) -> Result<Handle, Refusal> {
         match self {
             Issuer::None => Err(refuse("bank.no_card_issuer", NO_ISSUER)),
@@ -223,7 +191,6 @@ impl Issuer {
         }
     }
 
-    /// `setStatus` at the issuer: the simulator has nowhere to carry it.
     pub fn set_status(&self) -> Result<(), Refusal> {
         match self {
             Issuer::None => Err(refuse("bank.no_card_issuer", NO_ISSUER)),
@@ -232,12 +199,10 @@ impl Issuer {
         }
     }
 
-    /// `respondToAuthorization`: the simulator has nowhere to carry a decision.
     pub fn respond_to_authorization(&self) -> Result<(), Refusal> {
         self.set_status()
     }
 
-    /// `partnerTerms()`; `CardService.partnerTerms` (an adapter that reports nothing reads nothing reported).
     pub fn partner_terms(&self) -> Result<PartnerTerms, Refusal> {
         match self {
             Issuer::None => Err(no_issuer("ask")),
@@ -246,7 +211,6 @@ impl Issuer {
         }
     }
 
-    /// `cardholderBalances`: the TEST figures for every cardholder plus the provisional credits not reversed.
     pub fn cardholder_balances(
         &self,
         user_id: &str,
@@ -267,7 +231,6 @@ impl Issuer {
         }
     }
 
-    /// `programmeFunding`: the TEST partner takes an instruction it offers, once per request key.
     pub fn programme_funding(
         &self,
         request_id: &str,
@@ -310,7 +273,6 @@ impl Issuer {
         }
     }
 
-    /// `provisionalCredit`: the disputed amount in full, once per request key. Returns `(partnerRef, amount)`.
     pub fn provisional_credit(
         &self,
         request_id: &str,
@@ -342,7 +304,6 @@ impl Issuer {
         }
     }
 
-    /// `settleProvisionalCredit`: final, or reversed (the TEST partner takes its credit back).
     pub fn settle_provisional_credit(
         &self,
         request_id: &str,
@@ -369,13 +330,10 @@ impl Issuer {
         }
     }
 
-    /// Whether this issuer has the TEST secret methods (`revealCredentials`, `revealPin`, `setPin`, `verifyPin`,
-    /// `provisionWallet`, `threeDSCode`): only the simulator with `secrets: "test"`. No live issuer exists.
     pub fn has_secret_methods(&self) -> bool {
         self.test_secrets()
     }
 
-    /// `revealCredentials`: `(pan, expiry, cvv)`, derived from the card id.
     pub fn reveal_credentials(&self, card_id: &str) -> Option<(String, String, String)> {
         if !self.test_secrets() {
             return None;
@@ -389,7 +347,6 @@ impl Issuer {
         ))
     }
 
-    /// `revealPin`: the PIN held for this card, or `bank.card_pin_not_set`.
     pub fn reveal_pin(&self, card_id: &str) -> Option<Result<String, Refusal>> {
         let book = self.sim_book().filter(|_| self.test_secrets())?;
         Some(
@@ -405,14 +362,12 @@ impl Issuer {
         )
     }
 
-    /// `setPin`: a new PIN also clears the wrong tries.
     pub fn set_pin(&self, card_id: &str, pin: &str) -> Option<()> {
         let mut book = self.sim_book().filter(|_| self.test_secrets())?;
         book.pins.insert(card_id.to_owned(), (pin.to_owned(), 0));
         Some(())
     }
 
-    /// `verifyPin`: one answer per purchase; `Blocked` once `try_limit` wrong tries in a row are reached.
     pub fn verify_pin(
         &self,
         card_id: &str,
@@ -445,7 +400,6 @@ impl Issuer {
         Some(verdict)
     }
 
-    /// `threeDSCode`: six digits derived from the challenge id.
     pub fn three_ds_code(&self, challenge_id: &str) -> Option<String> {
         if !self.test_secrets() {
             return None;
@@ -454,7 +408,6 @@ impl Issuer {
         Some(format!("{:06}", hex_prefix(&h, 0, 12) % 1_000_000))
     }
 
-    /// `provisionWallet`: a TEST payload.
     pub fn provision_wallet(&self, card_id: &str, wallet: &str, nonce: &str) -> Option<String> {
         if !self.test_secrets() {
             return None;
@@ -466,8 +419,6 @@ impl Issuer {
     }
 }
 
-/// `withCredits`: the TEST figure plus the credits to this cardholder not reversed. An asset the partner reports no
-/// balance for stays "not known": a credit does not make it known.
 pub fn with_credits(
     balances: Option<&Vec<(String, String)>>,
     user_id: &str,

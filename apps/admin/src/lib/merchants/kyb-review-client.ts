@@ -2,10 +2,6 @@ import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { KybDocumentFile, KybDocumentRow } from '@intafaced/contracts/kyb-documents';
 import type { KybInformationRequest, KybRequestFileBytes } from '@intafaced/contracts/kyb-information-requests';
 
-/**
- * Browser hops to `/api/merchants/kyb-documents` and `/api/merchants/kyb-requests`. The CSRF nonce is fetched per call;
- * no token is ever stored.
- */
 export type KybReply<T> =
   { readonly ok: true; readonly data: T } | { readonly ok: false; readonly title: string; readonly body: string; readonly next: string };
 
@@ -74,17 +70,9 @@ async function postTo(path: string, request: KybRequest | KybInfoRequest): Promi
         'The console did not accept your founder session for this action.',
         'Sign out and in again. Nothing was changed.',
       );
-    return fail(
-      'Could not reach the console',
-      'The request did not get through, so nothing was changed.',
-      'Check your connection and try again.',
-    );
+    return fail('Could not reach the console', 'This may or may not have been saved.', 'Check before sending it again.');
   } catch {
-    return fail(
-      'Could not reach the console',
-      'The request did not get through, so nothing was changed.',
-      'Check your connection and try again.',
-    );
+    return fail('Could not reach the console', 'This may or may not have been saved.', 'Check before sending it again.');
   }
 }
 
@@ -106,7 +94,6 @@ export async function openKybDocument(input: Omit<Extract<KybRequest, { action: 
     : fail('The service gave no file', 'Nothing was opened.', 'Reload and try again.');
 }
 
-/** Ask the merchant for more, or close a request. */
 export async function sendKybRequest(
   input: Extract<KybInfoRequest, { action: 'create' | 'close' }>,
 ): Promise<KybReply<KybInformationRequest>> {

@@ -114,7 +114,7 @@ contract SessionKeyForgeTest {
         harness = new SessionKeyLibHarness();
     }
 
-    function _forbiddenSelectors() internal pure returns (bytes4[33] memory s) {
+    function _forbiddenSelectors() internal pure returns (bytes4[35] memory s) {
         s[0] = 0xa9059cbb;
         s[1] = 0x23b872dd;
         s[2] = 0x095ea7b3;
@@ -141,13 +141,15 @@ contract SessionKeyForgeTest {
         s[23] = 0xa526d83b;
         s[24] = 0x71404156;
         s[25] = 0x7ee76082;
-        s[26] = 0x2c6b732a;
+        s[26] = 0xfac2137b;
         s[27] = 0x17c4de35;
         s[28] = 0x8f4e6f37;
         s[29] = 0xf9bf1347;
         s[30] = 0x4223ede2;
         s[31] = 0x30af4ba0;
         s[32] = 0x86d6282c; // SovereignEscrow.dispute(uint256)
+        s[33] = 0xad080217; // SovereignEscrow.open(address,address,uint128,address,uint32,bytes32)
+        s[34] = 0xe7931b97; // SovereignEscrow.returnToSeller(uint256)
     }
 
     function _legalSpec(address key, address target) internal view returns (SessionKeyLib.SessionSpec memory spec) {
@@ -222,7 +224,7 @@ contract SessionKeyForgeTest {
     // ── assertGrantable: outbound selectors ──────────────────────────────────
 
     function test_every_hardcoded_outbound_selector_refused() public view {
-        bytes4[33] memory forbidden = _forbiddenSelectors();
+        bytes4[35] memory forbidden = _forbiddenSelectors();
         for (uint256 i = 0; i < forbidden.length; i++) {
             SessionKeyLib.SessionSpec memory spec = _legalSpec(address(0xBEEF), address(0xCAFE));
             spec.selectors[0] = forbidden[i];
@@ -255,9 +257,9 @@ contract SessionKeyForgeTest {
     }
 
     function testFuzz_outbound_selector_refused(uint8 which) public view {
-        bytes4[33] memory forbidden = _forbiddenSelectors();
+        bytes4[35] memory forbidden = _forbiddenSelectors();
         SessionKeyLib.SessionSpec memory spec = _legalSpec(address(0xBEEF), address(0xCAFE));
-        spec.selectors[0] = forbidden[which % 33];
+        spec.selectors[0] = forbidden[which % 35];
         try harness.grantable(spec, address(this)) {
             revert("outbound selector must revert");
         } catch {}
@@ -277,6 +279,91 @@ contract SessionKeyForgeTest {
 
     function test_legal_spec_grants() public view {
         harness.grantable(_legalSpec(address(0xBEEF), address(0xCAFE)), address(this));
+    }
+
+    // ── assertGrantable: validUntil capped at 30 days from now (#4562) ───────
+
+    function test_delayed_session_expiring_past_30_days_from_now_reverts() public {
+        SmartAccount account = _deployClone();
+        uint48 nowTs = uint48(block.timestamp);
+        uint48 maxDur = SessionKeyLib.MAX_SESSION_DURATION;
+
+        // Delayed > 30 days: active after listSessions's 30-day scan window would miss it.
+        SessionKeyLib.SessionSpec memory hidden = _legalSpec(address(0xBEEF), address(0xCAFE));
+        hidden.validAfter = nowTs + maxDur + 1 days;
+        hidden.validUntil = nowTs + maxDur + 2 days;
+        try harness.grantable(hidden, address(account)) {
+            revert("delayed session > 30d from now must revert in harness");
+        } catch (bytes memory err) {
+            require(
+                err.length >= 4 && bytes4(err) == SessionKeyLib.SessionDurationExceeded.selector,
+                "wrong error for delayed session"
+            );
+        }
+        try account.grantSession(hidden) {
+            revert("delayed session > 30d from now must revert on clone");
+        } catch (bytes memory err) {
+            require(
+                err.length >= 4 && bytes4(err) == SessionKeyLib.SessionDurationExceeded.selector,
+                "wrong error on clone"
+            );
+        }
+
+        // Starts tomorrow, ends at 30 days + 1s from now: duration from validAfter is < 30d,
+        // but expiry from now exceeds 30d, so it must revert.
+        SessionKeyLib.SessionSpec memory justOver = _legalSpec(address(0xBEEF), address(0xCAFE));
+        justOver.validAfter = nowTs + 1 days;
+        justOver.validUntil = nowTs + maxDur + 1;
+        try account.grantSession(justOver) {
+            revert("session expiring past now + 30d must revert");
+        } catch (bytes memory err) {
+            require(
+                err.length >= 4 && bytes4(err) == SessionKeyLib.SessionDurationExceeded.selector,
+                "wrong error for just-over expiry"
+            );
+        }
+
+        // Inverted window still reverts SessionExpiryInPast.
+        SessionKeyLib.SessionSpec memory inverted = _legalSpec(address(0xBEEF), address(0xCAFE));
+        inverted.validAfter = nowTs + 2 hours;
+        inverted.validUntil = nowTs + 1 hours;
+        try harness.grantable(inverted, address(account)) {
+            revert("inverted window must revert");
+        } catch (bytes memory err) {
+            require(
+                err.length >= 4 && bytes4(err) == SessionKeyLib.SessionExpiryInPast.selector,
+                "wrong error for inverted window"
+            );
+        }
+
+        // Delayed start that still expires at or before now + 30d is allowed.
+        SessionKeyLib.SessionSpec memory atCap = _legalSpec(address(0xBEEF), address(0xCAFE));
+        atCap.validAfter = nowTs + 1 days;
+        atCap.validUntil = nowTs + maxDur;
+        account.grantSession(atCap);
+    }
+
+    function testFuzz_expiry_never_past_max_duration_from_now(uint32 delay, uint32 window) public view {
+        uint48 nowTs = uint48(block.timestamp);
+        uint48 maxDur = SessionKeyLib.MAX_SESSION_DURATION;
+        uint64 start = uint64(nowTs) + uint64(delay);
+        uint64 end = start + uint64(window);
+        if (end > type(uint48).max) return;
+
+        SessionKeyLib.SessionSpec memory spec = _legalSpec(address(0xBEEF), address(0xCAFE));
+        spec.validAfter = uint48(start);
+        spec.validUntil = uint48(end);
+
+        bool expectOk = window > 0 && uint64(delay) + uint64(window) <= uint64(maxDur);
+        try harness.grantable(spec, address(this)) {
+            require(expectOk, "spec expiring past now + 30d or empty window granted");
+        } catch (bytes memory err) {
+            require(!expectOk, "legal delayed spec refused");
+            bytes4 expected = window == 0
+                ? SessionKeyLib.SessionExpiryInPast.selector
+                : SessionKeyLib.SessionDurationExceeded.selector;
+            require(err.length >= 4 && bytes4(err) == expected, "unexpected revert reason");
+        }
     }
 
     // ── clone path: grant refuses self-target / transfer ─────────────────────

@@ -1,6 +1,6 @@
 import http from 'node:http';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { startTestVenueServer } from '@intafaced/venue-sim';
 import { parseAmount } from '@intafaced/ledger-client/money';
@@ -12,8 +12,14 @@ import { UserVenueDoor, type BuilderFeeValue } from './user-venue-door.js';
 import { attachUserVenueRoutes } from './user-venue-rest.js';
 import { UserVenueRouter } from './venue-router.js';
 import { venueGatedList } from './venue-gated-list.js';
-
-// J-derivatives-01 #2: the venue desk's gated list, each perpetual open or blocked for this account with every reason.
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const USER = { userId: '11111111-1111-4111-8111-1111111111d2', sid: 's-1', scopes: ['trade:read'] } as Principal;
 const BUILDER: BuilderFeeValue = { address: '0x00000000000000000000000000000000000000b1', feeBps: parseAmount('1') };
@@ -36,16 +42,14 @@ async function mount(builder: BuilderFeeValue | null, account: { code: string; m
     store: new InMemoryPreparedActionStore(),
     stepUp: { require: async () => ({ stepUpEventId: 'x', consumedAt: null, replayed: false }) },
     builder,
-    // Blank: the gated list places no order, so the market protection is never read.
     slippageCapBps: null,
     closeSlippageBps: 1000,
-    now: () => new Date(),
+    now: () => new Date(TEST_NOW_MS),
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', ...PERPS])),
   });
-  const router = new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date() });
+  const router = new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date(TEST_NOW_MS) });
   attachUserVenueRoutes(app, router, {
     requirePrincipal: () => USER,
-    // The routes it guards refuse; the gated list must not, so this one refusing would fail the read.
     requireTradeJurisdiction: (_req, reply) => {
       if (!account) return true;
       void reply.code(403).send({ code: 'PermissionDenied', message: account.message, intafacedCode: account.code });

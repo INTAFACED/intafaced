@@ -4,21 +4,19 @@ import { useApi, useSession } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
 import { displayAmount, parseAmount } from '../../shared/money';
 import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 import { EmptyNote, KitRead, ScrollTable, Section } from './volt-parts';
 import { buybackRunsCopy } from './buyback-runs-copy';
 
-export type BuybackRunsRead = ProcedureOutput<typeof TOKEN_BUYBACK_RUNS>;
+const when = (at: string) => stamp(at, 'UTC');
 
-/** This room's check on the read: a run that does not add up (bought = burned + to rewards) fails it, so it is never drawn. */
-export const buybackRunsAddUp = (read: BuybackRunsRead): boolean =>
+type BuybackRunsRead = ProcedureOutput<typeof TOKEN_BUYBACK_RUNS>;
+
+const buybackRunsAddUp = (read: BuybackRunsRead): boolean =>
   read.runs.every((r) => parseAmount(r.bought) === parseAmount(r.burned) + parseAmount(r.toRewards));
 
 const LIMIT = 50;
 
-/** An ISO instant as minutes in UTC. */
-const utc = (at: string) => `${new Date(at).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
-
-/** Stored buyback runs, the job's state and the rate, read from the token service. */
 export function BuybackRuns() {
   const api = useApi();
   const { userId } = useSession();
@@ -29,8 +27,7 @@ export function BuybackRuns() {
   return <BuybackRunsView read={read} />;
 }
 
-/** No amount is estimated: the job sizes a run only when it runs. */
-export function BuybackRunsView({ read }: { read: { resource: Resource<BuybackRunsRead>; reload: () => void } }) {
+function BuybackRunsView({ read }: { read: { resource: Resource<BuybackRunsRead>; reload: () => void } }) {
   const { hideBalances } = usePreferences();
   const { Copy, t } = buybackRunsCopy.useCopy();
   const shown = (value: string) => (hideBalances ? '••••' : displayAmount(value));
@@ -49,9 +46,9 @@ export function BuybackRunsView({ read }: { read: { resource: Resource<BuybackRu
               {data.runs.map((r) => (
                 <tr key={r.id}>
                   <td>
-                    <time dateTime={r.executedAt}>{utc(r.executedAt)}</time>
+                    <time dateTime={r.executedAt}>{when(r.executedAt)}</time>
                   </td>
-                  <td>{t('windowRange', { from: utc(r.windowFrom), to: utc(r.windowTo) })}</td>
+                  <td>{t('windowRange', { from: when(r.windowFrom), to: when(r.windowTo) })}</td>
                   <td className="lt-num">{shown(r.bought)}</td>
                   <td className="lt-num">{shown(r.burned)}</td>
                   <td className="lt-num">{shown(r.toRewards)}</td>

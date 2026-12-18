@@ -3,7 +3,6 @@ import { expect } from 'vitest';
 import type { Draft } from '../../src/features/trade/trade-api';
 import { stack, type Customer } from './stack';
 
-/** What every spot journey shares: a draft the way the desk builds it, review-then-place, and the balances read. */
 export const SYMBOL = stack.symbol();
 export const [BASE, QUOTE] = SYMBOL.split('/') as [string, string];
 
@@ -21,14 +20,12 @@ export function draft(extra: Partial<Draft> = {}): Draft {
   };
 }
 
-/** The order a placement returned, or a failure that says what the service said. */
 export function orderOf(placed: Awaited<ReturnType<Customer['trade']['place']>>) {
   if (!placed.ok) throw new Error(`placement refused: ${placed.reason} ${'code' in placed ? placed.code : ''} ${placed.message}`);
   if (!('data' in placed)) throw new Error('placement came back as a changed review');
   return placed.data;
 }
 
-/** Review, then place, the way the desk's confirm step does. */
 export async function reviewAndPlace(trade: Customer['trade'], d: Draft) {
   const review = await trade.preview(d);
   if (!review.ok) throw new Error(`preview refused: ${review.message}`);

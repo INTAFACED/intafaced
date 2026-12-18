@@ -1,6 +1,3 @@
-//! svc-trade's `venue.ownActivity` (`packages/contracts/src/trade-venue-activity-client.ts`): the customer's own venue
-//! accounts, read at the moment of the request. Any failure, including a reply its schema refuses, is unavailable.
-
 use std::sync::Arc;
 
 use super::bank::{DoorClient, default_clock, door_endpoint, only_keys};
@@ -11,7 +8,6 @@ use crate::ports::{
     VenueFill, VenueOwnMove,
 };
 
-/// `/^-?\d+(\.\d+)?$/`.
 fn decimal(s: &str) -> bool {
     let body = s.strip_prefix('-').unwrap_or(s);
     let (whole, frac) = match body.split_once('.') {
@@ -22,12 +18,10 @@ fn decimal(s: &str) -> bool {
     digits(whole) && frac.is_none_or(digits)
 }
 
-/// `z.string().datetime()`: ISO 8601 in UTC (`Z`), any precision.
 fn datetime(s: &str) -> bool {
     crate::time::zod_datetime(s, false).is_some()
 }
 
-/// One account's fields, read as its strict schema allows.
 struct Obj<'a>(&'a Json);
 
 impl Obj<'_> {
@@ -52,7 +46,6 @@ impl Obj<'_> {
             _ => None,
         }
     }
-    /// An optional array: absent is `Some(None)`, present and not an array is a refusal (`None`).
     fn opt_list(&self, k: &str) -> Option<Option<&Vec<Json>>> {
         match self.0.get(k) {
             None => Some(None),
@@ -144,7 +137,6 @@ fn arrival(v: &Json) -> Option<VenueArrival> {
     })
 }
 
-/// `/^0x[0-9a-f]{40}$/`.
 fn owner(s: &str) -> bool {
     s.strip_prefix("0x").is_some_and(|h| {
         h.len() == 40
@@ -214,7 +206,6 @@ fn account(v: &Json) -> Option<VenueAccountActivity> {
     })
 }
 
-/// `tradeVenueActivitySchema.safeParse(data)`.
 fn parse_activity(data: &Json) -> Option<VenueActivity> {
     match data.get("state") {
         Some(Json::String(s)) if s == "off" => {
@@ -241,7 +232,6 @@ fn parse_activity(data: &Json) -> Option<VenueActivity> {
     }
 }
 
-/// `createTradeVenueActivityClient({ tradeUrl, secret })`.
 pub struct TradeVenueActivity {
     door: DoorClient,
 }

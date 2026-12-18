@@ -1,9 +1,3 @@
-/**
- * @intafaced/contracts — shared zod schemas and tRPC routers.
- *
- * A change here may land in the same PR as the services of the one journey that
- * needs it (AGENTS.md, "The owner's decisions", owner decision 2026-11-06).
- */
 export * from './trpc.js';
 export * from './p2p-delist.js';
 export * from './p2p-cancel.js';
@@ -31,15 +25,11 @@ export * from './bank-send-destination.js';
 export * from './bank-send-destination-client.js';
 export * from './bank-scam-transfer.js';
 export * from './bank-own-spaces.js';
-export * from './bank-own-spaces-client.js';
 export * from './trade-venue-activity.js';
-export * from './trade-venue-activity-client.js';
 export * from './identity-watchlists.js';
 export * from './identity-watchlists-client.js';
 export * from './pay-custody-deposit.js';
-export * from './pay-custody-deposit-client.js';
 export * from './pay-withdrawal-addresses.js';
-export * from './pay-withdrawal-addresses-client.js';
 export * from './ops-analytics.js';
 export * from './ops-analytics-cube.js';
 export * from './ops-analytics-consume.js';

@@ -3,15 +3,20 @@ import { merchantControlChangeInputSchema } from '@intafaced/contracts';
 import { SESSION_SCOPES, type Principal } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
 import { randomUUID } from 'node:crypto';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import type { ControlService } from './control/service.js';
 import { createPayNamespaces } from './namespaces/index.js';
 import { controlConfigureInputSchema, tierDefinitionSchema } from './control/schemas.js';
 
-// tooling/scripts/local-test-world.mjs (populate) defines and assigns the LOCAL TEST risk tiers through the two founders. The
-// confirming founder must send the hash of the change they were shown, so populate keeps its own copy of the hasher and of the
-// change targets. Compute both on the same inputs, and parse populate's tiers and requests with svc-pay's own schemas, so the next
-// field svc-pay binds or requires turns this red instead of drifting.
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const populatePath = new URL('../../../tooling/scripts/local-test-world.mjs', import.meta.url).href;
 
 interface Populate {
@@ -41,7 +46,6 @@ describe('populate tier changes match svc-pay', () => {
 
   it('sends changes svc-pay accepts, and the target the router stores is the one populate hashed', async () => {
     const populate = (await import(/* @vite-ignore */ populatePath)) as Populate;
-    // The real founderAdmin router with a stub control room that records the target it is asked to store.
     const userId = randomUUID();
     const principal: Principal = {
       userId,
@@ -50,7 +54,7 @@ describe('populate tier changes match svc-pay', () => {
       scopes: [...SESSION_SCOPES],
       mfa: true,
       tier: 'full',
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: new Date(TEST_NOW_MS + 60_000),
     };
     const ctx: Context = { principal, service: null, region: 'DE', requestId: randomUUID() };
     const targets: unknown[] = [];
@@ -65,7 +69,7 @@ describe('populate tier changes match svc-pay', () => {
           outcome: 'pending_second_approval',
           actorUserId: founderId,
           version: BigInt(input.expectedVersion),
-          occurredAt: new Date(),
+          occurredAt: new Date(TEST_NOW_MS),
         };
       },
     );
@@ -90,7 +94,6 @@ describe('populate tier changes match svc-pay', () => {
     };
 
     for (const { tier } of populate.MERCHANT_TIERS) {
-      // Exactly the inputs populate sends: the raw tier, not a parsed copy.
       await caller.founderAdmin.control.configure.submit({
         requestId: populate.tierDefineRequestId(String(tier.id), '0'),
         change: { kind: 'upsert_tier', tier },

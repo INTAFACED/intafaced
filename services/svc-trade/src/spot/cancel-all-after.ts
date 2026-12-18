@@ -1,27 +1,9 @@
-/**
- * Spot cancel-all-after, the dead-man switch.
- *
- * A trader arms a countdown (`armCancelAllAfter`) and keeps re-arming it while their session is alive. When the
- * deadline passes with no re-arm, `sweepCancelAllAfter` cancels every open order of that user through the ordinary
- * `cancelAllOrders` path (engine first, one hold release per order), as the caller who armed it.
- *
- * Authority: the sweep has no caller, so the caller's own claims are stored with the countdown (as a bracket stores
- * its place grant) and arming is refused unless the credential outlives the deadline plus the sweep window. A countdown whose stored
- * authority has lapsed anyway is counted and dropped, never covered by minting a principal from a user id.
- *
- * Timeouts are the owner's published set; a blank set refuses arming. Timeout 0 always disarms, because turning
- * the switch off can never put a customer at risk.
- *
- * Installed onto TradeService.prototype so trade-service.ts never moves.
- */
 import type { Sql } from 'postgres';
 import { requireScope, type Principal } from '@intafaced/auth';
 import { armCancelAllAfter as planArm } from '../futures/cancel-all-after.js';
 import { captureAlgoPlaceGrant, parseAlgoPlaceGrant, principalFromAlgoGrant } from '../algo/durable-principal.js';
 import { TradeError, type OrderRecord } from './types.js';
 import { TradeService } from './trade-service.js';
-
-const FLAG = Symbol.for('intafaced.trade.cancelAllAfter');
 
 type Host = {
   sql: Sql;
@@ -35,7 +17,6 @@ export interface ArmedCountdown {
   readonly deadline: Date | null;
 }
 
-/** The two methods this module installs on TradeService. */
 export interface CancelAllAfterHost {
   armCancelAllAfter(
     principal: Principal,
@@ -44,7 +25,6 @@ export interface CancelAllAfterHost {
     graceMs?: number,
   ): Promise<ArmedCountdown>;
   sweepCancelAllAfter(): Promise<CancelAllAfterSweep>;
-  /** The caller's own countdown, as stored: armed with its deadline, or not armed. */
   readCancelAllAfter(principal: Principal): Promise<ArmedCountdown>;
 }
 
@@ -112,7 +92,6 @@ async function read(host: Host, principal: Principal): Promise<ArmedCountdown> {
     SELECT timeout_sec, deadline_at FROM trade.cancel_all_after WHERE user_id = ${principal.userId}
   `;
   const row = rows[0];
-  // A deadline already past stays armed until the sweep has cancelled and dropped it: the orders are being cancelled.
   return row
     ? { armed: true, timeoutSec: Number(row.timeout_sec), deadline: new Date(row.deadline_at) }
     : { armed: false, timeoutSec: 0, deadline: null };
@@ -130,8 +109,6 @@ async function sweep(host: Host): Promise<CancelAllAfterSweep> {
   let fired = 0;
   let unavailable = 0;
   let failed = 0;
-  // Removing a row only when its deadline is still the one this pass read means a re-arm that landed during the
-  // cancel pass survives it.
   const drop = (userId: string, deadline: Date) =>
     host.sql`DELETE FROM trade.cancel_all_after WHERE user_id = ${userId} AND deadline_at = ${deadline}`;
   for (const row of rows) {
@@ -155,37 +132,24 @@ async function sweep(host: Host): Promise<CancelAllAfterSweep> {
       await drop(row.user_id, deadline);
       fired += 1;
     } catch {
-      // Left armed: the next pass retries, and each order already cancelled stays cancelled.
       failed += 1;
     }
   }
   return { examined: rows.length, fired, unavailable, failed };
 }
 
-export function installCancelAllAfter(ctor: typeof TradeService): void {
-  const proto = ctor.prototype as unknown as {
-    armCancelAllAfter?: unknown;
-    sweepCancelAllAfter?: unknown;
-    readCancelAllAfter?: unknown;
-    [FLAG]?: true;
-  };
-  if (proto[FLAG]) return;
-  proto[FLAG] = true;
-  proto.armCancelAllAfter = function (
-    this: TradeService,
-    principal: Principal,
-    timeoutSec: number,
-    published: readonly number[] | null,
-    graceMs = 0,
-  ) {
-    return arm(this as unknown as Host, principal, timeoutSec, published, graceMs);
-  };
-  proto.sweepCancelAllAfter = function (this: TradeService) {
-    return sweep(this as unknown as Host);
-  };
-  proto.readCancelAllAfter = function (this: TradeService, principal: Principal) {
-    return read(this as unknown as Host, principal);
+export function withCancelAllAfter(Base: typeof TradeService): typeof TradeService {
+  return class CancelAllAfter extends Base {
+    armCancelAllAfter(principal: Principal, timeoutSec: number, published: readonly number[] | null, graceMs = 0) {
+      return arm(this as unknown as Host, principal, timeoutSec, published, graceMs);
+    }
+
+    sweepCancelAllAfter() {
+      return sweep(this as unknown as Host);
+    }
+
+    readCancelAllAfter(principal: Principal) {
+      return read(this as unknown as Host, principal);
+    }
   };
 }
-
-installCancelAllAfter(TradeService);

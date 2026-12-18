@@ -1,9 +1,3 @@
-//! How a published certificate is issued (`certs/issue-rules.ts`, AC-certificates-02): `manual` (the learner claims it;
-//! no rule row reads the same), `automatic` (issued when the last requirement is recorded) or `delayed` (issued the
-//! owner's delay after that). Each change is a new revision with a history row naming the operator and the reason. A
-//! delayed certificate waits as one pending row per learner and certificate, written once, so a later read never moves
-//! its due time. This module stores rules and waits and decides nothing about completeness. No money moves here.
-
 use postgres::{GenericClient, IsolationLevel};
 
 use service_kit::json::Json;
@@ -14,19 +8,16 @@ use super::sql::{self, cell, exec, iso, lock_extended, ms, q};
 use crate::db;
 use crate::errors::{AcademyError, Refusal};
 
-/// `AcademyCertIssueRule`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
     pub cert_id: String,
     pub mode: String,
     pub delay_minutes: Option<i64>,
     pub revision: i64,
-    /// Epoch milliseconds.
     pub updated_at: i64,
 }
 
 impl Rule {
-    /// `academyCertIssueRuleSchema`.
     pub fn json(&self) -> Json {
         Json::obj([
             ("certId", Json::str(self.cert_id.clone())),
@@ -51,12 +42,10 @@ fn rule_of(r: &postgres::Row) -> Result<Rule, Refusal> {
     })
 }
 
-/// `issueDueAt`: the delay counted from when the learner first stood complete.
 pub fn issue_due_at(complete_at: i64, delay_minutes: i64) -> i64 {
     complete_at + delay_minutes * 60_000
 }
 
-/// `decideIssueRule`: the stored shape of a rule request; a delayed rule with no delay refuses.
 pub fn decide(mode: &str, delay_minutes: Option<i64>) -> Result<(String, Option<i64>), Refusal> {
     if mode == "delayed" {
         let Some(d) = delay_minutes else {
@@ -81,7 +70,6 @@ fn rule_sql() -> String {
     )
 }
 
-/// `rule(certId)`: the stored rule, or none when staff have set none.
 pub fn rule<C: GenericClient>(c: &mut C, cert_id: &str) -> Result<Option<Rule>, Refusal> {
     q(c, &rule_sql(), &[&cert_id])?
         .first()
@@ -89,7 +77,6 @@ pub fn rule<C: GenericClient>(c: &mut C, cert_id: &str) -> Result<Option<Rule>, 
         .transpose()
 }
 
-/// What `setRule` is asked.
 pub struct SetRule<'a> {
     pub cert_id: &'a str,
     pub mode: &'a str,
@@ -100,8 +87,6 @@ pub struct SetRule<'a> {
     pub sweep_running: bool,
 }
 
-/// `setRule`: a new revision and its history row in one serializable transaction; a request matching the stored rule
-/// answers it unchanged. Pending waits keep their due times.
 pub fn set_rule(pool: &Pool, input: &SetRule<'_>) -> Result<Rule, Refusal> {
     let (mode, delay) = decide(input.mode, input.delay_minutes)?;
     if mode == "delayed" && !input.sweep_running {
@@ -163,7 +148,6 @@ pub fn set_rule(pool: &Pool, input: &SetRule<'_>) -> Result<Rule, Refusal> {
     })
 }
 
-/// `pending(userId, certId)`: the due time of the learner's wait, or none.
 pub fn pending<C: GenericClient>(
     c: &mut C,
     user_id: &str,
@@ -182,7 +166,6 @@ pub fn pending<C: GenericClient>(
     .transpose()
 }
 
-/// `ensurePending`: records the wait once; an existing row keeps its due time, which is answered.
 pub fn ensure_pending<C: GenericClient>(
     c: &mut C,
     user_id: &str,
@@ -200,7 +183,6 @@ pub fn ensure_pending<C: GenericClient>(
     Ok(pending(c, user_id, cert_id)?.unwrap_or(due_at))
 }
 
-/// `dropPending`.
 pub fn drop_pending<C: GenericClient>(
     c: &mut C,
     user_id: &str,
@@ -214,7 +196,6 @@ pub fn drop_pending<C: GenericClient>(
     .map(|_| ())
 }
 
-/// `due(now, batch)`: waits due by `now`, oldest first, one batch of the sweep.
 pub fn due<C: GenericClient>(
     c: &mut C,
     now: i64,

@@ -1,12 +1,3 @@
-/**
- * Help centre settings (SP-help-centre-03).
- *
- * The publish switch, the name, the address, the default language, the offered languages and the setup mode are each
- * null until the owner sets them. A read never turns a blank switch into on or off. Asking for a language while none
- * are offered refuses `support.languages_unset`. A translation the owner has not recorded reads as missing; the gap
- * is not stored until someone records it. The theme (system, light or dark) is a blank owner value like the rest.
- * Every change is logged with who, why and the record before and after; `listChanges` reads that log newest first.
- */
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type {
@@ -35,6 +26,7 @@ import {
   supportHelpCentreSetKey,
   supportHelpCentreTranslationKey,
 } from '@intafaced/contracts/support-help-centre';
+import type { ConsumedSupportApproval } from './action-approval-consume.js';
 import { PLATFORM_KB_SPINE } from './kb-catalog.js';
 
 export class HelpCentreStaleError extends Error {
@@ -81,10 +73,6 @@ export class HelpCentreNotFoundError extends Error {
 
 type Values = Pick<SupportHelpCentre, SupportHelpCentreField>;
 
-/**
- * The fields a change fingerprint covers positionally. Theme came later: it joins the fingerprint only when a change
- * sets it, so a change logged before theme existed keeps its fingerprint and its replay still answers.
- */
 const FINGERPRINT_FIELDS = ['name', 'address', 'defaultLanguage', 'languages', 'setupMode', 'published'] as const;
 
 export interface HelpCentreChange {
@@ -93,6 +81,7 @@ export interface HelpCentreChange {
   readonly by: string;
   readonly reason: string;
   readonly at: string;
+  readonly approval?: ConsumedSupportApproval;
 }
 
 export interface HelpCentreTranslationChange {
@@ -104,6 +93,7 @@ export interface HelpCentreTranslationChange {
   readonly by: string;
   readonly reason: string;
   readonly at: string;
+  readonly approval?: ConsumedSupportApproval;
 }
 
 const blank = (): SupportHelpCentre => ({
@@ -118,7 +108,6 @@ const blank = (): SupportHelpCentre => ({
   updatedAt: null,
 });
 
-/** The trimmed changes of an operator call, with fields left out staying `undefined`. */
 export function helpCentreChangesOf(input: SupportHelpCentreSetInput): Partial<Values> {
   const out: { -readonly [K in keyof Values]?: Values[K] } = {};
   if (input.name !== undefined) out.name = input.name;
@@ -153,12 +142,10 @@ const sameField = (a: Values, b: Values, field: SupportHelpCentreField): boolean
 
 const sameValues = (a: Values, b: Values): boolean => SUPPORT_HELP_CENTRE_FIELDS.every((field) => sameField(a, b, field));
 
-/** The fields that differ between two records, in the contract's order. */
-export function helpCentreChangedFields(before: Values, after: Values): SupportHelpCentreField[] {
+function helpCentreChangedFields(before: Values, after: Values): SupportHelpCentreField[] {
   return SUPPORT_HELP_CENTRE_FIELDS.filter((field) => !sameField(before, after, field));
 }
 
-/** A record logged before theme existed reads with a blank theme, so the strict schema still parses it. */
 function settingsOf(raw: unknown): SupportHelpCentre {
   const record = raw as Partial<SupportHelpCentre>;
   return supportHelpCentreSchema.parse({ ...record, theme: record.theme ?? null });
@@ -176,8 +163,7 @@ function changeRow(row: SettingsLogRow): SupportHelpCentreChange {
   };
 }
 
-/** The https href of an address the contract accepts. Anything else is the typed refusal, before a write. */
-export function canonicalHelpCentreAddress(value: string): string {
+function canonicalHelpCentreAddress(value: string): string {
   if (supportHelpCentreAddressProblem(value) !== null) throw new HelpCentreInvalidError();
   const href = new URL(value.trim()).href;
   if (supportHelpCentreAddressProblem(href) !== null) throw new HelpCentreInvalidError();
@@ -192,7 +178,6 @@ function normalizeChanges(changes: Partial<Values>): Partial<Values> {
 
 const anonymousViewer: SupportKbViewer = { signedIn: false, staff: false };
 
-/** Same audience rule as getKbArticle. An unknown audience is hidden, not public. */
 function audienceVisible(audience: string | null | undefined, viewer: SupportKbViewer): boolean {
   if (audience === undefined || audience === null || audience === 'public') return kbAudienceVisibleTo(undefined, viewer);
   if (audience === 'signed_in' || audience === 'staff') return kbAudienceVisibleTo(audience, viewer);
@@ -206,15 +191,13 @@ function isAddressCheckViolation(err: unknown): boolean {
   return pg.constraint_name === 'help_centre_address_ck' || (pg.message?.includes('help_centre_address_ck') ?? false);
 }
 
-/** A set default must be one of the offered languages. An unset list does not invent a default, and the reverse is allowed. */
-export function helpCentreCombinationProblem(values: Values): string | null {
+function helpCentreCombinationProblem(values: Values): string | null {
   if (values.defaultLanguage !== null && values.languages !== null && !values.languages.includes(values.defaultLanguage)) {
     return 'default_not_offered';
   }
   return null;
 }
 
-/** What identifies one change: the fields it sets, in a fixed order, and the reason. The actor and the time are not part of it. */
 export function helpCentreFingerprint(changes: Partial<Values>, reason: string): string {
   const parts: unknown[] = FINGERPRINT_FIELDS.map((field) => (changes[field] === undefined ? null : [field, changes[field]]));
   if (changes.theme !== undefined) parts.push(['theme', changes.theme]);
@@ -227,7 +210,6 @@ type VersionRef = {
   readonly articleId: string;
   readonly version: number;
   readonly audience?: SupportKbAudience;
-  /** When this row is the head, whether the article is published. */
   readonly published: boolean;
 };
 
@@ -235,7 +217,6 @@ export interface HelpCentreLanguageRead {
   readonly language: string;
   readonly articleId?: string;
   readonly version?: number;
-  /** From the signed principal. Left out, the reader is a signed-out visitor. */
   readonly viewer?: SupportKbViewer;
 }
 
@@ -245,7 +226,6 @@ export interface HelpCentreBook {
   language(input: HelpCentreLanguageRead): Promise<SupportHelpCentreLanguage>;
   setTranslation(change: HelpCentreTranslationChange): Promise<SupportHelpCentreTranslation>;
   listTranslations(limit: number | undefined): Promise<SupportHelpCentreTranslationList>;
-  /** The settings change log, newest first. A blank page size refuses `support.help_centre_list_limit_unset`. */
   listChanges(limit: number | undefined): Promise<SupportHelpCentreChange[]>;
 }
 
@@ -256,6 +236,8 @@ type SettingsLogRow = {
   by: string;
   reason: string;
   at: string;
+  approvedBy?: string;
+  approvalId?: string;
 };
 
 const spineVersions = (): VersionRef[] =>
@@ -279,6 +261,8 @@ export class MemoryHelpCentreBook implements HelpCentreBook {
     version: number;
     language: string;
     state: SupportHelpCentreTranslationState;
+    approvedBy?: string;
+    approvalId?: string;
   }[] = [];
 
   async get(): Promise<SupportHelpCentre> {
@@ -298,7 +282,15 @@ export class MemoryHelpCentreBook implements HelpCentreBook {
     if (helpCentreCombinationProblem(next) !== null) throw new HelpCentreInvalidError();
     if (sameValues(this.state, next)) return this.state;
     const after: SupportHelpCentre = { ...next, revision: this.state.revision + 1, updatedAt: normalized.at };
-    this.log.push({ key, before: this.state, after, by: normalized.by, reason: normalized.reason, at: normalized.at });
+    this.log.push({
+      key,
+      before: this.state,
+      after,
+      by: normalized.by,
+      reason: normalized.reason,
+      at: normalized.at,
+      ...(normalized.approval ? { approvedBy: normalized.approval.approvedBy, approvalId: normalized.approval.approvalId } : {}),
+    });
     this.byKey.set(key, { fingerprint, after });
     this.state = after;
     return after;
@@ -336,6 +328,7 @@ export class MemoryHelpCentreBook implements HelpCentreBook {
       version: change.version,
       language: change.language,
       state: change.state,
+      ...(change.approval ? { approvedBy: change.approval.approvedBy, approvalId: change.approval.approvalId } : {}),
     });
     return { articleId: change.articleId, version: change.version, language: change.language, state: change.state };
   }
@@ -357,7 +350,6 @@ export class MemoryHelpCentreBook implements HelpCentreBook {
 
   async listChanges(limit: number | undefined): Promise<SupportHelpCentreChange[]> {
     assertLimit(limit);
-    // The log is appended in revision order: the newest page is its tail, reversed.
     return this.log.slice(-limit!).reverse().map(changeRow);
   }
 
@@ -366,10 +358,6 @@ export class MemoryHelpCentreBook implements HelpCentreBook {
     if (!this.state.languages.includes(language)) throw new HelpCentreInvalidError();
   }
 
-  /**
-   * Published head, then that head's audience, then the named version. A hidden article and a missing id
-   * both refuse, and the article id is not returned.
-   */
   private versionVisible(articleId: string, version: number, viewer: SupportKbViewer): boolean {
     const history = this.versions.filter((row) => row.articleId === articleId).sort((a, b) => a.version - b.version);
     const head = history[history.length - 1];
@@ -391,7 +379,6 @@ export class MemoryHelpCentreBook implements HelpCentreBook {
   }
 }
 
-/** A request id seen before answers what it first recorded; the same id asking for another state is a conflict. */
 function translationReplay(change: HelpCentreTranslationChange, stored: SupportHelpCentreTranslationState): SupportHelpCentreTranslation {
   if (stored !== change.state) throw new HelpCentreConflictError();
   return { articleId: change.articleId, version: change.version, language: change.language, state: stored };
@@ -475,10 +462,10 @@ export class SqlHelpCentreBook implements HelpCentreBook {
           WHERE singleton
         `;
         await tx`
-          INSERT INTO support.help_centre_log (key, fingerprint, revision_after, before, after, set_by, reason, set_at)
+          INSERT INTO support.help_centre_log (key, fingerprint, revision_after, before, after, set_by, reason, approved_by, approval_id, set_at)
           VALUES (
             ${key}, ${fingerprint}, ${after.revision}, ${tx.json(prior as never)}, ${tx.json(after as never)},
-            ${normalized.by}, ${normalized.reason}, ${normalized.at}
+            ${normalized.by}, ${normalized.reason}, ${normalized.approval?.approvedBy ?? null}, ${normalized.approval?.approvalId ?? null}, ${normalized.at}
           )
         `;
         return after;
@@ -496,7 +483,6 @@ export class SqlHelpCentreBook implements HelpCentreBook {
     const viewer = input.viewer ?? anonymousViewer;
     let translation: SupportHelpCentreLanguage['translation'] = null;
     if (input.articleId !== undefined && input.version !== undefined) {
-      // Published head first, then that head's audience, then the named version. Hidden and missing are one refusal.
       const [visible] = await this.sql<{ head_audience: string | null; version_audience: string | null }[]>`
         SELECT head.audience AS head_audience, v.audience AS version_audience
         FROM support.kb_articles a
@@ -528,12 +514,10 @@ export class SqlHelpCentreBook implements HelpCentreBook {
   async setTranslation(change: HelpCentreTranslationChange): Promise<SupportHelpCentreTranslation> {
     const key = supportHelpCentreTranslationKey(change);
     return this.sql.begin(async (tx) => {
-      // The receipt first: a committed write answers its retry even if the offered languages changed since.
       const [receipt] = await tx<{ state: SupportHelpCentreTranslationState }[]>`
         SELECT state FROM support.help_centre_translation_log WHERE key = ${key}
       `;
       if (receipt) return translationReplay(change, receipt.state);
-      // Share-lock the settings row so a language list cleared in the same moment cannot be written past.
       const [settings] = await tx<{ languages: string[] | null }[]>`
         SELECT languages FROM support.help_centre WHERE singleton FOR SHARE
       `;
@@ -557,10 +541,10 @@ export class SqlHelpCentreBook implements HelpCentreBook {
         DO UPDATE SET state = EXCLUDED.state, set_by = EXCLUDED.set_by, set_at = EXCLUDED.set_at
       `;
       await tx`
-        INSERT INTO support.help_centre_translation_log (key, article_id, version, language, state, set_by, reason, set_at)
+        INSERT INTO support.help_centre_translation_log (key, article_id, version, language, state, set_by, reason, approved_by, approval_id, set_at)
         VALUES (
           ${key}, ${change.articleId}, ${change.version}, ${change.language}, ${change.state},
-          ${change.by}, ${change.reason}, ${change.at}
+          ${change.by}, ${change.reason}, ${change.approval?.approvedBy ?? null}, ${change.approval?.approvalId ?? null}, ${change.at}
         )
       `;
       return { articleId: change.articleId, version: change.version, language: change.language, state: change.state };
@@ -569,7 +553,6 @@ export class SqlHelpCentreBook implements HelpCentreBook {
 
   async listTranslations(limit: number | undefined): Promise<SupportHelpCentreTranslationList> {
     assertLimit(limit);
-    // One snapshot, so the languages, the total and the rows are read at the same moment.
     return this.sql.begin('isolation level repeatable read read only', async (tx) => {
       const [settingsRow] = await tx<SettingsRow[]>`
       SELECT name, address, default_language, languages, setup_mode, theme, published, revision, updated_at

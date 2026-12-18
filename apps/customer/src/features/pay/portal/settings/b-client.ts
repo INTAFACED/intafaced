@@ -8,17 +8,11 @@ import { analyticsApi } from './analytics/client';
 import { developersApi } from './developers/client';
 import { reportsApi } from './reports/client';
 
-/** A record the developer pages send to svc-identity. */
 type IdentityRecord = AppProcedure & { readonly module: 'identity' };
 
-/**
- * The calls the developers, reports and analytics pages make. They sit beside the shared portal client, not inside it,
- * so no other package's client file is touched. `identity` is the sign-in service: it owns API keys and request signing.
- */
 export function settingsBTools(api: ApiClient, userId: string | null) {
   const pay = portalTools(api, userId);
   const denied = () => (userId ? null : portalRefusal('signInRequired', 'unauthorized'));
-  /** An identity read by the call's written record: its path, input type and answer come from the record svc-identity mounts. */
   async function identityQueryRecord<R extends IdentityRecord>(
     record: R,
     input: ProcedureInput<R>,
@@ -26,7 +20,6 @@ export function settingsBTools(api: ApiClient, userId: string | null) {
   ): Promise<ApiResult<ProcedureOutput<R>>> {
     return denied() ?? api.call(record, input, { signal });
   }
-  /** An identity change by the call's written record, a refusal in plain words as the portal's `mutate` gives it. */
   async function identityMutateRecord<R extends IdentityRecord>(
     record: R,
     input: ProcedureInput<R>,
@@ -46,7 +39,6 @@ export function settingsBApi(api: ApiClient, userId: string | null) {
 }
 export type SettingsBApi = ReturnType<typeof settingsBApi>;
 
-/** The client a page reads. Built once per signed-in person. */
 export function useSettingsBApi(): SettingsBApi {
   const { api, userId } = useSession();
   return useMemo(() => settingsBApi(api, userId), [api, userId]);

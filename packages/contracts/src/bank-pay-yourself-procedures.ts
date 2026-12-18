@@ -1,19 +1,10 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { amountString } from './bank-earn-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `payYourself.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
-
-/**
- * `bank.payYourself.*` (J-bank-31): pay yourself from your trading. A move is one venue withdrawal the person signs once
- * in their own wallet (through svc-trade's venue door), to their own partner account; these procedures read what their
- * trading realised as the venue reports it and the partner's pay-in, record a move once the venue took it, and keep the
- * weekly rule. Nothing here posts to the ledger or moves money: only the person's signature sends a withdrawal.
- */
 export const moveView = z.object({
   id: z.string(),
   moveKey: z.string(),
@@ -82,20 +73,15 @@ export const BANK_PAY_YOURSELF_SUMMARY = defineProcedure({
   kind: 'query',
   path: 'payYourself.summary',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: payYourselfSummaryView,
-  samples: [{ verdict: 'accept' }],
 });
 
-/** A move the person signed and the venue took, recorded once by its key and the venue's nonce. */
 export const BANK_PAY_YOURSELF_RECORD = defineProcedure({
   ...base,
   name: 'bank.payYourself.record',
   kind: 'mutation',
   path: 'payYourself.record',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z
     .object({
       moveKey: z.string().min(8).max(160),
@@ -111,14 +97,12 @@ export const BANK_PAY_YOURSELF_RECORD = defineProcedure({
   ],
 });
 
-/** The person's weekly rule: on `weekday`, the week's realised profit, up to `cap`, prepared for one signature. */
 export const BANK_PAY_YOURSELF_SET_RULE = defineProcedure({
   ...base,
   name: 'bank.payYourself.setRule',
   kind: 'mutation',
   path: 'payYourself.setRule',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ weekday: z.enum(WEEKDAYS), cap: amountString }).strict(),
   output: ruleView,
   samples: [

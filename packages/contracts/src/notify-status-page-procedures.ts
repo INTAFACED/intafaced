@@ -1,9 +1,15 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { noticeCategorySchema, statusPageSchema, statusReadingInputSchema, statusPageConfigureInputSchema } from './status-page.js';
-
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-notify `statusPage.*`, one record per call: svc-notify mounts each (`mountRecord`) and every app caller calls it by its record. */
+import {
+  statusSubscriptionPolicySchema,
+  statusChallengeSchema,
+  statusSubscribeInputSchema,
+  statusSubscribeResultSchema,
+  statusLinkInputSchema,
+  statusSubscriptionSchema,
+  statusSubscriptionUpdateInputSchema,
+} from './status-subscriptions.js';
 
 const base = { service: 'svc-notify', module: 'notify', transport: 'trpc' } as const;
 
@@ -41,7 +47,6 @@ export const definitionOutput = z.object({
   noticeCategories: z.array(noticeCategorySchema).nullable(),
   revision: z.number().int(),
   updatedAt: z.string().nullable(),
-  /** The public site address (no trailing slash) the founder console builds badge snippets on; null when not set. */
   publicOrigin: z.string().nullable(),
 });
 
@@ -109,7 +114,6 @@ export const delivery = z.object({
 
 export const eventRows = z.object({ rows: z.array(delivery.extend({ email: z.string() })), more: z.boolean() });
 
-/** Storage bounds of one founder import, not owner values. */
 export const STATUS_IMPORT_MAX = 500;
 
 export const NOTIFY_STATUS_PAGE_POSTMORTEMS_FOR_INCIDENTS = defineProcedure({
@@ -304,7 +308,6 @@ export const NOTIFY_STATUS_PAGE_RECORD = defineProcedure({
   ],
 });
 
-/** How each channel leaves this deployment: a channel with no sender is named by its code. */
 export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CHANNELS = defineProcedure({
   ...base,
   name: 'notify.statusPage.subscriptions.channels',
@@ -321,7 +324,6 @@ export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CHANNELS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Subscribers newest first, in one state or all, with how their deliveries stand. */
 export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_LIST = defineProcedure({
   ...base,
   name: 'notify.statusPage.subscriptions.list',
@@ -353,7 +355,6 @@ export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_LIST = defineProcedure({
   ],
 });
 
-/** The delivery rows of one published notice: one per subscriber and channel; `more` when there are more than shown. */
 export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_DELIVERIES = defineProcedure({
   ...base,
   name: 'notify.statusPage.subscriptions.deliveries',
@@ -369,10 +370,6 @@ export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_DELIVERIES = defineProcedure({
   ],
 });
 
-/**
- * Tries a published notice's pending and failed rows once more, for subscribers still active. Accepted and refused
- * rows are left, and no row is made for anyone the notice did not reach when it was published.
- */
 export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_RESEND = defineProcedure({
   ...base,
   name: 'notify.statusPage.subscriptions.resend',
@@ -388,7 +385,6 @@ export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_RESEND = defineProcedure({
   ],
 });
 
-/** Founder import: addresses from another list, keyed by address and source; a duplicate makes one record. */
 export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_IMPORT = defineProcedure({
   ...base,
   name: 'notify.statusPage.subscriptions.import',
@@ -455,5 +451,134 @@ export const NOTIFY_STATUS_PAGE_CONFIGURE = defineProcedure({
       },
       by: 'status.category_duplicate',
     },
+  ],
+});
+
+export const publishedPostmortemOutput = z.object({
+  incidentId: z.string(),
+  body: z.string(),
+  version: z.number().int(),
+  publishedAt: z.string(),
+});
+
+export const linked = statusSubscriptionSchema.extend({ manageToken: z.string() });
+
+export const NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISHED = defineProcedure({
+  ...base,
+  name: 'notify.statusPage.postmortems.published',
+  kind: 'query',
+  path: 'statusPage.postmortems.published',
+  access: { caller: 'public' },
+  refusals: {},
+  input: z
+    .object({ limit: z.number().int().min(1).max(POSTMORTEMS_LIST_MAX).default(50) })
+    .strict()
+    .optional(),
+  output: z.array(publishedPostmortemOutput),
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_POLICY = defineProcedure({
+  ...base,
+  name: 'notify.statusPage.subscriptions.policy',
+  kind: 'query',
+  path: 'statusPage.subscriptions.policy',
+  access: { caller: 'public' },
+  refusals: {},
+  input: NO_INPUT,
+  output: statusSubscriptionPolicySchema,
+  samples: [{ verdict: 'accept' }],
+});
+
+export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CHALLENGE = defineProcedure({
+  ...base,
+  name: 'notify.statusPage.subscriptions.challenge',
+  kind: 'mutation',
+  path: 'statusPage.subscriptions.challenge',
+  access: { caller: 'public' },
+  refusals: {},
+  input: NO_INPUT,
+  output: statusChallengeSchema,
+  samples: [{ verdict: 'accept' }],
+});
+
+export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_SUBSCRIBE = defineProcedure({
+  ...base,
+  name: 'notify.statusPage.subscriptions.subscribe',
+  kind: 'mutation',
+  path: 'statusPage.subscriptions.subscribe',
+  access: { caller: 'public' },
+  refusals: {},
+  input: statusSubscribeInputSchema,
+  output: statusSubscribeResultSchema,
+  samples: [
+    { verdict: 'accept', input: { email: 'a@example.com', componentIds: [], challenge: { token: 'placeholder', nonce: '0' } } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CONFIRM = defineProcedure({
+  ...base,
+  name: 'notify.statusPage.subscriptions.confirm',
+  kind: 'mutation',
+  path: 'statusPage.subscriptions.confirm',
+  access: { caller: 'public' },
+  refusals: {},
+  input: statusLinkInputSchema,
+  output: linked,
+  samples: [
+    { verdict: 'accept', input: { token: 'placeholder' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_GET = defineProcedure({
+  ...base,
+  name: 'notify.statusPage.subscriptions.get',
+  kind: 'query',
+  path: 'statusPage.subscriptions.get',
+  access: { caller: 'public' },
+  refusals: {},
+  input: statusLinkInputSchema,
+  output: statusSubscriptionSchema,
+  samples: [
+    { verdict: 'accept', input: { token: 'placeholder' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UNSUBSCRIBE = defineProcedure({
+  ...base,
+  name: 'notify.statusPage.subscriptions.unsubscribe',
+  kind: 'mutation',
+  path: 'statusPage.subscriptions.unsubscribe',
+  access: { caller: 'public' },
+  refusals: {},
+  input: statusLinkInputSchema,
+  output: statusSubscriptionSchema,
+  samples: [
+    { verdict: 'accept', input: { token: 'placeholder' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UPDATE = defineProcedure({
+  ...base,
+  name: 'notify.statusPage.subscriptions.update',
+  kind: 'mutation',
+  path: 'statusPage.subscriptions.update',
+  access: { caller: 'public' },
+  refusals: {},
+  input: statusSubscriptionUpdateInputSchema,
+  checks: { webhook_url_holds: { at: 'input.webhookUrl', says: 'trimmed, an address of at most 500 characters, or null' } },
+  output: statusSubscriptionSchema,
+  samples: [
+    { verdict: 'accept', input: { token: 'placeholder', componentIds: null, webhookUrl: null } },
+    { verdict: 'accept', input: { token: 'placeholder', componentIds: null, webhookUrl: ' https://example.com/hook ' } },
+    { verdict: 'refuse', input: 42 },
+    { verdict: 'refuse', by: 'webhook_url_holds', input: { token: 'placeholder', componentIds: null, webhookUrl: 'not an address' } },
   ],
 });

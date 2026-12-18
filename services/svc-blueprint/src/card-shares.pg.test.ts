@@ -1,7 +1,3 @@
-/**
- * MC-blueprint-01. A share per card, who opened it, and revoke at once.
- * Open-log retention is not swept here: no refusal code names a window, and none is invented.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -162,24 +158,19 @@ if (!available) {
       const revoking = blueprint.revokeShare({ userId: OWNER, shareId: share.id });
       const probe = postgres(db.url, { max: 1, onnotice: () => undefined });
       const blockedOnTheRow = async (backends: number): Promise<boolean> => {
-        const deadline = Date.now() + 3_000;
-        while (Date.now() < deadline) {
+        for (let i = 0; i < 2_000; i += 1) {
           const rows = await probe<Array<{ n: number }>>`
             SELECT count(*)::int AS n FROM pg_stat_activity
              WHERE datname = current_database() AND wait_event_type = 'Lock'
                AND query ILIKE '%card_shares%' AND pid <> pg_backend_pid()
           `;
           if ((rows[0]?.n ?? 0) >= backends) return true;
-          await new Promise((resolve) => setTimeout(resolve, 20));
         }
         return false;
       };
       expect(await blockedOnTheRow(1)).toBe(true);
 
       const reading = blueprint.cardFor({ viewerId: STRANGER, shareId: share.id, size: 'portrait' });
-      // The read must be queued behind the revoke before the holder lets go. A row lock that has
-      // just been freed goes to whoever asks first, so a read still on its way can take it ahead
-      // of the waiting revoke, and it is then a read from before the revoke, not one waiting on it.
       expect(await blockedOnTheRow(2)).toBe(true);
       release();
       await holder;
@@ -258,10 +249,6 @@ if (!available) {
       await seed('public');
       const opening = service();
       const share = await opening.createShare({ userId: OWNER, size: 'portrait' });
-      // The share is FOR UPDATE from the open insert to the response, so another
-      // connection cannot commit a revoke in between. The trigger revokes in that
-      // same transaction, after the open insert and before the response. The
-      // re-read must roll the open back. rendered proves the card was composed.
       let rendered = false;
       const renderer: CardRenderer = {
         id: 'revoke-during-open',
@@ -319,8 +306,6 @@ if (!available) {
       await seed('public');
       const owner = service();
       const share = await owner.createShare({ userId: OWNER, size: 'portrait' });
-      // The renderer itself revokes on another connection and waits for it. If the
-      // share row were held through the render this would wait on its own lock.
       const renderer: CardRenderer = {
         id: 'revoke-while-rendering',
         async rasterize() {

@@ -1,4 +1,3 @@
-/** Browser hop for the status page desk. Same-origin BFF only; the CSRF nonce is fetched per change. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { StatusDeskReply, StatusDeskView } from './status-model';
 import { isRecord } from '@intafaced/contracts/guards';
@@ -24,7 +23,6 @@ const fail = (title: string, body: string, next: string, changed: 'no' | 'unknow
   changed,
 });
 
-/** One change. A dropped connection is an unknown outcome: the desk reads the page again, never repeats the change. */
 export async function postStatusChange(body: Record<string, unknown>): Promise<StatusDeskReply> {
   let headers: Record<string, string>;
   try {

@@ -20,18 +20,6 @@ import { requireDualControl } from '../dual-control.js';
 import { PayError } from '../payment-service/internal.js';
 import { PayGuardRefusal, type PartialPayGuards } from '../seams/guards.js';
 
-/**
- * Business categories (RC-merchant-08): the owner's versioned table of which businesses INTAFACED takes, and the one
- * category each business picks. See `packages/contracts/src/business-category.ts` for what each class means.
- *
- * TWO FOUNDERS. Every edit is proposed by one founder and approved by a different one through identity, bound to the
- * exact change (`preview` gives the hash). The approval is consumed before anything is written; a change made while it
- * was being approved refuses `pay.category_version_conflict` and writes nothing.
- *
- * BLANK REFUSES. While the table is empty a business cannot choose (`pay.business_category_policy_unset`) and is not
- * ready to go live. A restricted category with blank reserve terms keeps its businesses from taking payments
- * (`pay.reserve_terms_unset`). Nothing here invents a category, a reserve or a default class.
- */
 export class CategoryPolicyError extends Error {
   constructor(
     message: string,
@@ -42,7 +30,7 @@ export class CategoryPolicyError extends Error {
   }
 }
 
-export const BUSINESS_CATEGORY_CHANGE_ACTION = PAY_BUSINESS_CATEGORY_CHANGE;
+const BUSINESS_CATEGORY_CHANGE_ACTION = PAY_BUSINESS_CATEGORY_CHANGE;
 
 interface CategoryRow {
   key: string;
@@ -60,7 +48,6 @@ interface CategoryRow {
 const COLUMNS = `key, label, class, reserve_percent::text AS reserve_percent, reserve_hold_days, extra_documents, version,
   updated_at, updated_by, approved_by`;
 
-/** `5.00` and `05` read as `5`, `7.50` as `7.5`: one spelling per value, kept as text, never a float. */
 function percentText(stored: string): string {
   const [whole = '', fraction = ''] = stored.split('.');
   const int = whole.replace(/^0+(?=\d)/, '');
@@ -101,7 +88,6 @@ function termsFromInput(input: CategoryPolicyPreviewInput): BusinessCategoryTerm
   };
 }
 
-/** One canonical string for the approval hash: key order fixed, so two founders hash the same change the same way. */
 function canonicalTerms(terms: BusinessCategoryTerms): string {
   return JSON.stringify([
     terms.key,
@@ -119,7 +105,6 @@ async function tableVersion(sql: Queryable): Promise<number> {
   return Number(row?.n ?? '0');
 }
 
-/** Every edit of the table, and every business choosing against it, takes this lock (choices share it). */
 const TABLE_LOCK = 'pay:business-category-table';
 
 export interface MerchantLookup {
@@ -133,7 +118,6 @@ export class CategoryPolicyService {
   ) {}
 
   async list(): Promise<CategoryPolicyView> {
-    // One snapshot, so the rows and the version always belong together.
     return transaction(
       this.sql,
       async (tx) => {
@@ -175,7 +159,6 @@ export class CategoryPolicyService {
     }));
   }
 
-  /** What the change needs (always a second founder) and the hash their approval must bind to. Reads only. */
   async preview(input: CategoryPolicyPreviewInput): Promise<CategoryPolicyPreview> {
     const plan = await this.plan(this.sql, input);
     return {
@@ -229,13 +212,8 @@ export class CategoryPolicyService {
     );
   }
 
-  /**
-   * The table as a business reads it, and the category it chose. `locked` once a verified business has chosen: a
-   * verified business with no category (approved before the table had any) may still make its first choice.
-   */
   async merchantView(merchants: MerchantLookup, merchantId: string): Promise<MerchantCategoryView> {
     const merchant = await merchants.getMerchant(merchantId);
-    // One snapshot, so a business never chooses from an old list against a newer version.
     const { rows, mine, version } = await transaction(
       this.sql,
       async (tx) => {
@@ -259,11 +237,6 @@ export class CategoryPolicyService {
     };
   }
 
-  /**
-   * The business picks its category, against the table version it read. The same category again changes nothing.
-   * Once a verified business has chosen, only INTAFACED operations may change it (`pay.category_locked`). The
-   * merchant row is locked here, so a choice and a KYB approval (which checks the choice) never cross.
-   */
   async choose(merchants: MerchantLookup, actorId: string, input: MerchantCategoryChooseInput): Promise<MerchantCategoryView> {
     await transaction(
       this.sql,
@@ -313,7 +286,6 @@ export class CategoryPolicyService {
     return this.merchantView(merchants, input.merchantId);
   }
 
-  /** Reads only. The rules a change must meet before anything is approved or written. */
   private async plan(sql: Queryable, input: CategoryPolicyPreviewInput) {
     const after = termsFromInput(input);
     const [before] = await sql.unsafe<CategoryRow[]>(`SELECT ${COLUMNS} FROM pay.business_categories WHERE key = $1`, [input.key]);
@@ -340,7 +312,6 @@ export class CategoryPolicyService {
   }
 }
 
-/** The rule a business's chosen category puts on its payments; null when it has chosen none. */
 export async function merchantCategoryRule(
   sql: Queryable,
   merchantId: string,
@@ -354,11 +325,6 @@ export async function merchantCategoryRule(
   return row ? { key: row.key, class: row.class, reserveSet: row.reserve_set } : null;
 }
 
-/**
- * Approving a business (KYB) once the table has categories: it must have chosen one, and not a prohibited one. Without
- * this, a business that never chose would go live with no category rule at all, and verified it could no longer choose.
- * While the table is empty the go-live checklist names `category_policy_unset` and approval is not refused here.
- */
 export async function assertCategoryApprovable(sql: Queryable, merchantId: string): Promise<void> {
   if ((await tableVersion(sql)) === 0) return;
   const rule = await merchantCategoryRule(sql, merchantId);
@@ -368,14 +334,11 @@ export async function assertCategoryApprovable(sql: Queryable, merchantId: strin
   }
 }
 
-/** The rails a business may take payments on by its category; null when its category sets no limit (or it has none). */
 export function categoryRails(rule: { class: BusinessCategoryClass } | null): readonly string[] | null {
   if (!rule || rule.class === 'prohibited') return null;
-  // A class the table does not name (a row written by a newer build) takes no rail, never every rail.
   return Object.hasOwn(CATEGORY_CLASS_RAILS, rule.class) ? CATEGORY_CLASS_RAILS[rule.class as keyof typeof CATEGORY_CLASS_RAILS] : [];
 }
 
-/** Refuses a payment the business's category does not allow. A prohibited category takes nothing. */
 export function assertCategoryAllows(
   rule: { key: string; class: BusinessCategoryClass; reserveSet: boolean } | null,
   railId: string | null,
@@ -389,8 +352,6 @@ export function assertCategoryAllows(
     throw new PayError(`The reserve terms for category ${rule.key} are not set`, 'pay.reserve_terms_unset', { category: rule.key });
   }
   const allowed = categoryRails(rule);
-  // A sandbox API key may only use sandbox rails, which move no value, so its integration tests keep working; a
-  // prohibited category and blank reserve terms still refuse above.
   if (options.sandboxKey) return;
   if (allowed && (railId === null || !allowed.includes(railId))) {
     throw new PayError(`Category ${rule.key} takes payments on ${allowed.join(', ')} only`, 'pay.category_rail_refused', {
@@ -401,7 +362,6 @@ export function assertCategoryAllows(
   }
 }
 
-/** Go-live blockers from the category table and the business's choice. */
 export async function categoryBlockers(
   sql: Sql,
   merchantId: string,
@@ -414,10 +374,6 @@ export async function categoryBlockers(
   return [];
 }
 
-/**
- * Guard slot (seams/slots/rc-merchant-08-category.ts): new intake only. A payment already admitted is never refused by
- * a later category change, so an authorize or capture of it, a replay and a recovery all pass.
- */
 export function createCategoryGuards(deps: { sql: Sql }): PartialPayGuards {
   return {
     async beforePaymentAdmit(ctx) {
@@ -428,8 +384,6 @@ export function createCategoryGuards(deps: { sql: Sql }): PartialPayGuards {
           sandboxKey: ctx.payload.sandbox === true,
         });
       } catch (err) {
-        // The callers refuse by name before admission; this is the same rule read again inside the transaction, so
-        // a category changed in between still refuses (a guard refuses only with a `pay.guard_*` code).
         if (err instanceof PayError) throw new PayGuardRefusal(`pay.guard_${err.code.slice('pay.'.length)}`, 'refused');
         throw err;
       }
@@ -437,7 +391,6 @@ export function createCategoryGuards(deps: { sql: Sql }): PartialPayGuards {
   };
 }
 
-/** The category rule of the business behind a payment link token; null for an unknown link or no category. */
 export async function checkoutCategoryRule(
   sql: Sql,
   linkToken: string,

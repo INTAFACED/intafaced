@@ -1,14 +1,32 @@
+import type { ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { useWallet } from '../../protocol';
 import { venueCopy } from './venue-copy';
 
-/**
- * Connect, the connected address and network, and the switch when the wallet is on another network: one panel every
- * venue room and Home's launch total share, drawn from the Volt kit.
- */
-export function WalletBar() {
+type WalletKey = { id: string; label: string; href?: string; onPress?: () => void; busy?: boolean };
+
+export function WalletBar({ drawKey }: { drawKey?: (key: WalletKey) => ReactNode }) {
   const { t } = venueCopy.useCopy();
   const wallet = useWallet();
+  if (drawKey) {
+    const keys: WalletKey[] =
+      wallet.status === 'connected' && wallet.guard && !wallet.guard.ok
+        ? [{ id: 'switch', label: t('Switch network'), onPress: () => void wallet.switchNetwork() }]
+        : wallet.wallets.length === 0
+          ? [{ id: 'make', label: t('Make wallet short'), href: '/wallet/embedded' }]
+          : wallet.wallets.map((entry) => ({
+              id: entry.info.uuid,
+              label: t('Connect wallet', { name: entry.info.name }),
+              onPress: () => void wallet.connect(entry),
+              busy: wallet.status === 'connecting',
+            }));
+    return (
+      <>
+        {keys.map(drawKey)}
+        {wallet.problem ? <span role="alert">{wallet.problem}</span> : null}
+      </>
+    );
+  }
   return (
     <section className="lt-stack" aria-label={t('Your wallet')} data-testid="venue-wallet">
       <h2>{t('Your wallet')}</h2>
@@ -16,14 +34,14 @@ export function WalletBar() {
         <>
           <dl className="lt-kv">
             <div>
-              <dt>{t('Connected address')}</dt>
-              <dd className="lt-mono" data-testid="venue-wallet-address">
+              <dt className="app-label">{t('Connected address')}</dt>
+              <dd className="lt-mono lt-wrap app-label" data-testid="venue-wallet-address">
                 {wallet.address.toLowerCase()}
               </dd>
             </div>
             <div>
-              <dt>{t('Network')}</dt>
-              <dd className="lt-mono">{wallet.chainId ?? ''}</dd>
+              <dt className="app-label">{t('Network')}</dt>
+              <dd className="lt-mono app-label">{wallet.chainId ?? ''}</dd>
             </div>
           </dl>
           {wallet.guard && !wallet.guard.ok ? (
@@ -42,8 +60,9 @@ export function WalletBar() {
         </>
       ) : wallet.wallets.length === 0 ? (
         <>
-          <p className="lt-hint">{t('No wallet')}</p>
-          {/* With no browser wallet, the person makes the app's own here; it then shows above as a wallet to connect. */}
+          <p className="lt-hint">
+            <span className="app-label">{t('No wallet')}</span>
+          </p>
           <a className="lt-link" href="/wallet/embedded" data-testid="venue-wallet-make">
             {t('Make wallet')}
           </a>

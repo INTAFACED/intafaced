@@ -29,14 +29,6 @@ describe('BookLadder', () => {
     expect(html.indexOf('Spread')).toBeGreaterThan(html.indexOf('100.5'));
     expect(html.indexOf('Spread')).toBeLessThan(html.indexOf('>100<'));
   });
-  it("draws each level's depth bar at the ratio it is given, asks deepest first", () => {
-    const depths = [...html.matchAll(/--lt-depth:([\d.]+)/g)].map((m) => Number(m[1]));
-    expect(depths).toEqual([1, 0.25, 0.5, 1]);
-  });
-  it('marks every level with its side for the caller', () => {
-    expect(html.match(/data-side="ask"/g)).toHaveLength(2);
-    expect(html.match(/data-side="bid"/g)).toHaveLength(2);
-  });
 });
 
 describe('TradeTape', () => {

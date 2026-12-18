@@ -53,23 +53,26 @@ describe('UI-SPEC 2 tokens: tokens.ts and tokens.css cannot drift', () => {
     expect(css).toContain(`${name}: ${cssValue(value)};`);
   });
 
-  it('holds the spec anchors', () => {
-    expect(colors.bg).toBe('#000000');
-    expect(colors.lime).toBe('#C8F64A');
-    expect(colors['on-lime']).toBe('#0B0B0B');
-    // OKX's own lime is never used.
+  it('holds the V2 Bioluminescent Solid spec anchors', () => {
+    expect(colors.bg).toBe('#050708');
+    expect(colors.panel).toBe('#0B0F10');
+    expect(colors.raised).toBe('#111819');
+    expect(colors.lime).toBe('#3CE0A0');
+    expect(colors.up).toBe('#3CE0A0');
+    expect(colors['up-text']).toBe('#3CE0A0');
+    expect(colors['on-lime']).toBe('#04110B');
     expect(JSON.stringify(colors).toLowerCase()).not.toContain('#bcff2f');
     expect(controlHeights).toEqual([28, 32, 40, 48, 56]);
     expect(textStyles.hero.size).toBe('48px');
     expect(textStyles.base.size).toBe('14px');
   });
 
-  it('holds the measured OKX values from critic round 1', () => {
+  it('holds the measured OKX values from critic round 1 with V2 Bioluminescent soft wash', () => {
     expect(colors.warn).toBe('#F5A915');
     expect(colors['warn-text']).toBe('#FFC452');
     expect(colors.scrim).toBe('rgba(0, 0, 0, 0.68)');
     expect(colors['ma-2']).toBe('#EC407A');
-    expect(colors['lime-soft']).toBe('rgba(200, 246, 74, 0.16)');
+    expect(colors['lime-soft']).toBe('rgba(60, 224, 160, 0.16)');
     expect(textStyles['2xs']).toEqual({ size: '12px', line: '16px', weight: '500' });
     expect(textStyles.xl).toEqual({ size: '24px', line: '28px', weight: '600' });
     expect(textStyles['2xl']).toEqual({ size: '28px', line: '34px', weight: '700' });
@@ -87,7 +90,18 @@ describe('UI-SPEC 2 tokens: tokens.ts and tokens.css cannot drift', () => {
 
   it('turns every motion token to 0 ms under prefers-reduced-motion', () => {
     const block = /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/.exec(css)![1]!;
-    for (const name of ['--if-t-fast', '--if-t-menu', '--if-t-tab', '--if-t-flash']) {
+    for (const name of [
+      '--if-t-fast',
+      '--if-t-menu',
+      '--if-t-tab',
+      '--if-t-flash',
+      '--if-dur-50',
+      '--if-dur-100',
+      '--if-dur-200',
+      '--if-dur-250',
+      '--if-dur-300',
+      '--if-dur-600',
+    ]) {
       expect(block).toContain(`${name}: 0ms;`);
     }
   });
@@ -135,7 +149,6 @@ describe('contrast (WCAG 2.2 AA) on the surfaces the tokens sit on', () => {
   it('gives the accent as text its own name, today the same lime', () => {
     expect(css).toContain('--if-accent-text: var(--if-lime);');
     expect(themeCss).toContain('--color-accent-text: var(--if-accent-text);');
-    // Today it is the lime, so the lime is held to AA on the surfaces accent text sits on.
     expect(aliases['accent-text']).toBe('var(--if-lime)');
     for (const surface of ['bg', 'panel', 'hover', 'field'] as const) {
       expect(contrast(colors.lime, colors[surface]), surface).toBeGreaterThanOrEqual(4.5);
@@ -148,12 +161,12 @@ describe('contrast (WCAG 2.2 AA) on the surfaces the tokens sit on', () => {
 });
 
 describe('kit additions (feat/ui-kit-core)', () => {
-  it('adds the table and control sizes without changing an existing one', () => {
+  it('holds the table and control sizes the redesign set, its 40 px table row and 30 px table head included', () => {
     expect(sizes['ctl-h']).toBe('44px');
     expect(sizes['ctl-h-dense']).toBe('32px');
-    expect(sizes['table-row-h']).toBe('44px');
+    expect(sizes['table-row-h']).toBe('40px');
     expect(sizes['table-row-h-dense']).toBe('32px');
-    expect(sizes['table-head-h']).toBe('39px');
+    expect(sizes['table-head-h']).toBe('30px');
     expect(sizes['table-head-h-dense']).toBe('28px');
     expect(sizes['row-h']).toBe('60px');
     expect(sizes['book-row-h']).toBe('22px');
@@ -177,8 +190,6 @@ describe('kit additions (feat/ui-kit-core)', () => {
     const mine = decls(css);
     const theirs = decls(legacy);
     const different = [...mine.keys()].filter((k) => theirs.has(k) && theirs.get(k) !== mine.get(k)).sort();
-    // --if-base and --if-bg differ only in spelling (each file points one at the other, both resolve to black).
-    // A new name in this list means two stylesheets disagree: rename the new token or alias it, do not add it here.
     expect(different).toEqual(['--if-base', '--if-bg', '--if-font-mono', '--if-warn']);
   });
 
@@ -223,7 +234,7 @@ describe('theme.css (Tailwind @theme mapping)', () => {
 
   it("is the customer app's one token source: the old stylesheet is gone and nothing imports it", () => {
     const app = join(here, '../../../../apps/customer');
-    if (!existsSync(app)) return; // package used outside the monorepo
+    if (!existsSync(app)) return;
     expect(existsSync(join(app, 'src/shared/tokens.css'))).toBe(false);
     const skip = new Set(['node_modules', 'dist', 'test-results', 'playwright-report']);
     const files = (dir: string, out: string[] = []): string[] => {
@@ -241,7 +252,6 @@ describe('theme.css (Tailwind @theme mapping)', () => {
 });
 
 describe('looks: stable names, values per look', () => {
-  // Only --if-* names: customer-legacy.css loads after tokens.css, so a look could not override an older name.
   const names = new Set(Object.keys(cssVars()));
 
   it('has the default look, which keeps the values written in tokens.ts', () => {
@@ -259,6 +269,9 @@ describe('no hex colour outside tokens.ts', () => {
     join(here, '../components'),
     join(here, '../../../../apps/customer/src/screens'),
     join(here, '../../../../apps/customer/src/app'),
+    ...readdirSync(join(here, '../../../../apps/customer/src/features')).map((f) =>
+      join(here, '../../../../apps/customer/src/features', f, 'screen'),
+    ),
   ].filter(existsSync);
 
   it('finds no hex in component, screen or shell source (.ts, .tsx, .css)', () => {
@@ -266,7 +279,6 @@ describe('no hex colour outside tokens.ts', () => {
     for (const root of roots) {
       for (const file of walk(root)) {
         if (!/\.(tsx?|css)$/.test(file) || /\.test\.tsx?$/.test(file)) continue;
-        // Coin art is third-party trademark artwork stored as data, not our palette.
         if (file.includes('/components/coins/')) continue;
         const text = readFileSync(file, 'utf8');
         if (hexPattern.test(text)) offenders.push(file);

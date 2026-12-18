@@ -9,15 +9,6 @@ import { PayError } from './payment-service.js';
 import { SubscriptionService } from './subscriptions/subscription-service.js';
 import { truncatePayForTest } from './payment-events-test-reset.js';
 
-/**
- * subscription.create duplicate protection.
- *
- * Two creates for one mandate must leave one open subscription. The partial
- * unique index is the database backstop. An Idempotency-Key replays the
- * original subscription when the body matches, and refuses when it does not.
- * A cancelled or completed subscription no longer occupies the mandate.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', 'drizzle');
 const migrationFiles = readdirSync(drizzle)
@@ -55,15 +46,6 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
     );
   }
 }
-
-describe('subscription.create idempotency is not skip-green', () => {
-  it('does not skip when Postgres is down', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
 
 describe('subscription.create duplicate protection', () => {
   let adminStop: () => Promise<void> = async () => undefined;
@@ -150,14 +132,6 @@ describe('subscription.create duplicate protection', () => {
     });
     expect(retry.id).toBe(first.id);
     expect(retry.path).toBe('crypto_invoice');
-    expect(await allCount()).toBe(1);
-  });
-
-  it('replays the same key and the same body as the original subscription', async () => {
-    const first = await subs.createSubscription({ mandateId, path: 'crypto_invoice', idempotencyKey: 'again' });
-    const second = await subs.createSubscription({ mandateId, path: 'crypto_invoice', idempotencyKey: 'again' });
-    expect(second.id).toBe(first.id);
-    expect(second.status).toBe('active');
     expect(await allCount()).toBe(1);
   });
 

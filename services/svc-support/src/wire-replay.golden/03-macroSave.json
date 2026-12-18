@@ -4028,7 +4028,7 @@
     },
     "signature valid ops": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"signature\":null,\"revision\":0}}}"
+      "body": "{\"result\":{\"data\":{\"signature\":null,\"publicName\":null,\"revision\":0}}}"
     },
     "signature valid none": {
       "status": 403,
@@ -4044,7 +4044,7 @@
     },
     "signature absent ops": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"signature\":null,\"revision\":0}}}"
+      "body": "{\"result\":{\"data\":{\"signature\":null,\"publicName\":null,\"revision\":0}}}"
     },
     "signature absent none": {
       "status": 403,
@@ -4060,7 +4060,7 @@
     },
     "signature wrong-type ops": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"signature\":null,\"revision\":0}}}"
+      "body": "{\"result\":{\"data\":{\"signature\":null,\"publicName\":null,\"revision\":0}}}"
     },
     "signature wrong-type none": {
       "status": 403,
@@ -4076,7 +4076,7 @@
     },
     "signature empty ops": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"signature\":null,\"revision\":0}}}"
+      "body": "{\"result\":{\"data\":{\"signature\":null,\"publicName\":null,\"revision\":0}}}"
     },
     "signature empty none": {
       "status": 403,
@@ -4092,7 +4092,7 @@
     },
     "signature extra-key ops": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"signature\":null,\"revision\":0}}}"
+      "body": "{\"result\":{\"data\":{\"signature\":null,\"publicName\":null,\"revision\":0}}}"
     },
     "signature extra-key none": {
       "status": 403,
@@ -4108,7 +4108,7 @@
     },
     "signatureSet valid ops": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"signature\":\"x\",\"revision\":1}}}"
+      "body": "{\"result\":{\"data\":{\"signature\":\"x\",\"publicName\":null,\"revision\":1}}}"
     },
     "signatureSet valid none": {
       "status": 403,
@@ -4172,7 +4172,7 @@
     },
     "signatureSet extra-key ops": {
       "status": 200,
-      "body": "{\"result\":{\"data\":{\"signature\":\"x\",\"revision\":1}}}"
+      "body": "{\"result\":{\"data\":{\"signature\":\"x\",\"publicName\":null,\"revision\":1}}}"
     },
     "signatureSet extra-key none": {
       "status": 403,
@@ -4251,8 +4251,8 @@
       "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"staffAppoint\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
     },
     "staffAppoint extra-key ops": {
-      "status": 409,
-      "body": "{\"error\":{\"message\":\"support.idempotency_conflict\",\"code\":-32009,\"data\":{\"code\":\"CONFLICT\",\"httpStatus\":409,\"path\":\"staffAppoint\",\"requestId\":\"<request>\"}}}"
+      "status": 412,
+      "body": "{\"error\":{\"message\":\"support.staff_bootstrap\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"path\":\"staffAppoint\",\"requestId\":\"<request>\"}}}"
     },
     "staffAppoint extra-key none": {
       "status": 403,

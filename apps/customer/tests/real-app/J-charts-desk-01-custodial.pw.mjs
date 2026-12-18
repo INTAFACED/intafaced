@@ -26,7 +26,7 @@ const J = 'J-charts-desk-01';
 const CHART = '/charts/BTC-USDT';
 
 const title = (page) => page.getByTestId('chart-title').first();
-const canvas = (page) => page.getByRole('img', { name: 'Price chart of BTC/USDT' }).first();
+const canvas = (page) => page.getByRole('application', { name: 'Price chart of BTC/USDT' }).first();
 const pressedInterval = (page) => page.getByRole('group', { name: 'Chart intervals' }).first().locator('button[aria-pressed="true"]');
 
 const view = (page) => viewOf(canvas(page));
@@ -319,8 +319,15 @@ test(`${J}, part of #5, checked on today's engine chart: jumps to a date and see
   await expect(note).toContainText('older than the 720 bars this interval keeps');
   // Inside those 720 bars but two hours before the first one that traded (read from Edge's deepest 15m window): no data.
   const step = STEP_MS['15m'];
-  const since = (Math.floor(Date.now() / step) - 719) * step;
-  const deep = await (await fetch(`${EDGE}/api/v1/ohlcv/${encodeURIComponent('BTC/USDT')}?timeframe=15m&since=${since}&limit=720`)).json();
+  // A 15m boundary passing between this clock and Edge's makes the window 721 buckets, refused: asked once more from the new one.
+  const deepRead = async () => {
+    const since = (Math.floor(Date.now() / step) - 719) * step;
+    return { since, res: await fetch(`${EDGE}/api/v1/ohlcv/${encodeURIComponent('BTC/USDT')}?timeframe=15m&since=${since}&limit=720`) };
+  };
+  let { since, res } = await deepRead();
+  if (!res.ok) ({ since, res } = await deepRead());
+  expect(res.status, 'Edge serves the deepest 15m window').toBe(200);
+  const deep = await res.json();
   const earliest = Math.min(...deep.map((row) => row[0]));
   expect(earliest - 2 * 3_600_000, 'the TEST history starts inside the 7.5 days a 15m chart keeps').toBeGreaterThan(since);
   await go(earliest - 2 * 3_600_000);
@@ -347,7 +354,7 @@ test(`${J}, part of #6, checked on today's engine chart: changes the colour sche
 }) => {
   await openChart(page);
   // The chart follows the app theme: the library draws on the theme's own background token.
-  const themeBg = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--if-bg').trim());
+  const themeBg = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--lit-page').trim());
   expect(themeBg).not.toBe('');
   await expect.poll(async () => (await drawn(page)).bg).toBe(themeBg);
   const standard = await drawn(page);
@@ -406,7 +413,7 @@ test(`${J}, part of #7, checked on today's engine chart: reads the numbers the c
     const tick = (await marketOf(pair)).precision.price;
     expect(tick).toBe(digits === 2 ? '0.01' : '0.0001');
     if (path !== CHART) await page.goto(`${path}?interval=1m`);
-    const chart = page.getByRole('img', { name: `Price chart of ${pair}` }).first();
+    const chart = page.getByRole('application', { name: `Price chart of ${pair}` }).first();
     await expect(chart).toHaveAttribute('data-drawn-format', `0.${'0'.repeat(digits)}`);
     await expect(chart).toHaveAttribute('data-drawn-min-move', String(Number(tick)));
     const shown = page.getByTestId('chart-legend').first().locator('b');

@@ -1,8 +1,6 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
-// Native App forms and isolated network replies only. These tests never send
-// real verification messages or read an OTP from the service/inbox.
 const owner = '11111111-1111-4111-8111-111111111111',
   other = '22222222-2222-4222-8222-222222222222';
 const at = '2026-10-09T01:20:00Z',

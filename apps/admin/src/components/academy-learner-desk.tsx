@@ -1,32 +1,21 @@
 'use client';
 
-import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import './desk.css';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
+import { useHydrated } from '@/lib/use-hydrated';
 import { fetchLearner, postLearnerChange } from '@/lib/academy/learners-browser';
 import type { AcademyLearnerPage, AcademyLearnerProgress, LearnerDeskReply, LearnerView } from '@/lib/academy/learners-model';
 import { Failed, Outcome } from '@/components/academy-courses-desk';
 
-/**
- * THE LEARNER PAGE (J-academy-14): helping a learner who is stuck.
- *
- * Identity's profile and sign-in statistics; svc-academy's access records with their events, enrolments, internal notes
- * (never shown to the learner), tags, every item's progress with its history and quiz attempts, due dates with the
- * learner's own moved date, and the audit of every staff change with who and why. Every change asks for a reason and
- * svc-academy refuses one without it. A session that may only read sees the same page with no change control, and
- * svc-academy refuses a direct change from it. The page shows every refusal and reads again, never retrying on its own.
- */
-
 type Item = AcademyLearnerProgress['courses'][number]['items'][number];
 type Grant = AcademyLearnerPage['access'][number];
-/** One change; resolves true when svc-academy recorded it. */
 type Send = (body: Record<string, unknown>) => Promise<boolean>;
 
 const PATH: Record<string, string> = { foundations: 'Foundations', markets: 'Markets', builder: 'Builder', sovereign: 'Sovereign' };
 const STATUS: Record<Item['status'], string> = { completed: 'Completed', not_started: 'Not started', undone: 'Undone' };
 const GRANT_STATE: Record<Grant['state'], string> = { granted: 'Granted', expired: 'Ended', revoked: 'Revoked' };
 
-/** An instant typed in the operator's own time, as an ISO string; an unreadable one is sent as typed so svc-academy names it. */
 const instant = (local: string) => {
   const at = new Date(local);
   return Number.isNaN(at.getTime()) ? local : at.toISOString();
@@ -42,7 +31,6 @@ function ReasonForm({
   label: string;
   button: string;
   busy: boolean;
-  /** True when the change was recorded: only then is the typed reason cleared. */
   onSubmit: (reason: string) => Promise<boolean>;
   children?: ReactNode;
 }) {
@@ -376,21 +364,6 @@ function Progress({ view, busy, send }: { view: LearnerView; busy: boolean; send
   );
 }
 
-const noSubscribe = () => () => {};
-
-/**
- * False in the served HTML and during hydration, true once React runs the page. Until then every control is disabled:
- * text typed into the served HTML before React attaches is not in the forms' state, so Save would send an empty field
- * while the box still shows what was typed (the race behind J-academy-14 #1's "Write the note.", intafaced#9661).
- */
-function useHydrated(): boolean {
-  return useSyncExternalStore(
-    noSubscribe,
-    () => true,
-    () => false,
-  );
-}
-
 export function AcademyLearnerDesk({ userId, initial }: { userId: string; initial: LearnerView | null }) {
   const [view, setView] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -406,8 +379,6 @@ export function AcademyLearnerDesk({ userId, initial }: { userId: string; initia
     setBusy(true);
     const answer = await postLearnerChange({ userId, ...body });
     setReply(answer);
-    // Whatever the answer, the page shows the learner as the services hold them now. The forms stay as they are across
-    // the read (nothing typed is lost), and every button waits until it is done.
     await reload();
     setBusy(false);
     return answer.ok;

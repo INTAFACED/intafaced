@@ -79,18 +79,15 @@
                     },
                     "name": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 120
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                     },
                     "folder": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 80
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                     },
                     "group": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 80
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                     },
                     "signal": {
                       "type": "string",
@@ -4716,7 +4713,9 @@
         "module": "core-ops",
         "plane": "fiat"
       },
-      "refusals": {},
+      "refusals": {
+        "ops.announcement_storage_unconfigured": "PRECONDITION_FAILED"
+      },
       "input": null,
       "output": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -4738,12 +4737,11 @@
                   },
                   "title": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 120
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                   },
                   "body": {
                     "type": "string",
-                    "maxLength": 500
+                    "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
                   },
                   "action": {
                     "oneOf": [
@@ -4771,8 +4769,7 @@
                           },
                           "label": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 60
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                           }
                         },
                         "required": ["type", "url", "label"],
@@ -4787,8 +4784,7 @@
                           },
                           "text": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 4000
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,3998}\\S)\\s*$"
                           }
                         },
                         "required": ["type", "text"],
@@ -4899,7 +4895,13 @@
         "module": "core-ops",
         "plane": "fiat"
       },
-      "refusals": {},
+      "refusals": {
+        "ops.announcement_not_found": "NOT_FOUND",
+        "ops.announcement_storage_unconfigured": "PRECONDITION_FAILED",
+        "ops.announcement_withdrawn": "PRECONDITION_FAILED",
+        "ops.banner_conflict": "CONFLICT",
+        "ops.banner_window_invalid": "PRECONDITION_FAILED"
+      },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -4934,12 +4936,11 @@
               },
               "title": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 120
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
               },
               "body": {
                 "type": "string",
-                "maxLength": 500
+                "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
               },
               "action": {
                 "oneOf": [
@@ -4967,8 +4968,7 @@
                       },
                       "label": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 60
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                       }
                     },
                     "required": ["type", "url", "label"],
@@ -4983,8 +4983,7 @@
                       },
                       "text": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 4000
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,3998}\\S)\\s*$"
                       }
                     },
                     "required": ["type", "text"],
@@ -5097,7 +5096,9 @@
         "module": "core-ops",
         "plane": "fiat"
       },
-      "refusals": {},
+      "refusals": {
+        "ops.announcement_storage_unconfigured": "PRECONDITION_FAILED"
+      },
       "input": null,
       "output": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -5119,12 +5120,11 @@
                 },
                 "title": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 120
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                 },
                 "body": {
                   "type": "string",
-                  "maxLength": 500
+                  "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
                 },
                 "action": {
                   "oneOf": [
@@ -5152,8 +5152,7 @@
                         },
                         "label": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 60
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                         }
                       },
                       "required": ["type", "url", "label"],
@@ -5168,8 +5167,7 @@
                         },
                         "text": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 4000
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,3998}\\S)\\s*$"
                         }
                       },
                       "required": ["type", "text"],
@@ -5265,12 +5263,11 @@
                   },
                   "title": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 120
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                   },
                   "body": {
                     "type": "string",
-                    "maxLength": 500
+                    "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
                   },
                   "action": {
                     "oneOf": [
@@ -5298,8 +5295,7 @@
                           },
                           "label": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 60
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                           }
                         },
                         "required": ["type", "url", "label"],
@@ -5314,8 +5310,7 @@
                           },
                           "text": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 4000
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,3998}\\S)\\s*$"
                           }
                         },
                         "required": ["type", "text"],
@@ -5411,6 +5406,280 @@
       "samples": [
         {
           "verdict": "accept"
+        }
+      ]
+    },
+    "ops.announcements.save": {
+      "service": "svc-ops",
+      "module": "ops",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "announcements.save",
+      "access": {
+        "caller": "scope",
+        "scope": "admin:write",
+        "module": "core-ops",
+        "plane": "fiat"
+      },
+      "refusals": {
+        "ops.announcement_storage_unconfigured": "PRECONDITION_FAILED",
+        "ops.banner_conflict": "CONFLICT",
+        "ops.banner_window_invalid": "PRECONDITION_FAILED",
+        "ops.idempotency_conflict": "CONFLICT"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^announcement:[0-9a-f]{16,64}$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["information", "warning", "error", "success"]
+          },
+          "title": {
+            "type": "string",
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
+          },
+          "body": {
+            "type": "string",
+            "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
+          },
+          "action": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "none"
+                  }
+                },
+                "required": ["type"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "link"
+                  },
+                  "url": {
+                    "type": "string",
+                    "pattern": "^(?:https:\\/\\/[^\\s\"'<>]{1,2000}|\\/(?:[^\\s\"'<>/\\\\][^\\s\"'<>]{0,499})?)$"
+                  },
+                  "label": {
+                    "type": "string",
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
+                  }
+                },
+                "required": ["type", "url", "label"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "dialog"
+                  },
+                  "text": {
+                    "type": "string",
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,3998}\\S)\\s*$"
+                  }
+                },
+                "required": ["type", "text"]
+              }
+            ]
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "publish": {
+            "type": "boolean"
+          }
+        },
+        "required": ["key", "kind", "title", "body", "action", "startsAt", "endsAt", "publish"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "announcement": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "kind": {
+                "type": "string",
+                "enum": ["information", "warning", "error", "success"]
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
+              },
+              "body": {
+                "type": "string",
+                "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
+              },
+              "action": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "none"
+                      }
+                    },
+                    "required": ["type"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "link"
+                      },
+                      "url": {
+                        "type": "string",
+                        "pattern": "^(?:https:\\/\\/[^\\s\"'<>]{1,2000}|\\/(?:[^\\s\"'<>/\\\\][^\\s\"'<>]{0,499})?)$"
+                      },
+                      "label": {
+                        "type": "string",
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
+                      }
+                    },
+                    "required": ["type", "url", "label"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "dialog"
+                      },
+                      "text": {
+                        "type": "string",
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,3998}\\S)\\s*$"
+                      }
+                    },
+                    "required": ["type", "text"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "startsAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "endsAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "status": {
+                "type": "string",
+                "enum": ["draft", "published", "withdrawn"]
+              },
+              "createdBy": {
+                "type": "string"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "publishedBy": {
+                "type": ["string", "null"]
+              },
+              "publishedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "withdrawnBy": {
+                "type": ["string", "null"]
+              },
+              "withdrawnAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "title",
+              "body",
+              "action",
+              "startsAt",
+              "endsAt",
+              "status",
+              "createdBy",
+              "createdAt",
+              "publishedBy",
+              "publishedAt",
+              "withdrawnBy",
+              "withdrawnAt"
+            ],
+            "additionalProperties": false
+          },
+          "outcome": {
+            "type": "string",
+            "enum": ["created", "replayed", "changed", "noop"]
+          }
+        },
+        "required": ["announcement", "outcome"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "key": "announcement:0000000000000000",
+            "kind": "information",
+            "title": "USDC",
+            "body": "USDC",
+            "action": {
+              "type": "none"
+            },
+            "startsAt": "2026-01-01T00:00:00.000Z",
+            "endsAt": "2026-01-01T00:00:00.000Z",
+            "publish": true
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
         }
       ]
     },
@@ -6340,8 +6609,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
           }
         },
         "required": ["id"]
@@ -6414,8 +6682,7 @@
             "type": "array",
             "items": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 40
+              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,38}\\S)\\s*$"
             }
           },
           "snoozedUntil": {
@@ -6541,8 +6808,7 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 40
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,38}\\S)\\s*$"
                 }
               },
               "createdFrom": {
@@ -6647,8 +6913,7 @@
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 40
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,38}\\S)\\s*$"
                   }
                 },
                 "snoozedUntil": {
@@ -6863,8 +7128,7 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 40
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,38}\\S)\\s*$"
                     }
                   },
                   "snoozedUntil": {
@@ -7024,8 +7288,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 80
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
           },
           "version": {
             "type": "integer",
@@ -7034,13 +7297,11 @@
           },
           "entityType": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 40
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,38}\\S)\\s*$"
           },
           "workflow": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 80
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
           },
           "filter": {
             "default": {},
@@ -7073,8 +7334,7 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 40
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,38}\\S)\\s*$"
                 }
               },
               "createdFrom": {
@@ -7160,8 +7420,7 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 40
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,38}\\S)\\s*$"
                 }
               },
               "createdFrom": {
@@ -7298,8 +7557,7 @@
                           "type": "array",
                           "items": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 40
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,38}\\S)\\s*$"
                           }
                         },
                         "createdFrom": {
@@ -7513,8 +7771,7 @@
               },
               "reason": {
                 "type": "string",
-                "minLength": 12,
-                "maxLength": 500
+                "pattern": "^\\s*(?:\\S[\\s\\S]{10,498}\\S)\\s*$"
               },
               "approvalId": {
                 "type": "string",
@@ -7657,7 +7914,7 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "enum": ["verification", "new_device", "margin_health", "loan_payment_due", "card_frozen", "payout_waiting"]
+                  "enum": ["verification", "new_device", "margin_health", "loan_payment_due", "card_frozen", "payout_waiting", "margin_use"]
                 }
               },
               {
@@ -7740,13 +7997,11 @@
         "properties": {
           "requestKey": {
             "type": "string",
-            "minLength": 8,
-            "maxLength": 160
+            "pattern": "^\\s*(?:\\S[\\s\\S]{6,158}\\S)\\s*$"
           },
           "title": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "module": {
             "anyOf": [
@@ -7790,8 +8045,7 @@
           },
           "severity": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 40
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,38}\\S)\\s*$"
           },
           "private": {
             "type": "boolean"
@@ -8301,8 +8555,7 @@
           },
           "requestKey": {
             "type": "string",
-            "minLength": 8,
-            "maxLength": 160
+            "pattern": "^\\s*(?:\\S[\\s\\S]{6,158}\\S)\\s*$"
           },
           "userId": {
             "type": "string",
@@ -8868,13 +9121,11 @@
           },
           "requestKey": {
             "type": "string",
-            "minLength": 8,
-            "maxLength": 160
+            "pattern": "^\\s*(?:\\S[\\s\\S]{6,158}\\S)\\s*$"
           },
           "body": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
           }
         },
         "required": ["incidentId", "requestKey", "body"]
@@ -9131,8 +9382,7 @@
           },
           "requestKey": {
             "type": "string",
-            "minLength": 8,
-            "maxLength": 160
+            "pattern": "^\\s*(?:\\S[\\s\\S]{6,158}\\S)\\s*$"
           }
         },
         "required": ["incidentId", "requestKey"]
@@ -9388,13 +9638,11 @@
           },
           "requestKey": {
             "type": "string",
-            "minLength": 8,
-            "maxLength": 160
+            "pattern": "^\\s*(?:\\S[\\s\\S]{6,158}\\S)\\s*$"
           },
           "title": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "assigneeId": {
             "type": "string",
@@ -10430,8 +10678,7 @@
           },
           "note": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
           }
         },
         "required": ["requestId", "opportunityId", "note"],
@@ -10525,7 +10772,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 2000
+                "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
               },
               {
                 "type": "null"
@@ -10658,8 +10905,7 @@
                     "properties": {
                       "description": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 160
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                       },
                       "dueAt": {
                         "type": "string",
@@ -10690,8 +10936,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                   },
                   {
                     "type": "null"
@@ -10817,8 +11062,7 @@
                     "properties": {
                       "description": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 160
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                       },
                       "dueAt": {
                         "type": "string",
@@ -10849,8 +11093,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                   },
                   {
                     "type": "null"
@@ -10940,8 +11183,7 @@
                     "properties": {
                       "description": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 160
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                       },
                       "dueAt": {
                         "type": "string",
@@ -10972,8 +11214,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                   },
                   {
                     "type": "null"
@@ -11063,8 +11304,7 @@
                     "properties": {
                       "description": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 160
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                       },
                       "dueAt": {
                         "type": "string",
@@ -11095,8 +11335,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                   },
                   {
                     "type": "null"
@@ -11186,8 +11425,7 @@
                     "properties": {
                       "description": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 160
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                       },
                       "dueAt": {
                         "type": "string",
@@ -11218,8 +11456,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                   },
                   {
                     "type": "null"
@@ -11323,8 +11560,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           },
           "closedDisposition": {
             "anyOf": [
@@ -11341,8 +11577,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 256
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
               },
               {
                 "type": "null"
@@ -11356,8 +11591,7 @@
                 "properties": {
                   "description": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 160
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                   },
                   "dueAt": {
                     "type": "string",
@@ -11436,8 +11670,7 @@
                     "properties": {
                       "description": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 160
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                       },
                       "dueAt": {
                         "type": "string",
@@ -11468,8 +11701,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                   },
                   {
                     "type": "null"
@@ -11595,8 +11827,7 @@
                     "properties": {
                       "description": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 160
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                       },
                       "dueAt": {
                         "type": "string",
@@ -11627,8 +11858,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                   },
                   {
                     "type": "null"
@@ -11718,8 +11948,7 @@
                     "properties": {
                       "description": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 160
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                       },
                       "dueAt": {
                         "type": "string",
@@ -11750,8 +11979,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                   },
                   {
                     "type": "null"
@@ -11841,8 +12069,7 @@
                     "properties": {
                       "description": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 160
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                       },
                       "dueAt": {
                         "type": "string",
@@ -11873,8 +12100,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                   },
                   {
                     "type": "null"
@@ -11964,8 +12190,7 @@
                     "properties": {
                       "description": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 160
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                       },
                       "dueAt": {
                         "type": "string",
@@ -11996,8 +12221,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                   },
                   {
                     "type": "null"
@@ -12132,8 +12356,7 @@
           },
           "description": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 160
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
           },
           "dueAt": {
             "type": "string",
@@ -12146,8 +12369,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
           }
         },
         "required": ["requestId", "opportunityId", "expectedRevision", "ownerUserId", "description", "dueAt", "kind", "reason"],
@@ -12180,8 +12402,7 @@
                   },
                   "description": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 160
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                   },
                   "dueAt": {
                     "type": "string",
@@ -12275,8 +12496,7 @@
                         "properties": {
                           "description": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 160
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                           },
                           "dueAt": {
                             "type": "string",
@@ -12307,8 +12527,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                       },
                       {
                         "type": "null"
@@ -12434,8 +12653,7 @@
                         "properties": {
                           "description": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 160
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                           },
                           "dueAt": {
                             "type": "string",
@@ -12466,8 +12684,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                       },
                       {
                         "type": "null"
@@ -12557,8 +12774,7 @@
                         "properties": {
                           "description": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 160
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                           },
                           "dueAt": {
                             "type": "string",
@@ -12589,8 +12805,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                       },
                       {
                         "type": "null"
@@ -12680,8 +12895,7 @@
                         "properties": {
                           "description": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 160
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                           },
                           "dueAt": {
                             "type": "string",
@@ -12712,8 +12926,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                       },
                       {
                         "type": "null"
@@ -12803,8 +13016,7 @@
                         "properties": {
                           "description": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 160
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                           },
                           "dueAt": {
                             "type": "string",
@@ -12835,8 +13047,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                       },
                       {
                         "type": "null"
@@ -13071,19 +13282,22 @@
                       "properties": {
                         "name": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 120
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                         },
                         "email": {
                           "type": "string",
-                          "maxLength": 254,
-                          "format": "email",
-                          "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                          "allOf": [
+                            {
+                              "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,252}\\S)\\s*$"
+                            },
+                            {
+                              "pattern": "^\\s*(?:(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,})\\s*$"
+                            }
+                          ]
                         },
                         "organisationName": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 160
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                         },
                         "country": {
                           "type": "string",
@@ -13177,7 +13391,7 @@
                                   },
                                   "message": {
                                     "type": "string",
-                                    "maxLength": 2000
+                                    "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
                                   }
                                 },
                                 "required": ["investorType", "participation", "decisionRole", "indicativeContribution", "timing"],
@@ -13220,8 +13434,7 @@
                                   },
                                   "platformInterest": {
                                     "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 160
+                                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                                   },
                                   "timing": {
                                     "type": "string",
@@ -13229,7 +13442,7 @@
                                   },
                                   "message": {
                                     "type": "string",
-                                    "maxLength": 2000
+                                    "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
                                   }
                                 },
                                 "required": ["markets", "experience", "role", "platformInterest", "timing"],
@@ -13255,18 +13468,15 @@
                                 "properties": {
                                   "businessName": {
                                     "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 160
+                                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                                   },
                                   "website": {
                                     "type": "string",
-                                    "maxLength": 2048,
-                                    "format": "uri"
+                                    "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,2046}\\S)\\s*$"
                                   },
                                   "industry": {
                                     "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 160
+                                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                                   },
                                   "operatingCountries": {
                                     "minItems": 1,
@@ -13331,7 +13541,7 @@
                                   },
                                   "message": {
                                     "type": "string",
-                                    "maxLength": 2000
+                                    "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
                                   }
                                 },
                                 "required": ["businessName", "industry", "operatingCountries", "processingVolume", "services", "timing"],
@@ -13357,8 +13567,7 @@
                                 "properties": {
                                   "learningGoal": {
                                     "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 160
+                                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                                   },
                                   "experience": {
                                     "type": "string",
@@ -13370,8 +13579,7 @@
                                     "type": "array",
                                     "items": {
                                       "type": "string",
-                                      "minLength": 1,
-                                      "maxLength": 80
+                                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                                     }
                                   },
                                   "format": {
@@ -13384,7 +13592,7 @@
                                   },
                                   "message": {
                                     "type": "string",
-                                    "maxLength": 2000
+                                    "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
                                   }
                                 },
                                 "required": ["learningGoal", "experience", "subjects", "format", "timing"],
@@ -13410,13 +13618,11 @@
                                 "properties": {
                                   "expertise": {
                                     "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 160
+                                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                                   },
                                   "contribution": {
                                     "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 2000
+                                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
                                   },
                                   "relationship": {
                                     "type": "string",
@@ -13424,7 +13630,7 @@
                                   },
                                   "scope": {
                                     "type": "string",
-                                    "maxLength": 2000
+                                    "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
                                   },
                                   "timing": {
                                     "type": "string",
@@ -13432,7 +13638,7 @@
                                   },
                                   "message": {
                                     "type": "string",
-                                    "maxLength": 2000
+                                    "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
                                   }
                                 },
                                 "required": ["expertise", "contribution", "relationship", "timing"],
@@ -13476,19 +13682,22 @@
                   "properties": {
                     "name": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 120
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                     },
                     "email": {
                       "type": "string",
-                      "maxLength": 254,
-                      "format": "email",
-                      "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                      "allOf": [
+                        {
+                          "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,252}\\S)\\s*$"
+                        },
+                        {
+                          "pattern": "^\\s*(?:(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,})\\s*$"
+                        }
+                      ]
                     },
                     "organisationName": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 160
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                     },
                     "country": {
                       "type": "string",
@@ -13845,20 +14054,17 @@
                             },
                             "name": {
                               "type": "string",
-                              "minLength": 1,
-                              "maxLength": 160
+                              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                             },
                             "channel": {
                               "type": "string",
-                              "minLength": 1,
-                              "maxLength": 160
+                              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                             },
                             "documentRef": {
                               "anyOf": [
                                 {
                                   "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 128
+                                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
                                 },
                                 {
                                   "type": "null"
@@ -13869,8 +14075,7 @@
                               "anyOf": [
                                 {
                                   "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 128
+                                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
                                 },
                                 {
                                   "type": "null"
@@ -14343,20 +14548,17 @@
                               },
                               "name": {
                                 "type": "string",
-                                "minLength": 1,
-                                "maxLength": 160
+                                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                               },
                               "channel": {
                                 "type": "string",
-                                "minLength": 1,
-                                "maxLength": 160
+                                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                               },
                               "documentRef": {
                                 "anyOf": [
                                   {
                                     "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 128
+                                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
                                   },
                                   {
                                     "type": "null"
@@ -14367,8 +14569,7 @@
                                 "anyOf": [
                                   {
                                     "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 128
+                                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
                                   },
                                   {
                                     "type": "null"
@@ -14459,20 +14660,17 @@
                               },
                               "name": {
                                 "type": "string",
-                                "minLength": 1,
-                                "maxLength": 160
+                                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                               },
                               "channel": {
                                 "type": "string",
-                                "minLength": 1,
-                                "maxLength": 160
+                                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                               },
                               "documentRef": {
                                 "anyOf": [
                                   {
                                     "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 128
+                                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
                                   },
                                   {
                                     "type": "null"
@@ -14483,8 +14681,7 @@
                                 "anyOf": [
                                   {
                                     "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 128
+                                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
                                   },
                                   {
                                     "type": "null"
@@ -14637,8 +14834,7 @@
                             "properties": {
                               "description": {
                                 "type": "string",
-                                "minLength": 1,
-                                "maxLength": 160
+                                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                               },
                               "dueAt": {
                                 "type": "string",
@@ -14669,8 +14865,7 @@
                         "anyOf": [
                           {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 256
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                           },
                           {
                             "type": "null"
@@ -14796,8 +14991,7 @@
                             "properties": {
                               "description": {
                                 "type": "string",
-                                "minLength": 1,
-                                "maxLength": 160
+                                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                               },
                               "dueAt": {
                                 "type": "string",
@@ -14828,8 +15022,7 @@
                         "anyOf": [
                           {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 256
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                           },
                           {
                             "type": "null"
@@ -14919,8 +15112,7 @@
                             "properties": {
                               "description": {
                                 "type": "string",
-                                "minLength": 1,
-                                "maxLength": 160
+                                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                               },
                               "dueAt": {
                                 "type": "string",
@@ -14951,8 +15143,7 @@
                         "anyOf": [
                           {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 256
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                           },
                           {
                             "type": "null"
@@ -15042,8 +15233,7 @@
                             "properties": {
                               "description": {
                                 "type": "string",
-                                "minLength": 1,
-                                "maxLength": 160
+                                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                               },
                               "dueAt": {
                                 "type": "string",
@@ -15074,8 +15264,7 @@
                         "anyOf": [
                           {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 256
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                           },
                           {
                             "type": "null"
@@ -15165,8 +15354,7 @@
                             "properties": {
                               "description": {
                                 "type": "string",
-                                "minLength": 1,
-                                "maxLength": 160
+                                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                               },
                               "dueAt": {
                                 "type": "string",
@@ -15197,8 +15385,7 @@
                         "anyOf": [
                           {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 256
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                           },
                           {
                             "type": "null"
@@ -15445,19 +15632,22 @@
                     "properties": {
                       "name": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 120
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                       },
                       "email": {
                         "type": "string",
-                        "maxLength": 254,
-                        "format": "email",
-                        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                        "allOf": [
+                          {
+                            "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,252}\\S)\\s*$"
+                          },
+                          {
+                            "pattern": "^\\s*(?:(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,})\\s*$"
+                          }
+                        ]
                       },
                       "organisationName": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 160
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                       },
                       "country": {
                         "type": "string",
@@ -15551,7 +15741,7 @@
                                 },
                                 "message": {
                                   "type": "string",
-                                  "maxLength": 2000
+                                  "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
                                 }
                               },
                               "required": ["investorType", "participation", "decisionRole", "indicativeContribution", "timing"],
@@ -15594,8 +15784,7 @@
                                 },
                                 "platformInterest": {
                                   "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 160
+                                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                                 },
                                 "timing": {
                                   "type": "string",
@@ -15603,7 +15792,7 @@
                                 },
                                 "message": {
                                   "type": "string",
-                                  "maxLength": 2000
+                                  "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
                                 }
                               },
                               "required": ["markets", "experience", "role", "platformInterest", "timing"],
@@ -15629,18 +15818,15 @@
                               "properties": {
                                 "businessName": {
                                   "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 160
+                                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                                 },
                                 "website": {
                                   "type": "string",
-                                  "maxLength": 2048,
-                                  "format": "uri"
+                                  "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,2046}\\S)\\s*$"
                                 },
                                 "industry": {
                                   "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 160
+                                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                                 },
                                 "operatingCountries": {
                                   "minItems": 1,
@@ -15705,7 +15891,7 @@
                                 },
                                 "message": {
                                   "type": "string",
-                                  "maxLength": 2000
+                                  "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
                                 }
                               },
                               "required": ["businessName", "industry", "operatingCountries", "processingVolume", "services", "timing"],
@@ -15731,8 +15917,7 @@
                               "properties": {
                                 "learningGoal": {
                                   "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 160
+                                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                                 },
                                 "experience": {
                                   "type": "string",
@@ -15744,8 +15929,7 @@
                                   "type": "array",
                                   "items": {
                                     "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 80
+                                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                                   }
                                 },
                                 "format": {
@@ -15758,7 +15942,7 @@
                                 },
                                 "message": {
                                   "type": "string",
-                                  "maxLength": 2000
+                                  "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
                                 }
                               },
                               "required": ["learningGoal", "experience", "subjects", "format", "timing"],
@@ -15784,13 +15968,11 @@
                               "properties": {
                                 "expertise": {
                                   "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 160
+                                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                                 },
                                 "contribution": {
                                   "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 2000
+                                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
                                 },
                                 "relationship": {
                                   "type": "string",
@@ -15798,7 +15980,7 @@
                                 },
                                 "scope": {
                                   "type": "string",
-                                  "maxLength": 2000
+                                  "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
                                 },
                                 "timing": {
                                   "type": "string",
@@ -15806,7 +15988,7 @@
                                 },
                                 "message": {
                                   "type": "string",
-                                  "maxLength": 2000
+                                  "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
                                 }
                               },
                               "required": ["expertise", "contribution", "relationship", "timing"],
@@ -15857,15 +16039,13 @@
                       },
                       "name": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 160
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                       },
                       "website": {
                         "anyOf": [
                           {
                             "type": "string",
-                            "maxLength": 2048,
-                            "format": "uri"
+                            "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,2046}\\S)\\s*$"
                           },
                           {
                             "type": "null"
@@ -15983,7 +16163,7 @@
                       "anyOf": [
                         {
                           "type": "string",
-                          "maxLength": 2000
+                          "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
                         },
                         {
                           "type": "null"
@@ -16034,8 +16214,7 @@
                     },
                     "description": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 160
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                     },
                     "dueAt": {
                       "type": "string",
@@ -16155,13 +16334,11 @@
                 },
                 "name": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 160
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                 },
                 "channel": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 160
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                 },
                 "status": {
                   "type": "string",
@@ -16171,8 +16348,7 @@
                   "anyOf": [
                     {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 128
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
                     },
                     {
                       "type": "null"
@@ -16183,8 +16359,7 @@
                   "anyOf": [
                     {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 128
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
                     },
                     {
                       "type": "null"
@@ -16263,7 +16438,7 @@
           },
           "query": {
             "type": "string",
-            "maxLength": 160
+            "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
           }
         },
         "required": ["limit"],
@@ -16531,8 +16706,7 @@
                   "anyOf": [
                     {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 2000
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
                     },
                     {
                       "type": "null"
@@ -16722,7 +16896,7 @@
           },
           "query": {
             "type": "string",
-            "maxLength": 160
+            "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
           }
         },
         "required": ["limit"],
@@ -16784,8 +16958,7 @@
                           "properties": {
                             "description": {
                               "type": "string",
-                              "minLength": 1,
-                              "maxLength": 160
+                              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                             },
                             "dueAt": {
                               "type": "string",
@@ -16816,8 +16989,7 @@
                       "anyOf": [
                         {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 256
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                         },
                         {
                           "type": "null"
@@ -16943,8 +17115,7 @@
                           "properties": {
                             "description": {
                               "type": "string",
-                              "minLength": 1,
-                              "maxLength": 160
+                              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                             },
                             "dueAt": {
                               "type": "string",
@@ -16975,8 +17146,7 @@
                       "anyOf": [
                         {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 256
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                         },
                         {
                           "type": "null"
@@ -17066,8 +17236,7 @@
                           "properties": {
                             "description": {
                               "type": "string",
-                              "minLength": 1,
-                              "maxLength": 160
+                              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                             },
                             "dueAt": {
                               "type": "string",
@@ -17098,8 +17267,7 @@
                       "anyOf": [
                         {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 256
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                         },
                         {
                           "type": "null"
@@ -17189,8 +17357,7 @@
                           "properties": {
                             "description": {
                               "type": "string",
-                              "minLength": 1,
-                              "maxLength": 160
+                              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                             },
                             "dueAt": {
                               "type": "string",
@@ -17221,8 +17388,7 @@
                       "anyOf": [
                         {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 256
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                         },
                         {
                           "type": "null"
@@ -17312,8 +17478,7 @@
                           "properties": {
                             "description": {
                               "type": "string",
-                              "minLength": 1,
-                              "maxLength": 160
+                              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                             },
                             "dueAt": {
                               "type": "string",
@@ -17344,8 +17509,7 @@
                       "anyOf": [
                         {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 256
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                         },
                         {
                           "type": "null"
@@ -17556,8 +17720,7 @@
                   "anyOf": [
                     {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 160
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                     },
                     {
                       "type": "null"
@@ -17828,8 +17991,7 @@
                     },
                     "description": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 160
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                     },
                     "dueAt": {
                       "type": "string",
@@ -17993,8 +18155,7 @@
                 },
                 "reason": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 2000
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
                 },
                 "occurredAt": {
                   "type": "string",
@@ -18126,8 +18287,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
           }
         },
         "required": [
@@ -19005,13 +19165,11 @@
           },
           "evidenceRef": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 256
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
           }
         },
         "required": [
@@ -19072,13 +19230,11 @@
           },
           "evidenceRef": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 256
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
           }
         },
         "required": [
@@ -19193,13 +19349,11 @@
               },
               "evidenceRef": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 256
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
               },
               "reason": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 2000
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
               }
             },
             "required": [
@@ -19578,13 +19732,11 @@
           },
           "staffText": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["requestId", "opportunityId", "expectedRevision", "kind", "staffText", "reason"],
@@ -19643,8 +19795,7 @@
                         "properties": {
                           "description": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 160
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                           },
                           "dueAt": {
                             "type": "string",
@@ -19675,8 +19826,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                       },
                       {
                         "type": "null"
@@ -19802,8 +19952,7 @@
                         "properties": {
                           "description": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 160
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                           },
                           "dueAt": {
                             "type": "string",
@@ -19834,8 +19983,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                       },
                       {
                         "type": "null"
@@ -19925,8 +20073,7 @@
                         "properties": {
                           "description": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 160
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                           },
                           "dueAt": {
                             "type": "string",
@@ -19957,8 +20104,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                       },
                       {
                         "type": "null"
@@ -20048,8 +20194,7 @@
                         "properties": {
                           "description": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 160
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                           },
                           "dueAt": {
                             "type": "string",
@@ -20080,8 +20225,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                       },
                       {
                         "type": "null"
@@ -20171,8 +20315,7 @@
                         "properties": {
                           "description": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 160
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                           },
                           "dueAt": {
                             "type": "string",
@@ -20203,8 +20346,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                       },
                       {
                         "type": "null"
@@ -20336,7 +20478,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "maxLength": 2000
+                    "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
                   },
                   {
                     "type": "null"
@@ -20391,8 +20533,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 2000
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
                   },
                   {
                     "type": "null"
@@ -20580,16 +20721,14 @@
               },
               "evidenceRef": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 128
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
               },
               "nextAction": {
                 "type": "object",
                 "properties": {
                   "description": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 160
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                   },
                   "dueAt": {
                     "type": "string",
@@ -20602,8 +20741,7 @@
               },
               "reason": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 2000
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
               }
             },
             "required": ["requestId", "opportunityId", "expectedRevision", "kind", "occurredAt", "evidenceRef", "nextAction", "reason"],
@@ -20638,8 +20776,7 @@
               },
               "evidenceRef": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 128
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
               },
               "scheduledAt": {
                 "type": "string",
@@ -20648,8 +20785,7 @@
               },
               "reason": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 2000
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
               }
             },
             "required": ["requestId", "opportunityId", "expectedRevision", "kind", "occurredAt", "evidenceRef", "scheduledAt", "reason"],
@@ -20684,16 +20820,14 @@
               },
               "evidenceRef": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 128
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
               },
               "nextAction": {
                 "type": "object",
                 "properties": {
                   "description": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 160
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                   },
                   "dueAt": {
                     "type": "string",
@@ -20706,8 +20840,7 @@
               },
               "reason": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 2000
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
               }
             },
             "required": ["requestId", "opportunityId", "expectedRevision", "kind", "occurredAt", "evidenceRef", "nextAction", "reason"],
@@ -20747,8 +20880,7 @@
               },
               "evidenceRef": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 128
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
               },
               "occurredAt": {
                 "type": "string",
@@ -20863,7 +20995,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "maxLength": 2000
+                    "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
                   },
                   {
                     "type": "null"
@@ -20940,8 +21072,7 @@
                         "properties": {
                           "description": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 160
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                           },
                           "dueAt": {
                             "type": "string",
@@ -20972,8 +21103,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                       },
                       {
                         "type": "null"
@@ -21099,8 +21229,7 @@
                         "properties": {
                           "description": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 160
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                           },
                           "dueAt": {
                             "type": "string",
@@ -21131,8 +21260,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                       },
                       {
                         "type": "null"
@@ -21222,8 +21350,7 @@
                         "properties": {
                           "description": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 160
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                           },
                           "dueAt": {
                             "type": "string",
@@ -21254,8 +21381,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                       },
                       {
                         "type": "null"
@@ -21345,8 +21471,7 @@
                         "properties": {
                           "description": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 160
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                           },
                           "dueAt": {
                             "type": "string",
@@ -21377,8 +21502,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                       },
                       {
                         "type": "null"
@@ -21468,8 +21592,7 @@
                         "properties": {
                           "description": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 160
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                           },
                           "dueAt": {
                             "type": "string",
@@ -21500,8 +21623,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                       },
                       {
                         "type": "null"
@@ -21629,8 +21751,7 @@
             "properties": {
               "description": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 160
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
               },
               "dueAt": {
                 "type": "string",
@@ -21643,8 +21764,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
           }
         },
         "required": ["requestId", "opportunityId", "expectedRevision", "taskId", "expectedTaskRevision", "status", "reason"],
@@ -21677,8 +21797,7 @@
                   },
                   "description": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 160
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                   },
                   "dueAt": {
                     "type": "string",
@@ -21772,8 +21891,7 @@
                         "properties": {
                           "description": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 160
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                           },
                           "dueAt": {
                             "type": "string",
@@ -21804,8 +21922,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                       },
                       {
                         "type": "null"
@@ -21931,8 +22048,7 @@
                         "properties": {
                           "description": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 160
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                           },
                           "dueAt": {
                             "type": "string",
@@ -21963,8 +22079,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                       },
                       {
                         "type": "null"
@@ -22054,8 +22169,7 @@
                         "properties": {
                           "description": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 160
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                           },
                           "dueAt": {
                             "type": "string",
@@ -22086,8 +22200,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                       },
                       {
                         "type": "null"
@@ -22177,8 +22290,7 @@
                         "properties": {
                           "description": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 160
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                           },
                           "dueAt": {
                             "type": "string",
@@ -22209,8 +22321,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                       },
                       {
                         "type": "null"
@@ -22300,8 +22411,7 @@
                         "properties": {
                           "description": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 160
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                           },
                           "dueAt": {
                             "type": "string",
@@ -22332,8 +22442,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                       },
                       {
                         "type": "null"
@@ -22440,8 +22549,7 @@
           },
           "description": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 160
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
           },
           "dueAt": {
             "type": "string",
@@ -22502,8 +22610,7 @@
                     "properties": {
                       "description": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 160
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                       },
                       "dueAt": {
                         "type": "string",
@@ -22534,8 +22641,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                   },
                   {
                     "type": "null"
@@ -22661,8 +22767,7 @@
                     "properties": {
                       "description": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 160
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                       },
                       "dueAt": {
                         "type": "string",
@@ -22693,8 +22798,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                   },
                   {
                     "type": "null"
@@ -22784,8 +22888,7 @@
                     "properties": {
                       "description": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 160
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                       },
                       "dueAt": {
                         "type": "string",
@@ -22816,8 +22919,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                   },
                   {
                     "type": "null"
@@ -22907,8 +23009,7 @@
                     "properties": {
                       "description": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 160
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                       },
                       "dueAt": {
                         "type": "string",
@@ -22939,8 +23040,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                   },
                   {
                     "type": "null"
@@ -23030,8 +23130,7 @@
                     "properties": {
                       "description": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 160
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
                       },
                       "dueAt": {
                         "type": "string",
@@ -23062,8 +23161,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,254}\\S)\\s*$"
                   },
                   {
                     "type": "null"
@@ -23164,13 +23262,11 @@
           },
           "name": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 160
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
           },
           "channel": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 160
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
           },
           "status": {
             "type": "string",
@@ -23180,8 +23276,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 128
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
               },
               {
                 "type": "null"
@@ -23192,8 +23287,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 128
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
               },
               {
                 "type": "null"
@@ -23202,8 +23296,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
           }
         },
         "required": ["requestId", "id", "expectedRevision", "name", "channel", "status", "documentRef", "providerLinkId", "reason"],
@@ -23225,13 +23318,11 @@
           },
           "name": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 160
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
           },
           "channel": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 160
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,158}\\S)\\s*$"
           },
           "status": {
             "type": "string",
@@ -23241,8 +23332,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 128
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
               },
               {
                 "type": "null"
@@ -23253,8 +23343,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 128
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
               },
               {
                 "type": "null"
@@ -23342,8 +23431,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
           }
         },
         "required": ["requestId", "id", "expectedRevision", "sourceKey", "campaignId", "status", "reason"],
@@ -25252,6 +25340,7 @@
                                     "enum": [
                                       "stamp_missing",
                                       "position_differs",
+                                      "integrity_differs",
                                       "written_after_cutoff",
                                       "read_missing",
                                       "cutoff_invalid",
@@ -25340,6 +25429,7 @@
                               "enum": [
                                 "stamp_missing",
                                 "position_differs",
+                                "integrity_differs",
                                 "written_after_cutoff",
                                 "read_missing",
                                 "cutoff_invalid",

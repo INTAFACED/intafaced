@@ -1,10 +1,3 @@
-//! Custody's side of deposits, as svc-bank asks it: svc-pay over the signed seam (`deposits/pay-custody-port.ts` over
-//! `@intafaced/contracts/pay-custody-deposit-client`), and svc-ledger's asset registry (`createLedgerAssetRegistry`).
-//!
-//! `Ok(None)` from the custody port means custody is not answering (no URL, a short secret, a refusal, a non-2xx, a
-//! reply outside its schema, a timeout): the service refuses `bank.deposit_custody_unset` and invents nothing. `Err`
-//! is a port that failed outright, which the service answers as an opaque failure.
-
 use std::collections::BTreeMap;
 
 use service_kit::http::{Fetch, HttpRequest, UreqFetch};
@@ -14,7 +7,6 @@ use service_kit::time::zod_datetime;
 
 use crate::partner_account::recovery::env_value;
 
-/// One network an asset can be paid in on (`DepositNetwork`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Network {
     pub id: String,
@@ -25,14 +17,12 @@ pub struct Network {
     pub unsupported: Option<Vec<String>>,
 }
 
-/// `DepositAsset`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Asset {
     pub asset_id: String,
     pub networks: Vec<Network>,
 }
 
-/// `HaltedDepositPair`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Halted {
     pub asset_id: String,
@@ -41,14 +31,12 @@ pub struct Halted {
     pub halt_note: Option<String>,
 }
 
-/// `CustodyDepositCatalogue`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Catalogue {
     pub assets: Vec<Asset>,
     pub halted: Vec<Halted>,
 }
 
-/// `CustodyDepositAddressRequest`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AddressRequest {
     pub user_id: String,
@@ -58,7 +46,6 @@ pub struct AddressRequest {
     pub expires_at: Option<String>,
 }
 
-/// `CustodyDepositAddress`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Issued {
     pub address: String,
@@ -67,7 +54,6 @@ pub struct Issued {
     pub expires_at: Option<String>,
 }
 
-/// `CustodyPendingDeposit`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pending {
     pub id: String,
@@ -78,7 +64,6 @@ pub struct Pending {
     pub confirmations_required: Option<i64>,
 }
 
-/// `CustodyDepositRecordsQuery`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordsQuery {
     pub user_id: String,
@@ -91,14 +76,12 @@ pub struct RecordsQuery {
     pub limit: i64,
 }
 
-/// A page of the person's deposit records, each in the record's own field order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Page {
     pub items: Vec<Json>,
     pub total: i64,
 }
 
-/// `CustodyDepositPort`.
 pub trait Custody: Send + Sync {
     fn catalogue(&self) -> Result<Option<Catalogue>, String>;
     fn address(&self, req: &AddressRequest) -> Result<Option<Issued>, String>;
@@ -106,7 +89,6 @@ pub trait Custody: Send + Sync {
     fn records(&self, q: &RecordsQuery) -> Result<Option<Page>, String>;
 }
 
-/// One registry row, the fields deposits read (`RegistryAsset`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RegistryAsset {
     pub id: String,
@@ -116,13 +98,10 @@ pub struct RegistryAsset {
     pub networks: Vec<String>,
 }
 
-/// `AssetRegistryReads`: every published row, any state; `Err` is a read that failed.
 pub trait Registry: Send + Sync {
     fn listed(&self) -> Result<Vec<RegistryAsset>, String>;
 }
 
-/// A door built without the service's environment (no `INTERNAL_SERVICE_SECRET`, which env.ts requires): no client is
-/// wired, so every ask fails outright, as the TypeScript replay's unwired stubs do.
 pub struct Unwired;
 
 const UNWIRED: &str = "custody deposits are not wired";
@@ -152,7 +131,6 @@ fn utf16(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
-/// JavaScript's `\s`.
 fn has_space(s: &str) -> bool {
     s.chars().any(service_kit::money::is_js_whitespace)
 }
@@ -171,7 +149,6 @@ fn network_id_ok(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// `decimalSchema`: `/^(0|[1-9]\d{0,29})(\.\d{1,18})?$/`.
 fn decimal_ok(s: &str) -> bool {
     let (whole, frac) = match s.split_once('.') {
         Some((w, f)) => (w, Some(f)),
@@ -198,7 +175,6 @@ fn text<'a>(v: &'a Json, key: &str) -> Option<&'a str> {
     }
 }
 
-/// A key that may be a string within bounds, or null.
 fn nullable(v: &Json, key: &str, ok: impl Fn(&str) -> bool) -> Option<Option<String>> {
     match v.get(key) {
         Some(Json::Null) => Some(None),
@@ -215,7 +191,6 @@ fn datetime_ok(s: &str) -> bool {
     zod_datetime(s, false).is_some()
 }
 
-/// `payCustodyDepositCatalogueSchema`, grouped by asset in first-seen order as the port groups it.
 fn parse_catalogue(v: &Json) -> Option<Catalogue> {
     if !strict(v, &["entries", "halted"]) {
         return None;
@@ -314,7 +289,6 @@ fn parse_catalogue(v: &Json) -> Option<Catalogue> {
     Some(Catalogue { assets, halted })
 }
 
-/// `payCustodyDepositAddressReplySchema`'s issued address, or `None` for a refusal or a reply outside it.
 fn parse_address_reply(v: &Json) -> Option<Option<(Issued, i64)>> {
     match text(v, "state") {
         Some("refused") => {
@@ -364,7 +338,6 @@ fn parse_address_reply(v: &Json) -> Option<Option<(Issued, i64)>> {
     }
 }
 
-/// `PAY_CUSTODY_DEPOSIT_STATUSES`.
 pub const STATUSES: [&str; 11] = [
     "detected",
     "confirming",
@@ -413,7 +386,6 @@ const RECORD_KEYS: [&str; 14] = [
     "creditedAt",
 ];
 
-/// `payCustodyDepositRecordSchema`: the record, rebuilt in the schema's field order, or `None` outside it.
 fn parse_record(r: &Json) -> Option<Json> {
     if !strict(r, &RECORD_KEYS) {
         return None;
@@ -443,7 +415,6 @@ fn parse_record(r: &Json) -> Option<Json> {
     })
 }
 
-/// `payCustodyDepositRecordsReplySchema`.
 fn parse_records(v: &Json) -> Option<Page> {
     if !strict(v, &["items", "total"]) {
         return None;
@@ -460,7 +431,6 @@ fn parse_records(v: &Json) -> Option<Page> {
     })
 }
 
-/// `payCustodyDepositRecordsInputSchema` held to the query, as the body the client sends; `None` outside it.
 fn records_body(q: &RecordsQuery) -> Option<Json> {
     let mut f: Vec<(String, Json)> = Vec::new();
     if !(1..=128).contains(&utf16(&q.user_id)) {
@@ -511,7 +481,6 @@ fn records_body(q: &RecordsQuery) -> Option<Json> {
     Some(Json::Object(f))
 }
 
-/// `payCustodyDepositAddressInputSchema` held to the request, as the body the client sends; `None` outside it.
 fn address_body(r: &AddressRequest) -> Option<Json> {
     if !(1..=128).contains(&utf16(&r.user_id))
         || !asset_id_ok(&r.asset_id)
@@ -543,15 +512,12 @@ fn address_body(r: &AddressRequest) -> Option<Json> {
     Some(Json::Object(f))
 }
 
-/// svc-pay's custody deposit paths over HTTP (`createPayCustodyDepositClient` and `createPayCustodyDepositPort`).
 pub struct HttpPay {
-    /// The checked base URL, or none when `PAY_URL` is missing or not a plain http(s) URL.
     pub base: Option<String>,
     pub secret: String,
     pub fetch: Box<dyn Fetch>,
 }
 
-/// `new URL(payUrl)`: http or https, no credentials, query or fragment; its `href` without a trailing slash.
 pub fn pay_base(raw: Option<&str>) -> Option<String> {
     let url = url::Url::parse(raw?).ok()?;
     if !matches!(url.scheme(), "http" | "https")
@@ -570,7 +536,6 @@ pub fn pay_base(raw: Option<&str>) -> Option<String> {
 }
 
 impl HttpPay {
-    /// One bounded, signed POST; any failure is `None`.
     fn post<T>(&self, path: &str, payload: &Json, parse: impl Fn(&Json) -> Option<T>) -> Option<T> {
         let base = self.base.as_ref()?;
         if self.secret.encode_utf16().count() < 32 {
@@ -620,7 +585,6 @@ impl Custody for HttpPay {
         ) else {
             return Ok(None);
         };
-        // An extra address must come back as the one asked for, with its stored expiry; anything else is not repeated.
         let asked = req.address_index.unwrap_or(0);
         if index != asked || (asked > 0 && issued.expires_at.is_none()) {
             return Ok(None);
@@ -629,7 +593,6 @@ impl Custody for HttpPay {
     }
 
     fn pending(&self, user_id: &str) -> Result<Option<Vec<Pending>>, String> {
-        // One more than the door publishes, so a full page is seen as too many and never silently cut.
         let page = self.records(&RecordsQuery {
             user_id: user_id.to_owned(),
             asset_id: None,
@@ -663,12 +626,10 @@ impl Custody for HttpPay {
     }
 }
 
-/// svc-ledger's `/trpc/assetsList`, every state (`createLedgerAssetRegistry`'s `listed`).
 pub struct HttpRegistry {
     pub reads: super::super::recovery::ledger::HttpLedger,
 }
 
-/// `assetsListOutputSchema`'s rows, the fields deposits read; anything outside it fails the read.
 pub fn parse_registry(v: &Json) -> Result<Vec<RegistryAsset>, String> {
     let bad = || "svc-ledger assetsList answered outside its schema".to_owned();
     let Some(Json::Array(rows)) = v.get("assets") else {
@@ -721,10 +682,8 @@ impl Registry for HttpRegistry {
     }
 }
 
-/// The custody port and the registry, as the deposit service holds them.
 pub type Ports = (Box<dyn Custody>, Box<dyn Registry>);
 
-/// The custody port and the registry from the environment (`PAY_URL`, `LEDGER_URL`, `INTERNAL_SERVICE_SECRET`).
 pub fn from_env(env: &BTreeMap<String, String>) -> Result<Ports, String> {
     let Some(signer) = super::super::recovery::call_signer(env, "svc-ledger")? else {
         return Ok((Box::new(Unwired), Box::new(Unwired)));

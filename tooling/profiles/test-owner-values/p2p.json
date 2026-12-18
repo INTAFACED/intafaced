@@ -36,10 +36,20 @@
       "value": "{\"messenger\":[\"telegram\",\"whatsapp\",\"wechat\",\"signal app\"],\"link\":[\"http://\",\"https://\",\"www.\"],\"contact\":[\"call me\",\"text me\",\"my number\"]}",
       "note": "TEST content rules for ad terms (rule class to phrases); J-p2p-03 #5 posts terms that name a messenger and sees the class refused."
     },
+    "P2P_AD_MAX_METHODS": {
+      "service": "p2p",
+      "value": "3",
+      "note": "Most payment methods one ad may list; journeys list at most two, and J-p2p-03 #5 lists four and sees the cap refuse."
+    },
+    "P2P_PRICE_MAX_DEVIATION_BPS": {
+      "service": "p2p",
+      "value": "1000",
+      "note": "How far an ad's price may sit from its pair's reference, either way (10%); every journey's ad sits within it of the TEST references, and J-p2p-03 #3 posts one further away and moves the reference to see ads hidden and restored."
+    },
     "P2P_POSTING_THRESHOLDS": {
       "service": "p2p",
-      "value": "{\"EUR\":{\"minKycTier\":\"basic\",\"minCompletedOrders\":\"0\"},\"USD\":\"none\"}",
-      "note": "TEST posting thresholds per fiat: EUR needs a verified level and no finished orders, so every journey's advertiser posts; USD has none (the local test world posts USD). J-p2p-03 #1 reads the EUR checklist."
+      "value": "{\"EUR\":{\"minKycTier\":\"basic\",\"minCompletedOrders\":\"0\",\"minCompletionRatePct\":\"0\",\"maxOnlineAds\":\"100\"},\"GBP\":{\"minKycTier\":\"basic\",\"minCompletedOrders\":\"1\"},\"USD\":\"none\"}",
+      "note": "TEST posting thresholds per fiat: EUR needs a verified level, no finished orders, a 0% completion rate and at most 100 open ads, so every journey's advertiser posts; GBP needs one finished order, so J-p2p-03 #1 sees a new advertiser refused with both numbers; CHF is not listed, so posting in it refuses as unset; USD has none (the local test world posts USD). J-p2p-03 #1 reads the EUR checklist."
     },
     "P2P_MISMATCH_TOLERANCE_BPS": {
       "service": "p2p",

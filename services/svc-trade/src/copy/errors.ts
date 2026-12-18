@@ -1,11 +1,5 @@
-/**
- * Copy trading errors (trade.copy / D-S-03 / SPEC-SOVEREIGN-ROUTING-AND-COPY).
- *
- * Codes are stable for wire mapping — never invent leader_share_bps or
- * jurisdiction lists to avoid a refuse.
- */
-
 import { logCopyResidual } from './residual-log.js';
+import { COPY_DESK_BLOCKER_CODES, type CopyDeskBlockerCode } from '@intafaced/contracts/trade-call-schemas';
 
 export type CopyErrorCode =
   | 'trade.copy_fee_share_blank'
@@ -110,17 +104,6 @@ export type CopyErrorCode =
   | 'trade.copy_daily_cap_reached'
   | 'trade.copy_venue_account_not_open';
 
-/**
- * Closed set for the customer desk and blank-law refusals.
- * TRD-0722 names no code for an unmounted copy service, so that case is `trade.copy_unavailable`.
- */
-export const COPY_DESK_BLOCKER_CODES = [
-  'trade.copy_fee_share_blank',
-  'trade.copy_jurisdiction_blank',
-  'trade.copy_place_disabled',
-  'trade.copy_unavailable',
-] as const;
-export type CopyDeskBlockerCode = (typeof COPY_DESK_BLOCKER_CODES)[number];
 export type CopyDeskBlocker = { readonly code: CopyDeskBlockerCode };
 
 const DESK_BLOCKER_CODES = new Set<string>(COPY_DESK_BLOCKER_CODES);
@@ -137,7 +120,6 @@ export class CopyError extends Error {
     message: string,
     readonly code: CopyErrorCode,
     readonly residual?: string,
-    /** Placed close order ids when a later market refuses (`trade.copy_flatten_partial`). */
     readonly orderIds?: readonly string[],
     blockers?: readonly CopyDeskBlocker[],
   ) {
@@ -148,10 +130,8 @@ export class CopyError extends Error {
   }
 }
 
-/** Customer text when the leader fee share is unpublished. Spec id stays in the server log. */
 export const COPY_FEE_SHARE_RESIDUAL = 'Copy trading is not available yet: the leader fee share is not set.';
 
-/** Customer text when the served-region list is unpublished. */
 export const COPY_JURISDICTION_RESIDUAL = 'Copy trading is not available yet: the list of served regions is not set.';
 
 export const COPY_LAW_RESIDUAL = 'Copy trading is not available yet: the leader fee share and the list of served regions are not set.';

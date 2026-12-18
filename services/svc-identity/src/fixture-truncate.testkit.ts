@@ -7,17 +7,7 @@ import {
   type TestDbOptions,
 } from '@intafaced/db';
 
-/**
- * Shared fixture reset for svc-identity Postgres tests.
- *
- * Excluded from the production build (tsconfig.json), included in the test
- * typecheck. Every identity suite that resets rows goes through `createTestDb`
- * or `createTestDatabase` here, so `truncateAll` retries a fixture deadlock.
- * Product statements are not retried.
- */
-
-/** One try plus three retries. A stuck cycle still fails the test. */
-export const FIXTURE_TRUNCATE_ATTEMPTS = 4;
+const FIXTURE_TRUNCATE_ATTEMPTS = 4;
 
 function postgresCode(err: unknown): string | undefined {
   if (typeof err !== 'object' || err === null || !('code' in err)) return undefined;
@@ -25,12 +15,7 @@ function postgresCode(err: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined;
 }
 
-/**
- * Fixture TRUNCATE only. A reset can deadlock with an insert the previous case
- * did not wait for (40P01). Postgres aborts one side; retrying the truncate is
- * safe. No other error, including serialization failure, is retried.
- */
-export async function retryFixtureTruncate(run: () => Promise<void>): Promise<void> {
+async function retryFixtureTruncate(run: () => Promise<void>): Promise<void> {
   for (let attempt = 1; ; attempt += 1) {
     try {
       await run();

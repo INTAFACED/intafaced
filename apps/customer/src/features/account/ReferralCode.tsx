@@ -7,10 +7,7 @@ import { useSession } from '../session';
 import { referralCodeCopy as copy } from './referral-code-copy';
 import { IDENTITY_AFFILIATES_MY_CODE, IDENTITY_AFFILIATES_CREATE_CODE } from '@intafaced/contracts/identity-affiliates-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
-
-// The person's short referral code beside the invitation link (CM-referral-01, J-campaigns-05 #1). The code is made on
-// the first press and the same code comes back on every later one; a blank owner length refuses by name.
-// hand-declared-ok: svc-identity's affiliates procedures have no browser-safe schema in packages/contracts yet
+import { RefusalReference } from '../../shared/refusal-reference';
 
 export function ReferralCode() {
   const { userId } = useSession();
@@ -29,7 +26,6 @@ function OwnerCode() {
   async function create() {
     setBusy(true);
     setRefused(null);
-    // Repeating the press is safe: the service returns the same code once one exists.
     const answer = await api.call(IDENTITY_AFFILIATES_CREATE_CODE, undefined);
     setBusy(false);
     if (answer.ok) setMade(answer.data);
@@ -96,7 +92,7 @@ function OwnerCode() {
           </p>
           {refused.code && (
             <p lang="zxx">
-              HTTP {refused.status} · {refused.code}
+              HTTP {refused.status} · <RefusalReference code={refused.code} />
             </p>
           )}
         </div>

@@ -15,18 +15,8 @@ import { ACADEMY_WITHDRAW_RESIDENCY } from '@intafaced/contracts/academy-withdra
 import { ACADEMY_APPLY_RESIDENCY } from '@intafaced/contracts/academy-apply-residency-procedures';
 import { callAs } from '../../shared/api';
 import { ACADEMY_MY_RESIDENCIES } from '@intafaced/contracts/academy-my-residencies-procedures';
-const uuid = z.string().guid(),
-  residency = z.object({
-    id: uuid,
-    userId: uuid,
-    cohortSlug: z.string(),
-    statement: z.string(),
-    status: z.enum(['applied', 'accepted', 'rejected', 'withdrawn']),
-    appliedAt: z.string(),
-    decidedAt: z.string().nullable(),
-    decidedBy: uuid.nullable(),
-    decisionNote: z.string().nullable(),
-  });
+import { residency } from '@intafaced/contracts/customer-more-academyprogrammes';
+import { Stamp } from '../../shared/Stamp';
 export function AcademyProgrammes({ action }: { action: ProgrammeAction }) {
   const api = useApi(),
     { userId } = useSession();
@@ -125,7 +115,8 @@ export function AcademyProgrammes({ action }: { action: ProgrammeAction }) {
                     <h3>{s.title}</h3>
                     <p>{s.rulesSummary}</p>
                     <small>
-                      {s.status} · {s.startsAt} → {s.endsAt ?? copyText('academyprogrammes.end.not.supplied')}
+                      {s.status} · <Stamp at={s.startsAt} /> →{' '}
+                      {s.endsAt ? <Stamp at={s.endsAt} /> : copyText('academyprogrammes.end.not.supplied')}
                     </small>
                     <Button tone="secondary" onClick={() => setSelected(s.id)}>
                       <Text k="academyprogrammes.read.standings" />

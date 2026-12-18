@@ -1,5 +1,3 @@
-//! `choices.test.ts`, case for case (the memory store; the Postgres store is the I/O side's).
-//! Every figure here is hand-computed TEST data.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -44,6 +42,7 @@ fn sale_at(tx: &str, day: i64, asset: &str) -> Movement {
         side: Side::Dispose {
             proceeds_usd: Some(amt("300")),
             moved_out: false,
+            space: None,
         },
     }
 }
@@ -85,8 +84,6 @@ fn saved() -> CostBasisChoices {
         include_transfers: None,
     }
 }
-
-// which method a sale uses
 
 #[test]
 fn most_specific_first() {
@@ -132,8 +129,6 @@ fn a_pick_rides_along_and_a_preview_applies_one_method_and_no_pick() {
         }
     );
 }
-
-// a picked lot in the engine
 
 fn buy(tx: &str, day: i64, cost: &str) -> Movement {
     Movement {
@@ -202,6 +197,7 @@ fn a_pick_bigger_than_its_lot_takes_the_lot_then_the_method() {
     two.side = Side::Dispose {
         proceeds_usd: Some(amt("600")),
         moved_out: false,
+        space: None,
     };
     h.push(two);
     let by = |_: SaleAt<'_>| account_rule(EngineMethod::Lifo, Some("lot:b1:BTC"));
@@ -229,8 +225,6 @@ fn a_lot_no_longer_open_is_named_and_the_method_decides() {
     assert!(run.residuals.contains(&TAX_LOT_PICK_UNUSABLE));
 }
 
-// the lot book applies what the customer saved
-
 fn fill(tx: &str, day: i64, received: (&str, &str), paid: (&str, &str)) -> Fill {
     Fill {
         tx_id: tx.to_owned(),
@@ -248,7 +242,6 @@ fn fill(tx: &str, day: i64, received: (&str, &str), paid: (&str, &str)) -> Fill 
     }
 }
 
-/// TEST fills: buy 1 BTC at 100 (day 1), buy 1 at 200 (day 2), sell 1 for 300 (day 3). The caller holds 1.
 fn fills() -> Vec<Fill> {
     vec![
         fill("b1", 1, ("BTC", "1"), ("USDT", "100")),
@@ -257,7 +250,6 @@ fn fills() -> Vec<Fill> {
     ]
 }
 
-/// The ledger by user: each user named holds 1 BTC and has these fills.
 struct ByUser(Vec<(String, Vec<Fill>)>);
 
 impl Ledger for ByUser {
@@ -513,7 +505,6 @@ fn a_lot_used_up_by_an_earlier_sale_cannot_be_picked_for_a_later_one() {
     );
 }
 
-/// The memory store whose read fails.
 struct Broken(MemoryChoiceStore);
 
 impl ChoiceStore for Broken {
@@ -576,8 +567,6 @@ fn with_no_settings_store_the_book_says_so_and_a_save_is_refused_by_name() {
         TAX_BASIS_STORE_UNWIRED
     );
 }
-
-// the settings doors
 
 #[test]
 fn the_doors_need_tax_write_and_save_the_callers_own_choice() {

@@ -5,7 +5,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { api, journeyState, restartWithSetting, toUnits } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
-import { CHAIN_ID, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
+import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { setPartner } from './partner.mjs';
 import { ownSpotMarket } from './own-market.mjs';
@@ -20,6 +20,7 @@ import {
   venueInfo,
   venueRecord,
 } from './venue.mjs';
+import { openAccountLines } from './activity-lines.mjs';
 
 // J-cex-spot-07 on the launch model (OWNER 226; docs/roadmap/journeys.json; project-state operation-zero/modules/cex-spot/
 // acceptance/journeys.md): a pro trader arms the dead-man switch, which is the venue's own scheduled cancel, lets it fire,
@@ -480,7 +481,7 @@ test(`${J} #5 requests a statement export of orders, trades and money movements 
     if (new URL(r.url()).pathname === '/api/v1/venue/statements' && r.request().method() === 'POST') asks.push(r);
   });
   await box.getByRole('button', { name: 'Make statement' }).click();
-  const ready = box.getByText(/^Ready: \d+ orders, \d+ trades and \d+ money movements\. Statement [0-9a-f-]{36}\.$/);
+  const ready = box.getByText(/^Ready: \d+ orders?, \d+ trades? and \d+ money movements?\. Statement [0-9a-f-]{36}\.$/);
   await expect(ready).toBeVisible({ timeout: 30_000 });
   // Asking again from the same dialog is the same job, not a second file.
   await box.getByRole('button', { name: 'Make statement' }).click();
@@ -537,8 +538,10 @@ test(`${J} #5 requests a statement export of orders, trades and money movements 
   expect(ids('order')).toContain(bought.order.venueClientOrderId);
   expect(ids('trade').length).toBeGreaterThan(0);
   expect(job.rows).toEqual({ orders: orders.length, trades: trades.length, movements: credits.length, liquidations: 0 });
+  // Each count is said with its noun in the form the count needs: 1 order, 2 trades.
+  const counted = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
   await expect(ready).toHaveText(
-    `Ready: ${orders.length} orders, ${trades.length} trades and ${credits.length} money movements. Statement ${job.id}.`,
+    `Ready: ${counted(orders.length, 'order')}, ${counted(trades.length, 'trade')} and ${counted(credits.length, 'money movement')}. Statement ${job.id}.`,
   );
   // An export moves nothing.
   expect(await ledgerView(s.account)).toEqual(s.ledgerStart);
@@ -600,16 +603,13 @@ test(`${J} #6 opens history: every wallet, venue and partner movement with its s
 
   await installTestWallet(page, { chainId: CHAIN_ID, privateKey: s.walletKey, rpcUrl: testChain().gateUrl });
   await signIn(page, s.account);
-  await page.goto('/money/activity');
-  const list = page.getByTestId('activity-by-source');
-  await expect(list).toBeVisible({ timeout: 30_000 });
-  await connectWhenAsked(page, page.getByTestId('venue-wallet-address'));
+  const list = await openAccountLines(page);
 
   // Every movement each source reports, one row each, and nothing else: no line of our own ledger.
   const { displayName: venueName } = await venueInfo();
   const sourceLabel = {
     wallet: 'Your wallet on Base Sepolia test network',
-    venue: `Your venue account on ${venueName} TEST`,
+    venue: `Your venue account on ${venueName}`,
     partner: `Your account at ${PARTNER_BANK}`,
   };
   const rows = list.getByTestId('money-act');

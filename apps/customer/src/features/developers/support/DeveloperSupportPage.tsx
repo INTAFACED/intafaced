@@ -3,11 +3,6 @@ import { useSession } from '../../session';
 import { supportNewHref, useSupportContact } from '../../more';
 import { developerSupportCopy } from './support-copy';
 
-/**
- * /developers/support (J-developer-17 #5; DV-portal-03): the API support route. It names what to send with an API problem,
- * the owner's support contacts (each blank one reads "contact not set"), and the request form, which works with or without
- * contacts. It never asks for a key or a secret.
- */
 export function DeveloperSupportPage({ title }: { title: string }) {
   const { t } = developerSupportCopy.useCopy();
   const { session } = useSession();

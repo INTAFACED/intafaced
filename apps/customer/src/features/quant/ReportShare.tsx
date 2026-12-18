@@ -8,7 +8,8 @@ import {
 import { type Dispatch, type SetStateAction, useState } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, DataTable, Failure, Loading } from '../../shared/ui';
+import { TextArea } from '@intafaced/ui/lit';
+import { Button, DataTable, Failure, Field, Loading } from '../../shared/ui';
 import { Read } from '../more';
 import { useApi } from '../session';
 import { reportCopy } from './report-copy';
@@ -17,16 +18,11 @@ import './algo.css';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** The share refusals this room words itself; any other answer goes to the shared refusal catalogue. */
 const SHARE_REFUSALS: Readonly<Record<string, 'shareRateUnset' | 'shareWindowUnset'>> = {
   'quant.share_rate_unset': 'shareRateUnset',
   'quant.share_window_unset': 'shareWindowUnset',
 };
 
-/**
- * The printable report of one stored run (AL-report-03): the six sections the service builds from the stored run on
- * each read, under the simulation label. Print opens the browser's print window, which also saves a PDF.
- */
 export function ReportTab({ runId }: { runId: string }) {
   const api = useApi();
   const { t } = reportCopy.useCopy();
@@ -75,14 +71,8 @@ function ReportDocument({ report }: { report: QuantReport }) {
   );
 }
 
-/** The once-only link a create returned, kept by the result above the tabs so moving between tabs does not lose it. */
 export type CreatedShare = [QuantShareCreated | null, Dispatch<SetStateAction<QuantShareCreated | null>>];
 
-/**
- * Share one stored run by link or embed (AL-report-03). Create sends the link count the service last read as `seq`,
- * so a press after a lost reply stores no second link; the address is shown only by the call that stored it. Revoke
- * stops the link opening. A blank read limit refuses by name; a blank frame list refuses only the embed code.
- */
 export function ShareTab({ runId, created: [created, setCreated] }: { runId: string; created: CreatedShare }) {
   const api = useApi();
   const { t } = reportCopy.useCopy();
@@ -174,7 +164,6 @@ function ShareState(props: { state: QuantShareState; busy: boolean; onCreate: (s
   );
 }
 
-/** The service's snippet frames a path on this site; another site needs the full address. */
 function absoluteSnippet(snippet: string): string {
   return snippet.replace(/src="(\/[^"]*)"/, (_, path: string) => `src="${new URL(path, location.origin).toString()}"`);
 }
@@ -191,19 +180,19 @@ function CreatedLink({ created }: { created: QuantShareCreated }) {
   const url = new URL(created.path, location.origin).toString();
   return (
     <div data-testid="quant-share-created">
-      <label>
-        {t('linkLabel')}
-        <input readOnly value={url} data-testid="quant-share-link" onFocus={(event) => event.currentTarget.select()} />
-      </label>
+      <Field label={t('linkLabel')} readOnly value={url} data-testid="quant-share-link" onFocus={(event) => event.currentTarget.select()} />
       <p role="note" className="lt-muted">
         {t('linkOnce')}
       </p>
       {created.embed ? (
         <div data-testid="quant-share-embed">
-          <label>
-            {t('embedLabel')}
-            <textarea readOnly rows={3} value={absoluteSnippet(created.embed.snippet)} data-testid="quant-share-embed-code" />
-          </label>
+          <TextArea
+            label={t('embedLabel')}
+            readOnly
+            rows={3}
+            value={absoluteSnippet(created.embed.snippet)}
+            data-testid="quant-share-embed-code"
+          />
           <p className="lt-muted">{t('embedOrigins', { origins: created.embed.origins.join(', ') })}</p>
           <p role="note" data-testid="quant-share-embed-blocked">
             {t('embedFramePolicy')}

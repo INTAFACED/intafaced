@@ -1,14 +1,16 @@
 // World: book
 import { test, expect } from './journey.mjs';
-import { chosePro, confirm, fundedTrader, openDesk, previewed, reviewSheet, signIn } from './desk.mjs';
+import { confirm, fundedTrader, openDesk, previewed, reviewSheet, signIn } from './desk.mjs';
 import { api, EDGE, ORIGIN, toUnits } from './stack.mjs';
 
 // J-portfolio-10, in the running app (docs/roadmap/journeys.json): I open a coin and see my own position in it. One test
 // per step, titled "J-portfolio-10 #<n>". One TEST trader, verified and funded with TEST USDT through the real ledger,
 // buys BTC twice at market on the desk, so the coin page has a holding, a lot book and fills of its own to show.
-// #3 shows the asset registry's networks (svc-bank `assets.list`) and, where the registry knows them, each network's
-// contract and links (BTC knows none; USDC's TEST row does); no circulating supply is published, so market cap reads
-// "not published".
+// The page is the drawn coin screen: the hero (name, market, price, ranges, keys, the day's figures and the chart), Your
+// position, About and Also moving beside it, and Your activity under it. #3's market cap and networks are in the coin's
+// details, one press on the About heading: the asset registry's networks (svc-bank `assets.list`) and, where the
+// registry knows them, each network's contract and links (BTC knows none; USDC's TEST row does); no circulating supply
+// is published, so market cap reads "not published".
 const J = 'J-portfolio-10';
 
 test.describe.configure({ mode: 'serial' });
@@ -29,7 +31,7 @@ const CENT = toUnits('0.01');
 const cents = (scaled) => ((scaled + CENT / 2n) / CENT) * CENT;
 /** A signed dollar figure as the page writes it ("+$1.23", "−$0.40", "$0.00"), scaled; the minus may be U+2212. */
 const signedUnits = (text) => (/^\s*[−-]/.test(text) ? -1n : 1n) * units(text);
-const RANGES = ['1D', '1W', '1M', '6M', '1Y', 'All'];
+const RANGES = ['1D', '1W', '1M', '3M', '1Y'];
 const DAY_MS = 86_400_000;
 /** The candles a range's request brought back, as the page read them: [time ms, open, high, low, close, volume]. */
 const candlesOf = async (response) => {
@@ -43,6 +45,13 @@ const tickerNow = async () => {
   return res.json();
 };
 const dollars = (text) => Number(String(text).replace(/[^0-9.]/g, ''));
+/** The coin's details sheet, opened from the About heading. */
+async function openDetails(page, name) {
+  await page.getByTestId('coin-details-open').click();
+  const details = page.getByRole('dialog', { name: `${name} details` });
+  await expect(details).toBeVisible();
+  return details;
+}
 
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(240_000);
@@ -68,7 +77,7 @@ test.beforeAll(async ({ browser }) => {
   await page.close();
 });
 
-test(`${J} #1 opens /coin/BTC: price chart, range pills, stats, holding, about and activity, with the coin bar staying under the top bar`, async ({
+test(`${J} #1 opens /coin/BTC: price chart, range pills, stats, holding, about and activity; the coin's name and market head the price card`, async ({
   page,
   stepPicture,
 }) => {
@@ -78,107 +87,109 @@ test(`${J} #1 opens /coin/BTC: price chart, range pills, stats, holding, about a
   await openCoin(page);
   const drawn = await candlesOf(await firstCandles);
   expect(drawn.length, 'the stack has 5-minute BTC candles to draw').toBeGreaterThanOrEqual(2);
-  await expect(page.getByTestId('coin-chart')).toBeVisible();
+  await expect(page.getByTestId('chart-area').getByTestId('coin-chart')).toBeVisible();
   await expect(page.getByTestId('chart-empty')).toHaveCount(0);
-  await expect(page.getByTestId('coin-bar__ticker')).toHaveText('BTC');
-  await expect(page.getByTestId('pair')).toHaveText('BTC/USDT');
-  // The live price, as its picture names it (the digits roll, so the text holds every reel).
+  // The coin's name, ticker and market head the price card.
+  const head = page.getByTestId('coin-price-card').getByTestId('coin-head');
+  await expect(head.getByTestId('coin-name')).toHaveText('Bitcoin');
+  await expect(head.getByTestId('coin-bar__ticker')).toHaveText('BTC');
+  await expect(head.getByTestId('pair')).toHaveText('BTC/USDT, spot');
+  // The live price, as its picture names it, with its quote (the digits roll, so the text holds every reel).
   await expect
     .poll(() => page.getByTestId('price').evaluate((node) => node.querySelector('[role="img"]')?.getAttribute('aria-label') ?? null))
-    .toMatch(/^\$[\d,]+\.\d{2}$/);
+    .toMatch(/^[\d,]+\.\d{2} USDT$/);
   // The big number says which price it is: the last trade, not a buy or sell quote.
   await expect(page.getByTestId('price-label')).toHaveText('Last trade price');
-  await expect(page.getByTestId('chart-area').getByTestId('coin-chart')).toBeVisible();
-  // The range pills: all six, in order, the default 1D the one pressed.
+  // The range pills: all five, in order, the default 1D the one pressed.
   const pills = page.getByTestId('coin-ranges').locator('button');
   await expect(pills).toHaveText(RANGES);
   await expect(pills.filter({ hasText: /^1D$/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('coin-ranges').locator('button[aria-pressed="true"]')).toHaveCount(1);
-  // The stats: 24h high and low are the stack's own 24h ticker (read again until both sides agree, as the price moves),
-  // the high not under the low, and market cap and networks rows named.
+  // The stats: the day's 24h high and low are the stack's own 24h ticker (read again until both sides agree, as the
+  // price moves), the high not under the low, and the day's volume beside them.
   const stats = page.getByTestId('coin-stats');
   await expect
     .poll(async () => {
       const t = await tickerNow();
-      const high = dollars(await stats.getByTestId('stat-high').getByTestId('coin-stats__value').innerText());
-      const low = dollars(await stats.getByTestId('stat-low').getByTestId('coin-stats__value').innerText());
+      const high = dollars(await stats.getByTestId('stat-high').innerText());
+      const low = dollars(await stats.getByTestId('stat-low').innerText());
       return Math.abs(high - Number(t.high)) <= 0.005 && Math.abs(low - Number(t.low)) <= 0.005 && high >= low;
     })
     .toBe(true);
-  await expect(stats.getByTestId('stat-market-cap')).toContainText('Market cap');
-  await expect(stats.getByTestId('coin-network')).toContainText('Networks');
+  await expect(stats.getByTestId('stat-volume')).toHaveText(/ USDT$/);
   // The holding is the ledger's: what svc-ledger holds for this person, free and in orders.
   const btc = (await (await api(who)).balances()).BTC;
   const yours = page.getByTestId('your-coin');
-  await expect(yours.getByTestId('coin-h2')).toHaveText('Your BTC');
-  await expect(yours).toContainText(`${Number(btc.free) + Number(btc.used)} BTC`);
+  await expect(yours.getByTestId('coin-h2')).toHaveText('Your position');
+  await expect(yours.getByTestId('coin-position')).toContainText(`${Number(btc.free) + Number(btc.used)} BTC`);
   await expect(page.locator('#coin-about h2')).toHaveText('About Bitcoin');
-  await expect(page.locator('#coin-recent-title')).toHaveText('Recent BTC activity');
+  await expect(page.locator('#coin-recent-title')).toHaveText('Your Bitcoin activity');
   // The activity is this person's own: the two BTC buys from the start.
-  await expect(page.getByTestId('recent').locator('tbody tr[data-fill]')).toHaveCount(2);
+  await expect(page.getByTestId('recent').locator('[data-row="fill"]')).toHaveCount(2);
 
-  // The step's picture: the room as it opens, its coin bar under the top bar, before the scroll below (a whole-page
-  // picture of a scrolled page draws the fixed top bar part-way down it).
+  // The step's picture: the room as it opens, before the scroll below (a whole-page picture of a scrolled page draws
+  // the fixed top bar part-way down it).
   await stepPicture();
-  // The coin bar sits right under the top bar while the page scrolls.
-  const topBar = await page.locator('header').first().boundingBox();
-  await page.mouse.wheel(0, 900);
-  await expect
-    .poll(async () => Math.round((await page.getByTestId('coin-bar').boundingBox()).y))
-    .toBe(Math.round(topBar.y + topBar.height));
-  await expect(page.getByTestId('coin-bar')).toBeInViewport();
+  // The top bar stays on screen while the page scrolls: on a window shorter than the page, the page moves under
+  // it and the bar stays whole in view.
+  await page.setViewportSize({ width: 1440, height: 560 });
+  const topBar = page.locator('header').first();
+  const heroBefore = (await page.getByTestId('coin-price-card').boundingBox()).y;
+  await page.mouse.move(720, 400);
+  await page.mouse.wheel(0, 600);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await expect.poll(async () => (await page.getByTestId('coin-price-card').boundingBox()).y).toBeLessThan(heroBefore);
+  await expect(topBar).toBeInViewport({ ratio: 1 });
 });
 
-test(`${J} #2 picks the 6M range: about six months of daily candles, the pills keep their order and arrow keys move between them`, async ({
+test(`${J} #2 picks the 3M range: about three months of daily candles, the pills keep their order and arrow keys move between them`, async ({
   page,
 }) => {
   await signIn(page, who);
   await openCoin(page);
   const pills = page.getByTestId('coin-ranges').locator('button');
-  await expect(pills.filter({ hasText: /^6M$/ })).toBeVisible();
-  // The pills' own words, in order. The kit's Segmented sets its labels in capitals by CSS, which innerText would
-  // report (ALL); the words the page holds are what the step's order is about.
-  await expect.poll(async () => await pills.allTextContents()).toEqual(['1D', '1W', '1M', '6M', '1Y', 'All']);
-  // Six months of daily candles: the chart asks for daily candles, 180 of them, and draws what came back.
+  await expect(pills.filter({ hasText: /^3M$/ })).toBeVisible();
+  await expect.poll(async () => await pills.allTextContents()).toEqual(RANGES);
+  // Three months of daily candles: the chart asks for daily candles, 90 of them, and draws what came back.
   const asked = page.waitForResponse(
-    (res) => res.url().includes('/ohlcv/') && /timeframe=1d/.test(res.url()) && /limit=180\b/.test(res.url()),
+    (res) => res.url().includes('/ohlcv/') && /timeframe=1d/.test(res.url()) && /limit=90\b/.test(res.url()),
   );
-  await pills.filter({ hasText: /^6M$/ }).click();
+  await pills.filter({ hasText: /^3M$/ }).click();
   const daily = await candlesOf(await asked);
-  await expect(pills.filter({ hasText: /^6M$/ })).toHaveAttribute('aria-pressed', 'true');
-  // Daily candles, oldest first, each a whole day after the one before, at most 180 of them, and none older than six
+  await expect(pills.filter({ hasText: /^3M$/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('coin-ranges').locator('button[aria-pressed="true"]')).toHaveCount(1);
+  // Daily candles, oldest first, each a whole day after the one before, at most 90 of them, and none older than three
   // months of days.
   expect(daily.length, 'BTC has daily candles').toBeGreaterThanOrEqual(1);
-  expect(daily.length).toBeLessThanOrEqual(180);
+  expect(daily.length).toBeLessThanOrEqual(90);
   for (const [i, candle] of daily.entries()) {
     expect(candle[0] % DAY_MS, `candle ${i} opens at a day's start`).toBe(0);
     if (i > 0) expect(candle[0] - daily[i - 1][0], `candle ${i} is a day after ${i - 1}`).toBeGreaterThanOrEqual(DAY_MS);
   }
-  expect(Date.now() - daily[0][0]).toBeLessThanOrEqual(181 * DAY_MS);
-  // The change line names the range: "Past six months", or, when the market is younger than that, the time it starts.
+  expect(Date.now() - daily[0][0]).toBeLessThanOrEqual(91 * DAY_MS);
+  // The change line names the range: "past 3 months", or, when the market is younger than that, the time it starts.
   const change = page.getByTestId('change');
-  if (daily.length >= 180) await expect(change).toContainText('Past six months');
+  if (daily.length >= 90) await expect(change).toContainText('past 3 months');
   else await expect(change).toContainText(/Since /);
   // Drawn: two or more candles draw the chart (fewer fall back to finer candles, which the page then draws).
   await expect(page.getByTestId('coin-chart')).toBeVisible();
   await expect(page.getByTestId('chart-empty')).toHaveCount(0);
-  // The pills' own words, in order. The kit's Segmented sets its labels in capitals by CSS, which innerText would
-  // report (ALL); the words the page holds are what the step's order is about.
-  await expect.poll(async () => await pills.allTextContents()).toEqual(['1D', '1W', '1M', '6M', '1Y', 'All']);
+  await expect.poll(async () => await pills.allTextContents()).toEqual(RANGES);
   // Arrow keys move between the pills.
-  await pills.filter({ hasText: /^6M$/ }).focus();
+  await pills.filter({ hasText: /^3M$/ }).focus();
   await page.keyboard.press('ArrowRight');
   await expect(pills.filter({ hasText: /^1Y$/ })).toBeFocused();
   await page.keyboard.press('ArrowLeft');
-  await expect(pills.filter({ hasText: /^6M$/ })).toBeFocused();
+  await expect(pills.filter({ hasText: /^3M$/ })).toBeFocused();
 });
 
-test(`${J} #3 reads stats and network details: market cap reads "not published" with no supply figure; network, contract and links where known`, async ({
+test(`${J} #3 reads stats and network details in the coin's details: market cap reads "not published" with no supply figure; network, contract and links where known`, async ({
   page,
 }) => {
   await signIn(page, who);
   await openCoin(page);
-  const stats = page.getByTestId('coin-stats');
+  // The coin's facts are in its details, one press on the About heading.
+  const stats = (await openDetails(page, 'Bitcoin')).getByTestId('coin-details').locator('dl');
   // No supply figure: neither the stack's BTC/USDT market nor its 24h ticker publishes a supply or market cap, so the
   // market cap row's value is exactly "not published", never a figure.
   const markets = await (await fetch(`${EDGE}/api/v1/markets?limit=500`, { headers: { origin: ORIGIN } })).json();
@@ -231,7 +242,8 @@ test(`${J} #3 reads stats and network details: market cap reads "not published" 
   expect(known.length, 'the registry knows a contract or link for USDC on some network').toBeGreaterThan(0);
   expect(known.length, 'and not on every network, so the page must leave one out').toBeLessThan(usdc.networks.length);
   await page.goto('/coin/USDC');
-  const usdcStats = page.getByTestId('coin-stats');
+  await expect(page.getByTestId('coin-name')).toHaveText('USD Coin');
+  const usdcStats = (await openDetails(page, 'USD Coin')).getByTestId('coin-details').locator('dl');
   await expect(usdcStats.getByTestId('coin-network').getByTestId('coin-stats__value')).toHaveText(
     usdc.networks.map((net) => net.label).join(', '),
   );
@@ -270,7 +282,12 @@ test(`${J} #4 reads "Your position": quantity, average price, cost basis and res
   const btc = (await (await api(who)).balances()).BTC;
   expect(toUnits(asset.openQty)).toBe(toUnits(btc.free) + toUnits(btc.used));
   expect(asset.openCostUsd).not.toBeNull();
-  await expect(position.locator('[data-figure="quantity"]')).toContainText(`${Number(asset.openQty)} BTC`);
+  // The quantity is the holding's figure, "Your balance".
+  const quantity = position
+    .getByRole('term')
+    .filter({ hasText: /^Your balance$/ })
+    .locator('xpath=following-sibling::dd[1]');
+  await expect(quantity).toContainText(`${Number(asset.openQty)} BTC`);
   // To the cent, half up, from the book's exact figures.
   await expect
     .poll(async () => units(await position.locator('[data-figure="cost-basis"]').innerText()))
@@ -295,7 +312,7 @@ test(`${J} #4 reads "Your position": quantity, average price, cost basis and res
     .toBe(true);
 });
 
-test(`${J} #5 reads recent activity for the coin: this person's BTC fills, newest first, or View all when a full page holds other coins`, async ({
+test(`${J} #5 reads recent activity for the coin: this person's BTC fills, newest first, and All to the rest of its activity`, async ({
   page,
   browser,
 }) => {
@@ -305,13 +322,18 @@ test(`${J} #5 reads recent activity for the coin: this person's BTC fills, newes
   const fills = (await (await api(who)).get('/api/v1/account/trades?limit=100')).body.filter((fill) => fill.symbol.startsWith('BTC/'));
   expect(fills).toHaveLength(2);
   const newestFirst = [...fills].sort((a, b) => b.timestamp - a.timestamp);
-  const rows = page.getByTestId('recent').locator('tbody tr[data-fill]');
+  const rows = page.getByTestId('recent').locator('[data-row="fill"]');
   await expect(rows).toHaveCount(2);
-  expect(await rows.evaluateAll((trs) => trs.map((tr) => tr.getAttribute('data-fill')))).toEqual(newestFirst.map((fill) => fill.id));
-  await expect(page.getByTestId('recent').getByTestId('dk-trade-what').first()).toHaveText(`Bought ${Number(newestFirst[0].amount)} BTC`);
-  await expect(page.getByTestId('coin-recent__all')).toHaveAttribute('href', '/money/activity?tab=trades&asset=BTC');
+  expect(await rows.evaluateAll((items) => items.map((item) => item.getAttribute('data-fill')))).toEqual(
+    newestFirst.map((fill) => fill.id),
+  );
+  await expect(rows.first()).toContainText('Bought on BTC/USDT');
+  await expect(rows.first()).toContainText(`${Number(newestFirst[0].amount)} BTC at`);
+  await expect(rows.first()).toContainText('Fee paid');
+  await expect(page.getByTestId('coin-recent__all')).toHaveText('All');
+  await expect(page.getByTestId('coin-recent__all')).toHaveAttribute('href', '/money/activity?asset=BTC');
   // Every row is this coin's.
-  for (const what of await page.getByTestId('recent').getByTestId('dk-trade-what').allInnerTexts()) expect(what).toMatch(/\bBTC\b/);
+  for (const row of await rows.allInnerTexts()) expect(row).toMatch(/\bBTC\b/);
 
   // A full page holding other coins: a second TEST trader whose latest page of fills (the 100 the page reads) holds only ETH fills, no BTC.
   const setup = await browser.newPage({ baseURL: ORIGIN });
@@ -339,32 +361,36 @@ test(`${J} #5 reads recent activity for the coin: this person's BTC fills, newes
     await page.goto('/coin/BTC');
     await expect(page.getByTestId('coin-name')).toHaveText('Bitcoin');
     const recent = page.getByTestId('recent');
-    await expect(recent.locator('tbody tr[data-fill]')).toHaveCount(0);
     const empty = recent.getByTestId('coin-recent__empty');
     await expect(empty).toContainText('No BTC trades in your latest 100');
-    await expect(empty).toContainText('Older BTC activity may be under View all.');
-    await expect(empty.getByRole('link', { name: 'View all' })).toHaveAttribute('href', '/money/activity?tab=all&asset=BTC');
+    await expect(empty).toContainText('Older BTC activity may be under All.');
+    await expect(recent.locator('[data-row="fill"]')).toHaveCount(0);
+    await expect(recent.getByTestId('coin-recent__all')).toHaveAttribute('href', '/money/activity?asset=BTC');
+    await expect(recent.getByRole('link', { name: 'All', exact: true })).toHaveAttribute('href', '/money/activity?asset=BTC');
   } finally {
     await context.close();
   }
 });
 
-test(`${J} #6 presses Buy (Simple) or Trade (Pro): the Buy card with the coin chosen, or the spot desk for the pair`, async ({
+test(`${J} #6 presses Buy, then Trade on the desk: the Buy card with the coin chosen, then the spot desk for the pair`, async ({
   browser,
   stepPicture,
 }) => {
-  // Simple: the Buy card on the page has BTC chosen and locked; pressing its Buy reaches the review of a BTC buy.
-  const simple = await browser.newContext({ baseURL: ORIGIN });
+  const context = await browser.newContext({ baseURL: ORIGIN });
   try {
-    const page = await simple.newPage();
+    const page = await context.newPage();
     await signIn(page, who);
     await openCoin(page);
-    await expect(page.getByTestId('trade-button')).toHaveCount(0);
+    // Buy ("Buy or sell") opens the Buy card on the buy screen for this coin: BTC chosen, and its Buy reaches the review of
+    // a BTC buy.
+    await page.getByTestId('buy-button').click();
+    await expect(page).toHaveURL((url) => url.pathname === '/trade/buy' && url.searchParams.get('asset') === 'BTC');
     const buy = page.getByTestId('buy-card');
     await expect(buy).toBeVisible();
-    // The coin is chosen: the coin row reads Buy BTC and offers no other coin.
-    await expect(buy.locator('[aria-label="Change coin"]')).toHaveCount(0);
-    await expect(buy.getByTestId('buy-row').first().getByTestId('buy-row__text')).toHaveText(/^\s*Buy\s*BTC\s*$/);
+    // BTC is the chosen coin: the coin row reads Buy, BTC.
+    const coinRow = buy.getByTestId('buy-row').first();
+    await expect(coinRow).toContainText('Buy');
+    await expect(coinRow.getByTestId('coin-row')).toHaveText(/^\s*(Bitcoin · )?BTC\s*$/);
     const fillsBefore = (await (await api(who)).get('/api/v1/account/trades?limit=100')).body.length;
     await buy.getByLabel('Amount in USD').fill('10');
     await buy.getByRole('button', { name: 'Review buy' }).click();
@@ -372,45 +398,34 @@ test(`${J} #6 presses Buy (Simple) or Trade (Pro): the Buy card with the coin ch
     await expect(review).toContainText('Review your buy');
     await expect(review.getByTestId('review-get')).toContainText(/BTC/);
     await expect(review).toContainText(/per BTC/);
-    // The review shows the book's best bid and best ask, the spread between them, and the fee in dollars beside
-    // its own unit. A buy is priced at the ask, so the price per BTC is the ask shown.
+    // The review shows the book's best bid and best ask, the spread between them, and the fee in its own unit with its
+    // dollars beside it. A buy is priced at the ask, so the price per BTC is the ask shown.
     const bidText = await review.getByTestId('review-bid').innerText();
     const askText = await review.getByTestId('review-ask').innerText();
-    expect(bidText).toMatch(/^\$[\d,]+\.\d{2}$/);
-    expect(askText).toMatch(/^\$[\d,]+\.\d{2}$/);
+    expect(bidText).toMatch(/^\$[\d,]+\.\d{2,}$/);
+    expect(askText).toMatch(/^\$[\d,]+\.\d{2,}$/);
     expect(dollars(askText)).toBeGreaterThanOrEqual(dollars(bidText));
     await expect(review).toContainText(`${askText} per BTC`);
     const spreadText = await review.getByTestId('review-spread').innerText();
-    expect(spreadText).toMatch(/^\$[\d,]+\.\d{2} \(\d+\.\d{3}%\)$/);
+    expect(spreadText).toMatch(/^\$[\d,]+\.\d{2,} \(<?\d+(\.\d+)?%\)$/);
     // The spread is the ask less the bid, to the cent.
     expect(Math.round(dollars(spreadText.split(' ')[0]) * 100)).toBe(Math.round((dollars(askText) - dollars(bidText)) * 100));
     await expect(review.getByTestId('review-fee')).toHaveText(/^[\d.]+ (BTC|USDT)$/);
     await expect(review.getByTestId('review-fee-usd')).toHaveText(/^ ?\(about \$[\d,.]+\)$/);
-    // The step's picture: the coin room's own Buy card, BTC chosen, at its review (the Pro half below ends on the desk).
+    // The step's picture: the Buy card with BTC chosen, at its review (the half below ends on the desk).
     await stepPicture(page);
     // Leaving the review places nothing.
     await review.getByRole('button', { name: 'Cancel' }).click();
     await expect(review).toHaveCount(0);
     expect((await (await api(who)).get('/api/v1/account/trades?limit=100')).body.length).toBe(fillsBefore);
-  } finally {
-    await simple.close();
-  }
-  // Pro: a Trade button replaces the Buy card and opens the spot desk for BTC/USDT.
-  const pro = await browser.newContext({ baseURL: ORIGIN });
-  try {
-    const page = await pro.newPage();
-    await chosePro(page);
-    await signIn(page, who);
+    // Back on the coin page, Pro Desk opens the spot desk for BTC/USDT.
     await openCoin(page);
-    await expect(page.getByTestId('buy-card')).toHaveCount(0);
-    const trade = page.getByTestId('trade-button');
-    await expect(trade).toHaveText('Trade BTC/USDT');
-    await trade.click();
+    await page.getByRole('link', { name: 'Pro Desk', exact: true }).click();
     await expect(page).toHaveURL((url) => url.pathname === '/trade/spot/BTC-USDT');
     // The spot desk drew for that pair: its pair reads BTC/USDT and its ticket buys BTC.
     await expect(page.getByTestId('dk-pair')).toHaveText('BTC/USDT');
     await expect(page.getByRole('button', { name: 'Buy BTC' })).toBeVisible();
   } finally {
-    await pro.close();
+    await context.close();
   }
 });

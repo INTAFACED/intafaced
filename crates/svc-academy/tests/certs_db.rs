@@ -1,14 +1,3 @@
-//! The certificate calls against a real Postgres, ported file for file from the TypeScript `*.db.test.ts` that pin
-//! them: `certs/revoke.db`, `certs/exception.db`, `certs/issue-rules.db`, `certs/designs.db`, the certificate half of
-//! `assessment/certs.db` and `certs/designs-router` (asked through the door over a real database). Then the failure
-//! branches at each crash point a certificate write has: the grant written and its XP publish lost, the revocation
-//! written and its reversal lost, the exception written and its XP lost; each time the durable row stands and the
-//! next call publishes what was missed.
-//!
-//! Each test gets its own migrated database (`TEST_DATABASE_URL_ACADEMY` or `TEST_DATABASE_URL`; skipped without one
-//! unless `REQUIRE_POSTGRES=1`). `markCurriculumComplete` and its Undo belong to the learner slice: a completion is
-//! written here as that call's row (`INSERT ... ON CONFLICT DO NOTHING`, the Undo's `DELETE`) and then settled through
-//! `settle_certificates_needing`, which is what both calls do next.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -45,7 +34,6 @@ const OPERATOR: &str = "44444444-4444-4444-8444-444444444444";
 const PROPOSER: &str = "66666666-6666-4666-8666-666666666666";
 const APPROVER: &str = "55555555-5555-4555-8555-555555555555";
 const CERT: &str = "foundations-v1";
-/// 2026-10-24T12:00:00.000Z.
 const T0: i64 = 1_792_843_200_000;
 const SECRET: &str = "academy-certs-backend-edge-secret-32b";
 
@@ -78,7 +66,6 @@ fn refuses<T: std::fmt::Debug>(r: Result<T, Refusal>, want: &str) {
     }
 }
 
-/// `value[a][b]...`, or null.
 fn at(v: &Json, path: &[&str]) -> Json {
     path.iter()
         .try_fold(v, |v, k| v.get(k))
@@ -100,7 +87,6 @@ impl HostRights for NoHostRights {
     }
 }
 
-/// Records every award and reversal the service asks for (`RecordingXp`, `CountingXp`).
 #[derive(Default)]
 struct RecordingXp {
     sent: Mutex<Vec<String>>,
@@ -139,7 +125,6 @@ impl RecordingXp {
     }
 }
 
-/// A bus that is up or down on demand, recording what reached it.
 #[derive(Default)]
 struct FlakyBus {
     down: Mutex<bool>,
@@ -173,7 +158,6 @@ fn wall() -> Instant {
     system_now()
 }
 
-/// The parts one `AcademyService` is built from in these tests.
 struct Options<'a> {
     catalog: &'a [CertDefinition],
     xp: &'a dyn Publisher,
@@ -209,7 +193,6 @@ fn plain() -> Options<'static> {
     }
 }
 
-/// `markCurriculumComplete`'s row, then its settle.
 fn complete(db: &TestDb, c: &Certs<'_>, user: &str, slug: &str, at: i64) {
     db.client()
         .execute(
@@ -221,7 +204,6 @@ fn complete(db: &TestDb, c: &Certs<'_>, user: &str, slug: &str, at: i64) {
     c.settle_certificates_needing(user, slug, at);
 }
 
-/// `finish`: enrolled in Foundations, then each item completed.
 fn finish(db: &TestDb, c: &Certs<'_>, user: &str, at: i64, items: &[String]) {
     enrolment::enroll_cert_path(c, user, "foundations", at).unwrap();
     for slug in items {
@@ -229,7 +211,6 @@ fn finish(db: &TestDb, c: &Certs<'_>, user: &str, at: i64, items: &[String]) {
     }
 }
 
-/// `issued`: the learner finishes Foundations and claims it; its public code.
 fn issued(db: &TestDb, c: &Certs<'_>, user: &str) -> String {
     finish(db, c, user, T0, &items());
     c.grant_cert(user, CERT, false, T0).unwrap().public_id
@@ -258,8 +239,6 @@ const PAIR: Pair<'static> = Pair {
 fn status(c: &Certs<'_>, public_id: &str) -> Json {
     at(&c.cert_verify(public_id).unwrap(), &["status"])
 }
-
-// ── revoke.db.test.ts ────────────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn a_revocation_turns_the_check_to_revoked_and_is_recorded_once() {
@@ -294,6 +273,50 @@ fn a_revocation_turns_the_check_to_revoked_and_is_recorded_once() {
         count(&db, "SELECT COUNT(*)::int FROM academy.cert_revocations"),
         1
     );
+}
+
+#[test]
+fn claims_racing_for_one_certificate_all_answer_the_one_grant() {
+    let Some(db) = TestDb::migrated() else { return };
+    let store = Store::Pool(db.pool());
+    let c = certs(&store, &plain());
+    const CALLS: usize = 8;
+    for round in 0..25_u32 {
+        let user = format!("{round:08x}-0000-4000-8000-000000000907");
+        finish(&db, &c, &user, T0, &items());
+        let gate = std::sync::Barrier::new(CALLS);
+        let answers: Vec<Result<(String, bool), String>> = std::thread::scope(|scope| {
+            let calls: Vec<_> = (0..CALLS)
+                .map(|_| {
+                    scope.spawn(|| {
+                        let own = Store::Pool(db.pool());
+                        let mine = certs(&own, &plain());
+                        gate.wait();
+                        mine.grant_cert(&user, CERT, false, T0)
+                            .map(|g| (g.public_id, g.already_granted))
+                            .map_err(|e| format!("{e:?}"))
+                    })
+                })
+                .collect();
+            calls.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        let held = db.texts(&format!(
+            "SELECT public_id FROM academy.cert_grants WHERE user_id = '{user}' AND cert_id = '{CERT}'"
+        ));
+        assert_eq!(held.len(), 1, "round {round}: one grant row");
+        let mut fresh = 0;
+        for a in answers {
+            let (public_id, already) = a.unwrap_or_else(|e| panic!("round {round}: {e}"));
+            assert_eq!(
+                public_id, held[0],
+                "round {round}: every claim answers the grant that won"
+            );
+            if !already {
+                fresh += 1;
+            }
+        }
+        assert_eq!(fresh, 1, "round {round}: exactly one claim wrote the grant");
+    }
 }
 
 #[test]
@@ -364,14 +387,11 @@ fn a_revocation_takes_the_xp_back_and_again_on_a_repeat() {
         xp.sent()[3..],
         [format!("award:{key}"), format!("reverse:{key}")]
     );
-    // A certificate that stands is never reversed.
     let standing = issued(&db, &c, OTHER);
     xp.sent.lock().unwrap().clear();
     assert_eq!(c.settle_revoked_xp(&standing), None);
     assert!(xp.sent().is_empty());
 }
-
-// ── exception.db.test.ts ─────────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn an_exception_issues_without_every_item_and_records_the_reason_once() {
@@ -417,7 +437,6 @@ fn an_exception_issues_without_every_item_and_records_the_reason_once() {
         count(&db, "SELECT COUNT(*)::int FROM academy.cert_exceptions"),
         1
     );
-    // The TypeScript's last check, the grant audit's issue line, is `grantAudit`: the programme slice's call.
 }
 
 #[test]
@@ -456,8 +475,6 @@ fn an_exception_refuses_an_unpublished_certificate_and_a_blank_reason() {
         "academy.cert_invalid",
     );
 }
-
-// ── issue-rules.db.test.ts ───────────────────────────────────────────────────────────────────────────────────────
 
 fn swept<'a>(xp: &'a dyn Publisher) -> Options<'a> {
     Options {
@@ -563,7 +580,6 @@ fn a_delayed_wait_written_late_is_due_the_delay_after_the_last_completion() {
     let (last, rest) = all.split_last().unwrap();
     finish(&db, &c, USER, T0, rest);
     rule(&c, "delayed", Some(60), T0).unwrap();
-    // The completion is recorded, and the process stops before the wait is written.
     db.client()
         .execute(
             "INSERT INTO academy.cert_item_completions (user_id, item_slug, completed_at) VALUES ($1::text::uuid, $2, $3::text::timestamptz)",
@@ -588,7 +604,6 @@ fn an_undo_before_the_delay_drops_the_wait_and_completing_again_starts_a_new_one
     rule(&c, "delayed", Some(60), T0).unwrap();
     finish(&db, &c, USER, T0, &items());
     let last = items().last().unwrap().clone();
-    // `undoCurriculumComplete`: the completion goes, then the certificates needing it are settled.
     db.client()
         .execute(
             "DELETE FROM academy.cert_item_completions WHERE user_id = $1::text::uuid AND item_slug = $2",
@@ -715,8 +730,6 @@ fn a_rule_refuses_no_delay_no_sweep_and_an_unpublished_certificate() {
         0
     );
 }
-
-// ── designs.db.test.ts ───────────────────────────────────────────────────────────────────────────────────────────
 
 fn draft() -> Content {
     Content {
@@ -1004,9 +1017,6 @@ fn an_export_longer_than_its_limit_refuses_rather_than_cut() {
     );
 }
 
-// ── assessment/certs.db.test.ts (the certificate half) ───────────────────────────────────────────────────────────
-
-/// A submitted attempt, as `submitAssessment` writes it (the assessment slice's call).
 fn attempt(db: &TestDb, user: &str, slug: &str, id: &str, passed: bool) {
     db.client()
         .execute(
@@ -1097,7 +1107,6 @@ fn a_path_with_no_certificate_refuses_and_foundations_keeps_its_lessons() {
     assert_eq!(second.public_id, first.public_id);
 }
 
-/// The door over this database, with the owner's verify rate when given.
 fn door(db: &TestDb, rate: Option<(i64, i64)>) -> AcademyDoor {
     let env: BTreeMap<String, String> = [
         ("APP_ENV", "test"),
@@ -1127,7 +1136,6 @@ fn door(db: &TestDb, rate: Option<(i64, i64)>) -> AcademyDoor {
     .unwrap()
 }
 
-/// A signed principal, or anonymous.
 fn headers(user: Option<&str>, scopes: &[&str], forged: bool) -> Vec<(String, String)> {
     let region = ("x-intafaced-region".to_owned(), "DE".to_owned());
     let Some(user) = user else {
@@ -1172,7 +1180,6 @@ fn encode(s: &str) -> String {
         .collect()
 }
 
-/// One tRPC call: its status and parsed body.
 fn call(
     d: &AcademyDoor,
     path: &str,
@@ -1210,7 +1217,6 @@ fn ok(answer: (u16, Json)) -> Json {
     at(&answer.1, &["result", "data"])
 }
 
-/// A refusal's tRPC code, message and cause code, as the TypeScript test's `refusal(err)` prints it.
 fn refusal(answer: &(u16, Json)) -> (u16, Json, Json, Json) {
     let e = at(&answer.1, &["error"]);
     (
@@ -1221,7 +1227,6 @@ fn refusal(answer: &(u16, Json)) -> (u16, Json, Json, Json) {
     )
 }
 
-/// Whether the refusal names `code` anywhere: its message or its cause.
 fn names(answer: &(u16, Json), code: &str) -> bool {
     answer.1.compact().contains(code)
 }
@@ -1255,7 +1260,6 @@ fn verify_answers_without_a_session_and_refuses_a_blank_or_exceeded_rate() {
     assert_ne!(mine.public_id, sha(&reference));
     assert!(!reference.contains(&mine.public_id));
 
-    // A grant row written before public codes existed is given one by the database.
     db.client()
         .execute(
             "INSERT INTO academy.cert_grants (user_id, cert_id, idempotency_key) VALUES ($1::text::uuid, 'backfill-v1', $2)",
@@ -1509,8 +1513,6 @@ fn a_holder_name_shows_only_after_that_holder_consents() {
     );
 }
 
-// ── designs-router.test.ts ───────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn the_design_calls_need_admin_read_to_read_and_admin_compliance_to_write() {
     let Some(db) = TestDb::migrated() else { return };
@@ -1563,7 +1565,6 @@ fn the_design_calls_need_admin_read_to_read_and_admin_compliance_to_write() {
     forbidden(&writer, "admin.deactivateCertDesign", &deact);
     forbidden(&writer, "admin.makeCertExport", &n1);
 
-    // Compliance reaches the service, and each refusal keeps its code and its tRPC status on the wire.
     let compliance = headers(Some(OPERATOR), &["admin:read", "admin:compliance"], false);
     let refused = |path: &str, input: &Json, mutation: bool, want: (&str, &str)| {
         let a = call(&d, path, input, mutation, &compliance, "");
@@ -1598,8 +1599,6 @@ fn the_design_calls_need_admin_read_to_read_and_admin_compliance_to_write() {
     let a = call(&d, "admin.certDesigns", &empty, false, &forged, "");
     assert_eq!(refusal(&a).1, s("UNAUTHORIZED"));
 }
-
-// ── failure branches: a crash between the durable write and its XP ───────────────────────────────────────────────
 
 fn bus_options<'a>(p: &'a BusPublisher<'a>) -> Options<'a> {
     Options { xp: p, ..plain() }
@@ -1669,7 +1668,6 @@ fn a_revocation_whose_reversal_fails_stands_and_the_settle_reverses_it() {
         bus.reached().last().unwrap(),
         &format!("academy.cert:reverse:cert:{USER}:{CERT}")
     );
-    // A repeat revocation answers the record and sends the reversal again, which identity drops on its key.
     c.revoke_cert(&public_id, "TEST again", &PAIR, T0).unwrap();
     assert_eq!(
         count(&db, "SELECT COUNT(*)::int FROM academy.cert_revocations"),

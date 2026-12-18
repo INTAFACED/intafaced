@@ -1,7 +1,3 @@
-//! The webhooks slice's three calls (`router.ts` `webhook`, `webhookCall`): unwired, each refuses
-//! `agents.webhooks_unwired`; each refusal leaves as its typed code. The door has already checked the caller, the
-//! `agents:read` scope and the input.
-
 use service_kit::json::Json;
 use service_kit::trpc::TrpcError;
 
@@ -14,7 +10,7 @@ const CONFLICT: &str = "agents.webhook_endpoint_conflict";
 
 fn to_trpc(e: WebhookError) -> TrpcError {
     match e {
-        WebhookError::Url(_) => TrpcError::caused(
+        WebhookError::Url => TrpcError::caused(
             "BAD_REQUEST",
             url_guard::URL_INVALID,
             url_guard::URL_INVALID,
@@ -32,7 +28,6 @@ fn limit(ctx: &Ctx<'_>) -> i64 {
     ctx.input.get("limit").as_number().map_or(0, |n| n as i64)
 }
 
-/// Answers one call of the slice.
 pub fn handle(
     ctx: &Ctx<'_>,
     store: &Store,

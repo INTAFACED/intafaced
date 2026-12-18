@@ -2,6 +2,7 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test, expect } from './journey.mjs';
+import { academyStaff } from './academy-staff.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
 import { api, ORIGIN, ROOT, STACK_PORTS } from './stack.mjs';
 import { signIn, signUp } from './desk.mjs';
@@ -35,20 +36,8 @@ async function learnerWrite(who, procedure, input) {
   return (await api(who)).post(trpc(procedure), input);
 }
 
-/** Staff act through Academy's admin door with the stack's TEST founder A, the same door the ops desk uses. */
-let staffDoor;
-async function staff(kind, procedure, input) {
-  staffDoor ??= (async () => {
-    const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-    const ctx = await gates.makeContext({ log: () => {} });
-    const sessions = await gates.approverSessions(ctx);
-    return { ctx, token: await sessions.a.tradeOpsToken() };
-  })();
-  const { ctx, token } = await staffDoor;
-  const res = await ctx.edge[kind]('academy', procedure, input, token);
-  expect(res.status, res.text.slice(0, 300)).toBe(200);
-  return JSON.parse(res.text).result.data;
-}
+/** Staff act through Academy's admin door as the stack's TEST founder A (academy-staff.mjs). */
+const staff = academyStaff();
 
 /** svc-academy's own database role on the stack (loopback, the marker's postgres port, the stack's secret), to read what was stored. */
 async function academyDb() {
@@ -641,10 +630,23 @@ test(`${J} #6 a section released 7 days after enrolment, with pacing: the learne
   const opensAt = Date.parse((await clock.locator('time').getAttribute('datetime')) ?? '');
   expect(Math.abs(opensAt - (enrolledAt + 7 * DAY_MS))).toBeLessThan(5 * 60_000);
   // The text is that instant in Tokyo time, as the learner's browser formats it.
-  const local = await learnerPage.evaluate(
-    (iso) => new Intl.DateTimeFormat(navigator.language, { dateStyle: 'long', timeStyle: 'short' }).format(new Date(iso)),
-    new Date(opensAt).toISOString(),
-  );
+  const local = await learnerPage.evaluate((iso) => {
+    const part = (ms) =>
+      Object.fromEntries(
+        new Intl.DateTimeFormat('en', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hourCycle: 'h23',
+        })
+          .formatToParts(ms)
+          .map((p) => [p.type, p.value]),
+      );
+    const at = part(Date.parse(iso));
+    return `${at.day} ${at.month}${at.year === part(Date.now()).year ? '' : ` ${at.year}`}, ${at.hour}:${at.minute}`;
+  }, new Date(opensAt).toISOString());
   await expect(clock.locator('time')).toHaveText(`Opens ${local} (your time)`);
   await expect(learnerPage.locator('li[data-lock="scheduled"]')).toContainText('TEST Week two write-up');
   await expect(learnerPage.locator('li[data-lock="none"]')).toContainText('TEST Reading');

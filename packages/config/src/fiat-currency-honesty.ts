@@ -1,15 +1,7 @@
-/**
- * Config L3 — pure fiat-currency catalog honesty (structural only).
- *
- * Reads FIAT_CURRENCIES from fiat.ts (§6.2 config-not-code).
- * Does not invent P2P rails, settlement policy, or enablement decisions.
- */
-
 import { FIAT_CURRENCIES } from './fiat.js';
 
 export const FIAT_CODES = FIAT_CURRENCIES.map((c) => c.code) as readonly string[];
 
-/** L3 — catalog board. */
 export function fiatCurrencyCatalogBoardCard(): {
   readonly currencies: number;
   readonly hasUsd: number;
@@ -26,13 +18,11 @@ export function fiatCurrencyCatalogBoardCard(): {
   };
 }
 
-/** L3 — status line. */
 export function fiatCurrencyCatalogStatusLine(): string {
   const c = fiatCurrencyCatalogBoardCard();
   return `currencies=${c.currencies} usd=${c.hasUsd} eur=${c.hasEur} jpy=${c.hasJpy} zeroMinor=${c.zeroMinor}`;
 }
 
-/** L3 — parse status. */
 export function parseFiatCurrencyCatalogStatusLine(line: string): {
   readonly currencies: number;
   readonly usd: number;
@@ -51,7 +41,6 @@ export function parseFiatCurrencyCatalogStatusLine(line: string): {
   };
 }
 
-/** L3 — true when status matches. */
 export function fiatCurrencyCatalogStatusLineMatches(): boolean {
   const p = parseFiatCurrencyCatalogStatusLine(fiatCurrencyCatalogStatusLine());
   if (!p) return false;
@@ -59,29 +48,24 @@ export function fiatCurrencyCatalogStatusLineMatches(): boolean {
   return p.currencies === c.currencies && p.usd === c.hasUsd && p.eur === c.hasEur && p.jpy === c.hasJpy && p.zeroMinor === c.zeroMinor;
 }
 
-/** L3 — non-empty registry with majors. */
 export function fiatCurrencyCatalogStatusLineConsistent(line: string): boolean {
   const p = parseFiatCurrencyCatalogStatusLine(line);
   if (!p) return false;
   return p.currencies >= 100 && p.usd === 1 && p.eur === 1 && p.jpy === 1;
 }
 
-/** L3 — export header. */
 export function fiatCurrencyCatalogExportHeader(): string {
   return 'fiat_code';
 }
 
-/** L3 — export lines. */
 export function fiatCurrencyCatalogExportLines(): readonly string[] {
   return [...FIAT_CODES];
 }
 
-/** L3 — full export. */
 export function fiatCurrencyCatalogExportText(): string {
   return [fiatCurrencyCatalogExportHeader(), ...fiatCurrencyCatalogExportLines()].join('\n');
 }
 
-/** L3 — code declared. */
 export function isDeclaredFiatCurrency(code: string): boolean {
   return FIAT_CODES.includes(code);
 }

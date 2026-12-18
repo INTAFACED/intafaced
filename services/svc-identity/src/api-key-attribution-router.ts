@@ -1,10 +1,11 @@
 import { keyRateLimitSchema } from '@intafaced/contracts/api-rate-limits';
 import { z } from 'zod';
-import { publicProcedure, router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
+import { publicProcedure, router, scopedOrServiceProcedure, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError, assertDelegateCannotGrant, type AuthService } from './auth/auth-service.js';
 import { optionalFactorProof, guardedApiKeyAction } from './auth/api-key-fresh-factor.js';
-import { ATTRIBUTION_MISSING, AttributionError, attributedSurfaces, requireAttribution } from './auth/four-eyes.js';
+import { AttributionError, attributedSurfaces, requireAttribution } from './auth/four-eyes.js';
 import { assertEdgeSignedRequest, requestSignAls, requestSignWireSchema } from './auth/api-key-request-sign.js';
+import { assertNotOrderKeyOnLegacyDoor } from './auth/api-key-signs-by-default.js';
 import { userCopy } from './user-copy.js';
 
 const stampView = z.object({
@@ -64,21 +65,45 @@ function mapAttributionErr(err: unknown): never {
   throw new TRPCError({ code: 'BAD_REQUEST', message: (err as Error).message, cause: err });
 }
 
-/**
- * Top-level mint / exchange / assert attribution (not nested under apiKeys)
- * so mergeRouters cannot replace apiKeys.exchange. Hitch uses four-eyes
- * stampAttribution — missing session AND API-key is attribution_missing.
- * Signed-out is a named refuse, not an empty stamp.
- */
+const inlineSchema1 = z.object({ sessionId: z.string().optional(), apiKeyId: z.string().optional() });
+const inlineSchema2 = z.object({
+  name: z.string().min(1).max(64),
+  scopes: z.array(z.string()).min(1),
+  domainWhitelist: z.array(z.string()).optional(),
+  mode: z.enum(['live', 'sandbox']).optional(),
+  factorProof: optionalFactorProof,
+});
+const inlineSchema3 = z.object({
+  id: z.string(),
+  key: z.string(),
+  prefix: z.string(),
+  mode: z.enum(['live', 'sandbox']),
+  attribution: surfacesView,
+});
+const inlineSchema4 = z.object({ key: z.string().min(8).max(200), request: requestSignWireSchema.optional() });
+const inlineSchema5 = z.object({
+  accessToken: z.string(),
+  expiresAt: z.string(),
+  userId: z.string().guid(),
+  keyId: z.string().guid(),
+  scopes: z.array(z.string()),
+  mode: z.enum(['live', 'sandbox']),
+  attribution: surfacesView,
+  rateLimit: keyRateLimitSchema.nullable().optional(),
+  apiVersionDefault: z.string().nullable().optional(),
+});
+const inlineSchema6 = z.object({ keyId: z.string().optional(), sessionId: z.string().optional() });
+const inlineSchema7 = z.object({
+  id: z.string().nullable(),
+  userId: z.string().nullable(),
+  attribution: surfacesView,
+});
+
 export function createApiKeyAttributionRouter(auth: AuthService) {
   return router({
     attribution: router({
-      /**
-       * Public: caller names session and/or API-key. Both missing → 412.
-       * Trade persists the three surfaces; identity does not write ledger.
-       */
       stamp: publicProcedure
-        .input(z.object({ sessionId: z.string().optional(), apiKeyId: z.string().optional() }))
+        .input(inlineSchema1)
         .output(surfacesView)
         .mutation(({ input }) => {
           try {
@@ -89,27 +114,12 @@ export function createApiKeyAttributionRouter(auth: AuthService) {
         }),
 
       mint: scopedProcedure('identity:write')
-        .input(
-          z.object({
-            name: z.string().min(1).max(64),
-            scopes: z.array(z.string()).min(1),
-            domainWhitelist: z.array(z.string()).optional(),
-            mode: z.enum(['live', 'sandbox']).optional(),
-            factorProof: optionalFactorProof,
-          }),
-        )
-        .output(
-          z.object({
-            id: z.string(),
-            key: z.string(),
-            prefix: z.string(),
-            mode: z.enum(['live', 'sandbox']),
-            attribution: surfacesView,
-          }),
-        )
+        .input(inlineSchema2)
+        .output(inlineSchema3)
         .mutation(async ({ ctx, input }) => {
           try {
             assertDelegateCannotGrant(ctx.principal.kid);
+            assertNotOrderKeyOnLegacyDoor(input.scopes);
             return await guardedApiKeyAction(
               auth,
               ctx.principal,
@@ -138,20 +148,8 @@ export function createApiKeyAttributionRouter(auth: AuthService) {
         }),
 
       exchange: publicProcedure
-        .input(z.object({ key: z.string().min(8).max(200), request: requestSignWireSchema.optional() }))
-        .output(
-          z.object({
-            accessToken: z.string(),
-            expiresAt: z.string(),
-            userId: z.string().guid(),
-            keyId: z.string().guid(),
-            scopes: z.array(z.string()),
-            mode: z.enum(['live', 'sandbox']),
-            attribution: surfacesView,
-            rateLimit: keyRateLimitSchema.nullable().optional(),
-            apiVersionDefault: z.string().nullable().optional(),
-          }),
-        )
+        .input(inlineSchema4)
+        .output(inlineSchema5)
         .mutation(async ({ input, ctx }) => {
           try {
             assertEdgeSignedRequest(ctx.service, input.request);
@@ -174,23 +172,58 @@ export function createApiKeyAttributionRouter(auth: AuthService) {
           }
         }),
 
-      assert: publicProcedure
-        .input(z.object({ keyId: z.string().optional(), sessionId: z.string().optional() }))
-        .output(
-          z.object({
-            id: z.string().nullable(),
-            userId: z.string().nullable(),
-            attribution: surfacesView,
-          }),
-        )
-        .mutation(async ({ input }) => {
+      assert: scopedOrServiceProcedure('identity:read')
+        .input(inlineSchema6)
+        .output(inlineSchema7)
+        .mutation(async ({ ctx, input }) => {
           try {
             const stamp = requireAttribution({ sessionId: input.sessionId, apiKeyId: input.keyId });
+            let liveKey: { id: string; userId: string } | null = null;
             if (stamp.apiKeyId) {
-              const live = await auth.assertApiKeyLive(stamp.apiKeyId);
-              return { id: live.id, userId: live.userId, attribution: attributedSurfaces(stamp) };
+              try {
+                liveKey = await auth.assertApiKeyLive(stamp.apiKeyId);
+              } catch (err) {
+                if (err instanceof AuthError && (err.code === 'auth.api_key_denied' || err.code === 'auth.api_key_revoked')) {
+                  throw new AuthError('API key not found', 'auth.not_found');
+                }
+                throw err;
+              }
+              if (ctx.caller.kind === 'principal' && liveKey.userId !== ctx.caller.principal.userId) {
+                throw new AuthError('API key not found', 'auth.not_found');
+              }
             }
-            return { id: stamp.sessionId, userId: null, attribution: attributedSurfaces(stamp) };
+            let liveSession: { id: string; userId: string } | null = null;
+            if (stamp.sessionId) {
+              try {
+                liveSession = await auth.assertSessionLive(stamp.sessionId);
+              } catch (err) {
+                if (err instanceof AuthError && (err.code === 'auth.session_denied' || err.code === 'auth.session_revoked')) {
+                  throw new AuthError('Session not found', 'auth.not_found');
+                }
+                throw err;
+              }
+              if (ctx.caller.kind === 'principal' && liveSession.userId !== ctx.caller.principal.userId) {
+                throw new AuthError('Session not found', 'auth.not_found');
+              }
+              if (liveKey && liveSession.userId !== liveKey.userId) {
+                throw new AuthError('Session not found', 'auth.not_found');
+              }
+            }
+            const verifiedStamp = {
+              sessionId: liveSession?.id ?? null,
+              apiKeyId: liveKey?.id ?? null,
+            };
+            if (liveKey) {
+              return { id: liveKey.id, userId: liveKey.userId, attribution: attributedSurfaces(verifiedStamp) };
+            }
+            if (!liveSession) {
+              throw new AuthError('Session not found', 'auth.not_found');
+            }
+            return {
+              id: liveSession.id,
+              userId: liveSession.userId,
+              attribution: attributedSurfaces(verifiedStamp),
+            };
           } catch (err) {
             mapAttributionErr(err);
           }
@@ -198,5 +231,3 @@ export function createApiKeyAttributionRouter(auth: AuthService) {
     }),
   });
 }
-
-export { ATTRIBUTION_MISSING };

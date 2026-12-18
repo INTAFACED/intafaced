@@ -16,7 +16,6 @@ const tiny = '0.000000000000000001';
 const markerKey = `intafaced:more:pending:${owner}:market`;
 const at = '2026-10-09T10:00:00.000Z';
 
-// Existing Market fixture inputs: ordinary App/Login/View, isolated typed reads only.
 async function network(context, price = tiny) {
   const calls = { reads: [], writes: [], errors: [] };
   const observe = (page) => page.on('pageerror', (error) => calls.errors.push(error.message));
@@ -95,7 +94,7 @@ async function geometry(row) {
     const text = amount.firstChild;
     last.setStart(text, text.textContent.length - 1);
     last.setEnd(text, text.textContent.length);
-    const button = element.querySelector('.market-catalogue-decision > :is(.button, .lt-button)');
+    const button = element.querySelector('.market-catalogue-decision > :is(.button, .lt-button, .lit-button)');
     const vendor = element.querySelector('.market-catalogue-facts code');
     const offer = element.querySelector('.market-catalogue-facts > div:nth-child(2) dd');
     const vendorRange = document.createRange();

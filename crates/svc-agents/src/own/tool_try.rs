@@ -1,12 +1,3 @@
-//! One call of one of the agent's tools in its open session (`own/routes.ts`, `own.tool.try`), and the approved run of
-//! a held call (`decideAndRun`), as the TypeScript answers them.
-//!
-//! The call's gates in order: the person's own agent and its session, the owner's own freeze, a request id already held
-//! (that request, whatever the rules say now), the reviewer's stored decision, then consent, the owner's baseline and
-//! the person's rule. A call a rule asks about is stored as one approval request and does not run, unless the person
-//! turned the reviewer on and it proceeds, which runs it once as the person's approval would. A call that may run goes
-//! through the session's guardrail (`act`) to its door; a tool with no door refuses `agents.tool_not_wired`.
-
 use service_kit::access::has_scope;
 use service_kit::edge::Principal;
 use service_kit::json::Json;
@@ -28,12 +19,9 @@ use crate::runtime::act::{ActError, ActInput, act};
 use crate::runtime::guardrails::{Guardrail, evaluate_tool_call, parse_guardrail};
 use crate::runtime::{self, Rt, RunError, SessionRecord, state_of};
 
-/// As many actions as the product agents allow a session, and the run route's own output ceiling.
 const OWN_MAX_ACTIONS: i64 = 60;
 const OWN_MAX_OUTPUT_TOKENS: i64 = 2048;
 
-/// `ownGuardrail`: the agent's saved tools that move no money and have a declared shape, each in its module; a write
-/// granted as a write that always needs approval at the runtime; the one run task; the agent's own cap per session.
 pub fn own_guardrail(agent: &store::OwnAgent) -> Result<Guardrail, OwnError> {
     own_guardrail_of(
         &agent.id,
@@ -44,7 +32,6 @@ pub fn own_guardrail(agent: &store::OwnAgent) -> Result<Guardrail, OwnError> {
     .map_err(OwnError::Thrown)
 }
 
-/// `ownGuardrail` over the parts of the agent it reads, for a caller that holds its own view of the agent (`team`).
 pub fn own_guardrail_of(
     id: &str,
     version: i64,
@@ -102,7 +89,6 @@ pub fn own_guardrail_of(
     parse_guardrail(&raw).map_err(|e| e.0)
 }
 
-/// `runError`: a run's refusal or fault reaches the person as its code.
 pub fn run_error(e: RunError) -> TrpcError {
     match e {
         RunError::Refused { refusal, .. } => {
@@ -117,13 +103,12 @@ pub fn run_error(e: RunError) -> TrpcError {
             TrpcError::caused(code, d.error.code, d.error.code)
         }
         RunError::Trpc(t) => t,
-        RunError::Store(_) | RunError::Other(_) => {
+        RunError::Store(_) | RunError::Other(_) | RunError::DefiniteRefusal(_) => {
             TrpcError::plain("INTERNAL_SERVER_ERROR", "agents.error.engine_unavailable")
         }
     }
 }
 
-/// `guard(fn, codeOf)` around one step: its refusal answered now with its code.
 fn guarded<T, E: Into<OwnError>>(
     r: Result<T, E>,
     code_of: fn(&str) -> Option<&'static str>,
@@ -131,7 +116,6 @@ fn guarded<T, E: Into<OwnError>>(
     r.map_err(|e| OwnError::Trpc(guard(e.into(), code_of)))
 }
 
-/// A step outside any `guard`: a refusal there is a plain fault, as tRPC answers an unknown error.
 fn unguarded<T>(r: Result<T, OwnError>) -> Result<T, OwnError> {
     r.map_err(|e| match e {
         OwnError::Refusal(r) => OwnError::Thrown(r.code),
@@ -143,7 +127,6 @@ fn trpc(code: &'static str, message: impl Into<String>) -> OwnError {
     OwnError::Trpc(TrpcError::plain(code, message))
 }
 
-/// `approvalRefused`.
 pub fn approval_refused(code: &str) -> Option<&'static str> {
     match code {
         "agents.approval.not_found" => Some("NOT_FOUND"),
@@ -155,13 +138,10 @@ pub fn approval_refused(code: &str) -> Option<&'static str> {
     }
 }
 
-/// `isPersonSession`: the person's own signed-in session, never a key, a sub-account or one without
-/// `identity:write`.
 pub fn is_person_session(p: &Principal) -> bool {
     p.kid.is_none() && p.sub_account.is_none() && has_scope(&p.scopes, "identity:write")
 }
 
-/// `ownedOwnSession`: the person's own agent and a session of it; not theirs, or not this agent's, is one answer.
 pub fn owned_own_session(
     pool: &Pool,
     user: &str,
@@ -178,12 +158,10 @@ pub fn owned_own_session(
     }
 }
 
-/// What a call and its run read besides the input.
 pub struct Call<'a> {
     pub x: Rt<'a>,
     pub own: &'a Own,
     pub principal: &'a Principal,
-    /// `forwardedPrincipalHeaders(ctx)`.
     pub forwarded: &'a [(String, String)],
 }
 
@@ -194,7 +172,6 @@ impl Call<'_> {
     fn user(&self) -> &str {
         &self.principal.user_id
     }
-    /// `runtime.publishApprovalRequests({ ownerId, requestId })`, whose fault never fails the call.
     fn announce(&self, request_id: &str) {
         let _ = publish_pending_approval_requests(
             self.x.pool,
@@ -209,20 +186,15 @@ impl Call<'_> {
     }
 }
 
-/// A tool's door answered with its own refusal reason; nothing was read or written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct DoorRefusal(String);
 
-/// A door refusal that answers the same however often it is retried: the request ends failed with it.
 const PERMANENT_DOOR_REFUSALS: [&str; 2] = ["ticket_missing", "desk_refused"];
 
 fn input_field<'a>(args: &'a [(String, String)], key: &str) -> Option<&'a str> {
     args.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
 }
 
-/// `decideAndRun`: approves a held request and runs it once, as the person's approval or the reviewer's proceed (`by`).
-/// The door and its input first, the owner's account, the session, the call's gates and the session's guardrail as
-/// they stand now; then one runner at a time on the request's own key. Returns the request and whether it had run.
 pub fn decide_and_run(
     c: &Call<'_>,
     stored: &Request,
@@ -239,7 +211,6 @@ pub fn decide_and_run(
         input_field(&stored.input, "body"),
     )
     .map_err(|reason| trpc("BAD_REQUEST", format!("agents.tool_refused.{reason}")))?;
-    // Fails closed: the owner's account must read active from identity before anything is approved or run.
     guarded(
         assert_owner_active(owner, c.desk(), c.x.rt.self_freeze.as_deref()),
         approval_refused,
@@ -267,7 +238,6 @@ pub fn decide_and_run(
     if already && call.ran_at.is_some() {
         return Ok((call, true));
     }
-    // One runner: a second approve while the first is running is refused, never a second run.
     if !approvals::claim_run(pool, owner, &call.id)? {
         return Err(trpc("CONFLICT", "agents.approval.running"));
     }
@@ -283,6 +253,7 @@ pub fn decide_and_run(
             tool: &call.tool,
             approved: Some(true),
             idempotency_key: None,
+            request_digest: None,
         },
         || match desk.comment_ticket(&comment, c.forwarded) {
             DeskComment::Missing => Err(DoorRefusal("ticket_missing".to_owned())),
@@ -309,7 +280,6 @@ pub fn decide_and_run(
         Err(failure) => {
             match &failure {
                 Err(DoorRefusal(reason)) if PERMANENT_DOOR_REFUSALS.contains(&reason.as_str()) => {
-                    // Refused for good: the request ends failed with the door's code, which the agent's call reads.
                     approvals::fail(
                         pool,
                         owner,
@@ -317,7 +287,6 @@ pub fn decide_and_run(
                         &format!("agents.tool_refused.{reason}"),
                     )?;
                 }
-                // Not reached, or the runtime refused: the request keeps its approval and approving again retries it.
                 _ => approvals::release_run(pool, owner, &call.id)?,
             }
             Err(match failure {
@@ -330,7 +299,6 @@ pub fn decide_and_run(
     }
 }
 
-/// The call's input as the record holds it: each field and its text, in its order.
 pub fn args_of(v: &Value) -> Vec<(String, String)> {
     match v {
         Value::Object(fields) => fields
@@ -341,7 +309,6 @@ pub fn args_of(v: &Value) -> Vec<(String, String)> {
     }
 }
 
-/// `wholeNumber`: a whole number as the person typed it, or none so the door refuses it as unset.
 fn whole_number(text: Option<&str>) -> Option<i64> {
     let value = js_trim(text.unwrap_or(""));
     (!value.is_empty() && value.len() <= 6 && value.bytes().all(|b| b.is_ascii_digit()))
@@ -367,7 +334,6 @@ fn waiting(tool: &str, data_class: &str, request: &Request) -> Json {
     ])
 }
 
-/// What `own.tool.try` is asked.
 pub struct TryInput<'a> {
     pub id: &'a str,
     pub session_id: &'a str,
@@ -376,7 +342,6 @@ pub struct TryInput<'a> {
     pub args: Vec<(String, String)>,
 }
 
-/// `own.tool.try`.
 pub fn tool_try(c: &Call<'_>, input: &TryInput<'_>) -> Result<Json, OwnError> {
     let pool = c.x.pool;
     let owner = c.user();
@@ -386,7 +351,6 @@ pub fn tool_try(c: &Call<'_>, input: &TryInput<'_>) -> Result<Json, OwnError> {
         assert_not_self_frozen(owner, c.x.rt.self_freeze.as_deref()),
         owner_forbidden,
     )?;
-    // A request id already held for the person is that request, whatever the rules say now: never a second call.
     let held = guarded(
         approvals::find(pool, owner, &session.id, input.request_id, tool, args),
         no_mapping,
@@ -399,7 +363,6 @@ pub fn tool_try(c: &Call<'_>, input: &TryInput<'_>) -> Result<Json, OwnError> {
         if latest.status == "approved" && latest.ran_at.is_some() {
             return Ok(ran(tool, data_class, latest.result));
         }
-        // A call the reviewer approved whose run did not finish is run again on the request's own key.
         if latest.status == "approved"
             && latest.decided_by.as_deref() == Some("reviewer")
             && is_person_session(c.principal)
@@ -413,7 +376,6 @@ pub fn tool_try(c: &Call<'_>, input: &TryInput<'_>) -> Result<Json, OwnError> {
         }
         return Ok(waiting(tool, data_class, &latest));
     }
-    // The reviewer's stored decision stands whatever the gates say now: a refused call stays refused on every retry.
     let stored_review = guarded(
         reviewer::find(pool, owner, &session.id, input.request_id, tool, args),
         no_mapping,
@@ -430,7 +392,6 @@ pub fn tool_try(c: &Call<'_>, input: &TryInput<'_>) -> Result<Json, OwnError> {
     )?;
     let data_class = gate.data_class();
     if let gates::Gate::Ask { rule_id, .. } = &gate {
-        // The session's own guardrail first, the approval itself left out: that is what this request asks.
         let state = state_of(pool, &session).map_err(|e| OwnError::Trpc(run_error(e)))?;
         if let Err(r) = evaluate_tool_call(&session.guardrail, &state, tool, Some(true), None) {
             return Err(trpc("FORBIDDEN", r.code));
@@ -449,7 +410,6 @@ pub fn tool_try(c: &Call<'_>, input: &TryInput<'_>) -> Result<Json, OwnError> {
                     return Ok(None);
                 }
                 let mut decided = reviewer::review_call(engine, tool, args);
-                // A proceed runs the call only where it can run as the person's approval would.
                 let door =
                     OWN_APPROVAL_DOORS.contains(&tool) && c.desk().is_some_and(|d| d.comments());
                 if decided.decision == "proceed" && !is_person_session(c.principal) {
@@ -482,7 +442,6 @@ pub fn tool_try(c: &Call<'_>, input: &TryInput<'_>) -> Result<Json, OwnError> {
             })(),
             no_mapping,
         )?;
-        // Refused: the step ends with the reviewer's typed refusal, no request is made and nothing runs.
         if review.as_ref().is_some_and(|r| r.decision == "refuse") {
             return Err(trpc("FORBIDDEN", "agents.review_refused"));
         }
@@ -508,11 +467,9 @@ pub fn tool_try(c: &Call<'_>, input: &TryInput<'_>) -> Result<Json, OwnError> {
             reviewer::link(pool, owner, &r.id, &request.id)?;
         }
         if proceed {
-            // The reviewer's proceed runs the call once, exactly as the person's approval would, on the request's key.
             return match decide_and_run(c, &request, "reviewer") {
                 Ok((done, _)) => Ok(ran(tool, data_class, done.result)),
                 Err(err) => {
-                    // Refused before it was approved: the call goes to the person after all, and they are told.
                     let now = unguarded(approvals::get(pool, owner, &request.id))?;
                     if now.status != "waiting" {
                         return Err(err);
@@ -523,16 +480,13 @@ pub fn tool_try(c: &Call<'_>, input: &TryInput<'_>) -> Result<Json, OwnError> {
                 }
             };
         }
-        // The person is told after the request's commit; a bus fault never fails the call (the sweep sends it).
         c.announce(&request.id);
         return Ok(waiting(tool, data_class, &request));
     }
-    // A tool with no door runs nothing; the catalogue names this refusal for every such tool.
     if !OWN_TOOL_DOORS.contains(&tool) {
         return Err(trpc("BAD_REQUEST", "agents.tool_not_wired"));
     }
     let law = c.x.rt.tier_laws.support.as_ref();
-    // A retried read runs the read again and is recorded again: it moves nothing and holds nothing.
     let acted = act(
         &c.x,
         &ActInput {
@@ -540,6 +494,7 @@ pub fn tool_try(c: &Call<'_>, input: &TryInput<'_>) -> Result<Json, OwnError> {
             tool,
             approved: None,
             idempotency_key: None,
+            request_digest: None,
         },
         || {
             desk::kb_search(

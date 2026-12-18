@@ -7,7 +7,6 @@ const businessKey = z.string().regex(/^[A-Za-z0-9:_-]{1,160}$/);
 const staffMessage = (kind: 'information_request' | 'call_invitation' | 'follow_up') =>
   z.object({ kind: z.literal(kind), activityId: id, staffText: z.string().trim().min(1).max(2000) }).strict();
 
-/** Only ops derives these facts from saved enquiries and reviewed staff actions. */
 export const guestNotificationSendInputSchema = z
   .object({
     businessKey,
@@ -37,10 +36,6 @@ export const guestNotificationCodeSchema = z.enum([
   'guest.delivery_in_progress',
 ]);
 
-/**
- * The evidence a guest mail receipt must hold for its status, shared by the ops guest route and the support verification
- * door (guest-verification.ts), which differ only in their codes.
- */
 export function guestReceiptEvidence(
   value: { status: string; attemptedAt: string | null; acceptedAt: string | null; code: string | null; reference: string | null },
   ctx: z.RefinementCtx,
@@ -63,7 +58,6 @@ export function guestReceiptEvidence(
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Acceptance cannot precede the attempt' });
 }
 
-/** Gateway acceptance is evidence of acceptance, never arrival or a completed review. */
 export const guestNotificationReceiptSchema = z
   .object({
     notificationId: id,
@@ -88,11 +82,9 @@ export const guestNotificationEraseReceiptSchema = z
   })
   .strict();
 
-/** Both operations use exact-body authenticated POSTs restricted to svc-ops. */
 export interface GuestNotificationsContract {
   send(context: Context, input: GuestNotificationSendInput): Promise<GuestNotificationReceipt>;
   get(context: Context, input: z.infer<typeof guestNotificationGetInputSchema>): Promise<GuestNotificationReceipt | null>;
-  /** Erase recipient/text; retain a minimal tombstone to refuse future sends. */
   eraseSubmission(
     context: Context,
     input: z.infer<typeof guestNotificationEraseInputSchema>,

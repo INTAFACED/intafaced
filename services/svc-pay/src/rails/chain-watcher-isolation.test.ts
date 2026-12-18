@@ -1,19 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   CryptoChainWatcher,
+  cursorOf,
   MemoryChainWatcherCursorStore,
   MemoryChainWatcherDeadLetterStore,
   type ChainWatcherChain,
 } from './chain-watcher.js';
 import type { FinalizedInbound } from './evm-chain.js';
 
-/**
- * One failed delivery must not stop the watcher for everyone else.
- *
- * Before: the first non-2xx (or a thrown fetch) ended the tick, so every later inbound, for every other merchant's
- * address, waited behind it. The delivery id was `chain:<tx>:<address>`, so two logs of one transaction to one
- * address shared an id and the second was dropped as a duplicate at the book.
- */
 const SECRET = 'x'.repeat(32);
 const A = '0x00000000000000000000000000000000000000a1';
 const B = '0x00000000000000000000000000000000000000b2';
@@ -34,7 +28,6 @@ function inbound(address: string, txHash: string, blockNumber: bigint, logIndex:
   };
 }
 
-/** Same marking rule as EvmLiveChain: one call marks the earliest unmarked inbound at that address. */
 function fakeChain(items: FinalizedInbound[]): ChainWatcherChain & { marked: string[] } {
   const done = new Set<FinalizedInbound>();
   const marked: string[] = [];
@@ -42,6 +35,7 @@ function fakeChain(items: FinalizedInbound[]): ChainWatcherChain & { marked: str
     marked,
     refresh: async () => undefined,
     drainFinalized: () => items.filter((i) => !done.has(i)),
+    undeliveredInbound: () => items.filter((i) => !done.has(i)).map(cursorOf),
     markFinalizedEmitted: (address) => {
       marked.push(address);
       const first = items.find((i) => !done.has(i) && i.address.toLowerCase() === address.toLowerCase());
@@ -175,7 +169,6 @@ describe('CryptoChainWatcher — dead letter', () => {
         lastStatus: 502,
       }),
     ]);
-    // the next inbound at that address is delivered on the same or the following tick
     await watcher.tick();
     expect(chain.marked).toEqual([A, A]);
     expect((await cursors.load('crypto-native'))?.txHash).toBe('0xab');

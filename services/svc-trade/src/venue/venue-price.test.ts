@@ -5,8 +5,6 @@ import { venueBoundPrice } from './venue-price.js';
 
 const a = parseAmount;
 
-// The venue adapter's own check (the one that answered the beta "price 62744.2 has 6 significant figures") takes
-// every worst price svc-trade computes, on every market shape, and each stays beyond the price it was computed from.
 describe('venueBoundPrice: every computed worst price is one the venue takes', () => {
   it('BTC-PERP (szDecimals 5, tick 0.1) at the beta’s refused price', () => {
     const tick = unit(PERP_MAX_DECIMALS - 5);
@@ -21,7 +19,7 @@ describe('venueBoundPrice: every computed worst price is one the venue takes', (
       for (let sz = 0; sz <= 5; sz += 1) {
         const tick = unit((kind === 'spot' ? SPOT_MAX_DECIMALS : PERP_MAX_DECIMALS) - sz);
         for (const ref of ['62432', '3012.34', '10', '1.2345', '0.012345', '99999', '123456']) {
-          if (a(ref) % tick !== 0n) continue; // a best price is always on its own market's tick
+          if (a(ref) % tick !== 0n) continue;
           for (const bps of [1n, 5n, 50n, 500n]) {
             for (const side of ['buy', 'sell'] as const) {
               const reference = a(ref);
@@ -31,7 +29,6 @@ describe('venueBoundPrice: every computed worst price is one the venue takes', (
               const out = venueBoundPrice(side, { moved, reference, tick });
               const label = `${kind} sz ${sz} ${ref} ${bps}bps ${side} → ${out}`;
               expect(priceProblem(out, sz, kind), label).toBeNull();
-              // Beyond the reference, so the order has room; at most one price step past the cap.
               expect(compare(out, reference) * (side === 'buy' ? 1 : -1), label).toBeGreaterThan(0);
             }
           }

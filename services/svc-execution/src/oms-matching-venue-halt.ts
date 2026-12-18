@@ -1,11 +1,3 @@
-/**
- * Matching venue halt-all for TWAP/VWAP/POV start / approve / release (M25 / M03).
- *
- * Consume matching GET /markets (`venueHalted`). Missing source refuses —
- * never invent live, never invent a halt, never POST /halt-all, never invent
- * an operator. One-market halt is a different door.
- */
-
 export type MatchingVenueHalt = {
   readonly venueHalted: boolean;
 };
@@ -17,8 +9,7 @@ export type MatchingVenueHaltRefuse =
 export type MatchingVenueHaltPort =
   MatchingVenueHalt | (() => MatchingVenueHalt | Promise<MatchingVenueHalt | null | undefined> | null | undefined) | null | undefined;
 
-/** Matching halt-all body only. Never invent a halt from an array or a string. */
-export function optionalVenueHalted(body: unknown): boolean | undefined {
+function optionalVenueHalted(body: unknown): boolean | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const rec = body as Record<string, unknown>;
   const raw = rec.venueHalted ?? rec.venue_halted;
@@ -26,7 +17,6 @@ export function optionalVenueHalted(body: unknown): boolean | undefined {
   return raw;
 }
 
-/** Trimmed matching base, or null. Empty is missing — never invent localhost. */
 export function readMatchingUrl(value: string | null | undefined): string | null {
   if (value === undefined || value === null) return null;
   const trimmed = value.trim();
@@ -65,10 +55,6 @@ export interface LoadMatchingVenueHaltOptions {
   readonly fetch?: typeof globalThis.fetch;
 }
 
-/**
- * Matching GET /markets. Transport / non-OK / parse / missing `venueHalted`
- * → unavailable (fail-closed, not live). Never POST /halt-all.
- */
 export async function loadMatchingVenueHalt(options: LoadMatchingVenueHaltOptions): Promise<MatchingVenueHalt | undefined> {
   const base = readMatchingUrl(options.matchingUrl);
   if (!base) return undefined;

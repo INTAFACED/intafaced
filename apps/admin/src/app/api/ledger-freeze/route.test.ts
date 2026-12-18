@@ -2,38 +2,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET, POST } from './route';
 import { proposeInputFor } from '@/lib/desk/approval-hash';
 import { decodePacket, type DeskRequest } from '@/lib/desk/approval-packet';
+import { treasuryToken } from '@/testing/recon-alert-fixtures.test-util';
+import { configureFounderEnv, founderRequest, stubFounderFetch, TEST_FOUNDER_USER } from '@/testing/founder-request.test-util';
 
-const gate = vi.hoisted(() => ({
-  bff: vi.fn<() => Promise<Response | null>>(async () => null),
-  session: vi.fn<() => Promise<unknown>>(),
-}));
-vi.mock('@/lib/admin-bff-gate', () => ({ adminBffGate: gate.bff, adminBffSession: gate.session }));
-
-const FOUNDER = '11111111-1111-4111-8111-111111111111';
-const founderCtx = {
-  session: {
-    userId: FOUNDER,
-    accessToken: 'founder-access-token',
-    refreshToken: 'r',
-    expiresAt: '2030-01-01T00:00:00.000Z',
-    issuedAt: '2026-01-01T00:00:00.000Z',
-    csrf: 'c'.repeat(43),
-  },
-  config: { origin: 'https://admin.example', edgeUrl: 'http://isolated-edge:4000', key: Buffer.alloc(32, 1) },
-};
+const FOUNDER = TEST_FOUNDER_USER;
+const TREASURY = treasuryToken(FOUNDER);
 const original = { ...process.env };
 const VERSION = '2026-10-17 03:00:00.123456+00';
 const freeze: DeskRequest = { kind: 'ledger.freeze', reason: 'reconciliation mismatch on USD', version: VERSION };
 const unfreeze: DeskRequest = { kind: 'ledger.unfreeze', version: VERSION };
-const post = (body: unknown) =>
+const post = (body: unknown, opts?: Parameters<typeof founderRequest>[2]) =>
   POST(
-    new Request('http://admin.example/api/ledger-freeze', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    }),
+    founderRequest(
+      '/api/ledger-freeze',
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      opts,
+    ),
   );
-const get = () => GET(new Request('http://admin.example/api/ledger-freeze'));
+const get = (opts?: Parameters<typeof founderRequest>[2]) => GET(founderRequest('/api/ledger-freeze', {}, opts));
 const record = (frozen: boolean, extra: Record<string, unknown> = {}) => ({
   frozen,
   reason: frozen ? (freeze.kind === 'ledger.freeze' ? freeze.reason : null) : null,
@@ -56,58 +46,40 @@ const approvalRow = (request: DeskRequest) => {
 };
 
 beforeEach(() => {
-  process.env.EDGE_URL = 'http://isolated-edge:4000';
-  process.env.ADMIN_TREASURY_TOKEN = 'isolated-treasury-token';
-  gate.session.mockResolvedValue(founderCtx);
-  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  configureFounderEnv('http://isolated-edge:4000');
+  process.env.ADMIN_TREASURY_TOKEN = TREASURY;
 });
 afterEach(() => {
-  vi.restoreAllMocks();
-  process.env = { ...original };
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
-  gate.bff.mockReset();
-  gate.bff.mockResolvedValue(null);
-  gate.session.mockReset();
+  process.env = { ...original };
 });
 
 describe('ledger GET', () => {
   it('a refused founder gate returns before the network', async () => {
     const fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
-    gate.bff.mockResolvedValueOnce(Response.json({ code: 'admin.session_required' }, { status: 401 }));
-    expect((await get()).status).toBe(401);
+    stubFounderFetch(fetchMock);
+    expect((await get({ signedIn: false })).status).toBe(401);
     expect(fetchMock).not.toHaveBeenCalled();
   });
   it('malformed 2xx read becomes 502 rather than default not-frozen', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => Response.json({})),
-    );
+    stubFounderFetch(vi.fn(async () => Response.json({})));
     const res = await get();
     expect(res.status).toBe(502);
     expect(await res.json()).toMatchObject({ kind: 'invalid_response', state: null, upstreamStatus: 200 });
   });
   it('403/404 read keeps refusal/route-absence, never inventing a missing storage row', async () => {
     for (const status of [403, 404]) {
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(async () => Response.json({ error: 'Opaque refusal', code: 'edge.no_route' }, { status })),
-      );
+      stubFounderFetch(vi.fn(async () => Response.json({ error: 'Opaque refusal', code: 'edge.no_route' }, { status })));
       const res = await get();
       expect(res.status).toBe(status);
       expect((await res.json()).state).toBeNull();
     }
   });
   it('passes the ledger’s version token through when it returns one, and omits it when it does not', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => Response.json(record(false, { version: VERSION }))),
-    );
+    stubFounderFetch(vi.fn(async () => Response.json(record(false, { version: VERSION }))));
     expect((await (await get()).json()).state).toMatchObject({ version: VERSION });
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => Response.json(record(false))),
-    );
+    stubFounderFetch(vi.fn(async () => Response.json(record(false))));
     expect((await (await get()).json()).state).not.toHaveProperty('version');
   });
 });
@@ -115,13 +87,14 @@ describe('ledger GET', () => {
 describe('ledger POST refuses before it sends anything', () => {
   const never = () => {
     const fn = vi.fn();
-    vi.stubGlobal('fetch', fn);
+    stubFounderFetch(fn);
     return fn;
   };
   it('a refused founder session returns before the network', async () => {
     const fn = never();
-    gate.session.mockResolvedValueOnce(Response.json({ code: 'admin.session_origin' }, { status: 403 }));
-    expect((await post({ step: 'propose', request: freeze, confirm: 'FREEZE LEDGER' })).status).toBe(403);
+    expect((await post({ step: 'propose', request: freeze, confirm: 'FREEZE LEDGER' }, { origin: 'https://evil.example' })).status).toBe(
+      403,
+    );
     expect(fn).not.toHaveBeenCalled();
   });
   it('the old single-call body is not accepted: there is no one-person freeze', async () => {
@@ -170,7 +143,7 @@ describe('ledger POST refuses before it sends anything', () => {
         result: { data: { ...approvalRow(freeze), status: 'REJECTED', approverId: '22222222-2222-4222-8222-222222222222' } },
       }),
     );
-    vi.stubGlobal('fetch', fn);
+    stubFounderFetch(fn);
     for (const step of ['propose', 'approve', 'execute']) {
       const res = await post({ step, request: freeze, confirm: 'FREEZE LEDGER', approvalId: 'appr_1', operationId: 'op_1' });
       expect(res.status).toBe(503);
@@ -184,7 +157,7 @@ describe('ledger POST refuses before it sends anything', () => {
 describe('ledger POST runs the two-founder steps', () => {
   it('propose binds the approval to the ledger’s own version, as the founder', async () => {
     const fn = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ result: { data: approvalRow(freeze) } }));
-    vi.stubGlobal('fetch', fn);
+    stubFounderFetch(fn);
     const res = await post({ step: 'propose', request: freeze, confirm: 'FREEZE LEDGER' });
     expect(res.status).toBe(200);
     const read = decodePacket((await res.json()).packet);
@@ -201,7 +174,7 @@ describe('ledger POST runs the two-founder steps', () => {
 
   it('executing a freeze sends the trimmed reason and the approval ids to the edge with the treasury credential', async () => {
     const fn = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ ...record(true), confirmOperatorId: 'checker' }));
-    vi.stubGlobal('fetch', fn);
+    stubFounderFetch(fn);
     const res = await post({
       step: 'execute',
       request: { ...freeze, reason: '  reconciliation mismatch on USD  ' },
@@ -212,7 +185,7 @@ describe('ledger POST runs the two-founder steps', () => {
     expect(await res.json()).toMatchObject({ ok: true, step: 'execute' });
     const [url, init] = fn.mock.calls[0]!;
     expect(url).toBe('http://isolated-edge:4000/admin/ledger/freeze');
-    expect((init!.headers as Record<string, string>).authorization).toBe('Bearer isolated-treasury-token');
+    expect((init!.headers as Record<string, string>).authorization).toBe(`Bearer ${TREASURY}`);
     expect(JSON.parse(init!.body as string)).toEqual({
       reason: 'reconciliation mismatch on USD',
       approvalId: 'appr_1',
@@ -223,7 +196,7 @@ describe('ledger POST runs the two-founder steps', () => {
 
   it('executing an unfreeze sends no reason and posts to unfreeze', async () => {
     const fn = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ ...record(false), confirmOperatorId: 'checker' }));
-    vi.stubGlobal('fetch', fn);
+    stubFounderFetch(fn);
     const res = await post({ step: 'execute', request: unfreeze, confirm: 'UNFREEZE LEDGER', approvalId: 'appr_1', operationId: 'op_1' });
     expect(await res.json()).toMatchObject({ ok: true });
     expect(fn.mock.calls[0]![0]).toBe('http://isolated-edge:4000/admin/ledger/unfreeze');
@@ -231,17 +204,13 @@ describe('ledger POST runs the two-founder steps', () => {
   });
 
   it('a 200 that shows the wrong state is not reported as applied', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => Response.json(record(false))),
-    );
+    stubFounderFetch(vi.fn(async () => Response.json(record(false))));
     const res = await post({ step: 'execute', request: freeze, confirm: 'FREEZE LEDGER', approvalId: 'appr_1', operationId: 'op_1' });
     expect(await res.json()).toMatchObject({ ok: false, refusal: { changed: 'unknown' } });
   });
 
   it('"first reason stands" (already frozen) is a definite refusal', async () => {
-    vi.stubGlobal(
-      'fetch',
+    stubFounderFetch(
       vi.fn(async () => Response.json({ message: 'already frozen by reconciliation', code: 'ledger.freeze_attributed' }, { status: 409 })),
     );
     const res = await post({ step: 'execute', request: freeze, confirm: 'FREEZE LEDGER', approvalId: 'appr_1', operationId: 'op_1' });
@@ -250,8 +219,7 @@ describe('ledger POST runs the two-founder steps', () => {
   });
 
   it('"not approved yet" relayed by the edge changed nothing', async () => {
-    vi.stubGlobal(
-      'fetch',
+    stubFounderFetch(
       vi.fn(async () =>
         Response.json(
           { error: 'identity refused consume (412) [action_approval.not_approved]', code: 'action_approval.consume_failed' },
@@ -264,8 +232,7 @@ describe('ledger POST runs the two-founder steps', () => {
   });
 
   it('an unreachable ledger behind the edge is a definite "nothing was sent to it"', async () => {
-    vi.stubGlobal(
-      'fetch',
+    stubFounderFetch(
       vi.fn(async () =>
         Response.json({ error: 'This edge is not configured to reach svc-ledger', code: 'edge.ledger_unreachable' }, { status: 503 }),
       ),
@@ -275,8 +242,7 @@ describe('ledger POST runs the two-founder steps', () => {
   });
 
   it('a dropped connection is "not known"', async () => {
-    vi.stubGlobal(
-      'fetch',
+    stubFounderFetch(
       vi.fn(async () => {
         throw new Error('socket hang up');
       }),

@@ -12,6 +12,7 @@ import {
 import { ApiKeyOriginError, bindApiKeyOriginAllowlist, normalizeOrigin } from './auth/auth-service-origin.js';
 import { unbindApiKeyOriginAllowlist } from './auth/unbind-api-key-origin.js';
 import { mintApiKeyWithOriginAllowlist } from './auth/mint-api-key-origin.js';
+import { assertNotOrderKeyOnLegacyDoor } from './auth/api-key-signs-by-default.js';
 import type { ApiKeyMinter } from './auth/mint-api-key-ip.js';
 
 async function currentList(sql: Queryable, userId: string, keyId: string): Promise<string[]> {
@@ -21,15 +22,30 @@ async function currentList(sql: Queryable, userId: string, keyId: string): Promi
   return rows[0]?.domain_whitelist ?? [];
 }
 
-/**
- * Top-level bind / unbind / mint (not nested under apiKeys) so mergeRouters cannot
- * replace apiKeys.exchange. identity:write. Invalid origins refuse.
- */
+const inlineSchema1 = z.object({ keyId: z.string().guid(), origins: z.array(z.string()), factorProof: optionalFactorProof });
+const inlineSchema2 = z.object({ id: z.string().guid(), originAllowlist: z.array(z.string()) });
+const inlineSchema3 = z.object({ keyId: z.string().guid(), origin: z.string(), factorProof: optionalFactorProof });
+const inlineSchema4 = z.object({ id: z.string().guid(), originAllowlist: z.array(z.string()) });
+const inlineSchema5 = z.object({
+  name: z.string().min(1).max(64),
+  scopes: z.array(z.string()).min(1),
+  origins: z.array(z.string()),
+  factorProof: optionalFactorProof,
+  mode: z.enum(['live', 'sandbox']).optional(),
+});
+const inlineSchema6 = z.object({
+  id: z.string(),
+  key: z.string(),
+  prefix: z.string(),
+  mode: z.enum(['live', 'sandbox']),
+  originAllowlist: z.array(z.string()),
+});
+
 export function createApiKeyOriginRouter(sql: Sql, minter: ApiKeyMinter, gate: ApiKeyFactorGate) {
   return router({
     bindApiKeyOriginAllowlist: scopedProcedure('identity:write')
-      .input(z.object({ keyId: z.string().guid(), origins: z.array(z.string()), factorProof: optionalFactorProof }))
-      .output(z.object({ id: z.string().guid(), originAllowlist: z.array(z.string()) }))
+      .input(inlineSchema1)
+      .output(inlineSchema2)
       .mutation(async ({ ctx, input }) => {
         try {
           assertDelegateCannotGrant(ctx.principal.kid);
@@ -58,8 +74,8 @@ export function createApiKeyOriginRouter(sql: Sql, minter: ApiKeyMinter, gate: A
         }
       }),
     unbindApiKeyOriginAllowlist: scopedProcedure('identity:write')
-      .input(z.object({ keyId: z.string().guid(), origin: z.string(), factorProof: optionalFactorProof }))
-      .output(z.object({ id: z.string().guid(), originAllowlist: z.array(z.string()) }))
+      .input(inlineSchema3)
+      .output(inlineSchema4)
       .mutation(async ({ ctx, input }) => {
         try {
           assertDelegateCannotGrant(ctx.principal.kid);
@@ -88,27 +104,12 @@ export function createApiKeyOriginRouter(sql: Sql, minter: ApiKeyMinter, gate: A
         }
       }),
     mintApiKeyWithOriginAllowlist: scopedProcedure('identity:write')
-      .input(
-        z.object({
-          name: z.string().min(1).max(64),
-          scopes: z.array(z.string()).min(1),
-          origins: z.array(z.string()),
-          factorProof: optionalFactorProof,
-          mode: z.enum(['live', 'sandbox']).optional(),
-        }),
-      )
-      .output(
-        z.object({
-          id: z.string(),
-          key: z.string(),
-          prefix: z.string(),
-          mode: z.enum(['live', 'sandbox']),
-          originAllowlist: z.array(z.string()),
-        }),
-      )
+      .input(inlineSchema5)
+      .output(inlineSchema6)
       .mutation(async ({ ctx, input }) => {
         try {
           assertDelegateCannotGrant(ctx.principal.kid);
+          assertNotOrderKeyOnLegacyDoor(input.scopes);
           return await guardedApiKeyAction(gate, ctx.principal, input.factorProof, { action: 'create', scopes: input.scopes }, (scope) =>
             mintApiKeyWithOriginAllowlist(scope, scope.tx, {
               userId: ctx.principal.userId,

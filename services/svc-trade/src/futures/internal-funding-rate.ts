@@ -1,65 +1,30 @@
-/**
- * Internal funding-rate publish (trade.futures residual).
- *
- * S2S only — oracle/ops publish rates here. Never invents a rate on GET;
- * public surface only reflects what was published.
- */
 import type { FastifyInstance } from 'fastify';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 import { payloadHash, type ApprovalBook, type AuditWrite } from '../admin/common.js';
 import { periodIdFor, type FundingRateEntry } from './funding-rate-source.js';
+import { fundingPeriodIdRefusal } from './funding-settlement.js';
 import { assertFundingRateWithinBound, FundingRateBoundError } from './funding-rate-bound.js';
 import type { FundingHistoryRow } from './funding-history.js';
 
-export const FUNDING_PUBLISH_TWO_APPROVALS_REQUIRED = 'trade.funding_publish_two_approvals_required' as const;
-export const FUNDING_PUBLISH_APPROVERS_NOT_DISTINCT = 'trade.funding_publish_approvers_not_distinct' as const;
+const FUNDING_PUBLISH_TWO_APPROVALS_REQUIRED = 'trade.funding_publish_two_approvals_required' as const;
+const FUNDING_PUBLISH_APPROVERS_NOT_DISTINCT = 'trade.funding_publish_approvers_not_distinct' as const;
 
-/** Clock-skew allowance on a publisher's `asOfMs`. Anything beyond is refused. */
 const FUTURE_SKEW_MS = 60_000;
 
 export interface InternalFundingRateDeps {
   internalSecret: string;
-  /** Per-service keys (S2S v3). Unset: the shared secret alone, as before. */
   readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
   publishFundingRate: (entry: FundingRateEntry) => void;
-  /**
-   * Absolute max |rate| (TRADE_FUTURES_FUNDING_MAX_ABS_RATE).
-   * Null = unconfigured → refuse publish (fail-closed; no invented ceiling).
-   */
   maxAbsRate: string | null;
-  /** Optional clock for asOf default. */
   now?: () => number;
-  /**
-   * Append-only history. Called once, after a consumed four-eyes approval,
-   * and not on a replay of the same market, period and rate.
-   */
   recordFundingHistory?: (row: FundingHistoryRow) => void;
-  /**
-   * Identity approval book. Null refuses: a missing book never allows a publish.
-   * Free-text operator names are not an approval.
-   */
   approvals: ApprovalBook | null;
-  /**
-   * Operator audit (`trade.operator_audit`), one row per stored publish carrying both approver ids.
-   * Absent in isolated tests only; production wires `writeOperatorAudit`.
-   */
   writeAudit?: (row: AuditWrite) => Promise<unknown>;
-  /**
-   * Isolated tests install retention. Production index already called
-   * `retainRawBody` on the same Fastify instance.
-   */
   installRawBody?: boolean;
 }
 
-/**
- * POST /internal/futures/funding-rate
- * Body: { marketId, rate, periodId?, asOfMs?, approvals: [{ approvalId, operationId }, { approvalId, operationId }] }
- * (each slot carries its approval row and the operationId identity minted for that row, so they can never mispair)
- * Auth: service headers (INTERNAL_SERVICE_SECRET), then TWO consumed four-eyes approvals by two distinct
- * approvers, neither of whom requested either approval (RC-derivatives-01).
- */
 function publishKey(marketId: string, periodId: string, rate: string): string {
   return `${marketId}\n${periodId}\n${rate}`;
 }
@@ -110,9 +75,6 @@ export function registerInternalFundingRate(app: FastifyInstance, deps: Internal
       });
     }
 
-    // Magnitude bound BEFORE the rate book accepts anything. An absurd rate
-    // ("1000000") must never become the published quote a tick settles against.
-    // Unset max is refuse, not invent (owner residual D2).
     try {
       assertFundingRateWithinBound(rate, deps.maxAbsRate);
     } catch (err) {
@@ -127,13 +89,6 @@ export function registerInternalFundingRate(app: FastifyInstance, deps: Internal
     if (!Number.isFinite(asOfMs) || asOfMs < 0) {
       return reply.code(400).send({ error: 'trade.funding_rate_publish_invalid', message: 'asOfMs invalid' });
     }
-    // A future `asOfMs` is not a harmless oddity. `isRateFresh` requires
-    // `now >= asOf`, so one publish stamped past the horizon makes `quote()`
-    // return null for that market FOREVER — funding silently stops being
-    // collected and the tick only writes skip rows. The same value makes
-    // `new Date(asOfMs).toISOString()` throw, which the public
-    // `GET /api/v1/funding-rate/:symbol` handler does not catch, so that
-    // symbol 500s permanently too. One clock-skew allowance, then refuse.
     if (asOfMs > nowMs + FUTURE_SKEW_MS) {
       return reply.code(400).send({
         error: 'trade.funding_rate_publish_invalid',
@@ -142,35 +97,6 @@ export function registerInternalFundingRate(app: FastifyInstance, deps: Internal
       });
     }
 
-    // The period must be NAMED by the publisher. It is never derived from the
-    // clock, and that is the same "never invent" rule as the rate itself.
-    //
-    // A funding period is a product fact — a window with a start, a length and
-    // an anchor — and its identity is the only thing standing between a trader
-    // and repeat settlement: `runFundingTick` skips a period it has already
-    // settled, and it does so by id. Deriving that id from `asOfMs` defeated it
-    // completely, because `toISOString()` is MILLISECOND resolution. An oracle
-    // republishing the same rate every 60s minted a brand-new unsettled period
-    // on every publish, so every trader was charged a full period again on
-    // every tick. No crash required — that is ordinary polling behaviour.
-    //
-    // Bucketing the clock to 8h would swap one invention for another: doctrine
-    // says funding is every 8h but names no anchor, so the service would be
-    // choosing where the boundary falls. Refusing is the honest answer.
-    //
-    // WHAT THIS DOES NOT DO, stated plainly so the next reader does not see a
-    // fixed file: requiring a name BOUNDS NOTHING BY ITSELF. A publisher that
-    // sends `periodStartIso: new Date().toISOString()` on every poll gets a
-    // fresh period every poll and the original over-charge, and that is the
-    // most obvious way an author satisfies a new required field. What the
-    // checks below buy is a smaller surface — the id must be a real instant,
-    // canonicalised, and scoped to its own market — which takes it from "any
-    // string" to "any valid instant". That is a reduction, not a bound.
-    //
-    // The bound is the ANCHOR: rejecting an instant that is not on the market's
-    // funding boundary. That boundary is exactly the product fact this refuses
-    // to invent, so it has to arrive as per-market config, not as a constant
-    // here. Until it does, this endpoint trusts its publisher on cadence.
     const rawPeriodId = req.body?.periodId?.trim();
     const rawStartIso = req.body?.periodStartIso?.trim();
     if (!rawPeriodId && !rawStartIso) {
@@ -184,12 +110,6 @@ export function registerInternalFundingRate(app: FastifyInstance, deps: Internal
 
     let periodId: string;
     if (rawPeriodId) {
-      // A supplied id must belong to the market it is published for.
-      // `funding_periods` is keyed on `period_id` ALONE, so one id copy-pasted
-      // across two markets means the second market's period reads as already
-      // settled and its longs and shorts never exchange collateral — no error,
-      // no log. `markSettled` also infers `market_id` by slicing to the first
-      // colon, so an id without this prefix writes a garbage attribution.
       if (rawPeriodId !== marketId && !rawPeriodId.startsWith(`${marketId}:`)) {
         return reply.code(400).send({
           error: 'trade.funding_rate_publish_invalid',
@@ -198,13 +118,6 @@ export function registerInternalFundingRate(app: FastifyInstance, deps: Internal
       }
       periodId = rawPeriodId;
     } else {
-      // Canonicalise the instant before it becomes an identity.
-      //
-      // `periodIdFor` is a bare concat, so `...T22:13:20.000Z`,
-      // `...T22:13:20Z` and `...T00:13:20+02:00` are the SAME moment and three
-      // different chargeable periods. An oracle that changes its date library —
-      // or a second publisher with a different one — double-charges without
-      // anyone changing a period.
       const parsed = Date.parse(rawStartIso!);
       if (!Number.isFinite(parsed)) {
         return reply.code(400).send({
@@ -213,6 +126,14 @@ export function registerInternalFundingRate(app: FastifyInstance, deps: Internal
         });
       }
       periodId = periodIdFor(marketId, new Date(parsed).toISOString());
+    }
+
+    const doorRefusal = fundingPeriodIdRefusal(periodId);
+    if (doorRefusal !== null) {
+      return reply.code(400).send({
+        error: 'trade.funding_rate_publish_invalid',
+        message: `periodId cannot settle through the ledger's funding door (no whitespace; at most 110 characters): ${doorRefusal}`,
+      });
     }
 
     const rawEndIso = req.body?.periodEndIso?.trim();
@@ -256,11 +177,6 @@ export function registerInternalFundingRate(app: FastifyInstance, deps: Internal
       });
     }
 
-    // The service secret authenticates the caller. It is not an approval.
-    // RC-derivatives-01: a rate that moves every open perpetual's funding legs needs TWO consumed approvals
-    // from the existing identity ApprovalBook, bound to the same payload hash. The single `approvalId` form
-    // is gone: a body that only carries it is refused like a body with none. Bound and ceiling checks above
-    // already ran, so a refused rate burns no approval.
     const nonBlank = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0;
     const pairs = (raw: unknown): Array<{ approvalId: string; operationId: string }> | null => {
       if (!Array.isArray(raw) || raw.length !== 2) return null;
@@ -302,11 +218,6 @@ export function registerInternalFundingRate(app: FastifyInstance, deps: Internal
         markPrice,
       }),
     };
-    // Fails closed: both are consumed before any write, and any refused consume returns 403 with nothing
-    // stored. A consume that succeeded stays consumed (single use) even when the other fails; the operators
-    // request again and the rate is never half stored.
-    // The approver of a row is only known once identity consumes it, so the distinct-approver check below
-    // runs after both consumes: a refused pair leaves BOTH approvals spent, and the operators request again.
     const consumed: Array<{ approverId: string; requesterId: string }> = [];
     for (const { approvalId, operationId } of approvals) {
       const result = await deps.approvals.consume({ ...consumeInput, approvalId, operationId });
@@ -331,7 +242,6 @@ export function registerInternalFundingRate(app: FastifyInstance, deps: Internal
     }
     const approverIds = consumed.map((c) => c.approverId);
 
-    // The audit row is written first: a publish that cannot be audited is not stored.
     await deps.writeAudit?.({
       id: `funding.publish:${marketId}:${periodId}:${rate}`,
       kind: 'futures.funding_rate.publish',

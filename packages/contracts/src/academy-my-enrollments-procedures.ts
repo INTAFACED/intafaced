@@ -1,10 +1,7 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-academy `myEnrollments.*`, one record per call: svc-academy mounts each (`mountRecord`) and every app caller calls it by its record. */
-
-const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
+const base = { service: 'svc-academy', module: 'academy', transport: 'trpc', refusals: {} } as const;
 
 export const enrollmentOut = z.object({
   userId: z.string().guid(),
@@ -18,8 +15,5 @@ export const ACADEMY_MY_ENROLLMENTS = defineProcedure({
   kind: 'query',
   path: 'myEnrollments',
   access: { caller: 'scope', scope: 'academy:read', module: 'academy' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.array(enrollmentOut),
-  samples: [{ verdict: 'accept' }],
 });

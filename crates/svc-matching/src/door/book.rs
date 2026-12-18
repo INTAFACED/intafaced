@@ -1,10 +1,3 @@
-//! The `book` slice's doors, past the caller and input checks (`router.ts`): each turns the checked input into the
-//! engine's call and writes the engine's answer as the TypeScript writes it.
-//!
-//! The `triggers` slice's parts ride the same doors: a stop, a stop-limit, an OCO, a trailing stop and a dated expiry
-//! are submits, and `POST /markets/:marketId/mark` walks the trailing stops. The `liquidity` slice's parts (an iceberg,
-//! a peg, all-or-none, an auction) and the `spreads` slice's options and combos are submits too.
-
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::schema::Value;
@@ -38,12 +31,10 @@ pub(super) fn text(v: &Value) -> String {
     v.as_str().unwrap_or("").to_owned()
 }
 
-/// A checked decimal string (`parseAmount`); the schema has already refused anything else.
 pub(super) fn amount(v: &Value) -> Result<Amount, String> {
     parse_amount(v.as_str().unwrap_or(""))
 }
 
-/// `value == null ? null : parseAmount(value)`.
 pub(super) fn nullish_amount(v: &Value) -> Result<Option<Amount>, String> {
     match v {
         Value::Undefined | Value::Null => Ok(None),
@@ -51,7 +42,6 @@ pub(super) fn nullish_amount(v: &Value) -> Result<Option<Amount>, String> {
     }
 }
 
-/// `value !== undefined ? (value == null ? null : parseAmount(value)) : absent`.
 fn opt_amount(v: &Value) -> Result<Opt<Amount>, String> {
     match v {
         Value::Undefined => Ok(Opt::Absent),
@@ -64,12 +54,10 @@ pub(super) fn is_true(v: &Value) -> bool {
     matches!(v, Value::Bool(true))
 }
 
-/// `toEngineOrder` for an order this slice serves.
 fn to_engine_order(body: &Value) -> Result<EngineOrder, String> {
     let order_type = OrderType::parse(&text(body.get("type"))).ok_or("type")?;
     let side = Side::parse(&text(body.get("side"))).ok_or("side")?;
     let tif = Tif::parse(&text(body.get("tif"))).ok_or("tif")?;
-    // `bindPostOnlyTif`: post-only binds PO unless the order is immediate, which the door refused already.
     let tif = if is_true(body.get("postOnly")) && !matches!(tif, Tif::Ioc | Tif::Fok) {
         Tif::Po
     } else {
@@ -84,7 +72,6 @@ fn to_engine_order(body: &Value) -> Result<EngineOrder, String> {
         nullish_amount(body.get("price"))?,
         tif,
     );
-    // `body.stopPx ?? body.stopPrice`.
     order.stop_price = match body.get("stopPx") {
         Value::Undefined | Value::Null => nullish_amount(body.get("stopPrice"))?,
         v => Some(amount(v)?),
@@ -97,7 +84,6 @@ fn to_engine_order(body: &Value) -> Result<EngineOrder, String> {
     };
     order.oco_sibling_id = truthy_text("ocoSiblingId");
     order.exits.oco = is_true(body.get("oco"));
-    // `body.x != null ? { x: parseAmount(body.x) } : {}`.
     let set_amount = |k: &str| -> Result<Opt<Amount>, String> {
         Ok(nullish_amount(body.get(k))?.map_or(Opt::Absent, Opt::Some))
     };
@@ -118,7 +104,6 @@ fn to_engine_order(body: &Value) -> Result<EngineOrder, String> {
         Value::Undefined => Opt::Absent,
         v => Opt::Some(is_true(v)),
     };
-    // The liquidity parts, as `toEngineOrder` copies them: each present one, and an iceberg with or without its display.
     if is_true(body.get("iceberg"))
         || !matches!(body.get("displayQty"), Value::Undefined | Value::Null)
     {
@@ -236,7 +221,6 @@ fn refusal(code: &str, message: &str) -> Json {
     Json::obj([("code", Json::str(code)), ("message", Json::str(message))])
 }
 
-/// `publicMatchingBoard`.
 fn board(engine: &MatchingEngine) -> Json {
     let markets = engine.markets();
     let pick = |f: &dyn Fn(Flags) -> bool| -> Json {
@@ -303,7 +287,6 @@ fn sbe_unavailable() -> Outcome {
     })
 }
 
-/// One of the slice's doors, its caller and input already let in.
 pub fn serve(
     route: &Route,
     req: &Request<'_>,
@@ -366,6 +349,7 @@ pub fn serve(
                         .and_then(|n| crate::journal::record::whole(&Json::Number(n)))
                         .and_then(|n| u64::try_from(n).ok())
                         .ok_or("expectedVersion")?,
+                    expected_remaining: read("expectedRemaining")?,
                     qty: read("qty")?,
                     price: read("price")?,
                     stop_price: read("stopPrice")?,
@@ -494,7 +478,6 @@ pub fn serve(
                 || query(req.url)
                     .iter()
                     .any(|(k, v)| k == "format" && matches!(v, Json::String(f) if f == "sbe"));
-            // This port links no SBE encoder: the answer the TypeScript gives without one.
             if wants_sbe {
                 return sbe_unavailable();
             }

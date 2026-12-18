@@ -13,10 +13,6 @@ import { itemPanels } from '@/lib/academy/item-panels';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * One outline item's lesson: the block editor, its revisions with revert, what learners see, publish and duplicate, and its
- * files. An assignment item also carries its brief (AC-assignments-01), and a quiz item its questions and rules (AC-quizzes-01).
- */
 export default async function Page({ params }: { params: Promise<{ courseId: string; itemId: string }> }) {
   requireModulePage('academy-ops');
   const founder = await requireFounderPage();

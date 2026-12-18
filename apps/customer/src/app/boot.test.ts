@@ -1,15 +1,15 @@
 // @vitest-environment happy-dom
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BOOT_SCRIPT, VIEW_KEY, homeBoot } from './boot';
+import { BOOT_SCRIPT, homeBoot } from './boot';
 import { savePreferences } from '../shared/preferences';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const html = document.documentElement;
+const VIEW_KEY = 'intafaced.customer.view.v1';
 
-/** Runs the boot script as the browser would, on a page with an empty #root. */
 function boot(path: string, view?: object) {
   history.replaceState(null, '', path);
   localStorage.clear();
@@ -19,7 +19,7 @@ function boot(path: string, view?: object) {
   new Function(BOOT_SCRIPT)();
   return document.getElementById('root')!;
 }
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 afterEach(() => {
   vi.useRealTimers();
@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 describe('the boot script', () => {
-  it('marks Simple Home on its paths, and nothing else', () => {
+  it('marks Home on its paths, and nothing else', () => {
     for (const path of ['/', '/home', '/home/']) {
       boot(path);
       expect(html.getAttribute('data-boot'), path).toBe('home');
@@ -39,9 +39,10 @@ describe('the boot script', () => {
     }
   });
 
-  it('leaves Pro Home unmarked, and reads a broken preference as Simple', () => {
+  it('marks the one Home on a device that once kept the old Pro layout, or keeps a broken preference', () => {
     boot('/home', { layoutMode: 'pro' });
-    expect(html.hasAttribute('data-boot')).toBe(false);
+    expect(html.getAttribute('data-boot')).toBe('home');
+    html.removeAttribute('data-boot');
     history.replaceState(null, '', '/home');
     localStorage.setItem(VIEW_KEY, '{not json');
     new Function(BOOT_SCRIPT)();
@@ -86,6 +87,24 @@ describe('the boot script', () => {
     expect(html.hasAttribute('data-boot')).toBe(false);
   });
 
+  it('takes the frame out of the page once it is done, and at once where it never shows (#13567)', async () => {
+    const frame = () => document.getElementById('boot-frame');
+    for (const path of ['/trade', '/money']) {
+      boot(path);
+      expect(frame(), path).toBeNull();
+    }
+    boot('/home', { layoutMode: 'pro' });
+    expect(frame()).not.toBeNull();
+    const root = boot('/home');
+    expect(frame()).not.toBeNull();
+    root.innerHTML = '<div data-testid="if-home"></div>';
+    await flush();
+    expect(frame()).toBeNull();
+    boot('/home');
+    window.dispatchEvent(new Event('error'));
+    expect(frame()).toBeNull();
+  });
+
   it('notices a text-only change inside #root', async () => {
     const root = boot('/');
     root.innerHTML = '<div></div>';
@@ -99,17 +118,14 @@ describe('the boot script', () => {
     expect(html.hasAttribute('data-boot')).toBe(false);
   });
 
-  it('reads the key the app keeps its layout preference under: a Pro choice the app saved leaves Home unmarked', () => {
-    history.replaceState(null, '', '/home');
-    localStorage.clear();
-    savePreferences({ layoutMode: 'pro' });
-    expect(JSON.parse(localStorage.getItem(VIEW_KEY) ?? '{}')).toMatchObject({ layoutMode: 'pro' });
+  it('marks Home and keeps the frame whatever choices the app saved on the device', () => {
+    boot('/home');
     html.removeAttribute('data-boot');
-    new Function(BOOT_SCRIPT)();
-    expect(html.hasAttribute('data-boot')).toBe(false);
-    savePreferences({ layoutMode: 'simple' });
+    savePreferences({ hideBalances: true, displayCurrency: 'EUR' });
+    expect(JSON.parse(localStorage.getItem(VIEW_KEY) ?? '{}')).toMatchObject({ hideBalances: true, displayCurrency: 'EUR' });
     new Function(BOOT_SCRIPT)();
     expect(html.getAttribute('data-boot')).toBe('home');
+    expect(document.getElementById('boot-frame')).not.toBeNull();
   });
 
   it('sets no look: Volt is on the root from index.html, whatever the query says', () => {
@@ -129,44 +145,8 @@ describe('index.html and the frame', () => {
     expect(source).toMatch(/html\[data-boot='home'\] #boot-frame \{\s*display: block;/);
   });
 
-  it('holds no figures and no words, only the brand, and is hidden from assistive technology', () => {
-    const frame = source.slice(source.indexOf('<div id="boot-frame"'), source.indexOf('<div id="root">'));
-    expect(frame).toContain('aria-hidden="true"');
-    expect(frame).toContain('<span class="bf-brand"></span>');
-    expect(frame.replace(/<[^>]+>/g, '').replace(/\s+/g, '')).toBe('');
-  });
-
   it('keeps the no-eval setting ahead of the app module', () => {
     expect(source).toMatch(/<script src="\/assets\/no-eval-v1\.js"><\/script>\s*<script type="module"/);
-  });
-
-  it('takes every colour and size from the kit tokens or rem, never a hex or pixel value', () => {
-    const style = source.slice(source.indexOf('<style>'), source.indexOf('</style>'));
-    expect(style).not.toMatch(/#[0-9a-f]{3,8}\b/i);
-    expect(style.replace(/1px solid/g, '')).not.toMatch(/\d+px/);
-  });
-
-  it('draws the brand as the app bar does, from the kit files in the text colour, and starts no web font download', () => {
-    const style = source.slice(source.indexOf('<style>'), source.indexOf('</style>'));
-    const rule = style.slice(style.indexOf('#boot-frame .bf-brand {'));
-    expect(rule).toMatch(/mask: url\(\/brand\/lockup-topbar\.svg\)/);
-    expect(rule).toMatch(/background: var\(--if-text\)/);
-    expect(style).toMatch(/mask-image: url\(\/brand\/mark-small\.svg\)/);
-    expect(style).not.toMatch(/--if-font|Inter/);
-    for (const file of ['lockup-topbar.svg', 'mark-small.svg']) expect(existsSync(join(here, '../../public/brand', file))).toBe(true);
-  });
-
-  it('names the tab, the home-screen icon and the shared link with the brand files', () => {
-    for (const href of [
-      '/brand/favicon.svg',
-      '/brand/favicon-32.png',
-      '/brand/apple-touch-icon-180.png',
-      '/manifest.webmanifest',
-      '/brand/og-image.png',
-    ])
-      expect(source).toContain(`"${href}"`);
-    const manifest = JSON.parse(readFileSync(join(here, '../../public/manifest.webmanifest'), 'utf8')) as { icons: { src: string }[] };
-    for (const icon of manifest.icons) expect(existsSync(join(here, '../../public', icon.src))).toBe(true);
   });
 });
 

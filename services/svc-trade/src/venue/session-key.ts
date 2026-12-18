@@ -1,6 +1,8 @@
 import type { Principal } from '@intafaced/auth';
-import type { AsOf, UserVenueAgent, VenueRefusal, VenueSubmitOutcome } from '@intafaced/venue-contracts';
+import { SESSION_KEY_NAME, SESSION_KEY_NAMES } from '@intafaced/contracts/trade-venue-door';
+import type { AsOf, UserVenueAgent, UserVenueDescriptor, VenueRefusal, VenueSubmitOutcome } from '@intafaced/venue-contracts';
 import type { PreparedActionStore, StoredVenueAction } from './prepared-action-store.js';
+import type { LiveSignInsRead } from './live-sign-ins.js';
 import {
   SESSION_KEY_END_PREFIX,
   SESSION_KEY_PREFIX,
@@ -10,59 +12,14 @@ import {
   type UserVenueDoor,
 } from './user-venue-door.js';
 
-/**
- * THE TRADING SESSION'S KEY (J-wallet-22 #8; slice D-venue-09, project-state operation-zero/modules/derivatives/specs/
- * deriv-venue.md): one owner approval per session for a key that trades and never withdraws.
- *
- *   · The key is made fresh on the person's device, beside their wallet provider's client, and never reaches us in a
- *     form that can sign: these routes take its ADDRESS only.
- *   · The owner wallet signs `approve_agent` for it once (after the person's passkey, at their provider), under the one name
- *     `SESSION_KEY_NAME`, on the person's main venue account, with this session's expiry. We store only what the door stores for any action: the
- *     prepared approval (the agent address and its expiry), its signature, and the venue's answer, under the business
- *     key `session-key:<accountId>:<venueId>:<sessionId>`. `accountId` is the person's INTAFACED account; `sessionId` is
- *     their sign-in (the token's `fam`, one per sign-in, kept across refreshes) and the count of trading sessions
- *     started in it (`<fam>.<n>`).
- *   · Orders in the session are prepared through the plain door with `signer: { role: 'agent' }` and signed on the
- *     device by the session key, with no passkey. Withdrawals and approvals stay owner-only: the door refuses them from
- *     an agent key `agent_not_permitted` before anything else (user-venue.ts `OWNER_ONLY_INTENTS`).
- *   · Ending the session signs `revoke_agent` (under `session-key-end:` with the same tail), or the expiry ends it. A
- *     venue with no revoke of its own (Hyperliquid) builds it as a replacement under the same name. A
- *     sign-out ends it for the device: the next sign-in is a new `sessionId`, so the old key is never this session's.
- *   · A new session always approves a new key. An address once used as a session key is refused for good
- *     (`trade.venue_session_key_reused`), on these routes and on the plain door (user-venue.ts:177-180: a venue that
- *     prunes nonces could accept a replay of an old key's actions).
- *   · One session key per account, under one name (Hyperliquid's "Nonces and API wallets": an agent approved under an
- *     existing name deregisters the one before it; an expiry is taken only as part of a name, so the key is named):
- *     a session started on a second device replaces the first device's key, and the first device's status says
- *     `replaced`. Another named agent (the assistant's key, J-agents-21, on its own sub-account) is never replaced by
- *     a session key, which is always named `SESSION_KEY_NAME` and always on the main account.
- *
- * The venue is the record: every state below is read against the venue's own `agents()` list, with its time.
- */
-
-/** How long a session key's approval lasts on the venue. A sign-out or End session ends it sooner. */
 export const SESSION_KEY_TTL_MS = 8 * 60 * 60 * 1000;
 
-/** The name every session key is approved under, so each new session's key replaces the last. */
-export const SESSION_KEY_NAME = 'trading-session';
+const baseName = (name: string) => name.replace(/ valid_until \d+$/, '').trim();
+const isSessionName = (name: string) => SESSION_KEY_NAMES.includes(name);
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 
-export type SessionKeyState =
-  /** Prepared; the owner wallet has not signed the approval yet. Nothing was sent. */
-  | 'awaiting_signature'
-  /** Signed and sent, with no definite answer yet, and the venue does not list the key: re-send the stored approval. */
-  | 'approving'
-  /** The venue lists the key and its expiry is ahead. Orders may be signed by it. */
-  | 'live'
-  /** The expiry passed (the venue's own record, or the approval's). */
-  | 'expired'
-  /** Ended by the person (`revoke_agent` accepted), or the venue no longer lists it and no later session explains why. */
-  | 'ended'
-  /** A later session's key, on this device or another, took the session key's name on the account. */
-  | 'replaced'
-  /** The venue refused the approval. Nothing is approved. */
-  | 'refused';
+export type SessionKeyState = 'awaiting_signature' | 'approving' | 'live' | 'expired' | 'ended' | 'replaced' | 'refused';
 
 export interface SessionKeyView {
   readonly sessionId: string;
@@ -71,23 +28,34 @@ export interface SessionKeyView {
   readonly venueId: string;
   readonly owner: string;
   readonly agentAddress: string;
+  readonly agentName: string;
   readonly validUntil: Date | null;
   readonly state: SessionKeyState;
-  /** Set when `state` is `replaced`: whether the session that replaced it was started in this sign-in or another. */
   readonly replacedBy: 'this_sign_in' | 'another_sign_in' | null;
   readonly refusal: VenueRefusal | null;
-  /** The approval's last answer from the venue, as stored. */
   readonly venueAnswer: VenueSubmitOutcome | null;
-  /** The venue's own entry for the key, when it lists it. */
   readonly onVenue: UserVenueAgent | null;
+}
+
+export interface SessionReplaced {
+  readonly sessionId: string;
+  readonly startedAt: Date;
+  readonly validUntil: Date | null;
+  readonly startedIn: 'this_sign_in' | 'another_sign_in';
+}
+
+export interface SessionPlaces {
+  readonly limit: number | null;
+  readonly heldBy: readonly string[];
+  readonly full: boolean;
 }
 
 export interface SessionStatus {
   readonly venueId: string;
   readonly owner: string;
-  /** The latest trading session of THIS sign-in, or `null` when none was started in it. */
   readonly current: SessionKeyView | null;
-  /** When the venue's `agents()` list was read. */
+  readonly next: { readonly replaces: SessionReplaced | null };
+  readonly places: SessionPlaces;
   readonly asOf: Date;
 }
 
@@ -95,11 +63,17 @@ export interface SessionKeysDeps {
   readonly door: UserVenueDoor;
   readonly store: Pick<PreparedActionStore, 'listByPrefix' | 'recordOutcome'>;
   readonly now: () => Date;
+  readonly liveSignIns: LiveSignInsRead;
+}
+
+interface SlotFacts {
+  readonly agents: AsOf<readonly UserVenueAgent[]>;
+  readonly limit: number | null;
+  readonly live: ReadonlySet<string> | 'unknown';
 }
 
 interface Parsed {
   row: StoredVenueAction;
-  /** The venue account (owner wallet) it approves a key on. */
   readonly owner: string;
   readonly sid: string;
   readonly n: number;
@@ -110,12 +84,29 @@ interface Parsed {
 
 const sameAddress = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
+function sessionPlaces(venue: Pick<UserVenueDescriptor, 'namedAgentsOnMain'>, agents: AsOf<readonly UserVenueAgent[]>): SessionPlaces {
+  const declared = venue.namedAgentsOnMain;
+  const limit = declared !== undefined && Number.isSafeInteger(declared) && declared >= 0 ? declared : null;
+  const live = agents.value.filter(
+    (a) => a.name.trim() !== '' && (a.validUntil === null || a.validUntil.getTime() > agents.asOf.getTime()),
+  );
+  if (live.some((a) => isSessionName(baseName(a.name)))) return { limit, heldBy: [], full: false };
+  const heldBy = live.map((a) => baseName(a.name)).sort();
+  return { limit, heldBy, full: limit !== null && heldBy.length >= limit };
+}
+
+function refusePlacesFull(places: SessionPlaces): never {
+  throw new UserVenueDoorError(
+    `every named-agent place on this account is held (${places.limit}: ${places.heldBy.join(', ')}); turn one of those off before starting a trading session`,
+    'trade.venue_session_places_full',
+    409,
+  );
+}
+
 export class SessionKeys {
   constructor(private readonly deps: SessionKeysDeps) {}
 
   private sid(principal: Principal): string {
-    // The sign-in (`fam`: one per sign-in, the same across its refreshes; `sid` changes on every refresh). An API key or a
-    // sub-account token has no sign-in of its own, and may never approve an agent.
     assertInteractive(principal, 'approve_agent');
     const sid = (principal.fam ?? '').trim();
     if (!sid || !/^[A-Za-z0-9_-]{1,128}$/.test(sid)) {
@@ -132,7 +123,6 @@ export class SessionKeys {
     return `${end ? SESSION_KEY_END_PREFIX : SESSION_KEY_PREFIX}${principal.userId}:${venueId}:`;
   }
 
-  /** This person's session-key approvals on this venue, on every venue account (wallet) they own, oldest first. */
   private async approvals(principal: Principal, venueId: string): Promise<Parsed[]> {
     const prefix = this.prefix(principal, venueId);
     const rows = await this.deps.store.listByPrefix(principal.userId, prefix);
@@ -152,7 +142,6 @@ export class SessionKeys {
         agentName: intent.agentName,
       });
     }
-    // Oldest first, by when the venue prepared each one, then by sign-in and count: the same order from every store.
     return out.sort(
       (a, b) =>
         a.row.prepared.preparedAt.getTime() - b.row.prepared.preparedAt.getTime() ||
@@ -161,14 +150,12 @@ export class SessionKeys {
     );
   }
 
-  /** This sign-in's latest trading session, or `null`. */
   private latestOf(all: readonly Parsed[], sid: string): Parsed | null {
     let latest: Parsed | null = null;
     for (const p of all) if (p.sid === sid && (!latest || p.n > latest.n)) latest = p;
     return latest;
   }
 
-  /** Whether the venue took this approval: a definite yes, or the venue lists the key now. */
   private landed(p: Parsed, listed: ReadonlyMap<string, UserVenueAgent>): boolean {
     const answer = p.row.lastOutcome;
     return listed.has(p.agentAddress) || (answer?.definite === true && answer.accepted);
@@ -193,6 +180,7 @@ export class SessionKeys {
       venueId: p.row.prepared.venueId,
       owner: p.row.prepared.account.owner.toLowerCase(),
       agentAddress: p.agentAddress,
+      agentName: p.agentName,
       validUntil: onVenue ? onVenue.validUntil : p.validUntil,
       replacedBy: null,
       refusal: null,
@@ -203,77 +191,97 @@ export class SessionKeys {
     const endAnswer = end?.lastOutcome;
     if (endAnswer?.definite && endAnswer.accepted && !onVenue) return { ...base, state: 'ended' };
     if (!p.row.signature) return { ...base, state: 'awaiting_signature' };
-    // The venue's own list first: a key it lists is on, whatever a later re-send of its approval was answered.
     if (onVenue) return { ...base, state: expiredBy(base.validUntil) ? 'expired' : 'live' };
     if (answer?.definite && !answer.accepted) return { ...base, state: 'refused', refusal: answer.refusal };
-    // Not on the venue, and past its expiry: whatever became of the approval, it can sign nothing now.
     if (expiredBy(base.validUntil)) return { ...base, state: 'expired' };
-    // A later session's key that landed: the venue keeps one agent under the session key's name. `all` is oldest first (the store's order), so
-    // "later" is a later place in it.
-    const later = all.slice(all.indexOf(p) + 1).find((q) => this.landed(q, listed));
+    const after = all.slice(all.indexOf(p) + 1).filter((q) => this.landed(q, listed));
+    const later = after.find((q) => q.agentName === p.agentName);
     if (!this.landed(p, listed)) {
-      // Never known to have landed, and a later session has: its bytes are never re-sent, since that could put this
-      // superseded key back on the venue over the newer one. It ends here.
-      if (later) return { ...base, state: 'ended' };
-      // Not on the venue and never landed: the approval is still out. Re-send the stored bytes and read back.
+      if (later || after.some((q) => q.sid === p.sid)) return { ...base, state: 'ended' };
       return { ...base, state: 'approving' };
     }
-    // It landed and is gone: the later session replaced it.
     if (later) return { ...base, state: 'replaced', replacedBy: later.sid === p.sid ? 'this_sign_in' : 'another_sign_in' };
     return { ...base, state: 'ended' };
+  }
+
+  private slot(sid: string, all: readonly Parsed[], on: SlotFacts) {
+    const { agents, limit } = on;
+    const signedOut = (p: Parsed) => on.live !== 'unknown' && on.live.has(sid) && !on.live.has(p.sid);
+    const asOf = agents.asOf.getTime();
+    const live = agents.value.filter((a) => a.validUntil === null || a.validUntil.getTime() > asOf);
+    const holderOf = (name: string) => live.find((a) => baseName(a.name) === name) ?? null;
+    const latest = this.latestOf(all, sid);
+    const own = latest && isSessionName(latest.agentName) ? { ...latest, holder: holderOf(latest.agentName) } : null;
+    if (own?.holder && sameAddress(own.holder.address, own.agentAddress)) return { name: own.agentName, replaces: null };
+    const held = SESSION_KEY_NAMES.flatMap((name) => {
+      const holder = holderOf(name);
+      return holder ? [{ name, holder, session: all.filter((p) => sameAddress(p.agentAddress, holder.address)).at(-1) ?? null }] : [];
+    });
+    const left = held.find((h) => h.session !== null && signedOut(h.session));
+    if (left) return { name: left.name, replaces: null };
+    if (own && !own.holder) return { name: own.agentName, replaces: null };
+    const named = live.filter((a) => baseName(a.name) !== '').length;
+    const free = SESSION_KEY_NAMES.find((name) => !holderOf(name));
+    if (free && (limit === null || named < limit)) return { name: free, replaces: null };
+    const notOurs = held.find((h) => h.session === null);
+    if (notOurs) return { name: notOurs.name, replaces: null };
+    const oldest = held
+      .flatMap((h) => (h.session ? [{ name: h.name, holder: h.holder, session: h.session }] : []))
+      .sort((a, b) => all.indexOf(a.session) - all.indexOf(b.session))[0];
+    if (!oldest) return { name: free ?? SESSION_KEY_NAME, replaces: null };
+    const p = oldest.session;
+    const replaces: SessionReplaced = {
+      sessionId: `${p.sid}.${p.n}`,
+      startedAt: p.row.prepared.preparedAt,
+      validUntil: oldest.holder.validUntil ?? p.validUntil,
+      startedIn: p.sid === sid ? 'this_sign_in' : 'another_sign_in',
+    };
+    return { name: oldest.name, replaces };
   }
 
   private async read(principal: Principal, ownerAddress: string) {
     const venue = await this.deps.door.venue();
     const account = await this.deps.door.account(ownerAddress);
     const endPrefix = this.prefix(principal, venue.venue.id, true);
-    const [every, endRows, agents] = await Promise.all([
+    const [every, endRows, agents, live] = await Promise.all([
       this.approvals(principal, venue.venue.id),
       this.deps.store.listByPrefix(principal.userId, endPrefix),
       venue.agents(account),
+      this.deps.liveSignIns(principal.userId),
     ]);
-    // Each revoke by the session it ends (`<sid>.<n>`, the tail both keys share).
     const ends = new Map(endRows.map((row) => [row.businessKey.slice(endPrefix.length), row]));
-    // `all`: this venue account's sessions. `every`: the person's on every account, which numbers a new session, since
-    // one sign-in's sessions share one count whichever wallet they are on.
     const all = every.filter((p) => p.owner === account.owner);
-    // A signed approval whose answer was lost, and that the venue lists now, landed: record it so, definitely. Once the
-    // venue drops it (a later session's key replaced it), it must read `replaced` from then on, never `approving`, and its
-    // stored bytes must never be re-sent: that would put a key the person moved on from back on the venue.
     const listedNow = new Set(agents.value.map((a) => a.address.toLowerCase()));
     for (const p of all) {
       if (!p.row.signature || p.row.lastOutcome?.definite || !listedNow.has(p.agentAddress)) continue;
       const landed: VenueSubmitOutcome = { definite: true, accepted: true, venueRef: null, order: null, asOf: agents.asOf };
       p.row = { ...p.row, lastOutcome: await this.deps.store.recordOutcome(principal.userId, p.row.businessKey, landed, this.deps.now()) };
     }
-    return { venue, account, all, every, ends, agents };
+    return { venue, account, all, every, ends, agents, live };
   }
 
-  /** The latest trading session of this sign-in, read against the venue's agent list now. */
   async status(principal: Principal, owner: string): Promise<SessionStatus> {
     const sid = this.sid(principal);
-    const { venue, account, all, ends, agents } = await this.read(principal, owner);
+    const { venue, account, all, ends, agents, live } = await this.read(principal, owner);
     const latest = this.latestOf(all, sid);
+    const places = sessionPlaces(venue.venue, agents);
     return {
       venueId: venue.venue.id,
       owner: account.owner,
       current: latest ? this.view(latest, all, ends, agents) : null,
+      next: { replaces: this.slot(sid, all, { agents, limit: places.limit, live }).replaces },
+      places,
       asOf: agents.asOf,
     };
   }
 
-  /**
-   * Prepare the owner's one approval for a fresh session key. The same key asked again while its approval is out is the
-   * same stored approval (one prompt); a key used before, or already on the venue, is refused; an approval that was
-   * sent and has no answer yet must be read back (re-sent) before another session starts.
-   */
   async start(principal: Principal, owner: string, agentAddress: string): Promise<PreparedAnswer & { sessionId: string }> {
     const sid = this.sid(principal);
     const address = (agentAddress ?? '').trim().toLowerCase();
     if (!ADDRESS_RE.test(address)) {
       throw new UserVenueDoorError('agentAddress must be the session key’s address (0x and 40 hex)', 'trade.venue_request_invalid', 400);
     }
-    const { venue, account, all, every, ends, agents } = await this.read(principal, owner);
+    const { venue, account, all, every, ends, agents, live } = await this.read(principal, owner);
     if (sameAddress(address, account.owner)) {
       throw new UserVenueDoorError('the owner wallet cannot be its own session key', 'trade.venue_request_invalid', 400);
     }
@@ -286,23 +294,21 @@ export class SessionKeys {
         {
           owner: account.owner,
           signer,
-          // The stored approval as it was prepared, its name included: asking again is the same action.
           intent: { kind: 'approve_agent', agentAddress: p.agentAddress, agentName: p.agentName, validUntil: p.validUntil },
           actionKey: p.row.businessKey,
         },
         { sessionKey: true },
       );
 
-    // This sign-in's latest approval for this very key, still out or live: the same stored action, never a second prompt.
+    const places = sessionPlaces(venue.venue, agents);
     if (
       latest &&
       latest.agentAddress === address &&
       (latestView?.state === 'awaiting_signature' || latestView?.state === 'approving' || latestView?.state === 'live')
     ) {
+      if (latestView.state === 'awaiting_signature' && places.full) refusePlacesFull(places);
       return { ...(await again(latest)), sessionId: `${latest.sid}.${latest.n}` };
     }
-    // A key approved before under any key, on any account, is refused by the door's one check (user-venue-door.ts
-    // `prepare`). A key the venue already lists here (approved outside INTAFACED) is refused here.
     if (agents.value.some((a) => sameAddress(a.address, address))) {
       throw new UserVenueDoorError(
         `${address} is already an agent on this account; a new session needs a new key, never one used before`,
@@ -317,6 +323,7 @@ export class SessionKeys {
         409,
       );
     }
+    if (places.full) refusePlacesFull(places);
     const n = (this.latestOf(every, sid)?.n ?? 0) + 1;
     const key = `${this.prefix(principal, venue.venue.id)}${sid}.${n}`;
     const validUntil = new Date(this.deps.now().getTime() + SESSION_KEY_TTL_MS);
@@ -325,7 +332,12 @@ export class SessionKeys {
       {
         owner: account.owner,
         signer,
-        intent: { kind: 'approve_agent', agentAddress: address, agentName: SESSION_KEY_NAME, validUntil },
+        intent: {
+          kind: 'approve_agent',
+          agentAddress: address,
+          agentName: this.slot(sid, all, { agents, limit: places.limit, live }).name,
+          validUntil,
+        },
         actionKey: key,
       },
       { sessionKey: true },
@@ -333,10 +345,6 @@ export class SessionKeys {
     return { ...answer, sessionId: `${sid}.${n}` };
   }
 
-  /**
-   * Prepare the owner's `revoke_agent` for this sign-in's session key on the venue: the latest one the venue lists (a
-   * newer session whose approval was never signed does not hide it). Ending when none is on the venue is refused.
-   */
   async end(principal: Principal, owner: string): Promise<PreparedAnswer & { sessionId: string }> {
     const sid = this.sid(principal);
     const { account, all, ends, agents } = await this.read(principal, owner);

@@ -3,15 +3,15 @@ import { div, formatAmount, parseAmount, sum } from '@intafaced/ledger-client';
 import type { Sql } from 'postgres';
 import { MarketError } from '../vendor-service.js';
 
-export const MARKET_REVIEWS_LIST_LIMIT_UNSET = 'market.reviews_list_limit_unset' as const;
-export const MARKET_REVIEWS_CURSOR_INVALID = 'market.reviews_cursor_invalid' as const;
-export const MARKET_REVIEW_NOT_BUYER = 'market.review_not_buyer' as const;
-export const MARKET_REVIEW_NOT_SETTLED = 'market.review_not_settled' as const;
-export const MARKET_REVIEW_EXISTS = 'market.review_exists' as const;
-export const MARKET_REVIEW_SCORE_INVALID = 'market.review_score_invalid' as const;
-export const MARKET_REVIEW_TEXT_INVALID = 'market.review_text_invalid' as const;
-export const MARKET_CLIENT_REQUEST_ID_REQUIRED = 'market.client_request_id_required' as const;
-export const MARKET_IDEMPOTENCY_CONFLICT = 'market.idempotency_conflict' as const;
+const MARKET_REVIEWS_LIST_LIMIT_UNSET = 'market.reviews_list_limit_unset' as const;
+const MARKET_REVIEWS_CURSOR_INVALID = 'market.reviews_cursor_invalid' as const;
+const MARKET_REVIEW_NOT_BUYER = 'market.review_not_buyer' as const;
+const MARKET_REVIEW_NOT_SETTLED = 'market.review_not_settled' as const;
+const MARKET_REVIEW_EXISTS = 'market.review_exists' as const;
+const MARKET_REVIEW_SCORE_INVALID = 'market.review_score_invalid' as const;
+const MARKET_REVIEW_TEXT_INVALID = 'market.review_text_invalid' as const;
+const MARKET_CLIENT_REQUEST_ID_REQUIRED = 'market.client_request_id_required' as const;
+const MARKET_IDEMPOTENCY_CONFLICT = 'market.idempotency_conflict' as const;
 
 const CONTROL = /[\u0000-\u001F\u007F]/u;
 
@@ -26,7 +26,6 @@ export interface ReviewRecord {
   createdAt: string;
 }
 
-/** What `reviews.list` may show. The buyer's id and the purchase id stay off this shape. */
 export interface ReviewPublic {
   id: string;
   listingId: string;
@@ -43,18 +42,13 @@ export interface ReviewListPage {
 
 export interface ReviewSummary {
   vendorId: string;
-  /** Integer decimal. "0" when the vendor has no reviews. */
   count: string;
-  /** Exact decimal, or null when count is 0. Never "0". */
   mean: string | null;
   meanRounding: typeof REVIEW_MEAN_ROUNDING;
 }
 
-/** One listing's review summary. No buyer id and no purchase id. */
 export interface ListingReviewSummary {
-  /** Integer decimal. "0" when this listing has no reviews — a count, not a missing amount. */
   count: string;
-  /** Exact decimal, or null when count is 0. Never "0". */
   mean: string | null;
   meanRounding: typeof REVIEW_MEAN_ROUNDING;
 }
@@ -103,7 +97,7 @@ function toPublicReview(row: ReviewPublicRow): ReviewPublic {
   };
 }
 
-export function assertReviewsListLimit(limit: number | undefined): number {
+function assertReviewsListLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new MarketError(MARKET_REVIEWS_LIST_LIMIT_UNSET, MARKET_REVIEWS_LIST_LIMIT_UNSET);
   }
@@ -140,8 +134,7 @@ function requireScore(score: number): number {
   return score;
 }
 
-/** Half-up at scale 18. Empty input is null, never zero. */
-export function reviewMean(scores: readonly number[]): string | null {
+function reviewMean(scores: readonly number[]): string | null {
   if (scores.length === 0) return null;
   const total = sum(scores.map((score) => parseAmount(String(score))));
   const mean = div(total, parseAmount(String(scores.length)), 'half-up');
@@ -206,7 +199,6 @@ export class ReviewsService {
     if (purchase.buyer_id !== input.buyerId) {
       throw new MarketError(MARKET_REVIEW_NOT_BUYER, MARKET_REVIEW_NOT_BUYER);
     }
-    // A held purchase is reviewable once released, never while held or after a refund.
     if (purchase.status !== 'settled' && purchase.status !== 'released') {
       throw new MarketError(MARKET_REVIEW_NOT_SETTLED, MARKET_REVIEW_NOT_SETTLED);
     }
@@ -295,7 +287,6 @@ export class ReviewsService {
     };
   }
 
-  /** Scores for this listing only. The query does not select a buyer or a purchase. */
   async summaryForListing(listingId: string): Promise<ListingReviewSummary> {
     const rows = await this.sql<Array<{ score: number }>>`
       SELECT score FROM market.reviews WHERE listing_id = ${listingId}

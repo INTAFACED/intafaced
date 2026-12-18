@@ -1,10 +1,3 @@
-//! The convert counterparty a DCA buy needs (`ConvertPort`), and svc-trade's (`auto-invest/trade-convert-port.ts`):
-//! `standing.quote` and `standing.execute`, body-bound service calls signed as svc-bank with the person and the
-//! instruction in the body, never a principal. The pair comes from the public markets listing (not a price); the size
-//! and the fill come from svc-trade. svc-bank never invents a mid: anything trade cannot quote refuses
-//! `bank.auto_invest_rate_unset`. Once the execute is sent, only a typed trade refusal is definite; a timeout, a 5xx,
-//! an untyped refusal or an answer that cannot be read is an unknown outcome, so the run stays pending.
-
 use service_kit::http::{Fetch, HttpRequest};
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, Rounding, format_amount, mul_div, parse_amount};
@@ -14,10 +7,8 @@ use sha2::{Digest, Sha256};
 use crate::errors::Refusal;
 use crate::partner::refuse;
 
-/// What one DCA firing asks the counterparty for.
 pub struct ConvertAsk<'a> {
     pub user_id: &'a str,
-    /// The standing instruction (the rule) this spend runs under.
     pub instruction_id: &'a str,
     pub from_asset: &'a str,
     pub to_asset: &'a str,
@@ -25,31 +16,24 @@ pub struct ConvertAsk<'a> {
     pub client_convert_id: &'a str,
 }
 
-/// What settled.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Converted {
     pub to_amount: Amount,
     pub ledger_tx_id: String,
 }
 
-/// Why a convert did not answer with a fill.
 #[derive(Debug)]
 pub enum ConvertError {
-    /// A `BankError`: nothing was converted.
     Refused(Refusal),
-    /// The ledger's own typed refusal (`LedgerError`), definite only for the codes it decides before committing.
     Ledger(String),
-    /// `ConvertOutcomeUnknown`, or any other failure: the convert may have filled.
     Unknown(String),
 }
 
-/// `ConvertPort`: must refuse when it has no rate, never invent one.
 pub trait ConvertPort: Send + Sync {
     fn convert(&self, ask: &ConvertAsk<'_>) -> Result<Converted, ConvertError>;
 }
 
 const SCALE: Amount = Amount::whole(1);
-/// `CONVERT_MARKETS_LIMIT_MAX`.
 pub const MARKETS_LIMIT_MAX: i64 = 500;
 
 fn rate_unset(detail: &str) -> ConvertError {
@@ -65,7 +49,6 @@ fn unknown(detail: &str) -> ConvertError {
     ))
 }
 
-/// `assertConvertMarketsListLimit`: the owner's page size, 1..500; blank refuses, never 50.
 pub fn markets_limit(limit: Option<i64>) -> Result<i64, Refusal> {
     match limit {
         Some(l) if (1..=MARKETS_LIMIT_MAX).contains(&l) => Ok(l),
@@ -76,7 +59,6 @@ pub fn markets_limit(limit: Option<i64>) -> Result<i64, Refusal> {
     }
 }
 
-/// `convertClientId`: the id itself when 1..48 long, else the first 48 of its SHA-256.
 fn client_id(raw: &str) -> String {
     let n = raw.encode_utf16().count();
     if (1..=48).contains(&n) {
@@ -89,7 +71,6 @@ fn client_id(raw: &str) -> String {
         .to_owned()
 }
 
-/// JavaScript truthiness of a field.
 fn truthy(v: Option<&Json>) -> bool {
     match v {
         None | Some(Json::Null | Json::Bool(false)) => false,
@@ -106,7 +87,6 @@ fn text(v: Option<&Json>) -> Option<&str> {
     }
 }
 
-/// `parseWireAmount`: a decimal string; missing, blank or unreadable refuses.
 fn wire_amount(raw: Option<&Json>, detail: &str) -> Result<Amount, ConvertError> {
     let Some(s) = text(raw).filter(|s| !service_kit::money::js_trim(s).is_empty()) else {
         return Err(rate_unset(detail));
@@ -114,7 +94,6 @@ fn wire_amount(raw: Option<&Json>, detail: &str) -> Result<Amount, ConvertError>
     parse_amount(s).map_err(|_| rate_unset(detail))
 }
 
-/// The intafaced code a refusal body names: `error.data.intafacedCode`, else `intafacedCode`.
 fn code_of(body: &Json) -> Option<String> {
     let nested = body
         .get("error")
@@ -129,7 +108,6 @@ fn message_of(body: &Json) -> Option<String> {
     text(body.get("error").and_then(|e| e.get("message"))).map(str::to_owned)
 }
 
-/// `unwrapTrpc`.
 fn unwrap_trpc(body: Json) -> Result<Json, ConvertError> {
     if let Json::Object(_) = &body {
         if truthy(body.get("error")) {
@@ -150,7 +128,6 @@ fn unwrap_trpc(body: Json) -> Result<Json, ConvertError> {
     Ok(body)
 }
 
-/// One listed spot market.
 struct Market {
     symbol: String,
     base: String,
@@ -158,19 +135,16 @@ struct Market {
     min_qty: Amount,
 }
 
-/// The fields of a quote the port reads.
 struct Quote {
     quote_id: String,
     avg_price: String,
     user_notional: Option<Json>,
 }
 
-/// `tradeConvertPort`: svc-trade at `TRADE_URL`, 5 s a call.
 pub struct TradeConvert {
     base: String,
     signer: CallSigner,
     fetch: Box<dyn Fetch>,
-    /// `CONVERT_MARKETS_LIMIT`; blank refuses at the first convert.
     markets_limit: Option<i64>,
 }
 
@@ -189,8 +163,6 @@ impl TradeConvert {
         }
     }
 
-    /// `call`: a GET with a query, or a signed POST. `settles`: the call can settle money, so past the send only a
-    /// typed trade refusal is definite.
     fn call(
         &self,
         method: &str,
@@ -263,7 +235,6 @@ impl TradeConvert {
         unwrap_trpc(parsed)
     }
 
-    /// `listedSpot`: the listed spot market for the pair, spot and active both true, with its published minimum.
     fn listed_spot(&self, from: &str, to: &str) -> Result<Market, ConvertError> {
         let page = markets_limit(self.markets_limit).map_err(ConvertError::Refused)?;
         let markets = self.call(
@@ -336,7 +307,6 @@ impl TradeConvert {
         if !matches!(q.get("fullyFilled"), Some(Json::Bool(true))) {
             return Err(rate_unset("trade.convert_insufficient_depth"));
         }
-        // `parseAmount` throws a plain error on an unreadable price: no refusal, so the run is left for a person.
         let avg = parse_amount(&avg_price).map_err(ConvertError::Unknown)?;
         if avg <= Amount::ZERO {
             return Err(rate_unset("convert quote avgPrice is not a positive rate"));
@@ -348,7 +318,6 @@ impl TradeConvert {
         })
     }
 
-    /// `execute`: what settled; past the send nothing reads as a refusal but trade's own typed one.
     #[allow(
         clippy::too_many_arguments,
         reason = "the execute's fields, each named"
@@ -424,7 +393,6 @@ impl ConvertPort for TradeConvert {
                 ask.from_amount,
             );
         }
-        // Spend the quote asset, receive the base: size the base from trade's own average at the published minimum.
         let probe = self.quote(ask, &market.symbol, "buy", market.min_qty)?;
         let avg = parse_amount(&probe.avg_price).map_err(ConvertError::Unknown)?;
         let raw = mul_div(ask.from_amount, SCALE, avg, Rounding::Floor);

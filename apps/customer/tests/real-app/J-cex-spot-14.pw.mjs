@@ -21,7 +21,7 @@ import {
   venueWrites,
   walletDoorAct,
 } from './venue.mjs';
-import { utcMinuteOf } from './clock.mjs';
+import { shownDay, utcMinuteOf } from './clock.mjs';
 import { configureStatusPage, statusDefinition, statusRead } from './status-page.mjs';
 
 // J-cex-spot-14, in the running app (docs/roadmap/journeys.json): a pro trader knows whether a market is open, limited,
@@ -170,7 +170,7 @@ function modeOf(m) {
   return 'OPEN';
 }
 /** Only an open market with no delisting set, in mode Open, is a tradeable row. */
-const tradeable = (m) => modeOf(m) === 'OPEN' && m.listing.delistsAt === null;
+const tradeable = (m) => modeOf(m) === 'OPEN' && m.listing.delistsAt === null && m.assetClass !== 'equity';
 
 /** Hold a TEST venue market in `status` while `body` runs, then always restore `'trading'`. */
 async function inVenueStatus(symbol, status, body) {
@@ -226,10 +226,10 @@ test(`${J} #1 the markets list shows open, upcoming and delisting markets with l
   await page.goto('/trade');
   const grid = page.getByRole('grid', { name: 'Markets', exact: true });
   await expect(grid).toBeVisible();
-  const more = page.getByRole('button', { name: /^Show \d+ more markets$/ });
+  const more = page.getByRole('button', { name: /^Show \d+ more markets?$/ });
   const pair = (x) => new RegExp(`^${x.base}/${x.quote}$`);
   const rowOf = (x) => grid.getByRole('row').filter({ has: page.getByTestId('mkt-name__ticker').filter({ hasText: pair(x) }) });
-  const action = (row) => row.getByRole('button', { name: /^(Trade|Buy) / });
+  const action = (row) => row.getByRole('button', { name: /^(Trade|Buy) / }).or(row.getByRole('link', { name: /^(Trade|Buy) / }));
   await expect(
     grid
       .getByRole('row')
@@ -245,11 +245,7 @@ test(`${J} #1 the markets list shows open, upcoming and delisting markets with l
   await expect(rowOf(mine.upcoming).getByTestId('mkt-listing')).toHaveText('Upcoming', { timeout: UNBUILT_MS });
   await expect(action(rowOf(mine.upcoming))).toBeDisabled();
 
-  const leaves = (iso) =>
-    page.evaluate(
-      (at) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(Date.parse(at)),
-      iso,
-    );
+  const leaves = (iso) => shownDay(page, iso);
   const downRow = rowOf(mine.delisting);
   await expect(downRow.getByTestId('mkt-listing')).toContainText('Delisting');
   await expect(downRow.getByTestId('mkt-listing')).toContainText(
@@ -272,6 +268,7 @@ test(`${J} #1 the markets list shows open, upcoming and delisting markets with l
     const button = action(row);
     await expect(button, name).toHaveCount(1);
     const trades = tradeable(m);
+    await expect(button, name).toHaveRole(trades ? 'link' : 'button');
     await expect(button, `${name} ${trades ? 'trades' : 'is not a tradeable row'}`).toBeEnabled({ enabled: trades });
     await expect
       .poll(() => button.getAttribute('href'), { message: `${name}'s link` })
@@ -314,7 +311,7 @@ test(`${J} #2 /status shows each market's trading mode and the platform status, 
       `TEST journey ${J} #2: definition put back`,
     );
   await page.goto('/status');
-  await expect(page.getByRole('heading', { name: 'Platform status', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Status', exact: true })).toBeVisible();
 
   const drawnStatus = async () => {
     const overall = await page.getByTestId('status-overall').getAttribute('data-state');
@@ -814,19 +811,18 @@ test(`${J} #7 a market inside its opening window or the higher-risk zone shows a
   await walletDoorAct(client, key, { intent: { kind: 'cancel_order', symbol: windowed.symbol, clientOrderKey: winKey } });
   expect(toUnits((await venueBalance(owner, 'USDC')).locked)).toBe(lockedBeforeWin);
 
-  // 2) Higher-risk zone market with order cap (opened from /trade in Pro layout in the same browser session)
+  // 2) Higher-risk zone market with order cap (opened from /trade in the same browser session)
   const zoneRecord = (await venueRecord(owner, '/markets')).value.find((m) => m.symbol === zoned.symbol);
   expect(zoneRecord).toMatchObject({ zone: 'higher_risk', zoneOrderCap: '100' });
 
   await page.goto('/trade');
-  await page.getByRole('button', { name: 'Pro', exact: true }).click();
   await page.getByRole('textbox', { name: 'Search markets', exact: true }).fill(zoned.base);
   const zoneRow = page
     .getByRole('grid', { name: 'Markets', exact: true })
     .getByRole('row')
     .filter({ hasText: `${zoned.base}/${zoned.quote}` });
   const writesZone = venueWrites(page);
-  await zoneRow.getByRole('button', { name: /^Trade / }).click();
+  await zoneRow.getByRole('link', { name: `Buy ${zoned.base}`, exact: true }).click();
   await expect(page.getByTestId('dk-zone')).toContainText('Higher-risk zone', { timeout: UNBUILT_MS });
   await expect(page.getByTestId('dk-zone')).toContainText(`Limit orders only, up to 100 ${zoned.quote} an order`);
   await expect(page.locator('[role=tab]', { hasText: /^Market$/ })).toHaveCount(0);
@@ -1268,44 +1264,50 @@ test(`${J} #9 /trade/analytics/:pair shows the aggressor differential and window
     reads.push({ window: url.searchParams.get('window'), status: r.status(), body: await r.json().catch(() => null) });
   });
   await openVenueDesk(page, who, `/trade/spot/${ana.symbol}`, walletKey);
+  // Market analytics, /trade/analytics/:pair, opens the spot desk on this pair with its asset panel on Who's trading
+  // (the one-workspace plan, issue 14329): the address is followed, and the figures are read there.
+  const analytics = await page.getByTestId('dk-analytics-link').getAttribute('href');
+  expect(analytics).toBe(`/trade/analytics/${ana.symbol}`);
   await page.getByTestId('dk-analytics-link').click();
-  await expect(page).toHaveURL(new RegExp(`/trade/analytics/${ana.symbol}$`));
+  await expect(page).toHaveURL(new RegExp(`/trade/spot/${ana.symbol}\\?(.*&)?open=whos-trading(&|$)`));
+  const whos = page.getByTestId('perps-whos-trading');
+  const figure = (key) => whos.getByTestId(`perps-whos-${key}`);
+  const windowKey = (name) => whos.getByRole('group', { name: 'Window', exact: true }).getByRole('button', { name, exact: true });
   const utc = (iso) => iso.slice(0, 16).replace('T', ' ');
 
   const showsRead = async (window, named) => {
     let read;
     await expect(async () => {
       read = reads.filter((x) => x.window === window).at(-1);
-      expect(read, `the room read the ${window} window`).toBeTruthy();
+      expect(read, `the desk read the ${window} window`).toBeTruthy();
       expect(read.status, JSON.stringify(read.body).slice(0, 300)).toBe(200);
       expect(read.body).toMatchObject({ symbol: ana.symbol, window, trades: 2, buyTrades: 1, sellTrades: 1, complete: true });
       const b = read.body;
       expect(toUnits(b.buyVolume)).toBe(ownBuyVol);
       expect(toUnits(b.sellVolume)).toBe(ownSellVol);
       expect(toUnits(b.aggressorDifferential)).toBe(ownBuyVol - ownSellVol);
-      await expect(page.getByTestId('analytics-differential').locator('strong')).toHaveText(b.aggressorDifferential, { timeout: 1_000 });
-      await expect(page.getByTestId('analytics-differential')).toContainText('Aggressor differential');
-      await expect(page.getByTestId('analytics-differential')).toContainText(`Bought by takers minus sold by takers, in ${ana.base}`);
-      await expect(page.getByTestId('analytics-bought').locator('strong')).toHaveText(b.buyVolume, { timeout: 1_000 });
-      await expect(page.getByTestId('analytics-sold').locator('strong')).toHaveText(b.sellVolume, { timeout: 1_000 });
-      await expect(page.getByTestId('analytics-trades').locator('strong')).toHaveText('2', { timeout: 1_000 });
-      await expect(page.getByTestId('analytics-trades')).toContainText('1 buy-initiated, 1 sell-initiated', { timeout: 1_000 });
-      await expect(page.getByTestId('analytics-range')).toHaveText(`Range: ${b.low} – ${b.high}`, { timeout: 1_000 });
-      await expect(page.getByTestId('analytics-window')).toHaveText(`Window: ${named}, ${utc(b.from)} to ${utc(b.to)} UTC`, {
+      await expect(figure('differential').getByRole('term')).toHaveText('Aggressor differential', { timeout: 1_000 });
+      await expect(figure('differential').getByRole('definition')).toHaveText(`${b.aggressorDifferential} ${ana.base}`, { timeout: 1_000 });
+      await expect(whos.getByText(`Bought by takers minus sold by takers, in ${ana.base}`, { exact: true })).toBeVisible({
         timeout: 1_000,
       });
-      await expect(page.getByTestId('analytics-partial')).toHaveCount(0);
+      await expect(figure('bought').getByRole('definition')).toHaveText(`${b.buyVolume} ${ana.base}`, { timeout: 1_000 });
+      await expect(figure('sold').getByRole('definition')).toHaveText(`${b.sellVolume} ${ana.base}`, { timeout: 1_000 });
+      await expect(figure('trades').getByRole('definition')).toHaveText('2', { timeout: 1_000 });
+      await expect(figure('split').getByRole('term')).toHaveText('1 buy-initiated, 1 sell-initiated', { timeout: 1_000 });
+      await expect(figure('range').getByRole('definition')).toHaveText(`${b.low} – ${b.high}`, { timeout: 1_000 });
+      await expect(whos.getByTestId('perps-whos-window')).toHaveText(`Window: ${named}, ${utc(b.from)} to ${utc(b.to)} UTC`, {
+        timeout: 1_000,
+      });
+      await expect(whos.getByTestId('perps-whos-partial')).toHaveCount(0);
     }).toPass({ timeout: 20_000 });
     const span = Date.parse(read.body.to) - Date.parse(read.body.from);
     expect(span).toBe({ '5m': 5 * 60_000, '1h': 3_600_000, '24h': 86_400_000 }[window]);
   };
 
   await showsRead('1h', 'Last 1 hour');
-  await expect(page.getByTestId('analytics-windows').getByRole('button', { name: 'Last 1 hour', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await page.getByTestId('analytics-windows').getByRole('button', { name: 'Last 24 hours', exact: true }).click();
+  await expect(windowKey('Last 1 hour')).toHaveAttribute('aria-pressed', 'true');
+  await windowKey('Last 24 hours').click();
   await showsRead('24h', 'Last 24 hours');
   await stepPicture();
 
@@ -1317,32 +1319,87 @@ test(`${J} #9 /trade/analytics/:pair shows the aggressor differential and window
 
 test(`${J} #10 a USD-quoted pair and an equity-class market: the quote label reads USD`, async ({ page, stepPicture }) => {
   const { who, walletKey, owner } = await trader(page);
+  const client = await api(who);
+  // Two fresh TEST markets quoted in USD: a token pair, and one the TEST venue publishes as a tokenized equity (the
+  // stand-in for an equity listing; the venue's own class, never ours from the symbol). No equity licence is named, so the
+  // equity market is shown and never orderable.
   const usd = await freshMarket('USD', { quoteAsset: 'USD' });
+  const eq = await freshMarket('EQ', { quoteAsset: 'USD', assetClass: 'equity' });
   await list(usd.symbol, minuteAgoIso());
-  const ownMkt = (await venueRecord(owner, '/markets')).value.find((m) => m.symbol === usd.symbol);
-  expect(ownMkt?.quoteAsset).toBe('USD');
+  await list(eq.symbol, minuteAgoIso());
 
-  // The equity class is parked until an equity licence is named (AGENTS.md floor 8: never fake an unlicensed equity
-  // listing): neither svc-trade's markets catalogue nor the venue read lists any equity-class row, and /trade surfaces
-  // `mkt-not-offered-equity` naming the real licence blocker.
+  // The venue's own record: both quote USD, and the equity market is the class it publishes.
+  const venueMarkets = (await venueRecord(owner, '/markets')).value;
+  expect(venueMarkets.find((m) => m.symbol === usd.symbol)).toMatchObject({ quoteAsset: 'USD', assetClass: null });
+  expect(venueMarkets.find((m) => m.symbol === eq.symbol)).toMatchObject({ quoteAsset: 'USD', assetClass: 'equity' });
+  // svc-trade's public market states carry the same quote and class, exactly as the venue publishes them.
+  const states = (await marketStates()).value.markets;
+  expect(states.find((m) => m.symbol === usd.symbol)).toMatchObject({ kind: 'spot', quoteAsset: 'USD', assetClass: null });
+  expect(states.find((m) => m.symbol === eq.symbol)).toMatchObject({ kind: 'spot', quoteAsset: 'USD', assetClass: 'equity' });
+  // Our own markets catalogue lists no equity-class market.
   const ownMarkets = await (await fetch(`${EDGE}/api/v1/markets?limit=500`)).json();
   expect(ownMarkets.filter((m) => m.assetClass === 'equity')).toHaveLength(0);
-  const venueListed = (await marketStates()).value.markets;
-  expect(venueListed.filter((m) => m.assetClass === 'equity')).toHaveLength(0);
 
-  // The venue desk names the quote USD from the venue listing.
+  // No equity-class market takes an order: each one svc-trade shows is refused by name at preview and prepare, with
+  // nothing held and nothing resting on the venue.
+  const locked = async () => (await venueRecord(owner, '/balances')).value.map((b) => [b.asset, toUnits(b.locked)]);
+  const lockedBefore = await locked();
+  const openBefore = (await venueRecord(owner, '/open-orders')).value.length;
+  const equities = states.filter((m) => m.assetClass === 'equity');
+  expect(equities.map((m) => m.symbol)).toContain(eq.symbol);
+  for (const m of equities) {
+    const intent = {
+      kind: 'place_order',
+      symbol: m.symbol,
+      side: 'buy',
+      type: 'limit',
+      amount: '1',
+      price: '10',
+      timeInForce: 'GTC',
+      reduceOnly: false,
+      clientOrderKey: orderKey(owner, `j14-10-eq-${m.baseAsset}`),
+    };
+    const previewRes = await client.post('/api/v1/venue/preview', { owner, intent });
+    expect(previewRes.status, JSON.stringify(previewRes.body).slice(0, 300)).toBe(422);
+    expect(JSON.stringify(previewRes.body)).toContain('trade.equity_licence_unset');
+    const prepareRes = await client.post('/api/v1/venue/prepare', { owner, signer: { role: 'owner', address: owner }, intent });
+    expect(prepareRes.status, JSON.stringify(prepareRes.body).slice(0, 300)).toBe(422);
+    expect(JSON.stringify(prepareRes.body)).toContain('trade.equity_licence_unset');
+  }
+  expect(await locked()).toEqual(lockedBefore);
+  expect((await venueRecord(owner, '/open-orders')).value).toHaveLength(openBefore);
+
+  // Each desk names its quote USD.
   await openVenueDesk(page, who, `/trade/spot/${usd.symbol}`, walletKey);
   await expect(page.getByTestId('dk-pair')).toHaveText(`${usd.base}/USD`);
+  // A second tab of the same browser, with its own TEST wallet (a page holds one wallet).
+  const eqTab = await page.context().newPage();
+  await openVenueDesk(eqTab, who, `/trade/spot/${eq.symbol}`, walletKey);
+  await expect(eqTab.getByTestId('dk-pair')).toHaveText(`${eq.base}/USD`);
+  await eqTab.close();
 
-  // The markets list labels that pair's quote /USD and names tokenized equities with their licence blocker.
+  // The markets list labels each pair's quote /USD. The equity market's row names its class and its licence blocker,
+  // links to no desk, and its trade button is refused; the token pair has no class tag and trades.
   await page.goto('/trade');
-  await page.getByRole('textbox', { name: 'Search markets', exact: true }).fill(usd.base);
+  const search = page.getByRole('textbox', { name: 'Search markets', exact: true });
   const listGrid = page.getByRole('grid', { name: 'Markets', exact: true });
-  const usdRow = listGrid
-    .getByRole('row')
-    .filter({ hasText: usd.base })
-    .filter({ has: page.getByTestId('mkt-name__quote').getByText('/USD', { exact: true }) });
-  await expect(usdRow.first()).toBeVisible();
+  const rowOf = (x) => listGrid.getByRole('row').filter({ has: page.getByTestId('mkt-name__ticker').filter({ hasText: x.base }) });
+  await search.fill(usd.base);
+  await expect(rowOf(usd)).toHaveCount(1);
+  await expect(rowOf(usd).getByTestId('mkt-name__quote')).toHaveText('/USD');
+  await expect(rowOf(usd).getByTestId('mkt-class')).toHaveCount(0);
+  await search.fill(eq.base);
+  await expect(rowOf(eq)).toHaveCount(1);
+  await expect(rowOf(eq).getByTestId('mkt-name__quote')).toHaveText('/USD');
+  await expect(rowOf(eq).getByTestId('mkt-class')).toHaveText('Equity');
+  await expect(rowOf(eq).getByTestId('mkt-listing')).toHaveText('Not available: licence not named');
+  await expect(rowOf(eq).locator('a[data-row-link]')).toHaveCount(0);
+  await expect(
+    rowOf(eq)
+      .getByRole('button', { name: `Trade ${eq.base}/USD`, exact: true })
+      .or(rowOf(eq).getByRole('button', { name: `Buy ${eq.base}`, exact: true })),
+  ).toHaveAttribute('aria-disabled', 'true');
+  // The page still names tokenized equities with their licence blocker.
   await expect(page.getByTestId('mkt-not-offered-equity')).toContainText('Tokenized equities');
   await expect(page.getByTestId('mkt-not-offered-equity')).toContainText('Not available: licence not named');
   await stepPicture();
@@ -1362,6 +1419,9 @@ test(`${J} #11 the retail price improvement layer reads "Not available: priority
   await openVenueDesk(page, who, `/trade/spot/${mine.open.symbol}`, walletKey);
   await expect(page.getByTestId('dk-ticker')).toContainText('Retail price improvement');
   await expect(page.getByTestId('dk-ticker')).toContainText('Not available: priority class not specified');
+  await expect(
+    page.getByTestId('dk-ticker').getByText('Retail price improvement: Not available: priority class not specified', { exact: true }),
+  ).toBeInViewport({ ratio: 1 });
   await stepPicture();
 
   // An order requesting RPI is refused with trade.rpi_unavailable before any venue call or lock.

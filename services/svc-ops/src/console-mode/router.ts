@@ -11,10 +11,6 @@ function deskError(err: unknown): never {
   throw err;
 }
 
-/**
- * `consoleMode.get` (`admin:read`): the founder console's maintenance mode in force. `consoleMode.set` (`admin:write`): turn
- * it on with a reason, or off, under a second founder's approval. No storage refuses `ops.console_mode_storage_unconfigured`.
- */
 export function createConsoleModeRouter(desk: ConsoleModeDesk) {
   return router({
     get: mountRecord(

@@ -1,4 +1,3 @@
-/** Browser hop for the campaigns desk. Same-origin BFF only; the CSRF nonce is fetched per change. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { CampaignDeskReply, CampaignDetailView, CampaignsDeskView } from './builder-model';
 import { isRecord } from '@intafaced/contracts/guards';
@@ -36,7 +35,6 @@ const unknown = (body: string): CampaignDeskReply => ({
   changed: 'unknown',
 });
 
-/** One change. A dropped connection is an unknown outcome: the desk reads again and never repeats the change on its own. */
 export async function postCampaignChange(body: Record<string, unknown>): Promise<CampaignDeskReply> {
   let headers: Record<string, string>;
   try {
@@ -89,7 +87,6 @@ const ruleUnknown = <T>(body: string): RuleAnswer<T> => ({
   code: null,
 });
 
-/** One rule call (try or save). A save whose reply is lost is an unknown outcome; the library is read again. */
 export async function postRuleAction<T>(body: Record<string, unknown>): Promise<RuleAnswer<T>> {
   let headers: Record<string, string>;
   try {
@@ -127,7 +124,6 @@ export async function postRuleAction<T>(body: Record<string, unknown>): Promise<
   }
 }
 
-/** A rule door's GET answer: the data, or the service's own sentence and code. */
 async function readAnswer<T>(url: string, unreadable: string): Promise<RuleAnswer<T>> {
   try {
     const res = await fetch(url, { cache: 'no-store', credentials: 'same-origin' });
@@ -147,12 +143,10 @@ async function readAnswer<T>(url: string, unreadable: string): Promise<RuleAnswe
   }
 }
 
-/** Every rule name's latest revision, or null when the library could not be read. */
 export async function fetchRuleLibrary<T>(): Promise<RuleAnswer<T>> {
   return readAnswer<T>('/api/more-ops/campaigns?rules=library', 'The rule library could not be read.');
 }
 
-/** A voucher campaign's vouchers, oldest first (J-campaigns-16 #9). */
 export async function fetchVouchers<T>(campaignId: string): Promise<RuleAnswer<T>> {
   return readAnswer<T>(`/api/more-ops/campaigns?vouchers=${encodeURIComponent(campaignId)}`, 'The vouchers could not be read.');
 }

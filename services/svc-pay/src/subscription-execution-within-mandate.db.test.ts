@@ -4,33 +4,6 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-/**
- * subscription_mandates.amount is the authorised charge and ceiling is an
- * optional cap, both numeric(38,18). subscription_executions.amount is a
- * separate numeric(38,18) checked only with amount > 0. Nothing compares an
- * execution to the parent mandate, so a row can journal a charge above the
- * mandate amount and above the ceiling.
- *
- * 0032 adds a BEFORE INSERT OR UPDATE trigger on subscription_executions.
- * The function looks up the parent mandate through subscriptions.mandate_id.
- * NEW.amount greater than mandate.amount refuses. When mandate.ceiling is
- * not null and NEW.amount is greater than that ceiling, it refuses. An
- * amount equal to the mandate amount inserts. An amount equal to a non-null
- * ceiling inserts when that ceiling is also equal to the amount, which is
- * the only ceiling the existing CHECK ceiling >= amount allows. The refusal
- * is ERRCODE 23514. Stored rows are not rewritten. The amount > 0 check
- * stays. There is no NaN guard, no product magnitude, no ledger entry, and
- * no upsert. The down file drops the trigger and the function.
- *
- * Prior forward files are applied first, including 0031. Pay SQL is
- * schema-qualified and rewritten onto a schema in the database
- * TEST_DATABASE_URL names. This file does not start Postgres and does not
- * create a database.
- *
- * The fixture merchant, customer, asset, and amount strings live only in
- * this test. They are test fixtures, not product constants.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 const CLOSING = '0032_pay_subscription_execution_within_mandate.sql';
@@ -42,7 +15,6 @@ const AMOUNT_CK = 'subscription_executions_amount_positive';
 
 const FIXTURE_CUSTOMER = 'l877-fixture-customer';
 const FIXTURE_ASSET = 'l877-fixture-asset';
-/** Test fixtures, not product constants. */
 const AMOUNT = '10';
 const CEILING = '10';
 const ABOVE_AMOUNT = '11';
@@ -299,10 +271,15 @@ describe('an execution amount cannot exceed the mandate amount or ceiling', () =
     }
 
     async function insertExecution(subscriptionId: string, occurrence: number, amount: string): Promise<StoredExecution> {
+      const idempotencyKey = `pay.subscription:${subscriptionId}:${occurrence}`;
       return one(
         await db<StoredExecution[]>`
-          INSERT INTO subscription_executions (subscription_id, occurrence, amount)
-          VALUES (${subscriptionId}, ${occurrence}, ${amount}::numeric)
+          INSERT INTO subscription_executions (
+            subscription_id, occurrence, amount, idempotency_key, attempted_at, last_attempt_at
+          )
+          VALUES (
+            ${subscriptionId}, ${occurrence}, ${amount}::numeric, ${idempotencyKey}, ${NEXT_RUN_AT}, ${NEXT_RUN_AT}
+          )
           RETURNING id, subscription_id, (amount = ${amount}::numeric) AS amount_ok
         `,
         'execution',

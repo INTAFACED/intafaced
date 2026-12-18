@@ -1,5 +1,6 @@
 // World: stack
 import { test, expect } from './journey.mjs';
+import { academyStaff } from './academy-staff.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
 import { api, journeyState } from './stack.mjs';
 import { signIn, signUp } from './desk.mjs';
@@ -36,21 +37,8 @@ async function learnerWrite(who, procedure, input) {
 const data = (res) => res.body?.result?.data;
 const codeOf = (res) => JSON.stringify(res.body).match(/academy\.[a-z_]+/)?.[0] ?? null;
 
-/** Staff act through Academy's admin door as founder A, the same door the console uses. */
-let staffDoor;
-async function staff(kind, procedure, input) {
-  staffDoor ??= (async () => {
-    const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-    const ctx = await gates.makeContext({ log: () => {} });
-    const sessions = await gates.approverSessions(ctx);
-    return { ctx, token: await sessions.a.tradeOpsToken() };
-  })();
-  const { ctx, token } = await staffDoor;
-  const res =
-    kind === 'query' ? await ctx.edge.query('academy', procedure, input, token) : await ctx.edge.mutate('academy', procedure, input, token);
-  expect(res.status, res.text.slice(0, 300)).toBe(200);
-  return JSON.parse(res.text).result.data;
-}
+/** Staff act through Academy's admin door as the stack's TEST founder A (academy-staff.mjs). */
+const staff = academyStaff();
 
 const QUIZ = {
   passMark: 2,
@@ -82,9 +70,15 @@ const QUIZ = {
 };
 
 const DAY = 86_400_000;
-/** The learner app's own date line (formatDay: dateStyle long, UTC), in either English the browser may choose. */
-const dayText = (ms) =>
-  ['en-US', 'en-GB'].map((locale) => new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(ms)));
+/** The learner app's own date line (formatDay: the day and short month, the year only outside this one) on the stack's UTC browser. */
+const dayText = (ms) => {
+  const part = Object.fromEntries(
+    new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+      .formatToParts(new Date(ms))
+      .map((p) => [p.type, p.value]),
+  );
+  return [part.year === String(new Date().getUTCFullYear()) ? `${part.day} ${part.month}` : `${part.day} ${part.month} ${part.year}`];
+};
 const anyOf = (texts) => new RegExp(texts.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'));
 
 /** A datetime-local value for instant `ms` in the browser's own time zone, as an operator would type it. */

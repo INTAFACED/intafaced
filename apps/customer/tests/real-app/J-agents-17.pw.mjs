@@ -75,7 +75,7 @@ test(`${J} #1 opens the Coach panel and asks about the lesson: an answer citing 
     `/academy/${INVALIDATION.slug}`,
   ]);
   await expect(answer.getByTestId('coach-billed')).toContainText('0');
-  await expect(answer.getByTestId('coach-billed')).toContainText('TEST');
+  await expect(answer.getByTestId('coach-billed')).not.toContainText('TEST');
 
   // Billed through the usual meter: exactly one new sealed window, this answer's own session, settled at 0.
   const after = await meter();

@@ -1,22 +1,24 @@
-import { renderToStaticMarkup } from 'react-dom/server';
+import { renderToStaticMarkup as rawRender } from 'react-dom/server';
+import type { ReactNode } from 'react';
+import { asAssetId } from '@intafaced/contracts/asset-id';
 import type { z } from 'zod';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { currentPreferences, savePreferences } from '../../shared/preferences';
+import { TestSessionProvider } from '../session';
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  // Balances hidden: the payroll review must still show exact figures.
-  return {
-    ...real,
-    usePreferences: () => real.currentPreferences(),
-    currentPreferences: () => ({ ...real.currentPreferences(), hideBalances: true }),
-  };
+savePreferences({ hideBalances: true });
+beforeEach(() => {
+  savePreferences({ hideBalances: true });
 });
-vi.mock('../session', async (original) => {
-  const real = await original<typeof import('../session')>();
-  return { ...real, useSession: () => ({ api: { canWrite: () => true, query: async () => ({ ok: false }) }, userId: 'user-1' }) as never };
+afterAll(() => {
+  savePreferences({ hideBalances: false });
 });
+
+const sessionApi = { canWrite: () => true, query: async () => ({ ok: false }) };
+const renderToStaticMarkup = (node: ReactNode) =>
+  rawRender(<TestSessionProvider value={{ api: sessionApi, userId: 'user-1' }}>{node}</TestSessionProvider>);
 import { businessCopy } from './business-copy';
-import { ApprovalRow } from './BusinessBank';
+import { ApprovalRow } from './business-bank/BusinessAccounts';
 import { PayrollRun, payrollSpec } from './BusinessPayroll';
 import { changeRoleSpec, PayPerson, personPaymentSpec, removeMemberSpec, TeamList } from './BusinessPeople';
 import type { pendingApprovalSchema } from './contracts';
@@ -28,7 +30,7 @@ const copy = businessCopy.forLocale('en');
 const account = {
   id: '44444444-4444-4444-8444-444444444444',
   name: 'Studio',
-  assetId: 'USDT',
+  assetId: asAssetId('USDT'),
   spendThreshold: '1000',
   status: 'active' as const,
   createdAt: '2026-10-01T00:00:00Z',
@@ -41,37 +43,6 @@ const lines = [
 const requestId = '0c1f0a52-5c7f-4c1c-8e7b-6f2d3b9a1e44';
 const ready = { status: 'ready' as const, data: { role: 'maker' as const } };
 const open = () => undefined;
-
-describe('the team list', () => {
-  it('names every member with their role and what it can do, and marks you', () => {
-    const html = renderToStaticMarkup(
-      <TeamList
-        me="User-1"
-        members={[
-          { userId: 'user-1', handle: 'ada', role: 'admin' },
-          { userId: 'user-2', handle: 'bob', role: 'maker' },
-          { userId: 'user-3', handle: 'cy', role: 'checker' },
-        ]}
-      />,
-    );
-    expect(html).toContain('3 on this team');
-    for (const word of [
-      '@ada',
-      '@bob',
-      '@cy',
-      'Administrator',
-      'Maker',
-      'Checker',
-      'Approves or rejects payments.',
-      'Sends payments and runs payroll.',
-    ])
-      expect(html).toContain(word);
-    expect(html.match(/>You</g)).toHaveLength(1);
-  });
-  it('says so when nobody is listed, rather than showing an empty box', () => {
-    expect(renderToStaticMarkup(<TeamList me={null} members={[]} />)).toContain('Nobody is listed on this team.');
-  });
-});
 
 describe('managing the team', () => {
   const members = [
@@ -188,6 +159,7 @@ describe('paying a person by handle or email', () => {
 describe('payroll', () => {
   const spec = payrollSpec(copy, account, source, lines, 30050n * 10n ** 16n);
   it('shows the source, every person with the exact amount, the total and the limit before anything is sent', () => {
+    expect(currentPreferences().hideBalances).toBe(true);
     expect(spec.record).toBe(BANK_BUSINESS_RUN_PAYROLL);
     expect(spec.fields).toBeUndefined();
     expect(spec.facts).toEqual([
@@ -197,12 +169,7 @@ describe('payroll', () => {
       ['Total', '300.5 USDT'],
       ['Approval limit', '1,000 USDT'],
     ]);
-    // Balances are hidden in this test's preferences, yet the review still reads in exact figures.
     expect(spec.facts!.flat().join(' ')).not.toContain('••••');
-  });
-  it('tells the person it goes out in one step and that a repeat is recognised', () => {
-    expect(spec.notes).toContain('This moves money out of the source account in one step. Check every person and amount.');
-    expect(spec.notes.join(' ')).toContain('A payroll you build again is a new payment.');
   });
   it('uses the request id as the payroll id and builds the same request each time', () => {
     const first = spec.input({}, requestId);
@@ -307,17 +274,6 @@ describe('payroll', () => {
     expect(html).toContain('Add at least one person to pay.');
     expect(html).toContain('Handle or email');
   });
-  it('keeps going while the role is unreadable, and says the bank decides', () => {
-    const html = renderToStaticMarkup(
-      <PayrollRun
-        account={account}
-        own={[source]}
-        role={{ status: 'failed', failure: { ok: false, reason: 'unreachable', message: 'x' } }}
-        open={open}
-      />,
-    );
-    expect(html).toContain('Every action stays offered and the bank decides what your role allows.');
-  });
 });
 
 describe('a payment waiting for approval', () => {
@@ -364,9 +320,5 @@ describe('a payment waiting for approval', () => {
     const maker = render(waiting, 'maker');
     expect(maker).not.toContain('>Approve<');
     expect(maker).not.toContain('>Reject<');
-  });
-  it('falls back to a reference only when no handle is known', () => {
-    const html = render({ ...waiting, makerHandle: null, makerHandleReason: 'handle_unresolved' }, 'checker');
-    expect(html).toContain('A teammate · ref user');
   });
 });

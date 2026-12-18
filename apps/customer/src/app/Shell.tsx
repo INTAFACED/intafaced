@@ -1,53 +1,167 @@
-import { useState, type ReactNode } from 'react';
-import { HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui';
+import { CommandSource } from '../shared/command-values';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui/lit';
+import { BrandBar, Key, Shell as AppShell } from '@intafaced/ui/app';
+import '@intafaced/ui/app/app.css';
+import '@intafaced/ui/app/parts.css';
 import { useSession } from '../features/session/session';
 import { usePreferences } from '../shared/preferences';
+import { useBarSlots } from '../shared/bar-slots';
+import { useBannerOffset } from '../shared/banner-offset';
+import { useMediaQuery } from '../shared/outside';
 import type { Door } from './navigation';
+import { findRoom, roomTitle, safeReturnTo } from './navigation';
 import { shellCopy } from './shell-copy';
-import { MobileTabs, TopBar } from './TopBar';
+import { AccountButton, TopBar } from './TopBar';
+import { TopSearch, useHeldSearch, openTopSearch } from './TopSearch';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { SessionNotice } from './SessionNotice';
-import { Button } from '../shared/ui';
 import { currentReturnLocation, navigate } from './location';
+import { DESK_PATH } from './way-in';
+import { APP_LINKS, appTab } from './app-links';
+import { LazyBell } from './LazyBell';
 
-/** The signed-in frame (UI-SPEC 3.1): sticky top bar, content, phone tab bar. New screens render straight into `main`; old views are wrapped in `.legacy-room` by their caller. */
-export function Shell({ door, path, children }: { door?: Door; path: string; children: ReactNode }) {
-  const { t } = shellCopy.useCopy();
-  const { language, hideBalances } = usePreferences();
+const AlertPopups = lazy(() => import('../features/notifications/screen/AlertPopups').then((m) => ({ default: m.AlertPopups })));
+
+const PARENT_BACK = { home: 'Back to Home', money: 'Back to Money', account: 'Back to Account' } as const;
+
+const SHORT_TITLE = { '/help': 'Help', '/helpdetail': 'Help', '/helplist': 'Help', '/status': 'Status', '/fees': 'Fees' } as const;
+const UNTITLED = ['/home', '/coin/'];
+
+function usePhoneTitle(path: string): string | undefined {
+  const { t, requestedLocale } = shellCopy.useCopy();
+  const pathname = path.split(/[?#]/)[0] ?? path;
+  if (UNTITLED.some((p) => (p.endsWith('/') ? pathname.startsWith(p) : pathname === p))) return undefined;
+  const short = Object.entries(SHORT_TITLE).find(([p]) => pathname === p || pathname.startsWith(`${p}/`));
+  if (short) return t(short[1]);
+  const room = findRoom(pathname);
+  return room && room.area !== 'trade' ? roomTitle(room, requestedLocale) : undefined;
+}
+
+function drawsDeskTiles(path: string): boolean {
+  const pathname = path.split(/[?#]/)[0] ?? path;
+  return ['/home', '/more', '/notifications', '/money/activity'].some((room) => pathname === room || pathname.startsWith(room + '/'));
+}
+
+export function useSignOut() {
   const { logout, retryLogout } = useSession();
   const [logoutNote, setLogoutNote] = useState<'not-confirmed' | null>(null);
-  // A confirmed sign-out leaves the signed-in rooms for the public home (J-home-ia-07 #4), unless the person has already moved
-  // on while the server answered; one the server did not confirm stays here and says so, since its cookie would sign this
-  // browser back in.
   const afterSignOut = (from: string) => (result: { ok: boolean }) => {
     if (!result.ok) setLogoutNote('not-confirmed');
     else if (currentReturnLocation() === from) navigate('/', true);
   };
+  return {
+    logoutNote,
+    signOut: () => void logout().then(afterSignOut(currentReturnLocation())),
+    retrySignOut: () => void retryLogout().then(afterSignOut(currentReturnLocation())),
+  };
+}
+
+export function Shell({ door, path, children }: { door?: Door; path: string; children: ReactNode }) {
+  const { t } = shellCopy.useCopy();
+  const { hideBalances } = usePreferences();
+  const { session, restoring } = useSession();
+  const { logoutNote, signOut, retrySignOut } = useSignOut();
+  const slots = useBarSlots();
+  const wide = useMediaQuery('(min-width: 1024px)');
+  const held = useHeldSearch();
+  useBannerOffset();
+  const merchant = isMerchantArea(path);
+  const tab = appTab(door, path);
+  const phoneTitle = usePhoneTitle(path);
+  const parent = tab === 'money' ? 'money' : tab === 'account' ? 'account' : 'home';
+  const pathname = path.split(/[?#]/)[0] ?? path;
+  const room = findRoom(pathname);
+  const root = Object.values(APP_LINKS).includes(pathname) || (room?.alias ?? pathname) === '/trade';
+  const back = root
+    ? undefined
+    : path.startsWith('/support/')
+      ? { href: '/help', label: t('Back to Help') }
+      : { href: APP_LINKS[parent], label: t(PARENT_BACK[parent]) };
+  const body = (
+    <>
+      {logoutNote === 'not-confirmed' && (
+        <p className="tb-note" role="status">
+          {t('Not signed out yet. Reloading would sign you back in.')}{' '}
+          <Key variant="grey" onClick={retrySignOut}>
+            {t('Retry')}
+          </Key>
+        </p>
+      )}
+      <SessionNotice />
+      <CommandSource.Provider value={held.setValues}>{children}</CommandSource.Provider>
+    </>
+  );
+  const signIn = `/login?redirect=${encodeURIComponent(safeReturnTo(currentReturnLocation()))}`;
+  const guest = session || restoring ? undefined : { desk: DESK_PATH, signIn, signUp: '/register' };
   return (
     <HideBalancesProvider hidden={hideBalances}>
       <TooltipProvider>
-        {/* The one toast host for the whole app: screens call useToast() and never mount their own. */}
-        <ToastProvider>
-          <div className={isMerchantArea(path) ? 'if-app pfo-app' : 'if-app'}>
-            <a href="#main" className="skip-link">
-              {t('Skip to content')}
-            </a>
-            <TopBar door={door} path={path} onSignOut={() => void logout().then(afterSignOut(currentReturnLocation()))} />
-            <main id="main" tabIndex={-1}>
-              {logoutNote === 'not-confirmed' && (
-                // The server did not confirm: its cookie still signs this browser in on reload, so do not say "signed out".
-                <p className="tb-note" role="status">
-                  {t('Not signed out yet. Reloading would sign you back in.')}{' '}
-                  <Button variant="secondary" onClick={() => void retryLogout().then(afterSignOut(currentReturnLocation()))}>
-                    {t('Retry')}
-                  </Button>
-                </p>
-              )}
-              <SessionNotice />
-              {children}
-            </main>
-            {!isMerchantArea(path) && <MobileTabs door={door} language={language} />}
-          </div>
+        <ToastProvider closeLabel={t('Dismiss')}>
+          {session ? (
+            <Suspense fallback={null}>
+              <AlertPopups />
+            </Suspense>
+          ) : null}
+          {merchant ? (
+            <div className="if-app pfo-app">
+              <a href="#main" className="skip-link">
+                {t('Skip to content')}
+              </a>
+              <TopBar door={door} path={path} onSignOut={signOut} />
+              <main id="main" tabIndex={-1}>
+                {body}
+              </main>
+            </div>
+          ) : (
+            <div className="if-app">
+              <a href="#main" className="skip-link">
+                {t('Skip to content')}
+              </a>
+              <AppShell
+                tab={slots ? 'trade' : tab}
+                fallbackTitle={slots || guest ? undefined : phoneTitle}
+                back={back}
+                brand={
+                  <a className="tb-brand" href={guest ? guest.desk : APP_LINKS.home} aria-label={guest ? 'INTAFACED' : t('Go to Home')}>
+                    <BrandBar />
+                  </a>
+                }
+                links={APP_LINKS}
+                widgets={
+                  !slots && !guest
+                    ? () => {
+                        held.setQuery('');
+                        held.setActive(0);
+                        openTopSearch();
+                      }
+                    : undefined
+                }
+                bare={Boolean(slots)}
+                workspace={room?.screen === 'charts'}
+                host
+                search={wide ? <TopSearch held={held} words={t('Search markets and screens')} /> : null}
+                phoneSearch={wide ? null : <TopSearch held={held} words={t('Search')} />}
+                bell={session && wide ? <LazyBell path={path} /> : null}
+                phoneBell={session && !wide ? <LazyBell path={path} /> : null}
+                account={session && wide ? <AccountButton avatar onSignOut={signOut} /> : null}
+                phoneAccount={session && !wide ? <AccountButton avatar onSignOut={signOut} /> : null}
+                guest={guest}
+                labels={{
+                  nav: t('Main navigation'),
+                  tabs: t('Main'),
+                  signIn: t('Sign in'),
+                  signUp: t('Sign up'),
+                  desk: t('Open the desk'),
+                }}
+              >
+                <div className="app-room" data-panels={drawsDeskTiles(path) ? 'tiles' : undefined}>
+                  {slots && <TopBar door={door} path={path} onSignOut={signOut} />}
+                  {body}
+                </div>
+              </AppShell>
+            </div>
+          )}
         </ToastProvider>
       </TooltipProvider>
     </HideBalancesProvider>

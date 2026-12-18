@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Address, Hex } from 'viem';
 import { getAddress as toChecksum } from 'viem';
 import { MemoryEventBus } from '@intafaced/events';
@@ -18,7 +18,6 @@ const REVOKER: Address = '0x9999999999999999999999999999999999999999';
 const USER_ID = '11111111-1111-4111-8111-111111111111';
 const USER_SALT = `0x${'11'.repeat(32)}` as Hex;
 const TX = `0x${'ab'.repeat(32)}` as Hex;
-/** Above 2^53 so a number would lose the wei. The bus keeps the decimal string. */
 const SPEND_LIMIT_WEI = 2n ** 80n;
 
 interface SessionLog {
@@ -55,11 +54,6 @@ function revoked(address: Address): SessionLog {
     transactionHash: TX,
     args: { sessionKey: SESSION, revokedBy: REVOKER },
   };
-}
-
-async function settle(): Promise<void> {
-  await new Promise((resolve) => setImmediate(resolve));
-  await new Promise((resolve) => setImmediate(resolve));
 }
 
 describe('session logs publish only for a registered factory account', () => {
@@ -115,15 +109,15 @@ describe('session logs publish only for a registered factory account', () => {
       granted(DEPLOYED, `0x${'c3'.repeat(32)}` as Hex),
     ]);
     onRevoked?.onLogs([revoked(FOREIGN), revoked(UNDEPLOYED), revoked(DEPLOYED)]);
-    await settle();
+    await vi.waitFor(() => {
+      expect(bus.emitted('protocolSessionKeyCreated')).toHaveLength(2);
+      expect(bus.emitted('protocolSessionKeyCancelled')).toHaveLength(2);
+    });
     observer.stop();
 
     expect(errors).toEqual([]);
     const created = bus.emitted('protocolSessionKeyCreated');
     const cancelled = bus.emitted('protocolSessionKeyCancelled');
-    // UNDEPLOYED is registered (claimed) but recordDeployment has not run yet:
-    // a grant in the deploy transaction must still be published. FOREIGN has no
-    // registry row and is dropped.
     expect(created.map((event) => event.payload.account)).toEqual([toChecksum(UNDEPLOYED), toChecksum(DEPLOYED)]);
     expect(cancelled.map((event) => event.payload.account)).toEqual([toChecksum(UNDEPLOYED), toChecksum(DEPLOYED)]);
     expect(created.map((event) => event.payload.account)).not.toContain(toChecksum(FOREIGN));

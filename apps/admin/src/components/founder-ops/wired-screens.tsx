@@ -35,12 +35,6 @@ import { DISPUTE_STATUSES, PAYOUT_STATUSES } from '@/lib/founder-ops/reads';
 import { ReadFailure } from './control-screens';
 import { ListFilters, Pager, RowsTable } from './section-panels';
 
-/**
- * The five founder-wide pages that #4870 now feeds: live counters (F02), risk (F03), recent merchants (F05), disputes (F32) and
- * payouts (F37). Every number is what the service returned; the only arithmetic is integer addition of counts and exact
- * per-asset addition of decimal strings, both labelled "on this page" where they cover one page.
- */
-
 const when = (iso: string | null): ReactNode =>
   iso === null ? <span className="mp-muted">—</span> : <time dateTime={iso}>{formatUtc(iso)}</time>;
 const merchantLink = (merchantId: string): ReactNode => (
@@ -48,8 +42,6 @@ const merchantLink = (merchantId: string): ReactNode => (
     <code>{shortId(merchantId)}</code>
   </a>
 );
-
-// ── F02 Live monitor ─────────────────────────────────────────────────────────
 
 const KINDS = [
   ['payments', 'Payments'],
@@ -187,8 +179,6 @@ export function LiveView({ data, path }: { data: OpsData; path: string }) {
   );
 }
 
-// ── F03 Risk board ───────────────────────────────────────────────────────────
-
 export function RiskView({ data, path }: { data: OpsData; path: string }) {
   const risk = data.risk;
   if (!risk) return null;
@@ -324,8 +314,6 @@ export function RiskView({ data, path }: { data: OpsData; path: string }) {
   );
 }
 
-// ── F05 Merchants, newest first ──────────────────────────────────────────────
-
 export function RecentMerchantsView({ data, path, query }: { data: OpsData; path: string; query: Query | undefined }) {
   const recent = data.recent;
   if (!recent) return null;
@@ -378,8 +366,6 @@ export function RecentMerchantsView({ data, path, query }: { data: OpsData; path
     </Card>
   );
 }
-
-// ── F32 Disputes and F37 Payouts across merchants ───────────────────────────
 
 function Filters({
   path,
@@ -556,10 +542,6 @@ export function DisputesView({ data, path, query }: { data: OpsData; path: strin
   );
 }
 
-/**
- * F37 payouts and F35 settlements read the same list: each row is one settlement window and the payout made for it. The
- * settlements page names the money columns (gross, fees, net) and leads with failed windows through its status filter.
- */
 export function PayoutsView({
   data,
   path,

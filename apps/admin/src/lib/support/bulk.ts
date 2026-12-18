@@ -2,19 +2,8 @@ import { REASON_MAX, isTicketId, type ActionGate, type Priority } from './model'
 import type { TicketStatus } from './types';
 import { isRecord } from '@intafaced/contracts/guards';
 
-/**
- * Bulk change of support requests, as the console reads and sends it.
- *
- * svc-support applies one change (an assignee, a status or a priority) to a list of requests under one batch key and
- * answers each request on its own: changed, unchanged or refused with a typed code. The batch size is the owner's blank
- * setting: while it is blank the policy says `cap: null` and the bulk bar says so and sends nothing. Nothing here
- * invents a batch size.
- */
-
 export type BulkKind = 'status' | 'priority' | 'assign';
-export const BULK_KINDS: readonly BulkKind[] = ['status', 'priority', 'assign'];
 
-/** What the bar holds. `priority: 'none'` clears the priority; `''` is not chosen yet. */
 export interface BulkForm {
   readonly kind: BulkKind;
   readonly status: TicketStatus | '';
@@ -30,7 +19,6 @@ export type BulkChange =
   | { readonly kind: 'priority'; readonly priority: Priority | null }
   | { readonly kind: 'assign'; readonly assigneeId: string };
 
-/** The change the form describes, or null while it is not complete. */
 export function bulkChangeOf(form: BulkForm): BulkChange | null {
   if (form.kind === 'status') return form.status === '' ? null : { kind: 'status', status: form.status };
   if (form.kind === 'priority') {
@@ -41,11 +29,10 @@ export function bulkChangeOf(form: BulkForm): BulkChange | null {
 }
 
 export interface BulkPolicyView {
-  /** The owner's batch size, or null while it is not set. */
   readonly cap: number | null;
 }
 
-export type BulkOutcome = 'changed' | 'unchanged' | 'refused';
+type BulkOutcome = 'changed' | 'unchanged' | 'refused';
 
 export interface BulkRow {
   readonly ticketId: string;
@@ -55,16 +42,11 @@ export interface BulkRow {
 
 const OUTCOMES: readonly string[] = ['changed', 'unchanged', 'refused'];
 
-/** What the answer must cover: the batch key and exactly the requests that were sent. */
 export interface BulkExpected {
   readonly batchKey: string;
   readonly ticketIds: readonly string[];
 }
 
-/**
- * `bulkUpdate`: every row must read, and the answer must carry the key that was sent and name exactly the requests that
- * were sent, each once. Anything else is null: a shorter, longer or different list never reads as an answer.
- */
 export function readBulkResults(raw: unknown, expected: BulkExpected): BulkRow[] | null {
   if (!isRecord(raw) || raw.batchKey !== expected.batchKey || !Array.isArray(raw.results)) return null;
   const out: BulkRow[] = [];
@@ -85,7 +67,6 @@ export interface BulkSelectionLimits {
   readonly policy: BulkPolicyView | null;
 }
 
-/** Why the bar will not send yet, in words; ok when it can. */
 export function bulkGate(limits: BulkSelectionLimits, form: BulkForm, busy: boolean): ActionGate {
   if (busy) return { ok: false, why: 'A change is being sent.' };
   if (limits.policy === null) return { ok: false, why: 'The batch size could not be read from svc-support, so nothing is sent.' };
@@ -115,7 +96,6 @@ const CODE_WORDS: Readonly<Record<string, string>> = {
   'support.idempotency_conflict': 'this batch key was already used for a different change',
 };
 
-/** A refusal code in plain words. A code this console does not know is shown as its code and nothing else. */
 export function bulkCodeWords(code: string | null): string {
   if (code === null) return '';
   return CODE_WORDS[code] ?? code;
@@ -135,7 +115,6 @@ export function bulkTally(rows: readonly BulkRow[]): BulkTally {
   };
 }
 
-/** One sentence from svc-support's own per-request answers, never from what was sent. */
 export function bulkSummary(rows: readonly BulkRow[]): string {
   const t = bulkTally(rows);
   return `svc-support changed ${t.changed}, found ${t.unchanged} already there and refused ${t.refused} of ${rows.length} requests.`;

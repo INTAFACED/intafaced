@@ -10,14 +10,6 @@ import './desk.css';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
 import { codeWords } from '@/lib/code-words';
 
-/**
- * NOTIFY DELIVERY HEALTH — read-only.
- *
- * Per-channel outcomes over the most recently updated delivery rows svc-notify returned, with the span they cover and
- * whether the page was full. "Accepted" means the transport took it; svc-notify records no "delivered", so neither does
- * this page. A channel with no rows is "no recent deliveries", never "healthy". Nothing here resends or mutes anything.
- */
-
 function Failed({ name, part }: { name: string; part: Extract<Part<unknown>, { kind: 'failed' }> }) {
   return (
     <div className="adm-callout" data-tone="danger" role="status" data-testid="notify-failed">
@@ -28,7 +20,7 @@ function Failed({ name, part }: { name: string; part: Extract<Part<unknown>, { k
   );
 }
 
-export function ChannelTable({ read }: { read: DeliveriesRead }) {
+function ChannelTable({ read }: { read: DeliveriesRead }) {
   const stats = channelStats(read.rows);
   const span = spanOf(read);
   return (
@@ -93,7 +85,7 @@ export function ChannelTable({ read }: { read: DeliveriesRead }) {
   );
 }
 
-export function FailureList({ read }: { read: DeliveriesRead }) {
+function FailureList({ read }: { read: DeliveriesRead }) {
   const rows = failureRows(read.rows);
   if (rows.length === 0) return <p className="dk-muted">No refused, failed or abandoned deliveries in these rows.</p>;
   return (
@@ -130,13 +122,13 @@ export function FailureList({ read }: { read: DeliveriesRead }) {
   );
 }
 
-export interface NotifyViewProps {
+interface NotifyViewProps {
   readonly view: NotifyView | null;
   readonly loading: boolean;
   readonly onRefresh: () => void;
 }
 
-export function NotifyDeskView({ view, loading, onRefresh }: NotifyViewProps) {
+function NotifyDeskView({ view, loading, onRefresh }: NotifyViewProps) {
   return (
     <div className="dk" data-testid="notify-desk">
       <div className="adm-pagehead">

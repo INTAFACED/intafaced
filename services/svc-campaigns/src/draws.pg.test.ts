@@ -10,12 +10,6 @@ import { CampaignService } from './campaigns.js';
 import type { CompetitionFill } from './competitions.js';
 import { DrawService, drawWinners, entrantOf, entryHashOf, verifyDraw } from './draws.js';
 
-/**
- * Lucky draws (J-campaigns-12, CM-promotions-events-02) against real Postgres. The money invariant of this version: a
- * draw never runs while the owner decision is open, so no draw ever writes a reward intent, and running or settling it
- * refuses `owner.decision`.
- */
-
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
 if (!adminUrl && (process.env.REQUIRE_POSTGRES === '1' || process.env.CI === 'true' || process.env.CI === '1')) {
   throw new Error('TEST_DATABASE_URL is required');
@@ -37,7 +31,6 @@ const A = 'operator-a';
 const B = 'operator-b';
 const ANN = '00000000-0000-4000-8000-0000000000a1';
 const BEN = '00000000-0000-4000-8000-0000000000b2';
-const HOUR = 3_600_000;
 
 let tiers: Map<string, CampaignParticipant['kycTier'] | 'unread'>;
 const participants = {
@@ -66,8 +59,8 @@ const definition = (over: Partial<CampaignDefinitionInput> = {}): CampaignDefini
   name: `TEST draw ${(names += 1)}`,
   type: 'draw',
   rules: 'TEST rules: trade on the venue through INTAFACED to earn chances.',
-  startsAt: new Date(Date.now() - HOUR).toISOString(),
-  endsAt: new Date(Date.now() + 24 * HOUR).toISOString(),
+  startsAt: '2020-01-01T00:00:00.000Z',
+  endsAt: '2099-01-01T00:00:00.000Z',
   participation: { exclusions: [], regionScope: 'platform', restrictedRegions: null },
   budget: { asset: 'USDC', limit: '10' },
   limits: { perCustomer: { count: 1, periodSeconds: 86_400 }, totalRedemptions: null },
@@ -87,7 +80,7 @@ const fill = (fillId: string, over: Partial<CompetitionFill> = {}): CompetitionF
   quoteAsset: 'USDC',
   notional: '100',
   builderFee: '0.03',
-  filledAt: new Date(Date.now() - 1_000).toISOString(),
+  filledAt: '2020-06-01T00:01:00.000Z',
   ...over,
 });
 
@@ -106,7 +99,7 @@ beforeEach(async () => {
         const list = fills.get(userId) ?? [];
         return list === 'unread'
           ? { unread: 'trade.venue.venue_down' }
-          : { venueId: 'test-venue', asOf: new Date().toISOString(), fills: list };
+          : { venueId: 'test-venue', asOf: '2020-06-01T00:01:00.000Z', fills: list };
       },
     },
   });
@@ -120,10 +113,9 @@ async function live(over: Partial<CampaignDefinitionInput> = {}) {
   return c;
 }
 
-/** Joined a minute ago, so a TEST fill stamped a second ago falls after the join. */
 async function enter(campaignId: string, accountId: string) {
   await campaigns.join({ campaignId, accountId });
-  await db!.sql`UPDATE campaigns.participations SET created_at = created_at - interval '1 minute'
+  await db!.sql`UPDATE campaigns.participations SET created_at = '2020-06-01T00:00:00.000Z'::timestamptz
     WHERE campaign_id = ${campaignId} AND account_id = ${accountId}`;
 }
 
@@ -191,24 +183,15 @@ describe.skipIf(!available)('draws (J-campaigns-12)', () => {
     expect(before.commitment).toBe(createHash('sha256').update(seed!.seed).digest('hex'));
     expect(JSON.stringify(before)).not.toContain(seed!.seed);
 
-    // Two fills: 2 + 2 chances. A fill with no fee of ours, one before the join, adds nothing.
-    fills.set(ANN, [
-      fill('f1'),
-      fill('f2'),
-      fill('f0', { builderFee: '0' }),
-      fill('old', { filledAt: new Date(Date.now() - HOUR / 2).toISOString() }),
-    ]);
+    fills.set(ANN, [fill('f1'), fill('f2'), fill('f0', { builderFee: '0' }), fill('old', { filledAt: '2020-05-31T23:30:00.000Z' })]);
     expect((await draws.board({ campaignId: c.id, accountId: ANN })).mine).toMatchObject({ chances: 4, fills: 2, capped: false });
-    // Read again: each fill counts once.
     expect((await draws.board({ campaignId: c.id, accountId: ANN })).mine).toMatchObject({ chances: 4, fills: 2 });
-    // Two more: the cap of 5 stops the third at 1 and the fourth at 0.
     fills.set(ANN, [fill('f1'), fill('f2'), fill('f3'), fill('f4')]);
     const capped = await draws.board({ campaignId: c.id, accountId: ANN });
     expect(capped.mine).toMatchObject({ chances: 5, fills: 4, capped: true, cap: 5 });
     fills.set(ANN, [fill('f1'), fill('f2'), fill('f3'), fill('f4'), fill('f5')]);
     expect((await draws.board({ campaignId: c.id, accountId: ANN })).mine).toMatchObject({ chances: 5, capped: true });
 
-    // The other entrant's chances are counted by the pass; the odds and the entry hash follow.
     fills.set(BEN, [fill('b1')]);
     await draws.tick();
     const both = await draws.board({ campaignId: c.id, accountId: ANN });
@@ -222,6 +205,17 @@ describe.skipIf(!available)('draws (J-campaigns-12)', () => {
     expect(both.commitment).toBe(before.commitment);
     expect(both.entryHash).not.toBe(capped.entryHash);
     expect(await intentCount()).toBe(0);
+  });
+
+  it('the pass counts chances in a draw activated before its start time, whose stored state is still scheduled (#10260)', async () => {
+    const c = await live();
+    await db!.sql`UPDATE campaigns.campaigns SET state = 'scheduled' WHERE id = ${c.id}`;
+    await enter(c.id, ANN);
+    fills.set(ANN, [fill('f1')]);
+    await draws.tick();
+    const [row] = await db!.sql<{ n: number }[]>`
+      SELECT COALESCE(sum(chances), 0)::int AS n FROM campaigns.draw_chances WHERE campaign_id = ${c.id} AND account_id = ${ANN}`;
+    expect(row!.n).toBe(2);
   });
 
   it('names a read that failed and keeps the chances as last counted, never zero', async () => {

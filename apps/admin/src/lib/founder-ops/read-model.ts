@@ -1,18 +1,12 @@
 import type { FounderMerchantSection, FounderMerchantSectionInput } from '@intafaced/contracts';
 import type { ChipSpec } from '@/lib/merchants';
 
-/**
- * Pure rules for the founder reads added in #4870 (merchant sections, recent merchants, payout and dispute lists,
- * live counters, risk). Nothing here reads a service, so every rule is a plain test.
- */
-
 export const PAGE_LIMIT = 25;
 export type Query = Record<string, string | string[] | undefined>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (value: string): boolean => UUID.test(value);
 
-/** First value of a query key, or undefined. Anything over 512 characters is dropped, so a hostile URL never reaches a service. */
 export function one(query: Query | undefined, key: string): string | undefined {
   const raw = query?.[key];
   const value = Array.isArray(raw) ? raw[0] : raw;
@@ -23,10 +17,8 @@ export interface SectionSpec {
   readonly section: FounderMerchantSection;
   readonly title: string;
   readonly sub: string;
-  /** Statuses the service accepts for this section. Absent: the section has no status filter. */
   readonly statuses?: readonly string[];
   readonly searchable?: boolean;
-  /** Short name for the count tile when the title is too long for one. */
   readonly kpiLabel?: string;
 }
 
@@ -132,7 +124,6 @@ export const SECTION_SPECS: Readonly<Record<FounderMerchantSection, SectionSpec>
   profile: { section: 'profile', title: 'Business profile and KYB', sub: 'Current status and the append-only verification history.' },
 };
 
-/** Which contract sections each founder drilldown page (by its URL slug) shows. */
 export const SCREEN_SECTIONS: Readonly<Record<string, readonly FounderMerchantSection[]>> = {
   payments: ['payments', 'refunds'],
   disputes: ['disputes'],
@@ -149,14 +140,12 @@ export const SCREEN_SECTIONS: Readonly<Record<string, readonly FounderMerchantSe
   edit: ['profile'],
 };
 
-/** The slug is the last segment of a drilldown route such as `/merchants/:id/payments`. */
 export const slugOf = (route: string): string => route.slice(route.lastIndexOf('/') + 1);
 
 export const cursorKey = (section: FounderMerchantSection) => `cursor_${section}`;
 export const statusKey = (section: FounderMerchantSection) => `status_${section}`;
 export const searchKey = (section: FounderMerchantSection) => `q_${section}`;
 
-/** The service call for one section, built only from filters the service accepts for it. */
 export function sectionRequest(merchantId: string, section: FounderMerchantSection, query: Query | undefined): FounderMerchantSectionInput {
   const spec = SECTION_SPECS[section];
   const cursor = one(query, cursorKey(section));
@@ -175,7 +164,6 @@ export function sectionRequest(merchantId: string, section: FounderMerchantSecti
   };
 }
 
-/** A link to the same page with some query keys changed. `undefined` removes a key. Other keys are kept. */
 export function hrefWith(path: string, query: Query | undefined, patch: Record<string, string | undefined>): string {
   const params = new URLSearchParams();
   for (const [key, raw] of Object.entries(query ?? {})) {
@@ -190,7 +178,6 @@ export function hrefWith(path: string, query: Query | undefined, patch: Record<s
 
 const chip = (label: string, tone: ChipSpec['tone'], hint: string): ChipSpec => ({ label, tone, hint });
 
-/** One status vocabulary for every list on the founder reads. The label always says it; colour is never the only signal. */
 const STATUS: Record<string, ChipSpec> = {
   created: chip('created', 'warn', 'Started; nothing authorised yet.'),
   authorized: chip('authorized', 'warn', 'Authorised, not yet captured.'),
@@ -237,10 +224,6 @@ const STATUS: Record<string, ChipSpec> = {
   none: chip('none', 'dark', 'Nothing submitted.'),
 };
 
-/**
- * Settlement status in plain words. `posted` means the ledger credited the merchant's balance; it never means money left.
- * Only `paid_out` means the rail confirmed a payout.
- */
 const SETTLEMENT_STATUS: Record<string, ChipSpec> = {
   pending: chip('not credited yet', 'warn', 'The settlement is still being prepared. Nothing is credited to the merchant balance yet.'),
   posted: chip(
@@ -256,12 +239,10 @@ export function settlementStatusChip(value: string): ChipSpec {
   return SETTLEMENT_STATUS[value] ?? statusChip(value);
 }
 
-/** Sections whose rows are settlements, so their statuses are shown in settlement words. */
 export const SETTLEMENT_ROW_SECTIONS: readonly FounderMerchantSection[] = ['payouts', 'settlements'];
 
 const DECIMAL = /^(\d+)(?:\.(\d+))?$/;
 
-/** Exact sum of non-negative decimal strings, with no floats. Null when any value is not a plain decimal. */
 export function sumDecimals(values: readonly string[]): string | null {
   const parts = values.map((v) => DECIMAL.exec(v));
   if (parts.some((p) => p === null)) return null;
@@ -278,10 +259,6 @@ export interface PaidOutTotal {
   readonly settlements: number;
 }
 
-/**
- * What was actually paid out, per asset: the net of settlements the rail confirmed (`paid_out`). Credited, pending and failed
- * settlements are never counted, so a merchant with nothing sent gets an empty list, which the page shows as zero.
- */
 export function paidOutTotals(rows: readonly { assetId: string; net: string; status: string }[]): PaidOutTotal[] | null {
   const byAsset = new Map<string, string[]>();
   for (const row of rows) {
@@ -307,7 +284,6 @@ export function statusChip(value: string): ChipSpec {
   );
 }
 
-/** Move the decimal point two places right in a decimal-string fraction: "0.4231" becomes "42.31". Strings only; no floats. */
 export function shareAsPercent(share: string): string | null {
   const match = /^(\d+)(?:\.(\d+))?$/.exec(share);
   if (!match) return null;
@@ -318,7 +294,6 @@ export function shareAsPercent(share: string): string | null {
   return right ? `${left}.${right}` : left;
 }
 
-/** "3 h 5 min" from whole seconds. Null means the queue is empty, which is not an age of zero. */
 export function formatAge(seconds: number | null): string {
   if (seconds === null) return 'Nothing waiting';
   if (seconds < 60) return `${seconds} s`;
@@ -327,7 +302,6 @@ export function formatAge(seconds: number | null): string {
   return `${Math.floor(seconds / 86_400)} d ${Math.floor((seconds % 86_400) / 3600)} h`;
 }
 
-/** Whole-number total of status counts. Counts are integers, so plain addition is exact. */
 export const totalOf = (rows: readonly { count: number }[]): number => rows.reduce((sum, row) => sum + row.count, 0);
 export const countOf = (rows: readonly { status: string; count: number }[], status: string): number =>
   rows.find((row) => row.status === status)?.count ?? 0;

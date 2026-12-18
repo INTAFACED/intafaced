@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import { Badge, Button, Field, Input, SegmentedControl, Table, type TableColumn } from '@intafaced/ui';
 import { tradeOpsAction } from '@/lib/trade-ops/client';
 import {
@@ -19,12 +20,6 @@ import { recordApproval, useApprovalLog } from './approvals-log';
 
 const VERB_LABEL = { propose: 'Propose', approve: 'Approve', reject: 'Reject', revoke: 'Revoke' } as const;
 
-/**
- * Panel (c): the approval queue. Identity lists the approvals this operator may decide (`actionApproval.list`, view
- * `pending`); picking one fills in its id and hash, and the operator can still act on an id the proposer handed over.
- * Approve / reject / revoke are real calls. The requester can never approve or reject their own request:
- * this form refuses it first (when it knows who proposed it) and the service refuses it again.
- */
 export function ApprovalsQueue({ sessionUserId }: { sessionUserId: string }) {
   const log = useApprovalLog();
   const [verb, setVerb] = useState<ApprovalVerb>('approve');
@@ -209,7 +204,6 @@ function ApprovalResultHelp() {
   );
 }
 
-/** Works out the payload hash from the change details, the same way the proposal was hashed. */
 function HashHelper({ onHash }: { onHash: (hash: string) => void }) {
   const [userId, setUserId] = useState('');
   const [change, setChange] = useState<'restrict' | 'restore'>('restrict');
@@ -265,18 +259,31 @@ function HashHelper({ onHash }: { onHash: (hash: string) => void }) {
   );
 }
 
-/** Approvals waiting for this operator, straight from identity. A failed read says so; it never shows an empty queue. */
+type PendingOutcome = Outcome<{ approvals: readonly ActionApproval[]; pageFull: boolean }>;
+
 function PendingList({ onPick }: { onPick: (a: ActionApproval) => void }) {
-  const [out, setOut] = useState<Outcome<{ approvals: readonly ActionApproval[]; pageFull: boolean }> | null>(null);
+  const [out, setOut] = useState<PendingOutcome | null>(null);
   const [busy, setBusy] = useState(false);
   async function load() {
     setBusy(true);
     setOut(await tradeOpsAction('approvals', { action: 'list', view: 'pending' }));
     setBusy(false);
   }
-  useEffect(() => {
-    void load();
-  }, []);
+  useResource(() => load(), 'trade-ops:pending-approvals');
+  return <PendingListView out={out} busy={busy} onLoad={load} onPick={onPick} />;
+}
+
+export function PendingListView({
+  out,
+  busy,
+  onLoad,
+  onPick,
+}: {
+  out: PendingOutcome | null;
+  busy: boolean;
+  onLoad: () => void;
+  onPick: (a: ActionApproval) => void;
+}) {
   const columns: TableColumn<ActionApproval>[] = [
     { id: 'action', header: 'Action', value: (a) => a.actionType, width: 180 },
     { id: 'target', header: 'Target', value: (a) => a.targetId },
@@ -287,29 +294,35 @@ function PendingList({ onPick }: { onPick: (a: ActionApproval) => void }) {
     <div className="flex flex-col gap-2">
       <h3 className="flex items-center gap-2 text-sm font-medium text-fg">
         Waiting for a decision
-        <Button type="button" size={28} variant="secondary" shape="rounded" loading={busy} onClick={load}>
+        <Button type="button" size={28} variant="secondary" shape="rounded" loading={busy} onClick={onLoad}>
           Refresh
         </Button>
       </h3>
-      {out && out.kind !== 'ok' ? <OutcomeNotice outcome={out} /> : null}
-      {out?.kind === 'ok' ? (
-        <>
-          {out.data.pageFull ? <p className="text-xs text-warn">Only the first 50 are listed; more may be waiting.</p> : null}
-          <Table
-            label="Approvals waiting for this operator"
-            density="dense"
-            columns={columns}
-            rows={out.data.approvals}
-            getRowId={(a) => a.approvalId}
-            maxHeight={240}
-            onRowActivate={onPick}
-            emptyState={<p className="p-4 text-sm text-fg-2">Identity lists nothing waiting for you.</p>}
-          />
-          <p className="text-xs text-fg-3">
-            Pick a row to fill in its id and hash. You still check the hash against what the proposer showed you.
-          </p>
-        </>
-      ) : null}
+      <div
+        data-approvals-pending={out === null ? 'loading' : out.kind === 'ok' ? 'ready' : 'refused'}
+        className="flex h-72 flex-col gap-2 overflow-y-auto"
+      >
+        {out === null ? <p className="text-sm text-fg-2">Loading the approvals waiting for you…</p> : null}
+        {out && out.kind !== 'ok' ? <OutcomeNotice outcome={out} /> : null}
+        {out?.kind === 'ok' ? (
+          <>
+            {out.data.pageFull ? <p className="text-xs text-warn">Only the first 50 are listed; more may be waiting.</p> : null}
+            <Table
+              label="Approvals waiting for this operator"
+              density="dense"
+              columns={columns}
+              rows={out.data.approvals}
+              getRowId={(a) => a.approvalId}
+              maxHeight={240}
+              onRowActivate={onPick}
+              emptyState={<p className="p-4 text-sm text-fg-2">Identity lists nothing waiting for you.</p>}
+            />
+            <p className="text-xs text-fg-3">
+              Pick a row to fill in its id and hash. You still check the hash against what the proposer showed you.
+            </p>
+          </>
+        ) : null}
+      </div>
     </div>
   );
 }

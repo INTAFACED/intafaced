@@ -1,7 +1,3 @@
-//! The progress rules (`certs/progress.ts`), pure: what completes a certificate, the grant decision, an item
-//! completion, a workbook's binding, and the progress report with its four-place ratio. A re-completion and a re-grant
-//! are idempotent; an incomplete set never grants; nothing here moves money or maps a certificate to a perk.
-
 use std::collections::BTreeSet;
 
 use service_kit::json::Json;
@@ -12,18 +8,15 @@ use super::catalog::CertDefinition;
 use super::honesty;
 use crate::errors::{AcademyError, Refusal};
 
-/// `CertGrantRecord`: one grant, keyed once per learner and certificate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Grant {
     pub user_id: String,
     pub cert_id: String,
-    /// Epoch milliseconds.
     pub granted_at: i64,
     pub idempotency_key: String,
 }
 
 impl Grant {
-    /// The grant as its JSON object (`{ userId, certId, grantedAt, idempotencyKey }`), for the honesty checks.
     pub fn json(&self) -> Json {
         Json::obj([
             ("userId", Json::str(self.user_id.clone())),
@@ -34,23 +27,19 @@ impl Grant {
     }
 }
 
-/// `CertError` as the service rethrows it (`mapCertErr`): an `AcademyError` with the same message and code.
 fn cert_error(message: &str, code: &str) -> Refusal {
     AcademyError::new(message, code).into()
 }
 
-/// `certIdempotencyKey(userId, certId)`: `cert:<user>:<cert>`.
 pub fn idempotency_key(user_id: &str, cert_id: &str) -> String {
     format!("cert:{user_id}:{cert_id}")
 }
 
-/// `assessmentRequirementSlug`: the slug of an `assessment:<slug>` requirement, or none for a lesson.
 pub fn assessment_requirement_slug(requirement: &str) -> Option<&str> {
     let slug = requirement.strip_prefix("assessment:")?;
     (!slug.is_empty() && !slug.contains(':')).then_some(slug)
 }
 
-/// `requirementMet`: an assessment requirement counts only a pass; a lesson only its completion.
 pub fn requirement_met(
     requirement: &str,
     completed: &BTreeSet<String>,
@@ -62,7 +51,6 @@ pub fn requirement_met(
     }
 }
 
-/// `isComplete`.
 pub fn is_complete(
     required: &[String],
     completed: &BTreeSet<String>,
@@ -73,8 +61,6 @@ pub fn is_complete(
         .all(|s| requirement_met(s, completed, passed))
 }
 
-/// `decideGrant`: the grant to write, or the one already held (`already_granted`). Refuses an unknown or empty
-/// certificate and an incomplete set.
 pub fn decide_grant(
     user_id: &str,
     cert: Option<&CertDefinition>,
@@ -115,12 +101,10 @@ pub fn decide_grant(
     Ok((grant, false))
 }
 
-/// `alreadyGrantedAfterInsert`: an insert that returned no row lost the race to another writer.
 pub fn already_granted_after_insert(insert_returned: bool) -> bool {
     !insert_returned
 }
 
-/// `ItemCompletionRecord`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Completion {
     pub user_id: String,
@@ -136,7 +120,6 @@ fn item_slug_of(item_slug: &str) -> Result<&str, Refusal> {
     Ok(slug)
 }
 
-/// `decideItemComplete`: a re-completion answers the stored record.
 pub fn decide_item_complete(
     user_id: &str,
     item_slug: &str,
@@ -157,17 +140,14 @@ pub fn decide_item_complete(
     ))
 }
 
-/// `PAPER_CERT_UNBOUND`.
 pub const PAPER_CERT_UNBOUND: &str = "academy.paper_cert_unbound";
 
-/// `WorkbookCertBinding`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Binding {
     Bound { cert_id: String, item_slug: String },
     Unbound { item_slug: String },
 }
 
-/// `workbookCertBinding`: the certificate that lists a workbook as required, or an honest unbound.
 pub fn workbook_cert_binding(
     item_slug: &str,
     certs: &[CertDefinition],
@@ -189,7 +169,6 @@ pub fn workbook_cert_binding(
     )
 }
 
-/// `ProgressReport`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
     pub user_id: String,
@@ -197,7 +176,6 @@ pub struct Report {
     pub title: String,
     pub required_count: usize,
     pub completed_count: usize,
-    /// `(completed / required).toFixed(4)`.
     pub ratio: String,
     pub missing_item_slugs: Vec<String>,
     pub complete: bool,
@@ -205,8 +183,6 @@ pub struct Report {
     pub grant_idempotency_key: Option<String>,
 }
 
-/// `Number.prototype.toFixed(4)` of `completed / required` as a double, digit for digit: the double's exact value is
-/// rounded to four places, a tie going up.
 pub fn ratio_fixed4(completed: u32, required: u32) -> String {
     #[expect(
         clippy::float_arithmetic,
@@ -216,7 +192,6 @@ pub fn ratio_fixed4(completed: u32, required: u32) -> String {
     let bits = x.to_bits();
     let exp = i64::try_from((bits >> 52) & 0x7ff).unwrap_or(0);
     let frac = u128::from(bits & ((1u64 << 52) - 1));
-    // x = mantissa * 2^-shift.
     let (mantissa, shift) = if exp == 0 {
         (frac, 1074i64)
     } else {
@@ -240,7 +215,6 @@ pub fn ratio_fixed4(completed: u32, required: u32) -> String {
     format!("{}.{:04}", n / 10_000, n % 10_000)
 }
 
-/// `progressReport`.
 pub fn report(
     user_id: &str,
     cert: Option<&CertDefinition>,
@@ -282,7 +256,6 @@ pub fn report(
     })
 }
 
-/// `isGrantReady`: complete and not yet granted.
 pub fn is_grant_ready(r: &Report) -> bool {
     r.complete && !r.granted
 }
@@ -293,7 +266,6 @@ mod tests {
 
     #[test]
     fn the_ratio_is_javascripts_to_fixed() {
-        // node -e "for (const [a,b] of [[1,32],[1,3],[2,3],[0,7],[7,7],[1,160],[3,7]]) console.log((a/b).toFixed(4))"
         let cases = [
             (1, 32, "0.0313"),
             (1, 3, "0.3333"),

@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useWhenSet } from '../../shared/outside';
 import { z } from 'zod';
 import { Button, Page, Tabs } from '../../shared/ui';
+import { Button as KitButton } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import type { Resource } from '../../shared/resource';
 import { savePreferences, usePreferences } from '../../shared/preferences';
@@ -91,7 +93,6 @@ function ActivitySource({ source, asset }: { source: Source; asset?: string }) {
   const [limit, setLimit] = usePageLimit();
   const [selected, setSelected] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  // Each source reads its own call; only the one shown asks svc-bank.
   const incoming = useBankRecord(BANK_RAMPS_ONRAMPS, { limit }, source === 'incoming');
   const outgoing = useBankRecord(BANK_RAMPS_OFFRAMPS, { limit }, source === 'outgoing');
   const scheduled = useBankRecord(BANK_TRANSFERS_LIST_SCHEDULES, { limit }, source === 'scheduled');
@@ -100,12 +101,10 @@ function ActivitySource({ source, asset }: { source: Source; asset?: string }) {
   const all = query.resource.status === 'ready' ? query.resource.data : [];
   const rows = asset ? all.filter((row) => row.assetId === asset) : all;
   const row = rows.find((record) => record.id === selected);
-  useEffect(() => {
-    if (selected) {
-      heading.current?.focus({ preventScroll: true });
-      heading.current?.scrollIntoView({ block: 'nearest' });
-    }
-  }, [selected]);
+  useWhenSet(selected, () => {
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView({ block: 'nearest' });
+  });
   return (
     <div className="money-activity-layout">
       <Section
@@ -123,7 +122,8 @@ function ActivitySource({ source, asset }: { source: Source; asset?: string }) {
               {rows.length ? (
                 <div className="money-activity-list">
                   {rows.map((record) => (
-                    <button
+                    <KitButton
+                      tone="bare"
                       type="button"
                       key={record.id}
                       className="money-activity-row"
@@ -146,7 +146,7 @@ function ActivitySource({ source, asset }: { source: Source; asset?: string }) {
                       <span className="money-activity-chevron" aria-hidden="true">
                         →
                       </span>
-                    </button>
+                    </KitButton>
                   ))}
                 </div>
               ) : (

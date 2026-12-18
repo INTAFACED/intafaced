@@ -1,9 +1,3 @@
-/**
- * Drop the drop-copy stream when an API key minted from the recovered session is revoked.
- * Refuse if the key is still live. Reuses assertLiveCredential.
- * Not a redo of recovery-mint-key-revoke-stream (private /private/stream)
- * or recovery-open-recovered-stream (drop-copy open).
- */
 import {
   assertLiveCredential,
   LiveCredentialError,
@@ -11,7 +5,7 @@ import {
   type LiveCredentialPort,
 } from '../private/live-credential.js';
 
-export class RecoveredMintKeyDropCopyStreamError extends Error {
+class RecoveredMintKeyDropCopyStreamError extends Error {
   constructor(
     message: string,
     readonly code: 'auth.api_key_live',

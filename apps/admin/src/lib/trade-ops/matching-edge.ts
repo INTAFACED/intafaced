@@ -17,18 +17,9 @@ import { matchingPayloadHash } from './matching-hash';
 import { refused, type Outcome } from './outcome';
 import { parseDetectors, parseSurveillanceCases, type DetectorsView, type SurveillanceCase } from './surveillance-model';
 
-/**
- * The trade desk's calls to the svc-edge operator doors added in EDGEOPSBE (#4948): matching health, surveillance cases and
- * the nine matching controls. Server only, signed with the founder's own session token. Every answer is an Outcome: the
- * service's own typed refusal (for example `matching_unconfigured`, `action_approval.missing`) comes back as-is, and a
- * timeout is `unknown`, never a success.
- */
-
-/** One order operation's latency since the engine started, as svc-matching measured it. */
 export interface OperationReading {
   readonly count: number;
   readonly errors: number;
-  /** Upper bound, in ms, of the bucket holding the percentile; null = slower than the last bound, or nothing timed. */
   readonly p50Ms: number | null;
   readonly p99Ms: number | null;
   readonly perMinute: string;
@@ -41,17 +32,13 @@ export interface MatchingHealth {
   readonly venueHalted: boolean;
   readonly restingOrders: number;
   readonly journalRecords: number;
-  /** The engine's other figures; null where the answer did not carry it (shown as `matching_metrics_unread`). */
   readonly markets: number | null;
   readonly admission: { readonly open: boolean; readonly reason: string | null } | null;
   readonly holdHalted: readonly string[] | null;
   readonly engineStartedAt: string | null;
   readonly operations: Readonly<Record<MatchingOperation, OperationReading | null>>;
-  /** Submit latency per engine market id; null when the answer carried none (every market then reads unread). */
   readonly submitByMarket: Readonly<Record<string, OperationReading>> | null;
-  /** When svc-edge received matching's answer. */
   readonly asOf: string;
-  /** How long the read took at the edge. */
   readonly ageMs: number;
 }
 
@@ -65,7 +52,7 @@ function parseReading(v: unknown): OperationReading | null {
   return { count: r.count, errors: r.errors, p50Ms: r.p50Ms, p99Ms: r.p99Ms, perMinute: r.perMinute };
 }
 
-export function parseHealth(raw: unknown): MatchingHealth | null {
+function parseHealth(raw: unknown): MatchingHealth | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.venueHalted !== 'boolean' || typeof r.restingOrders !== 'number' || typeof r.journalRecords !== 'number') return null;
@@ -106,13 +93,11 @@ export function parseHealth(raw: unknown): MatchingHealth | null {
 export const readMatchingHealth = (ctx: TradeCtx): Promise<Outcome<MatchingHealth>> =>
   edgeCall(ctx, { method: 'GET', path: '/admin/trade-ops/matching/health', parse: parseHealth });
 
-/** The page size is this desk's own and shown on the page; svc-edge refuses a missing limit and invents none. */
-export const SURVEILLANCE_PAGE = 100;
+const SURVEILLANCE_PAGE = 100;
 
 export interface SurveillanceRead {
   readonly cases: readonly SurveillanceCase[];
   readonly limit: number;
-  /** svc-matching's detector state; null = unknown (no block, or not that shape). A missing block never fails the case read. */
   readonly detectors: DetectorsView | null;
 }
 
@@ -130,15 +115,13 @@ export const readSurveillanceCases = (ctx: TradeCtx, limit: number = SURVEILLANC
     },
   });
 
-/** Put the identity service's own code (it hides in the message) on a refusal, so the UI can say it in words. */
 function withServiceCode<T>(o: Outcome<T>): Outcome<T> {
   if (o.kind !== 'refused') return o;
   const code = serviceCode(o.code, o.message);
   return code === o.code ? o : { ...o, code };
 }
 
-/** Operator A files the approval svc-edge and svc-matching will later check: this action, this target, version 1. */
-export async function proposeMatchingApproval(
+async function proposeMatchingApproval(
   ctx: TradeCtx,
   action: MatchingActionSpec,
   marketId: string | null,
@@ -204,10 +187,6 @@ function parseRun(raw: unknown): MatchingRunResult | null {
   };
 }
 
-/**
- * Run one control with an approval id. The approval is read first, only to say honestly why a PENDING one cannot run and
- * to get its operationId; svc-edge re-reads it and decides. Nothing is sent unless the approval is APPROVED.
- */
 export async function runMatchingControl(
   ctx: TradeCtx,
   action: MatchingActionSpec,
@@ -234,7 +213,6 @@ export async function runMatchingControl(
   });
 }
 
-/** One request from the Markets or Kill switch room: check it, then propose, read the approval, or run. */
 export async function handleMatchingRequest(ctx: TradeCtx, body: Record<string, unknown>): Promise<Outcome<unknown>> {
   const check = checkMatchingRequest(body);
   if (!check.ok) return refused(check.code, check.message, 400);

@@ -191,7 +191,7 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   for (const asset of ['BTC', 'USDT']) {
     await expect(coin.locator(`li[data-group="${asset}"]`)).toContainText(asset);
     await expect
-      .poll(agreesWith(coin.locator(`li[data-group="${asset}"] .lt-parts-value`), coinShare(asset)), { timeout: 30_000 })
+      .poll(agreesWith(coin.locator(`li[data-group="${asset}"] > span.app-num`), coinShare(asset)), { timeout: 30_000 })
       .toBe('agree');
   }
   const kind = await grouped(page, 'Kind');
@@ -206,7 +206,7 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   for (const type of ['available', 'locked'])
     await expect
       .poll(
-        agreesWith(place.locator(`li[data-group="${type}"] .lt-parts-value`), (answer) =>
+        agreesWith(place.locator(`li[data-group="${type}"] > span.app-num`), (answer) =>
           Number(answer.types.find((row) => row.type === type).share),
         ),
         { timeout: 30_000 },

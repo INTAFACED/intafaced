@@ -1,10 +1,14 @@
 import { CounterpartyLink, p2pReturn } from './p2p-return';
 import { SellerReminder } from './p2p-remind';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
+import { useFocusOn } from '../../shared/focus-on';
+import { useJournalRestore } from '../../shared/journal-restore';
+import { useLifetime } from '../../shared/lifetime';
+import { keyOf } from '../../shared/object-key';
 import { Button } from '@intafaced/ui/lit';
-import { displayAmount } from '../../shared/money';
+import { num } from '../../data/figures';
 import { type PersonalPayApi } from './pay-api';
 import { id, type Trade } from './schemas';
 import { payCopy, PayCopy, payRefusal } from './copy';
@@ -18,21 +22,15 @@ import { percentOf } from './portal/payments/payment-model';
 import { ContactActions } from './personal/ContactActions';
 import { CounterpartyName } from './p2p-counterparty/CounterpartyRoom';
 
-/** The other side of the order by their handle (J-p2p-02 #2), never their account id. */
 function OrderCounterparty({ pay, userId }: { pay: PersonalPayApi; userId: string }) {
   const reputation = useResource((signal) => pay.reputation(userId, signal), `pay:reputation:${userId}`);
   return <CounterpartyName resource={reputation.resource} />;
 }
 
-/**
- * What a released order came to, from the order record alone. "Released" is the recorded decision; the ledger pays out
- * after it, so nothing is called received until the record carries the settlement time. The order read carries the fee
- * frozen at take and, once released, the buyer's share after it; a record without them says the fee is not on it.
- */
-export function OrderResult({ trade, seller }: { trade: Trade; seller: boolean }) {
+function OrderResult({ trade, seller }: { trade: Trade; seller: boolean }) {
   const { t } = orderCopy.useCopy();
-  const fiat = `${displayAmount(trade.fiatAmount)} ${trade.fiatCurrency}`;
-  const quantity = { amount: displayAmount(trade.amount), asset: trade.asset };
+  const fiat = `${num.asSent(trade.fiatAmount)} ${trade.fiatCurrency}`;
+  const quantity = { amount: num.asSent(trade.amount), asset: trade.asset };
   return (
     <section aria-label={t('resultTitle')} data-testid="order-result">
       <h3>{t('resultTitle')}</h3>
@@ -47,23 +45,22 @@ export function OrderResult({ trade, seller }: { trade: Trade; seller: boolean }
               ? [
                   [t('youSent'), t('sentValue', quantity)],
                   [t('youReceivedExternal'), fiat],
-                  // J-p2p-02 #6: the fee this release took, at the rate frozen at take, off the released amount.
                   ...(trade.fee && trade.feeBps !== undefined
                     ? ([
                         [
                           t('serviceFee'),
-                          t('serviceFeeRateValue', { amount: displayAmount(trade.fee), asset: trade.asset, rate: percentOf(trade.feeBps) }),
+                          t('serviceFeeRateValue', { amount: num.asSent(trade.fee), asset: trade.asset, rate: percentOf(trade.feeBps) }),
                         ],
                       ] satisfies [string, string][])
                     : []),
                 ]
               : trade.netAmount && trade.fee && trade.feeBps !== undefined
                 ? [
-                    [t('youReceived'), t('receivedNetValue', { amount: displayAmount(trade.netAmount), asset: trade.asset })],
+                    [t('youReceived'), t('receivedNetValue', { amount: num.asSent(trade.netAmount), asset: trade.asset })],
                     [t('youPaidExternal'), fiat],
                     [
                       t('serviceFee'),
-                      t('serviceFeeRateValue', { amount: displayAmount(trade.fee), asset: trade.asset, rate: percentOf(trade.feeBps) }),
+                      t('serviceFeeRateValue', { amount: num.asSent(trade.fee), asset: trade.asset, rate: percentOf(trade.feeBps) }),
                     ],
                   ]
                 : [
@@ -104,31 +101,21 @@ export function P2POrder({
   const [recovery, setRecovery] = useState<Outcome | null>(null);
   const [busy, setBusy] = useState(false);
   const [arrival, setArrival] = useState(0);
-  const mounted = useRef(true),
-    heading = useRef<HTMLHeadingElement>(null),
-    attempt = useRef<object | null>(null);
-  const locked = Boolean(pay.guard.status(key));
-  useLayoutEffect(() => {
-    mounted.current = true;
-    void pay.guard.restore(key).then(() => {
-      if (mounted.current) notify((value) => value + 1);
-    });
-    return () => {
-      mounted.current = false;
+  const attempt = useRef<object | null>(null);
+  const mounted = useLifetime(
+    () => {
       attempt.current = null;
-    };
-  }, [pay, key]);
-  useLayoutEffect(() => {
-    if (!arrival || !locked || document.querySelector('[role="dialog"]')) return;
-    heading.current?.focus({ preventScroll: true });
-    heading.current?.scrollIntoView({ block: 'start' });
-  }, [arrival]);
+    },
+    `${keyOf(pay)}:${key}`,
+  );
+  const locked = Boolean(pay.guard.status(key));
+  useJournalRestore(pay.guard, key);
+  const heading = useFocusOn<HTMLHeadingElement>(arrival, { unlessDialog: true });
   const outcome = (result: Outcome) => {
     if (!mounted.current || (!result.ok && result.reason === 'aborted')) return;
     setActionResult(result);
     notify((value) => value + 1);
     if (pay.guard.status(key)) setArrival((value) => value + 1);
-    // A readback can retire stale facts, but cannot settle the original.
     query.reload();
   };
   async function checkOriginal() {
@@ -215,6 +202,7 @@ export function P2POrder({
         {(trade) => {
           const seller = trade.sellerId === userId;
           const held = ['escrowed', 'fiat_sent', 'disputed'].includes(trade.status);
+          const onContract = trade.escrowKind === 'contract';
           return (
             <div className="lt-grid lt-grid-main-side">
               <div className="lt-col-main lt-stack">
@@ -275,11 +263,15 @@ export function P2POrder({
                           : trade.status === 'created'
                             ? 'created'
                             : trade.status === 'escrowed'
-                              ? 'sellerWaiting'
+                              ? onContract
+                                ? 'sellerWaitingContract'
+                                : 'sellerWaiting'
                               : trade.status === 'fiat_sent'
                                 ? 'buyerWaiting'
                                 : trade.status === 'disputed'
-                                  ? 'disputed'
+                                  ? onContract
+                                    ? 'disputedContract'
+                                    : 'disputed'
                                   : 'terminal'
                     }
                   />
@@ -295,7 +287,7 @@ export function P2POrder({
                     values={[
                       [
                         payCopy.t('price'),
-                        payCopy.t('per2', { value1: displayAmount(trade.price), fiatCurrency: trade.fiatCurrency, asset: trade.asset }),
+                        payCopy.t('per2', { value1: num.asSent(trade.price), fiatCurrency: trade.fiatCurrency, asset: trade.asset }),
                       ],
                       [payCopy.t('deadline'), trade.deadlineAt ? <PayTime value={trade.deadlineAt} /> : payCopy.t('notSupplied')],
                       [payCopy.t('ledgerSettlement'), trade.settledAt ? <PayTime value={trade.settledAt} /> : payCopy.t('notConfirmed')],

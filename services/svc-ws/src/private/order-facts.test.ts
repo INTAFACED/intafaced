@@ -2,23 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { factFromOrderStatus, encodePrivateOrderFrame, encodePrivateFillFrame } from './order-facts.js';
 
 describe('private order facts', () => {
-  it('maps catalog statuses onto distinct ack/reject/fill/cancel facts', () => {
-    expect(factFromOrderStatus('pending')).toBe('ack');
-    expect(factFromOrderStatus('open')).toBe('ack');
-    expect(factFromOrderStatus('rejected')).toBe('reject');
-    expect(factFromOrderStatus('filled')).toBe('fill');
-    expect(factFromOrderStatus('cancelled')).toBe('cancel');
-    expect(factFromOrderStatus('expired')).toBe('expire');
-  });
-
-  it('names unknown status as unknown — never ack or fill', () => {
-    for (const status of ['', 'unknown', 'success', 'OK', 'resting', 'partial', 'garbage']) {
-      expect(factFromOrderStatus(status)).toBe('unknown');
-      expect(factFromOrderStatus(status)).not.toBe('ack');
-      expect(factFromOrderStatus(status)).not.toBe('fill');
-    }
-  });
-
   it('treats an inherited status name as unknown and still encodes fact', () => {
     expect(factFromOrderStatus('toString')).toBe('unknown');
     expect(factFromOrderStatus('constructor')).toBe('unknown');

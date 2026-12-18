@@ -1,10 +1,3 @@
-/**
- * SP-desk-01 — saved views, filters and sort for the agent queue.
- *
- * Personal and shared caps are owner values. A null cap refuses `support.view_cap_unset` and names the setting.
- * No reference cap (10, 100) is filled in. A save is keyed by owner, view name and the revision it read.
- * That key replays only while its view row still exists. A later delete starts a new key named by the deleted view.
- */
 import { createHash, randomUUID } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 import type {
@@ -18,15 +11,14 @@ import type {
 import { SUPPORT_VIEW_PERSONAL_CAP_KEY, SUPPORT_VIEW_SHARED_CAP_KEY, supportTicketCategorySchema } from '@intafaced/contracts/support';
 import { ticketQueueScore } from './operator-queue.js';
 
-export const VIEW_CAP_UNSET = 'support.view_cap_unset' as const;
-export const VIEW_CAP_REACHED = 'support.view_cap_reached' as const;
-export const FILTER_INVALID = 'support.filter_invalid' as const;
-export const SORT_INVALID = 'support.sort_invalid' as const;
-export const VIEW_NOT_OWNER = 'support.view_not_owner' as const;
-export const VIEW_REVISION_STALE = 'support.view_revision_stale' as const;
-export const VIEW_CONFLICT = 'support.idempotency_conflict' as const;
+const VIEW_CAP_UNSET = 'support.view_cap_unset' as const;
+const VIEW_CAP_REACHED = 'support.view_cap_reached' as const;
+const FILTER_INVALID = 'support.filter_invalid' as const;
+const SORT_INVALID = 'support.sort_invalid' as const;
+const VIEW_NOT_OWNER = 'support.view_not_owner' as const;
+const VIEW_REVISION_STALE = 'support.view_revision_stale' as const;
+const VIEW_CONFLICT = 'support.idempotency_conflict' as const;
 
-/** Transport bound on one filter tree. Not an owner limit and never shown as one. */
 const MAX_FILTER_NODES = 32;
 
 const SORT_KEYS = ['created', 'updated', 'subject', 'status', 'priority', 'score'] as const;
@@ -67,7 +59,6 @@ export interface DeskFact {
   readonly waitingOn: SupportWaitingOn | null;
 }
 
-// The arrays are plain (not `readonly`) so a filter is a JSON value (`JsonValue`) as the record's schema reads it.
 export type DeskFilter =
   | { readonly all: DeskFilter[] }
   | { readonly any: DeskFilter[] }
@@ -93,7 +84,6 @@ export interface ViewBook {
   listVisible(viewerId: string): Promise<SupportView[]>;
   save(input: ViewSave): Promise<SupportView>;
   remove(input: { viewId: string; actorId: string; reason: string; at: string }): Promise<SupportView>;
-  /** The view this actor already deleted with this reason, so a retried delete answers like the first one. */
   deleted(input: { viewId: string; actorId: string; reason: string }): Promise<SupportView | null>;
 }
 
@@ -127,7 +117,6 @@ export function filterMatches(filter: DeskFilter, fact: DeskFact): boolean {
   return clauseMatches(filter, fact);
 }
 
-/** Subject, body and the requester id. Nothing else, and only rows the caller already may see. */
 export function searchHits(ticket: SupportTicket, q: string): boolean {
   const needle = q.trim().toLowerCase();
   if (needle === '') return true;
@@ -138,9 +127,11 @@ export function searchHits(ticket: SupportTicket, q: string): boolean {
   );
 }
 
-export function orderFacts(facts: readonly DeskFact[], sort: SupportViewSort | null, now: Date): DeskFact[] {
+export type ScoreAt = { readonly now: Date; readonly recovery: ReadonlySet<string> };
+
+export function orderFacts(facts: readonly DeskFact[], sort: SupportViewSort | null, at: ScoreAt): DeskFact[] {
   return [...facts].sort((a, b) => {
-    const primary = sort ? compareOne(a, b, sort, now) : b.ticket.createdAt.localeCompare(a.ticket.createdAt);
+    const primary = sort ? compareOne(a, b, sort, at) : b.ticket.createdAt.localeCompare(a.ticket.createdAt);
     if (primary !== 0) return primary;
     const created = a.ticket.createdAt.localeCompare(b.ticket.createdAt);
     if (created !== 0) return created;
@@ -148,8 +139,7 @@ export function orderFacts(facts: readonly DeskFact[], sort: SupportViewSort | n
   });
 }
 
-/** `afterViewId` is the deleted view this save follows. The first save of a name omits it. */
-export function viewLogKey(ownerId: string, name: string, expectedRevision: number, afterViewId?: string): string {
+function viewLogKey(ownerId: string, name: string, expectedRevision: number, afterViewId?: string): string {
   const base = `view:${ownerId}:${name}:r${expectedRevision}`;
   return afterViewId === undefined ? base : `${base}:after:${afterViewId}`;
 }
@@ -158,7 +148,7 @@ function viewDeleteKey(viewId: string, revision: number): string {
   return `view-delete:${viewId}:r${revision}`;
 }
 
-export function viewFingerprint(input: Pick<ViewSave, 'shared' | 'filter' | 'sort' | 'layout' | 'favourite' | 'reason'>): string {
+function viewFingerprint(input: Pick<ViewSave, 'shared' | 'filter' | 'sort' | 'layout' | 'favourite' | 'reason'>): string {
   return createHash('sha256')
     .update(
       canonical({
@@ -280,9 +270,9 @@ function norm(value: string | null): string | null {
   return value === null ? null : UUID_RE.test(value) ? value.toLowerCase() : value;
 }
 
-function compareOne(a: DeskFact, b: DeskFact, sort: SupportViewSort, now: Date): number {
+function compareOne(a: DeskFact, b: DeskFact, sort: SupportViewSort, at: ScoreAt): number {
   if (sort.key === 'score') {
-    const delta = ticketQueueScore(a.ticket, now) - ticketQueueScore(b.ticket, now);
+    const delta = ticketQueueScore(a.ticket, at.now, at.recovery) - ticketQueueScore(b.ticket, at.now, at.recovery);
     return sort.dir === 'asc' ? delta : -delta;
   }
   if (sort.key === 'subject') {
@@ -326,13 +316,8 @@ type SaveLog = { readonly viewId: string; readonly fingerprint: string; readonly
 
 type StoredLog = { readonly action: 'save' | 'delete'; readonly fingerprint: string; readonly after: SupportView };
 
-/** `live` still has its row. `deleted` has a later delete log and no row. `absent` has neither. */
 type SavedViewState = 'live' | 'deleted' | 'absent';
 
-/**
- * Walk past save keys whose view was deleted. The next key names that view id, so a replay of the
- * new create hits the same row and a different payload still conflicts.
- */
 async function resolveSaveKey(
   ownerId: string,
   name: string,
@@ -357,7 +342,6 @@ async function resolveSaveKey(
   }
 }
 
-/** Replay only while this key's view row remains and the fingerprint matches. A missing row with no delete is a conflict. */
 function replayLoggedSave(log: SaveLog | undefined, rowPresent: boolean, fingerprint: string): SupportView | undefined {
   if (!log) return undefined;
   if (!rowPresent || log.fingerprint !== fingerprint) throw new ViewError(VIEW_CONFLICT);

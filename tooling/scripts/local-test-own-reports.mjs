@@ -69,7 +69,6 @@ function check(line) {
 
 const fileOf = (stateDir, reporter) => path.join(stateDir, REPORTS_DIR, `${reporter}.jsonl`);
 
-/** Every complete line the reporter has written; a torn last line is not a record. A line that does not read refuses. */
 function readLines(stateDir, reporter) {
   let text;
   try {
@@ -96,7 +95,6 @@ function readLines(stateDir, reporter) {
 
 const facts = (line) => `${line.place} ${line.assetId} ${formatUnits(units(line.amount))}`;
 
-/** Writes one reported movement; the same key with the same facts writes nothing. Returns the line as stored. */
 export function recordOwnReport(stateDir, { reporter, place, key, assetId, amount, at = new Date().toISOString() }) {
   const line = { label: 'TEST', reporter, place, key, assetId, amount, at: new Date(Date.parse(at)).toISOString() };
   check(line);
@@ -110,7 +108,6 @@ export function recordOwnReport(stateDir, { reporter, place, key, assetId, amoun
   return line;
 }
 
-/** The report the reporter had published by `asOf` for one place (`outsideReportSchema`). */
 export function ownReport(stateDir, reporter, place, asOf) {
   checkReporter(reporter);
   checkPlace(place);

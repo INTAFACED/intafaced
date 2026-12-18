@@ -1,7 +1,3 @@
-/**
- * Consumes an identity action approval. A blank IDENTITY_URL refuses;
- * this service does not invent a second operator.
- */
 import type { ActionApproval, ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { actionApprovalConsumeInputSchema, actionApprovalSchema } from '@intafaced/contracts/action-approval';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
@@ -16,7 +12,7 @@ function unwrap(body: unknown): unknown {
 export function identityApprovalBook(
   identityUrl: string | undefined,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): ApprovalBook {
   const url = identityUrl?.trim() ?? '';
   const authHeaders = serviceCallSigner({ service: 'svc-trade', audience: 'svc-identity', legacySecret: internalSecret, s2s });
@@ -52,8 +48,6 @@ export function identityApprovalBook(
           signal: AbortSignal.timeout(2_000),
         });
       } catch {
-        // No answer (a timeout or a refused connection) says nothing about the approval: the write is refused, and the
-        // caller is told identity did not answer, never that the approval does not match.
         return { ok: false, code: 'approval_unavailable' };
       }
       let row: ActionApproval;

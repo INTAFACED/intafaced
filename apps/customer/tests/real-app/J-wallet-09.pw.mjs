@@ -3,6 +3,7 @@ import path from 'node:path';
 import { encodeFunctionData, keccak256, parseAbi, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
+import { walletSection } from './wallet-page.mjs';
 import { CHAIN_ID, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
@@ -46,8 +47,8 @@ const NO_KEY = 'INTAFACED holds no key that can move this wallet’s funds. You 
 /** The stack's TEST chain's TEST USD (services/svc-protocol/scripts/seed-test-chain.ts TEST_TOKENS.USD), 6 decimals. */
 const TEST_USD = '0x000000000000000000000000000000000000d011';
 /** The TEST venue's published fees (packages/venue-sim simulator.ts defaults): a 1 USDC withdrawal fee, a 0.25 network fee. */
-const VENUE_FEE = '1 TEST USDC';
-const NETWORK_FEE = '0.25 TEST USDC';
+const VENUE_FEE = '1 USDC';
+const NETWORK_FEE = '0.25 USDC';
 const totpLib = () => import(path.join(ROOT, 'services/svc-identity/dist/auth/totp.js'));
 
 test.describe.configure({ mode: 'default' });
@@ -80,7 +81,7 @@ async function openVenue(page, who, privateKey, { rpcUrl = null, beforeVenue = n
   await signIn(page, who);
   if (beforeVenue) await beforeVenue();
   await page.goto('/wallet');
-  await page.getByRole('button', { name: 'Venue account', exact: true }).click();
+  await walletSection(page, 'Venue account');
   await expect(page).toHaveURL(/\/wallet\/venue$/);
   await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` }).click();
   return wallet;
@@ -323,12 +324,12 @@ test(`${J} #3 deposits TEST USDC from the wallet into the venue account: the use
   await connectedNow(page);
   // The venue's figure for this new account, before anything is sent: it holds none.
   const figure = page.getByTestId('venue-balance');
-  await expect(figure).toHaveText('0 TEST USDC');
-  await expect(page.getByText('TEST venue: every figure here is TEST.')).toBeVisible();
+  await expect(figure).toHaveText('0 USDC');
+  await expect(page.getByText('Sandbox venue: simulated figures.')).toBeVisible();
   const asOfBefore = await page.getByTestId('venue-balance-as-of').getAttribute('datetime');
 
   await page.getByRole('region', { name: 'Venue actions' }).getByLabel('Amount').fill(DEPOSIT);
-  await venueAction(page, 'Deposit TEST USDC').click();
+  await venueAction(page, 'Deposit USDC').click();
   // The user signs in the wallet: the plain-words sheet, then the wallet sends their own transfer to the venue.
   await sheet(page).getByRole('button', { name: 'Continue in wallet' }).click();
   await expect.poll(() => wallet.sends.length).toBe(1);
@@ -341,8 +342,8 @@ test(`${J} #3 deposits TEST USDC from the wallet into the venue account: the use
   await mineBlocks(2);
 
   // The venue credits it: this new account's venue figure is exactly the deposit, with the venue's as-of time.
-  await expect(figure).toHaveText(`${DEPOSIT} TEST USDC`, { timeout: 60_000 });
-  await expect(page.getByTestId('venue-deposit')).toHaveText(`The venue credited ${DEPOSIT} TEST USDC.`);
+  await expect(figure).toHaveText(`${DEPOSIT} USDC`, { timeout: 60_000 });
+  await expect(page.getByTestId('venue-deposit')).toHaveText(`The venue credited ${DEPOSIT} USDC.`);
   const asOf = await page.getByTestId('venue-balance-as-of').getAttribute('datetime');
   expect(Date.parse(asOf)).toBeGreaterThan(Date.parse(asOfBefore));
   expect(Math.abs(Date.parse(asOf) - Date.now())).toBeLessThan(120_000);
@@ -361,7 +362,7 @@ test(`${J} #3 deposits TEST USDC from the wallet into the venue account: the use
   // A reload reads the venue's figure again, never a figure the app kept: still exactly the deposit, credited once.
   await page.reload();
   await connectWhenAsked(page, page.getByRole('heading', { name: 'Connected' }));
-  await expect(figure).toHaveText(`${DEPOSIT} TEST USDC`);
+  await expect(figure).toHaveText(`${DEPOSIT} USDC`);
 
   // The ledger posts nothing: the person's ledger balances are the same as before.
   expect(await (await api(who)).balances()).toEqual(ledgerBefore);
@@ -401,8 +402,8 @@ test(`${J} #4 lets the connection expire: every signed action refuses until the 
   // freshly loaded room with no refusal showing, so the refusal seen is that action's own: svc-protocol's answer to its
   // own `venueWallet.authorize` call, for that action.
   for (const [label, action] of [
-    ['Deposit TEST USDC', 'deposit'],
-    ['Withdraw TEST USDC', 'withdraw'],
+    ['Deposit USDC', 'deposit'],
+    ['Withdraw USDC', 'withdraw'],
   ]) {
     await page.reload();
     await connectWhenAsked(page, page.getByRole('heading', { name: 'Connection expired' }));
@@ -434,7 +435,7 @@ test(`${J} #4 lets the connection expire: every signed action refuses until the 
   // The signed action now goes through to the signature: Deposit opens the plain-words sheet that asks the wallet, with
   // no expiry refusal. The person cancels there, so nothing is sent and the venue still holds exactly #3's deposit.
   await page.getByRole('region', { name: 'Venue actions' }).getByLabel('Amount').fill('1');
-  await venueAction(page, 'Deposit TEST USDC').click();
+  await venueAction(page, 'Deposit USDC').click();
   await expect(sheet(page).getByRole('button', { name: 'Continue in wallet' })).toBeVisible();
   await expect(page.getByText('protocol.venue_connection_expired')).toHaveCount(0);
   await expect(page.getByText('Your wallet must sign again')).toHaveCount(0);
@@ -452,7 +453,7 @@ async function withdrawWithCode(page, amount, code) {
   await connectedNow(page);
   const totpCode = await code();
   await page.getByRole('region', { name: 'Venue actions' }).getByLabel('Amount').fill(amount);
-  await venueAction(page, 'Withdraw TEST USDC').click();
+  await venueAction(page, 'Withdraw USDC').click();
   const stepUp = page.getByTestId('step-up-confirm');
   await expect(stepUp).toContainText('Confirm it’s you');
   await stepUp.getByLabel('Authenticator code').fill(totpCode);
@@ -492,7 +493,7 @@ test(`${J} #5 withdraws TEST USDC from the venue to the wallet: the user signs; 
     });
     await connectedNow(page);
     const figure = page.getByTestId('venue-balance');
-    await expect(figure).toHaveText(`${deposited} TEST USDC`);
+    await expect(figure).toHaveText(`${deposited} USDC`);
 
     // A withdrawal the venue's free balance does not cover is refused by the venue, by name: nothing is pending or sent.
     await withdrawWithCode(page, '1000', code);
@@ -508,7 +509,7 @@ test(`${J} #5 withdraws TEST USDC from the venue to the wallet: the user signs; 
     await expect(page.getByText('The signature does not match this wallet')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText('trade.venue.signature_mismatch')).toBeVisible();
     await expect(page.getByTestId('venue-withdrawal')).toHaveCount(0);
-    await expect(figure).toHaveText(`${deposited} TEST USDC`);
+    await expect(figure).toHaveText(`${deposited} USDC`);
 
     // The user signs: the venue's withdrawal shows pending, then done, with the venue's fee and the network fee.
     // One signature of the venue's withdrawal (typed data); a connection the wallet signs again first is a personal_sign.
@@ -524,7 +525,7 @@ test(`${J} #5 withdraws TEST USDC from the venue to the wallet: the user signs; 
     await expect(withdrawal.getByTestId('venue-withdrawal-status')).toHaveText('Done', { timeout: 60_000 });
     // The venue took the amount and its fee; what arrived on chain in the person's own wallet is the amount less the
     // network fee: 10 − 0.25.
-    await expect(figure).toHaveText('14 TEST USDC', { timeout: 30_000 });
+    await expect(figure).toHaveText('14 USDC', { timeout: 30_000 });
     await expect.poll(async () => (await chainUsd(address)) - onChainBefore, { timeout: 30_000 }).toBe(9_750_000n);
 
     // A network fee the venue does not publish is shown "not known", never 0.
@@ -534,7 +535,7 @@ test(`${J} #5 withdraws TEST USDC from the venue to the wallet: the user signs; 
     await expect(withdrawal.getByTestId('venue-fee')).toHaveText(VENUE_FEE);
     await expect(withdrawal.getByTestId('network-fee')).toHaveText('not known');
     await expect(withdrawal.getByTestId('venue-withdrawal-status')).toHaveText('Done', { timeout: 60_000 });
-    await expect(figure).toHaveText('11 TEST USDC', { timeout: 30_000 });
+    await expect(figure).toHaveText('11 USDC', { timeout: 30_000 });
 
     // The ledger posts nothing: the person's ledger balances are the same as before.
     const client = await api(who, { totpCode: await code() });

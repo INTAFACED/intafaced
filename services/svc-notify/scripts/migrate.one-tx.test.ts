@@ -6,13 +6,6 @@ import { postgresAvailable } from '@intafaced/db';
 import postgres from 'postgres';
 import { afterAll, describe, expect, it } from 'vitest';
 
-/**
- * The runner must commit a migration file and its notify.__migrations row
- * together. These cases use a private database: a bookkeeping trigger that
- * aborts the ledger write, a second --down, and two runners released from the
- * same lock. None of them connect to intafaced_test.
- */
-
 const PKG = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TSX = join(PKG, 'node_modules', '.bin', 'tsx');
 const UPS = readdirSync(join(PKG, 'drizzle'))
@@ -58,10 +51,6 @@ function assertIsolated(url: string): void {
 
 async function openAdmin(): Promise<{ sql: postgres.Sql; url: string } | null> {
   for (const url of ADMIN_CANDIDATES) {
-    // The shared, CI-aware probe: it throws under CI / REQUIRE_POSTGRES when this
-    // candidate is down, and journals the decision either way, so a laptop skip is
-    // visible to `pnpm verify` instead of silent. It replaces a private
-    // `postgres(url, { connect_timeout })` probe that swallowed every error.
     if (!(await postgresAvailable(url))) continue;
     const sql = postgres(url, { max: 1, onnotice: () => undefined });
     try {
@@ -71,9 +60,7 @@ async function openAdmin(): Promise<{ sql: postgres.Sql; url: string } | null> {
         WHERE rolname = current_user
       `;
       if (rows[0]?.ok) return { sql, url };
-    } catch {
-      // Reachable, but the role check was refused. Try the next candidate.
-    }
+    } catch {}
     await sql.end({ timeout: 1 }).catch(() => undefined);
   }
   return null;

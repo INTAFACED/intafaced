@@ -1,12 +1,5 @@
 import type { Language } from './isolate.js';
 
-/**
- * The sandbox escape corpus (AL-limits-02, ENGINE T-14, J-algo-dev-12 #5): untrusted strategy code that tries to leave
- * the sandbox or take the host down. Every case must end in a typed refusal, the host process must keep serving, and the
- * account's next ordinary run must be unaffected. The cases are the attacks, written as a developer could type them;
- * the language has no loop, so an endless loop and a memory bomb are written the only ways it allows (a loop keyword,
- * and text that doubles itself line after line).
- */
 export interface EscapeCase {
   readonly id: string;
   readonly attack: string;
@@ -14,7 +7,6 @@ export interface EscapeCase {
   readonly source: string;
 }
 
-/** Thirty lines that each double one text: about 2 GB if nothing stopped it, past any sane memory limit. */
 const doubling = (name: string, lines: number) =>
   [`let ${name} = "xxxxxxxxxxxxxxxx"`, ...Array.from({ length: lines }, () => `${name} = ${name} + ${name}`)].join('\n');
 
@@ -51,5 +43,4 @@ export const ESCAPE_CORPUS: readonly EscapeCase[] = [
   { id: 'eval', attack: 'Eval of text', language: 'javascript', source: 'eval("1 + 1")' },
 ];
 
-/** The ordinary run after the corpus: it must still start, run and log. */
 export const CONTROL_RUN = { language: 'javascript' as const, source: 'console.log("control run after the escape corpus")' };

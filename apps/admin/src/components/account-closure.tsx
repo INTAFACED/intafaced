@@ -1,9 +1,10 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { AccountClosureResult, AccountClosureState } from '@intafaced/contracts';
 import { ControlDesk } from '@/components/control-desk';
 import { CLOSE_REASON_CODES, type AccountCloseReasonCode } from '@/lib/desk/approval-packet';
 import { describeBlockers } from '@/lib/accounts/closure-blockers';
+import { useResource } from '@/lib/hooks/use-resource';
 
 const REASON_LABEL: Record<AccountCloseReasonCode, string> = {
   fraud: 'Fraud',
@@ -19,11 +20,6 @@ function statusLine(state: AccountClosureState): string {
   return state.closedBy === 'customer' ? `Closed by the customer (${why})` : `Closed by staff (${why})`;
 }
 
-/**
- * Staff close and reopen of one identity account (J-ops-console-04 #7). Both are two-founder requests through the desk:
- * you propose, a different founder approves on their own console, and you run it. A reopen is possible only for an
- * account the customer closed; any other closed account shows why it stays closed.
- */
 export function AccountClosure({
   userId,
   founderId,
@@ -34,9 +30,7 @@ export function AccountClosure({
   userId: string;
   founderId: string;
   onChanged: () => void;
-  /** Why nothing here may change (an archived record), or null. */
   readOnly?: string | null;
-  /** The closure state as read, null when identity has no such account, undefined while it could not be read. */
   onState?: (state: AccountClosureState | null | undefined) => void;
 }) {
   const [state, setState] = useState<AccountClosureState | null>(null);
@@ -63,12 +57,14 @@ export function AccountClosure({
     setHistory((await historyResponse.json()) as AccountClosureResult[]);
   }, [userId, onState]);
 
-  useEffect(() => {
-    void load().catch(() => {
-      onState?.(undefined);
-      setError('Identity (svc-identity) did not answer for this account’s closure state.');
-    });
-  }, [load, onState]);
+  useResource(
+    () =>
+      load().catch(() => {
+        onState?.(undefined);
+        setError('Identity (svc-identity) did not answer for this account’s closure state.');
+      }),
+    `account-closure:${userId}`,
+  );
 
   const refresh = () => {
     void load().catch(() => setError('The closure state could not be read again. Inspect the account again.'));

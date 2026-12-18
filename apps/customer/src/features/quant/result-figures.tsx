@@ -2,10 +2,6 @@ import type { QuantBacktestLogLine, QuantBacktestMetrics, QuantCheck, QuantMetri
 import { backtestCopy } from './backtest-copy';
 import { checkData, checkDetail, logText, type MetricKey, metricGroups, metricView } from './result-words';
 
-// The figures of one bar backtest as the Backtest room draws them: the checks, the metrics and one log line in words.
-// Their words live in result-words.ts, which the shared result's kit-drawn room (shared-result/) reads too.
-
-/** Every check the service made on the run, with what it measured; nothing is folded away or hidden. */
 export function ChecksTab({ checks }: { checks: readonly QuantCheck[] }) {
   const { t } = backtestCopy.useCopy();
   return (
@@ -33,10 +29,6 @@ export function ChecksTab({ checks }: { checks: readonly QuantCheck[] }) {
   );
 }
 
-/**
- * The run's report (AL-report-01), grouped in returns, risk and trades, with a help line per figure. A figure the engine
- * could not define shows the reason in words, never a zero.
- */
 export function MetricsTab({ metrics }: { metrics: QuantBacktestMetrics }) {
   const { t } = backtestCopy.useCopy();
   return (
@@ -64,7 +56,6 @@ export function MetricsTab({ metrics }: { metrics: QuantBacktestMetrics }) {
   );
 }
 
-/** One log line in words; a value the copy has a word for reads as that word. */
 export function LogText({ line }: { line: QuantBacktestLogLine }) {
   const { t } = backtestCopy.useCopy();
   return <>{logText(t, line)}</>;

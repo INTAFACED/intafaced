@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// P-trade-orders-21: the completion rate over 30 days and all time, what it counts, and the one appeal a person has.
 const en = {
   byPeriod: 'Completion rate by period',
   last30: 'Last 30 days',

@@ -1,8 +1,3 @@
-/**
- * Calls one owning service's closure check. Identity does not read balances.
- * Timeout is 3 seconds. One retry. Anything other than a well-formed 2xx is
- * unavailable, which the caller must not treat as "nothing is open".
- */
 import type { ServiceAuthMode, ServiceName, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
@@ -38,7 +33,7 @@ function balance(value: unknown): ClosureBalance | null {
   return { assetId: row.assetId, amount: row.amount };
 }
 
-export function parseClosureCheckResponse(status: number, raw: string): ClosureCheckResult {
+function parseClosureCheckResponse(status: number, raw: string): ClosureCheckResult {
   if (status < 200 || status >= 300) return { ok: false };
   let parsed: unknown;
   try {
@@ -68,12 +63,32 @@ export function parseClosureCheckResponse(status: number, raw: string): ClosureC
   return { ok: true, blockers, balances };
 }
 
+type ClosureChecker = {
+  check(input: { userId: string; subAccountIds: readonly string[] }): Promise<ClosureCheckResult>;
+};
+
+export type ClosureDoors = Readonly<Record<'bank' | 'trade' | 'p2p' | 'pay', ClosureChecker>>;
+
+export async function checkClosureDoors(
+  doors: ClosureDoors,
+  input: { userId: string; subAccountIds: readonly string[] },
+): Promise<ClosureCheckResult> {
+  const results = await Promise.all([doors.bank.check(input), doors.trade.check(input), doors.p2p.check(input), doors.pay.check(input)]);
+  const blockers: ClosureBlocker[] = [];
+  const balances: ClosureBalance[] = [];
+  for (const result of results) {
+    if (!result.ok) return { ok: false };
+    blockers.push(...result.blockers);
+    balances.push(...result.balances);
+  }
+  return { ok: true, blockers, balances };
+}
+
 async function defaultFetch(url: string, init: { method: 'POST'; headers: Record<string, string>; body: string; signal: AbortSignal }) {
   const response = await fetch(url, init);
   return { status: response.status, text: () => response.text() };
 }
 
-/** Own-key signing for one owning service: `audience` is the service that URL points at. */
 export type ClosureS2s = { signer: ServiceSigner; mode: ServiceAuthMode; audience: ServiceName };
 
 export function httpClosureChecker(options: {
@@ -103,11 +118,9 @@ export function httpClosureChecker(options: {
         legacySecret: options.secret,
         s2s: options.s2s ? { signer: options.s2s.signer, mode: options.s2s.mode } : undefined,
       });
-      // Shared-secret headers do not depend on the attempt; a key signature carries a nonce, so each attempt signs afresh.
       const sharedHeaders = options.s2s ? undefined : sign(body, { method: 'POST', url: new URL(target), contentType: 'application/json' });
       for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
         try {
-          // A key signature carries a nonce, so the retry is signed afresh.
           const headers = {
             'content-type': 'application/json',
             ...(sharedHeaders ?? sign(body, { method: 'POST', url: new URL(target), contentType: 'application/json' })),
@@ -121,9 +134,7 @@ export function httpClosureChecker(options: {
           const text = await response.text();
           const parsed = parseClosureCheckResponse(response.status, text);
           if (parsed.ok) return parsed;
-        } catch {
-          // Retry once. The reason stays off the log: a body can echo an account id.
-        }
+        } catch {}
       }
       return { ok: false };
     },

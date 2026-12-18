@@ -4,7 +4,7 @@ import { useApi } from '../session';
 import { usePreferences } from '../../shared/preferences';
 import { displayAmount } from '../../shared/money';
 import { useResource } from '../../shared/resource';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { Button, DataTable, EmptyState, Failure, Field, Loading, Panel } from '../../shared/ui';
 import { Read, Select } from './common';
 import { DisabledAction, Journey, StatRow, type JourneyStep } from './depth-kit';
@@ -57,13 +57,11 @@ export function MiningRooms({ room, health }: { room: Room; health: Health }) {
   return <MiningOverview health={health} />;
 }
 
-/** The overview's verdict on the pool and its journey: each step, whether it can start, and what it waits on. */
 export function useMiningJourney(health: Health) {
   const { Copy, t } = miningDepthCopy.useCopy();
   const reading = health.resource.status === 'ready' ? health.resource.data : null;
   const loading = health.resource.status === 'loading';
   const verdict = poolVerdict(reading);
-  // The pool lists a customer's own workers, shares, open windows and paid credits. It still refuses to register a worker.
   const steps: JourneyStep[] = MINING_STEPS.map((step) => {
     const need = dependencyReading(reading, step);
     const canStart = step.access === 'read';
@@ -138,13 +136,11 @@ function MiningOverview({ health }: { health: Health }) {
   );
 }
 
-/** Shared data hook for the Mining workers room (`/mining/workers`). */
 export function useMiningWorkers() {
   const api = useApi();
   const [minutes, setMinutes] = useState<WindowMinutes>(60);
   const [filter, setFilter] = useState('');
   const [cursor, setCursor] = useState<string | null>(null);
-  // The box shows every key; the service is read once the typing pauses.
   const name = useDebouncedValue(filter);
   const input = { windowMinutes: minutes, limit: WORKER_PAGE, ...(name ? { name } : {}), ...(cursor ? { cursor } : {}) };
   const read = useResource(
@@ -155,7 +151,6 @@ export function useMiningWorkers() {
     api.call(MINING_WORKERS_SET_DIFFICULTY, { workerId, minDifficulty });
   const setMode = (name: string, mode: WorkerMode) => api.call(MINING_WORKERS_SET_MODE, { name, mode });
   const pow = useResource((signal) => api.call(MINING_POW, undefined, { signal }), 'mining-pow');
-  // Solo credit is the service's own answer; today it is always a typed refusal.
   const soloCredit = useResource((signal) => api.call(MINING_WORKERS_SOLO_CREDIT, undefined, { signal }), 'mining-solo-credit');
   return {
     read,
@@ -201,9 +196,7 @@ export function WorkersView({
   onMinutes: (minutes: WindowMinutes) => void;
   filter?: string;
   onFilter?: (filter: string) => void;
-  /** True when the roster shows a page after the first. */
   paged?: boolean;
-  /** A cursor for the next page, or null for the first. */
   onPage?: (cursor: string | null) => void;
   onSetDifficulty?: (workerId: string, minDifficulty: string | null) => Promise<ApiResult<{ id: string; minDifficulty: string | null }>>;
   onSetMode?: (name: string, mode: WorkerMode) => Promise<ApiResult<{ id: string; name: string; mode: WorkerMode }>>;
@@ -214,7 +207,6 @@ export function WorkersView({
   const w = miningWorkersCopy.useCopy().t;
   const { timeZone } = usePreferences();
   const [name, setName] = useState('');
-  // Held here, outside the roster read, so the saved line survives the reload that follows a save.
   const [saving, setSaving] = useState<SaveState>({ status: 'idle' });
   return (
     <div className="more-columns">
@@ -328,7 +320,6 @@ export function WorkersView({
 type ModeState =
   { status: 'idle' } | { status: 'busy' } | { status: 'saved'; worker: string; mode: WorkerMode } | { status: 'failed'; failure: Failed };
 
-/** Pooled or solo for one of the account's rigs, by the name the rig sends. */
 function ModeForm({
   onSet,
   onSaved,
@@ -392,7 +383,6 @@ function ModeForm({
   );
 }
 
-/** The pool's proof-of-work parameters (a TEST testnet set or blank) and the service's answer on solo credit. */
 function PowPanel({ pow, soloCredit }: { pow?: Read<PowSpec>; soloCredit?: Read<never> }) {
   const w = miningWorkersCopy.useCopy().t;
   return (
@@ -485,7 +475,6 @@ function DifficultyForm({
   );
 }
 
-/** Shared data hook for the Mining shares room (`/mining/shares`). */
 export function useMiningShares() {
   const api = useApi();
   return useResource((signal) => api.call(MINING_SHARES_MINE, {}, { signal }), 'mining-shares');
@@ -551,7 +540,6 @@ export function SharesView({ read }: { read: Read<MinerShares> }) {
   );
 }
 
-/** Shared data hook for the Mining rewards room (`/mining/rewards`). */
 export function useMiningRewards() {
   const api = useApi();
   const terms = useResource((signal) => api.call(MINING_TERMS, undefined, { signal }), 'mining-terms');
@@ -615,7 +603,6 @@ export function RewardsView({
   const pendingData = pending.resource.status === 'ready' ? pending.resource.data : null;
   const rows = payouts.resource.status === 'ready' ? [...payouts.resource.data.payouts, ...extra] : null;
   const credited = rows ? amounts(sumByAsset(rows)) : null;
-  // A payout whose amount can't be read is left out of the total, and the total says so. It is never counted as zero.
   const missing = rows?.some((row) => row.amount === null) ?? false;
   const estimated = pendingData
     ? amounts(sumByAsset(pendingData.windows.map((row) => ({ assetId: row.assetId, amount: row.estimate?.estimatedGross ?? null }))))

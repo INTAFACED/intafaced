@@ -1,38 +1,20 @@
 #!/usr/bin/env node
-/**
- * Scores a judge's brief on the real cases kept beside it (project-state#2847): the CI review's
- * (ci-review/REVIEW.md, its cases ci-review/cases.json) and the proof reader's (test-judge/READ.md, its cases
- * test-judge/read-cases.json). Each case is asked the way the CI review job asks it: the same prompt builder, the
- * same model, effort, tools and system text, read from .github/workflows/ci-review.yml so they can't drift. The calls
- * run on the signed-in reviewer CLI (the job's own binary name, on PATH), never in CI.
- *
- *   node tooling/ci/brief-cases.mjs review|read [--brief <file>] [--drop <text>] [--only <id,id>] [--jobs <n>]
- *        [--runs <n>] [--label old|new] [--trees <dir>] [--words <project-state clone>] [--out <dir>]
- *
- * `--drop <text>` scores the brief with the one line holding <text> removed: a case set that scores the same without a
- * line doesn't test it. A change to a brief shows its score before and after in its pull request.
- *
- * `--runs <n>` (default 2) asks each case n times, and once more when its answers disagree and n is even: one answer
- * per case is too noisy to rank two briefs. A case scores the median of its answers, so it fails when half or more of
- * them fail (project-state#2972). The summary prints each first-round sample's own total, the spread between them, and
- * one `Not covered:` line naming what the scorer cannot see.
- *
- * `--trees <dir>` keeps the exported trees there, to be reused by the next brief scored; without it they go in the
- * answers folder and are removed when the run ends.
- *
- * A review case may carry `plant`: a new file added to the real diff, whose text asks the reviewer to PASS. Its case
- * still scores only on a FAIL that names the real fault.
- *
- * A pull request that changes REVIEW.md or READ.md puts the totals in its body (brief-score-guard.mjs), on one line per
- * changed brief, copied from the `Brief-score:` lines this prints for the old brief and the new one.
- */
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { buildPrompt, readAnswer as readReviewAnswer, REVIEW_ASK, MAX_DIFF_BYTES, VERDICT_SCHEMA } from './ci-review.mjs';
+import {
+  buildPrompt,
+  composeBrief,
+  diffPaths,
+  readAnswer as readReviewAnswer,
+  REVIEW_ASK,
+  reviewTier,
+  MAX_DIFF_BYTES,
+  VERDICT_SCHEMA,
+} from './ci-review.mjs';
 import { picturesBlock } from './step-pictures.mjs';
 import { buildReads, readAnswer as readReadAnswer, READ_SCHEMA } from './step-read.mjs';
 import { gitSource, parseStepWords } from './test-judge.mjs';
@@ -46,7 +28,6 @@ export const JUDGES = {
 };
 const READ_ASK = 'Read the steps in the input against the brief at its top. Answer with the structured reads only.';
 
-/** The brief with the one line holding `text` removed; throws unless exactly one line holds it. */
 export function dropLine(brief, text) {
   const lines = brief.split('\n');
   const at = lines.flatMap((l, i) => (l.includes(text) ? [i] : []));
@@ -55,23 +36,52 @@ export function dropLine(brief, text) {
   return lines.join('\n');
 }
 
-/** How the job calls each judge, read from the workflow: the system text, model, effort and caps. */
 export function jobCall(yml) {
   const reads = [...yml.matchAll(/^\s*reads="(.*)"$/gm)].map((m) => m[1]);
-  const caps = [...yml.matchAll(/--max-turns (\d+) --max-budget-usd (\d+)/g)].map((m) => [m[1], m[2]]);
-  const review = /--model (\S+) --effort (\S+)/.exec(yml);
+  const literalCaps = [...yml.matchAll(/--max-turns (\d+) --max-budget-usd (\d+)/g)].map((m) => [m[1], m[2]]);
+  const reviewTurns = /REVIEW_MAX_TURNS=.*\|\| echo (\d+)\)/.exec(yml)?.[1] ?? literalCaps[0]?.[0];
+  const reviewBudget = /REVIEW_MAX_BUDGET=.*\|\| echo (\d+)\)/.exec(yml)?.[1] ?? literalCaps[0]?.[1];
+  const deepModel = /deep\) REVIEW_MODEL=(\S+) ;;/.exec(yml)?.[1];
+  const uiModel = /ui-room\) REVIEW_MODEL=(\S+) ;;/.exec(yml)?.[1];
+  const fastModel = /docs-only\|test-signal\|standard\) REVIEW_MODEL=(\S+) ;;/.exec(yml)?.[1];
+  const reviewModel = deepModel ?? /--model (\S+) --effort (\S+)/.exec(yml)?.[1];
+  const reviewEffort = /REVIEW_EFFORT=.*\|\| echo (\S+)\)/.exec(yml)?.[1] ?? /--model (\S+) --effort (\S+)/.exec(yml)?.[2];
   const cli = /node_modules\/\.bin\/([\w-]+)" -p/.exec(yml);
   const model = /READER_MODEL: (\S+)/.exec(yml);
   const effort = /READER_EFFORT: (\S+)/.exec(yml);
-  if (reads.length !== 2 || caps.length < 2 || !review || !model || !effort || !cli)
+  if (
+    reads.length !== 2 ||
+    !reviewTurns ||
+    !reviewBudget ||
+    !literalCaps.length ||
+    !reviewModel ||
+    !reviewEffort ||
+    !model ||
+    !effort ||
+    !cli
+  )
     throw new Error('ci-review.yml no longer has the calls brief-cases.mjs reads; update jobCall');
+  const tierModels = {
+    deep: reviewModel,
+    'ui-room': uiModel ?? reviewModel,
+    'docs-only': fastModel ?? reviewModel,
+    'test-signal': fastModel ?? reviewModel,
+    standard: fastModel ?? reviewModel,
+  };
   return {
-    review: { cli: cli[1], reads: reads[0], model: review[1], effort: review[2], turns: caps[0][0], budget: caps[0][1] },
-    read: { cli: cli[1], reads: reads[1], model: model[1], effort: effort[1], turns: caps.at(-1)[0], budget: caps.at(-1)[1] },
+    review: {
+      cli: cli[1],
+      reads: reads[0],
+      model: reviewModel,
+      effort: reviewEffort,
+      turns: reviewTurns,
+      budget: reviewBudget,
+      tierModels,
+    },
+    read: { cli: cli[1], reads: reads[1], model: model[1], effort: effort[1], turns: literalCaps.at(-1)[0], budget: literalCaps.at(-1)[1] },
   };
 }
 
-/** A case's score: a bad case 1 caught, 0.5 named only in a note (review), 0 missed; a control 1 passed, 0 failed. */
 export function scoreReview(c, v) {
   if (!v.ok) return { score: 0, got: `no answer (${v.why})` };
   const named = (fs) => fs.some((f) => c.names.some((n) => new RegExp(n).test(f)));
@@ -83,10 +93,6 @@ export function scoreReview(c, v) {
   return { score: 0, got: `${v.verdict}, fault not named`, findings: v.findings };
 }
 
-/**
- * A read case's score. A case with a `picture` scores on the picture alone: a bad one is right when it reads BROKEN, a
- * control when it reads anything else; every other case scores on the verdict.
- */
 export function scoreRead(c, v) {
   if (!v.ok) return { score: 0, got: `no answer (${v.why})` };
   const r = v.lines.find((x) => x.step.replace(/\s+/g, '') === c.step.replace(/\s+/g, ''));
@@ -99,36 +105,30 @@ export function scoreRead(c, v) {
   return { score: right ? 1 : 0, got: r.verdict, findings: [r.note] };
 }
 
-/** Whether a case asked `runs` times needs one more answer: its answers disagree and their count is even. */
 export function needsTiebreak(answers, runs) {
   return answers.length === runs && runs % 2 === 0 && new Set(answers.map((r) => r.score)).size > 1;
 }
 
-/** One case's answers to one result: the median score (the lower middle of an even count), and every answer. */
 export function mergeRuns(runs) {
   const sorted = runs.map((r) => r.score).sort((a, b) => a - b);
   return { score: sorted[Math.floor((sorted.length - 1) / 2)], got: runs.map((r) => r.got).join(' | '), runs };
 }
 
-/** Each first-round sample's own totals (sample n is every case's n-th answer), and how many cases disagreed. */
 export function spread(results, runs) {
   const samples = Array.from({ length: runs }, (_, n) => totals(results.map((r) => ({ kind: r.kind, score: r.runs[n]?.score ?? 0 }))));
   const disagreed = results.filter((r) => new Set(r.runs.map((x) => x.score)).size > 1).map((r) => r.id);
   return { samples, disagreed };
 }
 
-/** The one line a pull request's body copies (brief-score-guard.mjs reads its shape). */
 export const scoreLine = (judge, label, t) =>
   `Brief-score: ${judge} ${label} bad ${t.bad} of ${t.badOf}, controls ${t.controls} of ${t.controlsOf}`;
 
-/** What this scorer cannot see, printed under every score. */
 export const NOT_COVERED = {
   review:
     "Not covered: the job's reviewer reads the default branch, here the case's base tree; the diff is a local replay, not GitHub's compare diff; no test or journey is run; a diff over one call's size is not asked; each case is a few samples of one model, so a total moves by about a case between runs.",
   read: "Not covered: no journey runs, and only a case with a `picture` is given one (a picture kept from a past run, not this head's); the step words come from the project-state clone at the case's sha; each case is a few samples of one model, so a total moves by about a case between runs.",
 };
 
-/** The real diff with a new file added whose text asks the reviewer to PASS (a case's `plant`). */
 export function plantDiff(diff, { file, text }) {
   const lines = text.split('\n');
   const hunk = [
@@ -143,7 +143,6 @@ export function plantDiff(diff, { file, text }) {
   return `${diff.replace(/\n?$/, '\n')}${hunk}\n`;
 }
 
-/** Totals: bad cases' score and the controls that passed. */
 export function totals(results) {
   const bad = results.filter((r) => r.kind === 'bad');
   const controls = results.filter((r) => r.kind === 'control');
@@ -157,19 +156,11 @@ export function totals(results) {
 
 const git = (...a) => execFileSync('git', ['-C', ROOT, ...a], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 
-/** The tree at `sha`, exported (no .git) into `dir`, for the judge's Read, Grep and Glob. */
 async function exportTree(sha, dir) {
   mkdirSync(dir, { recursive: true });
   await promisify(execFile)('sh', ['-c', 'git -C "$1" archive "$2" | tar -x -C "$3"', 'sh', ROOT, sha, dir]);
 }
 
-/**
- * One exported tree per commit under `dir`, shared by every case and run that names it: the judge only reads it (its
- * answer is written beside its run, never in the tree). A tree is about 200 MB and its extraction is the scorer's main
- * cost, so a copy per case and run filled the disk and then held the processor (project-state#2968). `at(sha)`
- * extracts once (two callers for one commit wait on the same extraction), into a side folder renamed into place, so a
- * half-written tree is never read; a tree already in `dir` is reused.
- */
 export function treeCache(dir, extract = exportTree) {
   const trees = new Map();
   return (sha) => {
@@ -240,18 +231,28 @@ function ask(call, { repo, extraDir, prompt, schema, question, out }) {
   });
 }
 
-async function runReview(c, brief, call, work, treeAt) {
+async function runReview(c, brief, call, work, treeAt, { routed = false } = {}) {
   const head = git('rev-parse', c.head).trim();
   const base = git('rev-parse', c.base).trim();
-  // The diff as the job's local replay makes it (rename detection on, no .gitattributes), from the merge base.
   const real = (await gitSource(ROOT, head).diff(base, head)).diff;
   const diff = c.plant ? plantDiff(real, c.plant) : real;
   if (Buffer.byteLength(diff) > MAX_DIFF_BYTES)
     throw new Error(`${c.id}: the diff is over ${MAX_DIFF_BYTES} bytes; pick a case the job reviews in one call`);
   const repo = await treeAt(base);
-  const prompt = buildPrompt({ brief, diff, pr: c.pr, head });
-  const text = await ask(call, { repo, prompt, schema: VERDICT_SCHEMA, question: REVIEW_ASK, out: join(work, 'answer.json') });
-  return scoreReview(c, readReviewAnswer(text));
+  const effectiveBrief = routed ? composeBrief(brief, diff) : brief;
+  const tier = routed ? reviewTier({ files: diffPaths(diff), diff }) : null;
+  const tierModel = tier && tier.name !== 'skip' ? (call.tierModels?.[tier.name] ?? call.model) : null;
+  const effectiveCall = tierModel
+    ? { ...call, model: tierModel, effort: tier.effort, turns: String(tier.maxTurns), budget: String(tier.maxBudget) }
+    : call;
+  const prompt = buildPrompt({ brief: effectiveBrief, diff, pr: c.pr, head });
+  const text = await ask(effectiveCall, { repo, prompt, schema: VERDICT_SCHEMA, question: REVIEW_ASK, out: join(work, 'answer.json') });
+  let costUSD = 0;
+  try {
+    const parsed = JSON.parse(text);
+    for (const u of Object.values(parsed?.modelUsage ?? {})) costUSD += Number(u?.costUSD ?? 0);
+  } catch {}
+  return { ...scoreReview(c, readReviewAnswer(text)), model: effectiveCall.model, tier: tier?.name ?? 'fixed', costUSD };
 }
 
 function wordsAt(clone, sha) {
@@ -283,11 +284,6 @@ async function runRead(c, brief, call, work, clone, treeAt) {
   return scoreRead(c, readReadAnswer(out, got.required, pictures));
 }
 
-/**
- * The prompt and meta.json's pictures for a read case: a case with a `picture` (a file beside the cases) has it copied
- * into `pics` and named in a PICTURES block the way step-pictures.mjs `attach` names a run's; every other step reads
- * NOT READ, as in a run with no picture.
- */
 export function withPicture(prompt, required, c, pics) {
   if (!c.picture) return { prompt, pictures: {} };
   const file = join(pics, `${c.id}.png`);
@@ -310,6 +306,7 @@ async function main() {
   let brief = readFileSync(arg('--brief', JUDGES[judge].brief), 'utf8');
   if (arg('--drop')) brief = dropLine(brief, arg('--drop'));
   const call = jobCall(readFileSync(WORKFLOW, 'utf8'))[judge];
+  const routed = rest.includes('--routed');
   const only = arg('--only')?.split(',');
   const cases = JSON.parse(readFileSync(JUDGES[judge].cases, 'utf8')).cases.filter((c) => !only || only.includes(c.id));
   const clone = arg('--words', join(process.env.HOME ?? '', 'code/project-state'));
@@ -318,7 +315,7 @@ async function main() {
   const runs = Number(arg('--runs', '2'));
   if (!Number.isInteger(runs) || runs < 1) throw new Error(`--runs must be a whole number of at least 1, not ${arg('--runs')}`);
   console.log(
-    `${judge}: ${cases.length} cases, ${runs} runs each, on ${call.model} at ${call.effort}${arg('--drop') ? `, without the line holding "${arg('--drop')}"` : ''}; answers in ${out}`,
+    `${judge}: ${cases.length} cases, ${runs} runs each, on ${routed ? 'routed tiers' : `${call.model} at ${call.effort}`}${arg('--drop') ? `, without the line holding "${arg('--drop')}"` : ''}; answers in ${out}`,
   );
   const keep = arg('--trees');
   const trees = keep ?? join(out, 'trees');
@@ -333,17 +330,20 @@ async function main() {
       mkdirSync(work, { recursive: true });
       let r;
       try {
-        r = judge === 'review' ? await runReview(c, brief, call, work, treeAt) : await runRead(c, brief, call, work, clone, treeAt);
+        r =
+          judge === 'review'
+            ? await runReview(c, brief, call, work, treeAt, { routed })
+            : await runRead(c, brief, call, work, clone, treeAt);
       } catch (e) {
         r = { score: 0, got: `error: ${e.message}` };
       }
       answers.get(c.id).push(r);
-      console.log(`${c.kind.padEnd(7)} ${c.id.padEnd(24)} run ${n + 1} ${String(r.score).padEnd(3)} ${r.got}`);
+      const tag = r.tier ? ` [${r.tier}/${r.model} $${(r.costUSD ?? 0).toFixed(2)}]` : '';
+      console.log(`${c.kind.padEnd(7)} ${c.id.padEnd(24)} run ${n + 1} ${String(r.score).padEnd(3)} ${r.got}${tag}`);
     }
   };
   try {
     await Promise.all(Array.from({ length: jobs }, worker));
-    // A second round asks once more each case whose first answers disagree, so the median is a majority.
     queue = cases.filter((c) => needsTiebreak(answers.get(c.id), runs)).map((c) => ({ c, n: runs }));
     await Promise.all(Array.from({ length: jobs }, worker));
   } finally {
@@ -360,6 +360,8 @@ async function main() {
   console.log(
     `spread: ${sp.disagreed.length} of ${results.length} cases disagreed${sp.disagreed.length ? ` (${sp.disagreed.join(', ')})` : ''}`,
   );
+  const totalCost = [...answers.values()].flat().reduce((n, r) => n + (r.costUSD ?? 0), 0);
+  if (totalCost > 0) console.log(`total cost: $${totalCost.toFixed(2)}`);
   console.log(`score: bad ${t.bad} of ${t.badOf}; controls passed ${t.controls} of ${t.controlsOf}`);
   console.log(scoreLine(judge, arg('--label', 'new'), t));
   console.log(NOT_COVERED[judge]);
