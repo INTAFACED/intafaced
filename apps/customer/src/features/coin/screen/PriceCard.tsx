@@ -27,14 +27,28 @@ const absOf = (value: string | null): string | null => {
   return parsed === null ? null : str(parsed < 0n ? -parsed : parsed);
 };
 
-function Price({ value, unit, testId = 'price' }: { value: string | null; unit: string; testId?: string }) {
+function coinPrice(value: string | null, tickSize?: string | null) {
+  return tickSize && (tickSize.split('.')[1]?.replace(/0+$/, '').length ?? 0) > 2 ? num.marketPrice({ tickSize }, value) : num.price(value);
+}
+
+function Price({
+  value,
+  unit,
+  testId = 'price',
+  tickSize,
+}: {
+  tickSize?: string | null;
+  value: string | null;
+  unit: string;
+  testId?: string;
+}) {
   if (value === null)
     return (
       <p className="app-hero app-num" data-testid={testId}>
         {UNKNOWN}
       </p>
     );
-  const { text, whole, cents } = splitNumber(num.price(value));
+  const { text, whole, cents } = splitNumber(coinPrice(value, tickSize));
   return (
     <p className="app-hero" data-testid={testId}>
       <span role="img" aria-label={`${text} ${unit}`}>
@@ -205,9 +219,9 @@ export function PriceCard({
               {scrub ? t('Closing price') : perpetual ? t('Mark price') : t('Last trade price')}
             </span>
             {scrub ? (
-              <Price value={scrub.filled ? null : scrub.c} unit={quote} testId="scrub-price" />
+              <Price tickSize={tickSize} value={scrub.filled ? null : scrub.c} unit={quote} testId="scrub-price" />
             ) : (
-              <Price value={live} unit={quote} />
+              <Price tickSize={tickSize} value={live} unit={quote} />
             )}
             <Change move={move} suffix={suffix} />
           </>
@@ -227,7 +241,7 @@ export function PriceCard({
 
       {keys ? <div className="app-heropanel__keys">{keys}</div> : null}
 
-      <DayFigures ticker={tickerRow} day={day} quote={quote} />
+      <DayFigures tickSize={tickSize} ticker={tickerRow} day={day} quote={quote} />
 
       <div className="app-chartwrap" data-testid="chart-area">
         <ChartBody
@@ -244,7 +258,17 @@ export function PriceCard({
   );
 }
 
-function DayFigures({ ticker, day, quote }: { ticker: TickerRow | null; day: Loadable<Candle[]>; quote: string }) {
+function DayFigures({
+  ticker,
+  day,
+  quote,
+  tickSize,
+}: {
+  tickSize?: string | null;
+  ticker: TickerRow | null;
+  day: Loadable<Candle[]>;
+  quote: string;
+}) {
   const { t } = coinCopy.useCopy();
   const fromCandles = day.status === 'ready' ? dayHighLow(day.data, Date.now()) : null;
   const high = ticker?.high24h ?? fromCandles?.high ?? null;
@@ -255,9 +279,9 @@ function DayFigures({ ticker, day, quote }: { ticker: TickerRow | null; day: Loa
       style={{ gridColumn: '1 / -1', order: 2, paddingInline: 'var(--app-pad)', marginBlockEnd: 'var(--app-sp-2)' }}
       data-testid="coin-stats"
     >
-      <BentoGrid cols={3} label={t('The past 24 hours')}>
-        <BentoTile label={t('24h high')} value={<span data-testid="stat-high">{num.price(high)}</span>} />
-        <BentoTile label={t('24h low')} value={<span data-testid="stat-low">{num.price(low)}</span>} />
+      <BentoGrid compact cols={3} label={t('The past 24 hours')}>
+        <BentoTile label={t('24h high')} value={<span data-testid="stat-high">{coinPrice(high, tickSize)}</span>} />
+        <BentoTile label={t('24h low')} value={<span data-testid="stat-low">{coinPrice(low, tickSize)}</span>} />
         <BentoTile
           label={t('24h volume')}
           value={<span data-testid="stat-volume">{volume === null ? UNKNOWN : num.volume(volume, quote)}</span>}

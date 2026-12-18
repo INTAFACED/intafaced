@@ -1,8 +1,9 @@
-export type MoneyPart = 'trading';
+export type MoneyPart = 'trading' | 'wallet';
 export type MovePart = 'assets' | 'partner';
 
 export function moneyPart(search: string): MoneyPart | undefined {
-  return new URLSearchParams(search).get('at') === 'trading' ? 'trading' : undefined;
+  const at = new URLSearchParams(search).get('at');
+  return at === 'wallet' || at === 'trading' ? at : undefined;
 }
 
 export function movePart(search: string): MovePart | undefined {

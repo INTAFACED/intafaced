@@ -133,9 +133,46 @@
 </span>
 </div>
 </div>
+<div class="app-columns">
+<div class="app-breakdown">
+<section class="app-ledger-list" data-testid="assets-tiles" aria-labelledby="liquidity-title">
+<div class="app-panel__head">
+<h2 class="app-head" id="liquidity-title">What you can use</h2>
+</div>
+<div class="app-ledger-line" data-testid="assets-tile" data-tile="withdrawable" data-value-usd="">
+<span class="app-ledger-icon">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3M6.5 8H18a2.5 2.5 0 0 1 2.5 2.5V17a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 1 4 17v-6.5A2.5 2.5 0 0 1 6.5 8zM16 13.8h1.5">
+</path>
+</svg>
+</span>
+<span>Withdrawable now</span>
+<small>Not known: none of your accounts answered, so no figure is shown.</small>
+</div>
+<div class="app-ledger-line" data-testid="assets-tile" data-tile="locked" data-value-usd="">
+<span class="app-ledger-icon">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
+</path>
+</svg>
+</span>
+<span>Locked</span>
+<small>Not known: your venue account did not answer, so no figure is shown.</small>
+</div>
+<div class="app-ledger-line" data-testid="assets-tile" data-tile="moving" data-value-usd="">
+<span class="app-ledger-icon">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 8h15l-3.5-3.5M20 16H5l3.5 3.5">
+</path>
+</svg>
+</span>
+<span>Moving</span>
+<small>Transfer status unavailable.</small>
+</div>
+</section>
 <section class="app-ledger-list" aria-labelledby="account-heading">
 <div class="app-panel__head">
-<h2 class="app-head" id="account-heading">Where your money lives</h2>
+<h2 class="app-head" id="account-heading">Where it’s held</h2>
 <a class="app-link" href="/money/pnl">Profit and loss<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m9.5 6 6 6-6 6">
 </path>
@@ -143,177 +180,44 @@
 </a>
 </div>
 <div class="app-accountstrip">
-<article class="app-accountcard" data-icon="wallet">
-<svg viewBox="0 0 400 160" aria-hidden="true" preserveAspectRatio="xMaxYMid slice">
-<path d="M120 210 C360 70,275 245,425 10">
-</path>
-<path d="M124 210 C354 68,279 236,425 14">
-</path>
-<path d="M128 210 C348 66,283 227,425 18">
-</path>
-<path d="M132 210 C342 64,287 218,425 22">
-</path>
-<path d="M136 210 C336 62,291 209,425 26">
-</path>
-<path d="M140 210 C330 60,295 200,425 30">
-</path>
-<path d="M144 210 C324 58,299 191,425 34">
-</path>
-<path d="M148 210 C318 56,303 182,425 38">
-</path>
-<path d="M152 210 C312 54,307 173,425 42">
-</path>
-<path d="M156 210 C306 52,311 164,425 46">
-</path>
-<path d="M160 210 C300 50,315 155,425 50">
-</path>
-<path d="M164 210 C294 48,319 146,425 54">
-</path>
-<path d="M168 210 C288 46,323 137,425 58">
-</path>
-<path d="M172 210 C282 44,327 128,425 62">
-</path>
-<path d="M176 210 C276 42,331 119,425 66">
-</path>
-<path d="M180 210 C270 40,335 110,425 70">
-</path>
-<path d="M184 210 C264 38,339 101,425 74">
-</path>
-<path d="M188 210 C258 36,343 92,425 78">
-</path>
-<path d="M192 210 C252 34,347 83,425 82">
-</path>
-<path d="M196 210 C246 32,351 74,425 86">
-</path>
-<path d="M200 210 C240 30,355 65,425 90">
-</path>
-<path d="M204 210 C234 28,359 56,425 94">
-</path>
-<path d="M208 210 C228 26,363 47,425 98">
-</path>
-<path d="M212 210 C222 24,367 38,425 102">
-</path>
-<path d="M216 210 C216 22,371 29,425 106">
-</path>
-<path d="M220 210 C210 20,375 20,425 110">
-</path>
-<path d="M224 210 C204 18,379 11,425 114">
-</path>
-<path d="M228 210 C198 16,383 2,425 118">
-</path>
-</svg>
-<h3 class="app-account-title" tabindex="-1">
-<button class="app-account-trigger" type="button">
+<article class="app-accountcard app-ledger-line" data-icon="wallet">
+<span class="app-ledger-icon">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3M6.5 8H18a2.5 2.5 0 0 1 2.5 2.5V17a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 1 4 17v-6.5A2.5 2.5 0 0 1 6.5 8zM16 13.8h1.5">
 </path>
-</svg>Wallet<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
 </svg>
-</button>
+</span>
+<h3 class="app-account-title" tabindex="-1">
+<button class="app-account-trigger" type="button">Wallet</button>
 </h3>
 <strong class="app-num">Unavailable</strong>
 <small>0x0000…00a2</small>
-</article>
-<article class="app-accountcard" data-icon="trade">
-<svg viewBox="0 0 400 160" aria-hidden="true" preserveAspectRatio="xMaxYMid slice">
-<path d="M120 210 C360 70,275 245,425 10">
-</path>
-<path d="M124 210 C354 68,279 236,425 14">
-</path>
-<path d="M128 210 C348 66,283 227,425 18">
-</path>
-<path d="M132 210 C342 64,287 218,425 22">
-</path>
-<path d="M136 210 C336 62,291 209,425 26">
-</path>
-<path d="M140 210 C330 60,295 200,425 30">
-</path>
-<path d="M144 210 C324 58,299 191,425 34">
-</path>
-<path d="M148 210 C318 56,303 182,425 38">
-</path>
-<path d="M152 210 C312 54,307 173,425 42">
-</path>
-<path d="M156 210 C306 52,311 164,425 46">
-</path>
-<path d="M160 210 C300 50,315 155,425 50">
-</path>
-<path d="M164 210 C294 48,319 146,425 54">
-</path>
-<path d="M168 210 C288 46,323 137,425 58">
-</path>
-<path d="M172 210 C282 44,327 128,425 62">
-</path>
-<path d="M176 210 C276 42,331 119,425 66">
-</path>
-<path d="M180 210 C270 40,335 110,425 70">
-</path>
-<path d="M184 210 C264 38,339 101,425 74">
-</path>
-<path d="M188 210 C258 36,343 92,425 78">
-</path>
-<path d="M192 210 C252 34,347 83,425 82">
-</path>
-<path d="M196 210 C246 32,351 74,425 86">
-</path>
-<path d="M200 210 C240 30,355 65,425 90">
-</path>
-<path d="M204 210 C234 28,359 56,425 94">
-</path>
-<path d="M208 210 C228 26,363 47,425 98">
-</path>
-<path d="M212 210 C222 24,367 38,425 102">
-</path>
-<path d="M216 210 C216 22,371 29,425 106">
-</path>
-<path d="M220 210 C210 20,375 20,425 110">
-</path>
-<path d="M224 210 C204 18,379 11,425 114">
-</path>
-<path d="M228 210 C198 16,383 2,425 118">
-</path>
-</svg>
-<h3 class="app-account-title" tabindex="-1">
-<button class="app-account-trigger" type="button">
+<span class="app-ledger-more">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>Trading<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m9.5 6 6 6-6 6">
 </path>
 </svg>
-</button>
+</span>
+</article>
+<article class="app-accountcard app-ledger-line" data-icon="trade">
+<span class="app-ledger-icon">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+</span>
+<h3 class="app-account-title" tabindex="-1">
+<button class="app-account-trigger" type="button">Trading</button>
 </h3>
 <strong class="app-num">Unavailable</strong>
 <small>TEST venue</small>
+<span class="app-ledger-more">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
 </article>
-</div>
-</section>
-<div class="app-columns">
-<div>
-<section class="app-ledger-list" data-testid="assets-tiles" aria-labelledby="liquidity-title">
-<div class="app-panel__head">
-<h2 class="app-head" id="liquidity-title">Liquidity</h2>
-</div>
-<div class="app-ledger-line" data-testid="assets-tile" data-tile="withdrawable" data-value-usd="">
-<span>Withdrawable now</span>
-<strong class="app-num">
-</strong>
-<small>Not known: none of your accounts answered, so no figure is shown.</small>
-</div>
-<div class="app-ledger-line" data-testid="assets-tile" data-tile="locked" data-value-usd="">
-<span>Locked</span>
-<strong class="app-num">
-</strong>
-<small>Not known: your venue account did not answer, so no figure is shown.</small>
-</div>
-<div class="app-ledger-line" data-testid="assets-tile" data-tile="moving" data-value-usd="">
-<span>Moving</span>
-<strong class="app-num">
-</strong>
-<small>Transfer status unavailable.</small>
 </div>
 </section>
 </div>
