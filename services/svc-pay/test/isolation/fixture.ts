@@ -53,6 +53,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
 
 export const EDGE_SECRET = 'dev-only-w14-isolation-edge-secret-0123456789abcdef';
+const WEBHOOK_SECRET_KEY = Buffer.alloc(32, 7);
 const RAIL_SECRET = 'dev-only-w14-isolation-rail-secret-0123456789abcdef';
 export const EVM_DESTINATION = '0x000000000000000000000000000000000000dEaD';
 
@@ -237,6 +238,7 @@ function composeRouter(parts: {
       webhooksAllowLocalHttp: true,
       webhookRetry: { maxPerWindow: 100, windowMs: 60_000 },
       webhookSettings: { endpointCap: 50, overlapMaxSeconds: 3600, resendWindowSeconds: 86_400, retryScheduleSeconds: [60] },
+      webhookSecretKey: WEBHOOK_SECRET_KEY,
       invoiceLinks: parts.pay,
       payHalts: {
         store: new PayHaltStore(parts.sql, loadHaltAutoTripConfig({})),
@@ -276,7 +278,7 @@ export async function createWorld(): Promise<World> {
   const userMoney = new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: [], valueMovement: 'allow-sandbox' });
 
   const outbound: Outbound[] = [];
-  const webhooks = new MerchantWebhookService(new PostgresMerchantWebhookStore(sql), {
+  const webhooks = new MerchantWebhookService(new PostgresMerchantWebhookStore(sql, WEBHOOK_SECRET_KEY), {
     retryScheduleSeconds: TEST_RETRY_SCHEDULE,
     allowLocalHttp: true,
     transport: async (req) => {

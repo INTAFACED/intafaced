@@ -275,7 +275,7 @@ describe('MerchantWebhookService — SSRF guard', () => {
 
   async function seed(svc: MerchantWebhookService, store: MemoryMerchantWebhookStore, url: string) {
     const id = '55555555-5555-4555-8555-555555555555';
-    await store.insertEndpoint({ id, merchantId: MERCHANT, url, secretHash: 'h', secretEncrypted: 'x'.repeat(64) });
+    await store.insertEndpoint({ id, merchantId: MERCHANT, url, secretHash: 'h', secret: 'x'.repeat(64) });
     await svc.enqueue({ type: 'payment.captured', payment: payment() });
     for (const d of store.deliveries.values()) d.nextAttemptAt = new Date(0);
     return id;
@@ -445,7 +445,7 @@ describe('MerchantWebhookService — one delivery deadline (DNS + connect + head
       merchantId: MERCHANT_ID,
       url: 'https://merchant.example/hook',
       secretHash: 'h',
-      secretEncrypted: 'x'.repeat(64),
+      secret: 'x'.repeat(64),
     });
     await svc.enqueue({ type: 'payment.captured', payment: payment() });
     for (const d of store.deliveries.values()) d.nextAttemptAt = new Date(0);
@@ -553,7 +553,7 @@ describe('MerchantWebhookService — J-developer-10 subscriptions, retry policy,
     eventTypes?: Array<'payment.authorized' | 'payment.captured' | 'payment.refunded' | 'payment.failed'>,
   ) {
     const id = '55555555-5555-4555-8555-' + String(store.endpoints.size).padStart(12, '0');
-    await store.insertEndpoint({ id, merchantId: MERCHANT, url: URL_A, secretHash: 'h', secretEncrypted: 'a'.repeat(64), eventTypes });
+    await store.insertEndpoint({ id, merchantId: MERCHANT, url: URL_A, secretHash: 'h', secret: 'a'.repeat(64), eventTypes });
     return id;
   }
 

@@ -427,6 +427,8 @@ registerRefusals({
   'pay.webhook_endpoint_cap_reached': () => 'You already have the most active endpoints allowed. Turn one off first.',
   'pay.webhook_event_types_required': () => 'Tick at least one event for this endpoint.',
   'pay.webhook_event_type_unknown': () => 'One of those events does not exist. Choose from the list.',
+  'pay.webhook_secret_key_unset': () =>
+    'A signing secret cannot be made yet: INTAFACED has not set the key that protects it. Nothing was changed.',
   'pay.webhook_overlap_max_unset': () =>
     'The old secret cannot be kept working: INTAFACED has not set a longest overlap. Use 0 to replace it at once.',
   'pay.webhook_overlap_too_long': () => 'That overlap is longer than allowed. Choose a shorter one.',

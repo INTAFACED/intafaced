@@ -1122,6 +1122,9 @@ services:
       # secrets / confirmations so compose-up fails instead of accepting a
       # 300s replay of a signed capture.
       PAY_WEBHOOK_TOLERANCE_SECONDS: ${PAY_WEBHOOK_TOLERANCE_SECONDS:?missing — copy .env.example to .env}
+      # 32-byte key (base64 or hex) that encrypts businesses' webhook signing secrets.
+      # Blank: no endpoint is created or rolled and no event is sent (pay.webhook_secret_key_unset).
+      PAY_WEBHOOK_SECRET_KEY: ${PAY_WEBHOOK_SECRET_KEY:-}
       # Operator-credit allow-list. No git default — blank refuses
       # (never card-sandbox). Owner may set card-sandbox explicitly
       # (see .env.example). Empty pass-through; env.ts refuses blank.

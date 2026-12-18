@@ -17,6 +17,7 @@ import { createMerchantOpsRouter, type MerchantOpsDeps } from './router.js';
 import { ExportService } from './exports.js';
 import { signPayload } from '../rails/webhook-signature.js';
 import type { WebhookResolver } from '../webhook-url-guard.js';
+import { openWebhookSecret } from '../webhook-secret-seal.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
@@ -25,6 +26,7 @@ const migrations = readdirSync(drizzleDir)
   .sort()
   .map((f) => readFileSync(join(drizzleDir, f), 'utf8'));
 
+const WEBHOOK_KEY = Buffer.alloc(32, 7);
 const id = () => randomUUID();
 const operatorId = id();
 const ADDRESS = '0x000000000000000000000000000000000000dEaD';
@@ -97,6 +99,7 @@ describe('merchant portal activity, exports, and webhooks (Postgres)', () => {
       webhooksAllowLocalHttp: true,
       webhookRetry: { maxPerWindow: 2, windowMs: 60_000 },
       webhookSettings: { endpointCap: 20, overlapMaxSeconds: 600, resendWindowSeconds: 86_400, retryScheduleSeconds: [5, 10] },
+      webhookSecretKey: WEBHOOK_KEY,
       ...over,
     });
 
@@ -546,7 +549,17 @@ describe('merchant portal activity, exports, and webhooks (Postgres)', () => {
     const stored = await sql<Array<{ signing_secret: string; previous_signing_secret: string | null; until_s: number }>>`
       SELECT signing_secret, previous_signing_secret, extract(epoch FROM previous_secret_until - now())::int AS until_s
         FROM pay.merchant_webhook_endpoints WHERE id = ${created.endpoint.id}`;
-    expect(stored[0]).toMatchObject({ signing_secret: rolled.secret, previous_signing_secret: now.secret });
+    const row = stored[0]!;
+    for (const raw of [created.secret, now.secret, rolled.secret]) expect(JSON.stringify(row)).not.toContain(raw);
+    expect(openWebhookSecret(WEBHOOK_KEY, created.endpoint.id, row.signing_secret)).toBe(rolled.secret);
+    expect(openWebhookSecret(WEBHOOK_KEY, created.endpoint.id, row.previous_signing_secret!)).toBe(now.secret);
+    const noKey = as(developerId, {}, { webhookSecretKey: null });
+    const unsealed = await refusal(() => noKey.merchantOps.webhooks.rotateSecret({ endpointId: created.endpoint.id, requestId: id() }));
+    expect(unsealed.cause).toBe('pay.webhook_secret_key_unset');
+    const unmade = await refusal(() =>
+      noKey.merchantOps.webhooks.create({ url: 'http://localhost:9/no-key', eventTypes: ['payment.captured'] }),
+    );
+    expect(unmade.cause).toBe('pay.webhook_secret_key_unset');
     expect(stored[0]!.until_s).toBeGreaterThan(100);
     expect(stored[0]!.until_s).toBeLessThanOrEqual(120);
   });

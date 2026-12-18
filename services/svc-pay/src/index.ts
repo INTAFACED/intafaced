@@ -155,6 +155,7 @@ import { onCapturedOverCap } from './control/over-cap-signal.js';
 import { setOverCapNoticeLogger } from './control/guards.js';
 import { registerCaptureReconcileRoutes } from './capture-reconcile-routes.js';
 import { drainPasses, registerWebhookDrainDoor } from './webhook-drain-door.js';
+import { loadWebhookSecretKey } from './webhook-secret-seal.js';
 import { ageWebhookDelivery } from './webhook-test-age.js';
 import { setCaptureReconcileLogger } from './capture-reconcile.js';
 import { loadTeamEmailInviteLimit } from './merchant-ops/team-email.js';
@@ -254,11 +255,12 @@ if (Object.keys(checkoutSuccessRates).length > 0 && !env.PAY_CHECKOUT_RAILS.some
 const checkoutRoutingProfiles = withSuccessRates(REFERENCE_RAIL_ROUTING_PROFILES, checkoutSuccessRates);
 
 const webhookSettings = loadWebhookSettings(process.env);
+const webhookSecretKey = loadWebhookSecretKey(process.env);
 if (process.env.PAY_WEBHOOK_TEST_DNS?.trim() && !isExplicitDevOrTestEnv(process.env)) {
   throw new Error('PAY_WEBHOOK_TEST_DNS is a LOCAL TEST setting; svc-pay refuses it outside APP_ENV dev or test');
 }
 const webhookTestDns = testDnsResolver(process.env.PAY_WEBHOOK_TEST_DNS, systemResolver);
-const merchantWebhooks = new MerchantWebhookService(new PostgresMerchantWebhookStore(sql), {
+const merchantWebhooks = new MerchantWebhookService(new PostgresMerchantWebhookStore(sql, webhookSecretKey), {
   allowLocalHttp: isExplicitDevOrTestEnv(process.env),
   retryScheduleSeconds: webhookSettings.retryScheduleSeconds ?? null,
 });
@@ -602,6 +604,7 @@ export const appRouter = mergeRouters(
     webhookRetry: loadWebhookRetryLimit(process.env),
     webhookSettings,
     webhookResolver: webhookTestDns,
+    webhookSecretKey,
     teamEmailInvite,
     disputes: disputeCases,
     pay,
@@ -830,8 +833,11 @@ const webhookDrain = setInterval(() => {
     })
     .then((pass) => {
       if (!pass) return;
+      if (pass.sealed) app.log.info({ sealed: pass.sealed }, 'merchant webhooks: stored signing secrets encrypted');
+      if (pass.unreadable)
+        app.log.error({ unreadable: pass.unreadable }, 'merchant webhooks: signing secret does not open with the key set, delivery held');
       if (pass.paused && !webhookDrainPausedLogged)
-        app.log.warn({ code: pass.paused }, 'merchant webhooks: no retry policy set, nothing is sent');
+        app.log.warn({ code: pass.paused }, 'merchant webhooks: a setting is missing, nothing is sent');
       webhookDrainPausedLogged = Boolean(pass.paused);
     });
 }, 15_000);
