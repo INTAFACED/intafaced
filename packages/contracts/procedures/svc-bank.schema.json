@@ -47438,6 +47438,9 @@
                   }
                 ]
               },
+              "flowFree": {
+                "type": "boolean"
+              },
               "marketMoveUsd": {
                 "anyOf": [
                   {

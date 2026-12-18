@@ -27,6 +27,7 @@ export function valueOverTime({ from } = {}, { now, end, move }) {
       withdrawalsUsd: '0',
       feesUsd: '0',
       otherFlowsUsd: '0',
+      flowFree: true,
       marketMoveUsd: (end - Number(opening)).toFixed(2),
       closingUsd: end.toFixed(2),
       missing: [],

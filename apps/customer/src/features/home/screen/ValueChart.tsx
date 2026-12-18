@@ -31,12 +31,14 @@ export type HomeValue = {
   own: boolean;
   interval?: number;
   rangeChange?: string;
+  gainBaseline?: string;
   threeMonths: boolean;
   points: readonly Point[];
 };
 
 function rangeChange(points: readonly Point[], bridge?: BankValueBridge) {
-  if (!bridge || bridge.missing.length || points.length < 2 || points.some((p) => p.value === null)) return undefined;
+  if (!bridge || bridge.flowFree === false || bridge.missing.length || points.length < 2 || points.some((p) => p.value === null))
+    return undefined;
   if ([bridge.depositsUsd, bridge.withdrawalsUsd, bridge.otherFlowsUsd].some((amount) => dec(amount) !== 0n)) return undefined;
   const opening = dec(bridge.openingUsd);
   const closing = dec(bridge.closingUsd);
@@ -77,15 +79,27 @@ export function homeValueOf(input: {
   const { range, bank, owner, history, whole, now } = input;
   const banked = bank.status === 'ready' ? funded(bank.data.points.map((p) => ({ at: p.at, value: p.valueUsd }))) : [];
   const fromBank = bank.status === 'loading' || banked.length > 0;
-  if (fromBank)
+  if (fromBank) {
+    const bridge = bank.status === 'ready' ? bank.data.bridge : undefined;
+    const change = rangeChange(banked, bridge);
+    const interval = bank.status === 'ready' && bank.data.interval ? historySteps[bank.data.interval] : undefined;
+    const continuous =
+      interval &&
+      banked.every((p, i) => {
+        if (!i) return true;
+        const step = Date.parse(p.at) - Date.parse(banked[i - 1]!.at);
+        return step > 0 && step <= interval;
+      });
     return {
       state: bank.status === 'loading' ? 'reading' : 'drawn',
       own: false,
       threeMonths: true,
       points: banked,
-      rangeChange: bank.status === 'ready' ? rangeChange(banked, bank.data.bridge) : undefined,
-      interval: bank.status === 'ready' && bank.data.interval ? historySteps[bank.data.interval] : undefined,
+      rangeChange: change,
+      gainBaseline: continuous && bridge?.flowFree && change && !change.startsWith('-') ? (bridge.openingUsd ?? undefined) : undefined,
+      interval,
     };
+  }
   if (owner === null) {
     const down = bank.status === 'error' || bank.status === 'refused';
     const verify = bank.status === 'refused' && classifyRefusal(bank.code) === 'verify';
@@ -175,6 +189,7 @@ export function ValueChartView({ range, hidden, value }: { range: RangeKey; hidd
         <HistoryChart
           kind="balance"
           rangeChange={value.rangeChange}
+          baseline={value.gainBaseline ?? null}
           interval={value.interval}
           points={points.map((p) => ({
             value: p.value,

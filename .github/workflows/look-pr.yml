@@ -7,7 +7,7 @@
 #    merge commit, or `after`). When main's tip does not build, the base is the newest commit of main before it that
 #    builds, at most 64 back, with a notice naming it (tooling/ci/look-base.mjs, #12150): a red main is not the pull
 #    request's fault, and the fix for it must still be judged. The head is never searched: a head that does not build fails.
-# 2. `look`: tooling/ci/look-gate/look-gate.mjs --pr, in forty-eight shards, with ./.github/actions/browser's cached Chromium.
+# 2. `look`: tooling/ci/look-gate/look-gate.mjs --pr, in twelve shards, with ./.github/actions/browser's cached Chromium.
 #    Every room is shot on both sides; a room whose pictures differ (twice) is reached and gets every check of the daily
 #    gate on both sides (axe, worst-pixel contrast, 130% copy, obscured focus, font, targets, money on glass, CSP, the
 #    phone's right-to-left, 200% text and forced colours). The run fails when the head adds a finding on a new-look page
@@ -17,7 +17,7 @@
 #    nobody (policy.mjs restoredFindings, revert.mjs; project-state#3697). Any other pull request is judged as before.
 # 3. `desk`: the perp desk's speed, base against head (tooling/ci/desk-perf/desk-perf.mjs, #12065).
 # 4. The reached rooms' before, after and diff pictures stay in the `look-pr-<k>` artifacts (7 days), named in
-#    `pictures-<k>-of-48.json`, for the CI review.
+#    `pictures-<k>-of-12.json`, for the CI review.
 #
 # The rules come from main, as in look-gate.yml: main's copy of the gate runs once it has `--pr`, so a pull request can't
 # loosen the gate it is judged by. Read-only: no token is used, nothing is written but the artifacts.
@@ -300,67 +300,18 @@ jobs:
           if-no-files-found: error
 
   look:
-    name: Look gate on the rooms it changes (${{ matrix.shard }}/48)
+    name: Look gate on the rooms it changes (${{ matrix.shard }}/12)
     needs: [build]
     runs-on: ubuntu-24.04
     timeout-minutes: 40 # healthy run: about 1.5 min with a few rooms reached; a kit change that reaches every room takes longer
     strategy:
       fail-fast: false
       matrix:
-        # Forty-eight: at thirty-six, shards still shot ~10 rooms each (~55 s on UI PRs like run 49470316343,
-        # project-state#4859). The gate splits the rooms round-robin for any count (look-gate.mjs --shard k/n); the seal
-        # and the CI review read the count from the job name.
-        shard:
-          [
-            1,
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12,
-            13,
-            14,
-            15,
-            16,
-            17,
-            18,
-            19,
-            20,
-            21,
-            22,
-            23,
-            24,
-            25,
-            26,
-            27,
-            28,
-            29,
-            30,
-            31,
-            32,
-            33,
-            34,
-            35,
-            36,
-            37,
-            38,
-            39,
-            40,
-            41,
-            42,
-            43,
-            44,
-            45,
-            46,
-            47,
-            48,
-          ]
+        # Twelve: at forty-eight a job took 49 s, 25 of them setup (1,728 jobs in 12 merged changes of 15 to 17 Dec
+        # 2026). The merge waits on the browser journeys, about 24 minutes, not on this. The gate splits the rooms
+        # round-robin for any count (look-gate.mjs --shard k/n); the seal and the CI review read the count from the job
+        # name.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -525,7 +476,7 @@ jobs:
         run: |
           args=()
           if [ -f "$RUNNER_TEMP/look-art/look-dist-parent/index.html" ]; then args+=(--parent "$RUNNER_TEMP/look-art/look-dist-parent"); fi
-          node "$GATE" --pr --before "$RUNNER_TEMP/look-art/look-dist-before" --after "$RUNNER_TEMP/look-art/look-dist-after" "${args[@]}" --shard ${{ matrix.shard }}/48 --out look-pr-out
+          node "$GATE" --pr --before "$RUNNER_TEMP/look-art/look-dist-before" --after "$RUNNER_TEMP/look-art/look-dist-after" "${args[@]}" --shard ${{ matrix.shard }}/12 --out look-pr-out
 
       - name: Keep the pictures and the report
         if: success() || failure()

@@ -11,6 +11,7 @@ import type { whereCopy } from './where-it-sits-copy';
 import type { DepositsRead, OutRead } from './WhereSide';
 import { pendingWithdrawals } from './standing-data';
 import { num } from '../../../data';
+import { isHiddenPath } from './deps';
 
 type T = ReturnType<typeof whereCopy.useCopy>['t'];
 type Polled<D> = { data: D | null; failure: { message?: string } | null };
@@ -32,6 +33,7 @@ function joined(items: readonly string[], t: T): string {
 const shownAsset = (asset: string): string => collateralPar(asset) ?? asset;
 
 export function WhereTiles({
+  onWithdraw,
   standing,
   venue,
   wallet,
@@ -41,6 +43,7 @@ export function WhereTiles({
   hidden,
   t,
 }: {
+  onWithdraw?: () => void;
   standing: Standing;
   venue: Polled<VenueRead>;
   wallet: Polled<WalletRead>;
@@ -135,16 +138,34 @@ export function WhereTiles({
       : t('Tile moving none'),
   };
   const available = tiles.withdrawable;
-  useCommandValue(
-    'available',
+  const availableUsd =
     !hidden && !reading.withdrawable && available.known && available.any && !available.missing?.length && !available.unpriced.length
       ? available.valueUsd
-      : null,
-  );
+      : null;
+  useCommandValue('available', availableUsd);
+  const locked = tiles.lockedParts;
+  const source = (kind: LockedPart['kind']) => locked.some((p) => p.kind === kind);
+  const link = (id: keyof typeof TILE_TITLE) => {
+    if (hidden || reading[id] || !tiles[id].known || !tiles[id].any) return;
+    if (id === 'moving' && !isHiddenPath('/money/activity')) return '/money/activity';
+    if (id === 'locked' && source('in-orders') && !isHiddenPath('/trade/orders')) return '/trade/orders';
+    if (id === 'locked' && source('collateral') && !isHiddenPath('/trade/positions')) return '/trade/positions';
+    return;
+  };
   return (
     <Ledger id="liquidity-title" title={t('Liquidity')} testId="assets-tiles">
       {(['withdrawable', 'locked', 'moving'] as const).map((key) => (
-        <TileFace key={key} id={key} tile={tiles[key]} reading={reading[key]} sentence={sentence[key]} hidden={hidden} t={t} />
+        <TileFace
+          key={key}
+          id={key}
+          href={link(key)}
+          onPress={key === 'withdrawable' && availableUsd && /[1-9]/.test(availableUsd) ? onWithdraw : undefined}
+          tile={tiles[key]}
+          reading={reading[key]}
+          sentence={sentence[key]}
+          hidden={hidden}
+          t={t}
+        />
       ))}
     </Ledger>
   );
@@ -158,6 +179,8 @@ const NOT_KNOWN = {
 } as const;
 
 function TileFace({
+  href,
+  onPress,
   id,
   tile,
   reading,
@@ -165,6 +188,8 @@ function TileFace({
   hidden,
   t,
 }: {
+  href?: string;
+  onPress?: () => void;
   id: keyof typeof TILE_TITLE;
   tile: Tile;
   reading: boolean;
@@ -184,6 +209,9 @@ function TileFace({
         : `${sentence}${tile.unpriced.length > 0 && tile.valueUsd !== null ? ` ${t('Tile unpriced', { assets: tile.unpriced.join(', ') })}` : ''}`;
   return (
     <LedgerLine
+      icon={id === 'withdrawable' ? 'wallet' : id === 'locked' ? 'lock' : 'swap'}
+      href={href}
+      onPress={onPress}
       data-testid="assets-tile"
       data-tile={id}
       data-value-usd={hidden ? undefined : (tile.valueUsd ?? '')}
