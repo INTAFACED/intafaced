@@ -1219,6 +1219,30 @@ test('the set-aside guard: money by the rule, a wallet, bank or pay journey, J-o
   });
 });
 
+// Catches: a step's own mark losing to the package rule, or a mark that can't be read taking a money step's protection away.
+test("the money mark: a step's own mark decides for the rule and the set-aside guard; without a readable one the package rule does", () => {
+  const steps = [{ n: 1, money: true }, { n: 2, money: false }, { n: 3 }, { n: 4, money: 'no' }, { n: 5, money: null }];
+  const list = (id, slice) => [{ id, steps: steps.map((st) => ({ ...st, slices: [slice] })) }];
+  const slices = [
+    { id: 'S-bank', touches: ['svc-bank'] },
+    { id: 'S-page', touches: ['customer: charts'] },
+  ];
+  const manifests = new Map([['services/svc-bank', { dependencies: { '@intafaced/ledger-client': '*' } }]]);
+  const marks = (journeys) => {
+    const rule = moneyRule({ journeys, slices, manifests });
+    return [Object.values(rule), Object.values(setAsideGuard({ journeys, slices, money: rule }))];
+  };
+  assert.deepEqual(marks(list('J-bank-01', 'S-bank')), [
+    [true, false, true, true, true],
+    [true, false, true, true, true],
+  ]);
+  assert.deepEqual(marks(list('J-charts-01', 'S-page')), [
+    [true, false, false, false, false],
+    [true, false, false, false, false],
+  ]);
+  assert.deepEqual(marks(list('J-pay-01', 'S-page'))[1], [true, false, true, true, true]);
+});
+
 test('never set aside: a wallet step the baseline rule calls non-money gets no set-aside, and its outright failure is red', () => {
   const guard = { ...money, 'J-wallet-01#1': true };
   const states = readReport(report(flaky('J-wallet-01 #1'))).states;
