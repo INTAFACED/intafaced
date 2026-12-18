@@ -11226,17 +11226,13 @@
                 "type": "string",
                 "pattern": "^[1-9][0-9]*$"
               },
-              "disputeWindowSeconds": {
+              "paymentWindowSeconds": {
                 "type": "integer",
                 "exclusiveMinimum": 0,
                 "maximum": 4294967295
-              },
-              "timeout": {
-                "type": "string",
-                "enum": ["refund_seller", "release_buyer"]
               }
             },
-            "required": ["action", "buyer", "token", "amount", "disputeWindowSeconds", "timeout"],
+            "required": ["action", "buyer", "token", "amount", "paymentWindowSeconds"],
             "additionalProperties": false
           },
           {
@@ -11263,7 +11259,7 @@
             "properties": {
               "action": {
                 "type": "string",
-                "enum": ["lock", "release", "refund", "dispute", "settleTimeout"]
+                "enum": ["lock", "markPaid", "release", "refund", "returnToSeller", "dispute"]
               },
               "dealId": {
                 "type": "string",
@@ -11417,16 +11413,21 @@
               }
             ]
           },
-          "disputeWindowSeconds": {
+          "feeBps": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "paymentWindowSeconds": {
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991
           },
-          "disputeDeadline": {
+          "paymentDeadline": {
             "anyOf": [
               {
                 "type": "integer",
-                "minimum": 0,
+                "exclusiveMinimum": 0,
                 "maximum": 9007199254740991
               },
               {
@@ -11434,13 +11435,9 @@
               }
             ]
           },
-          "timeout": {
-            "type": "string",
-            "enum": ["refund_seller", "release_buyer"]
-          },
           "state": {
             "type": "string",
-            "enum": ["open", "locked", "disputed", "released", "refunded"]
+            "enum": ["open", "locked", "paid", "disputed", "released", "refunded"]
           },
           "chainTime": {
             "type": "integer",
@@ -11462,9 +11459,9 @@
           "amount",
           "held",
           "arbiter",
-          "disputeWindowSeconds",
-          "disputeDeadline",
-          "timeout",
+          "feeBps",
+          "paymentWindowSeconds",
+          "paymentDeadline",
           "state",
           "chainTime",
           "audited"
@@ -16733,7 +16730,7 @@
                   },
                   "status": {
                     "type": "string",
-                    "enum": ["live", "disconnected", "blocked"]
+                    "enum": ["live", "expired", "disconnected", "blocked"]
                   }
                 },
                 "required": ["address", "status"],

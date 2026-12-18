@@ -28,9 +28,8 @@ export const protocolEscrowStatusOutputSchema = z
   .strict();
 export type ProtocolEscrowStatus = z.infer<typeof protocolEscrowStatusOutputSchema>;
 
-export const protocolEscrowDealStateSchema = z.enum(['open', 'locked', 'disputed', 'released', 'refunded']);
+export const protocolEscrowDealStateSchema = z.enum(['open', 'locked', 'paid', 'disputed', 'released', 'refunded']);
 export type ProtocolEscrowDealState = z.infer<typeof protocolEscrowDealStateSchema>;
-export const protocolEscrowTimeoutSchema = z.enum(['refund_seller', 'release_buyer']);
 
 export const protocolEscrowDealInputSchema = z.object({ dealId }).strict();
 export const protocolEscrowDealOutputSchema = z
@@ -44,9 +43,9 @@ export const protocolEscrowDealOutputSchema = z
     amount: units,
     held: unitsOrZero,
     arbiter: address.nullable(),
-    disputeWindowSeconds: z.number().int().positive(),
-    disputeDeadline: z.number().int().nonnegative().nullable(),
-    timeout: protocolEscrowTimeoutSchema,
+    feeBps: z.number().int().min(0).max(10_000),
+    paymentWindowSeconds: z.number().int().positive(),
+    paymentDeadline: z.number().int().positive().nullable(),
     state: protocolEscrowDealStateSchema,
     chainTime: z.number().int().nonnegative(),
     audited: z.literal(false),
@@ -61,12 +60,11 @@ export const protocolEscrowBuildInputSchema = z.discriminatedUnion('action', [
       buyer: address,
       token: address,
       amount: units,
-      disputeWindowSeconds: z.number().int().positive().max(4_294_967_295),
-      timeout: protocolEscrowTimeoutSchema,
+      paymentWindowSeconds: z.number().int().positive().max(4_294_967_295),
     })
     .strict(),
   z.object({ action: z.literal('approve'), token: address, amount: units }).strict(),
-  z.object({ action: z.enum(['lock', 'release', 'refund', 'dispute', 'settleTimeout']), dealId }).strict(),
+  z.object({ action: z.enum(['lock', 'markPaid', 'release', 'refund', 'returnToSeller', 'dispute']), dealId }).strict(),
 ]);
 export type ProtocolEscrowBuildInput = z.infer<typeof protocolEscrowBuildInputSchema>;
 

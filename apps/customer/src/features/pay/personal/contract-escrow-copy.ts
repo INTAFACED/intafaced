@@ -9,6 +9,8 @@ const en = {
   escrowContract: 'Contract escrow',
   escrowContractHint:
     'A contract on {network} holds the seller’s coins, and INTAFACED holds none of them. Release pays your own wallet. The contract’s audit is external.',
+  escrowContractRules:
+    'The seller cannot take the coins back once you mark the payment sent. No timer and no one at INTAFACED moves them: they go to you when the seller releases them, or back when you return them. If you two never agree, they stay in the contract.',
   escrowContractBuyerOnly: 'The contract escrow is chosen by the buyer of a sell ad.',
   escrowContractUnavailable: 'Not available: {reason}',
   escrowContractChecking: 'Checking the contract escrow…',
@@ -37,11 +39,21 @@ const en = {
   dealUnread: 'The deal could not be read from the chain: {reason}',
   stateOpen: 'Opened, not funded',
   stateLocked: 'Funded and locked',
-  stateDisputed: 'In dispute until {time}; after that anyone can settle it by refunding the seller',
+  statePaid: 'Marked paid by the buyer; still locked',
+  stateDisputed: 'In dispute: the coins stay locked until the seller releases them or the buyer returns them',
   stateReleased: 'Released to the buyer',
   stateRefunded: 'Refunded to the seller',
-  disputeWindow: 'Dispute window',
-  disputeWindowValue: '{seconds} s, then a refund to the seller',
+  paymentDeadline: 'Mark paid before',
+  payBefore:
+    'Mark the payment sent before the time above. After it, until you do, the seller can take the coins back: do not send money late.',
+  payTooLate:
+    'The payment window has passed, so the seller can take the coins back at any moment. Do not send money now. If you already paid, mark the payment sent.',
+  markPaidConnect: 'Connect your wallet {address} to mark the payment sent: the contract takes it only from that wallet.',
+  markPaidStep: 'Mark deal {dealId} paid',
+  fundRules:
+    'You can take the coins back only after the payment window, and only if the buyer has not marked the payment sent. After they mark it, the coins move when you release them or the buyer returns them, and no one else can move them.',
+  fundOldTerms: 'This order was placed under earlier escrow terms and cannot be funded. Place a new order.',
+  refundWaits: 'If the buyer does not mark the payment sent before the time above, you can take the coins back then.',
   fund: 'Open and fund the deal in your wallet',
   fundSteps: 'Contract escrow: open the deal',
   fundLockSteps: 'Contract escrow: lock the coins',
@@ -55,8 +67,8 @@ const en = {
   refundStep: 'Refund deal {dealId} to your wallet',
   dispute: 'Open a dispute on the contract',
   disputeStep: 'Dispute deal {dealId}',
-  settle: 'Settle the dispute: refund the seller',
-  settleStep: 'Settle deal {dealId} after its window',
+  giveBack: 'Return the coins to the seller',
+  giveBackStep: 'Give up the coins in deal {dealId}: send them back to the seller',
   sync: 'Read the deal again',
   sellerPaid:
     'The buyer marked the payment sent. Check your own bank account, then release from the contract, or open a dispute on it. The order cannot be cancelled now.',
@@ -72,12 +84,13 @@ const en = {
   callReverted: '{step}: reverted on the chain. Nothing changed.',
   callPending: '{step}: no receipt from the chain after a minute. Check it in your wallet, then read the deal again.',
   strandedSeller:
-    'This order was cancelled after your coins were locked in deal #{dealId}. The contract still holds them: refund them to your wallet.',
+    'This order was cancelled after your coins were locked in deal #{dealId}. The contract still holds them: take them back after the payment window, unless the buyer marked the payment sent.',
   strandedBuyer:
-    'This order was cancelled after the seller’s coins were locked in deal #{dealId}. The contract holds them until the seller refunds them.',
+    'This order was cancelled after the seller’s coins were locked in deal #{dealId}. The contract still holds them. If you did not pay, return them to the seller.',
   noDealId: 'The opened deal’s id could not be read from its transaction.',
   wrongNetwork: 'Your wallet is on another network, so nothing was sent: this deal opens only on {network}.',
   wrongWallet: 'Connect the wallet {address}, which opened this deal.',
+  wrongBuyerWallet: 'Connect the wallet {address}, which this deal pays.',
 } as const;
 
 export const contractEscrowCopy = defineCopy('pay.p2p.contract-escrow', en);

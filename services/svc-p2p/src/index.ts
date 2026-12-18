@@ -186,7 +186,6 @@ const instrumentStepUp = createInstrumentStepUp({ sql, approvals: actionApproval
 
 const contractEscrow = {
   tokens: parseContractEscrowTokens(env.P2P_CONTRACT_ESCROW_TOKENS),
-  disputeWindowSeconds: env.P2P_CONTRACT_ESCROW_DISPUTE_WINDOW_SECONDS ?? null,
   reader: env.PROTOCOL_URL ? createProtocolEscrowReader({ protocolUrl: env.PROTOCOL_URL }) : null,
 };
 

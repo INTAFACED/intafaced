@@ -1,5 +1,5 @@
 // World: freeze, gates
-import { createPublicClient, erc20Abi, http } from 'viem';
+import { createPublicClient, erc20Abi, http, parseAbi } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { randomUUID } from 'node:crypto';
@@ -26,6 +26,7 @@ const run = buyerRun.run;
 // 10 USDT at 0.92 EUR; on the chain 10 TEST USD, 6 decimals.
 const AD = { price: '0.92', min: '10', max: '20', total: '100' };
 const UNITS = 10_000_000n;
+const PAID = 'Marked paid by the buyer; still locked';
 
 test.describe.configure({ mode: 'default' });
 
@@ -146,15 +147,21 @@ async function sellerFunds(page, tradeId) {
   return (await panel.getByTestId('order-deal-id').textContent()).slice(1);
 }
 
-/** The buyer ticks the checklist and marks the payment sent, as in J-p2p-01 #7. */
+/** The buyer ticks the checklist, as in J-p2p-01 #7, and marks the payment sent on the contract from their own wallet. */
 async function markPaid(page, tradeId) {
   await page.goto(`/uc/order?tradeId=${tradeId}`);
   const order = page.getByRole('main');
-  await order.getByRole('button', { name: 'Mark payment sent', exact: true }).click();
+  const panel = page.getByTestId('order-contract-escrow');
+  const mark = panel.getByRole('button', { name: 'Mark payment sent', exact: true });
+  await connectIn(panel, mark);
+  await expect(panel.getByTestId('order-contract-pay-by')).toBeVisible();
+  await mark.click();
   const review = page.getByRole('dialog');
   for (const box of await review.getByTestId('order-paid-checklist').getByRole('checkbox').all()) await box.check();
   await review.getByRole('button', { name: 'Mark payment sent', exact: true }).click();
-  await expect(review).toHaveCount(0);
+  await expect(review.getByTestId('order-paid-checklist')).toHaveCount(0);
+  await continueInWallet(page);
+  await expect(panel.getByTestId('order-deal-state')).toHaveText(PAID, { timeout: 60_000 });
   await expect(order).toContainText('Payment marked sent');
 }
 
@@ -195,7 +202,6 @@ test('J-p2p-21 #1 an ad that offers a contract escrow: the escrow type is chosen
     available: true,
     network: { chainId: 84532, label: 'Base Sepolia testnet, not INTACHAIN' },
     token: { address: TOKEN_USD.address, decimals: 6 },
-    timeout: 'refund_seller',
     mainnet: { available: false, blocker: 'audit.external' },
     audited: false,
     ledgerEscrow: { available: false, blocker: 'p2p.ledger_escrow_off' },
@@ -222,6 +228,8 @@ test('J-p2p-21 #1 an ad that offers a contract escrow: the escrow type is chosen
   await expect(contract).toBeEnabled({ timeout: 30_000 });
   await expect(contract).toBeChecked();
   await expect(escrow).toContainText('A contract on Base Sepolia testnet, not INTACHAIN holds the seller’s coins');
+  // Said before the order is placed: after the mark nobody but the two of them can move the coins, and no timer does.
+  await expect(escrow.getByTestId('take-escrow-contract-rules')).toContainText('If you two never agree, they stay in the contract.');
   await expect(escrow.getByTestId('take-escrow-networks')).toContainText('Base Sepolia testnet, not INTACHAIN');
   await expect(escrow.getByTestId('take-escrow-mainnet')).toContainText('audit.external');
   await contract.check();
@@ -242,7 +250,12 @@ test('J-p2p-21 #2 the buyer places the order; the contract deal opens with an id
   const b = p2p(await api(state.buyer));
   const placed = await b.query('trades.get', { tradeId });
   expect(placed).toMatchObject({ escrowKind: 'contract', status: 'created', amount: '10', escrowHeld: '0' });
-  expect(placed.contract).toMatchObject({ chainId: 84532, units: UNITS.toString(), dealId: null, timeout: 'refund_seller' });
+  expect(placed.contract).toMatchObject({
+    chainId: 84532,
+    units: UNITS.toString(),
+    dealId: null,
+    paymentWindowSeconds: expect.any(Number),
+  });
   expect(placed.contract.buyerWallet.toLowerCase()).toBe(privateKeyToAccount(buyerRun.key()).address.toLowerCase());
   const order = buyerSide.page.getByTestId('order-contract-escrow');
   await expect(order.getByTestId('order-escrow-kind')).toContainText('Contract escrow on Base Sepolia testnet, not INTACHAIN');
@@ -390,22 +403,28 @@ test('J-p2p-21 #5 after the buyer marked paid, the seller finds no Cancel: relea
   await expect(actions.getByRole('button', { name: 'Open a dispute on the contract', exact: true })).toBeVisible();
   await expect(main.getByRole('button', { name: /cancel/i })).toHaveCount(0);
   await expect(actions.getByRole('button', { name: 'Refund to me from the contract', exact: true })).toHaveCount(0);
-  await expect(panel.getByTestId('order-deal-state')).toHaveText('Funded and locked');
+  await expect(panel.getByTestId('order-deal-state')).toHaveText(PAID);
   await expect(panel.getByTestId('order-deal-held')).toHaveText('10 USDT');
   // A cancel asked of svc-p2p directly is refused too: the coins are the contract's.
   const s = p2p(await api(state.seller));
+  const { escrow } = (await s.query('trades.contractEscrow', { asset: 'USDT' })).network;
   const refused = await s.bare.mutate('trades.cancel', { tradeId });
   expect(refused.status).not.toBe(200);
   expect(await s.query('trades.get', { tradeId })).toMatchObject({ status: 'fiat_sent', escrowHeld: '0', contract: { dealId } });
   expect(await ledgerTradeEscrow(state.sellerId, tradeId)).toBeNull();
-  expect(
-    await chain().readContract({
-      address: TOKEN_USD.address,
-      abi: erc20Abi,
-      functionName: 'balanceOf',
-      args: [(await s.query('trades.contractEscrow', { asset: 'USDT' })).network.escrow],
-    }),
-  ).toBeGreaterThanOrEqual(UNITS);
+  expect(await usdOf(escrow)).toBeGreaterThanOrEqual(UNITS);
+  // Nor does the contract itself pay the seller, asked from their own wallet without our app; a release it would take.
+  const asSeller = (functionName) =>
+    chain().simulateContract({
+      address: escrow,
+      abi: parseAbi(['function refund(uint256)', 'function returnToSeller(uint256)', 'function release(uint256)']),
+      functionName,
+      args: [BigInt(dealId)],
+      account: privateKeyToAccount(state.sellerWallet).address,
+    });
+  await expect(asSeller('refund')).rejects.toThrow();
+  await expect(asSeller('returnToSeller')).rejects.toThrow();
+  await asSeller('release');
   await buyerSide.context.close();
   await sellerSide.context.close();
 });

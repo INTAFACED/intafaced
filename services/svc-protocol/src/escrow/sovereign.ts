@@ -14,22 +14,22 @@ export class EscrowRefusal extends Error {
 }
 
 const SOVEREIGN_ESCROW_ABI = parseAbi([
-  'function open(address buyer, address token, uint128 amount, address arbiter, address feeRecipient, uint16 feeBps, uint32 disputeWindow, uint8 timeoutDisposition) returns (uint256)',
+  'function open(address buyer, address token, uint128 amount, address arbiter, address feeRecipient, uint16 feeBps, uint32 paymentWindow) returns (uint256)',
   'function lock(uint256 dealId)',
   'function release(uint256 dealId)',
+  'function markPaid(uint256 dealId)',
   'function refund(uint256 dealId)',
+  'function returnToSeller(uint256 dealId)',
   'function dispute(uint256 dealId)',
-  'function settleTimeout(uint256 dealId)',
   'function nextDealId() view returns (uint256)',
-  'function deals(uint256 dealId) view returns (address seller, address buyer, address token, uint128 amount, address arbiter, address feeRecipient, uint16 feeBps, uint32 disputeWindow, uint64 disputeDeadline, uint8 status, uint8 timeoutDisposition)',
+  'function deals(uint256 dealId) view returns (address seller, address buyer, address token, uint128 amount, address arbiter, address feeRecipient, uint16 feeBps, uint32 paymentWindow, uint64 paymentDeadline, uint8 status)',
 ]);
 const APPROVE_ABI = parseAbi(['function approve(address spender, uint256 amount) returns (bool)']);
 const DEAL_OPENED = parseAbiItem(
-  'event DealOpened(uint256 indexed dealId, address indexed seller, address indexed buyer, address token, uint128 amount, address arbiter, uint8 timeoutDisposition, uint32 disputeWindow)',
+  'event DealOpened(uint256 indexed dealId, address indexed seller, address indexed buyer, address token, uint128 amount, address arbiter, address feeRecipient, uint16 feeBps, uint32 paymentWindow)',
 );
 
-const STATES = { 1: 'open', 2: 'locked', 3: 'disputed', 4: 'released', 5: 'refunded' } as const;
-const TIMEOUTS = { 0: 'refund_seller', 1: 'release_buyer' } as const;
+const STATES = { 1: 'open', 2: 'locked', 3: 'paid', 4: 'disputed', 5: 'released', 6: 'refunded' } as const;
 const MAX_UINT128 = (1n << 128n) - 1n;
 const ZERO = '0x0000000000000000000000000000000000000000' as const;
 
@@ -93,7 +93,7 @@ export async function readDeal(chain: EscrowChain, setting: EscrowSetting, dealI
   const escrow = requireP2pEscrow(setting);
   const id = BigInt(dealId);
   const block = await chain.getBlock({ blockTag: 'latest' });
-  const [seller, buyer, token, held, arbiter, , , disputeWindow, disputeDeadline, status, timeout] = await chain.readContract({
+  const [seller, buyer, token, held, arbiter, , feeBps, paymentWindow, paymentDeadline, status] = await chain.readContract({
     address: escrow,
     abi: SOVEREIGN_ESCROW_ABI,
     functionName: 'deals',
@@ -115,9 +115,9 @@ export async function readDeal(chain: EscrowChain, setting: EscrowSetting, dealI
     amount: amount.toString(),
     held: held.toString(),
     arbiter: isZeroAddress(arbiter) ? null : getAddress(arbiter),
-    disputeWindowSeconds: Number(disputeWindow),
-    disputeDeadline: Number(disputeDeadline) === 0 ? null : Number(disputeDeadline),
-    timeout: TIMEOUTS[Number(timeout) as keyof typeof TIMEOUTS] ?? 'refund_seller',
+    feeBps: Number(feeBps),
+    paymentWindowSeconds: Number(paymentWindow),
+    paymentDeadline: Number(paymentDeadline) === 0 ? null : Number(paymentDeadline),
     state,
     chainTime: Number(block.timestamp),
     audited: false,
@@ -146,9 +146,9 @@ export function buildEscrowCall(setting: EscrowSetting, input: ProtocolEscrowBui
       data: encodeFunctionData({
         abi: SOVEREIGN_ESCROW_ABI,
         functionName: 'open',
-        args: [buyer, token, amount, ZERO, ZERO, 0, input.disputeWindowSeconds, input.timeout === 'release_buyer' ? 1 : 0],
+        args: [buyer, token, amount, ZERO, ZERO, 0, input.paymentWindowSeconds],
       }),
-      summary: `open escrow deal buyer=${buyer} token=${token} amount=${amount} window=${input.disputeWindowSeconds}s timeout=${input.timeout}`,
+      summary: `open escrow deal buyer=${buyer} token=${token} amount=${amount} payment window=${input.paymentWindowSeconds}s`,
     };
   }
   const dealId = BigInt(input.dealId);

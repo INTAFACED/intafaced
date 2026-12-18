@@ -6,32 +6,27 @@ import {IERC20Minimal} from "../amm/IERC20Minimal.sol";
 /**
  * SOVEREIGN P2P ESCROW — Protocol Plane (board S-A3 / `protocol.escrow`).
  *
- * THIS IS NOT the custodial P2P product in svc-p2p. That one holds value in the
- * ledger; a human moderator adjudicates disputes; the timer never disposes of
- * funds (`docs/adr/2026-08-04-p2p-escrow-and-dispute-law.md`).
+ * Not the ledger escrow in svc-p2p. Here the CONTRACT holds the ERC-20. The platform has no role, no pause and no key.
  *
- * Here the CONTRACT holds the ERC-20. The platform has no role, no pause, no
- * guardian key. Dispute timeout executes a disposition the parties agreed at
- * open time — a keeper may call it, anyone may call it, and it cannot invent a
- * third outcome.
+ * Lifecycle: open → lock → markPaid → { release | returnToSeller | dispute → arbiter }.
  *
- * Lifecycle: open → lock → { release | refund | dispute → (arbiter | timeout) }.
- * Every locked deal has an exit. That is the no-stranded-funds bar.
+ *   Locked    the seller's coins are held and the payment window is running. The seller takes them back only after
+ *             `paymentDeadline`, and only while the buyer has not marked the deal paid.
+ *   Paid      the buyer has marked it paid. From here the seller never takes the coins back on their own.
+ *   Disputed  a party asked for a ruling. Only an arbiter named at `open` can rule.
+ *
+ * In every held state the seller may release to the buyer and the buyer may return to the seller. No timer and no third
+ * party moves a paid deal: if the two never agree and named no arbiter, the coins stay here.
  */
 contract SovereignEscrow {
     enum Status {
         None,
         Open, // terms fixed, no tokens yet
-        Locked, // seller funds held
+        Locked, // seller funds held, payment window running
+        Paid, // the buyer has marked the deal paid
         Disputed,
         Released,
         Refunded
-    }
-
-    /** What a keeper executes after `disputeDeadline` if no arbiter ruled. */
-    enum TimeoutDisposition {
-        RefundSeller,
-        ReleaseBuyer
     }
 
     struct Deal {
@@ -39,15 +34,14 @@ contract SovereignEscrow {
         address buyer;
         address token;
         uint128 amount;
-        /** Optional. address(0) = no human arbiter; only timeout settles disputes. */
+        /** Optional, and never a party to the deal. address(0) = nobody but the two parties can move the coins. */
         address arbiter;
         /** Optional fee on release; address(0) or 0 bps = no fee. */
         address feeRecipient;
         uint16 feeBps;
-        uint32 disputeWindow; // seconds after dispute before timeout is live
-        uint64 disputeDeadline; // 0 until disputed
+        uint32 paymentWindow; // seconds the buyer has from `lock`
+        uint64 paymentDeadline; // 0 until locked
         Status status;
-        TimeoutDisposition timeoutDisposition;
     }
 
     uint256 public nextDealId = 1;
@@ -60,15 +54,16 @@ contract SovereignEscrow {
         address token,
         uint128 amount,
         address arbiter,
-        TimeoutDisposition timeoutDisposition,
-        uint32 disputeWindow
+        address feeRecipient,
+        uint16 feeBps,
+        uint32 paymentWindow
     );
-    event DealLocked(uint256 indexed dealId, uint128 amount);
+    event DealLocked(uint256 indexed dealId, uint128 amount, uint64 paymentDeadline);
+    event DealPaid(uint256 indexed dealId, address indexed buyer);
     event DealReleased(uint256 indexed dealId, address indexed buyer, uint128 net, uint128 fee);
     event DealRefunded(uint256 indexed dealId, address indexed seller, uint128 amount);
-    event DealDisputed(uint256 indexed dealId, address indexed by, uint64 deadline);
+    event DealDisputed(uint256 indexed dealId, address indexed by);
     event DealArbiterResolved(uint256 indexed dealId, address indexed arbiter, bool releaseToBuyer);
-    event DealTimeoutSettled(uint256 indexed dealId, TimeoutDisposition disposition);
 
     error BadParties();
     error BadAmount();
@@ -76,6 +71,7 @@ contract SovereignEscrow {
     error BadWindow();
     error BadStatus();
     error NotSeller();
+    error NotBuyer();
     error NotParty();
     error NotArbiter();
     error TransferInFailed();
@@ -84,8 +80,8 @@ contract SovereignEscrow {
     error NoArbiter();
 
     /**
-     * @param disputeWindow Seconds after dispute before anyone may `settleTimeout`.
-     *        Must be > 0 so "disputed forever" is unrepresentable once disputed.
+     * @param arbiter Named by the seller here, so the buyer reads it before paying. It can be neither party.
+     * @param paymentWindow Seconds from `lock` during which the seller cannot take the coins back.
      */
     function open(
         address buyer,
@@ -94,14 +90,14 @@ contract SovereignEscrow {
         address arbiter,
         address feeRecipient,
         uint16 feeBps,
-        uint32 disputeWindow,
-        TimeoutDisposition timeoutDisposition
+        uint32 paymentWindow
     ) external returns (uint256 dealId) {
         if (buyer == address(0) || buyer == msg.sender) revert BadParties();
+        if (arbiter != address(0) && (arbiter == msg.sender || arbiter == buyer)) revert BadParties();
         if (token == address(0) || amount == 0) revert BadAmount();
         if (feeBps > 10_000) revert BadFee();
         if (feeBps > 0 && feeRecipient == address(0)) revert BadFee();
-        if (disputeWindow == 0) revert BadWindow();
+        if (paymentWindow == 0) revert BadWindow();
 
         dealId = nextDealId++;
         deals[dealId] = Deal({
@@ -112,55 +108,77 @@ contract SovereignEscrow {
             arbiter: arbiter,
             feeRecipient: feeRecipient,
             feeBps: feeBps,
-            disputeWindow: disputeWindow,
-            disputeDeadline: 0,
-            status: Status.Open,
-            timeoutDisposition: timeoutDisposition
+            paymentWindow: paymentWindow,
+            paymentDeadline: 0,
+            status: Status.Open
         });
 
-        emit DealOpened(dealId, msg.sender, buyer, token, amount, arbiter, timeoutDisposition, disputeWindow);
+        emit DealOpened(dealId, msg.sender, buyer, token, amount, arbiter, feeRecipient, feeBps, paymentWindow);
     }
 
-    /** Seller pulls `amount` into the contract. Idempotent refusal if already locked. */
+    /** The seller pays `amount` in, and the payment window starts. A token that delivers less is refused: deals share one balance. */
     function lock(uint256 dealId) external {
         Deal storage d = deals[dealId];
         if (d.status != Status.Open) revert BadStatus();
         if (msg.sender != d.seller) revert NotSeller();
 
+        uint64 deadline = uint64(block.timestamp + d.paymentWindow);
         d.status = Status.Locked;
-        if (!IERC20Minimal(d.token).transferFrom(msg.sender, address(this), d.amount)) revert TransferInFailed();
+        d.paymentDeadline = deadline;
 
-        emit DealLocked(dealId, d.amount);
+        IERC20Minimal token = IERC20Minimal(d.token);
+        uint128 amount = d.amount;
+        uint256 before = token.balanceOf(address(this));
+        if (!token.transferFrom(msg.sender, address(this), amount)) revert TransferInFailed();
+        if (token.balanceOf(address(this)) != before + amount) revert TransferInFailed();
+
+        emit DealLocked(dealId, amount, deadline);
     }
 
-    /** Seller releases to buyer (classic "fiat received" path). Only while Locked. */
-    function release(uint256 dealId) external {
+    /** The buyer marks the deal paid. Allowed after the deadline too, for as long as the seller has not refunded. */
+    function markPaid(uint256 dealId) external {
         Deal storage d = deals[dealId];
         if (d.status != Status.Locked) revert BadStatus();
+        if (msg.sender != d.buyer) revert NotBuyer();
+        d.status = Status.Paid;
+        emit DealPaid(dealId, msg.sender);
+    }
+
+    /** The seller releases to the buyer, from any held state. */
+    function release(uint256 dealId) external {
+        Deal storage d = deals[dealId];
+        if (!_held(d.status)) revert BadStatus();
         if (msg.sender != d.seller) revert NotSeller();
         _release(dealId, d);
     }
 
-    /** Seller refunds self before any dispute. Only while Locked. */
+    /** The seller takes the coins back from a deal nobody marked paid, once its payment window has passed. */
     function refund(uint256 dealId) external {
         Deal storage d = deals[dealId];
         if (d.status != Status.Locked) revert BadStatus();
         if (msg.sender != d.seller) revert NotSeller();
+        if (block.timestamp < d.paymentDeadline) revert DeadlineNotReached();
         _refund(dealId, d);
     }
 
-    /** Either party opens a dispute. Starts the timeout clock. */
-    function dispute(uint256 dealId) external {
+    /** The buyer sends the coins back to the seller, from any held state. */
+    function returnToSeller(uint256 dealId) external {
         Deal storage d = deals[dealId];
-        if (d.status != Status.Locked) revert BadStatus();
-        if (msg.sender != d.seller && msg.sender != d.buyer) revert NotParty();
-
-        d.status = Status.Disputed;
-        d.disputeDeadline = uint64(block.timestamp + d.disputeWindow);
-        emit DealDisputed(dealId, msg.sender, d.disputeDeadline);
+        if (!_held(d.status)) revert BadStatus();
+        if (msg.sender != d.buyer) revert NotBuyer();
+        _refund(dealId, d);
     }
 
-    /** User-elected arbiter only — never a platform role. */
+    /** Either party disputes a paid deal. It starts no clock and moves nothing. */
+    function dispute(uint256 dealId) external {
+        Deal storage d = deals[dealId];
+        if (d.status != Status.Paid) revert BadStatus();
+        if (msg.sender != d.seller && msg.sender != d.buyer) revert NotParty();
+        d.status = Status.Disputed;
+        emit DealDisputed(dealId, msg.sender);
+    }
+
+    /** The arbiter named at `open` rules on a disputed deal. Never a platform role. */
     function arbiterResolve(uint256 dealId, bool releaseToBuyer) external {
         Deal storage d = deals[dealId];
         if (d.status != Status.Disputed) revert BadStatus();
@@ -172,18 +190,8 @@ contract SovereignEscrow {
         else _refund(dealId, d);
     }
 
-    /**
-     * Keeper-safe timeout. Anyone may call after `disputeDeadline`.
-     * Executes the immutable disposition chosen at open — no invention.
-     */
-    function settleTimeout(uint256 dealId) external {
-        Deal storage d = deals[dealId];
-        if (d.status != Status.Disputed) revert BadStatus();
-        if (block.timestamp < d.disputeDeadline) revert DeadlineNotReached();
-
-        emit DealTimeoutSettled(dealId, d.timeoutDisposition);
-        if (d.timeoutDisposition == TimeoutDisposition.ReleaseBuyer) _release(dealId, d);
-        else _refund(dealId, d);
+    function _held(Status status) private pure returns (bool) {
+        return status == Status.Locked || status == Status.Paid || status == Status.Disputed;
     }
 
     function _release(uint256 dealId, Deal storage d) private {

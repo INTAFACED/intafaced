@@ -109,6 +109,7 @@ export const p2pTrades = p2p.table(
     contractUnits: numeric('contract_units', { precision: 78, scale: 0 }),
     contractBuyerWallet: text('contract_buyer_wallet'),
     contractDisputeWindowSeconds: integer('contract_dispute_window_seconds'),
+    contractPaymentWindowSeconds: integer('contract_payment_window_seconds'),
     contractDealId: numeric('contract_deal_id', { precision: 78, scale: 0 }),
     contractSellerWallet: text('contract_seller_wallet'),
   },

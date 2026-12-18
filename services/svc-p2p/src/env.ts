@@ -29,8 +29,6 @@ const schema = serviceEnvSchema
       /** RC-p2p-02: which token on the escrow's chain carries each P2P asset, `{"USDC": {"address": "0x…", "decimals": 6}}`.
        * NO DEFAULT */
       P2P_CONTRACT_ESCROW_TOKENS: z.string().optional(),
-      /** RC-p2p-02: seconds a contract dispute runs before anyone may settle it by the refund agreed at open. NO DEFAULT: */
-      P2P_CONTRACT_ESCROW_DISPUTE_WINDOW_SECONDS: ownerInt,
 
       LEDGER_CUSTODY_LAYER: z
         .string()

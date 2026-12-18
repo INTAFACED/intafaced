@@ -534,7 +534,7 @@ export function createP2pRouter(
   const takeStepUp = options.takeStepUp ?? unwiredTakeStepUp();
   const releaseStepUp = options.releaseStepUp ?? unwiredReleaseStepUp();
   const instrumentStepUp = options.instrumentStepUp ?? unwiredInstrumentStepUp();
-  const contractEscrow: ContractEscrowSetting = options.contractEscrow ?? { tokens: null, disputeWindowSeconds: null, reader: null };
+  const contractEscrow: ContractEscrowSetting = options.contractEscrow ?? { tokens: null, reader: null };
   const stepUpCaller = (principal: Principal): TakeStepUpCaller => ({
     userId: principal.userId,
     sessionId: principal.sid,
@@ -1611,7 +1611,7 @@ export function createP2pRouter(
         const caller = signed(ctx);
         const { principal } = caller;
         await takeGate.assertCanTake(caller);
-        let contract: { chainId: number; token: string; decimals: number; buyerWallet: string; disputeWindowSeconds: number } | undefined;
+        let contract: { chainId: number; token: string; decimals: number; buyerWallet: string } | undefined;
         if (input.escrowKind === 'contract') {
           if (!input.buyerWallet) {
             throw new P2pError(
@@ -2156,6 +2156,6 @@ function toTradeOut(trade: Awaited<ReturnType<P2pService['getTrade']>>): TradeOu
     resolvedAt: trade.resolvedAt?.toISOString() ?? null,
     settledAt: trade.settledAt?.toISOString() ?? null,
     escrowKind: trade.escrowKind ?? 'ledger',
-    contract: trade.contract ? { ...trade.contract, timeout: 'refund_seller' } : null,
+    contract: trade.contract ?? null,
   };
 }

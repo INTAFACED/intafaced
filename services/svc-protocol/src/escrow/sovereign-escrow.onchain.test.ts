@@ -1,17 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { Address, Abi } from 'viem';
+import { getAddress, type Abi, type Address, type Hex } from 'viem';
+import type { ProtocolEscrowBuildInput } from '@intafaced/contracts';
 import { loadArtifact } from '../chain/artifacts.js';
-
-const TimeoutDisposition = { RefundSeller: 0, ReleaseBuyer: 1 } as const;
-
-const Status = {
-  None: 0,
-  Open: 1,
-  Locked: 2,
-  Disputed: 3,
-  Released: 4,
-  Refunded: 5,
-} as const;
+import { buildEscrowCall, readDeal, type EscrowChain, type EscrowSetting } from './sovereign.js';
 
 const devChainMod = await (async () => {
   try {
@@ -24,264 +15,131 @@ const devChainMod = await (async () => {
 const chainUp = devChainMod ? await devChainMod.devChainReachable() : false;
 const describeOnChain = !devChainMod || (!chainUp && !devChainMod.devChainRequired()) ? describe.skip : describe;
 
-describeOnChain('SovereignEscrow on chain (S-A3)', () => {
+// Every call is the one the app builds and every deal is read as the app reads it, against the compiled contract.
+// Who may move the coins from which state, over random sequences, is test/forge/SovereignEscrow.t.sol.
+describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A3, J-p2p-21)', () => {
   if (!devChainMod) return;
 
-  let seller: Awaited<ReturnType<typeof devChainMod.devSuiteClients>>;
-  let buyer: Address;
-  let escrow: Address;
+  type Clients = Awaited<ReturnType<typeof devChainMod.devSuiteClients>>;
+  let seller: Clients;
+  let buyer: Clients;
   let token: Address;
-  let escrowAbi: Abi;
   let tokenAbi: Abi;
+  let setting: EscrowSetting;
   const amount = 1_000_000_000_000_000_000n;
+  // Short, because the suites in CI share one chain and moving its clock moves it for all of them.
+  const WINDOW = 30;
+
+  const deploy = async (name: 'MockERC20' | 'SovereignEscrow') => {
+    const { abi, bytecode } = loadArtifact(name);
+    const { walletClient, publicClient } = seller;
+    const hash = await walletClient.deployContract({ abi, bytecode, account: walletClient.account!, chain: walletClient.chain });
+    return { abi, address: (await publicClient.waitForTransactionReceipt({ hash })).contractAddress! };
+  };
 
   beforeAll(async () => {
     if (!chainUp && devChainMod.devChainRequired()) {
       throw new Error('REQUIRE_EVM_CHAIN=1 but no RPC at ' + devChainMod.devRpcUrl());
     }
     seller = await devChainMod.devSuiteClients(import.meta.url);
-    const buyerClients = await devChainMod.devSuiteClients(`${import.meta.url}#buyer`);
-    buyer = buyerClients.deployer;
-
-    const mock = loadArtifact('MockERC20');
-    const tokenTx = await seller.walletClient.deployContract({
-      abi: mock.abi,
-      bytecode: mock.bytecode,
-      account: seller.walletClient.account!,
-      chain: seller.walletClient.chain,
-    });
-    const tokenReceipt = await seller.publicClient.waitForTransactionReceipt({ hash: tokenTx });
-    token = tokenReceipt.contractAddress!;
-    tokenAbi = mock.abi;
-
-    const esc = loadArtifact('SovereignEscrow');
-    const escTx = await seller.walletClient.deployContract({
-      abi: esc.abi,
-      bytecode: esc.bytecode,
-      account: seller.walletClient.account!,
-      chain: seller.walletClient.chain,
-    });
-    const escReceipt = await seller.publicClient.waitForTransactionReceipt({ hash: escTx });
-    escrow = escReceipt.contractAddress!;
-    escrowAbi = esc.abi;
-
-    const mintHash = await seller.walletClient.writeContract({
+    buyer = await devChainMod.devSuiteClients(`${import.meta.url}#buyer`);
+    ({ address: token, abi: tokenAbi } = await deploy('MockERC20'));
+    setting = { chainId: devChainMod.DEV_CHAIN_ID, escrow: (await deploy('SovereignEscrow')).address, mainnet: false };
+    const { walletClient, publicClient } = seller;
+    const hash = await walletClient.writeContract({
       address: token,
       abi: tokenAbi,
       functionName: 'mint',
       args: [seller.deployer, amount * 10n],
-      account: seller.walletClient.account!,
-      chain: seller.walletClient.chain,
+      account: walletClient.account!,
+      chain: walletClient.chain,
     });
-    await seller.publicClient.waitForTransactionReceipt({ hash: mintHash });
+    await publicClient.waitForTransactionReceipt({ hash });
   }, 120_000);
 
-  async function write(fn: () => Promise<`0x${string}`>) {
-    const hash = await fn();
-    await seller.publicClient.waitForTransactionReceipt({ hash });
-    return hash;
+  /** The call the app would hand this person's wallet, sent and mined. Rejects when the contract refuses it. */
+  async function act(who: Clients, input: ProtocolEscrowBuildInput): Promise<void> {
+    const call = buildEscrowCall(setting, input);
+    const { walletClient, publicClient } = who;
+    const hash = await walletClient.sendTransaction({
+      to: call.to as Address,
+      data: call.data as Hex,
+      account: walletClient.account!,
+      chain: walletClient.chain,
+    });
+    expect((await publicClient.waitForTransactionReceipt({ hash })).status).toBe('success');
   }
-
-  async function openAndLock(opts?: { disposition?: number; window?: number; arbiter?: Address }) {
-    await write(() =>
-      seller.walletClient.writeContract({
-        address: escrow,
-        abi: escrowAbi,
-        functionName: 'open',
-        args: [
-          buyer,
-          token,
-          amount,
-          opts?.arbiter ?? ('0x0000000000000000000000000000000000000000' as Address),
-          '0x0000000000000000000000000000000000000000' as Address,
-          0,
-          opts?.window ?? 3600,
-          opts?.disposition ?? TimeoutDisposition.RefundSeller,
-        ],
-        account: seller.walletClient.account!,
-        chain: seller.walletClient.chain,
-      }),
-    );
-    const nextId = (await seller.publicClient.readContract({
-      address: escrow,
-      abi: escrowAbi,
-      functionName: 'nextDealId',
-    })) as bigint;
-    const id = nextId - 1n;
-
-    await write(() =>
-      seller.walletClient.writeContract({
-        address: token,
-        abi: tokenAbi,
-        functionName: 'approve',
-        args: [escrow, amount],
-        account: seller.walletClient.account!,
-        chain: seller.walletClient.chain,
-      }),
-    );
-    await write(() =>
-      seller.walletClient.writeContract({
-        address: escrow,
-        abi: escrowAbi,
-        functionName: 'lock',
-        args: [id],
-        account: seller.walletClient.account!,
-        chain: seller.walletClient.chain,
-      }),
-    );
-    return id;
-  }
-
-  it('lock → release: buyer receives full amount; deal amount zeroes', async () => {
-    const id = await openAndLock();
-    const before = (await seller.publicClient.readContract({
-      address: token,
-      abi: tokenAbi,
-      functionName: 'balanceOf',
-      args: [buyer],
-    })) as bigint;
-
-    await write(() =>
-      seller.walletClient.writeContract({
-        address: escrow,
-        abi: escrowAbi,
-        functionName: 'release',
-        args: [id],
-        account: seller.walletClient.account!,
-        chain: seller.walletClient.chain,
-      }),
-    );
-
-    const after = (await seller.publicClient.readContract({
-      address: token,
-      abi: tokenAbi,
-      functionName: 'balanceOf',
-      args: [buyer],
-    })) as bigint;
-    expect(after - before).toBe(amount);
-
-    const deal = (await seller.publicClient.readContract({
-      address: escrow,
-      abi: escrowAbi,
-      functionName: 'deals',
-      args: [id],
-    })) as readonly unknown[];
-    expect(Number(deal[9])).toBe(Status.Released);
-    expect(deal[3]).toBe(0n);
-  });
-
-  it('lock → refund: seller recovers; deal amount zeroes', async () => {
-    const id = await openAndLock();
-    const before = (await seller.publicClient.readContract({
-      address: token,
-      abi: tokenAbi,
-      functionName: 'balanceOf',
-      args: [seller.deployer],
-    })) as bigint;
-
-    await write(() =>
-      seller.walletClient.writeContract({
-        address: escrow,
-        abi: escrowAbi,
-        functionName: 'refund',
-        args: [id],
-        account: seller.walletClient.account!,
-        chain: seller.walletClient.chain,
-      }),
-    );
-
-    const after = (await seller.publicClient.readContract({
-      address: token,
-      abi: tokenAbi,
-      functionName: 'balanceOf',
-      args: [seller.deployer],
-    })) as bigint;
-    expect(after - before).toBe(amount);
-
-    const deal = (await seller.publicClient.readContract({
-      address: escrow,
-      abi: escrowAbi,
-      functionName: 'deals',
-      args: [id],
-    })) as readonly unknown[];
-    expect(Number(deal[9])).toBe(Status.Refunded);
-    expect(deal[3]).toBe(0n);
-  });
-
-  it('dispute → settleTimeout (keeper): pre-agreed refund; no stranded amount', async () => {
-    const id = await openAndLock({ window: 1, disposition: TimeoutDisposition.RefundSeller });
-    await write(() =>
-      seller.walletClient.writeContract({
-        address: escrow,
-        abi: escrowAbi,
-        functionName: 'dispute',
-        args: [id],
-        account: seller.walletClient.account!,
-        chain: seller.walletClient.chain,
-      }),
-    );
-
-    await seller.publicClient.request({ method: 'evm_increaseTime' as never, params: [2] as never });
+  const deal = (dealId: string) => readDeal(seller.publicClient as unknown as EscrowChain, setting, dealId);
+  const balance = (address: Address) =>
+    seller.publicClient.readContract({ address: token, abi: tokenAbi, functionName: 'balanceOf', args: [address] }) as Promise<bigint>;
+  const pass = async (seconds: number) => {
+    await seller.publicClient.request({ method: 'evm_increaseTime' as never, params: [seconds] as never });
     await seller.publicClient.request({ method: 'evm_mine' as never, params: [] as never });
+  };
 
-    const before = (await seller.publicClient.readContract({
-      address: token,
-      abi: tokenAbi,
-      functionName: 'balanceOf',
-      args: [seller.deployer],
-    })) as bigint;
+  async function locked(): Promise<string> {
+    const { abi } = loadArtifact('SovereignEscrow');
+    const dealId = String(await seller.publicClient.readContract({ address: setting.escrow!, abi, functionName: 'nextDealId', args: [] }));
+    await act(seller, { action: 'approve', token, amount: amount.toString() });
+    await act(seller, { action: 'open', buyer: buyer.deployer, token, amount: amount.toString(), paymentWindowSeconds: WINDOW });
+    expect(await deal(dealId)).toMatchObject({ state: 'open', paymentDeadline: null, held: amount.toString() });
+    await act(seller, { action: 'lock', dealId });
+    return dealId;
+  }
 
-    await write(() =>
-      seller.walletClient.writeContract({
-        address: escrow,
-        abi: escrowAbi,
-        functionName: 'settleTimeout',
-        args: [id],
-        account: seller.walletClient.account!,
-        chain: seller.walletClient.chain,
-      }),
-    );
-
-    const after = (await seller.publicClient.readContract({
-      address: token,
-      abi: tokenAbi,
-      functionName: 'balanceOf',
-      args: [seller.deployer],
-    })) as bigint;
-    expect(after - before).toBe(amount);
-
-    const deal = (await seller.publicClient.readContract({
-      address: escrow,
-      abi: escrowAbi,
-      functionName: 'deals',
-      args: [id],
-    })) as readonly unknown[];
-    expect(Number(deal[9])).toBe(Status.Refunded);
-    expect(deal[3]).toBe(0n);
+  it('reads a locked deal with its terms, its deadline counted from the lock, and no fee or arbiter', async () => {
+    const dealId = await locked();
+    const read = await deal(dealId);
+    expect(read).toMatchObject({
+      state: 'locked',
+      seller: seller.deployer,
+      buyer: buyer.deployer,
+      token: getAddress(token),
+      amount: amount.toString(),
+      arbiter: null,
+      feeBps: 0,
+      paymentWindowSeconds: WINDOW,
+    });
+    expect(read.paymentDeadline! - read.chainTime).toBe(WINDOW);
   });
 
-  it('refuses settleTimeout before deadline', async () => {
-    const id = await openAndLock({ window: 86_400 });
-    await write(() =>
-      seller.walletClient.writeContract({
-        address: escrow,
-        abi: escrowAbi,
-        functionName: 'dispute',
-        args: [id],
-        account: seller.walletClient.account!,
-        chain: seller.walletClient.chain,
-      }),
-    );
+  it('the seller cannot refund inside the payment window, and can after it', async () => {
+    const dealId = await locked();
+    await expect(act(seller, { action: 'refund', dealId })).rejects.toThrow();
+    const before = await balance(seller.deployer);
+    await pass(WINDOW);
+    await act(seller, { action: 'refund', dealId });
+    expect((await balance(seller.deployer)) - before).toBe(amount);
+    expect(await deal(dealId)).toMatchObject({ state: 'refunded', held: '0', amount: amount.toString() });
+  });
 
-    await expect(
-      seller.walletClient.writeContract({
-        address: escrow,
-        abi: escrowAbi,
-        functionName: 'settleTimeout',
-        args: [id],
-        account: seller.walletClient.account!,
-        chain: seller.walletClient.chain,
-      }),
-    ).rejects.toThrow();
+  // Catches: the seller taking the coins back after the buyer paid, by a refund or by a dispute left to run out.
+  it('once the buyer marks paid, no time and no dispute gives the seller the coins back; release pays the buyer', async () => {
+    const dealId = await locked();
+    await expect(act(seller, { action: 'markPaid', dealId })).rejects.toThrow();
+    await act(buyer, { action: 'markPaid', dealId });
+    expect((await deal(dealId)).state).toBe('paid');
+    await pass(WINDOW * 2);
+    await expect(act(seller, { action: 'refund', dealId })).rejects.toThrow();
+    await act(seller, { action: 'dispute', dealId });
+    await pass(WINDOW * 2);
+    await expect(act(seller, { action: 'refund', dealId })).rejects.toThrow();
+    await expect(act(seller, { action: 'returnToSeller', dealId })).rejects.toThrow();
+    expect(await deal(dealId)).toMatchObject({ state: 'disputed', held: amount.toString() });
+    const before = await balance(buyer.deployer);
+    await act(seller, { action: 'release', dealId });
+    expect((await balance(buyer.deployer)) - before).toBe(amount);
+    expect(await deal(dealId)).toMatchObject({ state: 'released', held: '0' });
+  });
+
+  it('the buyer can send the coins back from a dispute, once', async () => {
+    const dealId = await locked();
+    await act(buyer, { action: 'markPaid', dealId });
+    await act(buyer, { action: 'dispute', dealId });
+    const before = await balance(seller.deployer);
+    await act(buyer, { action: 'returnToSeller', dealId });
+    expect((await balance(seller.deployer)) - before).toBe(amount);
+    expect((await deal(dealId)).state).toBe('refunded');
+    await expect(act(buyer, { action: 'returnToSeller', dealId })).rejects.toThrow();
   });
 });
