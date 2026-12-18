@@ -181,14 +181,19 @@ test('webhooks: a private address is refused before sending; a good one shows it
   expect(b.calls.filter((c) => c.procedure === 'merchantOps.webhooks.create')).toHaveLength(1);
 });
 
-test('endpoint: disabling asks first and the page then offers no way back on', async ({ page }) => {
+test('endpoint: turning it off and on again each ask first', async ({ page }) => {
   const { b } = await setup(page);
   await signIn(page, '/pay/developer/webhooks/TEST-endpoint-1');
   await page.getByRole('button', { name: 'Turn off endpoint', exact: true }).click();
   expect(b.calls.filter((c) => c.procedure === 'merchantOps.webhooks.disable')).toHaveLength(0);
   await page.getByRole('dialog').locator('[data-testid="form-stack"] > button').last().click();
   await expect.poll(() => b.calls.filter((c) => c.procedure === 'merchantOps.webhooks.disable').length).toBe(1);
-  await expect(page.getByText(/add it as a new endpoint/).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Turn on endpoint', exact: true }).click();
+  await expect(page.getByRole('dialog').getByText(/Events kept while it was off are sent too/)).toBeVisible();
+  expect(b.calls.filter((c) => c.procedure === 'merchantOps.webhooks.enable')).toHaveLength(0);
+  await page.getByRole('dialog').locator('[data-testid="form-stack"] > button').last().click();
+  await expect.poll(() => b.calls.filter((c) => c.procedure === 'merchantOps.webhooks.enable').length).toBe(1);
+  await expect(page.getByRole('button', { name: 'Turn off endpoint', exact: true })).toBeVisible();
 });
 
 test('deliveries: filter to failed and send one again after a review', async ({ page }) => {
