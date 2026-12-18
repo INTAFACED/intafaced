@@ -46,9 +46,7 @@ const migrations = readdirSync(drizzleDir)
 const available = await postgresAvailable(URL);
 
 if (!available) {
-  describe.skip('referral attach SQL (Postgres unavailable)', () => {
-    it('skipped', () => undefined);
-  });
+  describe.skip('referral attach SQL (Postgres unavailable)', () => undefined);
 } else {
   const db = await createTestDb({
     service: 'identity',

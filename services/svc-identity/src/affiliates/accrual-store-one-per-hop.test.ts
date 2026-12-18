@@ -118,9 +118,7 @@ const migrations = readdirSync(drizzleDir)
   .map((f) => readFileSync(join(drizzleDir, f), 'utf8'));
 
 if (!(await postgresAvailable(URL))) {
-  describe.skip('SqlAccrualStore one per hop (Postgres unavailable)', () => {
-    it('skipped', () => undefined);
-  });
+  describe.skip('SqlAccrualStore one per hop (Postgres unavailable)', () => undefined);
 } else {
   const db = await createTestDb({
     service: 'identity',

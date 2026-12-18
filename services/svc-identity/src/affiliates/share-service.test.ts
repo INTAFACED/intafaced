@@ -20,9 +20,7 @@ const migrations = readdirSync(drizzleDir)
 const available = await postgresAvailable(URL);
 
 if (!available) {
-  describe.skip('ShareService SQL (Postgres unavailable)', () => {
-    it('skipped', () => undefined);
-  });
+  describe.skip('ShareService SQL (Postgres unavailable)', () => undefined);
 } else {
   const db = await createTestDb({
     service: 'identity',

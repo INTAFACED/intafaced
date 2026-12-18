@@ -389,9 +389,7 @@ const migrations = readdirSync(drizzleDir)
   .map((f) => readFileSync(join(drizzleDir, f), 'utf8'));
 
 if (!(await postgresAvailable(URL_PG))) {
-  describe.skip('SqlAccrualStore conflict contract (Postgres unavailable)', () => {
-    it('skipped', () => undefined);
-  });
+  describe.skip('SqlAccrualStore conflict contract (Postgres unavailable)', () => undefined);
 } else {
   const db = await createTestDb({
     service: 'identity',
