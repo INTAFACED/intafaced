@@ -662,15 +662,24 @@ async function listWhole(path, key, token, what) {
   throw new Error(`${what}: more than 1,000 listed, not whole`);
 }
 
-export function betaOfArtifact(zip, exec = execFileSync) {
-  let list;
+function setAsideFile(zip, exec) {
   try {
-    list = JSON.parse(
+    return JSON.parse(
       exec('unzip', ['-p', zip, 'set-aside.json'], { maxBuffer: 64 * 2 ** 20, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }),
     );
   } catch {
-    return { unread: 'the run kept no readable set-aside.json' };
+    return null;
   }
+}
+
+export function asideOfArtifact(zip, exec = execFileSync) {
+  const list = setAsideFile(zip, exec);
+  return list?.ref === 'refs/heads/main' && !list.incomplete && Array.isArray(list.steps) ? list.steps : [];
+}
+
+export function betaOfArtifact(zip, exec = execFileSync) {
+  const list = setAsideFile(zip, exec);
+  if (list === null) return { unread: 'the run kept no readable set-aside.json' };
   if (list?.betaUnread) return { unread: String(list.betaUnread) };
   if (!Array.isArray(list?.notOnBeta)) return { unread: 'its set-aside.json holds no notOnBeta list' };
   return { steps: list.notOnBeta };
@@ -687,7 +696,7 @@ export function makeIo(repo, token) {
       if (!names.includes('report.json')) return { none: `artifact ${art.id} holds no report.json` };
       const text = execFileSync('unzip', ['-p', zip, 'report.json'], { maxBuffer: 256 * 2 ** 20, encoding: 'utf8' });
       const { states, files, ran, runTests } = readReport(JSON.parse(text));
-      return { states, files, ran, runTests, artifact: art.id, beta: betaOfArtifact(zip) };
+      return { states, files, ran, runTests, artifact: art.id, beta: betaOfArtifact(zip), aside: asideOfArtifact(zip) };
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -1316,7 +1325,8 @@ export async function mainReference({ repo, mainRuns, contains, reportOf, verdic
     const v = await verdictOf(rep, r);
     if (v.missing?.length) continue;
     const problems = v.red.filter((x) => x.step === '(input)').map((x) => x.why);
-    return { run: r, red: new Map(v.red.map((x) => [x.step, x.why])), lastPass: v.lastPass ?? {}, problems, runTests: rep.runTests ?? {} };
+    const red = new Map(v.red.map((x) => [x.step, x.why]));
+    return { run: r, red, lastPass: v.lastPass ?? {}, problems, runTests: rep.runTests ?? {}, aside: rep.aside ?? [] };
   }
   return null;
 }
@@ -1381,6 +1391,24 @@ export function mainsOwn({ blocking, latest, issues, touches }) {
         why: `${x.why}; ${at} has it red too (#${issue.number}), but this pull request changes ${tests ? printable(tests) : journey}, so it is this pull request's`,
       });
     else out.passed.push({ step: x.step, why: `it is main's: ${at} has it red too and #${issue.number} tracks it there` });
+  }
+  return out;
+}
+
+export function failsAtRandom({ blocking, latest, touches, now = Date.now() }) {
+  const tests = [...touches.paths].some((p) => MAINS_TEST_PATHS.some((t) => p.startsWith(t)));
+  if (touches.shared || tests || !latest || latest.problems.length) return { blocking, passed: [] };
+  const aside = new Map(latest.aside.filter((e) => e?.active === true && Date.parse(e.until) > now).map((e) => [e.step, e]));
+  const out = { blocking: [], passed: [] };
+  for (const x of blocking) {
+    const e = aside.get(x.step);
+    if (!e || x.money !== false || (x.kind ?? kindOfLine(x.why)) !== 'failed' || touches.journeys.has(journeyOf(x.step)))
+      out.blocking.push(x);
+    else
+      out.passed.push({
+        step: x.step,
+        why: `it fails at random on main too: set aside there since run ${e.since}, until ${new Date(e.until).toISOString()}, and it moves no money (project-state decision PR #5008)`,
+      });
   }
   return out;
 }
@@ -1845,37 +1873,23 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
     if (ref.problems.length) return { none: `main's run ${at} has unreadable inputs (${ref.problems[0]})` };
     return { at, runTests: ref.runTests ?? {} };
   };
+  const newestMain = async () =>
+    (latest ??= mainReference({ repo, mainRuns: await io.mainRuns(), contains: async () => true, reportOf, verdictOf }));
   const inheritedFor = (full) =>
     io.mainRuns
-      ? async (red) =>
-          splitInherited({
-            red,
-            main: await inHistory(),
-            latest: (await main)
-              ? null
-              : await (latest ??= mainReference({
-                  repo,
-                  mainRuns: await io.mainRuns(),
-                  contains: async () => true,
-                  reportOf,
-                  verdictOf,
-                })),
-          }).then(async (split) => {
-            if (!full || !io.mainIssues || touches.shared || !split.blocking.length) return split;
-            const own = mainsOwn({
-              blocking: split.blocking,
-              latest: await (latest ??= mainReference({
-                repo,
-                mainRuns: await io.mainRuns(),
-                contains: async () => true,
-                reportOf,
-                verdictOf,
-              })),
-              issues: await (issues ??= io.mainIssues()),
-              touches,
-            });
-            return { ...split, blocking: own.blocking, passed: [...split.passed, ...own.passed] };
-          })
+      ? async (red) => {
+          const atHead = await inHistory();
+          let { blocking, passed, notes } = await splitInherited({ red, main: atHead, latest: atHead ? null : await newestMain() });
+          const take = (more) => {
+            blocking = more.blocking;
+            passed = [...passed, ...more.passed];
+          };
+          if (full && io.mainIssues && !touches.shared && blocking.length)
+            take(mainsOwn({ blocking, latest: await newestMain(), issues: await (issues ??= io.mainIssues()), touches }));
+          if (!touches.shared && blocking.some((x) => x.money === false))
+            take(failsAtRandom({ blocking, latest: await newestMain(), touches }));
+          return { blocking, passed, notes };
+        }
       : null;
   const inherited = inheritedFor(Boolean(reach.bounded));
   const full =
