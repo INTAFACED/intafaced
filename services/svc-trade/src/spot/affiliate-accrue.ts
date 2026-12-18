@@ -19,46 +19,6 @@ export class NoopAffiliateAccrue implements AffiliateAccruePort {
   async accrueTradeFee(): Promise<void> {}
 }
 
-export type AffiliateLegsAfterFillInput = {
-  readonly fillId: string;
-  readonly makerUserId: string;
-  readonly takerUserId: string;
-  readonly makerFee: Amount;
-  readonly takerFee: Amount;
-  readonly makerFeeAsset: string;
-  readonly takerFeeAsset: string;
-  readonly houseMmUserId: string;
-};
-
-export function affiliateLegsAfterFill(input: AffiliateLegsAfterFillInput): AffiliateFeeLeg[] {
-  const legs: AffiliateFeeLeg[] = [];
-  if (input.makerFee > 0n && input.makerUserId !== input.houseMmUserId) {
-    legs.push({
-      userId: input.makerUserId,
-      feeAmount: input.makerFee,
-      feeAsset: input.makerFeeAsset,
-      feeEventId: `${input.fillId}:maker`,
-    });
-  }
-  if (input.takerFee > 0n && input.takerUserId !== input.houseMmUserId) {
-    legs.push({
-      userId: input.takerUserId,
-      feeAmount: input.takerFee,
-      feeAsset: input.takerFeeAsset,
-      feeEventId: `${input.fillId}:taker`,
-    });
-  }
-  return legs;
-}
-
-export async function fireAffiliateAccrue(port: AffiliateAccruePort, legs: readonly AffiliateFeeLeg[]): Promise<void> {
-  for (const leg of legs) {
-    try {
-      await port.accrueTradeFee(leg);
-    } catch {}
-  }
-}
-
 const FETCH_MS = 2_000;
 
 export function createAffiliateAccrueClient(

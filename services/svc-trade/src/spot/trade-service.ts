@@ -115,6 +115,7 @@ import * as orderChange from './trade-service/order-change.js';
 import * as fillFlow from './trade-service/fills.js';
 import * as holds from './trade-service/holds.js';
 import type { CancelEvidence } from './trade-service/hold-release.js';
+import * as affiliateAccruals from './trade-service/affiliate-accruals.js';
 import * as fillBooking from './trade-service/fill-booking.js';
 import * as events from './trade-service/events.js';
 import * as reads from './trade-service/reads.js';
@@ -334,9 +335,7 @@ export type TradeServiceInternal = { [K in keyof TradeService]: TradeService[K] 
   finalizeOcoWhenNoLegLive: TradeService['finalizeOcoWhenNoLegLive'];
   insertFillLeg: TradeService['insertFillLeg'];
   settleFill: TradeService['settleFill'];
-  notifyAffiliateAccrue: TradeService['notifyAffiliateAccrue'];
   notifyCopyMirrorFill: TradeService['notifyCopyMirrorFill'];
-  notifyAffiliatePayout: TradeService['notifyAffiliatePayout'];
   assertOwnerFeeSchedulePublished: TradeService['assertOwnerFeeSchedulePublished'];
   feeScheduleAt: TradeService['feeScheduleAt'];
   ratesForFill: TradeService['ratesForFill'];
@@ -998,18 +997,6 @@ export class TradeService {
     return fillFlow.settleFill(this.internal, market, fill);
   }
 
-  private async notifyAffiliateAccrue(input: {
-    fillId: string;
-    makerUserId: string;
-    takerUserId: string;
-    makerFee: Amount;
-    takerFee: Amount;
-    makerFeeAsset: string;
-    takerFeeAsset: string;
-  }): Promise<void> {
-    return fillFlow.notifyAffiliateAccrue(this.internal, input);
-  }
-
   bindPlatformPauses(read: () => Promise<PauseSnapshot>): void {
     this.readPlatformPauses = read;
   }
@@ -1030,18 +1017,6 @@ export class TradeService {
     qty: Amount;
   }): Promise<void> {
     return fillFlow.notifyCopyMirrorFill(this.internal, notice);
-  }
-
-  private async notifyAffiliatePayout(input: {
-    fillId: string;
-    makerUserId: string;
-    takerUserId: string;
-    makerFee: Amount;
-    takerFee: Amount;
-    makerFeeAsset: string;
-    takerFeeAsset: string;
-  }): Promise<void> {
-    return fillFlow.notifyAffiliatePayout(this.internal, input);
   }
 
   private async assertOwnerFeeSchedulePublished(market: Pick<Market, 'kind' | 'symbol'>, at?: Date, tierId?: string): Promise<void> {
@@ -1173,6 +1148,10 @@ export class TradeService {
 
   async sweepUnbookedFills(opts: { minAgeSeconds?: number; limit?: number } = {}): Promise<fillBooking.UnbookedFillSweepResult> {
     return fillBooking.sweepUnbookedFills(this.internal, opts);
+  }
+
+  async sweepAffiliateAccruals(limit?: number): Promise<affiliateAccruals.AffiliateAccrualSweepResult> {
+    return affiliateAccruals.sweepAffiliateAccruals(this.internal, limit);
   }
 
   async checkClosedOrderHolds(opts: { minAgeSeconds?: number; limit?: number } = {}): Promise<fillBooking.ClosedOrderHoldCheckResult> {

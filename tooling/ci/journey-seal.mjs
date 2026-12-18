@@ -1520,16 +1520,12 @@ const STALE_HARNESS =
 const STALE_NON_RUNTIME =
   /(?:^|\/)(?:README|CHANGELOG|AGENTS|CLAUDE|LICENSE|.*\.md)$|^\.(?:github\/ISSUE_TEMPLATE|vscode)\/|\/(?:tests?|__tests__|fixtures|stories)\/|\.(?:test|spec|compare)\.[cm]?[jt]sx?$/;
 
-export function staleScope(files, map) {
+export function staleScope(files) {
   const rt = new Set();
-  const journeys = new Set();
   const domains = new Set();
   let render = false;
   let shell = false;
   let harness = false;
-  const addIdx = (idxs) => {
-    for (const i of idxs ?? []) if (map?.journeys?.[i]) journeys.add(map.journeys[i]);
-  };
   for (const raw of files ?? []) {
     const p = String(raw);
     if (STALE_RENDER.test(p)) {
@@ -1537,9 +1533,7 @@ export function staleScope(files, map) {
       rt.add(p);
       continue;
     }
-    const jm = JOURNEY_TEST.exec(p);
-    if (jm) {
-      journeys.add(`${jm[1]}.pw.mjs`);
+    if (JOURNEY_TEST.test(p)) {
       rt.add(p);
       continue;
     }
@@ -1561,47 +1555,45 @@ export function staleScope(files, map) {
     }
     if (key.startsWith('apps/customer/src/')) {
       rt.add(key);
-      if (map?.customer && Object.hasOwn(map.customer, key)) addIdx(map.customer[key]);
       continue;
     }
     const svc = /^(services\/svc-[a-z0-9-]+)\//.exec(key);
     if (svc) {
       domains.add(svc[1]);
       rt.add(key);
-      if (map?.services && Object.hasOwn(map.services, svc[1])) addIdx(map.services[svc[1]]);
       continue;
     }
     const pkg = /^(packages\/[a-z0-9-]+)\//.exec(key);
     if (pkg) {
       domains.add(pkg[1]);
       rt.add(key);
-      if (map?.packages && Object.hasOwn(map.packages, pkg[1])) addIdx(map.packages[pkg[1]]);
       continue;
     }
     if (key.startsWith('apps/')) rt.add(key);
   }
-  return { rt, journeys, domains, render, shell, harness };
+  return { rt, domains, render, shell, harness };
 }
 
-export function staleCrossing(prFiles, mainFiles, map) {
-  const a = staleScope(prFiles, map);
-  const b = staleScope(mainFiles, map);
+export function staleCrossing(prFiles, mainFiles) {
+  const a = staleScope(prFiles);
+  const b = staleScope(mainFiles);
   const reasons = [];
   const sameFile = [...a.rt].filter((f) => b.rt.has(f));
   if (sameFile.length) reasons.push(`same-file(${sameFile.length}: ${printable(sameFile[0])})`);
-  const sameJourney = [...a.journeys].filter((j) => b.journeys.has(j));
-  if (sameJourney.length) reasons.push(`shared-journey(${sameJourney.length})`);
   const sameDomain = [...a.domains].filter((d) => b.domains.has(d));
   if (sameDomain.length) reasons.push(`same-domain(${sameDomain.slice(0, 3).join(',')})`);
   if ((a.render && b.shell) || (a.shell && b.render)) reasons.push('shell-vs-render-record');
-  if ((a.harness && (b.rt.size || b.journeys.size)) || (b.harness && (a.rt.size || a.journeys.size))) reasons.push('shared-harness');
+  if ((a.harness && b.rt.size) || (b.harness && a.rt.size)) reasons.push('shared-harness');
+  const serves = (s) => [...s.domains].some((d) => d.startsWith('services/'));
+  const speaks = (s) => s.domains.has('packages/contracts');
+  if ((speaks(a) && serves(b)) || (speaks(b) && serves(a))) reasons.push('contracts-vs-service');
   return reasons;
 }
 
-export async function judgeStaleMain({ head, mainRef, paths, compare, map, reverting }) {
+export async function judgeStaleMain({ head, mainRef, paths, compare, reverting }) {
   if (reverting || !compare || !mainRef) return { ok: true, lines: [], kinds: [] };
-  const pr = staleScope(paths, map);
-  if (!pr.rt.size && !pr.journeys.size && !pr.render && !pr.harness) return { ok: true, lines: [], kinds: [] };
+  const pr = staleScope(paths);
+  if (!pr.rt.size) return { ok: true, lines: [], kinds: [] };
   let cmp;
   try {
     cmp = await compare(head, mainRef);
@@ -1637,12 +1629,12 @@ export async function judgeStaleMain({ head, mainRef, paths, compare, map, rever
         `stale main: ${printable(mainRef)} moved ${ahead} commit(s) ahead (${rawFiles.length}+ changed files, past GitHub's ${COMPARE_FILES_MAX}-file compare limit); merge origin/${printable(mainRef)} and push so CI and Real-app journeys prove the code that lands`,
       ],
     };
-  const reasons = staleCrossing(paths, pullFilePaths(rawFiles), map);
+  const reasons = staleCrossing(paths, pullFilePaths(rawFiles));
   if (!reasons.length)
     return {
       ok: true,
       kinds: [],
-      lines: [`stale main: ${printable(mainRef)} moved ${ahead} commit(s) ahead, all disjoint from this pull request's code and journeys`],
+      lines: [`stale main: ${printable(mainRef)} moved ${ahead} commit(s) ahead, all disjoint from this pull request's code`],
     };
   return {
     ok: false,
@@ -1883,7 +1875,6 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
     mainRef: mainAt ?? pull?.base?.ref,
     paths,
     compare: io.compare,
-    map: inputs?.map ?? loadMap(),
     reverting: reverting || Boolean(auto?.ok),
   });
   const culprit = pure?.ok ? pure.sha : auto?.ok ? auto.sha : null;

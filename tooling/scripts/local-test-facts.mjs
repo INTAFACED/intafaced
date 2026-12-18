@@ -37,7 +37,12 @@ const readJsonOr = (file, fallback) => {
 };
 export const stackRecordsFile = (state) => path.join(state, 'run', 'processes.json');
 export const MAKER_RECORD = 'market-maker';
-export const STACK_START_SETTINGS = new Set(['LOCAL_STACK_CUSTODY_LAYER', 'LOCAL_STACK_TEST_MARKETS', 'LOCAL_STACK_VENUE_SIM_STRICT']);
+export const STACK_START_SETTINGS = new Set([
+  'LOCAL_STACK_CUSTODY_LAYER',
+  'LOCAL_STACK_TEST_MARKETS',
+  'LOCAL_STACK_VENUE_SIM_STRICT',
+  'LOCAL_STACK_CODE_REACH',
+]);
 const legacyMarketFile = (state) => path.join(state, 'run', 'market.json');
 
 export function stackRecords(state) {

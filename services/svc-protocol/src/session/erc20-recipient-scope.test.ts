@@ -199,6 +199,8 @@ describe('every function with an address input in the compiled contracts is clas
     'SmartAccount.validateUserOp((address,uint256,bytes,bytes,bytes32,uint256,bytes32,bytes,bytes),bytes32,uint256)':
       'EntryPoint-only; unreachable by a session (self-target is forbidden)',
     'SovereignNft.mint(address)': 'mints a NEW token; no asset of the account moves',
+    'UserElectedRecovery.executeRecovery(address)':
+      'permissionless: lands only a new owner that the threshold of guardians already backs after the delay; the caller adds nothing and no asset moves',
     'StealthAnnouncer.announce(uint256,address,bytes,bytes)': 'emits an event; moves nothing',
   };
 

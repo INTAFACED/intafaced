@@ -5,6 +5,10 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { count as ceilingCount, FILE as CEILINGS_FILE, NUMBERS } from './ceilings.mjs';
 
+const TEST_CASES = {
+  pattern: '^[[:space:]]*(it|test)(\\.[[:alnum:]_]+)*[[:space:]]*[(<`]',
+  paths: ['test', 'spec'].flatMap((k) => ['ts', 'tsx', 'mts', 'cts', 'js', 'jsx', 'mjs', 'cjs'].map((e) => `:(icase)*.${k}.${e}`)),
+};
 const PLUGIN_DIR = 'tooling/lint/oxlint-plugin-garden';
 const OXLINT_CONFIG = '.oxlintrc.json';
 const DEAD_CODE_BASELINE = 'tooling/ci/dead-code-baseline.json';
@@ -195,7 +199,7 @@ export function score(root = process.cwd(), { runnerCases = null } = {}) {
     root,
   );
 
-  const writtenTestCases = ceilingCount(NUMBERS['test cases'], { cwd: root });
+  const writtenTestCases = ceilingCount(TEST_CASES, { cwd: root });
   const suppressions = ceilingCount(NUMBERS.suppressions, { cwd: root });
   const ceilings = JSON.parse(readFileSync(join(root, CEILINGS_FILE), 'utf8')).numbers;
   const deadCodeBaseline = existsSync(join(root, DEAD_CODE_BASELINE))
@@ -214,7 +218,6 @@ export function score(root = process.cwd(), { runnerCases = null } = {}) {
     deadCodeBaseline,
     allowlists,
     ceilings: {
-      testCasesMax: ceilings['test cases']?.max ?? null,
       suppressionsMax: ceilings.suppressions?.max ?? null,
       f2SurvivorsMax: ceilings['F2 survivors']?.max ?? null,
     },
@@ -245,7 +248,7 @@ function main(argv) {
   );
   console.log(`  Product useEffect calls        : ${result.useEffect.occurrences} occurrences across ${result.useEffect.files} files`);
   console.log(
-    `  Test cases (written / ceiling) : ${result.writtenTestCases} / ${result.ceilings.testCasesMax}` +
+    `  Test cases (written)           : ${result.writtenTestCases}` +
       (result.runnerTestCases !== null ? ` (runner: ${result.runnerTestCases})` : ''),
   );
   console.log(`  Suppressions / ceiling         : ${result.suppressions} / ${result.ceilings.suppressionsMax}`);

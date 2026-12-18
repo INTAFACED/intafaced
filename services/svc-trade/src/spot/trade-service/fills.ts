@@ -5,8 +5,6 @@ import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { fillIdFor, fillLegIdFor } from '../ids.js';
 import { ocoLegParent, settlementOrderId } from '../oco-legs.js';
 import { type FillRow } from '../rows.js';
-import { fireAffiliateAccrue, affiliateLegsAfterFill } from '../affiliate-accrue.js';
-import { fireAffiliatePayout } from '../affiliate-payout.js';
 import { type EngineCancellation, type EngineFill, type EngineSubmitResult, type MatchingClient } from '../matching-client.js';
 import { isHouseMmAccount } from '../../mm/seed-market.js';
 import { HOUSE_MM_USER_UUID } from '../ids.js';
@@ -24,6 +22,7 @@ import { TradeError, type Market, type OrderRecord } from '../types.js';
 import { startSpotOrder } from '../order-status.js';
 import { BUYBACK_HOUSE_MAKER, BUYBACK_INVALID, buybackAttribution, isBuybackUser } from '../buyback-order.js';
 import type { TradeServiceInternal } from '../trade-service.js';
+import { deliverFillAccruals } from './affiliate-accruals.js';
 import { isCloseWait, keepEngineLeft, stampBooked } from './fill-booking.js';
 
 type PublishingService = TradeServiceInternal & { readonly bus: EventBus };
@@ -447,24 +446,7 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
     );
     await stampBooked(svc.sql, market.id, fill.sequence);
 
-    await svc.notifyAffiliateAccrue({
-      fillId: fillIdFor(market.id, fill.sequence),
-      makerUserId: HOUSE_MM_USER_UUID,
-      takerUserId: taker.userId,
-      makerFee,
-      takerFee,
-      makerFeeAsset,
-      takerFeeAsset,
-    });
-    await svc.notifyAffiliatePayout({
-      fillId: fillIdFor(market.id, fill.sequence),
-      makerUserId: HOUSE_MM_USER_UUID,
-      takerUserId: taker.userId,
-      makerFee,
-      takerFee,
-      makerFeeAsset,
-      takerFeeAsset,
-    });
+    await deliverFillAccruals(svc, fillIdFor(market.id, fill.sequence));
     await svc.notifyCopyMirrorFill({
       orderId: taker.id,
       fillId: fillLegIdFor(market.id, fill.sequence, 'taker'),
@@ -641,17 +623,7 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
     );
   }
 
-  const affiliateFees = {
-    fillId: fillIdFor(market.id, fill.sequence),
-    makerUserId: maker.userId,
-    takerUserId: taker.userId,
-    makerFee: makerIfc.charged?.net ?? makerFee,
-    takerFee: takerIfc.charged?.net ?? (paidRebate ? takerFee - paidRebate.amount : takerFee),
-    makerFeeAsset: makerIfc.charged?.tokenAsset ?? (takerBuys ? market.quoteAsset : market.baseAsset),
-    takerFeeAsset: takerIfc.charged?.tokenAsset ?? (takerBuys ? market.baseAsset : market.quoteAsset),
-  };
-  await svc.notifyAffiliateAccrue(affiliateFees);
-  await svc.notifyAffiliatePayout(affiliateFees);
+  await deliverFillAccruals(svc, fillIdFor(market.id, fill.sequence));
 
   for (const [i, leg] of legs.entries()) {
     const paid = rowOf(leg, decided[i]!);
@@ -702,21 +674,6 @@ function ifcDeps(svc: TradeServiceInternal, attribution: AuthAttribution) {
   };
 }
 
-export async function notifyAffiliateAccrue(
-  svc: TradeServiceInternal,
-  input: {
-    fillId: string;
-    makerUserId: string;
-    takerUserId: string;
-    makerFee: Amount;
-    takerFee: Amount;
-    makerFeeAsset: string;
-    takerFeeAsset: string;
-  },
-): Promise<void> {
-  await fireAffiliateAccrue(svc.affiliateAccrue, affiliateLegsAfterFill({ ...input, houseMmUserId: HOUSE_MM_USER_UUID }));
-}
-
 export async function notifyCopyMirrorFill(
   svc: TradeServiceInternal,
   notice: {
@@ -736,21 +693,6 @@ export async function notifyCopyMirrorFill(
       err instanceof Error ? err.message : String(err),
     );
   }
-}
-
-export async function notifyAffiliatePayout(
-  svc: TradeServiceInternal,
-  input: {
-    fillId: string;
-    makerUserId: string;
-    takerUserId: string;
-    makerFee: Amount;
-    takerFee: Amount;
-    makerFeeAsset: string;
-    takerFeeAsset: string;
-  },
-): Promise<void> {
-  await fireAffiliatePayout(svc.affiliatePayout, affiliateLegsAfterFill({ ...input, houseMmUserId: HOUSE_MM_USER_UUID }));
 }
 
 async function settleBuybackFill(
@@ -887,17 +829,7 @@ async function settleBuybackFill(
   await stampBooked(svc.sql, market.id, fill.sequence);
 
   const paid = makerRow(makerIfc);
-  const affiliateFees = {
-    fillId: fillIdFor(market.id, fill.sequence),
-    makerUserId: maker.userId,
-    takerUserId: taker.userId,
-    makerFee: paid.feeAmount,
-    takerFee: 0n,
-    makerFeeAsset: paid.feeAsset,
-    takerFeeAsset: market.baseAsset,
-  };
-  await svc.notifyAffiliateAccrue(affiliateFees);
-  await svc.notifyAffiliatePayout(affiliateFees);
+  await deliverFillAccruals(svc, fillIdFor(market.id, fill.sequence));
 
   await svc.notifyCopyMirrorFill({
     orderId: maker.id,
