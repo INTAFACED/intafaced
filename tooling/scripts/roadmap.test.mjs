@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildJourneys, driftLine, listDrift, parseJourneys, passedSteps, progress } from './roadmap.mjs';
+import { buildJourneys, driftLine, keepParkedNeeds, listDrift, parseJourneys, passedSteps, PROGRESS_LOG_MAX_BYTES } from './roadmap.mjs';
 
 const JOURNEY = [
   '# Cex-spot journeys',
@@ -42,6 +42,27 @@ test('DEFERRED in brackets defers only the slices it names; the step stays live'
   const step = parseJourneys(text, 'cex-spot')[0].steps[1];
   assert.equal(step.deferred, undefined, 'the step is still counted');
   assert.deepEqual(step.slices, ['SP-order-entry-01']);
+});
+
+test('needed slices are kept through a slice no journey names, and for a live journey with no Order (review of #7197)', () => {
+  const journeys = [
+    { id: 'J-a-01', order: 1, steps: [{ n: 1, slices: ['A-live-01'] }] },
+    { id: 'J-a-03', order: 0, steps: [{ n: 1, slices: ['A-live-02'] }] },
+    { id: 'J-a-02', order: 3, parked: true, steps: [{ n: 1, slices: ['A-parked-01', 'A-parked-02'] }] },
+  ];
+  const slices = [
+    { id: 'A-live-01', order: 1, depends: ['A-free-01'] },
+    { id: 'A-free-01', order: 0, depends: ['A-parked-01'] },
+    { id: 'A-live-02', order: 0, depends: ['A-parked-02'] },
+    { id: 'A-parked-01', order: 0, depends: [] },
+    { id: 'A-parked-02', order: 0, depends: [] },
+  ];
+  const kept = new Map(keepParkedNeeds(slices, journeys).map((s) => [s.id, s]));
+  assert.equal(kept.get('A-parked-01').order, 1, 'through A-free-01, which no journey names');
+  assert.deepEqual(kept.get('A-parked-01').keptFor, ['A-free-01']);
+  assert.equal(kept.get('A-free-01').keptFor, undefined, 'only parked-only slices are marked');
+  assert.deepEqual(kept.get('A-parked-02').keptFor, ['A-live-02'], 'kept for a live journey with no Order');
+  assert.equal(kept.get('A-parked-02').order, 0, 'no order to give, but marked kept');
 });
 
 test('a test that passed only on its retry is not a pass on the scoreboard (CI review on #7363, 1fbf031)', () => {
@@ -90,9 +111,17 @@ test('the list follows the words with no slice specs to read, and a slice the li
   }
 });
 
-// Catches: --progress dying on output past node's 1 MiB default, as it did when the log outgrew it (#10966).
 test("--progress reads main's whole 120-day log, past node's 1 MiB default", () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
+  const log = execFileSync('git', ['log', 'HEAD', '--since=120 days ago', '--format=%cI%x09%s'], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: PROGRESS_LOG_MAX_BYTES,
+  });
+  assert.ok(
+    Buffer.byteLength(log) < PROGRESS_LOG_MAX_BYTES / 4,
+    `the log is ${Buffer.byteLength(log)} bytes: raise PROGRESS_LOG_MAX_BYTES`,
+  );
   const run = spawnSync(process.execPath, ['tooling/scripts/roadmap.mjs', '--progress', 'HEAD'], {
     cwd: root,
     encoding: 'utf8',
@@ -100,12 +129,4 @@ test("--progress reads main's whole 120-day log, past node's 1 MiB default", () 
   });
   assert.doesNotMatch(run.stderr, /ENOBUFS/);
   assert.equal(run.status, 0, run.stderr.slice(0, 500));
-});
-
-test('--progress counts the steps a report passed, and says so when none was given', () => {
-  const now = '2026-12-18T05:00:00.000Z';
-  const journeys = parseJourneys(JOURNEY, 'cex-spot');
-  const passed = new Set(['J-cex-spot-01#1', 'J-cex-spot-02#1']);
-  assert.match(progress(now, journeys, passed), /main: 1 of 2 journeys \(2 of 4 steps\)\. Order 1: 0 of 1\./);
-  assert.match(progress(now, journeys), /main: not measured .* 2 journeys, 4 steps\./);
 });

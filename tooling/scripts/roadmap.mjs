@@ -1,7 +1,10 @@
 #!/usr/bin/env node
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
+export const PROGRESS_LOG_MAX_BYTES = 64 * 1024 * 1024;
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SLICES = join(ROOT, 'docs', 'roadmap', 'slices.json');
@@ -228,35 +231,136 @@ export function passedSteps(report) {
   return new Set([...seen].filter((key) => !failed.has(key)));
 }
 
-export function progress(now, allJourneys, passed = null) {
+export function keepParkedNeeds(slices, journeys) {
+  const live = new Set(liveJourneys(journeys).flatMap((j) => j.steps.flatMap((st) => st.slices)));
+  const parkedOnly = new Set(
+    journeys
+      .filter((j) => !j.deferred)
+      .flatMap((j) => j.steps.filter((st) => !st.deferred && (j.parked || st.parked)).flatMap((st) => st.slices))
+      .filter((id) => !live.has(id)),
+  );
+  if (!parkedOnly.size) return slices;
+  const byId = new Map(slices.map((s) => [s.id, s]));
+  const keptFor = new Map();
+  const order = new Map();
+  for (const root of slices.filter((s) => live.has(s.id))) {
+    const seen = new Set([root.id]);
+    const work = [root];
+    while (work.length) {
+      const s = work.pop();
+      for (const d of s.depends) {
+        const dep = byId.get(d);
+        if (!dep || live.has(d) || seen.has(d)) continue;
+        seen.add(d);
+        if (parkedOnly.has(d)) {
+          if (!keptFor.has(d)) keptFor.set(d, new Set());
+          keptFor.get(d).add(s.id);
+          if (root.order) order.set(d, Math.min(order.get(d) ?? 9, root.order));
+        }
+        work.push(dep);
+      }
+    }
+  }
+  return slices.map((s) => (keptFor.has(s.id) ? { ...s, order: order.get(s.id) ?? s.order, keptFor: [...keptFor.get(s.id)].sort() } : s));
+}
+
+export function progress(slices, commits, now, allJourneys = [], passed = null) {
   const journeys = liveJourneys(allJourneys);
   const parked = parkedJourneys(allJourneys);
-  const steps = (list) => list.reduce((c, j) => c + j.steps.length, 0);
+  const parkedSteps = parked.stepCount;
   const deferredJourneys = allJourneys.length - journeys.length - parked.whole.length;
-  const deferredSteps = steps(allJourneys) - steps(journeys) - parked.stepCount;
+  const deferredSteps =
+    allJourneys.reduce((c, j) => c + j.steps.length, 0) - journeys.reduce((c, j) => c + j.steps.length, 0) - parkedSteps;
+  const known = new Set(slices.map((s) => s.id));
+  const prs = new Map();
+  const sliceCommits = [];
+  for (const { at, subject } of commits) {
+    if (/^revert\b/i.test(subject)) continue;
+    const ids = sliceIdCandidates(subject).filter((id) => known.has(id));
+    if (!ids.length) continue;
+    sliceCommits.push(Date.parse(at));
+    for (const id of ids) prs.set(id, [...(prs.get(id) ?? []), Date.parse(at)]);
+  }
+  const t = Date.parse(now);
+  const HOUR = 3_600_000;
+  const DAY = 24 * HOUR;
+  const firstSeen = [...prs.values()].map((times) => Math.min(...times));
+  const window = (ms) => ({
+    prs: sliceCommits.filter((at) => at >= t - ms).length,
+    started: firstSeen.filter((at) => at >= t - ms).length,
+    days: ms / DAY,
+  });
   const n = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
-  const passing = journeys.filter((j) => j.steps.every((st) => passed?.has(`${j.id}#${st.n}`)));
-  const stepsPassing = journeys.reduce((c, j) => c + j.steps.filter((st) => passed?.has(`${j.id}#${st.n}`)).length, 0);
-  const first = (list) => list.filter((j) => j.order === 1).length;
+  const counts = [...prs.values()].map((times) => times.length);
+  const perSlice = counts.length ? counts.reduce((a, b) => a + b, 0) / counts.length : 0;
+  const left = slices.length - prs.size;
+  const rate = ({ prs: count, started, days }) =>
+    `${n(count, 'PR')}, ${n(started, 'slice')} started (${(count / days).toFixed(1)} PRs a day)`;
+  const forecast = (label, w) => {
+    const prsPerDay = w.prs / w.days;
+    if (!prsPerDay) return `- Forecast at the ${label} pace: none (no slice PR merged in that window).`;
+    const need = left * Math.max(perSlice, 2);
+    const days = need / prsPerDay;
+    return `- Forecast at the ${label} pace: about ${n(Math.ceil(days), 'day')} for the ${n(left, 'unstarted slice')} at ${Math.max(perSlice, 2).toFixed(1)} PRs each, about ${new Date(t + days * DAY).toISOString().slice(0, 10)}.`;
+  };
+  const h3 = window(3 * HOUR);
+  const tracked = sliceCommits.length ? t - Math.min(...sliceCommits) : 7 * DAY;
+  const d7 = window(Math.max(Math.min(7 * DAY, tracked), 3 * HOUR));
+  const long = d7.days < 7 ? `${(d7.days * 24).toFixed(0)}-hour` : '7-day';
+  const sameAsLive = d7.days * DAY <= 3 * HOUR;
+  const stepCount = journeys.reduce((c, j) => c + j.steps.length, 0);
+  const passing = journeys.filter((j) => j.steps.length && j.steps.every((st) => passed?.has(`${j.id}#${st.n}`)));
+  const ready = journeys.filter((j) => j.steps.every((st) => !st.noSlice && st.slices.every((id) => prs.has(id))));
+  const journeyLines = journeys.length
+    ? [
+        '## Journeys (the scoreboard)',
+        '',
+        passed
+          ? `- Passing in the real app on main: ${passing.length} of ${journeys.length} journeys (${journeys.reduce((c, j) => c + j.steps.filter((st) => passed.has(`${j.id}#${st.n}`)).length, 0)} of ${stepCount} steps). Order 1: ${passing.filter((j) => j.order === 1).length} of ${journeys.filter((j) => j.order === 1).length}.`
+          : `- Passing in the real app on main: not measured (no report from the real-app run was given). ${journeys.length} journeys, ${stepCount} steps.`,
+        `- Every slice started (ready to prove, builders' claim): ${ready.length} of ${journeys.length} journeys.`,
+        ...(deferredSteps
+          ? [
+              `- Deferred (launch prep, or set aside by an owner decision) and not counted: ${n(deferredJourneys, 'journey')} and ${n(deferredSteps, 'step')}.`,
+            ]
+          : []),
+        ...(parkedSteps
+          ? [`- Parked by the owner (OWNER 183) and not counted: ${n(parked.whole.length, 'whole journey')} and ${n(parkedSteps, 'step')}.`]
+          : []),
+        '',
+        '## Slices',
+        '',
+      ]
+    : [];
   const lines = [
     `# Roadmap progress (${now.slice(0, 16).replace('T', ' ')} UTC)`,
     '',
-    'Generated by `node tooling/scripts/roadmap.mjs --progress`. A journey counts once its browser test passes on the real stack built from main.',
+    'Generated by `node tooling/scripts/roadmap.mjs --progress`. A journey counts once its browser test passes on the real stack built from main. A merged PR whose title names a slice id counts toward that slice (reverts excluded). Most slices take two or more PRs, so "started" is not "done".',
     '',
-    passed
-      ? `- Passing in the real app on main: ${passing.length} of ${journeys.length} journeys (${stepsPassing} of ${steps(journeys)} steps). Order 1: ${first(passing)} of ${first(journeys)}.`
-      : `- Passing in the real app on main: not measured (no report from the real-app run was given). ${journeys.length} journeys, ${steps(journeys)} steps.`,
-    ...(deferredSteps
-      ? [
-          `- Deferred (launch prep, or set aside by an owner decision) and not counted: ${n(deferredJourneys, 'journey')} and ${n(deferredSteps, 'step')}.`,
-        ]
-      : []),
-    ...(parked.stepCount
-      ? [
-          `- Parked by the owner (OWNER 183) and not counted: ${n(parked.whole.length, 'whole journey')} and ${n(parked.stepCount, 'step')}.`,
-        ]
-      : []),
+    ...journeyLines,
+    `- Started (named in at least one merged PR): ${prs.size} of ${slices.length} slices. Not started: ${left}.`,
+    `- PRs per started slice: ${perSlice.toFixed(1)} on average; ${counts.filter((c) => c === 1).length} have one PR, ${counts.filter((c) => c === 2).length} two, ${counts.filter((c) => c > 2).length} three or more.`,
+    `- Last 3 hours: ${rate(h3)}.`,
+    ...(sameAsLive
+      ? []
+      : [`- Last ${d7.days < 7 ? `${(d7.days * 24).toFixed(0)} hours (since the first named merge)` : '7 days'}: ${rate(d7)}.`]),
+    forecast('3-hour', h3),
+    ...(sameAsLive ? [] : [forecast(long, d7)]),
+    '',
+    '| Lane | Slices | Started | PRs |',
+    '| --- | --- | --- | --- |',
   ];
+  const lanes = new Map();
+  for (const s of slices) {
+    const row = lanes.get(s.lane) ?? { all: 0, started: 0, prs: 0 };
+    row.all++;
+    if (prs.has(s.id)) {
+      row.started++;
+      row.prs += prs.get(s.id).length;
+    }
+    lanes.set(s.lane, row);
+  }
+  for (const [lane, r] of [...lanes].sort((a, b) => b[1].all - a[1].all)) lines.push(`| ${lane} | ${r.all} | ${r.started} | ${r.prs} |`);
   return `${lines.join('\n')}\n`;
 }
 
@@ -318,8 +422,23 @@ async function main(argv) {
   }
   const journeys = existsSync(JOURNEY_INDEX) ? JSON.parse(readFileSync(JOURNEY_INDEX, 'utf8')) : [];
   const passedIn = (file) => (file ? passedSteps(JSON.parse(readFileSync(file, 'utf8'))) : null);
-  if (argv.includes('--progress')) {
-    console.log(progress(new Date().toISOString(), journeys, passedIn(flag('--results'))));
+  const progressFlag = flag('--progress');
+  if (progressFlag !== undefined) {
+    const ref = progressFlag.startsWith('--') ? '' : progressFlag;
+    const log = execFileSync('git', ['log', ref || 'origin/main', '--since=120 days ago', '--format=%cI%x09%s'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      maxBuffer: PROGRESS_LOG_MAX_BYTES,
+    });
+    const commits = log
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const tab = line.indexOf('\t');
+        return { at: line.slice(0, tab), subject: line.slice(tab + 1) };
+      });
+    const slices = JSON.parse(readFileSync(SLICES, 'utf8'));
+    console.log(progress(slices, commits, new Date().toISOString(), journeys, passedIn(flag('--results'))));
     return 0;
   }
   if (argv.includes('--finish-line')) {

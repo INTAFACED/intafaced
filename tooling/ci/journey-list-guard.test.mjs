@@ -109,8 +109,8 @@ test('a retirement line in code, in a comment, indented, or naming another step 
   assert.deepEqual(retirements(`journey-retired: ${step} (OWNER 1)`).problems, [`journey-retired: ${step} (OWNER 1)`]);
 });
 
-// Catches: a hand edit that loses a slice a step names, or misspells the service it touches, so the step reads as touching no money.
-test('planted: an entry a step names is dropped, doubled, emptied of its list or touches code that does not exist', async () => {
+// Catches: a hand edit that loses or misspells a slice, or drops it with every reference to it (four money steps went unprotected while every check passed).
+test('planted: a hand edit of the slice list that breaks an entry, or takes a step out of the money rule in silence, is refused', async () => {
   const id = target.steps[0].slices[0] ?? JOURNEYS.flatMap((j) => j.steps.flatMap((st) => st.slices))[0];
   const at = SLICES.findIndex((s) => s.id === id);
   const exists = (dir) => existsSync(join(ROOT, dir));
@@ -126,42 +126,44 @@ test('planted: an entry a step names is dropped, doubled, emptied of its list or
       (await plant(entry({ touches: [typo] })))[0],
       new RegExp(`${id} touches "${typo}", which is no service, package or screen here`),
     );
-});
 
-// Catches: a slice and every reference to it vanishing together, which left four money steps unprotected while every check passed.
-test('planted: a step loses its money protection when its slice and the reference to it vanish together, or its slice stops touching money', async () => {
-  const manifests = manifestsAt(ROOT);
-  const money = moneyRule({ journeys: JOURNEYS, slices: SLICES, manifests });
-  const step = (j) => j.steps.find((st) => money[`${j.id}#${st.n}`] && st.slices.length === 1);
-  const j = JOURNEYS.find((x) => !x.parked && !x.deferred && step(x));
-  const [n, id] = [step(j).n, step(j).slices[0]];
-  const said = `${j.id} #${n} is a money step on the base and this pull request stops that`;
-  const ask = (head, slices, body = '') => judge({ base: JOURNEYS, head, slices, slicesBase: SLICES, manifests, body });
-  const vanished = copy().map((x) => ({ ...x, steps: x.steps.map((st) => ({ ...st, slices: st.slices.filter((s) => s !== id) })) }));
-  const without = SLICES.filter((s) => s.id !== id);
-  for (const [head, slices] of [
-    [vanished, without],
-    [JOURNEYS, SLICES.map((s) => (s.id === id ? { ...s, touches: ['customer: more'] } : s))],
-  ]) {
-    const v = await ask(head, slices);
-    assert.equal(v.ok, false);
-    assert.ok(v.lines.includes(said), v.lines.join('\n'));
-    const line = /Money-unmarked: .*$/.exec(v.lines.at(-1))[0];
-    assert.ok((await ask(head, slices, line.replace(/<.*>/, 'this slice is now a screen with no balance on it'))).ok, 'a reason is enough');
-    for (const bad of [line.replace(/\(.*/, ''), line.replace(/<.*>/, ' '), '`' + line + '`', line.replace(`${j.id} `, 'J-other-99 ')])
-      assert.equal((await ask(head, slices, bad)).ok, false, bad);
-    assert.ok(
-      (
-        await ask(
-          head,
-          slices,
-          `Money-unmarked: ${[...new Set(v.lines.flatMap((l) => /^J-[a-z0-9-]+/.exec(l) ?? []))].join(', ')} (moves no money)`,
-        )
-      ).ok,
-      'a whole journey at once',
-    );
+  {
+    const manifests = manifestsAt(ROOT);
+    const money = moneyRule({ journeys: JOURNEYS, slices: SLICES, manifests });
+    const step = (j) => j.steps.find((st) => money[`${j.id}#${st.n}`] && st.slices.length === 1);
+    const j = JOURNEYS.find((x) => !x.parked && !x.deferred && step(x));
+    const [n, id] = [step(j).n, step(j).slices[0]];
+    const said = `${j.id} #${n} is a money step on the base and this pull request stops that`;
+    const ask = (head, slices, body = '') => judge({ base: JOURNEYS, head, slices, slicesBase: SLICES, manifests, body });
+    const vanished = copy().map((x) => ({ ...x, steps: x.steps.map((st) => ({ ...st, slices: st.slices.filter((s) => s !== id) })) }));
+    const without = SLICES.filter((s) => s.id !== id);
+    for (const [head, slices] of [
+      [vanished, without],
+      [JOURNEYS, SLICES.map((s) => (s.id === id ? { ...s, touches: ['customer: more'] } : s))],
+    ]) {
+      const v = await ask(head, slices);
+      assert.equal(v.ok, false);
+      assert.ok(v.lines.includes(said), v.lines.join('\n'));
+      const line = /Money-unmarked: .*$/.exec(v.lines.at(-1))[0];
+      assert.ok(
+        (await ask(head, slices, line.replace(/<.*>/, 'this slice is now a screen with no balance on it'))).ok,
+        'a reason is enough',
+      );
+      for (const bad of [line.replace(/\(.*/, ''), line.replace(/<.*>/, ' '), '`' + line + '`', line.replace(`${j.id} `, 'J-other-99 ')])
+        assert.equal((await ask(head, slices, bad)).ok, false, bad);
+      assert.ok(
+        (
+          await ask(
+            head,
+            slices,
+            `Money-unmarked: ${[...new Set(v.lines.flatMap((l) => /^J-[a-z0-9-]+/.exec(l) ?? []))].join(', ')} (moves no money)`,
+          )
+        ).ok,
+        'a whole journey at once',
+      );
+    }
+    assert.equal((await ask(JOURNEYS, SLICES)).ok, true);
   }
-  assert.equal((await ask(JOURNEYS, SLICES)).ok, true);
 });
 
 test('a malformed journeys.json fails by name', async () => {
