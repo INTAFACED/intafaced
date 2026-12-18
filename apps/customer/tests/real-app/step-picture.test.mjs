@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { fromTop, takePicture } from './step-picture.mjs';
+import { fromTop, pageText, takePicture } from './step-picture.mjs';
 import { BROWSER_HOOK_TIMEOUT, BROWSER_TEST_TIMEOUT, launchTestBrowser } from './test-browser.mjs';
 
 // The step picture's readying (journey.mjs stepPicture) on planted pages in a real Chromium: a page left scrolled down
@@ -211,5 +211,22 @@ describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     expect(await fromTop(page, 300)).toBe('not readied');
     await close();
     expect(await fromTop(page)).toBe('not readied');
+  });
+
+  // Catches: a typed password or a link's token kept in a public run's files, after a Playwright update writes a field's
+  // value another way or the hiding is edited. Types and lint see only a string, and the picture's tests see only dots.
+  it('step text: reads the page, and hides what a password field holds and the one-time part of a link', async (t) => {
+    if (!browser) return t.skip(`no Chromium to drive: ${why}`);
+    const { page, close } = await pageOf(`
+      <input type="password" aria-label="Password" value="Plain-pass-1">
+      <input type="password" aria-label="Again" placeholder="Again" value='quo"ted:  2'>
+      <a href="/reset?token=abc123&lang=en">Reset</a>`);
+    const text = await pageText(page);
+    expect(text).toMatch(/^url: about:blank\nviewport: 400x600\ntitle: \n\n/);
+    expect(text).toContain('- button "Menu"');
+    expect(text).toContain('- textbox "Password": (hidden)');
+    expect(text).toContain('/reset?token=(hidden)&lang=en');
+    expect(text).not.toMatch(/Plain-pass|quo|ted:|abc123/);
+    await close();
   });
 });

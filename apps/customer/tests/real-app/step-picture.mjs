@@ -86,3 +86,29 @@ export async function takePicture(page, options = {}) {
   const open = await ask(page, whatIsOpen, null, 5000).catch(() => 'nothing');
   return page.screenshot({ ...options, fullPage: open === 'nothing', animations: 'disabled' });
 }
+
+/** A link's one-time part (a reset link's token, an invite), in the page's own address or in a link on it. */
+const LINK_SECRET = /([?&#](?:token|code|key|secret|invite)=)[^&#\s"']+/gi;
+
+/** The page's title and what its password fields hold, read in the page. */
+const titleAndTyped = () => ({
+  title: document.title,
+  typed: [...document.querySelectorAll('input[type="password"]')].map((field) => field.value),
+});
+
+/**
+ * The page as text, for a reviewer that reads no pictures: its address, window and title, then its accessibility tree.
+ * It says no more than the picture does. Playwright writes a password field's value into the tree where the picture draws
+ * dots, so each such value is hidden, and so is a link's one-time part. Throws when the page doesn't answer in time: 1 s
+ * for the title (asked here, since page.title() has no limit) and waitMs for the tree.
+ */
+export async function pageText(page, waitMs = 3000) {
+  const { title, typed } = await ask(page, titleAndTyped, null, 1000);
+  const tree = await page.locator('body').ariaSnapshot({ timeout: waitMs });
+  const size = page.viewportSize();
+  let text = `url: ${page.url()}\nviewport: ${size ? `${size.width}x${size.height}` : 'none'}\ntitle: ${title}\n\n${tree}\n`;
+  // As typed, and as the tree may write it: white space joined, and escaped inside quotes.
+  const forms = typed.flatMap((v) => [v, v.trim().replace(/\s+/g, ' ')]).flatMap((v) => [v, JSON.stringify(v).slice(1, -1)]);
+  for (const form of forms.filter((v) => v.trim()).sort((a, b) => b.length - a.length)) text = text.replaceAll(form, '(hidden)');
+  return text.replace(LINK_SECRET, '$1(hidden)');
+}
