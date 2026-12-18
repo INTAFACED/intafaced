@@ -1391,6 +1391,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NIGHT: ${{ needs.touch.outputs.night }}
           FROM: ${{ needs.touch.outputs.night_from }}
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset, the report isn't whole without these results
         run: |
           for try in 1 2 3; do
             gh run download "$FROM" --repo "$GITHUB_REPOSITORY" --name real-app-journeys --dir "$RUNNER_TEMP/night-from" && break
