@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { classify } from './comments.mjs';
-import { pathsOf, same } from './cut.mjs';
+import { classify } from '../lint/oxlint-plugin-garden/comment-keep.mjs';
 
 const kinds = (path, text) => classify(path, text).map((c) => c.keep);
 
-// Catches: a cut that deletes a comment a tool reads (a lint or type directive, a journey's World or Source line, an
-// owner setting's doc block, an External: constraint, a doctest's body, as the first Rust cut did): the program stays the
-// same, so only this list stops it.
+// Catches: the no-comment lint refusing a comment a tool reads (a lint or type directive, a journey's World or Source line, an
+// owner setting's doc block, an External: constraint, a doctest's body, as the first Rust cut did): only
+// this list lets it stay.
 test('the keep-list: directives, suppressions, licences, links and outside constraints stay; the rest is cut', () => {
   const text = [
     '#!/usr/bin/env node',
@@ -79,24 +78,4 @@ test('the keep-list: directives, suppressions, licences, links and outside const
     classify('a.rs', doc).map((c) => [c.first, c.last, c.keep]),
     [[0, 4, 'doctest']],
   );
-});
-
-// Catches: a cut that changes the program, as the first run's did when it dropped 205 shebangs; types and lint can't
-// see it, the syntax-tree comparison is the only thing between the codemod and a broken script.
-test('the guard refuses any change beyond comments: a dropped shebang, token or JSX word', () => {
-  assert.equal(same('a.mjs', '#!/usr/bin/env node\nf();\n', 'f();\n'), false);
-  assert.equal(same('a.ts', 'f(1);\n', 'f(2);\n'), false);
-  assert.equal(same('a.tsx', 'const a = <p>hi {x}</p>;\n', 'const a = <p>hi{x}</p>;\n'), false);
-  assert.equal(same('a.ts', 'f(1); // x\n', 'f(1);\n'), true);
-  assert.equal(same('a.rs', 'let a = 1; // x\n', 'let a = 1;\n'), true);
-  assert.equal(same('a.rs', 'let a = 1;\n', 'let a = 2;\n'), false);
-});
-
-// Catches: a cut that silently skips a file the caller named, as `--write a.ts b.ts` once skipped a.ts; the run
-// reports success and the counts look plausible, so nothing but this test shows the file was never cut.
-test('every path on the command line is cut, the first one too, with or without --family and --list', () => {
-  assert.deepEqual(pathsOf(['a.mjs', 'b.mjs']), ['a.mjs', 'b.mjs']);
-  assert.deepEqual(pathsOf(['a.mjs', '--write', '--family', 'js,rust', 'b.rs']), ['a.mjs', 'b.rs']);
-  assert.deepEqual(pathsOf(['--list', 'out.jsonl', 'a.mjs', '--family', 'js']), ['a.mjs']);
-  assert.throws(() => pathsOf(['--write', '--list', 'out.jsonl']), /name the paths/);
 });
