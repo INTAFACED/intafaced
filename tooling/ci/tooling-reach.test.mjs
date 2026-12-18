@@ -49,8 +49,8 @@ test('the scan finds what the journeys run and the unit-test jobs are known to u
     'tooling/ci/test-read-edges.json',
     'tooling/ci/test-typecheck.mjs',
     'tooling/scripts/tooling-tests.mjs',
-    'tooling/preview/outreach/fixture.test.mjs',
-    'tooling/preview/outreach/fixture.mjs',
+    'tooling/lint/deep-entries.test.mjs',
+    'tooling/lint/deep-entries.mjs',
     'tooling/pay-sim/src/cli.ts',
   ])
     assert.ok(covers(tests, f), `the unit-test jobs run or read ${f}`);

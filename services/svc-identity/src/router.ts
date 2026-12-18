@@ -239,6 +239,7 @@ import {
   IDENTITY_AFFILIATES_MY_LAPSE,
   IDENTITY_AFFILIATES_MY_ANCESTORS,
   IDENTITY_AFFILIATES_MY_ACCRUALS,
+  IDENTITY_AFFILIATES_UNPAID_COMMISSIONS,
   IDENTITY_AFFILIATES_SHARE_STATS,
   IDENTITY_AFFILIATES_SHARE_TAG,
   IDENTITY_AFFILIATES_ATTACH_WINDOW,
@@ -3780,6 +3781,33 @@ export function createIdentityRouter(
           }
         }),
 
+      unpaidCommissions: mountRecord(
+        IDENTITY_AFFILIATES_UNPAID_COMMISSIONS,
+        async ({ input }) => {
+          try {
+            const { total, rows } = await requireAccruals().listUnpaid(input.limit);
+            return {
+              total,
+              rows: rows.map((r) => ({
+                feeEventId: r.feeEventId,
+                hop: r.hop,
+                beneficiaryId: r.beneficiaryId,
+                commissionAmount: r.commissionAmount,
+                asset: r.asset,
+                accruedAt: r.accruedAt.toISOString(),
+                status: r.payout.status,
+                reason: r.payout.reason,
+                attempts: r.attempts,
+                nextAttemptAt: r.nextAttemptAt?.toISOString() ?? null,
+              })),
+            };
+          } catch (err) {
+            throw toTrpcError(err);
+          }
+        },
+        kycProfileRefusal,
+      ),
+
       payout: scopedProcedure('admin:write')
         .input(inlineSchema39)
         .mutation(async ({ ctx, input }) => {
@@ -3844,7 +3872,8 @@ export function createIdentityRouter(
               feeEventId,
             });
 
-            const receipt = await postAffiliatePayout(ledger, plan);
+            const store = requireAccruals();
+            const receipt = await postAffiliatePayout(ledger, plan, (leg, txId) => store.markPaid({ feeEventId, hop: leg.hop }, txId));
             return {
               posted: true as const,
               feeEventId: receipt.feeEventId,
@@ -3933,7 +3962,7 @@ export function createIdentityRouter(
               maxDepth,
               mode: 'durable',
             });
-            const inserted = await store.saveRows(out.rows);
+            const inserted = await store.saveRows(out.rows, 'operator');
             const stored = await store.listByFeeEvent(input.feeEventId);
             return {
               inserted,

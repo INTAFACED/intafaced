@@ -224,6 +224,7 @@ export const moneyCodeDirs = (manifests) =>
     'services/svc-ops',
     'services/svc-protocol',
   ]);
+const ownMark = (st) => (typeof st.money === 'boolean' ? st.money : null);
 export function moneyRule({ journeys, slices, manifests }) {
   const money = new Set([...manifests].filter(([, m]) => isMoneyPackage(m)).map(([root]) => root));
   const bySlice = new Map(slices.map((s) => [s.id, s]));
@@ -233,7 +234,7 @@ export function moneyRule({ journeys, slices, manifests }) {
       return root === null || money.has(root) || (root.startsWith('services/') && money.has(root.replace(/^services\//, 'crates/')));
     });
   const steps = {};
-  for (const j of journeys) for (const st of j.steps ?? []) steps[`${j.id}#${st.n}`] = (st.slices ?? []).some(sliceMoney);
+  for (const j of journeys) for (const st of j.steps ?? []) steps[`${j.id}#${st.n}`] = ownMark(st) ?? (st.slices ?? []).some(sliceMoney);
   return steps;
 }
 
@@ -245,11 +246,12 @@ export function setAsideGuard({ journeys, slices, money }) {
       const key = `${j.id}#${st.n}`;
       const ids = st.slices ?? [];
       out[key] =
-        (money[key] ?? true) ||
-        /^J-(wallet|bank|pay|p2p)-/.test(j.id) ||
-        j.id === 'J-ops-console-27' ||
-        ids.length === 0 ||
-        ids.some((id) => !(touches.get(id)?.length > 0));
+        ownMark(st) ??
+        ((money[key] ?? true) ||
+          /^J-(wallet|bank|pay|p2p)-/.test(j.id) ||
+          j.id === 'J-ops-console-27' ||
+          ids.length === 0 ||
+          ids.some((id) => !(touches.get(id)?.length > 0)));
     }
   return out;
 }

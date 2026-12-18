@@ -185,12 +185,12 @@ test('headless browser gate refuses agent headless launches on darwin (#4160) an
     });
     assert.notEqual(r.status, 0, 'control-intafaced.mjs launch refuses fast on darwin for agents');
     assert.match(`${r.stdout}${r.stderr}`, /project-state#4160/);
-    const r2 = spawnSync(process.execPath, [new URL('../shots/record-demo.mjs', import.meta.url).pathname], {
+    const r2 = spawnSync(process.execPath, [new URL('../../packages/ui/gallery/shots.mjs', import.meta.url).pathname], {
       env: { PATH: process.env.PATH, HOME: process.env.HOME, T3CODE_THREAD_ID: 't' },
       encoding: 'utf8',
       timeout: 30_000,
     });
-    assert.notEqual(r2.status, 0, 'record-demo.mjs refuses fast on darwin for agents');
+    assert.notEqual(r2.status, 0, 'gallery/shots.mjs refuses fast on darwin for agents');
     assert.match(`${r2.stdout}${r2.stderr}`, /project-state#4160/);
   }
 });

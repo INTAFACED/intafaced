@@ -275,11 +275,11 @@ test(`${J} #1 only a record that already belongs to the ticket's customer can be
     const flagged = await openRequest(who, runs, 'flagged');
     let down = false;
     try {
-      await accountSwitch(owner, { loseAnswers: 1 });
-      const lost = await venueOrderOf(who, walletKey, symbol, 'lu');
-      // Marked first, so a switch that fails after it landed still brings the account back.
+      // Marked first, so a switch that fails after it landed still brings the account back. The account goes down with the
+      // lost answer itself: any read of the order in between would find it live and record it as accepted.
       down = true;
-      await accountSwitch(owner, { down: true });
+      await accountSwitch(owner, { loseAnswers: 1, downAfterLostAnswer: true });
+      const lost = await venueOrderOf(who, walletKey, symbol, 'lu');
       expect(lost.outcome, JSON.stringify(lost.outcome).slice(0, 300)).toMatchObject({ definite: false });
       const order = doorOk(await client.get(`/api/v1/venue/orders/by-key?actionKey=${encodeURIComponent(lost.actionKey)}`));
       expect(order.state, JSON.stringify(order).slice(0, 300)).toBe('unknown');
@@ -297,7 +297,7 @@ test(`${J} #1 only a record that already belongs to the ticket's customer can be
       await expect.poll(subjects, { timeout: 30_000 }).toEqual([flagged.subject, plain.subject]);
       await stepPicture(desk);
     } finally {
-      if (down) await accountSwitch(owner, { down: false });
+      if (down) await accountSwitch(owner, { loseAnswers: 0, downAfterLostAnswer: false, down: false });
     }
 
     // Once the venue answers again, the order read finds the order live and settles it, and the queue, which reads each
