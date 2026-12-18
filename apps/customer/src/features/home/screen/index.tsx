@@ -29,7 +29,9 @@ import { homeCopy } from './copy';
 import {
   dec,
   isHiddenPath,
+  marketName,
   num,
+  sharedNames,
   useMarketCatalogue,
   moneyUnitOf,
   useHomePortfolio,
@@ -291,13 +293,15 @@ function StandingStrip({ hidden, onSpendable }: { hidden: boolean; onSpendable: 
   );
 }
 
-function movedMost({ gainers, losers }: Moving, tickers: Record<string, TickerRow> | undefined): string | null {
+function movedMost(all: Listing[], { gainers, losers }: Moving, tickers: Record<string, TickerRow> | undefined): string | null {
   const far = (item: Listing | undefined) => {
     const change = item ? dec(tickers?.[item.symbol]?.changePct24h ?? null) : null;
     return change === null ? 0n : change < 0n ? -change : change;
   };
   const most = far(losers[0]) > far(gainers[0]) ? losers[0] : gainers[0];
-  return most?.symbol ?? null;
+  if (!most) return null;
+  const name = marketName(most.symbol);
+  return sharedNames(all.map((item) => item.symbol)).has(name) ? most.symbol : name;
 }
 
 function useHomeReads() {
@@ -331,8 +335,8 @@ function useHomeReads() {
     source: catalogue.source,
     markets,
     tickers,
-    tickerData,
     moving,
+    busiest: movedMost(all, moving, tickerData),
     marketsLoading,
     marketsBroken,
     showMarkets,
@@ -373,8 +377,8 @@ function HomeFace({
   source,
   markets,
   tickers,
-  tickerData,
   moving,
+  busiest,
   marketsLoading,
   marketsBroken,
   showMarkets,
@@ -458,11 +462,7 @@ function HomeFace({
   };
 
   const panels: Record<HomePanelId, ReactNode> = {
-    work: fresh ? (
-      <NextSteps {...next} busiest={movedMost(moving, tickerData)} desk={isHiddenPath(DESK_PATH) ? null : DESK_PATH} />
-    ) : (
-      <NextStep {...next} />
-    ),
+    work: fresh ? <NextSteps {...next} busiest={busiest} desk={isHiddenPath(DESK_PATH) ? null : DESK_PATH} /> : <NextStep {...next} />,
     markets:
       showMarkets && shows('markets') ? (
         <HomeMarkets
