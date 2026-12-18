@@ -61,7 +61,7 @@ contract RecoveryVotesTest {
         _executeRefused(WRONG, "the old round is closed");
     }
 
-    // Catches: a guardian counted twice, or a candidate keeping an old delay after everyone left it.
+    // Catches: a guardian counted twice or after being removed, or a candidate keeping an old delay after everyone left it.
     function test_a_guardian_backs_one_candidate_and_an_abandoned_one_starts_again() public {
         _propose(0, WRONG);
         vm.warp(block.timestamp + DELAY);
@@ -75,6 +75,11 @@ contract RecoveryVotesTest {
         try recovery.proposeRecovery(WRONG) {
             revert("counted twice");
         } catch {}
+
+        vm.prank(OWNER);
+        recovery.removeGuardian(guardian[2]);
+        vm.warp(block.timestamp + DELAY);
+        _executeRefused(WRONG, "a removed guardian no longer counts");
     }
 
     // Catches: a signature that moves a guardian's backing back, or outlives the owner's cancel.
@@ -96,15 +101,5 @@ contract RecoveryVotesTest {
         try recovery.approveRecoveryWithSignature(guardian[2], RIGHT, stale) {
             revert("replayed into the next round");
         } catch {}
-    }
-
-    // Catches: a removed guardian still counting.
-    function test_a_removed_guardian_no_longer_counts() public {
-        _propose(0, RIGHT);
-        _propose(1, RIGHT);
-        vm.prank(OWNER);
-        recovery.removeGuardian(guardian[0]);
-        vm.warp(block.timestamp + DELAY);
-        _executeRefused(RIGHT, "one live guardian left behind it");
     }
 }

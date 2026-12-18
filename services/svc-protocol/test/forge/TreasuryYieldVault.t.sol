@@ -43,8 +43,17 @@ contract TreasuryYieldVaultTest {
         } catch {}
     }
 
-    // Catches: shares that pay out anything but the deposit and its part of the gain.
+    // Catches: a vault that takes deposits with no programme recorded, or shares that pay out anything but the deposit and its part of the gain.
     function test_each_depositor_redeems_the_deposit_and_its_share_of_the_gain() public {
+        TreasuryYieldVault unlicensed = new TreasuryYieldVault(address(token), bytes32(0));
+        token.mint(address(this), 1e6);
+        token.approve(address(unlicensed), 1e6);
+        try unlicensed.deposit(1e6) {
+            revert("no programme, no deposit");
+        } catch (bytes memory why) {
+            require(bytes4(why) == TreasuryYieldVault.LicenceUnset.selector, "refused for the licence");
+        }
+
         uint256 a = _deposit(ALICE, 300e6);
         uint256 b = _deposit(BOB, 100e6);
         token.mint(address(vault), 20e6); // a 5 percent TEST gain
