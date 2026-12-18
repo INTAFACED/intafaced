@@ -30,6 +30,7 @@ export type Toast = {
   sub?: string;
   tone?: 'ok' | 'error';
   sticky?: boolean;
+  done?: boolean;
   word?: { action: string; thing: string; word: string };
 };
 
@@ -455,8 +456,9 @@ export function submitReview(spec: FormSpec, shownPlan: Plan, eventTimeStamp: nu
     sayError(shownPlan.title, msg);
     return false;
   }
+  tellDemoOrder(key, current.spec);
+  sayDone(shownPlan.done.title, shownPlan.done.sub);
   finished(current.spec);
-  say(shownPlan.done.title, shownPlan.done.sub);
   const done = COUNTS[current.spec.form](current.spec);
   if (done) didIt(...done);
   return true;
@@ -469,15 +471,35 @@ function finished(spec: FormSpec) {
 }
 
 let toastId = 0;
+const CONFIRMATION_MS = 6_000;
+const kept = (keep: (t: Toast) => boolean) => ui.toasts.filter((x) => x.done || keep(x));
+
 export function say(title: string, sub?: string, word?: Toast['word']) {
   const id = (toastId += 1);
-  setUi({ toasts: [...ui.toasts.filter((x) => x.sticky), { id, title, sub, tone: 'ok', word }] });
+  setUi({ toasts: [...kept((x) => !!x.sticky), { id, title, sub, tone: 'ok', word }] });
   setTimeout(() => dropToast(id), word ? 20_000 : 6_000);
+}
+
+function sayDone(title: string, sub?: string) {
+  const id = (toastId += 1);
+  setUi({ toasts: [...kept((x) => !!x.sticky), { id, title, sub, tone: 'ok', done: true }] });
+  setTimeout(() => dropToast(id), CONFIRMATION_MS);
 }
 
 function sayError(title: string, sub?: string) {
   const id = (toastId += 1);
-  setUi({ toasts: [...ui.toasts.slice(-2), { id, title, sub, tone: 'error', sticky: true }] });
+  const others = ui.toasts.filter((x) => !x.done).slice(-2);
+  setUi({ toasts: [...ui.toasts.filter((x) => x.done || others.includes(x)), { id, title, sub, tone: 'error', sticky: true }] });
+}
+
+function tellDemoOrder(key: string, spec: FormSpec) {
+  if (typeof fetch !== 'function') return;
+  fetch('/__demo/order', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ key, form: spec.form }),
+    keepalive: true,
+  }).catch(() => undefined);
 }
 
 export const dropToast = (id: number) => setUi({ toasts: ui.toasts.filter((x) => x.id !== id) });

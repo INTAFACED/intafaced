@@ -2,6 +2,7 @@
 import fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACTIONS, actionsFor, keyOf, thingId, type FormSpec, type Thing } from './actions';
+import { setMine } from './mine';
 import { planOf } from './plan';
 import { normalizeAmountToken, search } from './search';
 import { apply, getWorld, n, readPrices } from './store';
@@ -64,6 +65,10 @@ function seedWorld() {
 
 describe('foundation', () => {
   beforeEach(() => {
+    const realFetch = globalThis.fetch;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      url === '/__demo/order' ? Promise.resolve(new Response('{}')) : realFetch(url, init),
+    );
     vi.useFakeTimers();
     vi.setSystemTime(1_700_000_000_000);
     seedWorld();
@@ -72,6 +77,7 @@ describe('foundation', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     registerReviewHost(null);
     vi.useRealTimers();
   });
@@ -403,6 +409,72 @@ describe('foundation', () => {
     } finally {
       registerReviewHost(null);
       el.remove();
+      globalThis.requestAnimationFrame = origRaf;
+    }
+  });
+
+  // Catches: an order's own confirmation replaced by the "You do this often" hint, or announced only after the box closes
+  it('draws every confirmation of three identical buys, and announces it before the box closes', () => {
+    const frames: FrameRequestCallback[] = [];
+    const origRaf = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    }) as typeof requestAnimationFrame;
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    const sent: string[] = [];
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+      sent.push(`${url} ${String(init.body)}`);
+      return Promise.resolve(new Response('{}'));
+    });
+    try {
+      setMine({ done: {}, offered: [], words: [] });
+      setUi({ toasts: [] });
+      vi.advanceTimersByTime(1_500);
+      const spec: FormSpec = { form: 'trade', side: 'buy', coin: 'BTC', amount: '50', unit: 'usdc' };
+      const buy = (stamp: number) => {
+        registerReviewHost(null);
+        openBox();
+        push({ v: 'review', spec }, false);
+        registerReviewHost(el);
+        frames.shift()?.(stamp);
+        frames.shift()?.(stamp + 16);
+        return submitReview(spec, planOf(spec)!, getReviewPaintedAt()! + 1);
+      };
+      const title = planOf(spec)!.done.title;
+      for (let i = 0; i < 3; i += 1) {
+        expect(buy(2_000_000 + i * 10_000)).toBe(true);
+        const confirmations = getUi().toasts.filter((t) => t.title === title);
+        expect(confirmations.length).toBe(i + 1);
+        vi.advanceTimersByTime(1_500);
+      }
+      expect(getUi().toasts.some((t) => t.title.startsWith('You do this often'))).toBe(true);
+      expect(sent.length).toBe(3);
+      expect(sent.every((x) => x.startsWith('/__demo/order '))).toBe(true);
+
+      vi.advanceTimersByTime(6_000);
+      setUi({ toasts: [] });
+      registerReviewHost(null);
+      opener.focus();
+      const realFocus = opener.focus.bind(opener);
+      openBox();
+      opener.focus = () => {
+        throw new Error('focus failed');
+      };
+      push({ v: 'review', spec }, false);
+      registerReviewHost(el);
+      frames.shift()?.(3_000_000);
+      frames.shift()?.(3_000_016);
+      expect(() => submitReview(spec, planOf(spec)!, getReviewPaintedAt()! + 1)).toThrow('focus failed');
+      opener.focus = realFocus;
+      expect(getUi().toasts.some((t) => t.title === title)).toBe(true);
+    } finally {
+      registerReviewHost(null);
+      el.remove();
+      opener.remove();
       globalThis.requestAnimationFrame = origRaf;
     }
   });

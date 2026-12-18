@@ -68,7 +68,8 @@ function demo(): Plugin {
       server.middlewares.use(async (req, res, next) => {
         const url = new URL(req.url ?? '/', 'http://x');
         const rpc = url.pathname === '/__demo/rpc';
-        if (!rpc && !url.pathname.startsWith('/api/')) return next();
+        const order = url.pathname === '/__demo/order';
+        if (!rpc && !order && !url.pathname.startsWith('/api/')) return next();
         let body = '';
         for await (const chunk of req) body += chunk;
         const json = (status: number, value: unknown) => {
@@ -76,6 +77,7 @@ function demo(): Plugin {
           res.setHeader('content-type', 'application/json');
           res.end(JSON.stringify(value));
         };
+        if (order) return json(req.method === 'POST' ? 200 : 405, { ok: req.method === 'POST' });
         if (rpc) {
           const call = JSON.parse(body);
           return json(200, demoChain(call.method, call.params, { now: DEMO_NOW, chainId: CHAIN }));
