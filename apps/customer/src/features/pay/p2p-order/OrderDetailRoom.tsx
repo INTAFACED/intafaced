@@ -15,7 +15,7 @@ import { P2PTabs } from '../p2p-tabs';
 import { ValidatePayment } from '../p2p-validate';
 import type { PersonalPayApi } from '../pay-api';
 import { P2POrder } from '../P2POrder';
-import { ContractEscrowPanel } from '../personal/ContractEscrow';
+import { ContractEscrowPanel, type MarkPaidReview } from '../personal/ContractEscrow';
 import { OrderChat } from '../personal/OrderChat';
 import { OrderReceipt } from '../personal/OrderReceipt';
 import { OrderReview } from '../personal/OrderReview';
@@ -192,39 +192,39 @@ export function OrderActions({
     onOutcome(result);
     return result;
   };
+  const markPaid: MarkPaidReview = {
+    title: payCopy.t('markPaymentSent'),
+    description: payCopy.t('confirmOnlyAfterSendingTheExternalPayment'),
+    onOpen: () => setPaidChecks(EMPTY_PAID_CHECKS),
+    review: (
+      <div className="lt-stack">
+        <PayDetails
+          values={[
+            ...reviewValues,
+            [
+              payCopy.t('externalPayment'),
+              <PayAmount value={trade.fiatAmount} unit={trade.fiatCurrency} label={payCopy.t('externalPayment')} />,
+            ],
+            [payCopy.t('paymentMethod'), <span lang="zxx">{trade.method}</span>],
+          ]}
+        />
+        <PaidChecklist trade={trade} checks={paidChecks} onChange={setPaidChecks} />
+      </div>
+    ),
+    ready: paidReady,
+    notReadyReason: t('paidChecklistIncomplete'),
+  };
   return (
     <div className="lt-stack">
       <div className="lt-actions">
-        {trade.buyerId === userId && trade.status === 'escrowed' && (
-          <ReviewedAction
-            title={payCopy.t('markPaymentSent')}
-            description={payCopy.t('confirmOnlyAfterSendingTheExternalPayment')}
-            onOpen={() => setPaidChecks(EMPTY_PAID_CHECKS)}
-            review={
-              <div className="lt-stack">
-                <PayDetails
-                  values={[
-                    ...reviewValues,
-                    [
-                      payCopy.t('externalPayment'),
-                      <PayAmount value={trade.fiatAmount} unit={trade.fiatCurrency} label={payCopy.t('externalPayment')} />,
-                    ],
-                    [payCopy.t('paymentMethod'), <span lang="zxx">{trade.method}</span>],
-                  ]}
-                />
-                <PaidChecklist trade={trade} checks={paidChecks} onChange={setPaidChecks} />
-              </div>
-            }
-            ready={paidReady}
-            notReadyReason={t('paidChecklistIncomplete')}
-            perform={(current) => perform('markFiatSent', current)}
-            onConfirmed={reload}
-            disabled={locked}
-          />
+        {trade.escrowKind !== 'contract' && trade.buyerId === userId && trade.status === 'escrowed' && (
+          <ReviewedAction {...markPaid} perform={(current) => perform('markFiatSent', current)} onConfirmed={reload} disabled={locked} />
         )}
         {trade.buyerId === userId && trade.status === 'fiat_sent' && <RemindSeller trade={trade} pay={pay} onSent={reload} />}
         {trade.buyerId === userId && trade.status === 'fiat_sent' && <BuyerMismatch trade={trade} />}
-        {trade.escrowKind === 'contract' && <ContractEscrowPanel pay={pay} trade={trade} userId={userId} reload={reload} />}
+        {trade.escrowKind === 'contract' && (
+          <ContractEscrowPanel pay={pay} trade={trade} userId={userId} reload={reload} markPaid={markPaid} />
+        )}
         {trade.escrowKind !== 'contract' && trade.sellerId === userId && trade.status === 'fiat_sent' && (
           <ReleaseAction
             trade={trade}

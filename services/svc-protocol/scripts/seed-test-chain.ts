@@ -363,12 +363,11 @@ async function ensureAccountParts(
 }
 
 async function ensureP2pEscrow({ publicClient, walletClient }: Clients, out: string): Promise<Address | null> {
+  const a = artifact('SovereignEscrow');
   const record = JSON.parse(readFileSync(out, 'utf8')) as { p2pEscrow?: Address };
   if (record.p2pEscrow) {
-    const code = await publicClient.getCode({ address: record.p2pEscrow });
-    if (code && code !== '0x') return null;
+    if ((await publicClient.getCode({ address: record.p2pEscrow })) === a.deployedBytecode) return null;
   }
-  const a = artifact('SovereignEscrow');
   const hash = await walletClient.deployContract({ abi: a.abi, bytecode: a.bytecode, args: [] });
   const receipt = await publicClient.waitForTransactionReceipt({ hash });
   if (receipt.status !== 'success' || !receipt.contractAddress) throw new Error(`P2P escrow deploy failed: ${hash}`);

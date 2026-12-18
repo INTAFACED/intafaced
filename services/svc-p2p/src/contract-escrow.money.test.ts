@@ -7,7 +7,7 @@ import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
-import { contractUnitsOf, P2pError, P2pService, type ContractDealRead } from './p2p-service.js';
+import { contractOrderRef, contractUnitsOf, P2pError, P2pService, type ContractDealRead } from './p2p-service.js';
 import { p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -23,8 +23,10 @@ const TOKEN = '0x000000000000000000000000000000000000d011';
 const BUYER_WALLET = '0x2222222222222222222222222222222222222222';
 const SELLER_WALLET = '0x3333333333333333333333333333333333333333';
 const CHAIN = 84532;
-const WINDOW = 300;
-const CONTRACT = { chainId: CHAIN, token: TOKEN, decimals: 6, buyerWallet: BUYER_WALLET, disputeWindowSeconds: WINDOW };
+const ESCROW = '0x00000000000000000000000000000000000E5C01';
+const WINDOW = 900;
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+const CONTRACT = { chainId: CHAIN, token: TOKEN, decimals: 6, buyerWallet: BUYER_WALLET, escrow: ESCROW };
 
 async function refusal(p: Promise<unknown>): Promise<string> {
   const err = await p.then(
@@ -117,7 +119,7 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
 
   const takeContract = async (offerId: string, takerId = BUYER) =>
     p2p.takeOffer({
-      tradeId: crypto.randomUUID(),
+      tradeId: (lastTakenOrder = crypto.randomUUID()),
       offerId,
       takerId,
       amount: parseAmount('20'),
@@ -126,26 +128,38 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
       contract: CONTRACT,
     });
 
+  let lastTakenOrder = '';
   const deal = (over: Partial<ContractDealRead> = {}): ContractDealRead => ({
     dealId: '7',
     chainId: CHAIN,
+    escrow: ESCROW.toLowerCase(),
+    orderRef: contractOrderRef(lastTakenOrder),
     seller: SELLER_WALLET,
     buyer: BUYER_WALLET,
     token: TOKEN,
     amount: '20000000',
     arbiter: null,
-    disputeWindowSeconds: WINDOW,
-    disputeDeadline: null,
-    timeout: 'refund_seller',
+    paymentWindowSeconds: WINDOW,
+    paymentDeadline: nowSeconds() + WINDOW + 1,
     state: 'locked',
     ...over,
   });
+
+  const sync = (tradeId: string, chainDeal: ContractDealRead, actorId = BUYER) =>
+    p2p.syncContractDeal({ tradeId, actorId, deal: chainDeal });
 
   it('a contract take holds nothing in the ledger and waits for the seller to fund the deal', async () => {
     const { id } = await offer();
     const trade = await takeContract(id);
     expect(trade).toMatchObject({ status: 'created', escrowKind: 'contract', feeBps: 0 });
-    expect(trade.contract).toMatchObject({ chainId: CHAIN, token: TOKEN, units: '20000000', buyerWallet: BUYER_WALLET, dealId: null });
+    expect(trade.contract).toMatchObject({
+      chainId: CHAIN,
+      token: TOKEN,
+      units: '20000000',
+      buyerWallet: BUYER_WALLET,
+      paymentWindowSeconds: WINDOW,
+      dealId: null,
+    });
     expect(posts).toEqual([]);
   });
 
@@ -200,8 +214,9 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
       { token: '0x000000000000000000000000000000000000beef' },
       { chainId: 1 },
       { arbiter: SELLER_WALLET },
-      { disputeWindowSeconds: 60 },
-      { timeout: 'release_buyer' as const },
+      { escrow: SELLER_WALLET },
+      { orderRef: contractOrderRef(crypto.randomUUID()) },
+      { paymentWindowSeconds: 60 },
       { state: 'open' as const },
     ])
       expect(await refusal(attach(deal(wrong)))).toBe('p2p.escrow_deal_mismatch');
@@ -212,19 +227,91 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     expect(posts).toEqual([]);
   });
 
-  it('one deal backs one order', async () => {
+  // Catches: a buyer told to pay against a deal whose window has mostly or wholly run out.
+  it('refuses a deal locked too long ago, and takes the payment deadline from the contract', async () => {
+    const { id } = await offer();
+    const trade = await takeContract(id);
+    const attach = (d: ContractDealRead) => p2p.attachContractDeal({ tradeId: trade.id, actorId: SELLER, deal: d });
+    for (const paymentDeadline of [nowSeconds() - 60, nowSeconds() + WINDOW - 121, null])
+      expect(await refusal(attach(deal({ paymentDeadline })))).toBe('p2p.escrow_deal_mismatch');
+    const paymentDeadline = nowSeconds() + WINDOW - 60;
+    const escrowed = await attach(deal({ paymentDeadline }));
+    expect(escrowed.deadlineAt?.getTime()).toBe(paymentDeadline * 1000);
+    expect(escrowed.deadlines.paymentBy).toBe(new Date(paymentDeadline * 1000).toISOString());
+  });
+
+  // Catches: a deal that moved on before the order recorded it refused for good, its coins held with no control in the app.
+  it('attaches a deal in the state the contract is in, and tells the seller when it is already paid', async () => {
+    const { id } = await offer();
+    for (const [index, [state, status]] of (
+      [
+        ['paid', 'fiat_sent'],
+        ['disputed', 'disputed'],
+        ['released', 'released'],
+        ['refunded', 'cancelled'],
+      ] as const
+    ).entries()) {
+      const trade = await takeContract(id);
+      const attached = await p2p.attachContractDeal({
+        tradeId: trade.id,
+        actorId: SELLER,
+        deal: deal({ dealId: String(100 + index), state, paymentDeadline: nowSeconds() - 60 }),
+      });
+      expect(attached).toMatchObject({ status, contract: { dealId: String(100 + index) } });
+      const notices = await sql`SELECT 1 FROM p2p.fiat_sent_notices WHERE trade_id = ${trade.id} AND handed_at IS NOT NULL`;
+      expect(notices).toHaveLength(state === 'paid' ? 1 : 0);
+    }
+  });
+
+  it('one deal backs one order, per contract, and only the order it names', async () => {
     const { id } = await offer();
     const first = await takeContract(id);
     await p2p.attachContractDeal({ tradeId: first.id, actorId: SELLER, deal: deal() });
+    const firstDeal = deal();
     const second = await takeContract(id);
-    expect(await refusal(p2p.attachContractDeal({ tradeId: second.id, actorId: SELLER, deal: deal() }))).toBe('p2p.escrow_deal_mismatch');
+    const attachSecond = (d: ContractDealRead) => p2p.attachContractDeal({ tradeId: second.id, actorId: SELLER, deal: d });
+    expect(await refusal(attachSecond(firstDeal))).toBe('p2p.escrow_deal_mismatch');
+    expect(await refusal(attachSecond(deal()))).toBe('p2p.escrow_deal_mismatch');
+    await expect(
+      sql`UPDATE p2p.p2p_trades SET contract_deal_id = 7, contract_seller_wallet = ${SELLER_WALLET} WHERE id = ${second.id}`,
+    ).rejects.toThrow(/p2p_trades_contract_deal_uq/);
+    expect((await attachSecond(deal({ dealId: '8' }))).status).toBe('escrowed');
   });
 
-  it('after the buyer marks paid the seller cannot cancel, and no ledger door moves a contract order', async () => {
+  // Catches: an order settled by the same deal number on another contract, where numbers start again at 1.
+  it('a deal on another contract never moves an order, and an order from before contracts were recorded is only readable', async () => {
     const { id } = await offer();
     const trade = await takeContract(id);
     await p2p.attachContractDeal({ tradeId: trade.id, actorId: SELLER, deal: deal() });
-    expect((await p2p.markFiatSent(trade.id, BUYER)).status).toBe('fiat_sent');
+    const elsewhere = deal({ escrow: SELLER_WALLET, state: 'released' });
+    expect(await refusal(sync(trade.id, elsewhere))).toBe('p2p.escrow_deal_mismatch');
+    await sql.begin(async (tx) => {
+      await tx`ALTER TABLE p2p.p2p_trades DISABLE TRIGGER p2p_trades_contract_escrow_fixed_trg`;
+      await tx`UPDATE p2p.p2p_trades SET contract_escrow = NULL, contract_payment_window_seconds = NULL,
+                 contract_dispute_window_seconds = 300 WHERE id = ${trade.id}`;
+      await tx`ALTER TABLE p2p.p2p_trades ENABLE TRIGGER p2p_trades_contract_escrow_fixed_trg`;
+    });
+    expect(await p2p.getTrade(trade.id)).toMatchObject({
+      status: 'escrowed',
+      contract: { escrow: null, paymentWindowSeconds: null, dealId: '7' },
+    });
+    expect(await refusal(sync(trade.id, deal({ state: 'released' })))).toBe('p2p.escrow_deal_mismatch');
+    expect((await p2p.getTrade(trade.id)).status).toBe('escrowed');
+  });
+
+  it('an order reads paid only once the contract does; then the seller cannot cancel, and no ledger door moves it', async () => {
+    const { id } = await offer();
+    const trade = await takeContract(id);
+    await p2p.attachContractDeal({ tradeId: trade.id, actorId: SELLER, deal: deal() });
+    expect(await refusal(p2p.markFiatSent(trade.id, BUYER))).toBe('p2p.escrow_contract_held');
+    expect((await sync(trade.id, deal())).status).toBe('escrowed');
+    const paid = await sync(trade.id, deal({ state: 'paid' }));
+    expect(paid.status).toBe('fiat_sent');
+    expect(paid.fiatSentAt).not.toBeNull();
+    expect((await sync(trade.id, deal({ state: 'paid' }))).fiatSentAt).toEqual(paid.fiatSentAt);
+    expect(await sql`SELECT handed_at IS NOT NULL AS handed FROM p2p.fiat_sent_notices WHERE trade_id = ${trade.id}`).toEqual([
+      { handed: true },
+    ]);
     expect(await refusal(p2p.cancelTrade(trade.id, SELLER))).toBe('p2p.cancel_after_paid');
     expect(await refusal(p2p.confirmFiatReceived(trade.id, SELLER))).toBe('p2p.escrow_contract_held');
     expect(await refusal(p2p.openDispute({ tradeId: trade.id, openedBy: SELLER }))).toBe('p2p.escrow_contract_held');
@@ -262,7 +349,7 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     const { id } = await offer();
     const trade = await takeContract(id);
     await p2p.attachContractDeal({ tradeId: trade.id, actorId: SELLER, deal: deal() });
-    await p2p.markFiatSent(trade.id, BUYER);
+    await sync(trade.id, deal({ state: 'paid' }));
     expect((await p2p.syncContractDeal({ tradeId: trade.id, actorId: BUYER, deal: deal() })).status).toBe('fiat_sent');
     const released = await p2p.syncContractDeal({ tradeId: trade.id, actorId: BUYER, deal: deal({ state: 'released' }) });
     expect(released).toMatchObject({ status: 'released', resolution: 'released' });
@@ -282,19 +369,15 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     expect(posts).toEqual([]);
   });
 
-  it('the contract’s dispute disputes the order with the contract’s deadline; the coins stay in the contract', async () => {
+  it('the contract’s dispute disputes the order; the coins stay in the contract', async () => {
     const { id } = await offer();
     const trade = await takeContract(id);
     await p2p.attachContractDeal({ tradeId: trade.id, actorId: SELLER, deal: deal() });
-    await p2p.markFiatSent(trade.id, BUYER);
-    const deadline = Math.floor(Date.now() / 1000) + WINDOW;
-    const disputed = await p2p.syncContractDeal({
-      tradeId: trade.id,
-      actorId: SELLER,
-      deal: deal({ state: 'disputed', disputeDeadline: deadline }),
-    });
-    expect(disputed).toMatchObject({ status: 'disputed', resolution: null });
-    expect(disputed.deadlineAt?.getTime()).toBe(deadline * 1000);
+    await sync(trade.id, deal({ state: 'paid' }));
+    expect(await sync(trade.id, deal({ state: 'disputed' }), SELLER)).toMatchObject({ status: 'disputed', resolution: null });
+    const later = await p2p.sweepDeadlines(new Date('2100-01-01T00:00:00Z'), 50);
+    expect(later).toMatchObject({ swept: 0, escalated: 0, failed: 0 });
+    expect((await p2p.getTrade(trade.id)).status).toBe('disputed');
     expect(posts).toEqual([]);
   });
 
@@ -302,13 +385,11 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     const ad = await offer();
     const trade = await takeContract(ad.id);
     await p2p.attachContractDeal({ tradeId: trade.id, actorId: SELLER, deal: deal() });
-    await p2p.markFiatSent(trade.id, BUYER);
-    const disputeDeadline = Math.floor(Date.now() / 1000) - 1;
-    const disputedDeal = deal({ state: 'disputed', disputeDeadline });
-    const sync = (chainDeal: ContractDealRead) => p2p.syncContractDeal({ tradeId: trade.id, actorId: BUYER, deal: chainDeal });
+    await sync(trade.id, deal({ state: 'paid' }));
+    const disputedDeal = deal({ state: 'disputed' });
 
-    expect(await sync(disputedDeal)).toMatchObject({ status: 'disputed' });
-    const refunded = await sync({ ...disputedDeal, state: 'refunded' }).catch((e: unknown) => e);
+    expect(await sync(trade.id, disputedDeal)).toMatchObject({ status: 'disputed' });
+    const refunded = await sync(trade.id, { ...disputedDeal, state: 'refunded' }).catch((e: unknown) => e);
     expect(refunded).toMatchObject({
       status: 'cancelled',
       resolution: 'refunded',
@@ -360,6 +441,9 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
       /escrow_kind_immutable|contract_terms/,
     );
     await expect(sql`UPDATE p2p.p2p_trades SET contract_units = 1 WHERE id = ${trade.id}`).rejects.toThrow(/escrow_kind_immutable/);
+    await expect(sql`UPDATE p2p.p2p_trades SET contract_payment_window_seconds = 1 WHERE id = ${trade.id}`).rejects.toThrow(
+      /escrow_kind_immutable/,
+    );
     await expect(sql`UPDATE p2p.p2p_trades SET escrow_lock_attempts = 1 WHERE id = ${trade.id}`).rejects.toThrow(/contract_no_ledger/);
   });
 
