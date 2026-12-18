@@ -28,6 +28,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, testChain }) => ({
     ...(testChain?.()?.usdToken
       ? {
           P2P_CONTRACT_ESCROW_TOKENS: JSON.stringify({ USDT: { address: testChain().usdToken, decimals: 6 } }),
+          P2P_CONTRACT_ESCROW_DISPUTE_WINDOW_SECONDS: '120',
         }
       : {}),
     ...profileEnvFor('p2p', 'dev'),

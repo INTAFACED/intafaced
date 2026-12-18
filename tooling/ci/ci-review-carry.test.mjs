@@ -6,11 +6,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { carriedVerdict, writeCarried, readVerdicts, CARRY_HEADS, diffReadLine, failReadOf } from './ci-review.mjs';
 import { checkDisjointMainFiles, COMPARE_FILES_MAX, isHighRiskOrSharedMainPath, scopeOfPath } from './carry-merge.mjs';
+import { removedAtExit } from '../scripts/temp-dir.test-util.mjs';
 
 const PR = 41;
 
 function repo() {
-  const dir = mkdtempSync(join(tmpdir(), 'ci-review-carry-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'ci-review-carry-')));
   const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8' }).trim();
   git('init', '-q', '-b', 'main');
   git('config', 'user.email', 't@example.invalid');
@@ -92,7 +93,7 @@ test('the same patch over a main that touched other files carries the earlier PA
   const s = scene({ 'b.txt': 'b\nmoved on main\n' });
   const got = await carry(s, [run(1, s.first, '2026-11-22T10:00:00Z')], { 1: [job(s.first, 'success')] });
   assert.deepEqual(got, { from: s.first.toLowerCase(), review: 'PASS', tests: 'PASS' });
-  const dir = mkdtempSync(join(tmpdir(), 'ci-review-carry-out-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'ci-review-carry-out-')));
   writeCarried(dir, { head: s.head, carried: got });
   assert.ok(existsSync(join(dir, 'skip-reviewer')) && existsSync(join(dir, 'tests', 'skip-judge')), 'the reviewer is not called');
   assert.equal(readVerdicts(dir).ok, true);
@@ -152,7 +153,7 @@ test('an earlier FAIL on the same patch stands, in either part, even after a lat
   assert.deepEqual(got, { from: s.first.toLowerCase(), review: 'FAIL', tests: 'PASS' });
   const testsFail = await carry(s, [run(1, s.first, '2026-11-22T10:00:00Z')], { 1: [job(s.first, 'success', 'failure')] });
   assert.deepEqual(testsFail, { from: s.first.toLowerCase(), review: 'PASS', tests: 'FAIL' });
-  const dir = mkdtempSync(join(tmpdir(), 'ci-review-carry-out-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'ci-review-carry-out-')));
   writeCarried(dir, { head: s.head, carried: got });
   const v = JSON.parse(readFileSync(join(dir, 'verdict.json'), 'utf8'));
   assert.equal(v.verdict, 'FAIL');
@@ -315,7 +316,7 @@ test('#15497: a FAIL with a real finding on the same diff still stands, carries 
   const s = scene({ 'b.txt': 'b\nmoved on main\n' });
   const got = await failing(s, async (sha) => failLog(await s.diffOf(sha), sha, [TOO_BIG, REAL]));
   assert.deepEqual(got, { from: s.first.toLowerCase(), review: 'FAIL', tests: 'FAIL', findings: [TOO_BIG, REAL] });
-  const dir = mkdtempSync(join(tmpdir(), 'ci-review-carry-out-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'ci-review-carry-out-')));
   writeCarried(dir, { head: s.head, carried: got });
   const v = JSON.parse(readFileSync(join(dir, 'verdict.json'), 'utf8'));
   assert.match(v.findings[0], /^the CI review FAILed on [0-9a-f]{40}/);
@@ -392,7 +393,7 @@ test('clean disjoint 2-parent merge carries forward PASS and names P1 SHA with z
   });
   const got = await carry(s, [run(1, s.first, '2026-11-22T10:00:00Z')], { 1: [job(s.first, 'success')] });
   assert.deepEqual(got, { from: s.first.toLowerCase(), review: 'PASS', tests: 'PASS' });
-  const dir = mkdtempSync(join(tmpdir(), 'ci-review-disjoint-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'ci-review-disjoint-')));
   const line = writeCarried(dir, { head: s.head, carried: got });
   assert.match(line, new RegExp(s.first.toLowerCase()));
   assert.match(line, /zero overlap/);

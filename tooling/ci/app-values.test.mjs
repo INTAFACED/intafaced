@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { removedAtExit } from '../scripts/temp-dir.test-util.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const script = join(root, 'tooling/ci/app-values.mjs');
@@ -20,7 +21,7 @@ const check = (cwd, args = ['--base', 'HEAD']) => {
 };
 
 function tree(files) {
-  const dir = mkdtempSync(join(tmpdir(), 'app-values-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'app-values-')));
   const all = { [TOKENS]: PLANTED_TOKENS, ...files };
   for (const [p, text] of Object.entries(all)) {
     mkdirSync(dirname(join(dir, p)), { recursive: true });

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { displayAmount, parseAmount } from '../../../../shared/money';
 import { draftId, keys, type OrderIntent, type VenueMarket, type VenueOrder, type VenuePreview, type VenueUp } from '../../venue-api';
 import { heldKeys, useVenueApi, type ActionResult, type RunAction } from '../../venue/VenueKit';
+import { SessionStartHere, useSessionWanted } from '../../venue/VenueSession';
 import { Button, Field } from '@intafaced/ui/lit';
 import { DecimalInput, Sheet } from '@intafaced/ui/lit/templates';
 import { placesOf } from './text';
@@ -321,6 +322,7 @@ function LimitEdit({ order, market, status, owner, run, onDone, onClose }: EditP
           {note.text}
         </p>
       ) : null}
+      <SessionStartHere code={note?.code} />
     </Sheet>
   ) : null;
 }
@@ -360,6 +362,7 @@ export function VenueCancelMany({
   const [lines, setLines] = useState<Array<{ id: string; text: string; ok: boolean }> | null>(null);
   const [note, setNote] = useState<Note>(null);
   const draft = useRef<string | null>(null);
+  const sessionWanted = useSessionWanted(note?.code);
   const most = status.cancelsPerAction ?? 0;
   const live = orders.filter((o) => isLive(o) && o.venueClientOrderId);
   const spot = new Set(markets.filter((m) => m.kind === 'spot').map((m) => m.symbol));
@@ -387,9 +390,10 @@ export function VenueCancelMany({
   }
 
   async function confirm() {
-    if (!owner || !scope || sending.current || chosen.length === 0) return;
+    if (!owner || !scope || sending.current || chosen.length === 0 || chosen.length > most) return;
     sending.current = true;
     setBusy(true);
+    setNote(null);
     draft.current ??= draftId();
     const sent = chosen.map((o) => ({ symbol: o.symbol, venueClientOrderId: o.venueClientOrderId! }));
     const answer = await ask(
@@ -423,7 +427,8 @@ export function VenueCancelMany({
         }),
       );
     }
-    onDone();
+    const nothingSent = answer.kind === 'rejected' || (answer.kind === 'refused' && answer.beforeWallet);
+    if (!nothingSent) onDone();
   }
 
   const here = inScope({ kind: 'market', symbol: market.symbol }).length;
@@ -496,7 +501,7 @@ export function VenueCancelMany({
               <Button tone="secondary" disabled={busy} onClick={close}>
                 {lines ? t('Close') : t('Keep orders')}
               </Button>
-              {lines ? null : (
+              {lines || sessionWanted ? null : (
                 <Button tone="primary" disabled={busy || chosen.length === 0 || chosen.length > most} onClick={() => void confirm()}>
                   {t('Confirm cancel', { count: chosen.length })}
                 </Button>
@@ -523,6 +528,7 @@ export function VenueCancelMany({
               {note.text}
             </p>
           ) : null}
+          <SessionStartHere code={note?.code} onLive={() => void confirm()} />
         </Sheet>
       ) : null}
     </div>
