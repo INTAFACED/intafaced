@@ -596,9 +596,19 @@ export function earlierReportArtifacts(run, artifacts, starts) {
 
 export const KEEP_REPORT_STEP = 'Keep the report';
 
+const UNEXPANDED_SHARD_JOB = 'Journeys (shard ${{';
+
+export function ranNoShard(jobs) {
+  const shards = jobs.filter((j) => SHARD_JOB.test(j?.name ?? '') || (j?.name ?? '').startsWith(UNEXPANDED_SHARD_JOB));
+  if (shards.some((j) => j.conclusion !== 'skipped')) return false;
+  const touch = jobs.find((j) => j?.name === TOUCH_JOB);
+  return shards.length > 0 || (typeof touch?.conclusion === 'string' && touch.conclusion !== 'success');
+}
+
 export function keptReport(jobs, from) {
   const start = Date.parse(from ?? '');
   if (!Array.isArray(jobs) || !Number.isFinite(start)) return null;
+  if (ranNoShard(jobs)) return false;
   const own = jobs.filter((j) => j?.name === REPORT_JOB && j.conclusion !== 'skipped' && Date.parse(j.started_at ?? '') >= start);
   if (!own.length) return false;
   for (const j of own) {
