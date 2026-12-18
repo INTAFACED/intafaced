@@ -5,6 +5,7 @@ export const pnlCopy = defineCopy('trade.perps.pnl', {
   Pnl: 'P&L',
   'Pnl chart': 'P&L over {range}',
   'Pnl ranges': 'Value and P&L range',
+  'Pnl since': 'since {time}',
   'Pnl empty': 'The venue publishes no P&L for this range.',
   'Pnl no wallet': 'Connect the wallet your venue account belongs to, and its value and P&L show here.',
   'Pnl views': 'Value and P&L view',

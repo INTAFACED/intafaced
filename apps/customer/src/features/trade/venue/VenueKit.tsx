@@ -25,6 +25,8 @@ import {
 } from '../venue-api';
 import type { VenueMode } from '../use-venue-mode';
 import { venueCopy } from './venue-copy';
+import { useWhenSet } from '../../../shared/outside';
+import { useVenueOutageLine, VenueOutageProvider } from './venue-outage';
 import { feeShown } from './fee-rates';
 import { READ_STALE, READS_HELD, VENUE_POLL_MS } from './poll';
 import { unknownText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
@@ -65,7 +67,7 @@ export function VenueFrame({ mode, children }: { mode: Extract<VenueMode, { mode
   const chainId = status.available && status.chainId ? status.chainId : undefined;
   return (
     <WalletProvider chainId={chainId} scope="venue-desk">
-      {children}
+      <VenueOutageProvider>{children}</VenueOutageProvider>
     </WalletProvider>
   );
 }
@@ -457,23 +459,40 @@ export function keepsDraft(result: ActionResult): boolean {
   return result.kind !== 'outcome';
 }
 
-export function ReadProblem({ failure, venueName }: { failure: { message: string; code?: string } | null; venueName: string }) {
+const VENUE_DOWN = 'trade.venue.venue_down';
+
+export function ReadProblem({
+  failure,
+  venueName,
+}: {
+  failure: { message: string; code?: string; retryAfterSeconds?: number } | null;
+  venueName: string;
+}) {
   const { t } = venueCopy.useCopy();
+  const held = failure?.code === READS_HELD || (failure?.code === VENUE_DOWN && failure.retryAfterSeconds !== undefined);
+  const outage = useVenueOutageLine(failure !== null && !held && failure.code === VENUE_DOWN);
+  useWhenSet(outage.shown && failure ? failure.message : null, (detail) => console.warn(`venue ${venueName} down: ${detail}`));
   if (!failure) return null;
-  if (failure.code === READS_HELD)
+  if (held)
     return (
       <p className="lt-quiet" role="status" data-testid="venue-read-held">
         {t('Read held')}
       </p>
     );
-  const down = failure.code === 'trade.venue.venue_down';
+  if (failure.code === VENUE_DOWN) {
+    if (!outage.shown) return null;
+    return (
+      <div className="lt-note lt-note-bad" role="alert" data-testid="venue-read-problem">
+        <p>{t('Venue down', { venue: venueName })}</p>
+        <Button tone="secondary" size="sm" onClick={outage.retry} data-testid="venue-read-retry">
+          {t('Try again')}
+        </Button>
+      </div>
+    );
+  }
   return (
     <p className="lt-note lt-note-bad" role="alert" data-testid="venue-read-problem">
-      {down
-        ? t('Venue down', { venue: venueName, detail: failure.message })
-        : failure.code === READ_STALE
-          ? t('Read stale')
-          : t('Read failed', { detail: failure.message })}
+      {failure.code === READ_STALE ? t('Read stale') : t('Read failed', { detail: failure.message })}
     </p>
   );
 }
