@@ -185,16 +185,23 @@ const typing = (el: EventTarget | null) =>
 const otherDialog = () => [...document.querySelectorAll('dialog[open], [aria-modal="true"]')].some((el) => !el.closest('.bx'));
 
 let mounted = false;
-let early: string | null = null;
+// Before this file has loaded, a few lines in the page's head (proto/demo.vite.config.ts) keep the keys; here they are taken over.
+const head = (window as { __keptKeys?: { typed: string | null; stop: () => void } }).__keptKeys;
+let early: string | null = head?.typed ?? null;
+head?.stop();
 /** Letters typed after ⌘K but before the app is drawn are kept and put in the box. */
 export const boxMounted = () => {
-  mounted = true;
-  if (early !== null) {
+  // Opening waits for the drawing to end; until then letters still go to `early`, so none falls in between.
+  const ready = setTimeout(() => {
+    mounted = true;
     const typed = early;
     early = null;
-    setTimeout(() => openBox(typed));
-  }
-  return () => void (mounted = false);
+    if (typed !== null) openBox(typed);
+  });
+  return () => {
+    clearTimeout(ready);
+    mounted = false;
+  };
 };
 
 window.addEventListener(

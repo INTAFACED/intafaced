@@ -56,14 +56,14 @@ export function planOf(spec: FormSpec): Plan | null {
       price: c.last,
       lines: [fee === null ? NO_FEE : { label: 'Fee, at most', value: usdc(fee) }],
       changes: [
-        { label: 'Cash in Spot', before: num.price(str(spot)), after: `${num.price(str(after))} USDC` },
-        { label: `${c.name} in Spot`, before: num.coin(str(held)), after: coins(buying ? held + get : held - get, spec.coin) },
+        { label: 'Cash in Spot', before: num.price(str(spot)), after: after < 0n ? 'not enough' : `${num.price(str(after))} USDC` },
+        { label: `${c.name} in Spot`, before: num.coin(str(held)), after: !buying && get > held ? 'not enough' : coins(buying ? held + get : held - get, spec.coin) },
       ],
       cta: `${buying ? 'Buy' : 'Sell'} ${c.name}`,
       problem,
       fix: short && missing <= n(w.cash.futures) ? { label: `Move ${usdc(missing)} from Futures first`, spec: { form: 'move', from: 'futures', amount: str(missing) } } : undefined,
       done: buying
-        ? { title: `Bought ${coins(get, spec.coin)}`, sub: `Paid ${usdc(pay)}` }
+        ? { title: `Bought ${coins(get, spec.coin)}`, sub: `Paid ${usdc(cost)}, fee included` }
         : { title: `Sold ${coins(get, spec.coin)}`, sub: `You got ${usdc(pay - (fee ?? 0n))}` },
       commit: () => apply.trade(spec.side, spec.coin, get, pay, fee ?? 0n),
     };
@@ -113,7 +113,7 @@ export function planOf(spec: FormSpec): Plan | null {
     const b = n(w.cash[to]);
     return {
       title: spec.amount && amount > 0n ? `Move ${num.coin(spec.amount)} USDC` : `Move to ${name[to]}`,
-      from: { label: name[spec.from], was: num.price(str(a)), value: num.price(str(a - amount)) },
+      from: { label: name[spec.from], was: num.price(str(a)), value: amount > a ? 'not enough' : num.price(str(a - amount)) },
       to: { label: name[to], was: num.price(str(b)), value: num.price(str(b + amount)) },
       price: null,
       lines: [

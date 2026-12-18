@@ -285,5 +285,5 @@ export function often(path: string): Result[] {
   const area = areaOf(path);
   const usual = USUAL[area]!;
   const rank = (g: Result) => (usual.includes(g.id) ? usual.indexOf(g.id) : 9);
-  return [...GENERAL].sort((a, b) => uses(`${area}/${b.id}`) - uses(`${area}/${a.id}`) || rank(a) - rank(b)).slice(0, 3);
+  return GENERAL.filter((g) => g.id !== 'g:words').sort((a, b) => uses(`${area}/${b.id}`) - uses(`${area}/${a.id}`) || rank(a) - rank(b)).slice(0, 3);
 }

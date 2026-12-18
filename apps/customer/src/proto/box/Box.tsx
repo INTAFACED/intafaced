@@ -138,7 +138,7 @@ function rightOf(r: Result, w: World, hidden: boolean): ReactNode {
     return p ? <span className={hidden ? '' : trend(p.unrealisedPnl)}>{hidden ? '••••' : num.moneyChange(p.unrealisedPnl)}</span> : null;
   }
   if (r.kind === 'keys') return <span className="bx-q">{getMine().keysOff ? 'off' : 'on'}</span>;
-  if (hidden && r.kind === 'thing' && r.thing.kind === 'balance') return '••••';
+  if (hidden && ((r.kind === 'thing' && r.thing.kind === 'balance') || (r.kind === 'form' && (r.spec.form === 'move' || /you have \d/.test(r.right ?? ''))))) return '••••';
   return r.right ? <span className={r.off ? 'bx-warn' : 'bx-q'}>{r.right}</span> : null;
 }
 
@@ -214,7 +214,7 @@ function List() {
           role="combobox"
           aria-expanded="true"
           aria-controls="bx-list"
-          aria-activedescendant={`bx-o-${at}`}
+          aria-activedescendant={rows.length ? `bx-o-${at}` : undefined}
           aria-label="Find a coin, buy, move money, or do anything"
           placeholder="Find a coin, buy, move money, or do anything"
           autoComplete="off"
@@ -338,7 +338,7 @@ function List() {
                   What you can do <K>{MOD}K</K>
                 </span>
               ) : null}
-              {row?.off ? null : (
+              {!row || row.off ? null : (
                 <span>
                   {row?.kind === 'form' ? 'Review' : 'Open'} <K>↵</K>
                 </span>
@@ -437,7 +437,7 @@ function Price({ value }: { value: string }) {
   const age = useAge();
   return (
     <span>
-      {num.price(value)}{' '}
+      {num.exactPrice(value)}{' '}
       <span className={age > OLD_AFTER ? 'bx-warn' : 'bx-q'}>{age > OLD_AFTER ? `· old, read ${age} s ago` : age < 2 ? '· read just now' : `· read ${age} s ago`}</span>
     </span>
   );

@@ -80,7 +80,7 @@ html:has(.bx-portal) { overflow: hidden; scrollbar-gutter: stable; }
 .bx :is(button):focus-visible { outline: var(--app-focus-ring); outline-offset: -2px; }
 .bx-wordrow button:first-child { display: flex; gap: 12px; align-items: center; flex: 1; height: 100%; outline: none; }
 
-.bx-menu { position: absolute; width: 280px; max-height: calc(100dvh - 16px); overflow-y: auto; outline: none; border-radius: 12px; padding: 0 5px 5px; background: var(--app-raised); box-shadow: var(--app-glass-rim), var(--app-glass-shadow); } .bx-menu .bx-row { height: 34px; padding: 0 8px; }
+.bx-menu { position: absolute; width: 320px; max-height: calc(100dvh - 16px); overflow-y: auto; outline: none; border-radius: 12px; padding: 0 5px 5px; background: var(--app-raised); box-shadow: var(--app-glass-rim), var(--app-glass-shadow); } .bx-menu .bx-row { height: 34px; padding: 0 8px; }
 .bx-toasts { position: fixed; right: 18px; bottom: 18px; z-index: 80; display: grid; gap: 8px; justify-items: end; pointer-events: none; }
 .bx-toast { pointer-events: auto; display: flex; gap: 11px; align-items: center; max-width: min(460px, calc(100vw - 24px)); padding: 11px 12px; border-radius: 12px; background: var(--app-raised); box-shadow: var(--app-glass-rim), var(--app-glass-shadow); } .bx-toast b { font-weight: 500; display: block; } .bx-toast .bx-q { display: block; }
 .bx-ok { width: 26px; height: 26px; border-radius: 50%; background: var(--app-gain-wash); color: var(--app-gain); display: grid; place-items: center; flex: none; }
