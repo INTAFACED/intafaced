@@ -239,6 +239,20 @@ function daySpan(pnl: PnlSeries | null): { from: { at: string; value: string }; 
   return from ? { from, last } : null;
 }
 
+export function dayPnlSince(pnl: PnlSeries | null): { change: string; since: string | null; sameDay: boolean } | null {
+  const exact = dayPnl(pnl);
+  if (exact !== null) return { change: exact, since: null, sameDay: true };
+  if (!pnl?.known || pnl.value.length < 2) return null;
+  const last = pnl.value[pnl.value.length - 1]!;
+  const lastAt = Date.parse(last.at);
+  if (Number.isNaN(lastAt)) return null;
+  const start = Math.floor(lastAt / DAY_MS) * DAY_MS;
+  const today = pnl.value.find((p) => Date.parse(p.at) >= start);
+  const sameDay = today !== undefined && today !== last;
+  const from = sameDay ? today : pnl.value[0]!;
+  return { change: subtractDecimals(last.value, from.value), since: from.at, sameDay };
+}
+
 function dayChangeRatio(history: { pnl: PnlSeries; accountValue: PnlSeries } | null): string | null {
   const span = daySpan(history?.pnl ?? null);
   const values = history?.accountValue;

@@ -34,6 +34,7 @@ import { grouped } from './home-steps.mjs';
 // svc-ledger's own operator door; #11 reads what #10 closed. Every figure is TEST. The door is on for this file only.
 const J = 'J-derivatives-01';
 const DESK = '/trade/futures';
+const EXIT_TYPES = ['Stop market', 'Stop limit', 'Take profit', 'Take profit limit', 'Trailing stop'];
 const SYMBOL = 'BTC-PERP';
 const run = journeyState(`${J}-venue-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 /** The TEST open of #6 and #8: a market long of TEST 0.1 BTC, at most TEST 60100 (the TEST ladder's asks start at 60010). */
@@ -117,7 +118,10 @@ test(`${J} #1 opens /trade/futures: the full desk with the contracts the venue l
   // The venue goes down: the desk names it, and a control answers with the venue's typed refusal; nothing is sent.
   try {
     expect((await testVenue('/test/switches', { venueDown: true })).status).toBe(200);
-    await expect(page.getByTestId('venue-read-problem').first()).toContainText(`${displayName} is down`, { timeout: 20_000 });
+    // Named once for the whole desk, in plain words with a way to read it again; the adapter's raw words stay in the log.
+    await expect(page.getByTestId('venue-read-problem')).toContainText(`${displayName} isn’t answering`, { timeout: 20_000 });
+    await expect(page.getByTestId('venue-read-problem')).toHaveCount(1);
+    await expect(page.getByTestId('venue-read-problem').getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
     const ticket = page.getByTestId('venue-ticket');
     await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
     await ticket.getByRole('option', { name: 'Market', exact: true }).click();
@@ -479,15 +483,25 @@ test(`${J} #7 looks at the order types: market and limit as offered; resting typ
   await expect(types.getByRole('option', { name: 'Limit', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
   const writes = [];
   page.on('request', (r) => r.method() !== 'GET' && new URL(r.url()).pathname.startsWith('/api/') && writes.push(r.url()));
-  for (const name of ['Stop', 'Take profit', 'Trailing stop']) {
-    const option = types.getByRole('option', { name: `${name}: not offered by this venue`, exact: true });
-    await expect(option).toHaveAttribute('aria-disabled', 'true');
-    // Pressed on itself: a forced click lands on a point of a ticket that may still move, as Market once did.
-    await option.dispatchEvent('click');
-    await expect(list).toHaveAttribute('aria-expanded', 'true');
+  // A stop or target is not a plain order type of the venue: it is a reduce-only trigger that closes a position held on
+  // the contract. With none held, choosing one gives that honest refusal in the ticket, keeps the type it had, opens
+  // nothing and sends nothing; it is never called not offered, because the venue does rest it.
+  for (const name of EXIT_TYPES) {
+    if ((await list.getAttribute('aria-expanded')) !== 'true') await list.click();
+    // Each is listed with its refusal: it closes a position, and none is held.
+    const option = types.getByRole('option', { name: `${name}: closes a position, none held on ${SYMBOL}`, exact: true });
+    await expect(option).not.toHaveAttribute('aria-disabled', 'true');
+    await option.click();
+    await expect(page.getByTestId('venue-exit-type-needs-position')).toHaveText(
+      `${name} closes a position you hold on ${SYMBOL}, and you hold none. Open one with Market or Limit, then choose ${name} again.`,
+    );
+    await expect(page.getByTestId('protect-dialog')).toHaveCount(0);
     await expect(types).toHaveAttribute('data-value', 'limit');
   }
-  // A refused type is never chosen: the ticket keeps the type it had.
+  await list.click();
+  await expect(types.getByRole('option', { name: /not offered/ })).toHaveCount(0);
+  await expect(types.getByRole('option', { name: 'Market', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
+  await types.getByRole('option', { name: 'Limit', exact: true }).click();
   await expect(types).toHaveAttribute('data-value', 'limit');
   await page.waitForTimeout(1_000);
   expect(writes).toEqual([]);

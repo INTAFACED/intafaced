@@ -41,7 +41,7 @@ it("draws the logo menu and the account in a room's own bar while there is one, 
   expect(
     [...own().querySelectorAll('nav a')].map((a) => a.getAttribute('href')),
     "a visitor's logo menu",
-  ).toEqual(['/help']);
+  ).toEqual(['/trade', '/help']);
   room(false);
   expect(host.innerHTML).toBe('');
   act(() => root.unmount());
@@ -78,7 +78,13 @@ it('renders Bell, initials avatar, and Sign in on /trade without Sparkle or them
     expect(bar.querySelector('button.app-avatar')?.textContent).toBe('TR');
     expect(bar.querySelector('.tb-account > .tb-icon-button')).toBeNull();
     act(() => bar.querySelector<HTMLButtonElement>('button[aria-label="Main navigation"]')!.click());
-    expect([...bar.querySelectorAll('nav a')].map((a) => a.getAttribute('href'))).toEqual(['/home', '/money', '/uc/account', '/help']);
+    expect([...bar.querySelectorAll('nav a')].map((a) => a.getAttribute('href'))).toEqual([
+      '/home',
+      '/trade',
+      '/money',
+      '/uc/account',
+      '/help',
+    ]);
   } finally {
     act(() => root.unmount());
     host.remove();

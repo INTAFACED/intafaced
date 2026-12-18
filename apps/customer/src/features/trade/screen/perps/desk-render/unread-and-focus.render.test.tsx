@@ -17,7 +17,8 @@ describe('/trade/perps with reads that have not answered', () => {
     render(perps());
     tabTo('Positions');
     const failed = positionsPanel().textContent ?? '';
-    expect(positionsPanel().querySelector('[data-testid="venue-read-problem"]')?.textContent).toContain('TEST positions down');
+    expect(positionsPanel().querySelector('[data-testid="venue-read-problem"]')?.textContent).toContain('TEST Venue isn’t answering');
+    expect(failed, 'the adapter’s raw words stay in the log (#16141)').not.toContain('TEST positions down');
     expect(failed).not.toContain('No open position');
     expect(positionsPanel().querySelector('[data-testid="perps-empty-positions"]')).toBeNull();
     expect(flatten()?.querySelector('button')?.getAttribute('aria-disabled')).toBe('true');
@@ -46,7 +47,7 @@ describe('/trade/perps with reads that have not answered', () => {
     mockState.positionsRead = 'failed-kept';
     act(() => root!.render(perps()));
     expect(positionsPanel().querySelector('tr[data-symbol="ETH-PERP"]')).not.toBeNull();
-    expect(positionsPanel().querySelector('[data-testid="venue-read-problem"]')?.textContent).toContain('TEST positions down');
+    expect(positionsPanel().querySelector('[data-testid="venue-read-problem"]')?.textContent).toContain('TEST Venue isn’t answering');
     expect(positionsPanel().querySelector('[data-testid="venue-as-of"]')).not.toBeNull();
   });
 });
