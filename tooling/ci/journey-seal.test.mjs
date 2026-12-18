@@ -4831,15 +4831,28 @@ test('sealPull blocks stale-main crossing PRs (#4834 #15134->#15315, #15322->#15
     [],
     'two services that every journey starts do not cross by that alone',
   );
-  for (const [pr, main] of [
-    [['services/svc-pay/src/index.ts'], ['packages/contracts/src/identity.ts']],
-    [['packages/contracts/src/identity.ts'], ['services/svc-pay/src/index.ts']],
+  for (const [code, under] of [
+    ['services/svc-pay/src/index.ts', 'packages/contracts/src/identity.ts'],
+    ['services/svc-pay/src/index.ts', 'packages/ledger-client/src/index.ts'],
+    ['crates/svc-bank/src/lib.rs', 'packages/ledger-client/src/index.ts'],
+    ['services/svc-pay/src/index.ts', 'crates/svc-ledger/src/lib.rs'],
+    ['crates/svc-bank/src/lib.rs', 'crates/service-kit/src/lib.rs'],
+    ['services/svc-pay/src/index.ts', 'packages/market-data/src/index.ts'],
   ])
-    assert.deepEqual(
-      staleCrossing(pr, main),
-      ['contracts-vs-service'],
-      'a service proven against the old contract is proven again once the contract changes, whichever side changed it',
-    );
+    for (const [pr, main] of [
+      [code, under],
+      [under, code],
+    ])
+      assert.match(
+        staleCrossing([pr], [main]).join(),
+        /^depends\(/,
+        `${code} was proven on the old ${under}, so it is proven again once that changes, whichever side changed it`,
+      );
+  assert.deepEqual(
+    staleCrossing(['services/svc-support/src/index.ts'], ['crates/svc-ledger/src/lib.rs']),
+    [],
+    'a service that never reaches the ledger does not cross it',
+  );
   assert.match(
     staleCrossing(
       ['services/svc-identity/src/index.ts', 'packages/contracts/src/identity.ts'],
