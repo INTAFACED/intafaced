@@ -138,7 +138,7 @@ function CoinPage({
   const stable = PAR_ASSETS.has(asset);
   const coin = useMemo(() => coinMarkets(asset, stable, spot, perpetuals), [asset, stable, spot, perpetuals]);
   const quotes = coin.spot.map((m) => m.quote);
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [chosen, setChosen] = useState(() => new URLSearchParams(window.location.search).get('quote'));
   const symbols = [...coin.spot, ...(coin.perpetual ? [coin.perpetual] : [])].map((m) => m.symbol);
   const venueStates = useVenueTickerStates(symbols);
   const ownStates: Readonly<Record<string, Loadable<TickerRow>>> = useTickerStates(venueStates ? [] : symbols);
@@ -163,13 +163,13 @@ function CoinPage({
 
   const keys = market ? (
     <>
-      {isHiddenPath('/trade/buy') ? null : (
+      {perpetual || (venue && market.quote !== 'USDC') || isHiddenPath('/trade/buy') ? null : (
         <Key variant={wide ? 'grey' : 'lime'} href={`/trade/buy?asset=${encodeURIComponent(asset)}`} data-testid="buy-button">
           <Icon name="trade" small />
           {t('Buy or sell')}
         </Key>
       )}
-      {deskHref ? (
+      {deskHref && !isHiddenPath(deskHref) ? (
         <Key variant="grey" href={deskHref} data-testid="trade-button">
           <Icon name="desk" small />
           {t('Trade on the desk')}

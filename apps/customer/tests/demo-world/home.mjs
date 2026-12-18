@@ -58,7 +58,14 @@ const tickerOf = (symbol, last, open, volume) => ({
 
 function recordedDay(calls, symbol) {
   const rows = listed(calls, `/api/v1/venue/candles?interval=1h&limit=240&symbol=${symbol}`)?.value;
-  return rows?.length > 24 ? { last: Number(rows.at(-1).closePrice), open: Number(rows.at(-25).closePrice) } : null;
+  if (!rows || rows.length <= 24) return null;
+  const day = rows.slice(-24);
+  return {
+    last: Number(rows.at(-1).closePrice),
+    open: Number(rows.at(-25).closePrice),
+    high: String(Math.max(...day.map((r) => Number(r.highPrice)))),
+    low: String(Math.min(...day.map((r) => Number(r.lowPrice)))),
+  };
 }
 
 export function homeWorld(calls, { now, eth, total }) {
@@ -75,7 +82,12 @@ export function homeWorld(calls, { now, eth, total }) {
   ]) {
     const day = recordedDay(calls, symbol);
     if (day)
-      tickers[symbol] = { ...tickerOf(symbol, day.last, day.open, volume ?? tickers[symbol]?.quoteVolume), ...without(tickers[symbol]) };
+      tickers[symbol] = {
+        ...tickerOf(symbol, day.last, day.open, volume ?? tickers[symbol]?.quoteVolume),
+        high: day.high,
+        low: day.low,
+        ...without(tickers[symbol]),
+      };
   }
   for (const m of added) tickers[m.symbol] = tickerOf(m.symbol, m.last, Number((m.last / (1 + m.move)).toFixed(6)), m.volume);
   const states = listed(calls, '/api/v1/venue/market-states');

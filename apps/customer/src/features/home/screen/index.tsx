@@ -1,5 +1,19 @@
+import { DESK_PATH } from '../../../app/way-in';
 import { useMemo, useState, type ReactNode } from 'react';
-import { AreaKey, Col, Figures, Grid, IconKey, ActionBar, HeroBalance, Sheet, Skel, type QuickAction } from '@intafaced/ui/app';
+import {
+  AreaKey,
+  Col,
+  Ledger,
+  LedgerLine,
+  PanelLink,
+  Grid,
+  IconKey,
+  ActionBar,
+  HeroBalance,
+  Sheet,
+  Skel,
+  type QuickAction,
+} from '@intafaced/ui/app';
 import { AppScope } from '../../../shared/app-system';
 import { navigate } from '../../../app/location';
 import { isTestBuild } from '../../../shared/test-build';
@@ -15,7 +29,6 @@ import {
   dec,
   isHiddenPath,
   num,
-  useActivity,
   useMarketCatalogue,
   moneyUnitOf,
   useHomePortfolio,
@@ -64,7 +77,6 @@ const ACTIONS_FOR: Record<ActionMode, readonly ActionId[]> = {
   new: ['deposit', 'trade'],
   refused: ['deposit'],
 };
-const DESK = '/trade';
 
 function HomeActions({ mode, onMove }: { mode: ActionMode; onMove: (start: MoveStart) => void }) {
   const { t } = commandCopy.useCopy();
@@ -72,9 +84,9 @@ function HomeActions({ mode, onMove }: { mode: ActionMode; onMove: (start: MoveS
     deposit: { id: 'deposit', label: t('Deposit'), icon: 'deposit', onPress: () => onMove('deposit') },
     withdraw: { id: 'withdraw', label: t('Withdraw'), icon: 'withdraw', onPress: () => onMove('withdraw') },
     pay: { id: 'pay', label: t('Pay yourself'), icon: 'pay', onPress: () => onMove('pay') },
-    trade: { id: 'trade', label: t('Trade'), icon: 'swap', onPress: () => navigate(DESK) },
+    trade: { id: 'trade', label: t('Trade'), icon: 'trade', onPress: () => navigate(DESK_PATH) },
   };
-  const live = ACTIONS_FOR[mode].filter((id) => id !== 'trade' || !isHiddenPath(DESK)).map((id) => all[id]);
+  const live = ACTIONS_FOR[mode].filter((id) => id !== 'trade' || !isHiddenPath(DESK_PATH)).map((id) => all[id]);
   return (
     <div data-testid="home-actions" data-count={live.length}>
       <ActionBar actions={live} />
@@ -238,42 +250,44 @@ function StandingStrip({ hidden, onSpendable }: { hidden: boolean; onSpendable: 
             ? t('Not valued')
             : null;
     return [
-      {
-        label: id === 'wallet' ? t('Your wallet') : t('Trading account'),
-        ...(id === 'venue' ? { phoneLabel: t('Trading') } : {}),
-        value: !hidden && word ? <span className="app-t2">{word}</span> : <Shown value={num.money(part.valueUsd ?? '0')} hidden={hidden} />,
-      },
+      <LedgerLine
+        key={id}
+        icon={id === 'wallet' ? 'wallet' : 'trade'}
+        href={isHiddenPath('/money') ? undefined : id === 'wallet' ? '/money?at=wallet' : '/money?at=trading'}
+        label={id === 'wallet' ? t('Your wallet') : t('Trading account')}
+        value={!hidden && word ? <span className="app-t2">{word}</span> : <Shown value={num.money(part.valueUsd ?? '0')} hidden={hidden} />}
+      />,
     ];
   });
-  if (hidden) {
-    items.push({ label: t('Spendable now'), value: <Shown value={null} hidden /> });
-  } else if (spendable) {
-    const reading = spendable.parts.some((part) => part.state === 'reading');
-    const figure =
-      spendable.total === null ? (
-        <span className="app-t2">{reading ? t('Reading') : t('Not read')}</span>
-      ) : (
-        <Shown value={num.money(spendable.total)} hidden={hidden} />
-      );
-    items.push({
-      label: t('Spendable now'),
-      value: (
-        <AreaKey testId="home-spendable" onPress={onSpendable}>
-          {figure}
-        </AreaKey>
-      ),
-    });
-  } else if (valuationUnavailable) {
-    items.push({
-      label: t('Spendable now'),
-      value: (
-        <AreaKey testId="home-spendable" onPress={onSpendable}>
-          <span className="app-t2">{home.t('View sources')}</span>
-        </AreaKey>
-      ),
-    });
-  }
-  return items.length > 0 ? <Figures items={items} label={t('Where it sits')} /> : null;
+  if (!items.length && !spendable && !valuationUnavailable && !hidden) return null;
+  const showSpendable = hidden || spendable || valuationUnavailable;
+  const reading = spendable?.parts.some((part) => part.state === 'reading');
+  return (
+    <Ledger
+      id="home-money-title"
+      title={t('Where it sits')}
+      action={isHiddenPath('/money') ? undefined : <PanelLink href="/money">{home.t('Assets')}</PanelLink>}
+    >
+      {showSpendable && (
+        <LedgerLine
+          label={t('Spendable now')}
+          icon="money"
+          triggerTestId="home-spendable"
+          onPress={hidden ? undefined : onSpendable}
+          value={
+            hidden ? (
+              <Shown value={null} hidden />
+            ) : spendable?.total != null ? (
+              <Shown value={num.money(spendable.total)} hidden={false} />
+            ) : (
+              <span className="app-t2">{!spendable ? home.t('View sources') : reading ? t('Reading') : t('Not read')}</span>
+            )
+          }
+        />
+      )}
+      {items}
+    </Ledger>
+  );
 }
 
 function movedMost({ gainers, losers }: Moving, tickers: Record<string, TickerRow> | undefined): string | null {
@@ -290,7 +304,6 @@ function useHomeReads() {
   const portfolio = useHomePortfolio(moneyUnitOf(displayCurrency));
   const catalogue = useMarketCatalogue();
   const { markets, perpetuals, tickers } = catalogue;
-  const activity = useActivity();
   const activityLimit = useRecentActivityLimit();
   const spot = useMemo(() => (markets.status === 'ready' ? listings(markets.data) : []), [markets]);
   const openPerpetuals = useMemo(
@@ -322,7 +335,6 @@ function useHomeReads() {
     marketsLoading,
     marketsBroken,
     showMarkets,
-    activity,
     activityLimit,
     home,
     shows,
@@ -365,7 +377,6 @@ function HomeFace({
   marketsLoading,
   marketsBroken,
   showMarkets,
-  activity,
   activityLimit,
   home,
   shows,
@@ -447,7 +458,7 @@ function HomeFace({
 
   const panels: Record<HomePanelId, ReactNode> = {
     work: fresh ? (
-      <NextSteps {...next} busiest={movedMost(moving, tickerData)} desk={isHiddenPath(DESK) ? null : DESK} />
+      <NextSteps {...next} busiest={movedMost(moving, tickerData)} desk={isHiddenPath(DESK_PATH) ? null : DESK_PATH} />
     ) : (
       <NextStep {...next} />
     ),
@@ -463,7 +474,7 @@ function HomeFace({
           retry={markets.status === 'error' ? markets.retry : undefined}
         />
       ) : null,
-    activity: shows('activity') ? <ActivityPanel activity={activity} limit={activityLimit} hidden={hideBalances} /> : null,
+    activity: shows('activity') ? <ActivityPanel venue={launch} limit={activityLimit} hidden={hideBalances} /> : null,
   };
   const order = orderedPanels(home.layout);
   const [first, second, third] = order.map((id) => panels[id]);
@@ -484,15 +495,6 @@ function HomeFace({
         ) : null}
       </div>
       {refused || fresh ? null : <ValueRanges range={range} onRange={setRange} />}
-      {fresh ? null : (
-        <StandingStrip
-          hidden={hideBalances}
-          onSpendable={() => {
-            setSpent(true);
-            setSpending(true);
-          }}
-        />
-      )}
       {refused || fresh ? null : (
         <div className="app-history">
           <ValueChart range={range} hidden={hideBalances} />
@@ -519,6 +521,15 @@ function HomeFace({
           </Col>
           <Col span={7} stack="col">
             {hero}
+            {fresh ? null : (
+              <StandingStrip
+                hidden={hideBalances}
+                onSpendable={() => {
+                  setSpent(true);
+                  setSpending(true);
+                }}
+              />
+            )}
             {fresh ? <PositionsPreview /> : <OpenPositions hidden={hideBalances} />}
           </Col>
           <Col span={5} stack="col">

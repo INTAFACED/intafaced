@@ -83,6 +83,8 @@ export function useVenueConversion(owner: string, status: VenueUp) {
   const sending = useRef(false);
   const priceTurn = useRef(0);
   const shown = quote.state === 'ready' ? quote.quote : null;
+  const reviewSigner = reviewing && shown && !busy ? orderSigner() : null;
+  const sessionIssue = reviewSigner && 'refusal' in reviewSigner ? reviewSigner.refusal.message : null;
   const stale = shown ? now > Date.parse(shown.freshUntil) : false;
 
   function reset() {
@@ -268,6 +270,7 @@ export function useVenueConversion(owner: string, status: VenueUp) {
     priced,
     stale,
     reviewing,
+    sessionIssue,
     setReviewing,
     busy,
     message,
