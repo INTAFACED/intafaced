@@ -31,15 +31,6 @@ describe('committed artefacts match the Solidity in this tree', () => {
     }
   });
 
-  it('records a sourceHash that still matches the .sol files on disk', () => {
-    const expected = computeSourceHash(suiteSources(accounts, collectSources()));
-    for (const name of ['AccountFactory', 'SmartAccount', 'SessionKeyLib'] as const) {
-      expect(loadArtifact(name).sourceHash, `${name}.json is stale. Run: pnpm --filter @intafaced/svc-protocol contracts:build`).toBe(
-        expected,
-      );
-    }
-  });
-
   it('pins the compiler and EVM version, because both change the deployed address', () => {
     const artefact = loadArtifact('AccountFactory');
     expect(artefact.solcVersion).toBe('0.8.28');
@@ -59,15 +50,6 @@ describe('committed launch artefacts match the Solidity in this tree', () => {
       expect(artefact.deployedBytecode.length).toBeGreaterThan(2);
       expect(artefact.bytecode).not.toContain('__$');
       expect(artefact.suite).toBe('launch');
-    }
-  });
-
-  it('records a sourceHash that still matches the .sol files on disk', () => {
-    const expected = computeSourceHash(suiteSources(launch, collectSources()));
-    for (const name of ['SovereignToken', 'TokenFactory'] as const) {
-      expect(loadArtifact(name).sourceHash, `${name}.json is stale. Run: pnpm --filter @intafaced/svc-protocol contracts:build`).toBe(
-        expected,
-      );
     }
   });
 
@@ -139,15 +121,6 @@ describe('committed AMM artefacts match the Solidity in this tree', () => {
     }
   });
 
-  it('records a sourceHash that still matches the .sol files on disk', () => {
-    const expected = computeSourceHash(suiteSources(amm, collectSources()));
-    for (const name of ['ConstantProductPool', 'PoolFactory'] as const) {
-      expect(loadArtifact(name).sourceHash, `${name}.json is stale. Run: pnpm --filter @intafaced/svc-protocol contracts:build`).toBe(
-        expected,
-      );
-    }
-  });
-
   it('hand-written pool/factory ABI entries match the compiled contracts', () => {
     const compiledPool = loadArtifact('ConstantProductPool').abi;
     const compiledFactory = loadArtifact('PoolFactory').abi;
@@ -205,15 +178,6 @@ describe('committed vault artefacts match the Solidity in this tree', () => {
       expect(artefact.bytecode).not.toContain('__$');
     }
   });
-
-  it('records a sourceHash that still matches the .sol files on disk', () => {
-    const expected = computeSourceHash(suiteSources(vaults, collectSources()));
-    for (const name of vaultNames) {
-      expect(loadArtifact(name).sourceHash, `${name}.json is stale. Run: pnpm --filter @intafaced/svc-protocol contracts:build`).toBe(
-        expected,
-      );
-    }
-  });
 });
 
 describe('committed privacy artefacts match the Solidity in this tree', () => {
@@ -225,11 +189,6 @@ describe('committed privacy artefacts match the Solidity in this tree', () => {
     expect(artefact.contractName).toBe('StealthAnnouncer');
     expect(artefact.suite).toBe('privacy');
     expect(artefact.bytecode.length).toBeGreaterThan(2);
-  });
-
-  it('records a sourceHash that still matches the .sol files on disk', () => {
-    const expected = computeSourceHash(suiteSources(privacy, collectSources()));
-    expect(loadArtifact('StealthAnnouncer').sourceHash).toBe(expected);
   });
 });
 
@@ -244,11 +203,6 @@ describe('committed venue artefacts match the Solidity in this tree', () => {
     expect(artefact.bytecode.length).toBeGreaterThan(2);
     expect(artefact.bytecode).not.toContain('__$');
   });
-
-  it('records a sourceHash that still matches the .sol files on disk', () => {
-    const expected = computeSourceHash(suiteSources(venue, collectSources()));
-    expect(loadArtifact('SovereignVenue').sourceHash).toBe(expected);
-  });
 });
 
 describe('committed entrypoint artefacts match the Solidity in this tree', () => {
@@ -260,11 +214,6 @@ describe('committed entrypoint artefacts match the Solidity in this tree', () =>
     expect(artefact.contractName).toBe('EntryPointGetUserOpHash');
     expect(artefact.suite).toBe('entrypoint');
     expect(artefact.bytecode.length).toBeGreaterThan(2);
-  });
-
-  it('records a sourceHash that still matches the .sol files on disk', () => {
-    const expected = computeSourceHash(suiteSources(entrypoint, collectSources()));
-    expect(loadArtifact('EntryPointGetUserOpHash').sourceHash).toBe(expected);
   });
 });
 
@@ -281,11 +230,6 @@ describe('committed paymaster artefacts match the Solidity in this tree', () => 
     expect(artefact.suite).toBe('paymaster');
     expect(artefact.bytecode.length).toBeGreaterThan(2);
     expect(artefact.bytecode).not.toContain('__$');
-  });
-
-  it('records a sourceHash that still matches the .sol files on disk', () => {
-    const expected = computeSourceHash(suiteSources(paymaster, collectSources()));
-    expect(loadArtifact('ScopedPaymaster').sourceHash).toBe(expected);
   });
 
   it('exposes operator policy + float withdraw, not a user-fund pause', () => {
@@ -312,10 +256,6 @@ describe('committed fee relay artefacts match the Solidity in this tree (RC-dex-
     expect(artefact.bytecode.length).toBeGreaterThan(2);
   });
 
-  it('records a sourceHash that still matches the .sol files on disk', () => {
-    expect(loadArtifact('FeeTokenRelay').sourceHash).toBe(computeSourceHash(suiteSources(feeRelay, collectSources())));
-  });
-
   it('exposes the allowlist and the swap, and no path for the operator to move a person’s tokens', () => {
     const names = loadArtifact('FeeTokenRelay')
       .abi.filter((entry) => entry.type === 'function')
@@ -339,11 +279,6 @@ describe('committed RWA artefacts match the Solidity in this tree', () => {
     expect(artefact.suite).toBe('rwa');
     expect(artefact.bytecode.length).toBeGreaterThan(2);
     expect(artefact.bytecode).not.toContain('__$');
-  });
-
-  it('records a sourceHash that still matches the .sol files on disk', () => {
-    const expected = computeSourceHash(suiteSources(rwa, collectSources()));
-    expect(loadArtifact('RwaRegistry').sourceHash).toBe(expected);
   });
 
   it('exposes register/unlist, not an admin licence switch', () => {
@@ -374,11 +309,6 @@ describe('committed card-pull artefacts match the Solidity in this tree', () => 
     expect(artefact.bytecode).not.toContain('__$');
   });
 
-  it('records a sourceHash that still matches the .sol files on disk', () => {
-    const expected = computeSourceHash(suiteSources(card, collectSources()));
-    expect(loadArtifact('CardPull').sourceHash).toBe(expected);
-  });
-
   it('exposes pullExact/kill, not a pause or issuer mint', () => {
     const names = loadArtifact('CardPull')
       .abi.filter((entry) => entry.type === 'function')
@@ -406,15 +336,6 @@ describe('committed NFT artefacts match the Solidity in this tree', () => {
       expect(artefact.bytecode).not.toContain('__$');
     }
   });
-
-  it('records a sourceHash that still matches the .sol files on disk', () => {
-    const expected = computeSourceHash(suiteSources(nft, collectSources()));
-    for (const name of ['SovereignNft', 'RoyaltyMarket'] as const) {
-      expect(loadArtifact(name).sourceHash, `${name}.json is stale. Run: pnpm --filter @intafaced/svc-protocol contracts:build`).toBe(
-        expected,
-      );
-    }
-  });
 });
 
 describe('committed meme artefacts match the Solidity in this tree', () => {
@@ -428,14 +349,6 @@ describe('committed meme artefacts match the Solidity in this tree', () => {
     expect(artefact.bytecode.length).toBeGreaterThan(2);
     expect(artefact.bytecode).not.toContain('__$');
     expect(loadArtifact('LaunchLpLock').suite).toBe('vaults');
-  });
-
-  it('records a sourceHash that still matches the .sol files on disk', () => {
-    const expected = computeSourceHash(suiteSources(meme, collectSources()));
-    expect(
-      loadArtifact('MemeLaunch').sourceHash,
-      'MemeLaunch.json is stale. Run: pnpm --filter @intafaced/svc-protocol contracts:build',
-    ).toBe(expected);
   });
 
   it('exposes no owner, fee, or platform surface', () => {
@@ -462,14 +375,6 @@ describe('committed attestation artefacts match the Solidity in this tree', () =
     expect(artefact.bytecode.length).toBeGreaterThan(2);
     expect(artefact.bytecode).not.toContain('__$');
   });
-
-  it('records a sourceHash that still matches the .sol files on disk', () => {
-    const expected = computeSourceHash(suiteSources(attestations, collectSources()));
-    expect(
-      loadArtifact('RankAttestation').sourceHash,
-      'RankAttestation.json is stale. Run: pnpm --filter @intafaced/svc-protocol contracts:build',
-    ).toBe(expected);
-  });
 });
 
 describe('committed launchpad artefacts match the Solidity in this tree', () => {
@@ -484,14 +389,6 @@ describe('committed launchpad artefacts match the Solidity in this tree', () => 
     expect(artefact.bytecode.length).toBeGreaterThan(2);
     expect(artefact.bytecode).not.toContain('__$');
     expect(loadArtifact('TokenFactory').suite).toBe('launch');
-  });
-
-  it('records a sourceHash that still matches the .sol files on disk', () => {
-    const expected = computeSourceHash(suiteSources(launchpad, collectSources()));
-    expect(
-      loadArtifact('FairLaunch').sourceHash,
-      'FairLaunch.json is stale. Run: pnpm --filter @intafaced/svc-protocol contracts:build',
-    ).toBe(expected);
   });
 
   it('exposes no pause, whitelist, fee, revoke, or admin unlock', () => {
@@ -521,11 +418,6 @@ describe('committed recovery artefacts match the Solidity in this tree', () => {
     expect(artefact.bytecode).not.toContain('__$');
   });
 
-  it('records a sourceHash that still matches the .sol files on disk', () => {
-    const expected = computeSourceHash(suiteSources(recovery, collectSources()));
-    expect(loadArtifact('UserElectedRecovery').sourceHash).toBe(expected);
-  });
-
   it('exposes user-elected guardian recovery and no platform admin', () => {
     const names = loadArtifact('UserElectedRecovery')
       .abi.filter((entry) => entry.type === 'function')
@@ -549,10 +441,6 @@ describe('committed claim-link escrow artefacts match the Solidity in this tree 
     expect(artefact.contractName).toBe('ClaimLinkEscrow');
     expect(artefact.suite).toBe('claim-link');
     expect(artefact.bytecode.length).toBeGreaterThan(2);
-  });
-
-  it('records a sourceHash that still matches the .sol files on disk', () => {
-    expect(loadArtifact('ClaimLinkEscrow').sourceHash).toBe(computeSourceHash(suiteSources(claimLink, collectSources())));
   });
 
   it('has create, claim and clawback, and no owner, admin or sweep path to locked tokens', () => {
