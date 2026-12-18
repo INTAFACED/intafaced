@@ -38,7 +38,11 @@ import {
 import type { StoredVenueAction } from './prepared-action-store.js';
 import { agentSignerOf, orderSigner } from './request-signer.js';
 
-export type ProtectionKind = 'take_profit' | 'stop_loss' | 'stop_market' | 'stop_limit' | 'trailing_stop';
+export type ProtectionKind = 'take_profit' | 'take_profit_limit' | 'stop_loss' | 'stop_market' | 'stop_limit' | 'trailing_stop';
+
+const roleOf = (kind: ProtectionKind): 'take_profit' | 'stop_loss' =>
+  kind === 'take_profit' || kind === 'take_profit_limit' ? 'take_profit' : 'stop_loss';
+const atLimit = (kind: ProtectionKind): boolean => kind === 'stop_limit' || kind === 'take_profit_limit';
 export type ProtectionSource = 'mark' | 'last' | 'index';
 
 export type ProtectionErrorCode =
@@ -74,6 +78,7 @@ export class ProtectionError extends Error {
 
 const FIELDS: Readonly<Record<ProtectionKind, readonly ('triggerPrice' | 'limitPrice' | 'trailingDistance')[]>> = {
   take_profit: ['triggerPrice'],
+  take_profit_limit: ['triggerPrice', 'limitPrice'],
   stop_loss: ['triggerPrice'],
   stop_market: ['triggerPrice'],
   stop_limit: ['triggerPrice', 'limitPrice'],
@@ -309,7 +314,7 @@ function requireRightSide(at: {
   words: string;
   now?: boolean;
 }): void {
-  const above = (at.kind === 'take_profit') === (at.side === 'sell');
+  const above = (roleOf(at.kind) === 'take_profit') === (at.side === 'sell');
   if (above ? compare(at.triggerPrice, at.against) > 0 : compare(at.triggerPrice, at.against) < 0) return;
   throw new ProtectionError(
     'trade.protection_wrong_side',
@@ -418,18 +423,18 @@ export class VenueProtections {
 
   async create(principal: Principal, req: ProtectionRequest, region = ''): Promise<ProtectionCreated> {
     if (typeof req.kind !== 'string' || !KINDS.has(req.kind))
-      bad('kind must be take_profit, stop_loss, stop_market, stop_limit or trailing_stop');
+      bad('kind must be take_profit, take_profit_limit, stop_loss, stop_market, stop_limit or trailing_stop');
     const kind = req.kind as ProtectionKind;
     for (const field of PRICE_FIELDS) {
       const given = req[field] !== undefined && req[field] !== null && req[field] !== '';
       if (given && !FIELDS[kind].includes(field)) {
-        throw new ProtectionError('trade.conditional_field_unsupported', `a ${kind.replace('_', ' ')} does not take ${field}`, 400);
+        throw new ProtectionError('trade.conditional_field_unsupported', `a ${kind.replaceAll('_', ' ')} does not take ${field}`, 400);
       }
-      if (!given && FIELDS[kind].includes(field)) bad(`a ${kind.replace('_', ' ')} needs ${field}`);
+      if (!given && FIELDS[kind].includes(field)) bad(`a ${kind.replaceAll('_', ' ')} needs ${field}`);
     }
     if (req.side !== 'buy' && req.side !== 'sell') bad('side must be buy or sell');
     const side = req.side;
-    if (kind !== 'stop_limit') requireCloseSlippageBps(this.deps.closeSlippageBps);
+    if (!atLimit(kind)) requireCloseSlippageBps(this.deps.closeSlippageBps);
     if (typeof req.symbol !== 'string' || req.symbol.trim() === '') bad('symbol is required');
     const symbol = req.symbol;
     const source = (req.triggerSource ?? 'mark') as ProtectionSource;
@@ -473,7 +478,7 @@ export class VenueProtections {
         if (source === 'index' || !(market.triggerSources ?? []).includes(source)) {
           throw new ProtectionError(
             'trade.trigger_source_unset',
-            `${venue.venue.displayName} judges no ${kind.replace('_', ' ')} on the ${sourceWords(source)} for ${symbol}`,
+            `${venue.venue.displayName} judges no ${kind.replaceAll('_', ' ')} on the ${sourceWords(source)} for ${symbol}`,
             400,
           );
         }
@@ -497,7 +502,7 @@ export class VenueProtections {
       if (!entry || entry.symbol !== symbol || entry.reduceOnly || compare(entry.filled, ZERO) <= 0) {
         throw new ProtectionError(
           'trade.attached_entry_unfilled',
-          `${venue.venue.displayName} links no exit to an entry that has filled nothing: set the ${kind.replace('_', ' ')} once it fills, from the position's exit orders. Nothing was saved.`,
+          `${venue.venue.displayName} links no exit to an entry that has filled nothing: set the ${kind.replaceAll('_', ' ')} once it fills, from the position's exit orders. Nothing was saved.`,
           409,
         );
       }
@@ -534,7 +539,7 @@ export class VenueProtections {
     if (!venueTakes && !engineTakes) {
       throw new ProtectionError(
         'trade.trigger_source_unset',
-        `${venue.venue.displayName} judges no ${kind.replace('_', ' ')} on the ${sourceWords(source)} for ${symbol}, and our engine reads only the venue's mark and index`,
+        `${venue.venue.displayName} judges no ${kind.replaceAll('_', ' ')} on the ${sourceWords(source)} for ${symbol}, and our engine reads only the venue's mark and index`,
         400,
       );
     }
@@ -551,7 +556,7 @@ export class VenueProtections {
 
     if (replaces !== null && !venueTakes) bad('only an exit that rests on the venue replaces a resting one');
     if (venueTakes) {
-      const role = kind === 'take_profit' ? 'take_profit' : 'stop_loss';
+      const role = roleOf(kind);
       const replaced =
         replaces === null
           ? null
@@ -575,10 +580,10 @@ export class VenueProtections {
         kind: 'place_order',
         symbol,
         side,
-        type: kind === 'stop_limit' ? 'limit' : 'market',
+        type: atLimit(kind) ? 'limit' : 'market',
         amount: quantity,
-        price: kind === 'stop_limit' ? (limitPrice as Amount) : this.worstPrice(side, triggerPrice as Amount, market.tickSize),
-        timeInForce: kind === 'stop_limit' ? 'GTC' : 'IOC',
+        price: atLimit(kind) ? (limitPrice as Amount) : this.worstPrice(side, triggerPrice as Amount, market.tickSize),
+        timeInForce: atLimit(kind) ? 'GTC' : 'IOC',
         reduceOnly: true,
         trigger: {
           price: triggerPrice as Amount,
@@ -605,7 +610,7 @@ export class VenueProtections {
     if (!agent.approved) {
       throw new ProtectionError(
         'trade.protection_agent_unapproved',
-        `a ${kind.replace('_', ' ')} on the ${sourceWords(source)} runs on our engine, which needs your agent permission on ${venue.venue.displayName}: approve it in your wallet first`,
+        `a ${kind.replaceAll('_', ' ')} on the ${sourceWords(source)} runs on our engine, which needs your agent permission on ${venue.venue.displayName}: approve it in your wallet first`,
         409,
       );
     }
@@ -1218,7 +1223,7 @@ function engineView(row: EngineProtection, order: UserVenueOrder | null): Protec
 }
 
 function venueView(o: VenueOrderByKey): ProtectionView | null {
-  const m = /^protection:0x[0-9a-f]{40}:(take_profit|stop_loss|stop_market|stop_limit):(.+)$/.exec(o.actionKey);
+  const m = /^protection:0x[0-9a-f]{40}:(take_profit_limit|take_profit|stop_loss|stop_market|stop_limit):(.+)$/.exec(o.actionKey);
   if (!m || !o.order?.trigger) return null;
   const order = o.order;
   const trigger = order.trigger!;
@@ -1246,7 +1251,7 @@ function venueView(o: VenueOrderByKey): ProtectionView | null {
     quantity: formatAmount(order.amount),
     triggerSource: trigger.source,
     triggerPrice: formatAmount(trigger.price),
-    limitPrice: kind === 'stop_limit' ? formatAmount(order.price) : null,
+    limitPrice: atLimit(kind) ? formatAmount(order.price) : null,
     trailingDistance: null,
     currentTrigger: null,
     status,
