@@ -188,7 +188,7 @@ import {
 import { P2P_COPY, resolveP2pCopy } from './user-copy.js';
 import type { DelistReason, DenialSink, InstrumentHeader } from './instrument-service.js';
 import { recordSwallowed, withMoneySpan, withSpan } from './tracing.js';
-import { affiliateLegAfterP2pRelease, NoopAffiliateAccrue, type AffiliateAccruePort, type AffiliateP2pFeeLeg } from './affiliate-accrue.js';
+import { affiliateLegAfterP2pRelease, type AffiliateAccruePort, type AffiliateP2pFeeLeg } from './affiliate-accrue.js';
 import { fireAffiliatePayout, NoopAffiliatePayout, type AffiliatePayoutPort } from './affiliate-payout.js';
 import { nextReminderAt, type ReminderPolicy, type ReminderState } from './seller-reminders.js';
 import { assertMismatchAmount, classifyMismatch, type MismatchKind, type MismatchReport } from './amount-mismatch.js';
@@ -1304,7 +1304,7 @@ export class P2pService {
   private readonly exportPolicy: ExportPolicy;
   private readonly merchantStatusOf: ((userId: string) => Promise<MerchantStatus | null>) | undefined;
   private readonly instruments: TradeInstrumentAttacher;
-  private readonly affiliateAccrue: AffiliateAccruePort;
+  private readonly affiliateAccrue: AffiliateAccruePort | undefined;
   private readonly affiliatePayout: AffiliatePayoutPort;
   private readonly verificationLimits: VerificationLimitConfig;
   private readonly securityChangeLockSeconds: number | null;
@@ -1350,7 +1350,7 @@ export class P2pService {
     this.followerNoticesPerDay = options.followerNoticesPerDay;
     this.exportPolicy = options.exportPolicy ?? {};
     this.merchantStatusOf = options.merchantStatusOf;
-    this.affiliateAccrue = options.affiliateAccrue ?? new NoopAffiliateAccrue();
+    this.affiliateAccrue = options.affiliateAccrue;
     this.affiliatePayout = options.affiliatePayout ?? new NoopAffiliatePayout();
     this.verificationLimits = options.verificationLimits ?? { status: 'absent' };
     this.securityChangeLockSeconds = options.securityChangeLockSeconds ?? null;
@@ -4591,6 +4591,7 @@ export class P2pService {
   }
 
   private async recordAndDeliverP2pAffiliateAccrual(trade: TradeRecord, fee: Amount): Promise<void> {
+    if (!this.affiliateAccrue) return;
     const legs = affiliateLegAfterP2pRelease({
       tradeId: trade.id,
       sellerId: trade.sellerId,
@@ -4611,18 +4612,15 @@ export class P2pService {
           `,
       );
       if (rows[0]) {
-        await this.deliverP2pAffiliateAccrualRow(rows[0]);
+        await this.deliverP2pAffiliateAccrualRow(this.affiliateAccrue, rows[0]);
       }
     }
   }
 
-  private async deliverP2pAffiliateAccrualRow(row: {
-    fee_event_id: string;
-    trade_id: string;
-    user_id: string;
-    fee_amount: string;
-    fee_asset: string;
-  }): Promise<{ delivered: true } | { delivered: false; error: unknown }> {
+  private async deliverP2pAffiliateAccrualRow(
+    accrue: AffiliateAccruePort,
+    row: { fee_event_id: string; trade_id: string; user_id: string; fee_amount: string; fee_asset: string },
+  ): Promise<{ delivered: true } | { delivered: false; error: unknown }> {
     const leg: AffiliateP2pFeeLeg = {
       feeEventId: row.fee_event_id,
       userId: row.user_id,
@@ -4630,7 +4628,7 @@ export class P2pService {
       feeAsset: row.fee_asset,
     };
     try {
-      await this.affiliateAccrue.accrueP2pFee(leg);
+      await accrue.accrueP2pFee(leg);
     } catch (err) {
       const msg = (err instanceof Error ? err.message : String(err)).slice(0, 500);
       try {
@@ -4674,6 +4672,7 @@ export class P2pService {
     failures: SweepFailure[];
   }> {
     const lim = assertSweepSettlementsLimit(limit);
+    if (!this.affiliateAccrue) return { accrued: 0, handed: [], failures: [] };
     const owed = inlineSchema39.parse(
       await this.sql`
           SELECT fee_event_id, trade_id, user_id, fee_amount::text AS fee_amount, fee_asset
@@ -4686,7 +4685,7 @@ export class P2pService {
     const handed: string[] = [];
     const failures: SweepFailure[] = [];
     for (const row of owed) {
-      const result = await this.deliverP2pAffiliateAccrualRow(row);
+      const result = await this.deliverP2pAffiliateAccrualRow(this.affiliateAccrue, row);
       if (result.delivered) {
         handed.push(row.fee_event_id);
       } else {
