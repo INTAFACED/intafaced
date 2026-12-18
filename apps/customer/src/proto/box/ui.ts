@@ -135,10 +135,10 @@ const withDraft = (s: FormSpec): FormSpec => {
       stopLoss: s.stopLoss || kept.stopLoss || '',
     };
   }
-  if ('amount' in s && !s.amount && kept.amount) {
+  if (!s.amount && kept.amount) {
     if (s.form === 'trade') return { ...s, amount: kept.amount, unit: s.unit ?? kept.unit };
     if (s.form === 'deposit' || s.form === 'withdraw') return { ...s, amount: kept.amount, method: s.method ?? kept.method };
-    return { ...s, amount: kept.amount } as FormSpec;
+    return { ...s, amount: kept.amount };
   }
   return s;
 };

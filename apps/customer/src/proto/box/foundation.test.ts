@@ -154,6 +154,11 @@ describe('foundation', () => {
     openForm(spec);
     editForm({ ...spec, amount: '120' });
     expect(getDraft(spec)?.amount).toBe('120');
+    closeBox(false);
+    openBox();
+    openForm({ form: 'trade', side: 'buy', coin: 'BTC' });
+    const reopened = getUi().stack.at(-1);
+    expect(reopened?.v === 'form' && reopened.spec.form === 'trade' ? reopened.spec.amount : '').toBe('120');
 
     const stalePlan = planOf(spec)!;
     const liveSpec: FormSpec = { ...spec, amount: '120' };
