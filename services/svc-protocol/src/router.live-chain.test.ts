@@ -38,7 +38,7 @@ describe.skipIf(!reachable)('svc-protocol against a real chain', () => {
 
   const ownerAccount = suiteAccount(import.meta.url);
 
-  let chainClock = new Date();
+  let chainClock = new Date(0);
   const chainNow = async (): Promise<number> => {
     const seconds = Number((await clients.publicClient.getBlock()).timestamp);
     chainClock = new Date(seconds * 1000);
