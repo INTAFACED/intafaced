@@ -1,8 +1,7 @@
 import type { AppTab, ShellLinks } from '@intafaced/ui/app';
 import { findRoom, type Door } from './navigation';
-import { DESK_PATH } from './way-in';
 
-export const APP_LINKS: ShellLinks = { home: '/home', trade: DESK_PATH, money: '/money', account: '/uc/account' };
+export const APP_LINKS: ShellLinks = { home: '/home', trade: '/trade', money: '/money', account: '/uc/account' };
 
 export function appMenuLinks(): string[] {
   return [...Object.values(APP_LINKS), '/help'];

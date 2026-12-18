@@ -177,8 +177,10 @@ export interface Card {
 
 export function marketTarget(market: MarketData, mode: Mode, isHidden: (path: string) => boolean, signedIn = true): string | null {
   const desk = `/trade/spot/${normalizePair(market.symbol)}`;
-  if (market.venue) return isHidden(desk) ? null : desk;
-  if (mode === 'simple' && signedIn && !isHidden('/coin/:asset')) return `/coin/${encodeURIComponent(market.base)}`;
+  const simpleBuys = !market.venue || (market.quote === 'USDC' && !market.limitOnly);
+  if (!simpleBuys) return isHidden(desk) ? null : desk;
+  const coin = `/coin/${encodeURIComponent(market.base)}${market.venue ? `?quote=${encodeURIComponent(market.quote)}` : ''}`;
+  if (mode === 'simple' && signedIn && !isHidden('/coin/:asset')) return coin;
   if (mode === 'simple' && !isHidden('/trade/buy')) return `/trade/buy?asset=${encodeURIComponent(market.base)}`;
   return isHidden(desk) ? null : desk;
 }

@@ -61,7 +61,7 @@ describe("the beta's menus", () => {
     expect(shownRooms.has('/trade/futures')).toBe(true);
     expect(betaHides('/trade/futures', betaList)).toBe(false);
     expect(betaHides('/trade/futures/BTC-PERP', betaList)).toBe(false);
-    expect(APP_LINKS.trade, 'the Trade tab and key open the desk').toBe('/trade/futures');
+    expect(APP_LINKS.trade, 'the Trade tab and key open the markets list (#16126)').toBe('/trade');
     const moreTrade = allServices().find((group) => group.id === 'Trade');
     expect(moreTrade?.rooms.map((room) => room.path)).toContain('/trade/futures');
     expect(searchRooms('perp', 'Personal').map((room) => room.path)).toContain('/trade/futures');

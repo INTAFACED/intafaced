@@ -65,7 +65,7 @@ describe('Not found (#15411, app-states.html#notfound)', () => {
     expect(named('Go home')?.getAttribute('href')).toBe('/home');
     expect(named('Agents')?.getAttribute('href')).toBe('/agents');
     expect(named('Money')?.getAttribute('href')).toBe('/money');
-    expect(named('Trade on the desk')?.getAttribute('href')).toBe('/trade/futures');
+    expect(named('Pro Desk')?.getAttribute('href')).toBe('/trade/futures');
 
     const field = () => host.querySelector<HTMLButtonElement>('button.tb-search');
     const search = () => document.body.querySelector<HTMLInputElement>('input[role="combobox"]');
