@@ -19,13 +19,10 @@ later. Otherwise: Telegram → branch → PR (CONTRIBUTING.md §4).
 
 <!-- What it unblocks, or what breaks without it. -->
 
-## Doctrine
+## What it serves
 
-<!-- Which section of the founding document governs this (INTAFACED_DEFINITIVE_BUILD.md,
-     private, in INTAFACED/project-state at product/). If none does,
-     say so — that itself is worth knowing before anyone starts. -->
-
-Section: §
+<!-- The journey step or the owner's decision this serves. If there is none,
+     say so: that itself is worth knowing before anyone starts. -->
 
 ## Open questions
 
