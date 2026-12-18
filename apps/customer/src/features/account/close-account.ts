@@ -34,6 +34,9 @@ export const BLOCKER_KEYS: Readonly<Record<string, string>> = {
   open_offer: 'blockOffer',
   open_trade: 'blockTrade',
   open_dispute: 'blockDispute',
+  open_withdrawal_hold: 'blockWithdrawal',
+  open_screening_case: 'blockScreening',
+  open_deposit_hold: 'blockDeposit',
 };
 
 export const CLOSE_REFUSAL_KEYS: Readonly<Record<string, string>> = {

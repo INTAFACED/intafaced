@@ -11,6 +11,9 @@ const LABEL: Readonly<Record<string, string>> = {
   open_offer: 'open P2P offer',
   open_trade: 'open P2P trade',
   open_dispute: 'open P2P dispute',
+  open_withdrawal_hold: 'withdrawal not finished',
+  open_screening_case: 'open screening case',
+  open_deposit_hold: 'deposit not finished',
 };
 
 export function describeBlockers(blockers: readonly { code: string; count: number }[] | undefined): string | null {

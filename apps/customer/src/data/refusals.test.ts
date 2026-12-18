@@ -184,6 +184,30 @@ describe('wallet withdrawal refusals', () => {
   });
 });
 
+describe('a money move whose answer was lost (#16089)', () => {
+  // Catches: "Nothing was changed. Try again" for a move that may have gone through, so a customer sends twice; the kind is a valid string either way, so types and lint pass.
+  it('never says nothing changed or to try again, and says where to look', () => {
+    const lost = [
+      ...Object.keys(EXACT).filter((code) => code.endsWith('_outcome_unknown')),
+      'bank.ledger_outcome_unknown',
+      'bank.global_outcome_unknown',
+      'bank.bills_outcome_unknown',
+      'pay.rail_outcome_unknown',
+      'pay.ledger_outcome_unknown',
+      'trade.market_outcome_unknown',
+      'never.seen_outcome_unknown',
+      'bank.partner_reply_lost',
+    ];
+    for (const code of lost) {
+      const { title, body, action } = refusalCopy(code, { helpHref: '/help' });
+      expect(`${title} ${body}`, code).not.toMatch(/nothing (was|has|is)|unchanged|again (in|later)|try again|can't be done/i);
+      expect(title, code).toMatch(/checking whether/i);
+      expect(body, code).toMatch(/don't send it again/i);
+      expect(action, code).toEqual({ label: 'Open activity', href: '/money/activity' });
+    }
+  });
+});
+
 describe('customer words', () => {
   it('no banned word is in any message refusals.ts gives, for every code the table sorts (as the E2E run checks)', () => {
     const codes = [
