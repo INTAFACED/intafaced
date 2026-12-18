@@ -68,6 +68,7 @@ export type PanelProps = {
   orderShown: string | null;
   liveCharts: () => ReadonlySet<string>;
   onChartHost: (panelId: string, host: SyncChartHost | null) => void;
+  unsavedChart: string | null;
 };
 
 const BOOK_BESIDE = 760;
@@ -91,6 +92,7 @@ export function LayoutPanel({
   orderShown,
   liveCharts,
   onChartHost,
+  unsavedChart,
   panel,
 }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
@@ -258,7 +260,7 @@ export function LayoutPanel({
             <PerpsChart
               view={chartView}
               chartOf={holdsOptions(desk) && same[0] === panel ? options : undefined}
-              own={own}
+              own={panel.id === unsavedChart ? undefined : own}
               onHost={(host) => onChartHost(panel.id, host)}
               market={shown}
               test={parts.status.test}
