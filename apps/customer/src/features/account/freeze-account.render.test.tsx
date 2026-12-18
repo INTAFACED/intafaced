@@ -72,13 +72,19 @@ async function show() {
 beforeEach(() => {
   Object.assign(state, { ended: false, compromised: false, secondsLeft: 0 });
 });
-afterEach(() => {
+const close = () => {
   act(() => root?.unmount());
   root = null;
   host.remove();
-});
+};
+afterEach(close);
 
 describe('Freeze your account: the confirmation', () => {
+  const press = async () => {
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="freeze__lift"]')!.click());
+    await settle();
+  };
+
   it('shows "You froze this account" from the freeze answer and reads nothing more on the ended session', async () => {
     await show();
     expect(host.querySelector('h2')?.textContent).toBe('Freeze your account');
@@ -93,20 +99,10 @@ describe('Freeze your account: the confirmation', () => {
     expect(card.querySelector('[role="status"]')?.textContent).toBe('Your account is frozen. You will be signed out.');
     expect(card.textContent).toContain('(Someone else may have access)');
     expect(host.querySelector('[data-testid="failure"]')).toBeNull();
-  });
-});
 
-describe('Reactivate after a compromise', () => {
-  const press = async () => {
-    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="freeze__lift"]')!.click());
-    await settle();
-  };
-  beforeEach(() => {
-    state.compromised = true;
-  });
-
-  // Catches: the reactivate button on a compromise freeze skipping the ask, or not saying a new password is needed; both render fine without it.
-  it('asks first, names who was told and where to set a new password, and does not lift during the wait', async () => {
+    // Catches: the reactivate button on a compromise freeze skipping the ask, or not saying a new password is needed; both render fine without it.
+    close();
+    Object.assign(state, { ended: false, compromised: true });
     state.secondsLeft = 3600;
     await show();
     await press();
@@ -114,10 +110,10 @@ describe('Reactivate after a compromise', () => {
     const asked = host.querySelector('[data-testid="freeze__lift-asked"]')!;
     expect(asked.textContent).toContain('We told p***@example.com, s***@example.com');
     expect(asked.querySelector('a')?.getAttribute('href')).toBe('/findPwd');
-  });
 
-  // Catches: a read on the session the lift just ended, which drops the person to a sign-in page with no word that it worked.
-  it('once lifted says every device was signed out and points to sign-in, reading nothing on the ended session', async () => {
+    // Catches: a read on the session the lift just ended, which drops the person to a sign-in page with no word that it worked.
+    close();
+    state.secondsLeft = 0;
     await show();
     await press();
     expect(calls).toEqual(['auth.selfFreezeStatus', 'selfFreezeManage.ask', 'selfFreezeManage.lift']);

@@ -1,4 +1,4 @@
-const BAD_VALUE_SOURCE = String.raw`(?:^|[\s:($€£¥])(?:NaN|undefined|-?Infinity)(?:$|[\s),.%])|\[object Object\]`;
+export const BAD_VALUE_SOURCE = String.raw`(?:^|[\s:($€£¥])(?:NaN|undefined|-?Infinity)(?:$|[\s),.%])|\[object Object\]`;
 const CRASH_BANNER_SOURCE = String.raw`\b(?:Something went wrong|Unexpected Application Error|Uncaught Error)\b`;
 const SESSION_ENDING_SOURCE = String.raw`\b(?:sign|log) ?out\b|\b(?:close|delete|freeze|lock)\b.*\baccount\b`;
 
