@@ -1,4 +1,5 @@
 import { DESK_PATH } from '../../../app/way-in';
+import { APP_LINKS } from '../../../app/app-links';
 import { useMemo, useState, type ReactNode } from 'react';
 import {
   AreaKey,
@@ -84,9 +85,9 @@ function HomeActions({ mode, onMove }: { mode: ActionMode; onMove: (start: MoveS
     deposit: { id: 'deposit', label: t('Deposit'), icon: 'deposit', onPress: () => onMove('deposit') },
     withdraw: { id: 'withdraw', label: t('Withdraw'), icon: 'withdraw', onPress: () => onMove('withdraw') },
     pay: { id: 'pay', label: t('Pay yourself'), icon: 'pay', onPress: () => onMove('pay') },
-    trade: { id: 'trade', label: t('Trade'), icon: 'trade', onPress: () => navigate(DESK_PATH) },
+    trade: { id: 'trade', label: t('Trade'), icon: 'trade', onPress: () => navigate(APP_LINKS.trade) },
   };
-  const live = ACTIONS_FOR[mode].filter((id) => id !== 'trade' || !isHiddenPath(DESK_PATH)).map((id) => all[id]);
+  const live = ACTIONS_FOR[mode].filter((id) => id !== 'trade' || !isHiddenPath(APP_LINKS.trade)).map((id) => all[id]);
   return (
     <div data-testid="home-actions" data-count={live.length}>
       <ActionBar actions={live} />

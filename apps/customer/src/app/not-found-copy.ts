@@ -7,7 +7,7 @@ const messages = {
   'Search for it': 'Search for it',
   Agents: 'Agents',
   Money: 'Money',
-  'Trade on the desk': 'Trade on the desk',
+  'Trade on the desk': 'Pro Desk',
   'Ways on': 'Ways on',
 } as const;
 
@@ -19,7 +19,7 @@ export const notFoundCopy: ReturnType<typeof defineCopy<typeof messages>> = defi
     'Search for it': 'Buscarlo',
     Agents: 'Agentes',
     Money: 'Dinero',
-    'Trade on the desk': 'Operar en el escritorio',
+    'Trade on the desk': 'Pro Desk',
     'Ways on': 'Seguir por aquí',
   },
   fr: {
@@ -29,7 +29,7 @@ export const notFoundCopy: ReturnType<typeof defineCopy<typeof messages>> = defi
     'Search for it': 'Le chercher',
     Agents: 'Agents',
     Money: 'Argent',
-    'Trade on the desk': 'Trader sur le bureau',
+    'Trade on the desk': 'Pro Desk',
     'Ways on': 'Pour continuer',
   },
 });

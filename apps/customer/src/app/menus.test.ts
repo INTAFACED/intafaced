@@ -14,8 +14,7 @@ describe('the Trade rooms the Trade dropdown listed, changed with the spine (pro
     expect(found('journal')).toContain('/trade/journal');
   });
 
-  it("opens the desk from the Trade tab, the phone bottom bar's Trade tab included, never an empty spot desk", () => {
-    expect(APP_LINKS.trade).toBe('/trade/futures');
-    expect(APP_LINKS.trade.startsWith('/trade/spot/'), APP_LINKS.trade).toBe(false);
+  it("opens the markets list from the Trade tab, the phone bottom bar's Trade tab included, never a desk (#16126)", () => {
+    expect(APP_LINKS.trade).toBe('/trade');
   });
 });

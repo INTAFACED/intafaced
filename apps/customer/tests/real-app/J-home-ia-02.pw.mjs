@@ -136,14 +136,15 @@ async function withOpsValueBlank(key, fn) {
 }
 
 const DESK = '/trade/futures';
+const MARKETS = '/trade';
 const TABS = [
   ['Home', '/home'],
-  ['Trade', DESK],
+  ['Trade', MARKETS],
   ['Money', '/money'],
   ['Account', '/uc/account'],
 ];
 
-test(`${J} #1 the top bar holds Home, Money, Account and one Trade key to the desk, the phone bar the four tabs; each opens a room the hosted beta shows, with no Pay, More or switch`, async ({
+test(`${J} #1 the top bar holds Home, Money, Account and one Trade key to the list of markets, where a coin leads to its Buy and Sell and Pro Desk has its own door, the phone bar the four tabs; each opens a room the hosted beta shows, with no Pay, More or switch`, async ({
   page,
   stepPicture,
 }) => {
@@ -162,7 +163,7 @@ test(`${J} #1 the top bar holds Home, Money, Account and one Trade key to the de
       .evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
   ).toEqual(TABS.map(([, href]) => href));
   const trade = bar.getByRole('link', { name: 'Trade', exact: true });
-  await expect(trade).toHaveAttribute('href', DESK);
+  await expect(trade).toHaveAttribute('href', MARKETS);
   for (const [, href] of TABS) expect(betaShows(href), `${href} is a room the beta shows`).toBe(true);
   // No Pay or More door, and neither switch: Simple/Pro and Exchange/Web3 are gone.
   await expect(bar.getByRole('link', { name: /^(Pay|More)$/ })).toHaveCount(0);
@@ -176,6 +177,20 @@ test(`${J} #1 the top bar holds Home, Money, Account and one Trade key to the de
     await mainNav(page).getByRole('link', { name, exact: true }).click();
     await openedRoom(page, href, `the ${name} tab`);
   }
+  // The list of markets Trade opens: a coin row leads to the coin's own page with its Buy and Sell, and not the desk, which has
+  // its own door with its name on it.
+  await page.goto('/home');
+  await mainNav(page).getByRole('link', { name: 'Trade', exact: true }).click();
+  await openedRoom(page, MARKETS, 'the Trade tab');
+  const proDesk = page.getByRole('link', { name: 'Pro Desk', exact: true });
+  await expect(proDesk, 'the markets list has one door named Pro Desk').toHaveCount(1);
+  await expect(proDesk).toHaveAttribute('href', DESK);
+  const coinRow = page.locator('tbody a[data-row-link][href^="/coin/"]').first();
+  await expect(coinRow, 'a coin row leads to its own page').toBeVisible({ timeout: 30_000 });
+  await coinRow.click();
+  await expect(page).toHaveURL((url) => url.pathname.startsWith('/coin/'));
+  await expect(page.getByTestId('buy-button'), "the coin's Buy and Sell").toHaveText('Buy or sell');
+  await expect(page.getByTestId('trade-button'), 'the desk, one press away under its name').toHaveText('Pro Desk');
   await page.goto('/home');
   await mainNav(page).getByRole('button', { name: 'Widgets', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Search', exact: true })).toBeVisible();
