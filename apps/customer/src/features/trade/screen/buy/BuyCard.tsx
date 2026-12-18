@@ -83,7 +83,7 @@ export function BuyCard({
   const [receipt, setReceipt] = useState<Receipt | null>(null);
 
   const coins = useMemo(() => (markets.status === 'ready' ? coinOptions(markets.data) : []), [markets]);
-  const coin = coins.find((option) => option.base === base) ?? coins[0] ?? null;
+  const coin = (base === null ? coins[0] : coins.find((option) => option.base === base)) ?? null;
 
   const frame = (children: React.ReactNode) => (
     <SheetFrame
@@ -104,6 +104,10 @@ export function BuyCard({
     const copy = refusalCopy(markets.code);
     return frame(state({ kind: 'refused', title: copy.title, body: copy.body, code: copy.reference, action: copy.action }));
   }
+  if (!coin && base !== null)
+    return frame(
+      state({ kind: 'empty', title: t('No coin matches', { query: base }), action: { label: t('Go to Markets'), href: '/trade' } }),
+    );
   if (!coin && venueSpot.length > 0) return frame(<VenueSpotSheet markets={venueSpot} />);
   if (!coin)
     return frame(

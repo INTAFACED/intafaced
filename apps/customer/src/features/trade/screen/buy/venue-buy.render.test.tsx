@@ -59,7 +59,11 @@ const PAIRS = {
 const rest = {
   fn: (async () => undefined) as (...args: unknown[]) => Promise<unknown>,
 };
-vi.mock('../futures/VenueProtect', () => ({ useExitSigner: () => () => ({ signer: undefined }) }));
+const session = { required: false };
+vi.mock('../futures/VenueProtect', () => ({
+  useExitSigner: () => () =>
+    session.required ? { refusal: { code: 'trade.venue_session_needed', message: 'Start a session first.' } } : { signer: undefined },
+}));
 vi.mock('../desk/VenueAccountPanel', () => ({ DepositDialog: () => <div data-testid="venue-deposit" /> }));
 vi.mock('../../../account', () => ({ EmailProofNotice: () => null, TradingHoldReason: () => null }));
 
@@ -72,6 +76,7 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
+  session.required = false;
   world.venue = 'on';
   world.balances = [{ asset: 'USDC', free: '25', locked: '0', total: '25' }];
   rest.fn = () => new Promise(() => undefined);
@@ -97,7 +102,7 @@ const VENUE_STATUS = {
   tradesSignedBy: 'session_key',
   venue: { id: 'test-hl', displayName: 'TEST venue' },
 } as Partial<VenueUp> as VenueUp;
-const render = () =>
+const render = (search = '', conversions: unknown[] = []) =>
   act(async () =>
     root.render(
       <TestPolledProvider
@@ -114,7 +119,7 @@ const render = () =>
                     ? { value: world.balances }
                     : key.startsWith('trade-wallet-cash:')
                       ? null
-                      : { conversions: [] }) as never,
+                      : { conversions }) as never,
           failure: null,
           reload: () => undefined,
         })}
@@ -142,7 +147,7 @@ const render = () =>
                 },
               }}
             >
-              <TradeBuyScreen search="" path="/trade/buy" params={{}} />
+              <TradeBuyScreen search={search} path="/trade/buy" params={{}} />
             </TestSessionProvider>
           </TestVenueProvider>
         </TestWalletProvider>
@@ -162,7 +167,7 @@ const quote = (quoteKey: string) => ({
   to: 'BTC',
   spend: '20',
   size: '19.9',
-  maxCost: '20',
+  maxCost: '19.98',
   bestPrice: { price: '1.002', asOf: new Date(TEST_NOW_MS).toISOString() },
   limitPrice: '1.012',
   slippageBps: 100,
@@ -176,6 +181,37 @@ const quote = (quoteKey: string) => ({
 });
 
 describe('/trade/buy on the venue (the beta)', () => {
+  // Catches: a link for an unavailable asset silently pricing the first coin in the list.
+  it.each(['buy', 'sell'])('keeps an unavailable %s request off the first listed coin', async (side) => {
+    await render('?asset=SOL&side=' + side);
+    expect(sheet().textContent).toContain('SOL');
+    expect(sheet().textContent).toContain('Trading pair unavailable');
+    expect(sheet().querySelector('[data-testid="coin-row"]')).toBeNull();
+    expect(sheet().querySelector('a[href="/trade"]')).not.toBeNull();
+  });
+
+  // Catches: a typed budget being presented as a final price before a fee is quoted.
+  // Catches: switching sides drops the chosen coin from the address, reopening a different ticket after refresh.
+  it('keeps the entered amount apart from a fee-inclusive quote, and keeps the requested coin on Buy and Sell with no order size in the URL', async () => {
+    const saved = window.location.href;
+    try {
+      await render('?asset=PURR');
+      await act(async () => type('20'));
+      const text = sheet().textContent;
+      expect(text).toContain('Available on spot');
+      expect(text).toContain('Order amount');
+      expect(text).toContain('Awaiting quote');
+      expect(text).not.toContain('What this will cost');
+      await act(async () => button('Sell')!.click());
+      expect(new URLSearchParams(window.location.search).get('asset')).toBe('PURR');
+      expect(new URLSearchParams(window.location.search).get('side')).toBe('sell');
+      expect(window.location.search).not.toContain('20');
+      expect(sheet().querySelector('[data-testid="coin-row"]')?.textContent).toContain('PURR');
+    } finally {
+      window.history.replaceState(null, '', saved);
+    }
+  });
+
   // Catches: the Trade sheet drawn as a page with no close key, opening on PURR while Bitcoin is listed, with the wallet and session blocks on its face; a screen's layout and its first coin are run-time choices no type or schema sees.
   it('is one sheet with a close key, opens on Bitcoin, and keeps the wallet and session one tap away', async () => {
     await render();
@@ -209,6 +245,78 @@ describe('/trade/buy on the venue (the beta)', () => {
     expect(button('Deposit USDC')).not.toBeNull();
   });
 
+  // Catches: reporting another fill as this order, resubmitting an already settled order, or losing the fee and return paths.
+  it('reopens the matching confirmed fill once and links to Activity and Money', async () => {
+    const at = new Date(TEST_NOW_MS).toISOString();
+    const fill = {
+      actionKey: 'done',
+      quoteId: 'filled',
+      kind: 'instant',
+      side: 'buy',
+      market: 'BTC/USDC',
+      from: 'USDC',
+      to: 'BTC',
+      venueClientOrderId: 'order-1',
+      limitPrice: '1.012',
+      state: 'filled',
+      fills: 1,
+      acceptedAt: at,
+      filledAt: at,
+      paid: { asset: 'USDC', amount: '20' },
+      received: { asset: 'BTC', amount: '19.9' },
+      venueFee: { asset: 'USDC', amount: '0.02' },
+      builderFee: null,
+    };
+    const requests: string[] = [];
+    rest.fn = async (path, _schema, options) => {
+      requests.push(String(path));
+      if (path === '/venue/convert/quote') return { ok: true, data: quote((options as { body: { quoteKey: string } }).body.quoteKey) };
+      if (path === '/venue/convert/accept')
+        return {
+          ok: true,
+          data: {
+            actionKey: 'done',
+            signed: true,
+            reused: true,
+            prepared: { venueClientOrderId: fill.venueClientOrderId },
+            lastOutcome: { definite: true, accepted: true, order: null },
+          },
+        };
+      return new Promise(() => undefined);
+    };
+    await render('?asset=BTC', [{ ...fill, actionKey: 'other', received: { asset: 'BTC', amount: '999' } }, fill]);
+    await act(async () => type('20'));
+    await act(async () => button('Review buy')!.click());
+    await act(async () => button('Confirm buy')!.click());
+    const receipt = sheet().querySelector('[data-testid="cvt-receipt"]')!;
+    expect(receipt.getAttribute('data-client-id')).toBe(fill.venueClientOrderId);
+    expect(receipt.textContent).toContain('19.9 BTC');
+    expect(receipt.textContent).toContain('0.02 USDC');
+    expect(receipt.textContent).not.toContain('999');
+    expect(receipt.querySelector('a[href="/money/activity?tab=all"]')).not.toBeNull();
+    expect(receipt.querySelector('a[href="/money"]')).not.toBeNull();
+    expect(requests.filter((path) => path.endsWith('/accept') || path.endsWith('/submit'))).toEqual(['/venue/convert/accept']);
+  });
+
+  // Catches: offering a confirmation when only a trading session can sign, or accepting an order during recovery.
+  it('opens session setup directly from a blocked buy review without accepting the quote', async () => {
+    session.required = true;
+    const accepts: string[] = [];
+    rest.fn = async (path: unknown, _schema: unknown, options: unknown) => {
+      if (path === '/venue/convert/quote') return { ok: true, data: quote((options as { body: { quoteKey: string } }).body.quoteKey) };
+      if (path === '/venue/convert/accept') accepts.push(path);
+      return new Promise(() => undefined);
+    };
+    await render();
+    await act(async () => type('20'));
+    await act(async () => button('Review buy')!.click());
+    expect(sheet().querySelector('[data-testid="dlg-error"]')?.textContent).toContain('Start a session first.');
+    expect(button('Confirm buy')).toBeNull();
+    await act(async () => button('Wallet and trading session')!.click());
+    expect(sheet().querySelector('[data-testid="trade-wallet"]')).not.toBeNull();
+    expect(accepts).toEqual([]);
+  });
+
   // Catches: a buy the venue refuses at accept still showing a receipt, or accepting a quote other than the one reviewed; the accept's failure branch runs only against a venue answer, which types do not model.
   it('prices a buy from USDC, shows its price protection at review, and says so when the venue refuses the accept', async () => {
     const asked: Array<{ path: string; body: Record<string, string> }> = [];
@@ -226,6 +334,11 @@ describe('/trade/buy on the venue (the beta)', () => {
     expect(priced.body).toMatchObject({ owner: OWNER, from: 'USDC', to: 'BTC', amount: '20' });
     expect(sheet().textContent).toContain('Review your buy');
     const review = () => sheet().querySelector('[data-testid="cvt-review"]') as HTMLElement;
+    expect(review().querySelector('[data-testid="review-pay"]')?.textContent).toBe('19.98 USDC');
+    expect(review().textContent).toContain('Maximum order value');
+    expect(review().querySelector('[data-testid="review-rounding"]')?.textContent).toContain('increments of 0.01 BTC');
+    expect(review().querySelector('[data-testid="review-rounding"]')?.textContent).toContain('rounds down to 19.9 BTC');
+    expect(review().querySelector('[data-testid="review-rounding"]')?.textContent).toContain('0.02 USDC of your 20.00 USDC');
     expect(review().querySelector('[data-testid="review-protection"]')?.textContent).toContain('We won’t buy above 1.012');
     expect(review().querySelector('[data-testid="review-get"]')?.textContent).toContain('19.92 BTC');
     await act(async () => button('Confirm buy')!.click());

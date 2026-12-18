@@ -131,12 +131,12 @@ dialog.app-plane--glass,
 }
 .app-actionbar > :focus-visible,
 .app-widget:focus-visible,
-.app-accountcard:has(:focus-visible),
+.app-ledger-line:has(.app-account-trigger:focus-visible),
 .app-history .app-chart:focus-visible {
   outline: var(--app-focus-ring);
   outline-offset: var(--app-sp-1);
 }
-.app-accountcard .app-account-trigger:focus-visible {
+.app-ledger-line .app-account-trigger:focus-visible {
   outline: none;
 }
 .app-actionbar > :active,
@@ -200,19 +200,6 @@ dialog.app-plane--glass,
   font: inherit;
   letter-spacing: inherit;
   color: inherit;
-}
-.app-wealth .app-figs > div {
-  padding: var(--app-sp-2) var(--app-sp-3);
-}
-.app-wealth .app-figs > div:first-child {
-  padding-inline-start: 0;
-}
-.app-wealth .app-figs > div:last-child {
-  padding-inline-end: 0;
-}
-.app-wealth .app-figs dd {
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 .app-wealth .app-chips {
   justify-self: start;
@@ -293,110 +280,78 @@ dialog.app-plane--glass,
 }
 .app-ledger-line {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--app-sp-1);
+  position: relative;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, auto);
+  align-items: center;
+  gap: var(--app-sp-1) var(--app-sp-3);
   padding-block: var(--app-sp-3);
   font-size: var(--app-t-body);
-  align-items: baseline;
+}
+.app-ledger-line:has(.app-account-trigger) {
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, auto) auto;
 }
 .app-ledger-line + .app-ledger-line {
   border-block-start: var(--app-hairline) solid var(--app-line-2);
 }
-.app-ledger-line small,
-.app-accountcard small {
+.app-ledger-icon {
+  grid-row: 1 / span 2;
+  display: grid;
+  place-items: center;
+  inline-size: var(--app-sp-6);
+  aspect-ratio: 1;
+  border-radius: var(--app-r-round);
+  color: var(--app-text-2);
+  background: var(--app-e2);
+}
+.app-ledger-more {
+  display: flex;
+  grid-column: -2;
+  grid-row: 1 / span 2;
+  color: var(--app-text-2);
+}
+.app-ledger-line small {
   font-size: var(--app-t-label);
   color: var(--app-text-2);
-  grid-column: 1/-1;
+  grid-column: 2/4;
+  overflow-wrap: anywhere;
 }
 .app-ledger-line strong {
-  font-weight: var(--app-w-body);
+  text-align: end;
+  font-weight: var(--app-w-strong);
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
-.app-accountstrip {
-  display: grid;
-  gap: var(--app-sp-2);
+.app-ledger-line:has(small) strong {
+  grid-row: 1;
 }
-.app-accountcard {
-  --tint: var(--app-foil);
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--app-sp-1);
-  padding: var(--app-sp-4);
-  border-radius: var(--app-r-card);
-  cursor: pointer;
-  background:
-    radial-gradient(ellipse 72% 146% at 105% -32%, color-mix(in srgb, var(--tint) 18%, transparent), transparent), var(--app-brushed);
-  box-shadow: var(--app-metal-depth);
+.app-ledger-line:not(:has(small)) > :nth-child(2) {
+  grid-row: 1 / span 2;
 }
-.app-accountcard[data-icon='trade'] {
-  --tint: var(--app-foil-alt);
-  background-position: 100% 0;
-  background-size: 125% 100%;
-}
-.app-accountcard[data-icon='pay'] {
-  --tint: var(--app-text-2);
-  background-size: 160% 100%;
-}
-.app-accountcard > svg {
-  position: absolute;
-  inset: 0;
-  inline-size: 100%;
-  block-size: 100%;
-  z-index: -1;
-  stroke: var(--tint);
-  stroke-width: 0.85;
-  fill: none;
-  opacity: 0.38;
-  mask-image: linear-gradient(100deg, transparent 38%, var(--app-text-1));
-  transition: scale var(--app-m-swap) var(--app-ease);
-}
-.app-accountcard[data-icon='trade'] > svg {
-  transform: scaleY(-1);
-}
-.app-accountcard[data-icon='pay'] > svg {
-  transform: scaleY(-1);
-  transform-origin: center;
+.app-ledger-line:has(.app-account-trigger:hover) .app-ledger-icon {
+  background: var(--app-glass-edge);
+  color: var(--app-text-1);
 }
 .app-account-title {
   margin: 0;
   font-size: var(--app-t-body);
   font-weight: var(--app-w-body);
 }
-.app-accountcard .app-account-trigger {
-  display: flex;
-  align-items: center;
-  gap: var(--app-sp-2);
+.app-ledger-line .app-account-trigger {
   padding: 0;
   font: inherit;
+  text-align: start;
+  text-decoration: none;
   color: inherit;
   border: 0;
   background: none;
   cursor: pointer;
 }
-.app-accountcard .app-account-trigger::after {
+.app-account-trigger::after {
   content: '';
   position: absolute;
   inset: 0;
-}
-.app-accountcard .app-account-trigger svg:first-child {
-  color: var(--tint);
-}
-.app-accountcard strong {
-  font-size: var(--app-t-head);
-  font-weight: var(--app-w-strong);
-  letter-spacing: -0.025em;
-  overflow-wrap: anywhere;
-}
-.app-accountcard:hover > svg {
-  scale: 1.12;
-}
-.app-accountcard:hover {
-  box-shadow:
-    var(--app-glass-rim),
-    inset 0 0 0 var(--app-hairline) var(--tint);
 }
 @media (min-width: 1024px) {
   .app-canvas .app-scope {
@@ -455,31 +410,10 @@ dialog.app-plane--glass,
   .app-wealth:has(.app-history) > :not(:first-child, .app-chips) {
     grid-column: 1/-1;
   }
-  .app-accountstrip {
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    gap: var(--app-sp-4);
-  }
-  .app-accountcard {
-    grid-template-columns: minmax(0, 1fr);
-    padding: var(--app-sp-5);
-  }
-  .app-accountcard strong {
-    font-size: var(--app-t-title);
-    margin-block-start: var(--app-sp-5);
-  }
 }
 @media (max-width: 1023.98px) {
   .app-wealth > .app-chips {
-    grid-row: 4;
     justify-self: center;
-  }
-  .app-accountcard > svg {
-    opacity: 0.44;
-    mask-image: linear-gradient(0deg, var(--app-text-1), transparent 70%);
-  }
-  .app-accountcard {
-    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
   }
   .app-actionbar > :is(a, button) {
     letter-spacing: -0.02em;
@@ -629,7 +563,6 @@ dialog.app-plane--glass,
 }
 @media (prefers-reduced-motion: reduce) {
   .app-widget:is(:hover, :focus-visible),
-  .app-accountcard:hover > svg,
   .app-widget:active,
   .app-actionbar > :active,
   .app-accountcard:active {
