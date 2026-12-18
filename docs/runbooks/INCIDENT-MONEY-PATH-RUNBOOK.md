@@ -5,7 +5,7 @@ Where this file disagrees with AGENTS.md or the code, they win. Tooling reads th
 ## 0. Which door
 
 - Book unverifiable: ledger freeze `POST /admin/ledger/freeze` on svc-edge (`admin:treasury` + MFA; Denon or treasury-token holder); a module kill is no substitute. New trade risk with the book posting: edge kill `trade` via `POST /admin/kill-switches` (`admin:write` + MFA). Spot only: `TRADE_SPOT_ENABLED=false`; futures only: `TRADE_FUTURES_ENABLED=false`; stop new rest: `MATCHING_ENGINE_ENABLED=false` (an edge kill of `matching` is audit-only).
-- Protocol / INTACHAIN / dex self-custody: stop; Shehzad implements, agents only babysit. Host backup, secret rotation, prod RPC, sanctions list, licence: Class X, Nitro human (+ counsel). Restoring Postgres or the matching journal is not authorized (section 4).
+- Protocol / INTACHAIN / bridge / dex self-custody: edge kill `protocol`, `dex` or `indexer`. That stops our app, not the contract: a wallet can still call it directly, and no contract has a platform pause. Page the Nitro human at once, do not wait for a reply to write the fix, and ship it as a normal reviewed PR. Contract deploys, keys and real funds: Nitro human. Host backup, secret rotation, prod RPC, sanctions list, licence: Class X, Nitro human (+ counsel). Restoring Postgres or the matching journal is not authorized (section 4).
 
 ## 1. Detect: traps the code does not state
 
@@ -20,7 +20,7 @@ Where this file disagrees with AGENTS.md or the code, they win. Tooling reads th
 
 ## 3. Roles
 
-- **Denon:** technical lead; chooses freeze, kill or flag; runs `/operator/reconcile`; authorizes unfreeze only after the book verifies. **Nitro human (Class X):** secrets, prod/staging host acts, licence, sanctions content, wallet_rpc go-live, database backup/restore (threat-model row 15, owner), rotating leaked credentials. **Shehzad:** Protocol Plane / INTACHAIN / bridge / dex / venue contracts.
+- **Denon:** technical lead; chooses freeze, kill or flag; runs `/operator/reconcile`; authorizes unfreeze only after the book verifies. **Nitro human (Class X):** secrets, prod/staging host acts, licence, sanctions content, wallet_rpc go-live, database backup/restore (threat-model row 15, owner), rotating leaked credentials. **Protocol Plane / INTACHAIN / bridge / dex / venue contracts:** agents diagnose and write the fix; the Nitro human deploys.
 - **Agents:** detect, page the right human, use existing doors if credentials are in the environment, keep cancels working, write an honest note. They do not invent policy, restore data, or expose `apps/admin` without ACL/SSO.
 
 ## 4. Restore is not authorized by this runbook
