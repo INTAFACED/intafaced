@@ -924,11 +924,11 @@ export class MerchantWebhookService {
   async processDue(limit?: number): Promise<WebhookDrainResult> {
     const batch = assertDueWebhookDeliveriesBatchLimit(limit);
     const idle = { delivered: 0, failed: 0, unknown: 0, disabled: 0 };
-    if (!this.store.canReadSecrets) return { ...idle, paused: WEBHOOK_SECRET_KEY_UNSET };
-    const sealed = await this.store.sealStoredSecrets();
+    const sealed = this.store.canReadSecrets ? await this.store.sealStoredSecrets() : 0;
     const converted = sealed > 0 ? { sealed } : {};
     const schedule = this.retrySchedule;
     if (!schedule) return { ...idle, ...converted, paused: 'pay.webhook_retry_policy_unset' };
+    if (!this.store.canReadSecrets) return { ...idle, paused: WEBHOOK_SECRET_KEY_UNSET };
     const due = await this.store.claimDue(batch, this.now());
     let delivered = 0;
     let failed = 0;

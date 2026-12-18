@@ -825,6 +825,10 @@ await registerPublicPayRest(app, {
 });
 
 let webhookDrainPausedLogged = false;
+const webhookPauseCauses = {
+  'pay.webhook_retry_policy_unset': 'retry policy',
+  'pay.webhook_secret_key_unset': 'signing secret key',
+};
 const webhookDrains = drainPasses(() => merchantWebhooks.processDue(25));
 const webhookDrain = setInterval(() => {
   void webhookDrains
@@ -837,7 +841,7 @@ const webhookDrain = setInterval(() => {
       if (pass.unreadable)
         app.log.error({ unreadable: pass.unreadable }, 'merchant webhooks: signing secret does not open with the key set, delivery held');
       if (pass.paused && !webhookDrainPausedLogged)
-        app.log.warn({ code: pass.paused }, 'merchant webhooks: a setting is missing, nothing is sent');
+        app.log.warn({ code: pass.paused }, `merchant webhooks: no ${webhookPauseCauses[pass.paused]} set, nothing is sent`);
       webhookDrainPausedLogged = Boolean(pass.paused);
     });
 }, 15_000);
