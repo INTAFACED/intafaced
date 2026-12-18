@@ -412,6 +412,24 @@ const packageOf = (f) => {
   return ['services', 'packages', 'apps'].includes(parts[0]) ? parts.slice(0, 2).join('/') : parts[0];
 };
 
+export function requiredCheckInputs(added, read = (f) => readFileSync(f, 'utf8')) {
+  const checks = new Map();
+  const overrides = JSON.parse(read('.oxlintrc.json')).overrides ?? [];
+  for (const finding of added) {
+    const [file, name] = finding.split('#');
+    if (/^packages\/[^/]+\/src\/procedure-registry\.ts$/.test(file)) {
+      const manifest = packageOf(file) + '/package.json';
+      if (JSON.parse(read(manifest)).scripts?.['procedures:write']?.includes('procedure-registry.mjs')) checks.set(file, manifest);
+    }
+    for (const override of overrides) {
+      const rule = override.rules?.['garden/compose-only'];
+      if (rule?.[0] === 'error' && override.files.includes(file) && rule[1]?.spreads?.some((key) => !name || key === name))
+        checks.set(file, '.oxlintrc.json');
+    }
+  }
+  return [...checks].map(([file, by]) => ({ file, by: [by] }));
+}
+
 export function readsBuildOf(file, text) {
   const m = /^((?:services|packages|apps)\/([^/]+))\/src\/(.+)\.[cm]?[jt]sx?$/.exec(file);
   if (!m || !text.includes(m[2])) return false;
@@ -699,7 +717,7 @@ function main() {
     let edited = 0;
     const editedNow = [];
     const binary = [];
-    const buildRead = [];
+    const buildRead = requiredCheckInputs(added);
     for (const file of exportsBy.keys()) {
       const name = file.split('/')[1];
       const by = git(['grep', '-l', '-F', '--', name])

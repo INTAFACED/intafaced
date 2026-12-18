@@ -34,6 +34,19 @@ jobs:
       contents: write
       pull-requests: write
       actions: read
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: intafaced
+          POSTGRES_PASSWORD: intafaced
+          POSTGRES_DB: intafaced_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced"
+          --health-interval 1s
+          --health-timeout 5s
+          --health-retries 20
     env:
       APP_KEY_SET: ${{ secrets.INTAFACED_APP_KEY != '' }}
     steps:
@@ -76,6 +89,7 @@ jobs:
           [ -s "$RUNNER_TEMP/list.txt" ] || { echo "nothing to cut"; exit 0; }
           cp tooling/ci/test-catches.json "$RUNNER_TEMP/test-catches.json"
           for attempt in 1 2 3 4 5 6 7 8; do
+            echo "Checking cleanup proposal $attempt of 8"
             node tooling/ci/test-snap.mjs --list "$RUNNER_TEMP/list.txt" --keep-out "$RUNNER_TEMP/keep.txt" && rc=0 || rc=$?
             [ "$rc" -ne 3 ] && break
             grep -v -x -F -f "$RUNNER_TEMP/keep.txt" "$RUNNER_TEMP/list.txt" > "$RUNNER_TEMP/rest.txt" || true
@@ -84,6 +98,7 @@ jobs:
             cp "$RUNNER_TEMP/test-catches.json" tooling/ci/test-catches.json
           done
           [ "$rc" -eq 0 ] || { echo "::error::test-snap.mjs left a finding for a person (exit $rc)"; exit 1; }
+          pnpm exec prettier --write tooling/ci/test-catches.json || exit 1
           git add tooling/ci/test-catches.json
           n=$(git diff --cached --name-only --diff-filter=D | grep -cE '\.(test|spec)\.' || true)
           [ "$n" -gt 0 ] || { echo "every freed test stays"; exit 0; }
@@ -95,10 +110,13 @@ jobs:
           filters=$(git diff --cached --name-only | awk -F/ '/^(services|packages|apps)\//{print $1"/"$2}' | sort -u | while read -r d; do
             [ -f "$d/package.json" ] && node -p "'--filter='+require('./$d/package.json').name"
           done)
-          pnpm turbo run typecheck $filters --output-logs=errors-only
+          args=()
+          if [ -n "$filters" ]; then mapfile -t args <<< "$filters"; fi
+          pnpm turbo run typecheck "${args[@]}" --output-logs=errors-only
       - name: Open the pull request
         if: steps.cut.outputs.count != ''
         env:
+          TEST_DATABASE_URL: postgres://intafaced:intafaced@localhost:5432/intafaced_test
           GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
           APP_MINTED: ${{ steps.app-token.outputs.token != '' }}
           COUNT: ${{ steps.cut.outputs.count }}
