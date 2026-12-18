@@ -194,6 +194,37 @@ export const IDENTITY_AFFILIATES_MY_ACCRUALS = defineProcedure({
   ],
 });
 
+export const IDENTITY_AFFILIATES_UNPAID_COMMISSIONS = defineProcedure({
+  ...base,
+  name: 'identity.affiliates.unpaidCommissions',
+  kind: 'query',
+  path: 'affiliates.unpaidCommissions',
+  access: { caller: 'scope', scope: 'admin:read' },
+  refusals: {},
+  input: z.object({ limit: z.number().int().min(1).max(500) }),
+  output: z.object({
+    total: z.number().int().nonnegative(),
+    rows: z.array(
+      z.object({
+        feeEventId: z.string(),
+        hop: z.number().int(),
+        beneficiaryId: z.string().guid(),
+        commissionAmount: z.string(),
+        asset: z.string(),
+        accruedAt: z.string(),
+        status: z.enum(['owed', 'held']),
+        reason: z.string().nullable(),
+        attempts: z.number().int(),
+        nextAttemptAt: z.string().nullable(),
+      }),
+    ),
+  }),
+  samples: [
+    { verdict: 'accept', input: { limit: 1 } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
 export const IDENTITY_AFFILIATES_SHARE_STATS = defineProcedure({
   ...base,
   name: 'identity.affiliates.shareStats',
