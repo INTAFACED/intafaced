@@ -14,6 +14,12 @@ import {IPriceOracle} from "../oracle/IPriceOracle.sol";
  * Interest: immutable utilisation kink curve; index accrues on interaction.
  * Rates are construction params, not invented mid-flight.
  *
+ * Lenders hold shares of `totalSupplyAssets`: interest less the reserve cut raises
+ * it, debt left after the last collateral is seized lowers it, and a lender takes
+ * out its part whenever the cash is there. Rounding favours the pool.
+ *
+ * Marks price one WHOLE token, so amounts are scaled by each token's own decimals.
+ *
  * Permissionless keepers. Partial liquidation via closeFactorBps.
  * Engineering done-bar (cascade + flash/reentrancy adversarial) lives in
  * `src/lending/lending-cascade-flash.onchain.test.ts` + `lending-honesty.test.ts`.
@@ -23,6 +29,7 @@ contract IsolatedLendingMarket {
     uint256 private constant WAD = 1e18;
     uint256 private constant BPS = 10_000;
     uint256 private constant SECONDS_PER_YEAR = 365 days;
+    uint256 private constant VIRTUAL_SHARES = 1e6;
 
     struct MarketConfig {
         address collateralToken;
@@ -46,6 +53,8 @@ contract IsolatedLendingMarket {
     IPriceOracle public immutable oracle;
     address public immutable collateralAssetForOracle;
     address public immutable borrowAssetForOracle;
+    uint256 private immutable collateralUnit;
+    uint256 private immutable borrowUnit;
 
     uint16 public immutable maxLtvBps;
     uint16 public immutable liquidationThresholdBps;
@@ -66,16 +75,22 @@ contract IsolatedLendingMarket {
 
     uint256 public reserveBalance;
 
+    uint256 public totalSupplyAssets;
+    uint256 public totalSupplyShares;
+
+    mapping(address => uint256) public supplySharesOf;
     mapping(address => uint256) public collateralOf;
     mapping(address => uint256) public debtSharesOf;
 
-    event Supply(address indexed user, uint256 amount);
+    event Supply(address indexed user, uint256 amount, uint256 shares);
+    event WithdrawLiquidity(address indexed user, uint256 amount, uint256 shares);
     event WithdrawCollateral(address indexed user, uint256 amount);
     event Borrow(address indexed user, uint256 amount, uint256 shares);
     event Repay(address indexed user, uint256 amount, uint256 shares);
     event Liquidate(
         address indexed keeper, address indexed borrower, uint256 repayAmount, uint256 seizedCollateral
     );
+    event BadDebt(address indexed borrower, uint256 amount);
     event Accrued(uint256 borrowIndex, uint256 reserveAdded);
 
     error BadConfig();
@@ -99,6 +114,8 @@ contract IsolatedLendingMarket {
         oracle = IPriceOracle(c.oracle);
         collateralAssetForOracle = c.collateralAssetForOracle;
         borrowAssetForOracle = c.borrowAssetForOracle;
+        collateralUnit = _unit(c.collateralToken);
+        borrowUnit = _unit(c.borrowToken);
         maxLtvBps = c.maxLtvBps;
         liquidationThresholdBps = c.liquidationThresholdBps;
         liquidationBonusBps = c.liquidationBonusBps;
@@ -115,8 +132,39 @@ contract IsolatedLendingMarket {
         if (amount == 0) revert BadAmount();
         accrue();
         if (!IERC20Minimal(borrowToken).transferFrom(msg.sender, address(this), amount)) revert TransferFailed();
+        uint256 shares = (amount * (totalSupplyShares + VIRTUAL_SHARES)) / (totalSupplyAssets + 1);
+        if (shares == 0) revert BadAmount();
+        supplySharesOf[msg.sender] += shares;
+        totalSupplyShares += shares;
+        totalSupplyAssets += amount;
         totalCash += amount;
-        emit Supply(msg.sender, amount);
+        emit Supply(msg.sender, amount, shares);
+    }
+
+    /** Takes out an exact amount of the borrow token, burning the caller's supply shares for it. */
+    function withdrawLiquidity(uint256 amount) external returns (uint256 shares) {
+        accrue();
+        uint256 assets = totalSupplyAssets + 1;
+        shares = (amount * (totalSupplyShares + VIRTUAL_SHARES) + assets - 1) / assets;
+        _payLender(shares, amount);
+    }
+
+    /** Burns the caller's supply shares for their part of what lenders own. */
+    function redeemLiquidity(uint256 shares) external returns (uint256 amount) {
+        accrue();
+        amount = _supplySharesToAssets(shares);
+        _payLender(shares, amount);
+    }
+
+    function _payLender(uint256 shares, uint256 amount) private {
+        if (amount == 0 || shares > supplySharesOf[msg.sender]) revert BadAmount();
+        if (totalCash < amount) revert InsufficientLiquidity();
+        supplySharesOf[msg.sender] -= shares;
+        totalSupplyShares -= shares;
+        totalSupplyAssets -= amount;
+        totalCash -= amount;
+        if (!IERC20Minimal(borrowToken).transfer(msg.sender, amount)) revert TransferFailed();
+        emit WithdrawLiquidity(msg.sender, amount, shares);
     }
 
     function depositCollateral(uint256 amount) external {
@@ -156,7 +204,7 @@ contract IsolatedLendingMarket {
     function repay(uint256 amount) external {
         if (amount == 0) revert BadAmount();
         accrue();
-        uint256 debt = _sharesToDebt(debtSharesOf[msg.sender]);
+        uint256 debt = debtOf(msg.sender);
         if (debt == 0) revert NothingToRepay();
         uint256 pay = amount > debt ? debt : amount;
         // Full repay clears shares exactly — `_debtToShares(debt)` can round down and leave dust.
@@ -174,25 +222,27 @@ contract IsolatedLendingMarket {
         accrue();
         if (_isHealthy(borrower, liquidationThresholdBps)) revert Healthy();
 
-        uint256 debt = _sharesToDebt(debtSharesOf[borrower]);
+        uint256 debt = debtOf(borrower);
         uint256 maxRepay = (debt * closeFactorBps) / BPS;
         if (repayAmount > maxRepay) repayAmount = maxRepay;
 
         (uint256 colPrice,) = oracle.getMark(collateralAssetForOracle);
         (uint256 borPrice,) = oracle.getMark(borrowAssetForOracle);
 
-        uint256 seize = (repayAmount * borPrice * (BPS + liquidationBonusBps)) / (colPrice * BPS);
+        uint256 repayValue = (repayAmount * borPrice) / borrowUnit;
+        uint256 seize = (repayValue * (BPS + liquidationBonusBps) * collateralUnit) / (colPrice * BPS);
         if (seize > collateralOf[borrower]) seize = collateralOf[borrower];
 
         uint256 shares = _debtToShares(repayAmount);
         if (shares > debtSharesOf[borrower]) {
             shares = debtSharesOf[borrower];
-            repayAmount = _sharesToDebt(shares);
+            repayAmount = debt;
         }
         debtSharesOf[borrower] -= shares;
         totalDebtShares -= shares;
         collateralOf[borrower] -= seize;
         totalCollateral -= seize;
+        if (collateralOf[borrower] == 0) _writeOff(borrower);
 
         if (!IERC20Minimal(borrowToken).transferFrom(msg.sender, address(this), repayAmount)) revert TransferFailed();
         totalCash += repayAmount;
@@ -216,9 +266,12 @@ contract IsolatedLendingMarket {
             emit Accrued(borrowIndex, 0);
             return;
         }
+        borrowIndex = borrowIndex + (borrowIndex * interest) / debt;
+        // What the debt really grew by after rounding, so lenders are never credited more than borrowers owe.
+        interest = totalDebt() - debt;
         uint256 reserveAdd = (interest * reserveFactorBps) / BPS;
         reserveBalance += reserveAdd;
-        borrowIndex = borrowIndex + (borrowIndex * interest) / debt;
+        totalSupplyAssets += interest - reserveAdd;
         emit Accrued(borrowIndex, reserveAdd);
     }
 
@@ -226,8 +279,36 @@ contract IsolatedLendingMarket {
         return _sharesToDebt(totalDebtShares);
     }
 
+    /** Rounded up: what the user must repay to clear every share. */
     function debtOf(address user) public view returns (uint256) {
-        return _sharesToDebt(debtSharesOf[user]);
+        return (debtSharesOf[user] * borrowIndex + WAD - 1) / WAD;
+    }
+
+    /** What the lender could take out, cash allowing. */
+    function supplyOf(address user) external view returns (uint256) {
+        return _supplySharesToAssets(supplySharesOf[user]);
+    }
+
+    /** Debt with no collateral behind it comes off what lenders own. */
+    function _writeOff(address borrower) private {
+        uint256 shares = debtSharesOf[borrower];
+        if (shares == 0) return;
+        uint256 before = totalDebt();
+        debtSharesOf[borrower] = 0;
+        totalDebtShares -= shares;
+        uint256 lost = before - totalDebt();
+        totalSupplyAssets = lost < totalSupplyAssets ? totalSupplyAssets - lost : 0;
+        emit BadDebt(borrower, lost);
+    }
+
+    function _supplySharesToAssets(uint256 shares) private view returns (uint256) {
+        return (shares * (totalSupplyAssets + 1)) / (totalSupplyShares + VIRTUAL_SHARES);
+    }
+
+    function _unit(address token) private view returns (uint256) {
+        uint8 decimals = IERC20Minimal(token).decimals();
+        if (decimals > 36) revert BadConfig();
+        return 10 ** decimals;
     }
 
     function _borrowAprBps(uint256 debt) private view returns (uint256) {
@@ -240,12 +321,12 @@ contract IsolatedLendingMarket {
     }
 
     function _isHealthy(address user, uint16 thresholdBps) private view returns (bool) {
-        uint256 debt = _sharesToDebt(debtSharesOf[user]);
+        uint256 debt = debtOf(user);
         if (debt == 0) return true;
         (uint256 colPrice,) = oracle.getMark(collateralAssetForOracle);
         (uint256 borPrice,) = oracle.getMark(borrowAssetForOracle);
-        uint256 colValue = (collateralOf[user] * colPrice) / WAD;
-        uint256 debtValue = (debt * borPrice) / WAD;
+        uint256 colValue = (collateralOf[user] * colPrice) / collateralUnit;
+        uint256 debtValue = (debt * borPrice + borrowUnit - 1) / borrowUnit;
         return colValue * thresholdBps >= debtValue * BPS;
     }
 

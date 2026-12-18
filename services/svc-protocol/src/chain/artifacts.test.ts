@@ -4,7 +4,14 @@ import type { AbiParameter } from 'viem';
 import { loadArtifact } from './artifacts.js';
 import { accountFactoryAbi, erc20ReadAbi, smartAccountAbi, tokenFactoryAbi } from './abi.js';
 import { factoryAbi, poolAbi } from '../amm/abi.js';
-import { collectSources, computeSourceHash, SUITES, suiteSourceHash, suiteSources } from '../../scripts/contract-sources.mjs';
+import {
+  artefactDrift,
+  collectSources,
+  computeSourceHash,
+  SUITES,
+  suiteSourceHash,
+  suiteSources,
+} from '../../scripts/contract-sources.mjs';
 
 type Suite = { name: string; expect: string; sources: string[] };
 
@@ -38,6 +45,20 @@ describe('committed artefacts match the Solidity in this tree', () => {
         expected,
       );
     }
+
+    const written = (name: 'AccountFactory' | 'SmartAccount', change = {}) =>
+      `${JSON.stringify({ ...loadArtifact(name), ...change }, null, 2)}\n`;
+    const drift = artefactDrift(
+      new Map([
+        ['AccountFactory.json', written('AccountFactory')],
+        ['SmartAccount.json', written('SmartAccount', { bytecode: '0x00' })],
+        ['Unbuilt.json', '{}'],
+      ]),
+    );
+    expect(drift).toContain("SmartAccount.json: differs from the compiler's output");
+    expect(drift).toContain('Unbuilt.json: not committed');
+    expect(drift).toContain('CardPull.json: no source compiles to it');
+    expect(drift.filter((line: string) => line.startsWith('AccountFactory.json'))).toEqual([]);
   });
 
   it('pins the compiler and EVM version, because both change the deployed address', () => {

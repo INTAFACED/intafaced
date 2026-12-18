@@ -1,9 +1,9 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { computeSourceHash, EXPECTED_SOLC, SETTINGS } from '@intafaced/svc-protocol/scripts/contract-sources.mjs';
+import { artefactDrift, computeSourceHash, EXPECTED_SOLC, SETTINGS } from '@intafaced/svc-protocol/scripts/contract-sources.mjs';
 
-export { computeSourceHash, EXPECTED_SOLC, SETTINGS };
+export { artefactDrift, computeSourceHash, EXPECTED_SOLC, SETTINGS };
 
 const SERVICE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const CONTRACTS_DIR = join(SERVICE_ROOT, 'contracts');
