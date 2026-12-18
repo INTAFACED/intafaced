@@ -1,5 +1,6 @@
 import { MemoryBroadcastStore, type BroadcastStore } from './broadcast-store.js';
 import { MemoryDepositAddressStore, type DepositAddressStore } from './deposit-address-store.js';
+import { MemoryInboundTransferStore, type InboundTransferStore } from './inbound-transfer-store.js';
 import { parseAmount, parseCustodyLayer, type Amount } from '@intafaced/ledger-client';
 import { MemoryChain, UnconfiguredChain, type CryptoChainPort, type MemoryChainPace } from './chain-port.js';
 import { parseEvmAssets } from './evm-assets.js';
@@ -279,9 +280,10 @@ export function defaultChainFor(
   signer?: EvmSigner,
   deposits?: DepositAddressSource,
   depositAddresses?: DepositAddressStore,
+  inboundTransfers?: InboundTransferStore,
 ): CryptoChainPort {
   const pace = memoryChainPaceFromEnv(env);
-  const live = tryLiveChainFromEnv(env, broadcasts, signer, deposits, depositAddresses);
+  const live = tryLiveChainFromEnv(env, broadcasts, signer, deposits, depositAddresses, inboundTransfers);
   if (live) {
     if (Object.keys(pace).length > 0)
       throw new Error(
@@ -387,6 +389,7 @@ export function tryLiveChainFromEnv(
   injectedSigner?: EvmSigner,
   injectedDeposits?: DepositAddressSource,
   depositAddresses?: DepositAddressStore,
+  inboundTransfers?: InboundTransferStore,
 ): EvmLiveChain | null {
   const rpcUrl = env.PAY_CRYPTO_RPC_URL?.trim();
   if (!rpcUrl) return null;
@@ -444,6 +447,7 @@ export function tryLiveChainFromEnv(
     chainId,
     deposits,
     depositAddresses: depositAddresses ?? new MemoryDepositAddressStore(),
+    inboundTransfers: inboundTransfers ?? new MemoryInboundTransferStore(),
     signer,
     assets: parseEvmAssets(assetsRaw!),
     broadcasts: broadcasts ?? new MemoryBroadcastStore(),
