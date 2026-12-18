@@ -267,7 +267,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   Ticket: 'Order ticket',
   'Time in force': 'Time in force',
   'Ticket time in force default': 'For this order only. Your default is set in the desk’s settings, under Orders.',
-  tif_GTC: 'Good til cancelled',
+  tif_GTC: 'Good till cancelled',
   tif_IOC: 'Immediate or cancel',
   tif_ALO: 'Post only',
   Long: 'Long',
