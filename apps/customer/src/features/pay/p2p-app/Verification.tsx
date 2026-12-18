@@ -19,7 +19,7 @@ const ACCESS = '/p2p/access';
 
 type Props = { pay: PersonalPayApi; userId: string | null; openOffer: (offerId: string) => void };
 
-export function Verification({ pay, userId, openOffer }: Props) {
+export function useVerification({ pay, userId, openOffer }: Props) {
   const { t } = boardCopy.useCopy();
   const needs = eligibilityCopy.useCopy();
   const [open, setOpen] = useState(false);
@@ -27,7 +27,7 @@ export function Verification({ pay, userId, openOffer }: Props) {
   const check = resource.status === 'ready' ? resource.data.checks.find((one) => one.id === 'verification') : undefined;
   const level = check?.state === 'met' ? LEVEL[check.reason as keyof typeof LEVEL] : undefined;
   const word = level ? t(level) : check?.state === 'not_met' ? t('levelNeeded') : resource.status === 'loading' ? '' : t('levelUnread');
-  return (
+  const row = (
     <Panel label={t('verification')}>
       <Row
         size="one"
@@ -38,43 +38,44 @@ export function Verification({ pay, userId, openOffer }: Props) {
         trailing={<span className="app-label app-t2">{word}</span>}
         chevron
       />
-      {open ? (
-        <Sheet title={t('verification')} test={isTestBuild()} onClose={() => setOpen(false)}>
-          <h3 className="app-head">{needs.t('title')}</h3>
-          <div className="app-box" role="region" aria-label={needs.t('title')} data-testid="p2p-eligibility">
-            <AppState resource={resource} retry={reload}>
-              {({ checks }) => (
-                <Rows>
-                  {checks.map((one) => {
-                    const href = one.id === 'verification' ? '/verification' : one.state === 'not_met' ? (one.fix ?? undefined) : undefined;
-                    const leads = href !== undefined && !betaHidden(href);
-                    return (
-                      <li key={one.id} className="app-p2p-wraps" data-check={one.id} data-state={one.state}>
-                        <Row
-                          href={leads ? href : undefined}
-                          name={needs.t(`check_${one.id}` as const)}
-                          sub={eligibilityReason(needs.t, one)}
-                          trailing={<span className="app-label app-t2">{needs.t(`state_${one.state}` as const)}</span>}
-                          chevron={leads}
-                        />
-                      </li>
-                    );
-                  })}
-                </Rows>
-              )}
-            </AppState>
-          </div>
-          <NextSteps />
-          <OpenOffer
-            onOpen={(offerId) => {
-              setOpen(false);
-              openOffer(offerId);
-            }}
-          />
-        </Sheet>
-      ) : null}
     </Panel>
   );
+  const sheet = open ? (
+    <Sheet title={t('verification')} test={isTestBuild()} onClose={() => setOpen(false)}>
+      <h3 className="app-head">{needs.t('title')}</h3>
+      <div className="app-box" role="region" aria-label={needs.t('title')} data-testid="p2p-eligibility">
+        <AppState resource={resource} retry={reload}>
+          {({ checks }) => (
+            <Rows>
+              {checks.map((one) => {
+                const href = one.id === 'verification' ? '/verification' : one.state === 'not_met' ? (one.fix ?? undefined) : undefined;
+                const leads = href !== undefined && !betaHidden(href);
+                return (
+                  <li key={one.id} className="app-p2p-wraps" data-check={one.id} data-state={one.state}>
+                    <Row
+                      href={leads ? href : undefined}
+                      name={needs.t(`check_${one.id}` as const)}
+                      sub={eligibilityReason(needs.t, one)}
+                      trailing={<span className="app-label app-t2">{needs.t(`state_${one.state}` as const)}</span>}
+                      chevron={leads}
+                    />
+                  </li>
+                );
+              })}
+            </Rows>
+          )}
+        </AppState>
+      </div>
+      <NextSteps />
+      <OpenOffer
+        onOpen={(offerId) => {
+          setOpen(false);
+          openOffer(offerId);
+        }}
+      />
+    </Sheet>
+  ) : null;
+  return { row, sheet };
 }
 
 function NextSteps() {
