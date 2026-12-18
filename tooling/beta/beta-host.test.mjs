@@ -939,7 +939,7 @@ test("#12399: a viewer's own code stays on their mailbox page however many other
   }
 });
 
-test('#12399: the round counts a tester seen through the front on any request, not only on a mailbox visit', async () => {
+test('#12399: the round counts a tester using the app through the front, who may never open the mailbox', async () => {
   const { viewerToken } = await import('./beta-front.mjs');
   const { recordInvited } = await import('./beta-invited.mjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-testers-on-'));
@@ -949,7 +949,7 @@ test('#12399: the round counts a tester seen through the front on any request, n
   recordInvited(paths.invited, alice, new Date(now - 3 * 24 * 3_600_000));
   assert.equal(testersOn(paths, now), 0);
   fs.writeFileSync(paths.seen, JSON.stringify({ tokens: { [alice]: new Date(now - 60_000).toISOString() } }));
-  assert.equal(testersOn(paths, now), 1, 'a passkey sign-in a minute ago holds the beta');
+  assert.equal(testersOn(paths, now), 1, 'a touch a minute ago holds the beta');
   fs.rmSync(dir, { recursive: true });
 });
 

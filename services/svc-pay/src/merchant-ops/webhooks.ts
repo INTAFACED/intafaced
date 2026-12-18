@@ -11,6 +11,7 @@ import {
   systemResolver,
   type WebhookResolver,
 } from '../webhook-url-guard.js';
+import { WEBHOOK_SECRET_KEY_UNSET, sealWebhookSecret } from '../webhook-secret-seal.js';
 import { MerchantOpsError } from './errors.js';
 import { iso } from './money.js';
 import { decodeCursor, encodeCursor, requireLimit, toPage } from './pagination.js';
@@ -193,6 +194,7 @@ export class WebhookOps {
       retry?: WebhookRetryLimit;
       settings?: WebhookSettings;
       resolver?: WebhookResolver;
+      secretKey?: Buffer | null;
     } = {},
   ) {
     this.resolver = options.resolver ?? (options.allowLocalHttp ? systemResolver : publicDnsResolver);
@@ -200,6 +202,12 @@ export class WebhookOps {
 
   private get settings(): WebhookSettings {
     return this.options.settings ?? {};
+  }
+
+  private get secretKey(): Buffer {
+    const key = this.options.secretKey;
+    if (!key) throw new MerchantOpsError(WEBHOOK_SECRET_KEY_UNSET, 'precondition');
+    return key;
   }
 
   private async checkUrl(url: string): Promise<void> {
@@ -254,6 +262,7 @@ export class WebhookOps {
     assertPermission(caller, 'webhooks.manage');
     assertStepUp(caller);
     const cap = this.endpointCap();
+    const key = this.secretKey;
     const eventTypes = eventTypesOf(input.eventTypes);
     await this.checkUrl(input.url);
     const secret = randomBytes(32).toString('hex');
@@ -263,7 +272,8 @@ export class WebhookOps {
       await this.assertRoomForActive(tx, caller.merchantId, cap);
       const rows = await tx<EndpointRow[]>`
         INSERT INTO pay.merchant_webhook_endpoints (id, merchant_id, url, secret_hash, signing_secret, event_types)
-        VALUES (${id}, ${caller.merchantId}, ${input.url}, ${createHash('sha256').update(secret).digest('hex')}, ${secret},
+        VALUES (${id}, ${caller.merchantId}, ${input.url}, ${createHash('sha256').update(secret).digest('hex')},
+                ${sealWebhookSecret(key, id, secret)},
                 ${eventTypes}::text[])
         RETURNING ${ENDPOINT_FIELDS(tx)}`;
       return { endpoint: endpointView(rows[0]!), secret };
@@ -346,6 +356,7 @@ export class WebhookOps {
       if (max === undefined) throw new MerchantOpsError('pay.webhook_overlap_max_unset', 'precondition');
       if (overlap > max) throw new MerchantOpsError('pay.webhook_overlap_too_long', 'bad_request');
     }
+    const key = this.secretKey;
     const sql = this.sql;
     return sql.begin(async (tx) => {
       const prior = await tx<Array<{ endpoint_id: string }>>`
@@ -364,7 +375,7 @@ export class WebhookOps {
         UPDATE pay.merchant_webhook_endpoints
            SET previous_signing_secret = ${overlap > 0 ? tx`signing_secret` : tx`NULL`},
                previous_secret_until = ${overlap > 0 ? tx`now() + make_interval(secs => ${overlap})` : tx`NULL`},
-               signing_secret = ${secret},
+               signing_secret = ${sealWebhookSecret(key, input.endpointId, secret)},
                secret_hash = ${createHash('sha256').update(secret).digest('hex')},
                updated_at = now()
          WHERE id = ${input.endpointId}::uuid AND merchant_id = ${caller.merchantId}

@@ -43,6 +43,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, vendorKeys }) => ({
     PAY_MERCHANT_TERMS_VERSION: 'TEST-merchant-terms-1',
     PAY_MERCHANT_TERMS_URL: 'https://terms.example/TEST-merchant-terms-1',
     PAY_KYB_DOC_KEY: secrets.payKybDocKey,
+    PAY_WEBHOOK_SECRET_KEY: secrets.payWebhookSecretKey,
     PAY_TRAVEL_RULE_MESSAGE_KEY: createHash('sha256').update(secrets.payTravelRuleKey).digest('base64'),
     PAY_TRAVEL_RULE_MESSAGE_KEY_ID: 'local-test-1',
     PAY_KYB_APPLICATION_DUE_DAYS: '30',
