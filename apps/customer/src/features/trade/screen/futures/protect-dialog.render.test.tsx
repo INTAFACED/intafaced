@@ -5,47 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProtectionView, VenueMarket, VenuePosition } from '../../venue-api';
 import type { ActionResult, RunAction } from '../../venue/VenueKit';
 import { ProtectDialog } from './VenueProtect';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 
-const { createProtection, submit, markets, walletSign, reloadProtections, mockProtections } = vi.hoisted(() => ({
-  createProtection: vi.fn(),
-  markets: vi.fn(),
-  submit: vi.fn(),
-  walletSign: vi.fn(),
-  reloadProtections: vi.fn(),
-  mockProtections: { list: [] as ProtectionView[] },
-}));
-
-vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
-  ...(await original<typeof import('../../../protocol')>()),
-  useConnectWallet: () => async () => ({ ok: true }),
-}));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: () => ({
-    data: { protections: mockProtections.list },
-    failure: null,
-    reload: reloadProtections,
-  }),
-}));
-
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  return {
-    ...real,
-    useVenueApi: () => ({ createProtection, submit, markets }),
-    useExitSignerChoice: () => () => ({ signer: { role: 'owner', address: OWNER } }),
-    useDeskSigning: () => null,
-  };
-});
-
-vi.mock('../../../protocol/wallet/WalletProvider', async (original) => {
-  const real = await original<typeof import('../../../protocol')>();
-  return { ...real, useWallet: () => ({ sign: walletSign }) };
-});
+const createProtection = vi.fn();
+const markets = vi.fn();
+const submit = vi.fn();
+const walletSign = vi.fn();
+const reloadProtections = vi.fn();
+const mockProtections = { list: [] as ProtectionView[] };
 
 const MARKET: VenueMarket = {
   symbol: 'ETH-PERP',
@@ -208,15 +179,25 @@ describe('ProtectDialog busy state while moving or arming exit orders', () => {
 
     act(() => {
       root.render(
-        <ProtectDialog
-          market={MARKET}
-          position={POSITION}
-          side="long"
-          owner={OWNER}
-          venueName="TEST Venue"
-          run={run}
-          onClose={() => undefined}
-        />,
+        <TestVenueProvider
+          api={{ createProtection, submit, markets }}
+          wallet={{ sign: walletSign }}
+          read={() => ({
+            data: { protections: mockProtections.list },
+            failure: null,
+            reload: reloadProtections,
+          })}
+        >
+          <ProtectDialog
+            market={MARKET}
+            position={POSITION}
+            side="long"
+            owner={OWNER}
+            venueName="TEST Venue"
+            run={run}
+            onClose={() => undefined}
+          />
+        </TestVenueProvider>,
       );
     });
 
@@ -272,15 +253,25 @@ describe('ProtectDialog busy state while moving or arming exit orders', () => {
 
     act(() => {
       root.render(
-        <ProtectDialog
-          market={MARKET}
-          position={POSITION}
-          side="long"
-          owner={OWNER}
-          venueName="TEST Venue"
-          run={vi.fn()}
-          onClose={() => undefined}
-        />,
+        <TestVenueProvider
+          api={{ createProtection, submit, markets }}
+          wallet={{ sign: walletSign }}
+          read={() => ({
+            data: { protections: mockProtections.list },
+            failure: null,
+            reload: reloadProtections,
+          })}
+        >
+          <ProtectDialog
+            market={MARKET}
+            position={POSITION}
+            side="long"
+            owner={OWNER}
+            venueName="TEST Venue"
+            run={vi.fn()}
+            onClose={() => undefined}
+          />
+        </TestVenueProvider>,
       );
     });
 
@@ -312,15 +303,25 @@ describe('ProtectDialog moving a stop to the wrong side of the mark', () => {
   function renderDialog(run: RunAction) {
     act(() => {
       root.render(
-        <ProtectDialog
-          market={MARKET}
-          position={POSITION}
-          side="long"
-          owner={OWNER}
-          venueName="TEST Venue"
-          run={run}
-          onClose={() => undefined}
-        />,
+        <TestVenueProvider
+          api={{ createProtection, submit, markets }}
+          wallet={{ sign: walletSign }}
+          read={() => ({
+            data: { protections: mockProtections.list },
+            failure: null,
+            reload: reloadProtections,
+          })}
+        >
+          <ProtectDialog
+            market={MARKET}
+            position={POSITION}
+            side="long"
+            owner={OWNER}
+            venueName="TEST Venue"
+            run={run}
+            onClose={() => undefined}
+          />
+        </TestVenueProvider>,
       );
     });
   }
@@ -447,15 +448,25 @@ describe('ProtectDialog moving a stop places the new one before cancelling the o
   function renderAndMove(run: RunAction, to: string, position: VenuePosition = POSITION) {
     act(() => {
       root.render(
-        <ProtectDialog
-          market={MARKET}
-          position={position}
-          side="long"
-          owner={OWNER}
-          venueName="TEST Venue"
-          run={run}
-          onClose={() => undefined}
-        />,
+        <TestVenueProvider
+          api={{ createProtection, submit, markets }}
+          wallet={{ sign: walletSign }}
+          read={() => ({
+            data: { protections: mockProtections.list },
+            failure: null,
+            reload: reloadProtections,
+          })}
+        >
+          <ProtectDialog
+            market={MARKET}
+            position={position}
+            side="long"
+            owner={OWNER}
+            venueName="TEST Venue"
+            run={run}
+            onClose={() => undefined}
+          />
+        </TestVenueProvider>,
       );
     });
     act(() => {
@@ -591,16 +602,26 @@ describe('Exit orders on a position that lost its stop', () => {
   const render = (fills: typeof OPENING | null) =>
     act(() => {
       root.render(
-        <ProtectDialog
-          market={MARKET}
-          position={POSITION}
-          side="long"
-          owner={OWNER}
-          venueName="TEST Venue"
-          run={vi.fn()}
-          onClose={() => undefined}
-          fills={fills}
-        />,
+        <TestVenueProvider
+          api={{ createProtection, submit, markets }}
+          wallet={{ sign: walletSign }}
+          read={() => ({
+            data: { protections: mockProtections.list },
+            failure: null,
+            reload: reloadProtections,
+          })}
+        >
+          <ProtectDialog
+            market={MARKET}
+            position={POSITION}
+            side="long"
+            owner={OWNER}
+            venueName="TEST Venue"
+            run={vi.fn()}
+            onClose={() => undefined}
+            fills={fills}
+          />
+        </TestVenueProvider>,
       );
     });
   const warning = () => host.querySelector('[data-testid="protection-lost-stop"]');
@@ -638,15 +659,25 @@ describe('ProtectDialog reading back a trigger order the venue gave no definite 
   });
 
   const dialog = () => (
-    <ProtectDialog
-      market={MARKET}
-      position={POSITION}
-      side="long"
-      owner={OWNER}
-      venueName="TEST Venue"
-      run={vi.fn()}
-      onClose={() => undefined}
-    />
+    <TestVenueProvider
+      api={{ createProtection, submit, markets }}
+      wallet={{ sign: walletSign }}
+      read={() => ({
+        data: { protections: mockProtections.list },
+        failure: null,
+        reload: reloadProtections,
+      })}
+    >
+      <ProtectDialog
+        market={MARKET}
+        position={POSITION}
+        side="long"
+        owner={OWNER}
+        venueName="TEST Venue"
+        run={vi.fn()}
+        onClose={() => undefined}
+      />
+    </TestVenueProvider>
   );
 
   async function armUnanswered() {

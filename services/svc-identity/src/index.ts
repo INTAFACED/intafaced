@@ -205,7 +205,7 @@ import { CustomerStepUpService } from './auth/customer-step-up.js';
 import { SqlCustomerStepUpStore } from './auth/customer-step-up-store.js';
 import { ProfileService } from './profile/profile-service.js';
 import { AccountChange } from './account/account-router.js';
-import { httpClosureChecker } from './closure/closure-client.js';
+import { checkClosureDoors, httpClosureChecker, type ClosureDoors } from './closure/closure-client.js';
 import { SubAccountDeleteService } from './sub-accounts/sub-account-delete.js';
 import { SubAccountEditService } from './sub-accounts/sub-account-edit.js';
 import { AntiPhishingService, antiPhishingKey } from './profile/anti-phishing.js';
@@ -703,13 +703,15 @@ const p2pClosureCheck = httpClosureChecker({
   secret: closureSecret,
   ...(outS2s ? { s2s: { ...outS2s, audience: 'svc-p2p' } } : {}),
 });
+const payClosureCheck = httpClosureChecker({
+  url: env.IDENTITY_CLOSURE_PAY_URL,
+  secret: closureSecret,
+  ...(outS2s ? { s2s: { ...outS2s, audience: 'svc-pay' } } : {}),
+});
+const closureDoors: ClosureDoors = { bank: bankClosureCheck, trade: tradeClosureCheck, p2p: p2pClosureCheck, pay: payClosureCheck };
 founderControls.useAccountTiers(parseAccountTiers(env.IDENTITY_ACCOUNT_TIERS));
 founderControls.useDormancyDays(parseDormancyDays(env.IDENTITY_DORMANCY_DAYS));
-founderControls.useClosureChecks(async (input) => {
-  const results = await Promise.all([bankClosureCheck.check(input), tradeClosureCheck.check(input), p2pClosureCheck.check(input)]);
-  if (results.some((result) => !result.ok)) return { ok: false };
-  return { ok: true, blockers: results.flatMap((result) => (result.ok ? result.blockers : [])) };
-});
+founderControls.useClosureChecks((input) => checkClosureDoors(closureDoors, input));
 const subAccountDelete = new SubAccountDeleteService({ sql, approvals: actionApprovals, bank: bankClosureCheck, trade: tradeClosureCheck });
 const subAccountEdit = new SubAccountEditService({ sql, approvals: actionApprovals });
 const antiPhishing = new AntiPhishingService({
@@ -724,9 +726,7 @@ const closure = new AccountClosureService({
   enabled: env.IDENTITY_ACCOUNT_CLOSE_ENABLED,
   coolingOffDays: env.IDENTITY_ACCOUNT_CLOSE_COOLING_OFF_DAYS,
   founderUserIds: founderPair ?? [],
-  bank: bankClosureCheck,
-  trade: tradeClosureCheck,
-  p2p: p2pClosureCheck,
+  doors: closureDoors,
   now: () => new Date(),
 });
 account.email.useOnConfirmed((userId) => auth.claimConfirmedEmailInvites(userId));
@@ -742,11 +742,10 @@ const embeddedWalletMaker = turnkeyFromSettings({
   apiPrivateKey: env.TURNKEY_API_PRIVATE_KEY,
 });
 const embeddedWalletRoute = embeddedWalletRouteFromSettings(env.IDENTITY_EMBEDDED_WALLET_WALKERS, env.IDENTITY_EMBEDDED_WALLET_OWNER_WALK);
+const inlineSchema1 = z.object({ email: z.string().nullable() }).array();
+
 const embeddedWalletRouteOf = async (userId: string) => {
-  const [row] = z
-    .object({ email: z.string().nullable() })
-    .array()
-    .parse(await sql`SELECT email::text AS email FROM users WHERE id = ${userId}`);
+  const [row] = inlineSchema1.parse(await sql`SELECT email::text AS email FROM users WHERE id = ${userId}`);
   return embeddedWalletRouteFor(embeddedWalletRoute, row?.email ?? null);
 };
 export const appRouter = mergeRouters(

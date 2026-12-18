@@ -1,21 +1,19 @@
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
+import { TestSessionProvider } from '../session';
+import { PublicHeader } from './PublicRoutes';
 
 const state: { session: { userId: string } | null; restoreFailed: boolean } = {
   session: null,
   restoreFailed: false,
 };
-vi.mock('../session', async (original) => {
-  const real = await original<typeof import('../session')>();
-  return { ...real, useSession: () => ({ ...state }) };
-});
-
-import { PublicHeader } from './PublicRoutes';
+const draw = (path: string) =>
+  renderToString(
+    <TestSessionProvider value={{ ...state }}>
+      <PublicHeader path={path} />
+    </TestSessionProvider>,
+  );
 
 beforeEach(() => {
   vi.stubGlobal('location', { search: '', pathname: '/help', hash: '' });
@@ -29,7 +27,7 @@ describe('public header follows the session', () => {
   it('offers a signed-in visitor their account, not Sign in', () => {
     state.session = { userId: '11111111-1111-4111-8111-111111111111' };
     for (const path of PUBLIC_PATHS) {
-      const html = renderToString(<PublicHeader path={path} />);
+      const html = draw(path);
       expect(html, path).toContain('href="/home"');
       expect(html, path).toContain('Open your account');
       expect(html, path).not.toContain('Sign in');
@@ -39,7 +37,7 @@ describe('public header follows the session', () => {
 
   it('still offers a signed-out visitor Sign in', () => {
     for (const path of PUBLIC_PATHS) {
-      const html = renderToString(<PublicHeader path={path} />);
+      const html = draw(path);
       expect(html, path).toContain('Sign in');
       expect(html, path).toContain('/login');
       expect(html, path).not.toContain('Open your account');
@@ -49,10 +47,10 @@ describe('public header follows the session', () => {
   it('leaves Create account off an invitation, whose card carries it with the token, and keeps the invite elsewhere', () => {
     const token = '22222222-2222-4222-8222-222222222222';
     vi.stubGlobal('location', { search: `?token=${token}`, pathname: '/invite', hash: '' });
-    const invite = renderToString(<PublicHeader path="/invite" />);
+    const invite = draw('/invite');
     expect(invite).not.toContain('public-signup');
     vi.stubGlobal('location', { search: `?invite=${token}`, pathname: '/help', hash: '' });
-    const help = renderToString(<PublicHeader path="/help" />);
+    const help = draw('/help');
     expect(help).toContain(`href="/register?invite=${token}" class="public-signup"`);
   });
 });

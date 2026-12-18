@@ -9,7 +9,6 @@ import { usePolled } from '../../protocol';
 import { isNotOffered, type VenueUp } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { useVenueApi } from '../venue/VenueKit';
-import { TestMark } from '../venue/volt/VoltVenue';
 import { tradingAccountCopy } from './trading-account-copy';
 import { AccountModePanel } from './AccountMode';
 import { MarginModePanel } from './MarginMode';
@@ -20,7 +19,8 @@ import { MoveOut } from './MoveOut';
 import { MoveIn, MOVE_AMOUNT_ID, MOVE_ASSET, Owned } from './MoveIn';
 import { partnerFreeOf } from './move-route';
 import { BANK_CARDS_LIST, BANK_CARDS_PARTNER_HELD } from '@intafaced/contracts/bank-cards-procedures';
-import { localeTime } from '@intafaced/i18n/display';
+import { usePreferences } from '../../../shared/preferences';
+import { clockTime } from '../../../shared/time';
 
 const READ_EVERY_MS = 3_000;
 
@@ -32,7 +32,6 @@ export function TradingAccountSheet({ status, onClose }: { status: VenueUp; onCl
   return (
     <Sheet open title={t('title')} description={t('lead')} onClose={onClose} closeLabel={t('close')} testId="trading-account-sheet">
       <div className="lt-stack">
-        <TestMark test={status.test} />
         <p data-testid="liquidation-line">{t('liquidationLine')}</p>
         {!userId ? (
           <StateBlock
@@ -65,8 +64,9 @@ function venuesOf(status: VenueUp): Venue[] {
 }
 
 function AsOf({ iso, t }: { iso: string | null | undefined; t: T }) {
+  const { timeZone } = usePreferences();
   if (!iso) return <span data-as-of="">{t('asOfUnknown')}</span>;
-  return <span data-as-of={iso}>{t('asOf', { time: localeTime(new Date(iso)) })}</span>;
+  return <span data-as-of={iso}>{t('asOf', { time: clockTime(iso, timeZone, { seconds: true }) })}</span>;
 }
 
 function Room({ owner, status }: { owner: string; status: VenueUp }) {
@@ -86,14 +86,7 @@ function Room({ owner, status }: { owner: string; status: VenueUp }) {
       <div className="lt-grid" data-revision={revision}>
         <section className="lt-stack" aria-label="Trading" data-testid="group-trading">
           {venues.map((venue) => (
-            <VenueAccount
-              key={venue.id ?? 'venue'}
-              owner={owner}
-              venue={venue}
-              test={status.test}
-              revision={revision}
-              onMoveIn={openMoveIn}
-            />
+            <VenueAccount key={venue.id ?? 'venue'} owner={owner} venue={venue} revision={revision} onMoveIn={openMoveIn} />
           ))}
           <TradingStatement status={status} owner={owner} />
         </section>
@@ -117,19 +110,7 @@ function Room({ owner, status }: { owner: string; status: VenueUp }) {
   );
 }
 
-function VenueAccount({
-  owner,
-  venue,
-  test,
-  revision,
-  onMoveIn,
-}: {
-  owner: string;
-  venue: Venue;
-  test: boolean;
-  revision: number;
-  onMoveIn: () => void;
-}) {
+function VenueAccount({ owner, venue, revision, onMoveIn }: { owner: string; venue: Venue; revision: number; onMoveIn: () => void }) {
   const { t } = tradingAccountCopy.useCopy();
   const api = useVenueApi();
   const balances = usePolled(
@@ -141,9 +122,7 @@ function VenueAccount({
   const summary = useAccountSummary(owner, venue, revision);
   return (
     <div data-testid="trading-venue" data-venue={venue.name}>
-      <h2>
-        {t('tradingTitle')} <TestMark test={test} />
-      </h2>
+      <h2>{t('tradingTitle')}</h2>
       <p className="lt-hint" data-testid="trading-source">
         {t('tradingSource', { venue: venue.name })} · <AsOf iso={balances.data?.asOf} t={t} />
       </p>

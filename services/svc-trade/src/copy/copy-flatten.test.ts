@@ -2,7 +2,7 @@ import { CopyService } from '../controls/test-admission.js';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { createTradeRouter } from '../router.js';
 import type { TradeService } from '../spot/trade-service.js';
 import type { PlaceFollowerOrderPort } from './auto-mirror-place.js';
@@ -11,6 +11,14 @@ import { MemoryCopyFollowStore } from './follow-store.js';
 import type { FlattenCopyPositionPort } from './copy-flatten.js';
 import { GateOpenLedger, OPEN_FOLLOW_GATE } from './test/follow-gate.fixture.js';
 import type { StepUpCheck } from '@intafaced/contracts';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const approveStepUp: StepUpCheck = { require: async () => ({ stepUpEventId: 'appr-test', consumedAt: null, replayed: false }) };
 
@@ -30,7 +38,7 @@ function principal(userId = FOLLOWER): Principal {
     scopes: ['trade:read', 'trade:write'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
 }
 

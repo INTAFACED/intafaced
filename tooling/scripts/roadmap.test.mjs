@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { keepParkedNeeds, parseJourneys, passedSteps, PROGRESS_LOG_MAX_BYTES } from './roadmap.mjs';
+import { buildJourneys, driftLine, keepParkedNeeds, listDrift, parseJourneys, passedSteps, PROGRESS_LOG_MAX_BYTES } from './roadmap.mjs';
 
 const JOURNEY = [
   '# Cex-spot journeys',
@@ -75,6 +78,37 @@ test('a test that passed only on its retry is not a pass on the scoreboard (CI r
     ],
   };
   assert.deepEqual([...passedSteps(report)], ['J-cex-spot-01#1']);
+});
+
+// Catches: a step naming a slice the list lacks losing it in silence, and so counting as touching no money.
+test('the list follows the words with no slice specs to read, and a slice the list lacks is refused, never dropped', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'roadmap-'));
+  const write = (text) => writeFileSync(join(dir, 'modules/cex-spot/acceptance/journeys.md'), text);
+  const known = new Set(['I-kyc-compliance-06', 'SP-order-entry-01', 'SP-lifecycle-history-01']);
+  const journeysFile = join(dir, 'journeys.json');
+  try {
+    mkdirSync(join(dir, 'modules/cex-spot/acceptance'), { recursive: true });
+    write(JOURNEY);
+    const journeys = buildJourneys(dir, { known });
+    assert.deepEqual(journeys[0].steps[1].slices, ['SP-order-entry-01', 'SP-lifecycle-history-01']);
+    writeFileSync(journeysFile, JSON.stringify(journeys));
+    assert.equal(listDrift(dir, { journeysFile, known }).behind, false);
+
+    const without = new Set([...known].filter((id) => id !== 'SP-lifecycle-history-01'));
+    assert.throws(() => buildJourneys(dir, { known: without }), /lacks what 1 step.*J-cex-spot-01 #2: SP-lifecycle-history-01/);
+    const drift = listDrift(dir, { journeysFile, known: without });
+    assert.equal(drift.behind, true);
+    assert.match(driftLine(drift), /^roadmap: the journey list is behind the words; .*J-cex-spot-01 #2: SP-lifecycle-history-01/);
+
+    for (const cell of ['| |', '| held by J-cex-spot-02 |']) {
+      write(JOURNEY.replace('| NO-SLICE |', cell));
+      assert.throws(() => buildJourneys(dir, { known }), /J-cex-spot-01 #3: no slice, and no NO-SLICE/);
+    }
+    write(JOURNEY.replace('| NO-SLICE |', '| NO-SLICE: held by J-cex-spot-02 |'));
+    assert.deepEqual(buildJourneys(dir, { known })[0].steps[2], { n: 3, slices: [], noSlice: true });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("--progress reads main's whole 120-day log, past node's 1 MiB default", () => {

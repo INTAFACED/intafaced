@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
@@ -14,6 +14,15 @@ import { BankStatementReconciliation } from './socket.js';
 import type { B2bCreditInput, B2bCreditResult } from './socket.js';
 import type { B2bRampAccess } from './access.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const id = () => randomUUID();
 const merchantId = id();
 const userId = id();
@@ -26,7 +35,7 @@ const base: Principal = {
   scopes: ['pay:read', 'pay:write'],
   mfa: true,
   tier: 'full',
-  expiresAt: new Date(Date.now() + 60_000),
+  expiresAt: new Date(TEST_NOW_MS + 60_000),
 };
 
 const ctxOf = (principal: Principal | null): Context => ({
@@ -316,7 +325,7 @@ describe('b2b ramp route inventory', () => {
       amount: '12345678901234567.89',
       asset: 'USD',
       reference: 'ref-1',
-      posted_at: new Date(),
+      posted_at: new Date(TEST_NOW_MS),
     };
     const { sql, calls } = scriptedSql<Sql>((call) => {
       if (call.text.includes('INSERT INTO pay.b2b_ramp_bank_lines')) return [{ id: line.id }];

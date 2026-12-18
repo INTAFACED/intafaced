@@ -1,7 +1,7 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell" tabindex="-1">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
@@ -15,8 +15,10 @@
 </a>
 <nav aria-label="Main navigation">
 <a href="/home">Home</a>
+<a href="/trade/futures" aria-current="page">Trade</a>
 <a href="/money">Money</a>
 <a href="/uc/account">Account</a>
+<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
 <span class="app-topbar-l__space">
 </span>
@@ -40,11 +42,6 @@
 <span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
 </span>
 </button>
-<a class="app-key app-key--lime" href="/trade/futures">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>Trade</a>
 <div class="tb-account">
 <button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">TE</span>
@@ -59,7 +56,7 @@
 <div data-system="app" class="app-shell app-scope">
 <div class="app-pagehead app-tradepage__head" data-testid="buy-hero">
 <h1 class="app-title">Buy crypto in a few steps</h1>
-<p class="app-label app-t2 app-tradepage__words">Buy a coin offered here, paid from your USDT or USDC balance.</p>
+<p class="app-label app-t2 app-tradepage__words">Buy with your USDT or USDC balance.</p>
 <div class="app-label app-tradepage__links">
 <nav data-testid="buy-crumbs" class="app-tradepage__crumbs" aria-label="Buy crypto">
 <a class="app-link" href="/trade">Trade</a>
@@ -70,7 +67,7 @@
 </div>
 </div>
 <div data-testid="buy-desk" class="app-tradepage">
-<section data-testid="buy-card" class="app-sheet app-tradesheet" aria-label="Buy or sell">
+<section data-focus-sheet="v2-solid" data-testid="buy-card" class="app-sheet app-tradesheet" aria-label="Buy or sell">
 <div class="app-sheet__head">
 <h2 class="app-head">Trade</h2>
 </div>
@@ -82,6 +79,7 @@
 </div>
 </div>
 <div class="app-sheet__body">
+<div data-entry-role="entry-hero">
 <div class="app-entry app-tradeentry">
 <div class="app-entry__amount app-num">
 <div class="app-field">
@@ -94,8 +92,14 @@
 <span data-testid="approx">—</span>
 </span>
 </div>
+</div>
 <div class="app-chips app-chips--quick" role="group" aria-label="Amount">
+<button type="button" class="app-chip" aria-pressed="false">100</button>
+<button type="button" class="app-chip" aria-pressed="false">250</button>
+<button type="button" class="app-chip" aria-pressed="false">500</button>
 <button type="button" class="app-chip" aria-pressed="false">Max</button>
+</div>
+<div class="app-chips app-chips--quick" role="group" aria-label="Enter in BTC">
 <button type="button" class="app-chip" aria-pressed="false">Enter in BTC</button>
 </div>
 <div class="app-box">
@@ -104,15 +108,8 @@
 <div class="app-tradepick app-tradecoin">
 <button aria-label="Change coin" aria-haspopup="dialog" type="button" class="app-key app-key--quiet" data-testid="buy-row">
 <span class="app-row__lead">
-<span class="app-coin" aria-hidden="true">
-<span aria-hidden="true">
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M24 0H0V24H24V0Z" fill="#F7931A">
-</path>
-<path d="M18.0114 10.4321C18.2596 8.7478 16.9846 7.84972 15.2284 7.23992L15.7972 4.97038L14.4103 4.62522L13.857 6.83884L12.7501 6.57419L13.3113 4.34467L11.9239 4L11.3546 6.27773L10.4724 6.069V6.06128L8.55582 5.5797L8.18656 7.06348C8.18656 7.06348 9.21334 7.3045 9.19696 7.31222C9.75855 7.45684 9.85497 7.82562 9.83905 8.11437L9.19696 10.7127L9.34158 10.7609L9.18924 10.7286L8.28296 14.3618C8.21885 14.5306 8.04194 14.787 7.64954 14.6824C7.66545 14.7066 6.64686 14.4419 6.64686 14.4419L5.95752 16.022L7.76186 16.4708L8.74816 16.7278L8.17065 19.0296L9.55802 19.3742L10.1196 17.0966L11.2341 17.3853L10.6653 19.6549L12.0522 20L12.6215 17.6982C14.9874 18.147 16.7682 17.9711 17.5143 15.8292C18.1155 14.1054 17.4821 13.1186 16.2388 12.4611C17.1451 12.2606 17.8267 11.6589 18.0032 10.4316L18.0114 10.4321ZM14.8433 14.8753C14.4181 16.5996 11.5151 15.661 10.577 15.4363L11.3387 12.381C12.2768 12.6216 15.2925 13.0786 14.8433 14.867V14.8753ZM15.2684 10.408C14.8833 11.9718 12.4614 11.1778 11.6834 10.9855L12.3727 8.21849C13.159 8.41131 15.6772 8.78009 15.2684 10.408Z" fill="white">
-</path>
-</svg>
-</span>
+<span class="app-coin" data-asset="BTC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
 </span>
 </span>
 <span class="app-row__main" data-testid="buy-row__text">
@@ -180,7 +177,7 @@
 <div class="app-tradepage__side">
 <section class="app-panel" aria-label="Your orders" data-testid="your-orders">
 <div class="app-panel__head">
-<h2 class="app-head">Your orders<span class="app-panel__count">Open orders first, then your latest finished ones.</span>
+<h2 class="app-head">Your orders<span class="app-panel__count">Open and recent.</span>
 </h2>
 <span data-testid="orders-freshness" data-freshness="live">
 <span class="app-state app-state--live">
@@ -205,7 +202,7 @@
 </span>
 <a class="app-row__main" href="/money/activity?tab=orders">
 <span class="app-row__name">Buy 0.00008 BTC</span>
-<span class="app-row__sub">BTC/USDT · Oct 14, 9:00 AM</span>
+<span class="app-row__sub">BTC/USDT · 14 Oct, 09:00</span>
 </a>
 <span class="app-row__end">
 <button aria-label="Cancel the buy order for BTC/USDT" type="button" class="app-key app-key--quiet">Cancel</button>
@@ -222,7 +219,7 @@
 </span>
 <a class="app-row__main" href="/money/activity?tab=orders">
 <span class="app-row__name">Buy 0.00015 BTC</span>
-<span class="app-row__sub">BTC/USDT · Oct 14, 8:01 AM</span>
+<span class="app-row__sub">BTC/USDT · 14 Oct, 08:01</span>
 </a>
 <span class="app-row__end">
 <span>
@@ -243,7 +240,7 @@
 </span>
 <a class="app-row__main" href="/money/activity?tab=orders">
 <span class="app-row__name">Buy 0.0001 BTC</span>
-<span class="app-row__sub">BTC/USDT · Oct 13, 5:00 PM</span>
+<span class="app-row__sub">BTC/USDT · 13 Oct, 17:00</span>
 </a>
 <span class="app-row__end">
 <span>
@@ -272,7 +269,7 @@
 <tbody>
 <tr tabindex="0">
 <td class="app-table__l">
-<span class="app-t2">Oct 14, 9:00 AM</span>
+<span class="app-t2">14 Oct, 09:00</span>
 </td>
 <td class="app-table__l">BTC/USDT</td>
 <td class="app-table__l">
@@ -293,7 +290,7 @@
 </tr>
 <tr tabindex="0">
 <td class="app-table__l">
-<span class="app-t2">Oct 14, 8:01 AM</span>
+<span class="app-t2">14 Oct, 08:01</span>
 </td>
 <td class="app-table__l">BTC/USDT</td>
 <td class="app-table__l">
@@ -312,7 +309,7 @@
 </tr>
 <tr tabindex="0">
 <td class="app-table__l">
-<span class="app-t2">Oct 13, 5:00 PM</span>
+<span class="app-t2">13 Oct, 17:00</span>
 </td>
 <td class="app-table__l">BTC/USDT</td>
 <td class="app-table__l">

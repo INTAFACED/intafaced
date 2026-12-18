@@ -4,9 +4,8 @@ import { test } from 'node:test';
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const CI = read('.github/workflows/ci.yml');
-const JUDGES = read('.github/workflows/bug-test-merged.yml');
 const AHEAD = read('.github/workflows/year-ahead.yml');
-const MERGED = `${JUDGES}\n${AHEAD}`;
+const MERGED = AHEAD;
 
 export function turboCacheSteps(text) {
   const out = [];
@@ -45,7 +44,11 @@ export function cacheFault(ci, merged) {
     if (s.restoreKeys !== MAIN) return `job ${s.job} restores ${s.restoreKeys}, not main's entry`;
   const own = steps.filter((x) => x.kind === 'restore' && x.job === 'build').map((s) => s.restoreKeys);
   if (own[0] !== MAIN || own[1] !== 'turbo-pr-${{ runner.os }}-') return "the build job restores main's entry, then its own";
-  if (!/if \[ "\$EVENT" = push \]; then pnpm turbo run build '--filter=!\.\/apps\/\*'; fi/.test(ci))
+  if (
+    !ci.includes(
+      `if [ "$EVENT" = push ]; then pnpm turbo run build typecheck '--filter=./packages/*' '--filter=./services/*' '--filter=./tooling/*' --filter=@intafaced/customer; fi`,
+    )
+  )
     return 'main builds every package the test jobs build';
   return '';
 }
@@ -60,7 +63,7 @@ test('fails (planted): one shared prefix, a test job on its own branch, main bui
     CI.replace(/(actions\/cache\/save@[^\n]*\n\s+with:\n\s+path: \.turbo\/cache\n\s+key: )turbo-pr-/, '$1turbo-main-'),
     CI.replace("outputs.tasks != '0' && github.event_name != 'pull_request'", "outputs.tasks != '0'"),
     CI.replace(/(Restore main's turbo cache\n[\s\S]*?restore-keys: )turbo-main-/g, (m, a) => `${a}turbo-pr-`),
-    CI.replace('if [ "$EVENT" = push ]; then pnpm turbo run build \'--filter=!./apps/*\'; fi', ''),
+    CI.replace("'--filter=./services/*' ", ''),
     CI.replace(
       "      - name: Restore this pull request's turbo cache",
       "      - name: x\n        uses: actions/cache/save@0 # x\n        with:\n          path: .turbo/cache\n          key: a\n      - name: Restore this pull request's turbo cache",
@@ -73,5 +76,5 @@ test('fails (planted): one shared prefix, a test job on its own branch, main bui
   assert.notEqual(cacheFault(CI, MERGED.replaceAll('turbo-main-', 'turbo-pr-')), '');
   const oldAhead = AHEAD.replaceAll('turbo-main-', 'turbo-build-');
   assert.notEqual(oldAhead, AHEAD);
-  assert.notEqual(cacheFault(CI, `${JUDGES}\n${oldAhead}`), '');
+  assert.notEqual(cacheFault(CI, oldAhead), '');
 });

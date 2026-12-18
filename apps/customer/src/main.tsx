@@ -6,6 +6,7 @@ import { EmbeddedWalletAnnouncer } from './features/protocol';
 import './shared/styles.css';
 import './app/redesign.css';
 import './app/lit-look-styles';
+import './app/app-boot-styles';
 import { App } from './app/App';
 import { LitLookRoot, applyLookSurfaces } from './app/LitLookRoot';
 import { currentPreferences } from './shared/preferences';

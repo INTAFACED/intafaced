@@ -15,16 +15,6 @@ const TABS: readonly { id: AppTab; label: string; icon: IconName }[] = [
   { id: 'account', label: 'Account', icon: 'account' },
 ];
 
-export function TestBar({ words = 'Test prices, test USDC, not real money' }: { words?: string }) {
-  return (
-    <div className="app-testbar" role="note">
-      <span className="app-testbar__dot" aria-hidden="true" />
-      <b>TEST network</b>
-      <span className="app-testbar__words">{words}</span>
-    </div>
-  );
-}
-
 export function SearchKey({
   words,
   label,
@@ -107,6 +97,7 @@ export function TabBar({ tab, links, label = 'Main' }: { tab?: AppTab; links: Sh
 export function Shell({
   tab,
   title: ownTitle,
+  fallbackTitle,
   back: ownBack,
   brand,
   links,
@@ -117,19 +108,21 @@ export function Shell({
   sheet,
   search,
   phoneSearch = search,
+  widgets,
   bell,
   phoneBell = bell,
   account,
   phoneAccount = account,
   guest,
   labels = {},
-  testBar = true,
   bare = false,
+  workspace = false,
   host = false,
   children,
 }: {
   tab?: AppTab;
   title?: string;
+  fallbackTitle?: string;
   back?: { href: string; label: string };
   brand?: ReactNode;
   links: ShellLinks;
@@ -140,21 +133,22 @@ export function Shell({
   sheet?: ReactNode;
   search?: ReactNode;
   phoneSearch?: ReactNode;
+  widgets?: () => void;
   bell?: ReactNode;
   phoneBell?: ReactNode;
   account?: ReactNode;
   phoneAccount?: ReactNode;
   guest?: GuestLinks;
   labels?: { nav?: string; tabs?: string; signIn?: string; signUp?: string; desk?: string };
-  testBar?: boolean;
   bare?: boolean;
+  workspace?: boolean;
   host?: boolean;
   children: ReactNode;
 }) {
   const [searching, setSearching] = useState(false);
   const [roomBar, setRoomBar] = useState<PhoneBar>();
   const [backBeside, setBackBeside] = useState(false);
-  const title = ownTitle ?? roomBar?.title;
+  const title = ownTitle ?? roomBar?.title ?? fallbackTitle;
   const back = roomBar?.back ?? ownBack;
   const ownSearch = search !== undefined || phoneSearch !== undefined;
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -200,13 +194,17 @@ export function Shell({
   return (
     <div
       data-system="app"
-      className={bare ? 'app-bare' : sheetOpen ? 'app-shell app-shell--sheet-open' : 'app-shell'}
+      className={
+        bare
+          ? 'app-bare'
+          : ['app-shell', sheetOpen && 'app-shell--sheet-open', 'app-canvas', workspace && 'app-workspace'].filter(Boolean).join(' ')
+      }
+      data-palette={bare || workspace ? undefined : 'titanium'}
       onKeyDown={onKey}
       tabIndex={-1}
     >
-      {!bare && testBar && <TestBar />}
       {!bare && (
-        <header className="app-topbar-l" data-obscures="top">
+        <header data-system={workspace ? 'app' : undefined} className="app-topbar-l" data-obscures="top">
           {brand ?? (
             <a className="app-topbar-l__brand" href={guest ? guest.desk : links.home} aria-label={guest ? 'INTAFACED' : 'INTAFACED, Home'}>
               INTAFACED
@@ -214,11 +212,16 @@ export function Shell({
           )}
           {!guest && (
             <nav aria-label={labels.nav ?? 'App'}>
-              {TABS.filter((t) => t.id !== 'trade').map((t) => (
+              {TABS.map((t) => (
                 <a key={t.id} href={links[t.id]} aria-current={t.id === tab ? 'page' : undefined}>
                   {t.label}
                 </a>
               ))}
+              {widgets && (
+                <button type="button" className="app-widget-key" onClick={widgets} aria-haspopup="dialog">
+                  Widgets
+                </button>
+              )}
             </nav>
           )}
           <span className="app-topbar-l__space" />
@@ -236,17 +239,13 @@ export function Shell({
           ) : (
             <>
               {bellKey}
-              <Key variant="lime" href={links.trade}>
-                <Icon name="trade" small />
-                Trade
-              </Key>
               {avatar}
             </>
           )}
         </header>
       )}
       {!bare && (
-        <header className="app-topbar-p" data-obscures="top">
+        <header data-system={workspace ? 'app' : undefined} className="app-topbar-p" data-obscures="top">
           {guest ? (
             (brand ?? (
               <a className="app-topbar-l__brand" href={guest.desk} aria-label="INTAFACED">

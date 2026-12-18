@@ -2,12 +2,11 @@ import { useMemo, useState, type ReactNode } from 'react';
 import type { ProtocolPortfolio } from '@intafaced/contracts/protocol-portfolio';
 import { PRICE_SETTINGS_UNSET } from '@intafaced/contracts/protocol-swap';
 import { usePreferences } from '../../../shared/preferences';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../../shared/time';
 import { ChipGroup, Fail, Figures, Key, Note, Panel, PLine, Row, Rows, Skel, Table, TableMark, type TableColumn } from '@intafaced/ui/app';
-import { isVerifyFirst } from '../../../shared/api';
+import { isVerifyFirst, type ApiResult } from '../../../shared/api';
 import { useFailureWords } from '../../../shared/failure-words';
 import { VerifyFirstNote } from '../../../shared/verify-first';
-import { Failure, Loading } from '../volt/parts';
 import { useApi } from '../../session';
 import { createProtocolApi } from '../api';
 import { portfolioCopy, type PortfolioTranslate } from './portfolio-copy';
@@ -39,23 +38,18 @@ export function ReadState({
   retry,
   t,
 }: {
-  failure: Parameters<typeof Failure>[0]['result'] | null;
+  failure: Extract<ApiResult<unknown>, { ok: false }> | null;
   retry: () => void;
   t: PortfolioTranslate;
 }): ReactNode {
-  if (!failure) return <Loading />;
+  if (!failure) return <Skel rows={3} label={t('portfolioTitle')} />;
   if (failure.code === PRICE_SETTINGS_UNSET)
     return (
       <p role="note" data-blocker="price_feed" data-code={PRICE_SETTINGS_UNSET}>
         {failure.message}
       </p>
     );
-  return (
-    <>
-      <p className="lt-hint">{t('readFailed')}</p>
-      <Failure result={failure} retry={retry} />
-    </>
-  );
+  return <PortfolioFailed failure={failure} retry={retry} t={t} />;
 }
 
 type Portfolio = ReturnType<typeof usePortfolio>;
@@ -129,6 +123,7 @@ function PortfolioFailed({ failure, retry, t }: { failure: PortfolioFailure; ret
 }
 
 function Totals({ data, t }: { data: ProtocolPortfolio; t: PortfolioTranslate }) {
+  const { timeZone } = usePreferences();
   return (
     <>
       <Figures
@@ -136,7 +131,7 @@ function Totals({ data, t }: { data: ProtocolPortfolio; t: PortfolioTranslate })
           { label: t('totalLabel'), value: <span data-testid="portfolio-total">{num.money(data.totalUsd)}</span> },
           {
             label: t('asOf', { block: data.blockNumber }),
-            value: <time dateTime={data.asOf}>{localeDateTime(new Date(data.asOf))}</time>,
+            value: <time dateTime={data.asOf}>{stamp(data.asOf, timeZone)}</time>,
           },
         ]}
       />

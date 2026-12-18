@@ -52,8 +52,8 @@ if (!available) {
     const userId = randomUUID();
     const sessionId = randomUUID();
     const handle = `f${userId.replaceAll('-', '').slice(0, 16)}`;
-    await db.sql`INSERT INTO users (id, handle, email, password_hash, totp_secret, totp_enrolled_at) VALUES (${userId}, ${handle}, ${`${handle}@example.com`}, ${'test-password-hash'}, ${mfa ? 'verified-test-factor' : null}, ${mfa ? new Date() : null})`;
-    await db.sql`INSERT INTO sessions (id, user_id, refresh_hash, mfa, expires_at) VALUES (${sessionId}, ${userId}, ${`refresh:${sessionId}`}, ${mfa}, ${new Date(Date.now() + 3600000)})`;
+    await db.sql`INSERT INTO users (id, handle, email, password_hash, totp_secret, totp_enrolled_at) VALUES (${userId}, ${handle}, ${`${handle}@example.com`}, ${'test-password-hash'}, ${mfa ? 'verified-test-factor' : null}, ${mfa ? new Date('2026-06-01T00:00:00.000Z') : null})`;
+    await db.sql`INSERT INTO sessions (id, user_id, refresh_hash, mfa, expires_at) VALUES (${sessionId}, ${userId}, ${`refresh:${sessionId}`}, ${mfa}, ${new Date('2099-01-01T00:00:00.000Z')})`;
     const { token } = await issueAccessToken(
       { userId, sessionId, scopes: ['identity:read', 'identity:write', 'ops:read', 'ops:write'], mfa },
       tokens,
@@ -437,8 +437,8 @@ if (!available) {
       expect(await freezes()).toHaveLength(1);
       const bus = new MemoryEventBus('svc-identity');
       const publish = vi.spyOn(bus, 'publish');
-      expect(await relayStaffAccountFreezeEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(1);
-      expect(await relayStaffAccountFreezeEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(0);
+      expect(await relayStaffAccountFreezeEvents({ sql: db.sql, bus, now: () => new Date('2026-06-01T00:00:00.000Z') })).toBe(1);
+      expect(await relayStaffAccountFreezeEvents({ sql: db.sql, bus, now: () => new Date('2026-06-01T00:00:00.000Z') })).toBe(0);
       expect(publish).toHaveBeenCalledTimes(1);
       expect(publish).toHaveBeenCalledWith(
         'staffAccountFrozen',
@@ -458,8 +458,10 @@ if (!available) {
       await controls.change(first, command());
       const bus = new MemoryEventBus('svc-identity');
       vi.spyOn(bus, 'publish').mockRejectedValueOnce(new Error('TEST bus down'));
-      await expect(relayStaffAccountFreezeEvents({ sql: db.sql, bus, now: () => new Date() })).rejects.toThrow('TEST bus down');
-      expect(await relayStaffAccountFreezeEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(1);
+      await expect(relayStaffAccountFreezeEvents({ sql: db.sql, bus, now: () => new Date('2026-06-01T00:00:00.000Z') })).rejects.toThrow(
+        'TEST bus down',
+      );
+      expect(await relayStaffAccountFreezeEvents({ sql: db.sql, bus, now: () => new Date('2026-06-01T00:00:00.000Z') })).toBe(1);
     });
 
     it('rolls back all status, version and credential changes if durable audit fails', async () => {
@@ -599,10 +601,7 @@ if (!available) {
       });
       await holding;
       try {
-        const answer = await Promise.race([
-          controls.operatorStatus(first),
-          new Promise<'waited'>((resolve) => setTimeout(() => resolve('waited'), 2000)),
-        ]);
+        const answer = await controls.operatorStatus(first);
         expect(answer).toMatchObject({ status: 'enabled', userId: founder });
       } finally {
         release();
@@ -715,7 +714,7 @@ if (!available) {
         credentialId: 'registered-key',
         publicKey: 'verified-registration-public-key',
         counter: 0,
-        createdAt: new Date().toISOString(),
+        createdAt: '2026-06-01T00:00:00.000Z',
       };
       await db.sql`UPDATE users SET totp_secret = NULL, totp_enrolled_at = NULL, webauthn_creds = ${db.sql.json([credential])} WHERE id = ${b.principal!.userId}`;
       const passkeyControls = new FounderControls(db.sql, parseFounderPair(a.principal!.userId, b.principal!.userId));

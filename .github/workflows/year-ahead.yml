@@ -169,10 +169,40 @@ jobs:
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-main-${{ runner.os }}-
       - name: Build this job's packages
+        id: build-deps
         run: |
           filters=()
           while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
+          only=false
+          if [ -s "$RUNNER_TEMP/piece.txt" ]; then
+            only=true
+            while IFS= read -r line; do
+              if [ "$line" = "__NO_ONLY__" ]; then only=false; else filters+=("$line"); fi
+            done < <(
+              node -e '
+                const fs = require("fs");
+                const tasks = JSON.parse(fs.readFileSync("turbo.json", "utf8")).tasks ?? {};
+                const pkgs = fs.readFileSync(process.argv[1], "utf8").trim().split(/\s+/).filter(Boolean);
+                const out = new Set();
+                let ok = pkgs.length > 0;
+                for (const p of pkgs) {
+                  const deps = tasks[`${p}#test`]?.dependsOn ?? tasks.test?.dependsOn ?? [];
+                  for (const d of deps) {
+                    if (d === "^build") out.add(`--filter=${p}^...`);
+                    else if (d === "build") {
+                      if (p === "@intafaced/customer" || p === "@intafaced/admin") ok = false;
+                      else out.add(`--filter=${p}`);
+                    } else if (d.endsWith("#build")) out.add(`--filter=${d.slice(0, -6)}`);
+                    else ok = false;
+                  }
+                }
+                if (!ok) console.log("__NO_ONLY__");
+                for (const f of out) console.log(f);
+              ' "$RUNNER_TEMP/filters.txt"
+            )
+          fi
           pnpm turbo run build "${filters[@]}" '--filter=!./apps/*'
+          echo "only=$only" >> "$GITHUB_OUTPUT"
 
       # Maven Central's TLS certificate reads as expired on a clock a year ahead, so what sbe-codec fetches from it is
       # fetched here on today's clock: its jar when this job tests svc-ws or sbe-codec, and its test phase's plugins
@@ -199,13 +229,16 @@ jobs:
         env:
           CLOCK_AHEAD_SYSTEM: '1'
           INTAFACED_CLOCK_AHEAD: '1'
+          ONLY: ${{ steps.build-deps.outputs.only }}
         run: |
           set -o pipefail
           filters=()
           while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
+          extra=()
+          if [ "$ONLY" = true ]; then extra+=(--only); fi
           piece=()
           if [ -s "$RUNNER_TEMP/piece.txt" ]; then piece=(-- "--shard=$(cat "$RUNNER_TEMP/piece.txt")"); fi
-          bash tooling/ci/clock-ahead.sh pnpm test --log-prefix=task --continue --concurrency=3 "${filters[@]}" "${piece[@]}" 2>&1 |
+          bash tooling/ci/clock-ahead.sh pnpm test --log-prefix=task --continue --concurrency=3 "${extra[@]}" "${filters[@]}" "${piece[@]}" 2>&1 |
             tee -a "$RUNNER_TEMP/test-output.log"
 
       - name: Collect failing tests
@@ -238,7 +271,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [svc-bank, svc-ledger, svc-agents, rest]
+        part: [svc-bank, svc-ledger, svc-agents, svc-academy, rest]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:

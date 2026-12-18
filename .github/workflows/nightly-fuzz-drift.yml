@@ -1,6 +1,10 @@
-# Nightly Bombadil trading-desk UI fuzzing + Formal TLA+ / Feature Map drift check (project-state#4861).
-# Runs on GitHub ubuntu-24.04 runner (zero load on linux-box or Mac, zero paid compute).
-# Files or updates one crisp `bug` issue on main when any check detects a violation or drift.
+# Nightly Bombadil fuzzing of the live trading desk + Formal TLA+ / Feature Map drift check (project-state#4861).
+# Runs on GitHub ubuntu-24.04 runners (zero load on linux-box or Mac). The fuzz job boots the real local test stack the way a
+# Real-app journeys shard does (journey-runner action, tooling/ci/journey-shard.sh), signs a funded TEST person in and runs
+# the pinned Bombadil (tooling/fuzz/install-bombadil.mjs) against it. TEST funds only.
+# On the same stack it drives the 36 beta screens signed in at 1440x900 and 390x844 (verify-screens).
+# Files one deduplicated `bug` issue per new fuzz violation or failed screen (tooling/fuzz/report-fuzz-issues.mjs), and
+# one crisp issue when the drift checks, the fuzz run or a screen run itself do not finish.
 name: Nightly fuzz and drift
 
 on:
@@ -8,17 +12,11 @@ on:
     - cron: '17 20 * * *' # 04:17 WITA nightly on main
   workflow_dispatch:
     inputs:
-      steps:
-        description: Randomized UI actions per seed for Bombadil desk fuzzer
-        default: '80'
-      duration_sec:
-        description: Sustained multi-seed fuzz duration in seconds
-        default: '300'
-      prng:
-        description: Optional PRNG number (defaults to UTC YYYYMMDD)
-        default: ''
+      minutes:
+        description: Bombadil minutes on the live desk
+        default: '30'
       file_issue:
-        description: File or update a bug issue on failure (true/false)
+        description: File or update bug issues on failure (true/false)
         type: boolean
         default: false
 
@@ -34,8 +32,8 @@ env:
   TURBO_TELEMETRY_DISABLED: 1
 
 jobs:
-  fuzz-and-drift:
-    name: Nightly fuzz, TLA+ & Feature Map drift
+  drift:
+    name: Nightly TLA+ & Feature Map drift
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -65,44 +63,8 @@ jobs:
           node tooling/formal/run-tlc.mjs --check-sync 2>&1 | tee "$RUNNER_TEMP/formal.log"
           node tooling/formal/run-tlc.mjs 2>&1 | tee -a "$RUNNER_TEMP/formal.log"
 
-      - name: Restore main's turbo cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .turbo/cache
-          key: turbo-main-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-main-${{ runner.os }}-
-
-      - name: Build Customer app
-        run: pnpm exec turbo run build --filter=@intafaced/customer
-
-      - name: Install the browser
-        timeout-minutes: 15
-        uses: ./.github/actions/browser
-
-      - name: Bombadil trading-desk UI fuzz
-        id: fuzz
-        continue-on-error: true
-        env:
-          STEPS: ${{ inputs.steps || '80' }}
-          DURATION_SEC: ${{ inputs.duration_sec || '300' }}
-          PRNG_INPUT: ${{ inputs.prng }}
-        run: |
-          set -euo pipefail
-          prng_num="${PRNG_INPUT:-$(date -u +%Y%m%d)}"
-          echo "prng=$prng_num" >> "$GITHUB_OUTPUT"
-          node tooling/fuzz/desk-fuzzer.mjs --duration-sec "$DURATION_SEC" --steps "$STEPS" --seed "$prng_num" --out .verify/fuzz 2>&1 | tee "$RUNNER_TEMP/fuzz.log"
-
-      - name: Upload fuzz artifacts
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: nightly-fuzz-report
-          path: .verify/fuzz
-          retention-days: 7
-          if-no-files-found: ignore
-
-      - name: File or update bug issue on violation
-        if: steps.map.outcome != 'success' || steps.formal.outcome != 'success' || steps.fuzz.outcome != 'success'
+      - name: File or update bug issue on drift
+        if: steps.map.outcome != 'success' || steps.formal.outcome != 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -110,39 +72,199 @@ jobs:
           SHA: ${{ github.sha }}
           MAP_OUT: ${{ steps.map.outcome }}
           FORMAL_OUT: ${{ steps.formal.outcome }}
-          FUZZ_OUT: ${{ steps.fuzz.outcome }}
-          PRNG_NUM: ${{ steps.fuzz.outputs.prng }}
           SHOULD_FILE: ${{ github.event_name == 'schedule' || inputs.file_issue == true }}
         run: |
           set -euo pipefail
           if [ "$SHOULD_FILE" != "true" ]; then
-            echo "Failure detected on manual dispatch without file_issue=true; skipping issue filing."
+            echo "Drift detected on manual dispatch without file_issue=true; skipping issue filing."
             exit 1
           fi
           failed=""
           [ "$MAP_OUT" != "success" ] && failed="${failed}feature-map "
           [ "$FORMAL_OUT" != "success" ] && failed="${failed}tla-formal "
-          [ "$FUZZ_OUT" != "success" ] && failed="${failed}bombadil-fuzz "
           body=$(cat <<EOF
           <!-- nightly-fuzz-drift -->
           Nightly D6 verification failed on \`${SHA:0:10}\` ([run](${RUN_URL})): **${failed}**
 
           - Feature Map (\`node tooling/verify/generate-feature-map.mjs --check\`): \`${MAP_OUT}\`
           - Formal TLA+ (\`pnpm formal:check\`): \`${FORMAL_OUT}\`
-          - Bombadil Desk Fuzz (\`pnpm fuzz:desk -- --steps 120 --seed ${PRNG_NUM}\`): \`${FUZZ_OUT}\`
 
           \`\`\`
-          $(tail -n 30 "$RUNNER_TEMP/map.log" "$RUNNER_TEMP/formal.log" "$RUNNER_TEMP/fuzz.log" 2>/dev/null || true)
+          $(tail -n 30 "$RUNNER_TEMP/map.log" "$RUNNER_TEMP/formal.log" 2>/dev/null || true)
           \`\`\`
           EOF
           )
-          if [ "$FUZZ_OUT" != "success" ] && [ -f .verify/fuzz/fuzz-report.json ]; then
-            node tooling/fuzz/report-fuzz-issues.mjs .verify/fuzz/fuzz-report.json
-          fi
           existing=$(gh issue list -R "$REPO" --state open --label bug --search "nightly-fuzz-drift in:body" --json number --jq '.[0].number // empty')
           if [ -n "$existing" ]; then
             gh issue comment "$existing" -R "$REPO" --body "$body"
           else
-            gh issue create -R "$REPO" --label bug --title "Nightly D6 fuzz/drift violation: ${failed}" --body "$body"
+            gh issue create -R "$REPO" --label bug --title "Nightly D6 drift: ${failed}" --body "$body"
           fi
           exit 1
+
+  fuzz:
+    name: Bombadil on the live trading desk
+    runs-on: ubuntu-24.04
+    # Stack setup as a journeys shard (about 10 to 20 minutes) plus the Bombadil minutes, sign-ups and trace reads.
+    timeout-minutes: 120
+    # The owner's labelled TEST screening placeholder, as every Real-app journeys shard takes it: Edge refuses every money
+    # read without one (edge.screening_unset).
+    env:
+      INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
+      INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
+      MINUTES: ${{ inputs.minutes || '30' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      # The runner's paths, disk, pnpm next to node, nats-server and the anvil launcher, as every journeys shard.
+      - uses: ./.github/actions/journey-runner
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Install the browser
+        timeout-minutes: 15
+        uses: ./.github/actions/browser
+      - name: Install the pinned Bombadil
+        run: node tooling/fuzz/install-bombadil.mjs
+      # The spec loads in this Bombadil and each desk property fires on a page that breaks it, so a clean night is not a
+      # spec that checks nothing.
+      - name: Bombadil self-check
+        run: node tooling/fuzz/desk-fuzzer.mjs --self-check --out "$RUNNER_TEMP/fuzz-self-check"
+
+      - name: Start the local test stack (TEST funds only)
+        run: bash tooling/ci/journey-shard.sh start
+      - name: Open the TEST markets, write TEST chart history, start the TEST market maker
+        run: bash tooling/ci/journey-shard.sh markets
+      - name: Load the TEST content
+        run: bash tooling/ci/journey-shard.sh content
+      - name: Wait for the first BTC/USDT trade
+        run: bash tooling/ci/journey-shard.sh first-trade
+
+      # The 36 beta screens on this same real stack (tooling/verify/control-intafaced.mjs verify-screens), signed in as a new
+      # verified, funded TEST person, at the desktop and phone sizes. It finds the stack by this checkout's slot claim
+      # (checkout-context.mjs discoverCheckoutStack) and refuses anything else, the 503 stub included.
+      - name: Verify the 36 screens signed in (1440x900)
+        id: screens_desktop
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          node tooling/verify/control-intafaced.mjs --checkout --viewport 1440x900 verify-screens 2>&1 | tee "$RUNNER_TEMP/screens-1440x900.log"
+      - name: Verify the 36 screens signed in (390x844)
+        id: screens_phone
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          node tooling/verify/control-intafaced.mjs --checkout --viewport 390x844 verify-screens 2>&1 | tee "$RUNNER_TEMP/screens-390x844.log"
+      - name: Screen results
+        if: always()
+        run: |
+          for f in .verify/proofs/screens-report-*.json; do
+            [ -f "$f" ] || continue
+            jq -r '"\(.viewport): \(.verifiedSignedIn)/\(.signedInScreens) signed in, \(.verifiedScreens)/\(.totalScreens) in all", (.screens[] | "  \(if .passed then "PASS" else "FAIL" end) \(.id) \(.landedUrl // "?")\(if .passed then "" else ": " + (.violations | join("; ")) end)\(if (.unansweredCalls // []) == [] then "" else " [unanswered: " + ([.unansweredCalls[] | "\(.method) \(.path) \(.status // .error) \(.code // "")"] | join(", ")) + "]" end)")' "$f" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+      # The reports and the screen pictures only: the browser's profile and event log hold the TEST session, and this
+      # repository's artifacts are public.
+      - name: Upload screen reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-screens-report
+          path: |
+            .verify/proofs/screens-report-*.json
+            .verify/proofs/screens
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Bombadil on the live desk
+        id: fuzz
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          node tooling/fuzz/desk-fuzzer.mjs --minutes "$MINUTES" --out .verify/fuzz 2>&1 | tee "$RUNNER_TEMP/fuzz.log"
+          jq '{bombadilMinutes, actions, states, signedInStates, routes: (.visitedRoutes | length), segments: [.segments[] | {person, start, viewport, exitCode, minutes, actions, signedInStates, states, violations}], violationCount, uniqueViolationCount}' .verify/fuzz/fuzz-report.json
+
+      # The report and the violation pictures only: Bombadil's traces and logs hold the TEST session, and this
+      # repository's artifacts are public.
+      - name: Upload fuzz report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-fuzz-report
+          path: |
+            .verify/fuzz/fuzz-report.json
+            .verify/fuzz/desk.bombadil.ts
+            .verify/fuzz/pictures
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: File deduplicated bug issues
+        if: steps.fuzz.outcome != 'success' || steps.screens_desktop.outcome != 'success' || steps.screens_phone.outcome != 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+          SHOULD_FILE: ${{ github.event_name == 'schedule' || inputs.file_issue == true }}
+          FUZZ_OUT: ${{ steps.fuzz.outcome }}
+        run: |
+          set -euo pipefail
+          # Every report that finished: the fuzz report once no segment errored, each screen report that was written.
+          reports=()
+          unfinished=""
+          logs=""
+          if [ -f .verify/fuzz/fuzz-report.json ] && [ "$(jq '.erroredSegments' .verify/fuzz/fuzz-report.json)" = 0 ]; then
+            reports+=(.verify/fuzz/fuzz-report.json)
+          elif [ "$FUZZ_OUT" != "success" ]; then
+            unfinished="${unfinished}bombadil "
+            logs="$RUNNER_TEMP/fuzz.log"
+          fi
+          for vp in 1440x900 390x844; do
+            if [ -f ".verify/proofs/screens-report-$vp.json" ]; then
+              reports+=(".verify/proofs/screens-report-$vp.json")
+            else
+              unfinished="${unfinished}verify-screens-$vp "
+              logs="$logs $RUNNER_TEMP/screens-$vp.log"
+            fi
+          done
+          if [ "$SHOULD_FILE" != "true" ]; then
+            [ "${#reports[@]}" -gt 0 ] && node tooling/fuzz/report-fuzz-issues.mjs "${reports[@]}" --dry-run
+            echo "Failed on manual dispatch without file_issue=true (did not finish: ${unfinished:-none}); skipping issue filing."
+            exit 1
+          fi
+          if [ -n "$unfinished" ]; then
+            body=$(cat <<EOF
+          <!-- nightly-fuzz-run -->
+          The nightly run on the live stack did not finish on \`${SHA:0:10}\` ([run](${RUN_URL})): **${unfinished}**
+
+          \`\`\`
+          $(tail -n 40 $logs 2>/dev/null || true)
+          \`\`\`
+          EOF
+            )
+            existing=$(gh issue list -R "$REPO" --state open --label bug --search "nightly-fuzz-run in:body" --json number --jq '.[0].number // empty')
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" -R "$REPO" --body "$body"
+            else
+              gh issue create -R "$REPO" --label bug --title "Nightly run on the live stack did not finish" --body "$body"
+            fi
+          fi
+          [ "${#reports[@]}" -gt 0 ] && node tooling/fuzz/report-fuzz-issues.mjs "${reports[@]}"
+          exit 1
+
+      # Prints to this job's output, which masks secrets; no log goes into an artifact.
+      - name: Stack logs on failure
+        if: failure()
+        run: |
+          for f in "$LOCAL_STACK_STATE"/logs/*.log; do
+            [ -f "$f" ] || continue
+            echo "::group::$f"; tail -300 "$f" || true; echo "::endgroup::"
+          done
+
+      - name: Stop the stack
+        if: always()
+        run: node tooling/scripts/local-test-stack.mjs stop || true

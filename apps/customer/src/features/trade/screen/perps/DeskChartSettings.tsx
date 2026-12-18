@@ -59,7 +59,10 @@ const PAGE_KEYS: Record<ChartPage, { switches: readonly ChartSwitch[]; look: rea
     ],
   },
   'chart-data': { switches: ['showTime', 'showChange', 'timeScale'], look: [] },
-  'chart-trading': { switches: [], look: ['openOrders', 'orderKinds', 'openPositions', 'pnlUnit', 'stackLabels', 'optionOrders'] },
+  'chart-trading': {
+    switches: [],
+    look: ['openOrders', 'orderKinds', 'openPositions', 'pnlUnit', 'stackLabels', 'optionOrders', 'optionPositions'],
+  },
 };
 
 const MODE_LABELS = {
@@ -577,7 +580,12 @@ function TradingPage(parts: Parts) {
           onPick={(pnlUnit) => look({ pnlUnit })}
         />
         <div className="lo-radio-tip">
-          <CheckRow checked={false} disabled onChange={() => undefined} testId="perps-settings-chart-optionPositions">
+          <CheckRow
+            checked={chart.look.optionPositions}
+            disabled={!chart.look.openPositions}
+            onChange={(optionPositions) => look({ optionPositions })}
+            testId="perps-settings-chart-optionPositions"
+          >
             {t('Option positions')}
           </CheckRow>
           <InfoTip

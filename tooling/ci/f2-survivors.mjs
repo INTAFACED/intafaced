@@ -6,11 +6,13 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { reportBudget, runGh } from './api-budget.mjs';
 import { NUMBERS } from './ceilings.mjs';
+import { consoleNeeded } from '../scripts/journey-local.mjs';
 
 const NAME = 'F2 survivors';
 const DIR = 'apps/customer/tests/real-app/';
 const PLANTS = 'tooling/ci/f2-plants.json';
 const WAIT_MIN = 90;
+const POLL_MS = 5e3;
 
 export function steps(src, file) {
   const J = /^const J = '([^']+)'/m.exec(src)?.[1] ?? /^(J-[a-z][a-z-]*?-\d+)/.exec(file)?.[1];
@@ -37,6 +39,33 @@ export function changedSteps(before, after, plants) {
     for (const [s, t] of Object.entries(sa)) if (plants[s] && s in sb && sb[s] !== t) out.set(s, plants[s]);
   }
   return out;
+}
+
+export const isSerialSpec = (src) => /mode:\s*['"]serial['"]|test\.describe\.serial\b/.test(src ?? '');
+
+const STEP_ADMIN_RE = /\b(?:admin|assertAdminUp|team-tls|scoped-session|JOURNEY_ADMIN_URL)\b|\.console\(/i;
+const LOCAL_DEP_RE = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.\/[A-Za-z0-9_.-]+\.mjs)['"]/g;
+
+export function stepUsesAdmin(src, step, file) {
+  if (!src) return true;
+  const bodies = steps(src, file);
+  const body = bodies[step];
+  if (!body) return true;
+  const lines = src.split('\n');
+  const firstTest = lines.findIndex((l) => /^test(?:\.\w+)*\(\s*[`'"]/.test(l));
+  const preamble = lines
+    .slice(0, firstTest === -1 ? lines.length : firstTest)
+    .filter((l) => !/^\s*import\b/.test(l))
+    .join('\n');
+  if (STEP_ADMIN_RE.test(preamble) || STEP_ADMIN_RE.test(body)) return true;
+  const deps = [...src.matchAll(LOCAL_DEP_RE)]
+    .map((m) => m[1].slice(2))
+    .filter((d) => d !== 'admin.mjs' && d !== 'stack.mjs' && d !== 'journey.mjs');
+  return deps.length > 0 && consoleNeeded(deps);
+}
+
+export function replayTrailers({ step, serial, admin }) {
+  return `\n\nF2-Step: ${step}\nF2-Step-Serial: ${serial ? 'yes' : 'no'}\nF2-Step-Admin: ${admin ? 'yes' : 'no'}`;
 }
 
 export function verdict(step, report) {
@@ -77,16 +106,17 @@ const auth = () => [
 const prefix = (pr, head) => `f2/judge-${pr}-${head ? `${head.slice(0, 8)}-` : ''}`;
 const branch = (pr, head, step, at) => `${prefix(pr, head)}${step.replace('#', '-')}-${at}`;
 
-function plantOn(ref, sha) {
+function plantOn(ref, sha, meta = null) {
   try {
     const tree = git('merge-tree', '--write-tree', `--merge-base=${sha}^`, ref, sha).split('\n')[0].trim();
+    const trailers = meta ? replayTrailers(meta) : '';
     return git(
       'commit-tree',
       tree,
       '-p',
       ref,
       '-m',
-      `F2 survivors replay of plant ${sha.slice(0, 10)} (project-state#4696): never a pull request`,
+      `F2 survivors replay of plant ${sha.slice(0, 10)} (project-state#4696): never a pull request${trailers}`,
     ).trim();
   } catch {
     return null;
@@ -102,10 +132,13 @@ function journeyFiles(ref, step) {
     .filter((f) => step in steps(show(ref, DIR + f) ?? '', f));
 }
 
-function dispatch(repo, name, sha, files) {
-  git(...auth(), 'push', '-q', '--no-verify', 'origin', `${sha}:refs/heads/${name}`);
-  gh('workflow', 'run', 'real-app-journeys.yml', '-R', repo, '--ref', name, '-f', `journeys=${files.join(' ')}`);
-  return { name, sha, files, since: Date.now() };
+function dispatchAll(repo, items) {
+  if (!items.length) return [];
+  git(...auth(), 'push', '-q', '--no-verify', 'origin', ...items.map((x) => `${x.sha}:refs/heads/${x.name}`));
+  return items.map((x) => {
+    gh('workflow', 'run', 'real-app-journeys.yml', '-R', repo, '--ref', x.name, '-f', `journeys=${x.files.join(' ')}`);
+    return { name: x.name, sha: x.sha, files: x.files, since: Date.now() };
+  });
 }
 
 async function finish(repo, runs) {
@@ -135,7 +168,7 @@ async function finish(repo, runs) {
       r.done = true;
     }
     if (runs.every((r) => r.done) || Date.now() > end) return;
-    await new Promise((ok) => setTimeout(ok, 60e3));
+    await new Promise((ok) => setTimeout(ok, POLL_MS));
   }
 }
 
@@ -180,26 +213,46 @@ async function main(argv) {
   git('fetch', '--no-tags', '-q', 'origin', ...new Set(changed.values()));
   clean(pr, head, 'leftover replay');
   const replays = [];
+  const headQueue = [];
+  const replayMeta = (ref, step, where) => {
+    const srcs = where.map((f) => [f, show(ref, DIR + f) ?? '']);
+    const serial = srcs.some(([, s]) => isSerialSpec(s));
+    const admin = serial || srcs.some(([f, s]) => stepUsesAdmin(s, step, f));
+    return { step, serial, admin };
+  };
   for (const [step, sha] of changed) {
-    const on = plantOn(head, sha);
     const where = journeyFiles(head, step);
+    const on = where.length ? plantOn(head, sha, replayMeta(head, step, where)) : null;
     if (!on || !where.length)
       console.log(
         `${step}: not replayed (${on ? 'no journey file holds its test' : `plant ${sha.slice(0, 10)} does not apply on this head`})`,
       );
-    else replays.push({ step, sha, head: dispatch(repo, branch(pr, head, step, 'head'), on, where) });
+    else {
+      const entry = { step, sha, head: null };
+      replays.push(entry);
+      headQueue.push({ entry, name: branch(pr, head, step, 'head'), sha: on, files: where });
+    }
   }
+  const headRuns = dispatchAll(repo, headQueue);
+  headQueue.forEach((q, idx) => {
+    q.entry.head = headRuns[idx];
+  });
   await finish(
     repo,
     replays.map((r) => r.head),
   );
   for (const r of replays) Object.assign(r, verdict(r.step, r.head.report));
   const suspects = replays.filter((r) => r.state === 'survived');
+  const baseQueue = [];
   for (const r of suspects) {
-    const on = plantOn(base, r.sha);
     const where = journeyFiles(base, r.step);
-    if (on && where.length) r.base = dispatch(repo, branch(pr, head, r.step, 'base'), on, where);
+    const on = where.length ? plantOn(base, r.sha, replayMeta(base, r.step, where)) : null;
+    if (on && where.length) baseQueue.push({ entry: r, name: branch(pr, head, r.step, 'base'), sha: on, files: where });
   }
+  const baseRuns = dispatchAll(repo, baseQueue);
+  baseQueue.forEach((q, idx) => {
+    q.entry.base = baseRuns[idx];
+  });
   await finish(repo, suspects.map((r) => r.base).filter(Boolean));
   for (const r of suspects) {
     const v = r.base ? verdict(r.step, r.base.report) : { state: 'unread' };

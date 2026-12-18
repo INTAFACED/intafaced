@@ -1,6 +1,5 @@
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
-import type { AffiliateFeeLeg } from './affiliate-accrue.js';
 
 const AFFILIATE_PRODUCER_PAYOUT_PATH = '/internal/affiliates/payout';
 
@@ -10,14 +9,6 @@ export interface AffiliatePayoutPort {
 
 export class NoopAffiliatePayout implements AffiliatePayoutPort {
   async payoutTradeFee(): Promise<void> {}
-}
-
-export async function fireAffiliatePayout(port: AffiliatePayoutPort, legs: readonly AffiliateFeeLeg[]): Promise<void> {
-  for (const leg of legs) {
-    try {
-      await port.payoutTradeFee(leg.feeEventId);
-    } catch {}
-  }
 }
 
 const FETCH_MS = 2_000;

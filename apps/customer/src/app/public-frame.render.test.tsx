@@ -3,38 +3,17 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ signedIn: true }));
-vi.mock('../features/session/session', async (original) => {
-  const real = await original<typeof import('../features/session/session')>();
-  const api = {
-    query: () => new Promise(() => undefined),
-    mutate: () => new Promise(() => undefined),
-    call: () => new Promise(() => undefined),
-    rest: () => new Promise(() => undefined),
-    canWrite: () => false,
-  };
-  const value = () => ({
-    session: state.signedIn ? { userId: '11111111-1111-4111-8111-111111111111' } : null,
-    userId: state.signedIn ? '11111111-1111-4111-8111-111111111111' : null,
-    api,
-    restoring: false,
-    restoreFailed: false,
-    retryRestore: () => undefined,
-    commit: () => undefined,
-    clear: () => undefined,
-    logout: async () => ({ ok: true, data: { ok: true } }),
-    retryLogout: async () => ({ ok: true, data: { ok: true } }),
-    notice: null,
-    subAccountWaiting: false,
-    mode: 'Personal',
-    profiles: { list: [], business: null, select: () => undefined },
-    enterSubAccount: async () => ({ ok: false }),
-    leaveSubAccount: async () => ({ ok: false }),
-  });
-  return { ...real, useSession: () => value() as never, useApi: () => api as never };
-});
-
+import { TestSessionProvider } from '../features/session';
 import { App } from './App';
+
+const state = { signedIn: true };
+const api = {
+  query: () => new Promise(() => undefined),
+  mutate: () => new Promise(() => undefined),
+  call: () => new Promise(() => undefined),
+  rest: () => new Promise(() => undefined),
+  canWrite: () => false,
+};
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -57,7 +36,19 @@ afterEach(() => {
 
 async function open(path: string) {
   history.replaceState(null, '', path);
-  await act(async () => root.render(<App />));
+  await act(async () =>
+    root.render(
+      <TestSessionProvider
+        value={{
+          session: state.signedIn ? { userId: '11111111-1111-4111-8111-111111111111' } : null,
+          userId: state.signedIn ? '11111111-1111-4111-8111-111111111111' : null,
+          api,
+        }}
+      >
+        <App />
+      </TestSessionProvider>,
+    ),
+  );
   await act(async () => {
     await vi.waitFor(() => expect(host.querySelector('.public-shell')).not.toBeNull());
   });

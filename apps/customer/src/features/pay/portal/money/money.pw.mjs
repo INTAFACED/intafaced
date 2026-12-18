@@ -580,7 +580,8 @@ test('one fee story, and the Today tiles name their UTC day', async ({ page }) =
   await setup(page);
   await signIn(page, '/pay/merchant');
   await expect(page.getByText('Starter fee 1.50% (TEST value) — taken when a payment settles')).toBeVisible();
-  const day = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const now = new Date();
+  const day = `${now.getUTCDate()} ${now.toLocaleString('en', { month: 'short', timeZone: 'UTC' })}`;
   await expect(page.getByText(`Today (UTC): ${day}`).first()).toBeVisible();
   await go(page, '/pay/pricing');
   await expect(page.getByText('Starter fee 1.50% (TEST value) — taken when a payment settles')).toBeVisible();

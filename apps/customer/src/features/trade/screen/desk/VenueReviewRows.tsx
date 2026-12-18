@@ -1,13 +1,14 @@
 import { Button } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../../shared/money';
 import { type AsOf, type OrderIntent, type VenuePreview, type VenueSelfTradeMode, type VenueUp } from '../../venue-api';
-import { Known, TestMark, word } from '../../venue/VenueKit';
+import { Known, word } from '../../venue/VenueKit';
 import { rateShown } from '../../venue/fee-rates';
 import { BuilderFeeAmount, bpsPercent, carriesBuilderFee, requiredBuilderFeeBps } from '../../venue/VenueReview';
 import { venueCopy } from '../../venue/venue-copy';
 import { spotVenueCopy } from './venue-copy';
 import { useClock } from './VenueAccountPanel';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../../../shared/time';
+import { usePreferences } from '../../../../shared/preferences';
 
 const baseOf = (symbol: string) => symbol.split('-')[0] ?? symbol;
 const quoteOf = (symbol: string) => symbol.split('-')[1] ?? '';
@@ -61,6 +62,7 @@ export function VenueReviewRows({
   tag?: string;
   expireAt?: string | null;
 }) {
+  const { timeZone } = usePreferences();
   const { t } = spotVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const clock = useClock();
@@ -69,7 +71,6 @@ export function VenueReviewRows({
   const requiredBps = requiredBuilderFeeBps(status, p);
   return (
     <div data-testid="venue-review" className="lt-stack">
-      <TestMark test={status.test} />
       <dl className="lt-kv">
         <div>
           <dt>{t('Amount review')}</dt>
@@ -135,7 +136,7 @@ export function VenueReviewRows({
           <div>
             <dt>{t('Expires review')}</dt>
             <dd data-line="expires" data-expire-at={expireAt}>
-              {localeDateTime(new Date(expireAt))}
+              {stamp(expireAt, timeZone)}
             </dd>
           </div>
         ) : null}

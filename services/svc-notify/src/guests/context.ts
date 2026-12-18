@@ -15,8 +15,8 @@ import {
 /** External: The installed Fastify tRPC adapter retains JSON as the exact raw string and
  * replaces the normal JSON parser. Never reconstruct bytes from a parsed object. */
 export function createGuestIngressContext(config: {
-  edgeSecret: string;
-  edgeTrust?: Pick<EdgeContextOptions, 'edgePublicKey' | 'principalLimits'>;
+  edgeSecret?: string | undefined;
+  edgeTrust?: Pick<EdgeContextOptions, 'edgePublicKey' | 'principalLimits' | 'allowLegacyHmac'>;
   opsSecret?: string;
   supportSecret?: string;
   s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };

@@ -130,6 +130,8 @@ function overrideOf(row: OverrideRow, now: Date): AccountLimitOverride {
   });
 }
 
+const inlineSchema1 = z.object({ userId: z.string().guid(), rail: z.enum(ACCOUNT_LIMIT_RAILS), assetId: accountLimitAssetIdSchema });
+
 export class AccountLimitsDesk {
   constructor(
     private readonly sql: Sql,
@@ -366,9 +368,7 @@ export class AccountLimitsDesk {
   }
 
   async overrideInForce(userId: string, rail: string, assetId: string): Promise<AccountLimitOverrideRead | 'not_found' | 'bad_query'> {
-    const parsed = z
-      .object({ userId: z.string().guid(), rail: z.enum(ACCOUNT_LIMIT_RAILS), assetId: accountLimitAssetIdSchema })
-      .safeParse({ userId: userId.toLowerCase(), rail, assetId });
+    const parsed = inlineSchema1.safeParse({ userId: userId.toLowerCase(), rail, assetId });
     if (!parsed.success) return 'bad_query';
     const [user] = await this.sql<Array<{ status: string; archived_at: Date | null }>>`
       SELECT status, archived_at FROM users WHERE id = ${parsed.data.userId}`;

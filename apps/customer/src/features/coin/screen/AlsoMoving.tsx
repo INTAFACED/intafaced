@@ -1,5 +1,6 @@
+import { MarketSpark } from '../../../shared/MarketSpark';
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import { Coin, Note, Row, Rows, Sparkline, type Trend } from '@intafaced/ui/app';
+import { Coin, Note, Row, Rows, type Trend } from '@intafaced/ui/app';
 import { coinCopy, coinName } from './copy';
 import {
   ChartSourceContext,
@@ -33,7 +34,14 @@ function SparkScope({ venue, children }: { venue: boolean; children: ReactNode }
 function DayLine({ symbol, trend }: { symbol: string; trend: Trend }) {
   const candles = useChartCandles(symbol, '1h', 24);
   if (candles.status !== 'ready' || candles.data.length < 2) return null;
-  return <Sparkline points={candles.data.map((candle) => candle.c)} trend={trend} />;
+  return (
+    <MarketSpark
+      points={candles.data.map((candle) => (candle.filled ? null : candle.c))}
+      times={candles.data.map((c) => c.t)}
+      opening={candles.data.find((c) => !c.filled)?.o}
+      trend={trend}
+    />
+  );
 }
 
 function MoverLine({ symbol, trend }: { symbol: string; trend: Trend }) {
@@ -69,7 +77,7 @@ export function AlsoMoving({
   }, [asset, markets, tickers]);
   const kinds = useMemo(() => new Map(markets.map((m) => [m.symbol, m])), [markets]);
   return (
-    <section className="app-panel coin-movers" aria-labelledby="coin-movers-title" data-testid="coin-movers">
+    <section className="app-panel" aria-labelledby="coin-movers-title" data-testid="coin-movers">
       <div className="app-panel__head">
         <h2 className="app-head" id="coin-movers-title">
           {t('Also moving')}

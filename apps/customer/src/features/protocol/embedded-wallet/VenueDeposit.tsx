@@ -21,11 +21,11 @@ import {
   type Read,
 } from './venue-deposit';
 import { venueDepositCopy } from './venue-deposit-copy';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../../shared/time';
 
 const READ_EVERY_MS = 3_000;
 
-const time = (iso: string) => localeDateTime(new Date(iso));
+const time = (iso: string) => stamp(iso);
 
 export function VenueDeposit(props: {
   api: ApiClient;

@@ -88,6 +88,7 @@ afterEach(() => {
 
 it('stays on its market when another market’s day line arrives first', () => {
   draw(perp('BTC', '900'), perp('ETH', '500'));
+  expect(host.querySelector('[data-testid="mkt-hero"]')?.textContent).toMatch(/Open interest.*Funding 1h.*Max leverage/);
   expectTrade('BTC');
   reads.days = { status: 'ready', asOf: 1, data: { 'ETH-PERP': { closes: ['1', '2'], high: '2', low: '1' } } };
   draw(perp('BTC', '900'), perp('ETH', '500'));
@@ -134,11 +135,117 @@ it('draws a venue spot market’s day from the venue’s candles, not our own en
   const btc = spot('BTC', '900');
   const venueBtc: Entry = { ...btc, market: { ...btc.market, venue: true }, ticker: { ...btc.ticker!, last: '60010' } };
   reads.spot = { status: 'ready', asOf: 1, data: { 'BTC-USDC': ['64990', '65186.35'] } };
-  reads.days = { status: 'ready', asOf: 1, data: { 'BTC-USDC': { closes: ['60010', '60010'], high: '60010', low: '60010' } } };
+  reads.days = { status: 'ready', asOf: 1, data: { 'BTC-USDC': { closes: ['59981.3', '60010'], high: '60010', low: '59981.3' } } };
+  act(() =>
+    root.render(
+      <TestSessionProvider value={{ session: { userId: 'test' } }}>
+        <Board entries={[perp('BTC', '8000'), venueBtc]} mode="simple" />
+      </TestSessionProvider>,
+    ),
+  );
+  expect(host.querySelector('[data-testid="mkt-hero"] .app-gridlink')?.getAttribute('href')).toBe('/coin/BTC?quote=USDC');
+  expect(host.querySelector('[data-testid="mkt-hero"] a[href="/trade/spot/BTC-USDC"]')?.textContent).toBe('Buy BTC on Pro Desk');
   draw(venueBtc);
   const hero = host.querySelector('[data-testid="mkt-hero"]')!.textContent ?? '';
+  expect(hero).not.toMatch(/Open interest|Funding 1h|Max leverage/);
   expect(hero).not.toContain('65,186.35');
   expect(hero).not.toContain('64,990');
-  expect(hero).toContain('60,010 USDC');
-  expect(hero).toContain('24h high$60,010');
+  const chart = host.querySelector<HTMLElement>('[data-testid="mkt-hero"] [role="slider"]');
+  if (!chart) throw new Error('Missing venue price history');
+  expect(chart.getAttribute('aria-valuetext')).toBe('60,010.0 USDC 2 / 2');
+  act(() => {
+    chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+  });
+  expect(chart.getAttribute('aria-valuetext')).toBe('59,981.3 USDC 1 / 2');
+  act(() => {
+    chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+  });
+  expect(chart.getAttribute('aria-valuetext')).toBe('60,010.0 USDC 2 / 2');
+  const history = host.querySelector('[data-testid="mkt-hero"] table');
+  expect(history?.querySelector('caption')?.textContent).toBe('BTC/USDC, last 24 hours');
+  expect(Array.from(history?.querySelectorAll('th[scope="row"]') ?? [], (cell) => cell.textContent)).toEqual(['1 / 2', '2 / 2']);
+  expect(Array.from(history?.querySelectorAll('td') ?? [], (cell) => cell.textContent)).toEqual(['59,981.3 USDC', '60,010.0 USDC']);
+  expect(hero).toContain('24h low59,981.3 USDC');
+  expect(hero).toContain('24h high60,010.0 USDC');
+});
+
+// Catches: pricing an hourly close at the wrong horizontal position when an interval is missing.
+it('uses the venue time for the trace, cursor and table, with no invented candles', () => {
+  reads.days = {
+    status: 'ready',
+    asOf: 1,
+    data: {
+      'BTC-PERP': {
+        opensAt: ['2026-12-14T00:00:00Z', '2026-12-14T01:00:00Z', '2026-12-14T04:00:00Z'],
+        closes: ['100', '101', '102'],
+        high: '103',
+        low: '99',
+      },
+    },
+  };
+  draw(perp('BTC', '100'));
+  const chart = host.querySelector<HTMLElement>('[data-testid="mkt-hero"] [role="slider"]');
+  if (!chart) throw new Error('Missing price history');
+  expect(chart.querySelector('[data-line]')?.getAttribute('d')).toBe('M0 92L250 50M981.481 8H1000');
+  act(() => {
+    chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+  });
+  expect(chart.querySelector('.app-scale__reticle')?.getAttribute('style')).toContain('25%');
+  const rows = host.querySelectorAll('[data-testid="mkt-hero"] tbody th');
+  expect(rows.length).toBe(3);
+  expect(rows[1]?.textContent).toMatch(/\d\d:\d\d/);
+  expect(chart.getAttribute('aria-valuetext')).toContain(rows[1]?.textContent);
+  expect(Array.from(host.querySelectorAll('.app-scale__values span'), (s) => s.textContent)).toEqual(['102.0', '101.0', '100.0']);
+});
+
+// Catches: FeaturedMarket painting directional color on null/zero 24h change or synthetic null gap padding.
+it('paints FeaturedMarket directionally only for real 24h timed endpoints, never on null/zero 24h change or padded/trailing gaps', () => {
+  const hr = (h: number) => new Date(Date.UTC(2026, 11, 14, h)).toISOString();
+  const bar = (h: number, o: string, c: string) => ({
+    openAt: hr(h),
+    openPrice: o,
+    highPrice: c,
+    lowPrice: o,
+    closePrice: c,
+    baseVolume: '10',
+  });
+  const day = (opensAt: string[], closes: (string | null)[], candles: unknown[]) => ({
+    status: 'ready',
+    asOf: 1,
+    data: { 'BTC-PERP': { opensAt, closes, candles, high: '105', low: '100' } },
+  });
+  const show = (changePct24h: string | null) => {
+    const e = perp('BTC', '900');
+    draw({ ...e, ticker: { ...e.ticker!, changePct24h } });
+  };
+  const paint = () => host.querySelectorAll('[data-testid="mkt-hero"] .app-scale :is(.app-gain, .app-down)').length;
+  reads.days = day([hr(0), hr(10), hr(23)], ['99', '106', '100'], [bar(0, '100', '99'), bar(10, '99', '106'), bar(23, '106', '100')]);
+  draw(perp('BTC', '900'), perp('ETH', '500'));
+  expect(paint()).toBe(0);
+  expect(host.querySelector('[data-testid="mkt-mover"] .app-spark--flat')).not.toBeNull();
+  const day24 = day([hr(0), hr(10), hr(23)], ['101', '103', '105'], [bar(0, '100', '101'), bar(10, '101', '103'), bar(23, '103', '105')]);
+
+  reads.days = day24;
+  show(null);
+  expect(paint()).toBe(0);
+  show('0');
+  expect(paint()).toBe(0);
+  reads.days = day(
+    [hr(0), hr(1), hr(2), hr(23)],
+    [null, '101', '105', null],
+    [undefined, bar(1, '100', '101'), bar(2, '101', '105'), undefined],
+  );
+  show('0.05');
+  expect(paint()).toBe(0);
+  expect(host.querySelector('[data-testid="mkt-hero"] .app-scale__tools')?.textContent).toContain('Gaps in history');
+  expect(host.querySelector('[data-testid="mkt-hero"] [role="slider"]')?.getAttribute('aria-valuetext')).toContain('105.0 USDC');
+  reads.days = day([hr(0), hr(1), hr(23)], ['101', '105', null], [bar(0, '100', '101'), bar(1, '101', '105'), undefined]);
+  show('0.05');
+  expect(paint()).toBe(0);
+  reads.days = day24;
+  show('0.05');
+  expect(paint()).toBeGreaterThan(0);
+  expect(host.querySelector('[data-testid="mkt-hero"] .app-scale__wedge.app-gain')).not.toBeNull();
+  expect(host.querySelector('[data-testid="mkt-hero"] .app-scale__tools')?.textContent).toContain('Gaps in history');
+  expect(host.querySelector('[data-testid="mkt-hero"] [role="slider"]')?.getAttribute('aria-valuetext')).toContain('105.0 USDC');
 });

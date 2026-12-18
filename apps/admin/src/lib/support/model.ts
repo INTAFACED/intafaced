@@ -1,4 +1,4 @@
-import { SUPPORT_SIGNATURE_MAX } from '@intafaced/contracts/support-macros';
+import { SUPPORT_PUBLIC_NAME_MAX, SUPPORT_SIGNATURE_MAX } from '@intafaced/contracts/support-macros';
 import type { SupportKbAudience } from '@intafaced/contracts';
 import { KB_AUDIENCES } from './audience';
 import type { BulkChange } from './bulk';
@@ -270,8 +270,15 @@ export type SupportActionRequest =
       readonly reason: string;
     }
   | { readonly action: 'kb_unpublish'; readonly id: string; readonly baseRevision: number }
-  | { readonly action: 'signature_set'; readonly signature: string; readonly expectedRevision: number }
-  | { readonly action: 'kb_audience'; readonly id: string; readonly baseRevision: number; readonly audience: SupportKbAudience };
+  | { readonly action: 'signature_set'; readonly signature: string; readonly publicName: string | null; readonly expectedRevision: number }
+  | { readonly action: 'kb_audience'; readonly id: string; readonly baseRevision: number; readonly audience: SupportKbAudience }
+  | { readonly action: 'link_record'; readonly ticketId: string; readonly kind: TicketLinkKind; readonly recordId: string }
+  | { readonly action: 'account_freeze'; readonly ticketId: string; readonly reason: string };
+
+export const TICKET_LINK_KINDS = ['order', 'withdrawal', 'deposit'] as const;
+export type TicketLinkKind = (typeof TICKET_LINK_KINDS)[number];
+export const LINK_RECORD_ID_MAX = 200;
+export const FREEZE_REASON_MAX = 500;
 
 const isText = (v: unknown, max: number): v is string => typeof v === 'string' && v.trim() !== '' && v.length <= max;
 const isKey = (v: unknown): v is string => isText(v, 200);
@@ -441,8 +448,28 @@ export function readActionRequest(raw: Record<string, unknown>): SupportActionRe
         ? { action: 'kb_audience', id: raw.id.trim(), baseRevision: raw.baseRevision, audience: raw.audience as SupportKbAudience }
         : null;
     case 'signature_set':
-      return Object.keys(raw).length === 3 && isText(raw.signature, SUPPORT_SIGNATURE_MAX) && isSequence(raw.expectedRevision)
-        ? { action: 'signature_set', signature: raw.signature.trim(), expectedRevision: raw.expectedRevision }
+      return Object.keys(raw).length === 4 &&
+        isText(raw.signature, SUPPORT_SIGNATURE_MAX) &&
+        (raw.publicName === null || isText(raw.publicName, SUPPORT_PUBLIC_NAME_MAX)) &&
+        isSequence(raw.expectedRevision)
+        ? {
+            action: 'signature_set',
+            signature: raw.signature.trim(),
+            publicName: raw.publicName === null ? null : raw.publicName.trim(),
+            expectedRevision: raw.expectedRevision,
+          }
+        : null;
+    case 'link_record':
+      return Object.keys(raw).length === 4 &&
+        isTicketId(raw.ticketId) &&
+        typeof raw.kind === 'string' &&
+        (TICKET_LINK_KINDS as readonly string[]).includes(raw.kind) &&
+        isText(raw.recordId, LINK_RECORD_ID_MAX)
+        ? { action: 'link_record', ticketId: raw.ticketId, kind: raw.kind as TicketLinkKind, recordId: raw.recordId.trim() }
+        : null;
+    case 'account_freeze':
+      return Object.keys(raw).length === 3 && isTicketId(raw.ticketId) && isText(raw.reason, FREEZE_REASON_MAX)
+        ? { action: 'account_freeze', ticketId: raw.ticketId, reason: raw.reason.trim() }
         : null;
     default:
       return null;

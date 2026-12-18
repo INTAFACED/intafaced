@@ -42,10 +42,6 @@ export function policyBlocksInternalHalf(target: TenantVenueTarget): boolean {
   return target.kind === 'internal' || target.kind === 'matching-book';
 }
 
-export function policyAllowsExternalOnly(target: TenantVenueTarget): boolean {
-  return target.kind === 'external' && target.venueId.trim().length > 0;
-}
-
 export type HouseTenantPolicyGate = 'clear' | 'kill_switch' | 'internal_venue' | 'invalid_venue';
 
 export function evaluateHouseTenantPolicyGate(killed: boolean, target: TenantVenueTarget): HouseTenantPolicyGate {

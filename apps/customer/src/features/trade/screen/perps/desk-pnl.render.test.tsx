@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { venueAccountHistorySchema } from '@intafaced/contracts/trade-venue-door';
 import type { VenueUp } from '../../venue-api';
 import { DeskViewProvider } from '../futures/desk-view';
-import { AccountPnl, type PnlView } from './DeskPnl';
+import { AccountPnl, ClosedTrades, type PnlView } from './DeskPnl';
 import { TestSessionProvider } from '../../../session';
+import { JournalView } from '../../journal/Journal';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -22,15 +24,6 @@ const state = vi.hoisted(() => ({
   calls: [] as unknown[][],
 }));
 const answer = (a: unknown) => (a === undefined || a === 'pending' ? new Promise(() => undefined) : Promise.resolve(a));
-
-vi.mock('../../venue/VenueKit', async (original) => ({
-  ...(await original<typeof import('../../venue/VenueKit')>()),
-  useVenueApi: () => ({
-    accountSummary: () => answer({ ok: true, data: { asOf: AT, value: { asset: 'USDC-PERP', equity: '1769.417' } } }),
-    accountHistory: (_owner: string, range: string) => answer(state.history[range]),
-    fills: (_owner: string, since: string) => (state.fillsSince.push(since), answer(state.fills)),
-  }),
-}));
 
 const STATUS: VenueUp = {
   enabled: true,
@@ -62,14 +55,22 @@ afterEach(() => {
 const render = (node: React.ReactElement, hideBalances = false) =>
   act(async () =>
     root.render(
-      <TestSessionProvider
-        value={{
-          userId: state.userId,
-          api: { call: (...args: unknown[]) => (state.calls.push(args), answer(state.journal)) },
+      <TestVenueProvider
+        api={{
+          accountSummary: () => answer({ ok: true, data: { asOf: AT, value: { asset: 'USDC-PERP', equity: '1769.417' } } }),
+          accountHistory: (_owner: string, range: string) => answer(state.history[range]),
+          fills: (_owner: string, since: string) => (state.fillsSince.push(since), answer(state.fills)),
         }}
       >
-        <DeskViewProvider value={{ hideBalances }}>{node}</DeskViewProvider>
-      </TestSessionProvider>,
+        <TestSessionProvider
+          value={{
+            userId: state.userId,
+            api: { call: (...args: unknown[]) => (state.calls.push(args), answer(state.journal)) },
+          }}
+        >
+          <DeskViewProvider value={{ hideBalances }}>{node}</DeskViewProvider>
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
 const byId = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
@@ -99,5 +100,42 @@ describe("the account's value and P&L", () => {
     await render(pnl());
     expect(byId('perps-pnl-change')?.textContent).toBe('+10 USDC');
     expect(byId('perps-pnl-change')?.dataset.direction).toBe('up');
+  });
+});
+
+describe('closed trades', () => {
+  // Catches: the desk showing the journal's wallet_not_own refusal as a red "Couldn't read the venue" error to an account that has not traded; types and schemas allow any refusal code to reach ReadProblem, and no other test renders this panel.
+  it('an account whose wallet has not signed on the desk yet sees a plain empty state, not a red venue error (#16074)', async () => {
+    state.journal = {
+      ok: false,
+      reason: 'forbidden',
+      code: 'trade.journal_wallet_not_own',
+      message:
+        'The journal reads only a venue account your own wallet has signed for here; sign one action with that wallet on the desk first',
+    };
+    await render(<ClosedTrades status={STATUS} owner={OWNER} />);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.textContent).not.toContain("Couldn't read");
+    expect(host.textContent).not.toContain('signed for here');
+    expect(byId('perps-closed-trades-none')?.textContent).toBe(
+      'No closed trades here. They show after you trade from this wallet on the desk.',
+    );
+  });
+
+  // Catches: the /trade/journal page showing the same refusal as "The journal couldn't be read" to an account that has not traded; the journal page reads the same procedure separately from the desk panel.
+  it('the journal page shows the same plain empty state to that account, with no refusal (#16074)', async () => {
+    state.journal = {
+      ok: false,
+      reason: 'forbidden',
+      code: 'trade.journal_wallet_not_own',
+      message:
+        'The journal reads only a venue account your own wallet has signed for here; sign one action with that wallet on the desk first',
+    };
+    await render(<JournalView owner={OWNER} path="/trade/journal" />);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(byId('journal-refused')).toBeNull();
+    expect(byId('journal-none')?.textContent).toBe(
+      'No closed futures trades here. They show after you trade from this wallet on the desk.',
+    );
   });
 });

@@ -4,13 +4,12 @@ import { APP_CHAIN_ID, usePolled, WalletProvider } from '../../protocol';
 import { WalletBar, useTradingAddress, useVenueApi } from '../../trade';
 import type { VenueUp } from '../../trade';
 import { usePreferences } from '../../../shared/preferences';
-import { ActivityList, ActivityRow, Tag } from '@intafaced/ui/lit';
-import { Coin, Door, Icon, Key, PLine, Tag as AppTag, type IconName } from '@intafaced/ui/app';
+import { Coin, Door, Icon, Key, PLine, Row, Rows, type IconName } from '@intafaced/ui/app';
 import { ActivityFrame, AmountText, AppFrame, KindMark, Side, SidePanel, StateNote } from './activity-app';
 import { coinHref, isHiddenPath, refusalCopy, num } from './deps';
 import { buyHref } from './links';
 import { stamp } from '../../../shared/time';
-import { hasFilters, type ActivityFilters } from './activity-filter';
+import { NO_FILTERS, hasFilters, type ActivityFilters } from './activity-filter';
 import { useActivityReading, type Part } from './activity-reading';
 import {
   coinOf,
@@ -18,6 +17,7 @@ import {
   inAsset,
   fillParts,
   orderLines,
+  perpFillOf,
   typeOf,
   type FillPartKind,
   type SourceKind,
@@ -32,12 +32,29 @@ import { sourceCsv, sourceCsvCount } from './activity-csv';
 
 type T = ReturnType<typeof sourcesCopy.useCopy>['t'];
 
-export const lineAmount = (line: SourceLine, t: T, sign = '') =>
-  line.baseUnits
+export const lineAmount = (line: SourceLine, t: T, sign = '') => {
+  const perp = perpFillOf(line);
+  if (perp) {
+    if (!perp.shown) return t('Perp amount not known');
+    const mark = sign === '' || perp.shown.amount === '0' ? '' : perp.shown.up ? '+' : '−';
+    return `${mark}${num.exact(perp.shown.amount)} ${perp.shown.asset}`;
+  }
+  return line.baseUnits
     ? t('{amount} base units of {asset}', { amount: `${sign}${num.exact(line.amount)}`, asset: line.asset })
     : `${sign}${num.exact(line.amount)} ${line.asset}`;
+};
+
+const lineUp = (line: SourceLine): boolean => {
+  const perp = perpFillOf(line);
+  return perp ? perp.shown?.up === true : line.direction === 'in';
+};
 
 const READ_EVERY_MS = 3_000;
+
+type Recent = { count: number; compact?: boolean };
+export function RecentSourceActivity({ status, hidden, ...recent }: { status: VenueUp; hidden: boolean } & Recent) {
+  return <SourceActivity status={status} filters={NO_FILTERS} asset={null} hidden={hidden} recent={recent} />;
+}
 
 export function SourceActivity({
   status,
@@ -54,7 +71,7 @@ export function SourceActivity({
   hidden: boolean;
   source?: SourceKind | null;
   includeOrders?: boolean;
-  recent?: number;
+  recent?: Recent;
 }) {
   const chainId = status.chainId ?? APP_CHAIN_ID;
   return (
@@ -96,7 +113,7 @@ function Sources({
   hidden: boolean;
   source: SourceKind | null;
   includeOrders: boolean;
-  recent?: number;
+  recent?: Recent;
 }) {
   const { t } = sourcesCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -111,15 +128,15 @@ function Sources({
   const anyUnread = asked.some((part) => part.state === 'unread');
 
   if (recent !== undefined) {
-    const newest = shown.slice(0, recent);
-    if (newest.length === 0) return <p className="lt-hint">{anyReading ? t('Venue reading') : t('Nothing yet body')}</p>;
+    const newest = shown.slice(0, recent.count);
+    if (newest.length === 0) return <p className="app-label app-t2">{anyReading ? t('Venue reading') : t('Nothing yet body')}</p>;
     return (
       <div data-testid="assets-recent-list">
-        <ActivityList label={t('Activity')}>
+        <Rows label={t('Activity')}>
           {newest.map((line) => (
-            <RecentRow key={line.id} line={line} t={t} hidden={hidden} zone={timeZone} test={line.source === 'venue' && status.test} />
+            <RecentRow key={line.id} line={line} t={t} hidden={hidden} zone={timeZone} compact={recent.compact} />
           ))}
-        </ActivityList>
+        </Rows>
       </div>
     );
   }
@@ -256,7 +273,7 @@ function SourceNote({
   part,
   words,
   onRetry,
-  test = false,
+  test: _test = false,
 }: {
   kind: SourceLine['source'];
   part: Part;
@@ -285,12 +302,6 @@ function SourceNote({
           <Door onPress={onRetry}>{t('Try again')}</Door>
         </>
       ) : null}
-      {test && part.state === 'read' ? (
-        <>
-          {' '}
-          <AppTag test>{t('TEST')}</AppTag>
-        </>
-      ) : null}
     </p>
   );
 }
@@ -302,6 +313,14 @@ function titleOf(line: SourceLine, t: T): string {
     if (line.kind === 'order_cancelled') return t('Order cancelled · nothing spent');
     if (line.detail?.kind === 'trade' && line.detail.convert)
       return t('Converted {from} to {to}', { from: line.detail.convert.from, to: line.detail.convert.to });
+    const perp = perpFillOf(line);
+    if (perp && line.detail?.kind === 'trade') {
+      const market = perp.market;
+      if (!perp.move) return t(line.detail.side === 'buy' ? 'Perp bought {market}' : 'Perp sold {market}', { market });
+      return perp.move.turn === 'turned'
+        ? t(perp.move.side === 'long' ? 'Perp turned long' : 'Perp turned short', { market })
+        : t(`Perp ${perp.move.side} ${perp.move.turn}` as const, { market });
+    }
     if (line.detail?.kind === 'trade') return t(line.detail.side === 'buy' ? 'Bought {asset}' : 'Sold {asset}', { asset: line.asset });
     if (line.kind === 'withdrawal') return t('Withdrawal from your venue account');
     if (line.kind === 'transfer_in') return t('Received in your trading account');
@@ -335,6 +354,36 @@ function subOf(line: SourceLine, t: T): string | null {
     case 'trade': {
       const parts: string[] = [];
       if (detail.fills && detail.fills.length > 1) parts.push(t('{count} fills', { count: String(detail.fills.length) }));
+      const perp = perpFillOf(line);
+      if (perp) {
+        const one = detail.records.length === 1 ? detail.records[0]! : null;
+        parts.push(
+          one
+            ? t('Perp size {amount} {market} at {price} {quote}', {
+                amount: num.exact(line.amount),
+                market: perp.market,
+                price: num.exact(one.price),
+                quote: detail.quote.asset,
+              })
+            : t('Perp size {amount} {market}', { amount: num.exact(line.amount), market: perp.market }),
+        );
+        if (perp.closing && perp.result === null) parts.push(t('Perp result not known'));
+        if (perp.result !== null)
+          parts.push(
+            t('Perp result {amount} {asset}', {
+              amount: `${perp.result.startsWith('-') ? '−' : perp.result === '0' ? '' : '+'}${num.exact(perp.result.replace(/^-/, ''))}`,
+              asset: detail.quote.asset,
+            }),
+          );
+        if (detail.fee)
+          parts.push(
+            t(detail.fee.rebate ? 'Rebate {amount} {asset}' : 'Fee {amount} {asset}', {
+              amount: num.exact(detail.fee.amount),
+              asset: detail.fee.asset,
+            }),
+          );
+        return parts.join(' · ');
+      }
       parts.push(
         t(detail.side === 'buy' ? 'Paid {amount} {asset}' : 'Got {amount} {asset}', {
           amount: num.exact(detail.quote.amount),
@@ -389,16 +438,6 @@ function sourceLabel(line: SourceLine, t: T): string {
   return t('From partner', { name: line.sourceName });
 }
 
-const STATE_TONE = {
-  completed: 'up',
-  confirming: 'warn',
-  not_credited: 'warn',
-  failed: 'down',
-  set_aside: 'neutral',
-  cancelled: 'neutral',
-  pending: 'warn',
-} as const satisfies Record<SourceLine['state'], 'up' | 'warn' | 'down' | 'neutral'>;
-
 function stateWord(line: SourceLine, t: T): string {
   switch (line.state) {
     case 'completed':
@@ -425,37 +464,49 @@ function RecentRow({
   t,
   hidden,
   zone,
-  test,
+  compact,
 }: {
   line: SourceLine;
   t: T;
   hidden: boolean;
   zone: ReturnType<typeof usePreferences>['timeZone'];
-  test: boolean;
+  compact?: boolean;
 }) {
   const signed = line.state === 'completed' || line.state === 'set_aside';
   const amount = lineAmount(line, t, signed ? (line.direction === 'in' ? '+' : '−') : '');
+  const trend = !hidden && line.state === 'completed' && lineUp(line) ? ('gain' as const) : ('flat' as const);
+  const when = stamp(line.at, zone);
+  const source = sourceLabel(line, t);
+  const completed = stateWord(line, t);
   return (
-    <ActivityRow
-      icon={<Coin asset={line.asset} />}
-      title={titleOf(line, t)}
-      time={
-        <>
-          <time dateTime={line.at}>{stamp(line.at, zone)}</time> · {sourceLabel(line, t)}
-          {test ? (
+    <li data-testid="assets-recent-row" data-source={line.source} data-ref={hidden ? undefined : line.ref} data-state={line.state}>
+      <Row
+        lead={<Coin asset={line.asset} />}
+        name={titleOf(line, t)}
+        sub={
+          compact ? (
+            <time dateTime={line.at} aria-label={when + ' · ' + source}>
+              {when}
+            </time>
+          ) : (
             <>
-              {' '}
-              <Tag tone="warn">{t('TEST')}</Tag>
+              <time dateTime={line.at}>{when}</time> · {source}
             </>
-          ) : null}
-        </>
-      }
-      amount={amount}
-      direction={line.direction}
-      hidden={hidden}
-      detail={<Tag tone={STATE_TONE[line.state]}>{stateWord(line, t)}</Tag>}
-      marks={{ row: { 'data-testid': 'assets-recent-row', 'data-source': line.source, 'data-ref': line.ref, 'data-state': line.state } }}
-    />
+          )
+        }
+        value={<span className={trend === 'gain' ? 'app-gain' : undefined}>{hidden ? '••••' : amount}</span>}
+        note={
+          compact && line.state === 'completed' ? (
+            <span role="img" aria-label={completed}>
+              <Icon name="check" small />
+            </span>
+          ) : (
+            completed
+          )
+        }
+        masked
+      />
+    </li>
   );
 }
 
@@ -465,7 +516,7 @@ function LineRow({
   t,
   hidden,
   zone,
-  test,
+  test: _test,
 }: {
   line: SourceLine;
   group: readonly SourceLine[];
@@ -474,10 +525,10 @@ function LineRow({
   zone: ReturnType<typeof usePreferences>['timeZone'];
   test: boolean;
 }) {
-  const up = line.direction === 'in';
+  const up = lineUp(line);
   const counted = line.state === 'completed';
   const holding = line.state === 'set_aside';
-  const sub = subOf(line, t);
+  const sub = hidden ? null : subOf(line, t);
   const [open, setOpen] = useState(false);
   const fill = line.source === 'venue' && line.detail?.kind === 'trade' ? line.detail : null;
   const orderId = line.detail?.kind === 'trade' || line.detail?.kind === 'order' ? (line.detail.order ?? undefined) : undefined;
@@ -523,12 +574,6 @@ function LineRow({
               ) : null}
               <span data-testid="money-act__source" className="app-label app-t2" data-source={line.source}>
                 {sourceLabel(line, t)}
-                {test ? (
-                  <>
-                    {' '}
-                    <AppTag test>{t('TEST')}</AppTag>
-                  </>
-                ) : null}
               </span>
               <span data-testid="money-act__ref" className="app-label app-t3 app-actwrap">
                 {t('Source reference {ref}', { ref: line.ref })}
@@ -581,6 +626,10 @@ function partWord(part: FillPartKind, fromHold: boolean, t: T): string {
       return t('Part paid');
     case 'got':
       return t('Part got');
+    case 'perp-buy':
+      return t('Part perp buy');
+    case 'perp-sell':
+      return t('Part perp sell');
     case 'fee':
       return t('Part fee');
     case 'rebate':
@@ -604,7 +653,7 @@ function FillParts({ id, line, group, t, hidden }: { id: string; line: SourceLin
   );
   const record = read.data?.value ?? null;
   const parts = fillParts(group, record);
-  const bought = line.detail?.kind === 'trade' && line.detail.side === 'buy';
+  const bought = line.detail?.kind === 'trade' && line.detail.side === 'buy' && perpFillOf(line) === null;
   const multiFill = line.detail?.kind === 'trade' && (line.detail.fills?.length ?? 1) > 1;
   return (
     <tr data-testid="money-act__parts-row" className="app-actparts">
@@ -621,7 +670,7 @@ function FillParts({ id, line, group, t, hidden }: { id: string; line: SourceLin
               {t('Order reference')} <code className="app-actmono">{order}</code>
             </p>
           ) : null}
-          {record && OPEN.has(record.status) && isHeld(record) ? (
+          {!hidden && record && OPEN.has(record.status) && isHeld(record) ? (
             <p className="app-pline" data-label="still-held">
               {t('Still held', { amount: num.exact(record.locked), asset: coinOf(record.lockedAsset) })}
             </p>

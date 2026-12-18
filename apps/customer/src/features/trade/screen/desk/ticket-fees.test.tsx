@@ -37,22 +37,19 @@ const venue = new Proxy({} as Record<string, unknown>, {
   get: (_, name) => (name === 'publicFees' ? publicFees : typeof name === 'string' && name !== 'then' ? refused : undefined),
 });
 
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  return { ...real, useOwner: () => null, useVenueApi: () => venue };
-});
-vi.mock('../../venue/venue-words', async (original) => {
-  const real = await original<typeof import('../../venue/venue-words')>();
-  return { ...real, useVenueApi: () => venue };
-});
-vi.mock('../../../protocol', async (original) => {
-  const real = await original<typeof import('../../../protocol')>();
-  return { ...real, useWallet: () => ({ status: 'disconnected', address: null, guard: null }) };
-});
-vi.mock('../../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
-
+import { setDefaultPoller, type Poller } from '../../../../data/poll';
 import { venueStatusSchema, type VenueMarket, type VenueUp } from '../../venue-api';
+
+const LOADING = { status: 'loading' as const };
+const testPoller: Poller = {
+  source: (() => ({ subscribe: () => () => undefined, getSnapshot: () => LOADING })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
 import type { VenueAccount } from '../../venue/VenueKit';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 import { VenueSideForm } from './VenueSideForm';
 import { useTicketRates } from './use-ticket-rates';
 import { TestSessionProvider } from '../../../session';
@@ -98,6 +95,7 @@ const STATUS = venueStatusSchema.parse({
 let host: HTMLDivElement;
 let root: Root | null = null;
 beforeEach(() => {
+  setDefaultPoller(testPoller);
   sessionStorage.clear();
   host = document.createElement('div');
   document.body.append(host);
@@ -105,6 +103,7 @@ beforeEach(() => {
   publishedTaker = { known: true, value: '7' };
 });
 afterEach(() => {
+  setDefaultPoller(null);
   act(() => root?.unmount());
   root = null;
   host.remove();
@@ -154,9 +153,11 @@ async function ticket() {
   const mounted = root;
   await act(async () =>
     mounted.render(
-      <TestSessionProvider value={{ userId: 'u-fees', api: { rest: refused, call: refused } }}>
-        <BuyTicket status={status} />
-      </TestSessionProvider>,
+      <TestVenueProvider owner={null} api={venue} wallet={{ status: 'disconnected', address: null, guard: null }}>
+        <TestSessionProvider value={{ userId: 'u-fees', api: { rest: refused, call: refused } }}>
+          <BuyTicket status={status} />
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
   return () => document.querySelector('[data-testid="dk-form"]')?.textContent ?? '';

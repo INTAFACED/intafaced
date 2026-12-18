@@ -10,7 +10,7 @@ import { createPostgresTeamRepository } from './postgres-repository.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SERVICE = join(HERE, '../..');
-const SCHEMA = `qteam_${process.pid}_${Date.now().toString(36)}`;
+const SCHEMA = `qteam_${process.pid}_${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
 const OWNER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const MATE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const OTHER = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
@@ -60,7 +60,7 @@ describe.skipIf(!ready)('strategy team store on Postgres (AL-team-01)', () => {
   });
 
   it('adds within the plan, changes a permission without counting, and refuses past the limit', async () => {
-    const at = new Date();
+    const at = new Date('2026-06-01T00:00:00.000Z');
     await repo.upsert({ strategyId: 's1', ownerId: OWNER, memberId: MATE, role: 'view', liveControl: false, at });
     const changed = await repo.upsert({ strategyId: 's1', ownerId: OWNER, memberId: MATE, role: 'edit', liveControl: true, at });
     expect(changed).toMatchObject({ role: 'edit', liveControl: true });
@@ -77,7 +77,7 @@ describe.skipIf(!ready)('strategy team store on Postgres (AL-team-01)', () => {
   });
 
   it('gives the lock to one of two people taking it at once, and to the other once it lapses', async () => {
-    const at = new Date();
+    const at = new Date('2026-06-01T00:00:00.000Z');
     const [a, b] = await Promise.all([
       repo.takeLock({ strategyId: 's2', holderId: OWNER, at, ttlMs: 20_000 }),
       repo.takeLock({ strategyId: 's2', holderId: MATE, at, ttlMs: 20_000 }),
@@ -92,7 +92,7 @@ describe.skipIf(!ready)('strategy team store on Postgres (AL-team-01)', () => {
   });
 
   it('removing a teammate drops their lock', async () => {
-    const at = new Date();
+    const at = new Date('2026-06-01T00:00:00.000Z');
     await repo.releaseLock({ strategyId: 's1', holderId: OWNER });
     expect((await repo.takeLock({ strategyId: 's1', holderId: MATE, at, ttlMs: 60_000 })).taken).toBe(true);
     await repo.remove({ strategyId: 's1', memberId: MATE });
@@ -101,7 +101,7 @@ describe.skipIf(!ready)('strategy team store on Postgres (AL-team-01)', () => {
   });
 
   it('stores one grant per key, reads under it only while it lasts, and never rewrites a grant or a read', async () => {
-    const at = new Date();
+    const at = new Date('2026-06-01T00:00:00.000Z');
     const [one, two] = await Promise.all([
       repo.createGrant({ strategyId: 's1', ownerId: OWNER, key: 'quant.grant:s1:0', at, seconds: 60 }),
       repo.createGrant({ strategyId: 's1', ownerId: OWNER, key: 'quant.grant:s1:0', at, seconds: 60 }),

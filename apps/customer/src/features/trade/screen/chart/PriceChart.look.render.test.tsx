@@ -101,7 +101,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
-  vi.mocked(window.getComputedStyle).mockRestore();
+  vi.restoreAllMocks();
   for (const token of TOKENS) document.documentElement.style.removeProperty(token);
   delete win.LightweightCharts;
 });

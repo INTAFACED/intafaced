@@ -140,16 +140,22 @@ describe('TwapEngine.whenSaved (#7219)', () => {
   it('waits for every save a tick queued, in order, including one onChange has not been handed yet', async () => {
     const landed: string[] = [];
     let release: () => void = () => undefined;
+    let markEntered: () => void = () => undefined;
+    const entered = new Promise<void>((resolve) => (markEntered = resolve));
     const held = new Promise<void>((resolve) => (release = resolve));
     const engine = new TwapEngine(makePorts(), {
       onChange: async (parent) => {
-        if (landed.length === 0) await held;
+        if (landed.length === 0) {
+          markEntered();
+          await held;
+        }
         landed.push(`${parent.status}:${parent.nextSliceIndex}`);
       },
     });
     const parent = engine.create(USER, baseInput(), LOT);
     const ticking = engine.tick(parent.id);
-    await new Promise<void>((r) => setImmediate(r));
+    await entered;
+    for (let i = 0; i < 4; i += 1) await Promise.resolve();
     expect(landed).toEqual([]);
     let done = false;
     const waiting = engine.whenSaved(parent.id).then(() => (done = true));
@@ -175,9 +181,16 @@ describe('TwapEngine: a slow queued save never leaves the store behind the engin
     const ports = makePorts(over);
     const store = new MemoryTwapParentStore(() => true);
     let queued = 0;
+    let markFirstEntered: () => void = () => undefined;
+    const firstEntered = new Promise<void>((resolve) => (markFirstEntered = resolve));
+    let releaseFirst: () => void = () => undefined;
+    const firstGate = new Promise<void>((resolve) => (releaseFirst = resolve));
     const onChange = async (parent: TwapParentRecord['parent'], plan: TwapParentRecord['plan']) => {
       queued += 1;
-      if (queued === 1) await new Promise((r) => setTimeout(r, 30));
+      if (queued === 1) {
+        markFirstEntered();
+        await firstGate;
+      }
       if (queued === 2) throw new Error('db blip');
       await store.save({ parent, plan });
     };
@@ -191,11 +204,19 @@ describe('TwapEngine: a slow queued save never leaves the store behind the engin
       if (live) await persistAlgoMutation(engine, store, live);
       return r;
     };
-    const first = await tickAlgo();
+    const firstPromise = tickAlgo();
+    await firstEntered;
+    let firstSettledWhileSaveBlocked = false;
+    void firstPromise.then(() => {
+      firstSettledWhileSaveBlocked = true;
+    });
+    for (let i = 0; i < 8; i += 1) await Promise.resolve();
+    expect(firstSettledWhileSaveBlocked, 'tick must await its queued save before returning').toBe(false);
+    releaseFirst();
+    const first = await firstPromise;
     ports.advance(2_000);
     const second = await tickAlgo();
     await engine.whenSaved(parent.id);
-    await new Promise((r) => setTimeout(r, 50));
     return { first, second, engine: engine.get(parent.id)!, stored: (await store.load(parent.id))!.parent };
   }
 

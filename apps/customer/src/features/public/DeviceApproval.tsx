@@ -117,7 +117,7 @@ export function DeviceApproval({
   const readNow = () => void call(() => api.call(IDENTITY_AUTH_DEVICE_COMPLETE, { flowId: waiting.flowId, secret: waiting.secret }));
   const byCode = waiting.mailed && !final;
   const card = (
-    <section ref={top} tabIndex={-1} aria-label={t('title')}>
+    <section ref={top} tabIndex={-1} aria-label={t('title')} data-focus-sheet="v2-solid">
       <form method="post" className="app-wi__form" onSubmit={approve}>
         {!titled && <h2 className="app-head">{t('title')}</h2>}
         <WayInLede>{t('intro')}</WayInLede>

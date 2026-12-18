@@ -42,6 +42,9 @@ export function units(text) {
   if (!m) throw new Error(`not a TEST USDC amount: "${text}"`);
   return BigInt(m[1]) * 10n ** BigInt(SCALE) + BigInt((m[2] ?? '').slice(0, SCALE).padEnd(SCALE, '0'));
 }
+// External: a fresh Hyperliquid address costs the sender 1 USDC in addition to the transfer.
+export const ACTIVATION_FEE = '1';
+export const grantCost = (amount = TESTNET_GRANT.amount) => units(amount) + units(ACTIVATION_FEE);
 const holdsGrant = (amount) => units(amount) >= units(TESTNET_GRANT.amount);
 
 export function testnetCandidates({ users, approved, tokens, accounts, now = Date.now() }) {
@@ -71,6 +74,52 @@ const readJson = (file, fallback) => {
     return fallback;
   }
 };
+function walkOwnsWallet(root, email, address, createdAt, now) {
+  if (!judgeLive(email, now)) return false;
+  const stamp = email.match(/\.ready(\d{12})@/)[1];
+  const lock = path.join(root, 'walk.lock');
+  try {
+    const pid = Number(fs.readFileSync(lock, 'utf8'));
+    if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+    process.kill(pid, 0);
+    const since = fs.statSync(lock).mtimeMs;
+    const minute = (ms) => new Date(ms).toISOString().replace(/\D/g, '').slice(0, 12);
+    if (stamp < minute(since) || stamp > minute(now)) return false;
+    const current = (file) => (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0) >= since;
+    const owns = (r) => r?.who?.email === email && r.wallet?.id && r.wallet.address?.toLowerCase() === address;
+    const first = path.join(root, 'testers', stamp, 'tester.json');
+    if (current(first)) {
+      const tester = readJson(first, null);
+      if (tester?.firstRunning && !tester.ended && owns(tester)) return true;
+    }
+    const desk = path.join(root, 'desk-walk');
+    for (const dir of fs.existsSync(desk) ? fs.readdirSync(desk) : []) {
+      const file = path.join(desk, dir, 'device.json');
+      if (!current(file)) continue;
+      const kept = readJson(file, null);
+      if (owns(kept) && Array.isArray(kept.credentials) && kept.credentials.length) return true;
+    }
+    const created = Date.parse(createdAt);
+    if (!Number.isFinite(created) || created + 1000 <= since) return false;
+    const ready = path.join(root, 'ready');
+    const dirs = fs.existsSync(ready) ? fs.readdirSync(ready).map((d) => path.join(ready, d)) : [];
+    const args = process.platform === 'linux' ? fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0') : [];
+    const out = args.indexOf('--out');
+    if (out > 0 && args[out + 1] && args.some((s) => path.basename(s) === 'ready.mjs')) {
+      dirs.push(path.resolve(fs.readlinkSync(`/proc/${pid}/cwd`), args[out + 1]));
+    }
+    return dirs.some((dir) =>
+      ['', 'phone-'].some((side) => {
+        const time = (name) => fs.statSync(path.join(dir, side + name), { throwIfNoEntry: false })?.mtimeMs;
+        const invite = time('01-invite.png');
+        return invite >= since && invite < created + 1000 && created <= time('02-signup.png') && !(time('03-wallet.png') >= since);
+      }),
+    );
+  } catch {
+    return false;
+  }
+}
+
 const writePrivate = (file, value) => {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const tmp = `${file}.${process.pid}.tmp`;
@@ -89,6 +138,13 @@ export async function testnetStep({ file, candidates, deps, log, now = () => Dat
   const save = () => writePrivate(file, doc);
   const at = () => new Date(now()).toISOString();
   const age = (r) => now() - Date.parse(r.at);
+  const eligible = (r, signupEmail) => {
+    if (!r.token?.startsWith('zenyoda')) return true;
+    const user = deps.userOf?.(r.userId);
+    const email = signupEmail ?? user?.email;
+    if (!email) return false;
+    return !judgeAccount(email, r.token) || walkOwnsWallet(path.dirname(file), email, r.address, user?.createdAt, now());
+  };
   const held = async (address) => holdsGrant(await deps.usdcAt(address));
   const sent = (r, why) => {
     Object.assign(r, { state: 'sent', at: at() });
@@ -122,7 +178,20 @@ export async function testnetStep({ file, candidates, deps, log, now = () => Dat
   save();
   if (Object.values(doc.accounts).some((r) => r.state === 'dispatching' || r.state === 'dispatched')) return;
 
-  let next = Object.values(doc.accounts).find((r) => r.state === 'failed' && r.tries < MAX_TRIES && age(r) >= RETRY_AFTER_MS);
+  let next, signupEmail;
+  for (const r of Object.values(doc.accounts)) {
+    if (r.state !== 'failed' || r.tries >= MAX_TRIES || r.walkEnded || !(age(r) >= RETRY_AFTER_MS)) continue;
+    if (eligible(r)) {
+      next = r;
+      break;
+    }
+    if (await held(r.address)) sent(r, 'the walk ended but the address holds it');
+    else {
+      r.walkEnded = true;
+      log(`invited ${r.userId}: the walk ended without a return path; no testnet retry`);
+    }
+    save();
+  }
   if (!next) {
     const existing = new Set(Object.values(doc.accounts).map((r) => r.userId));
     const records = (token) => Object.values(doc.accounts).filter((r) => r.token === token).length;
@@ -135,7 +204,10 @@ export async function testnetStep({ file, candidates, deps, log, now = () => Dat
         log(`invited ${c.userId}: testnet TEST USDC NOT sent: the wallet record's address "${address}" is not an 0x address`);
         continue;
       }
-      next = { userId: c.userId, token: c.token, address: address.toLowerCase(), amount: TESTNET_GRANT.amount, tries: 0 };
+      const candidate = { userId: c.userId, token: c.token, address: address.toLowerCase(), amount: TESTNET_GRANT.amount, tries: 0 };
+      if (!eligible(candidate, c.email)) continue;
+      signupEmail = c.email;
+      next = candidate;
       break;
     }
   }
@@ -143,7 +215,7 @@ export async function testnetStep({ file, candidates, deps, log, now = () => Dat
 
   doc.funder ??= await deps.funderAddress().catch(() => null);
   const free = doc.funder ? await deps.spotFree(doc.funder) : null;
-  if (free === null || units(free) < units(next.amount)) {
+  if (free === null || units(free) < grantCost(next.amount)) {
     const why =
       free === null
         ? 'the funder is unknown (no successful hl-testnet-send run names it)'
@@ -152,7 +224,9 @@ export async function testnetStep({ file, candidates, deps, log, now = () => Dat
       doc.funderLow = why;
       save();
       const refill = free === null ? '' : `; its one faucet claim is spent: ${FUNDER_REFILL}`;
-      log(`invited ${next.userId}: testnet TEST USDC NOT sent to ${next.address}: ${why}, under ${next.amount}${refill}`);
+      log(
+        `invited ${next.userId}: testnet TEST USDC NOT sent to ${next.address}: ${why}, under ${fmt(grantCost(next.amount))} (${next.amount} plus ${ACTIVATION_FEE} activation gas)${refill}`,
+      );
     }
     return;
   }
@@ -165,6 +239,7 @@ export async function testnetStep({ file, candidates, deps, log, now = () => Dat
     save();
     return;
   }
+  if (!eligible(r, signupEmail)) return;
   Object.assign(r, { state: 'dispatching', at: at(), tries: (r.tries ?? 0) + 1, runId: undefined, why: undefined });
   save();
   const d = await deps.dispatch(r.address, r.amount);
@@ -177,6 +252,27 @@ export async function testnetStep({ file, candidates, deps, log, now = () => Dat
     log(`invited ${r.userId}: ${SEND_WORKFLOW} dispatched for ${r.address}, but gh named no run; it is settled from the address`);
   else failed(r, `the dispatch failed: ${d.why}`);
   save();
+}
+
+const GIFT_STATE = Object.freeze({ dispatching: 'queued', dispatched: 'sent', sent: 'accepted', failed: 'failed' });
+
+export function giftReports(doc, reported = {}) {
+  const out = [];
+  for (const [key, r] of Object.entries(doc.accounts ?? {})) {
+    const state = GIFT_STATE[r.state];
+    if (!state || !r.userId || !ADDRESS_RE.test(String(r.address ?? '')) || !r.at) continue;
+    const report = {
+      userId: r.userId,
+      address: r.address.toLowerCase(),
+      state,
+      retrying: state === 'failed' && !r.walkEnded && (r.tries ?? 0) < MAX_TRIES,
+      at: r.at,
+    };
+    const last = reported[key];
+    if (last && last.state === report.state && last.retrying === report.retrying && last.at === report.at) continue;
+    out.push({ key, report });
+  }
+  return out;
 }
 
 const gh = (args, timeout = 60_000) => spawnSync('gh', args, { encoding: 'utf8', timeout });

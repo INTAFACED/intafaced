@@ -224,6 +224,6 @@ describe('/trade/perps, the new perp desk', () => {
     expect(opened.size).toBeGreaterThanOrEqual(4);
     const css = readFileSync(join(process.cwd(), '../../packages/ui/src/lit/lit.css'), 'utf8');
     const scope = css.slice(css.indexOf("[data-palette='lime-a'] {"));
-    expect(scope.slice(0, scope.indexOf('}'))).toMatch(/--lit-primary-bg: #a6d94e;/i);
+    expect(scope.slice(0, scope.indexOf('}'))).toMatch(/--lit-primary-bg: #3ce0a0;/i);
   });
 });

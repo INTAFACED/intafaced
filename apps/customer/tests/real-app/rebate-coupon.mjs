@@ -1,4 +1,18 @@
-// Fee rebate coupon accrual readiness for J-campaigns-09 #5.
+// Coupon readiness for J-campaigns-09: a claim that has answered (#1, #5), and a fee rebate's accruals (#5).
+
+const CLAIM_PATH = '/api/campaigns/trpc/vouchers.claim';
+
+/**
+ * Presses "Claim this voucher" and returns once svc-campaigns has answered the claim, so a read of `vouchers.mine` after it
+ * finds the coupon. A refused claim throws with the service's answer.
+ */
+export async function claimVoucher(page, form) {
+  const [answer] = await Promise.all([
+    page.waitForResponse((r) => new URL(r.url()).pathname === CLAIM_PATH && r.request().method() === 'POST', { timeout: 30_000 }),
+    form.getByRole('button', { name: 'Claim this voucher', exact: true }).click(),
+  ]);
+  if (!answer.ok()) throw new Error(`vouchers.claim refused (${answer.status()}): ${(await answer.text()).slice(0, 300)}`);
+}
 
 /**
  * Summarizes a fee rebate coupon's accrual and owed-redemption readiness as `vouchers.mine` reports it.

@@ -30,8 +30,8 @@ const MAX_LIMIT = 200;
 const AMOUNT_PATTERN = '^\\d+(\\.\\d{1,18})?$';
 
 export interface PublicRestDeps {
-  edgeSecret: string;
-  edgeTrust?: Pick<EdgeContextOptions, 'edgePublicKey' | 'principalLimits'>;
+  edgeSecret?: string | undefined;
+  edgeTrust?: Pick<EdgeContextOptions, 'edgePublicKey' | 'principalLimits' | 'allowLegacyHmac'>;
   serviceName: string;
   pay: PayService;
   version?: string;
@@ -238,6 +238,7 @@ function statusFor(code: string): number {
     case 'pay.sandbox_looks_live':
     case 'pay.rail_mode_undisclosed':
     case 'pay.webhook_not_configured':
+    case 'pay.webhook_secret_key_unset':
       return 503;
     default:
       return 400;

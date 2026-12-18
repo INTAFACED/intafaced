@@ -14,7 +14,8 @@ import {
   TRADE_COPY_APPLY_TO_LEAD,
 } from '@intafaced/contracts/trade-copy-records';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 
 type Mine = ProcedureOutput<typeof TRADE_COPY_APPLY_TO_LEAD>;
 type Eligibility = ProcedureOutput<typeof TRADE_COPY_LEAD_ELIGIBILITY>;
@@ -69,6 +70,7 @@ function applyRefusal(failure: Failed, t: T, terms: Eligibility | null): Refusal
 }
 
 export function LeadApplyRoom() {
+  const { timeZone } = usePreferences();
   const { t } = leadApplyCopy.useCopy();
   const { api, userId } = useSession();
   const mine = useResource(
@@ -177,7 +179,7 @@ export function LeadApplyRoom() {
             <p>
               {waitOver ? t('reapplyOpen') : t('reapplyAfter')}{' '}
               <time dateTime={reapplyAfter} data-testid="reapply-after">
-                {localeDateTime(new Date(reapplyAfter))}
+                {stamp(reapplyAfter, timeZone)}
               </time>
             </p>
           ) : null}
@@ -214,6 +216,7 @@ export function LeadApplyRoom() {
 }
 
 function LeadTerms({ terms, failed, t }: { terms: Eligibility | null; failed: boolean; t: T }) {
+  const { timeZone } = usePreferences();
   if (!terms) return failed ? <p>{t('termsFailed')}</p> : null;
   const venue = terms.venue;
   return (
@@ -234,8 +237,8 @@ function LeadTerms({ terms, failed, t }: { terms: Eligibility | null; failed: bo
           venue.state === 'read'
             ? {
                 label: t('termsVenue'),
-                value: `${formatMoney({ value: venue.usdc, asset: 'USDC' })}${venue.test ? ' TEST' : ''}`,
-                note: t('termsVenueAsOf', { at: localeDateTime(new Date(venue.asOf)) }),
+                value: formatMoney({ value: venue.usdc, asset: 'USDC' }),
+                note: t('termsVenueAsOf', { at: stamp(venue.asOf, timeZone) }),
               }
             : {
                 label: t('termsVenue'),

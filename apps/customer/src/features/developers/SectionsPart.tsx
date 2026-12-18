@@ -20,7 +20,7 @@ export function SectionsPart({ headingRef }: { headingRef?: Ref<HTMLHeadingEleme
         <DocsSearch />
       </Panel>
       {AUDIENCES.map((audience) => (
-        <Panel key={audience} title={t(`audience_${audience}` as const)} headingId={`dev-${audience}`}>
+        <Panel surface="ledger" key={audience} title={t(`audience_${audience}` as const)} headingId={`dev-${audience}`}>
           <PLine>{t(`audience_${audience}_note` as const)}</PLine>
           <p className="app-pline" data-testid="developers-access">
             {t(`access_${audience}` as const)}
@@ -41,10 +41,10 @@ export function SectionsPart({ headingRef }: { headingRef?: Ref<HTMLHeadingEleme
           </Rows>
         </Panel>
       ))}
-      <Panel title={t('accessTitle')} headingId="dev-access">
+      <Panel surface="ledger" title={t('accessTitle')} headingId="dev-access">
         <PLine>{t('accessBody')}</PLine>
       </Panel>
-      <Panel title={t('merchantTitle')} headingId="dev-merchant">
+      <Panel surface="ledger" title={t('merchantTitle')} headingId="dev-merchant">
         <PLine>{t('merchantBody')}</PLine>
         <PFoot>
           <PanelLink href="/pay/developer">{t('merchantOpen')}</PanelLink>

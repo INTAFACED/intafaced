@@ -87,7 +87,12 @@ import { listFuturesExecutions } from './futures/futures-executions.js';
 import { listPayoutsForUser } from './futures/futures-payouts.js';
 import { presentAccountFees, presentCcxtBalances, registerPrivateRest } from './private-rest.js';
 import { registerSupportBalanceRead } from './support/balance-read.js';
-import { registerSupportVenueLinks, registerSupportVenueWithdrawals, venueBalances } from './support/venue-reads.js';
+import {
+  registerSupportLinkedRecords,
+  registerSupportVenueLinks,
+  registerSupportVenueWithdrawals,
+  venueBalances,
+} from './support/venue-reads.js';
 import { bindExpireAt, withGtdGttPlace } from './spot/gtd-gtt-place.js';
 import { bindReduceOnly, withReduceOnlyPlace } from './spot/reduce-only-place.js';
 import { attachBoundClosePosition, withClosePosition } from './spot/close-position.js';
@@ -597,17 +602,19 @@ registerSupportBalanceRead(app, {
   s2s: doorS2s,
 });
 registerSupportVenueWithdrawals(app, { store: userVenue ? userVenueStore : null, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
-registerSupportVenueLinks(app, {
+const supportLinkDeps = {
   source: userVenue
     ? {
         venue: () => userVenue.venue(),
         store: userVenueStore,
-        orderState: (userId, actionKey) => userVenue.ownOrderState(userId, actionKey),
+        orderState: (userId: string, actionKey: string) => userVenue.ownOrderState(userId, actionKey),
       }
     : null,
   secret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
-});
+};
+registerSupportVenueLinks(app, supportLinkDeps);
+registerSupportLinkedRecords(app, supportLinkDeps);
 const {
   agentAccountStore,
   agentAccountValues,
@@ -1661,6 +1668,17 @@ if (env.TRADE_CONVERT_LIMIT_SWEEP_INTERVAL_MS !== null) {
     });
   });
 }
+const affiliateAccrualJobs = createJobHost({
+  onError: (name, err) => app.log.error({ err, job: name }, 'affiliate accrual sweep tick failed'),
+});
+affiliateAccrualJobs.every('trade.affiliate_accrual_sweep', 60_000, async () => {
+  const batch = 100;
+  for (;;) {
+    const { handed, failures } = await trade.sweepAffiliateAccruals(batch);
+    if (failures.length > 0) app.log.warn({ failures }, 'affiliate accrual sweep — svc-identity did not take these; they stay owed');
+    if (handed.length < batch) return;
+  }
+});
 const ownAgentPlans = ownAgentsDoor?.plans;
 const gridJobs = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'grid tick failed') });
 const gridPasses = serialPasses(() => grid.tickAll());
@@ -2360,6 +2378,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       copyMirrorJobs.stopAll();
       feedWatch.stopAll();
       limitConvertJobs.stopAll();
+      affiliateAccrualJobs.stopAll();
       gridJobs.stopAll();
       optionsExerciseJobs.stop();
       reconcileJobs.stop();

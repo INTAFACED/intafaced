@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useReducedMotion } from 'motion/react';
 import { createJourney } from './journey';
@@ -97,28 +97,37 @@ function AmountField({
   disabled?: boolean;
   blocked?: boolean;
 }) {
+  const [prevValue, setPrevValue] = useState(value);
   const [display, setDisplay] = useState(() => groupAmount(value));
-  const input = useRef<HTMLInputElement>(null);
-  const ask = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  if (prevValue !== value) {
+    setPrevValue(value);
     if (storedAmount(display) !== value) setDisplay(groupAmount(value));
-  }, [value]);
-  useEffect(() => {
-    input.current?.setCustomValidity(parseAmount(display).kind === 'invalid' ? AMOUNT_ERROR : '');
-  }, [display]);
+  }
+  const input = useRef<HTMLInputElement | null>(null);
   const [settled, setSettled] = useState(true);
   const pause = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(pause.current), []);
+  const invalidAmount = parseAmount(display).kind === 'invalid';
+  const inputRef = useCallback(
+    (node: HTMLInputElement | null) => {
+      input.current = node;
+      if (node) node.setCustomValidity(invalidAmount ? AMOUNT_ERROR : '');
+      return () => {
+        window.clearTimeout(pause.current);
+      };
+    },
+    [invalidAmount],
+  );
   const found = amountAmbiguity(display);
   const ambiguity = found && (settled || blocked) ? found : null;
-  const asking = !!ambiguity;
-  useEffect(() => {
-    if (!asking) return;
+  const askRef = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    ask.current?.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
-  }, [asking]);
+    node.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+  }, []);
   const choose = (plain: string) => {
-    setDisplay(groupAmount(plain));
+    const grouped = groupAmount(plain);
+    setDisplay(grouped);
+    input.current?.setCustomValidity(parseAmount(grouped).kind === 'invalid' ? AMOUNT_ERROR : '');
     onValue(plain);
     requestAnimationFrame(() => input.current?.focus());
   };
@@ -133,14 +142,14 @@ function AmountField({
       maxLength={60}
       required
       disabled={disabled}
-      inputRef={input}
+      inputRef={inputRef}
       missing={AMOUNT_MISSING}
       help={ambiguity ? undefined : AMOUNT_HELP}
       describedBy={ambiguity ? 'amount-ask-text' : undefined}
       below={
         <div role="status" className="amount-ask-region">
           {ambiguity && (
-            <div ref={ask} className="amount-ask" data-blocked={blocked || undefined}>
+            <div ref={askRef} className="amount-ask" data-blocked={blocked || undefined}>
               <p id="amount-ask-text" tabIndex={-1}>
                 Did you mean <strong>{ambiguity.yesText}</strong>
                 {ambiguity.words ? ` (${ambiguity.words})` : ''}?
@@ -232,26 +241,22 @@ function App() {
   const [completionReveal, setCompletionReveal] = useState<string | null>(null);
   const completionPlayed = useRef(new Set<string>());
   const freshCompletionIntent = useRef(false);
-  useEffect(() => {
-    if (!completionReveal) return;
-    const timer = window.setTimeout(() => setCompletionReveal(null), 1000);
-    return () => window.clearTimeout(timer);
-  }, [completionReveal]);
+  const completionTimer = useRef<number | undefined>(undefined);
+  const settleTimer = useRef<number | undefined>(undefined);
+  const contactFrame = useRef<number | undefined>(undefined);
   const welcomePlayed = useRef(document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [entryReveal, setEntryReveal] = useState(!welcomePlayed.current);
   const [entryStarted, setEntryStarted] = useState(false);
-  useEffect(() => {
-    const cap = window.setTimeout(() => setEntryStarted(true), 800);
-    return () => window.clearTimeout(cap);
-  }, []);
+  if (reduceMotion && entryReveal) {
+    welcomePlayed.current = true;
+    setEntryReveal(false);
+  }
   const [backdrop] = useState(() => ({
     variant: new URLSearchParams(window.location.search).get('bg') === 'photo' ? ('photo' as const) : ('ribbons' as const),
     photo: window.matchMedia('(max-width: 699px)').matches ? heroPhone : vm.heroDesktop,
     entrance: !welcomePlayed.current,
   }));
   const [contactStep, setContactStep] = useState<1 | 2>(1);
-  const [contactProblem, setContactProblem] = useState(0);
-  const [privacyFocus, setPrivacyFocus] = useState(0);
   const [stepError, setStepError] = useState<{ step: string; message: string } | null>(null);
   const [amountBlocked, setAmountBlocked] = useState(false);
   const currencyGroups = useMemo<PickerGroup[]>(() => {
@@ -276,66 +281,65 @@ function App() {
   );
   const operatingGroups = useMemo<PickerGroup[]>(() => [{ value: 'countries', items: countryOptions }], [countryOptions]);
   const currencyOption = (code: string) => currencyGroups.flatMap((group) => group.items).find((item) => item.value === code) || null;
-  const settleEntry = () => {
+  const settleEntry = useCallback(() => {
+    window.clearTimeout(settleTimer.current);
     welcomePlayed.current = true;
     setEntryReveal(false);
-  };
-  useEffect(() => {
-    let mounted = true;
-    void vm.ready.then(
-      () => {
-        if (!mounted) return;
-        if (
-          welcomePlayed.current ||
-          vm.screen !== 'welcome' ||
-          document.hidden ||
-          window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        )
-          settleEntry();
-      },
-      () => {
-        if (mounted) settleEntry();
-      },
-    );
-    const hidden = () => {
-      if (document.hidden) settleEntry();
-    };
-    document.addEventListener('visibilitychange', hidden);
-    return () => {
-      mounted = false;
-      document.removeEventListener('visibilitychange', hidden);
-    };
-  }, [vm]);
-  useEffect(() => {
-    if (reduceMotion) settleEntry();
-  }, [reduceMotion]);
-  useEffect(() => {
-    if (!entryReveal || !entryStarted) return;
-    const timer = window.setTimeout(settleEntry, 3000);
-    return () => window.clearTimeout(timer);
-  }, [entryReveal, entryStarted]);
-  useEffect(() => {
-    if (!contactProblem) return;
-    const frame = requestAnimationFrame(() => {
-      const nameMissing = !vm.contact.name.trim();
-      const field = document.getElementById(nameMissing ? 'outreach-name' : 'outreach-email') as HTMLInputElement | null;
-      if (!field) return;
-      field.setCustomValidity(nameMissing ? NAME_ERROR : EMAIL_ERROR);
-      field.checkValidity();
-      field.focus();
+  }, []);
+  const startEntry = useCallback(() => {
+    setEntryStarted((was) => {
+      if (!was && !welcomePlayed.current) {
+        window.clearTimeout(settleTimer.current);
+        settleTimer.current = window.setTimeout(settleEntry, 3000);
+      }
+      return true;
     });
-    return () => cancelAnimationFrame(frame);
-  }, [contactProblem]);
-  useEffect(() => {
-    if (!privacyFocus) return;
-    vm.refs.privacyHeading?.focus();
-  }, [privacyFocus]);
+  }, [settleEntry]);
+  const pageRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node) return;
+      let mounted = true;
+      const cap = window.setTimeout(startEntry, 800);
+      void vm.ready.then(
+        () => {
+          if (!mounted) return;
+          if (
+            welcomePlayed.current ||
+            vm.screen !== 'welcome' ||
+            document.hidden ||
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          )
+            settleEntry();
+        },
+        () => {
+          if (mounted) settleEntry();
+        },
+      );
+      const hidden = () => {
+        if (document.hidden) settleEntry();
+      };
+      document.addEventListener('visibilitychange', hidden);
+      return () => {
+        mounted = false;
+        window.clearTimeout(cap);
+        window.clearTimeout(settleTimer.current);
+        window.clearTimeout(completionTimer.current);
+        if (contactFrame.current !== undefined) cancelAnimationFrame(contactFrame.current);
+        document.removeEventListener('visibilitychange', hidden);
+      };
+    },
+    [vm, settleEntry, startEntry],
+  );
   vm.onCompletionConfirmed = () => {
     if (!freshCompletionIntent.current || !vm.complete || vm.error) return;
     const receiptKey = `${vm.draft.submissionId}:${vm.draft.revision}`;
     if (completionPlayed.current.has(receiptKey)) return;
     completionPlayed.current.add(receiptKey);
-    if (!reduceMotion) setCompletionReveal(receiptKey);
+    if (!reduceMotion) {
+      window.clearTimeout(completionTimer.current);
+      setCompletionReveal(receiptKey);
+      completionTimer.current = window.setTimeout(() => setCompletionReveal(null), 1000);
+    }
   };
   const contactValue = (key: string, value: unknown) => {
     vm.contact[key] = value;
@@ -346,13 +350,27 @@ function App() {
     settleEntry();
     const wasComplete = !!vm.complete;
     freshCompletionIntent.current = key === 'saveAnswers' && !wasComplete && !vm.busy && !vm.state.local?.answer;
-    if (key !== 'saveAnswers') setCompletionReveal(null);
+    if (key !== 'saveAnswers') {
+      window.clearTimeout(completionTimer.current);
+      setCompletionReveal(null);
+    }
     void vm.act(key, ...args).then(() => {
       freshCompletionIntent.current = false;
-      if (vm.error) setCompletionReveal(null);
+      if (vm.error) {
+        window.clearTimeout(completionTimer.current);
+        setCompletionReveal(null);
+      }
       if (key === 'saveContact' && vm.errorCode === 'invalid_input') {
         setContactStep(1);
-        setContactProblem((value) => value + 1);
+        if (contactFrame.current !== undefined) cancelAnimationFrame(contactFrame.current);
+        contactFrame.current = requestAnimationFrame(() => {
+          const nameMissing = !vm.contact.name.trim();
+          const field = document.getElementById(nameMissing ? 'outreach-name' : 'outreach-email') as HTMLInputElement | null;
+          if (!field) return;
+          field.setCustomValidity(nameMissing ? NAME_ERROR : EMAIL_ERROR);
+          field.checkValidity();
+          field.focus();
+        });
       }
     });
   };
@@ -369,7 +387,7 @@ function App() {
   const openPrivacy = () => {
     vm.privacyOpen = true;
     refresh();
-    setPrivacyFocus((value) => value + 1);
+    requestAnimationFrame(() => vm.refs.privacyHeading?.focus());
   };
   const goContactStep = (step: 1 | 2) => {
     setContactStep(step);
@@ -672,9 +690,7 @@ function App() {
   };
   const resumePanel = vm.resumeAvailable && (!vm.draft || vm.interestChangeRequested);
   const contactForm = !resumePanel && !vm.draft && !vm.interestsOpen;
-  useEffect(() => {
-    if (!contactForm && contactStep !== 1) setContactStep(1);
-  }, [contactForm, contactStep]);
+  if (!contactForm && contactStep !== 1) setContactStep(1);
   const heading = contactForm && contactStep === 2 ? 'A little more, if you like.' : vm.stepTitle;
   const eyebrow = contactForm ? `YOUR DETAILS · ${contactStep} OF 2` : vm.progressLabel;
   const showDraftStatus = !!vm.draft && !!vm.currentAudience && !vm.interestsOpen && !vm.interestChangeRequested && !vm.complete;
@@ -726,17 +742,14 @@ function App() {
     ? shown.current.sent
     : vm.screen === 'welcome' && !!savedReceiptId && !!receiptDigest?.digest && readSentMarker() === receiptDigest.digest;
   const welcomeResume: boolean = digestPending ? shown.current.resume : !!vm.resumeAvailable;
-  useEffect(() => {
-    shown.current = { sent: sentHere, resume: welcomeResume };
-  });
+  if (!digestPending) shown.current = { sent: sentHere, resume: welcomeResume };
   const noteKey = sentHere ? 'sent' : welcomeResume ? 'resume' : 'new';
-  const firstNoteKey = useRef(noteKey);
+  const [prevNoteKey, setPrevNoteKey] = useState(noteKey);
   const [noteFade, setNoteFade] = useState(false);
-  useEffect(() => {
-    if (noteKey === firstNoteKey.current) return;
-    firstNoteKey.current = noteKey;
+  if (noteKey !== prevNoteKey) {
+    setPrevNoteKey(noteKey);
     if (!entryReveal) setNoteFade(true);
-  }, [noteKey]);
+  }
   const showDeviceDetails =
     !!vm.draft && !vm.interestChangeRequested && !vm.interestsOpen && (vm.complete || !vm.currentAudience || vm.isReview);
   const logoLink = (layout: 'stacked' | 'horizontal', className: string) => (
@@ -967,6 +980,7 @@ function App() {
   );
   return (
     <div
+      ref={pageRef}
       className={`outreach-page invitation-theme dark ${vm.screen === 'welcome' ? 'is-welcome' : ''} ${entryReveal ? 'entry-reveal' : ''} ${entryStarted ? 'entry-started' : ''}`}
       data-framework="react"
     >
@@ -978,7 +992,7 @@ function App() {
         photoSrc={backdrop.photo}
         dim={vm.screen !== 'welcome'}
         entrance={backdrop.entrance}
-        onReady={() => setEntryStarted(true)}
+        onReady={startEntry}
       />
       {(vm.expiredDraft || vm.state.expired) && (
         <p className="outreach-notice expiry-notice" role="status">

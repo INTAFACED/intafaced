@@ -16,9 +16,9 @@ const api = {
         : api.mutate(),
   plain: () => Promise.resolve({ ok: true, data: { state: 'none', asOf: '2026-11-07T08:00:00.000Z', keyId: '' } }),
 };
-vi.mock('../session/session', () => ({ useSession: () => ({ userId: '12345678-1234-4234-8234-123456789abc', api }) }));
 vi.mock('../session/webauthn', () => ({ requestPasskeyAssertion: () => Promise.resolve({ ok: false, reason: 'cancelled' }) }));
 
+import { TestSessionProvider } from '../session';
 import { ApiKeyCreate } from './ApiKeyCreate';
 import { ApiKeys } from './ApiKeys';
 
@@ -30,7 +30,9 @@ async function render(element: React.ReactElement, ready: (host: HTMLDivElement)
   host = document.createElement('div');
   document.body.append(host);
   const mounted = (root = createRoot(host));
-  await act(async () => mounted.render(element));
+  await act(async () =>
+    mounted.render(<TestSessionProvider value={{ userId: '12345678-1234-4234-8234-123456789abc', api }}>{element}</TestSessionProvider>),
+  );
   for (let tick = 0; !ready(host) && tick < 200; tick += 1) await act(async () => {});
   return host;
 }
@@ -86,6 +88,8 @@ describe('Create a key is offered only while the account can hold another key (#
           'developerKeys.list': { ok: true, data: { keys: live > 0 ? [aKey] : [], cap: { limit, live } } },
           'developerKeys.scopes': { ok: true, data: { scopes: [] } },
           'subAccounts.list': { ok: true, data: [] },
+          apiRateTiers: { ok: true, data: { asOf: '2026-11-07T08:00:00.000Z', tiers: [], grantCeilingPerMinute: null } },
+          'developerSandboxes.list': { ok: true, data: { sandboxes: [], cap: { limit: null, held: 0 }, baseUrl: null } },
           'webauthn.list': { ok: true, data: [{ credentialId: 'AAAAAAAAAAAAAAAAAAAAAA', createdAt: '2026-10-01T00:00:00.000Z' }] },
         };
 

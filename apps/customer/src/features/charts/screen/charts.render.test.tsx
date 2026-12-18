@@ -5,6 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candle } from '../../../data/types';
 import type { SocketLike } from '../../../shared/live-socket';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  snapCache.clear();
+  setDefaultPoller(testPoller);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  setDefaultPoller(null);
+  vi.useRealTimers();
+});
+
 const world = vi.hoisted(() => ({
   markets: { status: 'loading' } as unknown,
   candles: { status: 'ready', data: [], asOf: 0 } as unknown,
@@ -43,56 +55,76 @@ const { session } = vi.hoisted(() => ({
     },
   },
 }));
-vi.mock('../../trade/screen/desk/data', () => ({
-  useDeskMarkets: () => world.markets,
-  useDeskApi: () => ({}),
-  useOpenOrders: () => ({ status: 'loading' }),
-}));
-vi.mock('../../trade/screen/chart/candles', async (original) => ({
-  ...(await original<typeof import('../../trade')>()),
-  useChartCandles: (symbol: string, interval: string) => {
-    world.asked.push(`${symbol}:${interval}`);
-    return world.candles;
-  },
-}));
 vi.mock('./WorkbenchChart', () => ({
   WorkbenchChart: ({ candles, style, scheme }: { candles: readonly Candle[]; style: string; scheme: string }) => (
     <div data-testid="price-chart" data-mode={style} data-scheme={scheme} data-last={candles[candles.length - 1]?.c ?? ''} />
   ),
 }));
-vi.mock('./market-state', async (original) => ({
-  ...(await original<typeof import('./market-state')>()),
-  useMarketLifecycle: () => {
-    const life = world.lifecycle as { status: string };
-    return life.status === 'ready' ? { ...life, asOf: Date.now() } : life;
-  },
-  useBookHalt: () => {
-    const book = world.bookHalt as { status: string };
-    return book.status === 'ready' ? { ...book, asOf: Date.now() } : book;
-  },
-  useServerClock: () => ({ status: 'ready', data: 0, asOf: Date.now() }),
-  useLastTrade: () => ({ status: 'ready', data: Date.now() - 5_000, asOf: 0 }),
-}));
-vi.mock('./history', async (original) => ({
-  ...(await original<typeof import('./history')>()),
-  useChartHistory: () => ({ state: world.history, load: async () => world.history, oldestReachable: 0 }),
-}));
-vi.mock('./venue-charts', async (original) => ({
-  ...(await original<typeof import('./venue-charts')>()),
-  useVenueChartMarkets: () => ({ status: 'off' }),
-}));
-vi.mock('./owner-values', async (original) => ({
-  ...(await original<typeof import('./owner-values')>()),
-  useChartOwnerValues: () =>
-    world.ownerStatus === 'ready'
-      ? { status: 'ready', data: world.owner, asOf: 0 }
-      : world.ownerStatus === 'loading'
-        ? { status: 'loading' }
-        : { status: 'error', retry: () => undefined },
-}));
+import { setDefaultPoller, type Poller } from '../../../data/poll';
 import ChartsScreen from './index';
+import { CHART_TEMPLATES_NAMESPACE, EMPTY_CHART_TEMPLATES } from '@intafaced/contracts/chart-templates-preferences';
+import { EMPTY_DOC, makeDrawing } from './drawings/model';
+import { EMPTY_STORE } from './studies/model';
+import { saveTemplate } from './templates';
 import { WATCHLIST_DRAG_TYPE } from '../../watchlists';
 import { TestSessionProvider } from '../../session';
+
+const VENUE_OFF = { status: 'ready' as const, data: { kind: 'off' as const }, asOf: 0 };
+const CLOCK_READY = { status: 'ready' as const, data: 0, asOf: TEST_NOW_MS };
+const LAST_TRADE_READY = { status: 'ready' as const, data: TEST_NOW_MS - 5_000, asOf: 0 };
+const OWNER_LOADING = { status: 'loading' as const };
+const OWNER_ERROR = { status: 'error' as const, retry: () => undefined };
+const snapCache = new Map<string, { sig: string; value: unknown }>();
+function stableSnap(slot: string, value: unknown) {
+  const sig = JSON.stringify(value);
+  const prev = snapCache.get(slot);
+  if (prev && prev.sig === sig) return prev.value;
+  snapCache.set(slot, { sig, value });
+  return value;
+}
+const BAR_T = Math.floor(TEST_NOW_MS / 900_000) * 900_000;
+function candlesToOhlcv(snap: unknown) {
+  const s = snap as { status: string; data?: Candle[]; asOf?: number };
+  if (s.status !== 'ready' || !s.data) return s;
+  const rows = s.data.map((c, i) => [BAR_T - (s.data!.length - 1 - i) * 900_000, c.o, c.h, c.l, c.c, c.v]);
+  return { status: 'ready' as const, data: rows, asOf: s.asOf ?? TEST_NOW_MS };
+}
+const testPoller: Poller = {
+  source: ((key: string) => {
+    if (key.startsWith('desk-candles:')) {
+      const parts = key.split(':');
+      world.asked.push(`${parts[1]}:${parts[2]}`);
+    }
+    return {
+      subscribe: () => () => undefined,
+      getSnapshot: () => {
+        if (key === 'venue-chart-markets') return VENUE_OFF;
+        if (key === 'desk-markets') return stableSnap('markets', world.markets);
+        if (key.startsWith('desk-candles:')) return stableSnap('candles', candlesToOhlcv(world.candles));
+        if (key === 'chart-server-clock') return CLOCK_READY;
+        if (key.startsWith('chart-last-trade:')) return LAST_TRADE_READY;
+        if (key.startsWith('chart-lifecycle:')) {
+          const life = world.lifecycle as { status: string };
+          return stableSnap('life', life.status === 'ready' ? { ...life, asOf: TEST_NOW_MS } : life);
+        }
+        if (key.startsWith('chart-book-halt:')) {
+          const book = world.bookHalt as { status: string };
+          return stableSnap('book', book.status === 'ready' ? { ...book, asOf: TEST_NOW_MS } : book);
+        }
+        if (key.startsWith('chart-owner-values')) {
+          if (world.ownerStatus === 'loading') return OWNER_LOADING;
+          if (world.ownerStatus === 'error') return OWNER_ERROR;
+          return stableSnap('owner', { status: 'ready', data: world.owner, asOf: 0 });
+        }
+        return OWNER_LOADING;
+      },
+    };
+  }) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -108,7 +140,7 @@ const market = (symbol: string) => ({
   open: true,
 });
 const bar = (t: number, c: string): Candle => ({ t, o: '1', h: '3', l: '1', c, v: '5', filled: false });
-const ready = (data: Candle[]) => ({ status: 'ready', data, asOf: Date.now() });
+const ready = (data: Candle[]) => ({ status: 'ready', data, asOf: TEST_NOW_MS });
 
 class FakeSocket implements SocketLike {
   onopen: SocketLike['onopen'] = null;
@@ -177,7 +209,7 @@ describe('chart workbench', () => {
           ch: 'candles',
           market: 'm1',
           interval: '15m',
-          data: { type: 'candle', marketId: 'm1', interval: '15m', t: 60_000, o: '1', h: '9', l: '1', c: '9', v: '5', closed: false },
+          data: { type: 'candle', marketId: 'm1', interval: '15m', t: BAR_T, o: '1', h: '9', l: '1', c: '9', v: '5', closed: false },
         }),
       }),
     );
@@ -239,5 +271,59 @@ describe('chart workbench', () => {
       window.dispatchEvent(new Event('dragend'));
     });
     expect(dropZone.getAttribute('data-watchlist-drag')).toBeNull();
+  });
+});
+
+describe('a template applied as the page opens, the drawing limit still being read (#15987)', () => {
+  const kept = saveTemplate(
+    EMPTY_CHART_TEMPLATES,
+    {
+      name: 'TEST studies',
+      studies: EMPTY_STORE,
+      style: 'heikin-ashi',
+      scheme: 'standard',
+      drawings: { symbol: 'BTC/USDT', doc: { ...EMPTY_DOC, drawings: [makeDrawing('d1', 'horizontal', [{ time: 60, price: '2' }])] } },
+    },
+    new Date(TEST_NOW_MS),
+  );
+  const call = async (_record: unknown, input: { namespace?: string }) =>
+    input?.namespace === CHART_TEMPLATES_NAMESPACE
+      ? { ok: true, data: { namespace: CHART_TEMPLATES_NAMESPACE, version: 1, value: kept } }
+      : { ok: false, reason: 'refused', message: 'not this test' };
+  const person = { userId: 'u1', api: { ...session.api, call } };
+  const show = async (symbol: string) => {
+    root ??= createRoot(host);
+    await act(async () =>
+      root!.render(
+        <TestSessionProvider value={person}>
+          <ChartsScreen path={`/charts/${symbol}`} search="" params={{ symbol }} />
+        </TestSessionProvider>,
+      ),
+    );
+  };
+  const press = (el: Element | null | undefined) => act(async () => (el as HTMLElement).click());
+  const item = () => document.querySelector<HTMLButtonElement>('.cw-templates-item')!;
+  const openMenu = () => press(host.querySelector('.cw-templates-btn'));
+  const refused = () => host.querySelector('[data-testid="cw-template-refused"]');
+  const applied = () => host.querySelector('[data-testid="cw-template"]');
+
+  // Catches: a template pressed while the drawing limit is still loading being refused as "not set", so the press is lost.
+  // The loading state is a valid value to types and schemas, and the journey meets it only when the limit's read is slow.
+  it('holds the template until the limit is read, so a press is never lost to a refusal, then places its drawing', async () => {
+    world.ownerStatus = 'loading';
+    await show('BTC-USDT');
+    await openMenu();
+    await press(item());
+    expect(refused()).toBeNull();
+    expect(item().disabled).toBe(true);
+    expect(document.querySelector('.cw-templates')?.textContent).toContain('Reading the drawing limit.');
+
+    world.ownerStatus = 'ready';
+    await show('BTC-USDT');
+    expect(item().disabled).toBe(false);
+    expect(document.querySelector('.cw-templates')?.textContent).not.toContain('Reading the drawing limit.');
+    await press(item());
+    expect(refused()).toBeNull();
+    expect(applied()?.getAttribute('data-drawings-placed')).toBe('1');
   });
 });

@@ -54,6 +54,8 @@ export const NOTIFY_MARK_ALL_READ = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
+const inlineSchema1 = z.object({ publicKey: z.string().nullable() });
+
 export const NOTIFY_PUSH_KEY = defineProcedure({
   ...base,
   name: 'notify.pushKey',
@@ -70,7 +72,7 @@ export const NOTIFY_PUSH_KEY = defineProcedure({
     keyShape: {
       says: 'a set key is 16 to 256 URL-safe base64 characters',
       holds: (reply) => {
-        const key = z.object({ publicKey: z.string().nullable() }).safeParse(reply);
+        const key = inlineSchema1.safeParse(reply);
         return key.success && (key.data.publicKey === null || /^[A-Za-z0-9_-]{16,256}$/.test(key.data.publicKey));
       },
     },
@@ -119,6 +121,8 @@ export const NOTIFY_TARGETS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
+const inlineSchema2 = z.object({ status: z.string(), code: z.string().min(1).nullable() });
+
 export const NOTIFY_REGISTER_TARGET = defineProcedure({
   ...base,
   name: 'notify.registerTarget',
@@ -145,7 +149,7 @@ export const NOTIFY_REGISTER_TARGET = defineProcedure({
     codeOnlyWhenRefused: {
       says: 'a refused registration names its refusal code; a sent or failed one names none',
       holds: (reply) => {
-        const row = z.object({ status: z.string(), code: z.string().min(1).nullable() }).safeParse(reply);
+        const row = inlineSchema2.safeParse(reply);
         return row.success && (row.data.status === 'refused' ? row.data.code !== null : row.data.code === null);
       },
     },
@@ -155,6 +159,8 @@ export const NOTIFY_REGISTER_TARGET = defineProcedure({
     { verdict: 'refuse', input: { channel: 'sms', address: '07700900000' } },
   ],
 });
+
+const inlineSchema3 = z.object({ verified: z.boolean(), code: z.string().min(1).nullable() });
 
 export const NOTIFY_VERIFY_TARGET = defineProcedure({
   ...base,
@@ -172,7 +178,7 @@ export const NOTIFY_VERIFY_TARGET = defineProcedure({
     noCodeWhenVerified: {
       says: 'a verified address carries no refusal code, and a code is never empty',
       holds: (reply) => {
-        const row = z.object({ verified: z.boolean(), code: z.string().min(1).nullable() }).safeParse(reply);
+        const row = inlineSchema3.safeParse(reply);
         return row.success && (!row.data.verified || row.data.code === null);
       },
     },

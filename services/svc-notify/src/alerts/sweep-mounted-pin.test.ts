@@ -18,7 +18,7 @@ async function readyAlerts(booted: BootedNotify): Promise<ReadyAlerts> {
 async function sweepInterval(booted: BootedNotify) {
   for (const started of booted.intervals.filter((i) => i.delayMs === ALERT_SWEEP_INTERVAL_MS)) {
     const before = (await readyAlerts(booted)).sweep.lastAt;
-    vi.setSystemTime(Date.now() + 60_000);
+    vi.setSystemTime(new Date('2099-01-01T00:00:00.000Z'));
     try {
       started.tick();
       await vi.waitFor(async () => expect((await readyAlerts(booted)).sweep.lastAt).not.toBe(before), { timeout: 500 });
@@ -71,7 +71,7 @@ describe('the alert evaluation driver is reachable from the entrypoint', () => {
         scopes: ['notify:read'],
         tier: 'none',
         mfa: false,
-        expiresAt: new Date(Date.now() + 60_000),
+        expiresAt: new Date('2099-01-01T00:00:00Z'),
       } as Principal);
       const res = await booted.app.inject({
         method: 'GET',

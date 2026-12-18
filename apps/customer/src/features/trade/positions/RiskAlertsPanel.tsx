@@ -17,7 +17,7 @@ import { Waiting } from '../../more';
 import { usePreferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { AsOfLine, TestMark } from '../venue/volt/VoltVenue';
+import { AsOfLine } from '../venue/volt/VoltVenue';
 import { positionsCopy } from './positions-copy';
 
 type View = z.output<typeof riskAlertsViewSchema>;
@@ -123,9 +123,7 @@ export function RiskAlertsPanel({ owner, symbol, venueName }: { owner: string; s
 
   return (
     <section className="lt-stack" aria-label={t('raTitle', { symbol })} data-testid="risk-alerts-panel">
-      <h3>
-        {t('raTitle', { symbol })} <TestMark test={view?.venue.test ?? false} />
-      </h3>
+      <h3>{t('raTitle', { symbol })}</h3>
       <p className="lt-hint">{t('raLead', { venue: view?.venue.name ?? venueName })}</p>
       {view === null && read.failure ? (
         <p className="lt-refusal" role="alert">
@@ -204,9 +202,7 @@ export function MarginCalls({ owner, venue }: { owner: string; venue: { id: stri
   const calls = (read.data?.alerts ?? []).filter((a) => a.kind !== 'margin');
   return (
     <section className="lt-stack" aria-label={t('callsTitle', { venue: venue.name })} data-testid="margin-calls-room" data-venue={venue.id}>
-      <h2>
-        {t('callsTitle', { venue: venue.name })} <TestMark test={read.data?.venue.test ?? false} />
-      </h2>
+      <h2>{t('callsTitle', { venue: venue.name })}</h2>
       <p className="lt-hint">{t('callsLead')}</p>
       {read.data === null && read.failure ? (
         <p className="lt-refusal" role="alert">

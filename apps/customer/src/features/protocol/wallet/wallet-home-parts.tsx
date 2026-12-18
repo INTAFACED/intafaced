@@ -13,7 +13,7 @@ import {
   Panel,
   PLine,
   QrBox,
-  QuickActions,
+  ActionBar,
   type QuickAction,
   Row,
   Rows,
@@ -23,7 +23,7 @@ import {
   Tags,
   type IconName,
 } from '@intafaced/ui/app';
-import { encodeQr } from '@intafaced/ui/lit/templates';
+import { encodeQr } from '@intafaced/ui/app';
 import { coinHref } from '../../../app/navigation';
 import { isHiddenPath } from '../../../app/feature-registry';
 import { navigate } from '../../../app/location';
@@ -118,7 +118,7 @@ export function WalletPreview({ t }: { t: WalletT }) {
     ['ETH', t('ethSub'), '0'],
   ];
   return (
-    <Panel title={t('inWalletTitle')} label={t('inWalletTitle')}>
+    <Panel surface="ledger" title={t('inWalletTitle')} label={t('inWalletTitle')}>
       <EmptyPreview
         preview={
           <Rows>
@@ -142,7 +142,7 @@ export function HowKept({ t }: { t: WalletT }) {
     ['shield', t('keptBackup'), t('keptBackupNote')],
   ];
   return (
-    <Panel title={t('keptTitle')} label={t('keptTitle')}>
+    <Panel surface="ledger" title={t('keptTitle')} label={t('keptTitle')}>
       <Rows label={t('keptTitle')}>
         {rows.map(([icon, name, sub]) => (
           <li key={name}>
@@ -181,7 +181,7 @@ export function WalletCard({
     <StatusWord tone="done">{t('cardReady')}</StatusWord>
   ) : null;
   return (
-    <div className="app-walletcard">
+    <div className="app-walletcard" data-surface="cnc-titanium">
       <MetalCard
         name={hideBalances || !read ? t('homeTitle') : t('cardName', { amount, coin })}
         onPress={onOpen}
@@ -208,7 +208,6 @@ export function WalletCard({
             <span>
               {gas} <span className="app-num app-mask">{hideBalances ? HIDDEN : read ? num.coin(read.gas.amount) : '—'}</span>
             </span>
-            <span>{t('testNetwork')}</span>
             <span className="app-grow" />
             {status}
           </>
@@ -258,7 +257,7 @@ function Actions({
           ? { id: 'pay', icon: 'pay', label: t('act_pay'), onPress: () => onMove('pay') }
           : { id: 'receive', icon: 'receive', label: t('receiveTitle'), onPress: scrollToReceive },
       ];
-  return <QuickActions bare actions={actions} lime="deposit" label={t('actions')} />;
+  return <ActionBar actions={actions} label={t('actions')} />;
 }
 
 function HeldLine({ row, sub, cents = false, t }: { row: HeldRow; sub?: string; cents?: boolean; t: WalletT }) {
@@ -312,6 +311,7 @@ export function InYourWallet({
   const { timeZone } = usePreferences();
   return (
     <Panel
+      surface="ledger"
       title={t('inWalletTitle')}
       label={t('inWalletTitle')}
       count={view.readable && held.state === 'read' ? t('inWalletRead', { time: clockTime(Date.parse(held.asOf), timeZone) }) : undefined}
@@ -392,7 +392,7 @@ export function ReceivePanel({ address, chainId, coin, t }: { address: string; c
     </Key>
   );
   return (
-    <Panel id={RECEIVE_ID} title={t('receiveTitle')} label={t('receiveTitle')} action={<Tag test>{t('testNetwork')}</Tag>}>
+    <Panel surface="ledger" id={RECEIVE_ID} title={t('receiveTitle')} label={t('receiveTitle')}>
       <AddressCode value={receivePayload(address, chainId)} label={t('receiveCode')} failed={t('qrFailed')}>
         {(code) => <QrBox code={code} address={address} label={t('receiveAddress')} keys={key} />}
       </AddressCode>
@@ -460,7 +460,7 @@ export function ProtectionPanel({
       <StatusWord>{t('pqOff')}</StatusWord>
     );
   return (
-    <Panel title={t('protectionTitle')} label={t('protectionTitle')} action={headLink('/uc/safe', t('securityLink'))}>
+    <Panel surface="ledger" title={t('protectionTitle')} label={t('protectionTitle')} action={headLink('/uc/safe', t('securityLink'))}>
       <Rows label={t('protectionTitle')}>
         {(backup === 'due' || backup === 'done') && (
           <li>
@@ -523,7 +523,13 @@ export function SpendingPanel({
     </li>
   );
   return (
-    <Panel title={t('spendTitle')} label={t('spendTitle')} count={read && partner.label ? partner.label : undefined} href="/money">
+    <Panel
+      surface="ledger"
+      title={t('spendTitle')}
+      label={t('spendTitle')}
+      count={read && partner.label ? partner.label : undefined}
+      href="/money"
+    >
       <div className="app-moneyacct">
         {partner.state === 'reading' ? (
           <Skel rows={1} label={t('spendTitle')} />
@@ -617,7 +623,7 @@ export function ConnectedPanel({
   );
   const made = links.status === 'ready' ? links.data.made?.address.toLowerCase() : undefined;
   return (
-    <Panel title={t('connTitle')} label={t('connTitle')} action={<Door onPress={onConnect}>{t('connOwn')}</Door>}>
+    <Panel surface="ledger" title={t('connTitle')} label={t('connTitle')} action={<Door onPress={onConnect}>{t('connOwn')}</Door>}>
       <Rows label={t('connTitle')}>
         <li>
           {venue ? (
@@ -708,7 +714,13 @@ export function RecentPanel({ moves, t }: { moves: WalletMoves; t: WalletT }) {
   const coins = new Set(lines.map((line) => marketName(line.asset)));
   const one = coins.size === 1 ? [...coins][0] : undefined;
   return (
-    <Panel title={t('recentTitle')} label={t('recentTitle')} count={one} action={headLink('/money/activity', t('recentAll'))}>
+    <Panel
+      surface="ledger"
+      title={t('recentTitle')}
+      label={t('recentTitle')}
+      count={one}
+      action={headLink('/money/activity', t('recentAll'))}
+    >
       {moves.state === 'reading' ? (
         <Skel rows={3} label={t('recentTitle')} />
       ) : moves.state === 'unread' ? (

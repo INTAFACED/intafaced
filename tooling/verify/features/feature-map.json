@@ -71,25 +71,29 @@
       "id": "wayin-email",
       "blueprintRow": "(the way-in sheet) Sign in to trade: email",
       "sampleUrl": "/login",
-      "area": "landing-and-auth"
+      "area": "landing-and-auth",
+      "signedOut": true
     },
     {
       "id": "wayin-code",
       "blueprintRow": "(the way-in sheet) Sign in to trade: the mailed code",
       "sampleUrl": "/login?step=code",
-      "area": "landing-and-auth"
+      "area": "landing-and-auth",
+      "signedOut": true
     },
     {
       "id": "wayin-about",
       "blueprintRow": "(the way-in sheet) Sign in to trade: about you",
       "sampleUrl": "/login?step=about",
-      "area": "landing-and-auth"
+      "area": "landing-and-auth",
+      "signedOut": true
     },
     {
       "id": "wayin-wallet",
       "blueprintRow": "(the way-in sheet) Sign in to trade: your wallet",
       "sampleUrl": "/login?step=wallet",
-      "area": "landing-and-auth"
+      "area": "landing-and-auth",
+      "signedOut": true
     },
     {
       "id": "wayin-in",
@@ -101,13 +105,15 @@
       "id": "find-pwd",
       "blueprintRow": "/findPwd",
       "sampleUrl": "/findPwd",
-      "area": "landing-and-auth"
+      "area": "landing-and-auth",
+      "signedOut": true
     },
     {
       "id": "state-bad-link",
       "blueprintRow": "(state) This link doesn't work",
       "sampleUrl": "/completePasswordReset",
-      "area": "landing-and-auth"
+      "area": "landing-and-auth",
+      "signedOut": true
     },
     {
       "id": "state-updating",
@@ -347,9 +353,9 @@
             "role=alert",
             "role=heading name='Reset locked'",
             "role=button name='Ask support'",
-            "role=button name='Ask for a new code'",
-            "role=link name='Go to sign in'",
-            "role=button name=/^sign in$/i"
+            "role=heading name='This link doesn’t work'",
+            "role=button name=/^sign in$/i",
+            "role=button name='Ask for a new code'"
           ]
         },
         {
@@ -794,7 +800,7 @@
             "role=button name=/^Show \\d+ more markets?$/",
             "role=row",
             "role=button name=/^(Trade|Buy) /",
-            "role=heading name='Platform status'",
+            "role=heading name='Status'",
             "role=heading name='Trading modes'",
             "role=textbox name='Price'",
             "role=textbox name='Amount'",
@@ -2599,10 +2605,10 @@
             "role=button name='Review note'",
             "role=button name=/^sign in$/i",
             "role=heading",
-            "role=button name='Review allowing support to read'",
-            "role=button name='Allow'",
-            "role=button name='Check again'",
-            "data-testid=\"account-status\""
+            "role=dialog name='About this request'",
+            "role=button name='Check for new replies'",
+            "role=button name='Close dialog'",
+            "role=button name='Allow'"
           ]
         }
       ],

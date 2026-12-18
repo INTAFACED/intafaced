@@ -23,7 +23,7 @@ export async function isConfinedAgentKey(connections: Pick<AgentConnectionStore,
 }
 
 interface AgentKeyConfinementDeps {
-  readonly edgeSecret: string;
+  readonly edgeSecret?: string | undefined;
   readonly edgeTrust?: EdgeTrust;
   readonly serviceName: string;
   readonly confined: (principal: Principal) => Promise<boolean>;

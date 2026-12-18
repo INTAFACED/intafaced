@@ -204,4 +204,54 @@ describe('strip-contracts build transform', () => {
     const reads = walkSourceFiles(CUSTOMER_SRC).flatMap(scanStrippedFieldReads);
     expect(reads).toEqual(['features/more/MarketListingPage.tsx:MARKET_LISTING.input']);
   });
+
+  // Catches: server-only JSON schema exporters in procedure-strict-schema.js or procedure.js pulling schema-export code into browser builds or being called by customer runtime code
+  it('strips server-only JSON schema helpers from procedure.js and procedure-strict-schema.js and verifies no customer runtime file imports them', () => {
+    const strictOut = stripContractsSource(
+      '/repo/packages/contracts/dist/procedure-strict-schema.js',
+      'import { z } from "zod"; export const jsonValueSchema = z.json(); export function exportJsonSchema(s) { return z.toJSONSchema(s); }',
+    );
+    expect(strictOut).not.toBeNull();
+    expect(strictOut).toContain('export const jsonValueSchema = /*#__PURE__*/ (() => z.json())();');
+    expect(strictOut).not.toContain('toJSONSchema');
+
+    const procCode = [
+      'import { exportJsonSchema } from "./procedure-strict-schema.js";',
+      'export function defineProcedure(record) { return Object.freeze(record); }',
+      'export function procedureJsonSchema(record) { return exportJsonSchema(record.output, "output"); }',
+      'export function procedureSchemaFiles(records) { return records.map(procedureJsonSchema); }',
+    ].join('\n');
+    const procOut = stripContractsSource(PROCEDURE_FILE, procCode);
+    expect(procOut).not.toBeNull();
+    expect(procOut).not.toContain('./procedure-strict-schema.js');
+    expect(procOut).toContain('JSON schema export is not available in browser builds');
+
+    const serverOnlyExports = new Set([
+      'exportJsonSchema',
+      'strictJsonSchema',
+      'portabilityFindings',
+      'SchemaNotPortableError',
+      'REFINEMENT',
+      'REWRITTEN_CHECK',
+      'procedureJsonSchema',
+      'procedureSchemaFiles',
+    ]);
+    const imports = [];
+    for (const file of walkSourceFiles(CUSTOMER_SRC)) {
+      const text = readFileSync(file, 'utf8');
+      if (!text.includes('@intafaced/contracts')) continue;
+      const { program, errors } = parseSync(file, text);
+      if (errors.length > 0) continue;
+      for (const stmt of program.body) {
+        if (stmt.type !== 'ImportDeclaration' || stmt.importKind === 'type') continue;
+        if (!stmt.source.value.startsWith('@intafaced/contracts')) continue;
+        for (const spec of stmt.specifiers) {
+          if (spec.type === 'ImportSpecifier' && spec.importKind !== 'type' && serverOnlyExports.has(spec.imported.name)) {
+            imports.push(`${relative(CUSTOMER_SRC, file)}:${spec.imported.name}`);
+          }
+        }
+      }
+    }
+    expect(imports).toEqual([]);
+  });
 });

@@ -194,6 +194,21 @@ test(`${J} #1 only a record that already belongs to the ticket's customer can be
     const arrivals = (await venueRecord(owner, '/arrivals')).value;
     expect(arrivals.map((a) => [a.arrivalId, a.kind])).toContainEqual([depositRef, 'deposit']);
 
+    // The lead links the deposit from the request on the support desk in the console: the Customer card's link control
+    // takes the kind and the record id, and the card lists it once svc-support linked it.
+    const { page: desk } = await founders.console('a');
+    const detail = await openOnDesk(desk, ticket.id);
+    const card = detail.getByTestId('customer-card');
+    const linkForm = card.getByRole('form', { name: 'Link a record', exact: true });
+    const linkOnDesk = async (kind, recordId) => {
+      await linkForm.getByLabel('Kind', { exact: true }).selectOption(kind);
+      await linkForm.getByLabel('Record id', { exact: true }).fill(recordId);
+      await linkForm.getByRole('button', { name: 'Link to this request', exact: true }).click();
+      return linkForm.getByTestId('link-record-outcome');
+    };
+    await expect(await linkOnDesk('deposit', depositRef)).toHaveAttribute('data-tone', 'ok', { timeout: 30_000 });
+    await expect(card.locator(`li[data-kind="deposit"][data-record="${depositRef}"]`)).toBeVisible();
+
     // Each links, as svc-trade answers it is theirs; none is marked recovery-required; linking again is the same link.
     const mine = [];
     for (const [kind, recordId] of [
@@ -242,6 +257,15 @@ test(`${J} #1 only a record that already belongs to the ticket's customer can be
     const links = await asDesk('lead', 'query', 'ticketLinks', { ticketId: ticket.id });
     expect(links.json?.result?.data, links.text.slice(0, 300)).toHaveLength(mine.length);
     expect(links.json.result.data).toEqual(expect.arrayContaining(mine));
+    // On the desk, another customer's withdrawal is refused by the same rule and nothing is added; the card lists the
+    // customer's own three.
+    const refusedOnDesk = await linkOnDesk('withdrawal', theirWithdrawal);
+    await expect(refusedOnDesk).toHaveAttribute('data-code', 'support.link_record_not_owned', { timeout: 30_000 });
+    await card.getByRole('button', { name: 'Read again', exact: true }).click();
+    for (const link of mine) await expect(card.locator(`li[data-kind="${link.kind}"][data-record="${link.recordId}"]`)).toBeVisible();
+    await expect(card.getByTestId('customer-links').locator('li')).toHaveCount(mine.length);
+    await stepPicture(desk);
+    expect((await asDesk('lead', 'query', 'ticketLinks', { ticketId: ticket.id })).json.result.data).toHaveLength(mine.length);
 
     // The ranking half. Two unclaimed withdrawal requests from the customer, the plain one made first: on age alone it is
     // read first. The later one is linked to an order whose outcome is not known, made for real: the venue applies the
@@ -267,7 +291,6 @@ test(`${J} #1 only a record that already belongs to the ticket's customer can be
       expect(ranked.flagged.score, JSON.stringify(ranked)).toBeGreaterThan(ranked.plain.score);
       expect(ranked.flagged.at, JSON.stringify(ranked)).toBeLessThan(ranked.plain.at);
       // On the support desk in the console, the lead's queue of this customer's requests shows it first.
-      const { page: desk } = await founders.console('a');
       await desk.goto(`${ADMIN}/support?q=${encodeURIComponent(client.userId)}`);
       const rows = desk.getByRole('region', { name: 'Support queue', exact: true }).locator('tbody tr');
       const subjects = async () => (await rows.locator('td').allTextContents()).filter((t) => t === plain.subject || t === flagged.subject);
@@ -295,6 +318,7 @@ test(`${J} #1 only a record that already belongs to the ticket's customer can be
 
 test(`${J} #7 an account freeze asked from the request is recorded by the identity service with an audit row; the customer's new orders are refused and their agent permissions stopped; their own funds are untouched; a status change never lifts it`, async ({
   page,
+  founders,
   stepPicture,
 }) => {
   test.setTimeout(240_000);
@@ -371,22 +395,35 @@ test(`${J} #7 an account freeze asked from the request is recorded by the identi
   expect(self.status, JSON.stringify(self.body).slice(0, 300)).toBe(403);
   expect(await restrictions()).not.toContain('trading_restricted');
 
-  // The desk asks; svc-identity records it as the account's trading restriction, with its audit row.
+  // The lead asks from the request on the support desk in the console, with a reason and a confirmation; svc-identity
+  // records it as the account's trading restriction, with its audit row, and the desk shows that row.
   const reason = `TEST ${J} #7 account taken over`;
+  const { page: desk } = await founders.console('a');
+  const detail = await openOnDesk(desk, ticket.id);
+  const freeze = detail.getByTestId('account-freeze');
+  await expect(freeze.getByTestId('account-freeze-records-none')).toBeVisible({ timeout: 30_000 });
+  await freeze.getByLabel(/^Reason/).fill(reason);
+  await freeze.getByRole('button', { name: 'Ask to freeze the account', exact: true }).click();
+  await freeze.getByRole('button', { name: 'Yes, freeze the account', exact: true }).click();
+  const outcome = freeze.getByTestId('account-freeze-outcome');
+  await expect(outcome).toHaveAttribute('data-tone', 'ok', { timeout: 30_000 });
+  await expect(outcome).toContainText("svc-identity froze the customer's account");
+  // Asking again from the same request answers the first record.
   const res = await asDesk('lead', 'mutation', 'requestAccountFreeze', { ticketId: ticket.id, reason });
   expect(res.status, `requestAccountFreeze: ${res.text.slice(0, 300)}`).toBe(200);
-  const frozen = res.json.result.data;
-  expect(frozen).toEqual({
+  const again = res.json.result.data;
+  expect(again).toEqual({
     recordedBy: 'svc-identity',
     userId: client.userId,
     tradingRestricted: true,
-    changed: true,
+    changed: false,
     auditId: expect.stringMatching(/^[0-9a-f-]{36}$/),
     recordedAt: expect.any(String),
   });
-  // Asking again from the same request answers the first record.
-  const again = (await asDesk('lead', 'mutation', 'requestAccountFreeze', { ticketId: ticket.id, reason })).json.result.data;
-  expect(again).toEqual({ ...frozen, changed: false });
+  const frozen = { ...again, changed: true };
+  await expect(outcome).toContainText(frozen.auditId);
+  await expect(freeze.locator(`li[data-audit="${frozen.auditId}"]`)).toContainText(reason);
+  await stepPicture(desk);
   // The audit row, read back from svc-identity through the desk: one row for this request, naming the agent and the reason.
   const audit = async () => lead('query', 'accountFreezeRecords', { ticketId: ticket.id });
   expect(await audit()).toEqual({
@@ -748,7 +785,11 @@ test(`${J} #8 the customer reads a plain status, no promised time and no staff-o
   await expect(main.getByRole('heading', { name: ticket.subject })).toBeVisible();
   await expect(main.getByTestId('support-status').first()).toHaveText(/^(Open|Awaiting your reply|Solved)$/);
   await expect(main.getByText(note)).toHaveCount(0);
-  await expect(main.getByText(/within \d|by \d{1,2}:\d{2}|due|expected (by|on)|\d+ (hours|days)/i)).toHaveCount(0);
+  // The lengths the customer may allow a read for ("24 hours") are their own choice, never a promise to them.
+  const promised = /within \d|by \d{1,2}:\d{2}|due|expected (by|on)|\d+ (hours|days)/i;
+  const lengths = main.getByTestId('support-read-access').getByLabel('Allow for', { exact: true }).locator('option');
+  await expect(lengths).toHaveText(['15 minutes', '1 hour', '24 hours', '7 days']);
+  await expect(main.getByText(promised).and(page.locator(':not([data-testid="support-read-access"] select > option)'))).toHaveCount(0);
   const client = await api(who);
   const read = await client.get(query('get', { ticketId: ticket.id }));
   expect(JSON.stringify(read.body)).not.toContain(note);
@@ -861,16 +902,28 @@ test(`${J} #2 reading the customer's balance or withdrawal destination is refuse
   // The customer, in the app, grants support a read for one hour from their own request, opened from Help.
   await openOwnRequest(page, subject);
   await expect(page).toHaveURL(new RegExp(`/support/tickets/${ticket.id}$`));
-  const section = page.getByTestId('support-read-access');
+  const main = page.locator('main');
+  const section = main.getByTestId('support-read-access');
+  const checkAgain = async () => {
+    await main.getByTestId('support-detail-head').locator('button[aria-haspopup="dialog"]').click();
+    const about = page.getByRole('dialog', { name: 'About this request', exact: true });
+    await about.getByRole('button', { name: 'Check for new replies', exact: true }).click();
+    await about.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  };
   await expect(section.getByTestId('support-read-grant')).toHaveAttribute('data-state', 'none');
-  await expect(section.getByText('Nothing has been read', { exact: true })).toBeVisible();
+  await expect(section.getByText('Nothing has been read.', { exact: true })).toBeVisible();
   await section.getByLabel('Allow for', { exact: true }).selectOption('3600');
-  await section.getByRole('button', { name: 'Review allowing support to read', exact: true }).click();
+  // The withdrawal the desk linked stands in the conversation, as the customer's own venue account has it.
+  const linked = main.getByTestId('support-linked-record');
+  await expect(linked).toHaveAttribute('data-kind', 'withdrawal');
+  await expect(linked).toHaveAttribute('data-state', 'done');
+  await expect(linked).toContainText('5 USDC');
+  await section.getByRole('button', { name: 'Allow', exact: true }).click();
   const before = Date.now();
-  await page.getByRole('button', { name: 'Allow', exact: true }).click();
-  await expect(page.getByText('Support may now read them for the time you picked', { exact: true })).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Allow', exact: true }).click();
   const line = section.getByTestId('support-read-grant');
   await expect(line).toHaveAttribute('data-state', 'active');
+  await expect(line).toContainText('Support may now read them for the time you picked');
   const granted = await access();
   expect(granted.grant).toMatchObject({ ticketId: ticket.id, active: true });
   // For the set time the customer picked: one hour from when they allowed it.
@@ -910,7 +963,7 @@ test(`${J} #2 reading the customer's balance or withdrawal destination is refuse
   ]);
   expect(listed.reads[1].readAt).toBe(balance.readAt);
   expect(listed.reads[0].readAt).toBe(destination.readAt);
-  await section.getByRole('button', { name: 'Check again', exact: true }).click();
+  await checkAgain();
   const rows = section.getByTestId('support-read-row');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toHaveAttribute('data-kind', 'destination');
@@ -936,7 +989,7 @@ test(`${J} #2 reading the customer's balance or withdrawal destination is refuse
     expect(res.text, kind).toContain('expired');
   }
   expect((await access()).reads).toEqual(listed.reads);
-  await section.getByRole('button', { name: 'Check again', exact: true }).click();
+  await checkAgain();
   await expect(line).toHaveAttribute('data-state', 'ended');
   await expect(rows).toHaveCount(2);
 });

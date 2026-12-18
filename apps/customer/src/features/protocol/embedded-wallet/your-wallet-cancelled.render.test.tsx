@@ -3,23 +3,25 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 
+import {
+  PROTOCOL_EMBEDDED_WALLET_CREATE,
+  PROTOCOL_EMBEDDED_WALLET_STATUS,
+  PROTOCOL_VENUE_WALLET_CHALLENGE,
+  PROTOCOL_VENUE_WALLET_STATUS,
+} from '@intafaced/contracts/protocol-wallet-procedures';
+
 const WALLET = { address: `0x${'ab'.repeat(20)}`, providerWalletId: 'w-1', test: true };
 const PROVIDER = { displayName: 'TEST provider' };
-vi.mock('../wallet/WalletProvider', () => ({
-  useWallet: () => ({ status: 'idle', address: null, guard: null, connected: null, wallets: [], problem: null }),
-}));
-vi.mock('./embedded-wallet-api', () => ({
-  createEmbeddedWalletApi: () => ({
-    status: async () => ({ ok: true, data: { provider: PROVIDER, wallet: null, gasSponsor: { set: false } } }),
-    create: async () => ({ ok: true, data: { wallet: WALLET } }),
-  }),
-}));
-vi.mock('../venue-wallet/venue-wallet-api', () => ({
-  createVenueWalletApi: () => ({
-    status: async () => ({ ok: true, data: { connections: [] } }),
-    challenge: async () => ({ ok: true, data: { challenge: 'c', message: 'm' } }),
-  }),
-}));
+const sessionApi = {
+  call: async (record: { path: string }) => {
+    if (record.path === PROTOCOL_EMBEDDED_WALLET_STATUS.path)
+      return { ok: true, data: { provider: PROVIDER, wallet: null, gasSponsor: { set: false } } };
+    if (record.path === PROTOCOL_EMBEDDED_WALLET_CREATE.path) return { ok: true, data: { wallet: WALLET } };
+    if (record.path === PROTOCOL_VENUE_WALLET_STATUS.path) return { ok: true, data: { connections: [] } };
+    if (record.path === PROTOCOL_VENUE_WALLET_CHALLENGE.path) return { ok: true, data: { challenge: 'c', message: 'm' } };
+    throw new Error(`unexpected ${record.path}`);
+  },
+};
 vi.mock('./provider-client', () => ({
   embeddedWalletClient: () => ({
     createPasskey: async () => ({ ok: true, data: {} }),
@@ -29,6 +31,7 @@ vi.mock('./provider-client', () => ({
 
 import { YourWallet } from './YourWallet';
 import { TestSessionProvider } from '../../session';
+import { TestWalletProvider } from '..';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -46,9 +49,11 @@ it('cancelling the signature after the wallet is made says nothing was signed, a
   };
   await act(async () =>
     root.render(
-      <TestSessionProvider value={{ userId: 'u-1', api: {} }}>
-        <YourWallet>{() => 'connected'}</YourWallet>
-      </TestSessionProvider>,
+      <TestWalletProvider value={{ status: 'idle', address: null, guard: null, connected: null, wallets: [], problem: null }}>
+        <TestSessionProvider value={{ userId: 'u-1', api: sessionApi }}>
+          <YourWallet>{() => 'connected'}</YourWallet>
+        </TestSessionProvider>
+      </TestWalletProvider>,
     ),
   );
   await press('Create with a passkey');

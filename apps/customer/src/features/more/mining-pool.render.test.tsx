@@ -31,9 +31,11 @@ describe('connect your miner', () => {
       const data = { host, port: '3999', secureUrl: `stratum+ssl://${host}:4000`, accountId: 'a', workerNamePattern: null };
       const out = html(<PoolConnectView read={{ resource: { status: 'ready', data }, reload: noop }} />);
       expect(out).toContain(
-        `data-testid="mining-pool-address" lang="und" dir="ltr" title="${host}:3999">TEST address on this test machine`,
+        `data-testid="mining-pool-address" lang="und" dir="ltr" title="${host}:3999">Local sandbox address on this machine`,
       );
-      expect(out).toContain(`data-testid="mining-secure-address" lang="und" dir="ltr" title="stratum+ssl://${host}:4000">TEST address`);
+      expect(out).toContain(
+        `data-testid="mining-secure-address" lang="und" dir="ltr" title="stratum+ssl://${host}:4000">Local sandbox address`,
+      );
       expect(out).toContain('aria-label="Copy pool address"');
     }
   });
@@ -47,7 +49,7 @@ describe('connect your miner', () => {
       workerNamePattern: null,
     };
     const out = html(<ConnectView read={{ resource: { status: 'ready', data }, reload: noop }} />);
-    expect(out).toContain('title="127.0.0.1:3999">TEST address on this test machine');
+    expect(out).toContain('title="127.0.0.1:3999">Local sandbox address on this machine');
     expect(out).toContain('title="8a96885b-cd8f-4a1e-9b1c-0123456789ab">8A96885B<');
     expect(out).not.toMatch(/>127\.0\.0\.1|>8a96885b-/);
   });

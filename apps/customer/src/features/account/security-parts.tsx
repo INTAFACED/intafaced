@@ -7,16 +7,22 @@ import {
   type ReactNode,
   type TextareaHTMLAttributes,
 } from 'react';
-import { Choice, Icon, IconKey, Key, Note, Skel, Tag, TextAreaField as AppTextArea, TextField, type IconName } from '@intafaced/ui/app';
-import type { NotConnectedCode } from '@intafaced/ui/lit/templates';
-import { isVerifyFirst, type ApiResult } from '../../shared/api';
-import { useFailureWords } from '../../shared/failure-words';
+import {
+  Choice,
+  Icon,
+  IconKey,
+  Key,
+  Note,
+  TextAreaField as AppTextArea,
+  TextField,
+  type IconName,
+  type NotConnectedCode,
+} from '@intafaced/ui/app';
 import { useModalDialog } from '../../shared/modal-dialog';
-import { isTestBuild } from '../../shared/test-build';
 import { uiCopy } from '../../shared/ui-copy';
-import { VerifyFirstNote } from '../../shared/verify-first';
 
-type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
+export { Failure, Loading } from '../../shared/app-feedback';
+
 const TONES = { primary: 'lime', secondary: 'grey', quiet: 'quiet' } as const;
 
 export function Button({
@@ -128,44 +134,6 @@ export function ServiceOffNotice({ code, sentence, role }: { code: NotConnectedC
   );
 }
 
-export function Loading({ rows = 2, label }: { rows?: number; label?: ReactNode }) {
-  const { t } = uiCopy.useCopy();
-  return (
-    <div role="status">
-      <Skel rows={rows} label={t('loading')} />
-      {label && <span data-sr-only="">{label}</span>}
-    </div>
-  );
-}
-
-export function Failure({ result, retry }: { result: Refusal; retry?: () => void }) {
-  const words = useFailureWords()(result);
-  if (isVerifyFirst(result)) return <VerifyFirstNote code={result.code} />;
-  return (
-    <div data-testid="failure" role={words.role} className="app-safe__fail">
-      <span className="app-fail__main">
-        <span className="app-fail__name" lang={words.titleLang}>
-          {words.title}
-        </span>
-        <span className="app-fail__sub" lang={words.bodyLang}>
-          {words.body}
-        </span>
-        {words.reference && <small className="app-addr">{words.reference}</small>}
-        {words.action && (
-          <a className="app-safe__link" href={words.action.href}>
-            {words.action.label}
-          </a>
-        )}
-      </span>
-      {retry && words.retry && (
-        <Key variant="grey" onClick={retry}>
-          {words.retryLabel}
-        </Key>
-      )}
-    </div>
-  );
-}
-
 export function PageBanner({
   icon,
   title,
@@ -239,7 +207,6 @@ export function Sheet({
         <h2 className="app-head" id={titleId} lang={titleLang}>
           {title}
         </h2>
-        {isTestBuild() ? <Tag test>TEST</Tag> : null}
         <IconKey icon="close" label={t('closeDialog')} onPress={onClose} />
       </div>
       <div className="app-sheet__body app-safe">

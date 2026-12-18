@@ -1,7 +1,6 @@
 /*
- * Notifications: the bell's panel, drawn in the app system (project-state design/new-look/app-2026-12-11/system/app,
- * shots/notifications-panel-1440.png): the panel head with its count, the inbox rows, and "See all notifications" at its
- * foot. The parts come from @intafaced/ui/app; only the panel's own frame lives here, on the app's role tokens. The
+ * Notifications: the bell's panel on the APP system (Pure Direction B, project-state decision PR 4911): the panel head
+ * with its count, the inbox rows, and "See all notifications" at its foot. The parts come from @intafaced/ui/app; only
  * popover is a portal outside the page, so its rules are not scoped under a screen class.
  */
 .nf-pop__inner {

@@ -1,27 +1,8 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
-
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-const address = vi.fn();
-const readFundingNotices = vi.hoisted(() => vi.fn());
-vi.mock('../session', async (original) => ({
-  ...(await original<typeof import('../session')>()),
-  useSession: () => ({ userId: 'u1', api: {} }),
-}));
-vi.mock('./funding-notices-reads', async (original) => ({
-  ...(await original<typeof import('./funding-notices-reads')>()),
-  readFundingNotices,
-}));
-vi.mock('./deposit-reads', async (original) => ({
-  ...(await original<typeof import('./deposit-reads')>()),
-  createDepositReads: () => ({ address, addresses: () => new Promise(() => undefined) }),
-}));
 import { DepositNetworkPicker } from './DepositFunding';
 import type { DepositCatalogue } from './deposit-reads';
 
@@ -31,8 +12,6 @@ let root: Root | null = null;
 beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
-  address.mockReset();
-  readFundingNotices.mockReset().mockReturnValue(new Promise(() => undefined));
 });
 afterEach(() => {
   act(() => root?.unmount());

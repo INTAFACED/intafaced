@@ -1,6 +1,6 @@
 import http from 'node:http';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, beforeEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { parseAmount } from '@intafaced/ledger-client/money';
@@ -20,6 +20,15 @@ import { UserVenueRouter } from './venue-router.js';
 import { TRADE_VENUE_DEMO } from '@intafaced/contracts/trade-venue-demo-procedures';
 import { asOf, venueAccountHistorySchema } from '@intafaced/contracts/trade-venue-door';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const USER = { userId: '11111111-1111-4111-8111-1111111111c1', sid: 's-1', scopes: ['trade:read', 'trade:write'] } as Principal;
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue rest')));
 const owner = key.address.toLowerCase();
@@ -36,7 +45,9 @@ afterEach(async () => app?.close());
 
 async function mount(door: UserVenueDoor | null, slippageCapBps: number | null = null, verified = true) {
   app = Fastify();
-  const router = door ? new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date() }) : null;
+  const router = door
+    ? new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date(TEST_NOW_MS) })
+    : null;
   attachUserVenueRoutes(app, router, {
     requirePrincipal: () => USER,
     requireTradeJurisdiction: (_req, reply) => {
@@ -78,7 +89,7 @@ function doorDeps(
     slippageCapBps,
     spreadLimitBps: 100,
     closeSlippageBps: 1000,
-    now: () => new Date(),
+    now: () => new Date(TEST_NOW_MS),
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP', 'XAU-PERP', 'XSTK-PERP', 'XSTD-PERP'])),
   };
 }
@@ -649,7 +660,7 @@ describe('/api/v1/venue/*', () => {
     await mount(door());
     const control = (path: string, body: unknown) =>
       fetch(`${url}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-    const since = new Date(Date.now() - 60_000).toISOString();
+    const since = new Date(TEST_NOW_MS - 60_000).toISOString();
     const none = await app.inject({ method: 'GET', url: `/api/v1/venue/settlements?owner=${owner}&since=${since}` });
     expect(none.statusCode).toBe(200);
     expect(none.json().value).toEqual([]);
@@ -837,8 +848,8 @@ describe('/api/v1/venue/* requestDeadline (J-cex-spot-04 #7)', () => {
     const account = { venueId: sim.venue.id, owner, subAccount: null };
     sim.deposit(account, 'USDC', parseAmount('500'), 'chain:rest-deadline:1');
     await mount(door());
-    const past = new Date(Date.now() - 60_000).toISOString();
-    const future = new Date(Date.now() + 60_000).toISOString();
+    const past = new Date(TEST_NOW_MS - 60_000).toISOString();
+    const future = new Date(TEST_NOW_MS + 60_000).toISOString();
     const baseIntent = (tag: string) => ({
       kind: 'place_order',
       symbol: 'BTC-USDC',
@@ -954,7 +965,7 @@ describe('/api/v1/venue/submit refused before anything is sent (#13001)', () => 
   }
   async function blockingDoor() {
     const limits = new InMemoryDailyLossLimitStore();
-    const at = new Date();
+    const at = new Date(TEST_NOW_MS);
     await limits.update({ userId: USER.userId, venueId: sim.venue.id, owner }, () => ({
       userId: USER.userId,
       venueId: sim.venue.id,
@@ -968,7 +979,7 @@ describe('/api/v1/venue/submit refused before anything is sent (#13001)', () => 
     return new UserVenueDoor({
       ...doorDeps(),
       connect: switchable,
-      dailyLoss: new DailyLossGuard({ store: limits, now: () => new Date() }),
+      dailyLoss: new DailyLossGuard({ store: limits, now: () => new Date(TEST_NOW_MS) }),
     });
   }
   const account = () => ({ venueId: sim.venue.id, owner, subAccount: null });

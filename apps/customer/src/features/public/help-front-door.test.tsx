@@ -3,39 +3,22 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
+import { TestSessionProvider } from '../session';
 
 const world = vi.hoisted(() => ({
   signedIn: false,
   contact: { status: 'ready', email: null, phone: null, chatHours: null, replyTime: null } as Record<string, unknown>,
-  query: undefined as unknown as (module: string, procedure: string, input?: unknown) => Promise<unknown>,
+  query: (async () => ({ ok: true, data: [] })) as (module: string, procedure: string, input?: unknown) => Promise<unknown>,
 }));
 
-vi.mock('../session', () => {
-  const api = {
-    query: (module: string, procedure: string, input?: unknown) => world.query(module, procedure, input),
-    mutate: async () => ({ ok: false }),
-    call(record: { kind: string; module: string; path: string }, input?: unknown): Promise<unknown> {
-      const send = (record.kind === 'query' ? api.query : api.mutate) as (
-        module: string,
-        path: string,
-        input?: unknown,
-      ) => Promise<unknown>;
-      return send(record.module, record.path, input);
-    },
-  };
-  return {
-    useApi: () => api,
-    useSession: () => ({
-      api,
-      userId: world.signedIn ? 'user-1' : null,
-      session: world.signedIn ? { accessToken: 'token' } : null,
-    }),
-  };
-});
+const api = {
+  query: (module: string, procedure: string, input?: unknown) => world.query(module, procedure, input),
+  mutate: async () => ({ ok: false }),
+  call(record: { kind: string; module: string; path: string }, input?: unknown): Promise<unknown> {
+    const send = (record.kind === 'query' ? api.query : api.mutate) as (module: string, path: string, input?: unknown) => Promise<unknown>;
+    return send(record.module, record.path, input);
+  },
+};
 vi.mock('../more/support-contact', () => ({
   useSupportContact: () => world.contact,
 }));
@@ -45,7 +28,17 @@ import { PublicHelp } from './PublicHelp';
 let host: HTMLDivElement, root: Root;
 async function mount() {
   await act(async () => {
-    root.render(<PublicHelp />);
+    root.render(
+      <TestSessionProvider
+        value={{
+          api,
+          userId: world.signedIn ? 'user-1' : null,
+          session: world.signedIn ? ({ accessToken: 'token' } as never) : null,
+        }}
+      >
+        <PublicHelp />
+      </TestSessionProvider>,
+    );
   });
   await act(async () => undefined);
 }

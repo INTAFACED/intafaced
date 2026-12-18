@@ -169,6 +169,8 @@ test('custody-off agreement (partner-funded TEST $1,000, empty ledger): Home, Mo
   await expect(withdrawableTile).not.toContainText('Nothing is free to withdraw');
 
   // Withdraw (partner): same 1,000 USDT withdrawable and live send form.
+  await page.getByRole('button', { name: 'Spending', exact: true }).click();
+  await expect(assetsTotal.getByTestId('standing-worked-out')).toHaveAttribute('open', '');
   await page.getByTestId('source-partner').getByRole('button', { name: 'Withdraw', exact: true }).click();
   await expect(page).toHaveURL(/\/money\?withdraw=partner$/);
   const sheet = page.getByTestId('partner-withdraw-sheet');
@@ -249,23 +251,30 @@ test('custody-off agreement (venue-funded TEST $1,000, empty ledger): Home, Mone
   await installTestWallet(page, { chainId: CHAIN_ID, privateKey: walletKey, rpcUrl: testChain().gateUrl });
   await signIn(page, who);
 
-  // Home: total $1,000.00 and Spendable now 1,000 USD.
+  // Home: total $1,000.00; Spendable now is what the venue lets leave, its withdrawal fee kept out.
+  const venueLets = (await venueRecord(owner, '/account-summary')).value.withdrawable;
+  expect(toUnits(venueLets) < toUnits(AMOUNT), 'the venue keeps its withdrawal fee out of what it lets leave').toBe(true);
+  const shownUnits = (text) => toUnits(text.replace(/,/g, '').replace(/ USD$/, ''));
   await page.goto('/home');
   const homeStanding = page.getByTestId('home-standing');
   await connectWhenAsked(page, homeStanding);
   await expect(homeStanding.locator('[data-testid="standing-part"][data-state="reading"]')).toHaveCount(0, { timeout: 30_000 });
   await expect(spokenHero(homeStanding)).toHaveAttribute('aria-label', DOLLARS, { timeout: 30_000 });
   await openSpendable(page);
-  await expect(page.getByTestId('spendable-total')).toHaveText('1,000 USD', { timeout: 30_000 });
+  await expect
+    .poll(async () => shownUnits(await page.getByTestId('spendable-total').innerText()), { timeout: 30_000 })
+    .toBe(toUnits(venueLets));
 
-  // Money: same total $1,000.00 and Withdrawable now $1,000.00.
+  // Money: same total $1,000.00, and Withdrawable now the venue's own withdrawable figure.
   await page.goto('/money');
   const assetsTotal = page.getByTestId('assets-total');
   await connectWhenAsked(page, assetsTotal);
   await expect(assetsTotal.locator('[data-testid="standing-part"][data-state="reading"]')).toHaveCount(0, { timeout: 30_000 });
   await expect(spokenHero(assetsTotal)).toHaveAttribute('aria-label', DOLLARS, { timeout: 30_000 });
   const withdrawableTile = page.locator('[data-testid="assets-tile"][data-tile="withdrawable"]');
-  await expect(withdrawableTile).toHaveAttribute('data-value-usd', AMOUNT, { timeout: 30_000 });
+  await expect
+    .poll(async () => toUnits((await withdrawableTile.getAttribute('data-value-usd')) ?? 'none'), { timeout: 30_000 })
+    .toBe(toUnits(venueLets));
 
   // Venue Withdraw: Money's Withdraw opens Move money at Withdraw, from the trading account; the trading account's
   // venue room holds 1000 TEST USDC with live withdraw controls.
@@ -274,6 +283,8 @@ test('custody-off agreement (venue-funded TEST $1,000, empty ledger): Home, Mone
   await expect(move.getByRole('tab', { name: 'Withdraw', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(move.getByText('Trading account', { exact: true })).toBeVisible({ timeout: 30_000 });
   await move.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'Trading', exact: true }).click();
+  await expect(assetsTotal.getByTestId('standing-worked-out')).toHaveAttribute('open', '');
   await page.getByRole('link', { name: 'Deposits and withdrawals on the venue', exact: true }).click();
   await expect(page).toHaveURL(/\/wallet\/venue$/);
   const connectBrowser = page.getByRole('button', { name: `Connect ${TEST_WALLET.name}`, exact: true });
@@ -282,11 +293,11 @@ test('custody-off agreement (venue-funded TEST $1,000, empty ledger): Home, Mone
   await expect(connectBrowser.or(connectedHeading).or(connectAccount)).toBeVisible({ timeout: 30_000 });
   if (await connectBrowser.isVisible()) await connectBrowser.click();
   await connectedNow(page);
-  await expect(page.getByTestId('venue-balance')).toHaveText(`${AMOUNT} TEST USDC`, { timeout: 30_000 });
+  await expect(page.getByTestId('venue-balance')).toHaveText(`${AMOUNT} USDC`, { timeout: 30_000 });
   const actions = page.getByRole('region', { name: 'Venue actions', exact: true });
   await expect(actions.getByLabel('Amount', { exact: true })).toBeVisible();
   await expect(actions.getByTestId('withdraw-destination')).toBeVisible();
-  await expect(actions.getByRole('button', { name: 'Withdraw TEST USDC', exact: true })).toBeEnabled();
+  await expect(actions.getByRole('button', { name: 'Withdraw USDC', exact: true })).toBeEnabled();
 
   // Fees & My tier: no own-book schedule anywhere.
   await expectLaunchFeesOnly(page);

@@ -2910,6 +2910,7 @@ const part_pay_merchant_ops_procedures: readonly ProcedureRecord[] = [
   m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_CREATE,
   m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_UPDATE,
   m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_DISABLE,
+  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_ENABLE,
   m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET,
   m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY,
   m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER,
@@ -3192,6 +3193,7 @@ const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_SPEND,
+  m_protocol_wallet_procedures.PROTOCOL_TEST_GIFT_STATUS,
 ];
 
 const part_quant_alert_procedures: readonly ProcedureRecord[] = [
@@ -3381,6 +3383,8 @@ const part_support_customer_procedures: readonly ProcedureRecord[] = [
   m_support_customer_procedures.SUPPORT_KB_POPULAR,
   m_support_customer_procedures.SUPPORT_KB_SEARCH_CLICK,
   m_support_customer_procedures.SUPPORT_MY_TICKET_PROPERTIES,
+  m_support_customer_procedures.SUPPORT_MY_LINKED_RECORDS,
+  m_support_customer_procedures.SUPPORT_REQUEST_TEAM,
   m_support_customer_procedures.SUPPORT_REQUEST_FORMS,
 ];
 
@@ -3392,6 +3396,7 @@ const part_support_desk_procedures: readonly ProcedureRecord[] = [
   m_support_desk_procedures.SUPPORT_DESK_TICKET_PROPERTIES,
   m_support_desk_procedures.SUPPORT_DESK_ACCOUNT_STATE,
   m_support_desk_procedures.SUPPORT_DESK_TICKET_LINKS,
+  m_support_desk_procedures.SUPPORT_DESK_LINK_RECORD,
   m_support_desk_procedures.SUPPORT_DESK_TICKET_LIFECYCLE,
   m_support_desk_procedures.SUPPORT_DESK_RATING_SUMMARY,
   m_support_desk_procedures.SUPPORT_DESK_PREVIEW_MERGE,
@@ -3487,6 +3492,7 @@ const part_support_read_grants: readonly ProcedureRecord[] = [
   m_support_read_grants.SUPPORT_WITHDRAWAL_DESTINATIONS_READ,
   m_support_read_grants.SUPPORT_VENUE_WITHDRAWALS_READ,
   m_support_read_grants.SUPPORT_VENUE_LINKS_READ,
+  m_support_read_grants.SUPPORT_LINKED_RECORDS_READ,
 ];
 
 const part_support_safety_procedures: readonly ProcedureRecord[] = [

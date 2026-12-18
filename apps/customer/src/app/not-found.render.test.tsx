@@ -1,44 +1,27 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../features/session/session', async (original) => {
-  const real = await original<typeof import('../features/session/session')>();
-  const api = {
-    query: () => new Promise(() => undefined),
-    mutate: () => new Promise(() => undefined),
-    call: () => new Promise(() => undefined),
-    rest: () => new Promise(() => undefined),
-    canWrite: () => false,
-  };
-  const value = () => ({
-    session: null,
-    userId: null,
-    api,
-    restoring: false,
-    restoreFailed: false,
-    retryRestore: () => undefined,
-    commit: () => undefined,
-    clear: () => undefined,
-    logout: async () => ({ ok: true, data: { ok: true } }),
-    retryLogout: async () => ({ ok: true, data: { ok: true } }),
-    notice: null,
-    subAccountWaiting: false,
-    mode: 'Personal',
-    profiles: { list: [], business: null, select: () => undefined },
-    enterSubAccount: async () => ({ ok: false }),
-    leaveSubAccount: async () => ({ ok: false }),
-  });
-  return { ...real, useSession: () => value() as never, useApi: () => api as never };
-});
-
+import { TestSessionProvider } from '../features/session';
 import { App } from './App';
+
+const api = {
+  query: () => new Promise(() => undefined),
+  mutate: () => new Promise(() => undefined),
+  call: () => new Promise(() => undefined),
+  rest: () => new Promise(() => undefined),
+  canWrite: () => false,
+};
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let host: HTMLDivElement;
 let root: Root;
+
+beforeAll(async () => {
+  await import('./Finder');
+});
 
 beforeEach(() => {
   host = document.createElement('div');
@@ -68,7 +51,13 @@ describe('Not found (#15411, app-states.html#notfound)', () => {
   // renamed; types only see a function call and no journey presses this key.
   it('names the address, goes home, and Search for it opens the bar search as Ctrl K does', async () => {
     history.replaceState(null, '', '/no-such-page');
-    await act(async () => root.render(<App />));
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={{ session: null, userId: null, api }}>
+          <App />
+        </TestSessionProvider>,
+      ),
+    );
     await settle(() => expect(card()).not.toBeNull());
     expect(card()?.querySelector('h1')?.textContent).toBe('Not found');
     expect(card()?.textContent).toContain('Nothing lives at this address.');
@@ -79,7 +68,7 @@ describe('Not found (#15411, app-states.html#notfound)', () => {
     expect(named('Trade on the desk')?.getAttribute('href')).toBe('/trade/futures');
 
     const field = () => host.querySelector<HTMLButtonElement>('button.tb-search');
-    const search = () => host.querySelector<HTMLInputElement>('input[role="combobox"]');
+    const search = () => document.body.querySelector<HTMLInputElement>('input[role="combobox"]');
     await settle(() => expect(field()).not.toBeNull());
     expect(field()?.getAttribute('aria-expanded')).toBe('false');
     expect(search()).toBeNull();

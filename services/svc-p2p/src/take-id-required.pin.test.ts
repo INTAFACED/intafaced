@@ -1,11 +1,19 @@
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { P2P_TRADES_TAKE } from '@intafaced/contracts/p2p-procedures';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { P2pError, P2pService } from './p2p-service.js';
 import { createP2pRouter } from './router.js';
 import { recordingSql } from './testing/sql-recorder-fixture.js';
 import { confirmedTakeStepUp, metTakeGate } from './take-gate-fixture.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'a-p2p-take-id-test-edge-secret-long-enough';
 const TAKER = '22222222-2222-4222-8222-222222222222';
@@ -48,7 +56,7 @@ describe('trades.take requires a caller tradeId', () => {
       scopes: ['p2p:read', 'p2p:write'],
       tier: 'basic',
       mfa: false,
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: new Date(TEST_NOW_MS + 60_000),
     } as Principal;
     const raw = encodePrincipal(principal);
     const ctx = createEdgeContext({ secret: SECRET, serviceName: 'svc-p2p' })({

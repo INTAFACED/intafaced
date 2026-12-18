@@ -6,7 +6,7 @@ import { pageWindow } from '../../../shared/page-window';
 import { useEventListener, useInterval, useMounted } from '../../../shared/outside';
 import type { ApiResult } from '../../../shared/api';
 import { Button, Checkbox, Select, Text } from '@intafaced/ui/lit';
-import { SectionTabs } from '@intafaced/ui/lit/templates';
+import { AgentPageTabs } from './AgentPageTabs';
 import { Dialog, Failure, Field, Panel, Read, TextArea } from './parts';
 import { agentBuilderCopy } from '../agent-builder-copy';
 import {
@@ -58,9 +58,9 @@ import {
   AGENTS_OWN_CO_OWNERS_REMOVE,
 } from '@intafaced/contracts/agents-own-procedures';
 import { callAs } from '../../../shared/api';
-import { localeDateTime } from '@intafaced/i18n/display';
 import { AgentTrading } from '../agents-room/AgentTrading';
 import { Stamp } from '../../../shared/Stamp';
+import { stamp } from '../../../shared/time';
 
 type ToolEntry = OwnAgentCatalogue['tools'][number];
 
@@ -139,6 +139,7 @@ const shortAddress = (address: string) => (address.length > 12 ? `${address.slic
 const text = (params: RefusalParams, key: string) => (params[key] === undefined ? '' : String(params[key]));
 
 function walletFundsWords(t: BuilderT, code: string, params: RefusalParams): string | null {
+  if (params.method === 'partner') return partnerFundsWords(t, code, params);
   if (params.method !== 'wallet' || typeof params.address !== 'string') return null;
   const address = shortAddress(params.address);
   if (code === 'agents.funds_insufficient') {
@@ -152,7 +153,7 @@ function walletFundsWords(t: BuilderT, code: string, params: RefusalParams): str
       asset: text(params, 'asset'),
       worstCase: text(params, 'worstCase'),
       source: t(TEST_CHAIN_IDS.has(chainId) ? 'fundsSourceTestChain' : 'fundsSourceChain', { chainId, block }),
-      asOf: Number.isNaN(asOf.getTime()) ? text(params, 'asOf') : localeDateTime(asOf),
+      asOf: Number.isNaN(asOf.getTime()) ? text(params, 'asOf') : stamp(asOf),
     });
   }
   if (code === 'agents.funds_unread') {
@@ -161,6 +162,21 @@ function walletFundsWords(t: BuilderT, code: string, params: RefusalParams): str
     return t('fundsWalletUnread', { address, why: t(why) });
   }
   return null;
+}
+
+function partnerFundsWords(t: BuilderT, code: string, params: RefusalParams): string | null {
+  if (code !== 'agents.funds_insufficient' || params.available === undefined) return null;
+  const asOf = text(params, 'asOf');
+  const at = new Date(asOf);
+  const words = {
+    label: text(params, 'label') || t('fundsPartnerUnnamed'),
+    available: text(params, 'available'),
+    asset: text(params, 'asset'),
+    worstCase: text(params, 'worstCase'),
+  };
+  return asOf
+    ? t('fundsPartnerInsufficient', { ...words, asOf: Number.isNaN(at.getTime()) ? asOf : stamp(at) })
+    : t('fundsPartnerInsufficientUndated', words);
 }
 
 export function Refusal({
@@ -198,14 +214,16 @@ export function Refusal({
               ? t(key)
               : t('code_other');
   const named =
-    wallet !== null
-      ? {
-          title: String(params.address),
-          'data-wallet': String(params.address),
-          ...(params.block === undefined ? {} : { 'data-block': String(params.block), 'data-as-of': String(params.asOf ?? '') }),
-          ...(params.reason === undefined ? {} : { 'data-reason': String(params.reason) }),
-        }
-      : {};
+    wallet !== null && params.method === 'partner'
+      ? { 'data-method': 'partner', ...(params.asOf === undefined ? {} : { 'data-as-of': String(params.asOf) }) }
+      : wallet !== null
+        ? {
+            title: String(params.address),
+            'data-wallet': String(params.address),
+            ...(params.block === undefined ? {} : { 'data-block': String(params.block), 'data-as-of': String(params.asOf ?? '') }),
+            ...(params.reason === undefined ? {} : { 'data-reason': String(params.reason) }),
+          }
+        : {};
   return inline ? (
     <span {...named}>
       {words} <code lang="zxx">{code}</code>
@@ -503,7 +521,7 @@ export function OwnAgentPage({ id, initial = 'Build' }: { id: string; initial?: 
         const agent = latest?.id === fetched.id ? latest : fetched;
         return (
           <div className="lt-stack">
-            <SectionTabs<Page>
+            <AgentPageTabs<Page>
               items={PAGES.map((item) => ({ value: item, label: t(`page_${item}`) }))}
               value={page}
               onChange={setPage}
@@ -1055,7 +1073,9 @@ function Runs({ agent, version = 0 }: { agent: OwnAgent; version?: number }) {
               <tbody>
                 {backgroundRows.map((run) => (
                   <tr key={`background:${run.id}`} data-background-run={run.id}>
-                    <td>{localeDateTime(new Date(run.startedAt))}</td>
+                    <td>
+                      <Stamp at={run.startedAt} />
+                    </td>
                     <td>
                       {run.state === 'running'
                         ? t('bg_running', { done: String(run.stepsDone), total: String(run.stepsTotal) })
@@ -1075,7 +1095,9 @@ function Runs({ agent, version = 0 }: { agent: OwnAgent; version?: number }) {
                 ))}
                 {rows.map((row) => (
                   <tr key={row.status === 'waiting' ? row.requestId : `${row.sessionId}:${row.sequence}`}>
-                    <td>{localeDateTime(new Date(row.occurredAt))}</td>
+                    <td>
+                      <Stamp at={row.occurredAt} />
+                    </td>
                     <td>{t(`run_${row.status}`)}</td>
                     <td>
                       {row.status === 'waiting' ? (
@@ -1121,7 +1143,9 @@ function Usage({ agent }: { agent: OwnAgent }) {
                 <tbody>
                   {rows.map((row) => (
                     <tr key={`${row.sessionId}:${row.windowId}`}>
-                      <td>{localeDateTime(new Date(row.openedAt))}</td>
+                      <td>
+                        <Stamp at={row.openedAt} />
+                      </td>
                       <td>
                         <code lang="zxx">{row.sessionId}</code>
                       </td>

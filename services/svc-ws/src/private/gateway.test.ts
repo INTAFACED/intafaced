@@ -1,6 +1,6 @@
 import { TEST_AUTHORITY } from '../test-support/authority.js';
 import { createServer, type Server } from 'node:http';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { issueAccessToken, type TokenConfig } from '@intafaced/auth';
 import { ORDERS_ENGINE_UNAVAILABLE, PrivateOrderHub } from './hub.js';
@@ -14,6 +14,14 @@ import {
 } from './gateway.js';
 import type { PrivateBookPort } from './book.js';
 import type { HubLogger } from '../depth/hub.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'test-access-secret-at-least-32-chars!!';
 const USER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -279,9 +287,7 @@ function openSinkSocket(): {
 }
 
 async function drainMicrotasks(): Promise<void> {
-  await new Promise((resolve) => {
-    setImmediate(resolve);
-  });
+  for (let i = 0; i < 8; i += 1) await Promise.resolve();
 }
 
 describe('private sink live-credential send order', () => {
@@ -291,7 +297,7 @@ describe('private sink live-credential send order', () => {
     let dead = 0;
     const sink = sinkFor(
       socket,
-      { expiresAtMs: Date.now() + 60_000, lease: { isCurrent: () => true } },
+      { expiresAtMs: TEST_NOW_MS + 60_000, lease: { isCurrent: () => true } },
       {
         assert() {
           const gate = holdAssert();
@@ -340,7 +346,7 @@ describe('private sink live-credential send order', () => {
     let dead = 0;
     const sink = sinkFor(
       socket,
-      { expiresAtMs: Date.now() + 60_000, lease: { isCurrent: () => true } },
+      { expiresAtMs: TEST_NOW_MS + 60_000, lease: { isCurrent: () => true } },
       {
         assert() {
           const gate = holdAssert();
@@ -375,7 +381,7 @@ describe('private sink queued bytes and authority expiry', () => {
     const gate = holdAssert();
     const sink = sinkFor(
       socket,
-      { expiresAtMs: Date.now() + 60_000, lease: { isCurrent: () => true } },
+      { expiresAtMs: TEST_NOW_MS + 60_000, lease: { isCurrent: () => true } },
       {
         assert: () => gate.promise,
         onDead: () => undefined,
@@ -398,7 +404,7 @@ describe('private sink queued bytes and authority expiry', () => {
     let checks = 0;
     const sink = sinkFor(
       socket,
-      { expiresAtMs: Date.now() + 60_000, lease: { isCurrent: () => current } },
+      { expiresAtMs: TEST_NOW_MS + 60_000, lease: { isCurrent: () => current } },
       {
         assert: () => {
           checks++;

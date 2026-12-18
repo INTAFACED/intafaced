@@ -14,7 +14,8 @@ import { SizingChoices, sizingWord, type SizingChoice } from './FollowWizard';
 import { roomCopy } from './copy';
 import { newRequestKey, type WriteGuard } from './guard';
 import { InfoNote, RefusalNote } from './parts';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { stamp } from '../../../../shared/time';
+import { usePreferences } from '../../../../shared/preferences';
 
 export type Follow = z.infer<typeof copyFollowSchema>;
 export type FollowAction = 'pause' | 'resume' | 'stop' | 'detach' | 'flatten';
@@ -234,6 +235,7 @@ const ORDER_STATE: Record<string, string> = {
 };
 
 function CopiedOrders({ follow, api }: { follow: Follow; api: RoomApi }) {
+  const { timeZone } = usePreferences();
   const { t } = roomCopy.useCopy();
   const { resource, reload } = useResource((signal) => api.followPositions(follow.followId, signal), `positions:${follow.followId}`);
   const columns: TableColumn<CopyPosition>[] = [
@@ -243,7 +245,7 @@ function CopiedOrders({ follow, api }: { follow: Follow; api: RoomApi }) {
     { id: 'filled', header: t('Filled'), value: (r) => r.filledQty, numeric: true, cell: (r) => displayAmount(r.filledQty) },
     { id: 'price', header: t('Price'), value: (r) => r.price, numeric: true, cell: (r) => displayAmount(r.price) },
     { id: 'status', header: t('State'), value: (r) => t((ORDER_STATE[r.status] ?? 'Unknown state') as 'Open') },
-    { id: 'placed', header: t('Placed'), value: (r) => localeDateTime(new Date(r.placedAt)) },
+    { id: 'placed', header: t('Placed'), value: (r) => stamp(r.placedAt, timeZone) },
   ];
   if (resource.status === 'failed') return <RefusalNote failure={resource.failure} retry={reload} />;
   return (
@@ -344,6 +346,7 @@ export function FollowDetail({
   onChanged: () => void;
   venue?: boolean;
 }) {
+  const { timeZone } = usePreferences();
   const { t } = roomCopy.useCopy();
   const [tab, setTab] = useState<CopiesTab>('orders');
   const [editing, setEditing] = useState(false);
@@ -392,7 +395,7 @@ export function FollowDetail({
             { label: t('Stop at a loss of'), value: follow.maxLoss === null ? t('Not set') : withAsset(follow.maxLoss, asset) },
             { label: t('Used now'), value: withAsset(follow.currentExposure, asset) },
             { label: t('Left to use'), value: withAsset(follow.remainingExposure, asset) },
-            { label: t('Permission ends'), value: localeDateTime(new Date(follow.expiresAt)) },
+            { label: t('Permission ends'), value: stamp(follow.expiresAt, timeZone) },
             { label: t('Country'), value: follow.region },
             {
               label: t('Copy permission'),

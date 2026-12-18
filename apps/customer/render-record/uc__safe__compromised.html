@@ -1,7 +1,7 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell" tabindex="-1">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
@@ -15,8 +15,10 @@
 </a>
 <nav aria-label="Main navigation">
 <a href="/home">Home</a>
+<a href="/trade/futures">Trade</a>
 <a href="/money">Money</a>
 <a href="/uc/account" aria-current="page">Account</a>
+<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
 <span class="app-topbar-l__space">
 </span>
@@ -40,11 +42,6 @@
 <span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
 </span>
 </button>
-<a class="app-key app-key--lime" href="/trade/futures">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>Trade</a>
 <div class="tb-account">
 <button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">TE</span>
@@ -68,13 +65,46 @@
 <div data-system="app" class="app-shell app-scope">
 <div data-room="security">
 <div class="app-grid">
-<div class="app-c12 app-pagehead app-only-l">
-<h1 class="app-title">Security</h1>
-<span class="app-label app-t2">Keep your account safe: sign-in, devices, freeze, and who looked.</span>
-<span class="app-label app-t3">Checked 12:00</span>
+<div class="app-c12">
+<section class="app-studio">
+<div class="app-studio__stage" aria-hidden="true">
+<img class="app-studio__art" alt="" decoding="async" loading="eager" draggable="false" src="/art/security-shield.webp">
+</div>
+<div class="app-studio__copy">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Checked 12:00</span>
+<h1 class="app-title app-studio__title">Security</h1>
+</div>
+<div class="app-studio__actions">
+<div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="If something is wrong">
+<button class="app-act--danger" type="button">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5">
+</path>
+</svg>
+<span>Freeze</span>
+</button>
+<button class="app-act--danger" type="button">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
+</path>
+</svg>
+<span>Lock</span>
+</button>
+<button class="app-act--danger" type="button">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
+</path>
+</svg>
+<span>Compromised</span>
+</button>
+</div>
+</div>
+</section>
 </div>
 <div class="app-c4 app-stack">
-<section class="app-panel">
+<section class="app-ledger-list">
 <div class="app-panel__head">
 <h2 class="app-head">If something is wrong</h2>
 </div>
@@ -176,7 +206,7 @@
 </li>
 </ul>
 </section>
-<section class="app-panel">
+<section class="app-ledger-list">
 <div class="app-panel__head">
 <h2 class="app-head">Your checklist</h2>
 <span class="app-label app-t2">3 of 5 done</span>
@@ -421,7 +451,7 @@
 </section>
 </div>
 <div class="app-c4 app-stack">
-<section class="app-panel">
+<section class="app-ledger-list">
 <div class="app-panel__head">
 <h2 class="app-head">Your devices</h2>
 <span class="app-label app-t2">2 signed in</span>
@@ -455,14 +485,14 @@
 </span>
 <span class="app-row__main">
 <button type="button" class="app-row__name app-row__press" aria-describedby="_r_10_">Safari on iOS</button>
-<span class="app-row__sub" id="_r_10_">Indonesia, 21 Oct, 10:00</span>
+<span class="app-row__sub" id="_r_10_">Indonesia, Today, 10:00</span>
 </span>
 <button aria-label="Sign out Safari on iOS" type="button" class="app-key app-key--quiet">Sign out</button>
 </div>
 </li>
 </ul>
 </section>
-<section class="app-panel">
+<section class="app-ledger-list">
 <div class="app-panel__head">
 <h2 class="app-head">Recovery</h2>
 </div>
@@ -518,7 +548,7 @@
 </li>
 </ul>
 </section>
-<section class="app-panel">
+<section class="app-ledger-list">
 <div class="app-panel__head">
 <h2 class="app-head">Anti-phishing code</h2>
 </div>
@@ -545,7 +575,7 @@
 <p class="app-pline">Last mail, 19 Oct: your password was changed. <b>“Your anti-phishing code: FALCON27”</b>
 </p>
 </section>
-<section class="app-panel">
+<section class="app-ledger-list">
 <div class="app-panel__head">
 <h2 class="app-head">Idle sign-out</h2>
 </div>
@@ -560,7 +590,7 @@
 </li>
 </ul>
 </section>
-<section class="app-panel">
+<section class="app-ledger-list">
 <div class="app-panel__head">
 <h2 class="app-head">Trusted devices</h2>
 <span class="app-label app-t2">2</span>
@@ -576,7 +606,7 @@
 </span>
 <span class="app-row__main">
 <button type="button" class="app-row__name app-row__press" aria-describedby="_r_13_">Chrome on macOS</button>
-<span class="app-row__sub" id="_r_13_">Trusted 21 Sept</span>
+<span class="app-row__sub" id="_r_13_">Trusted 21 Sep</span>
 </span>
 <button aria-label="Remove Chrome on macOS" type="button" class="app-key app-key--quiet">Remove</button>
 </div>
@@ -591,7 +621,7 @@
 </span>
 <span class="app-row__main">
 <button type="button" class="app-row__name app-row__press" aria-describedby="_r_14_">Safari on iOS</button>
-<span class="app-row__sub" id="_r_14_">Trusted 21 Sept</span>
+<span class="app-row__sub" id="_r_14_">Trusted 21 Sep</span>
 </span>
 <button aria-label="Remove Safari on iOS" type="button" class="app-key app-key--quiet">Remove</button>
 </div>
@@ -600,7 +630,7 @@
 </section>
 </div>
 <div class="app-c4 app-stack">
-<section class="app-panel" aria-label="Post-quantum account">
+<section class="app-ledger-list" aria-label="Post-quantum account">
 <div class="app-panel__head">
 <h2 class="app-head">Post-quantum account</h2>
 <span class="app-state app-state--plain">
@@ -646,7 +676,7 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">Signed in with passkey</span>
-<span class="app-row__sub">Chrome on macOS, 21 Oct, 08:52</span>
+<span class="app-row__sub">Chrome on macOS, Today, 08:52</span>
 </span>
 </div>
 </li>
@@ -660,7 +690,7 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">Signed in with passkey</span>
-<span class="app-row__sub">Safari on iOS, 21 Oct, 07:40</span>
+<span class="app-row__sub">Safari on iOS, Today, 07:40</span>
 </span>
 </div>
 </li>
@@ -702,7 +732,7 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">Passkey added</span>
-<span class="app-row__sub">Safari on iOS, 22 Sept, 12:00</span>
+<span class="app-row__sub">Safari on iOS, 22 Sep, 12:00</span>
 </span>
 </div>
 </li>

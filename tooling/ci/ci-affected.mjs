@@ -3,7 +3,6 @@ import { execFileSync } from 'node:child_process';
 import { readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { allEdges, pathReadEdges } from './cross-package-reads.mjs';
-import { journeyTouch } from './journey-touch.mjs';
 import { reachesLook } from './look-paths.mjs';
 import { SPLIT, needsEvm, needsJava, needsServices, shardCount, shardList, testPackages } from './test-shards.mjs';
 import { checkoutTree, covers, reachOf, readersOf } from './tooling-reach.mjs';
@@ -44,7 +43,7 @@ const GATE_BASENAMES = new Set(['AGENTS.md', 'CLAUDE.md', 'SKILL.md']);
 
 const PRODUCT_DIRS = /^(apps|services|packages)\//;
 
-export const GATE_ONLY_TOOLING = ['tooling/lint/', 'tooling/ci/ceilings.json', 'tooling/ci/proven-steps.json'];
+export const GATE_ONLY_TOOLING = ['tooling/lint/', 'tooling/ci/ceilings.json', 'tooling/ci/proven-steps.json', 'tooling/ci/look-paths.mjs'];
 const BASELINE = /^tooling\/ci\/[^/]*baseline[^/]*\.json$/;
 const LINT_ALLOWLIST = /^tooling\/lint\/oxlint-plugin-garden\/legacy-[^/]+-allowlist\.json$/;
 export const isLintAllowlistJson = (file) => LINT_ALLOWLIST.test(posix(file));
@@ -63,7 +62,7 @@ export function narrowed(files, { reach, tree } = {}) {
   if (!candidates.length) return [];
   if (reach === undefined) reach = reachOf(tree ?? rootTree());
   if (!reach) return [];
-  return candidates.filter((f) => !covers(reach.tests, f) && journeyTouch([f], undefined, null, null, reach.journeys).mode === 'none');
+  return candidates.filter((f) => !covers(reach.tests, f));
 }
 
 export function narrowCandidates(files) {
@@ -278,6 +277,13 @@ export function builtPackages(filters, run = (args) => execFileSync('pnpm', args
   }
 }
 
+const isNonRuntimeTest = (f) =>
+  /\.(?:test|spec|compare)\.[cm]?[jt]sx?$/.test(f) ||
+  f.endsWith('.pw.mjs') ||
+  /^apps\/customer\/(?:vitest(?:\.[^/]+)?\.config\.[cm]?[jt]s|look-baselines\/)/.test(f);
+
+export const customerBuildFiles = (files) => (files || []).filter((f) => !isNonRuntimeTest(f));
+
 export function buildsCustomer(flags, built) {
   if (flags.full) return true;
   if (!flags.affected) return false;
@@ -295,18 +301,21 @@ export function sealNeeded(flags, results) {
     if (name === 'build' && (flags.reused || flags.buildSkipped) && r === 'skipped') continue;
     if (r !== 'success') problems.push(`${name} was ${r || 'missing'} (required)`);
   }
+  if (flags.buildTargeted && !flags.reused && results['build-targeted'] !== 'success') {
+    problems.push(`build-targeted was ${results['build-targeted'] || 'missing'} (targeted build/typecheck required)`);
+  }
   const testsNeeded = flags.full || flags.affected;
   if (testsNeeded && !flags.targetedTests && results['tests-full'] !== 'success') {
     problems.push(`tests-full was ${results['tests-full'] || 'missing'} (${flags.full ? 'full run' : 'affected run'} required)`);
   }
-  if (flags.targetedTests && results['tests-targeted'] !== 'success') {
+  if (flags.targetedTests && !flags.targetedInline && results['tests-targeted'] !== 'success') {
     problems.push(`tests-targeted was ${results['tests-targeted'] || 'missing'} (targeted interaction/affected run required)`);
   }
   if (flags.rust && results.rust !== 'success') problems.push(`rust was ${results.rust || 'missing'} (the change reaches Rust)`);
   if (flags.look && results.look !== 'success') problems.push(`look was ${results.look || 'missing'} (the change draws a Customer room)`);
   if (flags.toolingTests && !flags.gatesReused && !flags.toolingSkipped && results['tooling-tests'] !== 'success')
     problems.push(`tooling-tests was ${results['tooling-tests'] || 'missing'} (every tooling test shard is required)`);
-  if (flags.toolingTargeted && results['tooling-targeted'] !== 'success')
+  if (flags.toolingTargeted && !flags.toolingInline && results['tooling-targeted'] !== 'success')
     problems.push(`tooling-targeted was ${results['tooling-targeted'] || 'missing'} (targeted tooling tests required)`);
   if (flags.rules && results.rules !== 'success')
     problems.push(
@@ -314,9 +323,10 @@ export function sealNeeded(flags, results) {
     );
   const ranRed = (r) => r !== undefined && r !== 'success' && r !== 'skipped';
   for (const [name, needed] of [
+    ['build-targeted', Boolean(flags.buildTargeted && !flags.reused)],
     ['tests-full', testsNeeded && !flags.targetedTests],
-    ['tests-targeted', Boolean(flags.targetedTests)],
-    ['tooling-targeted', Boolean(flags.toolingTargeted)],
+    ['tests-targeted', Boolean(flags.targetedTests && !flags.targetedInline)],
+    ['tooling-targeted', Boolean(flags.toolingTargeted && !flags.toolingInline)],
     ['rust', flags.rust],
     ['look', flags.look],
     ['rules', flags.rules],
@@ -407,7 +417,10 @@ function runSeal() {
     toolingTests: Boolean(process.env.TOOLING_TESTS),
     toolingSkipped: process.env.TOOLING_MODE === 'skip' || process.env.TOOLING_MODE === 'targeted',
     toolingTargeted: process.env.TOOLING_MODE === 'targeted',
+    toolingInline: process.env.TOOLING_INLINE === 'true',
+    targetedInline: process.env.TARGETED_INLINE === 'true',
     targetedTests: process.env.TESTS_MODE === 'targeted',
+    buildTargeted: process.env.BUILD_MODE === 'targeted',
     buildSkipped: process.env.BUILD_MODE === 'reuse' || process.env.BUILD_MODE === 'none' || process.env.BUILD_MODE === 'targeted',
     reused: Boolean(process.env.REUSED),
     gatesReused: Boolean(process.env.GATES_REUSED),
@@ -419,6 +432,7 @@ function runSeal() {
     'tooling-targeted': process.env.TOOLING_TARGETED,
     rules: process.env.RULES_RESULT,
     build: process.env.BUILD,
+    'build-targeted': process.env.BUILD_TARGETED,
     'tests-full': process.env.T_FULL,
     'tests-targeted': process.env.T_TARGETED,
     rust: process.env.RUST_RESULT,
@@ -475,8 +489,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     const extraDirs = Object.entries(tEdges)
       .filter(([, reads]) => reads.some((dir) => files.some((f) => matchesPrefix(f, dir))))
       .map(([reader]) => reader);
+    const customerFiles = customerBuildFiles(files);
     const built =
-      flags.affected && !flags.full ? affectedPackagesForTask(files, { ws, task: 'build', crossReads, extraDirs }).packages : [];
+      flags.affected && !flags.full ? affectedPackagesForTask(customerFiles, { ws, task: 'build', crossReads, extraDirs }).packages : [];
     const tested =
       flags.affected && !flags.full ? affectedPackagesForTask(files, { ws, task: 'test', crossReads, extraDirs }).packages : [];
     flags.customer = buildsCustomer(flags, built);

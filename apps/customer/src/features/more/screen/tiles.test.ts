@@ -9,6 +9,25 @@ import { allServices, SECTIONS, sectionId, TILES, visibleSections } from './tile
 const allLive = { hidden: () => false };
 
 describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
+  // Catches: copying a default Spot menu link on beta opens a local fixture pair instead of resolving the venue listing.
+  it('links to the venue picker on beta even without the menu click handler', async () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+    vi.resetModules();
+    try {
+      const beta = await import('./tiles');
+      const spot = beta
+        .visibleSections()
+        .flatMap((group) => group.tiles)
+        .find((tile) => tile.id === 'spot');
+      expect(spot?.href).toBe('/trade/spot');
+      expect(isHiddenPath('/trade/spot')).toBe(false);
+      expect(TILES.find((tile) => tile.id === 'spot')?.href).toBe('/trade/spot/BTC-USDT');
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
+
   // Catches: Repeat buy dropping out of the beta's More, or its tile pointing at a room the beta hides, so a trader finds no recurring buy again.
   it('offers Repeat buy under Your trading, opening the repeat buy form on a coin page the beta shows (#15209)', () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));

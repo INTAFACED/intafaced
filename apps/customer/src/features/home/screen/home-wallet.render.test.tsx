@@ -37,10 +37,6 @@ vi.mock('../../money', () => ({
   StandingTotal: () => null,
   standingCopy: { useCopy: () => ({ t: (key: string) => key }) },
 }));
-vi.mock('../../../shared/preferences', async (original) => ({
-  ...(await original<typeof import('../../../shared/preferences')>()),
-  usePreferences: () => ({ displayCurrency: 'USD' }),
-}));
 vi.mock('../../session', () => ({ useSession: () => ({ api: {}, userId: 'u-test' }) }));
 
 let host: HTMLDivElement;
@@ -73,5 +69,20 @@ describe('Home and the Trade desk agree on the wallet (#15535)', () => {
     expect(scopes).toContain('home');
     expect(wallet.connect).toHaveBeenCalledTimes(1);
     expect(wallet.connect).toHaveBeenCalledWith(own);
+  });
+
+  // Catches: HomeRail PositionsPreview reusing live <Skel aria-busy="true"> so a settled empty Home preview reports permanent busy/Reading;
+  // types allow Skel with or without still.
+  it('HomeRail PositionsPreview renders a still non-busy preview while honest OpenPositions loading stays aria-busy', async () => {
+    const { OpenPositions, PositionsPreview } = await import('./HomeRail');
+    act(() => root.render(<PositionsPreview />));
+    const preview = host.querySelector('[data-testid="home-open"]');
+    expect(preview?.querySelector('.app-preview')).not.toBeNull();
+    expect(preview?.querySelector('.app-skel--still')).not.toBeNull();
+    expect(preview?.querySelector('[aria-busy="true"]')).toBeNull();
+    expect(preview?.textContent).not.toMatch(/\bReading\b/);
+
+    act(() => root.render(<OpenPositions hidden={false} />));
+    expect(host.querySelector('[data-testid="home-open"] [aria-busy="true"]')).not.toBeNull();
   });
 });

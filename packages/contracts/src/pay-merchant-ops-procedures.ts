@@ -1460,6 +1460,21 @@ export const PAY_MERCHANT_OPS_WEBHOOKS_DISABLE = defineProcedure({
   ],
 });
 
+export const PAY_MERCHANT_OPS_WEBHOOKS_ENABLE = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.webhooks.enable',
+  kind: 'mutation',
+  path: 'merchantOps.webhooks.enable',
+  access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
+  input: z.object({ endpointId: id }),
+  output: endpointSchema,
+  samples: [
+    { verdict: 'accept', input: { endpointId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
 export const PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET = defineProcedure({
   ...base,
   name: 'pay.merchantOps.webhooks.rotateSecret',

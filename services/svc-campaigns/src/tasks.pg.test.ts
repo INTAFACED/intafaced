@@ -73,13 +73,14 @@ const STEPS: CampaignTasks = {
   kycGate: 'full',
 };
 
+const BASE_NOW = Date.parse('2040-01-01T00:00:00.000Z');
 let names = 0;
 const definition = (over: Partial<CampaignDefinitionInput> = {}): CampaignDefinitionInput => ({
   name: `TEST task campaign ${(names += 1)}`,
   type: 'task',
   rules: 'TEST rules',
-  startsAt: new Date(Date.now() - HOUR).toISOString(),
-  endsAt: new Date(Date.now() + 30 * 24 * HOUR).toISOString(),
+  startsAt: new Date(BASE_NOW - HOUR).toISOString(),
+  endsAt: new Date(BASE_NOW + 30 * 24 * HOUR).toISOString(),
   participation: { exclusions: [], regionScope: 'platform', restrictedRegions: null },
   budget: { asset: 'USDT', limit: '100' },
   limits: { perCustomer: { count: 100, periodSeconds: 86_400 }, totalRedemptions: null },
@@ -88,7 +89,7 @@ const definition = (over: Partial<CampaignDefinitionInput> = {}): CampaignDefini
   ...over,
 });
 
-const campaigns = () => new CampaignService({ sql: db!.sql, timeZone: () => 'UTC', participants });
+const campaigns = () => new CampaignService({ sql: db!.sql, timeZone: () => 'UTC', participants, now: () => clock ?? new Date(BASE_NOW) });
 
 async function live(over: Partial<CampaignDefinitionInput> = {}) {
   const s = campaigns();
@@ -113,7 +114,7 @@ const fill = (userId: string, over: Partial<FillEvent> = {}): FillEvent => ({
   userId,
   marketId: BTC_USDT,
   side: 'buy',
-  ts: new Date(Date.now() + 1).toISOString(),
+  ts: new Date(BASE_NOW + 1).toISOString(),
   ...over,
 });
 
@@ -222,13 +223,15 @@ if (!db) {
         markets: LISTED,
         timeZone: () => 'UTC',
         rollbackWindowSeconds: 86_400,
-        now: () => clock ?? new Date(),
+        now: () => clock ?? new Date(BASE_NOW),
       });
     });
 
     async function joined(over: Partial<CampaignDefinitionInput> = {}, who = ME) {
       const c = await live(over);
       await campaigns().join({ campaignId: c.id, accountId: who });
+      await db!
+        .sql`UPDATE campaigns.participations SET created_at = ${new Date(BASE_NOW)} WHERE campaign_id = ${c.id} AND account_id = ${who}`;
       return c;
     }
 
@@ -291,9 +294,9 @@ if (!db) {
 
     it('counts nothing for an account that has not joined, or a fill from before it joined', async () => {
       const c = await live();
-      await tasks.onFill(fill(ME, { ts: new Date(Date.now() - 60_000).toISOString() }));
+      await tasks.onFill(fill(ME, { ts: '2020-01-01T00:00:00.000Z' }));
       await campaigns().join({ campaignId: c.id, accountId: ME });
-      await tasks.onFill(fill(ME, { ts: new Date(Date.now() - 60_000).toISOString() }));
+      await tasks.onFill(fill(ME, { ts: '2020-01-01T00:00:00.000Z' }));
       expect((await tasks.progress({ campaignId: c.id, accountId: ME })).steps.every((s) => s.done === 0)).toBe(true);
       expect(await code(tasks.claim({ campaignId: c.id, accountId: YOU }))).toBe('campaigns.not_joined');
     });
@@ -379,7 +382,7 @@ if (!db) {
     it('a claim after the window forfeits the reward once and draws nothing on the budget', async () => {
       const c = await joined({ tasks: { ...STEPS, claimWindowSeconds: 60 } });
       await complete(c.id);
-      clock = new Date(Date.now() + 61_000);
+      clock = new Date(BASE_NOW + 61_000);
       expect(await code(tasks.claim({ campaignId: c.id, accountId: ME }))).toBe('campaigns.claim_expired');
       const p = await tasks.progress({ campaignId: c.id, accountId: ME });
       expect(p.reward?.state).toBe('forfeited');
@@ -428,7 +431,7 @@ if (!db) {
       const claimed = await tasks.claim({ campaignId: c.id, accountId: ME });
       expect(claimed.reward).toMatchObject({ state: 'held', ledgerTxId: null });
       const until = new Date(claimed.reward.holdUntil!).getTime();
-      expect(Math.abs(until - (Date.now() + 600_000))).toBeLessThan(5_000);
+      expect(Math.abs(until - (BASE_NOW + 600_000))).toBeLessThan(5_000);
       expect((await campaigns().get({ id: c.id, accountId: ME })).budget?.left).toBe('90');
       expect(await tasks.claim({ campaignId: c.id, accountId: ME })).toMatchObject({ created: false, reward: { state: 'held' } });
       expect(await tasks.releaseHolds()).toBe(0);
@@ -490,7 +493,7 @@ if (!db) {
       expect(await free(ME)).toBe(0n);
       expect(await book.getTxByKey(`reward:${claimed.reward.rewardKey}`)).toBeNull();
       people.set(ME, person(ME));
-      clock = new Date(Date.now() + 2 * HOUR);
+      clock = new Date(BASE_NOW + 2 * HOUR);
       const paid = await tasks.claim({ campaignId: c.id, accountId: ME });
       expect(paid.reward.state).toBe('posted');
       expect(paid.reward.attempts.map((a) => a.outcome)).toEqual(['held', 'withheld', 'qualified', 'posted']);
@@ -506,7 +509,7 @@ if (!db) {
       await complete(second.id, YOU);
       await tasks.claim({ campaignId: first.id, accountId: ME });
       await tasks.claim({ campaignId: second.id, accountId: YOU });
-      clock = new Date(Date.now() + 120_000);
+      clock = new Date(BASE_NOW + 120_000);
       people.delete(ME);
       expect(await tasks.releaseHolds(1)).toBe(0);
       expect(await tasks.releaseHolds(1)).toBe(1);
@@ -570,9 +573,9 @@ if (!db) {
         lock: null,
         kycGate: 'full',
       };
-      const c = await joined({ tasks: streak, startsAt: new Date(Date.now() - 10 * 24 * HOUR).toISOString() });
-      await db!.sql`UPDATE campaigns.participations SET created_at = now() - interval '6 days' WHERE campaign_id = ${c.id}`;
-      const day = (n: number) => new Date(Date.now() - n * 24 * HOUR).toISOString();
+      const c = await joined({ tasks: streak, startsAt: new Date(BASE_NOW - 10 * 24 * HOUR).toISOString() });
+      await db!.sql`UPDATE campaigns.participations SET created_at = ${new Date(BASE_NOW - 6 * 24 * HOUR)} WHERE campaign_id = ${c.id}`;
+      const day = (n: number) => new Date(BASE_NOW - n * 24 * HOUR).toISOString();
       await tasks.onFill(fill(ME, { ts: day(5) }));
       await tasks.onFill(fill(ME, { ts: day(4) }));
       await tasks.onFill(fill(ME, { ts: day(4) }));
@@ -603,7 +606,7 @@ if (!db) {
       expect(await code(campaigns().create({ definition: definition({ tasks: good, weekdays: [1, 2, 3] }), actor: A }))).toBe(
         'campaigns.tasks_invalid',
       );
-      const short = { startsAt: new Date(Date.now()).toISOString(), endsAt: new Date(Date.now() + 2 * 24 * HOUR).toISOString() };
+      const short = { startsAt: new Date(BASE_NOW).toISOString(), endsAt: new Date(BASE_NOW + 2 * 24 * HOUR).toISOString() };
       expect(await code(campaigns().create({ definition: definition({ tasks: good, ...short }), actor: A }))).toBe(
         'campaigns.tasks_invalid',
       );
@@ -621,19 +624,19 @@ if (!db) {
 
     it('a late fill that closes the steps opens the claim window when it is counted, not on its own day', async () => {
       const c = await joined();
-      await db!.sql`UPDATE campaigns.participations SET created_at = now() - interval '3 days' WHERE campaign_id = ${c.id}`;
-      const early = new Date(Date.now() - 2 * 24 * HOUR).toISOString();
+      await db!.sql`UPDATE campaigns.participations SET created_at = ${new Date(BASE_NOW - 3 * 24 * HOUR)} WHERE campaign_id = ${c.id}`;
+      const early = new Date(BASE_NOW - 2 * 24 * HOUR).toISOString();
       await tasks.onFill(fill(ME, { side: 'sell' }));
       await tasks.onFill(fill(ME, { side: 'buy', ts: early }));
       const p = await tasks.progress({ campaignId: c.id, accountId: ME });
       expect(p.completed).toBe(3);
-      expect(new Date(p.completedAt!).getTime()).toBeGreaterThan(Date.now() - 60_000);
+      expect(new Date(p.completedAt!).getTime()).toBeGreaterThan(BASE_NOW - 60_000);
       expect((await tasks.claim({ campaignId: c.id, accountId: ME })).reward.state).not.toBe('forfeited');
     });
 
     it("counts no fill outside the campaign's weekdays or hours", async () => {
-      const c = await joined({ weekdays: [zonedClock(new Date(), 'UTC').weekday] });
-      await tasks.onFill(fill(ME, { ts: new Date(Date.now() + 24 * HOUR).toISOString() }));
+      const c = await joined({ weekdays: [zonedClock(new Date(BASE_NOW), 'UTC').weekday] });
+      await tasks.onFill(fill(ME, { ts: new Date(BASE_NOW + 24 * HOUR).toISOString() }));
       expect((await tasks.progress({ campaignId: c.id, accountId: ME })).steps.map((s) => s.done)).toEqual([0, 0, 0]);
       await tasks.onFill(fill(ME));
       expect((await tasks.progress({ campaignId: c.id, accountId: ME })).steps.map((s) => s.done)).toEqual([1, 0, 1]);
@@ -721,8 +724,13 @@ if (!db) {
     const LOCKED: CampaignTasks = { ...STEPS, lock: { kind: 'locked', seconds: 600, step: UNLOCK } };
     const BONUS: CampaignTasks = { ...STEPS, lock: { kind: 'bonus', expirySeconds: 600, appliesTo: ['derivatives'] } };
     const pot = (key: string) => book.balance(campaignLockAccount(key, 'USDT')).then((b) => b.amount);
+    const syncLock = async (rewardKey: string, seconds = 600) => {
+      await db!.sql`UPDATE campaigns.reward_intents
+        SET locked_at = ${new Date(BASE_NOW)}, lock_until = ${new Date(BASE_NOW + seconds * 1000)}
+        WHERE reward_key = ${rewardKey}`;
+    };
     const later = (seconds: number) => {
-      clock = new Date(Date.now() + seconds * 1000);
+      clock = new Date(BASE_NOW + seconds * 1000);
     };
 
     async function locksReconcile() {
@@ -743,6 +751,7 @@ if (!db) {
       const c = await joined({ tasks: LOCKED });
       await complete(c.id);
       const { reward } = await tasks.claim({ campaignId: c.id, accountId: ME });
+      await syncLock(reward.rewardKey);
       expect(reward).toMatchObject({ state: 'locked', form: 'locked', ledgerTxId: null });
       expect(reward.lock).toMatchObject({ condition: { title: UNLOCK.title, done: 0, target: 1 }, appliesTo: [] });
       expect(await free(ME)).toBe(0n);
@@ -769,8 +778,9 @@ if (!db) {
       const c = await joined({ tasks: LOCKED });
       await complete(c.id);
       const { reward } = await tasks.claim({ campaignId: c.id, accountId: ME });
+      await syncLock(reward.rewardKey);
       later(601);
-      await tasks.onFill(fill(ME, { side: 'sell', ts: new Date(Date.now() + 601_000).toISOString() }));
+      await tasks.onFill(fill(ME, { side: 'sell', ts: new Date(BASE_NOW + 601_000).toISOString() }));
       expect(await tasks.settleLocks()).toBe(0);
       later(601 + LOCK_FILL_GRACE_SECONDS);
       expect((await Promise.all([tasks.settleLocks(), tasks.settleLocks()])).reduce((x, y) => x + y)).toBe(1);
@@ -790,7 +800,8 @@ if (!db) {
       const c = await joined({ tasks: LOCKED });
       await complete(c.id);
       const { reward } = await tasks.claim({ campaignId: c.id, accountId: ME });
-      const inside = new Date(Date.now() + 590_000).toISOString();
+      await syncLock(reward.rewardKey);
+      const inside = new Date(BASE_NOW + 590_000).toISOString();
       later(601);
       expect(await tasks.settleLocks()).toBe(0);
       await tasks.onFill(fill(ME, { side: 'sell', ts: inside }));
@@ -823,6 +834,7 @@ if (!db) {
       const c = await joined({ tasks: BONUS });
       await complete(c.id);
       const { reward } = await tasks.claim({ campaignId: c.id, accountId: ME });
+      await syncLock(reward.rewardKey);
       expect(reward).toMatchObject({ state: 'locked', form: 'bonus' });
       expect(reward.lock).toMatchObject({ condition: null, appliesTo: ['derivatives'] });
       let mine = await tasks.myRewards({ accountId: ME });
@@ -966,7 +978,7 @@ if (!db) {
         trigger: 'pay.deposit_credit.posted' as const,
         eventId,
         userId: ME,
-        at: new Date().toISOString(),
+        at: new Date(BASE_NOW + 1).toISOString(),
         values: { amount: '100' },
         assets: { amount: asset },
       });
@@ -993,7 +1005,7 @@ if (!db) {
         trigger: 'pay.deposit_credit.posted' as const,
         eventId: 'dep-points-1',
         userId: ME,
-        at: new Date().toISOString(),
+        at: new Date(BASE_NOW + 1).toISOString(),
         values: { amount: '10' },
         assets: { amount: 'USDT' },
       };
@@ -1015,14 +1027,13 @@ if (!db) {
         trigger: 'pay.deposit_credit.posted' as const,
         eventId: 'dep-1',
         userId: ME,
-        at: new Date().toISOString(),
+        at: new Date(BASE_NOW + 1).toISOString(),
         values: { amount: '50' },
         assets: { amount: 'USDT' },
       };
       expect(await tasks.onEarningEvent(deposit)).toBe(1);
       expect(await tasks.onEarningEvent(deposit)).toBe(0);
-      await new Promise((r) => setTimeout(r, 1100));
-      await saga.reconcile();
+      await reconcileLater();
       expect(await free(ME)).toBe(parseAmount('3'));
       await reconciles(parseAmount('100'));
     });
@@ -1041,7 +1052,7 @@ if (!db) {
       expect(Date.parse(after.holdUntil!)).toBe(Date.parse(before.holdUntil!) - 601_000);
       expect(Date.parse(after.createdAt)).toBe(Date.parse(before.createdAt) - 601_000);
       expect(aged!.holdUntil).toBe(after.holdUntil);
-      expect(Date.parse(after.holdUntil!)).toBeLessThan(Date.now());
+      expect(Date.parse(after.holdUntil!)).toBeLessThan(BASE_NOW);
       expect(clock).toBeNull();
       expect((await Promise.all([tasks.releaseHolds(), tasks.releaseHolds()])).reduce((a, b) => a + b, 0)).toBe(1);
       await reconcileLater();
@@ -1057,6 +1068,7 @@ if (!db) {
       const locked = await joined({ tasks: LOCKED });
       await complete(locked.id);
       const { reward } = await tasks.claim({ campaignId: locked.id, accountId: ME });
+      await syncLock(reward.rewardKey);
       await ageReward(db!.sql)(reward.rewardKey, 601_000);
       expect(await tasks.settleLocks()).toBe(0);
       const aged = await ageReward(db!.sql)(reward.rewardKey, LOCK_FILL_GRACE_SECONDS * 1000);

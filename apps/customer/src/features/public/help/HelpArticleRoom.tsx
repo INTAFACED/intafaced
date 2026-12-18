@@ -7,13 +7,13 @@ import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
 import '@intafaced/ui/app/parts-money.css';
 import '@intafaced/ui/app/parts-wayin.css';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { safeReturnTo } from '../../../app/navigation';
 import { parsesAs } from '../../../shared/api';
 import { useFocusStep } from '../../../shared/focus-step';
 import { canonicalUiLocale, uiLocaleDescriptor } from '../../../shared/locale';
 import { useResource } from '../../../shared/resource';
 import { keyOf } from '../../../shared/resource-key';
+import { dayDate } from '../../../shared/time';
 import { useSession } from '../../session';
 import { FailureNote, Waiting } from '../../more';
 import { helpCopy } from '../help-copy';
@@ -27,7 +27,7 @@ import { ArticleFacts } from './article-facts';
 import { helpArticleCopy as copy } from './help-article-copy';
 import { MONEY_ARTICLE_ID, MoneyTerms } from './MoneyTerms';
 
-const dayOf = (iso: string) => dateTimeFormatter({ day: 'numeric', month: 'short', year: 'numeric' }, 'en-GB').format(new Date(iso));
+const dayOf = (iso: string) => dayDate(iso);
 const canonicalLanguage = (tag: string) => canonicalUiLocale(tag) ?? tag;
 
 function languageName(code: string, inLanguage: string): string {

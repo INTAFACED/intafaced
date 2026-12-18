@@ -347,6 +347,35 @@ export const cryptoDepositAddresses = pay.table(
   (t) => [primaryKey({ name: 'crypto_deposit_addresses_pkey', columns: [t.chainId, t.paymentId, t.assetId] })],
 );
 
+export const cryptoInboundTransfers = pay.table(
+  'crypto_inbound_transfers',
+  {
+    chainId: integer('chain_id').notNull(),
+    address: text('address').notNull(),
+    txHash: text('tx_hash').notNull(),
+    logIndex: integer('log_index').notNull(),
+    fromAddress: text('from_address').notNull(),
+    assetId: text('asset_id').notNull(),
+    amount: amount('amount').notNull(),
+    blockNumber: bigint('block_number', { mode: 'bigint' }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ name: 'crypto_inbound_transfers_pkey', columns: [t.chainId, t.address, t.txHash, t.logIndex] })],
+);
+
+export const cryptoDepositScans = pay.table(
+  'crypto_deposit_scans',
+  {
+    chainId: integer('chain_id').notNull(),
+    address: text('address').notNull(),
+    scannedFrom: bigint('scanned_from', { mode: 'bigint' }).notNull(),
+    scannedFromTime: tstz('scanned_from_time').notNull(),
+    scannedTo: bigint('scanned_to', { mode: 'bigint' }).notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ name: 'crypto_deposit_scans_pkey', columns: [t.chainId, t.address] })],
+);
+
 export const chainWatcherCursors = pay.table('chain_watcher_cursors', {
   watcherId: text('watcher_id').primaryKey(),
   lastBlock: text('last_block').notNull(),
@@ -395,6 +424,7 @@ export const merchantWebhookEndpoints = pay.table(
     status: text('status').notNull().default('active'),
     disabledReason: text('disabled_reason'),
     consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+    failingSince: tstz('failing_since'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

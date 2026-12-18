@@ -154,7 +154,7 @@
 }
 
 /* Focus: never the lit or selected colour. */
-:root:where([data-look='lit']) :focus-visible {
+:root:where([data-look='lit']) :focus-visible:not(:where([data-palette='titanium'] *)) {
   outline: 2px solid var(--lit-focus);
   outline-offset: 2px;
 }
@@ -300,6 +300,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 .lit-field-control label {
   color: var(--lit-text-2);
@@ -307,6 +309,8 @@
   font-weight: 400;
 }
 .lit-field-control input {
+  min-inline-size: 0;
+  max-inline-size: 100%;
   min-height: var(--lit-control-h);
   padding: 0 10px;
   border: 0;
@@ -794,6 +798,17 @@
   translate: 0 calc(-1 * var(--if-enter-drop));
 }
 
+/* A menu's items take no press until the menu has stopped sliding, in whichever look it wears: a press on a moving item
+   was released beside it and did nothing (#15979). The menu itself still takes it, so it stays open. The wait is the
+   menu's own duration. */
+.lt-menu-layer [role^='menuitem'] {
+  transition: pointer-events 0s step-end allow-discrete;
+  transition-duration: inherit;
+}
+.lt-menu-layer [data-starting-style] > [role^='menuitem'] {
+  pointer-events: none;
+}
+
 .lt-menu > .lt-note {
   padding-block: 6px 4px;
   padding-inline: 12px;
@@ -1034,6 +1049,12 @@
   min-inline-size: 32px;
   padding-inline: 12px;
   font-size: var(--lit-type-label-size);
+}
+@media (width < 48rem) {
+  [data-palette='titanium'] .lit-button[data-size='sm'] {
+    min-block-size: var(--app-hit);
+    min-inline-size: var(--app-hit);
+  }
 }
 .lit-button[data-size='sm'][data-flush] {
   margin-inline-start: -12px;
@@ -1295,6 +1316,7 @@ button.lt-menu-item:focus-visible {
   display: block;
   inline-size: 100%;
   block-size: 100%;
+  object-fit: cover;
 }
 
 /* InfoTip: a quiet (i) key; its bubble is an opaque raised panel next to it. */
@@ -1329,8 +1351,11 @@ button.lt-menu-item:focus-visible {
   position: absolute;
   z-index: 30;
   inline-size: max-content;
-  max-inline-size: 15.75rem;
+  /* The screen less the two edge gaps, the padding and the border: a phone never gets a bubble wider than itself. */
+  max-inline-size: min(15.75rem, calc(100vw - 2.5rem));
   padding: 0.4375rem 0.65625rem;
+  /* --tip-nudge: set by InfoTip when the open bubble would run past a screen edge. */
+  transform: translateX(var(--tip-nudge, 0px));
   border: 1px solid var(--lit-line-strong);
   border-radius: var(--if-r-sm);
   background: var(--lit-solid-bg-raised);
@@ -2154,39 +2179,6 @@ button.lt-menu-item:focus-visible {
   }
 }
 
-.lt-mover {
-  display: grid;
-  gap: 0.21875rem;
-  padding: 0.765625rem 0.875rem;
-  border-radius: var(--lit-radius-tile);
-  background: var(--lit-sheen), var(--lit-solid-bg);
-  box-shadow: var(--lit-solid-lip);
-  color: var(--lit-text-1);
-  text-decoration: none;
-  min-inline-size: 0;
-}
-a.lt-mover:hover {
-  background: var(--lit-sheen), var(--lit-solid-bg-raised);
-}
-.lt-mover-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4375rem;
-  min-inline-size: 0;
-}
-.lt-mover-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.4375rem;
-  font-size: var(--lit-type-label-size);
-}
-.lt-mover-price {
-  font-size: var(--lit-type-figure-size);
-  line-height: var(--lit-type-figure-line);
-  font-weight: var(--lit-type-figure-weight);
-  letter-spacing: -0.02em;
-}
 /* A desk's pair (market-parts.tsx MarketTile): a flat tile, the symbol and change on top, the last price under them;
    the market the desk is on carries the strong rim. */
 .lt-market-tile {
@@ -2222,10 +2214,6 @@ a.lt-mover:hover {
   font-weight: var(--lit-type-figure-weight);
   letter-spacing: -0.02em;
 }
-.lt-mover .lt-spark[data-size='row'] {
-  inline-size: 100%;
-}
-
 /* On a phone a market stays one row, the way exchanges list them: its name at the start, the price over its 24h change
    at the end; the line, volume and row action step aside (the row itself opens the market). The name gives way (its
    words end in an ellipsis) and the figures keep their width, so even at 200% text nothing draws over anything. */
@@ -2409,14 +2397,6 @@ a.lt-mover:hover {
   }
   .lt-tile-row[data-min='card'] > * {
     scroll-snap-align: start;
-  }
-  /* A phone tile is 42% of the row: its price a step smaller, so "$64,827.55" stays inside it. */
-  .lt-mover-price {
-    font-size: var(--lit-type-heading-size);
-    line-height: var(--lit-type-heading-line);
-  }
-  .lt-mover-top {
-    flex-wrap: wrap;
   }
 }
 
@@ -3035,291 +3015,8 @@ button.lt-book-last-price {
   color: var(--lit-text-3);
 }
 
-/* Board parts (board-parts.tsx): a markets screen's board, a toolbar's end slot, footnote lines, and GridTable's
-   phone one-line rows and hover-revealed cells. */
-.lt-market-board {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--lit-gap-section);
-}
-.lt-market-board > section + section {
-  margin-block-start: 0;
-  padding-block-start: 0;
-  border-block-start: 0;
-}
-/* The board's panels sit on the page: the template region it fills draws none of its own. */
-.lt-region[data-region='featured']:has(> .lt-market-board),
-.lt-region[data-region='featured']:has(> * > .lt-market-board) {
-  background: none;
-  border: 0;
-  box-shadow: none;
-  padding: 0;
-}
-.lt-market-hero-dim {
-  color: var(--lit-text-3);
-  font-weight: 400;
-}
-.lt-market-hero {
-  display: grid;
-  grid-template-columns: minmax(17.5rem, 28rem) 1fr;
-  gap: 1.75rem;
-  padding: 1.53125rem;
-  border-radius: var(--lit-radius-panel);
-  background: var(--lit-solid-bg);
-}
-.lt-market-hero-main {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65625rem;
-  min-inline-size: 0;
-}
-.lt-market-hero-picks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.328125rem;
-  margin-block-end: 0.4375rem;
-}
-.lt-market-hero-name {
-  display: flex;
-  align-items: center;
-  gap: 0.65625rem;
-}
-.lt-market-hero-pair {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.25;
-}
-.lt-market-hero-price {
-  margin: 0;
-  font-family: var(--lit-font-figure);
-  font-size: clamp(2.1875rem, 3.4vw, 3.9375rem);
-  white-space: nowrap;
-  font-weight: var(--lit-type-figure-weight);
-  letter-spacing: -0.02em;
-  line-height: 1.05;
-  color: var(--lit-text-1);
-  font-variant-numeric: tabular-nums;
-}
-.lt-market-hero-change {
-  margin: 0;
-  font-size: var(--lit-type-body-size);
-}
-.lt-market-hero-go {
-  align-self: flex-start;
-  margin-block: 0.4375rem;
-}
-.lt-market-hero-stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.875rem;
-  margin: 0;
-  padding-block-start: 0.875rem;
-  border-block-start: 1px solid var(--lit-line);
-}
-.lt-market-hero-stats dt {
-  color: var(--lit-text-3);
-  font-size: var(--lit-type-micro-size);
-}
-.lt-market-hero-stats dd {
-  margin: 0.21875rem 0 0;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.lt-market-hero-chart {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65625rem;
-  min-inline-size: 0;
-  min-block-size: 14rem;
-}
-.lt-market-hero-chart .lt-chart {
-  flex: 1;
-  margin: 0;
-}
-.lt-market-hero-chart .lt-chart svg {
-  inline-size: 100%;
-  block-size: 100%;
-  min-block-size: 13.125rem;
-}
-.lt-market-hero-chart > p {
-  margin: auto;
-}
-.lt-market-bone-block {
-  animation: lt-market-pulse 1.6s var(--lit-ease) infinite;
-}
-.lt-market-bone-block[data-size='hero'] {
-  min-block-size: 19.25rem;
-}
-.lt-market-bone-block[data-size='tile'] {
-  min-block-size: 7.4375rem;
-}
-@keyframes lt-market-pulse {
-  50% {
-    opacity: 0.55;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .lt-market-bone-block {
-    animation: none;
-  }
-}
-@media (max-width: 56rem) {
-  .lt-market-hero {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 1.09375rem;
-    gap: 1.09375rem;
-  }
-  .lt-market-hero-chart {
-    min-block-size: 7rem;
-  }
-  .lt-market-hero-chart .lt-chart svg {
-    min-block-size: 6.125rem;
-    max-block-size: 7.875rem;
-  }
-}
-
-/* A favourite star: quiet text when off, the text colour when on; the accent is the main action's alone. */
-.lt-star {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-inline-size: 1.3125rem;
-  min-block-size: 1.3125rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--lit-text-3);
-  cursor: pointer;
-  transition: color var(--lit-t-quick) var(--lit-ease);
-}
-.lt-star:hover,
-.lt-star[aria-pressed='true'] {
-  color: var(--lit-text-1);
-}
-.lt-star:focus-visible {
-  outline: 2px solid var(--lit-focus);
-  outline-offset: 2px;
-}
 .lt-toolbar[hidden] {
   display: none;
-}
-.lt-toolbar-end {
-  margin-inline-start: auto;
-  min-inline-size: min(100%, 14rem);
-}
-.lt-footnotes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.21875rem 1.3125rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  color: var(--lit-text-3);
-  font-size: var(--lit-type-micro-size);
-}
-.lt-footnotes strong {
-  color: var(--lit-text-2);
-  font-weight: 600;
-}
-
-/* A cell marked `reveal` shows on the row pointed at or moved to; a phone row opens on a tap. */
-@media (hover: hover) {
-  .lt-table tr[data-row] td[data-reveal] > * {
-    opacity: 0;
-    transition: opacity var(--lit-t-quick) var(--lit-ease);
-  }
-  .lt-table tr[data-row]:is(:hover, :focus-within) td[data-reveal] > * {
-    opacity: 1;
-  }
-}
-
-/* On a phone the board is the market and its day in one glance, so the list is near; a market row is one tappable
-   line (name, then the top figure over the bottom one), as on every exchange app. */
-@container room (max-width: 599px) {
-  .lt-market-hero {
-    gap: 0.65625rem;
-  }
-  /* The price fits the phone's width whatever the text size: a share of the room's width, never more than the big
-     figure's size. */
-  .lt-market-hero-price {
-    font-size: min(2.1875rem, 11cqi);
-  }
-  .lt-market-hero-stats,
-  .lt-market-hero-chart > [data-part='chart-title'] {
-    display: none;
-  }
-  .lt-market-hero-chart,
-  .lt-market-hero-chart .lt-chart svg {
-    min-block-size: 4.8125rem;
-    max-block-size: 5.6875rem;
-  }
-  /* A mover's price is the big figure: one and a half tiles show, so a six-figure price is never cut. */
-  .lt-market-board .lt-tile-row[data-min='card'] {
-    grid-auto-columns: 64%;
-  }
-  .lt-toolbar-end {
-    inline-size: 100%;
-    margin-inline-start: 0;
-  }
-  .lt-table[data-phone='line'] thead {
-    /* Hidden from sight, kept for screen readers: display: none would drop the column headers and the header row group. */
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  /* A sort key no one can see takes no keyboard stop or press: the hidden header keeps only its words, for a screen reader. */
-  .lt-table[data-phone='line'] thead .lt-sort {
-    display: none;
-  }
-  .lt-table[data-phone='line'] thead th[data-said]::before {
-    content: attr(data-said);
-  }
-  .lt-table[data-phone='line'] tr[data-row] {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: 'name top' 'name bottom';
-    align-items: center;
-    column-gap: 0.65625rem;
-    padding-block: 0.65625rem;
-  }
-  .lt-table[data-phone='line'] tr[data-row] :is(td, th)[data-phone]::before {
-    content: none;
-  }
-  /* A figure with no place on the line (a perpetual's funding, its open interest) reads under it across the row with its
-     column's name beside it: the headers are hidden here, so a bare figure would say nothing of what it is. */
-  .lt-table[data-phone='line'] tr[data-row] td:not([data-phone]) {
-    grid-column: 1 / -1;
-    justify-content: space-between;
-  }
-  .lt-table[data-phone='line'] tr[data-row] :is(td, th) {
-    min-block-size: 0;
-  }
-  .lt-table[data-phone='line'] :is(td, th)[data-phone='name'] {
-    grid-area: name;
-    min-inline-size: 0;
-    /* The name takes what the figures leave, wrapping inside it at large text sizes rather than widening the row. */
-    overflow-wrap: anywhere;
-  }
-  /* A tag beside the name (Spot, 40x) waits for a wider screen: the line keeps the name whole. */
-  .lt-table[data-phone='line'] :is(td, th)[data-phone='name'] .lit-tag {
-    display: none;
-  }
-  .lt-table[data-phone='line'] td[data-phone='top'] {
-    grid-area: top;
-    justify-content: flex-end;
-    font-weight: 600;
-  }
-  .lt-table[data-phone='line'] td[data-phone='bottom'] {
-    grid-area: bottom;
-    justify-content: flex-end;
-  }
-  .lt-table[data-phone='line'] td[data-phone='hide'] {
-    display: none;
-  }
 }
 
 /* Sign-up, sign-in and verification parts (auth-parts.tsx). */

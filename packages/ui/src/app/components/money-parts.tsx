@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { CoinArt, hasCoinArt } from '../../components/coins/coin-art.js';
+import { CoinArt, hasCoinArt, normalizeCoinKey } from '../../components/coins/coin-art.js';
 import { Icon, type IconName } from './icon.js';
 
 export function Pick({ label, value, onPress, icon }: { label?: ReactNode; value: ReactNode; onPress: () => void; icon?: IconName }) {
@@ -121,23 +121,25 @@ export function QrBox({ code, address, label, keys }: { code: ReactNode; address
 }
 
 export function Coin({ asset, label, large = false }: { asset: string; label?: string; large?: boolean }) {
-  const coin = asset.slice(asset.indexOf(':') + 1).replace(/-PERP$/i, '');
-  const art = hasCoinArt(coin);
+  const coin = normalizeCoinKey(asset);
+  const art = hasCoinArt(asset);
+  const className = [large ? 'app-coin app-coin--l' : 'app-coin', !art ? 'app-coin--none' : ''].filter(Boolean).join(' ');
   return (
     <span
-      className={large ? 'app-coin app-coin--l' : 'app-coin'}
+      className={className}
+      data-asset={coin}
       data-fallback={art ? undefined : 'lettered'}
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
     >
-      {art ? <CoinArt asset={coin} /> : ([...coin.toUpperCase()][0] ?? '?')}
+      {art ? <CoinArt asset={asset} /> : ([...coin][0] ?? '?')}
     </span>
   );
 }
 
 export function CoinGhost() {
-  return <span className="app-coin" aria-hidden="true" />;
+  return <span className="app-coin app-coin--none" aria-hidden="true" />;
 }
 
 export type PnlPoint = { at: number; value: number };

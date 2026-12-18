@@ -1,20 +1,9 @@
 import { useId, useMemo, useRef, useState } from 'react';
-import { ChevronRight, ArrowDownUp } from 'lucide-react';
-import { AssetIcon, Button, HIDDEN_MASK, Segmented, Select } from '@intafaced/ui/lit';
-import { Skeleton, StatusChip, TextField } from '@intafaced/ui/lit/templates';
-import { AssetPicker, type PickerItem } from './AssetPicker';
-import './buy.css';
-import { BuyReview, type ReviewState } from './BuyReview';
+import type { PickerItem } from './AssetPicker';
 import { recheckCancel } from './cancel-recheck';
-import { CostBlock } from './CostBlock';
-import { costRows } from './cost';
 import { buyCopy, coinName } from './copy';
 import {
-  classifyRefusal,
   defaultPoller,
-  fmtAmount,
-  fmtPrice,
-  fmtUsd,
   num,
   refusalCopy,
   useMarketCatalogue,
@@ -25,16 +14,14 @@ import {
   venueSpotMarkets,
   type MarketRow,
 } from '../../../../data';
-import { isHiddenPath } from '../../../../app/feature-registry';
-import { normalizePair } from '../../../../app/navigation';
 import { createTradeApi, type TradeApi } from '../../trade-api';
 import { useSession } from '../../../session';
 import { usePreferences } from '../../../../shared/preferences';
 import { useMounted, useNow } from '../../../../shared/outside';
 import { useRefreshPrivate } from '../desk/data';
-import { KitState, LinkButton, typedDecimal, type KitStateProps } from '../kit-parts';
+import type { KitStateProps } from '../kit-parts';
 import { SheetFrame } from '../sheet-parts';
-import { BuyReceiptSheet, BuyTicket, SheetStateFrame, VenueSpotSheet } from './BuyTicket';
+import { BuyReceiptSheet, BuyTicket, SheetStateFrame, VenueSpotSheet, type ReviewState } from './BuyTicket';
 import { useTradeAccess } from '../markets/TradeAccess';
 import {
   buildDraft,
@@ -61,7 +48,6 @@ import {
   type Unit,
 } from './order-plan';
 import { useAvailable, useMarketLimits } from './quote-flow';
-import { TradingHoldReason } from '../../../account';
 import { receiptFrom, type Receipt } from './receipt';
 import { dec, fractionDigits } from './trade-math';
 
@@ -87,7 +73,6 @@ export function BuyCard({
   lockAsset = false,
   onAssetChange,
   onSideChange,
-  look = 'lit',
 }: BuyCardProps) {
   const { t } = buyCopy.useCopy();
   const markets = useMarkets();
@@ -98,57 +83,38 @@ export function BuyCard({
   const [receipt, setReceipt] = useState<Receipt | null>(null);
 
   const coins = useMemo(() => (markets.status === 'ready' ? coinOptions(markets.data) : []), [markets]);
-  const coin = coins.find((option) => option.base === base) ?? coins[0] ?? null;
+  const coin = (base === null ? coins[0] : coins.find((option) => option.base === base)) ?? null;
 
-  const app = look === 'app';
-  const frame = (children: React.ReactNode) =>
-    app ? (
-      <SheetFrame testId="buy-card" label={t('Buy or sell')} marks={{ 'data-compact': compact ? 'true' : undefined }}>
-        {children}
-      </SheetFrame>
-    ) : (
-      <section
-        data-testid="buy-card"
-        className="lt-region lt-stack"
-        data-compact={compact || undefined}
-        data-lit-ticket="dense"
-        aria-label={t('Buy or sell')}
-      >
-        {children}
-      </section>
-    );
-  const state = (props: KitStateProps) => (app ? <SheetStateFrame head={t('Trade')} {...props} /> : <KitState {...props} />);
+  const frame = (children: React.ReactNode) => (
+    <SheetFrame
+      testId="buy-card"
+      label={t('Buy or sell')}
+      marks={{ 'data-compact': compact ? 'true' : undefined, 'data-focus-sheet': 'v2-solid' }}
+    >
+      {children}
+    </SheetFrame>
+  );
+  const state = (props: KitStateProps) => <SheetStateFrame head={t('Trade')} {...props} />;
 
   if (markets.status === 'loading')
-    return frame(
-      app ? (
-        state({ kind: 'loading', testId: 'buy-card__skeleton', rows: 4, label: t('Buy or sell') })
-      ) : (
-        <div data-testid="buy-card__skeleton" aria-busy="true">
-          <Skeleton shape="form" count={4} />
-        </div>
-      ),
-    );
+    return frame(state({ kind: 'loading', testId: 'buy-card__skeleton', rows: 4, label: t('Buy or sell') }));
   if (markets.status === 'error')
     return frame(state({ kind: 'error', title: t('Couldn’t load coins'), onRetry: markets.retry, retryLabel: t('Retry') }));
   if (markets.status === 'refused') {
     const copy = refusalCopy(markets.code);
     return frame(state({ kind: 'refused', title: copy.title, body: copy.body, code: copy.reference, action: copy.action }));
   }
-  if (!coin && venueSpot.length > 0) return frame(app ? <VenueSpotSheet markets={venueSpot} /> : <VenueSpotDesks markets={venueSpot} />);
+  if (!coin && base !== null)
+    return frame(
+      state({ kind: 'empty', title: t('No coin matches', { query: base }), action: { label: t('Go to Markets'), href: '/trade' } }),
+    );
+  if (!coin && venueSpot.length > 0) return frame(<VenueSpotSheet markets={venueSpot} />);
   if (!coin)
     return frame(
       state({ kind: 'empty', title: t('No coins title'), body: t('No coins body'), action: { label: t('Go to Markets'), href: '/trade' } }),
     );
 
-  if (receipt)
-    return frame(
-      app ? (
-        <BuyReceiptSheet receipt={receipt} coin={coin} onDone={() => setReceipt(null)} />
-      ) : (
-        <ReceiptView receipt={receipt} coin={coin} onDone={() => setReceipt(null)} />
-      ),
-    );
+  if (receipt) return frame(<BuyReceiptSheet receipt={receipt} coin={coin} onDone={() => setReceipt(null)} />);
 
   const form: BuyFormProps = {
     coin,
@@ -165,101 +131,7 @@ export function BuyCard({
     },
     onReceipt: setReceipt,
   };
-  return frame(app ? <BuyTicket key={`${coin.base}:${side}`} {...form} /> : <BuyForm key={`${coin.base}:${side}`} {...form} />);
-}
-
-function VenueSpotDesks({ markets }: { markets: MarketRow[] }) {
-  const { t } = buyCopy.useCopy();
-  return (
-    <div className="lt-stack" data-testid="buy-venue-desks">
-      <KitState kind="empty" title={t('Venue spot title')} body={t('Venue spot body')} />
-      <ul className="lt-row">
-        {markets.map((market) => {
-          const desk = `/trade/spot/${normalizePair(market.symbol)}`;
-          const words = t('Buy {coin} on the spot desk', { coin: market.base });
-          return (
-            <li key={market.symbol} data-testid="buy-venue-desk" data-symbol={market.symbol}>
-              {isHiddenPath(desk) ? words : <LinkButton href={desk}>{words}</LinkButton>}
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
-
-function ReceiptView({ receipt, coin, onDone }: { receipt: Receipt; coin: CoinOption; onDone: () => void }) {
-  const { t } = buyCopy.useCopy();
-  const selling = receipt.side === 'sell';
-  const paid = receipt.cost === null ? '—' : fmtUsd(receipt.cost);
-  const filled = fmtAmount(receipt.filled, { places: 8 });
-  const partial = receipt.status === 'partial';
-  const none = receipt.status === 'none';
-  const open = receipt.status === 'open';
-  return (
-    <div className="lt-receipt" role="status" data-testid="receipt" data-status={receipt.status}>
-      <p className="lt-receipt-status" aria-hidden="true" data-tone={none || open ? 'neutral' : 'ok'}>
-        {none || open ? '·' : '✓'}
-      </p>
-      {none ? (
-        <>
-          <h2 data-testid="buy-receipt__title" className="lt-title">
-            {t('Not filled title')}
-          </h2>
-          <p className="lt-receipt-where">{t('Not filled body')}</p>
-        </>
-      ) : open ? (
-        <>
-          <h2 data-testid="buy-receipt__title" className="lt-title">
-            {t('Still working title')}
-          </h2>
-          <p className="lt-receipt-where">{t('Still working body')}</p>
-        </>
-      ) : (
-        <>
-          <h2 data-testid="buy-receipt__title" className="lt-title">
-            {selling
-              ? t('You sold {amount} {coin}', { amount: filled, coin: coin.base })
-              : t('You bought {amount} {coin}', { amount: filled, coin: coin.base })}
-          </h2>
-          {partial ? (
-            <p className="lt-receipt-where">
-              {t('Partly filled', { done: filled, total: fmtAmount(receipt.amount, { places: 8 }), coin: coin.base })}
-            </p>
-          ) : null}
-          <dl className="lt-kv">
-            <div>
-              <dt>{selling ? t('Received') : t('Paid')}</dt>
-              <dd data-testid="receipt-cost">{paid}</dd>
-            </div>
-            {receipt.average !== null ? (
-              <div>
-                <dt>{t('Average price')}</dt>
-                <dd>${fmtPrice(receipt.average, null)}</dd>
-              </div>
-            ) : null}
-            {receipt.fee ? (
-              <div>
-                <dt>{t('Fee')}</dt>
-                <dd data-testid="receipt-fee">
-                  {fmtAmount(receipt.fee.cost, { places: 8 })} {receipt.fee.currency}
-                  {receipt.fee.usd !== null ? ` ${t('Fee in dollars', { value: fmtUsd(receipt.fee.usd) })}` : null}
-                </dd>
-              </div>
-            ) : null}
-          </dl>
-        </>
-      )}
-      <div className="lt-actions">
-        <LinkButton tone="primary" href={ACTIVITY_HREF}>
-          {t('View in Activity')}
-        </LinkButton>
-        <Button tone="secondary" onClick={onDone}>
-          {none ? t('Try again') : t('Done')}
-        </Button>
-      </div>
-    </div>
-  );
+  return frame(<BuyTicket key={`${coin.base}:${side}`} {...form} />);
 }
 
 export type BuyFormProps = {
@@ -607,320 +479,6 @@ export function useBuyForm({ coin, coins, side, onSide, lockAsset, onPickCoin, o
 }
 
 export type BuyFormModel = ReturnType<typeof useBuyForm>;
-
-function BuyForm(props: BuyFormProps) {
-  const { t } = buyCopy.useCopy();
-  const {
-    side,
-    onSide,
-    amountId,
-    unit,
-    market,
-    amount,
-    precision,
-    reset,
-    setAmount,
-    inlineError,
-    busy,
-    available,
-    signedOut,
-    onMax,
-    setUnit,
-    approx,
-    plan,
-    buying,
-    lockAsset,
-    coin,
-    setPickerOpen,
-    coinLabel,
-    payChoices,
-    quote,
-    setPayer,
-    hideBalances,
-    spendAsset,
-    priceLine,
-    freshness,
-    freshnessReason,
-    price,
-    estimate,
-    lotPlaces,
-    problem,
-    note,
-    uncertainId,
-    checked,
-    onCheckCancel,
-    onCheck,
-    loginHref,
-    ready,
-    waitingForPrice,
-    priceStale,
-    review,
-    reviewMessage,
-    setReview,
-    setReviewMessage,
-    onConfirm,
-    pickerOpen,
-    pickerItems,
-    onPickCoin,
-    onReview,
-  } = useBuyForm(props);
-
-  return (
-    <div className="lt-stack">
-      <div data-testid="buy-form__top">
-        <Segmented
-          label={t('Buy or sell')}
-          marks={{ 'data-lit-part': 'sides' }}
-          value={side}
-          onChange={(next) => {
-            if (next === 'buy' || next === 'sell') onSide(next);
-          }}
-          options={[
-            { value: 'buy', label: t('Buy') },
-            { value: 'sell', label: t('Sell') },
-          ]}
-        />
-      </div>
-
-      <div className="lt-stack">
-        <TextField
-          id={amountId}
-          label={t('Amount in {unit}', { unit: unit === 'quote' ? 'USD' : market.base })}
-          type="text"
-          inputMode="decimal"
-          autoComplete="off"
-          spellCheck={false}
-          enterKeyHint="done"
-          placeholder="0"
-          value={amount}
-          onChange={(raw) => {
-            const next = typedDecimal(raw, precision);
-            if (next === null || next === amount) return;
-            reset();
-            setAmount(next);
-          }}
-          onBlur={() => {
-            if (amount.endsWith('.')) setAmount(amount.slice(0, -1));
-          }}
-          aria-invalid={inlineError ? true : undefined}
-          hint={inlineError ?? undefined}
-          disabled={busy === 'max'}
-        />
-        <div className="lt-actions">
-          {available.state === 'ready' && !signedOut ? (
-            <Button tone="quiet" onClick={() => void onMax()} disabled={busy === 'max'}>
-              {t('Max')}
-            </Button>
-          ) : null}
-          <Button
-            tone="quiet"
-            onClick={() => {
-              setAmount('');
-              setUnit(unit === 'quote' ? 'base' : 'quote');
-              reset();
-            }}
-          >
-            <ArrowDownUp size={14} aria-hidden="true" />
-            {t('Enter in {unit}', { unit: unit === 'quote' ? market.base : 'USD' })}
-          </Button>
-        </div>
-        <p className="lt-hint">
-          <span data-testid="approx" data-tone={plan.ok && buying ? 'up' : undefined}>
-            {approx}
-          </span>
-        </p>
-      </div>
-
-      <div className="lt-stack">
-        {lockAsset ? (
-          <div data-testid="buy-row" className="lt-actions" data-static="true">
-            <AssetIcon asset={coin.base} size="md" />
-            <span data-testid="buy-row__text" className="lt-stack">
-              <span className="lt-hint">{buying ? t('Coin row buy') : t('Coin row sell')}</span>
-              <span>{coin.base}</span>
-            </span>
-          </div>
-        ) : (
-          <Button data-testid="buy-row" onClick={() => setPickerOpen(true)} aria-label={t('Change coin')}>
-            <AssetIcon asset={coin.base} size="md" />
-            <span data-testid="buy-row__text" className="lt-stack">
-              <span className="lt-hint">{buying ? t('Coin row buy') : t('Coin row sell')}</span>
-              <span data-testid="coin-row">
-                {coin.base}
-                {coinLabel ? <span> · {coinLabel}</span> : null}
-              </span>
-            </span>
-            <ChevronRight size={20} aria-hidden="true" />
-          </Button>
-        )}
-        <div data-testid="buy-row" className="lt-stack" data-static="true">
-          <span data-testid="buy-row__text" className="lt-stack">
-            {payChoices.length > 1 ? (
-              <Select
-                label={buying ? t('Pay with') : t('Receive in')}
-                value={quote}
-                options={payChoices.map((asset) => ({ value: asset, label: t('{asset} balance', { asset }) }))}
-                onChange={(next) => {
-                  setPayer(next);
-                  setAmount('');
-                  reset();
-                }}
-              />
-            ) : (
-              <>
-                <span className="lt-hint">{buying ? t('Pay with') : t('Receive in')}</span>
-                <span>{t('{asset} balance', { asset: quote })}</span>
-              </>
-            )}
-          </span>
-          <span className="lt-hint" data-testid="available">
-            {available.state === 'ready'
-              ? t('Available {value}', {
-                  value: hideBalances ? HIDDEN_MASK : `${num.coin(available.value)} ${spendAsset}`,
-                })
-              : t('Available loading')}
-          </span>
-        </div>
-      </div>
-
-      {plan.ok ? (
-        <>
-          <dl className="lt-kv">
-            <div>
-              <dt>{t('Estimated price')}</dt>
-              <dd data-testid="price">
-                <span>{priceLine}</span>{' '}
-                <span data-testid="price-freshness" role="status" data-freshness={freshness} title={freshnessReason}>
-                  <StatusChip
-                    status={
-                      freshness === 'live' ? 'done' : freshness === 'stale' ? 'pending' : freshness === 'refused' ? 'failed' : 'unknown'
-                    }
-                    label={t(
-                      freshness === 'live'
-                        ? 'Price live'
-                        : freshness === 'stale'
-                          ? 'Price stale'
-                          : freshness === 'refused'
-                            ? 'Price refused word'
-                            : 'Price unknown',
-                    )}
-                  />
-                  {freshnessReason ? <span className="lt-sr">{freshnessReason}</span> : null}
-                </span>
-              </dd>
-            </div>
-          </dl>
-          <CostBlock
-            rows={costRows({
-              side,
-              base: plan.base,
-              price,
-              baseAsset: market.base,
-              quoteAsset: quote,
-              preview: estimate.state === 'ready' ? estimate.preview : null,
-            })}
-            side={side}
-            baseAsset={market.base}
-            places={lotPlaces}
-          />
-        </>
-      ) : null}
-
-      {estimate.state === 'refused' ? (
-        <KitState
-          kind="refused"
-          title={estimate.copy.title}
-          body={estimate.copy.body}
-          code={estimate.copy.reference}
-          action={estimate.copy.action}
-        />
-      ) : null}
-      {estimate.state === 'refused' && classifyRefusal(estimate.code) === 'tradingOnHold' ? <TradingHoldReason /> : null}
-      {problem ? <KitState kind="refused" title={problem.title} body={problem.body ?? ''} action={problem.action} /> : null}
-      {problem && classifyRefusal(problem.code) === 'tradingOnHold' ? <TradingHoldReason /> : null}
-      {note.state === 'pending' ? (
-        <div className="lt-refusal" data-refusal="refused" role="alert" data-testid="pending">
-          <p className="lt-refusal-title">{uncertainId === note.pending.id ? t('Not confirmed title') : t('Earlier order title')}</p>
-          <p className="lt-refusal-body">
-            {uncertainId === note.pending.id
-              ? t('Not confirmed body')
-              : note.pending.kind === 'convert'
-                ? t('Earlier convert body')
-                : t('Earlier order body')}
-          </p>
-          {checked ? <p className="lt-refusal-body">{checked}</p> : null}
-          <div className="lt-actions">
-            {note.pending.kind === 'cancel' ? (
-              <Button tone="secondary" disabled={busy === 'check'} aria-busy={busy === 'check' || undefined} onClick={onCheckCancel}>
-                {busy === 'check' ? t('Checking order') : t('Check again')}
-              </Button>
-            ) : null}
-            {note.pending.kind === 'place' ? (
-              <Button tone="secondary" disabled={busy === 'check'} aria-busy={busy === 'check' || undefined} onClick={onCheck}>
-                {busy === 'check' ? t('Checking order') : t('Check order')}
-              </Button>
-            ) : null}
-            <LinkButton href={ACTIVITY_HREF}>{t('View in Activity')}</LinkButton>
-          </div>
-        </div>
-      ) : null}
-      {note.state === 'unreadable' ? (
-        <p className="lt-hint" role="alert">
-          {t('No safe storage')}
-        </p>
-      ) : null}
-
-      {signedOut ? (
-        <LinkButton tone="primary" href={loginHref}>
-          {buying ? t('Log in to buy') : t('Log in to sell')}
-        </LinkButton>
-      ) : (
-        <Button tone="primary" size="lg" block disabled={!ready} aria-busy={busy === 'review' || undefined} onClick={onReview}>
-          {busy === 'review'
-            ? t('Checking')
-            : !plan.ok && plan.problem.kind === 'empty'
-              ? t('Enter an amount')
-              : waitingForPrice
-                ? t('Waiting for a price')
-                : buying
-                  ? t('Review buy')
-                  : t('Review sell')}
-        </Button>
-      )}
-      {priceStale && !signedOut ? (
-        <p className="lt-hint" data-testid="stale-hint">
-          {t('Price stale hint')}
-        </p>
-      ) : null}
-
-      {review ? (
-        <BuyReview
-          review={review}
-          market={market}
-          busy={busy === 'place'}
-          message={reviewMessage}
-          onCancel={() => {
-            setReview(null);
-            setReviewMessage(null);
-          }}
-          onConfirm={onConfirm}
-        />
-      ) : null}
-      {lockAsset || !pickerOpen ? null : (
-        <AssetPicker
-          open={pickerOpen}
-          onOpenChange={setPickerOpen}
-          title={t('Choose a coin')}
-          searchLabel={t('Search coins')}
-          noMatch={(query) => t('No coin matches', { query })}
-          items={pickerItems}
-          selected={coin.base}
-          onPick={onPickCoin}
-        />
-      )}
-    </div>
-  );
-}
 
 function PickerPrice({ symbol }: { symbol: string }) {
   const tickers = useTickers();

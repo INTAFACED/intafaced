@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { BUDGET_TITLE, WAIT_ENV, budgetLine, httpMessage, isBudgetResponse, isBudgetText, titleFor } from './api-budget.mjs';
@@ -170,6 +172,59 @@ test('a gh read in the seal (journey-verdict.mjs) waits for a near reset once, a
     /Command failed/,
   );
   assert.equal(calls, 1);
+  const { runGh, isReadOnlyGhArgs, isTransientServerText } = await import('./api-budget.mjs');
+  assert.equal(isReadOnlyGhArgs(['api', 'repos/o/r/actions/runs/1/jobs']), true);
+  assert.equal(isReadOnlyGhArgs(['api', '-X', 'GET', 'repos/o/r/pulls/1']), true);
+  assert.equal(isReadOnlyGhArgs(['api', '-X', 'POST', 'repos/o/r/issues/1/comments']), false);
+  assert.equal(isReadOnlyGhArgs(['api', '-f', 'body=hi', 'repos/o/r/issues/1/comments']), false);
+  assert.equal(isReadOnlyGhArgs(['api', 'graphql', '-f', 'query={}']), false);
+  assert.equal(isReadOnlyGhArgs(['pr', 'merge', '1']), false);
+  assert.equal(isTransientServerText('gh: Server Error (HTTP 502)\n'), true);
+  assert.equal(isTransientServerText('gh: Not Found (HTTP 404)\n'), false);
+  const transientWaits = [];
+  let ghCalls = 0;
+  const ok = runGh(['api', 'repos/o/r/actions/runs/1/attempts/1/jobs'], {
+    exec: () => {
+      if (++ghCalls <= 2) throw refusal('gh: Server Error (HTTP 502)\n');
+      return '{"jobs":[]}';
+    },
+    transientWait: (ms) => transientWaits.push(ms),
+    retry: { wait: () => assert.fail('not budget'), log: () => {} },
+    log: () => {},
+  });
+  assert.equal(ok, '{"jobs":[]}');
+  assert.equal(ghCalls, 3);
+  assert.deepEqual(transientWaits, [1_000, 2_000]);
+  ghCalls = 0;
+  assert.throws(
+    () =>
+      runGh(['api', '-X', 'POST', 'repos/o/r/actions/runs/1/rerun'], {
+        exec: () => {
+          ghCalls++;
+          throw refusal('gh: Server Error (HTTP 502)\n');
+        },
+        transientWait: () => assert.fail('never retry writes'),
+        retry: { wait: () => assert.fail('not budget'), log: () => {} },
+        log: () => {},
+      }),
+    /Command failed/,
+  );
+  assert.equal(ghCalls, 1);
+  ghCalls = 0;
+  assert.throws(
+    () =>
+      runGh(['api', 'repos/o/r/actions/runs/1/jobs'], {
+        exec: () => {
+          ghCalls++;
+          throw refusal('gh: Not Found (HTTP 404)\n');
+        },
+        transientWait: () => assert.fail('never retry 404'),
+        retry: { wait: () => assert.fail('not budget'), log: () => {} },
+        log: () => {},
+      }),
+    /Command failed/,
+  );
+  assert.equal(ghCalls, 1);
 });
 
 const waitOf = (job) => Number(/API_BUDGET_WAIT_MIN: (\d+)/.exec(job)?.[1]);
@@ -194,7 +249,7 @@ test('#4332: the seal-now step waits for a reset on a push or an open alone, ins
       .exec(yml)[1]
       .split(',')
       .map((t) => t.trim()),
-    ['opened', 'synchronize', 'reopened', 'edited', 'auto_merge_enabled'],
+    ['opened', 'synchronize', 'reopened', 'ready_for_review', 'edited', 'auto_merge_enabled'],
   );
   assert.ok(limitOf(now) >= 61 + 5, 'one wait and the decision');
   const { resetWait } = await import('./api-budget.mjs');
@@ -416,4 +471,69 @@ test('every step that can fail a pull request and asks GitHub says whether it wa
     .filter((f) => f.endsWith('.yml'))
     .flatMap((f) => undeclaredWaits(parse(readFileSync(join(WORKFLOWS, f), 'utf8'))).map((line) => `${f} ${line}`));
   assert.deepEqual(missing, [], `set ${WAIT_ENV} on the step: 61 to wait for the reset, '' to stop at once`);
+});
+
+const HEAD = 'a'.repeat(40);
+const budgetModule = new URL('./api-budget.mjs', import.meta.url).href;
+
+function run(args, env = {}) {
+  const r = spawnSync(process.execPath, args, { encoding: 'utf8', timeout: 60_000, env: { ...process.env, ...env } });
+  assert.equal(r.status, 0, r.stderr);
+  return r;
+}
+
+// Catches: a retry notice on stdout, which a workflow step captures and parses: "Stop this pull request's superseded
+// runs" ended on jq's "parse error: Expected string key before ':'" (run 50249680533).
+test('journey-touch --carried, its first gh read answered HTTP 502, prints only its JSON on stdout and the notice on stderr', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gh-502-'));
+  try {
+    const gh = join(dir, 'gh');
+    writeFileSync(
+      gh,
+      `#!${process.execPath}
+const fs = require('node:fs');
+const path = process.argv[3] ?? '';
+const failed = ${JSON.stringify(join(dir, 'failed-once'))};
+const fail = (why) => { console.error('gh: ' + why); process.exit(1); };
+if (!path.startsWith('repos/o/r/pulls/7')) fail('Not Found (HTTP 404)');
+if (!fs.existsSync(failed)) { fs.writeFileSync(failed, ''); fail('Server Error (HTTP 502)'); }
+console.log(JSON.stringify(path.includes('/commits') ? [{ sha: '${HEAD}' }] : { head: { sha: '${HEAD}' } }));
+`,
+    );
+    chmodSync(gh, 0o755);
+    const r = run([fileURLToPath(new URL('./journey-touch.mjs', import.meta.url)), '--carried'], {
+      PATH: `${dir}${delimiter}${process.env.PATH}`,
+      GH_TOKEN: 'test',
+      GITHUB_REPOSITORY: 'o/r',
+      GITHUB_HEAD_REF: '',
+      GITHUB_RUN_ID: '9',
+      HEAD_SHA: HEAD,
+      PR_NUMBER: '7',
+    });
+    assert.match(r.stdout, /^\{/, 'stdout starts with the answer');
+    const answer = JSON.parse(r.stdout);
+    assert.deepEqual([answer.heads, answer.stop], [[], []]);
+    assert.doesNotMatch(answer.lines.join('\n'), /could not be read/, 'the retried read succeeded');
+    assert.match(r.stderr, /^::warning::transient GitHub server error on gh api \(attempt 1\/3\)/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Catches: any one of the four functions sending its notice to stdout again.
+test('every api-budget notice goes to stderr unless the caller passes its own log', () => {
+  const script = `import { afterReset, budgetRetry, reportBudget, runGh } from '${budgetModule}';
+const spent = Object.assign(new Error('gh'), { stderr: 'gh: API rate limit exceeded (HTTP 403)' });
+const once = () => { let n = 0; return () => { if (n++ === 0) throw spent; return 'read'; }; };
+const reset = String(Math.floor(Date.now() / 1000) + 60);
+const refused = new Response('{}', { status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': reset } });
+await afterReset(refused, async () => new Response('{}'), { sleep: async () => {} });
+budgetRetry(once(), { wait: () => {}, waitFor: () => ({ ms: 1000, reset }) });
+try { runGh(['api', 'x'], { exec: () => { throw spent; }, retry: { waitFor: () => null } }); } catch {}
+reportBudget(spent, { readReset: () => reset });
+console.log(JSON.stringify({ done: true }));`;
+  const r = run(['--input-type=module', '-e', script], { API_BUDGET_WAIT_MIN: '61' });
+  assert.equal(r.stdout, '{"done":true}\n');
+  const kinds = [...r.stderr.matchAll(/^::(\w+) title=judge down: GitHub API budget::/gm)].map((m) => m[1]);
+  assert.deepEqual(kinds, ['notice', 'notice', 'warning', 'error']);
 });

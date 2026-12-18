@@ -192,13 +192,13 @@ test(`${J} #1 opens a stock perpetual: the venue that lists it (HIP-3 or Ostium)
     .click();
   const strip = page.getByTestId('venue-contract-strip');
   await expect(strip.getByRole('heading')).toContainText(SYMBOL);
-  await expect(strip.getByTestId('venue-test').first()).toHaveText('TEST');
+  await expect(strip.getByTestId('venue-test')).toHaveCount(0);
   // The leverage cap, from the venue's own market record.
   await expect(strip.getByTestId('venue-max-leverage')).toHaveText(`${m.maxLeverageBps / 10_000}x`);
 
   const panel = rules(page);
   await expect(panel).toBeVisible();
-  await expect(panel.getByTestId('venue-test').first()).toHaveText('TEST');
+  await expect(panel.getByTestId('venue-test')).toHaveCount(0);
   // Who lists it: the kind of lister the venue names (HIP-3 or Ostium) and the lister's own name.
   const kindWord = { hip3: 'HIP-3', ostium: 'Ostium' }[m.listedBy.value.kind];
   await expect(panel.getByTestId('venue-listing')).toHaveAttribute('data-listing', m.listedBy.value.kind);
@@ -535,7 +535,7 @@ test(`${J} #7 opens the market's margin before trading on a HIP-3 market: that m
   const rule = m.marginAccount.value;
   const panel = page.getByTestId('venue-market-margin');
   await expect(panel).toBeVisible();
-  await expect(panel.getByTestId('venue-test').first()).toHaveText('TEST');
+  await expect(panel.getByTestId('venue-test')).toHaveCount(0);
   await expect(panel.getByTestId('venue-market-margin-name')).toHaveText(rule.name);
   await expect(panel.getByTestId('venue-market-margin-collateral')).toHaveText(rule.collateralAsset);
   await expect(panel.getByTestId('venue-market-margin-mode')).toHaveAttribute('data-mode', rule.marginMode);
@@ -827,7 +827,7 @@ test(`${J} #10 holds a stock perpetual through a TEST split: the position settle
     await expect(shown).toHaveAttribute('data-kind', 'split', { timeout: 20_000 });
     await expect(shown).toHaveAttribute('data-reopened', event.reopenedAt);
     await expect(shown.getByTestId('venue-market-event-words')).toHaveText(
-      `${displayName} reports a TEST ${SPLIT_RATIO} for 1 split on ${MARGINED} at ${event.eventAt}: every order on it was cancelled and every position settled at the mark price ${event.settlementPrice}. The venue reopened it at ${event.reopenedAt}.`,
+      `${displayName} reports a ${SPLIT_RATIO} for 1 split on ${MARGINED} at ${event.eventAt}: every order on it was cancelled and every position settled at the mark price ${event.settlementPrice}. The venue reopened it at ${event.reopenedAt}.`,
     );
 
     // My orders cancelled, and the position settled, as the venue records them.

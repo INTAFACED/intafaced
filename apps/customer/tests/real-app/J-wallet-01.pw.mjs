@@ -5,7 +5,7 @@ import { test, expect } from './journey.mjs';
 import { api, journeyState, restartWithSetting } from './stack.mjs';
 import { TEST_MEMBERSHIP_TIERS } from '../../../../tooling/scripts/local-stack-services/identity.mjs';
 import { confirm, signIn, signUp, verify } from './desk.mjs';
-import { CHAIN_ID, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
+import { CHAIN_ID, connectWhenAsked, fundOnTestChain, testChain, openMoneyBreakdown } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { fundAtPartner, holdAtPartner, setPartner } from './partner.mjs';
 import {
@@ -18,6 +18,7 @@ import {
   venueForThisFile,
   venueRecord,
 } from './venue.mjs';
+import { shownStamp } from './clock.mjs';
 
 // J-wallet-01, in the running app (docs/roadmap/journeys.json): I see what I hold and what I can actually withdraw.
 // One test per step, titled "J-wallet-01 #<n>", run in order by one verified TEST person with one TEST browser wallet.
@@ -145,11 +146,12 @@ async function openAssets(page, { via = null, fresh = true } = {}) {
   await page.mouse.move(0, 600);
   const sources = page.getByTestId('assets-by-source');
   await expect(sources).toBeVisible({ timeout: 30_000 });
-  await connectWhenAsked(page, page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`));
+  await openMoneyBreakdown(page);
+  await expect(page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`)).toBeVisible();
   return { sources, owner };
 }
 
-/** The venue row on Assets for `asset`, once it shows exactly the venue's own free and locked figures. */
+/** The venue row on Assets for `asset`, once it shows exactly the venue's own free, locked and withdrawable figures. */
 async function venueRowAgrees(page, owner, asset) {
   const row = page.getByTestId('source-venue').locator(`tr[data-asset="${asset}"]`);
   let venue;
@@ -157,6 +159,8 @@ async function venueRowAgrees(page, owner, asset) {
     .poll(
       async () => {
         venue = await venueBalance(owner, asset);
+        const summary = (await venueRecord(owner, '/account-summary')).value;
+        const withdrawable = summary.asset === asset && summary.withdrawable !== undefined ? summary.withdrawable : venue.free;
         const cell = async (name) =>
           (
             await row
@@ -170,7 +174,7 @@ async function venueRowAgrees(page, owner, asset) {
           (await cell('free')) === shown(venue.free) &&
           (await cell('locked')) === shown(venue.locked) &&
           (await cell('total')) === shown(venue.total) &&
-          (await cell('withdrawable')) === shown(venue.free)
+          (await cell('withdrawable')) === shown(withdrawable)
         );
       },
       { timeout: 20_000 },
@@ -285,7 +289,7 @@ test(`${J} #1 opens Assets: the wallet's assets read from the chain and the venu
   // resting order, and Can withdraw is the venue's free figure.
   const venueSection = page.getByTestId('source-venue');
   await expect(venueSection).toHaveAttribute('data-source', 'venue');
-  await expect(venueSection.getByTestId('source-venue-test')).toHaveText('TEST');
+  await expect(venueSection.getByTestId('source-venue-test')).toHaveCount(0);
   const { row, venue } = await venueRowAgrees(page, owner, 'USDC');
   // The as-of shown is the venue's own stamp on a read the page made: after the venue's clock before Assets opened, and
   // no later than the venue's clock now.
@@ -449,13 +453,10 @@ test(`${J} #3 buys with a card and with a bank pull through the partner, then op
       const shown = shownHolds.nth(i);
       await expect(shown).toHaveAttribute('data-release-at', h.releaseAt);
       await expect(shown).toHaveAttribute('data-amount', h.amount);
-      // The release time as the page writes every time: the day and month of the partner's own release time.
-      const day = await page.evaluate(
-        (at) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(new Date(at)),
-        h.releaseAt,
-      );
+      // The release time as the page writes every time: the partner's own release time.
+      const released = await shownStamp(page, h.releaseAt);
       await expect(shown).toHaveText(
-        new RegExp(`^${PARTNER_BANK}'s hold: ${h.amount} USDT from a ${label[h.paidBy]} purchase, released ${day}`),
+        new RegExp(`^${PARTNER_BANK}'s hold: ${h.amount} USDT from a ${label[h.paidBy]} purchase, released ${released}`),
       );
     }
     await expect(panel.getByTestId('partner-release')).toHaveCount(0);
@@ -514,7 +515,7 @@ test(`${J} #3 buys with a card and with a bank pull through the partner, then op
     for (const [i, h] of report.holds.entries()) {
       await expect(release.nth(i)).toHaveAttribute('data-amount', h.amount);
       await expect(release.nth(i)).toHaveText(
-        new RegExp(`^Released by ${PARTNER_BANK}: ${h.amount} USDT from a ${label[h.paidBy]} purchase, at \\d`),
+        new RegExp(`^Released by ${PARTNER_BANK}: ${h.amount} USDT from a ${label[h.paidBy]} purchase, at (?:Today|Yesterday|\\d)`),
       );
     }
     await expect(row.locator('[data-cell="withdrawable"]')).toHaveText('80 USDT');

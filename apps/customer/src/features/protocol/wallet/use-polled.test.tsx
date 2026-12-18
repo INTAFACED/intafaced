@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../../shared/api';
 import { usePolled } from './use-polled';
 
@@ -51,4 +51,57 @@ describe('usePolled', () => {
     expect(after).not.toBe(first);
     expect(after.reload).toBe(first.reload);
   });
+});
+
+// Catches: a hidden standing card still reads balances every three seconds and misses the first foreground refresh.
+it('pauses opted-in reads, ignores a late answer and refreshes once on return without pausing other work', async () => {
+  vi.useFakeTimers({ now: 1000 });
+  const previous = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+  const change = async (next: boolean) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: next ? 'visible' : 'hidden' });
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+  };
+  let loads = 0,
+    receipts = 0;
+  let finish: (answer: ApiResult<number>) => void = () => undefined;
+  const load = async (): Promise<ApiResult<number>> => {
+    loads++;
+    if (loads === 1)
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    return { ok: true, data: 7 };
+  };
+  const other = async (): Promise<ApiResult<number>> => ({ ok: true, data: ++receipts });
+  function Reads() {
+    seen.push(usePolled(load, 'balance', 3000, 'foreground'));
+    usePolled(other, 'receipt', 3000);
+    return null;
+  }
+  try {
+    await act(async () => root.render(<Reads />));
+    expect(loads).toBe(1);
+    await change(false);
+    await act(async () => {
+      finish({ ok: true, data: 5 });
+      await vi.advanceTimersByTimeAsync(12000);
+    });
+    expect(seen.at(-1)?.data).toBeNull();
+    expect(loads).toBe(1);
+    expect(receipts).toBe(5);
+    await change(true);
+    await change(true);
+    expect(loads).toBe(2);
+    expect(seen.at(-1)?.data).toBe(7);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(loads).toBe(3);
+  } finally {
+    if (previous) Object.defineProperty(document, 'visibilityState', previous);
+    else Reflect.deleteProperty(document, 'visibilityState');
+    vi.useRealTimers();
+  }
 });

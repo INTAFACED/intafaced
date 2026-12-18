@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { parseAmount } from '@intafaced/ledger-client/money';
@@ -10,6 +10,14 @@ import { HttpUserVenue } from '../venue/http-user-venue.js';
 import { InMemoryPreparedActionStore } from '../venue/prepared-action-store.js';
 import { TradeOpsError, type AuditWrite } from './common.js';
 import { readVenueOrder, venueOrderReadWire } from './venue-order-read.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const CUSTOMER = '22222222-2222-4222-8222-2222222222a1';
 const OTHER = '22222222-2222-4222-8222-2222222222b2';
@@ -42,8 +50,8 @@ async function placeThroughDoor(store: InMemoryPreparedActionStore, userId: stri
   const prepared = await venue.prepare(account, { role: 'owner', address: owner }, intent);
   const t = prepared.typedData as TestVenueTypedData;
   const signature = { digest: prepared.digest, signature: await key.signTypedData({ ...t }), signedBy: owner };
-  await store.insertOnce(userId, intent.clientOrderKey, prepared, new Date());
-  await store.signOnce(userId, intent.clientOrderKey, signature, new Date());
+  await store.insertOnce(userId, intent.clientOrderKey, prepared, new Date(TEST_NOW_MS));
+  await store.signOnce(userId, intent.clientOrderKey, signature, new Date(TEST_NOW_MS));
   const outcome = await venue.submit(prepared, signature);
   await store.recordOutcome(userId, intent.clientOrderKey, outcome);
   return { cloid: venueClientOrderId(sim.venue.id, intent.clientOrderKey), outcome };
@@ -68,7 +76,7 @@ describe('readVenueOrder (J-cex-spot-18 #1)', () => {
     const store = new InMemoryPreparedActionStore();
     const { cloid } = await placeThroughDoor(store, CUSTOMER, bid(`order:${owner}:BTC-USDC:j18-rest`, '50000'));
     const { audit, rows } = auditSql();
-    const read = await readVenueOrder({ audit, venue: async () => venue, store, now: () => new Date() }, AGENT, {
+    const read = await readVenueOrder({ audit, venue: async () => venue, store, now: () => new Date(TEST_NOW_MS) }, AGENT, {
       accountId: CUSTOMER,
       venueClientOrderId: cloid.toUpperCase().replace('0X', '0x'),
     });
@@ -84,7 +92,7 @@ describe('readVenueOrder (J-cex-spot-18 #1)', () => {
     const store = new InMemoryPreparedActionStore();
     const { cloid } = await placeThroughDoor(store, CUSTOMER, bid(`order:${owner}:BTC-USDC:j18-theirs`, '50001'));
     const { audit, rows } = auditSql();
-    const deps = { audit, venue: async () => venue, store, now: () => new Date() };
+    const deps = { audit, venue: async () => venue, store, now: () => new Date(TEST_NOW_MS) };
     const code = (p: Promise<unknown>) =>
       p.then(
         () => 'answered',
@@ -100,7 +108,7 @@ describe('readVenueOrder (J-cex-spot-18 #1)', () => {
   it('with the door off the read refuses trade.user_venue_off: the blocker, never an empty order', async () => {
     const { audit, rows } = auditSql();
     await expect(
-      readVenueOrder({ audit, venue: null, store: new InMemoryPreparedActionStore(), now: () => new Date() }, AGENT, {
+      readVenueOrder({ audit, venue: null, store: new InMemoryPreparedActionStore(), now: () => new Date(TEST_NOW_MS) }, AGENT, {
         accountId: CUSTOMER,
         venueClientOrderId: `0x${'a'.repeat(32)}`,
       }),
@@ -113,7 +121,7 @@ describe('readVenueOrder (J-cex-spot-18 #1)', () => {
     const { cloid, outcome } = await placeThroughDoor(store, CUSTOMER, bid(`order:${owner}:BTC-USDC:j18-refused`, '60000', '1000'));
     expect(outcome).toMatchObject({ definite: true, accepted: false });
     const { audit } = auditSql();
-    const read = await readVenueOrder({ audit, venue: async () => venue, store, now: () => new Date() }, AGENT, {
+    const read = await readVenueOrder({ audit, venue: async () => venue, store, now: () => new Date(TEST_NOW_MS) }, AGENT, {
       accountId: CUSTOMER,
       venueClientOrderId: cloid,
     });

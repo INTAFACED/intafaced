@@ -196,7 +196,7 @@ describe('svc-trade convert-settle (H8a PG-hard)', () => {
       bus = new MemoryEventBus('svc-trade');
       matching = new StubMatching();
       perks = new StubPerks();
-      nowFn = () => new Date();
+      nowFn = () => new Date('2026-06-01T00:00:00.000Z');
       trade = new TradeService(sql, ledger, matching, perks, bus, {
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
@@ -306,7 +306,7 @@ describe('svc-trade convert-settle (H8a PG-hard)', () => {
     });
 
     it('already bound Convert with the customer hold booked recovers after expiry using its immutable acceptedAt exactly once', async () => {
-      const created = new Date(Date.now() - 20_000);
+      const created = new Date(nowFn().getTime() - 20_000);
       const estimate = estimateConvert({
         side: 'buy',
         qty: amt('1'),
@@ -345,7 +345,7 @@ describe('svc-trade convert-settle (H8a PG-hard)', () => {
     });
 
     it('bound quote with NO customer hold, past the TTL: refuses trade.convert_quote_expired, posts nothing, stays bound', async () => {
-      const created = new Date(Date.now() - 20_000);
+      const created = new Date(nowFn().getTime() - 20_000);
       const estimate = estimateConvert({
         side: 'buy',
         qty: amt('1'),
@@ -385,7 +385,7 @@ describe('svc-trade convert-settle (H8a PG-hard)', () => {
       const houseBtc = async () => formatAmount((await ledger.balance(marketMaker('BTC'))).amount);
 
       async function legacyBound(createdAgoMs: number, level: [string, string], qty: string) {
-        const created = new Date(Date.now() - createdAgoMs);
+        const created = new Date(nowFn().getTime() - createdAgoMs);
         const estimate = estimateConvert({
           side: 'buy',
           qty: amt(qty),

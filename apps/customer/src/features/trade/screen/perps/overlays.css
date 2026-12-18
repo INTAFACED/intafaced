@@ -1357,10 +1357,9 @@
   .pd .lo-ticket .lo-drag {
     visibility: hidden;
   }
-  /* Its × and its foot (the estimate, Clear and Review) stay whole in view from the moment it opens, with a keyboard up
-     too; only what lies between them scrolls (issue 13370). The ticket's own box gives its rows to the panel's column,
-     so the foot, the column's last item, rests on the sheet's lower edge over whatever scrolls under it, and at the end
-     of the scroll the column's last section ends just above it. */
+  /* Its × and its actions (Clear and Review) stay whole in view from the moment it opens, with a keyboard up too; the
+     fields, estimate and summary scroll above them (issue 13370). Flattening both the ticket and its foot into the
+     panel's column keeps the sticky bar compact so the typed-size summary never pushes Review below the scroll box. */
   .pd .lo-ticket {
     display: flex;
     flex-direction: column;
@@ -1375,15 +1374,21 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  .pd .lo-ticket [data-testid='perps-ticket'] [data-testid='venue-ticket'] {
+  .pd .lo-ticket [data-testid='perps-ticket'] [data-testid='venue-ticket'],
+  .pd .lo-ticket [data-testid='perps-ticket'] .xd-ticket-go {
     display: contents;
   }
-  .pd .lo-ticket [data-testid='perps-ticket'] .xd-ticket-go {
+  .pd .lo-ticket [data-testid='perps-ticket'] .xd-ticket-go > .pdt-estimate {
+    padding-block-start: 0.5703125rem;
+    border-block-start: 1px solid var(--lit-line);
+  }
+  .pd .lo-ticket [data-testid='perps-ticket'] .xd-ticket-go > .pdt-keys {
     position: sticky;
     inset-block-end: 0;
     z-index: 1;
     order: 1;
     padding-block: 0.4375rem;
+    border-block-start: 1px solid var(--lit-line);
     background: var(--lit-glass-bg);
     backdrop-filter: var(--lit-glass-blur);
   }

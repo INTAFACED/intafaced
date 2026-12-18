@@ -3,7 +3,7 @@ import type { Trade } from '@intafaced/exchange-contract/schemas';
 import { Fail, Icon, Note, Row, Rows, Skel } from '@intafaced/ui/app';
 import { coinCopy } from './copy';
 import type { CoinAccount } from './coin-account';
-import { add, dec, FILLS_PAGE, marketName, Money, num, PAR_ASSETS, str, useFills, usePreferences } from './deps';
+import { add, Amount, dec, FILLS_PAGE, marketName, Money, num, PAR_ASSETS, str, useFills, usePreferences } from './deps';
 import { dayAndTime } from './time';
 import type { Resource } from '../../../shared/resource';
 
@@ -46,7 +46,8 @@ function useActivity(asset: string, account: Resource<CoinAccount>, own: boolean
 export function CoinActivity({ asset, name, account, own }: { asset: string; name: string; account: Resource<CoinAccount>; own: boolean }) {
   const { t } = coinCopy.useCopy();
   const all = `/money/activity?asset=${encodeURIComponent(asset)}`;
-  const activity = useActivity(asset, account, own);
+  const { hideBalances } = usePreferences();
+  const activity = useActivity(asset, account, own && !hideBalances);
   return (
     <section className="app-panel coin-recent" aria-labelledby="coin-recent-title" data-testid="recent">
       <div className="app-panel__head">
@@ -57,7 +58,9 @@ export function CoinActivity({ asset, name, account, own }: { asset: string; nam
           <span>{t('All')}</span>
         </a>
       </div>
-      {activity.status === 'loading' ? (
+      {hideBalances ? (
+        <Amount value="" hidden />
+      ) : activity.status === 'loading' ? (
         <Skel rows={2} label={t('Your {name} activity', { name })} />
       ) : activity.status === 'failed' ? (
         <div data-state="failed">

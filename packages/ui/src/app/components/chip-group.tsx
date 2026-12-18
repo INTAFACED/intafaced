@@ -1,3 +1,4 @@
+import { stepFocus } from '../../components/step-focus.js';
 import type { ReactNode } from 'react';
 
 export function ChipGroup<Id extends string>({
@@ -19,7 +20,12 @@ export function ChipGroup<Id extends string>({
 }) {
   const cls = `app-chips${spread ? ' app-chips--spread' : ''}${quick ? ' app-chips--quick' : ''}${scroll ? ' app-chips--scroll' : ''}`;
   return (
-    <div className={cls} role="group" aria-label={label}>
+    <div
+      className={cls}
+      role="group"
+      aria-label={label}
+      onKeyDown={scroll ? (event) => stepFocus(event, 'button:enabled', 'row') : undefined}
+    >
       {options.map((o) => (
         <button
           key={o.id}

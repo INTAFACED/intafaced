@@ -1,8 +1,8 @@
 import { defineCopy } from '../../shared/i18n';
 import { currentPreferences } from '../../shared/preferences';
+import { clockTime, dayDate, stamp } from '../../shared/time';
 import { Failure } from '../../shared/ui';
 import { uiCopy, uiMessage, type UiMessage } from '../../shared/ui-copy';
-import { localeDate, localeDateTime, localeTime } from '@intafaced/i18n/display';
 
 const en = {
   unavailableMarketData: 'Market information unavailable',
@@ -2538,15 +2538,12 @@ export function choiceNode(value: string) {
 }
 
 export function tradeDate(value: string | number, style: 'date' | 'time' | 'dateTime' = 'dateTime') {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Invalid Date';
-  const { language, timeZone } = currentPreferences();
-  const options = timeZone === 'device' ? {} : { timeZone: timeZone === 'UTC+8' ? 'Etc/GMT-8' : 'UTC' };
+  const { timeZone } = currentPreferences();
   return style === 'date'
-    ? localeDate(date, options, language)
+    ? dayDate(value, timeZone)
     : style === 'time'
-      ? localeTime(date, options, language)
-      : localeDateTime(date, options, language);
+      ? clockTime(value, timeZone, { seconds: true })
+      : stamp(value, timeZone);
 }
 
 type TradeArguments<K extends keyof typeof en> = Parameters<typeof tradeCopy.t<K>> extends [unknown, ...infer A] ? A : never;

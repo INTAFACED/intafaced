@@ -164,7 +164,9 @@ describe('the perp desk and its addresses', () => {
     mockState.markets = mockState.markets.map((m) => ({ ...m, mark: { known: true, value: '61234.5' } }));
     render(perps());
     const size = () =>
-      host.querySelector<HTMLInputElement>('[data-testid="venue-ticket"] input[name="size"], [data-testid="venue-ticket"] input')!;
+      host.querySelector<HTMLInputElement>(
+        '[data-testid="venue-ticket"] :is(input[data-testid="perps-ticket-size"], [data-testid="perps-ticket-size"] input)',
+      )!;
     typeInto(size(), '0.3');
     expect(host.textContent).toContain('61,234.5');
     mockState.marketsStale = true;
@@ -176,9 +178,9 @@ describe('the perp desk and its addresses', () => {
   });
 
   it('the book’s "As of" carries its date when it is not today’s (#12925)', () => {
-    mockState.bookAsOf = '2026-11-24T04:35:24Z';
+    mockState.bookAsOf = '2025-11-24T04:35:24Z';
     render(perps());
-    expect(host.querySelector('[data-testid="perps-book-as-of"]')?.textContent).toMatch(/24 Nov 2026/);
+    expect(host.querySelector('[data-testid="perps-book-as-of"]')?.textContent).toMatch(/24 Nov 2025/);
   });
 
   it('forwards to /trade/futures, in the beta build too, and no menu links it', () => {

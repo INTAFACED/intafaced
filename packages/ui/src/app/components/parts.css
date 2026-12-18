@@ -1,8 +1,23 @@
+@import './collection.css';
 /*
  * The APP system's parts. Every size, radius, shadow, duration and colour is an --app- token (app.css) or a lit role;
  * a raw number here is a layout fact (a column count, a percentage, a stroke). Lime (--app-key) only on the lime key,
  * the chosen tab or chip, and gains (--app-gain): tooling/ci/app-values.mjs refuses anything else. Load after app.css.
  */
+
+/* Consumer type and material. The bare desk supplies its own roles. */
+[data-system='app']:not(.app-bare) {
+  --lit-font-ui: var(--app-font-ui);
+  --lit-font-figure: var(--app-font-ui);
+  --lit-font-mono: var(--app-font-mono);
+  --if-font-ui: var(--app-font-ui);
+  --if-font-mono: var(--app-font-mono);
+  --lit-glass-bg: var(--app-panel);
+  --lit-glass-blur: none;
+  --lit-cents-size: 1em;
+  --lit-cents-tone: currentColor;
+  font-family: var(--app-font-ui);
+}
 
 .app-shell {
   min-block-size: var(--app-screen);
@@ -42,6 +57,9 @@
   color: inherit;
   text-decoration: none;
 }
+[data-palette='titanium'] :where(code, kbd, samp) {
+  font-family: var(--app-font-mono);
+}
 .app-shell :where(a, button, [tabindex]):focus-visible {
   outline: var(--app-focus-ring);
   outline-offset: var(--app-focus-gap);
@@ -60,6 +78,9 @@
 .app-ic--s {
   inline-size: var(--app-ic-s);
   block-size: var(--app-ic-s);
+}
+.app-scope h1[data-sr-only] {
+  font: inherit;
 }
 .app-num {
   font-variant-numeric: tabular-nums;
@@ -89,7 +110,7 @@
 }
 .app-hero__cents {
   font-size: var(--app-cents);
-  color: var(--app-text-2);
+  color: var(--app-cents-tone);
   letter-spacing: 0;
 }
 .app-hero__cur {
@@ -115,32 +136,6 @@
   font-size: var(--app-t-label);
   line-height: var(--app-lh-label);
   font-weight: var(--app-w-label);
-}
-
-/* ── shell: the TEST bar ── */
-.app-testbar {
-  block-size: var(--app-testbar-h);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--app-sp-2);
-  font-size: var(--app-t-label);
-  line-height: var(--app-lh-label);
-  color: var(--app-warn);
-  background: color-mix(in srgb, var(--app-warn) 7%, var(--app-page));
-  border-block-end: var(--app-hairline) solid color-mix(in srgb, var(--app-warn) 22%, transparent);
-}
-.app-testbar__dot {
-  inline-size: var(--app-dot);
-  block-size: var(--app-dot);
-  border-radius: var(--app-r-round);
-  background: var(--app-warn);
-}
-.app-testbar b {
-  font-weight: var(--app-w-body);
-}
-.app-testbar__words {
-  color: color-mix(in srgb, var(--app-warn) 70%, var(--app-text-2));
 }
 
 /* ── shell: top bars ── */
@@ -191,8 +186,11 @@
   font-size: var(--app-t-label);
   font-weight: var(--app-w-strong);
   color: var(--app-text-1);
-  box-shadow: var(--app-hair-inset-rim);
+  box-shadow: var(--app-hair-inset-edge);
   transition: background var(--app-m-quick) var(--app-ease);
+}
+button.app-avatar {
+  box-shadow: var(--app-hair-inset-edge);
 }
 .app-avatar:hover {
   background: var(--app-raised-hover);
@@ -272,8 +270,7 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: var(--app-sp-1);
-  background: color-mix(in srgb, var(--app-e3) 88%, transparent);
-  backdrop-filter: blur(16px) saturate(120%);
+  background: var(--app-dock-bg);
   border-radius: var(--app-r-round);
   box-shadow: var(--app-e3-depth);
 }
@@ -454,6 +451,9 @@
   vector-effect: non-scaling-stroke;
   stroke-linejoin: round;
 }
+.app-spark--flat path {
+  stroke: var(--app-text-2);
+}
 .app-spark--gain path {
   stroke: var(--app-gain);
 }
@@ -510,6 +510,14 @@
   color: var(--app-warn);
   box-shadow: var(--app-hair-ring-warn);
 }
+/* Pure Direction B anti-pill discipline: list rows show clean inline status text, never bordered badge boxes */
+.app-row .app-tag:not(.app-tag--test) {
+  padding: 0;
+  box-shadow: none;
+  background: transparent;
+  border-radius: 0;
+  color: var(--app-text-2);
+}
 
 /* ── keys: one lime per screen, 44 on a phone and 40 on a laptop ── */
 .app-key {
@@ -527,10 +535,14 @@
   font-weight: var(--app-w-strong);
   background: var(--app-e2);
   color: var(--app-text-1);
+  box-shadow: var(--app-hair-inset-edge); /* a grey key's resting edge at 3:1 (#4911: control edges 3:1 or more) */
   transition:
     background var(--app-m-quick) var(--app-ease),
     transform var(--app-m-quick) var(--app-ease),
     color var(--app-m-quick) var(--app-ease);
+}
+.app-key--grey {
+  box-shadow: var(--app-hair-inset-edge);
 }
 .app-key:hover {
   background: var(--app-raised-hover);
@@ -540,8 +552,10 @@
   background: color-mix(in srgb, var(--app-raised) 80%, var(--app-page));
 }
 .app-key--lime {
-  background: var(--app-key);
+  background-color: var(--app-key);
+  background-image: var(--app-ingot);
   color: var(--app-on-key);
+  box-shadow: var(--app-e2-depth);
 }
 .app-key--lime:hover {
   background: var(--app-key-hover);
@@ -557,15 +571,17 @@
 } /* a move that can't go is not shown greyed */
 .app-sheet .app-key--grey {
   background: var(--app-e1);
-  box-shadow: var(--app-e2-depth);
+  box-shadow: var(--app-hair-inset-edge);
 }
 .app-sheet .app-key--grey:hover {
   background: var(--app-row-hover);
 }
-/* under a sheet, the sheet's key is the screen's one lime key */
-:is(.app-shell--sheet-open, [data-app-sheet='open']) .app-key--lime:not(.app-sheet .app-key--lime) {
+/* under a sheet or native modal dialog, the foreground action is the screen's one primary key */
+:is(.app-shell--sheet-open, [data-app-sheet='open']) .app-key--lime:not(.app-sheet .app-key--lime),
+:root:has(dialog[open]) .app-key--lime:not(dialog[open] .app-key--lime) {
   background: var(--app-e2);
   color: var(--app-text-1);
+  box-shadow: var(--app-hair-inset-edge);
 }
 :is(.app-shell--sheet-open, [data-app-sheet='open']) .app-tabbar {
   display: none;
@@ -638,67 +654,6 @@
   box-shadow: var(--app-chosen-rim);
 }
 
-/* ── quick actions: the lime cell is the screen's one key ── */
-.app-actions {
-  display: grid;
-  grid-template-columns: repeat(var(--app-n, 4), 1fr);
-}
-.app-act {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 6px;
-  padding: var(--app-sp-3) 0;
-  min-block-size: var(--app-act-h);
-  position: relative;
-  text-align: center;
-  cursor: pointer;
-  border: 0;
-  background: transparent;
-  font-size: var(--app-t-label);
-  line-height: var(--app-lh-label);
-  font-weight: var(--app-w-body);
-  color: var(--app-text-1);
-  transition: background var(--app-m-quick) var(--app-ease);
-}
-.app-act + .app-act::before {
-  content: '';
-  position: absolute;
-  inset-inline-start: 0;
-  inset-block: var(--app-sp-4);
-  inline-size: var(--app-hairline);
-  background: var(--app-line);
-}
-.app-act__disc {
-  inline-size: var(--app-action-disc);
-  block-size: var(--app-action-disc);
-  border-radius: var(--app-r-round);
-  display: grid;
-  place-items: center;
-  background: var(--app-e2);
-  color: var(--app-text-1);
-  transition:
-    background var(--app-m-quick) var(--app-ease),
-    transform var(--app-m-quick) var(--app-ease);
-}
-.app-act:hover {
-  background: var(--app-row-hover);
-}
-.app-act:hover .app-act__disc {
-  background: var(--app-raised-hover);
-}
-.app-act--lime .app-act__disc {
-  background: var(--app-key);
-  color: var(--app-on-key);
-}
-.app-act--lime:hover .app-act__disc {
-  background: var(--app-key-hover);
-}
-:is(.app-shell--sheet-open, [data-app-sheet='open']) .app-act--lime .app-act__disc {
-  background: var(--app-e2);
-  color: var(--app-text-1);
-}
-
 /* ── a press as large as the box it names: the words are the key, the whole positioned box around them takes the tap ── */
 .app-areakey {
   padding: 0;
@@ -756,14 +711,16 @@
 }
 .app-balance__label {
   display: flex;
+  min-block-size: var(--app-hit);
   align-items: center;
   gap: var(--app-sp-2);
   font-size: var(--app-t-label);
   color: var(--app-text-2);
 }
 .app-balance__label .app-iconkey {
-  inline-size: var(--app-mark-s);
-  block-size: var(--app-mark-s);
+  z-index: 1;
+  inline-size: var(--app-hit);
+  block-size: var(--app-hit);
 }
 .app-balance__change {
   font-size: var(--app-t-label);
@@ -828,6 +785,12 @@
 .app-chart--gain .app-chart__endpoint {
   stroke: var(--app-gain);
 }
+.app-chart--flat :is(.app-chart__line, .app-chart__endpoint) {
+  stroke: var(--app-text-2);
+}
+.app-chart--flat .app-chart__fill {
+  stop-color: var(--app-text-3);
+}
 .app-chart--quiet .app-chart__line {
   stroke: var(--app-line-2);
 }
@@ -868,11 +831,6 @@
   stroke: var(--app-text-3);
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
-}
-.app-chart__dot {
-  fill: var(--app-text-1);
-  stroke: var(--app-page);
-  stroke-width: 2;
 }
 .app-chart__pill {
   position: absolute;
@@ -941,7 +899,7 @@
   }
 }
 
-/* ── the metal wallet card: darker, blacker metal; the mark cut in; flat, no sheen ── */
+/* ── the metal wallet card: CNC milled obsidian titanium with subtle brushed grain and engraved brand mark ── */
 .app-metal {
   position: relative;
   isolation: isolate;
@@ -950,12 +908,17 @@
   align-content: space-between;
   gap: var(--app-sp-4);
   min-block-size: var(--app-metal-h);
-  padding: var(--app-pad);
+  padding: var(--app-sp-5);
   border-radius: var(--app-r-card);
-  background: var(--app-metal);
-  box-shadow: var(--app-e1-depth);
+  background-color: var(--app-metal);
+  background-image: url('/art/metal-card-tex.webp'), var(--app-brushed);
+  background-size: cover;
+  background-position: center;
+  background-blend-mode: soft-light, normal;
+  box-shadow: var(--app-metal-depth);
 }
 .app-metal--press {
+  box-shadow: var(--app-hair-inset-edge), var(--app-metal-depth);
   inline-size: 100%;
   border: 0;
   text-align: start;
@@ -1020,7 +983,7 @@ html[data-app-sheet='open'] {
   inset: 0 0 -1000vh;
   z-index: 40;
   background: var(--app-veil);
-  backdrop-filter: blur(2px);
+  backdrop-filter: none;
   animation: app-fade var(--app-m-sheet) var(--app-ease);
 }
 .app-sheet {
@@ -1040,7 +1003,6 @@ html[data-app-sheet='open'] {
 @keyframes app-rise {
   from {
     transform: translateY(8px);
-    opacity: 0;
   }
 }
 @keyframes app-fade {
@@ -1073,6 +1035,7 @@ html[data-app-sheet='open'] {
   overflow: auto;
   padding: 0 var(--app-pad) var(--app-sp-3);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-auto-rows: max-content;
   gap: var(--app-sp-3);
   align-content: start;
@@ -1118,7 +1081,7 @@ html[data-app-sheet='open'] {
 .app-veil + .app-sheet > .app-seg button {
   block-size: auto;
   min-block-size: var(--app-seg-h);
-  padding-inline: 0;
+  padding-inline: var(--app-sp-1);
   line-height: var(--app-lh-label);
   white-space: normal;
   overflow-wrap: anywhere;
@@ -1126,7 +1089,7 @@ html[data-app-sheet='open'] {
 .app-seg button[aria-selected='true'] {
   background: var(--app-e2);
   color: var(--app-text-1);
-  box-shadow: var(--app-e2-depth);
+  box-shadow: var(--app-hair-inset-edge), var(--app-e2-depth);
 }
 .app-entry {
   display: grid;
@@ -1173,7 +1136,7 @@ html[data-app-sheet='open'] {
 }
 .app-chips--quick .app-chip {
   background: var(--app-e1);
-  box-shadow: var(--app-e2-depth);
+  box-shadow: var(--app-hair-inset-edge), var(--app-e2-depth);
   color: var(--app-text-1);
   min-inline-size: 56px;
 }
@@ -1459,14 +1422,10 @@ html[data-app-sheet='open'] {
   .app-metal {
     min-block-size: var(--app-metal-h-l);
   }
-  /* on a laptop the bar's Trade key is the screen's one lime key, so page actions go grey */
-  .app-main .app-act--lime .app-act__disc,
-  .app-main .app-key--lime:not(.app-sheet .app-key--lime) {
-    background: var(--app-e2);
-    color: var(--app-text-1);
-  }
-  .app-main .app-key--lime:not(.app-sheet .app-key--lime):hover {
-    background: var(--app-raised-hover);
+  /* Keep secondary page actions quiet while a sheet or native modal dialog is open. */
+  [data-app-sheet='open'] :is(.app-main, .app-scope) .app-key--lime:not(.app-sheet .app-key--lime),
+  :root:has(dialog[open]) :is(.app-main, .app-scope) .app-key--lime:not(dialog[open] .app-key--lime) {
+    box-shadow: var(--app-hair-inset-edge);
   }
   .app-sheet {
     inset: 50% auto auto 50%;
@@ -1476,10 +1435,12 @@ html[data-app-sheet='open'] {
     transform: translate(-50%, -50%);
     animation: app-rise-centre var(--app-m-sheet) var(--app-ease);
   }
+  .app-sheet--wide {
+    inline-size: min(var(--app-sheet-w-wide), calc(100vw - var(--app-sheet-gap)));
+  }
   @keyframes app-rise-centre {
     from {
       transform: translate(-50%, calc(-50% + 8px));
-      opacity: 0;
     }
   }
   .app-sheet__grab {
@@ -1492,8 +1453,197 @@ html[data-app-sheet='open'] {
     display: none;
   }
 }
+/* ── Pure Direction B: open dot-matrix StudioHero & sculptural BentoGrid ── */
+.app-studio {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: var(--app-sp-3);
+  min-inline-size: 0;
+  overflow: hidden;
+  padding: var(--app-sp-5) var(--app-pad) var(--app-sp-4);
+  border-radius: var(--app-r-panel);
+  background-image:
+    radial-gradient(circle at 50% 0%, transparent 0%, var(--app-page) 82%), radial-gradient(var(--app-dot-matrix) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    var(--app-dot-step) var(--app-dot-step);
+  background-position: center;
+}
+.app-studio__stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 100%;
+  block-size: var(--app-studio-art);
+  overflow: hidden;
+}
+.app-studio__art {
+  block-size: var(--app-studio-art);
+  max-block-size: 100%;
+  max-inline-size: 100%;
+  inline-size: auto;
+  object-fit: contain;
+  display: block;
+}
+.app-studio__copy {
+  display: grid;
+  justify-items: center;
+  gap: var(--app-sp-1);
+  max-inline-size: var(--app-palette-w);
+}
+.app-studio__title {
+  letter-spacing: var(--app-track-hero);
+}
+.app-studio__sub {
+  margin: 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-studio__meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--app-sp-2);
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+}
+.app-studio__actions {
+  inline-size: 100%;
+  max-inline-size: var(--app-sheet-w);
+  padding-block-start: var(--app-sp-1);
+}
+
+.app-bento {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--app-gap-panel);
+}
+.app-bento__tile {
+  display: grid;
+  align-content: space-between;
+  gap: var(--app-sp-2);
+  min-inline-size: 0;
+  min-block-size: var(--app-bento-min);
+  padding: var(--app-pad);
+  border: 0;
+  border-radius: var(--app-r-bento);
+  background: var(--app-e1);
+  box-shadow: var(--app-bento-depth);
+  text-align: start;
+  color: var(--app-text-1);
+  transition:
+    background var(--app-m-quick) var(--app-ease),
+    transform var(--app-m-quick) var(--app-ease);
+}
+.app-bento--compact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-sp-2);
+}
+.app-bento--compact > .app-bento__tile {
+  flex: 1 1 max-content;
+  min-block-size: 0;
+  padding: var(--app-sp-2);
+  gap: var(--app-sp-1);
+  border-radius: var(--app-r-panel);
+}
+.app-bento--compact .app-bento__value {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  letter-spacing: normal;
+}
+.app-bento__tile--press {
+  cursor: pointer;
+}
+.app-bento__tile--press:hover {
+  background: var(--app-row-hover);
+}
+.app-bento__tile--press:active {
+  transform: scale(var(--app-press-row));
+}
+.app-bento__tile--wide,
+.app-bento__tile--full {
+  grid-column: 1 / -1;
+}
+.app-bento__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-sp-2);
+}
+.app-bento__label {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-bento__value {
+  min-inline-size: 0;
+  font-size: var(--app-t-title);
+  line-height: var(--app-lh-title);
+  font-weight: var(--app-w-title);
+  letter-spacing: var(--app-track-hero);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.app-bento__visual {
+  display: block;
+}
+.app-bento__meta {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+
+@media (min-width: 1024px) {
+  .app-studio {
+    padding-block: var(--app-sp-6) var(--app-sp-5);
+  }
+  .app-studio__stage,
+  .app-studio__art {
+    block-size: var(--app-studio-art-l);
+  }
+  .app-bento--3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .app-bento--4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .app-bento__tile--wide {
+    grid-column: span 2;
+  }
+  .app-bento__tile--full {
+    grid-column: 1 / -1;
+  }
+  .app-heropanel.app-heropanel--open {
+    background: transparent;
+    box-shadow: none;
+    border-radius: 0;
+    padding: var(--app-sp-2) 0 var(--app-sp-3);
+  }
+  .app-heropanel.app-heropanel--open .app-balance,
+  .app-heropanel.app-heropanel--open .app-chips,
+  .app-heropanel.app-heropanel--open .app-heropanel__keys {
+    padding-inline: 0;
+  }
+}
+
 @media (max-width: 1023.98px) {
   .app-only-laptop {
     display: none;
+  }
+  .app-bento--3 > .app-bento__tile:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-sheet,
+  .app-veil,
+  .app-palette,
+  .app-palette-veil {
+    animation: none;
   }
 }

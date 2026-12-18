@@ -25,7 +25,6 @@ import {
   Known,
   OutcomeLine,
   ReadProblem,
-  TestMark,
   VENUE_POLL_MS,
   useOwner,
   useVenueActions,
@@ -34,7 +33,6 @@ import {
   type ActionResult,
 } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
-import { zoneName } from './time';
 import { spotVenueCopy } from './venue-copy';
 import { useSupportedAssets } from '../../../money';
 import {
@@ -48,7 +46,7 @@ import {
   type ListedPlaces,
 } from './venue-desk';
 import { DeskSessionLine } from '../../venue/VenueSession';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { stamp } from '../../../../shared/time';
 
 const NOTE = { plain: 'lt-note', bad: 'lt-note lt-note-bad' } as const;
 
@@ -78,16 +76,7 @@ function ListedRefusal({ listed, asset, action }: { listed: ListedPlaces | 'load
 
 export function useClock(): (iso: string) => string {
   const { timeZone } = usePreferences();
-  return (iso: string) => {
-    try {
-      const text = dateTimeFormatter({ timeZone: zoneName(timeZone), dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(
-        new Date(iso),
-      );
-      return timeZone === 'device' ? text : `${text} ${timeZone}`;
-    } catch {
-      return iso;
-    }
-  };
+  return (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : stamp(iso, timeZone));
 }
 
 export function flattenSplit(free: string, lot: string): { sell: string; left: string } | null {
@@ -107,7 +96,6 @@ function aboveZero(amount: string): boolean {
 }
 
 export function VenueAccountPanel({
-  status,
   market,
   balances,
   onDeposit,
@@ -132,9 +120,7 @@ export function VenueAccountPanel({
   const rowOf = (asset: string) => balances?.value.find((b) => b.asset === asset) ?? null;
   return (
     <section className="lt-panel" aria-label={t('Venue account')} data-testid="venue-account">
-      <h2 className="lt-panel-title">
-        {t('Venue account')} <TestMark test={status.test} />
-      </h2>
+      <h2 className="lt-panel-title">{t('Venue account')}</h2>
       <p className="lt-note">{t('Venue account note')}</p>
       <VenueWalletRow />
       <DeskSessionLine />
@@ -258,7 +244,7 @@ export function VenueWalletRow() {
   );
 }
 
-export function DepositDialog({ route, test, onClose }: { route: DepositRoute | null; test: boolean; onClose: () => void }) {
+export function DepositDialog({ route, onClose }: { route: DepositRoute | null; onClose: () => void }) {
   const { t } = spotVenueCopy.useCopy();
   const closeLabel = uiCopy.useCopy().t('closeDialog');
   const wallet = useWallet();
@@ -290,7 +276,6 @@ export function DepositDialog({ route, test, onClose }: { route: DepositRoute | 
   return (
     <Sheet open title={t('Deposit title')} onClose={onClose} closeLabel={closeLabel}>
       <div className="lt-stack" data-testid="venue-deposit">
-        <TestMark test={test} />
         {route ? (
           <>
             <p className="lt-note">{t('Deposit why', { asset })}</p>
@@ -411,7 +396,6 @@ export function WithdrawDialog({
     <>
       <Sheet open title={t('Withdraw title')} onClose={onClose} closeLabel={closeLabel}>
         <div className="lt-stack" data-testid="venue-withdraw">
-          <TestMark test={status.test} />
           <ReadProblem failure={summary.failure} venueName={status.venue.displayName} />
           <Field
             label={t('Withdraw amount', { asset: coin })}

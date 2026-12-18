@@ -266,44 +266,6 @@ function toneOf(change: string | null): 'up' | 'down' | 'neutral' {
   return 'neutral';
 }
 
-export interface MoverTileProps {
-  symbol: string;
-  asset?: string;
-  quote?: string;
-  price: string | null;
-  change: string | null;
-  trend?: readonly DecimalString[];
-  trendLabel?: string;
-  href?: string;
-  className?: string;
-}
-
-export function MoverTile({ symbol, asset, quote, price, change, trend, trendLabel, href, className }: MoverTileProps) {
-  const body = (
-    <>
-      <span className="lt-mover-top">
-        <span className="lt-mover-name">
-          <AssetIcon asset={asset ?? symbol} />
-          <span>
-            <span className="lt-market-symbol">{symbol}</span>
-            {quote ? <span className="lt-market-full">/{quote}</span> : null}
-          </span>
-        </span>
-        <Pct value={change} />
-      </span>
-      <Price className="lt-mover-price" value={price} cents />
-      {trend && trend.length > 1 ? <Sparkline values={trend} label={trendLabel ?? symbol} tone={toneOf(change)} size="row" /> : null}
-    </>
-  );
-  return href ? (
-    <a className={clsx('lt-mover', className)} href={href}>
-      {body}
-    </a>
-  ) : (
-    <div className={clsx('lt-mover', className)}>{body}</div>
-  );
-}
-
 export interface StatCell {
   key: string;
   label: React.ReactNode;

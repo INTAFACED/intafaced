@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { sleep } from '@intafaced/contracts/sleep';
 import { Figures, Lines, OptRow, PLine, Skel, StatusWord, TextField, Sheet, PanelLink } from '@intafaced/ui/app';
-import type { Refusal } from '@intafaced/ui/lit/templates';
+import type { Refusal } from '@intafaced/ui/app';
 import type { ProtocolPqAccount, ProtocolPqWithdrawSend } from '@intafaced/contracts/protocol-pq-account';
 import type { VenueDepartures } from '@intafaced/contracts/protocol-venue-account';
 import { leaveTo, navigate } from '../../../app/location';
@@ -83,7 +83,7 @@ export function PqWithdraw(props: {
     const signed = trip && trip.userId === userId && trip.account === owner ? signedBack(window.location.hash, trip.visit) : null;
     return trip && signed ? { trip, signed } : null;
   });
-  const mark = (figure: string) => (ready?.test ? `TEST ${plainDecimal(figure)} USDC` : `${plainDecimal(figure)} USDC`);
+  const mark = (figure: string) => `${plainDecimal(figure)} USDC`;
 
   const refused = (title: string, failure: Failed) => {
     const left = list.resource.status === 'ready' ? mark(list.resource.data.leftToday) : null;
@@ -166,6 +166,7 @@ export function PqWithdraw(props: {
   });
 
   const read = list.resource.status === 'ready' ? list.resource.data : null;
+  const sendsOutLoading = departures.resource.status === 'loading';
   const usable = read ? read.addresses.filter((a) => Number(a.usableAt) * 1000 <= now) : [];
   const sends = departures.resource.status === 'ready' ? (departures.resource.data?.value ?? []) : [];
   return (
@@ -203,7 +204,11 @@ export function PqWithdraw(props: {
                 <li key={address} data-pq-withdraw-to={address.toLowerCase()}>
                   <OptRow name={<Addr>{address}</Addr>}>
                     <div>
-                      <PressKey off={busy !== null} busy={busy === `withdraw:${address.toLowerCase()}`} onPress={() => void ask(address)}>
+                      <PressKey
+                        off={busy !== null || sendsOutLoading}
+                        busy={busy === `withdraw:${address.toLowerCase()}`}
+                        onPress={() => void ask(address)}
+                      >
                         {t('withdrawTo')}
                       </PressKey>
                     </div>
@@ -221,7 +226,7 @@ export function PqWithdraw(props: {
               />
               <div>
                 <PressKey
-                  off={busy !== null}
+                  off={busy !== null || sendsOutLoading}
                   busy={other !== '' && busy === `withdraw:${other.toLowerCase()}`}
                   onPress={() => void ask(other)}
                 >

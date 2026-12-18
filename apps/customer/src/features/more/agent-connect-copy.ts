@@ -32,7 +32,6 @@ const en = {
   status_open: 'Open',
   status_closed: 'Closed',
   status_abandoned: 'Not opened',
-  testLabel: 'TEST',
 
   createTitle: 'Create agent account',
   create: 'Create agent account',

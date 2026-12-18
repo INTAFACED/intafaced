@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react';
-import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import {
   ChooseField,
   Col,
@@ -23,9 +22,8 @@ import {
 import '@intafaced/ui/app/parts-account.css';
 import { AppScope } from '../../shared/app-system';
 import { useSession } from '../session';
-import { Empty, Failure } from './kit-parts';
+import { Failure } from './kit-parts';
 import { ShortReference } from '../../shared/ShortReference';
-import type { ApiClient } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { verificationCopy as copy } from './verification-copy';
 import { VerificationLadder } from './VerificationLadder';
@@ -67,7 +65,7 @@ import { IDENTITY_KYC_SUBMIT, IDENTITY_KYC_STATUS, IDENTITY_KYC_TRADING_CHECKS_R
 import { useMounted, useEventListener } from '../../shared/outside';
 import { useLifetime } from '../../shared/lifetime';
 
-type Original = { owner: string; client: ApiClient; token: string; tier: RequestedTier; country: string; mount: object; path: string };
+type Original = { owner: string; actor: string; tier: RequestedTier; country: string; mount: object; path: string };
 type Known = {
   original: Original;
   local: VerificationOriginal;
@@ -82,7 +80,9 @@ type Problem = 'storage' | 'locks' | 'another' | 'changed' | 'invalidCountry';
 const emptyJournal: VerificationJournal = { records: [], failed: false };
 
 export function Verification() {
-  const { api, userId, session } = useSession();
+  const { api, userId, session, subAccountWaiting } = useSession();
+  const actor = userId ? `${userId}:${session?.subAccountId ?? ''}` : null;
+  const waiting = subAccountWaiting === true;
   const { t, Copy, requestedLocale, languageFor } = copy.useCopy();
   const { timeZone } = usePreferences();
   const page = verificationPageCopy.useCopy();
@@ -121,10 +121,10 @@ export function Verification() {
     running = useRef<Original | null>(null);
   const abort = useRef<AbortController | null>(null),
     form = useRef<HTMLFormElement | null>(null);
-  const current = useRef({ api, userId, token: session?.accessToken });
-  current.current = { api, userId, token: session?.accessToken };
-  const privateContext = useRef({ api, userId });
-  const privateVisible = privateContext.current.api === api && privateContext.current.userId === userId;
+  const current = useRef({ api, userId, actor, waiting });
+  current.current = { api, userId, actor, waiting };
+  const privateContext = useRef({ actor });
+  const privateVisible = privateContext.current.actor === actor;
   const clientVersion = useRef({ api, value: 0 });
   if (clientVersion.current.api !== api) clientVersion.current = { api, value: clientVersion.current.value + 1 };
   const { resource, reload } = useResource<VerificationStatus>(
@@ -147,10 +147,10 @@ export function Verification() {
     if (userId && (event.key === verificationKey(userId) || event.key === null))
       setStored({ owner: userId, value: readVerification(userId) });
   });
-  const [seenActor, setSeenActor] = useState({ api, userId });
-  if (seenActor.api !== api || seenActor.userId !== userId) {
-    setSeenActor({ api, userId });
-    privateContext.current = { api, userId };
+  const [seenActor, setSeenActor] = useState({ api, userId, actor, waiting });
+  if (seenActor.actor !== actor || seenActor.waiting !== waiting || (seenActor.api !== api && !api.canWrite())) {
+    setSeenActor({ api, userId, actor, waiting });
+    privateContext.current = { actor };
     original.current = null;
     abort.current?.abort();
     setReview(null);
@@ -163,25 +163,25 @@ export function Verification() {
     if (seenActor.userId !== null && seenActor.userId !== userId) sheets.close();
     setLimit(50);
     setStored({ owner: userId, value: userId ? readVerification(userId) : emptyJournal });
-  }
+  } else if (seenActor.api !== api) setSeenActor({ api, userId, actor, waiting });
   const sameActor = (intent: Original) =>
     mounted.current &&
     intent.mount === mount.current &&
     current.current.userId === intent.owner &&
-    current.current.api === intent.client &&
-    current.current.token === intent.token &&
+    current.current.actor === intent.actor &&
+    !current.current.waiting &&
     location.pathname === intent.path &&
-    intent.client.canWrite();
+    current.current.api.canWrite();
   const same = (intent: Original) => sameActor(intent) && original.current === intent;
   const journal = stored.owner === userId ? stored.value : userId ? readVerification(userId) : emptyJournal;
   const busy = Boolean(active && sameActor(active));
-  const blocked = !userId || busy || locked || !api.canWrite() || verificationBlocked(journal);
+  const blocked = !userId || busy || locked || waiting || !api.canWrite() || verificationBlocked(journal);
   const visibleKnown = known.filter((receipt) => sameActor(receipt.original));
   function sync(owner: string) {
     if (mounted.current && current.current.userId === owner) setStored({ owner, value: readVerification(owner) });
   }
   function open() {
-    if (blocked || !userId || !session || (running.current && sameActor(running.current))) return;
+    if (blocked || !userId || !actor || (running.current && sameActor(running.current))) return;
     const latest = readVerification(userId);
     setStored({ owner: userId, value: latest });
     if (verificationBlocked(latest)) {
@@ -195,8 +195,7 @@ export function Verification() {
     }
     const intent: Original = {
       owner: userId,
-      client: api,
-      token: session.accessToken,
+      actor,
       tier: chosenTier,
       country: normalized,
       mount: mount.current,
@@ -254,7 +253,7 @@ export function Verification() {
         sync(intent.owner);
         if (!same(intent)) return;
         const answer = await callAs(
-          intent.client,
+          current.current.api,
           IDENTITY_KYC_SUBMIT,
           { tier: intent.tier, jurisdiction: intent.country },
           verificationReply(intent.owner, intent.tier),
@@ -346,22 +345,24 @@ export function Verification() {
   }
   if (!userId)
     return (
-      <FlowTemplate
-        title={t('title')}
-        state={{ kind: 'ready' }}
-        step={
-          <Empty
-            title={t('signIn')}
-            action={
-              <a data-testid="text-link" className="lt-link" href="/login?redirect=%2Fverification">
-                <Copy k="signIn" />
-              </a>
-            }
-          >
-            <Copy k="guest" />
-          </Empty>
-        }
-      />
+      <AppScope>
+        <div data-route="verification" className="app-grid">
+          <PageHead title={t('title')} />
+          <Col span={12}>
+            <Panel>
+              <Note
+                name={t('signIn')}
+                sub={<Copy k="guest" />}
+                keys={
+                  <Key variant="lime" href="/login?redirect=%2Fverification">
+                    <Copy k="signIn" />
+                  </Key>
+                }
+              />
+            </Panel>
+          </Col>
+        </div>
+      </AppScope>
     );
   const support = (
     <a className="app-link" href="/support">
@@ -491,7 +492,7 @@ export function Verification() {
             ? page.t('heldLine', { level: t(nextLevel) })
             : page.t('topLine');
   const bank = (
-    <Panel title={trading.t('bankTitle')} headingId="verification-bank-title" testId="verification__bank">
+    <Panel surface="ledger" title={trading.t('bankTitle')} headingId="verification-bank-title" testId="verification__bank">
       <div data-testid="verification__list" aria-label={t('records')}>
         {resource.status === 'loading' ? (
           <Skel rows={1} />
@@ -567,7 +568,7 @@ export function Verification() {
     </li>
   );
   const documents = (
-    <Panel title={page.t('documents')} headingId="verification-documents-title">
+    <Panel surface="ledger" title={page.t('documents')} headingId="verification-documents-title">
       <Rows>
         <li>
           <Row lead={<Icon name="people" small />} name={page.t('whoSees')} sub={page.t('whoSeesSub')} />

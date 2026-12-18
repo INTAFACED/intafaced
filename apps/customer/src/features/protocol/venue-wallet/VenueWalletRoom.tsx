@@ -40,7 +40,8 @@ import { NetworkSwitch } from './NetworkSwitch';
 import { ProfitLock, type ProfitLockSign } from './ProfitLock';
 import { useVenueMode, venueApi } from '../../trade';
 import { sleep as pause } from '@intafaced/contracts/sleep';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 
 const FOLLOW_MS = 120_000;
 const FOLLOW_EVERY_MS = 1_500;
@@ -186,6 +187,7 @@ export function VenueWalletPage() {
 }
 
 export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number } = {}) {
+  const { timeZone } = usePreferences();
   const { t } = venueWalletCopy.useCopy();
   const { api, userId } = useSession();
   const venue = useMemo(() => createVenueWalletApi(api), [api]);
@@ -599,7 +601,7 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
   }, [userId, status.resource, status.reload, refusal, t]);
 
   const current = connection && !expired && !blocked ? 2 : message ? 1 : 0;
-  const time = (iso: string) => localeDateTime(new Date(iso));
+  const time = (iso: string) => stamp(iso, timeZone);
 
   return (
     <FlowTemplate

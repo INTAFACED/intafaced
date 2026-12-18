@@ -9,6 +9,8 @@ import { testBanner } from './deployment/test-banner.mjs';
 import { TEST_BUDGET, workerPool } from '../../tooling/vitest/budget.mjs';
 import { clockTests } from './scripts/clock-readers.mjs';
 import { copyLanguages } from './scripts/copy-languages.mjs';
+import { copyCoins } from '../../packages/ui/vite-coins.mjs';
+import { copyArt } from '../../packages/ui/vite-art.mjs';
 import { stripContracts } from './scripts/strip-contracts.mjs';
 
 export function assertLocalTestBuildAllowed(mode: string, env: Record<string, string | undefined>): void {
@@ -175,13 +177,18 @@ export const FEATURE_ENTRY = /\/src\/features\/[^/]+\/index\.ts$/;
 const UI_DIST = /\/packages\/ui\/dist\/.+\.js$/;
 const EXCHANGE_CONTRACT = /\/packages\/exchange-contract\/dist\/.+\.js$/;
 
+const SETTLE_IMPORTS = fileURLToPath(new URL('./scripts/settle-imports-setup.mjs', import.meta.url));
+
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ['VITE_', 'INTAFACED_']), ...process.env };
   assertLocalTestBuildAllowed(mode, env);
+  const clock = clockTests('app');
   return {
     esbuild: { jsx: 'automatic' },
     plugins: [
       copyLanguages(),
+      copyCoins(),
+      copyArt(),
       stripContracts(env),
       noNodeBuiltins(),
       tailwindcss(),
@@ -222,7 +229,8 @@ export default defineConfig(({ mode }) => {
     },
     test: {
       ...TEST_BUDGET,
-      ...clockTests('app'),
+      ...clock,
+      setupFiles: [SETTLE_IMPORTS, ...('setupFiles' in clock ? clock.setupFiles : [])],
       pool: workerPool(),
     },
   };

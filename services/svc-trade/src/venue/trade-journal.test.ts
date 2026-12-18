@@ -894,6 +894,137 @@ describe('trade journal: the read and its own record', () => {
     expect(j.trades.length).toBeGreaterThan(0);
     expect(store.rows.size).toBe(1);
   });
+
+  describe("J-portfolio-18 #3 #15942: a minute the trade shares with the person's other trade reads from the venue's time-stamped prints", () => {
+    const x = (hhmmss: string) => new Date(`2026-11-20T19:${hhmmss}Z`);
+    const sharedFills = [
+      fill({ fillId: 'l1', symbol: 'XJRN-PERP', side: 'buy', price: a('100'), amount: a('1'), filledAt: x('22:30.000') }),
+      fill({
+        fillId: 'l2',
+        symbol: 'XJRN-PERP',
+        side: 'sell',
+        price: a('90.5'),
+        amount: a('1'),
+        filledAt: x('23:07.100'),
+        realisedPnl: a('-9.5'),
+      }),
+      fill({ fillId: 's1', symbol: 'XJRN-PERP', side: 'buy', price: a('100'), amount: a('1'), filledAt: x('23:11.563') }),
+      fill({ fillId: 's2', symbol: 'XJRN-PERP', side: 'buy', price: a('98'), amount: a('1'), filledAt: x('23:40.000') }),
+      fill({
+        fillId: 's3',
+        symbol: 'XJRN-PERP',
+        side: 'sell',
+        price: a('102'),
+        amount: a('1'),
+        filledAt: x('24:10.000'),
+        realisedPnl: a('3'),
+      }),
+      fill({
+        fillId: 's4',
+        symbol: 'XJRN-PERP',
+        side: 'sell',
+        price: a('104'),
+        amount: a('1'),
+        filledAt: x('24:30.000'),
+        realisedPnl: a('5'),
+      }),
+    ];
+    const minute = (mm: string, low: string, high: string): VenueCandle => ({
+      openAt: x(`${mm}:00.000`),
+      openPrice: a(low),
+      highPrice: a(high),
+      lowPrice: a(low),
+      closePrice: a(high),
+      baseVolume: a('1'),
+    });
+    const sharedCandles = [minute('22', '100', '100'), minute('23', '90.5', '100'), minute('24', '102', '104')];
+    const printOf = (f: UserVenueFill) => ({
+      tradeId: f.fillId,
+      symbol: f.symbol,
+      price: f.price,
+      amount: f.amount,
+      takerSide: f.side,
+      tradedAt: f.filledAt,
+    });
+    const allPrints = sharedFills.map(printOf).reverse();
+    const sharedVenue = (over: Partial<JournalVenue>) =>
+      venue({
+        markets: async () => ({
+          venueId: 'hl-test',
+          asOf: x('30:00.000'),
+          value: [partial<UserVenueMarket>({ symbol: 'XJRN-PERP', kind: 'perpetual' })],
+        }),
+        fills: async () => ({ venueId: 'hl-test', asOf: x('30:00.000'), value: sharedFills }),
+        positions: async () => ({ venueId: 'hl-test', asOf: x('30:00.000'), value: [] }),
+        orderHistory: async () => ({ venueId: 'hl-test', asOf: x('30:00.000'), value: [] }),
+        fundingPayments: async () => ({ venueId: 'hl-test', asOf: x('30:00.000'), value: [] }),
+        candles: async () => ({ venueId: 'hl-test', asOf: x('30:00.000'), value: sharedCandles }),
+        ...over,
+      });
+    const read = async (v: JournalVenue) => {
+      clock = x('30:00.000');
+      const j = await answered(readTradeJournal(deps(v), { owner: account.owner, since: '2026-11-20T19:00:00.000Z', limit: 50 }, 'user-1'));
+      return Object.fromEntries(j.trades.map((t) => [t.fills[0]!.fillId, t.excursion]));
+    };
+
+    // Catches: the journal taking the 1-minute candle's low from the person's own earlier close in the minute a trade opened; every type and candle-only test passes while the figure is another trade's price.
+    it('the scaled trade opened after the earlier 90.5 close reads its MAE at 98, its own lowest price while open', async () => {
+      const ex = await read(sharedVenue({ trades: async () => ({ venueId: 'hl-test', asOf: x('30:00.000'), value: allPrints }) }));
+      expect(ex.s1).toMatchObject({ complete: true, mae: { price: '98', perUnit: '1', usd: '2', pct: '1.01' }, mfe: { price: '104' } });
+      expect(ex.l1).toMatchObject({ complete: true, mae: { price: '90.5' }, mfe: { price: '100' } });
+    });
+
+    // Catches: a fix that drops a whole shared minute or the edge another trade explains, losing a real in-trade print (the 94 that J-portfolio-19 #3 rests on); only a shared-minute read with its own print catches it.
+    it('a print made inside the trade in a shared minute still counts (J-portfolio-19 WON at 94 beside LOST at 90.5)', async () => {
+      const fills = [
+        fill({ fillId: 'w1', symbol: 'XJRN-PERP', side: 'buy', price: a('100'), amount: a('1'), filledAt: x('23:05.000') }),
+        fill({
+          fillId: 'w2',
+          symbol: 'XJRN-PERP',
+          side: 'sell',
+          price: a('103'),
+          amount: a('1'),
+          filledAt: x('23:30.000'),
+          realisedPnl: a('3'),
+        }),
+        fill({ fillId: 'l1', symbol: 'XJRN-PERP', side: 'buy', price: a('100'), amount: a('1'), filledAt: x('23:40.000') }),
+        fill({
+          fillId: 'l2',
+          symbol: 'XJRN-PERP',
+          side: 'sell',
+          price: a('90.5'),
+          amount: a('1'),
+          filledAt: x('23:50.000'),
+          realisedPnl: a('-9.5'),
+        }),
+      ];
+      const prints = [
+        ...fills.map(printOf),
+        { tradeId: 'p94', symbol: 'XJRN-PERP', price: a('94'), amount: a('0.1'), takerSide: 'sell' as const, tradedAt: x('23:20.000') },
+      ].sort((p, q) => q.tradedAt.getTime() - p.tradedAt.getTime());
+      const ex = await read(
+        sharedVenue({
+          fills: async () => ({ venueId: 'hl-test', asOf: x('30:00.000'), value: fills }),
+          candles: async () => ({ venueId: 'hl-test', asOf: x('30:00.000'), value: [minute('23', '90.5', '103')] }),
+          trades: async () => ({ venueId: 'hl-test', asOf: x('30:00.000'), value: prints }),
+        }),
+      );
+      expect(ex.w1).toMatchObject({ complete: true, mae: { price: '94' }, mfe: { price: '103' } });
+      expect(ex.l1).toMatchObject({ complete: true, mae: { price: '90.5' }, mfe: { price: '100' } });
+    });
+
+    // Catches: a venue without prints (or whose prints no longer reach the shared minute) still showing a figure built from the other trade's price, instead of "incomplete" as J-portfolio-18 #3 says for data it lacks.
+    it('with no prints reaching back over the shared minute, MAE and MFE read "incomplete", never the other trade\'s price', async () => {
+      const late = allPrints.filter((p) => p.tradedAt.getTime() > x('23:20.000').getTime());
+      const refused = async () => {
+        throw new VenueRefusalError({ venueId: 'hl-test', code: 'not_offered', detail: 'this venue publishes no trade prints' });
+      };
+      for (const trades of [undefined, refused, async () => ({ venueId: 'hl-test', asOf: x('30:00.000'), value: late })]) {
+        const ex = await read(sharedVenue({ trades }));
+        expect(ex.s1).toEqual({ interval: '1m', complete: false, mae: null, mfe: null });
+      }
+    });
+  });
 });
 
 describe('trade journal: the "keeping my rules" line (J-portfolio-19)', () => {

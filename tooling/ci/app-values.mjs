@@ -26,7 +26,13 @@ export const LIT_LIME = [
   '--lit-link-1',
 ];
 const LIME_PLACE = /\.app-key--lime\b|\.app-act--lime\b|\[aria-current|\[aria-pressed=(['"])true\1\]|gain/;
-const GLOW = { token: '--app-glow', place: /^\.app-shell$/ };
+const AMBIENT = [
+  { token: '--app-glow', place: /^\.app-shell$/ },
+  {
+    token: '--app-e3-depth',
+    place: /^\.(?:app-tabbar|app-sheet|app-palette|app-finder|app-chart__pill|app-pnlchart__pill)$/,
+  },
+];
 const LIME_CLASS_HOME = {
   'app-key--lime': 'packages/ui/src/app/components/key.tsx',
   'app-act--lime': 'packages/ui/src/app/components/quick-actions.tsx',
@@ -158,7 +164,10 @@ export function judgeCss(path, text, lime) {
     const used = [...d.value.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]).filter((n) => lime.has(n));
     if (used.length && !d.keyframes) {
       const parts = d.selector.split(',').map((s) => s.trim());
-      const ok = used.every((n) => (n === GLOW.token ? parts.every((s) => GLOW.place.test(s)) : parts.every((s) => LIME_PLACE.test(s))));
+      const ok = used.every((n) => {
+        const ambient = AMBIENT.find((a) => a.token === n);
+        return ambient ? parts.every((s) => ambient.place.test(s)) : parts.every((s) => LIME_PLACE.test(s));
+      });
       if (!ok) say(`lime (${used.join(', ')}) on "${d.selector}": only the lime key, the chosen tab or chip, or a gain`);
     }
     if (used.length && d.keyframes && !/gain/.test(d.selector)) say(`lime (${used.join(', ')}) in an animation that is not a gain's`);
@@ -199,10 +208,13 @@ const SCREEN = /^apps\/customer\/src\/.+\.tsx?$/;
 const COIN_PART = 'use <Coin asset={…}> from @intafaced/ui/app';
 const NUMBER_PART = 'use num from apps/customer/src/data/figures.ts';
 const NAME_PART = 'use marketName from apps/customer/src/data/market-name.ts';
+const DATE_PART = 'use dates from apps/customer/src/data/dates.ts';
+const DATE_HOME = /^apps\/customer\/src\/(?:data\/dates\.ts|shared\/time\.ts)$/;
 const HAND_LETTER = /(?:\.(?:slice|substring|substr)\(0,\s*1\)|\.charAt\(0\)|\[0\]!?\??\.toUpperCase\(\))/;
 const HAND_LOGO = /(?<![\w-])app-coin(?![\w-])|<(?:AssetIcon|CoinMark|CoinArt)\b|@web3icons|\b(?:coin|gradient)Art\b/;
 const HAND_NUMBER =
   /\b(?:fmt(?:Usd|UsdChange|ChangeLine|Price|Amount|Pct|PctPoints)|display(?:Amount|Cents)|usdDisplay|tokenAmount|priceText|amountText|numberFormatter|localeNumber|format(?:Number|Money|Percent|Price|Usd)|shownUsd|AppHeroFigure)\b|\.toFixed\(|\.toLocaleString\(|\bIntl\.NumberFormat\b/;
+const HAND_DATE = /\bIntl\.DateTimeFormat\b|\.(?:toLocaleDateString|toLocaleTimeString)\s*\(|\blocaleDateTime\b|\bdateTimeFormatter\b/;
 const CODE = /(?:[\w$)\]!?.]*\.)(?:symbol|marketId)/.source;
 const RAW_CODE = [
   new RegExp(`(?:^|[^=])>\\s*(?:[^<>{}]*\\{[^{}]*\\}\\s*)*\\{\\s*${CODE}\\s*\\}`),
@@ -210,21 +222,22 @@ const RAW_CODE = [
   new RegExp(`(?<![\\w-])(?:name|sub|label|title|market|note)=\\{\\s*${CODE}\\s*\\}`),
 ];
 
-export function judgeFigures(path, text) {
+export function judgeFigures(path, text, { inAppGraph = false } = {}) {
   const findings = [];
-  if (!SCREEN.test(path) || !IMPORTS_APP.test(text)) return findings;
+  if (!SCREEN.test(path) || (!inAppGraph && !IMPORTS_APP.test(text))) return findings;
   text.split('\n').forEach((code, i) => {
     const say = (kind) => findings.push({ path, line: i + 1, kind, text: code.trim() });
     if (/^\s*(?:\/\/|\*|\/\*)/.test(code)) return;
     if (HAND_LETTER.test(code) || HAND_LOGO.test(code)) say(`hand-made logo or letter: ${COIN_PART}`);
     if (HAND_NUMBER.test(code)) say(`number formatted outside the number part: ${NUMBER_PART}`);
+    if (!DATE_HOME.test(path) && HAND_DATE.test(code)) say(`ad-hoc date formatter: ${DATE_PART}`);
     if (RAW_CODE.some((re) => re.test(code))) say(`raw market code shown as a name: ${NAME_PART}`);
   });
   return findings;
 }
 
-export function judge(path, text, lime) {
-  return path.endsWith('.css') ? judgeCss(path, text, lime) : [...judgeScript(path, text, lime), ...judgeFigures(path, text)];
+export function judge(path, text, lime, opts) {
+  return path.endsWith('.css') ? judgeCss(path, text, lime) : [...judgeScript(path, text, lime), ...judgeFigures(path, text, opts)];
 }
 
 export function appFiles(root, listed, read = (f) => readFileSync(join(root, f), 'utf8')) {
@@ -247,9 +260,11 @@ export function appFiles(root, listed, read = (f) => readFileSync(join(root, f),
 const CUSTOMER = /^apps\/customer\/.+\.(?:css|tsx?|mjs|html)$/;
 const UI = /^packages\/ui\/src\/.+\.(?:css|tsx?|mjs)$/;
 const NOT_COUNTED =
-  /\.test\.|\.spec\.|\.pw\.|\/__tests__\/|\/tests?\/|\/fixtures?\/|\/render-record\/|\.d\.ts$|^packages\/ui\/src\/(?:theme\/|tokens\.|lit\/tokens\.ts$|lit\/lit\.css$)/;
-const IMPORTS_LIT = /from\s+['"](?:@intafaced\/ui\/(?:src\/)?lit(?:\/[\w./-]+)?|(?:\.{1,2}\/)+(?:[\w-]+\/)*shared\/ui(?:\/[\w./-]+)?)['"]/;
-const SPEC = /(?:import|export)\s+(?:[^'";]*?\s+from\s+)?['"](\.{1,2}\/[^'"]+)['"]|@import\s+(?:url\()?['"](\.{1,2}\/[^'"]+)['"]/g;
+  /\.test\.|\.spec\.|\.pw\.|\/__tests__\/|\/tests?\/|\/fixtures?\/|\/render-record\/|\/vendor\/|\.d\.ts$|^packages\/ui\/src\/(?:theme\/|tokens\.|lit\/tokens\.ts$|lit\/lit\.css$)/;
+const IMPORTS_LIT =
+  /(?:from\s+|import\s+)['"](?:@intafaced\/ui\/(?:src\/)?lit(?:\/[\w./-]+)?|(?:\.{1,2}\/)+(?:[\w-]+\/)*shared\/ui(?:\/[\w./-]+)?)['"]/;
+const SPEC =
+  /(?:import|export)\s+(?:[^'";]*?\s+from\s+)?['"](\.{1,2}\/[^'"]+)['"]|import\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)|@import\s+(?:url\()?['"](\.{1,2}\/[^'"]+)['"]/g;
 
 const resolveIn = (have, from, spec) => {
   const p = normalize(join(dirname(from), spec));
@@ -267,7 +282,7 @@ export function appGraph(texts) {
     if (seen.has(f)) continue;
     seen.add(f);
     for (const m of texts[f].matchAll(SPEC)) {
-      const to = resolveIn(have, f, m[1] ?? m[2]);
+      const to = resolveIn(have, f, m[1] ?? m[2] ?? m[3]);
       if (to && to.startsWith('apps/customer/') && !NOT_COUNTED.test(to)) todo.push(to);
     }
   }
@@ -294,6 +309,12 @@ export function backlog(texts, lime = new Set()) {
       );
     if (/^apps\/customer\/.+\.tsx?$/.test(f) && IMPORTS_APP.test(texts[f]) && IMPORTS_LIT.test(texts[f]))
       add('app and lit parts in one file', f);
+    if (/^apps\/customer\/src\/.+\.(?:tsx?|mjs)$/.test(f) && !DATE_HOME.test(f))
+      add(
+        'ad-hoc date formatter outside dates.ts',
+        f,
+        nonComment(f).reduce((n, l) => n + (HAND_DATE.test(l) ? 1 : 0), 0),
+      );
     if (f.endsWith('.css') && !f.startsWith('packages/ui/src/app/'))
       add(
         '.app-* part restyled outside packages/ui',
@@ -322,7 +343,11 @@ export function backlog(texts, lime = new Set()) {
   const own = new Set(appFiles(null, Object.keys(texts), (f) => texts[f]));
   for (const f of own) add('raw value in the APP system', f, judgeMore(f, texts[f]).length);
   for (const f of appGraph(texts))
-    if (!own.has(f)) add('raw value in the APP system', f, judge(f, texts[f], lime).length + judgeMore(f, texts[f]).length);
+    if (!own.has(f)) {
+      add('raw value in the APP system', f, judge(f, texts[f], lime, { inAppGraph: true }).length + judgeMore(f, texts[f]).length);
+      if (/^apps\/customer\/.+\.tsx?$/.test(f) && !f.includes('/perps/') && IMPORTS_LIT.test(texts[f]))
+        add('lit import in APP screen graph', f);
+    }
   return out;
 }
 

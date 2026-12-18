@@ -30,23 +30,26 @@ type Row = {
   ip_allowlist: string[] | null;
 };
 
+const inlineSchema1 = z.object({ limit: z.number().int().min(1).max(200) }).strict();
+const inlineSchema2 = z
+  .object({
+    apps: z.array(connectedApp),
+    oauth: z.object({
+      grants: z.array(z.never()),
+      available: z.literal(false),
+      reason: z.literal('no-third-party-app-can-be-authorised'),
+    }),
+  })
+  .strict();
+const inlineSchema3 = z.object({ keyId: z.string().guid() }).strict();
+const inlineSchema4 = z.object({ keyId: z.string().guid(), revoked: z.literal(true), alreadyRevoked: z.boolean() }).strict();
+
 export function createGrantsRouter(sql: Sql) {
   return router({
     grants: router({
       list: scopedProcedure('identity:read')
-        .input(z.object({ limit: z.number().int().min(1).max(200) }).strict())
-        .output(
-          z
-            .object({
-              apps: z.array(connectedApp),
-              oauth: z.object({
-                grants: z.array(z.never()),
-                available: z.literal(false),
-                reason: z.literal('no-third-party-app-can-be-authorised'),
-              }),
-            })
-            .strict(),
-        )
+        .input(inlineSchema1)
+        .output(inlineSchema2)
         .query(async ({ ctx, input }) => {
           const rows = await sql<Row[]>`
             SELECT id, name, key_prefix, scopes, mode, created_at, last_used_at, expires_at, domain_whitelist, ip_allowlist
@@ -75,8 +78,8 @@ export function createGrantsRouter(sql: Sql) {
         }),
 
       revoke: scopedProcedure('identity:write')
-        .input(z.object({ keyId: z.string().guid() }).strict())
-        .output(z.object({ keyId: z.string().guid(), revoked: z.literal(true), alreadyRevoked: z.boolean() }).strict())
+        .input(inlineSchema3)
+        .output(inlineSchema4)
         .mutation(async ({ ctx, input }) => {
           const updated =
             revokeCauseOf(ctx.principal) === 'delegate'

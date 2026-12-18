@@ -13,6 +13,7 @@ import {
 import { defineCopy } from '../../../shared/i18n';
 import type { ApiResult } from '../../../shared/api';
 import { useResource, type Resource } from '../../../shared/resource';
+import { utcMonth } from '../../../shared/time';
 import { useSession } from '../../session';
 import { StepUpConfirm } from '../StepUpConfirm';
 import { useHeldId } from '../business-team/held-id';
@@ -184,7 +185,7 @@ export function BusinessBooksRoom() {
 function Books({ overview: o, reloadTop, t }: { overview: z.infer<typeof businessBooksOverviewSchema>; reloadTop: () => void; t: T }) {
   const { api } = useSession();
   const accountId = o.account.id;
-  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(() => utcMonth(Date.now()));
   const [rev, setRev] = useState(0);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<Failed | null>(null);

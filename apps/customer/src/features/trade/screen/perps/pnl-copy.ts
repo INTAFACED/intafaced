@@ -27,6 +27,7 @@ export const pnlCopy = defineCopy('trade.perps.pnl', {
   'Trades bound trades': { one: '{count} trade', other: '{count} trades' },
   'Trades bound days': { one: 'day', other: '{count} days' },
   'Trades none': 'No closed trades in this time.',
+  'Trades not signed': 'No closed trades here. They show after you trade from this wallet on the desk.',
   'Trades no wallet': 'Connect the wallet your venue account belongs to, and its closed trades show here.',
   'Trades signed out': 'Sign in to see your closed trades.',
   'Sign in': 'Sign in',

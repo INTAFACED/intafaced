@@ -3,11 +3,10 @@ import { NOTIFY_STATUS_PAGE_READ } from '@intafaced/contracts/notify-status-page
 import { SUPPORT_LIST_MINE } from '@intafaced/contracts/support-customer-procedures';
 import { checkOfficialChannel } from '@intafaced/contracts/support-official-channels';
 import { SUPPORT_OFFICIAL_CHANNELS } from '@intafaced/contracts/support-official-channels-procedures';
-import { CardNote, Icon, Key, Panel, Row, Rows, StatusWord, Tag, TextField, type IconName } from '@intafaced/ui/app';
+import { CardNote, Icon, Key, Panel, Row, Rows, StatusWord, TextField, type IconName } from '@intafaced/ui/app';
 import { safeReturnTo } from '../../../app/navigation';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
-import { isTestBuild } from '../../../shared/test-build';
 import { stamp } from '../../../shared/time';
 import { useSession } from '../../session';
 import {
@@ -156,6 +155,7 @@ export function MyRequests({ requests }: { requests: ReturnType<typeof useMyRequ
     .slice(0, REQUESTS_SHOWN);
   return (
     <Panel
+      surface="ledger"
       title={title}
       count={openCount === null ? undefined : t('openCount', { count: openCount })}
       testId="help-requests"
@@ -285,17 +285,9 @@ export function AskAPerson({ query = '', found = true }: { query?: string; found
   const [asking, setAsking] = useState(false);
   const prompt = useId();
   const sub = contact.replyTime ? (
-    <>
-      <span lang="und" data-testid="support-reply-time">
-        {contact.replyTime}
-      </span>
-      {isTestBuild() ? (
-        <>
-          {' '}
-          <Tag test>TEST</Tag>
-        </>
-      ) : null}
-    </>
+    <span lang="und" data-testid="support-reply-time">
+      {contact.replyTime}
+    </span>
   ) : (
     t('sendRequestSub')
   );
@@ -326,7 +318,7 @@ export function OfficialCheck() {
   const answer = asked && list ? checkOfficialChannel(list, asked) : null;
   const ours = answer?.verdict === 'official';
   return (
-    <Panel headingId={heading} title={<a href="/help/official-channels">{t('official')}</a>} testId="help-official">
+    <Panel surface="ledger" headingId={heading} title={<a href="/help/official-channels">{t('official')}</a>} testId="help-official">
       <div className="app-checkdomain">
         <form className="app-checkdomain__form" onSubmit={submit} noValidate>
           <TextField

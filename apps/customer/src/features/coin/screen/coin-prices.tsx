@@ -60,24 +60,26 @@ export function VenueChartScope({ head, children }: { head: ReactNode; children:
   const read = useVenueChartMarkets();
   if (read.status === 'loading')
     return (
-      <section className="app-panel app-heropanel coin-hero" aria-busy="true">
+      <section className="app-panel app-heropanel" aria-busy="true">
         <div className="app-balance">{head}</div>
-        <div className="coin-wait">
+        <div className="app-chartwrap">
           <Skel rows={3} label={t('Loading the chart')} />
         </div>
       </section>
     );
   if (read.status !== 'ready')
     return (
-      <section data-testid="coin-chart-problem" className="app-panel app-heropanel coin-hero">
+      <section data-testid="coin-chart-problem" className="app-panel app-heropanel">
         <div className="app-balance">{head}</div>
-        {read.status === 'error' ? (
-          <Problem load={read} title={t('Couldn’t load the chart')} />
-        ) : (
-          <div data-kind="refused">
-            <Fail name={t('Couldn’t load the chart')} sub={refusalCopy(VENUE_DOOR_OFF).body} />
-          </div>
-        )}
+        <div style={{ gridColumn: '1 / -1' }}>
+          {read.status === 'error' ? (
+            <Problem load={read} title={t('Couldn’t load the chart')} />
+          ) : (
+            <div data-kind="refused">
+              <Fail name={t('Couldn’t load the chart')} sub={refusalCopy(VENUE_DOOR_OFF).body} />
+            </div>
+          )}
+        </div>
       </section>
     );
   return <ChartSourceContext.Provider value={read.data}>{children}</ChartSourceContext.Provider>;

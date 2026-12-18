@@ -1,7 +1,8 @@
 <div>
-<div class="if-app web3-app" data-shell="web3">
+<div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<header data-testid="tb" class="tb web3-bar" data-obscures="top">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
 <svg data-slot="brand-lockup" data-layout="horizontal" viewBox="0 0 6310.5 1000" width="151.45" height="24" fill="currentColor" focusable="false" aria-hidden="true">
@@ -12,41 +13,25 @@
 </svg>
 </span>
 </a>
-<nav class="web3-switch" aria-label="Switch between the Exchange and Web3">
-<a href="/">Exchange</a>
-<a href="/wallet/embedded" aria-current="page">Web3</a>
+<nav aria-label="Main navigation">
+<a href="/home">Home</a>
+<a href="/trade/futures">Trade</a>
+<a href="/money" aria-current="page">Money</a>
+<a href="/uc/account">Account</a>
+<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
-<nav data-testid="tb-nav" class="tb-nav" aria-label="Web3 navigation">
-<ul>
-<li data-testid="tb-item" class="tb-item">
-<a data-testid="tb-tab" class="tb-tab" href="/dex">Swap</a>
-</li>
-<li data-testid="tb-item" class="tb-item">
-<a data-testid="tb-tab" class="tb-tab" href="/dex/pools">Pools</a>
-</li>
-<li data-testid="tb-item" class="tb-item">
-<a data-testid="tb-tab" class="tb-tab" href="/dex/positions">Positions</a>
-</li>
-<li data-testid="tb-item" class="tb-item">
-<a data-testid="tb-tab" class="tb-tab" href="/wallet" aria-current="page">Wallet</a>
-</li>
-<li data-testid="tb-item" class="tb-item">
-<a data-testid="tb-tab" class="tb-tab" href="/chain">Explorer</a>
-</li>
-<li data-testid="tb-item" class="tb-item">
-<a data-testid="tb-tab" class="tb-tab" href="/protocol">Protocol</a>
-</li>
-</ul>
-</nav>
-<nav class="web3-tools" aria-label="Web3 tools">
-<a class="tb-tab" href="/quant/editor">Algo dev</a>
-</nav>
-<div data-testid="tb-right" class="tb-right web3-chips">
-<span class="web3-chip" data-chip="network" role="status" title="Network unreachable · The Protocol service did not answer">Network unreachable · The Protocol service did not answer</span>
-<span class="web3-chip web3-chip--pill" data-chip="label">Not INTACHAIN · not audited</span>
-<span class="web3-chip" data-chip="wallet">No wallet connected</span>
+<span class="app-topbar-l__space">
+</span>
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search markets and screens" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search markets and screens</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
 </div>
-<div class="tb-right web3-keys">
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
 <path d="M10.268 21a2 2 0 0 0 3.464 0">
@@ -58,23 +43,28 @@
 </span>
 </button>
 <div class="tb-account">
-<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
-<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
-</path>
-<circle cx="12" cy="7" r="4">
-</circle>
-</svg>
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
+<span aria-hidden="true">TE</span>
 </button>
 </div>
-</div>
 </header>
-<main id="main" tabindex="-1">
+<header class="app-topbar-p" data-obscures="top">
+<a class="app-iconkey" href="/money" aria-label="Back to Money">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+</path>
+</svg>
+</a>
+<h1 class="app-title">Wallet</h1>
+</header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<div class="desk-room">
 <div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
 <header class="lt-title-row">
 <div>
 <h1 class="lt-title">My wallet</h1>
-<p class="lt-description">Your own self-custody wallet, made with a passkey. No seed phrase to write down.</p>
+<p class="lt-description">Passkey-owned self-custody wallet.</p>
 </div>
 <div class="lt-room-action">
 <a href="/wallet">Wallet</a>
@@ -90,7 +80,7 @@
 <div class="lt-col-main">
 <section class="lt-region" data-region="step" aria-label="This step">
 <section data-panel="embedded-wallet">
-<p data-embedded-provider="true">Your wallet’s key is kept by TEST passkey provider. Only you can sign with it, after your passkey.</p>
+<p data-embedded-provider="true">Your wallet’s key is kept by Demo passkey provider. Only you can sign with it, after your passkey.</p>
 <p>There is no seed phrase. Your passkey on your device is what lets you sign.</p>
 </section>
 </section>
@@ -102,63 +92,41 @@
 <section class="lt-region" data-region="summary" aria-label="Summary">
 <div>
 <h2>What you get</h2>
-<p>One wallet per person. Pressing Create again gives the same wallet.</p>
-<p>Your key never reaches INTAFACED. Every signature is yours, after your passkey.</p>
-<p>On a new device, the same wallet signs once your passkey or recovery passkey passes.</p>
+<p>One passkey wallet per account.</p>
+<p>INTAFACED never receives your key.</p>
+<p>Sign on new devices with your passkey.</p>
 </div>
 </section>
 </div>
 </div>
 </div>
 </div>
+</div>
+</div>
 </main>
-<nav class="mobile-doors web3-doors" data-obscures="bottom" aria-label="Web3 sections on phone">
-<a href="/dex">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-repeat-2" aria-hidden="true" focusable="false">
-<path d="m2 9 3-3 3 3">
+<nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
+<a href="/home">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
 </path>
-<path d="M13 18H7a2 2 0 0 1-2-2V6">
+</svg>Home</a>
+<a href="/trade/futures">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
-<path d="m22 15-3 3-3-3">
+</svg>Trade</a>
+<a href="/money" aria-current="page">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
 </path>
-<path d="M11 6h6a2 2 0 0 1 2 2v10">
+</svg>Money</a>
+<a href="/uc/account">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4.7a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM4.5 20c1.4-3.6 4.4-5.3 7.5-5.3s6.1 1.7 7.5 5.3">
 </path>
-</svg>Swap</a>
-<a href="/dex/pools">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layers lucide-layers-3" aria-hidden="true" focusable="false">
-<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z">
-</path>
-<path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12">
-</path>
-<path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17">
-</path>
-</svg>Pools</a>
-<a href="/wallet" aria-current="page">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wallet" aria-hidden="true" focusable="false">
-<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1">
-</path>
-<path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4">
-</path>
-</svg>Wallet</a>
-<a href="/chain">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true" focusable="false">
-<path d="m21 21-4.34-4.34">
-</path>
-<circle cx="11" cy="11" r="8">
-</circle>
-</svg>Explorer</a>
-<a href="/more">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layout-grid" aria-hidden="true" focusable="false">
-<rect width="7" height="7" x="3" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="14" rx="1">
-</rect>
-<rect width="7" height="7" x="3" y="14" rx="1">
-</rect>
-</svg>All</a>
+</svg>Account</a>
 </nav>
+</div>
 </div>
 <div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>

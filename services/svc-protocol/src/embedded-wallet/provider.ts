@@ -45,8 +45,9 @@ export class ProviderUnavailableError extends Error {
   constructor(
     readonly providerName: string,
     readonly detail: string,
+    options?: ErrorOptions,
   ) {
-    super(`${providerName}: ${detail}`);
+    super(`${providerName}: ${detail}`, options);
     this.name = 'ProviderUnavailableError';
   }
 }
@@ -61,7 +62,7 @@ export type EmbeddedWalletSetting =
   | { readonly kind: 'unwired'; readonly id: EmbeddedWalletProviderId }
   | { readonly kind: 'ready'; readonly adapter: EmbeddedWalletProviderAdapter; readonly testRoute?: EmbeddedWalletTestRoute };
 
-export const TEST_PROVIDER_DISPLAY_NAME = 'TEST wallet provider';
+export const TEST_PROVIDER_DISPLAY_NAME = 'Passkey wallet provider';
 const PROVIDER_TIMEOUT_MS = 8000;
 
 export interface IdentityProvisionAuth {
@@ -228,8 +229,8 @@ function identityRouteClient(identityUrl: string, fetcher: typeof fetch = fetch)
         ...(sent.body === undefined ? {} : { body: sent.body }),
         signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       });
-    } catch {
-      throw new ProviderUnavailableError(OWNER_PROVIDER_DISPLAY_NAME, 'could not be chosen: svc-identity did not answer');
+    } catch (cause) {
+      throw new ProviderUnavailableError(OWNER_PROVIDER_DISPLAY_NAME, 'could not be chosen: svc-identity did not answer', { cause });
     }
     let body: unknown = null;
     try {
@@ -279,16 +280,16 @@ export function identityProvisionAdapter(
           body: sent.body,
           signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS + 2000),
         });
-      } catch {
-        throw new ProviderUnavailableError(info.displayName, 'did not answer');
+      } catch (cause) {
+        throw new ProviderUnavailableError(info.displayName, 'did not answer', { cause });
       }
       if (res.status === 409) throw new ProviderRefusedError(info.displayName, res.status);
       if (!res.ok) throw new ProviderUnavailableError(info.displayName, `answered ${res.status}`);
       let body: unknown;
       try {
         body = await res.json();
-      } catch {
-        throw new ProviderUnavailableError(info.displayName, 'answered with something that is not JSON');
+      } catch (cause) {
+        throw new ProviderUnavailableError(info.displayName, 'answered with something that is not JSON', { cause });
       }
       const reply = trpcRecordReply(IDENTITY_EMBEDDED_WALLET_PROVISION, body);
       const wallet = reply && readWallet(reply);
@@ -317,15 +318,15 @@ export function testProviderAdapter(
     let res: Response;
     try {
       res = await fetcher(`${origin}${path}`, { ...init, signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) });
-    } catch {
-      throw new ProviderUnavailableError(info.displayName, 'did not answer');
+    } catch (cause) {
+      throw new ProviderUnavailableError(info.displayName, 'did not answer', { cause });
     }
     if (res.status >= 500) throw new ProviderUnavailableError(info.displayName, `answered ${res.status}`);
     let body: unknown = null;
     try {
       body = await res.json();
-    } catch {
-      throw new ProviderUnavailableError(info.displayName, 'answered with something that is not JSON');
+    } catch (cause) {
+      throw new ProviderUnavailableError(info.displayName, 'answered with something that is not JSON', { cause });
     }
     return { status: res.status, body };
   };

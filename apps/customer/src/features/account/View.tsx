@@ -21,7 +21,7 @@ import { SettingsWays } from '../notifications';
 import { QuickSizesSheet } from './QuickSizesSheet';
 import { tradingSettingsCopy } from './trading-settings-copy';
 import { useAccountViewStatus } from './ViewSync';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { deviceTimeZone } from '../../shared/time';
 import { zoneLabel } from './zone-label';
 import { customerCopyCoverage, useCopyRevision } from '../../shared/i18n';
 import { canonicalUiLocale, uiLocales, uiLocaleDescriptor, uiDirection } from '../../shared/locale';
@@ -60,7 +60,7 @@ function DeskSettingsLink() {
 
 function deviceZone(): string {
   try {
-    return zoneLabel(dateTimeFormatter({}, 'en').resolvedOptions().timeZone);
+    return zoneLabel(deviceTimeZone());
   } catch {
     return 'UTC';
   }
@@ -141,7 +141,7 @@ export function View() {
             </div>
           )}
           <Col span={6} stack="col">
-            <Panel title={copyText('view.display')} id="view-display">
+            <Panel surface="ledger" title={copyText('view.display')} id="view-display">
               <Rows>
                 <PickRow
                   icon="money"
@@ -163,7 +163,7 @@ export function View() {
                 />
               </Rows>
             </Panel>
-            <Panel title={copyText('view.appearance')}>
+            <Panel surface="ledger" title={copyText('view.appearance')}>
               <OptRow name={copyText('view.theme')}>
                 <Seg
                   pressed
@@ -205,7 +205,7 @@ export function View() {
                 </p>
               )}
             </Panel>
-            <Panel title={copyText('view.money')}>
+            <Panel surface="ledger" title={copyText('view.money')}>
               <Rows>
                 <SwitchRow
                   icon="eyeoff"
@@ -227,7 +227,7 @@ export function View() {
             </p>
           </Col>
           <Col span={6} stack="col">
-            <Panel title={copyText('view.charts.and.trading')} id="view-trading">
+            <Panel surface="ledger" title={copyText('view.charts.and.trading')} id="view-trading">
               <Rows>
                 <PickRow
                   icon="chart"

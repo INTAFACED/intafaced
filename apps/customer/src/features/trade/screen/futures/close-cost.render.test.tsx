@@ -7,84 +7,15 @@ import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit'
 import { VenueFuturesDesk, type DeskParts } from './VenueFuturesDesk';
 import { DeskViewProvider } from './desk-view';
 import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { ASOF, preview, bestPrices, held } = vi.hoisted(() => ({
-  ASOF: '2026-12-03T00:00:00Z',
-  held: { balances: [] as VenueBalance[], positions: [] as VenuePosition[] },
-  preview: vi.fn(),
-  bestPrices: vi.fn(),
-}));
-
-vi.mock('../../../../shared/hold-in-view', () => ({ holdInView: vi.fn(() => () => {}) }));
-vi.mock('../../risk/daily-loss-source', async (original) => ({
-  ...(await original<typeof import('../../risk/daily-loss-source')>()),
-  useDailyLoss: () => ({ status: 'empty' }),
-  useCoolDown: () => ({ status: 'empty' }),
-  useTradeLimit: () => ({ status: 'empty' }),
-}));
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    if (key === 'venue-markets') return { data: { asOf: ASOF, value: [XEXB] }, failure: null, reload: vi.fn() };
-    if (key === 'venue-gated-list') {
-      return {
-        data: { asOf: ASOF, value: [{ symbol: 'XEXB-PERP', open: true, code: null, message: null, blockers: [] }] },
-        failure: null,
-        reload: vi.fn(),
-      };
-    }
-    if (key.startsWith('best:')) {
-      return {
-        data: { asOf: ASOF, value: { symbol: 'XEXB-PERP', bid: '59990', ask: '60010' }, slippageCapBps: { known: true, value: '50' } },
-        failure: null,
-        reload: vi.fn(),
-      };
-    }
-    if (key.startsWith('lev:')) {
-      return {
-        data: { asOf: ASOF, value: { symbol: 'XEXB-PERP', leverageBps: 100_000, marginMode: 'isolated' as const } },
-        failure: null,
-        reload: vi.fn(),
-      };
-    }
-    return { data: null, failure: null, reload: vi.fn() };
-  },
-}));
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  const empty = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
-  return {
-    ...real,
-    VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    WalletBar: () => <div data-testid="venue-wallet" />,
-    useOwner: () => '0x1111111111111111111111111111111111111111',
-    useVenueAccount: () => ({
-      balances: {
-        data: { asOf: ASOF, value: held.balances },
-        failure: null,
-        reload: vi.fn(),
-      },
-      positions: { data: { asOf: ASOF, value: held.positions }, failure: null, reload: vi.fn() },
-      openOrders: empty,
-      fills: empty,
-      approval: { data: { asOf: ASOF, value: '0.5' }, failure: null, reload: vi.fn() },
-      reload: vi.fn(),
-    }),
-    useVenueActions: () => ({ run: vi.fn(), resend: vi.fn() }),
-    useVenueApi: () => ({ preview, bestPrices, markets: async () => ({ ok: true, data: { asOf: ASOF, value: [XEXB] } }) }),
-  };
-});
-vi.mock('../../account/AccountMode', async (original) => ({
-  ...(await original<typeof import('../../account/AccountMode')>()),
-  ActionLimitWarning: () => null,
-}));
-vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
-vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
-vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
-vi.mock('./VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
-vi.mock('./VenueRoutes', () => ({ RoutedReview: () => null, VenueRoutes: () => null }));
+const ASOF = '2026-12-03T00:00:00Z';
+const held = { balances: [] as VenueBalance[], positions: [] as VenuePosition[] };
+const preview = vi.fn();
+const bestPrices = vi.fn();
+const EMPTY_LIST = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
 
 const STATUS: VenueUp = {
   enabled: true,
@@ -175,18 +106,63 @@ async function sell(size: string, value: VenuePreview) {
   const mounted = root;
   act(() =>
     mounted.render(
-      <TestSessionProvider value={{ api: {}, userId: null }}>
-        <DeskViewProvider value={{ hideBalances: false, orders: {} }}>
-          <VenueFuturesDesk
-            mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
-            symbol="XEXB-PERP"
-            frame={(p) => {
-              parts = p;
-              return p.ticket;
-            }}
-          />
-        </DeskViewProvider>
-      </TestSessionProvider>,
+      <TestVenueProvider
+        owner="0x1111111111111111111111111111111111111111"
+        wallet={{}}
+        risk
+        resource
+        actions={{ run: vi.fn(), resend: vi.fn() }}
+        api={{ preview, bestPrices, markets: async () => ({ ok: true, data: { asOf: ASOF, value: [XEXB] } }) }}
+        account={{
+          balances: { data: { asOf: ASOF, value: held.balances }, failure: null, reload: vi.fn() },
+          positions: { data: { asOf: ASOF, value: held.positions }, failure: null, reload: vi.fn() },
+          openOrders: EMPTY_LIST,
+          fills: EMPTY_LIST,
+          approval: { data: { asOf: ASOF, value: '0.5' }, failure: null, reload: vi.fn() },
+        }}
+        read={(_fn: unknown, key: string) => {
+          if (key === 'venue-markets') return { data: { asOf: ASOF, value: [XEXB] }, failure: null, reload: vi.fn() };
+          if (key === 'venue-gated-list') {
+            return {
+              data: { asOf: ASOF, value: [{ symbol: 'XEXB-PERP', open: true, code: null, message: null, blockers: [] }] },
+              failure: null,
+              reload: vi.fn(),
+            };
+          }
+          if (key.startsWith('best:')) {
+            return {
+              data: {
+                asOf: ASOF,
+                value: { symbol: 'XEXB-PERP', bid: '59990', ask: '60010' },
+                slippageCapBps: { known: true, value: '50' },
+              },
+              failure: null,
+              reload: vi.fn(),
+            };
+          }
+          if (key.startsWith('lev:')) {
+            return {
+              data: { asOf: ASOF, value: { symbol: 'XEXB-PERP', leverageBps: 100_000, marginMode: 'isolated' as const } },
+              failure: null,
+              reload: vi.fn(),
+            };
+          }
+          return { data: null, failure: null, reload: vi.fn() };
+        }}
+      >
+        <TestSessionProvider value={{ api: {}, userId: null }}>
+          <DeskViewProvider value={{ hideBalances: false, orders: {} }}>
+            <VenueFuturesDesk
+              mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
+              symbol="XEXB-PERP"
+              frame={(p) => {
+                parts = p;
+                return p.ticket;
+              }}
+            />
+          </DeskViewProvider>
+        </TestSessionProvider>
+      </TestVenueProvider>,
     ),
   );
   await act(async () => {

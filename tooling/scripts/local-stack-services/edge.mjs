@@ -18,14 +18,19 @@ export default ({
 }) => ({
   name: 'edge',
   env: () => {
+    const shared = c('svc-edge', PORTS.edge);
+    delete shared.EDGE_PRINCIPAL_PUBLIC_KEY;
+    delete shared.EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS;
     const env = {
-      ...c('svc-edge', PORTS.edge),
+      ...shared,
+      EDGE_PRINCIPAL_PRIVATE_KEY: secrets.edgePrincipalPrivateKey,
+      EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: '30',
       IDENTITY_OWNERSHIP_SECRET: secrets.edgeAuthority,
       EDGE_ALLOWED_ORIGINS: `${CUSTOMER_ORIGIN},${CUSTOMER_LOCALHOST_ORIGIN},${INVITATION_ORIGIN}`,
       EDGE_RATE_LIMIT_ENABLED: 'true',
       EDGE_RATE_LIMIT_MAX: '6000',
       EDGE_RATE_LIMIT_WINDOW_MS: '60000',
-      EDGE_BODY_LIMIT_BYTES: '1048576',
+      EDGE_BODY_LIMIT_BYTES: process.env.LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS === 'test' ? '14680064' : '1048576',
       ...(PUBLIC_ORIGIN ? { EDGE_TRUST_PROXY: '127.0.0.1' } : {}),
       ...profileEnvFor('edge', 'dev'),
       EDGE_SANDBOX_HOSTS: `localhost:${PORTS.edge}`,

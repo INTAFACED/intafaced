@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyServerOptions } from 'fastify';
 import type { AnyRouter } from '@trpc/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import {
   EDGE_PRINCIPAL_HEADER,
   EDGE_SIGNATURE_HEADER,
@@ -15,6 +15,15 @@ import {
 import { MODULES } from '@intafaced/config';
 import { missingLake } from './backtest/lake.js';
 import { quantReadyHonesty } from './ready-honesty.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 type ServedTrpc = { prefix: string; router: AnyRouter };
 
@@ -96,7 +105,7 @@ async function studioListAs(app: FastifyInstance, maxLifetimeSeconds = 120, hmac
     scopes: ['trade:read', 'trade:write'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 600_000),
+    expiresAt: new Date(TEST_NOW_MS + 600_000),
   } as Parameters<typeof encodeForwardedPrincipal>[0];
   const raw = hmacSecret === undefined ? encodeForwardedPrincipal(person, maxLifetimeSeconds) : encodePrincipal(person);
   const res = await app.inject({

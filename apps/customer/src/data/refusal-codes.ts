@@ -29,6 +29,7 @@ export type RefusalKind =
   | 'noPermission'
   | 'rateLimited'
   | 'tryAgain'
+  | 'outcomeUnknown'
   | 'orderGone'
   | 'priceMoved'
   | 'quoteExpired'
@@ -107,6 +108,9 @@ export type RefusalKind =
   | 'proofInvalid'
   | 'proofNotAsked'
   | 'proofDone'
+  | 'statusSubUnset'
+  | 'agentSpendCapUnset'
+  | 'agentNameUnset'
   | 'unknown';
 
 export const EXACT: Readonly<Record<string, RefusalKind>> = {
@@ -177,9 +181,8 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'edge.module_killed': 'tryAgain',
   'edge.kill_switch_undecidable': 'tryAgain',
   'ledger.unavailable': 'tryAgain',
-  'bank.ledger_outcome_unknown': 'tryAgain',
+  'bank.partner_reply_lost': 'outcomeUnknown',
   'bank.transfers_disabled': 'tryAgain',
-  'pay.rail_outcome_unknown': 'tryAgain',
 
   'trade.order_not_found': 'orderGone',
   'trade.order_not_open': 'orderGone',
@@ -316,7 +319,6 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'bank.receipt_not_ready': 'receiptNotReady',
   'bank.receipt_signing_unset': 'receiptOff',
   'bank.global_insufficient_funds': 'insufficient',
-  'bank.global_outcome_unknown': 'tryAgain',
   'bank.global_conflict': 'duplicate',
   'bank.global_not_found': 'notFound',
   'bank.global_recipient_not_found': 'notFound',
@@ -339,6 +341,9 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'pay.wallet_not_found': 'notFound',
   'pay.wallet_unconfigured': 'tryAgain',
   'trade.candles_range_point_cap': 'chartRange',
+  'status.challenge_unset': 'statusSubUnset',
+  'agents.spend.cap_unset': 'agentSpendCapUnset',
+  'agents.own.name_unset': 'agentNameUnset',
 };
 
 export const PREFIXES: ReadonlyArray<readonly [prefix: string, kind: RefusalKind]> = [
@@ -364,6 +369,7 @@ export const PREFIXES: ReadonlyArray<readonly [prefix: string, kind: RefusalKind
 ];
 
 export const SUFFIXES: ReadonlyArray<readonly [suffix: string, kind: RefusalKind]> = [
+  ['_outcome_unknown', 'outcomeUnknown'],
   ['.tier_required', 'verify'],
   ['_unset', 'notSetUp'],
   ['_unwired', 'notSetUp'],

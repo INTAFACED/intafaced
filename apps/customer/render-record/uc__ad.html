@@ -1,7 +1,7 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell" tabindex="-1">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
@@ -15,8 +15,10 @@
 </a>
 <nav aria-label="Main navigation">
 <a href="/home">Home</a>
+<a href="/trade/futures">Trade</a>
 <a href="/money" aria-current="page">Money</a>
 <a href="/uc/account">Account</a>
+<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
 <span class="app-topbar-l__space">
 </span>
@@ -40,11 +42,6 @@
 <span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
 </span>
 </button>
-<a class="app-key app-key--lime" href="/trade/futures">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>Trade</a>
 <div class="tb-account">
 <button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">TE</span>
@@ -93,11 +90,11 @@
 <span lang="en" dir="ltr" data-i18n="pay.surface.createOffer">Create offer</span>
 </a>
 <button type="button" class="app-link">
-<span lang="en" dir="ltr" data-i18n="pay.p2p.offer.refreshMarket">Refresh offers</span>
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
+<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4">
 </path>
 </svg>
+<span lang="en" dir="ltr" data-i18n="pay.p2p.offer.refreshMarket">Refresh offers</span>
 </button>
 </span>
 </div>
@@ -120,6 +117,8 @@
 </label>
 <select id="_r_3_" class="app-field__in">
 <option value="">All currencies</option>
+<option value="IDR">IDR · Indonesian rupiah</option>
+<option value="NGN">NGN · Nigerian naira</option>
 </select>
 </div>
 <div class="app-field">
@@ -136,12 +135,17 @@
 <label class="app-field__k" for="_r_5_">Payment method</label>
 <select id="_r_5_" class="app-field__in">
 <option value="">Any method</option>
+<option value="bank_transfer_id">Bank transfer</option>
+<option value="dana">DANA</option>
+<option value="gopay">GoPay</option>
+<option value="ovo">OVO</option>
 </select>
 </div>
 <div class="app-field">
 <label class="app-field__k" for="_r_6_">Amount in fiat</label>
 <input inputmode="decimal" maxlength="40" id="_r_6_" class="app-field__in" value="">
 </div>
+<div style="min-inline-size: max-content; flex-grow: 1; flex-shrink: 1; flex-basis: max-content;" data-testid="p2p-sort-control">
 <div class="app-field">
 <label class="app-field__k" for="_r_7_">Sort</label>
 <select id="_r_7_" class="app-field__in">
@@ -149,43 +153,16 @@
 <option value="price_desc">Price: highest first</option>
 </select>
 </div>
+</div>
 <button type="submit" class="app-key app-key--line">
 <span lang="en" dir="ltr" data-i18n="pay.surface.applyFilters">Apply filters</span>
 </button>
 </form>
-<div lang="und" data-refusal="refused">
-<div class="app-fail" role="alert">
-<span class="app-fail__lead" aria-hidden="true">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
-</path>
-</svg>
-</span>
-<span class="app-fail__main">
-<span class="app-fail__name">Can’t connect right now</span>
-<span class="app-fail__sub">
-<span>No services run in the look gate.</span>
-</span>
-</span>
-<button type="button" class="app-key app-key--line">Try again</button>
-</div>
-</div>
-<div lang="und" data-refusal="refused">
-<div class="app-fail" role="alert">
-<span class="app-fail__lead" aria-hidden="true">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
-</path>
-</svg>
-</span>
-<span class="app-fail__main">
-<span class="app-fail__name">Can’t connect right now</span>
-<span class="app-fail__sub">
-<span>No services run in the look gate.</span>
-</span>
-</span>
-<button type="button" class="app-key app-key--line">Try again</button>
-</div>
+<div class="app-note app-note--center app-note--tight">
+<span class="app-head">No offers of yours here</span>
+<p>
+<span lang="en" dir="ltr" data-i18n="pay.surface.increaseTheWindowOrChooseFiltersTo">Show more offers or change the filters to find older ones. Not seeing one doesn’t mean you have no offers.</span>
+</p>
 </div>
 <section class="lt-stack" aria-label="Paused offers" data-testid="paused-offers">
 <h3>

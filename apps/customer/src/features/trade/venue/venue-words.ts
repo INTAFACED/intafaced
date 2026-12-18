@@ -1,35 +1,37 @@
-import { useCallback, useMemo } from 'react';
+import { createContext, useCallback, useContext, useMemo } from 'react';
+import type { ApiClient } from '../../../shared/api';
 import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { useSession } from '../../session';
 import { venueApi, type LiquidationPrice, type MaybeKnown, type VenueApi } from '../venue-api';
 import { publicVenueApi, useUnverified } from './public-reads';
 import { venueCopy } from './venue-copy';
 import { formatAmount, parseAmount } from '../../../shared/money';
 import type { ActionResult } from './VenueKit';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type T = ReturnType<typeof venueCopy.useCopy>['t'];
 
+export const VenueApiContext = createContext<VenueApi | null>(null);
+
 export function useVenueApi(): VenueApi {
-  const { api } = useSession();
+  const override = useContext(VenueApiContext);
   const unverified = useUnverified();
-  return useMemo(() => (unverified ? publicVenueApi(api) : venueApi(api)), [api, unverified]);
+  let api: ApiClient | null = null;
+  try {
+    api = useSession().api;
+  } catch (error) {
+    if (!override) throw error;
+  }
+  return useMemo(() => {
+    if (override) return override;
+    if (!api) throw new Error('SessionProvider is required');
+    return unverified ? publicVenueApi(api) : venueApi(api);
+  }, [override, api, unverified]);
 }
 
 export function useEventTime(): (iso: string) => string {
   const { timeZone } = usePreferences();
-  return useCallback(
-    (iso: string) => {
-      try {
-        const zone = timeZone === 'UTC' ? 'UTC' : timeZone === 'UTC+8' ? 'Etc/GMT-8' : undefined;
-        const text = dateTimeFormatter({ timeZone: zone, dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(new Date(iso));
-        return zone ? `${text} ${timeZone}` : text;
-      } catch {
-        return iso;
-      }
-    },
-    [timeZone],
-  );
+  return useCallback((iso: string) => stamp(iso, timeZone, Date.now(), true), [timeZone]);
 }
 
 export function useAsOfText(): (iso: string) => string {

@@ -4,7 +4,6 @@ import { ChevronUp, Minus, Plus, ZoomIn, ZoomOut } from 'lucide-react';
 import type { DeskPanel } from '@intafaced/contracts/desk-layouts-preferences';
 import { BookLadder, Button, HIDDEN_MASK, Menu, StateBlock, TradeTape, moveFocusByArrow, type MenuItemSpec } from '@intafaced/ui/lit';
 import { DecimalInput, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
-import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
 import { chartValue } from '../../../../shared/chart-value';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
 import { usePreferences } from '../../../../shared/preferences';
@@ -13,7 +12,7 @@ import { useFreshAsOf, useFreshStep, useVenueRead } from '../../venue/shared-rea
 import { liveCandles, useVenueBook, useVenueTape } from '../../venue/live-reads';
 import { useDeviceSetting } from '../../hooks';
 import { useEventListener } from '../../../../shared/outside';
-import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
+import { ReadProblem, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
 import { SymbolNews } from '../../news/SymbolNews';
 import type { VenueMarket } from '../../venue-api';
 import type { ChartHost } from '../../../charts';
@@ -77,7 +76,7 @@ import { DeskGoToDate } from './DeskGoToDate';
 import { DeskBarReplay, useDeskReplay } from './DeskBarReplay';
 import { BASIS_UNPUBLISHED, PRICE_BASES, useDeskPriceSource } from './desk-price-source';
 import { ChartSession } from './ChartSession';
-import { useOptionOrderLines } from './option-lines';
+import { useOptionOrderLines, useOptionPositionLines } from './option-lines';
 import { deskFeed, useDeskDataStatus, useSeenAt } from './desk-data-status';
 import { useNow } from '../../../../shared/use-now';
 import { chartsCopy } from '../../../charts';
@@ -85,6 +84,7 @@ import { newestPrintMs, refusalText, StatusBanner, StatusChip } from '../../../c
 import './redesign/shell.css';
 import './redesign/chart-menus.css';
 import './chart.css';
+import { clockTime, stamp } from '../../../../shared/time';
 
 const NO_MARKETS: readonly DeskMarket[] = [];
 const NO_BARS: readonly never[] = [];
@@ -285,19 +285,7 @@ export function PerpsChart({
   });
   const { t: ct } = chartsCopy.useCopy();
   const entryStop = refusalText(data.stop, ct);
-  const statusTime = (ms: number) =>
-    dateTimeFormatter(
-      {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23',
-        ...(zoneName(timeZone) ? { timeZone: zoneName(timeZone) } : {}),
-      },
-      language === 'en' ? 'en-GB' : language,
-    ).format(ms);
+  const statusTime = (ms: number) => stamp(ms, timeZone);
   const older = useOlderCandles({
     host,
     recent,
@@ -351,8 +339,9 @@ export function PerpsChart({
   const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? null, layers.position, look, ft);
   const { hideBalances } = useDeskView();
   const optionLines = useOptionOrderLines(market.baseAsset, look.optionOrders);
+  const optionHeld = useOptionPositionLines(market.baseAsset, look.openPositions && look.optionPositions);
   const ownLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
-  const accountLines = hideBalances ? [] : [...ownLines, ...optionLines];
+  const accountLines = hideBalances ? [] : [...ownLines, ...optionLines, ...optionHeld];
   const chartLines = [...accountLines, ...extremeLines];
   const last = tape.data?.value[0];
   const tickerRead = useVenueTickers();
@@ -437,7 +426,7 @@ export function PerpsChart({
           ) : null}
           <StatusChip status={data.status} />
         </span>
-        <TestMark test={test} />
+
         <span className="pd-panel-name chart-grip" data-grip={head.grip ? '' : undefined} {...head.grip}>
           <span className="sr-only">{name ?? p('Chart')}</span>
         </span>
@@ -668,6 +657,15 @@ export function PerpsChart({
                   {optionLines.map((line, n) => (
                     <li key={n} data-testid="chart-option-line" data-price={line.price}>
                       {t('Option order line', { contract: line.title ?? '', price: displayAmount(line.price) })}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {hideBalances || optionHeld.length === 0 ? null : (
+                <ul className="sr-only" aria-label={t('Option position lines')} data-testid="chart-option-positions">
+                  {optionHeld.map((line, n) => (
+                    <li key={n} data-testid="chart-option-position" data-price={line.price}>
+                      {t('Option position line', { contract: line.title ?? '', price: displayAmount(line.price) })}
                     </li>
                   ))}
                 </ul>
@@ -941,9 +939,11 @@ export function BookColumn({
     const next = now + BigInt(direction) * lot;
     setSize(formatAmount(next < lot ? lot : next));
   };
+  const pickSize = (price: string | null, side: 'ask' | 'bid') => (side === 'ask' ? size : (ownSize ?? smallestAt(price)));
   const pick = (price: string, side: 'ask' | 'bid') =>
-    side === 'ask' ? layers.toTicket('buy', { price, size }) : layers.toTicket('sell', { price, size: ownSize ?? smallestAt(price) });
-  const pickLast = (price: string) => pick(price, (layers.ticketSide ?? 'buy') === 'buy' ? 'ask' : 'bid');
+    layers.toTicket(side === 'ask' ? 'buy' : 'sell', { price, size: pickSize(price, side) });
+  const lastSide = (): 'ask' | 'bid' => ((layers.ticketSide ?? 'buy') === 'buy' ? 'ask' : 'bid');
+  const pickLast = (price: string) => pick(price, lastSide());
   const unverified = useUnverified();
   const tape = useVenueTape(symbol, TAPE_ROWS);
   const bookAt = useFreshAsOf(book.data);
@@ -961,18 +961,8 @@ export function BookColumn({
     rows.map((r) => r.amount),
     market.lotSize,
   );
-  const printTime = (iso: string) => localeTime(new Date(iso), { timeZone: zoneName(timeZone), hourCycle: 'h23' }, 'en-GB');
-  const asOf = (iso: string) => {
-    try {
-      const zone = zoneName(timeZone);
-      const at = new Date(iso);
-      const day = (d: Date) => dateTimeFormatter({ timeZone: zone, dateStyle: 'medium' }, 'en-GB').format(d);
-      const style = day(at) === day(new Date()) ? {} : ({ dateStyle: 'medium' } as const);
-      return dateTimeFormatter({ timeZone: zone, ...style, timeStyle: 'medium' }, 'en-GB').format(at);
-    } catch {
-      return iso;
-    }
-  };
+  const printTime = (iso: string) => clockTime(iso, timeZone, { seconds: true });
+  const asOf = (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : stamp(iso, timeZone));
   const ladder = book.data ? (
     <BookLadder
       {...withDepth(asks, bids)}
@@ -987,8 +977,15 @@ export function BookColumn({
         amount: t('Size col', { base: market.baseAsset }),
         spread: t('Spread'),
         last: t('Last trade'),
-        pick: (price) => t('Pick price', { price }),
-        pickLast: (price) => t('Pick last price', { price }),
+        pick: spot
+          ? (price) => t('Pick price', { price })
+          : (price, side, level) =>
+              t(side === 'ask' ? 'Pick ask' : 'Pick bid', { price, size: pickSize(level.price, side), base: market.baseAsset }),
+        pickLast: (price) => {
+          const side = lastSide();
+          const raw = tape.data?.value[0]?.price ?? null;
+          return t(side === 'ask' ? 'Pick last long' : 'Pick last short', { price, size: pickSize(raw, side), base: market.baseAsset });
+        },
       }}
       onPick={spot ? spot.onPickPrice : pick}
       onPickLast={spot ? undefined : pickLast}
@@ -1249,16 +1246,7 @@ function SpotFigures({ market, last }: { market: VenueMarket; last: VenuePrint |
   const bookAt = useFreshAsOf(book.data);
   const bid = book.data?.value.bids[0];
   const ask = book.data?.value.asks[0];
-  const asOf = (iso: string) => {
-    try {
-      const text = dateTimeFormatter({ timeZone: zoneName(timeZone), dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(
-        new Date(iso),
-      );
-      return timeZone === 'device' ? text : `${text} ${timeZone}`;
-    } catch {
-      return iso;
-    }
-  };
+  const asOf = (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : stamp(iso, timeZone));
   return (
     <dl className="pdc-figures" data-testid="venue-ticker">
       <div>

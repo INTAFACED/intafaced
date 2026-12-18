@@ -12,7 +12,8 @@ import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { plainDecimal } from './venue-account-api';
 import { profitLockCopy, type ProfitLockCopyKey } from './profit-lock-copy';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 
 type View = z.infer<typeof profitLockViewSchema>;
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -49,6 +50,7 @@ export function ProfitLock({
   version: string;
   onSign: (ask: ProfitLockSign) => void;
 }) {
+  const { timeZone } = usePreferences();
   const { t } = profitLockCopy.useCopy();
   const { api } = useSession();
   const lock = useResource((signal) => api.call(PROFIT_LOCK_GET, { owner }, { signal }), `profit-lock:${owner}:${version}`);
@@ -62,7 +64,7 @@ export function ProfitLock({
     share: view?.setting ? plainDecimal(view.setting.share) : '',
     coldWallet: view?.setting?.coldWallet ?? '',
   };
-  const time = (iso: string) => localeDateTime(new Date(iso));
+  const time = (iso: string) => stamp(iso, timeZone);
 
   async function save() {
     if (working) return;
@@ -209,7 +211,7 @@ export function ProfitLock({
           <dl>
             <div>
               <dt>{t('amount')}</dt>
-              <dd data-testid="profit-lock-amount">{plainDecimal(withdrawal.amount)} TEST USDC</dd>
+              <dd data-testid="profit-lock-amount">{plainDecimal(withdrawal.amount)} USDC</dd>
             </div>
             <div>
               <dt>{t('to')}</dt>
@@ -217,13 +219,11 @@ export function ProfitLock({
             </div>
             <div>
               <dt>{t('fee')}</dt>
-              <dd data-testid="profit-lock-fee">
-                {withdrawal.fee.known ? `${plainDecimal(withdrawal.fee.value)} TEST USDC` : t('notKnown')}
-              </dd>
+              <dd data-testid="profit-lock-fee">{withdrawal.fee.known ? `${plainDecimal(withdrawal.fee.value)} USDC` : t('notKnown')}</dd>
             </div>
             <div>
               <dt>{t('withdrawable')}</dt>
-              <dd data-testid="profit-lock-withdrawable">{plainDecimal(withdrawal.withdrawable)} TEST USDC</dd>
+              <dd data-testid="profit-lock-withdrawable">{plainDecimal(withdrawal.withdrawable)} USDC</dd>
             </div>
           </dl>
           <p>{t('withdrawableNote', { free: plainDecimal(withdrawal.free) })}</p>

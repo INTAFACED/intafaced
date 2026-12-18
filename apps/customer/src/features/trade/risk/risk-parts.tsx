@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
-import { defaultDeskPair } from '../../../app/navigation';
+import { spotMenuHref } from '../../../app/navigation';
 import { BusySheet } from '../screen/futures/close-all/CloseAllDialog';
 import { readStatusFeed } from '../../../shared/notify-reads';
 import { Section, Waiting } from '../../more';
@@ -108,7 +108,7 @@ export function OtherSections({ t }: { t: T }) {
           <a className="lt-link" href="/notifications">
             {t('alertsOpenNotifications')}
           </a>
-          <a className="lt-link" href={`/trade/spot/${defaultDeskPair}`}>
+          <a className="lt-link" href={spotMenuHref}>
             {t('alertsOpenChart')}
           </a>
         </div>

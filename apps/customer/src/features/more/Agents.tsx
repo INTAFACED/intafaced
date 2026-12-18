@@ -12,8 +12,9 @@ import { num } from '../../data/figures';
 import { parseAmount } from '../../shared/money';
 import type { ApiResult } from '../../shared/api';
 import { Button, Field, Select, TextArea, Text as KitText } from '@intafaced/ui/lit';
-import { ChipGroup } from '@intafaced/ui/app';
 import { SelectField } from '@intafaced/ui/lit/templates';
+import { type AgentTab } from './agents-room/AgentSectionTabs';
+export { AgentSectionTabs, type AgentTab } from './agents-room/AgentSectionTabs';
 import { FailureNote, KitRead as Read, ScrollTable, Section } from './volt-parts';
 import { Details, Limit } from './catalogue-parts';
 import { useKitAction as useAction } from './volt-action';
@@ -53,8 +54,8 @@ import { AGENTS_NAVIGATOR_ASK } from '@intafaced/contracts/agents-navigator-proc
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { routeSchema, definition, sessionSchema, actionSchema, runCompleteSchema } from '@intafaced/contracts/customer-more-agents';
 import { inspectionSchema } from './Agents-stored';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { Stamp } from '../../shared/Stamp';
+import { stamp } from '../../shared/time';
 type PricedRoute = z.infer<typeof routeSchema> & { inputPerMillion: string; outputPerMillion: string };
 type SessionDetail = NonNullable<ProcedureOutput<typeof AGENTS_SESSION_DETAIL>>;
 type AgentAction = z.infer<typeof actionSchema>;
@@ -92,43 +93,6 @@ function actionList(limit: number, selected?: Inspection | null) {
       }
     });
 }
-export type AgentTab =
-  'Catalogue' | 'Sessions' | 'Activity' | 'Dashboard' | 'Usage' | 'Coach' | 'On-chain access' | 'Product boundaries' | 'Campaigns';
-const TABS: readonly AgentTab[] = [
-  'Sessions',
-  'Activity',
-  'Dashboard',
-  'Usage',
-  'Coach',
-  'On-chain access',
-  'Product boundaries',
-  'Campaigns',
-];
-
-export function AgentSectionTabs({ tab, onTab }: { tab: AgentTab; onTab: (tab: AgentTab) => void }) {
-  const labels: Readonly<Record<AgentTab, string>> = {
-    Catalogue: agentsCatalogueCopy.t('tabCatalogue'),
-    Sessions: copyText('agents.sessions'),
-    Activity: copyText('agents.activity'),
-    Dashboard: agentsReviewCopy.t('tabDashboard'),
-    Usage: agentsReviewCopy.t('tabUsage'),
-    Coach: copyText('agents.coach'),
-    'On-chain access': agentsCatalogueCopy.t('onChain'),
-    'Product boundaries': copyText('agents.product.boundaries'),
-    Campaigns: copyText('agents.campaigns'),
-  };
-  const visibleTabs = isHiddenPath('/campaigns') ? TABS.filter((value) => value !== 'Campaigns') : TABS;
-  return (
-    <ChipGroup<AgentTab>
-      scroll
-      options={visibleTabs.map((id) => ({ id, label: labels[id] }))}
-      chosen={tab}
-      onChoose={onTab}
-      label={copyText('agents.agent.sections')}
-    />
-  );
-}
-
 export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: boolean; tab: AgentTab; onTab: (tab: AgentTab) => void }) {
   const api = useApi(),
     { userId } = useSession(),
@@ -1136,14 +1100,7 @@ function Activity({ rows }: { rows: z.infer<typeof actionSchema>[] }) {
 }
 
 function sessionTime(at: string, preferences: ReturnType<typeof usePreferences>) {
-  return dateTimeFormatter(
-    {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-      ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
-    },
-    preferences.language,
-  ).format(new Date(at));
+  return stamp(at, preferences.timeZone);
 }
 function SessionHistory({ rows }: { rows: AgentAction[] }) {
   const preferences = usePreferences();

@@ -1,8 +1,10 @@
 #!/usr/bin/env node
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
-import { dirname, relative } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { reachesRust, rustCrates } from './ci-affected.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const posix = (p) => p.replace(/\\/g, '/');
@@ -44,35 +46,268 @@ export function scopeArgs(scope, graph) {
   return names.flatMap((n) => ['-p', n]);
 }
 
-export const SPLIT = ['svc-bank', 'svc-ledger', 'svc-agents'];
+export const SPLIT = ['svc-bank', 'svc-ledger', 'svc-agents', 'svc-academy'];
+export const SHARDS = { 'svc-bank': 3, 'svc-ledger': 4, 'svc-agents': 2 };
 export const PARTS = [...SPLIT, 'rest'];
+export const CI_PARTS = [...SPLIT.flatMap((c) => (SHARDS[c] ? Array.from({ length: SHARDS[c] }, (_, i) => `${c}-${i + 1}`) : [c])), 'rest'];
+const ALL_PARTS = new Set([...PARTS, ...CI_PARTS]);
+
+export function partInfo(part) {
+  if (!ALL_PARTS.has(part)) throw new Error(`rust-scope: no part ${part}; the parts are ${CI_PARTS.join(', ')}`);
+  if (part === 'rest') return { crate: null, shard: 1, shards: 1, cacheGroup: 'rest', saveCache: true };
+  const m = /^(.+)-(\d+)$/.exec(part);
+  if (m && SHARDS[m[1]]) {
+    const shard = Number(m[2]);
+    return { crate: m[1], shard, shards: SHARDS[m[1]], cacheGroup: m[1], saveCache: shard === 1 };
+  }
+  return { crate: part, shard: 1, shards: 1, cacheGroup: part, saveCache: true };
+}
 
 export function partArgs(part, args, graph) {
-  if (!PARTS.includes(part)) throw new Error(`rust-scope: no part ${part}; the parts are ${PARTS.join(', ')}`);
+  const info = partInfo(part);
   const all = graph.map((c) => c.name);
   const gone = SPLIT.filter((n) => !all.includes(n));
   if (gone.length) throw new Error(`rust-scope: SPLIT names ${gone.join(', ')}, which the workspace does not hold`);
   const inScope = args.includes('--workspace') ? all : args.filter((a, i) => args[i - 1] === '-p');
   return inScope
-    .filter((n) => (part === 'rest' ? !SPLIT.includes(n) : n === part))
+    .filter((n) => (info.crate === null ? !SPLIT.includes(n) : n === info.crate))
     .sort()
     .flatMap((n) => ['-p', n]);
 }
 
+export function parseListedTests(output) {
+  const names = new Set();
+  for (const raw of String(output ?? '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line.endsWith(': test')) names.add(line.slice(0, -': test'.length));
+  }
+  return [...names].sort();
+}
+
+export function shardSlice(tests, shard, shards) {
+  if (!Number.isInteger(shard) || !Number.isInteger(shards) || shard < 1 || shard > shards)
+    throw new Error(`rust-scope: invalid shard ${shard}/${shards}`);
+  return tests.filter((_, i) => i % shards === shard - 1);
+}
+
+export function integrationTargets(metadata, crate) {
+  const pkg = metadata.packages.find((p) => p.name === crate);
+  if (!pkg) throw new Error(`rust-scope: crate ${crate} missing from cargo metadata`);
+  return (pkg.targets ?? [])
+    .filter((t) => Array.isArray(t.kind) && t.kind.includes('test'))
+    .map((t) => t.name)
+    .sort();
+}
+
+function readMetadata() {
+  const out = execFileSync('cargo', ['metadata', '--format-version', '1', '--no-deps', '--locked'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  return JSON.parse(out);
+}
+
+function lockHash() {
+  const h = createHash('sha256');
+  for (const f of ['Cargo.lock', 'rust-toolchain.toml']) h.update(readFileSync(join(ROOT, f)));
+  return h.digest('hex').slice(0, 16);
+}
+
+function runCommand(prefix, args) {
+  const [cmd, ...rest] = [...prefix, ...args];
+  execFileSync(cmd, rest, { cwd: ROOT, stdio: 'inherit' });
+}
+
+function runPart(argv) {
+  let part = null;
+  let noFailFast = false;
+  let prefix = [];
+  let i = 0;
+  for (; i < argv.length; i++) {
+    if (argv[i] === '--') {
+      i++;
+      break;
+    }
+    if (argv[i] === '--no-fail-fast') noFailFast = true;
+    else if (argv[i] === '--prefix') prefix = argv[++i].split(/\s+/).filter(Boolean);
+    else if (!part) part = argv[i];
+    else break;
+  }
+  const pkgArgs = argv.slice(i).filter(Boolean);
+  if (!pkgArgs.length) return;
+  const info = partInfo(part);
+  const extra = noFailFast ? ['--no-fail-fast'] : [];
+  if (info.shards === 1) {
+    runCommand(prefix, ['cargo', 'test', ...pkgArgs, '--locked', ...extra]);
+    return;
+  }
+  const metadata = readMetadata();
+  const targets = integrationTargets(metadata, info.crate);
+  if (targets.length !== 1 || targets[0] !== 'it')
+    throw new Error(`rust-scope: expected only integration test target 'it' for ${info.crate}, found [${targets.join(', ')}]`);
+  if (info.shard === 1) {
+    const pkg = metadata.packages.find((p) => p.name === info.crate);
+    const hasLib = (pkg.targets ?? []).some((t) => Array.isArray(t.kind) && t.kind.includes('lib'));
+    const hasBin = (pkg.targets ?? []).some((t) => Array.isArray(t.kind) && t.kind.includes('bin'));
+    const unitFlags = [...(hasLib ? ['--lib'] : []), ...(hasBin ? ['--bins'] : [])];
+    if (unitFlags.length) runCommand(prefix, ['cargo', 'test', '-p', info.crate, '--locked', ...unitFlags, ...extra]);
+    if (hasLib) runCommand(prefix, ['cargo', 'test', '-p', info.crate, '--locked', '--doc', ...extra]);
+  }
+  const listed = execFileSync('cargo', ['test', '-p', info.crate, '--locked', '--test', 'it', '--', '--list', '--format', 'terse'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  const all = parseListedTests(listed);
+  if (!all.length) throw new Error(`rust-scope: no integration tests listed for ${info.crate}`);
+  const mine = shardSlice(all, info.shard, info.shards);
+  console.log(`rust-scope: ${part} running ${mine.length} of ${all.length} integration test(s) for ${info.crate}`);
+  const CHUNK = 500;
+  for (let off = 0; off < mine.length; off += CHUNK) {
+    runCommand(prefix, [
+      'cargo',
+      'test',
+      '-p',
+      info.crate,
+      '--locked',
+      '--test',
+      'it',
+      ...extra,
+      '--',
+      '--exact',
+      ...mine.slice(off, off + CHUNK),
+    ]);
+  }
+}
+
+export const BASE_MTIME_SEC = 1_700_000_000;
+const CACHE_MANIFEST_REL = 'target/debug/.cache-file-hashes.json';
+
+function maxMtimeSec(dir) {
+  if (!existsSync(dir)) return 0;
+  let max = 0;
+  const walk = (d) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const full = join(d, e.name);
+      if (e.isDirectory()) walk(full);
+      else if (e.isFile()) {
+        const s = statSync(full).mtimeMs / 1000;
+        if (s > max) max = s;
+      }
+    }
+  };
+  walk(dir);
+  return max;
+}
+
+export function syncRustMtimes({
+  root = ROOT,
+  files,
+  manifestPath = join(root, CACHE_MANIFEST_REL),
+  fingerprintDir = join(root, 'target/debug/.fingerprint'),
+  nowSec = Math.ceil(Date.now() / 1000),
+} = {}) {
+  const hasManifest = existsSync(manifestPath);
+  const hasFingerprints = existsSync(fingerprintDir) && readdirSync(fingerprintDir).length > 0;
+  let prev = null;
+  if (hasManifest) {
+    try {
+      prev = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    } catch {
+      prev = null;
+    }
+  }
+  const failClosed = hasFingerprints && !prev;
+  const targetMax = hasFingerprints ? Math.ceil(maxMtimeSec(fingerprintDir)) : 0;
+  const freshMtime = Math.max(nowSec, targetMax) + 2;
+  const next = {};
+  let unchanged = 0;
+  let changed = 0;
+  let deleted = 0;
+
+  for (const rel of files) {
+    const full = join(root, rel);
+    if (!existsSync(full)) continue;
+    const sha = createHash('sha256').update(readFileSync(full)).digest('hex');
+    if (failClosed) {
+      utimesSync(full, freshMtime, freshMtime);
+      next[rel] = { sha, mtime: freshMtime };
+      changed++;
+    } else if (!prev) {
+      utimesSync(full, BASE_MTIME_SEC, BASE_MTIME_SEC);
+      next[rel] = { sha, mtime: BASE_MTIME_SEC };
+      unchanged++;
+    } else if (prev[rel] && prev[rel].sha === sha && Number.isFinite(prev[rel].mtime)) {
+      utimesSync(full, prev[rel].mtime, prev[rel].mtime);
+      next[rel] = { sha, mtime: prev[rel].mtime };
+      unchanged++;
+    } else {
+      utimesSync(full, freshMtime, freshMtime);
+      next[rel] = { sha, mtime: freshMtime };
+      changed++;
+    }
+  }
+
+  if (prev) {
+    const touchedManifests = new Set();
+    for (const rel of Object.keys(prev)) {
+      if (rel in next) continue;
+      deleted++;
+      const m = /^(crates\/(?:vendor\/)?[^/]+)\//.exec(rel);
+      if (m) touchedManifests.add(`${m[1]}/Cargo.toml`);
+      touchedManifests.add('Cargo.toml');
+    }
+    for (const rel of touchedManifests) {
+      const full = join(root, rel);
+      if (existsSync(full)) {
+        utimesSync(full, freshMtime, freshMtime);
+        if (next[rel]) next[rel].mtime = freshMtime;
+      }
+    }
+  }
+
+  mkdirSync(dirname(manifestPath), { recursive: true });
+  writeFileSync(manifestPath, JSON.stringify(next));
+  return { unchanged, changed, deleted, failClosed, total: Object.keys(next).length };
+}
+
+function trackedRustInputs(root = ROOT) {
+  const crates = rustCrates(root);
+  const out = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  return out
+    .split(/\r?\n/)
+    .filter((f) => f && reachesRust(f, crates))
+    .sort();
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const argv = process.argv.slice(2);
-  const part = argv[0] === '--part' ? argv[1] : undefined;
-  const scope = (part === undefined ? argv : argv.slice(2)).join(' ');
-  if (part === undefined && (!scope.trim() || scope.trim() === 'workspace')) console.log('--workspace');
-  else {
-    const out = execFileSync('cargo', ['metadata', '--format-version', '1', '--no-deps', '--locked'], {
-      cwd: ROOT,
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    const metadata = JSON.parse(out);
-    const graph = crateGraph(metadata, realpathSync(metadata.workspace_root));
-    const args = scopeArgs(scope, graph);
-    console.log((part === undefined ? args : partArgs(part, args, graph)).join(' '));
+  if (argv[0] === '--run-part') runPart(argv.slice(1));
+  else if (argv[0] === '--sync-mtimes') {
+    const r = syncRustMtimes({ root: ROOT, files: trackedRustInputs(ROOT) });
+    console.log(
+      `rust-scope: synced mtimes for ${r.total} Rust input(s) (${r.unchanged} unchanged, ${r.changed} changed, ${r.deleted} deleted${r.failClosed ? ', fail-closed' : ''})`,
+    );
+  } else if (argv[0] === '--cache-meta') {
+    const cacheGroup = argv[1] === 'check' ? 'check' : partInfo(argv[1]).cacheGroup;
+    const saveCache = argv[1] === 'check' ? true : partInfo(argv[1]).saveCache;
+    const os = process.env.RUNNER_OS || process.platform;
+    const sha = process.env.GITHUB_SHA || 'local';
+    const hash = lockHash();
+    console.log(`cache_group=${cacheGroup}`);
+    console.log(`save_cache=${saveCache}`);
+    console.log(`cache_key=rust-main-v2-${os}-${cacheGroup}-${hash}-${sha}`);
+    console.log(`cache_restore=rust-main-v2-${os}-${cacheGroup}-${hash}-`);
+  } else {
+    const part = argv[0] === '--part' ? argv[1] : undefined;
+    const scope = (part === undefined ? argv : argv.slice(2)).join(' ');
+    if (part === undefined && (!scope.trim() || scope.trim() === 'workspace')) console.log('--workspace');
+    else {
+      const metadata = readMetadata();
+      const graph = crateGraph(metadata, realpathSync(metadata.workspace_root));
+      const args = scopeArgs(scope, graph);
+      console.log((part === undefined ? args : partArgs(part, args, graph)).join(' '));
+    }
   }
 }

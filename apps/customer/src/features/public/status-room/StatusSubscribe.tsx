@@ -8,7 +8,7 @@ import {
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_POLICY,
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_SUBSCRIBE,
 } from '@intafaced/contracts/notify-status-page-procedures';
-import { Choice, Fail, Fields, Icon, Key, Note, Panel, PanelKeys, Row, Rows, Skel, TextField } from '@intafaced/ui/app';
+import { ChipGroup, Choice, Fail, Icon, Key, Note, Panel, Row, Rows, Skel, TextField } from '@intafaced/ui/app';
 import { useDataEnv } from '../../../data/hooks';
 import type { ApiResult } from '../../../shared/api';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
@@ -70,8 +70,7 @@ export function StatusSubscribe({ components }: { components: StatusPage['compon
 
   const closed = policy !== null && (policy.challengeBits === null || !policy.rateLimitSet);
   return (
-    <Panel title={t('title')} headingId="status-subscribe" testId="status-subscribe" id="subscribe">
-      <p className="app-pline">{t('lead')}</p>
+    <Panel surface="ledger" title={t('title')} headingId="status-subscribe" testId="status-subscribe" id="subscribe">
       {policy === null && !policyFailed ? <Skel rows={1} label={t('policyLoading')} /> : null}
       {policyFailed ? (
         <Fail
@@ -84,71 +83,61 @@ export function StatusSubscribe({ components }: { components: StatusPage['compon
           }
         />
       ) : null}
-      {policy ? (
-        <div data-testid="status-subscribe-channels">
-          <Rows>
-            {policy.email ? (
-              <li data-testid="status-subscribe-email-off">
-                <Row size="card" lead={<Icon name="mail" small />} name={t('emailOff')} sub={<small lang="zxx">{policy.email}</small>} />
-              </li>
-            ) : null}
-            <li>
-              <Row size="card" lead={<Icon name="send" small />} name={t('smsOff')} sub={<small lang="zxx">{policy.sms}</small>} />
-            </li>
-            <li>
-              <Row size="card" lead={<Icon name="bell" small />} name={t('pushOff')} sub={<small lang="zxx">{policy.push}</small>} />
-            </li>
-          </Rows>
+      {policy?.email ? (
+        <div data-testid="status-subscribe-email-off">
+          <Note name={t('emailOff')} sub={<small lang="zxx">{policy.email}</small>} />
         </div>
       ) : null}
       {closed ? (
         <div role="status" data-testid="status-subscribe-closed">
-          <Note
-            name={t('unset')}
-            sub={<small lang="zxx">{policy?.challengeBits === null ? 'status.challenge_unset' : 'status.rate_limit_unset'}</small>}
-          />
+          <Note name={t('unset')} sub={policy?.challengeBits === null ? undefined : <small lang="zxx">status.rate_limit_unset</small>} />
         </div>
       ) : null}
       {policy && !closed ? (
-        <form onSubmit={(event) => void submit(event)}>
-          <Fields>
-            <TextField
-              label={t('email')}
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
+        <form className="app-panelform" onSubmit={(event) => void submit(event)}>
+          <TextField
+            label={t('email')}
+            hideLabel
+            type="email"
+            autoComplete="email"
+            required
+            placeholder={t('placeholder')}
+            hint={t('hint')}
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+          {components.length > 0 ? (
+            <ChipGroup
+              label={t('which')}
+              options={[
+                { id: 'all', label: t('chipAll') },
+                { id: 'pick', label: t('chipPick') },
+              ]}
+              chosen={all ? 'all' : 'pick'}
+              onChoose={(id) => setAll(id === 'all')}
             />
-          </Fields>
-          <fieldset className="app-fields">
-            <Choice type="radio" name="scope" checked={all} onChange={(on) => on && setAll(true)}>
-              {t('allComponents')}
-            </Choice>
-            {components.length > 0 ? (
-              <Choice type="radio" name="scope" checked={!all} onChange={(on) => on && setAll(false)}>
-                {t('pickComponents')}
-              </Choice>
-            ) : null}
-            {!all
-              ? components.map((component) => (
-                  <Choice
-                    key={component.id}
-                    name="component"
-                    value={component.id}
-                    checked={picked.includes(component.id)}
-                    onChange={(checked) => setPicked((now) => (checked ? [...now, component.id] : now.filter((id) => id !== component.id)))}
-                  >
-                    {component.name}
-                  </Choice>
-                ))
-              : null}
-          </fieldset>
-          <PanelKeys>
+          ) : null}
+          {!all ? (
+            <fieldset className="app-fields" aria-label={t('pickComponents')}>
+              {components.map((component) => (
+                <Choice
+                  key={component.id}
+                  name="component"
+                  value={component.id}
+                  checked={picked.includes(component.id)}
+                  onChange={(checked) => setPicked((now) => (checked ? [...now, component.id] : now.filter((id) => id !== component.id)))}
+                >
+                  {component.name}
+                </Choice>
+              ))}
+            </fieldset>
+          ) : null}
+          <div>
             <Key variant="grey" type="submit" disabled={busy || (!all && picked.length === 0)}>
+              <Icon name="mail" small />
               {busy ? t('working') : t('subscribe')}
             </Key>
-          </PanelKeys>
+          </div>
           {busy ? <p className="app-pline">{t('workingHint')}</p> : null}
         </form>
       ) : null}
@@ -171,6 +160,19 @@ export function StatusSubscribe({ components }: { components: StatusPage['compon
         <p className="app-pline" role="alert" data-testid="status-subscribe-refused">
           {refusalText(outcome.refusal.code, t)} {outcome.refusal.code ? <RefusalReference code={outcome.refusal.code} /> : null}
         </p>
+      ) : null}
+      {policy ? (
+        <details className="app-panelmore" data-testid="status-subscribe-channels">
+          <summary>{t('otherChannels')}</summary>
+          <Rows>
+            <li>
+              <Row size="card" lead={<Icon name="send" small />} name={t('smsOff')} sub={<small lang="zxx">{policy.sms}</small>} />
+            </li>
+            <li>
+              <Row size="card" lead={<Icon name="bell" small />} name={t('pushOff')} sub={<small lang="zxx">{policy.push}</small>} />
+            </li>
+          </Rows>
+        </details>
       ) : null}
     </Panel>
   );

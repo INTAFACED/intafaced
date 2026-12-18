@@ -5,6 +5,7 @@ import {
   TRADE_JOURNAL_CLOSED_TRADES,
   TRADE_JOURNAL_MAX_DAYS,
   TRADE_JOURNAL_MAX_TRADES,
+  TRADE_JOURNAL_NOT_SIGNED,
   type JournalTrade,
 } from '@intafaced/contracts/trade-journal-procedures';
 import { useApi, useSession } from '../../../session';
@@ -14,7 +15,7 @@ import { journalCopy } from '../../journal/journal-copy';
 import { useLocation } from '../../../../app/location';
 import { useVenueRead } from '../../venue/shared-read';
 import type { VenueUp } from '../../venue-api';
-import { ReadProblem, TestMark } from '../../venue/VenueKit';
+import { ReadProblem } from '../../venue/VenueKit';
 import { JOURNAL_POLL_MS } from '../../venue/poll';
 import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
 import { displayAmount } from '../../../../shared/money';
@@ -105,7 +106,6 @@ function OwnPnl({ status, owner, viewKeys }: { status: VenueUp; owner: string; v
           onChange={setRange}
           options={RANGES.map((r) => ({ value: r, label: RANGE_WORD[r], name: words(RANGE_NAME[r]) }))}
         />
-        <TestMark test={status.test} />
       </div>
       <ReadProblem failure={summary.failure ?? problem} venueName={status.venue.displayName} />
       <div className="pdl-lines">
@@ -195,6 +195,7 @@ function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; 
     JOURNAL_POLL_MS,
   );
   const journal = read.data;
+  const unsigned = read.failure?.code === TRADE_JOURNAL_NOT_SIGNED;
   const sorting = useDeskTable('closed-trades', journal?.trades ?? NO_TRADES, TRADE_SORT, true);
   const rules = useMemo(() => (journal && journal.trades.length > 0 ? equityOf(journal) : null), [journal]);
   const words = journalCopy.useCopy().t;
@@ -208,7 +209,7 @@ function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; 
     );
   return (
     <div className="pdl">
-      <ReadProblem failure={read.failure} venueName={status.venue.displayName} />
+      <ReadProblem failure={unsigned ? null : read.failure} venueName={status.venue.displayName} />
       {masked ? <p className="pdl-note">{t('Journal masked')}</p> : null}
       {journal ? (
         <>
@@ -217,7 +218,6 @@ function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; 
               trades: t('Trades bound trades', { count: TRADE_JOURNAL_MAX_TRADES }),
               days: t('Trades bound days', { count: TRADE_JOURNAL_MAX_DAYS }),
             })}{' '}
-            <TestMark test={journal.venue.test} />
           </p>
           <Table
             caption={t('Closed trades')}
@@ -246,6 +246,10 @@ function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; 
             </p>
           ) : null}
         </>
+      ) : unsigned ? (
+        <p className="pdl-note" data-testid="perps-closed-trades-none">
+          {t('Trades not signed')}
+        </p>
       ) : read.failure ? null : (
         <p className="pdl-note" role="status">
           {t('Reading trades')}

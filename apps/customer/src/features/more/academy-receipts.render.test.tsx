@@ -8,14 +8,6 @@ const { account, certId, grantKey } = vi.hoisted(() => {
   return { account, certId: 'TEST-foundations', grantKey: `cert:${account}:TEST-foundations` };
 });
 
-vi.mock('../session', async (original) => {
-  const real = await original<typeof import('../session')>();
-  return {
-    ...real,
-    useSession: () => ({ ...real.useSession(), userId: account }),
-    useApi: () => ({ call: () => new Promise(() => undefined), canWrite: () => true }),
-  };
-});
 vi.mock('./academy-reader/academy-action-kit', async (original) => {
   const real = await original<typeof import('./academy-reader/academy-action-kit')>();
   const grant = {
@@ -42,14 +34,15 @@ vi.mock('./academy-reader/academy-action-kit', async (original) => {
   };
 });
 
-import { SessionProvider } from '../session';
+import { TestSessionProvider } from '../session';
 import { AcademyCertificatesRoom } from './academy-catalogue/AcademyCertificatesRoom';
 import { LessonArticle } from './academy-reader/LessonReader';
 import type { LearningState } from './academy-learning-state';
 import type { AcademyLocalizedItem } from '@intafaced/contracts/academy-learner-procedures';
 
 const partial = <T,>(fields: Partial<T>): T => fields as T;
-const html = (node: ReactNode) => renderToStaticMarkup(<SessionProvider>{node}</SessionProvider>);
+const api = { call: () => new Promise(() => undefined), canWrite: () => true };
+const html = (node: ReactNode) => renderToStaticMarkup(<TestSessionProvider value={{ userId: account, api }}>{node}</TestSessionProvider>);
 const loading = { resource: { status: 'loading' as const }, reload: () => undefined };
 
 describe('academy receipts', () => {

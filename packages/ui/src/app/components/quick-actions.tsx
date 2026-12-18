@@ -1,4 +1,5 @@
-import type { CSSProperties } from 'react';
+import { stepFocus } from '../../components/step-focus.js';
+import { Plane } from './collection.js';
 import { Icon, type IconName } from './icon.js';
 import { linkPress } from './link-press.js';
 
@@ -8,50 +9,45 @@ export type QuickAction<Id extends string> = {
   accessibleName?: string;
   icon: IconName;
   href?: string;
+  tone?: 'default' | 'lime' | 'danger';
+  disabled?: boolean;
   onPress: () => void;
 };
 
-export function QuickActions<Id extends string>({
+export function ActionBar<Id extends string>({
   actions,
-  lime,
-  bare = false,
   label = 'Quick actions',
 }: {
   actions: readonly QuickAction<Id>[];
-  lime?: Id;
-  bare?: boolean;
   label?: string;
 }) {
-  if (actions.length > 4) throw new RangeError('at most four quick actions');
-  const count: CSSProperties & { '--app-n': number } = { '--app-n': actions.length };
+  if (!actions.length) return null;
   return (
-    <div
-      className={bare ? 'app-actions' : 'app-panel app-actions'}
+    <Plane
       role="group"
+      data-layer="glass"
       aria-label={label}
-      data-count={actions.length}
-      style={count}
+      className="app-actionbar"
+      onKeyDown={(event) => stepFocus(event, 'button:enabled, a[href]', 'row')}
     >
-      {actions.map((a) => {
-        const cls = a.id === lime ? 'app-act app-act--lime' : 'app-act';
-        const inside = (
+      {actions.map((a, i) => {
+        const cls = a.tone === 'danger' ? 'app-act--danger' : a.tone === 'lime' || (!a.tone && i === 0) ? 'app-act--lime' : undefined;
+        const body = (
           <>
-            <span className="app-act__disc">
-              <Icon name={a.icon} />
-            </span>
-            {a.label}
+            <Icon name={a.icon} />
+            <span>{a.label}</span>
           </>
         );
-        return a.href ? (
+        return a.href && !a.disabled ? (
           <a key={a.id} className={cls} aria-label={a.accessibleName} href={a.href} onClick={linkPress(a.onPress)}>
-            {inside}
+            {body}
           </a>
         ) : (
-          <button key={a.id} type="button" className={cls} aria-label={a.accessibleName} onClick={a.onPress}>
-            {inside}
+          <button key={a.id} className={cls} type="button" disabled={a.disabled} aria-label={a.accessibleName} onClick={a.onPress}>
+            {body}
           </button>
         );
       })}
-    </div>
+    </Plane>
   );
 }

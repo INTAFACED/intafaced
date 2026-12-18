@@ -81,6 +81,11 @@ const FIXED: Readonly<Partial<Record<RefusalKind, Words>>> = {
   noPermission: { title: "You can't do this here", body: 'This account is not allowed to make this change.' },
   rateLimited: { title: 'Too many requests', body: 'Wait a moment, then try again.' },
   tryAgain: { title: 'Something went wrong on our side', body: 'Nothing was changed. Try again in a moment.' },
+  outcomeUnknown: {
+    title: "We're checking whether this went through",
+    body: "We didn't get an answer, so it may have gone through. Don't send it again. Look for it in your activity.",
+    action: { label: 'Open activity', href: '/money/activity' },
+  },
   orderGone: { title: 'That order has already finished', body: 'It was filled or cancelled. Check your orders for the result.' },
   priceMoved: { title: 'The price moved', body: 'Review the new price and confirm again.' },
   quoteExpired: { title: 'That price has expired', body: 'Get a fresh price and confirm again.' },
@@ -308,6 +313,18 @@ const FIXED: Readonly<Partial<Record<RefusalKind, Words>>> = {
   activitySortBounded: {
     title: 'Too many lines to sort oldest first',
     body: 'Narrow the dates, the account or the filters, then try again.',
+  },
+  statusSubUnset: {
+    title: 'Status updates are switched off',
+    body: 'Subscribing is closed because its safeguards are not set.',
+  },
+  agentSpendCapUnset: {
+    title: 'No spend cap is set',
+    body: 'Set a spend cap per session before publishing this agent.',
+  },
+  agentNameUnset: {
+    title: 'Name this agent first',
+    body: 'Give this agent a name before saving or publishing it.',
   },
 };
 

@@ -305,7 +305,7 @@ export abstract class HyperliquidCore {
     this.baseUrl = assertTestnetUrl(options.baseUrl ?? HL_TESTNET_API_URL);
     this.venue = {
       id: HL_TESTNET_VENUE_ID,
-      displayName: 'TEST venue (testnet)',
+      displayName: 'Hyperliquid testnet',
       kind: 'external-dex',
       sequencedDepth: false,
       proofLevel: 'partner-sandbox',

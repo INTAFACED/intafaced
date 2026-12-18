@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PROTOCOL_EMBEDDED_WALLET_STATUS } from '@intafaced/contracts/protocol-wallet-procedures';
 import type { ProtocolPqAccount } from '@intafaced/contracts/protocol-pq-account';
 import type { ApiClient } from '../../../shared/api';
 import { PqMoneyIn } from './PqMoneyIn';
@@ -10,38 +11,34 @@ import { PqMoneyIn } from './PqMoneyIn';
 
 const OWNER = `0x${'a'.repeat(40)}`;
 const PQ = `0x${'b'.repeat(40)}`;
-const venue = vi.hoisted(() => ({
+const venue = {
   sendKeys: [] as string[],
   definite: false,
-}));
+};
 
-vi.mock('../embedded-wallet/trading-session', () => ({
-  createTradingSessionApi: () => ({
-    door: async () => ({ ok: true, data: { enabled: true, available: true, test: true, venue: { id: 'TEST-venue' } } }),
-    prepare: async (ask: { intent: { sendKey: string } }) => {
+vi.mock('../embedded-wallet/provider-client', () => ({ embeddedWalletClient: () => ({ signTypedData: vi.fn() }) }));
+
+const testApi: ApiClient = Object.assign({} as ApiClient, {
+  call: async (record: { path: string }) => {
+    if (record.path === PROTOCOL_EMBEDDED_WALLET_STATUS.path)
+      return { ok: true, data: { provider: 'TEST', wallet: { address: OWNER, providerWalletId: 'w1' } } };
+    throw new Error(`unexpected ${record.path}`);
+  },
+  rest: async (path: string, _schema: unknown, opts?: { body?: unknown }) => {
+    if (path === '/venue/status') return { ok: true, data: { enabled: true, available: true, test: true, venue: { id: 'TEST-venue' } } };
+    if (path === '/venue/prepare') {
+      const ask = opts?.body as { intent: { sendKey: string } };
       venue.sendKeys.push(ask.intent.sendKey);
       return { ok: true, data: { signed: true, actionKey: `action:${ask.intent.sendKey}`, prepared: { digest: '0x01' } } };
-    },
-    submit: async () => ({
-      ok: true,
-      data: { outcome: venue.definite ? { definite: true, accepted: true } : { definite: false } },
-    }),
-  }),
-}));
-vi.mock('../embedded-wallet/embedded-wallet-api', () => ({
-  createEmbeddedWalletApi: () => ({
-    status: async () => ({ ok: true, data: { provider: 'TEST', wallet: { address: OWNER, providerWalletId: 'w1' } } }),
-  }),
-}));
-vi.mock('../../trade', () => ({ venueApi: () => ({ agents: async () => ({ ok: true, data: { value: [] } }) }) }));
-vi.mock('../embedded-wallet/provider-client', () => ({ embeddedWalletClient: () => ({ signTypedData: vi.fn() }) }));
-vi.mock('./post-quantum-api', async (original) => ({
-  ...(await original<typeof import('./post-quantum-api')>()),
-  createPqMoneyApi: () => ({
-    balances: async () => ({ ok: true, data: { asOf: '2026-12-01T10:00:00.000Z', value: [] } }),
-    arrivals: async () => ({ ok: true, data: { asOf: '2026-12-01T10:00:00.000Z', value: [] } }),
-  }),
-}));
+    }
+    if (path === '/venue/submit')
+      return { ok: true, data: { outcome: venue.definite ? { definite: true, accepted: true } : { definite: false } } };
+    if (path === '/venue/agents') return { ok: true, data: { value: [] } };
+    if (path === '/venue/balances' || path === '/venue/arrivals')
+      return { ok: true, data: { asOf: '2026-12-01T10:00:00.000Z', value: [] } };
+    throw new Error(`unexpected ${path}`);
+  },
+});
 
 const account = { address: PQ } as ProtocolPqAccount;
 let host: HTMLDivElement;
@@ -74,7 +71,7 @@ async function mount() {
   await act(async () =>
     mounted.render(
       <PqMoneyIn
-        api={{} as ApiClient}
+        api={testApi}
         userId="u1"
         account={account}
         limits={null}
@@ -106,27 +103,37 @@ async function moveIn(amount: string) {
 
 describe('Post-quantum money-in keeps an unknown send’s key (#13962)', () => {
   it('a press after the room remounts reuses the unknown send’s key', async () => {
-    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
-    await mount();
-    await moveIn('5');
-    unmount();
-    now.mockReturnValue(2_000);
-    await mount();
-    await moveIn('5');
-    expect(venue.sendKeys).toHaveLength(2);
-    expect(venue.sendKeys[1]).toBe(venue.sendKeys[0]);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(1_000);
+      await mount();
+      await moveIn('5');
+      unmount();
+      vi.setSystemTime(2_000);
+      await mount();
+      await moveIn('5');
+      expect(venue.sendKeys).toHaveLength(2);
+      expect(venue.sendKeys[1]).toBe(venue.sendKeys[0]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a definite answer frees the key, so the next send is a new one', async () => {
-    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
-    venue.definite = true;
-    await mount();
-    await moveIn('5');
-    unmount();
-    now.mockReturnValue(2_000);
-    await mount();
-    await moveIn('5');
-    expect(venue.sendKeys).toHaveLength(2);
-    expect(venue.sendKeys[1]).not.toBe(venue.sendKeys[0]);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(1_000);
+      venue.definite = true;
+      await mount();
+      await moveIn('5');
+      unmount();
+      vi.setSystemTime(2_000);
+      await mount();
+      await moveIn('5');
+      expect(venue.sendKeys).toHaveLength(2);
+      expect(venue.sendKeys[1]).not.toBe(venue.sendKeys[0]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

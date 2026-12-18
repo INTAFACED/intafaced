@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { useApi, useSession } from '../session';
 import { useResource } from '../../shared/resource';
-import { displayAmount } from '../../shared/money';
+import { num } from '../../data/figures';
 import { usePreferences } from '../../shared/preferences';
 import { Button, Checkbox, Field, Text, Select } from '@intafaced/ui/lit';
 import { refusalWords } from './AgentsCatalogue';
@@ -17,6 +17,7 @@ import { AGENTS_USAGE_SUMMARY } from '@intafaced/contracts/agents-usage-procedur
 import { AGENTS_ANALYTICS_SUMMARY } from '@intafaced/contracts/agents-analytics-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { Stamp } from '../../shared/Stamp';
+import { clockTime, shownZone } from '../../shared/time';
 
 const RANGE_REFUSALS = {
   'agents.refused.analytics_from_unset': 'fromUnset',
@@ -25,7 +26,7 @@ const RANGE_REFUSALS = {
 } as const;
 
 const spendText = (lines: readonly { assetId: string; amount: string }[], none: string) =>
-  lines.length ? lines.map((line) => `${displayAmount(line.amount)} ${line.assetId}`).join(', ') : none;
+  lines.length ? lines.map((line) => `${num.asSent(line.amount)} ${line.assetId}`).join(', ') : none;
 
 export function AgentsDashboard() {
   const api = useApi(),
@@ -282,7 +283,7 @@ function ActionTable({ rows }: { rows: readonly ActionLogRow[] }) {
           </td>
           <td data-testid="action-outcome">{t(row.status)}</td>
           <td data-testid="action-reason">{row.refusalCode ? reasonWords(row.refusalCode, t('refusedOther')) : t('noReason')}</td>
-          <td lang="zxx">{preferences.hideBalances ? '••••' : displayAmount(row.cost)}</td>
+          <td lang="zxx">{preferences.hideBalances ? '••••' : num.asSent(row.cost)}</td>
         </tr>
       ))}
     </ScrollTable>
@@ -313,7 +314,7 @@ export function AgentsUsage() {
   const { t } = agentsReviewCopy.useCopy();
   const preferences = usePreferences();
   const usage = useResource((signal) => api.call(AGENTS_USAGE_SUMMARY, { limit: USAGE_PAGE }, { signal }), `agent-usage-summary:${userId}`);
-  const cost = (amount: string, assetId: string) => (preferences.hideBalances ? '••••' : `${displayAmount(amount)} ${assetId}`);
+  const cost = (amount: string, assetId: string) => (preferences.hideBalances ? '••••' : `${num.asSent(amount)} ${assetId}`);
   const groupTable = (
     label: string,
     head: string,
@@ -379,7 +380,7 @@ const STATE_KEYS = {
   failed: 'state_failed',
 } as const;
 const TERMINAL = new Set(['completed', 'refused', 'failed']);
-const clock = (at: string) => `${new Date(at).toISOString().slice(11, 23)} UTC`;
+const clock = (at: string) => clockTime(at, shownZone(), { seconds: true });
 
 export function RunTraces({
   sessionId,
@@ -422,7 +423,7 @@ function RunTrace({ sessionId, requestId }: { sessionId: string; requestId: stri
     `agent-run-trace:${userId}:${sessionId}:${requestId}`,
   );
   const cost = (amount: string | null, assetId: string | null) =>
-    amount === null ? t('noCost') : preferences.hideBalances ? '••••' : `${displayAmount(amount)} ${assetId ?? ''}`.trim();
+    amount === null ? t('noCost') : preferences.hideBalances ? '••••' : `${num.asSent(amount)} ${assetId ?? ''}`.trim();
   return (
     <section>
       <Text as="h3" variant="label">

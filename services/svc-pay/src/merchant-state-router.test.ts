@@ -1,8 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import type { Context, AccountControlInput } from '@intafaced/contracts';
 import { createMerchantStateRouter } from './merchant-state-router.js';
 import type { MerchantStateService } from './merchant-state-service.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 const userId = randomUUID(),
   merchantId = randomUUID();
 const ctx: Context = {
@@ -13,7 +22,7 @@ const ctx: Context = {
     scopes: ['admin:read', 'admin:write'],
     mfa: true,
     tier: 'full',
-    expiresAt: new Date(Date.now() + 60000),
+    expiresAt: new Date(TEST_NOW_MS + 60000),
   },
   service: null,
   region: 'ID',

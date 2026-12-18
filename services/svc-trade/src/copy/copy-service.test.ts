@@ -1,11 +1,19 @@
 import { CopyService } from '../controls/test-admission.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { MemoryLedger, parseAmount, recipes, formatAmount, userAvailable } from '@intafaced/ledger-client';
 import { type FollowerFillFee, type LeaderFill, type LookupFollowerFillFeePort, type LookupLeaderFillPort } from './copy-service.js';
 import { MemoryCopyFollowStore } from './follow-store.js';
 import { UNPUBLISHED_COPY_FEE_SHARE_LAW, type CopyFeeShareLaw, type CopyJurisdictionLaw } from './fee-share-law.js';
 import type { CopiedPosition } from './copied-positions.js';
 import { tradeLedgerOver } from '../ledger-client.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const FOLLOWER = '00000000-0000-4000-8000-000000000001';
 const LEADER = '00000000-0000-4000-8000-000000000002';
@@ -33,7 +41,7 @@ function lookupFillFee(feeAmount: string): LookupFollowerFillFeePort {
     userId: FOLLOWER,
     feeAsset: 'USDT',
     feeAmount: parseAmount(feeAmount),
-    createdAt: new Date(Date.now() + 60_000),
+    createdAt: new Date(TEST_NOW_MS + 60_000),
   });
 }
 
@@ -623,7 +631,7 @@ describe('CopyService', () => {
               userId: FOLLOWER,
               feeAsset: 'USDT',
               feeAmount: parseAmount('0.7'),
-              createdAt: new Date(Date.now() + 60_000),
+              createdAt: new Date(TEST_NOW_MS + 60_000),
             }
           : null,
     });
@@ -728,7 +736,7 @@ describe('CopyService', () => {
           userId: row.userId,
           feeAsset: 'USDT',
           feeAmount: parseAmount(row.feeAmount),
-          createdAt: new Date(Date.now() + 60_000),
+          createdAt: new Date(TEST_NOW_MS + 60_000),
         };
       },
     });
@@ -808,7 +816,7 @@ describe('CopyService', () => {
           userId: row.userId,
           feeAsset: 'USDT',
           feeAmount: parseAmount(row.feeAmount),
-          createdAt: new Date(Date.now() + 60_000),
+          createdAt: new Date(TEST_NOW_MS + 60_000),
         };
       },
     });
@@ -893,7 +901,7 @@ describe('CopyService', () => {
         userId: FOLLOWER,
         feeAsset: 'USDT',
         feeAmount: parseAmount('1'),
-        createdAt: new Date(Date.now() + 60_000),
+        createdAt: new Date(TEST_NOW_MS + 60_000),
       };
     };
     const ledger = new MemoryLedger();
@@ -2355,7 +2363,7 @@ describe('CopyService', () => {
       userId: FOLLOWER,
       feeAsset: 'USDT',
       feeAmount: parseAmount('1'),
-      createdAt: new Date(Date.now() + 60_000),
+      createdAt: new Date(TEST_NOW_MS + 60_000),
     });
     owners.set('fill-late-row', LEADER_B);
     await planOneMirror(svc, followB.followId, 'fill-late-row');

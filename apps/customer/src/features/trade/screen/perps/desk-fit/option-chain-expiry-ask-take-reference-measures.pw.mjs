@@ -28,7 +28,7 @@ for (const { width, height } of [
     if (width < 1024) await showPart(page, 'Options');
     const chain = page.getByTestId('perps-option-chain');
     const contract = chain.locator('[data-symbol="TEST-BTC-25DEC26-60000-C"]');
-    const ask = contract.getByRole('button', { name: /at 1,890 TEST$/ });
+    const ask = contract.getByRole('button', { name: /at 1,890 DEMO$/ });
     await expect(ask).toBeVisible();
     const panel = await chain.boundingBox();
     const whole = (box, what) => {
@@ -56,7 +56,7 @@ for (const { width, height } of [
     for (const value of values) {
       await expiry.selectOption(value);
       const one = await roomOf();
-      expect(one.name).toMatch(/^Exp [A-Z][a-z]{2} \d{1,2}(, \d{4})? \((\d+D|Today)\)$/);
+      expect(one.name).toMatch(/^Exp \d{1,2} [A-Z][a-z]{2}( \d{4})? \((\d+D|Today)\)$/);
       expect(one.end, JSON.stringify(one)).toBeLessThanOrEqual(one.chevron);
       expect(one.chevron, JSON.stringify(one)).toBeLessThan(one.boxEnd);
       whole((await expiry.evaluate(measure)).box, `expiry ${one.name}`);

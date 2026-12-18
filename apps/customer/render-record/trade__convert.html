@@ -1,7 +1,7 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell" tabindex="-1">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
@@ -15,8 +15,10 @@
 </a>
 <nav aria-label="Main navigation">
 <a href="/home">Home</a>
+<a href="/trade/futures" aria-current="page">Trade</a>
 <a href="/money">Money</a>
 <a href="/uc/account">Account</a>
+<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
 <span class="app-topbar-l__space">
 </span>
@@ -40,11 +42,6 @@
 <span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
 </span>
 </button>
-<a class="app-key app-key--lime" href="/trade/futures">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>Trade</a>
 <div class="tb-account">
 <button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">TE</span>
@@ -72,7 +69,7 @@
 </div>
 <div class="app-tradepage">
 <div class="app-tradepage__side">
-<section data-look="app" data-testid="cvt-card" class="app-sheet app-tradesheet" aria-label="Convert">
+<section data-look="app" data-focus-sheet="v2-solid" data-testid="cvt-card" class="app-sheet app-tradesheet" aria-label="Convert">
 <div class="app-sheet__head" data-testid="cvt-card__head">
 <h2 class="app-head">Trade</h2>
 <a class="app-iconkey" href="/money/activity?tab=all" aria-label="Conversion history">
@@ -99,15 +96,8 @@
 <div class="app-tradepick app-tradecoin">
 <button aria-label="Change the From asset" aria-haspopup="dialog" type="button" class="app-key app-key--quiet">
 <span class="app-row__lead">
-<span class="app-coin" aria-hidden="true">
-<span aria-hidden="true">
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M24 0H0V24H24V0Z" fill="#009393">
-</path>
-<path d="M11.9999 18.4001L4 10.5081L7.05199 5.6001H16.948L20 10.5081L11.9999 18.4001ZM12.8 11.2001V10.2241C14.2399 10.296 15.5839 10.576 16 10.94C15.516 11.3641 13.784 11.6721 11.9999 11.6721C10.216 11.6721 8.48399 11.3641 7.99998 10.94C8.41199 10.576 9.75999 10.3001 11.2 10.2201V11.2001H12.8ZM7.99998 10.9361V11.5241C8.41199 11.8881 9.75598 12.1641 11.2 12.2441V14.4001H12.8V12.2401C14.2399 12.1681 15.5879 11.8881 16 11.5241V10.3521C15.5879 9.98805 14.2399 9.70806 12.8 9.63208V8.80009H15.2V7.6001H8.79999V8.80009H11.2V9.63208C9.75598 9.70806 8.41199 9.98805 7.99998 10.3521V10.9361Z" fill="white">
-</path>
-</svg>
-</span>
+<span class="app-coin" data-asset="USDT" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/usdt.svg">
 </span>
 </span>
 <span class="app-row__main">
@@ -128,6 +118,7 @@
 </li>
 </ul>
 </div>
+<div data-entry-role="entry-hero">
 <div class="app-entry app-tradeentry">
 <div class="app-entry__amount app-num">
 <div class="app-field">
@@ -137,7 +128,11 @@
 <span class="app-entry__cur">USDT</span>
 </div>
 </div>
+</div>
 <div class="app-chips app-chips--quick" role="group" aria-label="Amount shortcuts">
+<button type="button" class="app-chip" aria-pressed="false">100</button>
+<button type="button" class="app-chip" aria-pressed="false">250</button>
+<button type="button" class="app-chip" aria-pressed="false">500</button>
 <button type="button" class="app-chip" aria-pressed="false">Max</button>
 </div>
 </div>
@@ -156,15 +151,8 @@
 <div class="app-tradepick app-tradecoin">
 <button aria-label="Change the To asset" aria-haspopup="dialog" type="button" class="app-key app-key--quiet">
 <span class="app-row__lead">
-<span class="app-coin" aria-hidden="true">
-<span aria-hidden="true">
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M24 0H0V24H24V0Z" fill="#F7931A">
-</path>
-<path d="M18.0114 10.4321C18.2596 8.7478 16.9846 7.84972 15.2284 7.23992L15.7972 4.97038L14.4103 4.62522L13.857 6.83884L12.7501 6.57419L13.3113 4.34467L11.9239 4L11.3546 6.27773L10.4724 6.069V6.06128L8.55582 5.5797L8.18656 7.06348C8.18656 7.06348 9.21334 7.3045 9.19696 7.31222C9.75855 7.45684 9.85497 7.82562 9.83905 8.11437L9.19696 10.7127L9.34158 10.7609L9.18924 10.7286L8.28296 14.3618C8.21885 14.5306 8.04194 14.787 7.64954 14.6824C7.66545 14.7066 6.64686 14.4419 6.64686 14.4419L5.95752 16.022L7.76186 16.4708L8.74816 16.7278L8.17065 19.0296L9.55802 19.3742L10.1196 17.0966L11.2341 17.3853L10.6653 19.6549L12.0522 20L12.6215 17.6982C14.9874 18.147 16.7682 17.9711 17.5143 15.8292C18.1155 14.1054 17.4821 13.1186 16.2388 12.4611C17.1451 12.2606 17.8267 11.6589 18.0032 10.4316L18.0114 10.4321ZM14.8433 14.8753C14.4181 16.5996 11.5151 15.661 10.577 15.4363L11.3387 12.381C12.2768 12.6216 15.2925 13.0786 14.8433 14.867V14.8753ZM15.2684 10.408C14.8833 11.9718 12.4614 11.1778 11.6834 10.9855L12.3727 8.21849C13.159 8.41131 15.6772 8.78009 15.2684 10.408Z" fill="white">
-</path>
-</svg>
-</span>
+<span class="app-coin" data-asset="BTC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
 </span>
 </span>
 <span class="app-row__main">
@@ -234,7 +222,7 @@
 <h2 class="app-head">Large conversions at the desk price</h2>
 </div>
 <div class="app-panel__tools app-stack">
-<p class="app-label app-t2">For a large amount, the quote desk names one firm price for the whole size. You confirm it, and it settles.</p>
+<p class="app-label app-t2">One firm quote for large sizes.</p>
 <p data-testid="convert-otc-range" class="app-label app-t2">Desk size range: <span>Couldn’t read the size range.</span>
 </p>
 <div class="app-stack">
@@ -285,7 +273,7 @@
 </button>
 </div>
 <div id="_r_6_-a0" role="region" aria-labelledby="_r_6_-q0" hidden="">
-<p class="app-tradefaq__a">We price a conversion from the live market and add a small spread, which is already inside the numbers you see. The price you review is the price you get.</p>
+<p class="app-tradefaq__a">Live market price plus a small spread. The price you review is the price you get.</p>
 </div>
 </li>
 <li>
@@ -303,7 +291,7 @@
 </button>
 </div>
 <div id="_r_6_-a1" role="region" aria-labelledby="_r_6_-q1" hidden="">
-<p class="app-tradefaq__a">Markets move. We hold a price for a few seconds so you can check it, then get a fresh one. If it changes while you look, we show you the new numbers before anything happens.</p>
+<p class="app-tradefaq__a">Quotes hold briefly and refresh automatically if the market moves.</p>
 </div>
 </li>
 <li>
@@ -321,7 +309,7 @@
 </button>
 </div>
 <div id="_r_6_-a2" role="region" aria-labelledby="_r_6_-q2" hidden="">
-<p class="app-tradefaq__a">Open Activity. Every conversion is listed there with what you paid and what you got.</p>
+<p class="app-tradefaq__a">Every conversion is listed in Activity.</p>
 </div>
 </li>
 </ul>

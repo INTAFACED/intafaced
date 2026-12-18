@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
-import { rebateAccrualProgress } from './rebate-coupon.mjs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { claimVoucher, rebateAccrualProgress } from './rebate-coupon.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const JOURNEY = readFileSync(join(HERE, 'J-campaigns-09.pw.mjs'), 'utf8');
@@ -29,6 +29,44 @@ const redemption = (sequence, state, txId = state === 'owed' ? `tx-${sequence}` 
     owed: txId ? { txId, at: '2026-12-02T08:00:00.000Z' } : null,
     payout: null,
   },
+});
+
+const ANSWER_MS = 5_000;
+
+/** A page whose claim is answered ANSWER_MS after the press: the wallet holds the coupon from then on, not from the press. */
+function slowClaimPage() {
+  const wallet = [];
+  let heard = () => {};
+  const answered = (name) =>
+    heard({ url: () => `http://127.0.0.1/api/campaigns/trpc/${name}`, request: () => ({ method: () => 'POST' }), ok: () => true });
+  const click = async () => {
+    answered('vouchers.validate');
+    setTimeout(() => {
+      wallet.push('claimed');
+      answered('vouchers.claim');
+    }, ANSWER_MS);
+  };
+  const page = { waitForResponse: (match) => new Promise((resolve) => (heard = (r) => match(r) && resolve(r))) };
+  return { page, form: { getByRole: () => ({ click }) }, wallet };
+}
+
+describe('claimVoucher (J-campaigns-09 #1 #5)', () => {
+  afterEach(() => void vi.useRealTimers());
+
+  // Catches: a step that reads the wallet while its claim is in flight; no type or lint sees it, and the journey shows it
+  // only on a slow runner.
+  it('returns only once the claim has answered, and J-campaigns-09 claims no other way', async () => {
+    vi.useFakeTimers();
+    const { page, form, wallet } = slowClaimPage();
+    let read = 'not read yet';
+    const step = claimVoucher(page, form).then(() => (read = wallet[0]));
+    await vi.advanceTimersByTimeAsync(ANSWER_MS - 1);
+    expect(read).toBe('not read yet');
+    await vi.advanceTimersByTimeAsync(1);
+    await step;
+    expect(read).toBe('claimed');
+    expect(JOURNEY).not.toContain('Claim this voucher');
+  });
 });
 
 describe('rebateAccrualProgress (J-campaigns-09 #5, flaky #12510)', () => {

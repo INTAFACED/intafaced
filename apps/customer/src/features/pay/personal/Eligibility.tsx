@@ -36,20 +36,22 @@ export function eligibilityReason(t: CopyT, check: Check): string {
 export function StaySafe() {
   const { t } = eligibilityCopy.useCopy();
   return (
-    <section aria-label={t('safeTitle')} data-testid="p2p-stay-safe">
-      <h4>{t('safeTitle')}</h4>
-      <p className="lt-hint">{t('safeIntro')}</p>
-      <ul>
-        <li>{t('safeRole')}</li>
-        <li>{t('safeOutside')}</li>
-        <li>{t('safeProhibited')}</li>
-        <li>{t('safeFakeReceipt')}</li>
-        <li>{t('safePhishing')}</li>
-        <li>{t('safeMiddle')}</li>
-        <li>{t('safePressure')}</li>
-        <li>{t('safeCancelAfterPay')}</li>
-      </ul>
-    </section>
+    <details>
+      <summary className="app-link">{t('safeTitle')}</summary>
+      <div className="app-p2p-safe" role="region" aria-label={t('safeTitle')} data-testid="p2p-stay-safe">
+        <p>{t('safeIntro')}</p>
+        <ul>
+          <li>{t('safeRole')}</li>
+          <li>{t('safeOutside')}</li>
+          <li>{t('safeProhibited')}</li>
+          <li>{t('safeFakeReceipt')}</li>
+          <li>{t('safePhishing')}</li>
+          <li>{t('safeMiddle')}</li>
+          <li>{t('safePressure')}</li>
+          <li>{t('safeCancelAfterPay')}</li>
+        </ul>
+      </div>
+    </details>
   );
 }
 

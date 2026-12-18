@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccountModeState } from './AccountMode';
+import { TestVenueProvider } from '../venue/venue.testkit';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const at = (second: number) => new Date(Date.UTC(2026, 11, 4, 0, 0, second)).toISOString();
@@ -23,22 +24,23 @@ const run = vi.fn(async (intent: { amount: string; moveKey: string }) => {
   return { kind: 'outcome', outcome, reused, clientOrderId: null, nonce: '1' };
 });
 const accountMode = vi.fn();
-vi.mock('../venue/VenueKit', async (actual) => ({
-  ...(await actual<typeof import('../venue/VenueKit')>()),
-  useVenueApi: () => ({ accountMode }),
-  useVenueActions: () => ({ run }),
-}));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const { SpotShortOffer } = await import('./AccountMode');
 
 let host: HTMLDivElement;
 let root: Root;
+let clockMs = Date.UTC(2026, 11, 4);
+const tickClock = () => {
+  clockMs += 1_000;
+  vi.setSystemTime(clockMs);
+};
 beforeEach(() => {
   Object.assign(venue, { spot: 0, perps: 100, second: 0, moved: [], keys: new Set() });
   accountMode.mockImplementation(async () => ({ ok: true, data: { venueId: 'test', value: read(), asOf: at(venue.second) } }));
-  let now = Date.UTC(2026, 11, 4);
-  vi.spyOn(Date, 'now').mockImplementation(() => (now += 1));
+  clockMs = Date.UTC(2026, 11, 4);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(clockMs);
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -46,14 +48,23 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
-  vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 const polled = (): AccountModeState => ({ state: 'known', asOf: at(venue.second), read: read() });
 const show = (mode: AccountModeState, lock: string | null) =>
-  act(async () => root.render(<SpotShortOffer owner={OWNER} venueName="TEST venue" mode={mode} lock={lock} onLanded={() => {}} />));
+  act(async () =>
+    root.render(
+      <TestVenueProvider api={{ accountMode }} actions={{ run }}>
+        <SpotShortOffer owner={OWNER} venueName="TEST venue" mode={mode} lock={lock} onLanded={() => {}} />
+      </TestVenueProvider>,
+    ),
+  );
 const offer = () => host.querySelector<HTMLElement>('[data-testid="spot-short"]');
-const press = (id: string) => act(async () => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click());
+const press = (id: string) => {
+  tickClock();
+  return act(async () => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click());
+};
 
 describe('a second spot buy that needs a move from perps', () => {
   it('is offered its own move, and each amount moves once', async () => {
@@ -64,6 +75,7 @@ describe('a second spot buy that needs a move from perps', () => {
 
     venue.spot = 0;
     venue.second += 1;
+    vi.setSystemTime(Date.UTC(2026, 11, 4, 0, 0, venue.second));
     await show(polled(), '30');
     expect(offer()?.dataset.state).toBe('offer');
     expect(offer()?.dataset.needed).toBe('30');
@@ -94,6 +106,7 @@ describe('a second spot buy that needs a move from perps', () => {
     expect(offer()?.dataset.state).toBe('landed');
     venue.spot = 0;
     venue.second += 1;
+    vi.setSystemTime(Date.UTC(2026, 11, 4, 0, 0, venue.second));
     await show(polled(), '30');
     expect(offer()?.dataset.needed).toBe('30');
   });

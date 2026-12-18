@@ -10,6 +10,7 @@ import { NEEDS_BUILD } from './tooling-tests.mjs';
 import {
   bugTestRefusal,
   formatExtensions,
+  needsToolingTestWalk,
   partOfFile,
   pickRecordings,
   piecesOfRecording,
@@ -85,11 +86,13 @@ test('the test checks run only on the changes they read, and none without the in
     'secrets',
     'dead-code',
     'ceilings',
+    'brand',
     'look drift',
     'app values',
     'recorded calls',
     'ui tokens',
     'render record',
+    'volt keep ids',
   ]);
   assert.deepEqual(ids(['services/svc-quant/src/routes/health.ts']), [
     'format',
@@ -109,7 +112,7 @@ test('the test checks run only on the changes they read, and none without the in
     'conflict keys',
     'cross-package reads',
   ]);
-  assert.deepEqual(ids(['apps/customer/index.html']), ['app values', 'recorded calls', 'render record']);
+  assert.deepEqual(ids(['apps/customer/index.html']), ['brand', 'app values', 'recorded calls', 'render record']);
   assert.deepEqual(ids(['services/svc-trade/src/routes.ts']), [
     'format',
     'secrets',
@@ -119,7 +122,14 @@ test('the test checks run only on the changes they read, and none without the in
     'published routes',
   ]);
   assert.deepEqual(ids(['crates/svc-ledger/src/lib.rs']), ['test keep bar', 'ceilings', 'conflict keys']);
-  assert.deepEqual(ids(['apps/customer/tests/real-app/J-pay-01.pw.mjs']), ['format', 'secrets', 'dead-code', 'ceilings', 'look drift']);
+  assert.deepEqual(ids(['apps/customer/tests/real-app/J-pay-01.pw.mjs']), [
+    'format',
+    'secrets',
+    'dead-code',
+    'ceilings',
+    'look drift',
+    'volt keep ids',
+  ]);
   assert.deepEqual(ids(['apps/customer/tests/real-app/helpers.mjs']), [
     'format',
     'secrets',
@@ -128,11 +138,12 @@ test('the test checks run only on the changes they read, and none without the in
     'look drift',
     'recorded calls',
     'render record',
+    'volt keep ids',
   ]);
   assert.deepEqual(ids(['apps/customer/render-record/root.html']), ['recorded calls', 'render record']);
   assert.deepEqual(
     ids(['apps/customer/src/features/pay/screen/index.tsx'], (f) => !f.startsWith('node_modules/')),
-    ['secrets', 'ceilings', 'look drift', 'app values'],
+    ['secrets', 'ceilings', 'brand', 'look drift', 'app values', 'volt keep ids'],
   );
   const wfSecret = plan({
     changed: ['.github/workflows/ci.yml'],
@@ -455,7 +466,7 @@ test("a fix that only regenerates the journey list is not refused; with any othe
   for (const other of [
     { status: 'M', path: 'services/svc-pay/src/a.ts' },
     { status: 'M', path: 'tooling/scripts/roadmap.mjs' },
-    { status: 'M', path: 'docs/roadmap/lane-overrides.json' },
+    { status: 'M', path: 'docs/roadmap/launch-steps.json' },
   ])
     assert.match(judge([...list, other]), /this fix for #7 adds or changes no test file/, other.path);
 });
@@ -971,4 +982,176 @@ test('plan schedules feature map and formal manifest sync checks when covered fi
     formalChecks.some((c) => c.id === 'formal manifest sync'),
     'expected formal manifest sync check on TLA+-covered edit',
   );
+});
+
+// Catches: workflow edits skipping local workflow-guard tooling tests (turbo-cache-keys, setup-node-cache, rules-from-main, workflow-writes) and multi-file tooling tests serializing behind one slow suite.
+test('workflow edits run workflow-guard tooling tests with bounded concurrency when multiple tests run', () => {
+  const guards = [
+    'tooling/ci/rules-from-main.test.mjs',
+    'tooling/ci/setup-node-cache.test.mjs',
+    'tooling/ci/turbo-cache-keys.test.mjs',
+    'tooling/ci/workflow-concurrency.test.mjs',
+    'tooling/ci/workflow-group-width.test.mjs',
+    'tooling/ci/workflow-writes.test.mjs',
+  ];
+  const has = (p) => guards.includes(p);
+  assert.deepEqual(toolingTestsOf(['.github/workflows/ci.yml'], has), guards);
+  const dynamicTests = [
+    ...guards,
+    'tooling/ci/journey-touch.test.mjs',
+    'tooling/ci/mention-only.test.mjs',
+    'tooling/ci/browser-action.test.mjs',
+  ];
+  const sources = {
+    'tooling/ci/journey-touch.test.mjs': "const wf = readFileSync('.github/workflows/real-app-journeys.yml', 'utf8');",
+    'tooling/ci/mention-only.test.mjs': "const name = 'real-app-journeys.yml';",
+    'tooling/ci/browser-action.test.mjs': "const a = readFileSync('.github/actions/browser/action.yml', 'utf8');",
+  };
+  const dynamicPicked = toolingTestsOf(
+    ['.github/workflows/real-app-journeys.yml'],
+    (p) => dynamicTests.includes(p),
+    {},
+    {
+      toolingTests: dynamicTests,
+      readSource: (p) => sources[p] ?? '',
+    },
+  );
+  assert.ok(dynamicPicked.includes('tooling/ci/journey-touch.test.mjs'), 'discovers workflow reader test (e.g. #15997)');
+  assert.ok(!dynamicPicked.includes('tooling/ci/mention-only.test.mjs'), 'ignores non-reader string mention');
+  const actionPicked = toolingTestsOf(
+    ['.github/actions/browser/action.yml'],
+    (p) => dynamicTests.includes(p),
+    {},
+    {
+      toolingTests: dynamicTests,
+      readSource: (p) => sources[p] ?? '',
+    },
+  );
+  assert.ok(actionPicked.includes('tooling/ci/browser-action.test.mjs'), 'discovers composite action reader test');
+  const [check] = plan({
+    changed: ['.github/workflows/ci.yml'],
+    present: ['.github/workflows/ci.yml'],
+    formatExts: [],
+    registries: [],
+    has,
+    jobs: 4,
+  });
+  assert.equal(check.id, 'tooling tests');
+  assert.deepEqual(check.cmd.slice(0, 3), ['node', '--test', '--test-concurrency=4']);
+});
+
+// Catches: editing a barrel index.ts failing to trigger unit tests that import its parent directory (e.g. from '../perps') and product edits skipping brand-scan locally.
+test('plan catches barrel index imports in besideTests and schedules brand-scan on product/docs edits', () => {
+  const present = ['apps/customer/src/features/trade/perps/index.ts'];
+  const checks = plan({
+    changed: present,
+    present,
+    formatExts: [],
+    registries: [],
+    has: (p) => p === 'node_modules/.bin/turbo' || p === 'apps/customer/node_modules/.bin/vitest' || p === 'tooling/ci/brand-scan.mjs',
+    workspaces: [{ dir: 'apps/customer', json: { name: '@intafaced/customer', scripts: { test: 'vitest run' } } }],
+    packageTestsOf: () => ['apps/customer/src/features/trade/Desk.test.tsx'],
+    readSource: () => "import { PerpsDesk } from './perps';\n",
+  });
+  assert.ok(
+    checks.some((c) => c.id === 'brand'),
+    'expected brand-scan check on product edit',
+  );
+  const unit = checks.find((c) => c.id === 'unit tests (@intafaced/customer)');
+  assert.ok(unit, 'expected customer unit test check');
+  assert.ok(unit.cmd.includes('src/features/trade/Desk.test.tsx'), 'expected barrel-importing test to be included');
+});
+
+// Catches: a heavily-imported file's alphabetical importers starving a second changed file's nearby consumer tests past MAX_RELATED_TESTS (e.g. #15866 WalletProvider starving venue.testkit desk tests), and missing portal copy-lint / CSS kit-vars checks locally (e.g. #15838).
+test('besideTests allocates related tests round-robin per source and directory proximity, and plan schedules portal copy and kit vars', () => {
+  const wpTests = Array.from({ length: 30 }, (_, i) => `apps/customer/src/app/wp-${String(i).padStart(2, '0')}.test.tsx`);
+  const accountTests = Array.from(
+    { length: 20 },
+    (_, i) => `apps/customer/src/features/trade/account/a-${String(i).padStart(2, '0')}.test.tsx`,
+  );
+  const deskTests = [
+    'apps/customer/src/features/trade/screen/desk/cancel-during-confirm.render.test.tsx',
+    'apps/customer/src/features/trade/screen/desk/value-ticket.render.test.tsx',
+  ];
+  const venueTest = 'apps/customer/src/features/trade/venue/venue-local.test.tsx';
+  const present = [
+    'apps/customer/src/features/protocol/wallet/WalletProvider.tsx',
+    'apps/customer/src/features/trade/venue/venue.testkit.tsx',
+  ];
+  const unit = plan({
+    changed: present,
+    present,
+    formatExts: [],
+    registries: [],
+    has: (p) => p === 'node_modules/.bin/turbo' || p === 'apps/customer/node_modules/.bin/vitest',
+    workspaces: [{ dir: 'apps/customer', json: { name: '@intafaced/customer', scripts: { test: 'vitest run' } } }],
+    packageTestsOf: () => [...wpTests, ...accountTests, ...deskTests, venueTest],
+    readSource: (f) =>
+      f.includes('/wp-')
+        ? "import { WalletProvider } from '../features/protocol/wallet/WalletProvider';\n"
+        : "import { TestVenueProvider } from '../venue/venue.testkit';\n",
+  }).find((c) => c.id === 'unit tests (@intafaced/customer)');
+  assert.ok(unit, 'expected customer unit test check');
+  assert.ok(unit.cmd.includes('src/features/trade/venue/venue-local.test.tsx'), 'same-directory importer must rank first');
+  assert.ok(
+    unit.cmd.includes('src/features/trade/screen/desk/cancel-during-confirm.render.test.tsx'),
+    'trade/screen/desk importer must not be starved by WalletProvider or trade/account alphabetical importers',
+  );
+  assert.ok(
+    unit.cmd.includes('src/features/trade/screen/desk/value-ticket.render.test.tsx'),
+    'second trade/screen/desk importer must be sampled via directory round-robin',
+  );
+
+  const portalIds = ids(['apps/customer/src/features/pay/portal/copy.ts']);
+  assert.ok(portalIds.includes('portal copy'), 'expected portal copy check on merchant portal edit');
+  assert.ok(
+    !ids(['apps/customer/src/features/pay/screen/index.tsx']).includes('portal copy'),
+    'portal copy must not run on non-portal edit',
+  );
+
+  const cssIds = ids(['packages/ui/src/lit/lit.css']);
+  assert.ok(cssIds.includes('kit vars'), 'expected kit vars check on UI stylesheet edit');
+  assert.ok(!ids(['packages/ui/src/theme/t.ts']).includes('kit vars'), 'kit vars must not run on non-CSS edit');
+});
+
+// Catches: workflow-only pushes skipping workflow-reading tooling/ci/*.test.mjs in main() because toolingTests was only walked for tooling/*.mjs edits, and UI/journey pushes skipping the fast volt-keep-ids guard.
+test('workflow-only pushes walk and execute workflow-reading tooling tests end-to-end, and volt keep ids runs without duplicating tooling tests', () => {
+  assert.equal(needsToolingTestWalk(['.github/workflows/ci-review.yml']), true);
+  assert.equal(needsToolingTestWalk(['.github/actions/browser/action.yml']), true);
+  assert.equal(needsToolingTestWalk(['tooling/ci/x.mjs']), true);
+  assert.equal(needsToolingTestWalk(['docs/readme.md']), false);
+
+  assert.ok(ids(['packages/ui/src/Button.tsx']).includes('volt keep ids'));
+  assert.ok(ids(['tooling/design/volt-keep-ids.json']).includes('volt keep ids'));
+  assert.ok(!ids(['apps/customer/src/app/Foo.test.tsx']).includes('volt keep ids'), 'unit test edit does not run volt keep ids');
+  const ownTool = ids(['tooling/design/volt-keep-ids.mjs']);
+  assert.ok(
+    ownTool.includes('tooling tests') && !ownTool.includes('volt keep ids'),
+    'no duplicate volt-keep-ids run when tooling tests already runs it',
+  );
+
+  const planted = plant('exit 0', {
+    base: {
+      '.github/workflows/ci-review.yml': 'name: CI review\n',
+      'tooling/ci/ci-review-wf-guard.test.mjs': [
+        "import test from 'node:test';",
+        "import assert from 'node:assert/strict';",
+        "import { readFileSync } from 'node:fs';",
+        "test('reads ci-review.yml', () => {",
+        "  const wf = readFileSync('.github/workflows/ci-review.yml', 'utf8');",
+        '  assert.match(wf, /keep-me/);',
+        '});',
+        '',
+      ].join('\n'),
+    },
+    change: { '.github/workflows/ci-review.yml': 'name: CI review\n# broken\n' },
+  });
+  try {
+    const r = planted.push();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /✖ tooling tests failed — push refused/);
+    assert.match(r.out, /ci-review-wf-guard\.test\.mjs/);
+  } finally {
+    planted.done();
+  }
 });

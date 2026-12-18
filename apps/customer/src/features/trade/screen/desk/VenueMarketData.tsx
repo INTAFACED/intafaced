@@ -8,7 +8,7 @@ import { usePreferences } from '../../../../shared/preferences';
 import { useFreshAsOf, useFreshStep, useVenueRead } from '../../venue/shared-read';
 import { liveCandles, useVenueBook, useVenueTape } from '../../venue/live-reads';
 import type { VenueCandle, VenueMarket, VenuePrint } from '../../venue-api';
-import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
+import { ReadProblem, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
 import { forwardFill, type OhlcvRow } from '../../../../data/derive';
 import type { Candle } from '../../../../data/types';
 import { CHART_INTERVALS, type ChartInterval } from '../chart/candles';
@@ -17,7 +17,7 @@ import type { ChartOrderHost } from '../../../charts';
 import { deskCopy } from './copy';
 import { zoneName } from './time';
 import { spotVenueCopy } from './venue-copy';
-import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
+import { clockTime, stamp } from '../../../../shared/time';
 
 const NO_LINES: readonly ChartOrderLine[] = [];
 export const BOOK_DEPTH = 10;
@@ -74,7 +74,6 @@ type VenueLevel = { price: string; amount: string };
 
 export function VenueMarketPanel({
   market,
-  test,
   venueName,
   chartTools,
   chartTrade,
@@ -82,7 +81,6 @@ export function VenueMarketPanel({
   onPickPrice,
 }: {
   market: VenueMarket;
-  test: boolean;
   venueName: string;
   chartTools?: ReactNode;
   chartTrade?: ReactNode;
@@ -93,17 +91,8 @@ export function VenueMarketPanel({
   const d = deskCopy.useCopy().t;
   const venue = useVenueApi();
   const { timeZone } = usePreferences();
-  const asOfText = (iso: string) => {
-    try {
-      const text = dateTimeFormatter({ timeZone: zoneName(timeZone), dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(
-        new Date(iso),
-      );
-      return timeZone === 'device' ? text : `${text} ${timeZone}`;
-    } catch {
-      return iso;
-    }
-  };
-  const printTime = (iso: string) => localeTime(new Date(iso), { timeZone: zoneName(timeZone), hourCycle: 'h23' }, 'en-GB');
+  const asOfText = (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : stamp(iso, timeZone));
+  const printTime = (iso: string) => clockTime(iso, timeZone, { seconds: true });
   const [tab, setTab] = useState<'book' | 'tape'>('book');
   const [interval, setChartInterval] = useState<ChartInterval>('15m');
   const [host, setHost] = useState<ChartOrderHost | null>(null);
@@ -153,9 +142,7 @@ export function VenueMarketPanel({
 
   return (
     <section className="lt-panel" aria-label={t('Venue market')} data-testid="venue-market" data-market={market.symbol}>
-      <h2 className="lt-panel-title">
-        {t('Venue market')} <TestMark test={test} />
-      </h2>
+      <h2 className="lt-panel-title">{t('Venue market')}</h2>
       <ReadProblem failure={failure} venueName={venueName} />
       <dl className="lt-stats" data-testid="venue-ticker">
         <div>

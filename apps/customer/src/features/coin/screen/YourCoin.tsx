@@ -11,19 +11,22 @@ const trendOf = (value: string | null) =>
 
 export function YourPosition({ asset, account, holding }: { asset: string; account: Resource<CoinAccount>; holding: Holding | null }) {
   const { t } = coinCopy.useCopy();
-  const position = account.status === 'ready' ? (account.data.positions[0] ?? null) : null;
+  const { hideBalances } = usePreferences();
+  const position = !hideBalances && account.status === 'ready' ? (account.data.positions[0] ?? null) : null;
   const count = position
     ? t(position.side === 'long' ? 'Long {times}' : 'Short {times}', { times: num.times(position.leverageBps) })
     : null;
   return (
-    <section className="app-panel coin-yours" aria-labelledby="coin-yours-title" data-testid="your-coin">
+    <section className="app-panel" aria-labelledby="coin-yours-title" data-testid="your-coin">
       <div className="app-panel__head">
         <h2 className="app-head" id="coin-yours-title" data-testid="coin-h2">
           {t('Your position')}
           {count ? <span className="app-panel__count">{count}</span> : null}
         </h2>
       </div>
-      {account.status === 'loading' ? (
+      {hideBalances ? (
+        <Amount value="" hidden />
+      ) : account.status === 'loading' ? (
         <Skel rows={3} label={t('Your position')} />
       ) : position ? (
         account.status === 'ready' ? (

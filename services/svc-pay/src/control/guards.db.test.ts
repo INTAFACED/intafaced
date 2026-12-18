@@ -54,7 +54,7 @@ describe('W1 control guards', () => {
     ledger = new MemoryLedger();
     chain = new MemoryChain();
     rails = new RailRegistry([
-      new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 }),
+      new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300, now: () => new Date('2099-01-01T00:00:00.000Z') }),
       new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 }),
       new BankPayoutAbsentAdapter(),
     ]);
@@ -190,8 +190,8 @@ describe('W1 control guards', () => {
           merchantId: m.id,
           window: 'w1',
           assetId: 'USDT',
-          from: new Date(Date.now() - 86_400_000),
-          to: new Date(Date.now() + 86_400_000),
+          from: new Date(0),
+          to: new Date('2099-01-01T00:00:00Z'),
         });
       await expect(settle()).rejects.toMatchObject({ code: 'pay.tier_unassigned' });
       await configure(m.id, { pricing: false });
@@ -308,7 +308,7 @@ describe('W1 control guards', () => {
       expect(await usage(m.id, 'monthly_intake')).toBe('100');
       const webhook = (id: string) => {
         const body = JSON.stringify({ id, type: 'captured', ref: second.railRef, amount: '100', assetId: 'USDT' });
-        const timestamp = Math.floor(Date.now() / 1000).toString();
+        const timestamp = Math.floor(Date.parse('2099-01-01T00:00:00.000Z') / 1000).toString();
         return {
           headers: { 'x-sandbox-signature': signPayload(SECRET, timestamp, body), 'x-sandbox-timestamp': timestamp },
           body,
@@ -735,8 +735,8 @@ describe('W1 control guards', () => {
         merchantId,
         window: `wd-${windowSeq}`,
         assetId,
-        from: new Date(Date.now() - 86_400_000),
-        to: new Date(Date.now() + 86_400_000),
+        from: new Date(0),
+        to: new Date('2099-01-01T00:00:00Z'),
       });
     }
 
@@ -798,8 +798,8 @@ describe('W1 control guards', () => {
         merchantId: m.id,
         window,
         assetId: 'USDT',
-        from: new Date(Date.now() - 86_400_000),
-        to: new Date(Date.now() + 86_400_000),
+        from: new Date(0),
+        to: new Date('2099-01-01T00:00:00Z'),
       });
       expect(settled.status).toBe('posted');
       const svc = await funded(required());
@@ -1018,8 +1018,8 @@ describe('W1 control guards', () => {
         merchantId: m.id,
         window: 'w-snap',
         assetId: 'USDT',
-        from: new Date(Date.now() - 86_400_000),
-        to: new Date(Date.now() + 86_400_000),
+        from: new Date(0),
+        to: new Date('2099-01-01T00:00:00Z'),
       });
       const s = (
         await sql`SELECT * FROM pay.control_pricing_snapshots WHERE subject_kind = 'settlement' AND subject_id = ${settlement.id}`
@@ -1035,8 +1035,8 @@ describe('W1 control guards', () => {
         merchantId: m.id,
         window: 'w-snap',
         assetId: 'USDT',
-        from: new Date(Date.now() - 86_400_000),
-        to: new Date(Date.now() + 86_400_000),
+        from: new Date(0),
+        to: new Date('2099-01-01T00:00:00Z'),
       });
       expect((await sql`SELECT 1 FROM pay.control_pricing_snapshots WHERE subject_kind = 'settlement'`).length).toBe(1);
     });

@@ -8,14 +8,14 @@ import type { PersonalPayApi } from '../pay-api';
 import type { BulkOutcome, Offer, Presence, PresenceWindow, TodoItem } from '../schemas';
 import { PayFailure, PayState, PayTime } from '../volt/parts';
 import { consoleCopy } from './p2p-console-copy';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { deviceTimeZone } from '../../../shared/time';
 
 const DAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 const MAX_BULK = 100;
 const dayKey = (day: number) => `day${day}` as `day${(typeof DAYS)[number]}`;
 const ownZone = () => {
   try {
-    return dateTimeFormatter().resolvedOptions().timeZone || 'UTC';
+    return deviceTimeZone() || 'UTC';
   } catch {
     return 'UTC';
   }

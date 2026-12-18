@@ -31,7 +31,6 @@ import { QuotePicker } from './QuotePicker';
 import { useTickerStates } from './use-ticker-states';
 import { CoinHead, PriceCard } from './PriceCard';
 import { YourPosition } from './YourCoin';
-import './coin-app.css';
 
 const ASSET = /^[A-Z0-9]{2,12}$/;
 
@@ -52,11 +51,13 @@ export default function CoinScreen({ params }: ScreenProps) {
     return (
       <Room asset={asset}>
         <Col span={8}>
-          <section className="app-panel app-heropanel coin-hero" data-testid="coin-markets-failed">
+          <section className="app-panel app-heropanel app-heropanel--open" data-testid="coin-markets-failed">
             <div className="app-balance">
               <HeadOnly asset={asset} />
             </div>
-            <MarketsProblem markets={markets} />
+            <div style={{ gridColumn: '1 / -1' }}>
+              <MarketsProblem markets={markets} />
+            </div>
           </section>
         </Col>
       </Room>
@@ -75,7 +76,7 @@ function Room({ asset, children }: { asset: string; children: ReactNode }) {
   const copy = coinCopy.useCopy();
   const name = coinName(asset, copy) ?? asset;
   return (
-    <div data-testid="if-coin" className="coin-room">
+    <div data-testid="if-coin">
       <BackBesideSearch />
       <AppScope label={copy.t('{name} price', { name })}>
         <Grid>{children}</Grid>
@@ -100,12 +101,12 @@ function PageSkeleton({ asset }: { asset: string }) {
     <div aria-busy="true" data-testid="coin-loading">
       <Room asset={asset}>
         <Col span={8}>
-          <section className="app-panel app-heropanel coin-hero" data-region="chart">
+          <section className="app-panel app-heropanel app-heropanel--open" data-region="chart">
             <div className="app-balance">
               <HeadOnly asset={asset} />
               <Skel rows={1} label={t('Last trade price')} />
             </div>
-            <div className="coin-wait">
+            <div className="app-chartwrap">
               <Skel rows={3} label={t('Loading the chart')} />
             </div>
           </section>
@@ -137,7 +138,7 @@ function CoinPage({
   const stable = PAR_ASSETS.has(asset);
   const coin = useMemo(() => coinMarkets(asset, stable, spot, perpetuals), [asset, stable, spot, perpetuals]);
   const quotes = coin.spot.map((m) => m.quote);
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [chosen, setChosen] = useState(() => new URLSearchParams(window.location.search).get('quote'));
   const symbols = [...coin.spot, ...(coin.perpetual ? [coin.perpetual] : [])].map((m) => m.symbol);
   const venueStates = useVenueTickerStates(symbols);
   const ownStates: Readonly<Record<string, Loadable<TickerRow>>> = useTickerStates(venueStates ? [] : symbols);
@@ -162,13 +163,13 @@ function CoinPage({
 
   const keys = market ? (
     <>
-      {isHiddenPath('/trade/buy') ? null : (
+      {perpetual || (venue && market.quote !== 'USDC') || isHiddenPath('/trade/buy') ? null : (
         <Key variant={wide ? 'grey' : 'lime'} href={`/trade/buy?asset=${encodeURIComponent(asset)}`} data-testid="buy-button">
           <Icon name="trade" small />
           {t('Buy or sell')}
         </Key>
       )}
-      {deskHref ? (
+      {deskHref && !isHiddenPath(deskHref) ? (
         <Key variant="grey" href={deskHref} data-testid="trade-button">
           <Icon name="desk" small />
           {t('Trade on the desk')}
@@ -186,7 +187,7 @@ function CoinPage({
 
   return (
     <>
-      <Col span={8}>
+      <Col span={8} stack="col">
         {stable ? (
           <DollarCard asset={asset} name={name} />
         ) : market ? (
@@ -198,38 +199,39 @@ function CoinPage({
               market={marketWords}
               symbol={market.symbol}
               quote={perpetual ? market.quote : (quote ?? market.quote)}
+              tickSize={market.tickSize}
               perpetual={perpetual}
               keys={keys}
             />
           </ChartScope>
         ) : (
-          <section data-testid="coin-nomarket" className="app-panel app-heropanel coin-hero">
+          <section data-testid="coin-nomarket" className="app-panel app-heropanel">
             <div className="app-balance">
               <CoinHead asset={asset} name={name} market={null} />
             </div>
             {!stable && !priced.length && quotes.length > 1 && quote ? (
-              <div className="coin-more">
+              <div className="app-panel__tools" style={{ gridColumn: '1 / -1' }}>
                 <QuotePicker quotes={quotes} quote={quote} onQuote={setChosen} />
               </div>
             ) : null}
-            <Empty
-              name={quote && quotes.length > 1 ? t('No pair market title', { pair: `${asset}/${quote}` }) : t('No market title', { asset })}
-              sub={t('No market body')}
-              action={{ label: t('Go to Markets'), href: '/trade' }}
-            />
+            <div style={{ gridColumn: '1 / -1' }}>
+              <Empty
+                name={
+                  quote && quotes.length > 1 ? t('No pair market title', { pair: `${asset}/${quote}` }) : t('No market title', { asset })
+                }
+                sub={t('No market body')}
+                action={{ label: t('Go to Markets'), href: '/trade' }}
+              />
+            </div>
           </section>
         )}
+        {account ? <CoinActivity asset={asset} name={name ?? asset} account={account} own={!venue} /> : null}
       </Col>
       <div className="app-c4 app-stack app-stack--col coin-side">
         {account ? <YourPosition asset={asset} account={account} holding={holds} /> : null}
         <AboutSection asset={asset} name={name ?? asset} onDetails={() => setDetails(true)} />
         <AlsoMoving asset={asset} markets={allMarkets} perpetuals={perpSet} tickers={catalogue.tickers} venue={venue} />
       </div>
-      {account ? (
-        <div className="app-c8 coin-activity">
-          <CoinActivity asset={asset} name={name ?? asset} account={account} own={!venue} />
-        </div>
-      ) : null}
       {details ? (
         <CoinDetails
           asset={asset}
@@ -255,7 +257,7 @@ function ChartScope({ venue, asset, name, children }: { venue: boolean; asset: s
 function DollarCard({ asset, name }: { asset: string; name: string | null }) {
   const { t } = coinCopy.useCopy();
   return (
-    <section className="app-panel app-heropanel coin-hero" aria-label={t('{name} price', { name: name ?? asset })}>
+    <section className="app-panel app-heropanel" aria-label={t('{name} price', { name: name ?? asset })}>
       <div className="app-balance">
         <CoinHead asset={asset} name={name} market={null} />
         <p className="app-hero app-num" data-testid="dollar-price">

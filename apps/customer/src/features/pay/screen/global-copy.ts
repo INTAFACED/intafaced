@@ -70,7 +70,7 @@ const en = {
   passkeyUnavailable: 'Passkeys need a secure browser connection here. Enter a code instead.',
   confirmFailed: 'We couldn’t confirm it’s you. Try again.',
   uncertain: 'We didn’t get a clear answer. Your send may have gone through. Confirm again to check: the same send is never made twice.',
-  standIn: 'TEST mode: Nobody receives the money and every corridor, rate, and fee here is for testing only.',
+  standIn: 'Sandbox mode: Nobody receives the money and every corridor, rate, and fee here is simulated.',
   sentTitle: 'Send recorded',
   sentBody: 'Follow the status of your transfer below.',
   sendAnother: 'Send another',
@@ -205,7 +205,7 @@ const es = {
   confirmFailed: 'No pudimos confirmar que eres tú. Inténtalo de nuevo.',
   uncertain:
     'No recibimos una respuesta clara. Puede que tu envío se haya hecho. Confirma de nuevo para comprobarlo: el mismo envío nunca se hace dos veces.',
-  standIn: 'Modo TEST: Nadie recibe el dinero y cada destino, tipo de cambio y comisión aquí es solo de prueba.',
+  standIn: 'Modo de prueba: Nadie recibe el dinero y cada destino, tipo de cambio y comisión aquí es simulado.',
   sentTitle: 'Envío registrado',
   sentBody: 'Sigue el estado de tu envío abajo.',
   sendAnother: 'Enviar otro',
@@ -340,7 +340,7 @@ const fr = {
   confirmFailed: 'Nous n’avons pas pu confirmer que c’est toi. Réessaie.',
   uncertain:
     'Nous n’avons pas eu de réponse claire. Ton envoi est peut-être parti. Confirme à nouveau pour vérifier : le même envoi n’est jamais fait deux fois.',
-  standIn: 'Mode TEST : Personne ne reçoit l’argent et chaque destination, taux et frais ici sert uniquement aux tests.',
+  standIn: 'Mode bac à sable : Personne ne reçoit l’argent et chaque destination, taux et frais ici est simulé.',
   sentTitle: 'Envoi enregistré',
   sentBody: 'Suis l’état de ton envoi ci-dessous.',
   sendAnother: 'Envoyer un autre',

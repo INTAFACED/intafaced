@@ -5,6 +5,7 @@ import {
   affectedFilters,
   buildFilters,
   buildsCustomer,
+  customerBuildFiles,
   builtPackages,
   classify,
   evmShards,
@@ -258,14 +259,41 @@ test('seal: the required jobs a classification needs', () => {
     sealNeeded({ ...none, toolingTests: true, gatesReused: true }, { ...ok, 'tooling-tests': 'skipped' }).length === 0,
     'reused gates skip tooling-tests on main',
   );
+  const targeted = { ...none, targetedTests: true };
+  assert(sealNeeded({ ...targeted, targetedInline: true }, ok).length === 0, 'targeted tests that passed in the Affected tests job');
+  assert(sealNeeded(targeted, { ...ok, 'tests-targeted': 'success' }).length === 0, 'targeted tests that passed in their own job');
+  assert(sealNeeded(targeted, { ...ok, 'tests-targeted': 'skipped' }).length === 1, 'targeted tests that ran nowhere');
+  assert(sealNeeded(targeted, ok).length === 1, 'targeted tests with no job and no inline pass');
+  assert(
+    sealNeeded({ ...targeted, targetedInline: true }, { ...ok, 'tests-targeted': 'failure' }).length === 1,
+    'a targeted test job that ran red stays red',
+  );
+  const tooling = { ...none, toolingTargeted: true, toolingSkipped: true };
+  assert(sealNeeded({ ...tooling, toolingInline: true }, ok).length === 0, 'targeted tooling tests that passed in the Affected tests job');
+  assert(sealNeeded(tooling, ok).length === 1, 'targeted tooling tests that did not pass');
+  assert(sealNeeded(tooling, { ...ok, 'tooling-targeted': 'success' }).length === 0, 'targeted tooling tests that passed in their own job');
+  assert(
+    sealNeeded({ ...tooling, toolingInline: true }, { ...ok, 'tooling-targeted': 'failure' }).length === 1,
+    'a targeted tooling job that ran red stays red',
+  );
 });
 
 test('reachesLook: a change a Customer room or the kit draws, or the gate itself (#9325)', () => {
   assert(reachesLook(['apps/customer/src/features/pay/screen/index.tsx']), 'a Customer room');
+  assert(reachesLook(['apps/customer/tests/real-app/look-fixtures.mjs']), 'look-gate fixtures stay in scope');
+  assert(reachesLook(['apps/customer/tests/demo-world/page.mjs']), 'demo-world helpers read by look-gate/desk-perf stay in scope');
+  assert(reachesLook(['apps/customer/src/features/session/session.testkit.tsx']), 'testkits re-exported by src stay in scope');
   assert(reachesLook(['packages/ui/src/lit/tokens.ts']), 'the kit');
   assert(reachesLook(['tooling/ci/look-gate/policy.mjs']), 'the gate');
   assert(reachesLook(['.github/workflows/look-pr.yml']), 'its workflow');
   assert(!reachesLook(['apps/customer/README.md']), 'a doc draws nothing');
+  assert(!reachesLook(['apps/customer/src/data/poll.test.ts']), 'a Customer vitest unit test draws nothing');
+  assert(!reachesLook(['apps/customer/src/features/home/screen/PayYourself.render.test.tsx']), 'a render test draws nothing');
+  assert(!reachesLook(['apps/customer/tests/real-app/J-cex-spot-01.pw.mjs']), 'a Playwright journey test draws nothing');
+  assert(!reachesLook(['apps/customer/vitest.render.config.ts']), 'a Vitest config draws nothing');
+  assert(!reachesLook(['apps/customer/look-baselines/home.png']), 'a saved baseline image draws nothing');
+  assert(!reachesLook(['packages/ui/src/lit/lit.test.ts']), 'a UI unit test draws nothing');
+  assert(!reachesLook(['tooling/ci/look-gate/look-gate.test.mjs']), 'a look-gate unit test draws nothing');
   assert(!reachesLook(['services/svc-pay/src/x.ts', 'apps/admin/src/a.tsx']), 'a service or the console is not a Customer room');
 });
 
@@ -354,6 +382,22 @@ test('tested packages: what turbo says a filter tests', () => {
   assert(buildsCustomer({ full: false, affected: true }, null) === true, 'turbo failure falls back to building customer');
   assert(buildsCustomer({ full: false, affected: true }, ['@intafaced/customer']) === true, 'customer in build set');
   assert(buildsCustomer({ full: false, affected: true }, ['@intafaced/svc-trade']) === false, 'non-customer build skips phone-cold');
+  assert(
+    same(
+      customerBuildFiles([
+        'apps/customer/src/features/more/agent-allowance-left.dom.test.tsx',
+        'apps/customer/src/features/trade/screen/perps/desk-idle.render.test.tsx',
+        'apps/customer/tests/real-app/J-cex-spot-01.pw.mjs',
+        'apps/customer/vitest.render.config.ts',
+        'apps/customer/look-baselines/home.png',
+        'packages/ui/src/lit/lit.test.ts',
+        'apps/customer/src/features/session/session.testkit.tsx',
+        'apps/customer/src/features/home/screen/Home.tsx',
+      ]),
+      ['apps/customer/src/features/session/session.testkit.tsx', 'apps/customer/src/features/home/screen/Home.tsx'],
+    ),
+    'customerBuildFiles excludes non-runtime test and baseline files while keeping runtime code and re-exported testkits',
+  );
 });
 
 test('reachesRust: every file outside crates/ that the crates read with include_str! runs the Rust job', () => {

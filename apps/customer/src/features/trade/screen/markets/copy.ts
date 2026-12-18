@@ -2,12 +2,14 @@ import { defineCopy } from '../../../../shared/i18n';
 
 const messages = {
   Markets: 'Markets',
+  'Buy on desk': 'Buy {asset} on Pro Desk',
   'Markets intro both': {
     one: '{count} market, spot and perpetuals. Open any row to trade.',
     other: '{count} markets, spot and perpetuals. Open any row to trade.',
   },
   'Markets intro': { one: '{count} market. Open any row to trade.', other: '{count} markets. Open any row to trade.' },
   '{pair} today': '{pair} today',
+  Featured: 'Featured',
   'Show a market': 'Show a market',
   'in 24h': 'in 24h',
   'Price, last 24 hours': 'Price, last 24 hours',

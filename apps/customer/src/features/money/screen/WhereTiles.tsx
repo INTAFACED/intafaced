@@ -1,5 +1,6 @@
+import { useCommandValue } from '../../../shared/command-values';
 import { useMemo } from 'react';
-import { Panel, Split } from '@intafaced/ui/app';
+import { Ledger, LedgerLine, HIDDEN_MASK } from '@intafaced/ui/app';
 import type { PartnerWithdrawable } from '..';
 import { Shown } from './money-parts';
 import { collateralPar, type Standing } from './standing';
@@ -10,6 +11,7 @@ import type { whereCopy } from './where-it-sits-copy';
 import type { DepositsRead, OutRead } from './WhereSide';
 import { pendingWithdrawals } from './standing-data';
 import { num } from '../../../data';
+import { isHiddenPath } from './deps';
 
 type T = ReturnType<typeof whereCopy.useCopy>['t'];
 type Polled<D> = { data: D | null; failure: { message?: string } | null };
@@ -31,6 +33,7 @@ function joined(items: readonly string[], t: T): string {
 const shownAsset = (asset: string): string => collateralPar(asset) ?? asset;
 
 export function WhereTiles({
+  onWithdraw,
   standing,
   venue,
   wallet,
@@ -40,6 +43,7 @@ export function WhereTiles({
   hidden,
   t,
 }: {
+  onWithdraw?: () => void;
   standing: Standing;
   venue: Polled<VenueRead>;
   wallet: Polled<WalletRead>;
@@ -51,7 +55,7 @@ export function WhereTiles({
 }) {
   const walletMissing = wallet.data?.ok ? wallet.data.unread : [];
   const walletUnknown = wallet.data?.ok && wallet.data.rows.length === 0 && walletMissing.length > 0;
-  const outgoing = useMemo(() => pendingWithdrawals(withdrawals.data), [withdrawals.data]);
+  const outgoing = useMemo(() => pendingWithdrawals(withdrawals), [withdrawals]);
   const tiles = useMemo(() => {
     const out = outgoing.map((w) => ({ asset: w.asset, amount: w.amount }));
     const prices = new Map<string, string>();
@@ -60,20 +64,22 @@ export function WhereTiles({
       venue: venue.data?.rows ?? null,
       wallet: wallet.data?.ok && !walletUnknown ? wallet.data.rows.map((row) => ({ asset: row.symbol, amount: row.amount })) : null,
       partner: partner.state === 'none' ? 'none' : partner.state === 'read' ? partner.rows : null,
-      moving:
-        deposits.status === 'ready'
+      moving: withdrawals.failure
+        ? null
+        : deposits.status === 'ready'
           ? [...deposits.data.value.filter((d) => d.status === 'confirming').map((d) => ({ asset: d.asset, amount: d.amount })), ...out]
           : out.length > 0
             ? out
             : null,
       priceOf: (asset) => prices.get(asset) ?? null,
     });
-  }, [standing, venue.data, wallet.data, walletUnknown, partner, deposits, outgoing]);
+  }, [standing, venue.data, wallet.data, walletUnknown, partner, deposits, outgoing, withdrawals.failure]);
 
+  const readingPrices = standing.reading && !standing.prices;
   const reading = {
-    withdrawable: (!venue.data && !venue.failure) || (!wallet.data && !wallet.failure) || partner.state === 'reading',
-    locked: !venue.data && !venue.failure,
-    moving: deposits.status === 'loading' && outgoing.length === 0,
+    withdrawable: readingPrices || (!venue.data && !venue.failure) || (!wallet.data && !wallet.failure) || partner.state === 'reading',
+    locked: readingPrices || (!venue.data && !venue.failure),
+    moving: readingPrices || (!withdrawals.data && !withdrawals.failure) || (deposits.status === 'loading' && outgoing.length === 0),
   };
   const free = [
     ...new Set([
@@ -100,7 +106,9 @@ export function WhereTiles({
     locked:
       tiles.lockedParts.length > 0
         ? `${joined(
-            tiles.lockedParts.map((p) => t(LOCKED_WORD[p.kind], { amount: num.coin(p.amount), asset: shownAsset(p.asset) })),
+            tiles.lockedParts.map((p) =>
+              t(LOCKED_WORD[p.kind], { amount: hidden ? HIDDEN_MASK : num.coin(p.amount), asset: shownAsset(p.asset) }),
+            ),
             t,
           )}.`
         : t('Tile locked none'),
@@ -110,7 +118,7 @@ export function WhereTiles({
             ? [
                 t('Tile moving sentence', {
                   amounts: joined(
-                    moving.map((d) => `${num.coin(d.amount)} ${d.asset}`),
+                    moving.map((d) => `${hidden ? HIDDEN_MASK : num.coin(d.amount)} ${d.asset}`),
                     t,
                   ),
                 }),
@@ -120,7 +128,7 @@ export function WhereTiles({
             ? [
                 t('Tile moving out sentence', {
                   amounts: joined(
-                    outgoing.map((w) => `${num.coin(w.amount)} ${shownAsset(w.asset)}`),
+                    outgoing.map((w) => `${hidden ? HIDDEN_MASK : num.coin(w.amount)} ${shownAsset(w.asset)}`),
                     t,
                   ),
                 }),
@@ -129,23 +137,37 @@ export function WhereTiles({
         ].join(' ')
       : t('Tile moving none'),
   };
-  const shares = tiles.shares
-    ? (['withdrawable', 'locked', 'moving'] as const).flatMap((key) => {
-        const share = tiles.shares?.[key] ?? null;
-        return share === null ? [] : [{ id: key, name: t(TILE_TITLE[key]), share: Number(share), shareText: num.share(share) }];
-      })
-    : [];
+  const available = tiles.withdrawable;
+  const availableUsd =
+    !hidden && !reading.withdrawable && available.known && available.any && !available.missing?.length && !available.unpriced.length
+      ? available.valueUsd
+      : null;
+  useCommandValue('available', availableUsd);
+  const locked = tiles.lockedParts;
+  const source = (kind: LockedPart['kind']) => locked.some((p) => p.kind === kind);
+  const link = (id: keyof typeof TILE_TITLE) => {
+    if (hidden || reading[id] || !tiles[id].known || !tiles[id].any) return;
+    if (id === 'moving' && !isHiddenPath('/money/activity')) return '/money/activity';
+    if (id === 'locked' && source('in-orders') && !isHiddenPath('/trade/orders')) return '/trade/orders';
+    if (id === 'locked' && source('collateral') && !isHiddenPath('/trade/positions')) return '/trade/positions';
+    return;
+  };
   return (
-    <section aria-label={t('Tiles label')} data-testid="assets-tiles">
-      <Panel>
-        <dl className="app-figs app-moneytiles" data-count={3}>
-          {(['withdrawable', 'locked', 'moving'] as const).map((key) => (
-            <TileFace key={key} id={key} tile={tiles[key]} reading={reading[key]} sentence={sentence[key]} hidden={hidden} t={t} />
-          ))}
-        </dl>
-        {shares.length > 1 ? <Split label={t('Tiles label')} parts={shares} /> : null}
-      </Panel>
-    </section>
+    <Ledger id="liquidity-title" title={t('Liquidity')} testId="assets-tiles">
+      {(['withdrawable', 'locked', 'moving'] as const).map((key) => (
+        <TileFace
+          key={key}
+          id={key}
+          href={link(key)}
+          onPress={key === 'withdrawable' && availableUsd && /[1-9]/.test(availableUsd) ? onWithdraw : undefined}
+          tile={tiles[key]}
+          reading={reading[key]}
+          sentence={sentence[key]}
+          hidden={hidden}
+          t={t}
+        />
+      ))}
+    </Ledger>
   );
 }
 
@@ -157,6 +179,8 @@ const NOT_KNOWN = {
 } as const;
 
 function TileFace({
+  href,
+  onPress,
   id,
   tile,
   reading,
@@ -164,6 +188,8 @@ function TileFace({
   hidden,
   t,
 }: {
+  href?: string;
+  onPress?: () => void;
   id: keyof typeof TILE_TITLE;
   tile: Tile;
   reading: boolean;
@@ -171,26 +197,27 @@ function TileFace({
   hidden: boolean;
   t: T;
 }) {
+  const hasFigure = !reading && tile.known && tile.any && tile.valueUsd !== null;
+  const value = hidden || hasFigure ? <Shown text={hidden ? null : num.money(tile.valueUsd)} hidden={hidden} /> : null;
+  const meta =
+    reading || !tile.known
+      ? reading
+        ? t('Tile reading')
+        : t(NOT_KNOWN[id])
+      : tile.any && tile.valueUsd === null
+        ? `${t('Tile no price')} ${sentence}`
+        : `${sentence}${tile.unpriced.length > 0 && tile.valueUsd !== null ? ` ${t('Tile unpriced', { assets: tile.unpriced.join(', ') })}` : ''}`;
   return (
-    <div data-testid="assets-tile" data-tile={id} data-value-usd={tile.valueUsd ?? ''}>
-      <dt>{t(TILE_TITLE[id])}</dt>
-      {reading || !tile.known ? (
-        <dd className="app-pline">{reading ? t('Tile reading') : t(NOT_KNOWN[id])}</dd>
-      ) : (
-        <>
-          {!tile.any ? null : tile.valueUsd === null ? (
-            <dd className="app-pline">{t('Tile no price')}</dd>
-          ) : (
-            <dd className="app-num app-mask">
-              <Shown text={hidden ? null : num.money(tile.valueUsd)} hidden={hidden} />
-            </dd>
-          )}
-          <dd className="app-pline">
-            {sentence}
-            {tile.unpriced.length > 0 && tile.valueUsd !== null ? ` ${t('Tile unpriced', { assets: tile.unpriced.join(', ') })}` : null}
-          </dd>
-        </>
-      )}
-    </div>
+    <LedgerLine
+      icon={id === 'withdrawable' ? 'wallet' : id === 'locked' ? 'lock' : 'swap'}
+      href={href}
+      onPress={onPress}
+      data-testid="assets-tile"
+      data-tile={id}
+      data-value-usd={hidden ? undefined : (tile.valueUsd ?? '')}
+      label={t(TILE_TITLE[id])}
+      value={value}
+      note={hidden ? undefined : meta}
+    />
   );
 }

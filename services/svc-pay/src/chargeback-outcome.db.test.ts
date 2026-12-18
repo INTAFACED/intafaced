@@ -64,8 +64,9 @@ describe('chargeback outcomes book the ledger', { timeout: 30_000 }, () => {
     );
     ledger = new MemoryLedger();
     store = new PostgresDisputeCaseStore(sql);
-    card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
+    card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300, now: () => new Date('2026-06-01T00:00:00.000Z') });
     pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([card]), {
+      now: () => new Date('2026-06-01T00:00:00.000Z'),
       payoutDestinations: memoryPayoutDestinations(),
       linkDefaultTtlDays: 30,
       linkMaxTtlDays: 365,
@@ -82,7 +83,7 @@ describe('chargeback outcomes book the ledger', { timeout: 30_000 }, () => {
 
   function signed(payload: Record<string, unknown>) {
     const body = JSON.stringify(payload);
-    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const timestamp = Math.floor(Date.parse('2026-06-01T00:00:00.000Z') / 1000).toString();
     return {
       headers: { 'x-sandbox-signature': signPayload(SECRET, timestamp, body), 'x-sandbox-timestamp': timestamp },
       body,
@@ -105,8 +106,8 @@ describe('chargeback outcomes book the ledger', { timeout: 30_000 }, () => {
       merchantId: merchant.id,
       window: `w-${merchant.id.slice(0, 8)}`,
       assetId: 'USDT',
-      from: new Date(Date.now() - 24 * 3600_000),
-      to: new Date(Date.now() + 24 * 3600_000),
+      from: new Date(0),
+      to: new Date('2099-01-01T00:00:00Z'),
     });
     const payment = await pay.getPayment(authorized.id);
     if (!payment.railRef) throw new Error('settled card payment has no rail ref');

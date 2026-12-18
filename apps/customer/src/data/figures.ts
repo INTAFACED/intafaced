@@ -1,7 +1,7 @@
 import { displayLocale, formatMoney, formatNumber, formatPercent } from '@intafaced/i18n';
 import { SCALE } from '@intafaced/money-math';
-import { dec, roundScaled, toFixedString, type Scaled } from './decimal';
-import { MINUS, PLUS, UNKNOWN } from './format';
+import { dec, fractionDigits, roundScaled, toFixedString, type Scaled } from './decimal';
+import { fmtPrice, MINUS, PLUS, UNKNOWN } from './format';
 import type { Decimal } from './types';
 
 type Maybe = Decimal | null | undefined;
@@ -21,10 +21,11 @@ const read = (value: Maybe, show: (parsed: Scaled) => string) => {
   return parsed === null ? UNKNOWN : show(parsed);
 };
 
-function dollars(value: Scaled, plus: boolean): string {
-  const cents = roundScaled(abs(value), 2);
-  const small = cents === 0n && value !== 0n;
-  const text = formatMoney(toFixedString(small ? CENT : cents, 2), 'USD', displayLocale(), { minFractionDigits: 2, maxFractionDigits: 2 });
+function dollars(value: Scaled, plus: boolean, places: 2 | 4 = 2): string {
+  const rounded = roundScaled(abs(value), places);
+  const small = rounded === 0n && value !== 0n;
+  const amount = small ? SCALE / 10n ** BigInt(places) : rounded;
+  const text = formatMoney(toFixedString(amount, places), 'USD', displayLocale(), { minFractionDigits: 2, maxFractionDigits: places });
   return `${sign(value, plus)}${small ? '<' : ''}${text}`;
 }
 
@@ -79,7 +80,42 @@ export const pricePlaces = (value: Maybe): number => {
   const parsed = dec(value);
   return parsed === null ? PRICE_PLACES : placesOfPrice(parsed);
 };
+function displayTick(tickSize: Maybe, value: Maybe): Maybe {
+  const tickPlaces = tickSize?.split('.')[1]?.replace(/0+$/, '').length ?? 0;
+  const text = value?.replace(/^-/, '') ?? '';
+  if (!/^\d+(\.\d+)?$/.test(text)) return tickSize;
+  const [whole = '0', fraction = ''] = text.split('.');
+  const wholeDigits = whole.replace(/^0+/, '').length;
+  const sig = wholeDigits > 0 ? Math.max(2, 6 - wholeDigits) : (fraction.match(/^0*/)?.[0].length ?? 0) + 4;
+  const places = tickSize ? Math.min(tickPlaces, sig) : sig;
+  return places === 0 ? '1' : `0.${'0'.repeat(places - 1)}1`;
+}
+
+function quoted(price: string, quote?: string): string {
+  if (price === UNKNOWN || !quote) return price;
+  if (quote !== 'USD') return price + ' ' + quote;
+  return price.startsWith(MINUS) ? MINUS + '$' + price.slice(1) : '$' + price;
+}
+
 export const num = {
+  marketPrice: (market: { tickSize?: Maybe; quote?: string }, value: Maybe): string =>
+    quoted(fmtPrice(value, displayTick(market.tickSize, value)), market.quote),
+  historyAxisPrice: (value: Maybe, tickSize?: Maybe): string =>
+    read(value, (v) => sign(v, false) + digits(abs(v), fractionDigits(tickSize ? displayTick(tickSize, value) : null) ?? 0, ALL)),
+  historyPrice: (value: Maybe, tickSize?: Maybe, quote?: string): string =>
+    read(value, (v) => quoted(sign(v, false) + digits(abs(v), fractionDigits(tickSize) ?? 0, ALL), quote)),
+  historyMoney: (value: Maybe, signed: boolean, axis = false): string =>
+    read(value, (v) => {
+      const exact = sign(v, signed) + '$' + digits(abs(v), PRICE_PLACES, ALL);
+      if (!axis || exact.length <= 14) return exact;
+      return abs(v) >= 1_000_000n * SCALE ? sign(v, signed) + '$' + volume(abs(v)) : dollars(v, signed, 4);
+    }),
+  holdingAmount: (value: Maybe) =>
+    read(value, (v) => {
+      const cut = roundScaled(abs(v), 8, 'down');
+      return `${sign(v, false)}${digits(cut === 0n ? abs(v) : cut, 0, ALL)}`;
+    }),
+  holdingUsd: (value: Maybe) => read(value, (v) => dollars(v, false, abs(v) < SCALE ? 4 : 2)),
   money: (value: Maybe) => read(value, (v) => dollars(v, false)),
   cents: (value: Maybe) =>
     read(value, (v) => {
@@ -92,8 +128,14 @@ export const num = {
   moneyExact: (value: Maybe) => read(value, (v) => `${sign(v, false)}$${digits(abs(v), PRICE_PLACES, ALL)}`),
   price: (value: Maybe) => read(value, (v) => `${sign(v, false)}${priced(v)}`),
   priceUsd: (value: Maybe) => read(value, (v) => `${sign(v, false)}$${priced(v)}`),
+  tick: (value: Maybe) =>
+    read(value, (v) =>
+      v === 0n || abs(v) >= SCALE * 1000n ? `${sign(v, false)}${digits(roundScaled(abs(v), 0), 0, 0)}` : num.price(value),
+    ),
   tickUsd: (value: Maybe) =>
-    read(value, (v) => (v === 0n || abs(v) >= SCALE * 1000n ? `${sign(v, false)}$${digits(abs(v), 0, 0)}` : num.priceUsd(value))),
+    read(value, (v) =>
+      v === 0n || abs(v) >= SCALE * 1000n ? `${sign(v, false)}$${digits(roundScaled(abs(v), 0), 0, 0)}` : num.priceUsd(value),
+    ),
   priceIn: (value: Maybe, quote: string) => (quote === 'USD' || dec(value) === null ? num.priceUsd(value) : `${num.price(value)} ${quote}`),
   coin: (value: Maybe) =>
     read(value, (v) => {
@@ -127,6 +169,19 @@ export const num = {
       const text = percentOf(abs(v), false);
       return roundScaled(abs(v), 4) === 0n ? text : `${v < 0n ? '▼' : '▲'} ${text}`;
     }),
+  change: (value: Maybe, ratio?: Maybe) =>
+    read(value, (v) => {
+      const amount = dollars(abs(v), false);
+      const pct = dec(ratio);
+      const tail = pct === null ? '' : ` (${percentOf(abs(pct), false)})`;
+      if (v === 0n) return `${amount}${tail}`;
+      return `${v < 0n ? '▼' : '▲'} ${amount}${tail}`;
+    }),
+  trend: (value: Maybe): 'gain' | 'loss' | 'flat' => {
+    const parsed = dec(value);
+    if (parsed === null || parsed === 0n) return 'flat';
+    return parsed > 0n ? 'gain' : 'loss';
+  },
   times: (bps: number) => `${digits((BigInt(Math.round(bps)) * SCALE) / 10_000n, 0, 2)}×`,
   count: (value: number) => digits(BigInt(Math.trunc(value)) * SCALE, 0, 0),
 };

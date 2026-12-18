@@ -1,6 +1,21 @@
 import { Suspense, useMemo, useState } from 'react';
-import { Col, Grid, Icon, Mark, Panel, PFoot, PLine, Row, Rows, Sheet, Skel, StatusWord, type IconName } from '@intafaced/ui/app';
-import type { Refusal } from '@intafaced/ui/lit/templates';
+import {
+  Col,
+  Grid,
+  Icon,
+  Mark,
+  Panel,
+  PFoot,
+  PLine,
+  Row,
+  Rows,
+  Sheet,
+  Skel,
+  StatusWord,
+  StudioHero,
+  type IconName,
+} from '@intafaced/ui/app';
+import type { Refusal } from '@intafaced/ui/app';
 import type { ProtocolPqAccount, ProtocolPqWithdrawalAddresses } from '@intafaced/contracts/protocol-pq-account';
 import { num } from '../../../data';
 import { leaveTo } from '../../../app/location';
@@ -196,10 +211,15 @@ export function PostQuantumRoom() {
     <div data-room="post-quantum" data-system="app" className="app-shell app-scope">
       <div data-panel={ready ? 'post-quantum' : undefined}>
         <Grid>
-          <header className="app-c12 app-pagehead">
-            <h1 className="app-title">{t('title')}</h1>
-            <p className="app-label app-t2">{t('description')}</p>
-          </header>
+          <Col span={12}>
+            <StudioHero
+              art="vault-monolith"
+              title={t('title')}
+              sub={t('description')}
+              status={ready ? `${t('status')}: ${account ? t('on') : t('off')}` : undefined}
+              statusTone={account ? 'done' : 'plain'}
+            />
+          </Col>
           {stop ? <RefusalPanel refusal={stop} /> : null}
           {ready && refusal && sheet === null ? <RefusalPanel refusal={refusal} /> : null}
           {stop === null && !ready ? (

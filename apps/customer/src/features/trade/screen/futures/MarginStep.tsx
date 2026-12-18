@@ -1,0 +1,200 @@
+import { useRef, useState } from 'react';
+import { Button, Field, Radio } from '@intafaced/ui/lit';
+import { leverageFieldId } from './leverage-field';
+import { draftId, keys, leverageBpsOf, leverageTimes, type VenueMarginMode, type VenueMarket } from '../../venue-api';
+import { OutcomeLine, VENUE_POLL_MS, keepsDraft, useVenueApi, type ActionResult, type RunAction } from '../../venue/VenueKit';
+import { useVenueRead } from '../../venue/shared-read';
+import { venueCopy } from '../../venue/venue-copy';
+import { futuresVenueCopy } from './venue-copy';
+
+const MODES: readonly VenueMarginMode[] = ['isolated', 'cross'];
+
+export interface LeverageDraft {
+  readonly times: string | null;
+  readonly mode: VenueMarginMode | null;
+}
+
+export const NO_LEVERAGE_DRAFT: LeverageDraft = { times: null, mode: null };
+
+export interface UnsignedLeverage {
+  readonly leverageBps: number;
+  readonly marginMode: VenueMarginMode;
+}
+
+type SetLeverage = { readonly leverageBps: number; readonly marginMode: VenueMarginMode };
+
+export function leverageDraftOf(market: VenueMarket, set: SetLeverage | null, read: boolean, draft: LeverageDraft) {
+  const mode = draft.mode ?? (set && market.marginModes.includes(set.marginMode) ? set.marginMode : (market.marginModes[0] ?? 'isolated'));
+  const times = draft.times ?? (set ? String(leverageTimes(set.leverageBps)) : '10');
+  const typed = Number(times);
+  const typedBps = Number.isInteger(typed) && typed >= 1 ? leverageBpsOf(typed) : null;
+  const cap = market.maxLeverageBps;
+  const withinCap = typedBps !== null && (cap === null || typedBps <= cap);
+  const unsigned = set !== null && typedBps !== null && (typedBps !== set.leverageBps || mode !== set.marginMode);
+  const touched = draft.times !== null || draft.mode !== null;
+  const unsignedSetting: UnsignedLeverage | null =
+    touched && withinCap && typedBps !== null && read && (set === null || unsigned) ? { leverageBps: typedBps, marginMode: mode } : null;
+  return { mode, times, typedBps, cap, withinCap, unsigned, unsignedSetting };
+}
+
+export function MarginStep({
+  market,
+  owner,
+  run,
+  disabled,
+  held,
+  draft,
+  onDraft,
+  round,
+}: {
+  market: VenueMarket;
+  owner: string;
+  run: RunAction;
+  disabled: boolean;
+  held: boolean;
+  draft: LeverageDraft;
+  onDraft: (draft: LeverageDraft) => void;
+  round: number;
+}) {
+  const { t } = futuresVenueCopy.useCopy();
+  const v = venueCopy.useCopy().t;
+  const venue = useVenueApi();
+  const current = useVenueRead((signal) => venue.leverage(owner, market.symbol, signal), `lev:${owner}:${market.symbol}`, VENUE_POLL_MS);
+  const set = current.data?.value ?? null;
+  const { mode, times, typedBps, cap, withinCap, unsigned } = leverageDraftOf(market, set, current.data !== null, draft);
+  const setMode = (next: VenueMarginMode) => onDraft({ ...draft, mode: next });
+  const setTimes = (next: string) => onDraft({ ...draft, times: next });
+  const [result, setResult] = useState<ActionResult | null>(null);
+  const [refusal, setRefusal] = useState<{ text: string; round: number } | null>(null);
+  const problem = refusal?.round === round ? refusal.text : null;
+  const setProblem = (text: string | null) => setRefusal(text === null ? null : { text, round });
+  const actionDraft = useRef(draftId());
+
+  async function sign() {
+    setProblem(null);
+    setResult(null);
+    if (typedBps === null) return setProblem(t('Leverage whole'));
+    const bps = typedBps;
+    if (cap !== null && bps > cap)
+      return setProblem(
+        t('Leverage above cap', { times: String(leverageTimes(bps)), cap: String(leverageTimes(cap)), symbol: market.symbol }),
+      );
+    const answer = await run(
+      { kind: 'update_leverage', symbol: market.symbol, leverageBps: bps, marginMode: mode },
+      { actionKey: keys.leverage(owner, market.symbol, mode, bps, actionDraft.current) },
+    );
+    setResult(answer);
+    if (!keepsDraft(answer)) actionDraft.current = draftId();
+    current.reload();
+  }
+
+  return (
+    <div className="lt-stack-tight" role="group" aria-label={t('Margin step')} data-testid="venue-margin" data-lit-part="leverage-step">
+      <div role="radiogroup" aria-label={t('Margin mode')} className="lt-row">
+        {MODES.map((m) => {
+          const offered = market.marginModes.includes(m);
+          return (
+            <div key={m} data-mode={m} data-offered={offered ? 'true' : 'false'}>
+              <Radio name={`mode-${market.symbol}`} value={m} checked={mode === m} disabled={!offered} onSelect={() => setMode(m)}>
+                {t(`mode_${m}`)}
+                {offered ? '' : ` · ${v('Not offered')}`}
+              </Radio>
+            </div>
+          );
+        })}
+      </div>
+      <p data-testid="venue-leverage-current">
+        {set
+          ? t('Leverage set', { times: String(leverageTimes(set.leverageBps)), mode: t(`mode_${set.marginMode}`) })
+          : current.data
+            ? t('Leverage not set')
+            : ''}
+      </p>
+      <Field
+        label={t('Leverage x')}
+        id={leverageFieldId(market.symbol)}
+        aria-label={t('Leverage x')}
+        inputMode="numeric"
+        value={times}
+        onChange={(e) => setTimes(e.target.value)}
+      />
+      {unsigned && set && typedBps !== null ? (
+        <p className="lt-hint" data-line="unsigned" data-testid="venue-leverage-unsigned">
+          {t('Leverage typed not signed', {
+            now: t('Leverage in force', { mode: t(`mode_${set.marginMode}`), times: String(leverageTimes(set.leverageBps)) }),
+            typed: t('Leverage in force', { mode: t(`mode_${mode}`), times: String(leverageTimes(typedBps)) }),
+          })}
+        </p>
+      ) : null}
+      <p className="lt-hint" data-line="cap" data-testid="venue-leverage-cap">
+        {cap === null
+          ? t('Leverage cap none', { symbol: market.symbol })
+          : t('Leverage cap', { times: String(leverageTimes(cap)), symbol: market.symbol })}
+      </p>
+      {withinCap && typedBps !== null ? (
+        <MarginDifference owner={owner} symbol={market.symbol} leverageBps={typedBps} mode={mode} held={held} />
+      ) : null}
+      <Button tone="secondary" disabled={disabled} onClick={() => void sign()}>
+        {t('Sign leverage')}
+      </Button>
+      {problem ? (
+        <p className="lt-callout lt-callout-bad" role="alert">
+          {problem}
+        </p>
+      ) : null}
+      <OutcomeLine result={result} owner={owner} />
+    </div>
+  );
+}
+
+function MarginDifference({
+  owner,
+  symbol,
+  leverageBps,
+  mode,
+  held,
+}: {
+  owner: string;
+  symbol: string;
+  leverageBps: number;
+  mode: VenueMarginMode;
+  held: boolean;
+}) {
+  const { t } = futuresVenueCopy.useCopy();
+  const venue = useVenueApi();
+  const read = useVenueRead(
+    (signal) => venue.leverageChange(owner, { symbol, leverageBps, marginMode: mode }, signal),
+    `levchg:${owner}:${symbol}:${mode}:${leverageBps}`,
+    VENUE_POLL_MS,
+  );
+  if (read.failure)
+    return held && read.failure.code === 'trade.venue.not_offered' ? (
+      <p className="lt-hint" data-testid="venue-leverage-difference" data-line="no-difference">
+        {t('Leverage no difference', { symbol })}
+      </p>
+    ) : null;
+  const change = read.data?.value;
+  if (!change || /^0(\.0*)?$/.test(change.positionSize)) return null;
+  const diff = change.difference;
+  return (
+    <div data-testid="venue-leverage-difference">
+      <dl>
+        <dt>{t('Leverage margin now')}</dt>
+        <dd className="lt-num" data-line="margin-now">
+          {change.marginNow}
+        </dd>
+        <dt>{t('Leverage margin after', { times: String(leverageTimes(change.leverageBps)) })}</dt>
+        <dd className="lt-num" data-line="margin-after">
+          {change.marginAfter}
+        </dd>
+      </dl>
+      <p data-line="difference" data-difference={diff}>
+        {/^0(\.0*)?$/.test(diff)
+          ? t('Leverage margin same')
+          : diff.startsWith('-')
+            ? t('Leverage margin released', { amount: diff.slice(1) })
+            : t('Leverage margin posted', { amount: diff })}
+      </p>
+    </div>
+  );
+}

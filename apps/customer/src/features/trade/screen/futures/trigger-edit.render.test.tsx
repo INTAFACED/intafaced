@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TriggerMoveRequest, VenueIntent, VenueOrder, VenueUp } from '../../venue-api';
 import { OrdersTable, type RunAction } from '../../venue/VenueKit';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 import { VenueEditOrder } from '../desk/VenueOrderChanges';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -16,28 +17,18 @@ const run: RunAction = (intent) => {
   sent.push(intent);
   return Promise.resolve({ kind: 'unknown', clientOrderId: null, nonce: '1' });
 };
-vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
-  ...(await original<typeof import('../../../protocol')>()),
-  useConnectWallet: () => async () => ({ ok: true }),
-}));
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  return {
-    ...real,
-    useVenueApi: () => ({
-      moveTrigger: (input: TriggerMoveRequest) => {
-        moves.push(input);
-        const key = `trigger-move:${input.owner}:${input.venueClientOrderId}:${input.triggerPrice}`;
-        const data = !placesAnew
-          ? { actionKey: key, does: 'move', next: 'done' }
-          : moves.length === 1
-            ? { actionKey: key, does: 'place', next: 'call_again' }
-            : { actionKey: `trigger-move:cancel:${key.slice('trigger-move:'.length)}`, does: 'cancel', next: 'done' };
-        return Promise.resolve({ ok: true, data });
-      },
-    }),
-  };
-});
+const triggerApi = {
+  moveTrigger: (input: TriggerMoveRequest) => {
+    moves.push(input);
+    const key = `trigger-move:${input.owner}:${input.venueClientOrderId}:${input.triggerPrice}`;
+    const data = !placesAnew
+      ? { actionKey: key, does: 'move', next: 'done' }
+      : moves.length === 1
+        ? { actionKey: key, does: 'place', next: 'call_again' }
+        : { actionKey: `trigger-move:cancel:${key.slice('trigger-move:'.length)}`, does: 'cancel', next: 'done' };
+    return Promise.resolve({ ok: true, data });
+  },
+};
 vi.mock('./VenueProtect', async (original) => {
   const real = await original<typeof import('./VenueProtect')>();
   return {
@@ -108,12 +99,7 @@ describe('a stop-loss resting on the venue', () => {
   it('Open orders shows it armed with its trigger and source, not as a market order', async () => {
     await act(async () =>
       root.render(
-        <OrdersTable
-          orders={{ venueId: 'test', value: [stop], asOf: '2026-12-02T00:00:00.000Z' }}
-          test
-          onCancel={() => {}}
-          onEdit={() => {}}
-        />,
+        <OrdersTable orders={{ venueId: 'test', value: [stop], asOf: '2026-12-02T00:00:00.000Z' }} onCancel={() => {}} onEdit={() => {}} />,
       ),
     );
     const row = document.body.querySelector(`[data-client-order-id="${STOP}"]`)!;
@@ -124,7 +110,9 @@ describe('a stop-loss resting on the venue', () => {
     let done = 0;
     await act(async () =>
       root.render(
-        <VenueEditOrder order={stop} market={null} status={status} owner={OWNER} run={run} onDone={() => done++} onClose={() => {}} />,
+        <TestVenueProvider api={triggerApi}>
+          <VenueEditOrder order={stop} market={null} status={status} owner={OWNER} run={run} onDone={() => done++} onClose={() => {}} />
+        </TestVenueProvider>,
       ),
     );
     const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Trigger price"]');
@@ -145,15 +133,17 @@ describe('a stop-loss resting on the venue', () => {
     placesAnew = true;
     await act(async () =>
       root.render(
-        <VenueEditOrder
-          order={stop}
-          market={null}
-          status={{ ...status, movesTriggersInPlace: false }}
-          owner={OWNER}
-          run={run}
-          onDone={() => {}}
-          onClose={() => {}}
-        />,
+        <TestVenueProvider api={triggerApi}>
+          <VenueEditOrder
+            order={stop}
+            market={null}
+            status={{ ...status, movesTriggersInPlace: false }}
+            owner={OWNER}
+            run={run}
+            onDone={() => {}}
+            onClose={() => {}}
+          />
+        </TestVenueProvider>,
       ),
     );
     expect(document.body.textContent).not.toContain('doesn’t move a resting stop or target in place');

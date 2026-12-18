@@ -255,6 +255,15 @@ export const GATES = [
       'while run by hand (intafaced#13710, #14157, #12178, #11952, #6467). Under a second.',
   },
   {
+    id: 'no-visible-test-ui',
+    script: 'tooling/ci/no-visible-test-ui.mjs',
+    doctrine: 'zero visible "TEST" anywhere in customer UI (project-state decision PR #4930, project-state decision PR #4936)',
+    why:
+      'refuses customer-visible "TEST" text, tags, badges, pills, banners, prefixes and copy across apps/customer/src and ' +
+      'packages/ui/src/app/components/{shell,sheet}.tsx while preserving hidden data-money-mode="test", VITE_MONEY, ' +
+      'isTestBuild(), and all backend/env real-money isolation checks. Refuses an empty tree.',
+  },
+  {
     id: 'app-values',
     script: 'tooling/ci/app-values.mjs',
     doctrine: 'the APP design system: every value from its tokens (intafaced#15046)',
@@ -391,7 +400,7 @@ export const NOT_GATES = {
   'brief-score-guard.mjs':
     'PR-only guard: needs the PR diff against origin/main and, when it changes REVIEW.md or READ.md, the PR body, so a laptop verify has no input. CI runs main’s copy from the `gates` job, so a PR cannot loosen the rule it is judged by. It refuses a change to either brief without brief-cases.mjs’s old and new `Brief-score:` lines in the body (project-state#2972). Its tests are brief-score-guard.test.mjs.',
   'journey-list-guard.mjs':
-    'PR-only guard: needs the PR’s docs/roadmap/journeys.json against that of the main its checkout was built on (its merge base with origin/main, so main moving on after GitHub made the merge is not read as a drop) and, when something is dropped, the PR body, so a laptop verify has no input. CI runs main’s copy from the `gates` job, so a PR cannot loosen the rules it is judged by. It refuses a journey or step on main dropped from journeys.json or its live count without a `Journey-retired: J-bank-13 #2 (OWNER <n>)` body line, and a step slice id not in docs/roadmap/slices.json (OWNER 1; intafaced #7438). Its tests are journey-list-guard.test.mjs.',
+    'PR-only guard: needs the PR’s docs/roadmap/journeys.json against that of the main its checkout was built on (its merge base with origin/main, so main moving on after GitHub made the merge is not read as a drop) and, when something is dropped, the PR body, so a laptop verify has no input. CI runs main’s copy from the `gates` job, so a PR cannot loosen the rules it is judged by. It refuses a journey or step on main dropped from journeys.json or its live count without a `Journey-retired: J-bank-13 #2 (OWNER <n>)` body line, a step that silently loses its money mark because its slices or what they touch changed (a `Money-unmarked: J-bank-13 #2 (<why>)` body line says it is meant), and a step slice id not in docs/roadmap/slices.json (OWNER 1; intafaced #7438). Its tests are journey-list-guard.test.mjs.',
   'test-snap.mjs':
     'not a scan: it deletes the test files the 90-day rule frees (test-catches.mjs free) and the code only they reached, run by hand or by the monthly snap to make a pull request (project-state#4594); it judges no change. CI judges its output like any other diff. Its tests are test-snap.test.mjs.',
   'test-catches.mjs':
@@ -404,6 +413,8 @@ export const NOT_GATES = {
     'not a check: a read-only helper that prints why a PR head is not green (failing checks, their error annotations, and whether the seal only waits for the independent review), so agents do not read whole job logs. It needs a GitHub token and a PR, so a laptop verify cannot run it; its tests are why-red.test.mjs.',
   'ci-review.mjs':
     "runs only inside ci-review.yml (the CI review job, AGENTS.md, 'Where a mistake costs more'): reads one PR head's diff through the API, asks the pinned reviewer CLI once, with read-only tools over the default branch's checkout (with the test part, test-judge.mjs, when a journey test or shared test code changed: the one AI judge a PR has), and turns its answer into the job's `Verdict` step and the test part's `Test verdict`; from a branch's third FAIL in a row, the Verdict step also prints the attack-the-premise instruction (advice, no verdict changes; `premise <pr> [head]` replays it through `gh api`). Needs the event payload, a GitHub token, the project-state read token and the review key, so a laptop verify has no input; `tooling/ci/ci-review.test.mjs` tests its answer reader and the seal's verdict reader.",
+  'carry-merge.mjs':
+    'not a gate: helper library imported by ci-review.mjs for fail-closed disjoint-merge carry-forward (verifying a 2-parent merge of main has zero scope overlap and zero high-risk/shared main paths before carrying a prior PASS). Its tests are in tooling/ci/ci-review-carry.test.mjs.',
   'reviewer-error.mjs':
     "runs only inside ci-review.yml, when the reviewer CLI exits non-zero in the Review or Proof read step: prints that call's exit code and its answer's own error fields (U4, project-state#1574), so an outage names itself, and classes it `down` (no answer, a refused or used-up key, a limit, an overload, a network error: the judge is down, the job ends without a verdict and without a red) or `error` (red, as before), with the one action a down judge needs (OWNER 289 point 11). It needs a failed call's answer file, so a laptop verify has no input; `tooling/ci/reviewer-error.test.mjs` tests it.",
   'judge-down.mjs':
@@ -484,7 +495,7 @@ export const NOT_GATES = {
   'closure-reuse.mjs':
     'not a gate: compositional exact-input closure reuse evaluator for ci.yml main pushes (project-state#4566). Its tests are closure-reuse.test.mjs.',
   'run-targeted-tests.mjs':
-    'not a gate: targeted Vitest runner for interaction/affected tests in ci.yml test-targeted job (project-state#4566).',
+    'not a gate: targeted Vitest runner for interaction/affected tests in the ci.yml Affected tests and test-targeted jobs (project-state#4566).',
 };
 
 function manifestCheck() {

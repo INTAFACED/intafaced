@@ -31,7 +31,12 @@ export type OpenStep = (step: 'coin' | 'pay' | 'from' | 'to' | 'desk') => void;
 
 function Change({ ratio }: { ratio: string | null | undefined }) {
   if (ratio == null) return <span className="app-row__note app-num">—</span>;
-  return <span className={`app-row__note app-num${ratio.startsWith('-') ? ' app-down' : ' app-gain'}`}>{num.percent(ratio)}</span>;
+  const trend = num.trend(ratio);
+  return (
+    <span className={`app-row__note app-num${trend === 'gain' ? ' app-gain' : trend === 'loss' ? ' app-down' : ''}`}>
+      {num.percent(ratio)}
+    </span>
+  );
 }
 
 function useEntry({ trade, label, unit, note, t }: { trade: Trade; label: string; unit: string; note: ReactNode; t: TradeCopy }) {
@@ -122,18 +127,15 @@ function Notices({ trade, t, onDesk }: { trade: Trade; t: TradeCopy; onDesk: () 
 
 function feeWords(trade: Trade, t: TradeCopy): string {
   const { quote, side } = trade;
-  const nothing = `0.00 ${PAY}`;
-  const typed = trade.typed !== null && trade.typed > 0n;
-  const fee = quote ? (quote.venueFee.known ? inUnit(quote.venueFee.amount, quote.venueFee.asset) : t('Not known')) : typed ? '—' : nothing;
+  if (!quote) return t('Fee pending');
+  const fee = quote.venueFee.known ? inUnit(quote.venueFee.amount, quote.venueFee.asset) : t('Not known');
   if (side === 'buy') return t('Fee none', { fee });
   const ours =
-    quote?.builderFee.kind === 'quote_asset'
-      ? quote.builderFee.amount.known
+    quote.builderFee.kind === 'none'
+      ? t('None')
+      : quote.builderFee.amount.known
         ? inUnit(quote.builderFee.amount.value, quote.to)
-        : t('Not known')
-      : typed
-        ? '—'
-        : nothing;
+        : t('Not known');
   return t('Fee ours', { fee, ours });
 }
 
@@ -300,7 +302,7 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
               sub={buying ? t('Pay with') : t('Receive in')}
               name={t('{asset} balance', { asset: PAY })}
               value={cents(usdc)}
-              note={<Grey>{t('Available')}</Grey>}
+              note={<Grey>{t('Spot available')}</Grey>}
               testId="pay-row"
               onPress={() => open('pay')}
               chevron
@@ -344,7 +346,7 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
       trade={trade}
       t={t}
       onDeposit={onDeposit}
-      label={buying ? t('What this will cost') : t('You get about')}
+      label={buying ? t('Order amount') : t('You get about')}
       value={
         buying
           ? trade.byCoin && trade.spend !== null

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import Fastify from 'fastify';
 import { exchangeErrorSchema, marketSchema, ohlcvSchema, orderBookSchema, tickerSchema, tradeSchema } from '@intafaced/exchange-contract';
 import { parseAmount } from '@intafaced/ledger-client';
@@ -17,6 +17,14 @@ import {
 import { MatchingNoBookError, MatchingUnavailableError } from './spot/matching-client.js';
 import type { TickerStats24h } from './spot/ticker-stats.js';
 import { markSourceFromBook } from './futures/mark-source.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('bpsToRate / decimalPlaces', () => {
   it('converts integer bps to a decimal rate string', () => {
@@ -45,7 +53,7 @@ describe('presenters', () => {
         makerBps: 10,
         takerBps: 20,
       }),
-      Date.now(),
+      TEST_NOW_MS,
       { feeRates: { makerBps: 8, takerBps: 10 } },
     );
     expect(marketSchema.safeParse(wire).success).toBe(true);
@@ -97,21 +105,21 @@ describe('presenters', () => {
     expect(perp.limits.leverage.min).toBeNull();
     expect(marketSchema.safeParse(perp).success).toBe(true);
 
-    const live = presentCcxtMarket(fakeMarket({ symbol: 'BTC/USDT-PERP', kind: 'futures' }), Date.now(), {
+    const live = presentCcxtMarket(fakeMarket({ symbol: 'BTC/USDT-PERP', kind: 'futures' }), TEST_NOW_MS, {
       futuresOrderable: true,
       futuresMaxLeverage: '4.25',
     });
     expect(live.orderable).toBe(true);
     expect(live.limits.leverage.max).toBe('4.25');
 
-    const halted = presentCcxtMarket(fakeMarket({ symbol: 'BTC/USDT-PERP', kind: 'futures', status: 'halted' }), Date.now(), {
+    const halted = presentCcxtMarket(fakeMarket({ symbol: 'BTC/USDT-PERP', kind: 'futures', status: 'halted' }), TEST_NOW_MS, {
       futuresOrderable: true,
       futuresMaxLeverage: '4.25',
     });
     expect(halted.active).toBe(false);
     expect(halted.orderable).toBe(false);
 
-    const opt = presentCcxtMarket(fakeMarket({ symbol: 'BTC/USDT-OPT', kind: 'options' }), Date.now(), {
+    const opt = presentCcxtMarket(fakeMarket({ symbol: 'BTC/USDT-OPT', kind: 'options' }), TEST_NOW_MS, {
       futuresOrderable: true,
     });
     expect(opt.orderable).toBe(false);
@@ -1050,14 +1058,14 @@ describe('public REST routes', () => {
     });
     const marks = markSourceFromBook({
       async readBook() {
-        return { bestBid: null, bestAsk: null, last: '50000', observedAt: new Date() };
+        return { bestBid: null, bestAsk: null, last: '50000', observedAt: new Date(TEST_NOW_MS) };
       },
     });
     const app = await build(
       deps({
         marketBySymbol: async (s) => (s === perp.symbol ? perp : null),
         fundingRateForMarket: async (marketId) => {
-          const markPrice = await marks.markPrice({ marketId, at: new Date() });
+          const markPrice = await marks.markPrice({ marketId, at: new Date(TEST_NOW_MS) });
           return {
             fundingRate: '0.0001',
             fundingTimestamp: 1_700_000_000_000,
@@ -1085,14 +1093,14 @@ describe('public REST routes', () => {
     });
     const marks = markSourceFromBook({
       async readBook() {
-        return { bestBid: '49900', bestAsk: '50100', last: '48000', observedAt: new Date() };
+        return { bestBid: '49900', bestAsk: '50100', last: '48000', observedAt: new Date(TEST_NOW_MS) };
       },
     });
     const app = await build(
       deps({
         marketBySymbol: async (s) => (s === perp.symbol ? perp : null),
         fundingRateForMarket: async (marketId) => {
-          const markPrice = await marks.markPrice({ marketId, at: new Date() });
+          const markPrice = await marks.markPrice({ marketId, at: new Date(TEST_NOW_MS) });
           return {
             fundingRate: '0.0001',
             fundingTimestamp: 1_700_000_000_000,

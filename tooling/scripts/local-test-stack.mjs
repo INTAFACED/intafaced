@@ -193,7 +193,7 @@ import {
   DEFAULT_SERVICES,
 } from './local-test-state.mjs';
 import { lostAccountFiles, pgDurable, pgServerFlags, retireAccountFiles } from './local-test-db-state.mjs';
-import { BANNER_TEXT, withTestBanner } from '../../apps/customer/deployment/test-banner.mjs';
+import { BANNER_HTML, withTestBanner } from '../../apps/customer/deployment/test-banner.mjs';
 import { profileOff, stackProfile } from './local-stack-profile.mjs';
 
 const SCRIPT = fileURLToPath(import.meta.url);
@@ -356,7 +356,6 @@ const SECRET_NAMES = [
   'pgAdmin',
   'pgService',
   'jwt',
-  'edgePrincipal',
   'internal',
   'tradeAdmission',
   'payAdmission',
@@ -376,6 +375,7 @@ const SECRET_NAMES = [
   'academyVideoStore',
   'payKybDocKey',
   'payTravelRuleKey',
+  'payWebhookSecretKey',
   'identityApiKeySigning',
   'identityKycDoc',
   'identityPayQr',
@@ -384,9 +384,27 @@ const SECRET_NAMES = [
   'tradeAgentKeySeed',
 ];
 
-export const LOCAL_TEST_SECRET_SLOTS = [...SECRET_NAMES, 'adminSession'];
+export const LOCAL_TEST_SECRET_SLOTS = [...SECRET_NAMES, 'adminSession', 'edgePrincipalPrivateKey'];
+
+export function edgePrincipalPublicKeyFromPrivate(privateKey) {
+  const priv = crypto.createPrivateKey({ key: Buffer.from(privateKey, 'base64url'), format: 'der', type: 'pkcs8' });
+  if (priv.asymmetricKeyType !== 'ed25519') throw new Error('EDGE_PRINCIPAL_PRIVATE_KEY must be an Ed25519 key');
+  return crypto.createPublicKey(priv).export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url');
+}
+
+function isValidEd25519PrivateKey(value) {
+  if (typeof value !== 'string' || value.length < 40) return false;
+  try {
+    return edgePrincipalPublicKeyFromPrivate(value).length === 43;
+  } catch {
+    return false;
+  }
+}
 
 export function mintLocalTestSecret(slot) {
+  if (slot === 'edgePrincipalPrivateKey') {
+    return crypto.generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url');
+  }
   return crypto.randomBytes(32).toString(slot === 'adminSession' ? 'base64url' : 'hex');
 }
 
@@ -406,6 +424,10 @@ export function loadOrCreateSecrets() {
   }
   if (!/^[A-Za-z0-9_-]{43}$/.test(s.adminSession ?? '')) {
     s.adminSession = mintLocalTestSecret('adminSession');
+    changed = true;
+  }
+  if (!isValidEd25519PrivateKey(s.edgePrincipalPrivateKey)) {
+    s.edgePrincipalPrivateKey = mintLocalTestSecret('edgePrincipalPrivateKey');
     changed = true;
   }
   s.s2sKeys ??= {};
@@ -1027,6 +1049,10 @@ export function ownCustomerDistOk(stamp, { indexExists, teamUrl = TEAM_TLS_ORIGI
   );
 }
 
+function activeBackendPkgs() {
+  return BACKEND_PKGS.filter((s) => !profileOff(s.replace(/^svc-/, '')));
+}
+
 function buildPlan(rebuild, act = activeCustomerDist()) {
   const head = gitHead();
   const stamp = fs.existsSync(P.buildStamp) ? readJson(P.buildStamp) : {};
@@ -1035,7 +1061,7 @@ function buildPlan(rebuild, act = activeCustomerDist()) {
     ? !act.error
     : ownCustomerDistOk(stamp, { indexExists: fs.existsSync(path.join(P.customerDist, 'index.html')) });
   const edits = worktreeEdits(SOURCE_PATHS);
-  const missing = BACKEND_PKGS.filter((s) => !fs.existsSync(distOf(s)));
+  const missing = activeBackendPkgs().filter((s) => !fs.existsSync(distOf(s)));
   const backend = backendDecision({ rebuild, stamp, repo: REPO, head, edits, customerOk, missing });
   return { head, edits, stamp, override, missing, backend, customer: backend === 'full' && !override };
 }
@@ -1136,6 +1162,7 @@ function cargoBin(names) {
 
 function ensureRustBinaries(rebuild) {
   const stale = rustServices()
+    .filter((name) => !profileOff(name))
     .map((name) => ({ name, want: rustBinInputs(name) }))
     .filter(({ name, want }) => {
       const file = rustBinInputsFile(name);
@@ -1204,8 +1231,13 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
       { repo: REPO, head, edits: backendEdits },
       (a, b) => sourceUnchangedSince(a, b, BACKEND_SOURCE_PATHS),
     );
-  say('  build: backend packages and services (a few minutes on a cold tree)…');
-  runPnpm([...BACKEND_PKGS.flatMap((s) => ['--filter', `@intafaced/${s}...`]), 'build'], 'build-backend');
+  const backendPkgs = activeBackendPkgs();
+  if (process.env.LOCAL_STACK_BACKEND_PREBUILT === '1' && missing.length === 0) {
+    say(`  build: ${backendPkgs.length} backend service(s) already prebuilt`);
+  } else if (backendPkgs.length) {
+    say(`  build: ${backendPkgs.length} backend service(s) and packages…`);
+    runPnpm([...backendPkgs.flatMap((s) => ['--filter', `@intafaced/${s}...`]), 'build'], 'build-backend');
+  }
   if (!override) {
     say('  build: customer app…');
     runPnpm(['--filter', '@intafaced/customer...', 'build'], 'build-customer', {
@@ -1323,6 +1355,7 @@ const notifyNoticesWanted = () => (notifyNoticesOff() ? 'off' : 'on');
 
 export const PLAN_SECRETS = {
   ...Object.fromEntries(SECRET_NAMES.map((n) => [n, 'x'.repeat(64)])),
+  edgePrincipalPrivateKey: mintLocalTestSecret('edgePrincipalPrivateKey'),
   s2sKeys: Object.fromEntries(S2S_SERVICES.map((svc) => [svc, { kid: `${svc}.local`, x: 'x'.repeat(43), key: 'x' }])),
 };
 
@@ -1362,7 +1395,9 @@ function commonEnv(secrets, name, port) {
     DATABASE_POOL_MAX: '4',
     NATS_URL: `nats://${HOST}:${PORTS.nats}`,
     NATS_STREAM_PREFIX: STREAM_PREFIX,
-    EDGE_PRINCIPAL_SECRET: secrets.edgePrincipal,
+    EDGE_PRINCIPAL_PUBLIC_KEY: edgePrincipalPublicKeyFromPrivate(secrets.edgePrincipalPrivateKey),
+    EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: '30',
+    EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: '5',
     INTERNAL_SERVICE_SECRET: secrets.internal,
     ...s2sEnv(secrets, name),
     INTERNAL_SERVICE_BODY_BIND: 'accept-both',
@@ -1885,7 +1920,7 @@ async function pinOpsFounders() {
   await startNodeService(serviceDefs(readJson(P.secrets)).find((d) => d.name === 'ops'));
 }
 
-export function bannerSiteDecision({ owned, status, text }, banner = BANNER_TEXT) {
+export function bannerSiteDecision({ owned, status, text }, banner = BANNER_HTML) {
   if (!owned || status !== 200) return 'start';
   return text.includes(banner) ? 'ready' : 'restart';
 }
@@ -2271,7 +2306,7 @@ async function healthTable({ gateMarket = false } = {}) {
       'customer',
       PORTS.customer,
       procs.customer?.pid,
-      cust.status === 200 && cust.text.includes(BANNER_TEXT) ? 'ok (banner on)' : `DOWN (${cust.status})`,
+      cust.status === 200 && cust.text.includes(BANNER_HTML) ? 'ok (banner on)' : `DOWN (${cust.status})`,
     ),
   );
   const invitation = await httpGet(`${INVITATION_ORIGIN}/`, 2500);
@@ -2280,7 +2315,7 @@ async function healthTable({ gateMarket = false } = {}) {
       'invitation',
       PORTS.invitation,
       procs.invitation?.pid,
-      invitation.status === 200 && invitation.text.includes(BANNER_TEXT) ? 'ok (banner on)' : `DOWN (${invitation.status})`,
+      invitation.status === 200 && invitation.text.includes(BANNER_HTML) ? 'ok (banner on)' : `DOWN (${invitation.status})`,
     ),
   );
   const apex = await httpGet(`${APEX_ORIGIN}/`, 2500);
@@ -2289,7 +2324,7 @@ async function healthTable({ gateMarket = false } = {}) {
       'apex',
       PORTS.apex,
       procs.apex?.pid,
-      apex.status === 200 && apex.text.includes(BANNER_TEXT) ? 'ok (TEST)' : `DOWN (${apex.status})`,
+      apex.status === 200 && apex.text.includes(BANNER_HTML) ? 'ok (TEST)' : `DOWN (${apex.status})`,
     ),
   );
   const admin = await httpGet(`${ADMIN_ORIGIN}/login`, 4000);
@@ -2436,7 +2471,7 @@ async function cmdBuild(flags) {
   for (const d of [P.logs, path.join(STATE, 'tmp')]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
   adoptEnvCustomerDist();
   ensureBuilt(flags.includes('--rebuild'), { admin: !flags.includes('--no-admin') });
-  ensureInvitationBuilt(flags.includes('--rebuild'));
+  if (!profileOff('invitation')) ensureInvitationBuilt(flags.includes('--rebuild'));
   say(`  build: stamp ${P.buildStamp}`);
 }
 
@@ -2727,7 +2762,7 @@ async function cmdStart(flags) {
   const admin = adminWantedBy(flags, only, readText(P.adminWanted)) && on('admin');
   writePrivate(P.adminWanted, `${admin ? 'on' : 'off'}\n`);
   ensureBuilt(flags.includes('--rebuild'), { admin });
-  ensureInvitationBuilt(flags.includes('--rebuild'));
+  if (on('invitation') && (!only || only.includes('invitation'))) ensureInvitationBuilt(flags.includes('--rebuild'));
   ensurePostgres(secrets);
   const wanted = serviceDefs(secrets).filter((d) => (!only || only.includes(d.name)) && on(d.name));
   const backendBuild = currentBuild('backendBuild');
@@ -2748,7 +2783,7 @@ async function cmdStart(flags) {
   if (toStart.some((d) => d.name === 'agents')) writePrivate(agentsCatalogueFile(), `${agentsCatalogueWanted()}\n`);
   await startNats();
   ensureStreams();
-  const renewed = !only || only.includes('protocol') ? await startTestChain(secrets) : [];
+  const renewed = on('protocol') && (!only || only.includes('protocol')) ? await startTestChain(secrets) : [];
   const extra = await migrateRenewed({ renewed, toStart, secrets });
   if (extra.includes('support')) {
     if (supportCatalogueOff() && !keepSupportEmptyCatalogue()) await resetSupportEmptyCatalogue(secrets);
@@ -2779,7 +2814,7 @@ async function cmdStart(flags) {
   if (agentsEmpty || agentsEmptyExtra) emptyAgentsCatalogue(secrets);
   try {
     await ensureLocalTestFounders();
-    if (!only || only.includes('ops')) await pinOpsFounders();
+    if (on('ops') && (!only || only.includes('ops'))) await pinOpsFounders();
   } catch (err) {
     fail(err instanceof Error ? err.message : String(err));
   }

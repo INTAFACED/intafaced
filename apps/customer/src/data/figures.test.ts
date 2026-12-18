@@ -10,6 +10,34 @@ describe('one number part', () => {
     expect(num.moneyChange('-0.001', '-0.1234')).toBe('−<$0.01 (−12.34%)');
     expect(['1234.5', '0.004', '0'].map((v) => num.cents(v))).toEqual(['1,234.50', '<0.01', '0.00']);
     expect(num.money(null)).toBe('—');
+    expect(['0.61725', '0.000001', '-0.000001', '0.5', '0', '1.205', null].map(num.holdingUsd)).toEqual([
+      '$0.6173',
+      '<$0.0001',
+      '−<$0.0001',
+      '$0.50',
+      '$0.00',
+      '$1.21',
+      '—',
+    ]);
+  });
+
+  // Catches: the Money table rounding a balance up or displaying a tiny nonzero balance as zero.
+  it('shows eight places at most for holdings unless that would erase the holding', () => {
+    expect(['836.965650565', '58.72', '13.095918', '0.000000000000000001', '0', null].map(num.holdingAmount)).toEqual([
+      '836.96565056',
+      '58.72',
+      '13.095918',
+      '0.000000000000000001',
+      '0',
+      '—',
+    ]);
+    expect(num.exact('836.965650565')).toBe('836.965650565');
+  });
+
+  // Catches: dropping the minus sign when a price falls by less than half the displayed tick.
+  it('keeps the sign on a nonzero price below the display tick', () => {
+    const tick = { tickSize: '0.01' };
+    expect(['-0.0001', '0', '0.0001'].map((v) => num.marketPrice(tick, v))).toEqual(['−0.0001', '0.00', '0.0001']);
   });
 
   // Catches: a cheap coin priced in cents, so $0.00001234 reads $0.00 and its price looks like nothing, or a day's traded value
@@ -67,6 +95,37 @@ describe('one number part', () => {
     expect([besideArrow(num.moneyChange('1847', '0.0395')), besideArrow(num.moneyChange('-0.001', '-0.1234'))]).toEqual([
       '$1,847.00 (3.95%)',
       '<$0.01 (12.34%)',
+    ]);
+  });
+
+  // Catches: Coin Y-axis ticks over 1,000 showing non-round 2dp decimals (48,809.00), triangle-signed changes double-signing (▲ +$1,847.00 (+3.95%)),
+  // and flat 0.00% being styled as gain; every output is a string or union literal, so types and lint pass them.
+  it('rounds axis ticks over 1,000, leaves signs to triangles in num.change, and keeps flat zero neutral (project-state decision PR #4930, project-state decision PR #4936)', () => {
+    expect(['48809.00', '48809.60', '999.50', '0.4125', '0', null].map((v) => num.tick(v))).toEqual([
+      '48,809',
+      '48,810',
+      '999.50',
+      '0.4125',
+      '0',
+      '—',
+    ]);
+    expect(['48809.60', '999.50', '0'].map((v) => num.tickUsd(v))).toEqual(['$48,810', '$999.50', '$0']);
+    expect([
+      num.change('1847', '0.0395'),
+      num.change('-1847', '-0.0395'),
+      num.change('0', '0'),
+      num.change('0.0001', '0.00001'),
+      num.change('-0.0001', '-0.00001'),
+      num.change(null, '0.01'),
+    ]).toEqual(['▲ $1,847.00 (3.95%)', '▼ $1,847.00 (3.95%)', '$0.00 (0.00%)', '▲ <$0.01 (<0.01%)', '▼ <$0.01 (<0.01%)', '—']);
+    expect(['0.0275', '-0.0214', '0', '0.00', '-0.00', null, undefined].map((v) => num.trend(v))).toEqual([
+      'gain',
+      'loss',
+      'flat',
+      'flat',
+      'flat',
+      'flat',
+      'flat',
     ]);
   });
 

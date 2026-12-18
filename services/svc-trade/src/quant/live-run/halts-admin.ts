@@ -20,6 +20,26 @@ function fail(error: unknown): never {
   throw error;
 }
 
+const inlineSchema1 = z.object({ requestId: z.string().uuid() }).strict();
+const inlineSchema2 = z
+  .object({
+    requestId: z.string().uuid(),
+    userId: z.string().trim().min(1).max(128),
+    strategyId: z.string().trim().min(1).max(128),
+    reason: z.string().max(500),
+  })
+  .strict();
+const inlineSchema3 = z
+  .object({
+    requestId: z.string().uuid(),
+    op: z.enum(['halt_all', 'restore', 'restore_all']),
+    haltId: z.string().uuid().nullable(),
+    reason: z.string().max(500),
+    approvalId: z.string().trim().min(1).max(128),
+  })
+  .strict();
+const inlineSchema4 = z.object({ requestId: z.string().uuid(), operationId: z.string().trim().min(1).max(128) }).strict();
+
 export function quantLiveAdminRouter(desk?: StrategyHaltDesk | null) {
   const ready = (): StrategyHaltDesk => {
     if (!desk)
@@ -30,35 +50,16 @@ export function quantLiveAdminRouter(desk?: StrategyHaltDesk | null) {
     quantLive: router({
       desk: scopedProcedure('admin:read', { module: 'trade' }).query(({ ctx }) => ready().desk(ctx.principal).catch(fail)),
       request: scopedProcedure('admin:read', { module: 'trade' })
-        .input(z.object({ requestId: z.string().uuid() }).strict())
+        .input(inlineSchema1)
         .query(({ ctx, input }) => ready().request(ctx.principal, input.requestId).catch(fail)),
       halt: scopedProcedure('admin:write', { module: 'trade' })
-        .input(
-          z
-            .object({
-              requestId: z.string().uuid(),
-              userId: z.string().trim().min(1).max(128),
-              strategyId: z.string().trim().min(1).max(128),
-              reason: z.string().max(500),
-            })
-            .strict(),
-        )
+        .input(inlineSchema2)
         .mutation(({ ctx, input }) => ready().halt(ctx.principal, input).catch(fail)),
       propose: scopedProcedure('admin:write', { module: 'trade' })
-        .input(
-          z
-            .object({
-              requestId: z.string().uuid(),
-              op: z.enum(['halt_all', 'restore', 'restore_all']),
-              haltId: z.string().uuid().nullable(),
-              reason: z.string().max(500),
-              approvalId: z.string().trim().min(1).max(128),
-            })
-            .strict(),
-        )
+        .input(inlineSchema3)
         .mutation(({ ctx, input }) => ready().propose(ctx.principal, input).catch(fail)),
       confirm: scopedProcedure('admin:write', { module: 'trade' })
-        .input(z.object({ requestId: z.string().uuid(), operationId: z.string().trim().min(1).max(128) }).strict())
+        .input(inlineSchema4)
         .mutation(({ ctx, input }) => ready().confirm(ctx.principal, input).catch(fail)),
     }),
   });

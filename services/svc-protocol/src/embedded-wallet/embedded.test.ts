@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import type { Address } from 'viem';
 import type { Principal } from '@intafaced/auth';
 import { SANCTIONS_REGIONS_ENV, SANCTIONS_SOURCE_ENV } from '@intafaced/config';
@@ -27,6 +27,14 @@ import {
   type EmbeddedWalletSetting,
   type ProviderWallet,
 } from './provider.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '33333333-3333-4333-8333-333333333333';
@@ -106,7 +114,7 @@ describe('the owner’s provider setting', () => {
     const test = embeddedWalletFromSetting('TEST:test', URL, 'test');
     expect(test.kind === 'ready' && test.adapter.info).toEqual({
       id: 'test',
-      displayName: 'TEST wallet provider',
+      displayName: 'Passkey wallet provider',
       test: true,
       capabilities: { export: true, recovery: true },
     });
@@ -197,7 +205,7 @@ describe('create (J-wallet-22 #1, #2, #3, #7)', () => {
     const d = deps({ kind: 'ready', adapter });
     const r = await refusal(() => createEmbeddedWallet(d, { userId: ALICE, passkey: PASSKEY }, T0));
     expect(r.code).toBe('wallet.embedded_provider_down');
-    expect(r.message).toContain('TEST wallet provider');
+    expect(r.message).toContain('Passkey wallet provider');
     expect(d.store.rows.size).toBe(0);
   });
 
@@ -206,7 +214,7 @@ describe('create (J-wallet-22 #1, #2, #3, #7)', () => {
     const d = deps({ kind: 'ready', adapter });
     const r = await refusal(() => createEmbeddedWallet(d, { userId: ALICE, passkey: PASSKEY }, T0));
     expect(r.code).toBe('wallet.embedded_wallet_mismatch');
-    expect(r.message).toContain('TEST wallet provider');
+    expect(r.message).toContain('Passkey wallet provider');
     expect(d.store.rows.size).toBe(0);
   });
 
@@ -247,7 +255,7 @@ describe('the TEST provider adapter over HTTP', () => {
         adapter.createWallet({ ownerRef: ALICE, idempotencyKey: embeddedWalletKey(ALICE), passkey: PASSKEY }),
       ).rejects.toMatchObject({
         name: 'ProviderUnavailableError',
-        providerName: 'TEST wallet provider',
+        providerName: 'Passkey wallet provider',
       });
     }
   });
@@ -366,7 +374,7 @@ function signedIn(userId: string, region = 'DE') {
     scopes: ['protocol:read'],
     tier: 'none',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal);
   return edge({
     headers: {
@@ -475,7 +483,7 @@ describe('embeddedWallet.* mounted', () => {
     const d = deps({ kind: 'ready', adapter: fakeProvider().adapter });
     const alice = caller(d);
     expect(await alice.embeddedWallet.status()).toEqual({
-      provider: { id: 'test', displayName: 'TEST wallet provider', test: true, capabilities: { export: true, recovery: true } },
+      provider: { id: 'test', displayName: 'Passkey wallet provider', test: true, capabilities: { export: true, recovery: true } },
       wallet: null,
       gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' },
     });
@@ -511,7 +519,7 @@ describe('embeddedWallet.* mounted', () => {
     const alice = await caller(owner).embeddedWallet.status();
     expect(alice.provider).toEqual({
       id: 'test',
-      displayName: 'TEST wallet provider',
+      displayName: 'Passkey wallet provider',
       test: true,
       capabilities: { export: true, recovery: true },
     });
@@ -578,13 +586,13 @@ describe('embeddedWallet.* mounted', () => {
       kind: 'ready',
       adapter: fakeProvider({
         createWallet: async () => {
-          throw new ProviderUnavailableError('TEST wallet provider', 'did not answer');
+          throw new ProviderUnavailableError('Passkey wallet provider', 'did not answer');
         },
       }).adapter,
     });
     await expect(caller(down).embeddedWallet.create({ passkey: PASSKEY })).rejects.toMatchObject({
       code: 'SERVICE_UNAVAILABLE',
-      message: expect.stringMatching(/^wallet\.embedded_provider_down: Your wallet provider \(TEST wallet provider\)/),
+      message: expect.stringMatching(/^wallet\.embedded_provider_down: Your wallet provider \(Passkey wallet provider\)/),
     });
   });
 

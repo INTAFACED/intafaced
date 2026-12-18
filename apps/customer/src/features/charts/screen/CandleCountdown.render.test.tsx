@@ -134,6 +134,17 @@ describe('the countdown under the price label', () => {
     expect(shown()!.style.insetBlockStart).toBe('108.5px');
   });
 
+  // Catches: a countdown ticking from when it was drawn, which shows each second up to a second late; types don't see when a timer fires.
+  it('turns as the second turns, not a second after it was drawn', () => {
+    vi.setSystemTime(OPEN + 28_900);
+    draw({ countdown: true });
+    expect(shown()!.textContent).toBe('04:32');
+    act(() => void vi.advanceTimersByTime(100));
+    expect(shown()!.textContent).toBe('04:31');
+    act(() => void vi.advanceTimersByTime(1_000));
+    expect(shown()!.textContent).toBe('04:30');
+  });
+
   it('its clock redraws it alone: ten seconds on, the chart has had no call', () => {
     draw({ countdown: true });
     const before = calls;

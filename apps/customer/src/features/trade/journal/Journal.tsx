@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
+import { dates } from '../../../data';
 import { Button } from '@intafaced/ui/lit';
 import {
   TRADE_JOURNAL_CLOSED_TRADES,
   TRADE_JOURNAL_MAX_DAYS,
   TRADE_JOURNAL_MAX_TRADES,
+  TRADE_JOURNAL_NOT_SIGNED,
   type JournalTrade,
   type TradeJournal,
 } from '@intafaced/contracts/trade-journal-procedures';
@@ -14,7 +16,6 @@ import { displayAmount } from '../../../shared/money';
 import { isVerifyFirst } from '../../../shared/api';
 import { VerifyFirstNote } from '../../../shared/verify-first';
 import { JOURNAL_POLL_MS } from '../venue/poll';
-import { TestMark } from '../venue/volt/VoltVenue';
 import { useAsOfText } from '../venue/VenueKit';
 import { journalCopy } from './journal-copy';
 import { equityOf, equityPlaces, feesOf, minusOneRLessFees, tradePrice, type EquityPoint } from './journal-model';
@@ -51,6 +52,7 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
     JOURNAL_POLL_MS,
   );
   const journal = read.data;
+  const unsigned = read.failure?.code === TRADE_JOURNAL_NOT_SIGNED;
   const choose = (next: View) => {
     setView(next);
     const url = new URL(location.href);
@@ -69,7 +71,11 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
       value={view}
       onChange={choose}
     >
-      {read.failure && isVerifyFirst(read.failure) ? (
+      {unsigned && !journal ? (
+        <p className="lt-hint" data-testid="journal-none">
+          {t('notSigned')}
+        </p>
+      ) : read.failure && isVerifyFirst(read.failure) ? (
         <VerifyFirstNote code={read.failure.code ?? undefined} />
       ) : read.failure ? (
         <p className="lt-hint" role="alert" data-testid="journal-refused">
@@ -93,14 +99,14 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
       )}
       {journal ? (
         <p className="lt-hint" data-testid="journal-as-of">
-          <TestMark test={journal.venue.test} /> {journal.venue.name} · {asOfText(journal.asOf)}
+          {journal.venue.name} · {asOfText(journal.asOf)}
         </p>
       ) : null}
     </TabList>
   );
 }
 
-const when = (iso: string) => new Date(iso).toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+const when = (iso: string) => dates.stamp(iso, undefined, Date.now(), true);
 
 function money(value: string, asset: string) {
   return `${displayAmount(value)} ${asset}`;

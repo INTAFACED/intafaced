@@ -101,11 +101,24 @@ describe("/fees: a withdrawal's cost beside the trading fees", () => {
 
 describe('My tier: what you paid carries its unit (#15595)', () => {
   const owner = '0x00000000000000000000000000000000000000aa';
+  // Catches: the fee page promising the desk while linking to Markets.
+  it('links Open desk to the futures desk', () => {
+    const html = renderToString(
+      <TierHero
+        read={{ state: 'ready', owner, made: false, tier }}
+        paid={{ state: 'none', asset: 'USDC' }}
+        fees={null}
+        onVip={() => undefined}
+      />,
+    );
+    expect(html).toContain('href="/trade/futures"');
+  });
+
   const paidCell = (paid: PaidRead) => {
     const html = renderToString(
       <TierHero read={{ state: 'ready', owner, made: false, tier }} paid={paid} fees={null} onVip={() => undefined} />,
     );
-    return html.match(/Paid, 30 days[\s\S]*?<span class="app-mask">([^<]*)<\/span>/)?.[1];
+    return html.match(/Paid, 30 days[\s\S]*?<span class="[^"]*\bapp-mask\b[^"]*">([^<]*)<\/span>/)?.[1];
   };
 
   // Catches: "Paid, 30 days: 0.00" with no unit, so no one can tell 0.00 of what; both are text, so types pass it.

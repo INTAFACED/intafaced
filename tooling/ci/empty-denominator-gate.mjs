@@ -137,6 +137,11 @@ export const ENFORCED = {
     must: /suites-wired: 0 Playwright suites, 0 workflow runs of one: nothing was checked, refused\./,
     note: 'with no suite or no workflow run to read it refuses by name instead of reporting every suite wired.',
   },
+  'no-visible-test-ui': {
+    kind: 'guard',
+    must: /NO VISIBLE TEST UI FAILED — 0 customer UI files were scanned\. NOTHING WAS SCANNED\./,
+    note: 'with no customer UI files to read it refuses by name instead of reporting zero visible TEST strings over nothing.',
+  },
   'app-values': {
     kind: 'guard',
     must: /APP VALUES FAILED — no APP system file .* NOTHING WAS SCANNED\./,

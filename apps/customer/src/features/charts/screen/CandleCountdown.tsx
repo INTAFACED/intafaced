@@ -3,10 +3,9 @@ import { createPortal } from 'react-dom';
 import type { Candle } from '../../../data/types';
 import { useSeriesPrimitive, type AttachableSeries } from '../../../shared/chart-drawing';
 import { boxColours } from '../../../shared/box-colours';
-import { useNow } from '../../../shared/outside';
 import type { ChartInterval } from '../../trade';
 import { stepOf } from '../../trade';
-import { countdownText, secondsToClose } from './candle-countdown';
+import { countdownText, secondsToClose, useClockSecond } from './candle-countdown';
 import type { ChartApi, ChartSeries } from './chart-host';
 import { ChartLookContext, showsCountdown } from './chart-look';
 import { chartsCopy } from './copy';
@@ -109,7 +108,7 @@ function Countdown({
   pin: Pin | null;
 }) {
   const { t } = chartsCopy.useCopy();
-  const now = useNow(1000);
+  const clockMs = useClockSecond(offsetMs);
   const element = useRef<HTMLSpanElement>(null);
   const place = () => {
     const el = element.current;
@@ -142,7 +141,7 @@ function Countdown({
   });
   useSeriesPrimitive(host.main, null, primitive, { paint: place, scene: host });
   const stage = host.element.parentElement;
-  const time = countdownText(secondsToClose(openMs, stepMs, now + offsetMs));
+  const time = countdownText(secondsToClose(openMs, stepMs, clockMs));
   return stage
     ? createPortal(
         <span

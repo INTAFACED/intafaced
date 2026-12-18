@@ -1,6 +1,7 @@
 export * from './types';
 export * from './format';
 export * from './figures';
+export { dates } from './dates';
 export * from './market-name';
 export * from './hooks';
 export { refusalCopy, refusalSupportCode, type RefusalContext } from './refusals';

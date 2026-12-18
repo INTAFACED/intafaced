@@ -12,6 +12,7 @@ import '../redesign-panels.css';
 import '../scanner.css';
 import '../options.css';
 import { SocialPanel } from '../DeskSocial';
+import { PaperOptionPositions } from '../PaperOptionPositions';
 import { BookColumn } from '../PerpsChart';
 import { PanelKeysProvider } from '../panel-keys';
 import { withSettings } from '../layouts';
@@ -95,10 +96,11 @@ export function PanelBody({
       />
     </PortalContainer>
   ) : panel.type === 'asset' ? (
-    <DeskAsset test={parts.status.test} market={shown} toTicket={parts.toTicketOn(shown)} />
+    <DeskAsset market={shown} toTicket={parts.toTicketOn(shown)} />
   ) : panel.type === 'positions' ? (
     <PanelKeysProvider value={keys}>
       {parts.blotter}
+      {parts.kind === 'spot' ? null : <PaperOptionPositions />}
       {totalsHere}
       {parts.header}
       {parts.specs}

@@ -268,8 +268,9 @@ export class WebAuthnError extends Error {
   constructor(
     message: string,
     readonly code: 'webauthn.invalid' | 'webauthn.challenge' | 'webauthn.origin' | 'webauthn.counter',
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WebAuthnError';
   }
 }
@@ -285,8 +286,8 @@ function parseClientData(
   let parsed: { type?: string; challenge?: string; origin?: string };
   try {
     parsed = JSON.parse(b64urlDecode(clientDataJSONB64).toString('utf8')) as typeof parsed;
-  } catch {
-    throw new WebAuthnError('clientDataJSON is not valid JSON', 'webauthn.invalid');
+  } catch (cause) {
+    throw new WebAuthnError('clientDataJSON is not valid JSON', 'webauthn.invalid', { cause });
   }
   if (parsed.type !== expected.type) {
     throw new WebAuthnError(`clientData type was ${parsed.type}, expected ${expected.type}`, 'webauthn.invalid');

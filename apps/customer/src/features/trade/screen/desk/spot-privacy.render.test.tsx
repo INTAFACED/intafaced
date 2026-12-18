@@ -6,6 +6,9 @@ import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import type { AsOf, VenueBalance, VenueFill, VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
 import { recordedVenueAccount, type RecordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { DeskViewProvider } from '../futures/desk-view';
+import { TestVenueProvider } from '../../venue/venue.testkit';
+import { TestSessionProvider } from '../../../session';
+import { setDefaultPoller } from '../../../../data/poll';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -15,37 +18,9 @@ const { reads, priceLines, OWNER } = vi.hoisted(() => ({
   OWNER: '0x1111111111111111111111111111111111111111',
 }));
 
-vi.mock('../../venue/shared-read', async (original) => ({
-  ...(await original<typeof import('../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string) => {
-    for (const [start, data] of reads) if (key.startsWith(start)) return { data, failure: null, reload: vi.fn() };
-    return { data: null, failure: null, reload: vi.fn() };
-  },
-}));
-vi.mock('../../venue/VenueKit', async (original) => ({
-  ...(await original<typeof import('../../venue/VenueKit')>()),
-  useOwner: () => OWNER,
-  useVenueApi: () => new Proxy({}, { get: () => async () => ({ ok: false, reason: 'unreachable' }) }),
-  useVenueActions: () => ({ run: vi.fn() }),
-}));
-vi.mock('../../venue/VenueSession', () => ({ DeskSessionLine: () => null }));
-vi.mock('../../../public/VenueFees', () => ({ VenueTierView: () => null }));
-vi.mock('../../../protocol/wallet/WalletProvider', async (original) => ({
-  ...(await original<typeof import('../../../protocol')>()),
-  useWallet: () => ({ status: 'disconnected', address: null, guard: null, wallets: [] }),
-}));
-vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
-  ...(await original<typeof import('../../../protocol')>()),
-  useConnectWallet: () => async () => ({ ok: true }),
-}));
-vi.mock('../../../../data/hooks', async (original) => ({
-  ...(await original<typeof import('../../../../data/hooks')>()),
-  useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }),
-}));
-vi.mock('../../../charts/screen/owner-values', async (original) => ({
-  ...(await original<typeof import('../../../charts')>()),
-  useChartOwnerCounts: () => ({ status: 'loading' }),
-}));
+const venueApi = new Proxy({}, { get: () => async () => ({ ok: false, reason: 'unreachable' }) });
+const venueActions = { run: vi.fn() };
+const session = { userId: null, api: { rest: () => new Promise(() => undefined) } };
 vi.mock('../../../../shared/chart-overlay', async (original) => ({
   ...(await original<typeof import('../../../../shared/chart-overlay')>()),
   useChartOverlay: () => undefined,
@@ -86,6 +61,7 @@ beforeAll(async () => {
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  setDefaultPoller(null);
   reads.clear();
   priceLines.length = 0;
   host = document.createElement('div');
@@ -94,11 +70,29 @@ beforeEach(() => {
 });
 afterEach(() => {
   act(() => root.unmount());
+  setDefaultPoller(null);
   host.remove();
 });
 
 async function show(hideBalances: boolean, node: ReactNode) {
-  await act(async () => root.render(<DeskViewProvider value={{ hideBalances }}>{node}</DeskViewProvider>));
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={session}>
+        <TestVenueProvider
+          owner={OWNER}
+          api={venueApi}
+          actions={venueActions}
+          read={(_fn: unknown, key: string) => {
+            for (const [start, data] of reads) if (key.startsWith(start)) return { data, failure: null, reload: vi.fn() };
+            return { data: null, failure: null, reload: vi.fn() };
+          }}
+          wallet={{ status: 'disconnected', address: null, guard: null, wallets: [] }}
+        >
+          <DeskViewProvider value={{ hideBalances }}>{node}</DeskViewProvider>
+        </TestVenueProvider>
+      </TestSessionProvider>,
+    ),
+  );
 }
 const q = (selector: string) => host.querySelector<HTMLElement>(selector);
 const text = (selector: string) => q(selector)?.textContent ?? '';
@@ -125,7 +119,7 @@ describe('the venue tables: balances (with each sub-account’s), open orders an
     expect(text('[data-asset="USDC"] [data-cell="total"]')).toBe('50');
   });
 
-  const ordersTable = () => <OrdersTable orders={{ venueId: 'hyperliquid', asOf: ASOF, value: [order] }} test onCancel={() => {}} />;
+  const ordersTable = () => <OrdersTable orders={{ venueId: 'hyperliquid', asOf: ASOF, value: [order] }} onCancel={() => {}} />;
   it('the open orders table masks each order’s price, amount, filled and lock', async () => {
     await show(true, ordersTable());
     for (const cell of ['price', 'amount', 'filled']) expect(text(`[data-cell="${cell}"]`)).toBe(HIDDEN_MASK);
@@ -154,7 +148,7 @@ describe('the venue tables: balances (with each sub-account’s), open orders an
     realisedPnl: null,
     filledAt: ASOF,
   });
-  const fillsTable = () => <FillsTable fills={{ venueId: 'hyperliquid', asOf: ASOF, value: [fill()] }} test symbol="PURR-USDC" withTotal />;
+  const fillsTable = () => <FillsTable fills={{ venueId: 'hyperliquid', asOf: ASOF, value: [fill()] }} symbol="PURR-USDC" withTotal />;
   it('the fills table masks each fill’s price, amount, total and fees', async () => {
     await show(true, fillsTable());
     for (const cell of ['price', 'amount', 'total', 'venue-fee', 'builder-fee', 'realised'])
@@ -349,7 +343,6 @@ describe('the DOM: one-click close, my orders on the ladder and in the queue', (
     return (
       <VenueOrderFlow
         market={market}
-        test
         openOrders={[order]}
         zone="UTC"
         setting={{ open: true, columns: 'single', stepTicks: 1, minAmount: '', units: 'base', accumulate: false }}

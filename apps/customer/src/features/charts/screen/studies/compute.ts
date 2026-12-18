@@ -1,5 +1,6 @@
 import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
 import { chartValue } from '../../../../shared/chart-value';
+import { stamp } from '../../../../shared/time';
 import { fractionDigits } from '../../../../data/decimal';
 import type { Candle, Loadable } from '../../../../data/types';
 import { toSeconds } from '../../../trade';
@@ -226,7 +227,7 @@ function fundingStudy(study: StudyInstance, ctx: StudyContext): StudyResult {
     return feed.result.status === 'refused' && feed.result.reason === 'notServed'
       ? refuse('notServed', { series: 'Funding rate', symbol: ctx.symbol })
       : feed.result;
-  const { rows, perpetual, intervalSeconds, test } = feed.data;
+  const { rows, perpetual, intervalSeconds } = feed.data;
   if (rows.length === 0) return refuse('notServed', { series: 'Funding rate', symbol: ctx.symbol });
   const stepMs = TIMEFRAME_MS[ctx.interval];
   const digits = Math.max(2, Math.max(...rows.map((r) => fractionOf(r.rate))) - 2);
@@ -241,7 +242,7 @@ function fundingStudy(study: StudyInstance, ctx: StudyContext): StudyResult {
     return rate === null ? null : Number(rate) * 100;
   });
   const per = intervalSeconds === null ? '' : ` per ${intervalSeconds % 3600 === 0 ? `${intervalSeconds / 3600}h` : `${intervalSeconds}s`}`;
-  const name = `${test ? 'TEST ' : ''}Funding rate ${perpetual} (%${per})`;
+  const name = `Funding rate ${perpetual} (%${per})`;
   const latest = rows.filter((r) => r.t <= closedBy).at(-1);
   const facts: Fact[] = [
     { name: 'Perpetual', text: perpetual },
@@ -250,7 +251,7 @@ function fundingStudy(study: StudyInstance, ctx: StudyContext): StudyResult {
   if (latest)
     facts.push({
       name: 'Latest settled',
-      text: `${formatAt(Number(latest.rate) * 100, digits)}% at ${new Date(latest.t).toISOString().slice(0, 16).replace('T', ' ')} UTC`,
+      text: `${formatAt(Number(latest.rate) * 100, digits)}% at ${stamp(latest.t)}`,
     });
   return ready([track(ctx.bars, values, { key: study.id, name, pane: 'sub', color: study.color, digits, stepSec: stepMs / 1000 })], facts);
 }

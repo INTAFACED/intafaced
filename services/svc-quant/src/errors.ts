@@ -249,8 +249,8 @@ export type QuantCode =
 export class QuantError extends Error {
   readonly code: QuantCode;
 
-  constructor(code: QuantCode, detail: string) {
-    super(`${code} — ${detail}`);
+  constructor(code: QuantCode, detail: string, options?: ErrorOptions) {
+    super(`${code} — ${detail}`, options);
     this.name = 'QuantError';
     this.code = code;
   }

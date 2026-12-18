@@ -58,6 +58,7 @@ export class CandleHub {
   readonly #log: HubLogger;
   readonly #subscriptions = new Set<Subscription>();
   readonly #cache = new Map<string, CachedCandle[]>();
+  readonly #bucket = new Map<string, number>();
   readonly #unavailable = new Set<string>();
   readonly #idleAt = new Map<string, number>();
   #lastNow = 0;
@@ -181,12 +182,18 @@ export class CandleHub {
     const kept = [...byT.values()].sort((a, b) => a.t - b.t).slice(-KEEP);
     if (kept.length === 0) return;
     this.#cache.set(key, kept);
+    const bucket = Math.floor(now / span);
+    const was = this.#bucket.get(key);
+    this.#bucket.set(key, bucket);
     if (!watching) {
       if (isPublishedRetain(this.#options.retainMs)) this.#idleAt.set(key, now);
       return;
     }
 
     const live = [...changed.values()].filter((c) => kept.some((k) => k.t === c.t)).sort((a, b) => a.t - b.t);
+    const newest = kept.at(-1);
+    const quietNewBucket = live.length === 0 && was !== undefined && bucket > was;
+    if (quietNewBucket && newest) live.push(newest);
     for (const sub of [...this.#subscriptions]) {
       if (sub.closed || sub.marketId !== marketId || sub.interval !== interval) continue;
       if (wasUnavailable) {
@@ -225,6 +232,7 @@ export class CandleHub {
     if (!watching && !this.#idleAt.has(key)) return;
     this.#unavailable.add(key);
     this.#cache.delete(key);
+    this.#bucket.delete(key);
     if (!watching) return;
     const frame = statusFrame(marketId, interval);
     for (const sub of [...this.#subscriptions]) {
@@ -235,6 +243,7 @@ export class CandleHub {
   closeAll(code: number, reason: string): void {
     for (const sub of [...this.#subscriptions]) this.#evict(sub, code, reason);
     this.#cache.clear();
+    this.#bucket.clear();
     this.#unavailable.clear();
     this.#idleAt.clear();
   }
@@ -254,6 +263,7 @@ export class CandleHub {
     }
     if (!isPublishedRetain(this.#options.retainMs)) {
       this.#cache.delete(key);
+      this.#bucket.delete(key);
       this.#unavailable.delete(key);
       this.#idleAt.delete(key);
       this.#log.info({ marketId, interval }, 'ws: candle cache dropped — no subscribers');
@@ -274,6 +284,7 @@ export class CandleHub {
       if (now - at >= retain) {
         this.#idleAt.delete(key);
         this.#cache.delete(key);
+        this.#bucket.delete(key);
         this.#unavailable.delete(key);
       }
     }

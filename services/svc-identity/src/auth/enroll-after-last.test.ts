@@ -75,7 +75,7 @@ function memChallenges(seed?: { challenge: string; userId: string }): ChallengeS
         challenge: e.challenge,
         userId: e.userId,
         kind: e.kind as 'registration',
-        expiresAt: Date.now() + 60_000,
+        expiresAt: Date.parse('2099-01-01T00:00:00.000Z'),
       };
     },
   };

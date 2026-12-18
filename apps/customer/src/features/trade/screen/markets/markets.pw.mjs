@@ -110,8 +110,8 @@ test('ready state at 1440x900: layout, words, numbers, keyboard path', async ({ 
   await expect(btc.getByTestId('mkt-name__ticker')).toHaveText('BTC/USDT');
   await expect(btc.getByTestId('mkt-name__full')).toHaveText('Bitcoin');
   await expect(btc.locator('[data-slot="price"]')).toHaveText('$67,812.40');
-  await expect(btc.locator('[data-slot="pct"]')).toHaveText('▲+2.75%');
-  await expect(page.locator('[data-symbol="IFC/USDT"] [data-slot="pct"]')).toHaveText('▼−2.14%');
+  await expect(btc.locator('[data-slot="pct"]')).toHaveText('▲2.75%');
+  await expect(page.locator('[data-symbol="IFC/USDT"] [data-slot="pct"]')).toHaveText('▼2.14%');
   await expect(page.locator('[data-symbol="IFC/USDT"] [data-slot="price"]')).toHaveText('$0.4120');
   await expect(btc.locator('[data-slot="volume"]')).toHaveText('$91.2M');
   await expect(btc.getByTestId('mkt-range__ends')).toHaveText('$65,800.00$68,200.00');
@@ -378,11 +378,24 @@ test('a refused markets call shows plain words and a short reference, never the 
     markets: { status: 403, json: { error: { message: 'denied', data: { intafacedCode: 'denied.screening_fixture' } } } },
   });
   await open(page);
-  const block = page.locator('[data-slot="state-block"]');
+  const block = page.locator('[data-kind="refused"][data-refusal="refused"]');
   await expect(block).toContainText('Paused for account checks');
   await expect(block).toContainText('Ref SCR-1');
   await expect(block).not.toContainText('denied.screening_fixture');
   await page.screenshot({ path: join(shots, 'markets-state-refused.png') });
+});
+
+// Catches: refused tickers printing the raw refusal code inside mkt-notice instead of the short reference while rows stay listed.
+test('a refused tickers call shows plain words and a short reference while keeping market rows', async ({ page }) => {
+  await mock(page, {
+    tickers: { status: 403, json: { error: { message: 'denied', data: { intafacedCode: 'denied.screening_fixture' } } } },
+  });
+  await open(page);
+  const notice = page.getByTestId('mkt-notice');
+  await expect(notice).toContainText('Paused for account checks');
+  await expect(notice).toContainText('Ref SCR-1');
+  await expect(notice).not.toContainText('denied.screening_fixture');
+  await expect(page.locator('[data-testid="mkt-row"][data-symbol]')).toHaveCount(DEFAULT_ORDER.length);
 });
 
 test('failed prices: the list stays, prices show a dash, and a notice offers "Try again"', async ({ page }) => {

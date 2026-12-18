@@ -4,7 +4,8 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decodePng, encodePng } from './look-gate/png.mjs';
-import { changedBand, changedRows, drawnImages, lookImages, lookState, pickViews, reachedViews, VIEWPORTS } from './look-pictures.mjs';
+import * as lookPictures from './look-pictures.mjs';
+import { changedBand, changedRows, lookImages, lookState, pickViews, reachedViews, VIEWPORTS } from './look-pictures.mjs';
 import { diffPaths, streamInput } from './ci-review.mjs';
 import { reachesLook } from './ci-affected.mjs';
 
@@ -237,75 +238,61 @@ test('the stream input carries the note as text and numbers only the pictures', 
   assert.match(c[8].text, /^Image 4 of 4: /);
 });
 
-// Catches: the review judging a screen without its drawing, or beside the wrong one (the empty Home, the plain room where the beta shows the venue one), as when #15264 merged Home, Money and Account in their old layout. A missing pair is only an empty list, so no type, schema or lint sees it, and no other test reads a drawing.
-test('#15264: a drawn room is shown beside its drawing, on the venue where it has one, and the gaps it names come along', async () => {
+// Catches: retired HTML drawing comparison re-entering look-pictures.mjs or lookImages losing view ordering, caps, or tall-page slicing (project-state decision PR #4911).
+test('retired drawing comparison stays absent and lookImages enforces view and byte budgets deterministically', () => {
+  assert.equal('drawnImages' in lookPictures, false);
+  assert.equal('DRAWINGS' in lookPictures, false);
   const paint = { computer: [100, 900], phone: [100, 900] };
   const dir = rooms([
     ['/home', paint],
-    ['venue /home', paint],
     ['/coin/BTC', paint],
-    ['/terms', paint],
+    ['/fees', { computer: [100, 250], phone: [100, 250] }],
+    ['/terms', { computer: null, phone: null }],
   ]);
-  const asked = [];
-  const read = async (path, optional) => {
-    asked.push(path.split('/').pop());
-    if (path.endsWith('screens.json'))
-      return Buffer.from(
-        JSON.stringify([
-          { shot: 'home', rows: ['/home'] },
-          { shot: 'home-empty', rows: ['/home'] },
-          { shot: 'coin', rows: ['/coin/BTC'] },
-        ]),
-      );
-    if (optional && /coin|panels/.test(path)) return null;
-    return picture(60, 1800);
-  };
-  const got = await drawnImages(dir, { head: HEAD, read, notes: 'Not drawn: the fee tier' });
-  assert.match(got[0].text, /The owner drew \/coin\/BTC, \/home\./);
-  assert.match(got[0].text, /Not drawn: the fee tier/);
-  assert.equal(got.length, 1 + 8, 'each of the two rooms at both sizes, the drawing then the real room');
-  assert.ok(got.slice(1).every((i, n) => (n % 2 ? /^The real / : /^The owner's drawing of /).test(i.label)));
-  assert.ok(asked.includes('coin-390.png'), 'a drawing without a full phone picture uses the first screen');
-  assert.ok(!asked.some((a) => a.startsWith('home-empty')));
-  assert.match(got[1].label, /CUT at one screen/, 'a drawing with no whole picture says so');
-  const few = await drawnImages(dir, { head: HEAD, read, maxViews: 3, maxBytes: 10 });
-  assert.equal(few.length, 1);
-  assert.match(
-    few[0].text,
-    /Not shown, .*past the call's image bytes; .*past the 3 drawn views one review is shown/,
-    'what is left out is named',
-  );
-  const tall = rooms([['/home', paint]], 3364);
-  const whole = (await drawnImages(tall, { head: HEAD, read })).filter((i) => /^The real .* phone/.test(i.label));
-  assert.deepEqual(
-    whole.map((i) => /rows \d+ to \d+ of \d+/.exec(i.label)[0]),
-    ['rows 0 to 1899 of 3364', 'rows 1840 to 3363 of 3364'],
-    '#15415: the panels under row 1,900 of Fees reach the review, in slices nothing scales down',
-  );
-  const unread = async () => {
-    throw new Error('HTTP 500');
-  };
-  await assert.rejects(drawnImages(dir, { head: HEAD, read: unread }), /HTTP 500/, 'an unreadable drawing decides nothing');
+  const all = lookImages(dir, { head: HEAD, base: '1111111111111111111111111111111111111111', maxImages: 8, maxBytes: 10_000_000 });
+  assert.equal(all.images.length, 1 + 8, 'four changed views capped by maxImages=8 (4 before/after pairs + note)');
+  assert.match(all.note, /Shown: \/coin\/BTC \(computer\)/);
+  assert.match(all.note, /\/home \(computer\)/);
+  assert.match(all.note, /\/terms \(computer\): the two pictures no longer differ/);
+  assert.match(all.note, /past the 4 views one review is shown/);
+  const tight = lookImages(dir, { head: HEAD, base: '1111111111111111111111111111111111111111', maxImages: 8, maxBytes: 10 });
+  assert.equal(tight.images.length, 0);
+  assert.match(tight.note, /past the call's image bytes/);
+  assert.match(tight.note, /None of them could be shown\./);
+  const tall = rooms([['/fees', { phone: [100, 3200], computer: [100, 900] }]], 3364);
+  const tallGot = lookImages(tall, { head: HEAD, base: '1111111111111111111111111111111111111111', maxImages: 4, maxBytes: 10_000_000 });
+  const phoneImgs = tallGot.images.filter((i) => i.label?.includes('at phone 390 px wide'));
+  assert.equal(phoneImgs.length, 2);
+  assert.match(phoneImgs[0].label, /the change goes on below this band/);
+  assert.match(phoneImgs[1].label, new RegExp(`after this pull request, at head ${HEAD.slice(0, 7)}`));
 });
 
-// Catches: an undrawn panel called drawn, or the comparison switched off in silence (#15419); no type, schema or other test reads panel names.
-test('the measured panels: each one no drawing holds is named, a count or a figure is not a name, and a missing list is said', async () => {
-  const drawn = { headings: ['Your orders 3', 'Each market', 'VIP benefits'], before: ['VIP benefits'] };
-  const text = async (panels, measured) => {
-    const dir = rooms([['/fees', { phone: [0, 5], computer: [0, 5] }]], 1200, measured);
-    const read = async (path) => {
-      if (path.endsWith('screens.json')) return Buffer.from(JSON.stringify([{ shot: 'fees', rows: ['/fees'] }]));
-      if (path.endsWith('panels.json')) return panels && Buffer.from(JSON.stringify(panels));
-      return picture(60, 900);
-    };
-    return (await drawnImages(dir, { head: HEAD, read }))[0].text;
-  };
-  const panels = { '/fees': ['Your orders', 'Fee schedule'] };
-  assert.match(
-    await text(panels, drawn),
-    /\/fees \(phone\): panels no drawing of it holds: "Each market", "VIP benefits"\. The base had "VIP benefits" too\./,
+// Catches: reachedViews dropping deterministic drawn measurements or mis-sorting routes across shards.
+test('reachedViews preserves deterministic drawn measurements and sorts by route and viewport', () => {
+  const measured = { headings: ['Keys'], sizes: ['keys in one row: "A" 13px, "B" 15px'], dates: [] };
+  const dir = rooms(
+    [
+      ['/fees', { phone: [0, 5], computer: [0, 5] }],
+      ['/agents', { phone: [0, 5], computer: [0, 5] }],
+    ],
+    900,
+    measured,
   );
-  assert.match(await text(null, drawn), /panels\.json is missing from project-state/);
-  assert.match(await text(panels, undefined), /not measured/);
-  assert.doesNotMatch(await text({}, drawn), /no drawing of it holds/, 'a sheet route has no list');
+  const views = reachedViews(dir);
+  assert.deepEqual(
+    views.map((v) => `${v.route}:${v.viewport}`),
+    ['/agents:computer', '/agents:phone', '/fees:computer', '/fees:phone'],
+  );
+  assert.deepEqual(views[0].drawn, measured);
+  assert.equal(
+    views.every((v) => v.before && v.after && v.error === null),
+    true,
+  );
+  assert.equal(
+    pickViews(
+      views.map((v, i) => ({ ...v, changed: i + 1 })),
+      2,
+    ).length,
+    2,
+  );
 });

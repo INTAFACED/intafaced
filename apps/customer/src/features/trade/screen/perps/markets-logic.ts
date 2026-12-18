@@ -165,6 +165,17 @@ export interface SearchGroups {
   matches: SearchHit[];
 }
 
+const MAJORS = ['BTC', 'ETH'];
+const majorAt = (m: VenueMarket) => {
+  const at = MAJORS.indexOf(m.baseAsset.toUpperCase());
+  return at < 0 ? MAJORS.length : at;
+};
+export const majorsFirst = (markets: readonly VenueMarket[]): VenueMarket[] =>
+  markets
+    .map((m, at) => ({ m, at }))
+    .sort((a, b) => majorAt(a.m) - majorAt(b.m) || a.at - b.at)
+    .map(({ m }) => m);
+
 const hitOf = (m: VenueMarket): SearchHit => ({ symbol: m.symbol, base: m.baseAsset, kind: m.kind });
 const POPULAR = 8;
 

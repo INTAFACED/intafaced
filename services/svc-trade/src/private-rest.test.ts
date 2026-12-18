@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import Fastify from 'fastify';
 import type { Principal } from '@intafaced/auth';
 import { AuthError } from '@intafaced/auth';
@@ -29,6 +29,14 @@ import { fakeMarket } from './public-rest.js';
 import { FuturesError } from './futures/position-service.js';
 import { DEFAULT_FUTURES_MARK_POLICY, acceptableForEntry } from './futures/mark-policy.js';
 import { markSourceFromBook } from './futures/mark-source.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'a-trade-private-rest-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -42,7 +50,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: ['trade:read', 'trade:write'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }
@@ -2645,13 +2653,13 @@ describe('private REST — mount boundary + order write path', () => {
       let moneyPath = false;
       const marks = markSourceFromBook({
         async readBook() {
-          return { bestBid: null, bestAsk: null, last: '50000', observedAt: new Date() };
+          return { bestBid: null, bestAsk: null, last: '50000', observedAt: new Date(TEST_NOW_MS) };
         },
       });
       const app = await build(
         deps({
           openPosition: async (_p, input) => {
-            const at = new Date();
+            const at = new Date(TEST_NOW_MS);
             const quoted = await marks.quote!({ marketId: 'door-m1', symbol: input.symbol, at });
             if (!quoted) {
               throw new FuturesError('no mark', 'trade.mark_missing', 503);

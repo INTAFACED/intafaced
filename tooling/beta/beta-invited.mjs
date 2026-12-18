@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { viewerToken } from './beta-front.mjs';
-import { liveDeps, readTestnet, testnetAddress, testnetCandidates, testnetStep } from './beta-testnet.mjs';
+import { giftReports, liveDeps, readTestnet, testnetAddress, testnetCandidates, testnetStep } from './beta-testnet.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 
@@ -69,6 +69,7 @@ export const invitedPaths = (root = path.join(os.homedir(), '.intafaced', 'beta'
   frontEvents: path.join(root, 'front-events.log'),
   answers: path.join(root, 'answers.json'),
   testnet: path.join(root, 'testnet-funded.json'),
+  testnetReported: path.join(root, 'testnet-reported.json'),
 });
 
 const readJson = (file, fallback) => {
@@ -85,7 +86,7 @@ const writePrivate = (file, value) => {
   fs.renameSync(tmp, file);
 };
 
-export const INVITED_RECENT_MS = 24 * 3_600_000;
+export const INVITED_RECENT_MS = 3_600_000;
 const SEEN_EVERY_MS = 10 * 60_000;
 
 export function readInvited(file, { seenSince, seen } = {}) {
@@ -93,8 +94,8 @@ export function readInvited(file, { seenSince, seen } = {}) {
   const revoked = doc?.revoked ?? {};
   const tokens = Object.entries(doc?.tokens ?? {}).filter(([t]) => !Object.hasOwn(revoked, t));
   const front = seen ? (readJson(seen, {})?.tokens ?? {}) : {};
-  const on = (t, at) => seenSince === undefined || Date.parse(at) >= seenSince || Date.parse(front[t] ?? '') >= seenSince;
-  const kept = new Set(tokens.filter(([t, at]) => on(t, at)).map(([t]) => t));
+  const on = (t) => seenSince === undefined || Date.parse(front[t] ?? '') >= seenSince;
+  const kept = new Set(tokens.filter(([t]) => on(t)).map(([t]) => t));
   return withEmails(
     kept,
     Object.entries(doc?.emails ?? {})
@@ -233,6 +234,46 @@ async function pass({ root, checkout }) {
   }
   await keepAtPartner({ gates, tokens, files });
   await sendOnTestnet({ gates, secrets, tokens, files, checkout });
+  await reportGifts({ gates, files });
+}
+
+function giftDoor(ctx) {
+  return async (report) => {
+    const raw = JSON.stringify(report);
+    const res = await fetch(`${ctx.url('protocol')}/internal/test-gift`, {
+      redirect: 'error',
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
+      },
+      body: raw,
+      signal: AbortSignal.timeout(30_000),
+    });
+    return res.status === 200 ? null : `${res.status} ${(await res.text()).slice(0, 200)}`;
+  };
+}
+
+export async function reportGifts({ gates, files, door = giftDoor, log = (l) => console.log(l) }) {
+  const reported = readJson(files.testnetReported, {});
+  const due = giftReports(readTestnet(files.testnet), reported);
+  if (due.length === 0) return;
+  let send;
+  try {
+    send = door(await gates.makeContext({ log: () => {} }));
+  } catch (err) {
+    log(`invited: TEST gift state NOT reported to svc-protocol: ${err.message}`);
+    return;
+  }
+  for (const { key, report } of due) {
+    const why = await send(report).catch((err) => err.message);
+    if (why) {
+      log(`invited ${report.userId}: TEST gift state ${report.state} NOT reported to svc-protocol: ${why}`);
+      continue;
+    }
+    reported[key] = { state: report.state, retrying: report.retrying, at: report.at };
+    writePrivate(files.testnetReported, reported);
+  }
 }
 
 async function sendOnTestnet({ gates, secrets, tokens, files, checkout }) {
@@ -259,7 +300,12 @@ async function sendOnTestnet({ gates, secrets, tokens, files, checkout }) {
     return testnetAddress({ embedded, connections });
   };
   try {
-    await testnetStep({ file: files.testnet, candidates, deps: { ...liveDeps(), walletOf }, log: (l) => console.log(l) });
+    await testnetStep({
+      file: files.testnet,
+      candidates,
+      deps: { ...liveDeps(), walletOf, userOf: (id) => users.find((u) => u.id === id) },
+      log: (l) => console.log(l),
+    });
   } catch (err) {
     console.log(`invited: testnet TEST USDC step stopped: ${err.message}`);
   }

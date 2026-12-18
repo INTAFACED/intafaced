@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { sleep } from '@intafaced/contracts/sleep';
 import { Lines, OptRow, PLine, Skel, StatusWord, TextField, Sheet } from '@intafaced/ui/app';
-import type { Refusal } from '@intafaced/ui/lit/templates';
+import type { Refusal } from '@intafaced/ui/app';
 import type { ProtocolPqAccount, ProtocolPqEvmMoveSend, ProtocolPqWithdrawSend } from '@intafaced/contracts/protocol-pq-account';
 import type { VenueDepartures } from '@intafaced/contracts/protocol-venue-account';
 import { leaveTo, navigate } from '../../../app/location';
@@ -70,7 +70,7 @@ export function PqEvmSide(props: {
     const signed = trip && trip.userId === userId && trip.account === owner ? signedBack(window.location.hash, trip.visit) : null;
     return trip && signed ? { trip, signed } : null;
   });
-  const mark = (figure: string) => (ready?.test ? `TEST ${plainDecimal(figure)} USDC` : `${plainDecimal(figure)} USDC`);
+  const mark = (figure: string) => `${plainDecimal(figure)} USDC`;
 
   const refused = (title: string, failure: Failed) => {
     const left = list.resource.status === 'ready' ? mark(list.resource.data.leftToday) : null;
@@ -201,10 +201,12 @@ export function PqEvmSide(props: {
       if (!sent.ok) return refused(t('withdrawRefusedTitle'), sent);
       setOut(sent.data);
       setEpoch((n) => n + 1);
+      onMoved();
     });
   });
 
   const read = list.resource.status === 'ready' ? list.resource.data : null;
+  const countsLoading = departures.resource.status === 'loading' || list.resource.status === 'loading';
   const usable = read ? read.addresses.filter((a) => Number(a.usableAt) * 1000 <= now) : [];
   return (
     <div data-pq-evm>
@@ -275,7 +277,7 @@ export function PqEvmSide(props: {
                 onChange={(e) => setMoveAmount(e.target.value)}
               />
               <div>
-                <PressKey off={busy !== null} busy={busy === 'move'} onPress={() => void askMove()}>
+                <PressKey off={busy !== null || countsLoading} busy={busy === 'move'} onPress={() => void askMove()}>
                   {t('evmMove')}
                 </PressKey>
               </div>

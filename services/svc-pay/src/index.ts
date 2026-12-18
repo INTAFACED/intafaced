@@ -100,6 +100,7 @@ import { EvmLiveChain } from './rails/evm-chain.js';
 import { restoreOpenDepositWatches } from './rails/watch-restore.js';
 import { PostgresBroadcastStore } from './rails/broadcast-store.js';
 import { PostgresDepositAddressStore } from './rails/deposit-address-store.js';
+import { PostgresInboundTransferStore } from './rails/inbound-transfer-store.js';
 import { PostgresRestIdempotencyStore } from './rest-idempotency.js';
 import { MerchantWebhookService, PostgresMerchantWebhookStore } from './merchant-webhooks.js';
 import {
@@ -155,6 +156,7 @@ import { onCapturedOverCap } from './control/over-cap-signal.js';
 import { setOverCapNoticeLogger } from './control/guards.js';
 import { registerCaptureReconcileRoutes } from './capture-reconcile-routes.js';
 import { drainPasses, registerWebhookDrainDoor } from './webhook-drain-door.js';
+import { loadWebhookSecretKey } from './webhook-secret-seal.js';
 import { ageWebhookDelivery } from './webhook-test-age.js';
 import { setCaptureReconcileLogger } from './capture-reconcile.js';
 import { loadTeamEmailInviteLimit } from './merchant-ops/team-email.js';
@@ -200,9 +202,10 @@ const ledger = createLedgerClient(env.LEDGER_URL, env.INTERNAL_SERVICE_SECRET, s
 
 const broadcasts = new PostgresBroadcastStore(sql);
 const depositAddresses = new PostgresDepositAddressStore(sql);
+const inboundTransfers = new PostgresInboundTransferStore(sql);
 const watcherCursors = new PostgresChainWatcherCursorStore(sql);
 const watcherDeadLetters = new PostgresChainWatcherDeadLetterStore(sql);
-const bareChain = defaultChainFor(process.env, broadcasts, undefined, undefined, depositAddresses);
+const bareChain = defaultChainFor(process.env, broadcasts, undefined, undefined, depositAddresses, inboundTransfers);
 const chain = recordingChainFor(bareChain, process.env);
 
 const cryptoRail = new CryptoNativeAdapter({
@@ -254,13 +257,15 @@ if (Object.keys(checkoutSuccessRates).length > 0 && !env.PAY_CHECKOUT_RAILS.some
 const checkoutRoutingProfiles = withSuccessRates(REFERENCE_RAIL_ROUTING_PROFILES, checkoutSuccessRates);
 
 const webhookSettings = loadWebhookSettings(process.env);
+const webhookSecretKey = loadWebhookSecretKey(process.env);
 if (process.env.PAY_WEBHOOK_TEST_DNS?.trim() && !isExplicitDevOrTestEnv(process.env)) {
   throw new Error('PAY_WEBHOOK_TEST_DNS is a LOCAL TEST setting; svc-pay refuses it outside APP_ENV dev or test');
 }
 const webhookTestDns = testDnsResolver(process.env.PAY_WEBHOOK_TEST_DNS, systemResolver);
-const merchantWebhooks = new MerchantWebhookService(new PostgresMerchantWebhookStore(sql), {
+const merchantWebhooks = new MerchantWebhookService(new PostgresMerchantWebhookStore(sql, webhookSecretKey), {
   allowLocalHttp: isExplicitDevOrTestEnv(process.env),
   retryScheduleSeconds: webhookSettings.retryScheduleSeconds ?? null,
+  disableAfterSeconds: webhookSettings.disableAfterSeconds ?? null,
 });
 
 const payoutDestinations = new MerchantPayoutDestinationStore(sql);
@@ -602,6 +607,7 @@ export const appRouter = mergeRouters(
     webhookRetry: loadWebhookRetryLimit(process.env),
     webhookSettings,
     webhookResolver: webhookTestDns,
+    webhookSecretKey,
     teamEmailInvite,
     disputes: disputeCases,
     pay,
@@ -822,6 +828,10 @@ await registerPublicPayRest(app, {
 });
 
 let webhookDrainPausedLogged = false;
+const webhookPauseCauses = {
+  'pay.webhook_retry_policy_unset': 'retry policy',
+  'pay.webhook_secret_key_unset': 'signing secret key',
+};
 const webhookDrains = drainPasses(() => merchantWebhooks.processDue(25));
 const webhookDrain = setInterval(() => {
   void webhookDrains
@@ -830,8 +840,11 @@ const webhookDrain = setInterval(() => {
     })
     .then((pass) => {
       if (!pass) return;
+      if (pass.sealed) app.log.info({ sealed: pass.sealed }, 'merchant webhooks: stored signing secrets encrypted');
+      if (pass.unreadable)
+        app.log.error({ unreadable: pass.unreadable }, 'merchant webhooks: signing secret does not open with the key set, delivery held');
       if (pass.paused && !webhookDrainPausedLogged)
-        app.log.warn({ code: pass.paused }, 'merchant webhooks: no retry policy set, nothing is sent');
+        app.log.warn({ code: pass.paused }, `merchant webhooks: no ${webhookPauseCauses[pass.paused]} set, nothing is sent`);
       webhookDrainPausedLogged = Boolean(pass.paused);
     });
 }, 15_000);
@@ -1002,14 +1015,15 @@ if (chain instanceof EvmLiveChain && env.PAY_CRYPTO_WATCHER_ENABLED === 'true') 
     chain,
     async () => [
       ...(
-        await sql<Array<{ id: string; currency: string; address: string | null; rail_ref: string | null }>>`
-          SELECT p.id, p.currency, a.address, p.rail_ref FROM pay.payments p
+        await sql<Array<{ id: string; currency: string; address: string | null; rail_ref: string | null; created_at: Date }>>`
+          SELECT p.id, p.currency, a.address, p.rail_ref, p.created_at FROM pay.payments p
             LEFT JOIN pay.merchant_receive_addresses a ON a.payment_id = p.id
            WHERE p.rail_adapter = 'crypto-native' AND p.rail_ref IS NOT NULL AND p.status IN ('created', 'authorized')
         `
       ).map((row) => ({
         paymentId: row.id,
         assetId: row.currency,
+        createdAt: row.created_at,
         ...(row.address ? { address: row.address } : row.rail_ref ? { recordedAddress: row.rail_ref } : {}),
       })),
       ...(await listIssuedDepositWatches(sql)),

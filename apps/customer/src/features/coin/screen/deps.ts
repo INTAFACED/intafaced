@@ -1,16 +1,6 @@
 export { Amount, Money, tradingAccounts } from '../../home';
 
-export {
-  classifyRefusal,
-  num,
-  pricePlaces,
-  splitNumber,
-  refusalCopy,
-  useDataEnv,
-  everyMarket,
-  useMarketCatalogue,
-  usePortfolio,
-} from '../../../data';
+export { classifyRefusal, num, splitNumber, refusalCopy, useDataEnv, everyMarket, useMarketCatalogue, usePortfolio } from '../../../data';
 export type { Candle, Decimal, Holding, Loadable, MarketRow, PortfolioSummary, TickerRow } from '../../../data';
 export { add, dec, decOrNull, ratio, roundScaled, str, sub, times, toFixedString } from '../../../data/decimal';
 export { computeMovers, PAR_ASSETS } from '../../../data/derive';
@@ -30,7 +20,6 @@ export { ChartSourceContext } from '../../trade';
 export { useVenueChartMarkets } from '../../charts';
 export { stepOf } from '../../trade';
 export { partialWindowStart, sinceLabel } from '../../trade';
-export { zoneName } from '../../trade';
 export { usePreferences } from '../../../shared/preferences';
 export { useSession } from '../../session';
 export { FILLS_PAGE, useLotBook } from '../../money';

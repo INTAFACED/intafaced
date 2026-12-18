@@ -11,7 +11,7 @@ import {
 import { useAccountRecord } from '../../preferences';
 import { FRESH_STORE, currentKeys, isStudyStore, type StudyStore } from './studies/model';
 import { isChartStyle, isColourScheme, type ChartStyle, type ColourScheme } from './chart-style';
-import { parseDoc, type DrawingDoc } from './drawings/model';
+import { parseDoc, type DrawingDoc, type DrawingLimits } from './drawings/model';
 import type { ChartFeatureset } from './featureset';
 
 export type { ChartTemplate, ChartTemplatesValue };
@@ -85,6 +85,9 @@ function drawingsFrom(
   if (!doc || doc.drawings.length !== current.drawings.length + adding.length) return null;
   return { placed: adding.length, doc };
 }
+
+export const awaitsDrawingCap = (template: ChartTemplate, symbol: string, limits: DrawingLimits): boolean =>
+  limits.drawingWhy === 'loading' && template.drawings?.symbol === symbol && template.drawings.items.length > 0;
 
 const styleFrom = (template: ChartTemplate): { mode: ChartStyle; scheme: ColourScheme } | null =>
   isChartStyle(template.style) && isColourScheme(template.scheme) ? { mode: template.style, scheme: template.scheme } : null;

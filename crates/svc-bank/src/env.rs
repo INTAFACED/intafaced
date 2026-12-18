@@ -249,7 +249,9 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
         },
     }
     let edge = service_kit::env::edge(&mut f);
-    early.push(("EDGE_PRINCIPAL_SECRET".into(), Json::str(edge.secret)));
+    if let Some(s) = edge.secret {
+        early.push(("EDGE_PRINCIPAL_SECRET".into(), Json::str(s)));
+    }
     if let Some(k) = edge.public_key {
         early.push(("EDGE_PRINCIPAL_PUBLIC_KEY".into(), Json::str(k)));
     }
@@ -509,9 +511,11 @@ mod tests {
     fn prod_source(extra: &[(&str, &str)]) -> BTreeMap<String, String> {
         let mut source: BTreeMap<String, String> = [
             (
-                "EDGE_PRINCIPAL_SECRET",
-                "a-non-placeholder-prod-edge-principal-secret-0123456789",
+                "EDGE_PRINCIPAL_PUBLIC_KEY",
+                "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
             ),
+            ("EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS", "30"),
+            ("EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS", "5"),
             (
                 "INTERNAL_SERVICE_SECRET",
                 "a-non-placeholder-prod-internal-service-secret-0123456789",

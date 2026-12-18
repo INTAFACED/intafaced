@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { decodeFunctionData } from 'viem';
 import type { Address, Hex } from 'viem';
 import type { Principal } from '@intafaced/auth';
@@ -8,6 +8,15 @@ import { poolAbi } from './amm/abi.js';
 import { getAmountOut } from './amm/math.js';
 import { createProtocolRouter } from './router.js';
 import type { ProtocolRouterDeps } from './router.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'a-protocol-mount-test-edge-secret-length';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -23,7 +32,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: ['protocol:read'],
     tier: 'none',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }

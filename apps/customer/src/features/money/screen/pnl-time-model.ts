@@ -1,7 +1,8 @@
 import type { LotBookAnswer, PnlOverTime, PnlPoint } from '@intafaced/contracts/tax-lot-book';
 import { PNL_BREAKDOWN_MAX_DAYS } from '@intafaced/contracts/tax-lot-book';
-import { dec, maxOf, minOf, ZERO, type Scaled } from '../../../data/decimal';
+import { dec, maxOf, minOf, str } from '../../../data/decimal';
 import type { Preferences } from '../../../shared/preferences';
+import { utcDay } from '../../../shared/time';
 
 export type { PnlOverTime, PnlPoint };
 export const BREAKDOWN_MAX_DAYS = PNL_BREAKDOWN_MAX_DAYS;
@@ -22,7 +23,7 @@ function dayStart(day: string, offsetMinutes: number): number | null {
   if (!match) return null;
   const [, y, m, d] = match;
   const utc = Date.UTC(Number(y), Number(m) - 1, Number(d));
-  if (new Date(utc).toISOString().slice(0, 10) !== day) return null;
+  if (utcDay(utc) !== day) return null;
   return utc - offsetMinutes * 60_000;
 }
 
@@ -91,19 +92,7 @@ export function rangeSearch(search: string, next: { range: PnlRange } | { fromDa
 
 export function dayOf(at: string | number, offset: number): string {
   const ms = typeof at === 'number' ? at : Date.parse(at);
-  return new Date(ms + offset * 60_000).toISOString().slice(0, 10);
-}
-
-export interface ChartPoint {
-  x: string;
-  y: string;
-}
-
-export interface PnlChart {
-  runs: ChartPoint[][];
-  zeroY: string | null;
-  low: string;
-  high: string;
+  return utcDay(ms + offset * 60_000);
 }
 
 export interface LinePoint {
@@ -111,13 +100,7 @@ export interface LinePoint {
   usd: string | null;
 }
 
-export function lineChart(points: readonly LinePoint[], width: number, height: number): PnlChart | null {
-  const first = points[0];
-  const last = points[points.length - 1];
-  if (!first || !last) return null;
-  const t0 = BigInt(Date.parse(first.at));
-  const span = BigInt(Date.parse(last.at)) - t0;
-  if (span <= 0n) return null;
+export function lineBounds(points: readonly LinePoint[]) {
   const known = points.flatMap((point) => {
     const usd = dec(point.usd);
     return usd === null ? [] : [usd];
@@ -125,29 +108,7 @@ export function lineChart(points: readonly LinePoint[], width: number, height: n
   const top = maxOf(known);
   const bottom = minOf(known);
   if (top === null || bottom === null) return null;
-  const range: Scaled = top - bottom;
-  const w = BigInt(width);
-  const h = BigInt(height);
-  const yOf = (value: Scaled) => (range === ZERO ? h / 2n : h - ((value - bottom) * h) / range);
-  const runs: ChartPoint[][] = [];
-  let run: ChartPoint[] = [];
-  for (const point of points) {
-    const usd = dec(point.usd);
-    if (usd === null) {
-      if (run.length > 0) runs.push(run);
-      run = [];
-      continue;
-    }
-    run.push({ x: String(((BigInt(Date.parse(point.at)) - t0) * w) / span), y: String(yOf(usd)) });
-  }
-  if (run.length > 0) runs.push(run);
-  const zeroOnChart = ZERO >= bottom && ZERO <= top;
-  return {
-    runs,
-    zeroY: zeroOnChart ? String(yOf(ZERO)) : null,
-    low: points.find((p) => dec(p.usd) === bottom)!.usd!,
-    high: points.find((p) => dec(p.usd) === top)!.usd!,
-  };
+  return { low: str(bottom), high: str(top) };
 }
 
 export function pnlLinePoints(points: readonly PnlPoint[]): LinePoint[] {

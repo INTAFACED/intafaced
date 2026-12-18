@@ -1,14 +1,13 @@
 import { Suspense, lazy, useState, type CSSProperties } from 'react';
 import { Button, ButtonLink, Segmented } from '@intafaced/ui/lit';
 import { TimeLine, subtractDecimals } from '@intafaced/ui/lit/templates';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { loadTradingAccountSheet } from '../..';
 import { navigate, useLocation } from '../../../../app/location';
 import { useUnverified } from '../../venue/public-reads';
 import { useAccountHistoryOf } from '../../venue/account-history';
 import { useVenueRead } from '../../venue/shared-read';
 import type { VenueUp } from '../../venue-api';
-import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
+import { ReadProblem, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
 import { displayAmount } from '../../../../shared/money';
 import { fmtPct } from '../../../../data';
 import { dec, decOrNull, ratio } from '../../../../data/decimal';
@@ -20,6 +19,7 @@ import { ACCOUNT_RANGES, READ_OF, cutRange, type AccountRange } from './account-
 import { accountSheetAsked, accountSheetHref } from './account-sheet-address';
 import { DeskIcon } from './desk-icons';
 import { deskMarketsCopy } from './markets-copy';
+import { stamp } from '../../../../shared/time';
 
 export type Range = 'day' | 'week' | 'month' | 'all';
 
@@ -79,9 +79,7 @@ export function AccountInfo({
   return (
     <>
       <div className="account-head">
-        <h2 data-panel-title="">
-          {t('Perp account')} <TestMark test={status.test} />
-        </h2>
+        <h2 data-panel-title="">{t('Perp account')}</h2>
         <ButtonLink tone="quiet" size="sm" className="deposit" href={accountSheetHref(here, true)}>
           {t('Deposit')}
         </ButtonLink>
@@ -262,11 +260,7 @@ export function rangeChange(pnl: PnlSeries | null): string | null {
 }
 
 export function timeText(iso: string): string {
-  try {
-    return dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, 'en-GB').format(new Date(iso));
-  } catch {
-    return iso;
-  }
+  return Number.isNaN(Date.parse(iso)) ? iso : stamp(iso);
 }
 
 function Rolling({ text }: { text: string }) {

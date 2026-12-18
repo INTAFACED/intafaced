@@ -46,7 +46,7 @@ const principalOf = (userId: string, over: Partial<Principal> = {}): Principal =
   scopes: ['pay:read', 'pay:write'],
   mfa: true,
   tier: 'full',
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date('2099-01-01T00:00:00Z'),
   ...over,
 });
 const ctxOf = (principal: Principal): Context => ({ principal, service: null, region: 'DE', requestId: nid() });
@@ -75,7 +75,7 @@ function linkPort(sql: Sql): InvoiceLinkPort {
           ${formatAmount(input.amount ?? 1n)},
           ${input.currency ?? null},
           ${input.maxUses ?? null},
-          ${new Date(Date.now() + 86_400_000)}
+          ${new Date('2099-01-01T00:00:00.000Z')}
         )
         RETURNING id, token_prefix, expires_at, max_uses`;
       const row = rows[0]!;

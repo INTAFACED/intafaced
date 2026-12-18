@@ -1,12 +1,12 @@
 import { useState, type ReactNode, type Ref } from 'react';
 import {
   Amount,
+  Figures,
   ChipGroup,
   CostLines,
   DayBars,
   Example,
   Fail,
-  Figures,
   Icon,
   Key,
   Note,
@@ -14,7 +14,7 @@ import {
   Panel,
   PanelLink,
   PLine,
-  QuickActions,
+  ActionBar,
   Row,
   Rows,
   Sheet,
@@ -22,13 +22,14 @@ import {
   Tag,
   TierProgress,
 } from '@intafaced/ui/app';
-import { marketName, num } from '../../data';
+import { marketName, num, venueDoorOff } from '../../data';
 import { dec } from '../../data/decimal';
 import type { Loadable } from '../../data/types';
+import { DESK_PATH } from '../../app/way-in';
 import { navigate } from '../../app/location';
 import { Stamp } from '../../shared/Stamp';
 import { shortAddress } from '../protocol';
-import { WalletBar, bpsToPercent, venueCopy, type VenueFeeTier, type VenueFeeTiers, type VenuePublicFees } from '../trade';
+import { WalletBar, bpsToPercent, type VenueFeeTier, type VenueFeeTiers, type VenuePublicFees } from '../trade';
 import {
   EXAMPLE,
   PAID_DAYS,
@@ -79,15 +80,6 @@ function RateText({ rate }: { rate: Rate }) {
   return <span data-rate="fee">{t('pct', { pct: drawnPercent(rate.value) })}</span>;
 }
 
-function TestTag() {
-  const { t } = venueCopy.useCopy();
-  return (
-    <span data-testid="venue-test" title={t('Venue TEST note')}>
-      <Tag test>{t('TEST')}</Tag>
-    </span>
-  );
-}
-
 export function TierHero({
   read,
   fees,
@@ -114,7 +106,6 @@ export function TierHero({
           <h2 id="fees-tier" className="app-label app-t2" ref={headingRef} tabIndex={-1}>
             {schedule ? t('tierFrom', { days: String(schedule.volumeDays) }) : t('tierBare')}
           </h2>
-          {read.state === 'ready' && read.tier.test ? <TestTag /> : null}
         </div>
         {read.state === 'ready' ? <Counted tier={read.tier} owner={read.owner} made={read.made} t={t} /> : <Waiting read={read} t={t} />}
       </div>
@@ -125,43 +116,33 @@ export function TierHero({
       </div>
       {read.state === 'signed-out' ? null : (
         <div className="app-feehero__actions">
-          <div className="app-moneyhero__keys app-only-p">
-            <Key variant="grey" href="/trade">
-              <Icon name="trade" small />
-              {t('tradeOnDesk')}
-            </Key>
-            <Key variant="grey" onClick={onVip}>
-              <Icon name="star" small />
-              {t('applyVip')}
-            </Key>
-          </div>
-          <OnlyOn on="laptop">
-            <QuickActions
-              bare
-              label={t('actions')}
-              actions={[
-                {
-                  id: 'desk',
-                  label: t('openDesk'),
-                  icon: 'desk',
-                  onPress: () => navigate('/trade'),
-                },
-                { id: 'vip', label: t('applyVip'), icon: 'star', onPress: onVip },
-                {
-                  id: 'notices',
-                  label: t('notices'),
-                  icon: 'bell',
-                  onPress: () => navigate('/status'),
-                },
-                {
-                  id: 'api',
-                  label: t('api'),
-                  icon: 'code',
-                  onPress: () => navigate('/developers'),
-                },
-              ]}
-            />
-          </OnlyOn>
+          <ActionBar
+            label={t('actions')}
+            actions={[
+              {
+                id: 'desk',
+                href: DESK_PATH,
+                label: t('openDesk'),
+                icon: 'desk',
+                onPress: () => navigate(DESK_PATH),
+              },
+              { id: 'vip', label: t('applyVip'), icon: 'star', onPress: onVip },
+              {
+                id: 'notices',
+                href: '/status',
+                label: t('notices'),
+                icon: 'bell',
+                onPress: () => navigate('/status'),
+              },
+              {
+                id: 'api',
+                href: '/developers',
+                label: t('api'),
+                icon: 'code',
+                onPress: () => navigate('/developers'),
+              },
+            ]}
+          />
         </div>
       )}
     </section>
@@ -262,6 +243,7 @@ function TierFigures({ account, fees, paid, t }: { account: Account; fees: Venue
   const ours: Rate = market?.builderFeeBps ?? { known: false };
   return (
     <Figures
+      wrap
       items={[
         { label: t('perpsMaker'), value: <RateText rate={addRates(rates.makerFeeBps, ours)} /> },
         { label: t('perpsTaker'), value: <RateText rate={addRates(rates.takerFeeBps, ours)} /> },
@@ -286,7 +268,8 @@ export function VenuePanels({ load, tier, onMarkets }: { load: Loadable<VenuePub
   const { t } = feesRoomCopy.useCopy();
   const [chosen, setChosen] = useState<Product>('perpetual');
   const fees = load.status === 'ready' ? load.data : null;
-  const kinds = (['perpetual', 'spot'] as const).filter((kind) => !fees || fees.value.markets.some((m) => m.kind === kind));
+  const off = venueDoorOff(load);
+  const kinds = off ? [] : (['perpetual', 'spot'] as const).filter((kind) => !fees || fees.value.markets.some((m) => m.kind === kind));
   const product = kinds.includes(chosen) ? chosen : (kinds[0] ?? chosen);
   const account = accountOf(tier);
   const loading = load.status === 'loading';
@@ -308,7 +291,12 @@ export function VenuePanels({ load, tier, onMarkets }: { load: Loadable<VenuePub
         }
       >
         {loading ? <Skel rows={3} label={t('tierLoading')} /> : null}
-        {!loading && !fees ? (
+        {off ? (
+          <div data-fees="venue-off">
+            <Note name={t('venueOff')} sub={t('costOffSub')} />
+          </div>
+        ) : null}
+        {!loading && !fees && !off ? (
           <div data-fees="venue-unread">
             <Fail name={t('costUnread')} sub={t('costUnreadSub')} action={retryKey(load, t)} />
           </div>
@@ -322,7 +310,8 @@ export function VenuePanels({ load, tier, onMarkets }: { load: Loadable<VenuePub
         action={onMarkets ? <PanelLink onPress={onMarkets}>{t('learnMore')}</PanelLink> : undefined}
       >
         {loading ? <Skel rows={4} label={t('tierLoading')} /> : null}
-        {!loading && !fees ? <Fail name={t('scheduleUnread')} sub={t('unreadSub')} action={retryKey(load, t)} /> : null}
+        {off ? <Note name={t('venueOff')} sub={t('scheduleOffSub')} /> : null}
+        {!loading && !fees && !off ? <Fail name={t('scheduleUnread')} sub={t('unreadSub')} action={retryKey(load, t)} /> : null}
         {fees ? <Ladder schedule={fees.value.schedule} account={account} product={product} t={t} /> : null}
       </Panel>
     </div>
@@ -362,9 +351,7 @@ function Cost({ fees, account, product, t }: { fees: VenuePublicFees; account: A
             key: 'venue',
             name: t('venueFee'),
             sub: yours
-              ? tier
-                ? t('venueFeeTier', { tier })
-                : t('venueFeeYours')
+              ? tier || t('venueFeeYours')
               : tier
                 ? t('venueFeeFirst', { tier })
                 : t('venueFeeMarket', { symbol: marketName(market.symbol) }),
@@ -627,7 +614,7 @@ export function PaidPanel({ read }: { read: PaidRead }) {
   const days = String(PAID_DAYS);
   return (
     <div data-fees="paid">
-      <Panel headingId="fees-paid" title={t('paidTitle')} count={t('paidCount', { days })}>
+      <Panel surface="ledger" headingId="fees-paid" title={t('paidTitle')} count={t('paidCount', { days })}>
         {read.state === 'loading' ? <Skel rows={3} label={t('paidLoading')} /> : null}
         {read.state === 'signed-out' ? <Note name={t('paidSignedOut')} sub={t('paidNoneSub')} /> : null}
         {read.state === 'off' ? <Note name={t('paidOff')} sub={t('paidUnreadSub')} /> : null}
@@ -653,17 +640,17 @@ export function PaidPanel({ read }: { read: PaidRead }) {
             <DayBars shares={read.paid.days} label={t('paidBars', { days })} />
             <Rows>
               <li data-cell="paid-venue" data-value={read.paid.venue}>
-                <Row size="one" name={t('paidVenue')} value={num.cents(read.paid.venue)} masked />
+                <Row size="one" name={t('paidVenue')} value={`${num.cents(read.paid.venue)} ${read.asset}`} masked />
               </li>
               <li data-cell="paid-builder" data-value={read.paid.ours}>
-                <Row size="one" name={t('paidOurs')} value={num.cents(read.paid.ours)} masked />
+                <Row size="one" name={t('paidOurs')} value={`${num.cents(read.paid.ours)} ${read.asset}`} masked />
               </li>
               <li data-cell="paid-rebates" data-value={read.paid.rebates}>
-                <Row name={t('paidRebates')} sub={t('paidRebatesSub')} value={num.cents(read.paid.rebates)} masked />
+                <Row name={t('paidRebates')} sub={t('paidRebatesSub')} value={`${num.cents(read.paid.rebates)} ${read.asset}`} masked />
               </li>
               {read.paid.others.map((o) => (
                 <li key={o.asset} data-cell="paid-other" data-asset={o.asset}>
-                  <Row size="one" name={t('paidOther', { asset: o.asset })} value={num.asSent(o.paid)} masked />
+                  <Row size="one" name={t('paidOther', { asset: o.asset })} value={`${num.asSent(o.paid)} ${o.asset}`} masked />
                 </li>
               ))}
             </Rows>
@@ -701,7 +688,7 @@ export function PayLess({
   const upTo = offered?.topBps ? t('stakeUpTo', { pct: percent(offered.topBps) }) : stake === 'not-offered' ? t('stakeNone') : null;
   const lead = (name: 'trade' | 'star' | 'fees' | 'pulse') => <Icon name={name} small />;
   return (
-    <Panel headingId="fees-less" title={t('lessTitle')}>
+    <Panel surface="ledger" headingId="fees-less" title={t('lessTitle')}>
       <Rows>
         {place?.next ? (
           <li>
@@ -758,7 +745,7 @@ export function OtherFees({ fees, opened = false }: { fees: VenuePublicFees | nu
   const network = terms?.networkFee.known ? `${terms.networkFee.value} ${terms.asset}` : t('notPublished');
   return (
     <div data-fees="withdrawal">
-      <Panel headingId="fees-other" title={t('otherTitle')}>
+      <Panel surface="ledger" headingId="fees-other" title={t('otherTitle')}>
         <Rows>
           <li data-fees="network-row">
             <Row size="one" name={t('withdrawNetwork')} trailing={end(network)} onPress={() => setOpen(true)} />

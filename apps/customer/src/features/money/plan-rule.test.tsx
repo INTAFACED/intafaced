@@ -1,9 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 import { renderToStaticMarkup } from 'react-dom/server';
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 import { PlanRuleText, overBalanceProblem, planRuleLine } from './PlanRule';
 import type { ApiResult } from '../../shared/api';
@@ -100,7 +105,7 @@ describe('the transfer review uses the plan rule only for an amount above the ba
   });
 
   it('a locked space is refused for being locked first, never for the overdraft', () => {
-    const from = space({ lockedUntil: new Date(Date.now() + 86_400_000).toISOString() });
+    const from = space({ lockedUntil: new Date(TEST_NOW_MS + 86_400_000).toISOString() });
     const locked = validateTransfer([from], draft(from, '60'), rule);
     expect(locked).not.toContain('THE PLAN RULE');
     expect(locked).not.toContain('exceeds the available');

@@ -1,8 +1,9 @@
-import { ChooseField, Coin, Door, Icon, Key, SheetFootEnd, StatusWord, What } from '@intafaced/ui/app';
-import { HIDDEN_MASK } from '@intafaced/ui/lit';
+import { Amount, ChooseField, Coin, Door, Icon, Key, SheetFootEnd, StatusWord, What } from '@intafaced/ui/app';
+import { HIDDEN_MASK } from '@intafaced/ui/app';
 import { classifyRefusal, num, type MarketRow } from '../../../../data';
 import { isHiddenPath } from '../../../../app/feature-registry';
 import { normalizePair } from '../../../../app/navigation';
+import type { Draft, Preview } from '../../trade-api';
 import { TradingHoldReason } from '../../../account';
 import { typedDecimal, type KitStateProps } from '../kit-parts';
 import {
@@ -23,11 +24,21 @@ import {
 import { convertCopy } from '../convert/copy';
 import { AssetPicker } from './AssetPicker';
 import { ACTIVITY_HREF, useBuyForm, type BuyFormProps } from './BuyCard';
-import type { ReviewState } from './BuyReview';
 import { buyCopy } from './copy';
 import { costRows, spreadOf, type CostRows } from './cost';
 import type { CoinOption } from './order-plan';
 import type { Receipt } from './receipt';
+
+export interface ReviewState {
+  draft: Draft;
+  preview: Preview;
+  price: string | null;
+  bid: string | null;
+  ask: string | null;
+  changed: boolean;
+}
+
+const QUICK_USD_AMOUNTS = ['100', '250', '500'] as const;
 
 export function SheetStateFrame({ head, ...state }: KitStateProps & { head: string }) {
   return (
@@ -135,25 +146,40 @@ export function BuyTicket(props: BuyFormProps) {
         />
       </div>
       <SheetBody>
-        <AmountEntry
-          label={t('Amount in {unit}', { unit: m.unit === 'quote' ? 'USD' : market.base })}
-          unit={m.unit === 'quote' ? 'USD' : market.base}
-          value={m.amount}
-          onChange={typed}
-          onBlur={() => {
-            if (m.amount.endsWith('.')) m.setAmount(m.amount.slice(0, -1));
-          }}
-          invalid={Boolean(m.inlineError)}
-          hint={m.inlineError ?? undefined}
-          disabled={busy === 'max'}
-          note={<span data-testid="approx">{m.approx}</span>}
-        />
+        <div data-entry-role="entry-hero">
+          <AmountEntry
+            label={t('Amount in {unit}', { unit: m.unit === 'quote' ? 'USD' : market.base })}
+            unit={m.unit === 'quote' ? 'USD' : market.base}
+            value={m.amount}
+            onChange={typed}
+            onBlur={() => {
+              if (m.amount.endsWith('.')) m.setAmount(m.amount.slice(0, -1));
+            }}
+            invalid={Boolean(m.inlineError)}
+            hint={m.inlineError ?? undefined}
+            disabled={busy === 'max'}
+            note={<span data-testid="approx">{m.approx}</span>}
+          />
+        </div>
         <QuickKeys
           label={t('Amount')}
           keys={[
+            ...(m.unit === 'quote'
+              ? QUICK_USD_AMOUNTS.map((preset) => ({
+                  id: `usd-${preset}`,
+                  label: preset,
+                  disabled: busy === 'max',
+                  onPress: () => typed(preset),
+                }))
+              : []),
             m.available.state === 'ready' && !m.signedOut
               ? { id: 'max', label: t('Max'), disabled: busy === 'max', onPress: () => void m.onMax() }
               : null,
+          ]}
+        />
+        <QuickKeys
+          label={t('Enter in {unit}', { unit: m.unit === 'quote' ? market.base : 'USD' })}
+          keys={[
             {
               id: 'unit',
               label: t('Enter in {unit}', { unit: m.unit === 'quote' ? market.base : 'USD' }),
@@ -459,12 +485,14 @@ export function BuyReceiptSheet({ receipt, coin, onDone }: { receipt: Receipt; c
   const partial = receipt.status === 'partial';
   const none = receipt.status === 'none';
   const open = receipt.status === 'open';
+  const settled = !none && !open;
+  const heroDecimals = Math.min(8, Math.max(2, (receipt.filled.split('.')[1] ?? '').length));
   return (
-    <div className="app-tradesheet__flow" role="status" data-testid="receipt" data-status={receipt.status}>
+    <div className="app-tradesheet__flow" role="status" data-testid="receipt" data-status={receipt.status} data-focus-sheet="v2-solid">
       <SheetHead title={t('Receipt')} />
       <SheetBody>
         <div className="app-receipt">
-          <span className="app-receipt__mark" aria-hidden="true">
+          <span className="app-receipt__mark" data-obsidian-check={settled ? 'true' : undefined} aria-hidden="true">
             <Icon name={none ? 'close' : open ? 'clock' : 'check'} />
           </span>
           <h3 data-testid="buy-receipt__title" className="app-title">
@@ -476,6 +504,11 @@ export function BuyReceiptSheet({ receipt, coin, onDone }: { receipt: Receipt; c
                   ? t('You sold {amount} {coin}', { amount: filled, coin: coin.base })
                   : t('You bought {amount} {coin}', { amount: filled, coin: coin.base })}
           </h3>
+          {settled ? (
+            <div className="app-hero app-num">
+              <Amount value={receipt.filled} decimals={heroDecimals} currency={coin.base} />
+            </div>
+          ) : null}
           {none ? <p className="app-label app-t2">{t('Not filled body')}</p> : null}
           {open ? <p className="app-label app-t2">{t('Still working body')}</p> : null}
           {partial ? (
@@ -497,6 +530,7 @@ export function BuyReceiptSheet({ receipt, coin, onDone }: { receipt: Receipt; c
                       }`,
                     }
                   : null,
+                { label: t('Status'), value: <StatusWord tone="done">{partial ? t('Status partly') : t('Status filled')}</StatusWord> },
               ]}
             />
           </div>
