@@ -11,11 +11,11 @@ export function readSeconds(root = ROOT) {
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).seconds : {};
 }
 
-export const PIECE_SECONDS = 140;
+export const PIECE_SECONDS = 70;
 
-export const SERVICE_PIECE_SECONDS = 100;
+export const SERVICE_PIECE_SECONDS = 34;
 
-export const WHOLE_SHARD_SECONDS = 140;
+export const WHOLE_SHARD_SECONDS = 69;
 
 export const NO_SERVICES = new Set(['@intafaced/customer', '@intafaced/admin']);
 
