@@ -2,7 +2,7 @@ import { createPublicClient, createWalletClient, defineChain, http, isAddress, k
 import { privateKeyToAccount } from 'viem/accounts';
 import { loadArtifact, type ArtifactName } from '../src/chain/artifacts.js';
 import type { DeploymentRegistry } from '../src/deployments/registry.js';
-import { assertNotDevKey } from './sepolia-deploy-env.js';
+import { assertDeployerForChain, assertNotDevKey } from './sepolia-deploy-env.js';
 
 export const SUITE_MARKET_ID = keccak256(stringToHex('TEST/USDC'));
 
@@ -35,6 +35,7 @@ const DECIMALS_ABI = [{ name: 'decimals', type: 'function', stateMutability: 'vi
 export async function deployProtocolSuite(target: DeployTarget): Promise<DeployedSuite> {
   assertNotDevKey(target.deployerKey);
   const account = privateKeyToAccount(target.deployerKey);
+  assertDeployerForChain(account.address, target.chainId);
   const chain = defineChain({
     id: target.chainId,
     name: target.chainName,
