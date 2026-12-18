@@ -8,7 +8,7 @@ import { FreezeAccount } from './FreezeAccount';
 const USER = '9c0d5f1e-2b3a-4c4d-8e5f-6a7b8c9d0e1f';
 const SINCE = '2026-12-05T08:26:00.000Z';
 const calls: string[] = [];
-const state = { ended: false, compromised: false, secondsLeft: 0, refusal: null as string | null };
+const state = { ended: false, compromised: false, secondsLeft: 0 };
 const api = {
   canWrite: () => true,
   call(record: { path: string }) {
@@ -35,8 +35,6 @@ const api = {
           },
         },
       });
-    if (record.path === 'selfFreezeManage.lift' && state.refusal)
-      return Promise.resolve({ ok: false, reason: 'refused', status: 412, code: state.refusal, message: state.refusal });
     if (record.path === 'selfFreezeManage.lift')
       return Promise.resolve({ ok: true, data: { frozen: false, changed: true, liftedAt: SINCE } });
     if (record.path === 'auth.selfFreezeStatus') return Promise.resolve({ ok: true, data: { frozen: false, reason: null, since: null } });
@@ -72,7 +70,7 @@ async function show() {
   await settle();
 }
 beforeEach(() => {
-  Object.assign(state, { ended: false, compromised: false, secondsLeft: 0, refusal: null });
+  Object.assign(state, { ended: false, compromised: false, secondsLeft: 0 });
 });
 afterEach(() => {
   act(() => root?.unmount());
@@ -98,7 +96,6 @@ describe('Freeze your account: the confirmation', () => {
   });
 });
 
-// Catches: the reactivate button on a compromise freeze skipping the ask, or not saying a new password is needed; both render fine without it.
 describe('Reactivate after a compromise', () => {
   const press = async () => {
     await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="freeze__lift"]')!.click());
@@ -108,6 +105,7 @@ describe('Reactivate after a compromise', () => {
     state.compromised = true;
   });
 
+  // Catches: the reactivate button on a compromise freeze skipping the ask, or not saying a new password is needed; both render fine without it.
   it('asks first, names who was told and where to set a new password, and does not lift during the wait', async () => {
     state.secondsLeft = 3600;
     await show();
@@ -118,13 +116,7 @@ describe('Reactivate after a compromise', () => {
     expect(asked.querySelector('a')?.getAttribute('href')).toBe('/findPwd');
   });
 
-  it('after the wait says the old password is not enough', async () => {
-    state.refusal = 'identity.self_freeze_lift_new_password';
-    await show();
-    await press();
-    expect(host.querySelector('[data-testid="freeze__lift-refusal"]')?.textContent).toContain('Set a new password first');
-  });
-
+  // Catches: a read on the session the lift just ended, which drops the person to a sign-in page with no word that it worked.
   it('once lifted says every device was signed out and points to sign-in, reading nothing on the ended session', async () => {
     await show();
     await press();

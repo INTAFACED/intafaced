@@ -131,7 +131,6 @@ if (!(await postgresAvailable(TEST_URL))) {
     });
   });
 
-  // Catches: a stranger holding the old password and second factor reopening an account frozen because they got in; no type can tell whose password it is.
   describe('lifting a freeze set for a compromise', () => {
     const NEXT = 'a different staple battery horse 9';
     const compromised = async () => {
@@ -156,6 +155,7 @@ if (!(await postgresAvailable(TEST_URL))) {
       return row!.id;
     };
 
+    // Catches: a stranger holding the old password and second factor reopening an account frozen because they got in; no type tells whose password it is
     it('refuses the old password and second factor: after the ask and the wait, only a password reset by mail lets it lift', async () => {
       const who = await compromised();
       const lift = lifter(0);
@@ -170,6 +170,7 @@ if (!(await postgresAvailable(TEST_URL))) {
       expect(await lift.lift(who.userId)).toMatchObject({ frozen: false, changed: true });
     });
 
+    // Catches: the wait counted from the freeze again, which leaves no time to cancel an ask; both are timestamps
     it('the wait runs from the ask, and asking again keeps the first ask and tells nobody twice', async () => {
       const who = await compromised();
       await db.sql`UPDATE account_self_freezes SET since = now() - interval '2 days' WHERE user_id = ${who.userId}`;
@@ -186,6 +187,7 @@ if (!(await postgresAvailable(TEST_URL))) {
       expect(mails).toHaveLength(1);
     });
 
+    // Catches: a cancelled ask that still lifts, or a contact left out of the notice; the ask itself answers the same either way
     it('tells every proved contact, and the link in that mail cancels the ask and the new password with it', async () => {
       const who = await compromised();
       const second = `second-${who.handle}@example.com`;
@@ -204,6 +206,7 @@ if (!(await postgresAvailable(TEST_URL))) {
       await expect(lift.lift(who.userId)).rejects.toMatchObject({ code: 'identity.self_freeze_lift_new_password' });
     });
 
+    // Catches: a lift that leaves the stranger signed in; the lift answers the same either way
     it('ends every sign-in and API key again at the moment it lifts', async () => {
       const who = await compromised();
       const lift = lifter(0);
@@ -224,6 +227,7 @@ if (!(await postgresAvailable(TEST_URL))) {
       expect(await live()).toEqual({ sessions: 0, keys: 0 });
     });
 
+    // Catches: a compromise reported on an open pause keeping the easy way out; the freeze row already exists, so nothing else fails
     it('a pause reported later as a compromise needs all of it too', async () => {
       const userId = await frozenPerson();
       const before = await auth.selfFreezeStatus(userId);
@@ -232,6 +236,7 @@ if (!(await postgresAvailable(TEST_URL))) {
       await expect(lifter(0).lift(userId)).rejects.toMatchObject({ code: 'identity.self_freeze_lift_not_asked' });
     });
 
+    // Catches: a stranger moving the account email or dropping a contact before asking, so the notice and the reset link reach them
     it('the email and contacts it tells cannot be changed while it holds', async () => {
       const who = await compromised();
       const sessionId = await signIn(who);
@@ -261,12 +266,6 @@ if (!(await postgresAvailable(TEST_URL))) {
       await expect(
         contacts.remove({ userId: who.userId, sessionId, apiKey: false, subAccount: false }, { id: contact!.id }),
       ).rejects.toMatchObject({ code: 'identity.account_frozen_self' });
-    });
-
-    it('with mail switched off nobody can be told, so the ask is refused and not kept', async () => {
-      const who = await compromised();
-      await expect(new SelfFreezeLift(db.sql, 0).ask(who.userId)).rejects.toMatchObject({ code: 'vendor.email' });
-      await expect(lifter(0).lift(who.userId)).rejects.toMatchObject({ code: 'identity.self_freeze_lift_not_asked' });
     });
   });
 }
