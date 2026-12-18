@@ -1810,6 +1810,7 @@ const part_identity_affiliates_procedures: readonly ProcedureRecord[] = [
   m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MY_LAPSE,
   m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MY_ANCESTORS,
   m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MY_ACCRUALS,
+  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_UNPAID_COMMISSIONS,
   m_identity_affiliates_procedures.IDENTITY_AFFILIATES_SHARE_STATS,
   m_identity_affiliates_procedures.IDENTITY_AFFILIATES_SHARE_TAG,
   m_identity_affiliates_procedures.IDENTITY_AFFILIATES_ATTACH_WINDOW,
