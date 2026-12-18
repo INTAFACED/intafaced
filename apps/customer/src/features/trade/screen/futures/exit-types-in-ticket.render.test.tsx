@@ -209,7 +209,7 @@ const button = (scope: ParentNode, text: string) =>
   [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)!;
 
 describe("#16156 J-derivatives-03 #5: the ticket's order types offer the stops and targets the venue rests, never 'not offered by this venue'", () => {
-  // Catches: the ticket listing a stop or target the venue rests as disabled and "not offered by this venue" (#16156); the list is built from the venue's plain order types, which types and lint accept either way.
+  // Catches: the ticket listing a stop or target the venue rests as disabled and "not offered by this venue"; the list is built from the venue's plain order types, which types and lint accept either way.
   it('lists stop market, stop limit, take profit, take profit limit and trailing stop as choices, none disabled or called not offered', async () => {
     render();
     await openTypes();
