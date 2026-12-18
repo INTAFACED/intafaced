@@ -63,7 +63,6 @@ export interface MerchantWebhookDelivery {
 }
 
 export interface ClaimedWebhookDelivery extends MerchantWebhookDelivery {
-  /** Null when the stored secret does not open with the key this service holds. */
   readonly secret: string | null;
   readonly url: string;
   readonly previousSecret: string | null;
