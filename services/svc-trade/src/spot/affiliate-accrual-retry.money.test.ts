@@ -54,7 +54,6 @@ const fillEvent = {
 
 type Sweep = (limit?: number) => Promise<{ handed: string[]; failures: Array<{ feeEventId: string; error: string }> }>;
 
-// Catches: a commission lost when svc-identity misses the one accrue call after a fill; the owed row, the booking stamp and the retry only meet on the real table.
 describe('a trade fee whose affiliate accrual fails is owed until it is delivered (#16094)', () => {
   let identityUp: boolean;
   let accrued: AffiliateFeeLeg[];
@@ -129,6 +128,7 @@ describe('a trade fee whose affiliate accrual fails is owed until it is delivere
     expect([...paid].sort()).toEqual([`${FILL_ID}:maker`, `${FILL_ID}:taker`]);
   }
 
+  // Catches: a commission lost, or delivered twice, when svc-identity misses the accrue call after a fill; only the real row, its stamp and the retry together show it.
   it('keeps the fill, stays owed through a failed retry, then is delivered exactly once', async () => {
     identityUp = false;
     await trade.settleFillEvent(fillEvent);
@@ -148,6 +148,7 @@ describe('a trade fee whose affiliate accrual fails is owed until it is delivere
     await expectBothLegsOnce();
   });
 
+  // Catches: the owed row written apart from the booking stamp, so a process that dies after the ledger post books the fill later and never owes its commission; no type ties the two writes.
   it('a crash after the ledger paid the fill and before svc-trade noted it still leaves the commission owed', async () => {
     afterPost = () => {
       throw new Error('process died (TEST)');
@@ -161,6 +162,7 @@ describe('a trade fee whose affiliate accrual fails is owed until it is delivere
     await expectBothLegsOnce();
   });
 
+  // Catches: a full batch of refused accruals at the head of the queue starving every later one; only the query order holds it.
   it('an accrual svc-identity keeps refusing goes to the back of the queue, so the next one is delivered', async () => {
     identityUp = false;
     await trade.settleFillEvent(fillEvent);
@@ -169,6 +171,7 @@ describe('a trade fee whose affiliate accrual fails is owed until it is delivere
     expect([first?.feeEventId, second?.feeEventId].sort()).toEqual([`${FILL_ID}:maker`, `${FILL_ID}:taker`]);
   });
 
+  // Catches: commission owed on the part of the taker fee already paid to the maker as a rebate; the subtraction lives in SQL, where no type or other test reads it.
   it('owes the taker fee net of the maker rebate paid out of it, and nothing on the maker leg that paid no fee', async () => {
     const row = {
       pairGroup: 'test-rebate',
