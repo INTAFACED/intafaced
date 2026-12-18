@@ -11,6 +11,7 @@ import { flattenHowWords } from './flatten-words';
 import {
   cancelsGoneAreDone,
   exitDoorKeysOf,
+  guardStillNeeded,
   laterOf,
   legAnswer,
   planLegs,
@@ -208,15 +209,27 @@ export function FlattenHold({
         onlyMarket.current,
       );
       show(plan);
-      for (const leg of plan) await send(leg, { retry: false });
+      for (const leg of plan) await sendOrKeep(leg);
     });
+
+  async function sendOrKeep(leg: FlattenLeg) {
+    if (!guardStillNeeded(live.current, leg)) return send(leg, { retry: false });
+    update(leg.id, { state: 'kept', reason: t('Flatten kept') });
+  }
+
+  async function sendKept(symbol: string) {
+    for (const leg of live.current.filter((l) => l.kind === 'cancel' && l.symbol === symbol && l.state === 'kept')) await sendOrKeep(leg);
+  }
 
   const retry = (leg: FlattenLeg) =>
     guarded(async () => {
       if (leg.kind === 'close' && !leg.refused) {
         const read = await readAccount();
         const now = 'failed' in read ? null : read.positions.find((p) => p.symbol === leg.symbol && p.side === leg.position.side);
-        if (!now) return update(leg.id, { state: 'done', reason: null });
+        if (!now) {
+          update(leg.id, { state: 'done', reason: null });
+          return sendKept(leg.symbol);
+        }
         const tick = tickOf(now.symbol);
         const next: FlattenLeg = {
           ...leg,
@@ -225,9 +238,11 @@ export function FlattenHold({
           worst: tick ? closeWorst(now, tick, closeSlippageBps) : now.markPrice,
         };
         update(leg.id, next);
-        return send(next, { retry: false });
+        await send(next, { retry: false });
+        return sendKept(leg.symbol);
       }
-      return send(leg, { retry: true });
+      await send(leg, { retry: true });
+      if (leg.kind === 'close') await sendKept(leg.symbol);
     });
 
   const start = (only: string | null = null) => {
