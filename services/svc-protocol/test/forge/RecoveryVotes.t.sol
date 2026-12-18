@@ -97,6 +97,9 @@ contract RecoveryVotesTest {
         recovery.cancelRecovery();
         vm.warp(block.timestamp + DELAY);
         _executeRefused(RIGHT, "cancelled");
+        require(recovery.owner() == OWNER && recovery.recoveryRound() == 1, "cancel keeps the owner and opens a new round");
+        (uint64 cleared,) = recovery.candidates(1, RIGHT);
+        require(cleared == 0, "no backing carries into the new round");
         _propose(0, RIGHT);
         try recovery.approveRecoveryWithSignature(guardian[2], RIGHT, stale) {
             revert("replayed into the next round");
