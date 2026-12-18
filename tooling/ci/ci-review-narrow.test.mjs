@@ -91,6 +91,7 @@ test('a later push that changes one small file of a large PASSed patch is review
   const note = narrowNote(got, Buffer.byteLength(full));
   assert.match(note, new RegExp(`at head ${s.first.toLowerCase()}, which this review and its test part PASSed`));
   assert.match(note, /never fail it for a file left out/);
+  assert.match(note, /Your checkout is main's, without this pull request/);
   assert.match(note, /\nbig\.txt$/);
   done(s);
 });
@@ -134,6 +135,24 @@ test('a file whose patch changed is never left out, and a head that changed most
   assert.deepEqual(got.carried, ['big.txt']);
   assert.match(got.diff, /^diff --git a\/c\.txt b\/c\.txt\n/m, 'the file main touched is in the review');
   done(m);
+  const leans = scene({
+    first: {
+      'Vault.sol': 'contract Vault {\n  function redeem(uint256 shares) external {}\n}\n',
+      'helpers.mjs': 'export function sharesFor(amount) {\n  return amount;\n}\n',
+      'Vault.json': '{ "abi": [] }\n',
+      'Other.sol': 'contract Other {\n  function unrelated() external {}\n}\n',
+    },
+    next: { 'Vault.t.sol': 'contract VaultTest {\n  Vault vault;\n  function test_redeem() public { vault.redeem(sharesFor(1)); }\n}\n' },
+  });
+  const leaned = await narrow(leans);
+  const shown = [...leaned.diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]);
+  assert.deepEqual(shown, ['Vault.sol', 'Vault.t.sol', 'helpers.mjs']);
+  assert.match(leaned.diff, /^\+  function redeem/m);
+  assert.deepEqual(leaned.carried, ['Other.sol', 'Vault.json', 'a.txt', 'big.txt']);
+  done(leans);
+  const whole = scene({ next: { 'a.txt': SMALL.replace('line 11', 'line 11 reads big.txt') } });
+  assert.equal(await narrow(whole), null, 'what it names is most of the diff: reviewed whole');
+  done(whole);
 });
 
 test('the newest decided head FAILing either part, a dropped file, new briefs or a small diff: reviewed whole', async () => {
