@@ -12,7 +12,7 @@
   "capacitor": false,
   "workspaces": {
     ".": {
-      // Started by name: the gates (tooling/ci/gates.mjs), the look gate (look-gate.yml, through a variable), the compose
+      // Started by name: the gates (tooling/ci/gates.mjs), the look gate (look-pr.yml, through a variable), the compose
       // files' tooling/infra scripts and T3's worktree setup (t3.json).
       "entry": [
         "tooling/**/*.test.{mjs,js}",
@@ -28,16 +28,11 @@
         "crates/*/scripts/*.mjs",
         // Run by hand: the prune of the kit ceilings, and the beta's rooms from a journeys report.
         "tooling/design/volt-prune.mjs",
-        // Started by path from .github/workflows/dex-shadow.yml: the svc-dex shadow bench (project-state#4572).
-        "tooling/bench/shadow/{dex-requests,floor-server}.mjs",
-        // Run by hand: the list of Rust code nothing reaches in crates/ (#12186).
-        "tooling/scripts/rust-dead-code.mjs",
-        // Started by path: the codemods' oxlint plugins (jsPlugins), the setup script runtime-safety.test.mjs runs, the
-        // outreach preview's click-through (its README) and the history-comment codemod the rule names.
+        // Started by path from tooling/ci/rust-p99.mjs: the svc-dex bench's request mix (project-state#4572).
+        "tooling/bench/shadow/dex-requests.mjs",
+        // Started by path: the codemods' oxlint plugins (jsPlugins) and the setup script runtime-safety.test.mjs runs.
         "tooling/lint/*-codemod-plugin.js",
-        "tooling/lint/history-comment-codemod.mjs",
         "tooling/scripts/setup-github.mjs",
-        "tooling/preview/outreach/click-through.browser.mjs",
         "*.{mjs,js,cjs,ts}",
       ],
       "project": ["tooling/**/*.{mjs,cjs,js,ts}", "*.{mjs,js,cjs,ts}", "!tooling/pay-sim/**"],

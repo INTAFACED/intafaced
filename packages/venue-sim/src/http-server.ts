@@ -320,6 +320,7 @@ export interface AccountSwitches {
   down: boolean;
   figures: 'live' | 'stale' | 'unknown';
   loseAnswers: number;
+  downAfterLostAnswer: boolean;
   dropAnswers: number;
   failAfterSend: number;
   failBeforeApply: number;
@@ -456,6 +457,7 @@ function setAccountSwitches(
     down: false,
     figures: 'live',
     loseAnswers: 0,
+    downAfterLostAnswer: false,
     dropAnswers: 0,
     failAfterSend: 0,
     failBeforeApply: 0,
@@ -474,6 +476,10 @@ function setAccountSwitches(
   if (body.down !== undefined) {
     if (typeof body.down !== 'boolean') throw new VenueWireError('down is true or false');
     s.down = body.down;
+  }
+  if (body.downAfterLostAnswer !== undefined) {
+    if (typeof body.downAfterLostAnswer !== 'boolean') throw new VenueWireError('downAfterLostAnswer is true or false');
+    s.downAfterLostAnswer = body.downAfterLostAnswer;
   }
   if (body.holdAccountReads !== undefined) {
     if (typeof body.holdAccountReads !== 'boolean') throw new VenueWireError('holdAccountReads is true or false');
@@ -647,6 +653,10 @@ export async function answerTestVenue(
     if (path === '/submit' && mine && mine.loseAnswers > 0) {
       await route({ sim, deposit }, path, body);
       mine.loseAnswers -= 1;
+      if (mine.downAfterLostAnswer) {
+        mine.downAfterLostAnswer = false;
+        mine.down = true;
+      }
       return [200, encodeVenueWire({ definite: false, reason: 'timeout' })];
     }
     if (path === '/submit' && mine && mine.dropAnswers > 0) {

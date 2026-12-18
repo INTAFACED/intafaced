@@ -23,7 +23,7 @@ function toTrpc(err: unknown): never {
   }
   if (err instanceof ReceiveContactError) {
     const code =
-      err.code === 'identity.delegated_refused' || err.code === 'auth.account_frozen'
+      err.code === 'identity.delegated_refused' || err.code === 'auth.account_frozen' || err.code === 'identity.account_frozen_self'
         ? 'FORBIDDEN'
         : err.code === 'identity.session_not_live'
           ? 'UNAUTHORIZED'

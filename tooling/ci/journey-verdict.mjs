@@ -137,7 +137,8 @@ export function readReport(report) {
   };
   for (const suite of report?.suites ?? []) walk(suite, suite.file);
   for (const f of partial) if (!partialFailed.has(f) && !ran.has(f)) ran.add(f);
-  return { states, files, ran: [...ran].sort(), retried, tests: tests_, testFiles, screens, runTests };
+  const carried = new Set(Object.keys(report?.night?.files ?? {}));
+  return { states, files, ran: [...ran].sort(), retried, tests: tests_, testFiles, screens, runTests, carried };
 }
 export function betaScreensOf(tests) {
   const out = new Set();
@@ -224,6 +225,7 @@ export const moneyCodeDirs = (manifests) =>
     'services/svc-ops',
     'services/svc-protocol',
   ]);
+const ownMark = (st) => (typeof st.money === 'boolean' ? st.money : null);
 export function moneyRule({ journeys, slices, manifests }) {
   const money = new Set([...manifests].filter(([, m]) => isMoneyPackage(m)).map(([root]) => root));
   const bySlice = new Map(slices.map((s) => [s.id, s]));
@@ -233,7 +235,7 @@ export function moneyRule({ journeys, slices, manifests }) {
       return root === null || money.has(root) || (root.startsWith('services/') && money.has(root.replace(/^services\//, 'crates/')));
     });
   const steps = {};
-  for (const j of journeys) for (const st of j.steps ?? []) steps[`${j.id}#${st.n}`] = (st.slices ?? []).some(sliceMoney);
+  for (const j of journeys) for (const st of j.steps ?? []) steps[`${j.id}#${st.n}`] = ownMark(st) ?? (st.slices ?? []).some(sliceMoney);
   return steps;
 }
 
@@ -245,11 +247,12 @@ export function setAsideGuard({ journeys, slices, money }) {
       const key = `${j.id}#${st.n}`;
       const ids = st.slices ?? [];
       out[key] =
-        (money[key] ?? true) ||
-        /^J-(wallet|bank|pay|p2p)-/.test(j.id) ||
-        j.id === 'J-ops-console-27' ||
-        ids.length === 0 ||
-        ids.some((id) => !(touches.get(id)?.length > 0));
+        ownMark(st) ??
+        ((money[key] ?? true) ||
+          /^J-(wallet|bank|pay|p2p)-/.test(j.id) ||
+          j.id === 'J-ops-console-27' ||
+          ids.length === 0 ||
+          ids.some((id) => !(touches.get(id)?.length > 0)));
     }
   return out;
 }
@@ -702,14 +705,22 @@ export const STORED_LOOKBACK = 5;
 export const HISTORY_VERSION = 1;
 export const passedSteps = (report) =>
   Object.entries(report.states)
-    .filter(([, s]) => s === 'passed' || s === 'flaky')
+    .filter(([step, s]) => (s === 'passed' || s === 'flaky') && !report.carried?.has(report.files?.[step]))
     .map(([step]) => step)
     .sort(byStep);
 export const passedTests = (report) =>
   Object.entries(report.tests ?? {})
-    .filter(([, s]) => s === 'passed' || s === 'flaky')
+    .filter(([k, s]) => (s === 'passed' || s === 'flaky') && !report.carried?.has(report.testFiles?.[k]))
     .map(([k]) => k)
     .sort(byStep);
+export const stepsLeftForNight = (report) =>
+  Object.keys(report.files ?? {})
+    .filter((step) => report.carried?.has(report.files[step]))
+    .sort(byStep);
+export const historyEntry = (number, attempt, report) => {
+  const leftForNight = stepsLeftForNight(report);
+  return { number, attempt, passed: passedSteps(report), tests: passedTests(report), ...(leftForNight.length ? { leftForNight } : {}) };
+};
 export const attemptOf = (run) => Number(run.run_attempt || 1);
 export function storedRuns(file) {
   if (file?.version !== HISTORY_VERSION || !file.runs || typeof file.runs !== 'object') return null;
@@ -738,19 +749,21 @@ export function toDownload(runs, stored) {
 export function historyThrough(runs, { stored, read }) {
   const entries = {};
   const downloaded = [];
+  const passesOf = (e) => ({
+    states: Object.fromEntries(e.passed.map((step) => [step, 'passed'])),
+    tests: Object.fromEntries((e.tests ?? []).map((k) => [k, 'passed'])),
+  });
   const got = readHistory(runs, (r) => {
     const e = stored?.runs[String(r.id)];
     if (e && e.attempt === attemptOf(r)) {
       entries[r.id] = e;
-      return {
-        states: Object.fromEntries(e.passed.map((step) => [step, 'passed'])),
-        tests: Object.fromEntries((e.tests ?? []).map((k) => [k, 'passed'])),
-      };
+      return passesOf(e);
     }
     downloaded.push(r.run_number);
     const report = read(r);
-    if (report) entries[r.id] = { number: r.run_number, attempt: attemptOf(r), passed: passedSteps(report), tests: passedTests(report) };
-    return report;
+    if (!report) return report;
+    entries[r.id] = historyEntry(r.run_number, attemptOf(r), report);
+    return report.carried?.size ? passesOf(entries[r.id]) : report;
   });
   return { ...got, entries, read: downloaded };
 }
@@ -1100,12 +1113,7 @@ function main() {
   if (arg('--history-out') && onMain && entries) {
     const runs = { ...entries };
     if (newest && process.env.GITHUB_RUN_ID)
-      runs[process.env.GITHUB_RUN_ID] = {
-        number: thisRun.number,
-        attempt: Number(process.env.GITHUB_RUN_ATTEMPT || 1),
-        passed: passedSteps(newest),
-        tests: passedTests(newest),
-      };
+      runs[process.env.GITHUB_RUN_ID] = historyEntry(thisRun.number, Number(process.env.GITHUB_RUN_ATTEMPT || 1), newest);
     writeFileSync(arg('--history-out'), `${JSON.stringify({ version: HISTORY_VERSION, run: thisRun.number, runs })}\n`);
   }
   const setAside = newest

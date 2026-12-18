@@ -645,6 +645,19 @@ test('#14660: run 21298 over a build whose money steps passed is refused, naming
   assert.equal(gateOver(SHA_21298).gate.ok, true, 'the build served itself');
 });
 
+// Catches: the first run on main that leaves hidden screens' tests for the night refuses every new build, so the beta stops
+// updating (run 29514, 312 steps, 18 Dec 2026); a step the run did run and lose must still hold it.
+test('#16127: a money step whose test waits for the night run is not lost, one that ran and failed is', () => {
+  const over = (leftForNight) => {
+    const target = history([[RUN_21298, ['J-agents-21#2']]]);
+    target.runs[RUN_21298.id].leftForNight = leftForNight;
+    const served = history([[RUN_PASSED, ['J-agents-21#2', 'J-agents-21#3']]]);
+    return gateOver(SHA_PASSED, { histories: { [RUN_21298.id]: target, [RUN_PASSED.id]: served } }).gate;
+  };
+  assert.equal(over(['J-agents-21#3']).ok, true, over(['J-agents-21#3']).why);
+  assert.deepEqual(over(['J-agents-21#1']).lost, ['J-agents-21#3']);
+});
+
 test('#14660: a target nothing judged is refused; a served build with no run at all is no reason to stay; unread passes refuse', () => {
   assert.match(
     gateOver(SHA_PASSED, { runsBySha: { [SHA_PASSED]: RUN_PASSED } }).gate.why,

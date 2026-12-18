@@ -374,7 +374,7 @@ export function DisputeActions({ row, onChanged }: { row: Row; userId: string; o
       <p className="dk-muted">
         {describeDirect({ action: 'p2p.dispute.escalate', disputeId, reason: '', clientRequestId: '' })} svc-p2p asks for no second person
         on an escalation. Your account must be a moderator (on the moderator list, or holding the compliance permission, and the P2P read
-        permission); svc-p2p refuses in words if it is not. Ruling on the dispute is not offered here.
+        permission); svc-p2p refuses in words if it is not.
       </p>
       <div className="adm-field">
         <label htmlFor={`escalate-reason-${disputeId}`}>

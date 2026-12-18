@@ -119,27 +119,20 @@ export function Sparkline({
   points,
   trend,
   times,
-  interval,
   chartValue,
 }: {
   points: readonly (number | string | null)[];
   trend: Trend;
   times?: readonly number[];
-  interval?: number;
   chartValue: (coordinate: string) => number;
 }) {
-  const model = scaleModel(
-    points.map((v, i) => ({ value: v === null ? null : String(v), time: times?.[i], at: '' })),
-    'market',
-    { width: 64, interval, chartValue },
-  );
+  const known = points.flatMap((v, i) => (v === null ? [] : [{ value: String(v), time: times?.[i], at: '' }]));
+  if (known.length < 2) return null;
+  const timed = known.every((p, i) => p.time !== undefined && Number.isFinite(p.time) && (!i || p.time > (known[i - 1]?.time ?? Infinity)));
+  const model = scaleModel(timed ? known : known.map((p, i) => ({ ...p, time: i })), 'market', { width: 64, chartValue });
   if (!model) return null;
   const tone = model.flat ? 'flat' : trend;
-  const d = model.paths
-    .map((r) =>
-      r.mark ? `M${n1(r.mark.x1)} ${r.mark.y}H${n1(r.mark.x2)}` : r.vertices.map((p, j) => `${j ? 'L' : 'M'}${n1(p.x)} ${p.y}`).join(''),
-    )
-    .join('');
+  const d = model.paths.map((r) => r.vertices.map((p, j) => `${j ? 'L' : 'M'}${n1(p.x)} ${p.y}`).join('')).join('');
   return (
     <svg className={`app-spark app-spark--${tone}`} viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
       <path strokeLinecap="round" d={d} />

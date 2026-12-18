@@ -42,6 +42,9 @@ export function venueSpark(day?: VenueDay) {
   return { times: day?.opensAt?.map((v) => Date.parse(v)), opening: day?.candles?.find((bar) => bar?.closePrice != null)?.openPrice };
 }
 
+export const drawsSpark = (points: readonly (string | null)[] | undefined): points is readonly (string | null)[] =>
+  points !== undefined && points.filter((value) => value !== null).length > 1;
+
 export function MarketSpark({
   points,
   times,
@@ -59,5 +62,5 @@ export function MarketSpark({
     trend,
     { requireTimed: times !== undefined },
   ).trend;
-  return <Sparkline points={points} times={times} interval={3_600_000} trend={shown} chartValue={chartValue} />;
+  return <Sparkline points={points} times={times} trend={shown} chartValue={chartValue} />;
 }

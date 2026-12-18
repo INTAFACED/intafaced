@@ -9,7 +9,6 @@ import { useVenueRead } from '../../venue/shared-read';
 import type { VenueIntent, VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import {
-  DeskSigningContext,
   WalletBar,
   heldKeys,
   reloadVenueAccount,
@@ -20,7 +19,7 @@ import {
   type ActionResult,
   type RunAction,
 } from '../../venue/VenueKit';
-import { ApproveDeskSheet, VenueSessionPanel, useDeskSession } from '../../venue/VenueSession';
+import { ApproveDeskSheet, DeskSessionScope, VenueSessionPanel, useDeskSession } from '../../venue/VenueSession';
 import { betaRooms } from '../../../../app/beta-volt';
 import { ChartLookContext } from '../../../charts';
 import { DeskEmpty } from '../perps/desk-empty';
@@ -256,7 +255,7 @@ export function Contracts({
     </div>
   );
   return (
-    <DeskSigningContext.Provider value={session.signing}>
+    <DeskSessionScope session={session} owner={owner} status={status}>
       <FrameHost
         frame={frame}
         parts={{
@@ -295,7 +294,7 @@ export function Contracts({
         }}
       />
       {fillSounds}
-    </DeskSigningContext.Provider>
+    </DeskSessionScope>
   );
 }
 

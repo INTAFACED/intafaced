@@ -27,6 +27,8 @@ import {
   sameFailure,
   kindOfLine,
   mainsOwn,
+  failsAtRandom,
+  asideOfArtifact,
   trackingIssue,
   redKinds,
   kindTitle,
@@ -3618,6 +3620,89 @@ test("main's own sealPull planted: main's newest run outside the head's history 
   assert.equal(broken.ok, false, 'unreadable issues fail closed');
 });
 
+const aside = (over = {}) => [
+  { step: 'J-wallet-05#3', since: 41, until: '2026-12-25T00:00:00.000Z', active: true, state: 'passed', ...over },
+];
+
+// Catches: a step that fails at random stopping a pull request that has nothing to do with it, or a real break, a money step or an old entry let through as random.
+test('a step main set aside for failing at random stops no pull request outside its journey, for as long as main sets it aside', () => {
+  const now = Date.parse('2026-12-20T00:00:00Z');
+  const away = { ...area([], ['services/svc-bank/src/main.ts']), shared: false };
+  const go = (over = {}) =>
+    failsAtRandom({ blocking: redW, latest: { ...mainRef({ red: new Map() }), aside: aside() }, touches: away, now, ...over });
+  const ok = go();
+  assert.deepEqual(ok.blocking, []);
+  assert.match(ok.passed[0].why, /fails at random on main too: set aside there since run 41, until 2026-12-25T00:00:00.000Z/);
+  assert.deepEqual(
+    go({ blocking: [{ ...redW[0], own: true, kind: 'failed' }] }).blocking,
+    [],
+    "a proven step in the pull request's own run",
+  );
+  const held = {
+    'a money step': { blocking: [{ ...redW[0], money: true }] },
+    'a step with no money mark read': { blocking: [{ step: redW[0].step, why: redW[0].why }] },
+    'a step that never ran': { blocking: [{ ...redW[0], own: true, kind: 'missing' }] },
+    'past its 7 days': { now: Date.parse('2026-12-25T00:00:01Z') },
+    'no longer active on main': { latest: { ...mainRef(), aside: aside({ active: false }) } },
+    'no end date': { latest: { ...mainRef(), aside: aside({ until: undefined }) } },
+    'another step set aside': { latest: { ...mainRef(), aside: aside({ step: 'J-wallet-05#4' }) } },
+    'no main run': { latest: null },
+    'a main run with unreadable inputs': { latest: { ...mainRef({ problems: ['x'] }), aside: aside() } },
+    'the pull request touches its journey': { touches: { ...area(['J-wallet-05'], []), shared: false } },
+    'a test file the shards read': { touches: { ...area([], ['apps/customer/tests/real-app/helpers/login.mjs']), shared: false } },
+    'shared setup': { touches: { ...away, shared: true } },
+  };
+  for (const [why, over] of Object.entries(held)) assert.equal(go(over).blocking.length, 1, why);
+});
+
+// Catches: a list a pull request wrote itself, or one main could not finish, excusing a failure.
+test("the set-aside list is read only from a finished run on main's own branch", () => {
+  const read = (list) => asideOfArtifact('z', () => JSON.stringify(list));
+  const main = { ref: 'refs/heads/main', steps: aside() };
+  assert.deepEqual(read(main), aside());
+  for (const bad of [{ ...main, ref: 'refs/pull/7/merge' }, { ...main, incomplete: true }, { ...main, steps: null }, null])
+    assert.deepEqual(read(bad), []);
+  assert.deepEqual(
+    asideOfArtifact('z', () => {
+      throw new Error('unzip: 11');
+    }),
+    [],
+  );
+});
+
+// Catches: the seal reading the set-aside list from the pull request's own run, or never reading main's.
+test("sealPull planted: a random failure main set aside lets an unrelated pull request merge; the pull request's own list never does", async () => {
+  const until = '2126-01-01T00:00:00.000Z';
+  const seal = ({ files = ['services/svc-bank/src/main.ts'], onMain = aside({ until }), own = [], newest = { ...clean, lastPass: {} } }) =>
+    sealPull({
+      repo: REPO,
+      number: 7,
+      sha: HEAD,
+      io: {
+        pull: async () => ({ state: 'open', head: { sha: HEAD }, base: { sha: MAIN_SHA }, title: 'svc-bank: a fix', body: '' }),
+        runs: async () => [run(1)],
+        reportOf: reports({
+          1: { ...fullRep, ran: ['J-bank-13.pw.mjs', 'J-wallet-05.pw.mjs', ...CANARY], aside: own },
+          50: { ...fullRep, aside: [] },
+          60: { ...fullRep, aside: onMain },
+        }),
+        files: async () => files,
+        text: async () => 'test(`${J} #1 opens`, async () => {}); test(`${J} #3 sends`, async () => {});',
+        verdictOf: async (_rep, r) => (r.id === 60 ? newest : r.id === 50 ? { ...clean, lastPass: {} } : dirty),
+        mainRuns: async () => [mainRun(50), mainRun(60, { head_sha: NEW_MAIN, created_at: '2026-11-12T10:00:00Z' })],
+        contains: async (sha, head) => sha === MAIN_SHA && head === HEAD,
+        mergeBase: async () => MAIN_SHA,
+        rangeOf: async () => ({ files: [], commits: 0, short: false }),
+      },
+    });
+  const ok = await seal({});
+  assert.equal(ok.ok, true, ok.lines.join('\n'));
+  assert.match(ok.lines.join('\n'), /J-wallet-05#3 is red on this head and inherited: it fails at random on main too/);
+  assert.equal((await seal({ onMain: [] })).ok, false, 'not set aside on main');
+  assert.equal((await seal({ onMain: [], own: aside({ until }) })).ok, false, "the pull request's own run says so, main doesn't");
+  assert.equal((await seal({ files: ['apps/customer/tests/real-app/J-wallet-05.pw.mjs'] })).ok, false, 'its own test changed');
+});
+
 test("sealPull judges tooling by the head's tree, as the run's planner picks: unreached runs none; reached, unscanned or a failed scan keep the bounded set", async () => {
   const seen = [];
   const io = (toolingReach) => ({
@@ -3781,6 +3866,7 @@ test("moneyAt reads the money rule a checkout holds, as rootInputs does (the sea
   const text = async (p) => readFileSync(at(p), 'utf8');
   const here = rootInputs(root).money;
   assert.deepEqual(await moneyAt({ list, blobs, text }), here);
+  const withoutMarks = async (p) => JSON.stringify(JSON.parse(await text(p)), (k, v) => (k === 'money' ? undefined : v));
   const admin = (has) => async (paths) => {
     const m = await blobs(paths);
     const pkg = JSON.parse(m.get('apps/admin/package.json'));
@@ -3790,8 +3876,8 @@ test("moneyAt reads the money rule a checkout holds, as rootInputs does (the sea
     m.set('apps/admin/package.json', JSON.stringify(pkg));
     return m;
   };
-  const withIt = await moneyAt({ list, blobs: admin(true), text });
-  const without = await moneyAt({ list, blobs: admin(false), text });
+  const withIt = await moneyAt({ list, blobs: admin(true), text: withoutMarks });
+  const without = await moneyAt({ list, blobs: admin(false), text: withoutMarks });
   const moved = Object.keys(withIt).filter((k) => withIt[k] !== without[k]);
   assert.ok(moved.length > 0 && moved.every((k) => withIt[k] && !without[k]), 'the admin manifest is read');
   await assert.rejects(moneyAt({ list, blobs, text: async () => null }), /journeys\.json could not be read/);
@@ -4831,15 +4917,28 @@ test('sealPull blocks stale-main crossing PRs (#4834 #15134->#15315, #15322->#15
     [],
     'two services that every journey starts do not cross by that alone',
   );
-  for (const [pr, main] of [
-    [['services/svc-pay/src/index.ts'], ['packages/contracts/src/identity.ts']],
-    [['packages/contracts/src/identity.ts'], ['services/svc-pay/src/index.ts']],
+  for (const [code, under] of [
+    ['services/svc-pay/src/index.ts', 'packages/contracts/src/identity.ts'],
+    ['services/svc-pay/src/index.ts', 'packages/ledger-client/src/index.ts'],
+    ['crates/svc-bank/src/lib.rs', 'packages/ledger-client/src/index.ts'],
+    ['services/svc-pay/src/index.ts', 'crates/svc-ledger/src/lib.rs'],
+    ['crates/svc-bank/src/lib.rs', 'crates/service-kit/src/lib.rs'],
+    ['services/svc-pay/src/index.ts', 'packages/market-data/src/index.ts'],
   ])
-    assert.deepEqual(
-      staleCrossing(pr, main),
-      ['contracts-vs-service'],
-      'a service proven against the old contract is proven again once the contract changes, whichever side changed it',
-    );
+    for (const [pr, main] of [
+      [code, under],
+      [under, code],
+    ])
+      assert.match(
+        staleCrossing([pr], [main]).join(),
+        /^depends\(/,
+        `${code} was proven on the old ${under}, so it is proven again once that changes, whichever side changed it`,
+      );
+  assert.deepEqual(
+    staleCrossing(['services/svc-support/src/index.ts'], ['crates/svc-ledger/src/lib.rs']),
+    [],
+    'a service that never reaches the ledger does not cross it',
+  );
   assert.match(
     staleCrossing(
       ['services/svc-identity/src/index.ts', 'packages/contracts/src/identity.ts'],

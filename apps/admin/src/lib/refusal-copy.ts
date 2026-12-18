@@ -1229,6 +1229,36 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     body: 'svc-p2p has an empty moderator list, so it refuses every dispute action rather than guess who may act.',
     next: 'Nothing was changed. Tell engineering.',
   },
+  'p2p.dispute_resolve_no_four_eyes': {
+    title: 'This ruling has no second person’s approval',
+    body: 'svc-p2p records a ruling on a contract escrow only with an approval that a different person gave.',
+    next: 'Nothing was changed. Ask for the approval, then run the request.',
+  },
+  'p2p.dispute_resolve_approval_mismatch': {
+    title: 'That approval is for a different ruling',
+    body: 'The approval svc-p2p found is not for this dispute, this winner and this reason, so nothing was ruled.',
+    next: 'Nothing was changed. Start a new request.',
+  },
+  'p2p.dispute_resolve_approval_consumed': {
+    title: 'That approval was already used',
+    body: 'An approval works once.',
+    next: 'Read the dispute again: the ruling may already be recorded.',
+  },
+  'p2p.contract_escrow_unavailable': {
+    title: 'The escrow contract could not be read',
+    body: 'svc-p2p reads a contract deal from the chain before anyone rules on it, and it could not.',
+    next: 'Nothing was changed. Try again in a moment.',
+  },
+  'p2p.escrow_deal_mismatch': {
+    title: 'The contract deal does not match this order',
+    body: 'svc-p2p read the deal and could not tie it to this order, so it recorded nothing.',
+    next: 'Nothing was changed. Tell engineering.',
+  },
+  'p2p.trade_terminal': {
+    title: 'This order has already closed',
+    body: 'The buyer and the seller ended the dispute themselves, or the ruling was carried out.',
+    next: 'Read the dispute list again. Nothing was changed.',
+  },
   'p2p.ruling_not_attributed': {
     title: 'This action must be tied to a person',
     body: 'svc-p2p only records a dispute action against a named person account, not a service or a key.',

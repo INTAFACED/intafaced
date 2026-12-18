@@ -133,6 +133,21 @@ export function RestrictionList({ restrictions, labelledBy }: { restrictions: re
             </a>
           </>
         );
+      case 'owner_after_ask':
+        return (
+          <>
+            {!r.lift.askedAt ? (
+              <Copy k="liftAsk" />
+            ) : r.lift.availableAt ? (
+              <Copy k="liftAsked" params={{ time: dates.stamp(r.lift.availableAt, timeZone) }} />
+            ) : (
+              <Copy k="liftWaitUnset" />
+            )}{' '}
+            <a className="app-link" href="/uc/safe">
+              {t('manageFreeze')}
+            </a>
+          </>
+        );
       case 'none':
         return <Copy k="liftNone" />;
       case 'owner_unlock':

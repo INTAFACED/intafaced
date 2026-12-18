@@ -1,5 +1,5 @@
 import { div, formatAmount, mul, parseAmount } from '@intafaced/money-math';
-import type { VenueRow } from './where-it-sits';
+import { orderLock, type VenueRow } from './where-it-sits';
 
 interface TileAmount {
   asset: string;
@@ -25,6 +25,7 @@ export interface Tile {
 export interface LockedPart {
   asset: string;
   amount: string;
+  orders?: number;
   kind: 'in-orders' | 'collateral' | 'stake' | 'delegated' | 'unstaking' | 'locked';
 }
 
@@ -69,7 +70,9 @@ function lockedPartsOf(rows: readonly VenueRow[]): LockedPart[] {
   for (const row of rows) {
     if (!isPositive(row.locked)) continue;
     if (!row.split) {
-      parts.push({ asset: row.asset, amount: row.locked, kind: 'locked' });
+      const { byOrders, rest } = orderLock(row);
+      if (isPositive(byOrders)) parts.push({ asset: row.asset, amount: byOrders, kind: 'in-orders', orders: row.orders.length });
+      if (isPositive(rest)) parts.push({ asset: row.asset, amount: rest, kind: 'locked' });
       continue;
     }
     const named: Array<[LockedPart['kind'], string | undefined]> = [

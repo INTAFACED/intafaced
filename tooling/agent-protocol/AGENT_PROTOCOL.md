@@ -8,7 +8,7 @@ Read `AGENTS.md` and the target service's `README.md`. If ambiguous, ship refuse
 
 ## 1 · Scope of a task
 
-One PR may carry one whole journey: every `services/*`, `packages/contracts` and `packages/events` change it needs (owner decision 2026-11-06, AGENTS.md, "The owner's decisions"). Money recipes in `packages/ledger-client` and the security services and packages (`services/svc-edge`, `svc-ops`, `svc-protocol`, `packages/auth`, `packages/config`, `packages/db`) still go in their own PR (same section).
+One PR may carry one whole journey: every `services/*`, `packages/contracts` and `packages/events` change it needs, money and security code included, when it can be reviewed and undone safely (AGENTS.md, "The owner's decisions").
 
 ## 2 · Hard prohibitions
 

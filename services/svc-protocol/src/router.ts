@@ -247,7 +247,7 @@ export interface ProtocolRouterDeps {
   swapPaymasterAddress?: () => string | null;
   feeRelay?: () => FeeRelaySetting | null;
   claimEscrow?: () => Address | null;
-  p2pEscrow?: () => { escrow: Address | null; mainnet: boolean };
+  p2pEscrow?: () => { escrow: Address | null; judge: Address | null; mainnet: boolean };
   venue?: () => Address | null;
   bridgeTransfers?: BridgeTransferStore;
   lendingMarket?: () => Address | null;
@@ -555,7 +555,7 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
         const account = toChecksum(input.account);
         const spec = createSessionSpec(sessionSpecFromWire(input.spec), {
           account,
-          now: Math.floor(Date.now() / 1000),
+          now: Math.floor((deps.now?.() ?? new Date()).getTime() / 1000),
         });
         const call = relay.buildSessionGrant(account, spec);
         return {
@@ -701,7 +701,7 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
 
     escrow: createEscrowRouter({
       chain: () => chain.client,
-      setting: () => ({ chainId: chain.config.chainId, ...(deps.p2pEscrow?.() ?? { escrow: null, mainnet: true }) }),
+      setting: () => ({ chainId: chain.config.chainId, ...(deps.p2pEscrow?.() ?? { escrow: null, judge: null, mainnet: true }) }),
       toTrpcError,
     }),
 

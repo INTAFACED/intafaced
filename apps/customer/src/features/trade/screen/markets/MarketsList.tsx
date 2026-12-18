@@ -1,13 +1,14 @@
 import { More } from '../../../../proto/box/Rows';
-import { venueSpark, MarketSpark } from '../../../../shared/MarketSpark';
+import { drawsSpark, venueSpark, MarketSpark } from '../../../../shared/MarketSpark';
 import { createContext, useContext, useId, useMemo, useState, type ReactNode } from 'react';
 import { Coin, Icon, Key, GridTable, type GridColumn, sortRows, type SortState } from '@intafaced/ui/app';
 import { num } from '../../../../data/figures';
 import { assetName, marketsCopy } from './copy';
-import { direction, isHiddenPath, navigate, type Decimal, type MarketData } from './deps';
+import { direction, isHiddenPath, marketName, navigate, type Decimal, type MarketData } from './deps';
 import { useDayLines, withDayRange, type DayLines } from './day-lines';
 import { Pct } from './parts';
 import {
+  baseName,
   displayName,
   entryTarget,
   fundingPlaces,
@@ -36,7 +37,7 @@ function FavoriteStar({ asset, favorite }: { asset: string; favorite: FavoriteCo
   const { t } = marketsCopy.useCopy();
   if ('signInHref' in favorite)
     return (
-      <a className="app-iconkey" href={favorite.signInHref} aria-label={t('Log in to star {asset}', { asset })}>
+      <a className="app-iconkey" href={favorite.signInHref} aria-label={t('Sign in to star {asset}', { asset })}>
         <Icon name="star" small />
       </a>
     );
@@ -123,7 +124,7 @@ function SparkCell({ symbol, label, trend }: { symbol: string; label: string; tr
   const { t } = marketsCopy.useCopy();
   const { lines, days } = useContext(SparkContext);
   const values = lines[symbol] ?? [];
-  if (values.length < 2) return <span className="app-sr">{t('No price history')}</span>;
+  if (!drawsSpark(values)) return <span className="app-sr">{t('No price history')}</span>;
   return (
     <span role="img" aria-label={label}>
       <MarketSpark {...venueSpark(days[symbol])} points={values} trend={trend === 'up' ? 'gain' : trend === 'down' ? 'loss' : 'flat'} />
@@ -253,13 +254,13 @@ export function MarketsList({
       cell: (entry) => {
         const { market } = entry;
         const target = targetOf(entry);
-        const full = assetName(market.base, copy);
+        const full = assetName(marketName(market.base), copy);
         const perp = isPerp(entry);
         const pair = (
           <>
             <span className="app-gridpair">
               <span data-testid="mkt-name__ticker">
-                {market.base}
+                {baseName(entry)}
                 <span data-testid="mkt-name__quote" className="app-t2">
                   {perp ? '-PERP' : `/${market.quote}`}
                 </span>
@@ -282,7 +283,7 @@ export function MarketsList({
         );
         return (
           <span className="app-gridasset">
-            <FavoriteStar asset={market.base} favorite={favorite(market)} />
+            <FavoriteStar asset={baseName(entry)} favorite={favorite(market)} />
             <Coin asset={market.base} />
             <span className="app-gridlines">
               {isAnnounced(market) || target === null ? (

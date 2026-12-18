@@ -1304,6 +1304,7 @@ describe('svc-p2p mount — the moderator queue', () => {
       settledAt: new Date('2026-08-04T02:00:00.000Z'),
     };
     const p2p = stubP2p({
+      getTrade: async () => resolvedTrade,
       resolveDispute: async () => resolvedTrade,
       getDispute: async () => ({ ...dispute, status: 'resolved' as const, resolution: 'release' as const }),
     });
@@ -1364,6 +1365,7 @@ describe('svc-p2p mount — the moderator queue', () => {
       settledAt: new Date('2026-08-04T02:00:00.000Z'),
     };
     const p2p = stubP2p({
+      getTrade: async () => resolvedTrade,
       resolveDispute: async () => resolvedTrade,
       getDispute: async () => ({ ...dispute, status: 'resolved' as const, resolution: 'refund' as const }),
     });

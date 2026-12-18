@@ -5,7 +5,7 @@ import { limitsOf, recordingSql } from './testing/sql-recorder-fixture.js';
 import { P2P_COPY, resolveP2pCopy } from './user-copy.js';
 
 describe('instruments.accessLog limit unset refuse', () => {
-  it('assertAccessLogLimit refuses blank / NaN / 0 — never invents 100', () => {
+  it('accessLogFor reads the log by the limit it was given, capped at 500', async () => {
     expect(() => assertAccessLogLimit(undefined)).toThrow(InstrumentError);
     expect(() => assertAccessLogLimit(Number.NaN)).toThrow(InstrumentError);
     expect(() => assertAccessLogLimit(0)).toThrow(InstrumentError);
@@ -18,24 +18,17 @@ describe('instruments.accessLog limit unset refuse', () => {
       expect((e as InstrumentError).message).toBe(resolveP2pCopy(P2P_COPY.accessLogLimitUnset));
       expect((e as InstrumentError).message).not.toMatch(/100-row|default 100/i);
     }
-  });
-
-  it('accessLogFor refuses without limit — never invents 100', async () => {
-    const instruments = new InstrumentService({} as never);
-    await expect(instruments.accessLogFor('owner')).rejects.toMatchObject({
-      code: 'p2p.access_log_limit_unset',
-    });
-    expect(assertAccessLogLimit(100)).toBe(100);
-  });
-
-  it('accepts owner-published 100 and caps at 500', () => {
+    {
+      const instruments = new InstrumentService({} as never);
+      await expect(instruments.accessLogFor('owner')).rejects.toMatchObject({
+        code: 'p2p.access_log_limit_unset',
+      });
+      expect(assertAccessLogLimit(100)).toBe(100);
+    }
     expect(assertAccessLogLimit(100)).toBe(100);
     expect(assertAccessLogLimit(1)).toBe(1);
     expect(assertAccessLogLimit(500)).toBe(500);
     expect(assertAccessLogLimit(501)).toBe(500);
-  });
-
-  it('accessLogFor reads the log by the limit it was given, capped at 500', async () => {
     const { sql, calls } = recordingSql();
     const instruments = new InstrumentService(sql);
     await expect(instruments.accessLogFor('owner')).rejects.toMatchObject({ code: 'p2p.access_log_limit_unset' });

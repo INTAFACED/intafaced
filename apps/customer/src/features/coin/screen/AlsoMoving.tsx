@@ -1,5 +1,5 @@
 import { More } from '../../../proto/box/Rows';
-import { MarketSpark } from '../../../shared/MarketSpark';
+import { drawsSpark, MarketSpark } from '../../../shared/MarketSpark';
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { Coin, Note, Row, Rows, type Trend } from '@intafaced/ui/app';
 import { coinCopy, coinName } from './copy';
@@ -7,8 +7,11 @@ import {
   ChartSourceContext,
   computeMovers,
   dec,
+  isHiddenPath,
   marketName,
+  marketVenue,
   num,
+  sharedNames,
   useChartCandles,
   useVenueChartMarkets,
   type Loadable,
@@ -34,14 +37,11 @@ function SparkScope({ venue, children }: { venue: boolean; children: ReactNode }
 
 function DayLine({ symbol, trend }: { symbol: string; trend: Trend }) {
   const candles = useChartCandles(symbol, '1h', 24);
-  if (candles.status !== 'ready' || candles.data.length < 2) return null;
+  if (candles.status !== 'ready') return null;
+  const points = candles.data.map((candle) => (candle.filled ? null : candle.c));
+  if (!drawsSpark(points)) return null;
   return (
-    <MarketSpark
-      points={candles.data.map((candle) => (candle.filled ? null : candle.c))}
-      times={candles.data.map((c) => c.t)}
-      opening={candles.data.find((c) => !c.filled)?.o}
-      trend={trend}
-    />
+    <MarketSpark points={points} times={candles.data.map((c) => c.t)} opening={candles.data.find((c) => !c.filled)?.o} trend={trend} />
   );
 }
 
@@ -76,6 +76,7 @@ export function AlsoMoving({
     };
     return [...gainers, ...losers].sort((a, b) => (size(a) === size(b) ? 0 : size(a) > size(b) ? -1 : 1)).slice(0, SHOWN);
   }, [asset, markets, tickers]);
+  const shared = useMemo(() => sharedNames(markets.map((m) => m.symbol)), [markets]);
   const kinds = useMemo(() => new Map(markets.map((m) => [m.symbol, m])), [markets]);
   return (
     <section className="app-panel" aria-labelledby="coin-movers-title" data-testid="coin-movers">
@@ -97,13 +98,15 @@ export function AlsoMoving({
               const base = market?.base ?? row.symbol;
               const pct = dec(row.changePct24h);
               const trend: Trend = pct === null || pct === 0n ? 'flat' : pct > 0n ? 'gain' : 'loss';
-              const named = coinName(base, copy) ?? base;
+              const named = coinName(marketName(base), copy) ?? marketName(base);
+              const desk = `/trade/futures/${encodeURIComponent(row.symbol)}`;
+              const noCoinPage = marketVenue(row.symbol) !== null && !isHiddenPath(desk);
               return (
                 <li key={row.symbol} data-row="mover" className="bx-has-more" data-thing={`coin:${base}`}>
                   <Row
-                    href={`/coin/${encodeURIComponent(base)}`}
+                    href={noCoinPage ? desk : `/coin/${encodeURIComponent(base)}`}
                     lead={<Coin asset={base} />}
-                    name={marketName(row.symbol)}
+                    name={shared.has(marketName(row.symbol)) ? row.symbol : marketName(row.symbol)}
                     sub={perpetuals.has(row.symbol) ? named : t('{name}, spot', { name: named })}
                     trailing={<MoverLine symbol={row.symbol} trend={trend} />}
                     value={num.price(row.last)}

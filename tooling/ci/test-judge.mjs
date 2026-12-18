@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { moneyRule, manifestsAt } from './journey-verdict.mjs';
+import { moneyRule, manifestsAt, setAsideGuard } from './journey-verdict.mjs';
 import { JOURNEY_FILE, JUDGE_PATHS, judgedFile } from './judged-paths.mjs';
 import { fetchFailure } from './api-count.mjs';
 import { githubFetch } from './github-fetch.mjs';
@@ -105,21 +105,12 @@ export function setAsideDays(text) {
 }
 
 export function moneyGuard({ journeys, slices, manifests }) {
-  const money = moneyRule({ journeys, slices, manifests });
-  const touches = new Map(slices.map((x) => [x.id, x.touches ?? []]));
-  const safe = new Set();
-  for (const j of journeys)
-    for (const st of j.steps ?? []) {
-      const key = `${j.id}#${st.n}`;
-      const ids = st.slices ?? [];
-      const guarded =
-        (money[key] ?? true) ||
-        /^J-(wallet|bank|pay|p2p)-/.test(j.id) ||
-        j.id === 'J-ops-console-27' ||
-        ids.length === 0 ||
-        ids.some((id) => !(touches.get(id)?.length > 0));
-      if (!guarded) safe.add(`${j.id} #${st.n}`);
-    }
+  const guard = setAsideGuard({ journeys, slices, money: moneyRule({ journeys, slices, manifests }) });
+  const safe = new Set(
+    Object.entries(guard)
+      .filter(([, guarded]) => !guarded)
+      .map(([key]) => key.replace('#', ' #')),
+  );
   return (step) => !safe.has(normStep(step));
 }
 

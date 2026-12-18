@@ -202,6 +202,7 @@ export function P2POrder({
         {(trade) => {
           const seller = trade.sellerId === userId;
           const held = ['escrowed', 'fiat_sent', 'disputed'].includes(trade.status);
+          const onContract = trade.escrowKind === 'contract';
           return (
             <div className="lt-grid lt-grid-main-side">
               <div className="lt-col-main lt-stack">
@@ -262,11 +263,15 @@ export function P2POrder({
                           : trade.status === 'created'
                             ? 'created'
                             : trade.status === 'escrowed'
-                              ? 'sellerWaiting'
+                              ? onContract
+                                ? 'sellerWaitingContract'
+                                : 'sellerWaiting'
                               : trade.status === 'fiat_sent'
                                 ? 'buyerWaiting'
                                 : trade.status === 'disputed'
-                                  ? 'disputed'
+                                  ? onContract
+                                    ? 'disputedContract'
+                                    : 'disputed'
                                   : 'terminal'
                     }
                   />

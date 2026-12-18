@@ -34,7 +34,7 @@ import { shortAddress } from '../../protocol';
 import { WalletBar, useAsOfText, useTradingWallet } from '../../trade';
 import type { VenueUp } from '../../trade';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
-import { shortOrderId, type WalletRead } from './where-it-sits';
+import { orderLock, shortOrderId, type WalletRead } from './where-it-sits';
 import { whereCopy } from './where-it-sits-copy';
 import { assetName, moneyCopy } from './copy';
 import {
@@ -384,6 +384,7 @@ function Read({
                     venue={venue}
                     wallet={wallet}
                     partner={partnerWithdrawable}
+                    partnerAccount={partner}
                     deposits={deposits}
                     withdrawals={withdrawals}
                     hidden={hideBalances}
@@ -1068,7 +1069,7 @@ function VenueSource({
                             />
                           ) : null}
                         </ul>
-                      ) : nonZero(row.locked) ? (
+                      ) : nonZero(orderLock(row).rest) ? (
                         <p data-testid="source-venue-split-unknown">{t('Split not reported')}</p>
                       ) : null}
                       {row.orders.length > 0 ? (

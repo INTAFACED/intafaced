@@ -90,7 +90,7 @@ if (!(await postgresAvailable(TEST_URL))) {
       });
     });
 
-    it("the owner's freeze: frozen by you, blocks a new API key and every trade INTAFACED places, and lifts after the published wait", async () => {
+    it("the owner's freeze: frozen by you, blocks a new API key and every trade INTAFACED places; a compromise lifts the published wait after the ask, another reason after the freeze", async () => {
       const userId = await person();
       const done = await auth.selfFreeze({
         userId,
@@ -106,7 +106,7 @@ if (!(await postgresAvailable(TEST_URL))) {
           reasonCode: 'compromise',
           since: done.since.toISOString(),
           blocks: ['create_api_key', 'trade'],
-          lift: { by: 'owner_after_wait', availableAt: new Date(done.since.getTime() + 3600_000).toISOString() },
+          lift: { by: 'owner_after_ask', askedAt: null, availableAt: null },
           capability: null,
           owner: null,
         },
@@ -117,7 +117,19 @@ if (!(await postgresAvailable(TEST_URL))) {
       ]);
       expect(status.canStill).toContain('sign_in');
       const unpublished = accountStatusSchema.parse(await new AccountStatusDesk(db.sql, undefined, REASONS, LEVELS).read(userId, 'staff'));
-      expect(unpublished.restrictions[0]!.lift).toEqual({ by: 'owner_after_wait', availableAt: null });
+      expect(unpublished.restrictions[0]!.lift).toEqual({ by: 'owner_after_ask', askedAt: null, availableAt: null });
+      await db.sql`UPDATE account_self_freezes SET lift_asked_at = since WHERE user_id = ${userId}`;
+      const at = done.since.toISOString();
+      expect((await read(userId)).restrictions[0]!.lift).toEqual({
+        by: 'owner_after_ask',
+        askedAt: at,
+        availableAt: new Date(done.since.getTime() + 3600_000).toISOString(),
+      });
+      await db.sql`UPDATE account_self_freezes SET reason = 'temporary' WHERE user_id = ${userId}`;
+      expect((await read(userId)).restrictions[0]!.lift).toEqual({
+        by: 'owner_after_wait',
+        availableAt: new Date(done.since.getTime() + 3600_000).toISOString(),
+      });
     });
 
     it('a security lock names who set it and blocks the security changes and withdrawal addresses; an ended lock is gone', async () => {

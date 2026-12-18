@@ -22,13 +22,16 @@ vi.mock('../../trade', async (original) => {
   };
 });
 
-import { SourceActivity } from './SourceActivity';
+import { RecentSourceActivity, SourceActivity, SourceNote } from './SourceActivity';
 
 const STATUS = { available: true, test: true, chainId: 421614, venue: { id: 'test-venue', displayName: 'TEST venue' } } as never;
 const HASH = '0x' + 'ab'.repeat(32);
 const DEST = '0x00000000000000000000000000000000000000aa';
 
-function render(venue: unknown) {
+function render(
+  venue: unknown,
+  page = <SourceActivity status={STATUS} filters={NO_FILTERS} asset={null} hidden={false} source="venue" includeOrders={false} />,
+) {
   state.venue = venue;
   const win = new Window({ url: 'https://example.test/money/activity' });
   const prevLocation = globalThis.location;
@@ -57,7 +60,7 @@ function render(venue: unknown) {
                 userId: 'TEST-user',
               }}
             >
-              <SourceActivity status={STATUS} filters={NO_FILTERS} asset={null} hidden={false} source="venue" includeOrders={false} />
+              {page}
             </TestSessionProvider>
           </TestPolledProvider>
         </TestWalletProvider>
@@ -219,5 +222,26 @@ describe('Activity: venue withdrawals (#13167)', () => {
     const note = render(read({})).querySelector('[data-testid="money-source-note"][data-source="venue"]');
     expect(note?.textContent).not.toContain('publishes no list');
     expect(note?.textContent).not.toContain('couldn’t be read');
+  });
+});
+
+describe('Activity for someone with no partner account', () => {
+  // Catches: a sentence about a partner account the customer was never told of. It is only copy, so nothing else fails.
+  it('says nothing of a partner account in the empty pages or in the note under an unverified customer’s list', () => {
+    expect(render(read({})).body.textContent).not.toMatch(/partner account/i);
+    const recent = render(null, <RecentSourceActivity status={STATUS} hidden={false} count={5} />).body.textContent;
+    expect(recent).not.toMatch(/partner account/i);
+    const note = (code: string) =>
+      render(
+        null,
+        <SourceNote
+          kind="partner"
+          part={{ state: 'refused', code }}
+          words={{ reading: '', unread: '', off: null }}
+          onRetry={() => undefined}
+        />,
+      ).body.textContent;
+    expect(note('bank.capability_required')).toBe('');
+    expect(note('bank.capability_inactive')).toContain('Your partner account’s movements aren’t shown');
   });
 });

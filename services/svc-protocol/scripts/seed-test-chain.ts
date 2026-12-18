@@ -30,6 +30,8 @@ import {
 import { mnemonicToAccount } from 'viem/accounts';
 
 const PUBLIC_ANVIL_DEV_MNEMONIC = 'test test test test test test test test test test test junk';
+// LOCAL TEST the two support judges: anvil's public dev accounts 1 and 2.
+const TEST_ESCROW_JUDGES = [1, 2].map((addressIndex) => mnemonicToAccount(PUBLIC_ANVIL_DEV_MNEMONIC, { addressIndex }).address);
 
 export const TEST_TOKENS = {
   A: { address: '0x00000000000000000000000000000000000a11ce', name: 'TEST Token A', symbol: 'TESTA', decimals: 6 },
@@ -363,17 +365,22 @@ async function ensureAccountParts(
 }
 
 async function ensureP2pEscrow({ publicClient, walletClient }: Clients, out: string): Promise<Address | null> {
-  const record = JSON.parse(readFileSync(out, 'utf8')) as { p2pEscrow?: Address };
-  if (record.p2pEscrow) {
-    const code = await publicClient.getCode({ address: record.p2pEscrow });
-    if (code && code !== '0x') return null;
-  }
-  const a = artifact('SovereignEscrow');
-  const hash = await walletClient.deployContract({ abi: a.abi, bytecode: a.bytecode, args: [] });
-  const receipt = await publicClient.waitForTransactionReceipt({ hash });
-  if (receipt.status !== 'success' || !receipt.contractAddress) throw new Error(`P2P escrow deploy failed: ${hash}`);
-  writeFileSync(out, `${JSON.stringify({ ...JSON.parse(readFileSync(out, 'utf8')), p2pEscrow: receipt.contractAddress }, null, 2)}\n`);
-  return receipt.contractAddress;
+  const escrowArtifact = artifact('SovereignEscrow');
+  const record = JSON.parse(readFileSync(out, 'utf8')) as { p2pEscrow?: Address; p2pEscrowJudge?: Address };
+  const coded = async (address: Address | undefined) => (address ? ((await publicClient.getCode({ address })) ?? '0x') : '0x');
+  if ((await coded(record.p2pEscrow)) === escrowArtifact.deployedBytecode && (await coded(record.p2pEscrowJudge)) !== '0x') return null;
+  const deployed = async (a: Artifact, args: unknown[]) => {
+    const hash = await walletClient.deployContract({ abi: a.abi, bytecode: a.bytecode, args });
+    const receipt = await publicClient.waitForTransactionReceipt({ hash });
+    if (receipt.status !== 'success' || !receipt.contractAddress) throw new Error(`P2P escrow deploy failed: ${hash}`);
+    return receipt.contractAddress;
+  };
+  const p2pEscrow = await deployed(escrowArtifact, []);
+  const p2pEscrowJudge = await deployed(artifact('EscrowJudge'), [p2pEscrow, TEST_ESCROW_JUDGES]);
+  for (const judge of TEST_ESCROW_JUDGES)
+    await publicClient.request({ method: 'anvil_setBalance', params: [judge, toHex(parseUnits('10', 18))] } as never);
+  writeFileSync(out, `${JSON.stringify({ ...JSON.parse(readFileSync(out, 'utf8')), p2pEscrow, p2pEscrowJudge }, null, 2)}\n`);
+  return p2pEscrow;
 }
 
 export const CORE_WRITER = '0x3333333333333333333333333333333333333333' as Address;

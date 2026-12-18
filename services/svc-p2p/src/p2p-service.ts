@@ -822,7 +822,9 @@ export interface ContractEscrowTerms {
   token: string;
   units: string;
   buyerWallet: string;
-  disputeWindowSeconds: number;
+  paymentWindowSeconds: number | null;
+  escrow: string | null;
+  judge: string | null;
 }
 
 export interface ContractEscrow extends ContractEscrowTerms {
@@ -833,15 +835,18 @@ export interface ContractEscrow extends ContractEscrowTerms {
 export interface ContractDealRead {
   dealId: string;
   chainId: number;
+  escrow: string;
+  orderRef: string;
   seller: string;
   buyer: string;
   token: string;
   amount: string;
   arbiter: string | null;
-  disputeWindowSeconds: number;
-  disputeDeadline: number | null;
-  timeout: 'refund_seller' | 'release_buyer';
-  state: 'open' | 'locked' | 'disputed' | 'released' | 'refunded';
+  paymentWindowSeconds: number;
+  paymentDeadline: number | null;
+  state: 'open' | 'locked' | 'paid' | 'disputed' | 'released' | 'refunded';
+  disputedBy: string | null;
+  pendingRuling: { judge: string; releaseToBuyer: boolean } | null;
 }
 
 export interface DisputeRecord {
@@ -904,7 +909,9 @@ const TradeRow = z.object({
   contract_token: z.string().nullable().optional(),
   contract_units: z.string().nullable().optional(),
   contract_buyer_wallet: z.string().nullable().optional(),
-  contract_dispute_window_seconds: z.number().nullable().optional(),
+  contract_payment_window_seconds: z.number().nullable().optional(),
+  contract_escrow: z.string().nullable().optional(),
+  contract_judge: z.string().nullable().optional(),
   contract_deal_id: z.string().nullable().optional(),
   contract_seller_wallet: z.string().nullable().optional(),
 });
@@ -2874,7 +2881,7 @@ export class P2pService {
     tier?: string;
     quoteId?: string;
     shareToken?: string;
-    contract?: { chainId: number; token: string; decimals: number; buyerWallet: string; disputeWindowSeconds: number };
+    contract?: { chainId: number; token: string; decimals: number; buyerWallet: string; escrow: string; judge: string };
   }): Promise<TradeRecord> {
     this.assertTradingEnabled();
     if (!input.contract) this.assertLedgerEscrowOffered();
@@ -2916,7 +2923,7 @@ export class P2pService {
     tier?: string;
     quoteId?: string;
     shareToken?: string;
-    contract?: { chainId: number; token: string; decimals: number; buyerWallet: string; disputeWindowSeconds: number };
+    contract?: { chainId: number; token: string; decimals: number; buyerWallet: string; escrow: string; judge: string };
   }): Promise<TradeRecord> {
     const preview = await this.loadOfferRaw(input.offerId);
     await this.assertCounterpartyMayTrade(preview.makerId, input.takerId);
@@ -3027,8 +3034,8 @@ export class P2pService {
               id, offer_id, taker_id, maker_id, seller_id, buyer_id, asset, fiat_currency,
               amount, price, fiat_amount, method, fee_bps, status, deadlines, deadline_at, created_at,
               terms_snapshot, shared_from, release_window_seconds,
-              escrow_kind, contract_chain_id, contract_token, contract_units, contract_buyer_wallet,
-              contract_dispute_window_seconds
+              escrow_kind, contract_chain_id, contract_token, contract_units, contract_buyer_wallet, contract_escrow,
+              contract_judge
             )
             VALUES (
               ${input.tradeId}, ${offer.id}, ${input.takerId}, ${offer.makerId}, ${sellerId}, ${buyerId},
@@ -3038,7 +3045,8 @@ export class P2pService {
               'created', ${tx.json(deadlines as never)}, ${deadlineAt}, ${now},
               ${offer.terms}, ${sharedFrom}, ${offer.releaseWindowSeconds ?? null},
               ${input.contract ? 'contract' : 'ledger'}, ${input.contract?.chainId ?? null}, ${input.contract?.token ?? null},
-              ${contractUnits}, ${input.contract?.buyerWallet ?? null}, ${input.contract?.disputeWindowSeconds ?? null}
+              ${contractUnits}, ${input.contract?.buyerWallet ?? null}, ${input.contract?.escrow ?? null},
+              ${input.contract?.judge ?? null}
             )
             ON CONFLICT (id) DO NOTHING
             RETURNING *
@@ -3069,7 +3077,7 @@ export class P2pService {
 
             const settlement = attached.settlement ?? { instant: true };
             const cashRelease = attached.cashReleaseSeconds ?? null;
-            if (settlement.instant && cashRelease === null) return toTrade(inserted[0]);
+            if (settlement.instant && cashRelease === null && !input.contract) return toTrade(inserted[0]);
             if (!settlement.instant && offer.side === 'sell' && !offer.acceptsNonInstant) {
               throw new P2pError('This ad does not accept payment methods that are not instant', 'p2p.non_instant_not_accepted');
             }
@@ -3078,7 +3086,8 @@ export class P2pService {
               UPDATE p2p.p2p_trades
                  SET non_instant = ${!settlement.instant},
                      settlement_window_seconds = ${settlement.instant ? null : settlement.windowSeconds},
-                     cash_release_seconds = ${cashRelease}
+                     cash_release_seconds = ${cashRelease},
+                     contract_payment_window_seconds = ${input.contract ? paymentWindowOf(settlement, this.deadlines) : null}
                WHERE id = ${input.tradeId}
               RETURNING *
             `,
@@ -3386,10 +3395,11 @@ export class P2pService {
     );
   }
 
-  private async advanceToEscrowed(tx: Queryable, trade: TradeRecord): Promise<TradeRecord> {
+  private async advanceToEscrowed(tx: Queryable, trade: TradeRecord, contractDeadline?: Date): Promise<TradeRecord> {
     const now = await txNow(tx);
-    const window = trade.settlement.instant ? null : trade.settlement.windowSeconds;
-    const deadlineAt = deadlineFor('escrowed', now, window === null ? this.deadlines : { ...this.deadlines, paymentSeconds: window });
+    const deadlineAt =
+      contractDeadline ??
+      deadlineFor('escrowed', now, { ...this.deadlines, paymentSeconds: paymentWindowOf(trade.settlement, this.deadlines) });
     const deadlines = withDeadline(trade.deadlines, 'escrowed', deadlineAt);
     const next = TradeRow.array().parse(
       await tx`
@@ -3407,10 +3417,14 @@ export class P2pService {
   }
 
   async attachContractDeal(input: { tradeId: string; actorId: string; deal: ContractDealRead }): Promise<TradeRecord> {
-    return withSpan('p2p.attachContractDeal', async () =>
+    let markedNow = false;
+    let disputedNow = false;
+    const attached = await withSpan('p2p.attachContractDeal', async () =>
       transaction(
         this.sql,
         async (tx) => {
+          markedNow = false;
+          disputedNow = false;
           const trade = await this.lockTrade(tx, input.tradeId);
           if (trade.sellerId !== input.actorId && trade.buyerId !== input.actorId) throw unknownTrade(input.tradeId);
           if (trade.escrowKind !== 'contract' || !trade.contract) {
@@ -3427,26 +3441,38 @@ export class P2pService {
           const deal = input.deal;
           const wrong = [
             deal.chainId !== terms.chainId && 'network',
+            !sameAddress(deal.escrow, terms.escrow) && 'escrow contract',
+            deal.orderRef !== contractOrderRef(trade.id) && 'order',
             !sameAddress(deal.token, terms.token) && 'token',
             deal.amount !== terms.units && 'amount',
             !sameAddress(deal.buyer, terms.buyerWallet) && "buyer's wallet",
-            deal.arbiter !== null && 'arbiter',
-            deal.disputeWindowSeconds !== terms.disputeWindowSeconds && 'dispute window',
-            deal.timeout !== 'refund_seller' && 'timeout disposition',
+            !sameAddress(deal.arbiter, terms.judge) && 'support judge',
+            deal.paymentWindowSeconds !== terms.paymentWindowSeconds && 'payment window',
           ].filter((x): x is string => typeof x === 'string');
           if (wrong.length > 0) {
             throw new P2pError(`Deal ${deal.dealId} does not match this order: ${wrong.join(', ')}`, 'p2p.escrow_deal_mismatch');
           }
-          if (deal.state !== 'locked') {
+          if (deal.state === 'open' || deal.paymentDeadline === null) {
             throw new P2pError(
               `Deal ${deal.dealId} is ${deal.state}; the seller's coins must be locked in it before it can hold this order`,
               'p2p.escrow_deal_mismatch',
             );
           }
+          const paymentDeadline = new Date(deal.paymentDeadline * 1000);
+          if (!voidedWhileSellerLocked && deal.state === 'locked') {
+            const left = (paymentDeadline.getTime() - (await txNow(tx)).getTime()) / 1000;
+            if (left <= Math.max(0, deal.paymentWindowSeconds - this.deadlines.escrowSeconds)) {
+              throw new P2pError(
+                `Deal ${deal.dealId} was locked too long ago: the buyer would not have this order's payment window`,
+                'p2p.escrow_deal_mismatch',
+              );
+            }
+          }
           const [taken] = inlineSchema29.parse(
             await tx`
             SELECT id FROM p2p.p2p_trades
-             WHERE contract_chain_id = ${terms.chainId} AND contract_deal_id = ${deal.dealId}::numeric AND id <> ${trade.id}
+             WHERE contract_chain_id = ${terms.chainId} AND lower(contract_escrow) = ${deal.escrow.toLowerCase()}
+               AND contract_deal_id = ${deal.dealId}::numeric AND id <> ${trade.id}
           `,
           );
           if (taken) throw new P2pError(`Deal ${deal.dealId} already holds another order`, 'p2p.escrow_deal_mismatch');
@@ -3455,59 +3481,96 @@ export class P2pService {
                SET contract_deal_id = ${deal.dealId}::numeric, contract_seller_wallet = ${deal.seller}
              WHERE id = ${trade.id} AND contract_deal_id IS NULL
           `;
-          return voidedWhileSellerLocked ? this.lockTrade(tx, trade.id) : this.advanceToEscrowed(tx, trade);
+          if (voidedWhileSellerLocked) return this.lockTrade(tx, trade.id);
+          const escrowed = await this.advanceToEscrowed(tx, trade, paymentDeadline);
+          const applied = await this.applyDealState(tx, escrowed, deal);
+          markedNow = applied.status === 'fiat_sent';
+          disputedNow = applied.status === 'disputed';
+          return applied;
         },
         { isolation: 'read committed', maxAttempts: 5 },
       ),
     );
+    if (markedNow) await this.tellSellerFiatSent(attached);
+    if (disputedNow) await this.announceDispute(await this.getDispute(attached.id));
+    return attached;
   }
 
-  async syncContractDeal(input: { tradeId: string; actorId: string; deal: ContractDealRead }): Promise<TradeRecord> {
-    return withSpan('p2p.syncContractDeal', async () =>
+  async syncContractDeal(input: { tradeId: string; by: { party: string } | 'support'; deal: ContractDealRead }): Promise<TradeRecord> {
+    let markedNow = false;
+    let disputedNow = false;
+    const synced = await withSpan('p2p.syncContractDeal', async () =>
       transaction(
         this.sql,
         async (tx) => {
+          markedNow = false;
+          disputedNow = false;
           const trade = await this.lockTrade(tx, input.tradeId);
-          if (trade.sellerId !== input.actorId && trade.buyerId !== input.actorId) throw unknownTrade(input.tradeId);
+          if (input.by !== 'support' && trade.sellerId !== input.by.party && trade.buyerId !== input.by.party)
+            throw unknownTrade(input.tradeId);
           if (trade.escrowKind !== 'contract' || !trade.contract?.dealId) {
             throw new P2pError('This order is not held by a contract deal', 'p2p.escrow_deal_mismatch');
           }
-          if (trade.contract.dealId !== input.deal.dealId || trade.contract.chainId !== input.deal.chainId) {
+          if (
+            trade.contract.dealId !== input.deal.dealId ||
+            trade.contract.chainId !== input.deal.chainId ||
+            !sameAddress(trade.contract.escrow, input.deal.escrow)
+          ) {
             throw new P2pError(`Deal ${input.deal.dealId} does not hold this order`, 'p2p.escrow_deal_mismatch');
           }
-          const state = input.deal.state;
-          if (isTerminal(trade.status) || state === 'locked' || state === 'open') return trade;
-          const now = await txNow(tx);
-          if (state === 'disputed') {
-            if (trade.status === 'disputed') return trade;
-            assertTransition(trade.status, 'disputed');
-            const deadlineAt = new Date((input.deal.disputeDeadline ?? Math.floor(now.getTime() / 1000)) * 1000);
-            const [row] = TradeRow.array().parse(
-              await tx`
-              UPDATE p2p.p2p_trades
-                 SET status = 'disputed', deadline_at = ${deadlineAt},
-                     deadlines = ${tx.json(withDeadline(trade.deadlines, 'disputed', deadlineAt) as never)}
-               WHERE id = ${trade.id} AND status = ${trade.status}
-              RETURNING *
-            `,
-            );
-            if (!row) throw new P2pError(`Trade ${trade.id} moved while its deal was read`, 'p2p.trade_moved');
-            return toTrade(row);
-          }
-          const to: TradeStatus = state === 'released' ? 'released' : 'cancelled';
-          const resolution: TradeResolution = state === 'released' ? 'released' : 'refunded';
-          assertTransition(trade.status, to);
-          await this.writeDecision(tx, { trade, to, resolution, reason: `contract.${state}`, now });
-          const [row] = TradeRow.array().parse(
-            await tx`
-            UPDATE p2p.p2p_trades SET settled_at = ${now} WHERE id = ${trade.id} AND settled_at IS NULL RETURNING *
-          `,
-          );
-          return row ? toTrade(row) : this.lockTrade(tx, trade.id);
+          const applied = await this.applyDealState(tx, trade, input.deal);
+          markedNow = applied.status === 'fiat_sent' && trade.status !== 'fiat_sent';
+          disputedNow = applied.status === 'disputed' && trade.status !== 'disputed';
+          return applied;
         },
         { isolation: 'read committed', maxAttempts: 5 },
       ),
     );
+    if (markedNow) await this.tellSellerFiatSent(synced);
+    if (disputedNow) await this.announceDispute(await this.getDispute(synced.id));
+    return synced;
+  }
+
+  private async applyDealState(tx: Queryable, trade: TradeRecord, deal: ContractDealRead): Promise<TradeRecord> {
+    const { state } = deal;
+    if (isTerminal(trade.status) || state === 'locked' || state === 'open') return trade;
+    if (state === 'paid') {
+      if (trade.status !== 'escrowed') return trade;
+      return this.writeFiatSent(tx, trade);
+    }
+    const now = await txNow(tx);
+    if (state === 'disputed') {
+      if (trade.status === 'disputed') return trade;
+      assertTransition(trade.status, 'disputed');
+      const openedBy = sameAddress(deal.disputedBy, deal.buyer)
+        ? trade.buyerId
+        : sameAddress(deal.disputedBy, deal.seller)
+          ? trade.sellerId
+          : null;
+      if (openedBy === null) {
+        throw new P2pError(`Who disputed deal ${deal.dealId} could not be read from the chain; read it again`, 'p2p.escrow_deal_mismatch');
+      }
+      await this.writeDispute(tx, {
+        trade,
+        disputeId: crypto.randomUUID(),
+        openedBy,
+        origin: 'party',
+        reason: 'Opened on the escrow contract, from their own wallet',
+        opening: [],
+        now,
+      });
+      return this.lockTrade(tx, trade.id);
+    }
+    const to: TradeStatus = state === 'released' ? 'released' : 'cancelled';
+    const resolution: TradeResolution = state === 'released' ? 'released' : 'refunded';
+    assertTransition(trade.status, to);
+    await this.writeDecision(tx, { trade, to, resolution, reason: `contract.${state}`, now });
+    const [row] = TradeRow.array().parse(
+      await tx`
+      UPDATE p2p.p2p_trades SET settled_at = ${now} WHERE id = ${trade.id} AND settled_at IS NULL RETURNING *
+    `,
+    );
+    return row ? toTrade(row) : this.lockTrade(tx, trade.id);
   }
 
   private async voidUnfundedContractOrder(tradeId: string): Promise<void> {
@@ -3538,34 +3601,17 @@ export class P2pService {
           }
           assertTransition(trade.status, 'fiat_sent');
 
-          const now = await txNow(tx);
-          const adWindow = trade.releaseWindowSeconds ? Math.min(trade.releaseWindowSeconds, this.deadlines.releaseSeconds) : null;
-          const own = [trade.cashReleaseSeconds, adWindow].filter((s): s is number => typeof s === 'number' && s > 0);
-          const released =
-            own.length > 0 ? new Date(now.getTime() + Math.min(...own) * 1000) : deadlineFor('fiat_sent', now, this.deadlines)!;
-          const settledBy = trade.settlement.instant || !trade.deadlines.paymentBy ? null : new Date(trade.deadlines.paymentBy);
-          const deadlineAt = settledBy && settledBy > released ? settledBy : released;
-          const deadlines = withDeadline(trade.deadlines, 'fiat_sent', deadlineAt);
-
-          const rows = TradeRow.array().parse(
-            await tx`
-            UPDATE p2p.p2p_trades
-               SET status = 'fiat_sent', fiat_sent_at = ${now}, deadline_at = ${deadlineAt},
-                   deadlines = ${tx.json(deadlines as never)}
-             WHERE id = ${tradeId} AND status = ${trade.status}
-            RETURNING *
-          `,
-          );
-          await tx`
-            INSERT INTO p2p.fiat_sent_notices (trade_id, buyer_id, seller_id, marked_at)
-            VALUES (${tradeId}, ${trade.buyerId}, ${trade.sellerId}, ${now})
-            ON CONFLICT (trade_id) DO NOTHING
-          `;
-          return toTrade(rows[0]!);
+          assertLedgerEscrow(trade);
+          return this.writeFiatSent(tx, trade);
         },
         { isolation: 'read committed', maxAttempts: 5 },
       ),
     );
+    await this.tellSellerFiatSent(marked);
+    return marked;
+  }
+
+  private async tellSellerFiatSent(marked: TradeRecord): Promise<void> {
     try {
       await this.handOverFiatSentNotice({
         tradeId: marked.id,
@@ -3576,7 +3622,32 @@ export class P2pService {
     } catch (err) {
       recordSwallowed('p2p.trade_fiat_sent.publish', err);
     }
-    return marked;
+  }
+
+  private async writeFiatSent(tx: Queryable, trade: TradeRecord): Promise<TradeRecord> {
+    const now = await txNow(tx);
+    const adWindow = trade.releaseWindowSeconds ? Math.min(trade.releaseWindowSeconds, this.deadlines.releaseSeconds) : null;
+    const own = [trade.cashReleaseSeconds, adWindow].filter((s): s is number => typeof s === 'number' && s > 0);
+    const released = own.length > 0 ? new Date(now.getTime() + Math.min(...own) * 1000) : deadlineFor('fiat_sent', now, this.deadlines)!;
+    const settledBy = trade.settlement.instant || !trade.deadlines.paymentBy ? null : new Date(trade.deadlines.paymentBy);
+    const deadlineAt = settledBy && settledBy > released ? settledBy : released;
+    const deadlines = withDeadline(trade.deadlines, 'fiat_sent', deadlineAt);
+
+    const rows = TradeRow.array().parse(
+      await tx`
+      UPDATE p2p.p2p_trades
+         SET status = 'fiat_sent', fiat_sent_at = ${now}, deadline_at = ${deadlineAt},
+             deadlines = ${tx.json(deadlines as never)}
+       WHERE id = ${trade.id} AND status = ${trade.status}
+      RETURNING *
+    `,
+    );
+    await tx`
+      INSERT INTO p2p.fiat_sent_notices (trade_id, buyer_id, seller_id, marked_at)
+      VALUES (${trade.id}, ${trade.buyerId}, ${trade.sellerId}, ${now})
+      ON CONFLICT (trade_id) DO NOTHING
+    `;
+    return toTrade(rows[0]!);
   }
 
   private async handOverFiatSentNotice(notice: { tradeId: string; buyerId: string; sellerId: string; markedAt: Date }): Promise<void> {
@@ -4157,46 +4228,74 @@ export class P2pService {
             'p2p.dispute_before_settlement',
           );
         }
-        const deadlineAt = deadlineFor('disputed', now, this.deadlines);
-        const deadlines = withDeadline(trade.deadlines, 'disputed', deadlineAt);
-        const chatThreadId = trade.chatThreadId ?? crypto.randomUUID();
-
-        const opening = envelopesFor(supplied, input.openedBy, now, 0);
-
-        const rows = DisputeRow.array().parse(
-          await tx`
-          INSERT INTO p2p.p2p_disputes (id, trade_id, opened_by, opened_via, reason, evidence, status, deadline_at, opened_at, chat_thread_id)
-          VALUES (
-            ${disputeId}, ${input.tradeId}, ${input.openedBy}, ${origin}, ${input.reason ?? ''},
-            ${tx.json(opening as never)}, 'open', ${deadlineAt}, ${now}, ${chatThreadId}
-          )
-          ON CONFLICT (trade_id) DO NOTHING
-          RETURNING *
-        `,
-        );
-
-        if (!rows[0]) throw new P2pError(`Trade ${input.tradeId} already has a dispute`, 'p2p.dispute_already_open');
-        if (!rows[0].chat_thread_id) {
-          throw new P2pError('This trade has no chat thread to attach the dispute to', 'p2p.chat_thread_unset');
-        }
-
-        await tx`
-          UPDATE p2p.p2p_trades
-             SET status = 'disputed',
-                 deadline_at = ${deadlineAt},
-                 deadlines = ${tx.json(deadlines as never)},
-                 chat_thread_id = COALESCE(chat_thread_id, ${chatThreadId}::uuid)
-           WHERE id = ${input.tradeId}
-        `;
-
-        await this.bumpReputation(tx, trade.sellerId, 'disputed');
-        await this.bumpReputation(tx, trade.buyerId, 'disputed');
-
-        return toDispute(rows[0]);
+        return this.writeDispute(tx, {
+          trade,
+          disputeId,
+          openedBy: input.openedBy,
+          origin,
+          reason: input.reason ?? '',
+          opening: envelopesFor(supplied, input.openedBy, now, 0),
+          now,
+        });
       },
       { isolation: 'read committed', maxAttempts: 5 },
     );
 
+    await this.announceDispute(dispute);
+
+    return dispute;
+  }
+
+  private async writeDispute(
+    tx: Queryable,
+    input: {
+      trade: TradeRecord;
+      disputeId: string;
+      openedBy: string;
+      origin: 'party' | 'timeout';
+      reason: string;
+      opening: readonly EvidenceEnvelope[];
+      now: Date;
+    },
+  ): Promise<DisputeRecord> {
+    const { trade, now } = input;
+    const deadlineAt = deadlineFor('disputed', now, this.deadlines);
+    const deadlines = withDeadline(trade.deadlines, 'disputed', deadlineAt);
+    const chatThreadId = trade.chatThreadId ?? crypto.randomUUID();
+
+    const rows = DisputeRow.array().parse(
+      await tx`
+      INSERT INTO p2p.p2p_disputes (id, trade_id, opened_by, opened_via, reason, evidence, status, deadline_at, opened_at, chat_thread_id)
+      VALUES (
+        ${input.disputeId}, ${trade.id}, ${input.openedBy}, ${input.origin}, ${input.reason},
+        ${tx.json(input.opening as never)}, 'open', ${deadlineAt}, ${now}, ${chatThreadId}
+      )
+      ON CONFLICT (trade_id) DO NOTHING
+      RETURNING *
+    `,
+    );
+
+    if (!rows[0]) throw new P2pError(`Trade ${trade.id} already has a dispute`, 'p2p.dispute_already_open');
+    if (!rows[0].chat_thread_id) {
+      throw new P2pError('This trade has no chat thread to attach the dispute to', 'p2p.chat_thread_unset');
+    }
+
+    await tx`
+      UPDATE p2p.p2p_trades
+         SET status = 'disputed',
+             deadline_at = ${deadlineAt},
+             deadlines = ${tx.json(deadlines as never)},
+             chat_thread_id = COALESCE(chat_thread_id, ${chatThreadId}::uuid)
+       WHERE id = ${trade.id}
+    `;
+
+    await this.bumpReputation(tx, trade.sellerId, 'disputed');
+    await this.bumpReputation(tx, trade.buyerId, 'disputed');
+
+    return toDispute(rows[0]);
+  }
+
+  private async announceDispute(dispute: DisputeRecord): Promise<void> {
     await this.bus.publish(
       'p2pTradeDisputed',
       {
@@ -4208,8 +4307,6 @@ export class P2pService {
       },
       { idempotencyKey: `p2p.dispute:${dispute.id}` },
     );
-
-    return dispute;
   }
 
   async appendDisputeEvidence(input: { tradeId: string; actorId: string; evidence: readonly unknown[] }): Promise<DisputeRecord> {
@@ -4256,11 +4353,11 @@ export class P2pService {
 
   async listDisputes(input: {
     moderatorId: string;
-    status?: 'open' | 'resolved';
+    status?: 'open' | 'resolved' | 'unsigned';
     limit?: number;
     cursor?: string | null;
   }): Promise<{ disputes: DisputeRecord[]; nextCursor: string | null }> {
-    const status = input.status ?? 'open';
+    const status = input.status === 'unsigned' ? 'resolved' : (input.status ?? 'open');
     const limit = assertDisputeListLimit(input.limit);
     const after = assertDisputeCursor(input.cursor ?? null);
 
@@ -4269,6 +4366,7 @@ export class P2pService {
       WITH page AS (
         SELECT id FROM p2p.p2p_disputes
          WHERE status = ${status}
+           AND (${input.status === 'resolved'} OR ${orderStillOpen(this.sql)})
            AND (
              ${after}::uuid IS NULL
              OR (deadline_at, id) > (
@@ -4319,7 +4417,7 @@ export class P2pService {
         count(*) FILTER (WHERE deadline_at <= now()) AS overdue,
         count(*) FILTER (WHERE escalated_at IS NOT NULL) AS escalated,
         count(*) FILTER (WHERE last_seen_by_moderator_at IS NULL) AS never_seen
-      FROM p2p.p2p_disputes WHERE status = 'open'
+      FROM p2p.p2p_disputes WHERE status = 'open' AND ${orderStillOpen(this.sql)}
     `,
     );
     const row = rows[0]!;
@@ -4373,6 +4471,7 @@ export class P2pService {
         resolution: input.resolution,
       },
       async () => {
+        let onContract = false;
         const disputeId = await transaction(
           this.sql,
           async (tx) => {
@@ -4390,6 +4489,13 @@ export class P2pService {
 
             const to: TradeStatus = input.resolution === 'release' ? 'released' : 'cancelled';
             assertTransition(trade.status, to);
+            onContract = trade.escrowKind === 'contract';
+            if (onContract && !fourEyes) {
+              throw new P2pError(
+                'p2p.dispute_resolve_no_four_eyes — a ruling on a contract escrow always needs a second person',
+                'p2p.dispute_resolve_no_four_eyes',
+              );
+            }
 
             const now = await txNow(tx);
 
@@ -4404,13 +4510,15 @@ export class P2pService {
             const loser = input.resolution === 'release' ? trade.sellerId : trade.buyerId;
             await this.bumpReputation(tx, loser, 'dispute_lost');
 
-            await this.writeDecision(tx, {
-              trade,
-              to,
-              resolution: input.resolution === 'release' ? 'released' : 'refunded',
-              reason: `moderator:${input.resolution}`,
-              now,
-            });
+            if (!onContract) {
+              await this.writeDecision(tx, {
+                trade,
+                to,
+                resolution: input.resolution === 'release' ? 'released' : 'refunded',
+                reason: `moderator:${input.resolution}`,
+                now,
+              });
+            }
 
             if (fourEyes && input.consumeApproval) {
               await input.consumeApproval({ disputeId: dispute.id, winner, note });
@@ -4434,7 +4542,7 @@ export class P2pService {
           { idempotencyKey: `p2p.dispute.resolved:${disputeId}` },
         );
 
-        return this.settle(input.tradeId);
+        return onContract ? this.getTrade(input.tradeId) : this.settle(input.tradeId);
       },
     );
   }
@@ -4776,8 +4884,9 @@ export class P2pService {
       await this.sql`
       SELECT id, status FROM p2p.p2p_trades
        WHERE deadline_at IS NOT NULL AND deadline_at <= ${at} AND resolution IS NULL
-         -- RC-p2p-02: past \`created\` a contract order's clock is the contract's; the sweep never touches it.
-         AND (escrow_kind = 'ledger' OR status = 'created')
+         -- RC-p2p-02: a contract order's payment clock is the contract's; the sweep only voids an unfunded one and
+         -- escalates a dispute nobody has ruled on.
+         AND (escrow_kind = 'ledger' OR status IN ('created', 'disputed'))
        ORDER BY deadline_at ASC
        LIMIT ${lim}
     `,
@@ -6179,13 +6288,21 @@ function toTrade(row: TradeRow): TradeRecord {
             token: row.contract_token!,
             units: String(row.contract_units),
             buyerWallet: row.contract_buyer_wallet!,
-            disputeWindowSeconds: Number(row.contract_dispute_window_seconds),
+            paymentWindowSeconds: row.contract_payment_window_seconds ?? null,
+            escrow: row.contract_escrow ?? null,
+            judge: row.contract_judge ?? null,
             dealId: row.contract_deal_id === null || row.contract_deal_id === undefined ? null : String(row.contract_deal_id),
             sellerWallet: row.contract_seller_wallet ?? null,
           }
         : null,
   };
 }
+
+function paymentWindowOf(settlement: MethodSettlement, deadlines: DeadlinePolicy): number {
+  return (settlement.instant ? null : settlement.windowSeconds) ?? deadlines.paymentSeconds;
+}
+
+export const contractOrderRef = (tradeId: string): string => `0x${createHash('sha256').update(tradeId.toLowerCase()).digest('hex')}`;
 
 function assertLedgerEscrow(trade: Pick<TradeRecord, 'id' | 'escrowKind'>): void {
   if (trade.escrowKind === 'contract')
@@ -6204,6 +6321,9 @@ export function contractUnitsOf(amount: Amount, decimals: number): string {
 
 const sameAddress = (a: string | null | undefined, b: string | null | undefined) =>
   typeof a === 'string' && typeof b === 'string' && a.toLowerCase() === b.toLowerCase();
+
+const orderStillOpen = (sql: Queryable) =>
+  sql`EXISTS (SELECT 1 FROM p2p.p2p_trades t WHERE t.id = p2p_disputes.trade_id AND t.resolution IS NULL)`;
 
 function toDispute(row: DisputeRow): DisputeRecord {
   return {

@@ -759,7 +759,8 @@ export function moneyGate({ sha, served, runOf, historyOf, money }) {
   const before = th.runs[s.id]?.passed ?? historyOf(s)?.runs?.[s.id]?.passed;
   if (!Array.isArray(before))
     return { ok: false, why: `run ${s.run_number} on the build served, ${short(served)}, stored no passes (${HISTORY_FILE})` };
-  const lost = moneyLost(before, passed, money);
+  const { leftForNight = [] } = th.runs[t.id];
+  const lost = moneyLost(before, [...passed, ...leftForNight], money);
   if (!lost.length) return { ok: true, why: `run ${t.run_number} passes every money step run ${s.run_number} on the build served passed` };
   const named = `${lost.slice(0, 5).join(', ')}${lost.length > 5 ? ` and ${lost.length - 5} more` : ''}`;
   return {

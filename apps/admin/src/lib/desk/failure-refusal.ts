@@ -18,7 +18,11 @@ const PERMISSION_NAME: Readonly<Record<string, string>> = {
   ops: 'operations',
 };
 
-export function failureRefusal(service: string, module: CallModule, failure: FounderCallFailure<unknown>): ExecuteReply {
+export function failureRefusal(
+  service: string,
+  module: CallModule,
+  failure: FounderCallFailure<unknown>,
+): Extract<ExecuteReply, { ok: false }> {
   switch (failure.kind) {
     case 'forbidden': {
       const base = explainRefusal(failure.refusal.code ?? codeInText(failure.refusal.message), failure.refusal.status, false);

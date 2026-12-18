@@ -28,10 +28,39 @@ const JOURNEY_HEADING = /^##\s+(J-[a-z0-9-]+-\d+):\s+(.*)$/;
 const JOURNEY_FIELD = /^-\s+(Persona|Tier|Order|Deferred|Parked|Later):\s*(.*)$/;
 const STEP_ROW = /^\|\s*(\d+)\s*\|/;
 
+const MOVES_MONEY = new RegExp(
+  [
+    String.raw`\b(?:deposit|withdraw|transfer|refund|repay|borrow|lend|payout|disburse|liquidat|redeem|swap|stak|unstak|escrow|payroll|reversal|delegat(?:e|es|ed|ing|ion)\b[^|]*\b(?:stake|INT|token|validator))\w*\b`,
+    String.raw`\b(?:withdrew|deduct(?:s|ed|ions?)?|ruling posts|flatten\w*|top(?:s|ped|ping)? ?-?up|cash(?:es|ed)? out|partial(?:ly)? fill\w*)\b`,
+    String.raw`\bpa(?:y|ys|id|ying)\b`,
+    String.raw`\bpayments?\b`,
+    String.raw`\b(?:invest|captur|commit|contribut|accru|distribut|reimburs)(?:s|es|ed|e|ing)?\b[^|]*?(?:\d|\b(?:USD[CT]?|TEST|funds?|amounts?|rebate|fees?|rewards?)\b)`,
+    String.raw`\b(?:send|sends|sent|sending|move|moves|moved|moving|claims?|claimed|locks?|locked|holds?|held|releases?|released|reverses?|reversed|converts?|converted|charges?|charged|credits?|credited|debits?|debited|posts?|posted|settles?|settled|mints?|minted|burns?|burned|bridges?|bridged|pulls?|pulled|collects?|collected)\b[^|]*?\b(?:USDC|USDT|BTC|ETH|EUR|USD|TEST|SOL|INTA?|money|funds?|balances?|coins?|tokens?|collateral|margin|amounts?|fees?|ledger|wallet|stake|rewards?|commission|cards?|journal|transaction)\b`,
+    String.raw`\b(?:places?|placed|placing|submits?|submitted|confirms?|confirmed|signs?|signed|cancels?|cancell?ed|cancelling|amends?|amended|edits?|replaces?|fills?|filled|rests?|resting|triggers?|triggered|executes?|executed|terminates?|terminated)\b[^|]*?\b(?:orders?|positions?|legs?|trades?|stop|take-profit|bids?|offers?|iceberg|quotes?)\b`,
+    String.raw`\borders?\b[^|]*?\b(?:placed|submitted|cancell?ed|amended|filled|fills|rests?|rejected|triggers?|once)\b`,
+    String.raw`\b(?:buys?|bought|buying|sells?|sold|selling|iceberg|TWAP|child orders?)\b`,
+    String.raw`\b(?:opens?|closes?|closed|reduces?|flattens?|reverses?)\b[^|]*?\b(?:positions?|long|short|perp)\b`,
+    String.raw`\b(?:confirms?|signs?|approves?)\b[^|]*\|[^|]*\b(?:once|balance|ledger)\b`,
+    String.raw`\bone (?:charge|send|claim|order|trade)\b`,
+    String.raw`\b(?:plac(?:es?|ed|ing)|spen(?:ds?|t|ding)|converts?|converted)\b`,
+    String.raw`\b(?:adds?|removes?|raises?|provides?)\b[^|]{0,25}\b(?:margin|collateral|liquidity|size)\b`,
+    String.raw`\b(?:one|two|each|no|second|the) (?:credit|debit|fill|capture|sweep|rebate)s?\b`,
+    String.raw`\b(?:chase|scale|bracket|block|opening|reducing|market|limit|stop) (?:orders?|fill)\b`,
+    String.raw`\breconcil\w*\b|\bnets? to zero\b|\bnetting\b|\bto the cent\b`,
+  ].join('|'),
+  'i',
+);
+const FINISHES = /\b(?:confirm(?:s|ed|ing)?|signs?(?! (?:in|out|up|that)\b)|captures?|releases?|terminates?|allocates?|renews?|sweeps?)\b/i;
+export function markMoney(journey, words) {
+  for (const st of journey.steps) st.money = MOVES_MONEY.test(words.get(st).join(' | '));
+  if (journey.steps.some((st) => st.money)) for (const st of journey.steps) st.money ||= FINISHES.test(words.get(st)[0]);
+}
+
 const isListed = (id, slices) => slices.some((s) => id === s || id.startsWith(`${s}-`));
 
 export function parseJourneys(text, module, known = null, missing = []) {
   const journeys = [];
+  const words = new Map();
   let cur = null;
   for (const raw of text.split('\n')) {
     const line = raw.trimEnd();
@@ -92,9 +121,11 @@ export function parseJourneys(text, module, known = null, missing = []) {
           .replace(/;\s*was\b[^)]*\)/, ')')
           .trim();
       }
+      words.set(step, [does, cells[3] ?? '']);
       cur.steps.push(step);
     }
   }
+  for (const j of journeys) markMoney(j, words);
   return journeys;
 }
 
