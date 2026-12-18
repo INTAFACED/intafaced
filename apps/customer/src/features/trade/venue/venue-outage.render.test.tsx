@@ -12,23 +12,22 @@ const DOWN = { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down',
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
-  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
-  vi.restoreAllMocks();
 });
 
 describe('a venue outage on one desk', () => {
   // Catches: the futures desk showing "Venue simulator is down: Venue simulator is down (TEST switch)" four times, the adapter's raw text, with no next step.
   it('reads as one plain line with a Try again key, however many panels failed, and keeps the raw detail out of sight (#16141)', async () => {
     const retry = vi.fn();
+    const logged: string[] = [];
     await act(async () =>
       root.render(
-        <VenueOutageProvider retry={retry}>
+        <VenueOutageProvider retry={retry} log={(line) => logged.push(line)}>
           <ReadProblem failure={DOWN} venueName="TEST Venue" />
           <ReadProblem failure={DOWN} venueName="TEST Venue" />
           <ReadProblem failure={DOWN} venueName="TEST Venue" />
@@ -40,14 +39,15 @@ describe('a venue outage on one desk', () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]?.querySelector('p')?.textContent).toBe('TEST Venue isn’t answering. Nothing was changed there. Trying again.');
     expect(host.textContent).not.toContain('TEST switch');
-    expect(console.warn).toHaveBeenCalledWith('venue TEST Venue down: Venue simulator is down (TEST switch)');
+    expect(host.querySelectorAll('[data-testid="venue-read-missing"]'), 'the other panels say only that they are not read').toHaveLength(3);
+    expect(logged).toEqual(['venue TEST Venue down: Venue simulator is down (TEST switch)']);
     act(() => host.querySelector<HTMLButtonElement>('[data-testid="venue-read-retry"]')!.click());
     expect(retry).toHaveBeenCalledTimes(1);
   });
 
   it('moves the line to the next failed panel when the one showing it recovers', async () => {
     const view = (first: typeof DOWN | null) => (
-      <VenueOutageProvider retry={() => undefined}>
+      <VenueOutageProvider retry={() => undefined} log={() => undefined}>
         <div data-testid="first">
           <ReadProblem failure={first} venueName="TEST Venue" />
         </div>
@@ -66,7 +66,7 @@ describe('a venue outage on one desk', () => {
   it('a spent read limit says the venue is read again in a moment, not that it is down', async () => {
     await act(async () =>
       root.render(
-        <VenueOutageProvider retry={() => undefined}>
+        <VenueOutageProvider retry={() => undefined} log={() => undefined}>
           <ReadProblem
             failure={{ ...DOWN, message: 'the venue’s rate limit holds reads for 9 s more', retryAfterSeconds: 9 }}
             venueName="TEST Venue"

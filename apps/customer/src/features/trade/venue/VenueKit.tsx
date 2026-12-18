@@ -471,7 +471,7 @@ export function ReadProblem({
   const { t } = venueCopy.useCopy();
   const held = failure?.code === READS_HELD || (failure?.code === VENUE_DOWN && failure.retryAfterSeconds !== undefined);
   const outage = useVenueOutageLine(failure !== null && !held && failure.code === VENUE_DOWN);
-  useWhenSet(outage.shown && failure ? failure.message : null, (detail) => console.warn(`venue ${venueName} down: ${detail}`));
+  useWhenSet(outage.shown && failure ? failure.message : null, (detail) => outage.log(`venue ${venueName} down: ${detail}`));
   if (!failure) return null;
   if (held)
     return (
@@ -480,7 +480,12 @@ export function ReadProblem({
       </p>
     );
   if (failure.code === VENUE_DOWN) {
-    if (!outage.shown) return null;
+    if (!outage.shown)
+      return (
+        <p className="lt-quiet" data-testid="venue-read-missing">
+          {t('Not read')}
+        </p>
+      );
     return (
       <div className="lt-note lt-note-bad" role="alert" data-testid="venue-read-problem">
         <p>{t('Venue down', { venue: venueName })}</p>

@@ -33,6 +33,7 @@ export const venueCopy = defineCopy('trade.venue', {
 
   'Venue down': '{venue} isn’t answering. Nothing was changed there. Trying again.',
   'Try again': 'Try again',
+  'Not read': 'Not read.',
   'Venue unavailable': 'The venue is not answering: {detail}',
   'Venue refused': '{detail}',
   'Read failed': 'Couldn’t read the venue: {detail}',

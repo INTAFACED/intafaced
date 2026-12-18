@@ -1,22 +1,22 @@
-import { createContext, useContext, useId, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { reloadAllVenueReads } from './shared-read';
 
-// One desk shows a venue outage once: every panel whose read failed with venue_down asks for the line,
-// and only the first that asked draws it (#16141).
 type OutageStore = {
   readonly retry: () => void;
-  readonly subscribe: (listener: () => void) => () => void;
+  readonly log: (line: string) => void;
+  readonly listen: (listener: () => void) => () => void;
   readonly owner: () => string | null;
   readonly claim: (id: string) => () => void;
 };
 
-function outageStore(retry: () => void): OutageStore {
+function outageStore(retry: () => void, log: (line: string) => void): OutageStore {
   const queue: string[] = [];
   const listeners = new Set<() => void>();
   const tell = () => listeners.forEach((listener) => listener());
   return {
     retry,
-    subscribe: (listener) => {
+    log,
+    listen: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
@@ -36,19 +36,39 @@ function outageStore(retry: () => void): OutageStore {
 
 const OutageContext = createContext<OutageStore | null>(null);
 const NO_OWNER = () => null;
-const NO_SUBSCRIBE = () => () => undefined;
+const warn = (line: string) => console.warn(line);
 
-export function VenueOutageProvider({ children, retry = reloadAllVenueReads }: { children: ReactNode; retry?: () => void }) {
-  const [store] = useState(() => outageStore(retry));
+export function VenueOutageProvider({
+  children,
+  retry = reloadAllVenueReads,
+  log = warn,
+}: {
+  children: ReactNode;
+  retry?: () => void;
+  log?: (line: string) => void;
+}) {
+  const [store] = useState(() => outageStore(retry, log));
   return <OutageContext.Provider value={store}>{children}</OutageContext.Provider>;
 }
 
-/** Whether this panel draws the outage line, and the desk's one way to read the venue again. */
-export function useVenueOutageLine(down: boolean): { shown: boolean; retry: () => void } {
+export type OutageLine = { readonly shown: boolean; readonly retry: () => void; readonly log: (line: string) => void };
+
+export function useVenueOutageLine(down: boolean): OutageLine {
   const store = useContext(OutageContext);
   const id = useId();
-  const owner = useSyncExternalStore(store?.subscribe ?? NO_SUBSCRIBE, store?.owner ?? NO_OWNER, store?.owner ?? NO_OWNER);
-  useLayoutEffect(() => (store && down ? store.claim(id) : undefined), [store, down, id]);
-  if (!store) return { shown: down, retry: reloadAllVenueReads };
-  return { shown: down && owner === id, retry: store.retry };
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      if (!store) return () => undefined;
+      const stop = store.listen(listener);
+      const release = down ? store.claim(id) : undefined;
+      return () => {
+        release?.();
+        stop();
+      };
+    },
+    [store, down, id],
+  );
+  const owner = useSyncExternalStore(subscribe, store?.owner ?? NO_OWNER, store?.owner ?? NO_OWNER);
+  if (!store) return { shown: down, retry: reloadAllVenueReads, log: warn };
+  return { shown: down && owner === id, retry: store.retry, log: store.log };
 }

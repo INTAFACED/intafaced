@@ -239,10 +239,6 @@ function daySpan(pnl: PnlSeries | null): { from: { at: string; value: string }; 
   return from ? { from, last } : null;
 }
 
-/**
- * The day's P&L for a figure drawn over the day's line: since 00:00 UTC when the series has a point near it,
- * else since the day's first point, with that point's time as `since` (#16141).
- */
 export function dayPnlSince(pnl: PnlSeries | null): { change: string; since: string | null; sameDay: boolean } | null {
   const exact = dayPnl(pnl);
   if (exact !== null) return { change: exact, since: null, sameDay: true };

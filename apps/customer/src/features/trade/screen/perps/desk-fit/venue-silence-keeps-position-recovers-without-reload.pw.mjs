@@ -51,11 +51,14 @@ test('desk at 1440x900: the venue stops answering, the desk says so and keeps th
 
   const down = page.getByTestId('venue-read-problem');
   const warnedBefore = await down.allTextContents();
-  expect(warnedBefore.join(' ')).not.toMatch(/is down|hasn’t answered/);
+  expect(warnedBefore.join(' ')).not.toMatch(/isn’t answering|hasn’t answered/);
 
   silent = true;
-  await expect(positions.getByTestId('venue-read-problem')).toContainText('is down');
-  await expect(chart.getByTestId('venue-read-problem').first()).toBeVisible();
+  await expect(down).toHaveCount(1);
+  await expect(down).toContainText('isn’t answering');
+  const unread = (panel) => panel.getByTestId('venue-read-problem').or(panel.getByTestId('venue-read-missing')).first();
+  await expect(unread(positions)).toBeVisible();
+  await expect(unread(chart)).toBeVisible();
   await expect(row).toBeVisible();
   await expect(row.locator('[data-cell="size"]')).toHaveText(sizeBefore);
   await expect(positions.getByTestId('perps-empty-positions')).toHaveCount(0);
@@ -63,7 +66,7 @@ test('desk at 1440x900: the venue stops answering, the desk says so and keeps th
 
   await page.clock.setFixedTime(new Date(DEMO_NOW + 120_000));
   await expect(row).toHaveCount(0);
-  await expect(positions.getByTestId('venue-read-problem')).toBeVisible();
+  await expect(unread(positions)).toBeVisible();
   await expect(positions.getByTestId('perps-empty-positions')).toHaveCount(0);
   await expect(positions).not.toContainText(/no (open )?positions?\b/i);
   await expect(positions.getByTestId('venue-positions-loading')).toHaveCount(0);
