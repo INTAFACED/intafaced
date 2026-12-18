@@ -645,6 +645,7 @@ for (const [asset, symbol, price] of [
     await expect(page.getByTestId('stat-high')).toHaveText(/^[\d,]+\.\d{2}$/);
     await expect(page.getByTestId('stat-low')).toHaveText(/^[\d,]+\.\d{2}$/);
     expect(api.seen('venueChartCandles').some((call) => call.timeframe === '5m' && call.limit === 288)).toBe(true);
+    await expect(page.getByTestId('buy-button')).toHaveCount(0);
     const trade = page.getByTestId('trade-button');
     await expect(trade).toHaveText('Trade on the desk');
     await expect(trade).toHaveAttribute('href', `/trade/futures/${symbol}`);

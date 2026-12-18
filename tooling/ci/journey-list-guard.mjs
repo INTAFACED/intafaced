@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { finishLineProblems, liveJourneys } from '../scripts/roadmap.mjs';
+import { manifestsAt, moneyRule, setAsideGuard, touchRoot } from './journey-verdict.mjs';
 import { diffBase } from './ci-affected.mjs';
 import { linesOutsideCode } from './journey-seal.mjs';
 import { githubFetch } from './github-fetch.mjs';
@@ -41,6 +42,19 @@ export function retirements(body) {
   return { journeys, steps, problems };
 }
 
+export function unmarks(body) {
+  const said = new Map();
+  for (const line of linesOutsideCode(body)) {
+    const [, list, why] = /^Money-unmarked:\s*([^(]+)\((.*\S.*)\)\s*$/.exec(line) ?? [];
+    for (const [, id, nums] of (list ?? '').split(',').map((x) => ITEM.exec(x.trim()) ?? [])) {
+      if (!id) continue;
+      const ns = [...nums.matchAll(/#(\d+)/g)].map((x) => `${id}#${Number(x[1])}`);
+      for (const key of ns.length ? ns : [id]) said.set(key, why.trim());
+    }
+  }
+  return said;
+}
+
 export function shapeProblems(journeys) {
   if (!Array.isArray(journeys)) return [`${JOURNEYS_PATH} is not a list of journeys`];
   const out = [];
@@ -67,6 +81,26 @@ export function shapeProblems(journeys) {
     }
   }
   if (!out.length) out.push(...finishLineProblems(journeys));
+  return out;
+}
+
+export function sliceProblems(slices, base, exists) {
+  if (!Array.isArray(slices)) return ['it is not a list of slices'];
+  const had = new Set((base ?? []).flatMap((s) => s?.touches ?? []));
+  const real = (t) => {
+    const root = touchRoot(t);
+    return root !== null && (exists(root) || exists(root.replace(/^services\//, 'crates/')));
+  };
+  const out = [];
+  const ids = new Set();
+  for (const s of slices) {
+    if (typeof s?.id !== 'string' || ids.has(s.id)) out.push(`a slice has no id, or one used twice (${JSON.stringify(s?.id)})`);
+    ids.add(s?.id);
+    if (!Array.isArray(s?.touches)) out.push(`${s?.id} has no touches list`);
+    else
+      for (const t of s.touches)
+        if (!had.has(t) && !real(t)) out.push(`${s.id} touches ${JSON.stringify(t)}, which is no service, package or screen here`);
+  }
   return out;
 }
 
@@ -108,24 +142,58 @@ export function drops(base, head) {
   return { journeys: journeys.sort((a, b) => byKey(a.id, b.id)), steps: steps.sort((a, b) => byKey(a.key, b.key)) };
 }
 
-export function retireLine(d) {
-  const by = new Map(d.journeys.map((j) => [j.id, []]));
-  for (const { key } of d.steps) {
+export function unprotected(was, now, manifests) {
+  const rules = (lists) => {
+    const money = moneyRule({ ...lists, manifests });
+    return { money, guard: setAsideGuard({ ...lists, money }) };
+  };
+  const [a, b] = [rules(was), rules(now)];
+  const lost = (rule, key) => a[rule][key] === true && b[rule][key] === false;
+  return Object.keys(a.money)
+    .filter((key) => lost('money', key) || lost('guard', key))
+    .sort(byKey);
+}
+
+const does = (how) => (how === 'removed' ? 'removes it' : 'takes it out of the live count');
+const listed = (journeys, keys) => {
+  const by = new Map(journeys.map((id) => [id, []]));
+  for (const key of keys) {
     const [id, n] = key.split('#');
     if (!by.has(id)) by.set(id, []);
     by.get(id).push(`#${n}`);
   }
-  return `Journey-retired: ${[...by].map(([id, ns]) => [id, ...ns].join(' ')).join(', ')} (decision project-state#<n>)`;
+  return [...by].map(([id, ns]) => [id, ...ns].join(' ')).join(', ');
+};
+
+export function retireLine(d) {
+  const list = listed(
+    d.journeys.map((j) => j.id),
+    d.steps.map((s) => s.key),
+  );
+  return `Journey-retired: ${list} (decision project-state#<n>)`;
 }
 
-export async function judge({ base, head, slices, body }) {
-  const lines = [];
+export async function judge({ base, head, slices, slicesBase = slices, exists = () => true, manifests = new Map(), body }) {
+  const lines = sliceProblems(slices, slicesBase, exists).map((p) => `${SLICES_PATH}: ${p}`);
   const shape = shapeProblems(head);
   if (shape.length) return { ok: false, lines: shape.map((p) => `${JOURNEYS_PATH}: ${p}`) };
   for (const u of unknownSlices(head, slices)) lines.push(`${JOURNEYS_PATH} names a slice that isn't in ${SLICES_PATH}: ${u}`);
   const d = drops(base, head);
+  const unmarked = unprotected({ journeys: base, slices: slicesBase }, { journeys: head, slices }, manifests);
+  const text = d.journeys.length || d.steps.length || unmarked.length ? await (typeof body === 'function' ? body() : body) : '';
+  if (unmarked.length) {
+    const said = unmarks(text);
+    const why = (key) => said.get(key) ?? said.get(key.split('#')[0]);
+    for (const key of unmarked) if (why(key)) console.log(`journey-list-guard: ${key.replace('#', ' #')} no longer money: ${why(key)}`);
+    const silent = unmarked.filter((key) => !why(key));
+    for (const key of silent) lines.push(`${key.replace('#', ' #')} is a money step on the base and this pull request stops that`);
+    if (silent.length)
+      lines.push(
+        `a step loses its money mark when its slices, or what they touch, change. If that is not meant, put them back. If it is, say why in the body, at the start of a line and outside code (no owner decision is needed), then re-run the Rules from main job: Money-unmarked: ${listed([], silent)} (<why these steps move no money>)`,
+      );
+  }
   if (d.journeys.length || d.steps.length) {
-    const r = retirements(typeof body === 'function' ? await body() : body);
+    const r = retirements(text);
     if (r.problems.length)
       for (const p of r.problems)
         lines.push(
@@ -141,12 +209,8 @@ export async function judge({ base, head, slices, body }) {
       const owner = r.steps.get(s.key) ?? r.journeys.get(s.key.split('#')[0]);
       if (owner) console.log(`journey-list-guard: ${s.key.replace('#', ' #')} ${s.how}, retired by ${owner}`);
     }
-    for (const j of left.journeys)
-      lines.push(`${j.id} is on the base and this pull request ${j.how === 'removed' ? 'removes it' : 'takes it out of the live count'}`);
-    for (const s of left.steps)
-      lines.push(
-        `${s.key.replace('#', ' #')} is on the base and this pull request ${s.how === 'removed' ? 'removes it' : 'takes it out of the live count'}`,
-      );
+    for (const j of left.journeys) lines.push(`${j.id} is on the base and this pull request ${does(j.how)}`);
+    for (const s of left.steps) lines.push(`${s.key.replace('#', ' #')} is on the base and this pull request ${does(s.how)}`);
     if (left.journeys.length || left.steps.length)
       lines.push(
         `the journey list is the finish line and only an owner decision shrinks it. To retire these on one, add this line to the body, at the start of a line and outside code, with that decision's project-state pull request (or its OWNER number, \`(OWNER <n>)\`), then re-run the Rules from main job: ${retireLine(left)}`,
@@ -172,17 +236,19 @@ async function main(argv) {
   const read = (p) => readFileSync(join(cwd, p), 'utf8');
   const baseRef = diffBase((args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }), ref);
   if (baseRef === ref) console.error(`journey-list-guard: no merge base with ${ref}; judging against its tip`);
-  let baseText;
-  try {
-    baseText = execFileSync('git', ['show', `${baseRef}:${JOURNEYS_PATH}`], { cwd, encoding: 'utf8', maxBuffer: 64 * 2 ** 20 });
-  } catch {
-    execFileSync('git', ['rev-parse', '--verify', `${baseRef}^{commit}`], { cwd, stdio: 'ignore' });
-    baseText = '[]';
-  }
-  const base = JSON.parse(baseText);
+  const onBase = (path) => {
+    try {
+      return JSON.parse(execFileSync('git', ['show', `${baseRef}:${path}`], { cwd, encoding: 'utf8', maxBuffer: 64 * 2 ** 20 }));
+    } catch {
+      execFileSync('git', ['rev-parse', '--verify', `${baseRef}^{commit}`], { cwd, stdio: 'ignore' });
+      return [];
+    }
+  };
+  const base = onBase(JOURNEYS_PATH);
   const head = JSON.parse(read(JOURNEYS_PATH));
   const slices = JSON.parse(read(SLICES_PATH));
-  const v = await judge({ base, head, slices, body: bodyFromEnv });
+  const exists = (dir) => existsSync(join(cwd, dir));
+  const v = await judge({ base, head, slices, slicesBase: onBase(SLICES_PATH), exists, manifests: manifestsAt(cwd), body: bodyFromEnv });
   for (const l of v.lines) console.error(`journey-list-guard: ${l}`);
   if (v.ok)
     console.log(`journey-list-guard: ok (${head.length} journeys; the base, ${ref} at ${baseRef.slice(0, 12)}, has ${base.length})`);

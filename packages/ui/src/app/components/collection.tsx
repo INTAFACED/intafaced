@@ -41,17 +41,73 @@ export function HeroBalance({
   );
 }
 
+type LedgerAction = { href?: string; onPress?: () => void; triggerTestId?: string };
+
+function LedgerContent({
+  label,
+  value,
+  icon,
+  note,
+  href,
+  onPress,
+  triggerTestId,
+  headingRef,
+  account,
+}: LedgerAction & {
+  label: string;
+  icon: IconName;
+  value?: ReactNode;
+  note?: ReactNode;
+  headingRef?: Ref<HTMLHeadingElement>;
+  account?: boolean;
+}) {
+  const title = href ? (
+    <a className="app-account-trigger" href={href}>
+      {label}
+    </a>
+  ) : onPress ? (
+    <button className="app-account-trigger" type="button" data-testid={triggerTestId} onClick={onPress}>
+      {label}
+    </button>
+  ) : (
+    label
+  );
+  return (
+    <>
+      <span className="app-ledger-icon">
+        <Icon name={icon} small />
+      </span>
+      {account ? (
+        <h3 className="app-account-title" ref={headingRef} tabIndex={-1}>
+          {title}
+        </h3>
+      ) : (
+        <span>{title}</span>
+      )}
+      {value != null && <strong className="app-num">{value}</strong>}
+      {note && <small>{note}</small>}
+      {(href || onPress) && (
+        <span className="app-ledger-more">
+          <Icon name="chev" small />
+        </span>
+      )}
+    </>
+  );
+}
+
 export function LedgerLine({
   label,
   value,
   note,
+  icon,
+  href,
+  onPress,
+  triggerTestId,
   ...props
-}: Omit<ComponentPropsWithRef<'div'>, 'value'> & { label: string; value?: ReactNode; note?: ReactNode }) {
+}: Omit<ComponentPropsWithRef<'div'>, 'value'> & LedgerAction & { label: string; icon: IconName; value?: ReactNode; note?: ReactNode }) {
   return (
     <div className="app-ledger-line" {...props}>
-      <span>{label}</span>
-      <strong className="app-num">{value}</strong>
-      {note && <small>{note}</small>}
+      <LedgerContent {...{ label, value, note, icon, href, onPress, triggerTestId }} />
     </div>
   );
 }
@@ -72,28 +128,8 @@ export function AccountCard({
   headingRef?: Ref<HTMLHeadingElement>;
 }) {
   return (
-    <article className="app-accountcard" data-icon={icon}>
-      <svg viewBox="0 0 400 160" aria-hidden="true" preserveAspectRatio="xMaxYMid slice">
-        {Array.from({ length: 28 }, (_, i) => (
-          <path
-            key={i}
-            d={
-              icon === 'pay'
-                ? `M${120 + i * 6} -5 C${375 - i * 3} ${170 - i * 3},${310 + i * 5} ${20 + i * 7},420 ${40 + i * 3}`
-                : `M${120 + i * 4} 210 C${360 - i * 6} ${70 - i * 2},${275 + i * 4} ${245 - i * 9},425 ${10 + i * 4}`
-            }
-          />
-        ))}
-      </svg>
-      <h3 className="app-account-title" ref={headingRef} tabIndex={-1}>
-        <button className="app-account-trigger" type="button" onClick={onPress}>
-          <Icon name={icon} small />
-          {label}
-          <Icon name="chev" small />
-        </button>
-      </h3>
-      <strong className="app-num">{figure}</strong>
-      <small>{note}</small>
+    <article className="app-accountcard app-ledger-line" data-icon={icon}>
+      <LedgerContent account label={label} value={figure} note={note} icon={icon} onPress={onPress} headingRef={headingRef} />
     </article>
   );
 }

@@ -510,16 +510,18 @@ test('a change of generated lists alone is proven by their own check; any other 
   const S = 'docs/roadmap/slices.json';
   const [check] = generatedProof([{ status: 'M', path: J }]);
   assert.match(check, /roadmap\.mjs --check.*Journey words workflow/);
+  const [guard] = generatedProof([{ status: 'M', path: S }]);
+  assert.match(guard, /journey-list-guard\.mjs.*every slice a step names/);
   assert.deepEqual(
     generatedProof([
       { status: 'M', path: J },
       { status: 'M', path: S },
     ]),
-    [check],
+    [check, guard],
   );
   for (const changed of [
     [],
-    [{ status: 'M', path: 'docs/roadmap/lane-overrides.json' }],
+    [{ status: 'M', path: 'docs/roadmap/launch-steps.json' }],
     [{ status: 'A', path: J }],
     [{ status: 'D', path: S }],
     [
@@ -807,7 +809,7 @@ test('a fix that only regenerates the journey list passes naming its check; the 
     assert.equal(mixed.status, 1, mixed.stdout);
     assert.match(mixed.stdout, /::error::this fix for #9 adds or changes no test file/);
     assert.doesNotMatch(mixed.stdout, /generated list/);
-    r.commit({ 'docs/roadmap/lane-overrides.json': '{}\n' }, 'overrides');
+    r.commit({ 'docs/roadmap/launch-steps.json': '{}\n' }, 'overrides');
     const overrides = r.run();
     assert.equal(overrides.status, 1, overrides.stdout);
     assert.match(overrides.stdout, /adds or changes no test file/);

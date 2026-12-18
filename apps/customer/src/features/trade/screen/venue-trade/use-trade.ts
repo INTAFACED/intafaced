@@ -50,6 +50,7 @@ export function useTrade({
   paused,
   tab,
   asked,
+  onAssetChange,
   t,
 }: {
   owner: string;
@@ -59,6 +60,7 @@ export function useTrade({
   paused: boolean;
   tab: TradeTab;
   asked: Asked;
+  onAssetChange: (asset: string) => void;
   t: TradeCopy;
 }) {
   const conversion = useVenueConversion(owner, status);
@@ -67,7 +69,7 @@ export function useTrade({
   const tickers = useVenueTickers();
   const coins = useMemo(() => inOrder([...new Set(pairs.filter((p) => p.quote === PAY).map((p) => p.base))]), [pairs]);
   const first = coins[0] ?? null;
-  const [coin, setCoin] = useState<string | null>(asked.asset && coins.includes(asked.asset) ? asked.asset : null);
+  const [coin, setCoin] = useState<string | null>(asked.asset);
   const [chosen, setChosen] = useState<{ from: string; to: string } | null>(
     asked.from && asked.to
       ? { from: asked.from, to: asked.to }
@@ -162,6 +164,7 @@ export function useTrade({
     from,
     to,
     base: pair?.base ?? base,
+    selectedAsset: coin ?? undefined,
     pair,
     side,
     partner,
@@ -204,6 +207,7 @@ export function useTrade({
       conversion.reset();
     },
     pickCoin: (next: string) => {
+      onAssetChange(next);
       setCoin(next);
       restart();
     },

@@ -9,7 +9,7 @@ const HASH =
   /\.(?:sh|bash|envsh|py|ya?ml|toml|rb|conf|properties|pro|gitignore|dockerignore|gitattributes|prettierignore|npmrc|example|template)$|(?:^|\/)(?:Dockerfile[\w.-]*|Makefile|\.env[\w.-]*)$/u;
 const MARKUP = /\.(?:html|svg|xml|plist)$/u;
 
-export function familyOf(path) {
+function familyOf(path) {
   if (/\.d\.[cm]?ts$/u.test(path) && /(?:^|\/)node_modules\//u.test(path)) return null;
   if (JS.test(path)) return 'js';
   if (RUST.test(path)) return 'rust';
@@ -21,7 +21,7 @@ export function familyOf(path) {
   return null;
 }
 
-export function commentsOf(path, text) {
+function commentsOf(path, text) {
   const fam = familyOf(path);
   if (fam === 'js') return jsComments(path, text);
   if (fam === 'rust') return cComments(text, { nested: true, rust: true });
@@ -33,7 +33,7 @@ export function commentsOf(path, text) {
   return [];
 }
 
-export function langOf(path) {
+function langOf(path) {
   const ext = path.slice(path.lastIndexOf('.') + 1);
   if (ext === 'tsx') return 'tsx';
   if (ext === 'ts' || ext === 'mts' || ext === 'cts') return 'ts';
@@ -209,8 +209,6 @@ const LICENCE = /\b(?:SPDX-License-Identifier|Copyright\s+(?:\(c\)|©|\d{4})|Lic
 const FLOOR_8_TEST_LABEL = /^[\s*/#-]*(?:LOCAL TEST|SMOKE RIG ONLY)\b/u;
 const LINK = /https?:\/\//u;
 const JS_TYPE = /@(?:type|typedef|param\s*\{|returns?\s*\{|template|callback|satisfies|import|implements|extends|enum|this|overload)\b/u;
-export const SURPRISE =
-  /\b(?:work-?around|for now|temporar(?:y|ily)|do not remove|don'?t remove|DO NOT|IMPORTANT|WARNING|HACK|FIXME|TODO|XXX|kludge|careful|gotcha|on purpose|intentional(?:ly)?)\b/u;
 
 function keepOf(path, body, { hashbang = false, frozen = false } = {}) {
   if (hashbang || body.startsWith('#!') || body.startsWith('/*!')) return 'directive';
