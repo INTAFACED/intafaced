@@ -102,6 +102,21 @@ describe('http-gateway mail transport', () => {
     );
     expect(content.text).toContain('This was not me — freeze my account: https://app.example.com/beta/freeze/confirm#token=fz');
     expect(content.text).toContain('Your anti-phishing code: Blue42');
+    const asked = gatewayMailContent(
+      {
+        email: 'p@example.com',
+        code: '',
+        expiresAt: new Date('2026-11-24T10:00:00.000Z'),
+        purpose: 'self-freeze-lift-asked',
+        freezeToken: 'fz',
+      },
+      { app: new URL('https://app.example.com'), console: undefined },
+    );
+    expect(asked.subject).toBe('Someone asked to reactivate your frozen INTAFACED account');
+    expect(asked.text).toContain(
+      'This was not me — cancel the request and keep my account frozen: https://app.example.com/freeze/confirm#token=fz',
+    );
+    expect(asked.text).toContain('If it was not, open the link above.');
     const reset = gatewayMailContent(
       { email: 'p@example.com', code: 'tok/en', expiresAt: new Date(TEST_NOW_MS), purpose: 'password-reset' },
       { app: new URL('https://app.example.com'), console: undefined },

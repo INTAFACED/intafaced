@@ -17,10 +17,16 @@ import {
   type FreezeReason,
 } from './self-freeze';
 import { IDENTITY_AUTH_SELF_FREEZE_STATUS, IDENTITY_AUTH_SELF_FREEZE } from '@intafaced/contracts/identity-auth-procedures';
-import { IDENTITY_SELF_FREEZE_MANAGE_LIFT } from '@intafaced/contracts/identity-self-freeze-manage-procedures';
+import type { ProcedureOutput } from '@intafaced/contracts/procedure';
+import {
+  IDENTITY_SELF_FREEZE_MANAGE_ASK,
+  IDENTITY_SELF_FREEZE_MANAGE_LIFT,
+} from '@intafaced/contracts/identity-self-freeze-manage-procedures';
 import { useMounted, useWhenSet } from '../../shared/outside';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
+type Ask = NonNullable<ProcedureOutput<typeof IDENTITY_SELF_FREEZE_MANAGE_ASK>['ask']>;
+type OpenFreeze = { since: string; reason: FreezeReason };
 
 export function FreezeAccount({ lift: liftNow = false, onChanged }: { lift?: boolean; onChanged?: () => void } = {}) {
   const { t, languageFor } = copy.useCopy();
@@ -34,6 +40,8 @@ export function FreezeAccount({ lift: liftNow = false, onChanged }: { lift?: boo
   const [lifting, setLifting] = useState(false);
   const [liftFailure, setLiftFailure] = useState<Failed | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [signedOutByLift, setSignedOutByLift] = useState(false);
   const [frozenByAnswerOnEndedSession, setFrozenNow] = useState<{
     frozen: boolean;
     reason: FreezeReason | null;
@@ -63,11 +71,18 @@ export function FreezeAccount({ lift: liftNow = false, onChanged }: { lift?: boo
     }
   }
 
-  async function lift(since: string, stepUpApprovalId: string | null) {
+  async function lift({ since, reason: frozenFor }: OpenFreeze, stepUpApprovalId: string | null) {
     if (lifting || !userId) return;
     setLifting(true);
     setLiftFailure(null);
     try {
+      if (frozenFor === 'compromise' && !stepUpApprovalId) {
+        const asked = await api.call(IDENTITY_SELF_FREEZE_MANAGE_ASK, {});
+        if (!mounted.current) return;
+        if (!asked.ok) return setLiftFailure(asked);
+        setAsk(asked.data.ask);
+        if (asked.data.ask && asked.data.ask.secondsLeft > 0) return;
+      }
       const answer = await api.call(IDENTITY_SELF_FREEZE_MANAGE_LIFT, { clientRequestId: liftRequestId(userId, since), stepUpApprovalId });
       if (!mounted.current) return;
       if (!answer.ok) {
@@ -84,6 +99,7 @@ export function FreezeAccount({ lift: liftNow = false, onChanged }: { lift?: boo
         return;
       }
       setConfirming(false);
+      if (frozenFor === 'compromise' && answer.data.changed) return setSignedOutByLift(true);
       setNote(t('liftedNote'));
       setFrozenNow(null);
       status.reload();
@@ -103,10 +119,29 @@ export function FreezeAccount({ lift: liftNow = false, onChanged }: { lift?: boo
   }
 
   useWhenSet(
-    liftNow && status.resource.status === 'ready' && status.resource.data?.frozen ? status.resource.data.since : null,
-    (since) => void lift(since, null),
+    liftNow &&
+      status.resource.status === 'ready' &&
+      status.resource.data?.frozen &&
+      status.resource.data.since &&
+      status.resource.data.reason
+      ? status.resource.data.since
+      : null,
+    (since) => {
+      const reason = status.resource.status === 'ready' ? status.resource.data?.reason : null;
+      if (reason) void lift({ since, reason }, null);
+    },
   );
 
+  if (signedOutByLift)
+    return (
+      <section data-testid="security__card" aria-label={t('liftTitle')} lang={languageFor('liftTitle')}>
+        <h2>{t('liftTitle')}</h2>
+        <p role="status">{t('liftedNoteCompromise')}</p>
+        <a className="app-link" href="/login">
+          {t('liftSignIn')}
+        </a>
+      </section>
+    );
   if (!frozenByAnswerOnEndedSession) {
     if (status.resource.status === 'loading') return <Loading />;
     if (status.resource.status === 'failed') return <Failure result={status.resource.failure} retry={status.reload} />;
@@ -117,13 +152,15 @@ export function FreezeAccount({ lift: liftNow = false, onChanged }: { lift?: boo
 
   if (current.frozen && current.since && current.reason) {
     const since = current.since;
+    const open: OpenFreeze = { since, reason: current.reason };
     return (
       <section data-testid="security__card" aria-label={t('frozenTitle')} lang={languageFor('frozenTitle')}>
         <h2>{t('frozenTitle')}</h2>
         {note && <p role="status">{note}</p>}
         <p>{t('frozenBody', { date: stamp(current.since, timeZone), reason: t(REASON_KEYS[current.reason] as 'reasonPersonal') })}</p>
         <h3>{t('liftTitle')}</h3>
-        <p>{t('liftBody')}</p>
+        <p>{t(current.reason === 'compromise' ? 'liftBodyCompromise' : 'liftBody')}</p>
+        {ask && <LiftAsked ask={ask} />}
         {liftFailure && <LiftRefusal failure={liftFailure} />}
         {confirming ? (
           <StepUpInline
@@ -141,11 +178,11 @@ export function FreezeAccount({ lift: liftNow = false, onChanged }: { lift?: boo
               noFactor: t('liftNoFactor'),
             }}
             disabled={lifting}
-            onApproved={(approval) => void lift(since, approval)}
+            onApproved={(approval) => void lift(open, approval)}
           />
         ) : (
           <div className="app-safe__acts">
-            <Button tone="primary" data-testid="freeze__lift" disabled={lifting} onClick={() => void lift(since, null)}>
+            <Button tone="primary" data-testid="freeze__lift" disabled={lifting} onClick={() => void lift(open, null)}>
               {lifting ? t('working') : t('liftAsk')}
             </Button>
           </div>
@@ -189,6 +226,21 @@ export function FreezeAccount({ lift: liftNow = false, onChanged }: { lift?: boo
         </div>
       </form>
     </section>
+  );
+}
+
+function LiftAsked({ ask }: { ask: Ask }) {
+  const { t } = copy.useCopy();
+  const { timeZone } = usePreferences();
+  const date = stamp(ask.availableAt, timeZone);
+  return (
+    <div role="status" data-testid="freeze__lift-asked">
+      <p>{ask.told.emails.length > 0 ? t('liftTold', { contacts: ask.told.emails.join(', '), date }) : t('liftToldNobody', { date })}</p>
+      {ask.told.sms && <p>{t('liftNoTexts')}</p>}
+      <a className="app-link" href="/findPwd">
+        {t('liftSetPassword')}
+      </a>
+    </div>
   );
 }
 

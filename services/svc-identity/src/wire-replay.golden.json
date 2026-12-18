@@ -328,6 +328,7 @@
     { "path": "securityLock.requestUnlock", "type": "mutation", "caller": "scope" },
     { "path": "securityLock.set", "type": "mutation", "caller": "scope" },
     { "path": "securityLog", "type": "query", "caller": "scope" },
+    { "path": "selfFreezeManage.ask", "type": "mutation", "caller": "scope" },
     { "path": "selfFreezeManage.lift", "type": "mutation", "caller": "scope" },
     { "path": "selfFreezeManage.wait", "type": "query", "caller": "scope" },
     { "path": "serverTime", "type": "query", "caller": "public" },
