@@ -480,8 +480,9 @@ test(`${J} #7 looks at the order types: market and limit as offered; resting typ
   await expect(types.getByRole('option', { name: 'Limit', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
   const writes = [];
   page.on('request', (r) => r.method() !== 'GET' && new URL(r.url()).pathname.startsWith('/api/') && writes.push(r.url()));
-  // The stops and targets rest as the venue's own trigger orders, or run on our engine (a trailing stop), and close a
-  // position held on the contract. None is called not offered; with no position yet, each says so in the ticket.
+  // A stop or target is not a plain order type of the venue: it is a reduce-only trigger that closes a position held on
+  // the contract. With none held, choosing one gives that honest refusal in the ticket, keeps the type it had, opens
+  // nothing and sends nothing; it is never called not offered, because the venue does rest it.
   for (const name of EXIT_TYPES) {
     if ((await list.getAttribute('aria-expanded')) !== 'true') await list.click();
     const option = types.getByRole('option', { name, exact: true });

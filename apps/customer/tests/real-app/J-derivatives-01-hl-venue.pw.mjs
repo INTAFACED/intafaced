@@ -142,8 +142,9 @@ test(`${J} #7 looks at the order types: market and limit as offered; resting typ
 }) => {
   test.setTimeout(240_000);
   const { wallet, owner, market } = await desk(page);
-  // The venue's own record offers market and limit as plain orders.
+  // The venue's own record offers market and limit as plain orders, and no stop or target among them.
   expect(market.orderTypes).toEqual(expect.arrayContaining(['limit', 'market']));
+  expect(market.orderTypes.filter((x) => x !== 'limit' && x !== 'market')).toEqual([]);
 
   const types = page.getByTestId('venue-order-types');
   await types.getByRole('combobox', { name: 'Order type', exact: true }).click();
@@ -152,8 +153,9 @@ test(`${J} #7 looks at the order types: market and limit as offered; resting typ
   const writes = [];
   page.on('request', (r) => r.method() !== 'GET' && new URL(r.url()).pathname.startsWith('/api/') && writes.push(r.url()));
   const choice = types.getByRole('combobox', { name: 'Order type', exact: true });
-  // The stops and targets rest as the venue's own trigger orders, or run on our engine (a trailing stop), and close a
-  // position held on the contract. None is called not offered; with no position yet, each says so in the ticket.
+  // A stop or target is not a plain order type of the venue: it is a reduce-only trigger that closes a position held on
+  // the contract. With none held, choosing one gives that honest refusal in the ticket, keeps the type it had, opens
+  // nothing and sends nothing; it is never called not offered, because the venue does rest it.
   for (const name of EXIT_TYPES) {
     if ((await choice.getAttribute('aria-expanded')) !== 'true') await choice.click();
     const option = types.getByRole('option', { name, exact: true });
