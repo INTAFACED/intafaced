@@ -61,6 +61,7 @@ vi.mock('fastify', async (original) => {
 });
 vi.mock('./rails/broadcast-store.js', seen.w(['PostgresBroadcastStore', 'MemoryBroadcastStore']));
 vi.mock('./rails/deposit-address-store.js', seen.w(['PostgresDepositAddressStore', 'MemoryDepositAddressStore']));
+vi.mock('./rails/inbound-transfer-store.js', seen.w(['PostgresInboundTransferStore', 'MemoryInboundTransferStore']));
 vi.mock('./rails/chain-port.js', seen.w(['MemoryChain']));
 vi.mock('./rails/posture.js', seen.w(['defaultChainFor']));
 vi.mock('./rails/chain-watcher.js', seen.w(['CryptoChainWatcher', 'PostgresChainWatcherCursorStore', 'MemoryChainWatcherCursorStore']));
@@ -191,7 +192,9 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
       const deposits = one('PostgresDepositAddressStore');
       expect(store.args[0]).toBe(argOf('PayService', 0));
       expect(deposits.args[0]).toBe(argOf('PayService', 0));
-      expect(one('defaultChainFor').args).toEqual([process.env, store.result, undefined, undefined, deposits.result]);
+      const inbound = one('PostgresInboundTransferStore');
+      expect(inbound.args[0]).toBe(argOf('PayService', 0));
+      expect(one('defaultChainFor').args).toEqual([process.env, store.result, undefined, undefined, deposits.result, inbound.result]);
     });
   });
 
