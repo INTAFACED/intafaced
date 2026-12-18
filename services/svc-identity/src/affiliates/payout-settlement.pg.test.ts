@@ -48,8 +48,6 @@ const rowAt = (hop: 0 | 1): CommissionRow => ({
   sourceModule: 'trade',
 });
 
-// Catches: a commission whose one payout call failed is never paid and nobody can see it is owed; it needs the
-// real table, the due-row claim and the ledger's keys together, which no type or lint can hold.
 if (!(await postgresAvailable(URL))) {
   describe.skip('affiliate payout settlement (Postgres unavailable)', () => {
     it('skipped', () => undefined);
@@ -128,6 +126,7 @@ if (!(await postgresAvailable(URL))) {
   }
 
   describe('affiliate commissions are owed until paid or held (#16086)', () => {
+    // Catches: a commission whose one payout call failed is never tried again, or is paid twice by the retry; it needs the real due-row claim and the ledger keys together, which no type or lint holds.
     it('a payout door that fails once, then recovers, pays the commission exactly once', async () => {
       const t = await setUp();
       await t.store.saveRows([rowAt(0)]);
@@ -149,6 +148,7 @@ if (!(await postgresAvailable(URL))) {
       expect(await t.fees()).toBe('87');
     });
 
+    // Catches: a commission already paid in the ledger shown as held and unpaid because its answer was lost; only the ledger receipt tells them apart, so types pass.
     it('a payout that landed with its answer lost is recorded paid, even when the account is frozen before the retry', async () => {
       const t = await setUp();
       await t.store.saveRows([rowAt(0)]);
@@ -165,6 +165,7 @@ if (!(await postgresAvailable(URL))) {
       expect(await t.balance(HOP0)).toBe('13');
     });
 
+    // Catches: one frozen partner stopping the commission of everyone else on the fee, or staying unpaid after the freeze is lifted; every state involved is a valid type.
     it('a frozen partner is held by name while the others are paid, and is paid once the freeze is lifted', async () => {
       const t = await setUp();
       await t.store.saveRows([rowAt(0), rowAt(1)]);
@@ -185,6 +186,7 @@ if (!(await postgresAvailable(URL))) {
       expect((await t.store.listUnpaid(10)).total).toBe(0);
     });
 
+    // Catches: an unset owner setting read as a paid or silently skipped commission, so nobody sees why it is unpaid; the refusal is swallowed by the caller.
     it('an unset programme holds the commission by its code and pays nothing', async () => {
       const t = await setUp();
       await t.store.saveRows([rowAt(0)]);
@@ -196,6 +198,7 @@ if (!(await postgresAvailable(URL))) {
       expect(await t.balance(HOP0)).toBe('0');
     });
 
+    // Catches: the retry paying a commission an operator typed in without the second person its payout needs; both kinds of row have one type.
     it('a commission an operator typed in waits for an approved payout: no retry pays it', async () => {
       const t = await setUp();
       await t.store.saveRows([rowAt(0)], 'operator');
