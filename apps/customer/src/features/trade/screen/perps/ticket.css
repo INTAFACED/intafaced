@@ -83,7 +83,8 @@
 /* Docked, the ticket fills its column: its fields scroll in their own box and the foot (the estimate, Clear and Review)
    sits under them in view (S13, Desk 1). The foot is never pinned over the fields: pinned, it covered
    the notes scrolled under it (the look gate read the slippage cap's words over the Review key, PR 12055). A refused
-   order's messages never take the fields' height: the ticket grows past its column and the panel scrolls. */
+   order's messages never take the fields' height: the ticket grows past its column and the panel scrolls. Nor does the
+   order summary: the fields keep Price, and Reduce-only when it fits above Review (--pdt-fields-least, issue 16072). */
 @container room (min-width: 1024px) {
   .pd-panel[data-type='order-entry'] > .pd-panel-body {
     container: pdt-column / size;
@@ -95,7 +96,7 @@
     flex: none;
   }
   .pd [data-testid='venue-ticket'] > .pdt-fields {
-    flex: 1 0 10.5rem;
+    flex: 1 0 max(10.5rem, var(--pdt-fields-least, 0rem));
     min-block-size: 0;
     max-block-size: max-content;
     overflow-y: auto;
