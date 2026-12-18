@@ -306,6 +306,17 @@ export const ACTIONS: readonly Action[] = [
 
 export const fuller = (): 'spot' | 'futures' => (n(getWorld().cash.spot) > n(getWorld().cash.futures) ? 'spot' : 'futures');
 export const actionsFor = (t: Thing): Action[] => (exists(t) ? ACTIONS.filter((a) => a.when(t)) : []);
+export const keyOf = (a: Action): string | undefined => getMine().keys[a.id] ?? a.key;
+/** Why a letter can't be the key for this action, or null when it can. */
+export function keyProblem(key: string, a: Action): string | null {
+  if (!/^[A-Z]$/.test(key)) return 'Use one letter.';
+  const other = ACTIONS.find((x) => x.id !== a.id && keyOf(x) === key && keyOf(x) !== keyOf(a));
+  return other ? `${key} is already “${KEY_NAMES[other.id] ?? other.id}”.` : null;
+}
+const KEY_NAMES: Record<string, string> = { buy: 'Buy', sell: 'Sell', 'close-half': 'Close half', 'close-all': 'Close all', cancel: 'Cancel', move: 'Move', protect: 'Protect', add: 'Add', alert: 'Tell me at a price', deposit: 'Deposit', 'coin-page': 'Open', desk: 'Open on Pro Desk', watch: 'Watch', pin: 'Pin to Home', unpin: 'Take it off Home' };
+/** The thing a form is about, so its other actions are one key away. */
+export const thingOfSpec = (s: FormSpec): Thing =>
+  s.form === 'move' ? { kind: 'balance', account: s.from } : s.form === 'close' ? { kind: 'position', symbol: s.symbol } : s.form === 'cancel' ? { kind: 'order', id: s.id } : { kind: 'coin', coin: s.coin };
 export const actionById = (id: string) => ACTIONS.find((a) => a.id === id);
 export const togglePageKeys = () => setMine({ keysOff: !getMine().keysOff });
 

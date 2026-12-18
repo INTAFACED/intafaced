@@ -1,7 +1,7 @@
 /** TRIAL ONLY, never merged. The box, its forms, the menu on the page and the small messages. Mounted once, above the frame. */
 import '@intafaced/ui/app/parts-shared.css';
 import './box.css';
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useDeferredValue, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Coin, Icon, type IconName } from '@intafaced/ui/app';
 import { num } from '../../data/figures';
 import { useFavorites } from '../../data/favorites';
@@ -10,13 +10,13 @@ import { usePreferences } from '../../shared/preferences';
 import { findRoom } from '../../app/navigation';
 import { preloadScreen } from '../../app/screens';
 import { useLocation } from '../../app/location';
-import { actionById, actionsFor, exists, isStarred, nameOf, openOf, setStars, thingId, thingOf, coinOfThing, type Action, type FormSpec, type Thing } from './actions';
-import { actResult, often, search, thingResult, type Result } from './search';
+import { actionById, actionsFor, exists, isStarred, keyOf, keyProblem, nameOf, thingOfSpec, openOf, setStars, thingId, thingOf, coinOfThing, type Action, type FormSpec, type Thing } from './actions';
+import { actResult, often, search, takers, thingResult, type Result } from './search';
 import { getWorld, n, readPrices, startWorld, useWorld, type World } from './store';
-import { getMine, setMine, useMine, wordProblem } from './mine';
+import { getMine, keepWord, setMine, useMine, wordFor, wordProblem } from './mine';
 import { needsAmount, planOf, type Plan } from './plan';
 import { str } from '../../data/decimal';
-import { back, boxMounted, closeBox, closePageMenu, didIt, doAction, dropToast, editForm, finished, openBox, openForm, openMenu, pick, push, say, setUi, useUi, type Menu, type View } from './ui';
+import { back, boxMounted, closeBox, closePageMenu, didIt, doAction, dropToast, editForm, finished, openBox, openForm, openMenu, pick, push, say, setUi, useUi, type Menu } from './ui';
 
 const isMac = /mac|iphone|ipad/i.test(navigator.platform);
 const MOD = isMac ? '⌘' : 'Ctrl ';
@@ -100,6 +100,20 @@ function useWidgets(open: boolean): Thing[] {
 }
 
 type Group = { title: string | null; rows: Result[] };
+function groupsOf(query: string, context: Thing | null, left: FormSpec | null, path: string): Group[] {
+  if (query.trim()) {
+    const rows = search(query, context ? coinOfThing(context) : null);
+    return [...(rows.length ? [{ title: null, rows }] : []), takers(query)];
+  }
+  const groups: Group[] = [];
+  const plan = left && planOf(left);
+  if (left && plan)
+    groups.push({ title: 'You left this open', rows: [{ id: 'left', kind: 'form', spec: left, count: { action: '', thing: '' }, label: plan.title, sub: 'amount' in left && left.amount ? `${num.coin(left.amount)} ${left.form === 'trade' && left.unit === 'coin' ? left.coin : 'USDC'}` : undefined, icon: 'clock' }] });
+  if (context && exists(context))
+    groups.push({ title: nameOf(context), rows: actionsFor(context).slice(0, 4).map((a) => ({ ...actResult(a.id, context), label: a.name(context), sub: a.hint })) });
+  groups.push({ title: 'You often do this here', rows: often(path) });
+  return groups;
+}
 function useGroups(query: string, context: Thing | null, left: FormSpec | null): Group[] {
   const w = useWorld();
   const mine = useMine();
@@ -107,19 +121,11 @@ function useGroups(query: string, context: Thing | null, left: FormSpec | null):
   return useMemo(() => {
     void w;
     void mine;
-    if (query.trim()) return [{ title: null, rows: search(query, context ? coinOfThing(context) : null) }];
-    const groups: Group[] = [];
-    const plan = left && planOf(left);
-    if (left && plan)
-      groups.push({ title: 'You left this open', rows: [{ id: 'left', kind: 'form', spec: left, count: { action: '', thing: '' }, label: plan.title, sub: 'amount' in left && left.amount ? `${num.coin(left.amount)} ${left.form === 'trade' && left.unit === 'coin' ? left.coin : 'USDC'}` : undefined, icon: 'clock' }] });
-    if (context && exists(context))
-      groups.push({ title: nameOf(context), rows: actionsFor(context).slice(0, 4).map((a) => ({ ...actResult(a.id, context), label: a.name(context), sub: a.hint })) });
-    groups.push({ title: 'You often do this here', rows: often(path) });
-    return groups;
+    return groupsOf(query, context, left, path);
   }, [query, context, left, w, mine, path]);
 }
 
-const thingIn = (r: Result | undefined): Thing | null => (r?.kind === 'thing' || r?.kind === 'act' ? r.thing : null);
+const thingIn = (r: Result | undefined): Thing | null => (r?.kind === 'thing' || r?.kind === 'act' ? r.thing : r?.kind === 'form' ? thingOfSpec(r.spec) : null);
 
 function rightOf(r: Result, w: World, hidden: boolean): ReactNode {
   if (r.kind === 'thing' && r.thing.kind === 'coin') {
@@ -138,29 +144,68 @@ function rightOf(r: Result, w: World, hidden: boolean): ReactNode {
     return p ? <span className={hidden ? '' : trend(p.unrealisedPnl)}>{hidden ? '••••' : num.moneyChange(p.unrealisedPnl)}</span> : null;
   }
   if (r.kind === 'keys') return <span className="bx-q">{getMine().keysOff ? 'off' : 'on'}</span>;
-  if (hidden && ((r.kind === 'thing' && r.thing.kind === 'balance') || (r.kind === 'form' && (r.spec.form === 'move' || /you have \d/.test(r.right ?? ''))))) return '••••';
-  return r.right ? <span className={r.off ? 'bx-warn' : 'bx-q'}>{r.right}</span> : null;
+  if (hidden && ((r.kind === 'thing' && r.thing.kind === 'balance') || (r.kind === 'form' && r.right && (r.spec.form === 'move' || /you have \d/.test(r.right))))) return '••••';
+  const word = r.kind === 'act' ? wordFor(r.action, thingId(r.thing)) : undefined;
+  const kind = r.kind === 'go' ? 'Page' : r.kind === 'thing' ? (r.thing.kind === 'order' ? 'Order' : 'Page') : 'Action';
+  return (
+    <>
+      {word ? <K>{word}</K> : null}
+      <span className={r.off ? 'bx-warn' : 'bx-q'}>{(r.kind === 'thing' && r.thing.kind === 'order' ? undefined : r.right) ?? kind}</span>
+    </>
+  );
+}
+/** What Enter does right now, in a word or two. */
+function verbOf(r: Result | undefined): string | null {
+  if (!r || r.off) return null;
+  if (r.kind === 'type') return 'Go on';
+  if (r.kind === 'keys') return getMine().keysOff ? 'Turn on' : 'Turn off';
+  if (r.kind === 'form') return 'Open the form';
+  if (r.kind === 'act') {
+    const a = actionById(r.action);
+    return a?.form ? (needsAmount(a.form(r.thing)) ? 'Open the form' : 'Review') : a?.run ? a.name(r.thing) : 'Open';
+  }
+  return r.kind === 'thing' && openOf(r.thing).startsWith('/trade/futures') ? 'Show on the chart' : 'Open';
+}
+
+/** ⌘K while the box is open: what can be done with the thing in front of you. */
+function useMenuKey(thing: Thing | null, action?: string) {
+  const { menu } = useUi();
+  useEffect(() => {
+    const toggle = () => (menu ? setUi({ menu: null }) : thing && openMenu(thing, action));
+    document.addEventListener('bx:menu', toggle);
+    return () => document.removeEventListener('bx:menu', toggle);
+  }, [menu, thing, action]);
 }
 
 function List() {
   const ui = useUi();
   const w = useWorld();
+  const path = useLocation();
   const { hideBalances } = usePreferences();
   const input = useRef<HTMLInputElement>(null);
-  const empty = !ui.query.trim();
+  // The typed letter is drawn first. The list before it stays until the new one is ready.
+  const query = useDeferredValue(ui.query);
+  const empty = !query.trim();
+  const small = ui.query === '' && !ui.grown && !ui.menu;
   const widgets = useWidgets(empty);
-  const groups = useGroups(ui.query, ui.context, ui.left);
+  const groups = useGroups(query, ui.context, ui.left);
   const rows = groups.flatMap((g) => g.rows);
   const first = widgets.length;
   const count = first + rows.length;
-  const at = Math.min(ui.at ?? first, Math.max(0, count - 1));
+  const none = small && ui.at === null;
+  const at = none ? -1 : Math.min(ui.at ?? first, Math.max(0, count - 1));
   const row = at >= first ? rows[at - first] : undefined;
-  const thing = at < first ? widgets[at]! : thingIn(row);
-  const highlighted = thing ? openOf(thing) : row?.kind === 'go' ? row.href : null;
+  const thing = none ? (ui.context ?? widgets[0] ?? null) : at < first ? widgets[at]! : thingIn(row);
+  const highlighted = none || row?.kind === 'form' ? null : thing ? openOf(thing) : row?.kind === 'go' ? row.href : null;
+  useMenuKey(thing, row?.kind === 'act' ? row.action : undefined);
 
   useLayoutEffect(() => {
     if (!ui.menu) input.current?.focus();
   }, [ui.menu]);
+  useLayoutEffect(() => {
+    if (at === first) document.getElementById('bx-list')?.scrollTo(0, 0);
+    else document.getElementById(`bx-o-${at}`)?.scrollIntoView({ block: 'nearest' });
+  }, [at, first]);
   // The highlighted page's code is fetched before Enter.
   useEffect(() => {
     if (!highlighted) return;
@@ -170,14 +215,15 @@ function List() {
     }, 60);
     return () => clearTimeout(wait);
   }, [highlighted]);
-  useEffect(() => {
-    const toggle = () => (ui.menu ? setUi({ menu: null }) : thing && openMenu(thing));
-    document.addEventListener('bx:menu', toggle);
-    return () => document.removeEventListener('bx:menu', toggle);
-  }, [ui.menu, thing]);
 
+  const grow = () => setUi({ grown: true, at: null });
   const go = () => {
-    if (at < first) pick(thingResult(widgets[at]!));
+    // Enter can come before the new list is drawn. It answers what is in the field, never the list before it.
+    if (query !== ui.query) {
+      const fresh = groupsOf(ui.query, ui.context, ui.left, path)[0]?.rows[0];
+      if (fresh) pick(fresh);
+    } else if (none) grow();
+    else if (at < first) pick(thingResult(widgets[at]!));
     else if (row) pick(row);
   };
   const keys = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -189,20 +235,22 @@ function List() {
     }
     const move = (to: number) => {
       e.preventDefault();
-      if (count) setUi({ at: (to + count) % count });
+      if (count) setUi({ at: (to + count) % count, ...(to >= first && small ? { grown: true } : {}) });
     };
     if (e.key === 'Enter') {
       e.preventDefault();
       if (!e.repeat) go();
-    } else if (e.key === 'ArrowDown') move(at < first ? first : at + 1 === count ? (first ? 0 : 0) : at + 1);
-    else if (e.key === 'ArrowUp') move(at < first ? count - 1 : at === first && first ? 0 : at - 1);
-    else if (at < first && e.key === 'ArrowRight') move((at + 1) % first);
-    else if (at < first && e.key === 'ArrowLeft') move((at - 1 + first) % first);
-    else if (e.key === 'ArrowRight' && thing && input.current?.selectionStart === ui.query.length) {
+    } else if (e.key === 'ArrowDown') move(at < first ? first : at + 1 === count ? 0 : at + 1);
+    else if (e.key === 'ArrowUp') move(none ? 0 : at < first ? count - 1 : at === first && first ? 0 : at - 1);
+    else if (none && first && e.key === 'ArrowRight') move(0);
+    else if (!none && at < first && e.key === 'ArrowRight') move((at + 1) % first);
+    else if (!none && at < first && e.key === 'ArrowLeft') move((at - 1 + first) % first);
+    else if (e.key === 'ArrowRight' && thing && !none && input.current?.selectionStart === ui.query.length) {
       e.preventDefault();
-      openMenu(thing);
+      openMenu(thing, row?.kind === 'act' ? row.action : undefined);
     }
   };
+  const plan = ui.left && planOf(ui.left);
   let index = first;
   return (
     <>
@@ -212,9 +260,9 @@ function List() {
           ref={input}
           data-main
           role="combobox"
-          aria-expanded="true"
+          aria-expanded={!small}
           aria-controls="bx-list"
-          aria-activedescendant={rows.length ? `bx-o-${at}` : undefined}
+          aria-activedescendant={at >= 0 && count ? `bx-o-${at}` : undefined}
           aria-label="Find a coin, buy, move money, or do anything"
           placeholder="Find a coin, buy, move money, or do anything"
           autoComplete="off"
@@ -222,9 +270,14 @@ function List() {
           autoCapitalize="off"
           spellCheck={false}
           value={ui.query}
-          onChange={(e) => setUi({ query: e.target.value, at: null, menu: null })}
+          onChange={(e) => setUi({ query: e.target.value, at: null, menu: null, grown: false })}
           onKeyDown={keys}
         />
+        {small ? (
+          <button type="button" tabIndex={-1} className="bx-more-of-it" onClick={() => (grow(), input.current?.focus())}>
+            <span>{plan ? `Go on: ${plan.title}` : ui.context && exists(ui.context) ? nameOf(ui.context) : 'More'}</span> <K>↓</K>
+          </button>
+        ) : null}
         <button type="button" className="bx-shut" aria-label="Close" onClick={() => closeBox()}>
           <Icon name="close" small />
         </button>
@@ -239,7 +292,6 @@ function List() {
                 role="option"
                 aria-selected={at === i}
                 className="bx-w"
-                onMouseMove={() => at !== i && setUi({ at: i })}
                 onClick={() => pick(thingResult(t))}
                 onContextMenu={(e) => {
                   e.preventDefault();
@@ -248,176 +300,259 @@ function List() {
                 }}
               >
                 <GlanceBody thing={t} hidden={hideBalances} />
+                {ui.mod && !ui.menu ? (
+                  <span className="bx-num">
+                    <K>
+                      {MOD}
+                      {i + 1}
+                    </K>
+                  </span>
+                ) : null}
               </div>
             ))}
           </div>
         ) : null}
-        {groups.map((g) => (
-          <div key={g.title ?? 'all'} className="bx-group" role="group" aria-label={g.title ?? undefined}>
-            {g.title ? <div className="bx-grp">{g.title}</div> : null}
-            {g.rows.map((r) => {
-              const i = index++;
-              const t = thingIn(r);
-              return (
-                <div
-                  key={r.id}
-                  id={`bx-o-${i}`}
-                  role="option"
-                  aria-selected={at === i}
-                  aria-disabled={r.off || undefined}
-                  className="bx-row"
-                  onMouseMove={() => at !== i && !ui.menu && setUi({ at: i })}
-                  onClick={() => pick(r)}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    if (!t) return;
-                    setUi({ at: i });
-                    openMenu(t);
-                  }}
-                >
-                  <Mark coin={r.coin} icon={r.icon} />
-                  <span className="bx-nm">
-                    <b>{r.label}</b>
-                    {r.sub ? <span className="bx-q">{hideBalances && r.kind === 'thing' && r.thing.kind === 'position' ? '••••' : r.sub}</span> : null}
-                  </span>
-                  <span className="bx-r">{rightOf(r, w, hideBalances)}</span>
-                  {t ? (
-                    <button
-                      type="button"
-                      tabIndex={-1}
-                      className="bx-dots"
-                      aria-label={`What you can do with ${nameOf(t)}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
+        {small
+          ? null
+          : groups.map((g, gi) => (
+              <div key={g.title ?? 'all'} className="bx-group" role="group" aria-label={g.title ?? undefined}>
+                {g.title ? <div className="bx-grp">{g.title}</div> : null}
+                {g.rows.map((r, ri) => {
+                  const i = index++;
+                  const t = thingIn(r);
+                  const open = {
+                    id: `bx-o-${i}`,
+                    role: 'option',
+                    'aria-selected': at === i,
+                    onClick: () => pick(r),
+                  } as const;
+                  if (r.card && gi === 0 && ri === 0)
+                    return (
+                      <div key={r.id} {...open} className="bx-answer">
+                        <div>
+                          <span className="bx-q">{r.card.giveLabel}</span>
+                          <strong>{r.card.give}</strong>
+                        </div>
+                        <Icon name="arrow" />
+                        <div>
+                          <span className="bx-q">{r.card.getLabel}</span>
+                          <strong>{r.card.get}</strong>
+                        </div>
+                        <p>
+                          {hideBalances && /you have \d/.test(r.card.note) ? 'more than you have' : r.card.note}
+                          {r.sub ? ` · ${r.sub}` : ''}
+                        </p>
+                      </div>
+                    );
+                  return (
+                    <div
+                      key={r.id}
+                      {...open}
+                      aria-disabled={r.off || undefined}
+                      className="bx-row"
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        if (!t) return;
                         setUi({ at: i });
-                        openMenu(t);
+                        openMenu(t, r.kind === 'act' ? r.action : undefined);
                       }}
                     >
-                      ⋯
-                    </button>
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
-        ))}
-        {!empty && rows.length === 0 ? (
-          <p className="bx-none">
-            Nothing found for “{ui.query.trim()}”.<span className="bx-q"> Try a coin, a page, or “buy 100 btc”.</span>
-          </p>
-        ) : null}
+                      <Mark coin={r.coin} icon={r.icon} />
+                      <span className="bx-nm">
+                        <b>{r.label}</b>
+                        {r.sub ? <span className="bx-q">{hideBalances && r.kind === 'thing' && r.thing.kind === 'position' ? '••••' : r.sub}</span> : null}
+                      </span>
+                      <span className="bx-r">{rightOf(r, w, hideBalances)}</span>
+                      {t ? (
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          className="bx-dots"
+                          aria-label={`What you can do with ${nameOf(t)}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setUi({ at: i, grown: ui.query === '' });
+                            openMenu(t, r.kind === 'act' ? r.action : undefined);
+                          }}
+                        >
+                          ⋯
+                        </button>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
       </div>
-      <Foot
-        left={
-          ui.menu ? (
-            <span className="bx-q">{nameOf(ui.menu.thing)}</span>
-          ) : at < first ? (
-            <span>
-              <K>←</K>
-              <K>→</K>next widget
-            </span>
-          ) : empty ? (
-            widgets.length ? (
-              <span>
-                <K>↑</K>your widgets
-              </span>
-            ) : null
-          ) : row?.kind === 'form' ? (
-            <span className="bx-q">{row.sub?.startsWith('your word') ? 'Change or remove your words: type “words”' : 'Nothing is sent from here'}</span>
-          ) : null
-        }
-        right={
-          ui.menu ? (
-            <span>
-              Do it <K>↵</K>
-            </span>
-          ) : (
-            <>
-              {thing ? (
-                <span>
-                  What you can do <K>{MOD}K</K>
-                </span>
-              ) : null}
-              {!row || row.off ? null : (
-                <span>
-                  {row?.kind === 'form' ? 'Review' : 'Open'} <K>↵</K>
-                </span>
-              )}
-            </>
-          )
-        }
-      />
-      {ui.menu ? <ActionMenu menu={ui.menu} /> : null}
+      {small || ui.menu ? null : (
+        <Foot where={empty ? (ui.context ? nameOf(ui.context) : 'Everything') : 'Results'} does={at < first ? 'Open' : verbOf(row)} run={go} thing={thing} action={row?.kind === 'act' ? row.action : undefined} />
+      )}
     </>
   );
 }
-const Foot = ({ left, right }: { left?: ReactNode; right?: ReactNode }) => (
-  <div className="bx-foot">
-    <div>{left}</div>
-    <div>{right}</div>
-  </div>
-);
+/** Always in the same place: where you are, what Enter does now, and the way to everything else. */
+function Foot({ where, does, keys = '↵', main = false, off = false, run, thing, action }: { where: ReactNode; does: string | null; keys?: string; main?: boolean; off?: boolean; run?: () => void; thing?: Thing | null; action?: string }) {
+  return (
+    <div className="bx-foot" data-main-button={main || undefined}>
+      <div className="bx-cut">{where}</div>
+      <div>
+        {does ? (
+          <button
+            type="button"
+            tabIndex={main ? undefined : -1}
+            className={main ? 'bx-next' : 'bx-do'}
+            disabled={off}
+            onClick={run}
+            onKeyDown={(e) => {
+              // On a review Enter alone never confirms, not even with this button focused. A mouse or a thumb does.
+              if (keys !== '↵' && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+            }}
+            onKeyUp={(e) => keys !== '↵' && e.key === ' ' && e.preventDefault()}
+          >
+            {does} <K>{keys}</K>
+          </button>
+        ) : null}
+        {thing && actionsFor(thing).length ? (
+          <button type="button" tabIndex={-1} className="bx-do" data-actions onClick={() => openMenu(thing, action)}>
+            Actions <K>{MOD}K</K>
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
 
 /* ---- everything you can do with one thing ---- */
+type Item = { id: string; name: string; hint?: string; icon: IconName; right?: ReactNode; does: string; run: () => void };
 function ActionMenu({ menu }: { menu: Menu }) {
   const input = useRef<HTMLInputElement>(null);
-  useMine();
+  const mine = useMine();
+  const { coins } = useWorld();
+  const { thing, set } = menu;
+  const id = thingId(thing);
   const typed = menu.typed.trim().toLowerCase();
-  const all = actionsFor(menu.thing);
-  const score = (a: Action) => {
-    const name = a.name(menu.thing).toLowerCase();
+  const all = actionsFor(thing);
+  const step = (next: Partial<Menu>) => setUi({ menu: { ...menu, typed: '', at: 0, ...next } });
+  const items: Item[] = all
+    .filter((a) => set !== 'key' || keyOf(a))
+    .map((a) => {
+      const key = set === 'key' ? keyOf(a) : wordFor(a.id, id);
+      return {
+        id: a.id,
+        name: a.name(thing),
+        hint: set ? undefined : a.hint,
+        icon: a.icon,
+        right: key ? <K>{key}</K> : null,
+        does: set ? 'Choose' : a.form ? (needsAmount(a.form(thing)) ? 'Open the form' : 'Review') : a.run ? 'Do it' : 'Open',
+        run: () => (set ? step({ action: a.id }) : doAction(a.id, thing)),
+      };
+    });
+  if (!set) {
+    items.push({ id: 'set-word', name: 'Give one a short word…', icon: 'key', does: 'Choose one', run: () => step({ set: 'word' }) });
+    items.push({ id: 'set-key', name: 'Change a letter key…', icon: 'sliders', does: 'Choose one', run: () => step({ set: 'key' }) });
+  }
+  const score = (item: Item) => {
+    const name = item.name.toLowerCase();
     return name.startsWith(typed) ? 0 : name.includes(` ${typed}`) ? 1 : name.includes(typed) ? 2 : 3;
   };
-  const shown = typed ? all.filter((a) => score(a) < 3).sort((a, b) => score(a) - score(b)) : all;
+  const shown = typed && !menu.action ? items.filter((a) => score(a) < 3).sort((a, b) => score(a) - score(b)) : items;
   const at = Math.min(menu.at, Math.max(0, shown.length - 1));
-  useLayoutEffect(() => input.current?.focus(), []);
-  const choose = (a: Action | undefined) => a && doAction(a.id, menu.thing);
+  const chosen = menu.action ? all.find((a) => a.id === menu.action) : undefined;
+  useLayoutEffect(() => input.current?.focus(), [menu.action, set]);
+  useLayoutEffect(() => {
+    // In braces: newer Chrome gives back a promise here, and an effect may not return one.
+    document.getElementById(`bx-a-${at}`)?.scrollIntoView({ block: 'nearest' });
+  }, [at]);
+
+  const now = chosen ? (set === 'word' ? wordFor(chosen.id, id) : keyOf(chosen)) : undefined;
+  const pressed = set === 'key' ? menu.typed.slice(-1).toUpperCase() : typed;
+  const problem = chosen && pressed ? (set === 'word' ? wordProblem(pressed, coins, now) : keyProblem(pressed, chosen)) : null;
+  const backToList = () => step({ action: undefined, at: Math.max(0, items.findIndex((x) => x.id === chosen?.id)) });
+  const keep = () => {
+    if (!chosen || !pressed || problem) return;
+    if (set === 'word') keepWord(pressed, chosen.id, id);
+    else setMine({ keys: { ...mine.keys, [chosen.id]: pressed } });
+    backToList();
+  };
+  const remove = () => {
+    if (!chosen || !now) return;
+    if (set === 'word') keepWord(null, chosen.id, id);
+    else {
+      const { [chosen.id]: _, ...keys } = mine.keys;
+      setMine({ keys });
+    }
+    backToList();
+  };
+  const label = chosen ? (set === 'word' ? 'Your short word' : 'The letter') : 'Type to narrow this list';
+  const title = chosen ? actResult(chosen.id, thing).label : set === 'word' ? 'Which one gets a short word?' : set === 'key' ? 'Which letter do you want to change?' : nameOf(thing);
   return (
     <>
       <div className="bx-under" onClick={() => setUi({ menu: null })} />
-      <div className="bx-act" role="dialog" aria-label={`What you can do with ${nameOf(menu.thing)}`}>
-        <div className="bx-grp">{nameOf(menu.thing)}</div>
-        <div className="bx-actlist" role="listbox" id="bx-actlist">
-          {shown.map((a, i) => (
-            <div key={a.id} id={`bx-a-${i}`} role="option" aria-selected={i === at} className="bx-row" onMouseMove={() => i !== at && setUi({ menu: { ...menu, at: i } })} onClick={() => choose(a)}>
-              <Mark icon={a.icon} />
-              <span className="bx-nm">
-                <b>{a.name(menu.thing)}</b>
-                {a.hint ? <span className="bx-q">{a.hint}</span> : null}
-              </span>
-            </div>
-          ))}
-          {shown.length === 0 ? <p className="bx-none">Nothing here for “{menu.typed}”.</p> : null}
-        </div>
+      <div className="bx-act" role="dialog" aria-label={`What you can do with ${nameOf(thing)}`}>
+        <div className="bx-grp">{title}</div>
+        {chosen ? (
+          <div className="bx-press" onClick={() => input.current?.focus()}>
+            <div className="bx-caps">{(pressed || now || '').split('').map((c, i) => <K key={i}>{c}</K>)}{pressed || now ? null : <span className="bx-q">Press the letters</span>}</div>
+            <p className={problem ? 'bx-warn' : 'bx-q'} role="alert">
+              {problem ?? (set === 'word' ? (pressed ? `Type “${pressed}” in the box to do this.` : now ? 'Press new letters to change it.' : 'Up to 12 letters.') : pressed ? `Press ${pressed} on a page to do this.` : 'Press a new letter to change it.')}
+            </p>
+            {now && !pressed && (set === 'word' || mine.keys[chosen.id]) ? (
+              <button type="button" tabIndex={-1} className="bx-do" onClick={remove}>
+                {set === 'word' ? 'Remove it' : 'Back to the usual letter'} <K>⌫</K>
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <div className="bx-actlist" role="listbox" id="bx-actlist">
+            {shown.map((a, i) => (
+              <div key={a.id} id={`bx-a-${i}`} role="option" aria-selected={i === at} className="bx-row" data-set={a.id === 'set-word' || undefined} onClick={a.run}>
+                <Mark icon={a.icon} />
+                <span className="bx-nm">
+                  <b>{a.name}</b>
+                  {a.hint ? <span className="bx-q">{a.hint}</span> : null}
+                </span>
+                <span className="bx-r">{a.right}</span>
+              </div>
+            ))}
+            {shown.length === 0 ? <p className="bx-none">Nothing here for “{menu.typed}”.</p> : null}
+          </div>
+        )}
         <input
           ref={input}
           data-main
-          className="bx-nar"
-          role="combobox"
-          aria-expanded="true"
-          aria-controls="bx-actlist"
-          aria-activedescendant={`bx-a-${at}`}
-          aria-label="Type to narrow this list"
-          placeholder="Type to narrow this list"
+          className={chosen ? 'bx-nar bx-unseen' : 'bx-nar'}
+          role={chosen ? undefined : 'combobox'}
+          aria-expanded={chosen ? undefined : true}
+          aria-controls={chosen ? undefined : 'bx-actlist'}
+          aria-activedescendant={chosen ? undefined : `bx-a-${at}`}
+          aria-label={label}
+          placeholder={label}
           autoComplete="off"
+          autoCapitalize="off"
           spellCheck={false}
+          maxLength={chosen && set === 'word' ? 12 : undefined}
           value={menu.typed}
           onChange={(e) => setUi({ menu: { ...menu, typed: e.target.value, at: 0 } })}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return;
             if (e.key === 'Enter') {
               e.preventDefault();
-              if (!e.metaKey && !e.ctrlKey && !e.repeat) choose(shown[at]);
+              if (e.metaKey || e.ctrlKey || e.repeat) return;
+              if (chosen) keep();
+              else shown[at]?.run();
+            } else if (chosen) {
+              if (e.key === 'Backspace' && !menu.typed) remove();
             } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && shown.length) {
               e.preventDefault();
               setUi({ menu: { ...menu, at: (at + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length } });
             } else if (e.key === 'ArrowLeft' && !menu.typed) {
               e.preventDefault();
-              setUi({ menu: null });
+              back();
             }
           }}
         />
       </div>
+      <Foot where={nameOf(thing)} does={chosen ? 'Keep it' : (shown[at]?.does ?? null)} off={Boolean(chosen && (!pressed || problem))} run={chosen ? keep : shown[at]?.run} />
     </>
   );
 }
@@ -459,10 +594,13 @@ function AmountForm({ spec }: { spec: Extract<FormSpec, { form: 'trade' | 'move'
   const input = useRef<HTMLInputElement>(null);
   const plan = planOf(spec);
   const [tried, setTried] = useState(false);
+  const { menu } = useUi();
+  const about = useMemo(() => thingOfSpec(spec), [spec]);
+  useMenuKey(about);
   useLayoutEffect(() => {
-    input.current?.focus();
-    input.current?.select();
-  }, []);
+    if (!menu) input.current?.focus();
+  }, [menu]);
+  useLayoutEffect(() => input.current?.select(), []);
   if (!plan) return null;
   const c = spec.form === 'move' ? undefined : w.coins.find((x) => x.coin === spec.coin);
   const unit = spec.form === 'trade' ? (spec.unit ?? (spec.side === 'buy' ? 'usdc' : 'coin')) : 'usdc';
@@ -472,86 +610,90 @@ function AmountForm({ spec }: { spec: Extract<FormSpec, { form: 'trade' | 'move'
     if (plan.problem === null) push({ v: 'review', spec });
     else setTried(true);
   };
-  const facts: [string, string][] =
+  const refocus = (next: FormSpec) => (editForm(next), input.current?.focus());
+  const facts: [string, ReactNode][] =
     spec.form === 'trade'
       ? [
-          [plan.to.label, n(amount) > 0n ? (unit === 'coin' && spec.side === 'buy' ? `${plan.to.value} for ${plan.from.value}` : plan.to.value) : '—'],
+          [spec.side === 'buy' && unit === 'coin' ? 'You pay about' : plan.to.label, n(amount) > 0n ? (unit === 'coin' && spec.side === 'buy' ? plan.from.value : plan.to.value) : '—'],
           [spec.side === 'buy' ? 'You can use in Spot' : 'You have in Spot', spec.side === 'buy' ? `${num.price(w.cash.spot)} USDC` : `${num.coin(w.held[spec.coin] ?? '0')} ${spec.coin}`],
+          ['Price', <Price key="price" value={c!.last} />],
         ]
       : spec.form === 'move'
         ? [
-            ['From', `${spec.from === 'spot' ? 'Spot' : 'Futures'}, ${num.price(w.cash[spec.from])} USDC free`],
-            ['To', `${spec.from === 'spot' ? 'Futures' : 'Spot'}, ${num.price(w.cash[spec.from === 'spot' ? 'futures' : 'spot'])} USDC free`],
+            ['Free in Spot', `${num.price(w.cash.spot)} USDC`],
+            ['Free in Futures', `${num.price(w.cash.futures)} USDC`],
           ]
         : [
-            ['Now', plan.from.value],
+            ['Price now', <Price key="price" value={c!.last} />],
             ['That is', n(amount) > 0n ? plan.lines[1]!.value : '—'],
           ];
   return (
     <>
-      <Head title={plan.title} coin={plan.coin} icon={iconOf(spec)} right={c ? <Price value={c.last} /> : null} />
-      <div className="bx-amt">
-        <input
-          ref={input}
-          data-main
-          inputMode="decimal"
-          autoComplete="off"
-          aria-label={spec.form === 'alert' ? 'Price' : `Amount in ${unitName}`}
-          placeholder="0"
-          size={Math.max(1, (amount || '0').length)}
-          value={amount}
-          onChange={(e) => {
-            const value = e.target.value.replace(/,/g, '');
-            if (/^\d*\.?\d{0,18}$/.test(value)) editForm({ ...spec, amount: value } as FormSpec);
-          }}
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter') return;
-            e.preventDefault();
-            if (!e.metaKey && !e.ctrlKey && !e.repeat) next();
-          }}
-        />
-        <span className="bx-unit">{unitName}</span>
-      </div>
-      <div className="bx-swapkey">
+      <Head title={plan.title} coin={plan.coin} icon={iconOf(spec)} />
+      <div className="bx-form bx-body">
+        <label htmlFor="bx-amount">{spec.form === 'alert' ? 'Tell me at' : 'Amount'}</label>
+        <div className="bx-field">
+          <input
+            ref={input}
+            id="bx-amount"
+            data-main
+            inputMode="decimal"
+            autoComplete="off"
+            aria-label={spec.form === 'alert' ? 'Price' : `Amount in ${unitName}`}
+            placeholder="0"
+            value={amount}
+            onChange={(e) => {
+              const value = e.target.value.replace(/,/g, '');
+              if (/^\d*\.?\d{0,18}$/.test(value)) editForm({ ...spec, amount: value } as FormSpec);
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              e.preventDefault();
+              if (!e.metaKey && !e.ctrlKey && !e.repeat) next();
+            }}
+          />
+          <span className="bx-unit">{unitName}</span>
+        </div>
         {spec.form === 'trade' ? (
-          <button type="button" onClick={() => (editForm({ ...spec, amount: '', unit: unit === 'usdc' ? 'coin' : 'usdc' }), input.current?.focus())}>
-            <Icon name="swap" small /> Type it in {unit === 'usdc' ? spec.coin : 'USDC'} instead
-          </button>
+          <>
+            <span>Typed in</span>
+            <Choice label="Typed in" value={unit} options={[['usdc', 'USDC'], ['coin', spec.coin]]} choose={(u) => refocus({ ...spec, amount: u === unit ? amount : '', unit: u })} />
+          </>
         ) : spec.form === 'move' ? (
-          <button type="button" onClick={() => (editForm({ ...spec, from: spec.from === 'spot' ? 'futures' : 'spot' }), input.current?.focus())}>
-            <Icon name="swap" small /> The other way round
-          </button>
+          <>
+            <span>From</span>
+            <Choice label="From" value={spec.from} options={[['spot', 'Spot to Futures'], ['futures', 'Futures to Spot']]} choose={(from) => refocus({ ...spec, from })} />
+          </>
         ) : null}
-      </div>
-      <div className="bx-kvs">
         {facts.map(([label, value]) => (
-          <div key={label}>
+          <Fragment key={label}>
             <span>{label}</span>
-            <div>{value}</div>
-          </div>
+            <div className="bx-fact">{value}</div>
+          </Fragment>
         ))}
+        <span />
         <p className="bx-problem" role="alert">
           {plan.problem || (tried && plan.problem === '' ? (spec.form === 'alert' ? 'Type a price first.' : 'Type an amount first.') : '')}
           {plan.fix ? (
-            <button type="button" onClick={() => openForm(plan.fix!.spec, true)}>
+            <button type="button" onClick={() => openForm(plan.fix!.spec)}>
               {plan.fix.label}
             </button>
           ) : null}
         </p>
       </div>
-      <Foot
-        left={
-          <span>
-            <K>Esc</K>one step back
-          </span>
-        }
-        right={
-          <button type="button" className="bx-next" onClick={next}>
-            Review <K>↵</K>
-          </button>
-        }
-      />
+      {menu ? null : <Foot where={plan.title} does="Review" main run={next} thing={about} />}
     </>
+  );
+}
+function Choice<T extends string>({ label, value, options, choose }: { label: string; value: T; options: [T, string][]; choose: (v: T) => void }) {
+  return (
+    <div className="bx-choice" role="group" aria-label={label}>
+      {options.map(([v, name]) => (
+        <button key={v} type="button" aria-pressed={v === value} onClick={() => choose(v)}>
+          {name}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -578,7 +720,12 @@ function Review({ spec }: { spec: FormSpec }) {
   const root = useRef<HTMLDivElement>(null);
   const sent = useRef(false);
   const plan = planOf(spec);
-  useLayoutEffect(() => root.current?.focus(), []);
+  const { menu } = useUi();
+  const about = useMemo(() => thingOfSpec(spec), [spec]);
+  useMenuKey(about);
+  useLayoutEffect(() => {
+    if (!menu) root.current?.focus();
+  }, [menu]);
   const age = useAge();
   const old = plan?.price != null && age > OLD_AFTER;
   if (!plan) return null;
@@ -612,6 +759,7 @@ function Review({ spec }: { spec: FormSpec }) {
       }}
     >
       <Head title={plan.title} coin={plan.coin} icon={iconOf(spec)} right="nothing is sent yet" />
+      <div className="bx-body">
       <div className="bx-swap">
         {side(plan.from)}
         <Icon name="arrow" />
@@ -646,146 +794,16 @@ function Review({ spec }: { spec: FormSpec }) {
           <p className="bx-problem" role="alert">
             {plan.problem}
             {plan.fix ? (
-              <button type="button" onClick={() => openForm(plan.fix!.spec, true)}>
+              <button type="button" onClick={() => openForm(plan.fix!.spec)}>
                 {plan.fix.label}
               </button>
             ) : null}
           </p>
         ) : null}
       </div>
-      <div className="bx-cta">
-        <button
-          type="button"
-          disabled={!ready}
-          onClick={yes}
-          onKeyDown={(e) => {
-            // Enter alone never confirms, not even with this button focused. A mouse or a thumb does.
-            if (e.key === 'Enter' || e.key === ' ') e.preventDefault();
-          }}
-          onKeyUp={(e) => e.key === ' ' && e.preventDefault()}
-        >
-          {old ? 'Reading the price again…' : plan.cta} <kbd>{MOD}↵</kbd>
-        </button>
       </div>
+      {menu ? null : <Foot where={plan.title} does={old ? 'Reading the price again…' : plan.cta} keys={`${MOD}↵`} main off={!ready} run={yes} thing={about} />}
     </div>
-  );
-}
-
-/* ---- your short words ---- */
-const wordWhat = (action: string, thing: string) => {
-  const t = thingOf(thing);
-  return t && actionById(action) ? actResult(action, t).label : 'Something no longer here';
-};
-function Words() {
-  const { words } = useMine();
-  const root = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => (root.current?.querySelector<HTMLElement>('[data-word]') ?? root.current)?.focus(), [words.length]);
-  const step = (e: KeyboardEvent) => {
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    e.preventDefault();
-    const all = [...(root.current?.querySelectorAll<HTMLElement>('[data-word]') ?? [])];
-    const i = all.findIndex((x) => x.contains(document.activeElement) || x === document.activeElement);
-    all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus();
-  };
-  const remove = (word: string) => setMine({ words: words.filter((x) => x.word !== word) });
-  return (
-    <div ref={root} tabIndex={-1} data-main className="bx-words" onKeyDown={step}>
-      <Head title="Your short words" icon="key" />
-      <div className="bx-group bx-body">
-        {words.map((w) => (
-          <div key={w.word} className="bx-row bx-wordrow">
-            <button
-              type="button"
-              data-word
-              onClick={() => push({ v: 'word', action: w.action, thing: w.thing, was: w.word })}
-              onKeyDown={(e) => {
-                if (e.key === 'Backspace' || e.key === 'Delete') remove(w.word);
-              }}
-            >
-              <K>{w.word}</K>
-              <b>{wordWhat(w.action, w.thing)}</b>
-            </button>
-            <button type="button" className="bx-dots" aria-label={`Remove ${w.word}`} onClick={() => remove(w.word)}>
-              <Icon name="close" small />
-            </button>
-          </div>
-        ))}
-        {words.length === 0 ? <p className="bx-none">No short words yet. When you do the same thing a third time, you’ll be offered one.</p> : null}
-      </div>
-      <Foot
-        left={
-          <span>
-            <K>Esc</K>one step back
-          </span>
-        }
-        right={
-          words.length ? (
-            <>
-              <span>
-                Remove <K>⌫</K>
-              </span>
-              <span>
-                Change <K>↵</K>
-              </span>
-            </>
-          ) : null
-        }
-      />
-    </div>
-  );
-}
-function WordForm({ view }: { view: Extract<View, { v: 'word' }> }) {
-  const [word, setWord] = useState(view.was);
-  const input = useRef<HTMLInputElement>(null);
-  const { coins } = useWorld();
-  useLayoutEffect(() => input.current?.select(), []);
-  const clean = word.trim().toLowerCase();
-  const problem = wordProblem(clean, coins, view.was);
-  const save = () => {
-    if (problem) return;
-    setMine({ words: [...getMine().words.filter((x) => x.word !== view.was), { word: clean, action: view.action, thing: view.thing }] });
-    back();
-  };
-  return (
-    <>
-      <Head title={wordWhat(view.action, view.thing)} icon="key" />
-      <div className="bx-amt">
-        <input
-          ref={input}
-          data-main
-          autoFocus
-          aria-label="Your short word"
-          size={Math.max(2, word.length)}
-          maxLength={12}
-          spellCheck={false}
-          autoComplete="off"
-          value={word}
-          onChange={(e) => setWord(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter') return;
-            e.preventDefault();
-            if (!e.metaKey && !e.ctrlKey) save();
-          }}
-        />
-      </div>
-      <div className="bx-kvs">
-        <p className="bx-problem" role="alert">
-          {clean ? problem : ''}
-        </p>
-      </div>
-      <Foot
-        left={
-          <span>
-            <K>Esc</K>one step back
-          </span>
-        }
-        right={
-          <button type="button" className="bx-next" onClick={save}>
-            Keep it <K>↵</K>
-          </button>
-        }
-      />
-    </>
   );
 }
 
@@ -826,7 +844,7 @@ function PageMenuView() {
           else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') setUi({ page: { ...page, at: (page.at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length } });
           else if (e.key === 'Enter' && !e.repeat) choose(items[page.at]!);
           else {
-            const a = keysOff ? undefined : items.find((x) => x.key === e.key.toUpperCase());
+            const a = keysOff ? undefined : items.find((x) => keyOf(x) === e.key.toUpperCase());
             if (a && !e.repeat) choose(a);
           }
         }}
@@ -839,7 +857,7 @@ function PageMenuView() {
               <b>{a.name(page.thing)}</b>
               {a.hint ? <span className="bx-q">{a.hint}</span> : null}
             </span>
-            <span className="bx-r">{a.key && !keysOff ? <K>{a.key}</K> : null}</span>
+            <span className="bx-r">{keyOf(a) && !keysOff ? <K>{keyOf(a)}</K> : null}</span>
           </button>
         ))}
       </div>
@@ -896,6 +914,7 @@ function Dialog() {
       <div className="bx-veil" onPointerDown={() => closeBox()} />
       <div
         className="bx-box"
+        data-full={view.v !== 'list' || ui.query !== '' || ui.grown || Boolean(ui.menu) || undefined}
         role="dialog"
         aria-modal="true"
         aria-label="Find or do anything"
@@ -920,14 +939,11 @@ function Dialog() {
             <List />
           ) : view.v === 'form' && needsAmount(view.spec) ? (
             <AmountForm spec={view.spec as Extract<FormSpec, { form: 'trade' | 'move' | 'alert' }>} />
-          ) : view.v === 'review' || view.v === 'form' ? (
-            <Review spec={view.spec} />
-          ) : view.v === 'words' ? (
-            <Words />
           ) : (
-            <WordForm view={view} />
+            <Review spec={view.spec} />
           )}
         </Fragment>
+        {ui.menu ? <ActionMenu menu={ui.menu} /> : null}
       </div>
     </div>
   );

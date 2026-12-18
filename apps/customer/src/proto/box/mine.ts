@@ -12,9 +12,11 @@ export type Mine = {
   /** Suggestions already made once. They are never made again. */
   offered: string[];
   keysOff: boolean;
+  /** Page keys changed by this person, by action id. */
+  keys: Record<string, string>;
 };
 const KEY = 'intafaced.trial.box.v1';
-const EMPTY: Mine = { pins: [], words: [], uses: {}, done: {}, offered: [], keysOff: false };
+const EMPTY: Mine = { pins: [], words: [], uses: {}, done: {}, offered: [], keysOff: false, keys: {} };
 
 function load(): Mine {
   try {
@@ -58,7 +60,7 @@ export const pin = {
   },
 };
 
-const VERBS = ['buy', 'sell', 'move', 'close', 'half', 'all', 'deposit', 'withdraw', 'alert', 'tell', 'words', 'usdc', 'usd'];
+const VERBS = ['buy', 'sell', 'move', 'close', 'half', 'all', 'deposit', 'withdraw', 'alert', 'tell', 'convert', 'swap', 'in', 'words', 'usdc', 'usd'];
 /** Why a word can't be used, in plain words, or null when it can. */
 export function wordProblem(word: string, coins: readonly { coin: string; name: string }[], except?: string): string | null {
   if (!/^[a-z][a-z0-9]{0,11}$/.test(word)) return 'Use 1 to 12 letters or numbers, starting with a letter.';
@@ -67,6 +69,11 @@ export function wordProblem(word: string, coins: readonly { coin: string; name: 
   if (coin) return `“${word}” already finds ${coin.name}.`;
   if (mine.words.some((w) => w.word === word && w.word !== except)) return `“${word}” is already one of your words.`;
   return null;
+}
+export const wordFor = (action: string, thing: string) => mine.words.find((w) => w.action === action && w.thing === thing)?.word;
+export function keepWord(word: string | null, action: string, thing: string) {
+  const rest = mine.words.filter((w) => !(w.action === action && w.thing === thing));
+  setMine({ words: word ? [...rest, { word, action, thing }] : rest });
 }
 export function suggestWord(label: string, coins: readonly { coin: string; name: string }[]): string {
   const letters = label

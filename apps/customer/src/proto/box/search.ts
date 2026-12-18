@@ -16,25 +16,27 @@ export type Result = {
   right?: string;
   /** Why it can't be done. Shown, and Enter does nothing. */
   off?: boolean;
+  /** An amount with a target: shown large when it comes first. */
+  card?: { give: string; get: string; giveLabel: string; getLabel: string; note: string };
 } & (
   | { kind: 'thing'; thing: Thing }
   | { kind: 'form'; spec: FormSpec; count: { action: string; thing: string } }
   | { kind: 'act'; action: string; thing: Thing }
   | { kind: 'go'; href: string }
   | { kind: 'type'; text: string }
-  | { kind: 'words' }
   | { kind: 'keys' }
 );
 
 const LEAST = '10';
 const AMOUNT = /^\$?\d[\d,]*(\.\d*)?k?$|^\$?\.\d+$/i;
-const VERBS: Record<string, string> = { buy: 'buy', sell: 'sell', move: 'move', transfer: 'move', close: 'close', half: 'half', all: 'all', deposit: 'deposit', withdraw: 'withdraw', alert: 'alert', tell: 'alert' };
+const VERBS: Record<string, string> = { buy: 'buy', sell: 'sell', move: 'move', transfer: 'move', close: 'close', half: 'half', all: 'all', deposit: 'deposit', withdraw: 'withdraw', alert: 'alert', tell: 'alert', convert: 'convert', swap: 'convert' };
 
 type Asked = { verbs: Set<string>; amount: string | null; usdc: boolean; rest: string };
 function read(query: string): Asked {
   const out: Asked = { verbs: new Set(), amount: null, usdc: false, rest: '' };
   const rest: string[] = [];
-  for (const part of query.toLowerCase().trim().split(/\s+/).filter(Boolean)) {
+  const parts = query.toLowerCase().trim().replace(/^(\$?\d[\d.,]*)([a-z]{3,})/, '$1 $2').split(/\s+/).filter(Boolean);
+  for (const part of parts) {
     if (out.amount === null && AMOUNT.test(part)) {
       if (part.startsWith('$')) out.usdc = true;
       const plain = part.replace(/[$,k]/g, '');
@@ -63,7 +65,7 @@ const inWords = (amount: string, coin: string) =>
   coin === 'BTC' && !amount.includes('.') ? `${num.coin(amount)} whole bitcoin${amount === '1' ? '' : 's'}` : `${num.coin(amount)} ${coin}`;
 
 /** A bare number can be dollars or coins. Both are shown, and the one that can't be done says why. */
-export function tradeReadings(side: 'buy' | 'sell', coin: Coin, amount: string, onlyUsdc: boolean, word?: string): Result[] {
+export function tradeReadings(side: 'buy' | 'sell', coin: Coin, amount: string, only: 'usdc' | 'coin' | null, word?: string): Result[] {
   const w = getWorld();
   const a = n(amount);
   const last = n(coin.last);
@@ -88,9 +90,16 @@ export function tradeReadings(side: 'buy' | 'sell', coin: Coin, amount: string, 
       coin: coin.coin,
       right: why ? (unit === 'coin' && side === 'buy' && worth > cash ? `${money(worth)}, ${why}` : why) : about,
       off: why !== null,
+      card: {
+        giveLabel: 'You give',
+        getLabel: 'You get about',
+        give: side === 'buy' ? money(unit === 'usdc' ? a : worth) : `${num.coin(str(unit === 'usdc' ? get : a))} ${coin.coin}`,
+        get: side === 'buy' ? `${num.coin(str(unit === 'usdc' ? get : a))} ${coin.coin}` : money(unit === 'usdc' ? a : worth),
+        note: why ?? `${verb} ${coin.name} at ${num.exactPrice(coin.last)}, before the fee`,
+      },
     };
   };
-  const both = onlyUsdc ? [one('usdc')] : side === 'buy' ? [one('usdc'), one('coin')] : [one('coin'), one('usdc')];
+  const both = only ? [one(only)] : side === 'buy' && a >= n(LEAST) ? [one('usdc'), one('coin')] : [one('coin'), one('usdc')];
   return both.sort((x, y) => Number(x.off) - Number(y.off));
 }
 
@@ -124,7 +133,7 @@ export const GENERAL: readonly Result[] = [
   page('g:deposit', 'Deposit', 'deposit', '/money/move'),
   page('g:withdraw', 'Withdraw', 'withdraw', '/money/move'),
   { id: 'g:alert', kind: 'type', text: 'alert ', label: 'Tell me at a price', icon: 'bell' },
-  { id: 'g:words', kind: 'words', label: 'Your short words', icon: 'key' },
+  { id: 'g:words', kind: 'type', text: 'words', label: 'Your short words', icon: 'key' },
   { id: 'g:keys', kind: 'keys', label: 'Letter keys on pages', icon: 'sliders' },
 ];
 
@@ -139,7 +148,7 @@ const thing = (t: Thing): Result => {
   }
   if (t.kind === 'order') {
     const o = w.orders.find((x) => x.id === t.id)!;
-    return { id, kind: 'thing', thing: t, label, icon: 'clock', sub: `at ${num.price(o.price)}`, right: 'waiting' };
+    return { id, kind: 'thing', thing: t, label, icon: 'clock', sub: `waiting at ${num.price(o.price)}` };
   }
   if (t.kind === 'balance') {
     const value = t.account === 'cash' ? str(n(w.cash.spot) + n(w.cash.futures)) : w.cash[t.account];
@@ -180,7 +189,7 @@ const asWord = (query: string): Result[] => {
   const literal: Result[] = more.length ? [{ id: 'literal', kind: 'type', text: `“${query.trim()}”`, label: `Search for “${query.trim()}”`, icon: 'search' }] : [];
   if (asked.amount && t.kind === 'coin' && (word.action === 'buy' || word.action === 'sell')) {
     const coin = getWorld().coins.find((c) => c.coin === t.coin);
-    return coin ? [...tradeReadings(word.action, coin, asked.amount, asked.usdc, word.word), ...literal] : literal;
+    return coin ? [...tradeReadings(word.action, coin, asked.amount, asked.usdc ? 'usdc' : null, word.word), ...literal] : literal;
   }
   if (asked.amount && word.action === 'move' && t.kind === 'balance' && t.account !== 'cash')
     return [...moves(asked.amount).filter((r) => r.id === `move:${t.account}`).map((r) => ({ ...r, sub: `${r.sub} · ${tell}` })), ...literal];
@@ -205,10 +214,31 @@ export function search(raw: string, here: string | null): Result[] {
     .sort((a, b) => a.tier - b.tier || a.exact - b.exact || b.uses - a.uses || a.i - b.i);
   const hereFirst = asked.rest ? coins : [...coins].sort((a, b) => Number(b.c.coin === here) - Number(a.c.coin === here));
 
+  const swap = quoted ? null : /^(?:buy |sell |convert |swap )?(\$?\d[\d,]*\.?\d*k?)\s*([a-z]+)\s+(?:in|to|into|for)(?:\s+([a-z0-9]*))?$/.exec(query.trim().toLowerCase());
+  const DOLLARS = /^(usdc|usd|dollars?)$/;
+  if (swap) {
+    const [, number = '', unit = '', target = ''] = swap;
+    const amount = read(number).amount ?? '0';
+    const matches = (q: string) => w.coins.map((c) => ({ c, tier: q ? tierOf(q, c.coin, c.name) : 1 })).filter((x) => x.tier !== null).sort((a, b) => a.tier! - b.tier!).map((x) => x.c);
+    const from = w.coins.find((c) => c.coin.toLowerCase() === unit);
+    if (DOLLARS.test(unit)) return shown(matches(target).slice(0, target ? 3 : 5).flatMap((c) => tradeReadings('buy', c, amount, 'usdc')));
+    if (from && 'usdc'.startsWith(target)) return shown(tradeReadings('sell', from, amount, 'coin'));
+    const to = matches(target)[0];
+    if (from && to) return [page('g:convert', `Convert ${from.name} to ${to.name}`, 'swap', '/trade/convert', 'type the amount there')];
+  }
+  if (/^(your )?(short )?words?$/.test(query.trim().toLowerCase())) {
+    const { words } = getMine();
+    const rows = words.flatMap((x): Result[] => {
+      const t = thingOf(x.thing);
+      return t && actionById(x.action) ? [{ ...actOn(x.action, t), id: `word:${x.word}`, sub: 'change or remove it in Actions' }] : [];
+    });
+    return rows.length ? rows : [{ id: 'nowords', kind: 'type', text: '', label: 'No short words yet', sub: 'give anything one in Actions', icon: 'key', off: true }];
+  }
+
   if (own.length === 0 && (has('buy') || has('sell') || (asked.amount && asked.rest && coins.length && asked.verbs.size === 0))) {
     const side = has('sell') ? 'sell' : 'buy';
     const from = side === 'sell' ? hereFirst.filter((x) => n(w.held[x.c.coin]) > 0n) : hereFirst;
-    if (asked.amount) for (const { c } of from.slice(0, asked.rest ? 2 : 3)) out.push(...tradeReadings(side, c, asked.amount, asked.usdc).slice(0, asked.rest ? 2 : 1));
+    if (asked.amount) for (const { c } of from.slice(0, asked.rest ? 2 : 3)) out.push(...tradeReadings(side, c, asked.amount, asked.usdc ? 'usdc' : null).slice(0, asked.rest ? 2 : 1));
     else for (const { c } of from.slice(0, 6)) out.push(actOn(side, { kind: 'coin', coin: c.coin }));
   }
   if (has('close') || has('half') || has('all'))
@@ -216,6 +246,7 @@ export function search(raw: string, here: string | null): Result[] {
       if (!has('all')) out.push(actOn('close-half', { kind: 'position', symbol: p.symbol }));
       if (!has('half')) out.push(actOn('close-all', { kind: 'position', symbol: p.symbol }));
     }
+  if (has('convert')) out.push(page('g:convert', 'Convert', 'swap', '/trade/convert', asked.amount ? 'type the amount there' : undefined));
   if (has('move') && !asked.rest) out.push(...(asked.amount ? moves(asked.amount) : [GENERAL[1]!]));
   if ((has('deposit') || has('move')) && !asked.rest) out.push(inMoney('deposit'));
   if ((has('withdraw') || has('move')) && !asked.rest) out.push(inMoney('withdraw'));
@@ -270,7 +301,29 @@ export function search(raw: string, here: string | null): Result[] {
         if (!PAGES.some((p) => p.path === room.path) && !room.path.includes(':')) out.push(page(`room:${room.path}`, room.title, 'compass', room.path, 'page'));
   }
   const seen = new Set<string>();
-  return out.filter((r) => !seen.has(r.id) && seen.add(r.id)).slice(0, 8);
+  return shown(out.filter((r) => !seen.has(r.id) && seen.add(r.id)).slice(0, 8));
+}
+/** The first answer can always be opened: its form says what is wrong and offers the way out. */
+const shown = (rows: Result[]): Result[] => rows.map((r, i) => (i === 0 && r.card ? { ...r, off: false } : r));
+
+/** Never a dead end: what can take the thing that was typed, whatever it is. */
+export function takers(raw: string): { title: string; rows: Result[] } {
+  const { amount } = read(raw);
+  const typed = raw.trim();
+  if (amount === null)
+    return {
+      title: `Use “${typed}” with…`,
+      rows: [page('u:markets', 'Search markets', 'search', `/trade?tab=all&q=${encodeURIComponent(typed)}`), page('u:help', 'Help', 'help', '/help')],
+    };
+  return {
+    title: `Use “${num.coin(amount)}” with…`,
+    rows: [
+      { id: 'u:buy', kind: 'type', text: `${amount} usdc in `, label: 'Buy', sub: 'a coin for this many USDC', icon: 'deposit' },
+      { id: 'u:move', kind: 'form', spec: { form: 'move', from: fuller(), amount }, count: { action: 'move', thing: `balance:${fuller()}` }, label: 'Move', sub: 'between Spot and Futures', icon: 'swap' },
+      page('u:deposit', 'Deposit', 'deposit', '/money/move', 'type the amount in Money'),
+      page('u:convert', 'Convert', 'swap', '/trade/convert', 'type the amount there'),
+    ],
+  };
 }
 
 const USUAL: Record<string, readonly string[]> = {
