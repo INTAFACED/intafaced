@@ -83,7 +83,6 @@ export async function loadTransferDetail(ctx: FounderCallContext, id: string): P
   return loadRead(ctx, { ...PAY_TRANSFER_DETAIL, input: { id } });
 }
 
-/** The deal is read from the chain first, so the case shows what is true now and not what the order last heard. */
 export async function loadDisputeFile(ctx: FounderCallContext, tradeId: string): Promise<DisputeFile> {
   const ruling = await founderRecordCall(ctx, P2P_DISPUTES_CONTRACT_RULING, { tradeId });
   if (ruling.kind !== 'ok') return failureRefusal('svc-p2p', 'p2p', ruling);

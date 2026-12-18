@@ -9,8 +9,7 @@ export interface JudgeWallet {
   readonly provider: Provider;
 }
 
-/** The wallets in this browser, as each announces itself (EIP-6963). Returns the way to stop listening. */
-export function watchWallets(onWallet: (wallet: JudgeWallet) => void): () => void {
+function watchWallets(onWallet: (wallet: JudgeWallet) => void): () => void {
   const heard = (event: Event) => {
     const { info, provider } = (event as CustomEvent<{ info: { uuid: string; name: string }; provider: Provider }>).detail;
     onWallet({ id: info.uuid, name: info.name, provider });
@@ -20,6 +19,14 @@ export function watchWallets(onWallet: (wallet: JudgeWallet) => void): () => voi
   return () => window.removeEventListener('eip6963:announceProvider', heard);
 }
 
+let found: readonly JudgeWallet[] = [];
+export const readJudgeWallets = () => found;
+export const onJudgeWallets = (changed: () => void) =>
+  watchWallets((wallet) => {
+    found = [...found.filter((w) => w.id !== wallet.id), wallet];
+    changed();
+  });
+
 const RECEIPT_POLL_MS = 1_500;
 const RECEIPT_TRIES = 80;
 
@@ -28,7 +35,6 @@ const codeOf = (err: unknown) => (err && typeof err === 'object' && 'code' in er
 export type SignedRuling = { readonly ok: true; readonly hash: string } | { readonly ok: false; readonly why: string };
 const refused = (why: string): SignedRuling => ({ ok: false, why });
 
-/** Asks the judge's own browser wallet to sign a ruling. The key stays in their wallet: this console never holds one. */
 export async function signRuling(
   wallet: Provider,
   call: RulingCall,

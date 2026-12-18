@@ -7,10 +7,12 @@ export type DisputeCase = ProcedureOutput<typeof P2P_DISPUTES_GET>;
 export type ContractRuling = NonNullable<ProcedureOutput<typeof P2P_DISPUTES_CONTRACT_RULING>['contract']>;
 export type RulingCall = NonNullable<ContractRuling['call']>;
 
-/** The case and its contract deal as svc-p2p read them just now. `contract` is null when the ledger holds the coins. */
 export type DisputeFile =
   | { readonly ok: true; readonly dispute: DisputeCase; readonly contract: ContractRuling | null }
   | { readonly ok: false; readonly refusal: RefusalView };
+
+const isDisputeFile = (body: unknown): body is DisputeFile =>
+  isRecord(body) && (body.ok === true ? isRecord(body.dispute) : body.ok === false && isRecord(body.refusal));
 
 export async function fetchDisputeFile(tradeId: string, signal?: AbortSignal): Promise<DisputeFile | null> {
   try {
@@ -20,13 +22,12 @@ export async function fetchDisputeFile(tradeId: string, signal?: AbortSignal): P
       ...(signal ? { signal } : {}),
     });
     const body: unknown = await res.json();
-    return isRecord(body) && typeof body.ok === 'boolean' ? (body as unknown as DisputeFile) : null;
+    return isDisputeFile(body) ? body : null;
   } catch {
     return null;
   }
 }
 
-/** One evidence entry as plain lines. The person in dispute wrote it, so nothing in it becomes a link or markup. */
 export function evidenceLines(item: unknown): readonly string[] {
   if (!isRecord(item)) return [typeof item === 'string' ? item : JSON.stringify(item)];
   return Object.entries(item).map(([key, value]) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`);

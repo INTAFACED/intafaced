@@ -543,7 +543,6 @@ export function createP2pRouter(
     return opsReads;
   };
 
-  /** Support reads the deal from the chain and the order follows it, so nobody rules on a deal that already moved. */
   const followDeal = async (ctx: Pick<Context, 'forwardedPrincipal'>, tradeId: string) => {
     const { contract } = await p2p.getTrade(tradeId);
     if (!contract?.dealId) throw new P2pError('This order is not held by a contract deal', 'p2p.escrow_deal_mismatch');

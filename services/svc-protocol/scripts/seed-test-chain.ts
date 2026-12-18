@@ -30,7 +30,7 @@ import {
 import { mnemonicToAccount } from 'viem/accounts';
 
 const PUBLIC_ANVIL_DEV_MNEMONIC = 'test test test test test test test test test test test junk';
-/** The two TEST support judges: anvil's public dev accounts 1 and 2. Never a key of anyone's. */
+// LOCAL TEST the two support judges: anvil's public dev accounts 1 and 2.
 const TEST_ESCROW_JUDGES = [1, 2].map((addressIndex) => mnemonicToAccount(PUBLIC_ANVIL_DEV_MNEMONIC, { addressIndex }).address);
 
 export const TEST_TOKENS = {

@@ -96,7 +96,6 @@ export const P2P_DISPUTES_RESOLVE = defineProcedure({
   ],
 });
 
-/** Reads a disputed deal again, records where it stands, and answers the call two judges sign once a ruling is recorded. */
 export const P2P_DISPUTES_CONTRACT_RULING = defineProcedure({
   ...base,
   name: 'p2p.disputes.contractRuling',
@@ -107,7 +106,6 @@ export const P2P_DISPUTES_CONTRACT_RULING = defineProcedure({
   input: z.object({ tradeId: z.string().guid() }),
   output: z.object({
     tradeId: z.string().guid(),
-    /** Null when the ledger holds the order's coins, not a contract. */
     contract: z
       .object({
         dealId: z.string(),

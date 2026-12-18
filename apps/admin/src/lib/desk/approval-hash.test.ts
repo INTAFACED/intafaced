@@ -56,7 +56,7 @@ function academyActionPayloadHash(actionType: string, fields: Record<string, str
 }
 
 describe('payload hash equals the owning service’s own function', () => {
-  // Catches: an approval of a P2P ruling that svc-p2p cannot consume, or that also fits the other winner (#4984).
+  // Catches: an approval of a P2P ruling that svc-p2p cannot consume, or that also fits the other winner.
   it('p2p dispute ruling: the hash svc-p2p consumes, bound to this dispute, winner and reason', () => {
     const request = {
       kind: 'p2p.dispute.resolve',

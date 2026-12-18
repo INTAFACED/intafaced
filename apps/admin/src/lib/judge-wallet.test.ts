@@ -13,7 +13,7 @@ function wallet(answers: Record<string, unknown>) {
   return { request, sends: () => request.mock.calls.filter(([c]) => c.method === 'eth_sendTransaction') };
 }
 
-describe('a judge signs a ruling in their own wallet (#4984)', () => {
+describe('a judge signs a ruling in their own wallet', () => {
   // Catches: a ruling sent on another network, or from a wallet the judge contract refuses, or shown signed when it reverted.
   it('sends exactly the call svc-p2p built, and only from a judge on the right chain', async () => {
     const good = wallet({ eth_sendTransaction: '0xabc', eth_getTransactionReceipt: { status: '0x1' } });

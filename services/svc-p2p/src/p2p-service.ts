@@ -824,7 +824,6 @@ export interface ContractEscrowTerms {
   buyerWallet: string;
   paymentWindowSeconds: number | null;
   escrow: string | null;
-  /** The support judge the deal must name. Null only on an order taken before support could rule: no deal fits it. */
   judge: string | null;
 }
 
@@ -4354,7 +4353,6 @@ export class P2pService {
 
   async listDisputes(input: {
     moderatorId: string;
-    /** `unsigned`: ruled on, while the contract still holds the coins because two judges have not signed. */
     status?: 'open' | 'resolved' | 'unsigned';
     limit?: number;
     cursor?: string | null;
@@ -4512,7 +4510,6 @@ export class P2pService {
             const loser = input.resolution === 'release' ? trade.sellerId : trade.buyerId;
             await this.bumpReputation(tx, loser, 'dispute_lost');
 
-            // The contract holds these coins: the order closes when the chain shows the judges' ruling, not here.
             if (!onContract) {
               await this.writeDecision(tx, {
                 trade,
@@ -6326,7 +6323,6 @@ export function contractUnitsOf(amount: Amount, decimals: number): string {
 const sameAddress = (a: string | null | undefined, b: string | null | undefined) =>
   typeof a === 'string' && typeof b === 'string' && a.toLowerCase() === b.toLowerCase();
 
-/** The order has not closed. A contract order can close under an open dispute when its two people settle it themselves. */
 const orderStillOpen = (sql: Queryable) =>
   sql`EXISTS (SELECT 1 FROM p2p.p2p_trades t WHERE t.id = p2p_disputes.trade_id AND t.resolution IS NULL)`;
 

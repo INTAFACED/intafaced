@@ -20,7 +20,6 @@ import { useWindowText } from './Settlement';
 
 export type EscrowChoice = { kind: 'ledger' } | { kind: 'contract'; buyerWallet: string };
 
-/** The order's own judge is in the call the wallet signs: coins locked under any other judge would be refused by the order. */
 const namesJudge = (data: string, judge: string | null) => judge !== null && data.toLowerCase().includes(judge.slice(2).toLowerCase());
 
 const DEAL_OPENED = parseAbi([

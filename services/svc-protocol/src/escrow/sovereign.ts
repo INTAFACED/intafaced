@@ -96,7 +96,6 @@ function requireP2pEscrow(setting: EscrowSetting): Address {
 const configuredJudge = (setting: EscrowSetting): Address | null =>
   setting.judge === null || isZeroAddress(setting.judge) ? null : getAddress(setting.judge);
 
-/** The support judge for this escrow, checked against the chain: coins named to a judge that cannot rule would stay locked. */
 async function judgeOf(chain: EscrowChain, setting: EscrowSetting, escrow: Address): Promise<Address | null> {
   const judge = configuredJudge(setting);
   if (judge === null) return null;

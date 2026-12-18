@@ -463,7 +463,7 @@ async function judgeSigns(page, key, tradeId) {
   return desk;
 }
 
-// Catches: a disputed contract deal nobody can decide, or one that one person alone can (#4984); the ruling, its
+// Catches: a disputed contract deal nobody can decide, or one that one person alone can; the ruling, its
 // approval, the two signatures and the coins' move cross the console, two services and the chain, so no lower layer holds it.
 for (const { resolution, ruleAs, phrase, opener, moved } of [
   { resolution: 'release', ruleAs: 'Pay the buyer', phrase: 'PAY BUYER', opener: 'buyer', moved: 'Released to the buyer' },
@@ -483,7 +483,7 @@ for (const { resolution, ruleAs, phrase, opener, moved } of [
 
     // One of them opens the dispute on the contract and adds evidence on the order.
     const side = opener === 'buyer' ? buyerSide.page : sellerSide.page;
-    await side.goto(`/uc/order?tradeId=${tradeId}`);
+    await side.reload();
     const panel = side.getByTestId('order-contract-escrow');
     await connectIn(panel, panel.getByTestId('order-contract-actions'));
     await panel.getByRole('button', { name: 'Open a dispute on the contract', exact: true }).click();
@@ -506,14 +506,14 @@ for (const { resolution, ruleAs, phrase, opener, moved } of [
     await desk.getByLabel(/to confirm$/).fill(typed);
     await desk.getByRole('button', { name: /^Ask a second person to approve/ }).click();
     await expect(desk.getByTestId('packet-made')).toBeVisible({ timeout: 60_000 });
-    const packet = (await desk.getByLabel('Request packet').inputValue()).trim();
+    const packet = (await desk.getByLabel('Request packet', { exact: true }).inputValue()).trim();
     const deskB = await openDisputeCase(b, 'p2p.disputes', tradeId);
-    await deskB.getByLabel('Request packet').fill(packet);
+    await deskB.getByLabel('Request packet', { exact: true }).fill(packet);
     await deskB.getByLabel(/to approve or run it$/).fill(typed);
-    await deskB.getByRole('button', { name: 'Approve this request' }).click();
+    await deskB.getByRole('button', { name: 'Approve this request', exact: true }).click();
     await expect(deskB.getByTestId('step-reply')).toContainText('Approved.');
     await desk.getByLabel(/to approve or run it$/).fill(typed);
-    await desk.getByRole('button', { name: 'Run the approved request' }).click();
+    await desk.getByRole('button', { name: 'Run the approved request', exact: true }).click();
     await expect(desk.getByTestId('dispute-sign')).toBeVisible({ timeout: 60_000 });
 
     // The ruling alone moves nothing, nor does the first judge's signature; the second one's pays the person ruled for.
@@ -526,7 +526,7 @@ for (const { resolution, ruleAs, phrase, opener, moved } of [
     await expect(second.getByTestId('dispute-paid')).toBeVisible({ timeout: 60_000 });
     expect((await usdOf(winner)) - before).toBe(UNITS);
 
-    await buyerSide.page.goto(`/uc/order?tradeId=${tradeId}`);
+    await buyerSide.page.reload();
     await expect(buyerSide.page.getByTestId('order-deal-state')).toHaveText(moved, { timeout: 30_000 });
     expect(await p2p(await api(state.buyer)).query('trades.get', { tradeId })).toMatchObject(
       resolution === 'release' ? { status: 'released', resolution: 'released' } : { status: 'cancelled', resolution: 'refunded' },

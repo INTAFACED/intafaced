@@ -147,7 +147,7 @@ describe('the contract escrow on the order page (J-p2p-21)', () => {
     expect(shown.sendSequence).toHaveBeenCalledTimes(1);
   });
 
-  // Catches: coins locked under a judge the order does not name, which the order would refuse (#4984).
+  // Catches: coins locked under a judge the order does not name, which the order would refuse.
   it('names the support judge before the coins are locked, and opens no deal that names another', async () => {
     const waiting = trade({ status: 'created' });
     const order = { ...waiting, contract: { ...waiting.contract!, dealId: null, sellerWallet: null } };

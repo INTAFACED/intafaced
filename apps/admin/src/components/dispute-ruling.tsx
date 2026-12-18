@@ -1,13 +1,12 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import { ControlDesk, type ControlAction } from '@/components/control-desk';
 import { REASON_MAX, REASON_MIN } from '@/lib/approval-fields';
 import type { DisputeResolution } from '@/lib/desk/approval-packet';
-import { useJudgeWallets } from '@/lib/hooks/use-judge-wallets';
 import { useKept } from '@/lib/hooks/use-kept';
 import { useResource } from '@/lib/hooks/use-resource';
-import { signRuling, type JudgeWallet } from '@/lib/judge-wallet';
+import { onJudgeWallets, readJudgeWallets, signRuling, type JudgeWallet } from '@/lib/judge-wallet';
 import { rowText } from '@/lib/ops-desk/actions-model';
 import {
   evidenceLines,
@@ -82,7 +81,7 @@ function RuleForm({ dispute, userId, onChanged }: { dispute: DisputeCase; userId
 function SignRuling({ contract, onChanged }: { contract: ContractRuling; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const wallets = useJudgeWallets();
+  const wallets = useSyncExternalStore(onJudgeWallets, readJudgeWallets, readJudgeWallets);
   const lock = useRef(false);
   const { call, ruling, signedBy } = contract;
   if (call === null || ruling === null) return null;

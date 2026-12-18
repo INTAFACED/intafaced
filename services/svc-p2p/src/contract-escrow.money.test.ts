@@ -374,7 +374,7 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     expect(posts).toEqual([]);
   });
 
-  // Catches: a dispute opened on the contract that support never sees (#4984).
+  // Catches: a dispute opened on the contract that support never sees.
   it('the contract’s dispute reaches support’s queue from the person who opened it, and escalates when nobody rules', async () => {
     const { id } = await offer();
     const trade = await takeContract(id);

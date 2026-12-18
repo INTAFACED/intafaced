@@ -150,7 +150,7 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
     await expect(act(buyer, { action: 'returnToSeller', dealId })).rejects.toThrow();
   });
 
-  // Catches: a deal opened with no judge, or one judge alone moving the coins (#4984).
+  // Catches: a deal opened with no judge, or one judge alone moving the coins.
   it('two support judges settle a disputed deal, each way; one alone and anyone else cannot', async () => {
     for (const releaseToBuyer of [true, false]) {
       const dealId = await locked();
