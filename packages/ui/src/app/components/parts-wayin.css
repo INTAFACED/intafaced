@@ -535,12 +535,6 @@
 .app-pre-line {
   white-space: pre-line;
 }
-/* a key held while its field has nothing to judge: shown, not pressable (a hidden one would read as missing) */
-.app-key[aria-disabled='true'] {
-  color: var(--app-text-3);
-  cursor: not-allowed;
-}
-
 /* ── a support request: its head, the thread, the reply box (request.html) ── */
 .app-reqhead {
   display: grid;

@@ -84,3 +84,10 @@ describe('J-cex-spot-14 #1', () => {
     expect(html).not.toContain('Orders are paused on this market');
   });
 });
+
+// Catches: the signed-out star saying "Log in" while the top bar on the same page says "Sign in"; copy is free text, so no type or lint sees two words for one act.
+it('the signed-out star says Sign in, as the top bar does', () => {
+  const html = list([entry('BTC', true)]);
+  expect(html).toContain('aria-label="Sign in to star BTC"');
+  expect(html).not.toMatch(/Log in/);
+});

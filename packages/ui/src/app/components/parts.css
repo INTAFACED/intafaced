@@ -569,6 +569,18 @@ button.app-avatar {
 .app-key[disabled] {
   display: none;
 } /* a move that can't go is not shown greyed */
+/* a key refused for a reason it names (aria-disabled, the reason in its title): shown, dimmed and not pressable,
+   in the sheet every screen loads, so a refused Buy on Markets reads as refused */
+.app-key[aria-disabled='true'] {
+  color: var(--app-text-3);
+  cursor: not-allowed;
+}
+.app-key[aria-disabled='true']:active {
+  transform: none;
+}
+.app-key--grey[aria-disabled='true']:is(:hover, :active) {
+  background: var(--app-e2);
+}
 .app-sheet .app-key--grey {
   background: var(--app-e1);
   box-shadow: var(--app-hair-inset-edge);
