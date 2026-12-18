@@ -15,49 +15,78 @@ describe('Home ValueChart 1-point funded baseline', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
-  // Catches: a freshly funded account with 1 balance point falling through to home-value-empty prose above live range chips instead of showing the dated reading.
-  it('shows one reading without inventing a trend when a funded bank account has a single data point', () => {
-    const value = homeValueOf({
-      range: '1D',
-      bank: { status: 'ready', data: { points: [{ at: AT, valueUsd: '25.00' }] } },
-      owner: null,
-      history: {},
-      whole: undefined,
-      now: NOW,
-    });
-    const html = renderToString(<ValueChartView range="1D" hidden={false} value={value} />);
-    expect(html).toContain('data-testid="home-value-chart"');
-    expect(html).toContain('data-of="total"');
-    expect(html).toContain('$25.00');
-    const masked = renderToString(<ValueChartView range="1D" hidden value={value} />);
-    expect(masked).not.toContain('25.00');
-    expect(html).toContain('First reading');
-    expect(html).not.toContain('app-chart--gain');
-    expect(html).not.toContain('data-line=');
-    expect(html).not.toContain('data-testid="home-value-empty"');
+  const bankOnly = (points: Array<{ at: string; valueUsd: string }>) => ({
+    bank: { status: 'ready', data: { points } },
+    owner: null,
+    history: {},
+    whole: undefined,
   });
-
-  // Catches: a freshly funded venue trading account with 1 balance point hiding the chart under empty-state prose.
-  it('shows one reading without inventing a trend when a funded trading account has a single data point', () => {
-    const series = [{ at: AT, value: '100.00' }];
-    const value = homeValueOf({
-      range: '1D',
-      bank: { status: 'ready', data: { points: [] } },
-      owner: '0x1111111111111111111111111111111111111111',
-      history: { data: { value: { accountValue: { known: true, value: series } } }, failure: null },
-      whole: { known: true, value: series },
-      now: NOW,
-    });
-    const html = renderToString(<ValueChartView range="1D" hidden={false} value={value} />);
-    expect(html).toContain('data-testid="home-value-chart"');
-    expect(html).toContain('data-of="trading-account"');
-    expect(html).toContain('$100.00');
-    const masked = renderToString(<ValueChartView range="1D" hidden value={value} />);
-    expect(masked).not.toContain('100.00');
-    expect(html).toContain('First reading');
-    expect(html).not.toContain('app-chart--gain');
-    expect(html).not.toContain('data-line=');
-    expect(html).not.toContain('data-testid="home-value-empty"');
+  const series = [{ at: AT, value: '100.00' }];
+  // Catches: a freshly funded account with 1 balance point falling through to home-value-empty prose above live range chips instead of showing the dated reading;
+  // a freshly funded venue trading account with 1 balance point hiding the chart under empty-state prose; a level close painted as a gain or loss;
+  // and an unfunded account with zero non-zero points drawing a fake flat line instead of the honest empty state.
+  it.each(
+    [
+      {
+        name: 'shows one reading without inventing a trend when a funded bank account has a single data point',
+        input: bankOnly([{ at: AT, valueUsd: '25.00' }]),
+        check: (html: string, masked: string) => {
+          expect(html).toContain('data-testid="home-value-chart"');
+          expect(html).toContain('data-of="total"');
+          expect(html).toContain('$25.00');
+          expect(masked).not.toContain('25.00');
+          expect(html).toContain('First reading');
+          expect(html).not.toContain('app-chart--gain');
+          expect(html).not.toContain('data-line=');
+          expect(html).not.toContain('data-testid="home-value-empty"');
+        },
+      },
+      {
+        name: 'shows one reading without inventing a trend when a funded trading account has a single data point',
+        input: {
+          bank: { status: 'ready', data: { points: [] } },
+          owner: '0x1111111111111111111111111111111111111111',
+          history: { data: { value: { accountValue: { known: true, value: series } } }, failure: null },
+          whole: { known: true, value: series },
+        },
+        check: (html: string, masked: string) => {
+          expect(html).toContain('data-testid="home-value-chart"');
+          expect(html).toContain('data-of="trading-account"');
+          expect(html).toContain('$100.00');
+          expect(masked).not.toContain('100.00');
+          expect(html).toContain('First reading');
+          expect(html).not.toContain('app-chart--gain');
+          expect(html).not.toContain('data-line=');
+          expect(html).not.toContain('data-testid="home-value-empty"');
+        },
+      },
+      {
+        name: 'shows a level close without a gain or loss signal',
+        input: bankOnly([
+          { at: AT, valueUsd: '25.00' },
+          { at: NOW.toISOString(), valueUsd: '25.00' },
+        ]),
+        check: (html: string) => {
+          expect(html).toContain('app-chart--flat');
+          expect(html).toContain('data-line=');
+          expect(html).not.toMatch(/app-chart--(gain|loss)/);
+        },
+      },
+      {
+        name: 'keeps the honest empty state when no funded balance point exists',
+        input: bankOnly([{ at: AT, valueUsd: '0' }]),
+        check: (html: string) => {
+          expect(html).toContain('data-testid="home-value-empty"');
+          expect(html).not.toContain('data-testid="home-value-chart"');
+        },
+      },
+    ].map((row) => [row.name, row] as const),
+  )('%s', (_name, { input, check }) => {
+    const value = homeValueOf({ range: '1D', now: NOW, ...input } as Parameters<typeof homeValueOf>[0]);
+    check(
+      renderToString(<ValueChartView range="1D" hidden={false} value={value} />),
+      renderToString(<ValueChartView range="1D" hidden value={value} />),
+    );
   });
 
   // Catches: a masked history leaking prices through the keyboard readout.
@@ -109,43 +138,6 @@ describe('Home ValueChart 1-point funded baseline', () => {
     expect(Array.from(host.querySelectorAll('.app-scale__values span'), (s) => s.textContent)).toEqual(['$25.003', '$25.001']);
     expect(host.querySelector('[role="slider"]')?.getAttribute('aria-valuetext')).toContain('$25.003');
   });
-  it('shows a level close without a gain or loss signal', () => {
-    const value = homeValueOf({
-      range: '1D',
-      bank: {
-        status: 'ready',
-        data: {
-          points: [
-            { at: AT, valueUsd: '25.00' },
-            { at: NOW.toISOString(), valueUsd: '25.00' },
-          ],
-        },
-      },
-      owner: null,
-      history: {},
-      whole: undefined,
-      now: NOW,
-    });
-    const html = renderToString(<ValueChartView range="1D" hidden={false} value={value} />);
-    expect(html).toContain('app-chart--flat');
-    expect(html).toContain('data-line=');
-    expect(html).not.toMatch(/app-chart--(gain|loss)/);
-  });
-  // Catches: an unfunded account with zero non-zero points drawing a fake flat line instead of the honest empty state.
-  it('keeps the honest empty state when no funded balance point exists', () => {
-    const value = homeValueOf({
-      range: '1D',
-      bank: { status: 'ready', data: { points: [{ at: AT, valueUsd: '0' }] } },
-      owner: null,
-      history: {},
-      whole: undefined,
-      now: NOW,
-    });
-    const html = renderToString(<ValueChartView range="1D" hidden={false} value={value} />);
-    expect(html).toContain('data-testid="home-value-empty"');
-    expect(html).not.toContain('data-testid="home-value-chart"');
-  });
-
   // Catches: painting a deposit as earned profit, ignoring fees, or assuming a missing price or unproven opening is zero.
   it('uses the selected range opening only when the bank reconciles performance net of fees with no transfers', () => {
     const bridge = {
@@ -158,7 +150,7 @@ describe('Home ValueChart 1-point funded baseline', () => {
       feesUsd: '1',
       missing: [],
     };
-    const draw = (changes: Partial<typeof bridge>, end = '109', middle: string | null = '100') => {
+    const draw = (changes: Partial<typeof bridge> & { flowFree?: boolean }, end = '109', middle: string | null = '100') => {
       const value = homeValueOf({
         range: '1D',
         bank: {
@@ -169,6 +161,7 @@ describe('Home ValueChart 1-point funded baseline', () => {
               { at: '2026-12-14T11:30:00.000Z', valueUsd: middle },
               { at: NOW.toISOString(), valueUsd: end },
             ],
+            interval: '1h',
             bridge: { ...bridge, ...changes },
           },
         },
@@ -183,6 +176,13 @@ describe('Home ValueChart 1-point funded baseline', () => {
     expect(gain).toContain('app-scale__wedge app-gain');
     expect(gain).toContain('app-scale__close app-gain');
     expect(gain).toContain('Balance change +$9.00');
+    const wash = /<linearGradient[^>]+class="app-gain"/;
+    expect(gain).not.toMatch(wash);
+    expect(draw({ flowFree: false })).not.toMatch(wash);
+    expect(draw({ flowFree: false })).not.toContain('app-scale__close');
+    expect(draw({ flowFree: true })).toMatch(wash);
+    expect(draw({ flowFree: true, depositsUsd: '9' })).not.toMatch(wash);
+    expect(draw({ flowFree: true }, '109', null)).not.toMatch(wash);
     const spike = draw({}, '109', '5000');
     expect(spike).toContain('app-scale__close app-gain');
     expect(spike.match(/<svg[^>]*>.*?<\/svg>/g)?.join('')).not.toMatch(/class="app-gain"|stroke="var\(--app-gain\)"/);

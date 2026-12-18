@@ -23,7 +23,7 @@ test('gate files: the four things the brief names, plus the tools themselves', (
   assert.ok(!touched('crates/svc-tax/Cargo.toml'));
   assert.ok(!touched('crates/svc-tax/src/lib.rs'));
   assert.ok(!touched('docs/runbooks/journey-baseline-proof/J-agents-03-6.txt'));
-  assert.ok(!touched('docs/roadmap/slices.json'));
+  assert.ok(touched('docs/roadmap/slices.json'), 'slices now determine the protected steps on the beta');
 });
 
 test('gate-gh: 403 and 429 throw a refusal; other failures throw plain errors; success passes through', () => {

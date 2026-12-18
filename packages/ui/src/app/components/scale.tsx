@@ -410,7 +410,7 @@ export function ScaleChart({
     ? closing.startsWith('-')
       ? 'app-down'
       : 'app-gain'
-    : top === null || signal === null || top === signal
+    : kind === 'balance' || top === null || signal === null || top === signal
       ? ''
       : top < signal
         ? 'app-gain'

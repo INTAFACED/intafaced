@@ -4,9 +4,23 @@ import type { Trend } from './row.js';
 
 const trendCls = (t: Trend | undefined) => (t === 'gain' ? ' app-gain' : t === 'loss' ? ' app-down' : '');
 
-export function BentoGrid({ cols = 2, label, children }: { cols?: 2 | 3 | 4; label?: string; children: ReactNode }) {
+export function BentoGrid({
+  cols = 2,
+  label,
+  children,
+  compact,
+}: {
+  compact?: boolean;
+  cols?: 2 | 3 | 4;
+  label?: string;
+  children: ReactNode;
+}) {
   return (
-    <div className={`app-bento app-bento--${cols}`} role={label ? 'group' : undefined} aria-label={label}>
+    <div
+      className={`app-bento app-bento--${cols}${compact ? ' app-bento--compact' : ''}`}
+      role={label ? 'group' : undefined}
+      aria-label={label}
+    >
       {children}
     </div>
   );

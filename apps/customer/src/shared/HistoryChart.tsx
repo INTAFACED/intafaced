@@ -17,7 +17,7 @@ const copy = defineCopy(
     previous: 'Previous reading',
     gap: 'Gaps in history',
     missing: 'Unavailable',
-    movement: 'Bars show absolute balance changes including transfers',
+    movement: 'Bars · absolute changes including transfers',
     movementTable: 'Absolute balance movement between readings · USD',
     balance: 'Balance history · USD',
     pnl: 'Cumulative P&L · USD',

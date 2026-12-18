@@ -6,6 +6,7 @@ export interface OpenCryptoPayment {
   readonly assetId: string;
   readonly address?: string;
   readonly recordedAddress?: string;
+  readonly createdAt?: Date;
 }
 
 export interface WatchRestoreChain extends Pick<CryptoChainPort, 'acceptanceAddress' | 'watchAddress'> {
@@ -14,6 +15,7 @@ export interface WatchRestoreChain extends Pick<CryptoChainPort, 'acceptanceAddr
     readonly assetId: string;
     readonly recordedAddress: string;
   }): Promise<DepositAddressRecord>;
+  scanSince?(address: string, createdAt: Date): void;
 }
 
 export async function restoreOpenDepositWatches(
@@ -24,21 +26,23 @@ export async function restoreOpenDepositWatches(
   let restored = 0;
   for (const open of await listOpen()) {
     try {
+      let address: string | null;
       if (open.address) {
-        await chain.watchAddress(open.paymentId, open.assetId, open.address);
+        address = await chain.watchAddress(open.paymentId, open.assetId, open.address);
       } else if (open.recordedAddress) {
         if (chain.restoreRecordedDepositAddress) {
-          await chain.restoreRecordedDepositAddress({
+          ({ address } = await chain.restoreRecordedDepositAddress({
             paymentId: open.paymentId,
             assetId: open.assetId,
             recordedAddress: open.recordedAddress,
-          });
+          }));
         } else {
-          await chain.watchAddress(open.paymentId, open.assetId, open.recordedAddress);
+          address = await chain.watchAddress(open.paymentId, open.assetId, open.recordedAddress);
         }
       } else {
-        await chain.acceptanceAddress(open.paymentId, open.assetId);
+        address = await chain.acceptanceAddress(open.paymentId, open.assetId);
       }
+      if (address && open.createdAt) chain.scanSince?.(address, open.createdAt);
       restored += 1;
     } catch (err) {
       log('could not restore a deposit watch', { paymentId: open.paymentId, assetId: open.assetId, error: String(err) });

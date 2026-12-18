@@ -15,8 +15,11 @@ import { createFounderAuthority } from '../founder-authority.js';
 import { MemoryDisputeCaseStore } from '../fraud/dispute-case.js';
 import { createMerchantOpsRouter, type MerchantOpsDeps } from './router.js';
 import { ExportService } from './exports.js';
+import { MerchantWebhookService, PostgresMerchantWebhookStore } from '../merchant-webhooks.js';
+import type { PaymentView } from '../payment-service.js';
 import { signPayload } from '../rails/webhook-signature.js';
 import type { WebhookResolver } from '../webhook-url-guard.js';
+import { openWebhookSecret } from '../webhook-secret-seal.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
@@ -25,6 +28,7 @@ const migrations = readdirSync(drizzleDir)
   .sort()
   .map((f) => readFileSync(join(drizzleDir, f), 'utf8'));
 
+const WEBHOOK_KEY = Buffer.alloc(32, 7);
 const id = () => randomUUID();
 const operatorId = id();
 const ADDRESS = '0x000000000000000000000000000000000000dEaD';
@@ -97,6 +101,7 @@ describe('merchant portal activity, exports, and webhooks (Postgres)', () => {
       webhooksAllowLocalHttp: true,
       webhookRetry: { maxPerWindow: 2, windowMs: 60_000 },
       webhookSettings: { endpointCap: 20, overlapMaxSeconds: 600, resendWindowSeconds: 86_400, retryScheduleSeconds: [5, 10] },
+      webhookSecretKey: WEBHOOK_KEY,
       ...over,
     });
 
@@ -478,6 +483,59 @@ describe('merchant portal activity, exports, and webhooks (Postgres)', () => {
     await dev.merchantOps.webhooks.disable({ endpointId: created.endpoint.id });
   });
 
+  // Catches: the portal leaving an endpoint off for good, so the events kept for it are never sent, or turning it on past
+  // the active endpoint cap; the cap and the kept delivery live in SQL no type checks.
+  it('#16096 an endpoint turned off is turned on again from the portal, within the cap, and the event kept for it is delivered', async () => {
+    const owner = id();
+    const merchantId = (await sql<Array<{ id: string }>>`INSERT INTO pay.merchants (user_id) VALUES (${owner}) RETURNING id`)[0]!.id;
+    const portal = as(owner, {}, { webhookSettings: { endpointCap: 1 } });
+    const add = async (url: string) => (await portal.merchantOps.webhooks.create({ url, eventTypes: ['payment.captured'] })).endpoint.id;
+    const first = await add('http://localhost:9/kept');
+    await portal.merchantOps.webhooks.disable({ endpointId: first });
+
+    const posts: string[] = [];
+    const sender = new MerchantWebhookService(new PostgresMerchantWebhookStore(sql, WEBHOOK_KEY), {
+      transport: async (req) => {
+        posts.push(req.headers['x-intafaced-event-id'] ?? '');
+        return { status: 200 };
+      },
+      allowLocalHttp: true,
+      resolver: async () => [{ address: '127.0.0.1', family: 4 }],
+      retryScheduleSeconds: [5],
+    });
+    const payment = {
+      id: id(),
+      merchantId,
+      profileId: null,
+      amount: parseAmount('10'),
+      assetId: 'USDT',
+      method: 'card',
+      railAdapter: 'card-sandbox',
+      railRef: 'ref',
+      status: 'captured',
+      capturedAmount: parseAmount('10'),
+      refundedAmount: parseAmount('0'),
+      createdAt: new Date('2026-12-18T00:00:00.000Z'),
+    } as PaymentView;
+    const kept = `payment.captured:${payment.id}`;
+    await sender.enqueue({ type: 'payment.captured', payment });
+    await sender.processDue(25);
+    expect(posts).not.toContain(kept);
+
+    const second = await add('http://localhost:9/second');
+    const enable = (caller: ReturnType<typeof as>) => caller.merchantOps.webhooks.enable({ endpointId: first });
+    expect((await refusal(() => enable(portal))).cause).toBe('pay.webhook_endpoint_cap_reached');
+    await portal.merchantOps.webhooks.disable({ endpointId: second });
+    expect((await refusal(() => enable(as(owner, {}, { webhookSettings: {} })))).cause).toBe('pay.webhook_endpoint_cap_unset');
+    expect(await refusal(() => enable(as(userB)))).toMatchObject({ cause: 'pay.webhook_endpoint_not_found' });
+    expect((await refusal(() => enable(as(owner, { mfa: false })))).cause).toBe('pay.webhook_step_up_required');
+    expect(await enable(portal)).toMatchObject({ status: 'active', disabledReason: null, consecutiveFailures: 0 });
+    expect(await enable(portal)).toMatchObject({ status: 'active' });
+
+    await sender.processDue(25);
+    expect(posts.filter((event) => event === kept)).toHaveLength(1);
+  });
+
   it('J-developer-10 #4 #6: the catalogue names public types only, the guide publishes a vector the delivery code signs', async () => {
     const dev = as(developerId, {}, { webhookSettings: { toleranceSeconds: 300, senderIps: ['127.0.0.1'] } });
     const catalogue = (await dev.merchantOps.webhooks.catalogue({})) as {
@@ -546,7 +604,17 @@ describe('merchant portal activity, exports, and webhooks (Postgres)', () => {
     const stored = await sql<Array<{ signing_secret: string; previous_signing_secret: string | null; until_s: number }>>`
       SELECT signing_secret, previous_signing_secret, extract(epoch FROM previous_secret_until - now())::int AS until_s
         FROM pay.merchant_webhook_endpoints WHERE id = ${created.endpoint.id}`;
-    expect(stored[0]).toMatchObject({ signing_secret: rolled.secret, previous_signing_secret: now.secret });
+    const row = stored[0]!;
+    for (const raw of [created.secret, now.secret, rolled.secret]) expect(JSON.stringify(row)).not.toContain(raw);
+    expect(openWebhookSecret(WEBHOOK_KEY, created.endpoint.id, row.signing_secret)).toBe(rolled.secret);
+    expect(openWebhookSecret(WEBHOOK_KEY, created.endpoint.id, row.previous_signing_secret!)).toBe(now.secret);
+    const noKey = as(developerId, {}, { webhookSecretKey: null });
+    const unsealed = await refusal(() => noKey.merchantOps.webhooks.rotateSecret({ endpointId: created.endpoint.id, requestId: id() }));
+    expect(unsealed.cause).toBe('pay.webhook_secret_key_unset');
+    const unmade = await refusal(() =>
+      noKey.merchantOps.webhooks.create({ url: 'http://localhost:9/no-key', eventTypes: ['payment.captured'] }),
+    );
+    expect(unmade.cause).toBe('pay.webhook_secret_key_unset');
     expect(stored[0]!.until_s).toBeGreaterThan(100);
     expect(stored[0]!.until_s).toBeLessThanOrEqual(120);
   });

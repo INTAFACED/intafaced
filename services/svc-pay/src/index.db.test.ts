@@ -186,12 +186,20 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
   }, 60_000);
 
   describe('money wiring', () => {
-    it('constructs the durable journal and injects it into defaultChainFor', () => {
+    it('constructs the durable journal and injects it into defaultChainFor', async () => {
       const store = one('PostgresBroadcastStore');
       const deposits = one('PostgresDepositAddressStore');
       expect(store.args[0]).toBe(argOf('PayService', 0));
       expect(deposits.args[0]).toBe(argOf('PayService', 0));
-      expect(one('defaultChainFor').args).toEqual([process.env, store.result, undefined, undefined, deposits.result]);
+      const { PostgresInboundTransferStore } = await import('./rails/inbound-transfer-store.js');
+      expect(one('defaultChainFor').args).toEqual([
+        process.env,
+        store.result,
+        undefined,
+        undefined,
+        deposits.result,
+        expect.any(PostgresInboundTransferStore),
+      ]);
     });
   });
 
