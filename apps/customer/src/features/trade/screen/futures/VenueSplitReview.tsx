@@ -33,6 +33,7 @@ import {
 } from '../../risk/daily-loss-source';
 import { TradeLimitRefused } from '../../risk/TradeLimitParts';
 import { useOpeningHolds } from './OpeningHolds';
+import { ladderCopy } from './ladder-copy';
 
 export interface SplitReviewData {
   actionKey: string;
@@ -76,6 +77,7 @@ export function VenueSplitReview({
   const { t } = venueRiskCopy.useCopy();
   const f = futuresVenueCopy.useCopy().t;
   const v = venueCopy.useCopy().t;
+  const l = ladderCopy.useCopy().t;
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   const [approving, setApproving] = useState<ActionResult | null>(null);
   const [approvalDraft] = useState(() => draftId());
@@ -126,6 +128,7 @@ export function VenueSplitReview({
   }
 
   const side = data.orders[0]!.side;
+  const ladder = new Set(data.orders.map((o) => o.price)).size > 1;
   const type = data.orders[0]!.type;
   const lossRefused = result?.kind === 'refused' ? dailyLossRefusal(result.code) : null;
   const sideWord = side === 'buy' ? f('Long').toLowerCase() : f('Short').toLowerCase();
@@ -134,7 +137,11 @@ export function VenueSplitReview({
   return (
     <Sheet
       open
-      title={t('Split review title', { count: String(data.orders.length), side: sideWord })}
+      title={
+        ladder
+          ? l('Ladder review title', { count: String(data.orders.length), side: sideWord })
+          : t('Split review title', { count: String(data.orders.length), side: sideWord })
+      }
       onClose={onClose}
       closeLabel={ui('closeDialog')}
       closeLang={uiLanguage('closeDialog')}
@@ -144,20 +151,47 @@ export function VenueSplitReview({
           <div>
             <dt>{t('Split review row')}</dt>
             <dd data-line="split">
-              {t('Split review value', {
-                count: String(data.orders.length),
-                venue: status.venue.displayName,
-                sizes: data.orders.map((o) => `${o.amount} ${market.baseAsset}`).join(', '),
-              })}
+              {ladder
+                ? l('Ladder review value', {
+                    count: data.orders.length,
+                    rungs: data.orders
+                      .map((o) =>
+                        l('Rung value', {
+                          size: o.amount,
+                          base: market.baseAsset,
+                          price: displayAmount(o.price),
+                          quote: market.quoteAsset,
+                        }),
+                      )
+                      .join('; '),
+                  })
+                : t('Split review value', {
+                    count: String(data.orders.length),
+                    venue: status.venue.displayName,
+                    sizes: data.orders.map((o) => `${o.amount} ${market.baseAsset}`).join(', '),
+                  })}
             </dd>
           </div>
           {size}
-          <div>
-            <dt>{type === 'limit' ? f('Limit price') : f('Worst price')}</dt>
-            <dd className="lt-num" data-line={type === 'limit' ? 'limit-price' : 'worst-price'} data-price={data.orders[0]!.price}>
-              {f('Worst price value', { price: displayAmount(data.orders[0]!.price), quote: market.quoteAsset })}
-            </dd>
-          </div>
+          {ladder ? (
+            <div>
+              <dt>{l('Ladder prices')}</dt>
+              <dd className="lt-num" data-line="ladder-prices">
+                {l('Ladder prices value', {
+                  start: displayAmount(data.orders[0]!.price),
+                  end: displayAmount(data.orders[data.orders.length - 1]!.price),
+                  quote: market.quoteAsset,
+                })}
+              </dd>
+            </div>
+          ) : (
+            <div>
+              <dt>{type === 'limit' ? f('Limit price') : f('Worst price')}</dt>
+              <dd className="lt-num" data-line={type === 'limit' ? 'limit-price' : 'worst-price'} data-price={data.orders[0]!.price}>
+                {f('Worst price value', { price: displayAmount(data.orders[0]!.price), quote: market.quoteAsset })}
+              </dd>
+            </div>
+          )}
           {data.priceCorrected ? (
             <div>
               <dt>{t('Price moved')}</dt>

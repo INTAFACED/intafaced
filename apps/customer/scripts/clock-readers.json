@@ -219,6 +219,7 @@
     "src/features/trade/screen/futures/futures-layout.render.test.tsx",
     "src/features/trade/screen/futures/history-closed.render.test.tsx",
     "src/features/trade/screen/futures/ladder-fill.render.test.tsx",
+    "src/features/trade/screen/futures/ladder-order.render.test.tsx",
     "src/features/trade/screen/futures/market-worst-price.render.test.tsx",
     "src/features/trade/screen/futures/order-notices.render.test.tsx",
     "src/features/trade/screen/futures/own-fee-rates.render.test.tsx",
