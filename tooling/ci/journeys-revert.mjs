@@ -5,7 +5,7 @@ import { appendFileSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeF
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { JOURNEYS_ARTIFACT, JOURNEYS_WORKFLOW, stepStates } from './post-merge-trust.mjs';
+import { JOURNEYS_ARTIFACT, JOURNEYS_WORKFLOW, MONEY_FLAKY_CAUSE_NOTE, stepStates } from './post-merge-trust.mjs';
 import { journeyTouch } from './journey-touch.mjs';
 import { SUBSCRIBES, loadMap, runsBehind } from './journey-reach-map.mjs';
 import { gateFilesTouched } from '../scripts/gate-files.mjs';
@@ -1568,12 +1568,15 @@ export function settleNotes({ steps, back, sha, runUrl, redRunUrl, at, money = {
   const head = `main's head \`${sha.slice(0, 10)}\``;
   const tail = '_Posted by tooling/ci/journeys-revert.mjs._';
   if (back === true)
-    return steps.map((step) => ({
-      title: flakyStepTitle(step),
-      labels: ['flaky'],
-      opens: true,
-      body: `\`${step.replace('#', ' #')}\` failed on main ([red run](${redRunUrl})), traced to no single merge, and passed run alone on ${head} ([settle run](${runUrl})). It is flaky, not broken: main counts it green, and it never counts as proven from the red run. Fix the race in the test or the code it checks, never by weakening the test.\n\n<!-- flaky: ${step} -->\n${(money[step] ?? true) ? `<!-- money-flaky: ${step} -->\n` : ''}${record([step])}\n${tail}`,
-    }));
+    return steps.map((step) => {
+      const isMoney = money[step] ?? true;
+      return {
+        title: flakyStepTitle(step),
+        labels: ['flaky'],
+        opens: true,
+        body: `\`${step.replace('#', ' #')}\` failed on main ([red run](${redRunUrl})), traced to no single merge, and passed run alone on ${head} ([settle run](${runUrl})). It is flaky, not broken: main counts it green, and it never counts as proven from the red run.${isMoney ? ` ${MONEY_FLAKY_CAUSE_NOTE}` : ''} Fix the race in the test or the code it checks, never by weakening the test.\n\n<!-- flaky: ${step} -->\n${isMoney ? `<!-- money-flaky: ${step} -->\n` : ''}${record([step])}\n${tail}`,
+      };
+    });
   return journeysOf(steps).map((journey) => {
     const list = steps.filter((s) => s.split('#')[0] === journey);
     const named = list.map((s) => `\`${s.replace('#', ' #')}\``).join(', ');

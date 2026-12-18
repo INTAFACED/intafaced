@@ -290,9 +290,20 @@ test('set-aside and flaky step issues', () => {
     'a flaky step gets one issue while none is open (an older money-flaky title counts): once per step, again after its last one closed',
   );
   if (!/never counts as proven/.test(flakyIssueBody(mf, 'u'))) throw new Error('the flaky issue says it is never proven');
-  eq(flakyIssueBody({ ...mf, money: true }, 'u').includes('<!-- money-flaky: J-a-05#1 -->'), true, 'a money step is marked money-flaky');
-  eq(flakyIssueBody({ ...mf, money: false }, 'u').includes('money-flaky'), false, 'a non-money step is not');
-  eq(flakyIssueBody(mf, 'u').includes('<!-- money-flaky: J-a-05#1 -->'), true, 'a row with no money field counts as money');
+  const moneyBody = flakyIssueBody({ ...mf, money: true }, 'u');
+  const plainBody = flakyIssueBody({ ...mf, money: false }, 'u');
+  const defaultBody = flakyIssueBody(mf, 'u');
+  eq(moneyBody.includes('<!-- money-flaky: J-a-05#1 -->'), true, 'a money step is marked money-flaky');
+  eq(plainBody.includes('money-flaky'), false, 'a non-money step is not');
+  eq(defaultBody.includes('<!-- money-flaky: J-a-05#1 -->'), true, 'a row with no money field counts as money');
+  const screenshotCheck = /failure screenshot.*write the cause/i;
+  eq(screenshotCheck.test(moneyBody), true, 'a money flaky issue tells the builder to read the failure screenshot and write the cause');
+  eq(
+    screenshotCheck.test(defaultBody),
+    true,
+    'a row with no money field also requires reading the failure screenshot and writing the cause',
+  );
+  eq(screenshotCheck.test(plainBody), false, 'a non-money flaky issue does not carry the money screenshot instruction');
   const ended = { ...row, step: 'J-a-01#4', active: false };
   const acts = setAsideIssueActions(
     [row, ended, { ...row, step: 'J-a-01#5' }, { ...row, step: 'J-a-01#6' }],
