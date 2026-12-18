@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   bugEvidence,
   cited,
+  requiredCheckInputs,
   cutCases,
   namesInTitles,
   snappable,
@@ -666,5 +667,47 @@ test('a case whose source says RED before, names a run or calls itself a regress
   assert.equal(
     r.src,
     "it('pays once', () => {\n  // RED before the fix\n});\nit('seen in run 48858806374', f);\nit('a regression test', f);\nit('caught', f);\n",
+  );
+});
+
+// Catches: scheduled cleanup treated two generated registries and two required exports as test-only (run 50340612255).
+test('snap retries with the tests protecting generator and compose-only inputs, without retaining ordinary exports', () => {
+  const text = {
+    '.oxlintrc.json': JSON.stringify({
+      overrides: [
+        {
+          files: ['apps/x/contracts.ts'],
+          rules: { 'garden/compose-only': ['error', { spreads: ['reads', 'writes'], names: ['optional'] }] },
+        },
+      ],
+    }),
+    'packages/x/package.json': JSON.stringify({
+      scripts: { 'procedures:write': 'node ../contracts/scripts/procedure-registry.mjs . API ./procedure.js' },
+    }),
+    'packages/y/package.json': '{}',
+    'packages/x/src/procedure-registry.test.ts': "import { api } from './procedure-registry.js';",
+    'apps/x/rules.test.ts': "import { reads } from './contracts';",
+    'apps/x/ordinary.test.ts': "import { helper } from './ordinary';",
+  };
+  const registry = 'packages/x/src/procedure-registry.ts',
+    composer = 'apps/x/contracts.ts';
+  const inputs = requiredCheckInputs(
+    [registry, 'packages/y/src/procedure-registry.ts', composer + '#reads', composer + '#writes', 'apps/x/ordinary.ts#reads'],
+    (f) => text[f],
+  );
+  assert.deepEqual(inputs.map((k) => k.file).sort(), [composer, registry]);
+  assert.deepEqual(
+    requiredCheckInputs([composer + '#optional', 'apps/x/ordinary.ts'], (f) => text[f]),
+    [],
+  );
+  assert.deepEqual(
+    reachers(
+      Object.keys(text).filter((f) => f.endsWith('.test.ts')),
+      inputs.map((k) => k.file),
+      [],
+      (f) => text[f],
+      (f) => [registry, composer, 'apps/x/ordinary.ts'].includes(f),
+    ),
+    ['packages/x/src/procedure-registry.test.ts', 'apps/x/rules.test.ts'],
   );
 });
