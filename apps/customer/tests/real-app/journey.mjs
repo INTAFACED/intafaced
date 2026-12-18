@@ -15,7 +15,7 @@ import {
   originalAt,
   settleCode,
 } from '../../../../tooling/scripts/journey-reach.mjs';
-import { codeReachDir } from '../../../../tooling/scripts/service-reach.mjs';
+import { codeReachDir, STACK_CODE_REACH_ENV } from '../../../../tooling/scripts/service-reach.mjs';
 import { makeFileContexts, makeScreens } from '../../../../tooling/scripts/journey-screens.mjs';
 import { localStackState } from '../../../../tooling/scripts/local-test-state.mjs';
 import { makeMoves } from '../../../../tooling/scripts/journey-moves.mjs';
@@ -87,6 +87,8 @@ const reach = makeRecorder({
   distDir: servesOtherDist ? null : path.join(ROOT, 'apps', 'customer', 'dist'),
   codeServices: () => stackCode.services(),
 });
+// Only main's runs feed the touched-journeys map, so a pull request's run turns the recording off (the stack's own switch).
+const recordsReach = process.env[STACK_CODE_REACH_ENV] !== 'off';
 let reachFile = 'outside-any-file';
 // What the stack's services logged they served, read from their own logs at each read below (journey-reach.mjs).
 const stackLogs = makeLogReader(path.join(localStackState(), 'logs'));
@@ -148,7 +150,7 @@ globalThis.fetch = (input, init) => {
 const covered = new Map(); // page -> { cdp, gone, started }
 const askedEarly = new WeakSet(); // pages that asked the customer app for something before their coverage started
 async function startCoverage(page, { opened = false } = {}) {
-  if (covered.has(page)) return;
+  if (!recordsReach || covered.has(page)) return;
   const entry = { cdp: null, gone: false };
   covered.set(page, entry);
   page.on('close', () => {
@@ -435,7 +437,7 @@ const extended = base.extend({
           try {
             const page = await context.newPage();
             const { founderSignIn } = await import('./admin.mjs');
-            return { page, founder: await founderSignIn(page, key) };
+            return { page, founder: await founderSignIn(page, key, { fresh: true }) };
           } catch (error) {
             await context.close().catch(() => {});
             throw error;
@@ -467,6 +469,7 @@ const extended = base.extend({
     async ({ context }, use, testInfo) => {
       void context;
       await use();
+      if (!recordsReach) return;
       try {
         await readAll([...covered.keys()]);
         readLogs();
@@ -618,10 +621,12 @@ extended.afterAll = (...args) => {
     try {
       return await hook(fixtures, testInfo);
     } finally {
-      await readAll([...covered.keys()]).catch(() => {});
-      readLogs();
-      await settleCode(stackCode, reach);
-      reach.afterAll(testInfo.file);
+      if (recordsReach) {
+        await readAll([...covered.keys()]).catch(() => {});
+        readLogs();
+        await settleCode(stackCode, reach);
+        reach.afterAll(testInfo.file);
+      }
       try {
         for (const file of reach.files()) {
           const record = reach.take(file);
