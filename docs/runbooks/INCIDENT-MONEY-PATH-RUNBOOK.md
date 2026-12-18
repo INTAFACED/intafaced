@@ -5,7 +5,7 @@ Where this file disagrees with AGENTS.md or the code, they win. Tooling reads th
 ## 0. Which door
 
 - Book unverifiable: ledger freeze `POST /admin/ledger/freeze` on svc-edge (`admin:treasury` + MFA; Denon or treasury-token holder); a module kill is no substitute. New trade risk with the book posting: edge kill `trade` via `POST /admin/kill-switches` (`admin:write` + MFA). Spot only: `TRADE_SPOT_ENABLED=false`; futures only: `TRADE_FUTURES_ENABLED=false`; stop new rest: `MATCHING_ENGINE_ENABLED=false` (an edge kill of `matching` is audit-only).
-- Protocol / INTACHAIN / bridge / dex self-custody: edge kill `protocol`, `dex` or `indexer`. That stops our app, not the contract: a wallet can still call it directly, and no contract has a platform pause. Page the Nitro human at once, do not wait for a reply to write the fix, and ship it as a normal reviewed PR. Contract deploys, keys and real funds: Nitro human. Host backup, secret rotation, prod RPC, sanctions list, licence: Class X, Nitro human (+ counsel). Restoring Postgres or the matching journal is not authorized (section 4).
+- Protocol / INTACHAIN / bridge / dex self-custody: edge kill `protocol`, `dex` or `indexer`. That refuses writes through our edge; reads still pass, a wallet can still call the contract directly, and no contract has a platform pause. Page the Nitro human at once, do not wait for a reply to write the fix, and ship it as a normal reviewed PR. Contract deploys, keys and real funds: Nitro human. Host backup, secret rotation, prod RPC, sanctions list, licence: Class X, Nitro human (+ counsel). Restoring Postgres or the matching journal is not authorized (section 4).
 
 ## 1. Detect: traps the code does not state
 
