@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import {
+  artefactDrift,
   assertSolcPinAgrees,
   collectSources,
   computeSourceHash,
@@ -27,7 +28,7 @@ if (!actualVersion.startsWith(EXPECTED_SOLC)) {
 
 const all = collectSources(CONTRACTS_DIR);
 let failed = false;
-let written = 0;
+const textByFileName = new Map();
 
 for (const suite of SUITES) {
   const sources = suiteSources(suite, all);
@@ -45,15 +46,14 @@ for (const suite of SUITES) {
     continue;
   }
 
-  mkdirSync(OUT_DIR, { recursive: true });
   console.log(`\n[${suite.name}] sourceHash ${sourceHash}`);
   for (const [sourceName, contracts] of Object.entries(output.contracts ?? {})) {
     for (const [contractName, artefact] of Object.entries(contracts)) {
       const bytecode = `0x${artefact.evm.bytecode.object}`;
       if (bytecode === '0x') continue;
 
-      writeFileSync(
-        join(OUT_DIR, `${contractName}.json`),
+      textByFileName.set(
+        `${contractName}.json`,
         `${JSON.stringify(
           {
             _generated: 'pnpm --filter @intafaced/svc-indexer contracts:build — do not edit by hand',
@@ -71,13 +71,22 @@ for (const suite of SUITES) {
           null,
           2,
         )}\n`,
-        'utf8',
       );
-      written += 1;
       console.log(`  ${contractName.padEnd(22)} ${((bytecode.length - 2) / 2).toString().padStart(6)} bytes  ${sourceName}`);
     }
   }
 }
 
-console.log(`\nsolc ${actualVersion} · evmVersion ${SETTINGS.evmVersion} · ${written} artefact(s) → contracts/out`);
-process.exit(failed ? 1 : 0);
+if (failed) process.exit(1);
+
+if (process.argv.includes('--check')) {
+  const drift = artefactDrift(textByFileName, OUT_DIR);
+  for (const line of drift) console.error(`  ${line}`);
+  console.log(`\nsolc ${actualVersion} · ${textByFileName.size} artefacts compiled, ${drift.length} differ from contracts/out`);
+  if (drift.length > 0) console.error('Run: pnpm --filter @intafaced/svc-indexer contracts:build, and commit only what it writes.');
+  process.exit(drift.length > 0 ? 1 : 0);
+}
+
+mkdirSync(OUT_DIR, { recursive: true });
+for (const [name, text] of textByFileName) writeFileSync(join(OUT_DIR, name), text, 'utf8');
+console.log(`\nsolc ${actualVersion} · evmVersion ${SETTINGS.evmVersion} · ${textByFileName.size} artefacts → contracts/out`);
