@@ -1,3 +1,4 @@
+import { DESK_PATH } from '../../../app/way-in';
 import { useCommandValue } from '../../../shared/command-values';
 import { Coin, Door, EmptyPreview, Fail, Icon, Note, OnlyOn, Row, Rows, Skel, Table, TableMark, type TableColumn } from '@intafaced/ui/app';
 import type { VenuePosition } from '@intafaced/contracts/trade-venue-door';
@@ -38,9 +39,7 @@ function unrealisedShare(position: Pick<VenuePosition, 'size' | 'entryPrice' | '
   return opened > 0n ? decOrNull(ratio(pnl, opened)) : null;
 }
 
-const DESK = '/trade/positions';
-const FUTURES = '/trade/futures';
-const deskOf = (symbol: string) => (isHiddenPath(FUTURES) ? DESK : `${FUTURES}/${encodeURIComponent(symbol)}`);
+const deskOf = (symbol: string) => (isHiddenPath(DESK_PATH) ? '/trade/positions' : `${DESK_PATH}/${encodeURIComponent(symbol)}`);
 const tone = (value: Decimal | null, hidden: boolean) => {
   const trend = hidden ? 'flat' : trendOf(value);
   return trend === 'gain' ? ' app-gain' : trend === 'loss' ? ' app-down' : '';
@@ -103,7 +102,7 @@ export function OpenPositions({ hidden }: { hidden: boolean }) {
               </span>
             </span>
           ) : null}
-          {isHiddenPath(DESK) ? null : <Door href={DESK}>{t('Open the desk')}</Door>}
+          {isHiddenPath(DESK_PATH) ? null : <Door href={DESK_PATH}>{t('Open the desk')}</Door>}
         </>
       }
     >

@@ -350,7 +350,9 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
   const back = backLabel(t);
   const typedAmount = canonicalAmount(typed.replace(/\.$/, ''));
   const entryNote = (available: string, over: boolean) =>
-    t(tab === 'deposit' ? (over ? 'Over wallet' : 'In wallet') : over ? 'Over trading' : 'In trading', { amount: available });
+    tab === 'withdraw' && venue?.asset === 'USDC-PERP' && !hide
+      ? t('Futures withdrawal', { amount: t(over ? 'Over trading' : 'In trading', { amount: available }) })
+      : t(tab === 'deposit' ? (over ? 'Over wallet' : 'In wallet') : over ? 'Over trading' : 'In trading', { amount: available });
   const after = (held: string | null | undefined, fee: string) => {
     const left = (tab === 'deposit' ? places.wallet : places.trading).available;
     const moving = typedAmount === null || (left !== undefined && belowMinimum(left, typedAmount)) ? '0' : typedAmount;
