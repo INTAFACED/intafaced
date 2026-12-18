@@ -3,8 +3,20 @@ import { RECENT_ACTIVITY_LIMIT_UNSET } from '@intafaced/contracts/home-work-item
 import { usePreferences } from '../../../shared/preferences';
 import { dayTime } from './clock';
 import { homeCopy } from './copy';
-import { classifyRefusal, detailHref, groupActivity, num, refusalCopy, type ActivityFeed, type ActivityItem, type Loadable } from './deps';
+import {
+  RecentSourceActivity,
+  useActivity,
+  classifyRefusal,
+  detailHref,
+  groupActivity,
+  num,
+  refusalCopy,
+  type ActivityFeed,
+  type ActivityItem,
+  type Loadable,
+} from './deps';
 import { HOME_LINKS } from './links';
+import type { ComponentProps } from 'react';
 import type { ActivityLimit } from './recent-activity-limit';
 import { AppState, HomePanel, Shown } from './app-parts';
 
@@ -38,10 +50,31 @@ const ICON: Partial<Record<ActivityItem['kind'], IconName>> = {
   payment: 'pay',
 };
 
-export function ActivityPanel({ activity, limit, hidden }: { activity: Loadable<ActivityFeed>; limit: ActivityLimit; hidden: boolean }) {
+type ActivityProps = { limit: ActivityLimit; hidden: boolean };
+export function ActivityPanel({
+  venue,
+  ...props
+}: ActivityProps & { venue: ComponentProps<typeof RecentSourceActivity>['status'] | null }) {
+  return venue ? <ActivityBody {...props} venue={venue} /> : <BankActivity {...props} />;
+}
+
+function BankActivity(props: ActivityProps) {
+  const activity = useActivity();
+  return <ActivityBody {...props} activity={activity} />;
+}
+
+function ActivityBody({
+  activity,
+  venue,
+  limit,
+  hidden,
+}: ActivityProps &
+  (
+    { venue: ComponentProps<typeof RecentSourceActivity>['status']; activity?: never } | { venue?: never; activity: Loadable<ActivityFeed> }
+  )) {
   const { t } = homeCopy.useCopy();
   const { timeZone } = usePreferences();
-  const ready = activity.status === 'ready' && limit.state !== 'loading';
+  const ready = venue ? limit.state === 'ready' : activity.status === 'ready' && limit.state !== 'loading';
   return (
     <HomePanel
       id="home-activity-title"
@@ -49,7 +82,7 @@ export function ActivityPanel({ activity, limit, hidden }: { activity: Loadable<
       action={
         ready ? (
           <a className="app-link" href={HOME_LINKS.activity}>
-            {t('Assets')}
+            {venue ? t('See all') : t('Assets')}
           </a>
         ) : undefined
       }
@@ -63,9 +96,13 @@ export function ActivityPanel({ activity, limit, hidden }: { activity: Loadable<
         />
       ) : limit.state === 'failed' ? (
         <AppState kind="error" title={t('Couldn’t load your activity')} onRetry={limit.retry} retryLabel={t('Try again')} />
-      ) : activity.status === 'loading' || limit.state === 'loading' ? (
+      ) : limit.state === 'loading' || activity?.status === 'loading' ? (
         <div data-testid="home-activity" aria-hidden="true">
           <Skel rows={3} label={t('Recent activity')} />
+        </div>
+      ) : venue ? (
+        <div data-testid="home-activity">
+          <RecentSourceActivity compact status={venue} count={limit.count} hidden={hidden} />
         </div>
       ) : activity.status === 'empty' ? (
         <AppState kind="empty" title={t('No activity yet')} body={t('No activity body')} />

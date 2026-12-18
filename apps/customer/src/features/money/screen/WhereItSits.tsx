@@ -62,8 +62,7 @@ import { WhereHoldingsChange } from './WhereHoldingsChange';
 import { isHiddenPath, navigate, refusalCopy } from './deps';
 import { buyHref, venueDeskHref } from './links';
 import { balanceEntriesHref } from './balance-entries-model';
-import { SourceActivity } from './SourceActivity';
-import { NO_FILTERS } from './activity-filter';
+import { RecentSourceActivity } from './SourceActivity';
 import { WhereSide, type DepositsRead } from './WhereSide';
 import { useFocusStep } from '../../../shared/focus-step';
 import type { MoneyPart, MovePart } from './money-part';
@@ -305,7 +304,8 @@ function Read({
   at?: MoneyPart;
 }) {
   const tradingHeading = useRef<HTMLHeadingElement | null>(null);
-  useFocusStep([at], () => (at === 'trading' ? tradingHeading.current : null));
+  const walletHeading = useRef<HTMLHeadingElement | null>(null);
+  useFocusStep([at], () => (at === 'trading' ? tradingHeading.current : at === 'wallet' ? walletHeading.current : null));
   const { displayCurrency, hideBalances, timeZone } = usePreferences();
   const money = moneyCopy.useCopy();
   const network = networkLabel(chainId).name;
@@ -376,64 +376,10 @@ function Read({
               </HeroBalance>
               {!connected && <WalletBar />}
               {pricesFailed && <PricesRefused />}
-              <Ledger
-                id="account-heading"
-                title={t('Accounts title')}
-                action={isHiddenPath('/money/pnl') ? undefined : <PanelLink href="/money/pnl">{t('PnL row')}</PanelLink>}
-              >
-                <div className="app-accountstrip">
-                  {(['wallet', 'venue', 'partner'] as const).map((id) => {
-                    if (id === 'partner' && partner.state === 'none') return null;
-                    const value = part(id);
-                    const raw = value?.rows.length === 1 ? value.rows[0] : undefined;
-                    const figure = hideBalances ? (
-                      <Shown text={null} hidden />
-                    ) : value?.state === 'reading' || !value ? (
-                      t('Reading')
-                    ) : value.state === 'unread' ? (
-                      t('Unavailable')
-                    ) : value.valueUsd !== null ? (
-                      <Shown text={num.money(value.valueUsd)} hidden={false} />
-                    ) : value.rows.length === 0 ? (
-                      value.missing.length > 0 ? (
-                        t('Unavailable')
-                      ) : (
-                        <Shown text={num.money('0')} hidden={false} />
-                      )
-                    ) : raw ? (
-                      <Shown text={num.coin(raw.amount) + ' ' + raw.asset} hidden={false} />
-                    ) : (
-                      t('Not valued')
-                    );
-                    const caption =
-                      !hideBalances && value?.state === 'read' && value.rows.some((r) => r.valueUsd === null)
-                        ? value.valueUsd === null
-                          ? t('Excluded')
-                          : t('Partial')
-                        : id === 'wallet'
-                          ? hideBalances
-                            ? undefined
-                            : shortAddress(owner)
-                          : id === 'venue'
-                            ? status.venue.displayName
-                            : value?.label;
-                    return (
-                      <AccountCard
-                        key={id}
-                        headingRef={id === 'venue' ? tradingHeading : undefined}
-                        label={t(SPLIT_NAME[id])}
-                        figure={figure}
-                        note={caption}
-                        icon={id === 'wallet' ? 'wallet' : id === 'venue' ? 'trade' : 'pay'}
-                        onPress={() => reveal(id)}
-                      />
-                    );
-                  })}
-                </div>
-              </Ledger>
               <div className="app-columns">
-                <div>
+                <div className="app-breakdown">
                   <WhereTiles
+                    onWithdraw={() => onMove('withdraw')}
                     standing={standing}
                     venue={venue}
                     wallet={wallet}
@@ -443,6 +389,61 @@ function Read({
                     hidden={hideBalances}
                     t={t}
                   />
+                  <Ledger
+                    id="account-heading"
+                    title={t('Accounts title')}
+                    action={isHiddenPath('/money/pnl') ? undefined : <PanelLink href="/money/pnl">{t('PnL row')}</PanelLink>}
+                  >
+                    <div className="app-accountstrip">
+                      {(['wallet', 'venue', 'partner'] as const).map((id) => {
+                        if (id === 'partner' && partner.state === 'none') return null;
+                        const value = part(id);
+                        const raw = value?.rows.length === 1 ? value.rows[0] : undefined;
+                        const figure = hideBalances ? (
+                          <Shown text={null} hidden />
+                        ) : value?.state === 'reading' || !value ? (
+                          t('Reading')
+                        ) : value.state === 'unread' ? (
+                          t('Unavailable')
+                        ) : value.valueUsd !== null ? (
+                          <Shown text={num.money(value.valueUsd)} hidden={false} />
+                        ) : value.rows.length === 0 ? (
+                          value.missing.length > 0 ? (
+                            t('Unavailable')
+                          ) : (
+                            <Shown text={num.money('0')} hidden={false} />
+                          )
+                        ) : raw ? (
+                          <Shown text={num.coin(raw.amount) + ' ' + raw.asset} hidden={false} />
+                        ) : (
+                          t('Not valued')
+                        );
+                        const caption =
+                          !hideBalances && value?.state === 'read' && value.rows.some((r) => r.valueUsd === null)
+                            ? value.valueUsd === null
+                              ? t('Excluded')
+                              : t('Partial')
+                            : id === 'wallet'
+                              ? hideBalances
+                                ? undefined
+                                : shortAddress(owner)
+                              : id === 'venue'
+                                ? status.venue.displayName
+                                : value?.label;
+                        return (
+                          <AccountCard
+                            key={id}
+                            headingRef={id === 'venue' ? tradingHeading : id === 'wallet' ? walletHeading : undefined}
+                            label={t(SPLIT_NAME[id])}
+                            figure={figure}
+                            note={caption}
+                            icon={id === 'wallet' ? 'wallet' : id === 'venue' ? 'trade' : 'pay'}
+                            onPress={() => reveal(id)}
+                          />
+                        );
+                      })}
+                    </div>
+                  </Ledger>
                 </div>
                 <Ledger
                   testId="assets-recent"
@@ -450,7 +451,7 @@ function Read({
                   title={t('Activity title')}
                   action={isHiddenPath('/money/activity') ? undefined : <PanelLink href="/money/activity">{t('Recent all')}</PanelLink>}
                 >
-                  <SourceActivity status={status} filters={NO_FILTERS} asset={null} hidden={hideBalances} recent={RECENT_LINES} />
+                  <RecentSourceActivity status={status} hidden={hideBalances} count={RECENT_LINES} />
                 </Ledger>
               </div>
               {details}

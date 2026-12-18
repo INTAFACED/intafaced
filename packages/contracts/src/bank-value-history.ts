@@ -39,6 +39,7 @@ export const bankValueBridgeSchema = z.object({
   withdrawalsUsd: usd.nullable(),
   feesUsd: usd.nullable(),
   otherFlowsUsd: usd.nullable(),
+  flowFree: z.boolean().optional(),
   marketMoveUsd: usd.nullable(),
   closingUsd: usd.nullable(),
   missing: z.array(bankValueMissingSchema),

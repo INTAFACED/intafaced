@@ -40,6 +40,7 @@ export function useReviewStep(trade: Trade, onWallet: () => void): StepParts {
   if (!q) return { body: null, foot: null };
   const { busy, stale } = conversion;
   const asking = conversion.quote.state === 'asking';
+  const sessionIssue = stale || asking ? null : conversion.sessionIssue;
   const buying = q.side === 'buy';
   const base = buying ? q.to : q.from;
   const quoteAsset = buying ? (q.cashLeg?.coin ?? q.from) : q.to;
@@ -48,6 +49,9 @@ export function useReviewStep(trade: Trade, onWallet: () => void): StepParts {
   const net = netOf(q);
   const get = net === null ? t('Not known') : inUnit(net, q.to);
   const fee = fees(q, t);
+  const budget = buying && !converting && !q.cashLeg ? units(q.spend) : null;
+  const ceiling = units(q.maxCost);
+  const remainder = budget !== null && ceiling !== null && budget > ceiling ? budget - ceiling : null;
   const slippage = vt('Slippage value', { price: num.exact(q.limitPrice), quote: quoteAsset, bps: q.slippageBps });
   const lines: (Line | null)[] = converting
     ? [
@@ -86,8 +90,8 @@ export function useReviewStep(trade: Trade, onWallet: () => void): StepParts {
       ]
     : [
         {
-          label: buying ? t('You pay about') : t('You sell'),
-          value: buying ? inUnit(q.spend, q.from) : inUnit(q.size, q.from),
+          label: buying ? t('Maximum order value') : t('You sell'),
+          value: buying ? inUnit(q.maxCost, quoteAsset) : inUnit(q.size, q.from),
           line: 'spend',
           testId: 'review-pay',
         },
@@ -130,14 +134,30 @@ export function useReviewStep(trade: Trade, onWallet: () => void): StepParts {
         )}
         <SheetLines lines={[...lines, { label: vt('Fresh until'), value: time(q.freshUntil, true), line: 'fresh-until' }]} />
       </div>
+      {remainder !== null ? (
+        <SheetLine testId="review-rounding">
+          {trade.pair?.base === q.to && trade.pair.quote === q.from
+            ? t('Order steps', { step: inUnit(trade.pair.lotSize, q.to) }) + ' '
+            : null}
+          {t('Rounded order', {
+            size: inUnit(q.size, q.to),
+            budget: inUnit(q.spend, q.from),
+            remainder: inUnit(formatAmount(remainder), q.from),
+          })}
+        </SheetLine>
+      ) : null}
       <SheetLine testId="cvt-no-hold">{vt('No hold')}</SheetLine>
-      <SheetLine>{t(converting ? 'Check convert' : buying ? 'Check buy' : 'Check sell')}</SheetLine>
+      {sessionIssue ? null : <SheetLine>{t(converting ? 'Check convert' : buying ? 'Check buy' : 'Check sell')}</SheetLine>}
       {stale ? (
         <SheetNotice role="alert" testId="dlg-stale" title={vt('Stale title')}>
           {vt('Stale body')}
         </SheetNotice>
       ) : null}
-      {conversion.message ? (
+      {sessionIssue ? (
+        <SheetNotice role="alert" testId="dlg-error">
+          {sessionIssue}
+        </SheetNotice>
+      ) : conversion.message ? (
         <SheetNotice role="alert" testId="dlg-error" keys={<PanelLink onPress={onWallet}>{t('Open wallet and session')}</PanelLink>}>
           {conversion.message}
         </SheetNotice>
@@ -149,6 +169,10 @@ export function useReviewStep(trade: Trade, onWallet: () => void): StepParts {
       {stale || asking ? (
         <Key variant="lime" wide="money-last-step" disabled={asking} aria-busy={asking || undefined} onClick={() => void trade.reprice()}>
           {asking ? t('Getting a price') : vt('Get a fresh price')}
+        </Key>
+      ) : sessionIssue ? (
+        <Key variant="lime" wide="money-last-step" onClick={onWallet}>
+          {t('Open wallet and session')}
         </Key>
       ) : (
         <Key
@@ -406,6 +430,7 @@ export function useReceiptStep(trade: Trade, owner: string, onDone: () => void):
           />
         </div>
         <Door href={ACTIVITY_HREF}>{t('View in Activity')}</Door>
+        <Door href="/money">{t('Open Money')}</Door>
       </div>
     ),
     foot: foot(t('Done'), onDone),
