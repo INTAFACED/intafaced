@@ -21,6 +21,20 @@ export async function attachWhenLocked(input: {
     : { kind: 'refused', message: attached.message || attached.code || 'the deal could not be attached' };
 }
 
+/**
+ * Attaches a lock this browser keeps. The lock is forgotten only once the order holds the deal or the chain says nothing was
+ * locked: after a refusal the coins are in the contract, and this is the only place that still says which deal they are in.
+ */
+export async function attachPendingLock(
+  tradeId: string,
+  lock: PendingLock,
+  input: Omit<Parameters<typeof attachWhenLocked>[0], 'lockHash'>,
+): Promise<LockOutcome> {
+  const outcome = await attachWhenLocked({ ...input, lockHash: lock.lockHash });
+  if (outcome.kind === 'attached' || outcome.kind === 'reverted') pendingLocks.clear(tradeId);
+  return outcome;
+}
+
 export interface PendingLock {
   dealId: string;
   lockHash: string;

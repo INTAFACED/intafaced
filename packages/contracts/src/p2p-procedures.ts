@@ -1174,6 +1174,7 @@ export const P2P_TRADE = z.object({
       units: z.string().regex(/^[1-9][0-9]*$/),
       buyerWallet: z.string(),
       paymentWindowSeconds: z.number().int().positive().nullable(),
+      escrow: z.string().nullable(),
       dealId: z.string().nullable(),
       sellerWallet: z.string().nullable(),
     })

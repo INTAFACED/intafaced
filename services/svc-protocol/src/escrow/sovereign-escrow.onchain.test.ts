@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { getAddress, type Abi, type Address, type Hex } from 'viem';
 import type { ProtocolEscrowBuildInput } from '@intafaced/contracts';
 import { loadArtifact } from '../chain/artifacts.js';
-import { buildEscrowCall, readDeal, type EscrowChain, type EscrowSetting } from './sovereign.js';
+import { buildEscrowCall, orderRefOf, readDeal, type EscrowChain, type EscrowSetting } from './sovereign.js';
 
 const devChainMod = await (async () => {
   try {
@@ -29,6 +29,7 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
   const amount = 1_000_000_000_000_000_000n;
   // Short, because the suites in CI share one chain and moving its clock moves it for all of them.
   const WINDOW = 30;
+  const ORDER = '7C41e9a2-0000-4000-8000-000000000001';
 
   const deploy = async (name: 'MockERC20' | 'SovereignEscrow') => {
     const { abi, bytecode } = loadArtifact(name);
@@ -81,13 +82,20 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
     const { abi } = loadArtifact('SovereignEscrow');
     const dealId = String(await seller.publicClient.readContract({ address: setting.escrow!, abi, functionName: 'nextDealId', args: [] }));
     await act(seller, { action: 'approve', token, amount: amount.toString() });
-    await act(seller, { action: 'open', buyer: buyer.deployer, token, amount: amount.toString(), paymentWindowSeconds: WINDOW });
+    await act(seller, {
+      action: 'open',
+      buyer: buyer.deployer,
+      token,
+      amount: amount.toString(),
+      paymentWindowSeconds: WINDOW,
+      orderId: ORDER,
+    });
     expect(await deal(dealId)).toMatchObject({ state: 'open', paymentDeadline: null, held: amount.toString() });
     await act(seller, { action: 'lock', dealId });
     return dealId;
   }
 
-  it('reads a locked deal with its terms, its deadline counted from the lock, and no fee or arbiter', async () => {
+  it('reads a locked deal with its terms, its deadline counted from the lock, its order, and no arbiter', async () => {
     const dealId = await locked();
     const read = await deal(dealId);
     expect(read).toMatchObject({
@@ -97,10 +105,14 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
       token: getAddress(token),
       amount: amount.toString(),
       arbiter: null,
-      feeBps: 0,
+      orderRef: orderRefOf(ORDER),
       paymentWindowSeconds: WINDOW,
     });
     expect(read.paymentDeadline! - read.chainTime).toBe(WINDOW);
+  });
+
+  it('names the order by a hash svc-p2p computes the same way, whatever the case of the id', () => {
+    expect(orderRefOf(ORDER)).toBe('0xf2e03d58fa87cedcd0413c3d1e495e1819f118e901d50d81e4ef4647a959ad5a');
   });
 
   it('the seller cannot refund inside the payment window, and can after it', async () => {

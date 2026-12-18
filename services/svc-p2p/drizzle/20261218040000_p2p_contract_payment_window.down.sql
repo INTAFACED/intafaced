@@ -1,12 +1,12 @@
--- Reverses 20261218040000_p2p_contract_payment_window.sql. Refuses while an order carries a payment window: dropping it would
--- lose the term its deal is checked against, and the older constraint cannot hold such an order.
--- The runner applies every down in reverse on each `--down`, so this file is a no-op once its column is gone.
+-- Reverses 20261218040000_p2p_contract_payment_window.sql. Refuses while an order carries its terms: dropping them
+-- would lose what its deal is checked against, and the older constraint cannot hold such an order.
+-- The runner applies every down in reverse on each `--down`, so this file is a no-op once its columns are gone.
 DO $outer$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns
              WHERE table_schema = 'p2p' AND table_name = 'p2p_trades' AND column_name = 'contract_payment_window_seconds') THEN
     IF EXISTS (SELECT 1 FROM "p2p"."p2p_trades" WHERE "escrow_kind" = 'contract' AND "contract_dispute_window_seconds" IS NULL) THEN
-      RAISE EXCEPTION 'p2p: contract-escrow orders carry a payment window; their terms cannot be dropped';
+      RAISE EXCEPTION 'p2p: contract-escrow orders carry a payment window and a contract; their terms cannot be dropped';
     END IF;
     EXECUTE $ddl$
 ALTER TABLE "p2p"."p2p_trades" DROP CONSTRAINT IF EXISTS "p2p_trades_contract_terms_ck";
@@ -46,7 +46,11 @@ END;
 $fn$;
 $ddl$;
     EXECUTE $ddl$
+DROP INDEX IF EXISTS "p2p"."p2p_trades_contract_deal_uq";
+CREATE UNIQUE INDEX "p2p_trades_contract_deal_uq"
+  ON "p2p"."p2p_trades" ("contract_chain_id", "contract_deal_id") WHERE "contract_deal_id" IS NOT NULL;
 ALTER TABLE "p2p"."p2p_trades" DROP COLUMN "contract_payment_window_seconds";
+ALTER TABLE "p2p"."p2p_trades" DROP COLUMN IF EXISTS "contract_escrow";
 $ddl$;
   END IF;
 END;

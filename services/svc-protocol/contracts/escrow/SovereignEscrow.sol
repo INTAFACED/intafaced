@@ -15,6 +15,7 @@ import {IERC20Minimal} from "../amm/IERC20Minimal.sol";
  *   Paid      the buyer has marked it paid. From here the seller never takes the coins back on their own.
  *   Disputed  a party asked for a ruling. Only an arbiter named at `open` can rule.
  *
+ * A release pays the buyer the whole amount: a fee would be a way for the seller to name themselves its recipient.
  * In every held state the seller may release to the buyer and the buyer may return to the seller. No timer and no third
  * party moves a paid deal: if the two never agree and named no arbiter, the coins stay here.
  */
@@ -36,12 +37,11 @@ contract SovereignEscrow {
         uint128 amount;
         /** Optional, and never a party to the deal. address(0) = nobody but the two parties can move the coins. */
         address arbiter;
-        /** Optional fee on release; address(0) or 0 bps = no fee. */
-        address feeRecipient;
-        uint16 feeBps;
         uint32 paymentWindow; // seconds the buyer has from `lock`
         uint64 paymentDeadline; // 0 until locked
         Status status;
+        /** Which order the deal is for, chosen by the seller. The contract stores it and gives it no meaning. */
+        bytes32 orderRef;
     }
 
     uint256 public nextDealId = 1;
@@ -54,20 +54,18 @@ contract SovereignEscrow {
         address token,
         uint128 amount,
         address arbiter,
-        address feeRecipient,
-        uint16 feeBps,
-        uint32 paymentWindow
+        uint32 paymentWindow,
+        bytes32 orderRef
     );
     event DealLocked(uint256 indexed dealId, uint128 amount, uint64 paymentDeadline);
     event DealPaid(uint256 indexed dealId, address indexed buyer);
-    event DealReleased(uint256 indexed dealId, address indexed buyer, uint128 net, uint128 fee);
+    event DealReleased(uint256 indexed dealId, address indexed buyer, uint128 amount);
     event DealRefunded(uint256 indexed dealId, address indexed seller, uint128 amount);
     event DealDisputed(uint256 indexed dealId, address indexed by);
     event DealArbiterResolved(uint256 indexed dealId, address indexed arbiter, bool releaseToBuyer);
 
     error BadParties();
     error BadAmount();
-    error BadFee();
     error BadWindow();
     error BadStatus();
     error NotSeller();
@@ -88,15 +86,12 @@ contract SovereignEscrow {
         address token,
         uint128 amount,
         address arbiter,
-        address feeRecipient,
-        uint16 feeBps,
-        uint32 paymentWindow
+        uint32 paymentWindow,
+        bytes32 orderRef
     ) external returns (uint256 dealId) {
         if (buyer == address(0) || buyer == msg.sender) revert BadParties();
         if (arbiter != address(0) && (arbiter == msg.sender || arbiter == buyer)) revert BadParties();
         if (token == address(0) || amount == 0) revert BadAmount();
-        if (feeBps > 10_000) revert BadFee();
-        if (feeBps > 0 && feeRecipient == address(0)) revert BadFee();
         if (paymentWindow == 0) revert BadWindow();
 
         dealId = nextDealId++;
@@ -106,14 +101,13 @@ contract SovereignEscrow {
             token: token,
             amount: amount,
             arbiter: arbiter,
-            feeRecipient: feeRecipient,
-            feeBps: feeBps,
             paymentWindow: paymentWindow,
             paymentDeadline: 0,
-            status: Status.Open
+            status: Status.Open,
+            orderRef: orderRef
         });
 
-        emit DealOpened(dealId, msg.sender, buyer, token, amount, arbiter, feeRecipient, feeBps, paymentWindow);
+        emit DealOpened(dealId, msg.sender, buyer, token, amount, arbiter, paymentWindow, orderRef);
     }
 
     /** The seller pays `amount` in, and the payment window starts. A token that delivers less is refused: deals share one balance. */
@@ -196,16 +190,10 @@ contract SovereignEscrow {
 
     function _release(uint256 dealId, Deal storage d) private {
         uint128 amount = d.amount;
-        uint128 fee = d.feeBps == 0 ? 0 : uint128((uint256(amount) * d.feeBps) / 10_000);
-        uint128 net = amount - fee;
         d.status = Status.Released;
         d.amount = 0;
-
-        if (fee > 0) {
-            if (!IERC20Minimal(d.token).transfer(d.feeRecipient, fee)) revert TransferOutFailed();
-        }
-        if (!IERC20Minimal(d.token).transfer(d.buyer, net)) revert TransferOutFailed();
-        emit DealReleased(dealId, d.buyer, net, fee);
+        if (!IERC20Minimal(d.token).transfer(d.buyer, amount)) revert TransferOutFailed();
+        emit DealReleased(dealId, d.buyer, amount);
     }
 
     function _refund(uint256 dealId, Deal storage d) private {

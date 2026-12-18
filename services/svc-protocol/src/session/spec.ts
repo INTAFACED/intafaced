@@ -24,7 +24,7 @@ export const FORBIDDEN_SIGNATURES = [
   'transferOwnership(address)',
   'upgradeTo(address)',
   'upgradeToAndCall(address,bytes)',
-  'open(address,address,uint128,address,address,uint16,uint32)',
+  'open(address,address,uint128,address,uint32,bytes32)',
   'open(address,address,uint128,address,address,uint16,uint32,uint8)',
   'lock(uint256)',
   'release(uint256)',

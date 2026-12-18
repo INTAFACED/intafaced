@@ -1,8 +1,9 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { decodeEventLog, parseAbi } from 'viem';
 import { Button, Radio } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
 import type { ProtocolEscrowBuildInput, ProtocolEscrowDeal } from '@intafaced/contracts/protocol-escrow';
+import { useNow } from '../../../shared/outside';
 import { useResource } from '../../../shared/resource';
 import { useApi } from '../../session';
 import { createProtocolApi, shortAddress, useWallet, waitMined, WalletProvider, type SequenceResult } from '../../protocol';
@@ -13,12 +14,14 @@ import type { PersonalPayApi } from '../pay-api';
 import type { ContractEscrowOffer, Offer, Trade } from '../schemas';
 import { contractEscrowCopy } from './contract-escrow-copy';
 import { contractFigure } from './contract-escrow-units';
-import { attachWhenLocked, DEAL_MINED_TIMEOUT_MS, pendingLocks, type PendingLock } from './contract-escrow-lock';
+import { attachPendingLock, DEAL_MINED_TIMEOUT_MS, pendingLocks, type PendingLock } from './contract-escrow-lock';
+import { orderBehindDeal, paymentWindowPassed, sameContract } from './contract-escrow-state';
+import { useWindowText } from './Settlement';
 
 export type EscrowChoice = { kind: 'ledger' } | { kind: 'contract'; buyerWallet: string };
 
 const DEAL_OPENED = parseAbi([
-  'event DealOpened(uint256 indexed dealId, address indexed seller, address indexed buyer, address token, uint128 amount, address arbiter, address feeRecipient, uint16 feeBps, uint32 paymentWindow)',
+  'event DealOpened(uint256 indexed dealId, address indexed seller, address indexed buyer, address token, uint128 amount, address arbiter, uint32 paymentWindow, bytes32 orderRef)',
 ]);
 
 export function useContractEscrowChoice(pay: PersonalPayApi, offer: Offer, buyerTakes: boolean) {
@@ -153,6 +156,7 @@ const STATE_KEY = {
 
 function ContractEscrowInner({ pay, trade, userId, reload, markPaid }: PanelProps) {
   const { t } = contractEscrowCopy.useCopy();
+  const windowText = useWindowText();
   const transport = useApi();
   const protocol = useMemo(() => createProtocolApi(transport), [transport]);
   const wallet = useWallet();
@@ -173,7 +177,13 @@ function ContractEscrowInner({ pay, trade, userId, reload, markPaid }: PanelProp
   const buyer = userId === trade.buyerId;
   const network = offer.resource.status === 'ready' ? (offer.resource.data.network?.label ?? '') : '';
   const escrowAddress = offer.resource.status === 'ready' ? (offer.resource.data.network?.escrow ?? null) : null;
-  const chainDeal: ProtocolEscrowDeal | null = deal.resource.status === 'ready' ? deal.resource.data : null;
+  const readDeal: ProtocolEscrowDeal | null = deal.resource.status === 'ready' ? deal.resource.data : null;
+  // Deal numbers start again on every contract, so a deal is this order's only on the contract the order names.
+  const otherContract =
+    terms.escrow === null ||
+    (escrowAddress !== null && !sameContract(escrowAddress, terms.escrow)) ||
+    (readDeal !== null && !sameContract(readDeal.escrow, terms.escrow));
+  const chainDeal = otherContract ? null : readDeal;
   const connected = wallet.status === 'connected' && wallet.guard?.ok ? wallet.address : null;
   const figure = (units: string) => contractFigure(units, trade);
   const heldText = (units: string) => {
@@ -193,46 +203,48 @@ function ContractEscrowInner({ pay, trade, userId, reload, markPaid }: PanelProp
     title: string,
     steps: Array<{ label: string; input: ProtocolEscrowBuildInput }>,
   ): Promise<SequenceResult | string> => {
+    if (otherContract || escrowAddress === null) return t('contractNotRead');
     const built = [];
     for (const step of steps) {
       const call = await protocol.escrowBuild(step.input);
       if (!call.ok) return call.message || call.code || 'the call could not be built';
       built.push({ label: step.label, request: { kind: 'transaction' as const, to: call.data.to, data: call.data.data } });
     }
-    return wallet.sendSequence({ title, steps: built, ...(escrowAddress ? { facts: [{ label: t('fact'), value: escrowAddress }] } : {}) });
+    return wallet.sendSequence({ title, steps: built, facts: [{ label: t('fact'), value: escrowAddress }] });
   };
 
   const act = async (work: () => Promise<string | { notice: string } | null>) => {
     if (busy) return;
     setBusy(true);
     setProblem(null);
+    let moved = false;
     try {
       const why = await work();
+      moved = why === null;
       if (typeof why === 'string') setProblem(t('failed', { reason: why }));
       else if (why) setProblem(why.notice);
     } finally {
       setBusy(false);
       deal.reload();
-      reload();
+      // Reading the order again replaces this panel, and with it the reason just shown.
+      if (moved) reload();
     }
   };
 
   const attachLock = async (lock: PendingLock) => {
-    const outcome = await attachWhenLocked({
+    const outcome = await attachPendingLock(trade.id, lock, {
       readReceipt: wallet.receipt,
-      lockHash: lock.lockHash,
       attach: () => pay.attachContractDeal(trade.id, lock.dealId),
     });
+    setPendingLock(pendingLocks.read(trade.id));
     if (outcome.kind === 'pending') return { notice: t('lockPending', { dealId: lock.dealId }) };
-    pendingLocks.clear(trade.id);
-    setPendingLock(null);
     if (outcome.kind === 'reverted') return { notice: t('lockReverted', { dealId: lock.dealId }) };
-    return outcome.kind === 'refused' ? outcome.message : null;
+    return outcome.kind === 'refused' ? { notice: t('attachRefused', { dealId: lock.dealId, reason: outcome.message }) } : null;
   };
 
   const sync = async () => {
     const synced = await pay.syncContractDeal(trade.id);
-    return synced.ok ? null : synced.message || synced.code || 'the order could not read the deal';
+    return synced.ok ? null : { notice: t('syncFailed', { reason: synced.message || synced.code || '' }) };
   };
 
   const fund = () =>
@@ -252,6 +264,7 @@ function ContractEscrowInner({ pay, trade, userId, reload, markPaid }: PanelProp
             token: terms.token,
             amount: terms.units,
             paymentWindowSeconds,
+            orderId: trade.id,
           },
         },
       ]);
@@ -264,7 +277,7 @@ function ContractEscrowInner({ pay, trade, userId, reload, markPaid }: PanelProp
       if (opening.status === 'timeout') return { notice: t('openPending') };
       let newDeal: string | null = null;
       for (const log of opening.logs) {
-        if (escrowAddress && log.address.toLowerCase() !== escrowAddress.toLowerCase()) continue;
+        if (!sameContract(log.address, terms.escrow)) continue;
         try {
           const decoded = decodeEventLog({ abi: DEAL_OPENED, topics: log.topics as [`0x${string}`], data: log.data as `0x${string}` });
           if (decoded.args) newDeal = decoded.args.dealId.toString();
@@ -296,11 +309,25 @@ function ContractEscrowInner({ pay, trade, userId, reload, markPaid }: PanelProp
       return sync();
     });
 
+  // The other person's wallet may have moved the deal without our app, so the order follows the deal it reads.
+  const behind = (seller || buyer) && state !== null && orderBehindDeal(trade.status, state);
+  const follow = useRef(sync);
+  follow.current = sync;
+  const followed = useRef<string | null>(null);
+  useEffect(() => {
+    const move = `${trade.id}:${trade.status}:${state}`;
+    if (!behind || busy || followed.current === move) return;
+    followed.current = move;
+    void follow.current().then((why) => (why === null ? reload() : setProblem(why.notice)));
+  }, [behind, busy, trade.id, trade.status, state, reload]);
+
   const stateText = state ? t(STATE_KEY[state]) : null;
   const ownWallet = seller ? terms.sellerWallet : buyer ? terms.buyerWallet : null;
   const wrongWallet = connected && ownWallet && connected.toLowerCase() !== ownWallet.toLowerCase() ? ownWallet : null;
-  const windowPassed = chainDeal !== null && chainDeal.paymentDeadline !== null && chainDeal.chainTime >= chainDeal.paymentDeadline;
+  const now = useNow(state === 'locked' ? 5_000 : null);
+  const windowPassed = chainDeal !== null && paymentWindowPassed(chainDeal, now);
   const awaitsMark = buyer && trade.status === 'escrowed' && state === 'locked';
+  const doNotPay = buyer && trade.status === 'escrowed' && (otherContract || state === 'refunded' || deal.resource.status === 'failed');
 
   return (
     <section className="lt-stack" data-testid="order-contract-escrow" aria-label={t('orderEscrow')}>
@@ -336,7 +363,17 @@ function ContractEscrowInner({ pay, trade, userId, reload, markPaid }: PanelProp
             : []),
         ]}
       />
-      {deal.resource.status === 'failed' && dealId ? (
+      {otherContract && !['released', 'cancelled'].includes(trade.status) ? (
+        <p role="alert" data-testid="order-contract-elsewhere">
+          {dealId ? t('otherContract', { dealId }) : t('fundOldTerms')}
+        </p>
+      ) : null}
+      {doNotPay ? (
+        <p role="alert" data-testid="order-contract-do-not-pay">
+          {t(state === 'refunded' ? 'doNotPayRefunded' : 'doNotPayUnread')}
+        </p>
+      ) : null}
+      {deal.resource.status === 'failed' && dealId && !otherContract ? (
         <p role="alert">{t('dealUnread', { reason: deal.resource.failure.message || deal.resource.failure.code || '' })}</p>
       ) : null}
       {seller && trade.status === 'fiat_sent' ? (
@@ -349,10 +386,11 @@ function ContractEscrowInner({ pay, trade, userId, reload, markPaid }: PanelProp
           {t(windowPassed ? 'payTooLate' : 'payBefore')}
         </p>
       ) : null}
+      {awaitsMark ? <p className="lt-hint">{t('markPaidFee')}</p> : null}
       {awaitsMark && !connected ? <p className="lt-hint">{t('markPaidConnect', { address: shortAddress(terms.buyerWallet) })}</p> : null}
-      {seller && trade.status === 'created' && !dealId ? (
+      {seller && trade.status === 'created' && !dealId && !otherContract && terms.paymentWindowSeconds !== null ? (
         <p className="lt-hint" data-testid="order-contract-fund-rules">
-          {t('fundRules')}
+          {t('fundRules', { window: windowText(terms.paymentWindowSeconds) })}
         </p>
       ) : null}
       {seller && state === 'locked' && !windowPassed ? (
@@ -365,9 +403,10 @@ function ContractEscrowInner({ pay, trade, userId, reload, markPaid }: PanelProp
           {t(seller ? 'strandedSeller' : 'strandedBuyer', { dealId: dealId! })}
         </p>
       ) : null}
-      {((seller || buyer) && !['released', 'cancelled'].includes(trade.status)) ||
-      ((seller || buyer) && heldAfterCancel) ||
-      lockAfterVoid ? (
+      {!otherContract &&
+      (((seller || buyer) && !['released', 'cancelled'].includes(trade.status)) ||
+        ((seller || buyer) && heldAfterCancel) ||
+        lockAfterVoid) ? (
         wallet.status === 'connected' && wallet.guard && !wallet.guard.ok ? (
           <div className="lt-stack" data-testid="order-contract-network">
             <p role="alert">
@@ -414,6 +453,11 @@ function ContractEscrowInner({ pay, trade, userId, reload, markPaid }: PanelProp
             {seller && (state === 'paid' || state === 'disputed') ? (
               <Button tone="primary" disabled={busy} onClick={() => void onDeal('release', t('releaseStep', { dealId: dealId! }))}>
                 {t('release')}
+              </Button>
+            ) : null}
+            {seller && state === 'locked' ? (
+              <Button tone="quiet" disabled={busy} onClick={() => void onDeal('release', t('releaseStep', { dealId: dealId! }))}>
+                {t('releaseEarly')}
               </Button>
             ) : null}
             {seller && state === 'locked' && windowPassed ? (

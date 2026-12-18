@@ -11396,6 +11396,9 @@
                       }
                     ]
                   },
+                  "escrow": {
+                    "type": ["string", "null"]
+                  },
                   "dealId": {
                     "type": ["string", "null"]
                   },
@@ -11403,7 +11406,7 @@
                     "type": ["string", "null"]
                   }
                 },
-                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "dealId", "sellerWallet"],
+                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "escrow", "dealId", "sellerWallet"],
                 "additionalProperties": false
               },
               {
@@ -11631,6 +11634,9 @@
                       }
                     ]
                   },
+                  "escrow": {
+                    "type": ["string", "null"]
+                  },
                   "dealId": {
                     "type": ["string", "null"]
                   },
@@ -11638,7 +11644,7 @@
                     "type": ["string", "null"]
                   }
                 },
-                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "dealId", "sellerWallet"],
+                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "escrow", "dealId", "sellerWallet"],
                 "additionalProperties": false
               },
               {
@@ -11855,6 +11861,9 @@
                       }
                     ]
                   },
+                  "escrow": {
+                    "type": ["string", "null"]
+                  },
                   "dealId": {
                     "type": ["string", "null"]
                   },
@@ -11862,7 +11871,7 @@
                     "type": ["string", "null"]
                   }
                 },
-                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "dealId", "sellerWallet"],
+                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "escrow", "dealId", "sellerWallet"],
                 "additionalProperties": false
               },
               {
@@ -12316,6 +12325,9 @@
                       }
                     ]
                   },
+                  "escrow": {
+                    "type": ["string", "null"]
+                  },
                   "dealId": {
                     "type": ["string", "null"]
                   },
@@ -12323,7 +12335,7 @@
                     "type": ["string", "null"]
                   }
                 },
-                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "dealId", "sellerWallet"],
+                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "escrow", "dealId", "sellerWallet"],
                 "additionalProperties": false
               },
               {
@@ -12804,6 +12816,9 @@
                         }
                       ]
                     },
+                    "escrow": {
+                      "type": ["string", "null"]
+                    },
                     "dealId": {
                       "type": ["string", "null"]
                     },
@@ -12811,7 +12826,7 @@
                       "type": ["string", "null"]
                     }
                   },
-                  "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "dealId", "sellerWallet"],
+                  "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "escrow", "dealId", "sellerWallet"],
                   "additionalProperties": false
                 },
                 {
@@ -13180,6 +13195,9 @@
                       }
                     ]
                   },
+                  "escrow": {
+                    "type": ["string", "null"]
+                  },
                   "dealId": {
                     "type": ["string", "null"]
                   },
@@ -13187,7 +13205,7 @@
                     "type": ["string", "null"]
                   }
                 },
-                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "dealId", "sellerWallet"],
+                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "escrow", "dealId", "sellerWallet"],
                 "additionalProperties": false
               },
               {
@@ -13418,6 +13436,9 @@
                             }
                           ]
                         },
+                        "escrow": {
+                          "type": ["string", "null"]
+                        },
                         "dealId": {
                           "type": ["string", "null"]
                         },
@@ -13425,7 +13446,7 @@
                           "type": ["string", "null"]
                         }
                       },
-                      "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "dealId", "sellerWallet"],
+                      "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "escrow", "dealId", "sellerWallet"],
                       "additionalProperties": false
                     },
                     {
@@ -14538,6 +14559,9 @@
                       }
                     ]
                   },
+                  "escrow": {
+                    "type": ["string", "null"]
+                  },
                   "dealId": {
                     "type": ["string", "null"]
                   },
@@ -14545,7 +14569,7 @@
                     "type": ["string", "null"]
                   }
                 },
-                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "dealId", "sellerWallet"],
+                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "escrow", "dealId", "sellerWallet"],
                 "additionalProperties": false
               },
               {
@@ -14792,6 +14816,9 @@
                       }
                     ]
                   },
+                  "escrow": {
+                    "type": ["string", "null"]
+                  },
                   "dealId": {
                     "type": ["string", "null"]
                   },
@@ -14799,7 +14826,7 @@
                     "type": ["string", "null"]
                   }
                 },
-                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "dealId", "sellerWallet"],
+                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "escrow", "dealId", "sellerWallet"],
                 "additionalProperties": false
               },
               {
@@ -15088,6 +15115,9 @@
                       }
                     ]
                   },
+                  "escrow": {
+                    "type": ["string", "null"]
+                  },
                   "dealId": {
                     "type": ["string", "null"]
                   },
@@ -15095,7 +15125,7 @@
                     "type": ["string", "null"]
                   }
                 },
-                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "dealId", "sellerWallet"],
+                "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "escrow", "dealId", "sellerWallet"],
                 "additionalProperties": false
               },
               {
@@ -15336,6 +15366,9 @@
                           }
                         ]
                       },
+                      "escrow": {
+                        "type": ["string", "null"]
+                      },
                       "dealId": {
                         "type": ["string", "null"]
                       },
@@ -15343,7 +15376,7 @@
                         "type": ["string", "null"]
                       }
                     },
-                    "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "dealId", "sellerWallet"],
+                    "required": ["chainId", "token", "units", "buyerWallet", "paymentWindowSeconds", "escrow", "dealId", "sellerWallet"],
                     "additionalProperties": false
                   },
                   {

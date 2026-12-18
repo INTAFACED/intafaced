@@ -80,7 +80,7 @@ describe('the liquidity router adds to and takes from only pools the session may
 
 describe('protocol calls that pay out or hand over control cannot be put in a session', () => {
   const SELECTORS: Record<string, string> = {
-    'open(address,address,uint128,address,address,uint16,uint32)': '0x203959c2',
+    'open(address,address,uint128,address,uint32,bytes32)': '0xad080217',
     'open(address,address,uint128,address,address,uint16,uint32,uint8)': '0x492284ae',
     'lock(uint256)': '0xdd467064',
     'release(uint256)': '0x37bdc99b',

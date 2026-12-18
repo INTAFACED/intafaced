@@ -1,8 +1,8 @@
 {
   "inputs": {
     "escrow.build": {
-      "sample": "{\"action\":\"open\",\"buyer\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"token\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"1\",\"paymentWindowSeconds\":1}",
-      "sample-nulls": "{\"action\":null,\"buyer\":null,\"token\":null,\"amount\":null,\"paymentWindowSeconds\":null}"
+      "sample": "{\"action\":\"open\",\"buyer\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"token\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"1\",\"paymentWindowSeconds\":1,\"orderId\":\"22222222-2222-4222-8222-222222222222\"}",
+      "sample-nulls": "{\"action\":null,\"buyer\":null,\"token\":null,\"amount\":null,\"paymentWindowSeconds\":null,\"orderId\":null}"
     },
     "escrow.deal": { "sample": "{\"dealId\":\"1\"}", "sample-nulls": "{\"dealId\":null}" },
     "escrow.status": { "sample": "null", "sample-nulls": "null" }

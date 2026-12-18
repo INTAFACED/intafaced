@@ -10,7 +10,7 @@ const en = {
   escrowContractHint:
     'A contract on {network} holds the seller’s coins, and INTAFACED holds none of them. Release pays your own wallet. The contract’s audit is external.',
   escrowContractRules:
-    'The seller cannot take the coins back once you mark the payment sent. No timer and no one at INTAFACED moves them: they go to you when the seller releases them, or back when you return them. If you two never agree, they stay in the contract.',
+    'You mark the payment sent from your own wallet, which needs a little of the network’s coin for its fee. The seller cannot take the coins back once you mark the payment sent. No timer and no one at INTAFACED moves them: they go to you when the seller releases them, or back when you return them. If you two never agree, they stay in the contract.',
   escrowContractBuyerOnly: 'The contract escrow is chosen by the buyer of a sell ad.',
   escrowContractUnavailable: 'Not available: {reason}',
   escrowContractChecking: 'Checking the contract escrow…',
@@ -49,9 +49,11 @@ const en = {
   payTooLate:
     'The payment window has passed, so the seller can take the coins back at any moment. Do not send money now. If you already paid, mark the payment sent.',
   markPaidConnect: 'Connect your wallet {address} to mark the payment sent: the contract takes it only from that wallet.',
+  markPaidFee:
+    'Marking the payment sent is a transaction from your wallet. Before you pay, check it holds a little of the network’s coin for the fee.',
   markPaidStep: 'Mark deal {dealId} paid',
   fundRules:
-    'You can take the coins back only after the payment window, and only if the buyer has not marked the payment sent. After they mark it, the coins move when you release them or the buyer returns them, and no one else can move them.',
+    'The buyer has {window} to pay once you lock the coins. You can take them back only after that, and only if the buyer has not marked the payment sent. After they mark it, the coins move when you release them or the buyer returns them, and no one else can move them.',
   fundOldTerms: 'This order was placed under earlier escrow terms and cannot be funded. Place a new order.',
   refundWaits: 'If the buyer does not mark the payment sent before the time above, you can take the coins back then.',
   fund: 'Open and fund the deal in your wallet',
@@ -61,6 +63,7 @@ const en = {
   fundApproveUnits: 'Allow the escrow contract to take {units} base units of the token',
   fundOpen: 'Open the deal paying the buyer’s wallet',
   fundLock: 'Lock the coins in deal {dealId}',
+  releaseEarly: 'Release now, before the buyer marks it paid',
   release: 'Release from the contract in your wallet',
   releaseStep: 'Release deal {dealId} to the buyer',
   refund: 'Refund to me from the contract',
@@ -80,6 +83,14 @@ const en = {
   lockReverted: 'Locking the coins in deal {dealId} reverted on the chain. Nothing is locked and the deal is not attached.',
   lockPending:
     'Locking the coins in deal {dealId} has no receipt from the chain after a minute. This browser keeps the deal for this order: attach it when your wallet shows the lock confirmed.',
+  attachRefused:
+    'The order did not take deal {dealId}: {reason}. Your coins are still locked in that deal, and this browser keeps it for this order. Attach it again; if this order has closed, you can then take the coins back after the payment window.',
+  syncFailed: 'The order could not follow the deal on the chain: {reason}. Read the deal again.',
+  otherContract:
+    'Deal #{dealId} of this order is on an escrow contract this app no longer reads, so it cannot show or move it here. Any coins in it are still in that contract.',
+  contractNotRead: 'the escrow contract could not be checked; reload the order and try again',
+  doNotPayRefunded: 'The seller took the coins back from the contract. Do not send money for this order.',
+  doNotPayUnread: 'The coins in the contract could not be read. Do not send money until this order shows them locked.',
   attachLock: 'Attach deal {dealId} when its lock is confirmed',
   callReverted: '{step}: reverted on the chain. Nothing changed.',
   callPending: '{step}: no receipt from the chain after a minute. Check it in your wallet, then read the deal again.',

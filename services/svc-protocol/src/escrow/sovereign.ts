@@ -1,4 +1,14 @@
-import { encodeFunctionData, getAddress, parseAbi, parseAbiItem, type Address, type PublicClient } from 'viem';
+import {
+  encodeFunctionData,
+  getAddress,
+  parseAbi,
+  parseAbiItem,
+  sha256,
+  stringToHex,
+  type Address,
+  type Hex,
+  type PublicClient,
+} from 'viem';
 import type { ProtocolEscrowBuild, ProtocolEscrowBuildInput, ProtocolEscrowDeal, ProtocolEscrowStatus } from '@intafaced/contracts';
 import { ESCROW_AUDIT_EXTERNAL, ESCROW_DEAL_NOT_FOUND, ESCROW_NOT_DEPLOYED } from '@intafaced/contracts/protocol-escrow';
 import { isZeroAddress } from '../chain/availability.js';
@@ -14,7 +24,7 @@ export class EscrowRefusal extends Error {
 }
 
 const SOVEREIGN_ESCROW_ABI = parseAbi([
-  'function open(address buyer, address token, uint128 amount, address arbiter, address feeRecipient, uint16 feeBps, uint32 paymentWindow) returns (uint256)',
+  'function open(address buyer, address token, uint128 amount, address arbiter, uint32 paymentWindow, bytes32 orderRef) returns (uint256)',
   'function lock(uint256 dealId)',
   'function release(uint256 dealId)',
   'function markPaid(uint256 dealId)',
@@ -22,11 +32,11 @@ const SOVEREIGN_ESCROW_ABI = parseAbi([
   'function returnToSeller(uint256 dealId)',
   'function dispute(uint256 dealId)',
   'function nextDealId() view returns (uint256)',
-  'function deals(uint256 dealId) view returns (address seller, address buyer, address token, uint128 amount, address arbiter, address feeRecipient, uint16 feeBps, uint32 paymentWindow, uint64 paymentDeadline, uint8 status)',
+  'function deals(uint256 dealId) view returns (address seller, address buyer, address token, uint128 amount, address arbiter, uint32 paymentWindow, uint64 paymentDeadline, uint8 status, bytes32 orderRef)',
 ]);
 const APPROVE_ABI = parseAbi(['function approve(address spender, uint256 amount) returns (bool)']);
 const DEAL_OPENED = parseAbiItem(
-  'event DealOpened(uint256 indexed dealId, address indexed seller, address indexed buyer, address token, uint128 amount, address arbiter, address feeRecipient, uint16 feeBps, uint32 paymentWindow)',
+  'event DealOpened(uint256 indexed dealId, address indexed seller, address indexed buyer, address token, uint128 amount, address arbiter, uint32 paymentWindow, bytes32 orderRef)',
 );
 
 const STATES = { 1: 'open', 2: 'locked', 3: 'paid', 4: 'disputed', 5: 'released', 6: 'refunded' } as const;
@@ -50,6 +60,9 @@ export interface EscrowSetting {
   escrow: Address | null;
   mainnet: boolean;
 }
+
+/** What a deal carries to name its order: the order id's SHA-256, so the chain does not publish the id. svc-p2p computes the same. */
+export const orderRefOf = (orderId: string): Hex => sha256(stringToHex(orderId.toLowerCase()));
 
 function networkLabel(chainId: number): string {
   return chainId === 84532 ? 'Base Sepolia testnet, not INTACHAIN' : `TEST chain ${chainId}, not INTACHAIN`;
@@ -93,7 +106,7 @@ export async function readDeal(chain: EscrowChain, setting: EscrowSetting, dealI
   const escrow = requireP2pEscrow(setting);
   const id = BigInt(dealId);
   const block = await chain.getBlock({ blockTag: 'latest' });
-  const [seller, buyer, token, held, arbiter, , feeBps, paymentWindow, paymentDeadline, status] = await chain.readContract({
+  const [seller, buyer, token, held, arbiter, paymentWindow, paymentDeadline, status, orderRef] = await chain.readContract({
     address: escrow,
     abi: SOVEREIGN_ESCROW_ABI,
     functionName: 'deals',
@@ -115,9 +128,9 @@ export async function readDeal(chain: EscrowChain, setting: EscrowSetting, dealI
     amount: amount.toString(),
     held: held.toString(),
     arbiter: isZeroAddress(arbiter) ? null : getAddress(arbiter),
-    feeBps: Number(feeBps),
     paymentWindowSeconds: Number(paymentWindow),
     paymentDeadline: Number(paymentDeadline) === 0 ? null : Number(paymentDeadline),
+    orderRef,
     state,
     chainTime: Number(block.timestamp),
     audited: false,
@@ -146,9 +159,9 @@ export function buildEscrowCall(setting: EscrowSetting, input: ProtocolEscrowBui
       data: encodeFunctionData({
         abi: SOVEREIGN_ESCROW_ABI,
         functionName: 'open',
-        args: [buyer, token, amount, ZERO, ZERO, 0, input.paymentWindowSeconds],
+        args: [buyer, token, amount, ZERO, input.paymentWindowSeconds, orderRefOf(input.orderId)],
       }),
-      summary: `open escrow deal buyer=${buyer} token=${token} amount=${amount} payment window=${input.paymentWindowSeconds}s`,
+      summary: `open escrow deal buyer=${buyer} token=${token} amount=${amount} payment window=${input.paymentWindowSeconds}s order=${input.orderId}`,
     };
   }
   const dealId = BigInt(input.dealId);

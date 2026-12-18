@@ -148,7 +148,7 @@ contract SessionKeyForgeTest {
         s[30] = 0x4223ede2;
         s[31] = 0x30af4ba0;
         s[32] = 0x86d6282c; // SovereignEscrow.dispute(uint256)
-        s[33] = 0x203959c2; // SovereignEscrow.open(address,address,uint128,address,address,uint16,uint32)
+        s[33] = 0xad080217; // SovereignEscrow.open(address,address,uint128,address,uint32,bytes32)
         s[34] = 0xe7931b97; // SovereignEscrow.returnToSeller(uint256)
     }
 

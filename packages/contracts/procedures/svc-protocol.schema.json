@@ -11230,9 +11230,14 @@
                 "type": "integer",
                 "exclusiveMinimum": 0,
                 "maximum": 4294967295
+              },
+              "orderId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
               }
             },
-            "required": ["action", "buyer", "token", "amount", "paymentWindowSeconds"],
+            "required": ["action", "buyer", "token", "amount", "paymentWindowSeconds", "orderId"],
             "additionalProperties": false
           },
           {
@@ -11413,11 +11418,6 @@
               }
             ]
           },
-          "feeBps": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 10000
-          },
           "paymentWindowSeconds": {
             "type": "integer",
             "exclusiveMinimum": 0,
@@ -11434,6 +11434,10 @@
                 "type": "null"
               }
             ]
+          },
+          "orderRef": {
+            "type": "string",
+            "pattern": "^0x[0-9a-f]{64}$"
           },
           "state": {
             "type": "string",
@@ -11459,9 +11463,9 @@
           "amount",
           "held",
           "arbiter",
-          "feeBps",
           "paymentWindowSeconds",
           "paymentDeadline",
+          "orderRef",
           "state",
           "chainTime",
           "audited"

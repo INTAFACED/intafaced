@@ -1,5 +1,6 @@
+// @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import { attachWhenLocked } from './contract-escrow-lock';
+import { attachPendingLock, attachWhenLocked, pendingLocks } from './contract-escrow-lock';
 import { contractFigure } from './contract-escrow-units';
 import { parseReceipt } from '../../protocol';
 
@@ -46,6 +47,26 @@ describe('attachWhenLocked', () => {
       timeoutMs: 1_000,
     });
     expect(outcome).toEqual({ kind: 'refused', message: 'the deal is not locked' });
+  });
+});
+
+describe('the lock this browser keeps', () => {
+  // Catches: one refusal making the app forget which deal the seller's coins are in, when the order never recorded it.
+  it('is kept after a refusal or no receipt, and forgotten once the order holds the deal or nothing was locked', async () => {
+    const lock = { dealId: '7', lockHash };
+    const after = async (status: '0x0' | '0x1' | null, attached: { ok: true } | { ok: false; message: string }) => {
+      pendingLocks.write('order', lock);
+      await attachPendingLock('order', lock, {
+        readReceipt: async () => (status === null ? null : parseReceipt({ status })),
+        attach: async () => attached,
+        timeoutMs: 600,
+      });
+      return pendingLocks.read('order');
+    };
+    expect(await after('0x1', { ok: false, message: 'too late' })).toEqual(lock);
+    expect(await after(null, { ok: true })).toEqual(lock);
+    expect(await after('0x1', { ok: true })).toBeNull();
+    expect(await after('0x0', { ok: true })).toBeNull();
   });
 });
 

@@ -35,6 +35,7 @@ contract ShortToken {
 contract SovereignEscrowForgeTest {
     uint128 internal constant AMOUNT = 1_000;
     uint32 internal constant WINDOW = 900;
+    bytes32 internal constant ORDER = keccak256("order");
     address internal constant SELLER = address(0x5E11);
     address internal constant BUYER = address(0xB0B);
     address internal constant ARBITER = address(0xA4B);
@@ -50,7 +51,7 @@ contract SovereignEscrowForgeTest {
 
     function _open(address arbiter) internal returns (uint256 id) {
         vm.prank(SELLER);
-        id = escrow.open(BUYER, address(token), AMOUNT, arbiter, address(0), 0, WINDOW);
+        id = escrow.open(BUYER, address(token), AMOUNT, arbiter, WINDOW, ORDER);
     }
 
     function _lock(address arbiter) internal returns (uint256 id) {
@@ -85,13 +86,13 @@ contract SovereignEscrowForgeTest {
     }
 
     function _status(uint256 id) internal view returns (SovereignEscrow.Status status) {
-        (, , , , , , , , , status) = escrow.deals(id);
+        (, , , , , , , status, ) = escrow.deals(id);
     }
 
     function _settled(uint256 id, address to) internal view {
         require(token.balanceOf(to) == AMOUNT, "the whole amount reached the right party");
         require(token.balanceOf(address(escrow)) == 0, "nothing left behind");
-        (, , , uint128 held, , , , , , ) = escrow.deals(id);
+        (, , , uint128 held, , , , , ) = escrow.deals(id);
         require(held == 0, "the deal holds nothing");
     }
 
@@ -146,7 +147,7 @@ contract SovereignEscrowForgeTest {
         vm.prank(SELLER);
         escrow.lock(id);
         require(!_as(SELLER, escrow.refund.selector, id), "the buyer still has the whole window");
-        (, , , , , , , , uint64 deadline, ) = escrow.deals(id);
+        (, , , , , , uint64 deadline, , ) = escrow.deals(id);
         require(deadline == block.timestamp + WINDOW, "deadline from lock");
     }
 
@@ -217,15 +218,15 @@ contract SovereignEscrowForgeTest {
 
     function test_a_party_cannot_be_the_arbiter_and_a_window_is_required() public {
         vm.prank(SELLER);
-        try escrow.open(BUYER, address(token), AMOUNT, SELLER, address(0), 0, WINDOW) {
+        try escrow.open(BUYER, address(token), AMOUNT, SELLER, WINDOW, ORDER) {
             revert("the seller named themselves");
         } catch {}
         vm.prank(SELLER);
-        try escrow.open(BUYER, address(token), AMOUNT, BUYER, address(0), 0, WINDOW) {
+        try escrow.open(BUYER, address(token), AMOUNT, BUYER, WINDOW, ORDER) {
             revert("the seller named the buyer");
         } catch {}
         vm.prank(SELLER);
-        try escrow.open(BUYER, address(token), AMOUNT, address(0), address(0), 0, 0) {
+        try escrow.open(BUYER, address(token), AMOUNT, address(0), 0, ORDER) {
             revert("no payment window");
         } catch {}
     }

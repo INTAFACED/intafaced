@@ -178,6 +178,7 @@ const trade = (owner, n, { handle, buying = true, amount, price, fiatAmount, met
     units: String(Math.round(Number(amount) * 1_000_000)),
     buyerWallet: `0x${'b2'.repeat(20)}`,
     paymentWindowSeconds: 900,
+    escrow: `0x${'e5'.repeat(20)}`,
     dealId: `0x5e9a${'0'.repeat(56)}41c${n}`,
     sellerWallet: `0x${'b3'.repeat(20)}`,
   },

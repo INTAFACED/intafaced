@@ -1611,7 +1611,7 @@ export function createP2pRouter(
         const caller = signed(ctx);
         const { principal } = caller;
         await takeGate.assertCanTake(caller);
-        let contract: { chainId: number; token: string; decimals: number; buyerWallet: string } | undefined;
+        let contract: { chainId: number; token: string; decimals: number; buyerWallet: string; escrow: string } | undefined;
         if (input.escrowKind === 'contract') {
           if (!input.buyerWallet) {
             throw new P2pError(

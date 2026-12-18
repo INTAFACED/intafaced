@@ -255,6 +255,7 @@ test('J-p2p-21 #2 the buyer places the order; the contract deal opens with an id
     units: UNITS.toString(),
     dealId: null,
     paymentWindowSeconds: expect.any(Number),
+    escrow: expect.stringMatching(/^0x[0-9a-fA-F]{40}$/),
   });
   expect(placed.contract.buyerWallet.toLowerCase()).toBe(privateKeyToAccount(buyerRun.key()).address.toLowerCase());
   const order = buyerSide.page.getByTestId('order-contract-escrow');
@@ -417,13 +418,19 @@ test('J-p2p-21 #5 after the buyer marked paid, the seller finds no Cancel: relea
   const asSeller = (functionName) =>
     chain().simulateContract({
       address: escrow,
-      abi: parseAbi(['function refund(uint256)', 'function returnToSeller(uint256)', 'function release(uint256)']),
+      abi: parseAbi([
+        'function refund(uint256)',
+        'function returnToSeller(uint256)',
+        'function release(uint256)',
+        'error BadStatus()',
+        'error NotBuyer()',
+      ]),
       functionName,
       args: [BigInt(dealId)],
       account: privateKeyToAccount(state.sellerWallet).address,
     });
-  await expect(asSeller('refund')).rejects.toThrow();
-  await expect(asSeller('returnToSeller')).rejects.toThrow();
+  await expect(asSeller('refund')).rejects.toThrow(/BadStatus/);
+  await expect(asSeller('returnToSeller')).rejects.toThrow(/NotBuyer/);
   await asSeller('release');
   await buyerSide.context.close();
   await sellerSide.context.close();

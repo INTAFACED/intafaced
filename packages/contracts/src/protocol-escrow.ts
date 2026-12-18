@@ -43,9 +43,9 @@ export const protocolEscrowDealOutputSchema = z
     amount: units,
     held: unitsOrZero,
     arbiter: address.nullable(),
-    feeBps: z.number().int().min(0).max(10_000),
     paymentWindowSeconds: z.number().int().positive(),
     paymentDeadline: z.number().int().positive().nullable(),
+    orderRef: z.string().regex(/^0x[0-9a-f]{64}$/),
     state: protocolEscrowDealStateSchema,
     chainTime: z.number().int().nonnegative(),
     audited: z.literal(false),
@@ -61,6 +61,7 @@ export const protocolEscrowBuildInputSchema = z.discriminatedUnion('action', [
       token: address,
       amount: units,
       paymentWindowSeconds: z.number().int().positive().max(4_294_967_295),
+      orderId: z.string().guid(),
     })
     .strict(),
   z.object({ action: z.literal('approve'), token: address, amount: units }).strict(),

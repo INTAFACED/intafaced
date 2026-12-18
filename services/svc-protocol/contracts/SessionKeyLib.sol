@@ -114,7 +114,7 @@ library SessionKeyLib {
     //     caller drain the quote side
     //   claim-link create: locks the account's tokens under a link key the caller
     //     chooses, and whoever holds that key claims them to any address
-    bytes4 internal constant SEL_ESCROW_OPEN = 0x203959c2; // open(address,address,uint128,address,address,uint16,uint32)
+    bytes4 internal constant SEL_ESCROW_OPEN = 0xad080217; // open(address,address,uint128,address,uint32,bytes32)
     bytes4 internal constant SEL_ESCROW_OPEN_V1 = 0x492284ae; // open(address,address,uint128,address,address,uint16,uint32,uint8), still answered by the first testnet escrow
     bytes4 internal constant SEL_LOCK = 0xdd467064; // lock(uint256)
     bytes4 internal constant SEL_ESCROW_RELEASE = 0x37bdc99b; // release(uint256)
