@@ -25,6 +25,7 @@ export type ArtifactName =
   | 'StealthAnnouncer'
   | 'SovereignVenue'
   | 'SovereignEscrow'
+  | 'EscrowJudge'
   | 'MockERC20'
   | 'MockERC20Dec'
   | 'LendingSameTxRoundTrip'

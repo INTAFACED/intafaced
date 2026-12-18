@@ -1175,6 +1175,7 @@ export const P2P_TRADE = z.object({
       buyerWallet: z.string(),
       paymentWindowSeconds: z.number().int().positive().nullable(),
       escrow: z.string().nullable(),
+      judge: z.string().nullable(),
       dealId: z.string().nullable(),
       sellerWallet: z.string().nullable(),
     })
@@ -1306,7 +1307,7 @@ export const P2P_TRADES_CONTRACT_ESCROW = defineProcedure({
     available: z.boolean(),
     blocker: z.string().nullable(),
     reason: z.string().nullable(),
-    network: z.object({ chainId: z.number().int().positive(), label: z.string(), escrow: z.string() }).nullable(),
+    network: z.object({ chainId: z.number().int().positive(), label: z.string(), escrow: z.string(), judge: z.string() }).nullable(),
     token: z.object({ address: z.string(), decimals: z.number().int() }).nullable(),
     mainnet: z.object({ available: z.literal(false), blocker: z.literal('audit.external') }),
     audited: z.literal(false),

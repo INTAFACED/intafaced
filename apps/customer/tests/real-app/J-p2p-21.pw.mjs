@@ -1,8 +1,9 @@
 // World: freeze, gates
-import { createPublicClient, erc20Abi, http, parseAbi } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
+import { createPublicClient, erc20Abi, http, parseAbi, toHex } from 'viem';
+import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { randomUUID } from 'node:crypto';
+import { ADMIN, founderPagesOf } from './admin.mjs';
 import { api, ORIGIN, tool } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
@@ -200,7 +201,7 @@ test('J-p2p-21 #1 an ad that offers a contract escrow: the escrow type is chosen
   const offered = await b.query('trades.contractEscrow', { asset: 'USDT' });
   expect(offered).toMatchObject({
     available: true,
-    network: { chainId: 84532, label: 'Base Sepolia testnet, not INTACHAIN' },
+    network: { chainId: 84532, label: 'Base Sepolia testnet, not INTACHAIN', judge: expect.stringMatching(/^0x[0-9a-fA-F]{40}$/) },
     token: { address: TOKEN_USD.address, decimals: 6 },
     mainnet: { available: false, blocker: 'audit.external' },
     audited: false,
@@ -228,8 +229,9 @@ test('J-p2p-21 #1 an ad that offers a contract escrow: the escrow type is chosen
   await expect(contract).toBeEnabled({ timeout: 30_000 });
   await expect(contract).toBeChecked();
   await expect(escrow).toContainText('A contract on Base Sepolia testnet, not INTACHAIN holds the seller’s coins');
-  // Said before the order is placed: after the mark nobody but the two of them can move the coins, and no timer does.
-  await expect(escrow.getByTestId('take-escrow-contract-rules')).toContainText('If you two never agree, they stay in the contract.');
+  // Said before the order is placed: who can move the coins after the mark, and which judge contract decides a dispute.
+  await expect(escrow.getByTestId('take-escrow-contract-rules')).toContainText('INTAFACED’s support decides: two support judges must sign');
+  await expect(escrow.getByTestId('escrow-judge')).toHaveText(offered.network.judge);
   await expect(escrow.getByTestId('take-escrow-networks')).toContainText('Base Sepolia testnet, not INTACHAIN');
   await expect(escrow.getByTestId('take-escrow-mainnet')).toContainText('audit.external');
   await contract.check();
@@ -435,3 +437,102 @@ test('J-p2p-21 #5 after the buyer marked paid, the seller finds no Cancel: relea
   await buyerSide.context.close();
   await sellerSide.context.close();
 });
+
+/** The stack's two TEST support judges (seed-test-chain.ts): anvil's public dev accounts 1 and 2, one per founder's browser. */
+const judgeKey = (addressIndex) =>
+  toHex(mnemonicToAccount('test test test test test test test test test test test junk', { addressIndex }).getHdKey().privateKey);
+const founders = {};
+const founderPages = founderPagesOf(founders);
+
+/** Opens one dispute on the founder console's P2P desk, in the list named by its read id. */
+async function openDisputeCase(page, list, tradeId) {
+  await page.goto(`${ADMIN}/p2p-ops`, { waitUntil: 'load' });
+  const row = page.getByTestId(`read-${list}`).locator('tr').filter({ hasText: tradeId }).first();
+  await row.getByRole('button', { name: 'Open', exact: true }).click({ timeout: 60_000 });
+  const desk = page.getByTestId('dispute-ruling');
+  await expect(desk).toBeVisible({ timeout: 60_000 });
+  return desk;
+}
+
+const holdsWallet = new WeakSet();
+async function judgeSigns(page, key, tradeId) {
+  if (!holdsWallet.has(page)) await installTestWallet(page, { chainId: 84532, privateKey: key, rpcUrl: testChain().gateUrl });
+  holdsWallet.add(page);
+  const desk = await openDisputeCase(page, 'p2p.disputes-unsigned', tradeId);
+  await desk.getByRole('button', { name: `Sign with ${TEST_WALLET.name}`, exact: true }).click();
+  return desk;
+}
+
+// Catches: a disputed contract deal nobody can decide, or one that one person alone can; the ruling, its
+// approval, the two signatures and the coins' move cross the console, two services and the chain, so no lower layer holds it.
+for (const { resolution, ruleAs, phrase, opener, moved } of [
+  { resolution: 'release', ruleAs: 'Pay the buyer', phrase: 'PAY BUYER', opener: 'buyer', moved: 'Released to the buyer' },
+  { resolution: 'refund', ruleAs: 'Return to the seller', phrase: 'RETURN TO SELLER', opener: 'seller', moved: 'Refunded to the seller' },
+]) {
+  test(`J-p2p-21 #5 support decides a disputed deal from the ops desk (${resolution}): two people rule, two judges sign, the contract pays`, async ({
+    browser,
+  }) => {
+    test.setTimeout(420_000);
+    const state = journey();
+    const passkey = { ...state.passkey, signCount: state.passkey.signCount + (resolution === 'release' ? 30 : 40) };
+    const sellerSide = await personPage(browser, state.seller, state.sellerWallet);
+    const buyerSide = await personPage(browser, state.buyer, buyerRun.key(), { passkey });
+    const tradeId = await takeWithContract(buyerSide.page);
+    await sellerFunds(sellerSide.page, tradeId);
+    await markPaid(buyerSide.page, tradeId);
+
+    // One of them opens the dispute on the contract and adds evidence on the order.
+    const side = opener === 'buyer' ? buyerSide.page : sellerSide.page;
+    await side.reload();
+    const panel = side.getByTestId('order-contract-escrow');
+    await connectIn(panel, panel.getByTestId('order-contract-actions'));
+    await panel.getByRole('button', { name: 'Open a dispute on the contract', exact: true }).click();
+    await continueInWallet(side);
+    await expect(panel.getByTestId('order-deal-state')).toContainText('In dispute', { timeout: 60_000 });
+    const evidence = `TEST evidence for ${tradeId}`;
+    await side.getByLabel('Add evidence', { exact: true }).fill(evidence);
+    await side.getByRole('button', { name: 'Append evidence', exact: true }).click();
+    const review = side.getByRole('dialog');
+    await review.getByRole('button', { name: 'Append evidence', exact: true }).click();
+    await expect(side.getByText(evidence).first()).toBeVisible({ timeout: 30_000 });
+
+    // Founder A reads the evidence and asks for the ruling; founder B approves that exact ruling; A records it.
+    const { a, b } = await founderPages(browser);
+    const desk = await openDisputeCase(a, 'p2p.disputes', tradeId);
+    await expect(desk.getByTestId('dispute-evidence')).toContainText(evidence);
+    await desk.getByRole('button', { name: ruleAs, exact: true }).click();
+    await desk.getByLabel(/^Why/).fill('LOCAL TEST the evidence was read');
+    const typed = `${phrase} ${tradeId.slice(0, 8)}`;
+    await desk.getByLabel(/to confirm$/).fill(typed);
+    await desk.getByRole('button', { name: /^Ask a second person to approve/ }).click();
+    await expect(desk.getByTestId('packet-made')).toBeVisible({ timeout: 60_000 });
+    const packet = (await desk.getByLabel('Request packet', { exact: true }).inputValue()).trim();
+    const deskB = await openDisputeCase(b, 'p2p.disputes', tradeId);
+    await deskB.getByLabel('Request packet', { exact: true }).fill(packet);
+    await deskB.getByLabel(/to approve or run it$/).fill(typed);
+    await deskB.getByRole('button', { name: 'Approve this request', exact: true }).click();
+    await expect(deskB.getByTestId('step-reply')).toContainText('Approved.');
+    await desk.getByLabel(/to approve or run it$/).fill(typed);
+    await desk.getByRole('button', { name: 'Run the approved request', exact: true }).click();
+    await expect(desk.getByTestId('dispute-sign')).toBeVisible({ timeout: 60_000 });
+
+    // The ruling alone moves nothing, nor does the first judge's signature; the second one's pays the person ruled for.
+    const winner = privateKeyToAccount(resolution === 'release' ? buyerRun.key() : state.sellerWallet).address;
+    const before = await usdOf(winner);
+    const first = await judgeSigns(a, judgeKey(1), tradeId);
+    await expect(first.getByTestId('dispute-signed-by')).toContainText('One more judge must sign', { timeout: 60_000 });
+    expect(await usdOf(winner)).toBe(before);
+    const second = await judgeSigns(b, judgeKey(2), tradeId);
+    await expect(second.getByTestId('dispute-paid')).toBeVisible({ timeout: 60_000 });
+    expect((await usdOf(winner)) - before).toBe(UNITS);
+
+    await buyerSide.page.reload();
+    await expect(buyerSide.page.getByTestId('order-deal-state')).toHaveText(moved, { timeout: 30_000 });
+    expect(await p2p(await api(state.buyer)).query('trades.get', { tradeId })).toMatchObject(
+      resolution === 'release' ? { status: 'released', resolution: 'released' } : { status: 'cancelled', resolution: 'refunded' },
+    );
+    expect(await ledgerTradeEscrow(state.sellerId, tradeId)).toBeNull();
+    await buyerSide.context.close();
+    await sellerSide.context.close();
+  });
+}

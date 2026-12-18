@@ -45,6 +45,7 @@ const LAUNCH_EVENT_MOVE = 'token.launch.event.move';
 const KYC_DOCUMENT_GET = 'kyc.doc.get';
 const KYC_SELFIE_DECIDE = 'kyc.selfie.decide';
 const KYC_APPROVE = 'kyc.approve';
+const P2P_DISPUTE_RESOLVE = 'p2p.dispute_resolve';
 
 function shaBank(actionType: string, fields: Record<string, string>): string {
   const sorted: Record<string, string> = {};
@@ -160,6 +161,12 @@ export function payloadHashFor(request: DeskRequest): string {
       });
     case 'market.listing.takedown':
       return sha('market.takedown', { listingId: request.listingId, reason: request.reason });
+    case 'p2p.dispute.resolve':
+      return sha(P2P_DISPUTE_RESOLVE, {
+        disputeId: request.disputeId,
+        winner: request.resolution === 'release' ? 'buyer' : 'seller',
+        note: request.reason,
+      });
     case 'identity.auth_key.rotate':
       return shaIdentity('identity.auth_key_rotate', { keyId: request.keyId });
     case 'identity.auth_key.remove_old':
@@ -325,6 +332,15 @@ export function proposeInputFor(request: DeskRequest): ProposeInput {
         actionType: 'bank.ops.setCardStatus',
         targetService: 'svc-bank',
         targetId: 'bank.ops.setCardStatus',
+        expectedVersion: '1',
+        payloadHash,
+        policyVersion: 'v1',
+      };
+    case 'p2p.dispute.resolve':
+      return {
+        actionType: P2P_DISPUTE_RESOLVE,
+        targetService: 'svc-p2p',
+        targetId: request.disputeId,
         expectedVersion: '1',
         payloadHash,
         policyVersion: 'v1',

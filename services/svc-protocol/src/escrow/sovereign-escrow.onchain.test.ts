@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { getAddress, type Abi, type Address, type Hex } from 'viem';
 import type { ProtocolEscrowBuildInput } from '@intafaced/contracts';
 import { loadArtifact } from '../chain/artifacts.js';
-import { buildEscrowCall, readDeal, type EscrowSetting } from './sovereign.js';
+import { buildEscrowCall, escrowStatus, readDeal, type EscrowSetting } from './sovereign.js';
 
 const devChainMod = await (async () => {
   try {
@@ -21,6 +21,7 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
   type Clients = Awaited<ReturnType<typeof devChainMod.devSuiteClients>>;
   let seller: Clients;
   let buyer: Clients;
+  let judges: Clients[];
   let token: Address;
   let tokenAbi: Abi;
   let setting: EscrowSetting;
@@ -28,10 +29,10 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
   const WINDOW_SHORT_ON_THE_SHARED_CHAIN = 30;
   const ORDER = '7C41e9a2-0000-4000-8000-000000000001';
 
-  const deploy = async (name: 'MockERC20' | 'SovereignEscrow') => {
+  const deploy = async (name: 'MockERC20' | 'SovereignEscrow' | 'EscrowJudge', args: unknown[] = []) => {
     const { abi, bytecode } = loadArtifact(name);
     const { walletClient, publicClient } = seller;
-    const hash = await walletClient.deployContract({ abi, bytecode, account: walletClient.account!, chain: walletClient.chain });
+    const hash = await walletClient.deployContract({ abi, bytecode, args, account: walletClient.account!, chain: walletClient.chain });
     return { abi, address: (await publicClient.waitForTransactionReceipt({ hash })).contractAddress! };
   };
 
@@ -42,7 +43,13 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
     seller = await devChainMod.devSuiteClients(import.meta.url);
     buyer = await devChainMod.devSuiteClients(`${import.meta.url}#buyer`);
     ({ address: token, abi: tokenAbi } = await deploy('MockERC20'));
-    setting = { chainId: devChainMod.DEV_CHAIN_ID, escrow: (await deploy('SovereignEscrow')).address, mainnet: false };
+    judges = [
+      await devChainMod.devSuiteClients(`${import.meta.url}#judge-a`),
+      await devChainMod.devSuiteClients(`${import.meta.url}#judge-b`),
+    ];
+    const escrow = (await deploy('SovereignEscrow')).address;
+    const judge = (await deploy('EscrowJudge', [escrow, judges.map((j) => j.deployer)])).address;
+    setting = { chainId: devChainMod.DEV_CHAIN_ID, escrow, judge, mainnet: false };
     const { walletClient, publicClient } = seller;
     const hash = await walletClient.writeContract({
       address: token,
@@ -56,7 +63,7 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
   }, 120_000);
 
   async function act(who: Clients, input: ProtocolEscrowBuildInput): Promise<void> {
-    const call = buildEscrowCall(setting, input);
+    const call = await buildEscrowCall(seller.publicClient, setting, input);
     const { walletClient, publicClient } = who;
     const hash = await walletClient.sendTransaction({
       to: call.to as Address,
@@ -100,7 +107,7 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
       buyer: buyer.deployer,
       token: getAddress(token),
       amount: amount.toString(),
-      arbiter: null,
+      arbiter: getAddress(setting.judge!),
       orderRef: '0xf2e03d58fa87cedcd0413c3d1e495e1819f118e901d50d81e4ef4647a959ad5a',
       paymentWindowSeconds: WINDOW_SHORT_ON_THE_SHARED_CHAIN,
     });
@@ -125,7 +132,7 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
     await pass(WINDOW_SHORT_ON_THE_SHARED_CHAIN * 2);
     await expect(act(seller, { action: 'refund', dealId })).rejects.toThrow();
     await expect(act(seller, { action: 'returnToSeller', dealId })).rejects.toThrow();
-    expect(await deal(dealId)).toMatchObject({ state: 'disputed', held: amount.toString() });
+    expect(await deal(dealId)).toMatchObject({ state: 'disputed', held: amount.toString(), disputedBy: seller.deployer });
     const before = await balance(buyer.deployer);
     await act(seller, { action: 'release', dealId });
     expect((await balance(buyer.deployer)) - before).toBe(amount);
@@ -141,5 +148,44 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
     expect((await balance(seller.deployer)) - before).toBe(amount);
     expect((await deal(dealId)).state).toBe('refunded');
     await expect(act(buyer, { action: 'returnToSeller', dealId })).rejects.toThrow();
+  });
+
+  // Catches: a deal opened with no judge, or one judge alone moving the coins.
+  it('two support judges settle a disputed deal, each way; one alone and anyone else cannot', async () => {
+    for (const releaseToBuyer of [true, false]) {
+      const dealId = await locked();
+      await act(buyer, { action: 'markPaid', dealId });
+      await act(buyer, { action: 'dispute', dealId });
+      const rule = { action: 'rule', dealId, releaseToBuyer } as const;
+      await expect(act(buyer, rule)).rejects.toThrow();
+      await expect(act(seller, rule)).rejects.toThrow();
+      const winner = releaseToBuyer ? buyer.deployer : seller.deployer;
+      const before = await balance(winner);
+      await act(judges[0]!, rule);
+      await act(judges[0]!, rule);
+      expect(await deal(dealId)).toMatchObject({
+        state: 'disputed',
+        held: amount.toString(),
+        pendingRuling: { judge: judges[0]!.deployer, releaseToBuyer },
+      });
+      await act(judges[1]!, rule);
+      expect((await balance(winner)) - before).toBe(amount);
+      expect(await deal(dealId)).toMatchObject({ state: releaseToBuyer ? 'released' : 'refunded', held: '0', pendingRuling: null });
+    }
+  });
+
+  // Catches: a deal opened under a judge that cannot rule on it, which leaves a dispute nobody can settle.
+  it('opens no deal when the judge is unset, has no code, or serves another escrow', async () => {
+    const other = (await deploy('SovereignEscrow')).address;
+    const foreign = (await deploy('EscrowJudge', [other, judges.map((j) => j.deployer)])).address;
+    const open = { action: 'open', buyer: buyer.deployer, token, amount: '1', paymentWindowSeconds: 900, orderId: ORDER } as const;
+    for (const judge of [null, buyer.deployer, token, foreign]) {
+      const wrong = { ...setting, judge };
+      await expect(buildEscrowCall(seller.publicClient, wrong, open)).rejects.toMatchObject({ code: 'protocol.escrow_judge_unset' });
+      expect((await escrowStatus(seller.publicClient, wrong)).testnet).toMatchObject({
+        judge: null,
+        blocker: 'protocol.escrow_judge_unset',
+      });
+    }
   });
 });

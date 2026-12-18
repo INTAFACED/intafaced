@@ -1606,6 +1606,7 @@ function testChain() {
     claimEscrow: record.claimEscrow ?? null,
     venue: record.venue ?? null,
     p2pEscrow: record.p2pEscrow ?? null,
+    p2pEscrowJudge: record.p2pEscrowJudge ?? null,
     pqFactory: record.pqFactory ?? null,
     liquidityRouter: record.liquidityRouter ?? null,
     accountFactory: record.accountFactory ?? null,
