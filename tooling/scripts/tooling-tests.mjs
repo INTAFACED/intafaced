@@ -9,7 +9,6 @@ const ROOT = process.cwd();
 const DIR = join(ROOT, 'tooling');
 const ENTRY_ONLY = new Set(['tooling/scripts/gate-tools.test.mjs']);
 export const NEEDS_BUILD = {
-  'tooling/preview/outreach/fixture.test.mjs': 'packages/contracts/dist/index.js',
   'tooling/lint/deep-entries.test.mjs': 'apps/customer/dist/index.html',
 };
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.turbo']);

@@ -8,7 +8,6 @@ const FROZEN = new Set([
   'tooling/ci/dependency-audit.mjs',
   'tooling/ci/look-gate/look-gate.mjs',
   'tooling/ci/secret-rotation-readiness-scan.mjs',
-  'tooling/scripts/matching-ledger-load-test.mjs',
 ]);
 
 const FLAG = /['"]--self-test['"]/;

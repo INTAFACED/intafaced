@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -37,7 +37,7 @@ import {
   stackImporters,
 } from './journey-touch.mjs';
 import { COMPARE_FILES_MAX, carriedHeads } from './journey-carry.mjs';
-import { subscribesVia, builtMap, headWanted, loadMap, newerMap, readHead, runsBehind } from './journey-reach-map.mjs';
+import { subscribesVia, builtMap, headWanted, loadMap, newerMap, readHead, runsBehind, workspace } from './journey-reach-map.mjs';
 import { REVIEW_JOB, VERDICT_STEPS, isJudgeDown, mergedNothingToSeal, requiredChecks, reviewRan } from './review-marker.mjs';
 import { DEFER_MARK, TOUCH_JOB, readMainWaiting, strandedWhy } from './main-first.mjs';
 import { httpMessage, runGh, titleFor } from './api-budget.mjs';
@@ -1569,12 +1569,37 @@ export function staleScope(files) {
       rt.add(key);
       continue;
     }
+    const crate = /^(crates\/[a-z0-9-]+)\//.exec(key);
+    if (crate) {
+      domains.add(crate[1]);
+      rt.add(key);
+      continue;
+    }
     if (key.startsWith('apps/')) rt.add(key);
   }
   return { rt, domains, render, shell, harness };
 }
 
-export function staleCrossing(prFiles, mainFiles) {
+const THE_LEDGER = ['packages/ledger-client', 'services/svc-ledger'];
+export function usesAt(root) {
+  const uses = new Map(Object.entries(workspace(root).deps).map(([dir, deps]) => [dir, new Set(deps)]));
+  const key = (crate) => (crate.startsWith('svc-') ? `services/${crate}` : `crates/${crate}`);
+  for (const crate of readdirSync(join(root, 'crates'))) {
+    const f = join(root, 'crates', crate, 'Cargo.toml');
+    if (!existsSync(f)) continue;
+    const live = readFileSync(f, 'utf8')
+      .split(/^\[/m)
+      .find((part) => part.startsWith('dependencies]'));
+    const own = [...(live ?? '').matchAll(/path\s*=\s*"\.\.\/([a-z0-9-]+)/g)].map((m) => key(m[1]));
+    uses.set(key(crate), new Set([...own, ...(crate.startsWith('svc-') ? THE_LEDGER : [])]));
+  }
+  for (const set of uses.values()) if (set.has(THE_LEDGER[0])) set.add(THE_LEDGER[1]);
+  for (const set of uses.values()) for (const d of set) for (const next of uses.get(d) ?? []) set.add(next);
+  return uses;
+}
+let usesHere;
+
+export function staleCrossing(prFiles, mainFiles, uses = (usesHere ??= usesAt(BASE_ROOT))) {
   const a = staleScope(prFiles);
   const b = staleScope(mainFiles);
   const reasons = [];
@@ -1584,9 +1609,10 @@ export function staleCrossing(prFiles, mainFiles) {
   if (sameDomain.length) reasons.push(`same-domain(${sameDomain.slice(0, 3).join(',')})`);
   if ((a.render && b.shell) || (a.shell && b.render)) reasons.push('shell-vs-render-record');
   if ((a.harness && b.rt.size) || (b.harness && a.rt.size)) reasons.push('shared-harness');
-  const serves = (s) => [...s.domains].some((d) => d.startsWith('services/'));
-  const speaks = (s) => s.domains.has('packages/contracts');
-  if ((speaks(a) && serves(b)) || (speaks(b) && serves(a))) reasons.push('contracts-vs-service');
+  const pairs = [...a.domains].flatMap((x) =>
+    [...b.domains].flatMap((y) => (uses.get(x)?.has(y) ? [`${x} on ${y}`] : uses.get(y)?.has(x) ? [`${y} on ${x}`] : [])),
+  );
+  if (pairs.length) reasons.push(`depends(${pairs.slice(0, 3).join(', ')})`);
   return reasons;
 }
 
