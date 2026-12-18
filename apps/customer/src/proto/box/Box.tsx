@@ -24,6 +24,7 @@ import {
   type FormSpec,
   type Thing,
 } from './actions';
+import { selectedIndex, type Held } from './selection';
 import { actResult, normalizeAmountToken, often, search, takers, thingResult, type Result } from './search';
 import { n, startWorld, useWorld, type World } from './store';
 import { getMine, keepWord, setMine, useMine, wordFor, wordProblem } from './mine';
@@ -325,7 +326,17 @@ function List({ active }: { active: boolean }) {
   const first = widgets.length;
   const count = first + rows.length;
   const none = small && ui.at === null;
-  const at = none ? -1 : Math.min(ui.at ?? first, Math.max(0, count - 1));
+  const listed = useMemo(
+    () => ({
+      query,
+      keys: [...widgets.map((t) => `w:${thingId(t)}`), ...groups.flatMap((g) => g.rows.map((r) => `r:${r.id}`))],
+      groups: [...widgets.map(() => 'widgets'), ...groups.flatMap((g) => g.rows.map(() => g.title ?? 'all'))],
+    }),
+    [query, widgets, groups],
+  );
+  const held = useRef<Held | null>(null);
+  const at = none ? -1 : selectedIndex(listed, ui.at, first, ui.open ? held.current : null);
+  held.current = at >= 0 && ui.open ? { ...listed, key: listed.keys[at] ?? null, at: ui.at } : null;
   const row = at >= first ? rows[at - first] : undefined;
   const thing = none ? (ui.context ?? widgets[0] ?? null) : at < first ? widgets[at]! : thingIn(row);
   useMenuKey(thing, row?.kind === 'act' ? row.action : undefined, active);

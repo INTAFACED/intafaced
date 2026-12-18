@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACTIONS, actionsFor, keyOf, thingId, type FormSpec, type Thing } from './actions';
 import { setMine } from './mine';
 import { planOf } from './plan';
+import { selectedIndex } from './selection';
 import { normalizeAmountToken, search } from './search';
 import { apply, getWorld, n, readPrices } from './store';
 import {
@@ -477,5 +478,43 @@ describe('foundation', () => {
       opener.remove();
       globalThis.requestAnimationFrame = origRaf;
     }
+  });
+
+  // Catches: late results moving an existing row to the top drag the untouched selection off its item
+  it('keeps an untouched selection on its item when a row already listed moves to the top', () => {
+    const before = { query: 'b', keys: ['a', 'b', 'c'], groups: ['coins', 'coins', 'actions'] };
+    const held = { ...before, key: 'a', at: null };
+    const after = { query: 'b', keys: ['c', 'a', 'b'], groups: ['actions', 'coins', 'coins'] };
+    expect(selectedIndex(after, null, 0, held)).toBe(1);
+  });
+
+  // Catches: a brand-new first row (or a new group) not taking the untouched selection
+  it('moves an untouched selection to a new first row, and to a row of a new group', () => {
+    const before = { query: 'b', keys: ['a', 'b'], groups: ['coins', 'coins'] };
+    const held = { ...before, key: 'a', at: null };
+    expect(selectedIndex({ query: 'b', keys: ['n', 'a', 'b'], groups: ['coins', 'coins', 'coins'] }, null, 0, held)).toBe(0);
+    expect(selectedIndex({ query: 'b', keys: ['b', 'a'], groups: ['orders', 'coins'] }, null, 0, held)).toBe(0);
+    expect(selectedIndex({ query: 'bt', keys: ['b', 'a'], groups: ['coins', 'coins'] }, null, 0, held)).toBe(0);
+  });
+
+  // Catches: a selection the person moved jumping to another item when rows reorder, or not falling back when its item goes
+  it('keeps a moved selection on its item, and falls back to its position when the item is gone', () => {
+    const before = { query: 'b', keys: ['a', 'b', 'c'], groups: ['coins', 'coins', 'coins'] };
+    expect(
+      selectedIndex({ query: 'b', keys: ['n', 'a', 'b', 'c'], groups: ['coins', 'coins', 'coins', 'coins'] }, 1, 0, {
+        ...before,
+        key: 'b',
+        at: 1,
+      }),
+    ).toBe(2);
+    expect(selectedIndex({ query: 'b', keys: ['a', 'c'], groups: ['coins', 'coins'] }, 1, 0, { ...before, key: 'b', at: 1 })).toBe(1);
+    expect(selectedIndex({ query: 'b', keys: ['a'], groups: ['coins'] }, 2, 0, { ...before, key: 'c', at: 2 })).toBe(0);
+  });
+
+  // Catches: a key or click that moves the selection being undone by the item the selection was on before it
+  it('follows a new choice of row, even on an unchanged list', () => {
+    const listed = { query: 'b', keys: ['a', 'b', 'c'], groups: ['coins', 'coins', 'coins'] };
+    expect(selectedIndex(listed, 1, 0, { ...listed, key: 'a', at: null })).toBe(1);
+    expect(selectedIndex(listed, 2, 0, { ...listed, key: 'b', at: 1 })).toBe(2);
   });
 });
