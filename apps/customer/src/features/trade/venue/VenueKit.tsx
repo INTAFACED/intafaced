@@ -482,12 +482,12 @@ export function ReadProblem({
   if (failure.code === VENUE_DOWN) {
     if (!outage.shown)
       return (
-        <p className="lt-quiet" data-testid="venue-read-missing">
+        <p className="lt-quiet" data-testid="venue-read-missing" ref={outage.place}>
           {t('Not read')}
         </p>
       );
     return (
-      <div className="lt-note lt-note-bad" role="alert" data-testid="venue-read-problem">
+      <div className="lt-note lt-note-bad" role="alert" data-testid="venue-read-problem" ref={outage.place}>
         <p>{t('Venue down', { venue: venueName })}</p>
         <Button tone="secondary" size="sm" onClick={outage.retry} data-testid="venue-read-retry">
           {t('Try again')}

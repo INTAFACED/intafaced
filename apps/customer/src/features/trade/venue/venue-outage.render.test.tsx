@@ -64,6 +64,29 @@ describe('a venue outage on one desk', () => {
     expect(host.querySelector('[data-testid="second"] [data-testid="venue-read-problem"]')).not.toBeNull();
   });
 
+  // Catches: the one outage line landing in a panel the person cannot see (a hidden panel, or one whose read flickered back into the queue), as on the futures desk's journey run; no other test lays panels out.
+  it('is drawn by the first panel on screen, in page order, whichever failed first', async () => {
+    const view = (first: typeof DOWN | null) => (
+      <VenueOutageProvider retry={() => undefined} log={() => undefined}>
+        <div data-testid="hidden" style={{ display: 'none' }}>
+          <ReadProblem failure={DOWN} venueName="TEST Venue" />
+        </div>
+        <div data-testid="first">
+          <ReadProblem failure={first} venueName="TEST Venue" />
+        </div>
+        <div data-testid="second">
+          <ReadProblem failure={DOWN} venueName="TEST Venue" />
+        </div>
+      </VenueOutageProvider>
+    );
+    await act(async () => root.render(view(null)));
+    expect(host.querySelector('[data-testid="second"] [data-testid="venue-read-problem"]')).not.toBeNull();
+    await act(async () => root.render(view(DOWN)));
+    expect(host.querySelectorAll('[data-testid="venue-read-problem"]')).toHaveLength(1);
+    expect(host.querySelector('[data-testid="first"] [data-testid="venue-read-problem"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="hidden"] [data-testid="venue-read-missing"]')).not.toBeNull();
+  });
+
   // Catches: a spent read limit (venue_down with a retry time) read as an outage; both share one code, and only the retry time tells them apart.
   it('a spent read limit says the venue is read again in a moment, not that it is down', async () => {
     await act(async () =>
