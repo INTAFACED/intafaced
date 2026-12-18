@@ -185,6 +185,10 @@ async function press(b: HTMLButtonElement) {
 }
 
 async function ladderLong(count = '3') {
+  const types = ticket().querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
+  await act(async () => types.querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
+  expect([...types.querySelectorAll('[role="option"]')].map((o) => o.textContent)).toContain('Ladder');
+  await act(async () => types.querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
   await chooseType('Ladder');
   type(ticketField('Start price (USDC)'), '1450');
   type(ticketField('End price (USDC)'), '1350');
