@@ -75,7 +75,7 @@ export async function signRuling(
     return refused(
       codeOf(err) === 4001
         ? 'You declined in your wallet. Nothing was signed.'
-        : 'The wallet did not send it. Read the case again before signing once more.',
+        : `The wallet did not send it. Check that ${from} can pay the network fee, then read the case again before signing once more.`,
     );
   }
   for (let i = 0; i < RECEIPT_TRIES; i++) {

@@ -377,6 +377,8 @@ async function ensureP2pEscrow({ publicClient, walletClient }: Clients, out: str
   };
   const p2pEscrow = await deployed(escrowArtifact, []);
   const p2pEscrowJudge = await deployed(artifact('EscrowJudge'), [p2pEscrow, TEST_ESCROW_JUDGES]);
+  for (const judge of TEST_ESCROW_JUDGES)
+    await publicClient.request({ method: 'anvil_setBalance', params: [judge, toHex(parseUnits('10', 18))] } as never);
   writeFileSync(out, `${JSON.stringify({ ...JSON.parse(readFileSync(out, 'utf8')), p2pEscrow, p2pEscrowJudge }, null, 2)}\n`);
   return p2pEscrow;
 }
