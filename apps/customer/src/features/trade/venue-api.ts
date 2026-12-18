@@ -195,6 +195,7 @@ export const keys = {
   cancel: (clientOrderKey: string) => `cancel:${clientOrderKey}`,
   reverse: (owner: string, draft: string) => `order:${part(owner)}:reverse:${draft}`,
   split: (owner: string, symbol: string, draft: string) => `order:${part(owner)}:${part(symbol)}:split:${draft}`,
+  ladder: (owner: string, symbol: string, draft: string) => `order:${part(owner)}:${part(symbol)}:ladder:${draft}`,
   ownSubAccount: (owner: string, name: string) => `own:sub-account:${part(owner)}:${part(name.trim())}`,
   ownMove: (owner: string, draft: string) => `own:move:${part(owner)}:${draft}`,
   leverage: (owner: string, symbol: string, mode: VenueMarginMode, leverageBps: number, draft: string) =>
