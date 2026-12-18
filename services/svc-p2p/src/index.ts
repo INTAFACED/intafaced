@@ -24,8 +24,6 @@ import {
 import { InstrumentService } from './instrument-service.js';
 import { describeLimits, limitsConfigured, offerLimitsFromEnv, offerLimitsPosture } from './merchant-limits.js';
 import { createLedgerClient } from './ledger-client.js';
-import { createAffiliateAccrueClient } from './affiliate-accrue.js';
-import { createAffiliatePayoutClient } from './affiliate-payout.js';
 import { createIdentityCounterpartyState, unconfiguredCounterpartyState } from './counterparty-state.js';
 import type { MerchantStatus } from './merchant-programme.js';
 import { programmeVouch, reputationOnPublicDoor } from './merchant-programme.js';
@@ -126,8 +124,6 @@ const p2p: P2pService = new P2pService(sql, ledger, bus, {
     receiptPerTradeQuota: env.P2P_RECEIPT_PER_TRADE_QUOTA,
   },
   merchantStatusOf: async (userId: string): Promise<MerchantStatus | null> => (await merchants.get(userId))?.status ?? null,
-  affiliateAccrue: env.IDENTITY_URL ? createAffiliateAccrueClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey) : undefined,
-  affiliatePayout: env.IDENTITY_URL ? createAffiliatePayoutClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey) : undefined,
   counterpartyState: env.IDENTITY_URL
     ? createIdentityCounterpartyState(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey)
     : unconfiguredCounterpartyState(),
@@ -299,10 +295,6 @@ async function sweep(): Promise<SweepPassHanded | null> {
       app.log.error({ err, sweep: 'remark_case' }, 'p2p remark-case notice sweep failed — reported parties may not be told yet');
       return { sent: 0, failures: [] };
     });
-    const affiliateAccruals = await p2p.sweepAffiliateAccruals(100).catch((err: unknown) => {
-      app.log.error({ err, sweep: 'affiliate_accrual' }, 'p2p affiliate accrual sweep failed — owed commissions will retry next tick');
-      return { accrued: 0, handed: [], failures: [] };
-    });
 
     const purged = await instruments.purgeExpiredSnapshots(500);
     if (purged.purged > 0) {
@@ -334,12 +326,6 @@ async function sweep(): Promise<SweepPassHanded | null> {
       app.log.error(
         { ...f, sweep: 'remark_case' },
         'p2p remark-case notice could not be handed to the bus — the reported party is not told yet',
-      );
-    }
-    for (const f of affiliateAccruals.failures) {
-      app.log.error(
-        { ...f, sweep: 'affiliate_accrual' },
-        'p2p affiliate accrual could not reach identity — owed commission stays queued for retry',
       );
     }
     for (const f of swept.failures) {

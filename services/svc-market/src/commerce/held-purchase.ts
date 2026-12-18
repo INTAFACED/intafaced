@@ -29,7 +29,6 @@ export interface HeldPurchaseDeps {
   ledger: MarketLedger;
   now: () => Date;
   refundPolicy: () => RefundPolicy | null;
-  afterRelease: (purchase: PurchaseRecord, price: Amount) => Promise<void>;
   onSweepError?: (purchaseId: string, err: unknown) => void;
 }
 
@@ -225,7 +224,6 @@ export class HeldPurchases {
       },
       potShort,
     );
-    await this.deps.afterRelease({ ...purchase, outcomeTxId: tx.id }, price);
     const atIso = this.deps.now().toISOString();
     const [row] = await this.deps.sql<PurchaseRow[]>`
       UPDATE market.purchases

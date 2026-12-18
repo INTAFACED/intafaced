@@ -212,4 +212,26 @@ describe('a P2P release pays the affiliate legs after the ledger post', () => {
     expect(accrued).toHaveLength(1);
     expect(paid).toHaveLength(1);
   });
+
+  // Catches: the running service, which is handed no affiliate port, owing a commission svc-identity refuses on every retry: the programme pays on trading fees only.
+  it('owes no commission on a release when the service is outside the affiliate programme (#16094)', async () => {
+    const unwired = new P2pService(db!.sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
+      instruments: new InstrumentService(db!.sql),
+      feeBps: 100,
+      referencePrices: { price: async () => null },
+      deadlines: {
+        escrowSeconds: 120,
+        paymentSeconds: 900,
+        releaseSeconds: 1800,
+        disputeSeconds: 604_800,
+        escalationRecheckSeconds: 3_600,
+      },
+    });
+    await unwired.markFiatSent(TRADE_ID, BUYER);
+    await unwired.confirmFiatReceived(TRADE_ID, SELLER);
+
+    expect((await unwired.getTrade(TRADE_ID)).settledAt).not.toBeNull();
+    expect(ledger.reconcile()).toEqual({ ok: true });
+    expect(await db!.sql`SELECT fee_event_id FROM p2p.affiliate_accruals`).toHaveLength(0);
+  });
 });
