@@ -65,6 +65,7 @@ contract EscrowJudgeForgeTest {
         require(token.balanceOf(address(judge)) == 0, "the judge holds nothing");
     }
 
+    // Catches: a ruling settles on one signature or pays twice (project-state#4984); only the deployed code shows where the coins land.
     function testTwoJudgesPayTheBuyer() public {
         uint256 id = _disputed();
         require(_rule(JUDGE_A, id, true), "first");
@@ -75,13 +76,7 @@ contract EscrowJudgeForgeTest {
         _held(AMOUNT, 0);
     }
 
-    function testTwoJudgesReturnTheCoins() public {
-        uint256 id = _disputed();
-        require(_rule(JUDGE_C, id, false), "first");
-        require(_rule(JUDGE_A, id, false), "second");
-        _held(0, AMOUNT);
-    }
-
+    // Catches: one judge signs twice, or changes their mind, and moves the coins alone (project-state#4984); no type holds a signature count.
     function testOneJudgeAloneNeverDecides() public {
         uint256 id = _disputed();
         require(_rule(JUDGE_A, id, true), "first");
@@ -91,6 +86,7 @@ contract EscrowJudgeForgeTest {
         _held(0, 0);
     }
 
+    // Catches: two judges who disagree settle the deal, or a return pays the buyer (project-state#4984); no other test signs opposite outcomes.
     function testDisagreementDecidesNothing() public {
         uint256 id = _disputed();
         require(_rule(JUDGE_A, id, true), "buyer");
@@ -100,6 +96,7 @@ contract EscrowJudgeForgeTest {
         _held(0, AMOUNT);
     }
 
+    // Catches: a deal's own buyer or seller supplies the second signature (project-state#4984); the escrow only checks that the judge contract called.
     function testOnlyJudgesSign() public {
         uint256 id = _disputed();
         require(_rule(JUDGE_A, id, true), "first");
@@ -109,13 +106,7 @@ contract EscrowJudgeForgeTest {
         _held(0, 0);
     }
 
-    function testNoRulingBeforeADispute() public {
-        uint256 id = _paid();
-        require(_rule(JUDGE_A, id, false), "first");
-        require(!_rule(JUDGE_B, id, false), "ruled on an undisputed deal");
-        _held(0, 0);
-    }
-
+    // Catches: support moves the coins of a deal nobody disputed, or a refused ruling leaves the deal stuck (project-state#4984); it needs both contracts together.
     function testARefusedSecondSignatureKeepsTheRulingOpen() public {
         uint256 id = _paid();
         require(_rule(JUDGE_A, id, true), "first");
@@ -126,6 +117,7 @@ contract EscrowJudgeForgeTest {
         _held(AMOUNT, 0);
     }
 
+    // Catches: a judge is deployed that one person can use alone, or that no escrow obeys (project-state#4984); the deploy script does not check it.
     function testNeedsTwoDifferentJudgesAndAnEscrow() public {
         address[] memory one = new address[](1);
         one[0] = JUDGE_A;

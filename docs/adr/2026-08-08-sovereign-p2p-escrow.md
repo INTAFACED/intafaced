@@ -5,11 +5,11 @@ Owner: `@shehzad002`. `SovereignEscrow.sol` is separate from custodial P2P escro
 Who moves a deal's coins (2026-12-18, replacing the dispute timeout):
 
 | State                             | Seller alone                    | Buyer alone          | Support judge (two signatures) |
-| --------------------------------- | ------------------------------- | -------------------- | ----------------------- |
-| Locked, inside the payment window | release to the buyer            | return to the seller | nothing                 |
-| Locked, after the window          | release, or take the coins back | return               | nothing                 |
-| Paid (only the buyer marks it)    | release                         | return               | nothing                 |
-| Disputed (only from Paid)         | release                         | return               | either way              |
+| --------------------------------- | ------------------------------- | -------------------- | ------------------------------ |
+| Locked, inside the payment window | release to the buyer            | return to the seller | nothing                        |
+| Locked, after the window          | release, or take the coins back | return               | nothing                        |
+| Paid (only the buyer marks it)    | release                         | return               | nothing                        |
+| Disputed (only from Paid)         | release                         | return               | either way                     |
 
 - The payment window starts at `lock` and is the order's own. The contract takes no fee: every deal pays out its whole amount.
 - A deal names its order (`orderRef`, the SHA-256 of the order id), and an order names its escrow contract when it is placed, since deal ids start at 1 on every contract. svc-p2p refuses a deal that names another order, sits on another contract, names any judge but the one shown on the order, or carries another window, or too little of its window left.
