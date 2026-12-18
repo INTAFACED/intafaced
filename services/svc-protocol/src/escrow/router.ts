@@ -1,4 +1,9 @@
-import { ESCROW_AUDIT_EXTERNAL, ESCROW_DEAL_NOT_FOUND, ESCROW_JUDGE_UNSET, ESCROW_NOT_DEPLOYED } from '@intafaced/contracts/protocol-escrow';
+import {
+  ESCROW_AUDIT_EXTERNAL,
+  ESCROW_DEAL_NOT_FOUND,
+  ESCROW_JUDGE_UNSET,
+  ESCROW_NOT_DEPLOYED,
+} from '@intafaced/contracts/protocol-escrow';
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { PROTOCOL_ESCROW_BUILD, PROTOCOL_ESCROW_DEAL, PROTOCOL_ESCROW_STATUS } from '@intafaced/contracts/protocol-chain-procedures';
@@ -35,6 +40,10 @@ export function createEscrowRouter(deps: EscrowRouterDeps) {
       ({ input }) => guard(() => readDeal(deps.chain(), deps.setting(), input.dealId)),
       protocolRefusal,
     ),
-    build: mountRecord(PROTOCOL_ESCROW_BUILD, ({ input }) => guard(() => buildEscrowCall(deps.chain(), deps.setting(), input)), protocolRefusal),
+    build: mountRecord(
+      PROTOCOL_ESCROW_BUILD,
+      ({ input }) => guard(() => buildEscrowCall(deps.chain(), deps.setting(), input)),
+      protocolRefusal,
+    ),
   });
 }

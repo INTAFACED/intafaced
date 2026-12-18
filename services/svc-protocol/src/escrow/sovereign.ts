@@ -12,7 +12,12 @@ import {
   type PublicClient,
 } from 'viem';
 import type { ProtocolEscrowBuild, ProtocolEscrowBuildInput, ProtocolEscrowDeal, ProtocolEscrowStatus } from '@intafaced/contracts';
-import { ESCROW_AUDIT_EXTERNAL, ESCROW_DEAL_NOT_FOUND, ESCROW_JUDGE_UNSET, ESCROW_NOT_DEPLOYED } from '@intafaced/contracts/protocol-escrow';
+import {
+  ESCROW_AUDIT_EXTERNAL,
+  ESCROW_DEAL_NOT_FOUND,
+  ESCROW_JUDGE_UNSET,
+  ESCROW_NOT_DEPLOYED,
+} from '@intafaced/contracts/protocol-escrow';
 import { isZeroAddress } from '../chain/availability.js';
 import { isExecutionRevert } from '../chain/revert.js';
 
@@ -95,13 +100,11 @@ const configuredJudge = (setting: EscrowSetting): Address | null =>
 async function judgeOf(chain: EscrowChain, setting: EscrowSetting, escrow: Address): Promise<Address | null> {
   const judge = configuredJudge(setting);
   if (judge === null) return null;
-  const serves = await chain
-    .readContract({ address: judge, abi: ESCROW_JUDGE_ABI, functionName: 'escrow' })
-    .catch((err: unknown) => {
-      const noSuchCall = err instanceof ContractFunctionExecutionError && err.cause instanceof ContractFunctionZeroDataError;
-      if (noSuchCall || isExecutionRevert(err)) return null;
-      throw err;
-    });
+  const serves = await chain.readContract({ address: judge, abi: ESCROW_JUDGE_ABI, functionName: 'escrow' }).catch((err: unknown) => {
+    const noSuchCall = err instanceof ContractFunctionExecutionError && err.cause instanceof ContractFunctionZeroDataError;
+    if (noSuchCall || isExecutionRevert(err)) return null;
+    throw err;
+  });
   return serves !== null && getAddress(serves) === escrow ? judge : null;
 }
 

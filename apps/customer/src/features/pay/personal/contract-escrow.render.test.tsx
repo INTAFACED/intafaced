@@ -13,6 +13,7 @@ import { ContractEscrowPanel } from './ContractEscrow';
 const SELLER = '11111111-1111-4111-8111-111111111111';
 const BUYER = '22222222-2222-4222-8222-222222222222';
 const ESCROW = `0x${'e5'.repeat(20)}`;
+const JUDGE = `0x${'d4'.repeat(20)}`;
 const SELLER_WALLET = `0x${'b3'.repeat(20)}`;
 const BUYER_WALLET = `0x${'b2'.repeat(20)}`;
 const YEAR_2100 = 4_102_444_800;
@@ -47,17 +48,18 @@ const trade = (over: Partial<Trade> = {}, escrow: string | null = ESCROW): Trade
       buyerWallet: BUYER_WALLET,
       paymentWindowSeconds: 900,
       escrow,
+      judge: JUDGE,
       dealId: '7',
       sellerWallet: SELLER_WALLET,
     },
     ...over,
   }) as Trade;
 
-async function panel(order: Trade, userId: string, deal: Partial<ProtocolEscrowDeal>) {
+async function panel(order: Trade, userId: string, deal: Partial<ProtocolEscrowDeal>, server: 'created' | 'cancelled' = 'cancelled') {
   const reload = vi.fn();
   const sendSequence = vi.fn(async () => ({ status: 'rejected' }));
   const syncContractDeal = vi.fn(async () => ({ ok: true as const, data: trade({ status: 'cancelled' }) }));
-  const closed = { ok: true, data: trade({ status: 'cancelled' }) } as Awaited<ReturnType<PersonalPayApi['trade']>>;
+  const closed = { ok: true, data: trade({ status: server }) } as Awaited<ReturnType<PersonalPayApi['trade']>>;
   const pay: Partial<PersonalPayApi> = {
     contractEscrow: async () => ({ ok: false, reason: 'error', code: 'p2p.contract_escrow_off', message: 'not offered' }),
     syncContractDeal,
@@ -150,6 +152,19 @@ describe('the contract escrow on the order page (J-p2p-21)', () => {
     const release = [...host.querySelectorAll('button')].find((button) => button.textContent?.includes('Release from the contract'));
     await act(async () => release?.click());
     expect(shown.sendSequence).toHaveBeenCalledTimes(1);
+  });
+
+  // Catches: coins locked under a judge the order does not name, which the order would refuse (project-state#4984).
+  it('names the support judge before the coins are locked, and opens no deal that names another', async () => {
+    const waiting = trade({ status: 'created' });
+    const order = { ...waiting, contract: { ...waiting.contract!, dealId: null, sellerWallet: null } };
+    const shown = await panel(order, SELLER, {}, 'created');
+    expect(shown.part('escrow-judge')?.textContent).toBe(JUDGE);
+    expect(shown.part('order-contract-fund-rules')?.textContent).toContain('two support judges must sign');
+    const fund = [...host.querySelectorAll('button')].find((button) => button.textContent?.includes('Open and fund'));
+    await act(async () => fund?.click());
+    expect(shown.sendSequence).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('another escrow contract or support judge');
   });
 
   // Catches: coins locked for an order that closed while the page still showed it waiting for them.

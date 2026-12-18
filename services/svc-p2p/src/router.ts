@@ -990,20 +990,22 @@ export function createP2pRouter(
         async ({ ctx, input }) =>
           guard(async () => {
             assertModerator(ctx.principal, moderatorUserIds);
+            if ((await p2p.getTrade(input.tradeId)).escrowKind !== 'contract') return { tradeId: input.tradeId, contract: null };
             const { deal, reader, judge } = await followDeal(ctx, input.tradeId);
             const ruling = (await p2p.getDispute(input.tradeId)).resolution;
+            const releaseToBuyer = ruling === 'release';
             return {
               tradeId: input.tradeId,
-              dealId: deal.dealId,
-              network: deal.chainId,
-              judge,
-              state: deal.state,
-              ruling,
-              signedBy: ruling !== null && deal.pendingRuling?.releaseToBuyer === (ruling === 'release') ? deal.pendingRuling.judge : null,
-              call:
-                ruling !== null && deal.state === 'disputed'
-                  ? await reader.ruling(ctx, { dealId: deal.dealId, releaseToBuyer: ruling === 'release' })
-                  : null,
+              contract: {
+                dealId: deal.dealId,
+                network: deal.chainId,
+                judge,
+                state: deal.state,
+                ruling,
+                signedBy: ruling !== null && deal.pendingRuling?.releaseToBuyer === releaseToBuyer ? deal.pendingRuling.judge : null,
+                call:
+                  ruling !== null && deal.state === 'disputed' ? await reader.ruling(ctx, { dealId: deal.dealId, releaseToBuyer }) : null,
+              },
             };
           }),
         p2pParts,

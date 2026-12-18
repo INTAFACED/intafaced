@@ -193,7 +193,7 @@ export const appRouter = createProtocolRouter({
   claimEscrow: () => env.PROTOCOL_CLAIM_ESCROW_ADDRESS as `0x${string}`,
   p2pEscrow: () => ({
     escrow: env.PROTOCOL_P2P_ESCROW_ADDRESS as `0x${string}`,
-      judge: env.PROTOCOL_P2P_ESCROW_JUDGE_ADDRESS as `0x${string}`,
+    judge: env.PROTOCOL_P2P_ESCROW_JUDGE_ADDRESS as `0x${string}`,
     mainnet: chainIsMainnet(env.PROTOCOL_CHAIN_ID, loadNetworks()),
   }),
   venue: () => env.PROTOCOL_VENUE_ADDRESS as `0x${string}`,

@@ -132,7 +132,9 @@ export async function contractTermsFor(
       `${status.testnet.blocker ?? 'protocol.escrow_not_deployed'}: the escrow contract is not deployed on ${status.testnet.label}`,
     );
   if (!status.testnet.judge)
-    throw unavailable(`${status.testnet.blocker ?? 'protocol.escrow_judge_unset'}: no support judge can decide a dispute on ${status.testnet.label}`);
+    throw unavailable(
+      `${status.testnet.blocker ?? 'protocol.escrow_judge_unset'}: no support judge can decide a dispute on ${status.testnet.label}`,
+    );
   return {
     chainId: status.testnet.chainId,
     token: token.address,

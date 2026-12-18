@@ -107,13 +107,18 @@ export const P2P_DISPUTES_CONTRACT_RULING = defineProcedure({
   input: z.object({ tradeId: z.string().guid() }),
   output: z.object({
     tradeId: z.string().guid(),
-    dealId: z.string(),
-    network: z.number().int().positive(),
-    judge: z.string().nullable(),
-    state: protocolEscrowDealStateSchema,
-    ruling: z.enum(['release', 'refund']).nullable(),
-    signedBy: z.string().nullable(),
-    call: protocolEscrowBuildOutputSchema.nullable(),
+    /** Null when the ledger holds the order's coins, not a contract. */
+    contract: z
+      .object({
+        dealId: z.string(),
+        network: z.number().int().positive(),
+        judge: z.string().nullable(),
+        state: protocolEscrowDealStateSchema,
+        ruling: z.enum(['release', 'refund']).nullable(),
+        signedBy: z.string().nullable(),
+        call: protocolEscrowBuildOutputSchema.nullable(),
+      })
+      .nullable(),
   }),
   samples: [
     { verdict: 'accept', input: { tradeId: '11111111-1111-4111-8111-111111111111' } },

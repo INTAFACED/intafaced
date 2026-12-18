@@ -18,15 +18,17 @@ const migrations = readdirSync(join(here, '..', 'drizzle'))
 
 const SELLER = '11111111-1111-4111-8111-111111111111';
 const BUYER = '22222222-2222-4222-8222-222222222222';
+const MODERATOR = '33333333-3333-4333-8333-333333333333';
 const ASSET = 'USDC';
 const TOKEN = '0x000000000000000000000000000000000000d011';
 const BUYER_WALLET = '0x2222222222222222222222222222222222222222';
 const SELLER_WALLET = '0x3333333333333333333333333333333333333333';
 const CHAIN = 84532;
 const ESCROW = '0x00000000000000000000000000000000000E5C01';
+const JUDGE = '0x00000000000000000000000000000000000E5C02';
 const WINDOW = 900;
 const nowSeconds = () => Math.floor(Date.now() / 1000);
-const CONTRACT = { chainId: CHAIN, token: TOKEN, decimals: 6, buyerWallet: BUYER_WALLET, escrow: ESCROW };
+const CONTRACT = { chainId: CHAIN, token: TOKEN, decimals: 6, buyerWallet: BUYER_WALLET, escrow: ESCROW, judge: JUDGE };
 
 async function refusal(p: Promise<unknown>): Promise<string> {
   const err = await p.then(
@@ -138,15 +140,17 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     buyer: BUYER_WALLET,
     token: TOKEN,
     amount: '20000000',
-    arbiter: null,
+    arbiter: JUDGE.toLowerCase(),
     paymentWindowSeconds: WINDOW,
     paymentDeadline: nowSeconds() + WINDOW + 1,
     state: 'locked',
+    disputedBy: over.state === 'disputed' ? BUYER_WALLET : null,
+    pendingRuling: null,
     ...over,
   });
 
   const sync = (tradeId: string, chainDeal: ContractDealRead, actorId = BUYER) =>
-    p2p.syncContractDeal({ tradeId, actorId, deal: chainDeal });
+    p2p.syncContractDeal({ tradeId, by: { party: actorId }, deal: chainDeal });
 
   it('a contract take holds nothing in the ledger and waits for the seller to fund the deal', async () => {
     const { id } = await offer();
@@ -214,6 +218,7 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
       { token: '0x000000000000000000000000000000000000beef' },
       { chainId: 1 },
       { arbiter: SELLER_WALLET },
+      { arbiter: null },
       { escrow: SELLER_WALLET },
       { orderRef: contractOrderRef(crypto.randomUUID()) },
       { paymentWindowSeconds: 60 },
@@ -350,11 +355,11 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     const trade = await takeContract(id);
     await p2p.attachContractDeal({ tradeId: trade.id, actorId: SELLER, deal: deal() });
     await sync(trade.id, deal({ state: 'paid' }));
-    expect((await p2p.syncContractDeal({ tradeId: trade.id, actorId: BUYER, deal: deal() })).status).toBe('fiat_sent');
-    const released = await p2p.syncContractDeal({ tradeId: trade.id, actorId: BUYER, deal: deal({ state: 'released' }) });
+    expect((await p2p.syncContractDeal({ tradeId: trade.id, by: { party: BUYER }, deal: deal() })).status).toBe('fiat_sent');
+    const released = await p2p.syncContractDeal({ tradeId: trade.id, by: { party: BUYER }, deal: deal({ state: 'released' }) });
     expect(released).toMatchObject({ status: 'released', resolution: 'released' });
     expect(released.settledAt).not.toBeNull();
-    const again = await p2p.syncContractDeal({ tradeId: trade.id, actorId: SELLER, deal: deal({ state: 'released' }) });
+    const again = await p2p.syncContractDeal({ tradeId: trade.id, by: { party: SELLER }, deal: deal({ state: 'released' }) });
     expect(again.resolvedAt?.toISOString()).toBe(released.resolvedAt?.toISOString());
     expect(posts).toEqual([]);
   });
@@ -363,21 +368,79 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     const created = await offer();
     const trade = await takeContract(created.id);
     await p2p.attachContractDeal({ tradeId: trade.id, actorId: SELLER, deal: deal() });
-    const refunded = await p2p.syncContractDeal({ tradeId: trade.id, actorId: SELLER, deal: deal({ state: 'refunded' }) });
+    const refunded = await p2p.syncContractDeal({ tradeId: trade.id, by: { party: SELLER }, deal: deal({ state: 'refunded' }) });
     expect(refunded).toMatchObject({ status: 'cancelled', resolution: 'refunded' });
     expect((await p2p.getOffer(created.id, SELLER)).remainingAmt).toBe(parseAmount('200'));
     expect(posts).toEqual([]);
   });
 
-  it('the contract’s dispute disputes the order; the coins stay in the contract', async () => {
+  // Catches: a dispute opened on the contract that support never sees (project-state#4984).
+  it('the contract’s dispute reaches support’s queue from the person who opened it, and escalates when nobody rules', async () => {
     const { id } = await offer();
     const trade = await takeContract(id);
     await p2p.attachContractDeal({ tradeId: trade.id, actorId: SELLER, deal: deal() });
     await sync(trade.id, deal({ state: 'paid' }));
     expect(await sync(trade.id, deal({ state: 'disputed' }), SELLER)).toMatchObject({ status: 'disputed', resolution: null });
+    const queue = () => p2p.listDisputes({ moderatorId: MODERATOR, status: 'open', limit: 50 });
+    expect((await queue()).disputes).toMatchObject([{ tradeId: trade.id, openedBy: BUYER, openedVia: 'party', status: 'open' }]);
+    expect(
+      (await p2p.appendDisputeEvidence({ tradeId: trade.id, actorId: BUYER, evidence: [{ kind: 'note', text: 'TEST receipt' }] })).evidence,
+    ).toHaveLength(1);
     const later = await p2p.sweepDeadlines(new Date('2100-01-01T00:00:00Z'), 50);
-    expect(later).toMatchObject({ swept: 0, escalated: 0, failed: 0 });
+    expect(later).toMatchObject({ swept: 0, escalated: 1, failed: 0 });
     expect((await p2p.getTrade(trade.id)).status).toBe('disputed');
+    expect(posts).toEqual([]);
+  });
+
+  async function disputed() {
+    const ad = await offer();
+    const trade = await takeContract(ad.id);
+    await p2p.attachContractDeal({ tradeId: trade.id, actorId: SELLER, deal: deal() });
+    await sync(trade.id, deal({ state: 'disputed', disputedBy: SELLER_WALLET }), SELLER);
+    return { ad, trade };
+  }
+  const rule = (tradeId: string, resolution: 'release' | 'refund', consumeApproval?: () => Promise<void>) =>
+    p2p.resolveDispute({
+      tradeId,
+      moderatorId: MODERATOR,
+      resolution,
+      notes: 'TEST ruling',
+      ...(consumeApproval ? { fourEyes: true, consumeApproval } : {}),
+    });
+
+  // Catches: one person's ruling on a contract deal, or an order closed by a ruling the chain has not carried out.
+  it('a ruling on a contract deal needs a second person, and the order closes only when the chain shows it', async () => {
+    const { ad, trade } = await disputed();
+    expect(await refusal(rule(trade.id, 'release'))).toBe('p2p.dispute_resolve_no_four_eyes');
+    const refused = rule(trade.id, 'release', () => Promise.reject(new P2pError('not approved', 'p2p.dispute_resolve_no_four_eyes')));
+    expect(await refusal(refused)).toBe('p2p.dispute_resolve_no_four_eyes');
+    expect(await p2p.getDispute(trade.id)).toMatchObject({ openedBy: SELLER, status: 'open', resolution: null });
+
+    expect(await rule(trade.id, 'refund', async () => {})).toMatchObject({ status: 'disputed', resolution: null });
+    expect(await p2p.getDispute(trade.id)).toMatchObject({
+      status: 'resolved',
+      resolution: 'refund',
+      moderatorId: MODERATOR,
+      fourEyes: true,
+    });
+    const unsigned = () => p2p.listDisputes({ moderatorId: MODERATOR, status: 'unsigned', limit: 50 });
+    expect((await unsigned()).disputes).toHaveLength(1);
+    expect((await p2p.sweepDeadlines(new Date('2100-01-01T00:00:00Z'), 50)).failures).toEqual([]);
+    expect((await p2p.getOffer(ad.id, SELLER)).remainingAmt).toBe(parseAmount('180'));
+
+    const closed = await p2p.syncContractDeal({ tradeId: trade.id, by: 'support', deal: deal({ state: 'refunded' }) });
+    expect(closed).toMatchObject({ status: 'cancelled', resolution: 'refunded' });
+    expect((await unsigned()).disputes).toEqual([]);
+    expect((await p2p.getOffer(ad.id, SELLER)).remainingAmt).toBe(parseAmount('200'));
+    expect(posts).toEqual([]);
+  });
+
+  it('a dispute the two people end themselves leaves support’s queue, and cannot be ruled on', async () => {
+    const { trade } = await disputed();
+    await sync(trade.id, deal({ state: 'released' }), SELLER);
+    expect((await p2p.listDisputes({ moderatorId: MODERATOR, status: 'open', limit: 50 })).disputes).toEqual([]);
+    expect((await p2p.moderationBacklog()).open).toBe(0);
+    await expect(rule(trade.id, 'refund', async () => {})).rejects.toThrow();
     expect(posts).toEqual([]);
   });
 
@@ -427,7 +490,7 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     expect(kept).toMatchObject({ status: 'cancelled', resolution: 'voided', contract: { dealId: '7', sellerWallet: SELLER_WALLET } });
     expect(await p2p.attachContractDeal({ tradeId: trade.id, actorId: SELLER, deal: deal() })).toMatchObject({ status: 'cancelled' });
     expect(await p2p.getTrade(trade.id)).toMatchObject({ status: 'cancelled', resolution: 'voided', contract: { dealId: '7' } });
-    expect(await p2p.syncContractDeal({ tradeId: trade.id, actorId: SELLER, deal: deal({ state: 'refunded' }) })).toMatchObject({
+    expect(await p2p.syncContractDeal({ tradeId: trade.id, by: { party: SELLER }, deal: deal({ state: 'refunded' }) })).toMatchObject({
       status: 'cancelled',
       resolution: 'voided',
     });

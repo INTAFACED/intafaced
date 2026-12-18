@@ -20,6 +20,9 @@ import { useWindowText } from './Settlement';
 
 export type EscrowChoice = { kind: 'ledger' } | { kind: 'contract'; buyerWallet: string };
 
+/** The order's own judge is in the call the wallet signs: coins locked under any other judge would be refused by the order. */
+const namesJudge = (data: string, judge: string | null) => judge !== null && data.toLowerCase().includes(judge.slice(2).toLowerCase());
+
 const DEAL_OPENED = parseAbi([
   'event DealOpened(uint256 indexed dealId, address indexed seller, address indexed buyer, address token, uint128 amount, address arbiter, uint32 paymentWindow, bytes32 orderRef)',
 ]);
@@ -48,6 +51,13 @@ export function useContractEscrowChoice(pay: PersonalPayApi, offer: Offer, buyer
 }
 
 export type ContractEscrowChoiceState = ReturnType<typeof useContractEscrowChoice>;
+
+const judgeRow = (label: string, judge: string): [string, ReactNode] => [
+  label,
+  <span className="lt-wrap" data-testid="escrow-judge">
+    {judge}
+  </span>,
+];
 
 export function ContractEscrowChoice({ state }: { state: ContractEscrowChoiceState }) {
   const { t } = contractEscrowCopy.useCopy();
@@ -87,6 +97,7 @@ export function ContractEscrowChoice({ state }: { state: ContractEscrowChoiceSta
                 {network} · {t('networkMainnet')}: <span data-testid="take-escrow-mainnet">{t('mainnetOff')}</span>
               </span>,
             ],
+            ...(kind === 'contract' && !blocked && terms.network ? [judgeRow(t('supportJudge'), terms.network.judge)] : []),
           ]}
         />
       ) : null}
@@ -208,6 +219,7 @@ function ContractEscrowInner({ pay, trade, userId, reload, markPaid }: PanelProp
       const call = await protocol.escrowBuild(step.input);
       if (!call.ok) return call.message || call.code || 'the call could not be built';
       if (step.input.action !== 'approve' && !sameContract(call.data.to, terms.escrow)) return t('contractChanged');
+      if (step.input.action === 'open' && !namesJudge(call.data.data, terms.judge)) return t('contractChanged');
       built.push({ label: step.label, request: { kind: 'transaction' as const, to: call.data.to, data: call.data.data } });
     }
     return wallet.sendSequence({ title, steps: built, facts: [{ label: t('fact'), value: terms.escrow }] });
@@ -303,7 +315,7 @@ function ContractEscrowInner({ pay, trade, userId, reload, markPaid }: PanelProp
   const fund = () =>
     act(async () => {
       const paymentWindowSeconds = terms.paymentWindowSeconds;
-      if (paymentWindowSeconds === null) return { notice: t('fundOldTerms') };
+      if (paymentWindowSeconds === null || terms.judge === null) return { notice: t('fundOldTerms') };
       const kept = pendingLocks.read(trade.id);
       if (kept) {
         setPendingLock(kept);
@@ -389,6 +401,7 @@ function ContractEscrowInner({ pay, trade, userId, reload, markPaid }: PanelProp
               {network} · {t('networkMainnet')}: <span data-testid="order-escrow-mainnet">{t('mainnetOff')}</span>
             </span>,
           ],
+          ...(terms.judge ? [judgeRow(t('supportJudge'), terms.judge)] : []),
           [t('dealId'), <span data-testid="order-deal-id">{dealId ? `#${dealId}` : t('dealWaiting')}</span>],
           ...(stateText ? ([[t('dealState'), <span data-testid="order-deal-state">{stateText}</span>]] as [string, ReactNode][]) : []),
           ...(chainDeal
@@ -436,7 +449,7 @@ function ContractEscrowInner({ pay, trade, userId, reload, markPaid }: PanelProp
       ) : null}
       {awaitsMark ? <p className="lt-hint">{t('markPaidFee')}</p> : null}
       {awaitsMark && !connected ? <p className="lt-hint">{t('markPaidConnect', { address: shortAddress(terms.buyerWallet) })}</p> : null}
-      {seller && trade.status === 'created' && !dealId && !otherContract && terms.paymentWindowSeconds !== null ? (
+      {seller && trade.status === 'created' && !dealId && !otherContract && terms.paymentWindowSeconds !== null && terms.judge !== null ? (
         <p className="lt-hint" data-testid="order-contract-fund-rules">
           {t('fundRules', { window: windowText(terms.paymentWindowSeconds) })}
         </p>

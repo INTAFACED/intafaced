@@ -3497,11 +3497,7 @@ export class P2pService {
     return attached;
   }
 
-  async syncContractDeal(input: {
-    tradeId: string;
-    by: { party: string } | 'support';
-    deal: ContractDealRead;
-  }): Promise<TradeRecord> {
+  async syncContractDeal(input: { tradeId: string; by: { party: string } | 'support'; deal: ContractDealRead }): Promise<TradeRecord> {
     let markedNow = false;
     let disputedNow = false;
     const synced = await withSpan('p2p.syncContractDeal', async () =>
@@ -3511,7 +3507,8 @@ export class P2pService {
           markedNow = false;
           disputedNow = false;
           const trade = await this.lockTrade(tx, input.tradeId);
-          if (input.by !== 'support' && trade.sellerId !== input.by.party && trade.buyerId !== input.by.party) throw unknownTrade(input.tradeId);
+          if (input.by !== 'support' && trade.sellerId !== input.by.party && trade.buyerId !== input.by.party)
+            throw unknownTrade(input.tradeId);
           if (trade.escrowKind !== 'contract' || !trade.contract?.dealId) {
             throw new P2pError('This order is not held by a contract deal', 'p2p.escrow_deal_mismatch');
           }
