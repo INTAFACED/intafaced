@@ -129,16 +129,20 @@ describe('Venue locked cell on a phone (#12569)', () => {
     expect(td.querySelector('[data-testid="source-venue-split"] [data-part="collateral"]')?.textContent).toBe('Collateral 2,466.52');
   });
 
-  it('keeps open-order lock notes and unknown-split notes inside the same single block', () => {
+  // Catches: "The venue does not say what holds this lock" above the open order that holds all of it.
+  it('says the lock is unexplained only for what the open orders leave over, inside the same single block', () => {
+    const order = { id: 'order:0xaa:btc-usdc:abc', symbol: 'BTC-USDC', side: 'buy' as const, locked: '20' };
+    const row = { asset: 'USDC', free: '480', locked: '20', total: '500', withdrawable: '480', split: null, orders: [order] };
+    expect(renderLockedCells([row])[0]?.querySelector('[data-testid="source-venue-split-unknown"]')).toBeNull();
     const [td] = renderLockedCells([
       {
         asset: 'USDC',
-        free: '480',
-        locked: '20',
+        free: '470',
+        locked: '30',
         total: '500',
-        withdrawable: '480',
+        withdrawable: '470',
         split: null,
-        orders: [{ id: 'order:0xaa:btc-usdc:abc', symbol: 'BTC-USDC', side: 'buy', locked: '20' }],
+        orders: [order],
       },
     ]);
     if (!td) throw new Error('expected locked cell');

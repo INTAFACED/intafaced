@@ -1,4 +1,4 @@
-import { MarketSpark } from '../../../shared/MarketSpark';
+import { drawsSpark, MarketSpark } from '../../../shared/MarketSpark';
 import { useState } from 'react';
 import { ChipGroup, Coin, Note, Row, Rows, Skel } from '@intafaced/ui/app';
 import { assetName, homeCopy } from './copy';
@@ -102,7 +102,7 @@ export function HomeMarkets({
                   name={symbolText(item)}
                   sub={`${venueNote(item.symbol, shared, main)}${assetName(marketName(item.base), home) ?? (item.perp ? t('Perpetual') : t('Spot'))}`}
                   trailing={
-                    line && line.length > 1 ? (
+                    drawsSpark(line) ? (
                       <span role="img" aria-label={t('{asset}, last day', { asset: marketName(item.base) })}>
                         <MarketSpark opening={venueRow?.opening} times={venueRow?.times} points={line} trend={trend} />
                       </span>

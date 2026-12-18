@@ -4,7 +4,7 @@ export { classifyRefusal, num, splitNumber, refusalCopy, useDataEnv, everyMarket
 export type { Candle, Decimal, Holding, Loadable, MarketRow, PortfolioSummary, TickerRow } from '../../../data';
 export { add, dec, decOrNull, ratio, roundScaled, str, sub, times, toFixedString } from '../../../data/decimal';
 export { computeMovers, PAR_ASSETS } from '../../../data/derive';
-export { marketCoin, marketName } from '../../../data/market-name';
+export { marketCoin, marketName, marketVenue, sharedNames } from '../../../data/market-name';
 
 export { tickerSource } from '../../../data/queries';
 export { useSource } from '../../../data/hooks';

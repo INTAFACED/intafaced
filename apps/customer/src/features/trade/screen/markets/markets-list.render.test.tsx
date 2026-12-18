@@ -50,6 +50,17 @@ const list = (entries: Entry[]) =>
     </TestSessionProvider>,
   );
 
+// Catches: the list drawing the venue's own prefix ("xyz:GOLD"), or dropping it where two listings would read the same.
+it('names a venue-listed market without its prefix unless another reads the same', () => {
+  const perp = (base: string, readsLikeAnother = false): Entry => ({
+    ...entry(base, true),
+    perp: { maxLeverage: null, funding1h: null, openInterest: null },
+    readsLikeAnother,
+  });
+  const names = (entries: Entry[]) => [...list(entries).matchAll(/data-testid="mkt-name__ticker">([^<]*)</g)].map((found) => found[1]);
+  expect(names([perp('xyz:TSLA'), perp('xyz:GOLD', true), perp('GOLD')])).toEqual(['TSLA', 'xyz:GOLD', 'GOLD']);
+});
+
 describe('the paused note on the markets list', () => {
   it('is not on the page when no listed market is paused', () => {
     const html = list([entry('PURR', true)]);
