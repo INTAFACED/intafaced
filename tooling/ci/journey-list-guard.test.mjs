@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { drops, judge, retireLine, retirements } from './journey-list-guard.mjs';
+import { manifestsAt, moneyRule } from './journey-verdict.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, 'tooling', 'ci', 'journey-list-guard.mjs');
@@ -106,6 +107,61 @@ test('a retirement line in code, in a comment, indented, or naming another step 
     assert.equal(v.ok, false, body);
   }
   assert.deepEqual(retirements(`journey-retired: ${step} (OWNER 1)`).problems, [`journey-retired: ${step} (OWNER 1)`]);
+});
+
+// Catches: a hand edit that loses a slice a step names, or misspells the service it touches, so the step reads as touching no money.
+test('planted: an entry a step names is dropped, doubled, emptied of its list or touches code that does not exist', async () => {
+  const id = target.steps[0].slices[0] ?? JOURNEYS.flatMap((j) => j.steps.flatMap((st) => st.slices))[0];
+  const at = SLICES.findIndex((s) => s.id === id);
+  const exists = (dir) => existsSync(join(ROOT, dir));
+  const plant = async (slices) => (await judge({ base: JOURNEYS, head: JOURNEYS, slices, slicesBase: SLICES, exists, body: '' })).lines;
+  const entry = (change) => SLICES.map((s, i) => (i === at ? { ...s, ...change } : s));
+  assert.deepEqual(await plant(SLICES), []);
+  assert.deepEqual(await plant(entry({ touches: ['svc-ledger', 'packages/ledger-client', 'customer: more'] })), []);
+  assert.match((await plant(SLICES.filter((s) => s.id !== id)))[0], new RegExp(`names a slice that isn't in .*: ${id}$`));
+  assert.match((await plant([...SLICES, SLICES[at]]))[0], new RegExp(`one used twice \\("${id}"\\)`));
+  assert.match((await plant(entry({ touches: undefined })))[0], new RegExp(`${id} has no touches list`));
+  for (const typo of ['svc-legder', 'packages/ledger-clent', 'ledger'])
+    assert.match(
+      (await plant(entry({ touches: [typo] })))[0],
+      new RegExp(`${id} touches "${typo}", which is no service, package or screen here`),
+    );
+});
+
+// Catches: a slice and every reference to it vanishing together, which left four money steps unprotected while every check passed.
+test('planted: a step loses its money protection when its slice and the reference to it vanish together, or its slice stops touching money', async () => {
+  const manifests = manifestsAt(ROOT);
+  const money = moneyRule({ journeys: JOURNEYS, slices: SLICES, manifests });
+  const step = (j) => j.steps.find((st) => money[`${j.id}#${st.n}`] && st.slices.length === 1);
+  const j = JOURNEYS.find((x) => !x.parked && !x.deferred && step(x));
+  const [n, id] = [step(j).n, step(j).slices[0]];
+  const said = `${j.id} #${n} is a money step on the base and this pull request stops that`;
+  const ask = (head, slices, body = '') => judge({ base: JOURNEYS, head, slices, slicesBase: SLICES, manifests, body });
+  const vanished = copy().map((x) => ({ ...x, steps: x.steps.map((st) => ({ ...st, slices: st.slices.filter((s) => s !== id) })) }));
+  const without = SLICES.filter((s) => s.id !== id);
+  for (const [head, slices] of [
+    [vanished, without],
+    [JOURNEYS, SLICES.map((s) => (s.id === id ? { ...s, touches: ['customer: more'] } : s))],
+  ]) {
+    const v = await ask(head, slices);
+    assert.equal(v.ok, false);
+    assert.ok(v.lines.includes(said), v.lines.join('\n'));
+    const line = /Money-unmarked: .*$/.exec(v.lines.at(-1))[0];
+    assert.ok((await ask(head, slices, line.replace(/<.*>/, 'this slice is now a screen with no balance on it'))).ok, 'a reason is enough');
+    for (const bad of [line.replace(/\(.*/, ''), line.replace(/<.*>/, ' '), '`' + line + '`', line.replace(`${j.id} `, 'J-other-99 ')])
+      assert.equal((await ask(head, slices, bad)).ok, false, bad);
+    assert.ok(
+      (
+        await ask(
+          head,
+          slices,
+          `Money-unmarked: ${[...new Set(v.lines.flatMap((l) => /^J-[a-z0-9-]+/.exec(l) ?? []))].join(', ')} (moves no money)`,
+        )
+      ).ok,
+      'a whole journey at once',
+    );
+  }
+  assert.equal((await ask(JOURNEYS, SLICES)).ok, true);
 });
 
 test('a malformed journeys.json fails by name', async () => {
