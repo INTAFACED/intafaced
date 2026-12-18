@@ -203,6 +203,7 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     expect(posts).toEqual([]);
   });
 
+  // Catches: a buyer told to pay against a deal whose window has mostly or wholly run out.
   it('attaches only a locked deal carrying exactly the order’s terms, once', async () => {
     const { id } = await offer();
     const trade = await takeContract(id);
@@ -218,26 +219,19 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
       { orderRef: contractOrderRef(crypto.randomUUID()) },
       { paymentWindowSeconds: 60 },
       { state: 'open' as const },
+      { paymentDeadline: nowSeconds() - 60 },
+      { paymentDeadline: nowSeconds() + WINDOW - 121 },
+      { paymentDeadline: null },
     ])
       expect(await refusal(attach(deal(wrong)))).toBe('p2p.escrow_deal_mismatch');
-    const escrowed = await attach(deal());
+    const paymentDeadline = nowSeconds() + WINDOW - 60;
+    const escrowed = await attach(deal({ paymentDeadline }));
     expect(escrowed).toMatchObject({ status: 'escrowed', contract: { dealId: '7', sellerWallet: SELLER_WALLET } });
+    expect(escrowed.deadlineAt?.getTime()).toBe(paymentDeadline * 1000);
+    expect(escrowed.deadlines.paymentBy).toBe(new Date(paymentDeadline * 1000).toISOString());
     expect((await attach(deal())).status).toBe('escrowed');
     expect(await refusal(attach(deal({ dealId: '8' })))).toBe('p2p.escrow_deal_mismatch');
     expect(posts).toEqual([]);
-  });
-
-  // Catches: a buyer told to pay against a deal whose window has mostly or wholly run out.
-  it('refuses a deal locked too long ago, and takes the payment deadline from the contract', async () => {
-    const { id } = await offer();
-    const trade = await takeContract(id);
-    const attach = (d: ContractDealRead) => p2p.attachContractDeal({ tradeId: trade.id, actorId: SELLER, deal: d });
-    for (const paymentDeadline of [nowSeconds() - 60, nowSeconds() + WINDOW - 121, null])
-      expect(await refusal(attach(deal({ paymentDeadline })))).toBe('p2p.escrow_deal_mismatch');
-    const paymentDeadline = nowSeconds() + WINDOW - 60;
-    const escrowed = await attach(deal({ paymentDeadline }));
-    expect(escrowed.deadlineAt?.getTime()).toBe(paymentDeadline * 1000);
-    expect(escrowed.deadlines.paymentBy).toBe(new Date(paymentDeadline * 1000).toISOString());
   });
 
   // Catches: a deal that moved on before the order recorded it refused for good, its coins held with no control in the app.
