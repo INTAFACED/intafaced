@@ -120,6 +120,7 @@ export interface MerchantOpsDeps {
   readonly webhookRetry?: WebhookRetryLimit;
   readonly webhookSettings?: WebhookSettings;
   readonly webhookResolver?: WebhookResolver | undefined;
+  readonly webhookSecretKey?: Buffer | null;
   readonly disputeFundsLedger?: DisputeFundsLedger;
   readonly teamEmailInvite?: TeamEmailInviteLimit;
   readonly exportKick?: (jobId: string, run: () => Promise<boolean>) => void;
@@ -153,6 +154,7 @@ function makeParts(deps: MerchantOpsDeps) {
           retry: deps.webhookRetry,
           ...(deps.webhookSettings ? { settings: deps.webhookSettings } : {}),
           ...(deps.webhookResolver ? { resolver: deps.webhookResolver } : {}),
+          secretKey: deps.webhookSecretKey ?? null,
         }),
         notes: new OperatorNotes(sql),
       }
