@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { buildJourneys, driftLine, listDrift, parseJourneys, passedSteps, progress } from './roadmap.mjs';
 
 const JOURNEY = [
@@ -57,6 +59,7 @@ test('a test that passed only on its retry is not a pass on the scoreboard (CI r
   assert.deepEqual([...passedSteps(report)], ['J-cex-spot-01#1']);
 });
 
+// Catches: a step naming a slice the list lacks losing it in silence, and so counting as touching no money.
 test('the list follows the words with no slice specs to read, and a slice the list lacks is refused, never dropped', () => {
   const dir = mkdtempSync(join(tmpdir(), 'roadmap-'));
   const write = (text) => writeFileSync(join(dir, 'modules/cex-spot/acceptance/journeys.md'), text);
@@ -85,6 +88,18 @@ test('the list follows the words with no slice specs to read, and a slice the li
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// Catches: --progress dying on output past node's 1 MiB default, as it did when the log outgrew it (#10966).
+test("--progress reads main's whole 120-day log, past node's 1 MiB default", () => {
+  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const run = spawnSync(process.execPath, ['tooling/scripts/roadmap.mjs', '--progress', 'HEAD'], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  assert.doesNotMatch(run.stderr, /ENOBUFS/);
+  assert.equal(run.status, 0, run.stderr.slice(0, 500));
 });
 
 test('--progress counts the steps a report passed, and says so when none was given', () => {
