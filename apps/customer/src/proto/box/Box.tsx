@@ -1,5 +1,6 @@
 import '@intafaced/ui/app/parts-shared.css';
 import './box.css';
+import './controls.css';
 import { Fragment, useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Coin, Icon, Key, SearchInput, type IconName } from '@intafaced/ui/app';
 import { num } from '../../data/figures';
@@ -12,9 +13,9 @@ import {
   actionsFor,
   coinOfThing,
   exists,
-  isStarred,
   keyOf,
   keyProblem,
+  rankedActions,
   nameOf,
   openOf,
   setStars,
@@ -24,6 +25,10 @@ import {
   type FormSpec,
   type Thing,
 } from './actions';
+import { Hints } from './Hints';
+import { digitOf, heldOf } from './keyboard';
+import { ScrollBar } from './ScrollBar';
+import { registerChosen, shortcut, watchAccents } from './shortcuts';
 import { LOST, selectedIndex, type Held } from './selection';
 import { installDemoHooks } from './demo-hooks';
 import { actResult, normalizeAmountToken, often, search, takers, thingResult, type Result } from './search';
@@ -53,7 +58,7 @@ import {
   registerMenuInput,
   registerPortal,
   registerReviewHost,
-  runInlineAction,
+  registerShortcuts,
   say,
   setQuery,
   leftOpen,
@@ -186,16 +191,17 @@ export function GlanceBody({ thing, hidden, big = false }: { thing: Thing; hidde
 
 function useWidgets(active: boolean): Thing[] {
   const w = useWorld();
+  const { watched: favourites } = useMine();
   return useMemo(() => {
     if (!active) return [];
     const out: Thing[] = w.positions.slice(0, 2).map((p) => ({ kind: 'position', symbol: p.symbol }));
     if (w.ready) out.push({ kind: 'balance', account: 'cash' });
-    const watched = w.coins.filter((c) => isStarred(c.coin));
+    const watched = favourites.flatMap((coin) => w.coins.find((c) => c.coin === coin) ?? []);
     const moved = [...w.coins].sort((a, b) => (n(b.change) > n(a.change) ? 1 : -1));
     for (const c of [...watched, ...moved])
       if (out.length < 4 && !out.some((t) => t.kind === 'coin' && t.coin === c.coin)) out.push({ kind: 'coin', coin: c.coin });
     return out;
-  }, [active, w]);
+  }, [active, w, favourites]);
 }
 
 type Group = { title: string | null; rows: Result[] };
@@ -327,10 +333,17 @@ function useMenuKey(thing: Thing | null, action?: string, active = true) {
   });
 }
 
-function secondActionOf(t: Thing | null): Action | null {
-  if (!t) return null;
-  const all = actionsFor(t);
-  return all[1] ?? all[0] ?? null;
+const rankOf = (e: KeyboardEvent): 1 | 2 | null => {
+  const held = heldOf(e.nativeEvent);
+  return e.key !== 'Enter' ? null : held === 'mod' ? 1 : held === 'alt' ? 2 : null;
+};
+const RANK_SIGNS = ['↵', `${MOD}↵`, MOD === '⌘' ? '⌥↵' : 'Alt ↵'];
+
+function useNumberSigns(held: boolean): boolean {
+  const [scrolled, setScrolled] = useState(false);
+  useWhenSet(held ? null : true, () => setScrolled(false));
+  useEventListener(held ? document : null, 'scroll', () => setScrolled(true), true);
+  return held && !scrolled;
 }
 
 const FIVE = 5;
@@ -409,6 +422,14 @@ function List({ active }: { active: boolean }) {
     else el.scrollIntoView({ block: 'nearest' });
   }, []);
 
+  registerChosen({ thing, text: lost ? null : (row?.card?.get ?? row?.label ?? (thing && nameOf(thing))), cards: widgets });
+  const signs = useNumberSigns(ui.open && ui.mod && !ui.menu);
+  const runRank = (rank: 1 | 2) => {
+    const action =
+      thing && rankedActions(thing, row?.kind === 'act' ? row.action : row?.kind === 'form' ? row.count.action : undefined)[rank];
+    if (thing && action) doAction(action.id, thing);
+  };
+
   const groupStarts = useMemo(() => {
     const starts: number[] = [];
     let cursor = first;
@@ -434,21 +455,8 @@ function List({ active }: { active: boolean }) {
 
     if (mod && !e.altKey && !e.shiftKey && e.key === 'Enter') {
       e.preventDefault();
-      if (!e.repeat && thing) {
-        const second = secondActionOf(thing);
-        if (second) doAction(second.id, thing);
-      }
+      if (!e.repeat) runRank(1);
       return;
-    }
-
-    if (((mod && e.shiftKey) || (e.altKey && !mod)) && e.key.length === 1 && thing) {
-      const action = actionsFor(thing).find((a) => keyOf(a) === e.key.toUpperCase());
-      if (action) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!e.repeat) runInlineAction(action.id, thing);
-        return;
-      }
     }
 
     if (mod && !e.altKey && !e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
@@ -475,7 +483,10 @@ function List({ active }: { active: boolean }) {
     }
 
     if (!plain) {
-      if (e.key === 'Enter') e.preventDefault();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (e.altKey && !mod && !e.shiftKey && !e.repeat) runRank(2);
+      }
       return;
     }
 
@@ -578,7 +589,7 @@ function List({ active }: { active: boolean }) {
                 }}
               >
                 <GlanceBody thing={t} hidden={hideBalances} />
-                {ui.mod && !ui.menu ? (
+                {signs ? (
                   <span className="bx-num">
                     <K>
                       {MOD}
@@ -722,6 +733,7 @@ function Foot({
             tabIndex={main ? undefined : -1}
             data-bx={main ? 'next' : 'do'}
             data-danger={danger || undefined}
+            data-hint={main ? (keys === '↵' ? 'Look at it first. Nothing is sent yet.' : 'Send it as shown here') : `${does} with Enter`}
             disabled={off}
             onClick={(e) => run?.(e.timeStamp)}
             onKeyDown={(e) => {
@@ -737,7 +749,14 @@ function Foot({
           </Key>
         ) : null}
         {thing && actionsFor(thing).length ? (
-          <Key variant="quiet" tabIndex={-1} data-bx="do" data-actions onClick={() => openMenu(thing, action)}>
+          <Key
+            variant="quiet"
+            tabIndex={-1}
+            data-bx="do"
+            data-actions
+            data-hint={`Everything you can do with ${nameOf(thing)}`}
+            onClick={() => openMenu(thing, action)}
+          >
             Actions <K>{MOD}K</K>
           </Key>
         ) : null}
@@ -807,7 +826,7 @@ function ActionMenu({ menu }: { menu: Menu }) {
         hint: set ? undefined : a.hint,
         danger: !set && a.danger,
         icon: a.icon,
-        right: key ? <K>{key}</K> : null,
+        right: key ? <K>{key}</K> : !set && RANK_SIGNS[all.indexOf(a)] ? <K>{RANK_SIGNS[all.indexOf(a)]}</K> : null,
         does,
         run: () => (set ? step({ action: a.id }) : doAction(a.id, thing)),
       };
@@ -1019,30 +1038,24 @@ function ActionMenu({ menu }: { menu: Menu }) {
             if (e.key === 'Enter') {
               e.preventDefault();
               if (e.repeat) return;
-              if (mod && !chosen) {
-                const second = secondActionOf(thing);
-                if (second) {
+              const rank = rankOf(e);
+              if (rank && !set) {
+                const action = all[rank];
+                if (action) {
                   setUi({ menu: null });
-                  doAction(second.id, thing);
+                  doAction(action.id, thing);
                 }
                 return;
               }
               if (mod) return;
               if (chosen) keep();
               else shown[at]?.run();
-            } else if (((mod && e.shiftKey) || (e.altKey && !mod)) && e.key.length === 1 && !chosen) {
-              const action = all.find((a) => keyOf(a) === e.key.toUpperCase());
-              if (action) {
-                e.preventDefault();
-                e.stopPropagation();
-                if (!e.repeat) runInlineAction(action.id, thing);
-              }
             } else if (chosen) {
               if (e.key === 'Backspace' && !menu.typed) remove();
-            } else if (mod && !e.altKey && !e.shiftKey && /^[1-9]$/.test(e.key)) {
+            } else if (mod && !e.altKey && !e.shiftKey && digitOf(e)) {
               e.preventDefault();
               e.stopPropagation();
-              if (!e.repeat) shown[Number(e.key) - 1]?.run();
+              if (!e.repeat) shown[digitOf(e)! - 1]?.run();
             } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && shown.length) {
               e.preventDefault();
               const nextIdx = e.key === 'ArrowDown' ? Math.min(shown.length - 1, at + 1) : Math.max(0, at - 1);
@@ -1094,7 +1107,7 @@ function Price({ value }: { value: string }) {
 
 const Head = ({ title, coin, icon, right }: { title: string; coin?: string; icon?: IconName; right?: ReactNode }) => (
   <div className="bx-crumb">
-    <Key variant="quiet" aria-label="One step back" onClick={back}>
+    <Key variant="quiet" data-hint-keys={`${MOD}[`} aria-label="One step back" onClick={back}>
       <Icon name="back" small />
     </Key>
     <Mark coin={coin} icon={icon} />
@@ -1796,6 +1809,7 @@ function Dialog({ open }: { open: boolean }) {
           </Fragment>
         ) : null}
         {ui.menu ? <ActionMenu menu={ui.menu} /> : null}
+        <ScrollBar />
       </div>
     </div>
   );
@@ -1811,6 +1825,8 @@ export function Box() {
     },
   );
   useWhenSet(true, () => {
+    registerShortcuts(shortcut);
+    watchAccents();
     listenForKeys();
     const end = beginWait();
     void startWorld()
@@ -1824,6 +1840,7 @@ export function Box() {
     <>
       <Dialog open={open} />
       {page ? <PageMenuView /> : null}
+      <Hints />
       <Toasts />
     </>
   );

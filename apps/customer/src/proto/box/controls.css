@@ -1,0 +1,109 @@
+.bx .bx-gl .bx-w {
+  transition: background-color 0.1s ease-out;
+}
+:root[data-bx-pointer] .bx .bx-gl .bx-w:hover {
+  transition: none;
+}
+:root[data-bx-pointer] .bx .bx-gl .bx-w:hover:not([aria-selected='true']) {
+  background-color: color-mix(in srgb, var(--app-text-1) 8%, transparent);
+}
+
+.bx .bx-num {
+  animation: bx-num-in 0.15s 0.4s ease-out both;
+}
+@keyframes bx-num-in {
+  from {
+    opacity: 0;
+    translate: 100% 0;
+  }
+}
+
+.bx button:not([data-bx='row'], [role='switch'], .bx-foot button) {
+  transition:
+    background-color 0.15s ease-out,
+    opacity 0.15s ease-out;
+}
+.bx button:not([data-bx='row'], [role='switch'], .bx-foot button):is(:hover, :active) {
+  transition-duration: 0s;
+}
+.bx
+  button:not(
+    :is([data-bx='row'], [data-bx='field'], [data-bx='ask'], [data-bx='swatch']),
+    [role='switch'],
+    [aria-pressed='true'],
+    .bx-foot button
+  ):hover {
+  background-color: color-mix(in srgb, var(--app-text-1) 8%, transparent);
+}
+.bx button:not([data-bx='row'], [role='switch'], .bx-foot button):active {
+  opacity: 0.8;
+  transform: none;
+}
+
+.bx :is(.bx-body, .bx-actlist) {
+  scrollbar-width: none;
+}
+.bx-bar {
+  position: absolute;
+  z-index: 4;
+  inline-size: 6px; /* look-drift-allow: measured, 19 Dec */
+  border-radius: var(--app-r-round);
+  background: color-mix(in srgb, var(--app-text-1) 30%, transparent);
+  touch-action: none;
+  transition:
+    opacity 0.3s ease-out,
+    inline-size 0.18s 2s ease-out;
+}
+.bx-bar[data-state='hidden'] {
+  opacity: 0;
+  pointer-events: none;
+}
+.bx-bar[data-state='visible'] {
+  transition:
+    opacity 0s,
+    inline-size 0.18s 2s ease-out;
+}
+.bx-bar[data-state='visible']:is(:hover, :active) {
+  inline-size: 11px; /* look-drift-allow: measured, 19 Dec */
+  transition:
+    opacity 0s,
+    inline-size 0.18s ease-out;
+}
+
+.bx-hints {
+  position: fixed;
+  inset: 0;
+  z-index: 71;
+  pointer-events: none;
+}
+.bx-tip {
+  position: absolute;
+  inset: 0 auto auto 0;
+  inline-size: max-content;
+  max-inline-size: calc(100% - var(--app-sp-5));
+  padding-block: var(--app-sp-1);
+  padding-inline: var(--app-sp-2);
+  border-radius: var(--app-r-chip);
+  background: var(--app-raised);
+  color: var(--app-text-1);
+  box-shadow: var(--app-hair-inset-2);
+  animation: bx-tip-in 0.1s ease-out;
+}
+.bx-tip[data-leaving] {
+  opacity: 0;
+  transition: opacity 0.25s ease-out;
+}
+@keyframes bx-tip-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bx .bx-gl .bx-w,
+  .bx button,
+  .bx-bar,
+  .bx-tip {
+    animation: none !important;
+    transition: none !important;
+  }
+}

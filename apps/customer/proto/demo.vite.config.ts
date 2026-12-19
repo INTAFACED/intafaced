@@ -42,7 +42,8 @@ function wallet(now: number, address: string) {
 
 function keepKeys() {
   const keep = (e: KeyboardEvent) => {
-    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+    const k = e.key.toLowerCase() === 'k' || (e.code === 'KeyK' && !/^[!-~]$/.test(e.key));
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && k) {
       if (kept.typed === '' && !e.repeat) kept.menu = !kept.menu;
       kept.typed ??= '';
     } else if (kept.typed !== null && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.length === 1) kept.typed += e.key;
