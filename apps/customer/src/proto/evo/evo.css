@@ -37,7 +37,7 @@
   inset: 0;
   display: grid;
   grid-template-columns: 60px minmax(0, 1fr);
-  grid-template-rows: 40px minmax(0, 1fr) 22px;
+  grid-template-rows: 44px minmax(0, 1fr) 20px;
   grid-template-areas: 'rail top' 'rail main' 'rail keys';
   color: var(--ink);
   font: 400 12.5px/1.4 var(--evo-num);
@@ -1137,7 +1137,7 @@ td.evo-actions > * + * {
   gap: 6px;
   padding: 6px;
   grid-template-columns: minmax(0, 1fr) var(--book) var(--form);
-  grid-template-rows: 34px minmax(0, 1fr) clamp(196px, 31%, 300px);
+  grid-template-rows: 32px minmax(0, 1fr) clamp(196px, 31%, 300px);
   grid-template-areas: 'strip strip form' 'chart book form' 'pos pos form';
 }
 @media (min-width: 1380px) {
@@ -1323,7 +1323,7 @@ td.evo-actions > * + * {
   padding-inline: 8px;
   border-block: 1px solid var(--hair);
   background: rgba(255, 255, 255, 0.02);
-  font-size: 11px;
+  font-size: 12px;
 }
 .evo-book__last {
   font-size: 16px;
@@ -1957,12 +1957,12 @@ td.evo-actions > * + * {
 /* Home */
 .evo-home {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 300px 300px;
-  grid-template-rows: 64px 218px minmax(0, 1fr);
+  grid-template-rows: 64px 215px minmax(0, 1fr);
   grid-template-areas: 'band band band band' 'chart chart money moving' 'pos pos bal act';
 }
 @media (min-height: 860px) {
   .evo-home {
-    grid-template-rows: 64px 240px minmax(0, 1fr);
+    grid-template-rows: 64px 232px minmax(0, 1fr);
   }
 }
 .evo-expo {
