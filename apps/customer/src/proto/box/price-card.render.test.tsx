@@ -40,6 +40,7 @@ let broken = false;
 const answer = (input: RequestInfo | URL) => {
   const url = new URL(String(input), 'http://x');
   asked.push(url.pathname + url.search);
+  if (url.pathname.endsWith('/tickers')) return Promise.resolve(Response.json({ value: {} }));
   if (!url.pathname.endsWith('/chart-candles') || broken) return Promise.resolve(new Response('{}', { status: 503 }));
   const value = barsFrom(STEP[url.searchParams.get('interval')!]!, Number(url.searchParams.get('limit')), (i) => 1000 + i);
   return Promise.resolve(Response.json({ value, asOf: new Date(NOW).toISOString(), test: true }));
