@@ -387,7 +387,10 @@ function KeyBar({ path }: { path: string }) {
               <Kbd>S</Kbd> review
             </span>
             <span>
-              <Kbd>F</Kbd> flatten review
+              <Kbd>F</Kbd> close all review
+            </span>
+            <span className="wb-dim" data-tip="B, S, F, L and T are the trial's default keys, not a final choice">
+              trial keys
             </span>
           </>
         )}
