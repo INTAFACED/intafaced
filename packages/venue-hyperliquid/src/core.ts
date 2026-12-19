@@ -319,6 +319,8 @@ export abstract class HyperliquidCore {
       scheduledCancel: { minLeadMs: HL_SCHEDULED_CANCEL.minLeadMs, firesPerDay: HL_SCHEDULED_CANCEL.firesPerDay },
       ordersPerAction: HL_ORDERS_PER_ACTION,
       replacesCarryBuilderFee: false,
+      // External: Hyperliquid's "Modify an order": without `always_place`, a replacement that is good till cancelled has its time in force overridden to ALO.
+      replacedOrdersPostOnly: true,
       withdrawalAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
       subAccountTransferAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
       withdrawalChainId: HL_TESTNET_BRIDGE_CHAIN_ID,

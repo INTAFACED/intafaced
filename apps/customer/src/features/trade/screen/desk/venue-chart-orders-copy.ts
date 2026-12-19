@@ -39,6 +39,7 @@ export const chartOrdersCopy = defineCopy('trade.desk.chart-orders', {
   'Review move': 'Review the replacement',
   'Move line': 'Replace {side} {amount} {asset} at {from} with the same order at {to}.',
   'Move note': 'The order at the old price is cancelled only when you confirm the new one, in one signed action.',
+  'Move post only': 'On this venue a moved order becomes post only: it rests on the book and never trades at once.',
   'Move lock': 'The venue locks {lock} for the new order.',
   Moved: 'The order now rests at {price} as order {id}. The venue locks {lock} for it.',
   'Move unknown': 'We couldn’t confirm the replacement. Check your open orders before you move it again.',
