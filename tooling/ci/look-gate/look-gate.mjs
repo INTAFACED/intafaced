@@ -25,6 +25,11 @@ export { LOADING };
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const VIEWPORTS = { phone: { width: 390, height: 844 }, computer: { width: 1440, height: 900 } };
 
+export const pictureSizes = (widths = []) => ({
+  ...VIEWPORTS,
+  ...Object.fromEntries(widths.map((width) => [`wide-${width}`, { width, height: 1440 }])),
+});
+
 /**
  * External: The gate's browser: the machine's Chromium when LOOK_GATE_CHROMIUM names one, else Playwright's. A 2D canvas is drawn
  * in software: on the GPU path a chart's dotted last-price line, where it crosses the candles' tops, came out up to 4
@@ -75,7 +80,11 @@ function args(argv) {
     else if (a === '--before') out.before = resolve(argv[++i]);
     else if (a === '--after') out.after = resolve(argv[++i]);
     else if (a === '--parent') out.parent = resolve(argv[++i]);
-    else throw new Error(`unknown argument ${a}`);
+    else if (a === '--widths') {
+      out.widths = argv[++i].split(',').map(Number);
+      if (out.widths.some((w) => !(Number.isInteger(w) && w >= 320 && w <= 5120)))
+        throw new Error(`--widths wants whole widths from 320 to 5120, got ${argv[i]}`);
+    } else throw new Error(`unknown argument ${a}`);
   }
   if (out.pr && !out.before) throw new Error('--pr needs --before <the base build of apps/customer/dist>');
   return out;
@@ -1021,9 +1030,9 @@ async function checkVariant(browser, origin, target, name, setup, opts, side = n
   return row;
 }
 
-async function picture(browser, origin, target, vpName, side = null, { captureHeadings = false } = {}) {
+async function picture(browser, origin, target, vpName, side = null, { captureHeadings = false, sizes = VIEWPORTS } = {}) {
   const context = await browser.newContext({
-    viewport: VIEWPORTS[vpName],
+    viewport: sizes[vpName],
     deviceScaleFactor: 1,
     reducedMotion: 'reduce',
     timezoneId: 'UTC',
@@ -1139,6 +1148,7 @@ async function prMain(opts) {
   if (!existsSync(join(ROOT, I18N_FIXTURES)))
     throw new Error(`no @intafaced/i18n build for the 130% copy pass (${I18N_FIXTURES}): pnpm --filter @intafaced/i18n build`);
   const [k, n] = opts.shard;
+  const sizes = pictureSizes(opts.widths);
   const identicalBuild = !opts.parent && sameBuildDir(sides.before, sides.after);
   if (identicalBuild) {
     const rooms = [...(opts.routes ?? [...customerRoutes(), KIT_ROUTE]), ...venueTargets(opts.routes, null)].filter(
@@ -1238,10 +1248,10 @@ async function prMain(opts) {
   await withSides(['before', 'after'], async (origin) => {
     const ordered = targets.map((t, i) => ({ t, i })).sort((a, b) => Number(Boolean(b.t.venue)) - Number(Boolean(a.t.venue)));
     const shotTasks = ['before', 'after'].flatMap((side) =>
-      ordered.flatMap(({ t, i }) => Object.keys(VIEWPORTS).map((vp) => ({ side, i, t, vp }))),
+      ordered.flatMap(({ t, i }) => Object.keys(sizes).map((vp) => ({ side, i, t, vp }))),
     );
     const shotOut = await pool(shotTasks, ({ side, t, vp }) =>
-      picture(browser, origin, t, vp, side, { captureHeadings: side === 'before' }),
+      picture(browser, origin, t, vp, side, { captureHeadings: side === 'before', sizes }),
     );
     shots = {
       before: Array.from({ length: targets.length }, () => ({})),
@@ -1256,7 +1266,7 @@ async function prMain(opts) {
       }
     });
     const candidates = targets.flatMap((t, i) => {
-      const vps = Object.keys(VIEWPORTS).filter((vp) => picturesDiffer(shots.before[i][vp], shots.after[i][vp]).differ);
+      const vps = Object.keys(sizes).filter((vp) => picturesDiffer(shots.before[i][vp], shots.after[i][vp]).differ);
       return vps.length ? [{ t, i, vps }] : [];
     });
     again = {
@@ -1267,7 +1277,7 @@ async function prMain(opts) {
       const againTasks = ['before', 'after'].flatMap((side) =>
         candidates.flatMap((c, idx) => c.vps.map((vp) => ({ side, idx, i: c.i, t: c.t, vp }))),
       );
-      const againOut = await pool(againTasks, ({ side, t, vp }) => picture(browser, origin, t, vp, side));
+      const againOut = await pool(againTasks, ({ side, t, vp }) => picture(browser, origin, t, vp, side, { sizes }));
       againTasks.forEach((task, kIdx) => (again[task.side][task.idx][task.vp] = againOut[kIdx]));
     }
     const confirmed = new Set();
@@ -1283,7 +1293,7 @@ async function prMain(opts) {
   const manifest = [];
   targets.forEach((t, i) => {
     const views = [];
-    for (const vp of Object.keys(VIEWPORTS)) {
+    for (const vp of Object.keys(sizes)) {
       const a = shots.before[i][vp];
       const b = shots.after[i][vp];
       if (!confirmed.has(`${i}|${vp}`)) continue;
@@ -1769,6 +1779,17 @@ async function selfTest() {
     ],
     'the signed-in desk is drawn as the seeded trader, as a new tester with no wallet, and in each desk state',
   );
+  eq(
+    Object.entries(pictureSizes([2560, 5120])).map(([name, { width }]) => [name, width]),
+    [
+      ['phone', 390],
+      ['computer', 1440],
+      ['wide-2560', 2560],
+      ['wide-5120', 5120],
+    ],
+    '--widths draws every room wider too, beside the two sizes every pull request is drawn at',
+  );
+  eq(Object.keys(pictureSizes()), ['phone', 'computer'], 'a pull request draws the two sizes alone');
   eq(roomName('/'), 'root', 'root room');
   const api = (path, method = 'GET', body = null, signedIn = true) => fixtureAnswer('http://x' + path, method, body, { signedIn });
   eq(api('/api/identity/trpc/auth.refresh', 'POST', '{}')?.json.result.data.userId, world.session(0).userId, 'signed in');
