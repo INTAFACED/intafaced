@@ -133,7 +133,12 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Flatten review checking':
     'This close was already sent and the venue has not said what became of it. Confirming asks again for that same close; it never sends a second one.',
   'Flatten review refuses': 'The venue says it would refuse this close now: {detail}',
-  'Flatten review cancels': 'Orders it cancels',
+  'Flatten review legs': 'What it closes and cancels',
+  'Flatten review cancel': 'Cancel {symbol} · {side} {amount} at {price}',
+  'Flatten review worst': 'No worse than {price} {asset}',
+  'Flatten review venue fee': 'venue’s fee {fee}',
+  'Flatten review our fee': 'ours {fee}',
+  'Flatten review how': 'Each close is reduce-only, at the market.',
   'Flatten review stays': {
     one: '{count} open order stays: {venue} names it without an id it can be cancelled by here.',
     other: '{count} open orders stay: {venue} names them without an id they can be cancelled by here.',

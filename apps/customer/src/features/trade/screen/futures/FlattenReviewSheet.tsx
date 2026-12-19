@@ -37,6 +37,7 @@ export function FlattenReviewSheet({
   const amount = useBalance();
   const only = shown.ask.retry?.symbol ?? shown.ask.only;
   const cancels = shown.legs.filter((l) => l.kind === 'cancel');
+  const closes = shown.legs.length > cancels.length;
   const fee = (value: VenuePreview['venueFee'] | undefined) =>
     value?.known ? `${amount(displayAmount(value.value.amount))} ${value.value.asset}` : v('Not known');
   const close = (leg: CloseLeg) => {
@@ -45,57 +46,37 @@ export function FlattenReviewSheet({
     const quote = shown.quotes.get(leg.id);
     const fees = quote && 'fees' in quote ? quote.fees : null;
     return (
-      <section
-        key={leg.id}
-        className="lt-stack"
-        data-review-close={leg.symbol}
-        data-checking={leg.checking || undefined}
-        aria-label={t('Flatten review close', { symbol: leg.symbol, side: word(v, 'side', leg.position.side) })}
-      >
-        <h3 className="lt-panel-title">{t('Flatten review close', { symbol: leg.symbol, side: word(v, 'side', leg.position.side) })}</h3>
+      <li key={leg.id} data-review-close={leg.symbol} data-checking={leg.checking || undefined}>
+        <span className="lt-num">
+          {t('Flatten review close', { symbol: leg.symbol, side: word(v, 'side', leg.position.side) })}
+          {' · '}
+          <span data-line="close-side" data-value={intent.side}>
+            {word(v, 'side', intent.side)}
+          </span>{' '}
+          <span data-line="close-size" data-value={intent.amount}>
+            {amount(displayAmount(intent.amount))} {market?.baseAsset}
+          </span>
+        </span>
+        <span className="lt-hint">
+          <span data-line="worst-price" data-value={intent.price}>
+            {t('Flatten review worst', { price: displayAmount(intent.price), asset: market?.quoteAsset ?? '' })}
+          </span>
+          {' · '}
+          <span data-line="venue-fee">{t('Flatten review venue fee', { fee: fee(fees?.venueFee) })}</span>
+          {' · '}
+          <span data-line="builder-fee">{t('Flatten review our fee', { fee: fee(fees?.builderFee) })}</span>
+        </span>
         {leg.checking ? (
-          <p className="lt-quiet" role="status">
+          <p className="lt-hint" role="status">
             {t('Flatten review checking')}
           </p>
         ) : null}
-        <dl className="lt-kv">
-          <div>
-            <dt>{t('Close review size')}</dt>
-            <dd className="lt-num" data-line="close-size" data-value={intent.amount}>
-              {amount(displayAmount(intent.amount))} {market?.baseAsset}
-            </dd>
-          </div>
-          <div>
-            <dt>{t('Close review side')}</dt>
-            <dd data-line="close-side" data-value={intent.side}>
-              {t('Close review side value', { side: word(v, 'side', intent.side) })}
-            </dd>
-          </div>
-          <div>
-            <dt>{t('Close review worst')}</dt>
-            <dd className="lt-num" data-line="worst-price" data-value={intent.price}>
-              {displayAmount(intent.price)} {market?.quoteAsset}
-            </dd>
-          </div>
-          <div>
-            <dt>{v('Venue fee')}</dt>
-            <dd className="lt-num" data-line="venue-fee">
-              {fee(fees?.venueFee)}
-            </dd>
-          </div>
-          <div>
-            <dt>{v('Our builder fee')}</dt>
-            <dd className="lt-num" data-line="builder-fee">
-              {fee(fees?.builderFee)}
-            </dd>
-          </div>
-        </dl>
         {quote && 'refuses' in quote ? (
           <p className="lt-callout lt-callout-warn" data-testid="flatten-review-refuses">
             {t('Flatten review refuses', { detail: quote.refuses })}
           </p>
         ) : null}
-      </section>
+      </li>
     );
   };
   return (
@@ -106,35 +87,33 @@ export function FlattenReviewSheet({
       confirmLabel={t('Flatten confirm')}
       asOf={shown.readAt}
     >
-      {shown.legs.map((leg) => (leg.kind === 'close' ? close(leg) : null))}
-      {cancels.length > 0 ? (
-        <section className="lt-stack" aria-label={t('Flatten review cancels')}>
-          <h3 className="lt-panel-title">{t('Flatten review cancels')}</h3>
-          <ul className="lt-stack">
-            {cancels.map((leg) => (
-              <li key={leg.id} className="lt-num" data-review-cancel={leg.order.venueClientOrderId}>
-                {t('Flatten cancel line', {
-                  symbol: leg.symbol,
-                  side: leg.order.side,
-                  amount: amount(displayAmount(leg.order.remaining)),
-                  price: displayAmount(orderPrice(leg.order)),
-                })}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      <ul className="lt-rows" aria-label={t('Flatten review legs')}>
+        {shown.legs.map((leg) => (leg.kind === 'close' ? close(leg) : null))}
+        {cancels.map((leg) => (
+          <li key={leg.id} className="lt-num" data-review-cancel={leg.order.venueClientOrderId}>
+            {t('Flatten review cancel', {
+              symbol: leg.symbol,
+              side: word(v, 'side', leg.order.side),
+              amount: amount(displayAmount(leg.order.remaining)),
+              price: displayAmount(orderPrice(leg.order)),
+            })}
+          </li>
+        ))}
+      </ul>
       {shown.stays > 0 ? (
-        <p className="lt-quiet" data-testid="flatten-review-stays">
+        <p className="lt-hint" data-testid="flatten-review-stays">
           {t('Flatten review stays', { count: shown.stays, venue: venueName })}
         </p>
       ) : null}
       {shown.readAt === null ? (
-        <p className="lt-quiet" role="status" data-testid="flatten-review-last-figures">
+        <p className="lt-hint" role="status" data-testid="flatten-review-last-figures">
           {t('Flatten review last figures')}
         </p>
       ) : null}
-      <p className="lt-quiet">{sessionSigns ? t('Flatten session signs') : t('Flatten wallet signs')}</p>
+      <p className="lt-hint">
+        {closes ? `${t('Flatten review how')} ` : null}
+        {sessionSigns ? t('Flatten session signs') : t('Flatten wallet signs')}
+      </p>
     </SendReviewSheet>
   );
 }

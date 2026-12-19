@@ -27,23 +27,15 @@ export function SendReviewSheet<A, T>({
   const { t } = venueCopy.useCopy();
   const checking = review.stage === 'checking';
   return (
-    <Sheet open title={title} onClose={review.close} closeButton={false}>
-      <div className="lt-stack" data-testid={testId}>
-        {review.changed ? (
-          <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-changed">
-            {t('Review changed')}
-          </p>
-        ) : null}
-        {children}
-        <AsOfLine asOf={asOf} />
-        {review.problem ? (
-          <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-problem">
-            {review.problem}
-          </p>
-        ) : null}
-        <p className="lt-quiet">{t('Review sends nothing')}</p>
-        <div className="lt-actions">
-          <Button tone="secondary" onKeyDown={aHeldKeyPressesNothing} onClick={review.close}>
+    <Sheet
+      open
+      title={title}
+      onClose={review.close}
+      closeButton={false}
+      testId={testId}
+      footer={
+        <>
+          <Button tone="secondary" data-autofocus="" onKeyDown={aHeldKeyPressesNothing} onClick={review.close}>
             {t('Cancel')}
           </Button>
           <Button
@@ -55,6 +47,24 @@ export function SendReviewSheet<A, T>({
           >
             {confirmLabel}
           </Button>
+        </>
+      }
+    >
+      <div className="lt-stack">
+        {review.changed ? (
+          <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-changed">
+            {t('Review changed')}
+          </p>
+        ) : null}
+        {review.problem ? (
+          <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-problem">
+            {review.problem}
+          </p>
+        ) : null}
+        {children}
+        <div className="lt-stack-tight">
+          <p className="lt-hint">{t('Review sends nothing')}</p>
+          <AsOfLine asOf={asOf} />
         </div>
       </div>
     </Sheet>
