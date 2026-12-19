@@ -796,7 +796,7 @@ function makeBook(
   const localRng = mulberry32(seed);
   const mid = n(lastStr);
   const step = tickStep(decimals);
-  const levels = 20;
+  const levels = 24;
   const asks: BookLevel[] = [];
   const bids: BookLevel[] = [];
 

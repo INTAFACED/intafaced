@@ -255,7 +255,7 @@ export function HomeView({
                       <tr key={p.symbol} data-bar-row="home-position" data-thing={`position:${p.symbol}`}>
                         <td>
                           <strong>{p.symbol}</strong>{' '}
-                          <span className="t-muted" style={{ fontSize: 10.5 }}>
+                          <span className="t-muted" style={{ fontSize: 11 }}>
                             {Math.round(p.leverageBps / 10_000)}x
                           </span>
                         </td>
@@ -391,7 +391,7 @@ export function HomeView({
                     <td className="t-muted">$0.00</td>
                     <td>{hide('$10.00')}</td>
                     <td>
-                      <span className="t-muted" style={{ fontSize: 10.5 }}>
+                      <span className="t-muted" style={{ fontSize: 11 }}>
                         Card
                       </span>
                     </td>

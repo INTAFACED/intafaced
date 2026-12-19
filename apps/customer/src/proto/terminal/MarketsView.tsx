@@ -294,7 +294,7 @@ export function MarketsView({ onKeyBar }: { onKeyBar: (s: KeyBarState) => void }
                     </span>
                   </td>
                   <td className="is-left">
-                    <span className="t-muted" style={{ fontSize: 10.5 }}>
+                    <span className="t-muted" style={{ fontSize: 11 }}>
                       {m.perp && m.spot ? `PERP ${m.maxLeverage}x · SPOT` : m.perp ? `PERP ${m.maxLeverage}x` : 'SPOT'}
                     </span>
                   </td>

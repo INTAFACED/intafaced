@@ -118,6 +118,36 @@ async function measureBar(browser, width, height) {
 
     const barNumEls = [...document.querySelectorAll('[data-bar-num]')];
     const barMarkEls = [...document.querySelectorAll('[data-bar-num="mark"]')];
+    const bookPanelRect = document.querySelector('[data-bar="book"]')?.getBoundingClientRect();
+    const firstAskRowRect = document.querySelector('[data-bar-row="book"][data-bar-side="ask"]')?.getBoundingClientRect();
+    const bookFirstRowOffsetPx = bookPanelRect && firstAskRowRect ? Math.round(firstAskRowRect.top - bookPanelRect.top) : 999;
+    const asksHalfRect = document.querySelector('[data-testid="term-book-asks"]')?.getBoundingClientRect();
+    const bidsHalfRect = document.querySelector('[data-testid="term-book-bids"]')?.getBoundingClientRect();
+    const clippedBookRows = [
+      ...[...document.querySelectorAll('[data-bar-row="book"][data-bar-side="ask"]')].filter((el) => {
+        const r = el.getBoundingClientRect();
+        return asksHalfRect && (r.top < asksHalfRect.top - 1 || r.bottom > asksHalfRect.bottom + 1);
+      }),
+      ...[...document.querySelectorAll('[data-bar-row="book"][data-bar-side="bid"]')].filter((el) => {
+        const r = el.getBoundingClientRect();
+        return bidsHalfRect && (r.top < bidsHalfRect.top - 1 || r.bottom > bidsHalfRect.bottom + 1);
+      }),
+    ].length;
+    const minDomFontPx = (() => {
+      let minPx = 999;
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (!node.textContent || !node.textContent.trim()) continue;
+        const el = node.parentElement;
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) continue;
+        const fs = parseFloat(getComputedStyle(el).fontSize) || 999;
+        if (fs < minPx) minPx = fs;
+      }
+      return minPx;
+    })();
     const sharedBar = {
       chromeHeight: Math.round(
         [...document.querySelectorAll('[data-bar="chrome"]')].reduce((s, el) => s + el.getBoundingClientRect().height, 0),
@@ -126,6 +156,9 @@ async function measureBar(browser, width, height) {
       hasBook: Boolean(document.querySelector('[data-bar="book"]')),
       bookAsks: document.querySelectorAll('[data-bar-row="book"][data-bar-side="ask"]').length,
       bookBids: document.querySelectorAll('[data-bar-row="book"][data-bar-side="bid"]').length,
+      bookFirstRowOffsetPx,
+      clippedBookRows,
+      minDomFontPx,
       hasTicket: Boolean(document.querySelector('[data-bar="ticket"]')),
       hasPositions: Boolean(document.querySelector('[data-bar="positions"]')),
       positionRows: document.querySelectorAll('[data-bar-row="position"]').length,

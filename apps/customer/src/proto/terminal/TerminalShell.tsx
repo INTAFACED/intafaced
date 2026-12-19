@@ -271,7 +271,7 @@ export function TerminalShell({ route }: { route: TerminalRoute }) {
               >
                 {keyBar.context}
               </span>
-              <span className="t-muted" style={{ fontSize: 10.5 }}>
+              <span className="t-muted" style={{ fontSize: 11 }}>
                 · Demo data only · Nothing sent without ⌘↵ in review
               </span>
             </div>

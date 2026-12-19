@@ -378,9 +378,28 @@ export function ProDeskView({
     }
   };
 
-  // Visible book levels: 16 at 1280×720, 18 at 1440×900 (CSS clips cleanly, we render 18)
-  const visibleAsks = book.asks.slice(0, 18).reverse();
-  const visibleBids = book.bids.slice(0, 18);
+  // Dynamically fit exact whole rows per side (zero half-cut edge rows, D4 book chrome = 48px <= 56px)
+  const bookAsksRef = useRef<HTMLDivElement | null>(null);
+  const [bookLevels, setBookLevels] = useState(() => (typeof window !== 'undefined' && window.innerHeight >= 820 ? 19 : 15));
+
+  useEffect(() => {
+    const el = bookAsksRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const update = () => {
+      const h = Math.floor(el.getBoundingClientRect().height);
+      if (h < 80) return;
+      const targetRowH = window.innerWidth >= 1400 ? 19 : 18;
+      const count = Math.max(8, Math.min(24, Math.floor(h / targetRowH)));
+      setBookLevels((prev) => (prev === count ? prev : count));
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [activePreset, bookTab]);
+
+  const visibleAsks = book.asks.slice(0, bookLevels).reverse();
+  const visibleBids = book.bids.slice(0, bookLevels);
 
   const applyPct = (pct: number) => {
     const avail = n(futuresFree);
@@ -418,8 +437,8 @@ export function ProDeskView({
                 title="Link colour group"
               />
               <span>{chartMarket.symbol}</span>
-              <span style={{ fontSize: 10, color: 'var(--t-text-3)', fontWeight: 500 }}>PERP · {chartMarket.maxLeverage}x</span>
-              <span style={{ fontSize: 10, color: 'var(--t-text-3)' }}>▾</span>
+              <span style={{ fontSize: 11, color: 'var(--t-text-3)', fontWeight: 500 }}>PERP · {chartMarket.maxLeverage}x</span>
+              <span style={{ fontSize: 11, color: 'var(--t-text-3)' }}>▾</span>
             </button>
 
             <span className="term-mark-price" data-bar-num="mark" data-flash={chartMarket.flash ?? undefined} data-testid="term-mark-price">
@@ -766,7 +785,7 @@ export function ProDeskView({
                           >
                             <td>
                               <strong>{p.symbol}</strong>{' '}
-                              <span className="t-muted" style={{ fontSize: 10.5 }}>
+                              <span className="t-muted" style={{ fontSize: 11 }}>
                                 {Math.round(p.leverageBps / 10_000)}x
                               </span>
                             </td>
@@ -1012,7 +1031,7 @@ export function ProDeskView({
                     DOM
                   </button>
                 </div>
-                <span className="t-mono t-muted" style={{ fontSize: 10.5 }}>
+                <span className="t-mono t-muted" style={{ fontSize: 11 }}>
                   {chartMarket.tickDecimals === 1 ? '0.1' : chartMarket.tickDecimals === 2 ? '0.01' : '0.001'}
                 </span>
               </div>
@@ -1042,7 +1061,7 @@ export function ProDeskView({
                     <span>Total</span>
                   </div>
                   <div className="term-book-body">
-                    <div className="term-book-half is-asks" data-testid="term-book-asks">
+                    <div ref={bookAsksRef} className="term-book-half is-asks" data-testid="term-book-asks">
                       {visibleAsks.map((lvl, idx) => (
                         <div
                           key={`a-${idx}`}
@@ -1110,7 +1129,7 @@ export function ProDeskView({
                 <strong style={{ fontSize: 12 }} data-testid="term-ticket-symbol">
                   {ticketMarket.symbol}
                 </strong>
-                {isPeeking ? <span style={{ fontSize: 10.5, color: 'var(--t-emerald)', fontWeight: 500 }}>Draft locked</span> : null}
+                {isPeeking ? <span style={{ fontSize: 11, color: 'var(--t-emerald)', fontWeight: 500 }}>Draft locked</span> : null}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 <button
@@ -1166,7 +1185,7 @@ export function ProDeskView({
                     <button
                       type="button"
                       className="term-mini-btn"
-                      style={{ height: 18, fontSize: 10.5 }}
+                      style={{ height: 18, fontSize: 11 }}
                       onClick={() => setLimitPrice(ticketMarket.last)}
                     >
                       Mid {ticketMarket.last}
@@ -1317,7 +1336,7 @@ export function ProDeskView({
                     <strong className={effectLine.tone === 'warn' ? 't-warn' : 't-up'}>{effectLine.value}</strong>
                   </div>
                 ) : null}
-                <div style={{ fontSize: 10.5, color: 'var(--t-text-3)', paddingTop: 1 }}>Estimate on demo data</div>
+                <div style={{ fontSize: 11, color: 'var(--t-text-3)', paddingTop: 1 }}>Estimate on demo data</div>
               </div>
 
               {/* Primary Review CTA — NEVER sends directly (M1) */}

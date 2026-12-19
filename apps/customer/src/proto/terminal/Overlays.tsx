@@ -82,7 +82,7 @@ export function AppearancePopover({ onClose }: { onClose: () => void }) {
               />
               <div>
                 <div style={{ fontSize: 11.5, fontWeight: 600 }}>{look.name}</div>
-                <div style={{ fontSize: 10.5, color: 'var(--t-text-3)' }}>{look.subtitle}</div>
+                <div style={{ fontSize: 11, color: 'var(--t-text-3)' }}>{look.subtitle}</div>
               </div>
             </button>
           ))}
@@ -135,7 +135,7 @@ export function AppearancePopover({ onClose }: { onClose: () => void }) {
             />
           </div>
           {appearance.customName ? (
-            <div style={{ fontSize: 10.5, color: 'var(--t-text-3)' }}>Stored locally in browser: {appearance.customName}</div>
+            <div style={{ fontSize: 11, color: 'var(--t-text-3)' }}>Stored locally in browser: {appearance.customName}</div>
           ) : null}
           {uploadErr ? <div style={{ fontSize: 11, color: 'var(--t-coral)' }}>{uploadErr}</div> : null}
 
@@ -157,7 +157,7 @@ export function AppearancePopover({ onClose }: { onClose: () => void }) {
               aria-label="Background strength"
               style={{ width: '100%', accentColor: 'var(--t-emerald)' }}
             />
-            <div style={{ fontSize: 10.5, color: 'var(--t-text-3)' }}>
+            <div style={{ fontSize: 11, color: 'var(--t-text-3)' }}>
               {appearance.reducedTransparency
                 ? 'Reduced transparency is active: surfaces stay solid.'
                 : 'Capped at 35% so live prices and tables stay on solid obsidian (>=4.5:1 contrast).'}
@@ -258,9 +258,9 @@ export function PanelGalleryPopover({
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, fontWeight: 600 }}>
                   <span>{p.name}</span>
-                  <span style={{ fontSize: 10.5, color: on ? 'var(--t-emerald)' : 'var(--t-text-3)' }}>{on ? 'Shown' : '+ Add'}</span>
+                  <span style={{ fontSize: 11, color: on ? 'var(--t-emerald)' : 'var(--t-text-3)' }}>{on ? 'Shown' : '+ Add'}</span>
                 </div>
-                <div style={{ fontSize: 10.5, color: 'var(--t-text-3)', marginTop: 2 }}>{p.desc}</div>
+                <div style={{ fontSize: 11, color: 'var(--t-text-3)', marginTop: 2 }}>{p.desc}</div>
               </button>
             );
           })}

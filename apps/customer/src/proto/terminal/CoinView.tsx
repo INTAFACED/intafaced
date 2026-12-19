@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ratio, times, toFixedString } from '../../data/decimal';
 import { num } from '../../data/figures';
 import { navigate } from '../../app/location';
@@ -97,8 +97,26 @@ export function CoinView({ asset, privacy, onKeyBar }: { asset: string; privacy:
   const estCoin = unit === 'coin' ? typed : px > 0n ? (ratio(typed, px) ?? 0n) : 0n;
   const estFee = ratio(times(estUsdc, n('5')), n('10000')) ?? 0n;
 
-  const visibleAsks = book.asks.slice(0, 16).reverse();
-  const visibleBids = book.bids.slice(0, 16);
+  const coinBookAsksRef = useRef<HTMLDivElement | null>(null);
+  const [coinBookLevels, setCoinBookLevels] = useState(() => (typeof window !== 'undefined' && window.innerHeight >= 820 ? 18 : 14));
+  useEffect(() => {
+    const el = coinBookAsksRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const update = () => {
+      const h = Math.floor(el.getBoundingClientRect().height);
+      if (h < 80) return;
+      const targetRowH = window.innerWidth >= 1400 ? 19 : 18;
+      const count = Math.max(8, Math.min(24, Math.floor(h / targetRowH)));
+      setCoinBookLevels((prev) => (prev === count ? prev : count));
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const visibleAsks = book.asks.slice(0, coinBookLevels).reverse();
+  const visibleBids = book.bids.slice(0, coinBookLevels);
 
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }} data-testid="term-coin-page">
@@ -365,7 +383,7 @@ export function CoinView({ asset, privacy, onKeyBar }: { asset: string; privacy:
           <div className="term-book-col">
             <div className="term-panel-bar">
               <strong style={{ fontSize: 11.5 }}>{market.symbol} Book</strong>
-              <span className="t-mono t-muted" style={{ fontSize: 10.5 }}>
+              <span className="t-mono t-muted" style={{ fontSize: 11 }}>
                 Live
               </span>
             </div>
@@ -375,7 +393,7 @@ export function CoinView({ asset, privacy, onKeyBar }: { asset: string; privacy:
               <span>Total</span>
             </div>
             <div className="term-book-body">
-              <div className="term-book-half is-asks">
+              <div ref={coinBookAsksRef} className="term-book-half is-asks">
                 {visibleAsks.map((lvl, i) => (
                   <div key={`ca-${i}`} className="term-book-row is-ask">
                     <div className="term-book-depth" style={{ width: `${lvl.depthPct}%` }} />
@@ -412,7 +430,7 @@ export function CoinView({ asset, privacy, onKeyBar }: { asset: string; privacy:
                   </button>
                 ))}
               </div>
-              <span className="t-mono t-muted" style={{ fontSize: 10.5 }}>
+              <span className="t-mono t-muted" style={{ fontSize: 11 }}>
                 Spot
               </span>
             </div>
