@@ -584,6 +584,12 @@ function sayError(title: string, sub?: string) {
   setUi({ toasts: [...ui.toasts.filter((x) => x.done || others.includes(x)), { id, title, sub, tone: 'error', sticky: true }] });
 }
 
+export function refuse(title: string, sub: string) {
+  const id = (toastId += 1);
+  setUi({ toasts: [...kept((x) => !!x.sticky), { id, title, sub, tone: 'error' }] });
+  setTimeout(() => dropToast(id), CONFIRMATION_MS);
+}
+
 function tellDemoOrder(key: string, spec: FormSpec) {
   if (typeof fetch !== 'function') return;
   fetch('/__demo/order', {
@@ -781,8 +787,7 @@ export function runInlineAction(action: string, t: Thing) {
   }
 }
 
-export function pick(r: Result) {
-  if (r.off) return;
+function chose(r: Result) {
   const searched = ui.open && top().v === 'list' && !ui.menu ? ui.query : '';
   if (searched.trim()) keepSearch(searched);
   recalling = null;
@@ -793,6 +798,17 @@ export function pick(r: Result) {
     countHere(r.id);
     startedFrom = r.id;
   }
+}
+
+export function reviewFilled(r: Result, spec: FormSpec) {
+  if (r.off) return;
+  chose(r);
+  openForm(spec, true, true);
+}
+
+export function pick(r: Result) {
+  if (r.off) return;
+  chose(r);
   if (r.kind === 'type') return setUi({ query: r.text, at: null });
   if (r.kind === 'keys') return togglePageKeys();
   if (r.kind === 'form') return openAction(r.spec);

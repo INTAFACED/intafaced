@@ -33,6 +33,7 @@ import { K, MOD } from './signs';
 import { openStudio } from './studio';
 import { ThemeStudio } from './ThemeStudio';
 import { actResult, normalizeAmountToken, often, search, takers, thingResult, type Result } from './search';
+import { useRowFields } from './Fields';
 import { n, startWorld, useWorld, type World } from './store';
 import { getMine, keepWord, setMine, useMine, wordFor, wordProblem } from './mine';
 import { goneOf, needsAmount, planOf, type Plan } from './plan';
@@ -402,6 +403,15 @@ function List({ active }: { active: boolean }) {
   useWhenSet(listed.keys.join('|'), restPointer);
   const row = at >= first ? rows[at - first] : undefined;
   const thing = lost ? null : none ? (ui.context ?? widgets[0] ?? null) : at < first ? widgets[at]! : thingIn(row);
+  const fields = useRowFields(phone ? undefined : row, ui.open, {
+    enter: () => at >= 0 && setUi({ at }),
+    backToSearch: () => {
+      inputRef.current?.focus({ preventScroll: true });
+      inputRef.current?.select();
+    },
+    close: () => closeBox(),
+    searchIsEmpty: ui.query === '',
+  });
   useMenuKey(thing, row?.kind === 'act' ? row.action : row?.kind === 'form' ? row.count.action : undefined, active);
 
   useWhenSet(w.ready ? true : null, () => {
@@ -441,13 +451,47 @@ function List({ active }: { active: boolean }) {
     if (lost) return;
     if (none) grow();
     else if (at < first) pick(thingResult(widgets[at]!));
+    else if (fields.count) fields.run();
     else if (row) pick(row);
+  };
+  const tab = () => {
+    if (fields.count) fields.firstEmpty();
+    else go();
+  };
+  const waitingHint = useRef<string | null>(null);
+  const clickTab = () => {
+    inputRef.current?.focus({ preventScroll: true });
+    if (w.ready) tab();
+    else waitingHint.current = ui.query;
+  };
+  useWhenSet(w.ready ? true : null, () => {
+    const waited = waitingHint.current;
+    waitingHint.current = null;
+    if (waited !== null && getUi().open && getUi().query === waited && !getUi().menu) tab();
+  });
+  const typed = (next: string) => {
+    const word = next.endsWith(' ') ? next.trim().toLowerCase() : '';
+    const asked = word && row?.kind === 'act' && ui.query.trim().toLowerCase() === word && wordFor(row.action, thingId(row.thing)) === word;
+    if (asked && fields.count) fields.firstEmpty();
+    else setQuery(next);
   };
 
   const keys = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing || ui.menu) return;
     const mod = e.metaKey || e.ctrlKey;
     const plain = !mod && !e.altKey && !e.shiftKey;
+
+    if (fields.count && !mod && !e.altKey) {
+      const atEnd = e.currentTarget.selectionStart === ui.query.length;
+      if (e.key === 'Tab' || (plain && e.key === 'ArrowRight' && atEnd)) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.key === 'ArrowRight') fields.first();
+        else if (e.shiftKey) fields.last();
+        else fields.firstEmpty();
+        return;
+      }
+    }
 
     if (mod && !e.altKey && !e.shiftKey && e.key === 'Enter') {
       e.preventDefault();
@@ -563,12 +607,24 @@ function List({ active }: { active: boolean }) {
           autoCapitalize="off"
           spellCheck={false}
           value={ui.query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => typed(e.target.value)}
           onKeyDown={keys}
         />
+        {fields.node}
         {small ? (
           <Key variant="quiet" tabIndex={-1} data-bx="more-of-it" onClick={() => (grow(), inputRef.current?.focus())}>
             <span>{plan ? `Go on: ${plan.title}` : ui.context && exists(ui.context) ? nameOf(ui.context) : 'More'}</span> <K>↓</K>
+          </Key>
+        ) : null}
+        {at >= 0 && count && !phone ? (
+          <Key
+            variant="quiet"
+            tabIndex={-1}
+            data-bx="tab"
+            aria-label={fields.count ? 'Fill in what is missing' : (verbOf(at < first ? thingResult(widgets[at]!) : row) ?? 'Open')}
+            onClick={clickTab}
+          >
+            <K>Tab</K>
           </Key>
         ) : null}
         <Key variant="quiet" data-bx="shut" aria-label="Close" onClick={() => closeBox()}>
@@ -623,7 +679,7 @@ function List({ active }: { active: boolean }) {
                 'aria-posinset': i + 1,
                 'aria-setsize': count,
                 onClick: () => (isPhone ? pick(r) : setUi({ at: i })),
-                onDoubleClick: () => pick(r),
+                onDoubleClick: () => (at === i && fields.count ? fields.run() : pick(r)),
               } as const;
               if (r.card && gi === 0 && ri === 0)
                 return (
@@ -699,7 +755,7 @@ function List({ active }: { active: boolean }) {
               ) : null}
             </>
           }
-          does={lost ? null : at < first ? 'Open' : verbOf(row)}
+          does={lost ? null : at < first ? 'Open' : fields.count ? (fields.ready ? 'Review' : 'Fill it in') : verbOf(row)}
           run={go}
           thing={thing}
           action={row?.kind === 'act' ? row.action : undefined}
