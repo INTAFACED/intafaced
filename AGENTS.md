@@ -34,7 +34,7 @@ Within the floor, these win over what an agent or a reviewer would prefer.
 
 ## What INTAFACED must always be
 
-Each line is what the owner wants (project-state decision PR #5070). An old page or look that stands in the way of one is out of date. The tests that pin a product's old look go when the owner locks its new one.
+Each line is what the owner wants (project-state decision PR #5070). An old page or look that stands in the way of one is out of date.
 
 - **Three products, one core.** The trading desk, the desktop app and the phone each have their own design system and layout. They share only the actions, the money paths, addresses, data and the ⌘K box.
 - **Desktop is dense and deep:** small controls and much more on each screen. It never looks like an enlarged phone.
