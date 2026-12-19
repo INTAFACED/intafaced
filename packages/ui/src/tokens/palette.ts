@@ -1,40 +1,3 @@
-export const TITANIUM = {
-  page: '#07080A',
-  'page-2': '#0A0B0D',
-  'solid-bg': '#101114',
-  'solid-bg-raised': '#1C1E22',
-  'solid-bg-sunken': '#050608',
-  line: '#24262A',
-  'line-strong': '#383B41',
-  'grid-line': '#1E2024',
-  'text-1': '#F6F7F8',
-  'text-2': '#C3C6CB',
-  'text-3': '#A2A7B0',
-  'text-disabled': '#898F99',
-  'primary-bg': '#E4E7EB',
-  'primary-fg': '#101115',
-  up: '#4BDBA2',
-  down: '#FF8291',
-  'warn-text': '#F4C477',
-  focus: '#FAFAFC',
-  'top-glow': '#202227',
-  'header-tint': '#0B0C0F',
-  'accent-fill': 'var(--lit-primary-bg)',
-  'accent-fill-2': 'var(--lit-primary-bg)',
-  'on-accent': 'var(--lit-primary-fg)',
-  'link-1': 'var(--lit-text-1)',
-  'link-2': 'var(--lit-text-2)',
-  'link-3': 'var(--lit-text-2)',
-  'link-4': 'var(--lit-text-2)',
-  'status-done': 'var(--lit-text-1)',
-  'up-text': 'var(--lit-up)',
-  'down-text': 'var(--lit-down)',
-  'error-text': 'var(--lit-down)',
-  'secondary-bg': 'var(--lit-solid-bg-raised)',
-  'secondary-fg': 'var(--lit-text-1)',
-  'control-bg': 'var(--lit-solid-bg-raised)',
-} as const;
-
 export const V2_PALETTE = {
   page: '#050708',
   panel: '#0B0F10',
@@ -55,33 +18,6 @@ export const V2_PALETTE = {
   link4: '#FF94B0',
   topGlow: '#0F2A1F',
   headerTint: '#0A1612',
-} as const;
-
-export const surfaceRoles = {
-  app: {
-    fontUi: "'Geist Variable', Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",
-    fontMono: "'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace",
-    weights: {
-      hero: '400',
-      title: '400',
-      figure: '400',
-      body: '500',
-      label: '400',
-      head: '600',
-      strong: '600',
-    },
-    blur: 'none',
-    cents: { size: '1em', shift: '0', tone: 'currentColor' },
-    specularRim: 'color-mix(in srgb, var(--app-key) 22%, transparent)',
-    actionRadius: '6px',
-    ctlEdge: 'color-mix(in srgb, var(--app-text-1) 44%, var(--app-page))',
-  },
-  desk: {
-    fontUi: "'Manrope Variable', Manrope, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",
-    fontMono: "'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace",
-    blur: 'blur(20px) saturate(120%)',
-    cents: { size: '0.6em', shift: '0', tone: 'var(--lit-text-3)' },
-  },
 } as const;
 
 export const SHARED_ACCENTS = {

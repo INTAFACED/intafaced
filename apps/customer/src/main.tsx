@@ -9,7 +9,6 @@ import './app/lit-look-styles';
 import './app/app-boot-styles';
 import { App } from './app/App';
 import { LitLookRoot, applyLookSurfaces } from './app/LitLookRoot';
-import { keepProductOnRoot } from './shared/product';
 import { currentPreferences } from './shared/preferences';
 import { loadCopyLanguage } from './shared/i18n';
 
@@ -48,7 +47,6 @@ function listenSessionKeyAsks(): void {
 }
 
 applyLookSurfaces();
-keepProductOnRoot();
 listenSessionKeyAsks();
 const element = document.getElementById('root');
 if (!element) throw new Error('Customer root element is missing');

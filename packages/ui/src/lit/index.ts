@@ -1,5 +1,5 @@
 export * from './contracts.js';
-export { flat, lit, litLight, limeA, solid, pro, litType, renderLitCss } from './tokens.js';
+export { flat, litLight, solid, renderLitCss } from './tokens.js';
 export * from './components/index.js';
 export { moveFocusByArrow } from './components/arrow-focus.js';
 export * from './components/b2-controls.js';
