@@ -3,9 +3,9 @@ import { Icon } from '@intafaced/ui/app';
 import { navigate } from '../../app/location';
 import { add, dec, ratio, str, times, SCALE, type Scaled } from '../../data/decimal';
 import { num } from '../../data/figures';
-import { actionById, type FormSpec, type PerpSpec, type Thing } from '../box/actions';
+import { actionById, actionsFor, keyOf, perpDraft, type Action, type FormSpec, type PerpSpec, type Thing } from '../box/actions';
 import { planOf } from '../box/plan';
-import { openBox, openForm, getUi } from '../box/ui';
+import { doAction, openBox, openForm, getUi } from '../box/ui';
 import { coinName, getWorld, n, useWorld } from '../box/store';
 import { Chart, type ChartLine } from './Chart';
 import { Frame } from './Frame';
@@ -156,20 +156,23 @@ export function Desk({ path, search }: { path: string; search: string }) {
         return;
       }
       if (e.altKey || e.repeat) return;
-      const k = e.key.toLowerCase();
-      if (k === 'b' || k === 's') {
-        e.preventDefault();
-        const side = k === 'b' ? 'long' : 'short';
-        setDraft({ ...draft, side });
-        if (draft.size.trim()) review({ ...draft, side });
-        else sizeRef.current?.focus();
-      } else if (k === 'q' && e.shiftKey) {
+      if (e.key.toLowerCase() === 'q' && e.shiftKey) {
         e.preventDefault();
         sizeRef.current?.focus();
-      } else if (k === 'f') {
-        e.preventDefault();
-        flatten(selected);
+        return;
       }
+      // The foundation keeps its page keys off on /trade/*, so the desk looks each key up in ACTIONS itself.
+      const action = deskKey(e.key, selected ? { kind: 'position', symbol: selected } : { kind: 'coin', coin: ticketCoin });
+      if (!action) return;
+      e.preventDefault();
+      if ((action.a.id === 'long' || action.a.id === 'short') && draft.size.trim()) {
+        const side = action.a.id;
+        setDraft({ ...draft, side });
+        review({ ...draft, side });
+        return;
+      }
+      if (action.a.id === 'flatten') return flatten(selected);
+      doAction(action.a.id, action.t);
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -316,12 +319,9 @@ export function Desk({ path, search }: { path: string; search: string }) {
       bar={bar}
       keys={
         <>
-          <span>
-            <kbd>B</kbd>
-            <kbd>S</kbd> Long, short
-          </span>
-          <span>
-            <kbd>F</kbd> Flatten review
+          <span title="L, T and F are the trial's default keys, not a final choice">
+            <kbd>{keyName('long')}</kbd>
+            <kbd>{keyName('short')}</kbd> Long, short · <kbd>{keyName('flatten')}</kbd> Close all · trial keys
           </span>
           <span>
             <kbd>⌥←</kbd>
@@ -342,6 +342,20 @@ const FUTURES: Thing = { kind: 'balance', account: 'futures' };
 function flatten(_selected: string | null) {
   const spec = entryForm('flatten', FUTURES);
   if (spec) openForm(spec, true);
+}
+
+const keyName = (id: string) => {
+  const a = actionById(id);
+  return (a && keyOf(a)) ?? '';
+};
+
+function deskKey(key: string, t: Thing): { a: Action; t: Thing } | null {
+  const k = key.toUpperCase();
+  for (const thing of [t, FUTURES]) {
+    const a = actionsFor(thing).find((x) => keyOf(x) === k && (thing === t || x.id === 'flatten'));
+    if (a) return { a, t: thing };
+  }
+  return null;
 }
 
 function entryForm(id: string, t: Thing): FormSpec | null {
@@ -811,10 +825,9 @@ function specOf(d: Draft, coin: string): PerpSpec | null {
   const limit = d.type === 'limit';
   const at = limit && dec(d.price.trim() || null) ? dec(d.price.trim())! : markOf(coin);
   const lev = livePositions().find((p) => p.coin === coin)?.lev ?? 10;
-  const base = entryForm(d.side, { kind: 'coin', coin });
-  if (base?.form !== 'trade' || base.market !== 'perp') return null;
+  if (!entryForm(d.side, { kind: 'coin', coin })) return null;
   return {
-    ...base,
+    ...perpDraft(d.side === 'long' ? 'buy' : 'sell', coin),
     size: d.unit === 'coin' ? d.size.trim() : str(ratio(typed, at) ?? 0n),
     leverage: String(lev),
     type: limit ? 'limit' : 'market',
@@ -952,7 +965,7 @@ function PositionsPanel({
             </span>
           </span>
           <button type="button" className="evo-chip evo-chip--danger" onClick={flat} disabled={!list.length}>
-            Flatten <kbd>F</kbd>
+            Flatten <kbd title="Trial default key">{keyName('flatten')}</kbd>
           </button>
         </>
       }

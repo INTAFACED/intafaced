@@ -149,6 +149,12 @@ for (const [w, h] of SIZES) {
   mark(`perp-review ${(await page.locator('.bx-box').innerText()).replace(/\s+/g, ' ').slice(0, 400)}`);
   await page.keyboard.press('Escape');
   await sleep(1200);
+  await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+  await page.keyboard.press('f');
+  await sleep(2500);
+  mark(`close-all-review ${(await page.locator('.bx-box').innerText()).replace(/\s+/g, ' ').slice(0, 200)}`);
+  await page.keyboard.press('Escape');
+  await sleep(1200);
   await page.getByRole('button', { name: 'Actions for ETH position' }).first().click();
   await sleep(1000);
   await page.getByText('Close half', { exact: false }).first().click();
