@@ -77,17 +77,26 @@ export function Owned({ children }: { children: (owner: string) => ReactNode }) 
   return <>{children(owner)}</>;
 }
 
+export function useOwnMoves() {
+  const { api, userId } = useSession();
+  return usePolled((signal) => api.call(BANK_OWN_MOVES_LIST, { limit: 20 }, { signal }), `moves:${userId}`, READ_EVERY_MS);
+}
+
+type OwnMoves = ReturnType<typeof useOwnMoves>;
+
 export function MoveIn({
   owner,
   venue,
   partner,
   spending,
+  moves,
   onMoved,
 }: {
   owner: string;
-  venue: { id: string | undefined; name: string };
+  venue: { name: string };
   partner: string | null;
   spending: PartnerFree | null;
+  moves: OwnMoves;
   onMoved: () => void;
 }) {
   const { t } = tradingAccountCopy.useCopy();
@@ -96,7 +105,6 @@ export function MoveIn({
   const account = useMemo(() => createVenueAccountApi(api), [api]);
   const door = usePolled((signal) => account.status(signal), `move:door:${userId}`, 30_000);
   const route: VenueDepositRoute | null = routeOf(door.data);
-  const moves = usePolled((signal) => api.call(BANK_OWN_MOVES_LIST, { limit: 20 }, { signal }), `moves:${userId}`, READ_EVERY_MS);
   const [amount, setAmount] = useState('');
   const [stage, setStage] = useState<Stage>({ at: 'idle' });
   const [refusal, setRefusal] = useState<{ body: string; code?: string } | null>(null);
@@ -392,7 +400,15 @@ export function MoveIn({
             </Button>
           ))
         : null}
-      <h3>{t('movesTitle')}</h3>
+    </section>
+  );
+}
+
+export function MovesMade({ moves }: { moves: OwnMoves }) {
+  const { t } = tradingAccountCopy.useCopy();
+  return (
+    <section className="lt-stack" aria-label={t('movesTitle')} data-testid="moves-made">
+      <h2>{t('movesTitle')}</h2>
       {(moves.data ?? []).length === 0 ? (
         <p className="lt-hint">{t('movesNone')}</p>
       ) : (

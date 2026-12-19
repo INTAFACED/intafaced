@@ -25,6 +25,8 @@ export function fakeHost(applied: Record<string, unknown>[] = []): ChartOrderHos
     getPane: () => ({ paneIndex: () => 0, getHeight: () => 2000, getSeries: () => [] }),
     priceScale: () => ({ width: () => 60 }),
     applyOptions: (options: Record<string, unknown>) => void applied.push(options),
+    createPriceLine: (options: Record<string, unknown>) => options,
+    removePriceLine: () => undefined,
   });
   return { chart, main, element, tickSize: '0.1' };
 }

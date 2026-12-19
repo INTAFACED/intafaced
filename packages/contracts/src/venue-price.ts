@@ -53,3 +53,14 @@ export function venueBound(side: 'buy' | 'sell', { moved, reference, tick }: { m
   const past = (p: string) => compareDecimal(p, reference) * (side === 'buy' ? 1 : -1) > 0;
   return past(moved) && !past(toward) ? onVenuePriceRule(moved, tick, side === 'buy' ? 'up' : 'down') : toward;
 }
+
+export function movedLimitPrice(
+  side: 'buy' | 'sell',
+  { limit, from, to, tick }: { limit: string; from: string; to: string; tick: string },
+): string {
+  const [l, f, t] = [parse(limit, 'limit'), parse(from, 'from'), parse(to, 'to')];
+  const places = Math.max(l.places, f.places, t.places);
+  const at = (x: { digits: bigint; places: number }) => x.digits * 10n ** BigInt(places - x.places);
+  const moved = at(l) + at(t) - at(f);
+  return moved <= 0n ? '0' : venueBound(side, { moved: format(moved, places), reference: to, tick });
+}

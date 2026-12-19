@@ -12,6 +12,13 @@ export interface FrameParts {
   foot: ReactNode;
 }
 
+export const appStage = (workspace = false): Box => ({
+  'data-system': 'app',
+  className: workspace ? 'app-shell app-canvas app-workspace' : 'app-shell app-canvas',
+  'data-palette': workspace ? undefined : 'titanium',
+  tabIndex: -1,
+});
+
 /** External: Every product is drawn in this one tree: a screen that moves between products (a window made narrower, the desk opening) keeps its state, because its place in the tree never changes. */
 export function ProductFrame({ parts, skip, children }: { parts: FrameParts; skip: string; children: ReactNode }) {
   return (

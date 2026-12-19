@@ -169,6 +169,31 @@ describe('one review before a dragged exit line sends (project-state decision PR
     expect([moves, signed]).toEqual([[], []]);
   });
 
+  // Catches: a line dragged between two prices the venue takes, which the venue then refuses for its sixth significant figure; only a market with the venue's own finer tick shows it.
+  it('a line let go of between two prices the venue takes is reviewed and sent at the nearest one it takes', async () => {
+    market = { ...market, tickSize: '0.01', priceSignificantFigures: 5 };
+    render([exit('stop_loss', '2900')]);
+    await drag('stop', 2900, 2950.37);
+    expect([line('stop').dataset.price, value('to')]).toEqual(['2950.4', '2950.4']);
+    await confirm('Confirm move');
+    render([]);
+    await drag('entry', 3000, 2812.74);
+    expect(value('to')).toBe('2812.7');
+    await confirm('Confirm stop');
+    expect([moves[0]?.triggerPrice, stops[0]?.triggerPrice]).toEqual(['2950.4', '2812.7']);
+  });
+
+  // Catches: a review of a stop with a limit price that never names the limit it will rest at; only its figures show the gap.
+  it('a stop with a limit price names the limit that moves with it', async () => {
+    render([{ ...exit('stop_loss', '2900'), type: 'limit', price: '2890' }]);
+    await drag('stop', 2900, 2950);
+    expect([value('to'), value('limit')]).toEqual(['2950', '2940']);
+    render([exit('stop_loss', '2900')]);
+    act(() => keyNamed('Cancel')!.click());
+    await drag('stop', 2900, 2950);
+    expect([value('to'), value('limit')]).toEqual(['2950', undefined]);
+  });
+
   // Catches: a double press signing the same move twice; no type or lint sees how often a key is pressed.
   it('Confirm sends that move once, however often it is pressed', async () => {
     render([exit('stop_loss', '2900'), exit('take_profit', '3300')]);

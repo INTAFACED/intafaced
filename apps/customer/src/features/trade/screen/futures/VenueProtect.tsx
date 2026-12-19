@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { SessionStartHere } from '../../venue/VenueSession';
 import { Button, Field } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
+import { movedLimitPrice } from '@intafaced/contracts/venue-price';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
 import { useResource } from '../../../../shared/resource';
@@ -24,6 +25,7 @@ import {
   type VenueLegOutcome,
   type VenueMarket,
   type VenueFill,
+  type VenueOrder,
   type VenuePosition,
   type VenuePreview,
 } from '../../venue-api';
@@ -183,6 +185,7 @@ export function ProtectDialog({
   run,
   onClose,
   fills = null,
+  resting = null,
   initialKind = 'take_profit',
 }: {
   market: VenueMarket;
@@ -193,6 +196,7 @@ export function ProtectDialog({
   run: RunAction;
   onClose: () => void;
   fills?: readonly VenueFill[] | null;
+  resting?: readonly VenueOrder[] | null;
   initialKind?: ProtectionKind;
 }) {
   const { t } = venueProtectCopy.useCopy();
@@ -223,7 +227,7 @@ export function ProtectDialog({
   const quantityValue = sizeToClose(typedQuantity, size);
   const covers = size && quantityValue.trim() ? coverage(quantityValue, size) : null;
   const mine = (list.data?.protections ?? []).filter((p) => p.symbol === market.symbol);
-  const lost = position ? lostStop(position, mine, fills) : null;
+  const lost = position ? lostStop(position, mine, fills, resting) : null;
   const shown = position ? ofOpenPosition(position, mine, fills) : mine;
   const readBackRests = readBack !== null && mine.some((p) => restsAsSent(p, readBack));
   const shownOutcome = readBackRests ? t('Armed on venue') : outcome;
@@ -297,10 +301,9 @@ export function ProtectDialog({
     if (!read.ok) return { message: t('Move mark unread', { detail: read.message, ...held }), code: read.code ?? null };
     const mark = read.data.value.find((m) => m.symbol === p.symbol)?.mark;
     if (!mark?.known) return { message: t('Move unjudged', { source: sourceWords(t, 'mark'), ...held }), code: null };
-    const leg = p.kind === 'take_profit' ? 'take_profit' : 'stop_loss';
     const entry = p.side === 'sell' ? 'buy' : 'sell';
-    if (!exitWrongSide(entry, leg, trigger, mark.value)) return null;
-    const above = (leg === 'take_profit') === (entry === 'buy');
+    if (!exitWrongSide(entry, p.role, trigger, mark.value)) return null;
+    const above = (p.role === 'take_profit') === (entry === 'buy');
     return {
       message: t(above ? 'Move wrong side above' : 'Move wrong side below', { mark: canonical(mark.value), ...held }),
       code: 'trade.protection_wrong_side',
@@ -329,6 +332,16 @@ export function ProtectDialog({
           quantity: canonical(movedSize(p.quantity, position?.size ?? null)),
           triggerSource: p.triggerSource,
           triggerPrice: canonical(trigger),
+          ...(p.limitPrice && p.triggerPrice
+            ? {
+                limitPrice: movedLimitPrice(p.side, {
+                  limit: p.limitPrice,
+                  from: p.triggerPrice,
+                  to: canonical(trigger),
+                  tick: market.tickSize,
+                }),
+              }
+            : {}),
           clientOrderId,
           ...(p.venueClientOrderId ? { replaces: p.venueClientOrderId } : {}),
           signer: chosen.signer,
@@ -512,7 +525,7 @@ function ProtectionItem({
         {p.kind === 'trailing_stop'
           ? t('Item trails', { distance: canonical(p.trailingDistance ?? ''), source: sourceText })
           : t('Item triggers', { price: canonical(p.triggerPrice ?? ''), source: sourceText })}
-        {p.kind === 'stop_limit' && p.limitPrice ? `; ${t('Item limit', { price: canonical(p.limitPrice) })}` : ''}
+        {p.limitPrice ? `; ${t('Item limit', { price: canonical(p.limitPrice) })}` : ''}
         {p.kind === 'trailing_stop' && p.currentTrigger ? `; ${t('Item trails now', { price: canonical(p.currentTrigger) })}` : ''}
       </p>
       <p className="lt-quiet">{p.label}</p>

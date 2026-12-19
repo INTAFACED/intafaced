@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Icon, Key, Row, Rows, Skel, type IconName } from '@intafaced/ui/app';
+import { Icon, Key, Row, Rows, Skel, type IconName, OnlyOn } from '@intafaced/ui/app';
 import { WORK_LIST_CAP_UNSET, type WorkItemKind } from '@intafaced/contracts/home-work-items';
 import { commandCopy } from './command-copy';
 import { homeCopy } from './copy';
@@ -147,7 +147,11 @@ export function NextSteps(reads: NextReads & { busiest: string | null; desk: str
         name={t('Your first trade')}
         sub={
           <>
-            {busiest ? <span className="app-only-l">{t('Moving most {market}', { market: busiest })} </span> : null}
+            {busiest ? (
+              <OnlyOn on="desktop">
+                <span>{t('Moving most {market}', { market: busiest })} </span>
+              </OnlyOn>
+            ) : null}
             {t('First trade line')}
           </>
         }

@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WalletBar } from '../../trade';
 import type { DiscoveredWallet } from './eip1193';
-import { RESTORE_TIMEOUT_MS, WalletProvider } from './WalletProvider';
+import { EMBEDDED_WALLET_RDNS } from '../embedded-wallet/embedded-provider';
+import { RESTORE_TIMEOUT_MS, useWallet, WalletProvider, type WalletApi } from './WalletProvider';
 
 const ADDR = '0x2222222222222222222222222222222222222222';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -108,6 +109,97 @@ describe('a wallet that is not remembered', () => {
     expect(button?.textContent).toBe('Connect Test Wallet');
     await act(async () => button?.click());
     expect(shownAddress()).toBe(ADDR);
+  });
+});
+
+describe("the app's own wallet, announced only after the page is drawn", () => {
+  const SIGNATURE = `0x${'11'.repeat(65)}`;
+  const OTHER = '0x3333333333333333333333333333333333333333';
+  const MESSAGE = { kind: 'message', message: 'move' } as const;
+  let api: WalletApi;
+  const Page = () => {
+    api = useWallet();
+    return <p data-page>{api.status}</p>;
+  };
+  const draw = async (scope = 'venue-desk') =>
+    act(async () =>
+      root.render(
+        <WalletProvider scope={scope}>
+          <Page />
+        </WalletProvider>,
+      ),
+    );
+  const wallet = (rdns: string, address: string, accounts: () => Promise<string[]> = async () => [address]): DiscoveredWallet => ({
+    info: { uuid: `u-${rdns}`, name: rdns, icon: '', rdns },
+    provider: {
+      request: async ({ method }) => {
+        if (method === 'eth_accounts') return accounts();
+        if (method === 'eth_requestAccounts') return [address];
+        if (method === 'eth_chainId') return '0x14a34';
+        if (method === 'wallet_switchEthereumChain') return null;
+        if (method === 'personal_sign') return SIGNATURE;
+        throw new Error(`unexpected ${method}`);
+      },
+    },
+  });
+  const announceNow = (found: DiscoveredWallet) =>
+    act(async () => {
+      installed(found);
+      announce?.();
+    });
+  const sheet = () => document.querySelector('[data-sheet-payload]');
+  const press = async (signWith: WalletApi['sign'] = api.sign) => {
+    let result: unknown = 'waiting';
+    await act(async () => void signWith(MESSAGE).then((r) => (result = r)));
+    return { result: () => result };
+  };
+  const goOn = () =>
+    act(async () => [...document.querySelectorAll('button')].find((button) => button.textContent === 'Continue in wallet')?.click());
+
+  // Catches: the provider gives up on a wallet announced after the page is drawn, so the first press after a reload is refused; the other restore tests announce the wallet at once.
+  it('signs the first press made before it was back', async () => {
+    sessionStorage.setItem('if.web3.wallet', EMBEDDED_WALLET_RDNS);
+    await draw();
+    const pressed = await press();
+    expect(pressed.result()).toBe('waiting');
+    expect(sheet()).toBeNull();
+    await announceNow(wallet(EMBEDDED_WALLET_RDNS, ADDR));
+    expect(document.body.textContent).toContain(ADDR);
+    await goOn();
+    expect(pressed.result()).toEqual({ status: 'signed', signature: SIGNATURE });
+  });
+
+  // Catches: a handler that connects and then signs keeps the `sign` from before the connect, which refuses; types can't see a stale closure.
+  it('signs a press that connected it first, as Move on the Trade page does', async () => {
+    installed(wallet(EMBEDDED_WALLET_RDNS, ADDR));
+    await draw();
+    const atPress = api;
+    await act(async () => atPress.connect(atPress.wallets[0]!));
+    const pressed = await press(atPress.sign);
+    await goOn();
+    expect(pressed.result()).toEqual({ status: 'signed', signature: SIGNATURE });
+  });
+
+  // Catches: reading the live wallet without its identity check lets a wallet connected meanwhile sign for the address the page showed.
+  it('a press made before it was back is never signed by another wallet', async () => {
+    installed(wallet('test.wallet', OTHER));
+    await draw();
+    const atPress = api;
+    await act(async () => atPress.connect(atPress.wallets[0]!));
+    const pressed = await press(atPress.sign);
+    expect(sheet()).toBeNull();
+    expect(pressed.result()).toMatchObject({ status: 'failed', reason: 'not_connected' });
+  });
+
+  // Catches: a press that waits for the wallet opens its signing sheet over another page after the person has left; no other test changes page during a press.
+  it('a waiting press opens no sheet on the page the person went to next', async () => {
+    sessionStorage.setItem('if.web3.wallet', EMBEDDED_WALLET_RDNS);
+    await draw('/one');
+    const pressed = await press();
+    await draw('/two');
+    await announceNow(wallet(EMBEDDED_WALLET_RDNS, ADDR));
+    expect(sheet()).toBeNull();
+    expect(pressed.result()).toEqual({ status: 'rejected' });
   });
 });
 

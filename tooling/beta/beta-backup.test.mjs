@@ -138,7 +138,7 @@ test('a failed dump leaves no half backup, keeps the last good time, and is trie
   assert.equal(backupDue({ record: r, now: NIGHT + 2 * 3_600_000 + 1 }), true, 'tried again two hours later');
 });
 
-test('with no off-box destination set, the night still backs up and restores locally, and its line warns', () => {
+test('with no repository of its own, the night restores locally, and its line warns until the box backup has taken the copy off the box', () => {
   const w = world();
   const env = { PATH: '/usr/bin' };
   const r = runBackup({ root: w.root, state: w.state, now: NIGHT, env, exec: w.exec, scratch: w.scratch });
@@ -147,7 +147,17 @@ test('with no off-box destination set, the night still backs up and restores loc
   assert.equal(r.readBack, 'the local copy');
   const limit = backupLimit(r, NIGHT);
   assert.equal(limit.state, 'warn');
-  assert.match(limit.line, /nothing goes off the box: RESTIC_REPOSITORY is not set in ~\/\.intafaced\/beta\/backup\.env/);
+  assert.match(limit.line, /nothing goes off the box: the nightly backup has not taken it yet/);
+  const taken = { stamp: r.stamp, at: '2026-12-02T20:40:00Z' };
+  assert.deepEqual(backupLimit(r, NIGHT, taken), {
+    name: 'backup',
+    state: 'ok',
+    line: 'backup: 2026-12-02 19:30 UTC, 42 tables restored from the local copy; the copy off the box is from 2026-12-02 19:30 UTC',
+  });
+  const old = backupLimit(r, NIGHT, { stamp: '20261130T172900Z', at: '2026-11-30T20:40:00Z' });
+  assert.equal(old.state, 'warn', 'a copy over 50 hours old warns');
+  assert.match(old.line, /but the copy off the box is from 2026-11-30 17:29 UTC/);
+  assert.equal(backupLimit(r, NIGHT, { stamp: 'broken' }).state, 'warn', 'an unreadable record warns');
 });
 
 test('a repository with no password is refused rather than sent unencrypted to an unknown key', () => {

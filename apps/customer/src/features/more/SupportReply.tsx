@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CardNote, ChipGroup, Fail, FileChip, FileKey, Icon, Key, TextAreaField } from '@intafaced/ui/app';
+import { CardNote, ChipGroup, Fail, FileChip, FileKey, Icon, Key, TextAreaField, useAppProduct } from '@intafaced/ui/app';
 import type { SupportAttachment } from '@intafaced/contracts/support-attachments';
 import { SUPPORT_ATTACHMENT_NAME_MAX } from '@intafaced/contracts/support-attachments';
 import { SUPPORT_COMMENT } from '@intafaced/contracts/support-customer-procedures';
@@ -38,6 +38,7 @@ export function SupportReply({
   onFollowUp: () => void;
 }) {
   const copy = deskCopy.useCopy();
+  const product = useAppProduct();
   const api = useApi(),
     { userId } = useSession();
   const paper = usePaperMode();
@@ -192,8 +193,8 @@ export function SupportReply({
           off={busy || off}
           onPick={pick}
         />
-        {limits.resource.status !== 'loading' && (
-          <p className={view?.kind === 'ready' ? 'app-only-l' : undefined} data-testid="attach-limits">
+        {limits.resource.status !== 'loading' && (view?.kind !== 'ready' || product === 'desktop') && (
+          <p data-testid="attach-limits">
             {view?.kind === 'ready'
               ? copy.t('attachLimitsLine', limitsValues(view))
               : copy.t(off ? 'attachLimitsOff' : 'attachLimitsUnread')}
