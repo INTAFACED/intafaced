@@ -15,6 +15,20 @@ function featureOf(src, roots, path) {
   return undefined;
 }
 
+function targetOf(src, file, source) {
+  if (source?.type !== 'Literal' || typeof source.value !== 'string') return undefined;
+  const spec = source.value;
+  if (spec.startsWith('./') || spec.startsWith('../')) return posix.join(dirname(file), spec);
+  return spec.startsWith('@/') ? posix.join(src, spec.slice(2)) : undefined;
+}
+const importsChecked = (check) => ({
+  ImportDeclaration: (node) => check(node.source),
+  ExportNamedDeclaration: (node) => check(node.source),
+  ExportAllDeclaration: (node) => check(node.source),
+  ImportExpression: (node) => check(node.source),
+  TSImportType: (node) => check(node.source ?? node.argument?.literal ?? node.argument),
+});
+
 const noCrossFeatureImport = {
   meta: { type: 'suggestion', docs: { description: "A feature imports another feature only through that feature's entry." } },
   create(context) {
@@ -28,28 +42,44 @@ const noCrossFeatureImport = {
     const own = featureOf(src, roots, file);
     if (!own) return {};
     const check = (source) => {
-      if (source?.type !== 'Literal' || typeof source.value !== 'string') return;
-      const spec = source.value;
-      let target;
-      if (spec.startsWith('./') || spec.startsWith('../')) target = posix.join(dirname(file), spec);
-      else if (spec.startsWith('@/')) target = posix.join(src, spec.slice(2));
-      else return;
+      const target = targetOf(src, file, source);
+      if (!target) return;
       const other = featureOf(src, roots, target);
       if (!other || other.root !== own.root || other.key === own.key || other.rest === '' || ENTRY.test(other.rest)) return;
       context.report({
         node: source,
         message:
-          `\`${spec}\` reaches inside the feature \`${other.key}\`: import what it exposes from its entry, ` +
+          `\`${source.value}\` reaches inside the feature \`${other.key}\`: import what it exposes from its entry, ` +
           `\`${other.key}/index.ts\` (export the piece there if it isn't yet), or move the piece both use out of the feature`,
       });
     };
-    return {
-      ImportDeclaration: (node) => check(node.source),
-      ExportNamedDeclaration: (node) => check(node.source),
-      ExportAllDeclaration: (node) => check(node.source),
-      ImportExpression: (node) => check(node.source),
-      TSImportType: (node) => check(node.source ?? node.argument?.literal ?? node.argument),
+    return importsChecked(check);
+  },
+};
+
+const ADAPTERS = 'actions/adapters/';
+const ONE_SENDER = 'actions/send.ts';
+const TEST_FILE = /\.(?:test|spec|testkit)\.[cm]?[jt]sx?$/u;
+
+const noAdapterImport = {
+  meta: { type: 'problem', docs: { description: 'Only the one sender reaches the adapters that send money.' } },
+  create(context) {
+    const file = String(context.filename ?? context.getFilename())
+      .split('\\')
+      .join('/');
+    const app = APP.exec(file);
+    if (app?.[2] !== 'customer' || TEST_FILE.test(file)) return {};
+    const own = file.slice(app[1].length + 1);
+    if (own === ONE_SENDER || own.startsWith(ADAPTERS)) return {};
+    const check = (source) => {
+      const target = targetOf(app[1], file, source);
+      if (!`${target}/`.startsWith(`${app[1]}/${ADAPTERS}`)) return;
+      context.report({
+        node: source,
+        message: `only ${ONE_SENDER} imports an adapter: ask with \`useReview().ask(…)\` and let the one sender send what was confirmed`,
+      });
     };
+    return importsChecked(check);
   },
 };
 
@@ -91,5 +121,6 @@ const entryOnlyReexports = {
 
 export const crossFeatureImportRules = {
   'no-cross-feature-import': noCrossFeatureImport,
+  'no-adapter-import': noAdapterImport,
   'entry-only-reexports': entryOnlyReexports,
 };

@@ -66,6 +66,8 @@
     "garden/no-box-own-read": "error",
     "garden/no-plain-gh": "error",
     "garden/no-cross-feature-import": "error",
+    "garden/no-adapter-import": "error",
+    "garden/no-send-outside-spine": "error",
     "garden/entry-only-reexports": "error",
     "garden/no-source-text-test": "error",
     "garden/no-restyled-kit-part": "error",

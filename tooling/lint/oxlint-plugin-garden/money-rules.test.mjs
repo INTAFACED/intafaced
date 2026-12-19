@@ -48,6 +48,18 @@ test('no-random-request-key: a random client order id fires; a business key does
   assert.deepEqual(files, { [`${D}Edit.tsx`]: 2, [`${D}Place.tsx`]: 1 });
 });
 
+// Catches: a random value in a venue action's key under any name the action list uses, or a look-alike name refused.
+test("no-random-request-key: every name an action's key goes by is a key; removeKey, exchangeKey and transactionKey are not", skip, () => {
+  const D = 'apps/customer/src/features/trade/venue/';
+  const object = (names) => `export const o = { ${names.map((n) => `${n}: crypto.randomUUID()`).join(', ')} };\n`;
+  const { files } = countPlanted('garden/no-random-request-key', {
+    [`${D}keys.ts`]: object(['actionKey', 'businessKey', 'clientOrderKey', 'moveKey', 'changeKey', 'withdrawalKey']),
+    [`${D}composed.ts`]: object(['venueActionKey', 'newWithdrawalKey']),
+    [`${D}lookalike.ts`]: object(['removeKey', 'exchangeKey', 'transactionKey', 'actionKeyboard']),
+  });
+  assert.deepEqual(files, { [`${D}keys.ts`]: 6, [`${D}composed.ts`]: 2 });
+});
+
 test('no-random-request-key { anyRandomUUID }: in the desk place and replace any randomUUID fires; elsewhere only a key', skip, () => {
   const D = 'apps/customer/src/features/trade/screen/desk/';
   const callback = 'export const send = (f) => f(() => crypto.randomUUID());\nexport const o = { cloid: crypto.randomUUID() };\n';

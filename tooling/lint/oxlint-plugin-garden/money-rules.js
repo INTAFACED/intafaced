@@ -340,7 +340,13 @@ const floatFn = (fn) =>
 const isFunction = (n) => n?.type === 'ArrowFunctionExpression' || n?.type === 'FunctionExpression';
 const functionName = (n) => (n?.type === 'FunctionDeclaration' ? n.id?.name : n?.type === 'VariableDeclarator' ? n.id?.name : null);
 
-const KEY_NAME = /idempotenc|clientRequestId|clientOrderId|requestKey|dedupe/iu;
+const KEY_NAME = {
+  test: (name) =>
+    /idempotenc|clientRequestId|clientOrderId|requestKey|dedupe/iu.test(name) ||
+    /(?:(?<![A-Za-z])(?:action|business|clientOrder|move|change|withdrawal)|(?:Action|Business|ClientOrder|Move|Change|Withdrawal))Key(?![a-z])/u.test(
+      name,
+    ),
+};
 const isRandomCall = (n) => {
   if (n.type !== 'CallExpression') return false;
   const c = n.callee;

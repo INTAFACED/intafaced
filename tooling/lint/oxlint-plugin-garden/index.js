@@ -34,6 +34,7 @@ import { unlockedReadRules } from './unlocked-read-rule.js';
 import { switchRouterRules } from './switch-router-rule.js';
 import { bankListRules } from './bank-list-rule.js';
 import { crossFeatureImportRules } from './cross-feature-import-rule.js';
+import { sendOutsideSpineRules } from './send-outside-spine-rule.js';
 import { sourceTextTestRules } from './source-text-test-rule.js';
 import { composeOnlyRules } from './compose-only-rule.js';
 import { serviceSentenceRules } from './service-sentence-rule.js';
@@ -265,6 +266,7 @@ export default {
     ...switchRouterRules,
     ...bankListRules,
     ...crossFeatureImportRules,
+    ...sendOutsideSpineRules,
     ...sourceTextTestRules,
     ...composeOnlyRules,
     ...serviceSentenceRules,
