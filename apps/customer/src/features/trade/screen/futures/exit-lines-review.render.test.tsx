@@ -9,43 +9,37 @@ import { TestVenueProvider } from '../../venue/venue.testkit';
 import { DeskViewProvider } from './desk-view';
 import { ExitLines } from './ExitLines';
 import { fakeHost } from './exit-lines-host.test-util';
+import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const asOf = '2026-12-19T10:00:00.000Z';
 type Answer = 'accepted' | 'unknown' | 'refused';
 const signed: string[] = [];
 let answers: Answer[] = [];
-vi.mock('./VenueProtect', async (original) => {
-  const real = await original<typeof import('./VenueProtect')>();
-  return {
-    ...real,
-    useExitSigner: () => () => ({ signer: { role: 'owner', address: owner } }),
-    useSignPrepared: () => (prepared: { actionKey: string }) => {
-      signed.push(prepared.actionKey);
-      const answer = answers.shift() ?? 'accepted';
-      const base = { reused: false, clientOrderId: '0xnew', nonce: '1' };
-      if (answer === 'unknown') return Promise.resolve({ kind: 'unknown', ...base });
-      return Promise.resolve({
-        kind: 'outcome',
-        ...base,
-        outcome:
-          answer === 'accepted'
-            ? { definite: true, accepted: true, venueRef: null, order: null, asOf: new Date() }
-            : { definite: true, accepted: false, refusal: { venueId: 'v', code: 'venue_rejected', detail: 'TEST no' }, asOf: new Date() },
-      });
-    },
-  };
+const answerOf = (answer: Answer) =>
+  answer === 'unknown'
+    ? { ok: false, reason: 'uncertain', message: 'TEST no answer' }
+    : {
+        ok: true,
+        data: {
+          outcome:
+            answer === 'accepted'
+              ? { definite: true, accepted: true, venueRef: null, order: null, asOf }
+              : { definite: true, accepted: false, refusal: { venueId: 'v', code: 'venue_rejected', detail: 'TEST no' }, asOf },
+        },
+      };
+const preparedFor = (venueClientOrderId: string) => ({
+  digest: '0xTEST',
+  nonce: '1',
+  venueClientOrderId,
+  signer: { role: 'owner', address: owner },
+  typedData: { domain: {}, types: {}, primaryType: 'Order', message: {} },
 });
+const sign = () => Promise.resolve({ status: 'signed', signature: '0xTEST' });
 
 const market = { symbol: 'BTC-PERP', baseAsset: 'BTC', quoteAsset: 'USDC', tickSize: '1' } as VenueMarket;
-const position = {
-  symbol: 'BTC-PERP',
-  side: 'long',
-  size: '0.5',
-  entryPrice: '3000',
-  markPrice: '3100',
-  liquidationPrice: { known: false },
-} as VenuePosition;
+let position: VenuePosition;
 const exit = (role: 'stop_loss' | 'take_profit', price: string, id = `0x${role}`) =>
   ({
     symbol: 'BTC-PERP',
@@ -64,29 +58,43 @@ let owner = '';
 let held: { orders: VenueOrder[]; positions: VenuePosition[] };
 const moves: TriggerMoveRequest[] = [];
 const stops: ProtectionRequest[] = [];
-const asOf = '2026-12-19T10:00:00.000Z';
 const api = {
   positions: () => Promise.resolve({ ok: true, data: { asOf, value: held.positions } }),
   openOrders: () => Promise.resolve({ ok: true, data: { asOf, value: held.orders } }),
   orderByClientId: () => Promise.resolve({ ok: true, data: { asOf, value: null } }),
   moveTrigger: (input: TriggerMoveRequest) => {
     moves.push(input);
-    return Promise.resolve({ ok: true, data: { actionKey: `move:${input.venueClientOrderId}:${input.triggerPrice}`, next: 'done' } });
+    const actionKey = `move:${input.venueClientOrderId}:${input.triggerPrice}`;
+    return Promise.resolve({ ok: true, data: { actionKey, next: 'done', prepared: preparedFor(input.venueClientOrderId) } });
   },
   createProtection: (input: ProtectionRequest) => {
     stops.push(input);
     return Promise.resolve({
       ok: true,
-      data: { actionKey: `stop:${input.clientOrderId}`, restsOn: 'venue', prepared: { venueClientOrderId: `0x${input.clientOrderId}` } },
+      data: { actionKey: `stop:${input.clientOrderId}`, restsOn: 'venue', prepared: preparedFor(`0x${input.clientOrderId}`) },
     });
+  },
+  submit: (actionKey: string) => {
+    signed.push(actionKey);
+    return Promise.resolve(answerOf(answers.shift() ?? 'accepted'));
   },
 };
 
 let host: HTMLDivElement;
 let root: Root;
 let chart = fakeHost();
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers({ now: new Date(asOf) });
+  const recorded = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
+  position = {
+    ...recorded.positions[0]!,
+    symbol: 'BTC-PERP',
+    side: 'long',
+    size: '0.5',
+    entryPrice: '3000',
+    markPrice: '3100',
+    liquidationPrice: { known: false },
+  };
   turn += 1;
   owner = `0x${String(turn).padStart(40, '1')}`;
   signed.length = 0;
@@ -104,20 +112,20 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-function render(orders: VenueOrder[], at: VenuePosition | null = position) {
-  held = { orders, positions: at ? [at] : [] };
+const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+function render(orders: VenueOrder[]) {
+  held = { orders, positions: [position] };
   act(() =>
     root.render(
       <TestSessionProvider value={{ userId: 'u-1', api: {} }}>
-        <TestVenueProvider wallet={{}} api={api}>
+        <TestVenueProvider wallet={{ status: 'connected', address: owner, guard: null, wallets: [], sign }} api={api}>
           <ChartLookContext.Provider value={{ ...DEFAULT_CHART_LOOK, openPositions: true }}>
             <DeskViewProvider value={{ hideBalances: false }}>
               <ExitLines
                 host={chart}
                 market={market}
                 owner={owner}
-                position={at}
+                position={position}
                 openOrders={orders}
                 basis={{ ok: true, openingFees: 0n, closeFeeBps: 0n }}
                 breakeven={vi.fn()}
@@ -144,29 +152,29 @@ async function drag(kind: 'stop' | 'target' | 'entry', from: number, to: number)
   act(() => void el.dispatchEvent(new PointerEvent('pointerdown', at(from))));
   act(() => void el.dispatchEvent(new PointerEvent('pointermove', at(to))));
   act(() => void el.dispatchEvent(new PointerEvent('pointerup', at(to))));
-  await wait(10);
+  await pass(10);
 }
 async function confirm(name: 'Confirm move' | 'Confirm stop') {
-  await wait(700);
+  await pass(700);
   await act(async () => {
     keyNamed(name)!.click();
     await vi.advanceTimersByTimeAsync(10);
   });
 }
 
-describe('one review before a dragged exit line sends (project-state#5067)', () => {
+describe('one review before a dragged exit line sends', () => {
   // Catches: letting go of a dragged line sending the new stop; nothing but a test sees that the send waits for a press.
   it('letting go sends nothing: the line stays a draft at the new price under a review, and Cancel puts it back', async () => {
     render([exit('stop_loss', '2900'), exit('take_profit', '3300')]);
     await drag('stop', 2900, 2950);
-    await wait(5_000);
+    await pass(5_000);
     expect(moves).toEqual([]);
     expect(line('stop').dataset.price).toBe('2950');
     expect(line('stop').textContent).toContain('not sent');
     expect([value('from'), value('to'), value('size')]).toEqual(['2900', '2950', '0.5']);
     expect(review()?.textContent).toContain('reduce-only');
     act(() => keyNamed('Cancel')!.click());
-    await wait(5_000);
+    await pass(5_000);
     expect(review()).toBeNull();
     expect(line('stop').dataset.price).toBe('2900');
     expect(line('stop').textContent).not.toContain('not sent');
@@ -176,7 +184,7 @@ describe('one review before a dragged exit line sends (project-state#5067)', () 
   it('Confirm sends that move once, however often it is pressed', async () => {
     render([exit('stop_loss', '2900'), exit('take_profit', '3300')]);
     await drag('target', 3300, 3400);
-    await wait(700);
+    await pass(700);
     const confirmKey = keyNamed('Confirm move')!;
     await act(async () => {
       confirmKey.click();
@@ -184,7 +192,7 @@ describe('one review before a dragged exit line sends (project-state#5067)', () 
       await vi.advanceTimersByTimeAsync(10);
       confirmKey.click();
     });
-    await wait(1_000);
+    await pass(1_000);
     expect(moves).toEqual([
       { owner, symbol: 'BTC-PERP', venueClientOrderId: '0xtake_profit', triggerPrice: '3400', signer: { role: 'owner', address: owner } },
     ]);
@@ -203,7 +211,7 @@ describe('one review before a dragged exit line sends (project-state#5067)', () 
     held.positions = [{ ...position, size: '0.2' }];
     await confirm('Confirm move');
     expect(moves).toEqual([]);
-    await wait(30_000);
+    await pass(30_000);
     await confirm('Confirm move');
     expect(moves).toEqual([]);
     await confirm('Confirm move');
@@ -244,14 +252,14 @@ describe('one review before a dragged exit line sends (project-state#5067)', () 
     await drag('stop', 2900, 2950);
     await confirm('Confirm move');
     render([exit('stop_loss', '2950')]);
-    await wait(10);
+    await pass(10);
     expect(note()?.textContent).toBe('The venue holds your stop at 2,950.');
   });
 
   it('a stop dragged out from the entry is a draft too, and is placed once, after its review', async () => {
     render([]);
     await drag('entry', 3000, 2900);
-    await wait(5_000);
+    await pass(5_000);
     expect(stops).toEqual([]);
     expect(line('entry').dataset.price).toBe('2900');
     expect([value('to'), value('size')]).toEqual(['2900', '0.5']);

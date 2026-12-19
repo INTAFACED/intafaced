@@ -99,17 +99,17 @@ afterEach(() => {
 
 const button = () => host.querySelector<HTMLButtonElement>('[data-testid="venue-flatten"] button')!;
 const press = (type: string) => act(() => void button().dispatchEvent(new PointerEvent(type, { bubbles: true })));
-const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const hold = async () => {
   press('pointerdown');
-  await wait(650);
+  await pass(650);
   press('pointerup');
-  await wait(10);
+  await pass(10);
 };
 const review = () => document.querySelector<HTMLElement>('[data-testid="venue-flatten-review"]');
 const keyNamed = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === name);
 const confirm = async () => {
-  await wait(700);
+  await pass(700);
   await act(async () => {
     keyNamed('Confirm flatten')!.click();
     await vi.advanceTimersByTimeAsync(10);
@@ -181,9 +181,9 @@ describe('the F key over one market’s panel flattens that market alone', () =>
       handle,
     );
     act(() => handle.current!.start('ETH-PERP'));
-    await wait(650);
+    await pass(650);
     act(() => handle.current!.stop());
-    await wait(10);
+    await pass(10);
     expect(review()?.textContent).toContain('ETH-PERP');
     expect(review()?.textContent).not.toContain('BTC-PERP');
     expect(run).not.toHaveBeenCalled();
@@ -491,7 +491,7 @@ describe('Flatten everything (J-derivatives-33)', () => {
   });
 });
 
-describe('one review before a flatten sends (project-state#5067)', () => {
+describe('one review before a flatten sends', () => {
   const closes = (run: ReturnType<typeof vi.fn<RunAction>>) => run.mock.calls.map((c) => c[0]).filter((i) => i.kind === 'place_order');
   const line = (symbol: string, name: string) =>
     review()?.querySelector(`[data-review-close="${symbol}"] [data-line="${name}"]`)?.getAttribute('data-value');
@@ -501,7 +501,7 @@ describe('one review before a flatten sends (project-state#5067)', () => {
     const run = vi.fn<RunAction>().mockResolvedValue(filled);
     render(run, [position('BTC-PERP', 'long', '0.5'), position('ETH-PERP', 'short', '2')], [order('SOL-PERP', '0xa1')]);
     await hold();
-    await wait(5_000);
+    await pass(5_000);
     expect(run).not.toHaveBeenCalled();
     expect([line('BTC-PERP', 'close-size'), line('BTC-PERP', 'close-side'), line('BTC-PERP', 'worst-price')]).toEqual([
       '0.5',
@@ -516,7 +516,7 @@ describe('one review before a flatten sends (project-state#5067)', () => {
     expect(review()?.querySelector('[data-review-close="BTC-PERP"] [data-line="venue-fee"]')?.textContent).toContain('1.35 USDC');
     expect(review()?.querySelector('[data-review-cancel="0xa1"]')?.textContent).toContain('SOL-PERP');
     act(() => keyNamed('Cancel')!.click());
-    await wait(5_000);
+    await pass(5_000);
     expect(review()).toBeNull();
     expect(run).not.toHaveBeenCalled();
     expect(lines()).toHaveLength(0);
@@ -545,7 +545,7 @@ describe('one review before a flatten sends (project-state#5067)', () => {
     const run = vi.fn<RunAction>(async () => ((venueReads.positions = []), filled));
     render(run, [position('BTC-PERP', 'long', '0.5')]);
     await hold();
-    await wait(30_000);
+    await pass(30_000);
     venueReads.positions = [{ ...position('BTC-PERP', 'long', '0.5'), markPrice: '50000' }];
     await confirm();
     expect(run).not.toHaveBeenCalled();
@@ -560,7 +560,7 @@ describe('one review before a flatten sends (project-state#5067)', () => {
     render(run, [position('BTC-PERP', 'long', '0.5')]);
     await hold();
     expect(keyNamed('Confirm flatten')!.disabled).toBe(true);
-    await wait(700);
+    await pass(700);
     const confirmKey = keyNamed('Confirm flatten')!;
     expect(confirmKey.disabled).toBe(false);
     for (const pressed of [confirmKey, keyNamed('Cancel')!]) {
@@ -575,7 +575,7 @@ describe('one review before a flatten sends (project-state#5067)', () => {
       await vi.advanceTimersByTimeAsync(10);
       confirmKey.click();
     });
-    await wait(1_000);
+    await pass(1_000);
     expect(run).toHaveBeenCalledTimes(1);
   });
 
@@ -584,10 +584,10 @@ describe('one review before a flatten sends (project-state#5067)', () => {
     const run = vi.fn<RunAction>().mockResolvedValue(filled);
     render(run, [position('BTC-PERP', 'long', '0.5')]);
     await hold();
-    await wait(700);
+    await pass(700);
     act(() => keyNamed('Confirm flatten')!.click());
     act(() => keyNamed('Cancel')!.click());
-    await wait(1_000);
+    await pass(1_000);
     expect(review()).toBeNull();
     expect(run).not.toHaveBeenCalled();
   });

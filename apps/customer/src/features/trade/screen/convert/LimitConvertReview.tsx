@@ -49,7 +49,7 @@ export function LimitConvertReview({ review, market }: { review: SendReview<Limi
           label={t('Price details')}
           lines={[
             { label: t('Set aside now'), value: `${num.exact(request.amount)} ${from}`, line: 'spend' },
-            { label: t('You get at least'), value: least === null ? '—' : `${num.coin(least)} ${to}`, line: 'get-least', total: true },
+            least === null ? null : { label: t('You get at least'), value: `${num.coin(least)} ${to}`, line: 'get-least', total: true },
             { label: t('Target rate'), value: rate(request.targetRate), line: 'target' },
             { label: t('Price now'), value: rate(shown.priceNow), line: 'price-now' },
             { label: t('House spread'), value: t('Included in the rate'), line: 'spread' },

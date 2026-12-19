@@ -68,7 +68,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 async function show(price: string | null = '2608.05', shown = true) {
   await act(async () =>
     root.render(
@@ -79,7 +79,7 @@ async function show(price: string | null = '2608.05', shown = true) {
       </TestSessionProvider>,
     ),
   );
-  await wait(0);
+  await pass(0);
 }
 const keyNamed = (words: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === words) ?? null;
 const review = () => document.querySelector<HTMLElement>('[data-testid="limit-review"]');
@@ -88,7 +88,7 @@ const press = async (words: string) => {
   const key = keyNamed(words);
   expect(key, `the key "${words}"`).not.toBeNull();
   await act(async () => key!.click());
-  await wait(0);
+  await pass(0);
 };
 const fill = (input: HTMLInputElement, value: string) =>
   act(async () => {
@@ -104,11 +104,11 @@ async function fillForm(price: string | null = '2608.05') {
 async function openReview() {
   await fillForm();
   await press('Review limit convert');
-  await wait(800);
+  await pass(800);
 }
 
 describe('A limit convert of money held here opens a review before anything is set aside', () => {
-  // Catches: the key on the form sets money aside at once, as it did before project-state#5067; types and lint cannot see
+  // Catches: the key on the form sets money aside at once; types and lint cannot see
   // which press reaches the service.
   it('shows what will be set aside and sends nothing, and Cancel sends nothing', async () => {
     await openReview();
@@ -119,7 +119,7 @@ describe('A limit convert of money held here opens a review before anything is s
     expect(line('target')).toContain('2,500');
     expect(line('price-now')).toContain('2,608.05');
     await act(async () => review()!.querySelector<HTMLButtonElement>('button[aria-label="Cancel"]')!.click());
-    await wait(800);
+    await pass(800);
     expect(review()).toBeNull();
     expect(placed).toEqual([]);
   });
@@ -132,7 +132,7 @@ describe('A limit convert of money held here opens a review before anything is s
       confirm.click();
       confirm.click();
     });
-    await wait(100);
+    await pass(100);
     expect(placed).toHaveLength(1);
     expect(placed[0]).toMatchObject({ symbol: 'ETH/USDT', side: 'buy', amount: '100', targetRate: '2500' });
     expect(host.textContent).toContain('is set aside until it converts or you cancel');
@@ -141,13 +141,13 @@ describe('A limit convert of money held here opens a review before anything is s
   // Catches: a review left open for minutes sends on a price the person read long ago.
   it('reads the price again and asks again when the review is older than its window', async () => {
     await openReview();
-    await wait(31_000);
+    await pass(31_000);
     await show('2590');
     await press('Place limit convert');
     expect(placed).toEqual([]);
     expect(review()!.textContent).toContain('This changed while the review was open');
     expect(line('price-now')).toContain('2,590');
-    await wait(800);
+    await pass(800);
     await press('Place limit convert');
     expect(placed).toHaveLength(1);
   });
@@ -199,10 +199,10 @@ describe('A limit convert of money held here opens a review before anything is s
     answers = ['lost'];
     await openReview();
     await press('Place limit convert');
-    await wait(6 * 60_000);
+    await pass(6 * 60_000);
     await press('Check again');
     expect(keyNamed('Review limit convert')).toBeNull();
-    await wait(61_000);
+    await pass(61_000);
     listDown = true;
     await press('Check again');
     expect(keyNamed('Review limit convert')).toBeNull();
@@ -210,7 +210,7 @@ describe('A limit convert of money held here opens a review before anything is s
     await press('Check again');
     expect(host.textContent).toContain('never reached us');
     await press('Review limit convert');
-    await wait(800);
+    await pass(800);
     await press('Place limit convert');
     expect(placed).toHaveLength(2);
     expect(placed[0]!.clientLimitId).not.toBe(placed[1]!.clientLimitId);
@@ -222,9 +222,9 @@ describe('A limit convert of money held here opens a review before anything is s
     await openReview();
     await press('Place limit convert');
     expect(host.textContent).not.toContain('is set aside until');
-    await wait(1_000);
+    await pass(1_000);
     await press('Review limit convert');
-    await wait(800);
+    await pass(800);
     expect(placed).toHaveLength(1);
     await press('Place limit convert');
     expect(placed).toHaveLength(2);

@@ -7,19 +7,12 @@ import { setDefaultPoller, type Poller } from '../../../../data/poll';
 import { TestSessionProvider } from '../../../session';
 import { TestPolledProvider, TestWalletProvider } from '../../../protocol';
 import { TestVenueProvider } from '../../venue/venue.testkit';
+import ConvertScreen from '../convert/index';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const START = '2026-12-19T10:00:00.000Z';
-const signer = vi.hoisted(() => ({ refusal: null as string | null }));
 let owner = '';
-vi.mock('../futures/VenueProtect', () => ({
-  useExitSigner: () => () =>
-    signer.refusal ? { refusal: { message: signer.refusal, code: 'trade.session_needed' } } : { signer: { role: 'owner', address: owner } },
-}));
-vi.mock('../desk/VenueAccountPanel', () => ({ DepositDialog: () => null }));
-
-const { default: ConvertScreen } = await import('../convert/index');
 
 const LOADING = { status: 'loading' as const };
 const poller: Poller = {
@@ -29,7 +22,7 @@ const poller: Poller = {
   stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
   dispose: () => undefined,
 };
-const status = {
+const STATUS = {
   enabled: true,
   available: true,
   test: true,
@@ -80,15 +73,12 @@ const order = (state: string) => ({
   averagePrice: null,
 });
 const down = { ok: false, reason: 'network', message: 'TEST the venue gave no answer' };
+let status: VenueUp = STATUS;
 let onVenue: ReturnType<typeof order> | null = null;
 
 const venueApi = {
   bestPrices: () =>
-    Promise.resolve(
-      market.down
-        ? down
-        : { ok: true, data: { asOf: new Date().toISOString(), value: { symbol: 'PURR-USDC', bid: '0.99', ask: market.ask } } },
-    ),
+    Promise.resolve(market.down ? down : { ok: true, data: { asOf: START, value: { symbol: 'PURR-USDC', bid: '0.99', ask: market.ask } } }),
   preview: (_owner: string, intent: OrderIntent) => {
     previews.push(intent);
     return Promise.resolve(
@@ -98,7 +88,7 @@ const venueApi = {
             ok: true,
             data: {
               venueId: 'test-hl',
-              asOf: new Date().toISOString(),
+              asOf: START,
               value: {
                 symbol: 'PURR-USDC',
                 kind: 'spot',
@@ -160,7 +150,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: new Date(START) });
   turn += 1;
   owner = `0x${String(turn).padStart(40, '2')}`;
-  signer.refusal = null;
+  status = STATUS;
   market = { ask: '1', role: 'maker', fee: '0.01', down: false };
   answers = [];
   onVenue = null;
@@ -180,7 +170,7 @@ afterEach(() => {
   setDefaultPoller(null);
 });
 
-const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const keyNamed = (words: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === words) ?? null;
 const review = () => host.querySelector<HTMLElement>('[data-testid="cvt-limit-review"]');
 const line = (name: string) => review()?.querySelector(`[data-line="${name}"]`)?.textContent ?? null;
@@ -189,7 +179,7 @@ const press = async (words: string) => {
   const key = keyNamed(words);
   expect(key, `the key "${words}"`).not.toBeNull();
   await act(async () => key!.click());
-  await wait(0);
+  await pass(0);
 };
 const fill = (input: HTMLInputElement, value: string) =>
   act(async () => {
@@ -250,11 +240,11 @@ async function openForm() {
 async function openReview() {
   await openForm();
   await press('Review limit convert');
-  await wait(800);
+  await pass(800);
 }
 
 describe('A limit convert on the venue opens a review before anything is sent', () => {
-  // Catches: the key on the form sends the order at once, as it did before project-state#5067; types and lint cannot see
+  // Catches: the key on the form sends the order at once; types and lint cannot see
   // which press reaches the venue.
   it('shows the order and sends nothing, and Back sends nothing', async () => {
     await openReview();
@@ -275,7 +265,7 @@ describe('A limit convert on the venue opens a review before anything is sent', 
       timeInForce: 'GTC',
     });
     await act(async () => byTest('cvt-card')!.querySelector<HTMLButtonElement>('button[aria-label="Back"]')!.click());
-    await wait(800);
+    await pass(800);
     expect(review()).toBeNull();
     sentNothing();
   });
@@ -288,7 +278,7 @@ describe('A limit convert on the venue opens a review before anything is sent', 
       confirm.click();
       confirm.click();
     });
-    await wait(100);
+    await pass(100);
     expect(prepares).toHaveLength(1);
     expect(prepares[0]).toMatchObject({ from: 'USDC', to: 'PURR', amount: '20', price: '0.8' });
     expect(sign).toHaveBeenCalledTimes(1);
@@ -302,7 +292,7 @@ describe('A limit convert on the venue opens a review before anything is sent', 
     await press('Review limit convert');
     expect(keyNamed('Place limit convert')!.disabled).toBe(true);
     sentNothing();
-    await wait(800);
+    await pass(800);
     expect(keyNamed('Place limit convert')!.disabled).toBe(false);
   });
 
@@ -310,12 +300,12 @@ describe('A limit convert on the venue opens a review before anything is sent', 
   it('reads the price again and asks again when the review is older than its window', async () => {
     await openReview();
     market.ask = '0.9';
-    await wait(31_000);
+    await pass(31_000);
     await press('Place limit convert');
     sentNothing();
     expect(review()!.textContent).toContain('This changed while the review was open');
     expect(line('price-now')).toContain('1 PURR = 0.9 USDC');
-    await wait(800);
+    await pass(800);
     await press('Place limit convert');
     expect(submits).toHaveLength(1);
   });
@@ -330,7 +320,7 @@ describe('A limit convert on the venue opens a review before anything is sent', 
     expect(review()!.textContent).toContain('This changed while the review was open');
     expect(byTest('cvt-limit-crosses')).not.toBeNull();
     expect(line('venue-fee')).toContain('0.02 PURR');
-    await wait(800);
+    await pass(800);
     await press('Place limit convert');
     expect(submits).toHaveLength(1);
   });
@@ -347,13 +337,17 @@ describe('A limit convert on the venue opens a review before anything is sent', 
     expect(submits).toHaveLength(1);
   });
 
-  // Catches: a confirm with no trading session is sent on to the venue, or loses the review the person read.
-  it('keeps the review and sends nothing while no session can sign', async () => {
+  // Catches: a review that offers Confirm while nothing can sign, or that is lost on the way to starting a session.
+  it('offers the trading session instead of Confirm while only a session can sign, and keeps the review', async () => {
+    status = { ...STATUS, tradesSignedBy: 'session_key' };
     await openReview();
-    signer.refusal = 'TEST start a trading session first';
-    await press('Place limit convert');
+    expect(review()!.textContent).toContain('trading session');
+    expect(keyNamed('Place limit convert')).toBeNull();
+    await press('Wallet and trading session');
+    expect(byTest('trade-wallet')).not.toBeNull();
+    await act(async () => byTest('cvt-card')!.querySelector<HTMLButtonElement>('button[aria-label="Back"]')!.click());
+    expect(review()).not.toBeNull();
     sentNothing();
-    expect(review()!.textContent).toContain('TEST start a trading session first');
   });
 
   // Catches: a lost answer is shown as placed, or a second order can be sent while the first may rest on the venue.
@@ -381,9 +375,9 @@ describe('A limit convert on the venue opens a review before anything is sent', 
     await press('Place limit convert');
     expect(host.textContent).toContain('Not converted: TEST no');
     expect(byTest('cvt-limit-result')).toBeNull();
-    await wait(1_000);
+    await pass(1_000);
     await press('Review limit convert');
-    await wait(800);
+    await pass(800);
     expect(submits).toHaveLength(1);
     await press('Place limit convert');
     expect(submits).toHaveLength(2);
