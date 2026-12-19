@@ -221,7 +221,7 @@
 }
 .wb-space kbd {
   font-family: var(--wb-mono);
-  font-size: var(--lit-type-caption-size);
+  font-size: var(--lit-type-micro-size);
   color: var(--wb-text-3);
   padding-inline: calc(var(--app-sp-1) * 0.75);
 }
@@ -391,7 +391,7 @@
   margin-inline: var(--app-hairline);
   border-radius: var(--lit-radius-chip);
   font-family: var(--wb-mono);
-  font-size: var(--lit-type-caption-size);
+  font-size: var(--lit-type-micro-size);
   font-weight: var(--app-w-body);
   color: var(--wb-text-2);
   background: color-mix(in srgb, var(--app-text-1) 7%, transparent);
@@ -475,7 +475,7 @@
 }
 .wb-count {
   font-family: var(--wb-mono);
-  font-size: var(--lit-type-caption-size);
+  font-size: var(--lit-type-micro-size);
   color: var(--wb-text-3);
   padding-inline: var(--app-sp-1);
   border-radius: var(--lit-radius-chip);
@@ -537,7 +537,7 @@
   block-size: var(--app-mark);
   flex: none;
   display: inline-grid;
-  font-size: var(--lit-type-caption-size);
+  font-size: var(--lit-type-micro-size);
 }
 .wb-coin svg,
 .wb-coin img {
@@ -566,7 +566,7 @@
   background: color-mix(in srgb, var(--app-text-1) 4%, transparent);
 }
 .wb-seg button {
-  block-size: calc(var(--app-sp-1) * 5.5);
+  block-size: calc(var(--app-sp-1) * 6);
   padding-inline: var(--app-sp-2);
   border-radius: var(--app-r-chip);
   font-size: var(--lit-type-readout-size);
@@ -699,7 +699,7 @@
   block-size: calc(var(--app-sp-1) * 4.5);
   padding-inline: calc(var(--app-sp-1) * 1.75);
   border-radius: var(--app-r-round);
-  font-size: var(--lit-type-caption-size);
+  font-size: var(--lit-type-micro-size);
   font-weight: var(--app-w-strong);
 }
 .wb-pill--ok {
@@ -797,7 +797,7 @@
   font-weight: var(--app-w-label);
 }
 .wb-sidetag {
-  font-size: var(--lit-type-caption-size);
+  font-size: var(--lit-type-micro-size);
   font-weight: var(--app-w-strong);
   padding-inline: calc(var(--app-sp-1) * 1.25);
   border-radius: var(--lit-radius-chip);
@@ -942,7 +942,7 @@
   gap: var(--app-hairline);
 }
 .wb-mh__stats dt {
-  font-size: var(--lit-type-caption-size);
+  font-size: var(--lit-type-micro-size);
   color: var(--wb-text-3);
 }
 .wb-mh__stats dd {
@@ -1082,7 +1082,7 @@
   font-weight: var(--app-w-strong);
 }
 .wb-book__mid .wb-dim {
-  font-size: var(--lit-type-caption-size);
+  font-size: var(--lit-type-micro-size);
 }
 .wb-tape {
   overflow: hidden;
@@ -1284,9 +1284,11 @@
 }
 .wb-est dd {
   font-family: var(--wb-mono);
+  font-size: var(--lit-type-label-size);
 }
 .wb-review {
   margin-block-start: auto;
+  flex-shrink: 0;
   block-size: calc(var(--app-sp-1) * 8.5);
   border-radius: var(--app-r-tile);
   font-weight: var(--app-w-strong);
@@ -1811,7 +1813,7 @@
   color: var(--wb-text-3);
 }
 .wb-pop--layouts small {
-  font-size: var(--lit-type-caption-size);
+  font-size: var(--lit-type-micro-size);
   color: var(--wb-text-3);
 }
 .wb-pop--layouts hr {
@@ -1848,7 +1850,7 @@
   font-size: var(--lit-type-readout-size);
 }
 .wb-groundpick small {
-  font-size: var(--lit-type-caption-size);
+  font-size: var(--lit-type-micro-size);
   color: var(--wb-text-3);
 }
 .wb-groundpick__img {
@@ -2121,5 +2123,5 @@
   place-items: center;
   margin: 0;
   color: var(--app-text-3);
-  font-size: var(--lit-type-caption-size);
+  font-size: var(--lit-type-micro-size);
 }
