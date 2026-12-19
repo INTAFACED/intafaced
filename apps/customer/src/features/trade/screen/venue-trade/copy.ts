@@ -173,6 +173,8 @@ const messages = {
   'Balance until answered': 'Unchanged until the venue answers',
   'Order not filled': 'Your order wasn’t filled',
   'Nothing changed': 'Nothing was bought or sold, and your balance didn’t change.',
+  'Coin kept':
+    'This order bought and sold nothing. Your bank partner’s step had already gone through, so its {coin} is yours in your trading account.',
   Why: 'Why',
   'Why protection': 'The price moved past your protection',
   'Limit placed': 'Your limit convert is waiting',
