@@ -377,10 +377,10 @@ test('error: markets fail, the card says so inside itself and retries', async ({
   await expect(page.getByTestId('coin-row')).toBeVisible({ timeout: 15000 });
 });
 
-test('signed out: the button asks to log in, with a way back', async ({ page }) => {
+test('signed out: the button asks to sign in, with a way back', async ({ page }) => {
   await mock(page);
   await open(page, '/trade/buy?signedout=1');
-  const login = page.locator('a', { hasText: 'Log in to buy' });
+  const login = page.locator('a', { hasText: 'Sign in to buy' });
   await expect(login).toHaveAttribute('href', /^\/login\?redirect=%2Ftrade%2Fbuy/);
   await shot(page, 'buy-1440x900-signed-out');
 });

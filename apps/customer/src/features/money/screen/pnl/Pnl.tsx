@@ -73,6 +73,7 @@ import { useVenuePerps } from '../pnl-perps-source';
 import { useMoneyPortfolio } from '../portfolio-source';
 import { stamp, utcDay } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
+import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;
 
@@ -704,6 +705,11 @@ function ClosedCard({
           {t('Perps window', { days: String(PERP_WINDOW_DAYS) })}
         </p>
       ) : null}
+      <p className="app-pline">
+        <a className="lt-link" data-testid="trade-history-link" href={TRADE_HISTORY_HREF}>
+          {t('Trade history link')}
+        </a>
+      </p>
     </Card>
   );
 }

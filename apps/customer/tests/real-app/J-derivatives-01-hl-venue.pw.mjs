@@ -19,7 +19,7 @@ const DESK = '/trade/futures';
 const SYMBOL = 'BTC-PERP';
 const MODES = ['isolated', 'cross'];
 const MODE_WORD = { isolated: 'Isolated', cross: 'Cross' };
-const RESTING = { stop: 'Stop', take_profit: 'Take profit', trailing_stop: 'Trailing stop' };
+const EXIT_TYPES = ['Stop market', 'Stop limit', 'Take profit', 'Take profit limit', 'Trailing stop'];
 const run = journeyState(`${J}-hl-venue-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 
 test.describe.configure({ mode: 'default' });
@@ -142,10 +142,9 @@ test(`${J} #7 looks at the order types: market and limit as offered; resting typ
 }) => {
   test.setTimeout(240_000);
   const { wallet, owner, market } = await desk(page);
-  // The venue's own record offers market and limit, and none of the resting types.
+  // The venue's own record offers market and limit as plain orders, and no stop or target among them.
   expect(market.orderTypes).toEqual(expect.arrayContaining(['limit', 'market']));
-  const resting = Object.keys(RESTING).filter((x) => !market.orderTypes.includes(x));
-  expect(resting).toEqual(Object.keys(RESTING));
+  expect(market.orderTypes.filter((x) => x !== 'limit' && x !== 'market')).toEqual([]);
 
   const types = page.getByTestId('venue-order-types');
   await types.getByRole('combobox', { name: 'Order type', exact: true }).click();
@@ -153,24 +152,26 @@ test(`${J} #7 looks at the order types: market and limit as offered; resting typ
   await expect(types.getByRole('option', { name: 'Limit', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
   const writes = [];
   page.on('request', (r) => r.method() !== 'GET' && new URL(r.url()).pathname.startsWith('/api/') && writes.push(r.url()));
-  // Each refused type is pressed on itself. Playwright counts an aria-disabled option as not clickable, and a forced
-  // click lands on a point of the screen without waiting for the ticket to stop moving: when the ticket shifted, that
-  // point was Market, which was chosen and closed the list. After each press the list is still open, on Limit.
   const choice = types.getByRole('combobox', { name: 'Order type', exact: true });
-  for (const x of resting) {
-    const option = types.getByRole('option', { name: `${RESTING[x]}: not offered by this venue`, exact: true });
-    await expect(option).toHaveAttribute('aria-disabled', 'true');
-    await option.dispatchEvent('click');
-    await expect(choice).toHaveAttribute('aria-expanded', 'true');
+  // A stop or target is not a plain order type of the venue: it is a reduce-only trigger that closes a position held on
+  // the contract. With none held, choosing one gives that honest refusal in the ticket, keeps the type it had, opens
+  // nothing and sends nothing; it is never called not offered, because the venue does rest it.
+  for (const name of EXIT_TYPES) {
+    if ((await choice.getAttribute('aria-expanded')) !== 'true') await choice.click();
+    // Each is listed with its refusal: it closes a position, and none is held.
+    const option = types.getByRole('option', { name: `${name}: closes a position, none held on ${SYMBOL}`, exact: true });
+    await expect(option).not.toHaveAttribute('aria-disabled', 'true');
+    await option.click();
+    await expect(page.getByTestId('venue-exit-type-needs-position')).toHaveText(
+      `${name} closes a position you hold on ${SYMBOL}, and you hold none. Open one with Market or Limit, then choose ${name} again.`,
+    );
+    await expect(page.getByTestId('protect-dialog')).toHaveCount(0);
     await expect(types).toHaveAttribute('data-value', 'limit');
   }
-  // Each pressed type stays refused and the desk still offers market and limit: nothing was chosen or sent.
-  for (const x of resting)
-    await expect(types.getByRole('option', { name: `${RESTING[x]}: not offered by this venue`, exact: true })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
+  await choice.click();
+  await expect(types.getByRole('option', { name: /not offered/ })).toHaveCount(0);
   await expect(types.getByRole('option', { name: 'Market', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
+  await types.getByRole('option', { name: 'Limit', exact: true }).click();
   await expect(types).toHaveAttribute('data-value', 'limit');
   await stepPicture();
   expect(writes).toEqual([]);

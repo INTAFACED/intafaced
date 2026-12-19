@@ -13,7 +13,7 @@ import type { PasswordResetMail } from './password-reset.js';
 import { revokeAllApiKeys } from './revoke-all-api-keys.js';
 import { assertNotSecurityLocked } from './security-lock.js';
 
-export const SUPPORT_RECOVERY_ACTION_TYPE = 'identity.support_recovery_link';
+const SUPPORT_RECOVERY_ACTION_TYPE = 'identity.support_recovery_link';
 const SUPPORT_RECOVERY_TARGET_SERVICE = 'svc-identity';
 const SUPPORT_RECOVERY_VERSION = '1';
 
@@ -55,7 +55,7 @@ export type SupportRecoveryState = 'open' | 'link_sent' | 'used' | 'cancelled' |
 
 export type SupportRecoveryCaseView = SupportRecoveryCase;
 
-export function supportRecoveryPayloadHash(userId: string, caseId: string): string {
+function supportRecoveryPayloadHash(userId: string, caseId: string): string {
   return founderChangeHash({ userId: userId.toLowerCase(), caseId: caseId.toLowerCase() }, SUPPORT_RECOVERY_VERSION);
 }
 

@@ -854,7 +854,7 @@ test('activity, every trade fill by fill, is built from fills: one row per trade
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
   const api = await mock(page);
   await open(page, '/money/activity?view=trades');
-  await expect(page.locator('h1')).toHaveText('Every trade, fill by fill');
+  await expect(page.locator('h1')).toHaveText('Trade history');
   expect(await texts(page.getByTestId('money-trade-tab').locator('thead th'))).toEqual(['Time', 'Trade', 'Price', 'Total', 'Fee']);
   const rows = page.getByTestId('money-trade-tab').locator('tbody tr');
   await expect(rows).toHaveCount(2);

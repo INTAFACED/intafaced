@@ -211,6 +211,13 @@ test(`${J} #1 the top bar holds Home, Money, Account and one Trade key to the li
     await phoneBar(page).getByRole('link', { name, exact: true }).click();
     await openedRoom(page, href, `the phone ${name} tab`);
   }
+  // The list of markets has the desk's own door on a phone too, and it opens the desk.
+  await page.goto('/home');
+  await phoneBar(page).getByRole('link', { name: 'Trade', exact: true }).click();
+  await openedRoom(page, MARKETS, 'the phone Trade tab');
+  await expect(proDesk, "the desk's one door on a phone").toHaveCount(1);
+  await proDesk.click();
+  await expect(page).toHaveURL((url) => url.pathname.startsWith(DESK));
 });
 
 // #2's route table: the app's one list of rooms (apps/customer/src/app/navigation.ts), read here as the app reads it, with

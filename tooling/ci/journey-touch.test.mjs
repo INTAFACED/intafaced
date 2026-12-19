@@ -383,8 +383,8 @@ test('a factory-only pull request (#8284’s file set) runs no journeys; app cod
     '.githooks/pre-push',
     '.github/workflows/ci.yml',
     'AGENTS.md',
-    'tooling/scripts/ci-checks.mjs',
-    'tooling/scripts/ci-checks.test.mjs',
+    'tooling/scripts/pre-push-changed.mjs',
+    'tooling/scripts/pre-push-changed.test.mjs',
     'tooling/scripts/pre-push-hook.test.mjs',
   ];
   assert.deepEqual(journeyTouch(factory), { mode: 'none', full: [], files: [] });
@@ -997,8 +997,8 @@ test('the seal: a factory-only pull request (#8284’s file set) merges with no 
     '.githooks/pre-push',
     '.github/workflows/ci.yml',
     'AGENTS.md',
-    'tooling/scripts/ci-checks.mjs',
-    'tooling/scripts/ci-checks.test.mjs',
+    'tooling/scripts/pre-push-changed.mjs',
+    'tooling/scripts/pre-push-changed.test.mjs',
     'tooling/scripts/pre-push-hook.test.mjs',
   ];
   assert.equal((await seal({ files: factory, runs: [], reports: {} })).ok, true, 'factory files alone need no journeys run');
@@ -1049,7 +1049,7 @@ test('--json --files-from: a pull request file list, judged against this checkou
 });
 
 test('--json --files-from: tooling no rule places is judged, not left unsettled (the tooling-reach import cycle)', () => {
-  const path = 'tooling/design/volt-prune.mjs';
+  const path = 'tooling/design/volt-keep-ids.mjs';
   assert.equal(pathKind(path).why, UNPLACED, `${path} is a path no rule places, so the CLI imports tooling-reach.mjs`);
   const dir = execFileSync('mktemp', ['-d'], { encoding: 'utf8' }).trim();
   writeFileSync(join(dir, 'changed.txt'), `${path}\n`);

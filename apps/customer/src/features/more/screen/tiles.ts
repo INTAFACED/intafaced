@@ -27,6 +27,7 @@ import {
   Repeat2,
   Rocket,
   ShieldCheck,
+  ScrollText,
   SlidersHorizontal,
   Store,
   Target,
@@ -39,6 +40,7 @@ import {
 import { isHiddenPath } from '../../../app/feature-registry';
 import { spotMenuHref, rooms, type Door, type Room } from '../../../app/navigation';
 import { bankPath } from '../../../app/rooms/money';
+import { TRADE_HISTORY_HREF } from '../../../shared/trade-history';
 import { roomStandingBlockers, type Slug as ProtocolSlug } from '../../protocol';
 import type { moreCopy } from './copy';
 
@@ -86,6 +88,14 @@ export const TILES: readonly Tile[] = [
     section: 'Your trading',
   },
   { id: 'activity', href: '/money/activity', icon: History, title: 'Activity tile', line: 'Activity line', section: 'Your trading' },
+  {
+    id: 'trade-history',
+    href: TRADE_HISTORY_HREF,
+    icon: ScrollText,
+    title: 'Trade history tile',
+    line: 'Trade history line',
+    section: 'Your trading',
+  },
   { id: 'pnl', href: '/money/pnl', icon: TrendingUp, title: 'Pnl tile', line: 'Pnl line', section: 'Your trading' },
   { id: 'orders', href: '/trade/orders', icon: ClipboardList, title: 'Orders tile', line: 'Orders line', section: 'Your trading' },
   { id: 'positions', href: '/trade/positions', icon: Layers, title: 'Positions tile', line: 'Positions line', section: 'Your trading' },

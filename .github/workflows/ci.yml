@@ -336,7 +336,7 @@ jobs:
         env:
           TOOLING_FILES: ${{ needs.changes.outputs.tooling_files }}
         run: |
-          mapfile -t files < <(node -e 'for (const f of JSON.parse(process.env.TOOLING_FILES || "[]")) console.log(f)')
+          files=() && while IFS= read -r f; do files+=("$f"); done < <(node -e 'for (const f of JSON.parse(process.env.TOOLING_FILES || "[]")) console.log(f)')
           node tooling/scripts/tooling-tests.mjs --files "${files[@]}"
 
   # The guards that judge a pull request by main's rules, in a job of their own that never runs the pull request's code
@@ -745,7 +745,7 @@ jobs:
         run: |
           d="$RUNNER_TEMP/targeted" && mkdir -p "$d"
           if [ "$TOOLING" = true ]; then
-            mapfile -t files < <(node -e 'for (const f of JSON.parse(process.env.TOOLING_FILES || "[]")) console.log(f)')
+            files=() && while IFS= read -r f; do files+=("$f"); done < <(node -e 'for (const f of JSON.parse(process.env.TOOLING_FILES || "[]")) console.log(f)')
             node tooling/scripts/tooling-tests.mjs --files "${files[@]}" > "$d/tooling.log" 2>&1 &
             tooling=$!
           fi

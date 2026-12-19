@@ -38,7 +38,7 @@ describe('the APP tokens', () => {
 
 const all = new Map([...roles, ...tokens, ...parts, ...laptop, ...still].map(([n, v]) => [n, v]));
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
-const darkLit = css.split("[data-system='app']:not(.app-bare, .app-workspace) {")[1]?.split('}')[0] ?? '';
+const darkLit = css.split("[data-system='app']:not(.app-workspace) {")[1]?.split('}')[0] ?? '';
 const litHex = (role: string): string => {
   const m = new RegExp(`--lit-${role}:\\s*(#[0-9a-f]{6})\\b`, 'i').exec(darkLit);
   if (!m?.[1]) throw new Error(`no dark hex for --lit-${role}`);
@@ -162,7 +162,7 @@ describe('the 3:1 control edge (issue 15637)', () => {
     expect(all.get('cents-tone')).toBe('currentColor');
     expect(all.get('rim-e3')).toBe('color-mix(in srgb, var(--app-key) 22%, transparent)');
     expect(all.get('e3-depth')).toContain('inset 0 1px 0 var(--app-rim-e3)');
-    const scopeStart = partsCss.indexOf("[data-system='app']:not(.app-bare) {");
+    const scopeStart = partsCss.indexOf("\n[data-system='app'] {");
     expect(scopeStart).toBeGreaterThan(-1);
     const scopeRule = partsCss.slice(scopeStart, partsCss.indexOf('}', scopeStart));
     expect(scopeRule).toContain('--lit-font-ui: var(--app-font-ui);');
@@ -207,7 +207,7 @@ describe('the 3:1 control edge (issue 15637)', () => {
     expect(rawCollection).toContain('backdrop-filter: var(--app-frost);');
 
     expect(rawParts).toContain(':root:has(dialog[open]) .app-key--lime:not(dialog[open] .app-key--lime)');
-    expect(rawShared).toContain("[data-system='app']:not(.app-bare) a[data-testid='venue-wallet-make']");
+    expect(rawShared).toContain("[data-system='app'] a[data-testid='venue-wallet-make']");
     expect(rawShared).toContain('.app-heropanel .app-chips.app-chips--scroll');
     expect(rawShared).toContain('.app-skel--still :is(.app-skel__lead, .app-skel__bar, .app-skel__end)');
   });

@@ -7,11 +7,11 @@ import { currentPreferences, savePreferences } from '../../../shared/preferences
 import { TestSessionProvider } from '../../session';
 import { TestResourceProvider } from '../../../shared/resource';
 
-const shown = vi.hoisted(() => ({ catalogue: {} as unknown, empty: false }));
+const shown = vi.hoisted(() => ({ catalogue: {} as unknown, empty: false, funded: false, refused: null as string | null }));
 vi.mock('./deps', async (original) => ({
   ...(await original<typeof import('./deps')>()),
   useMarketCatalogue: () => shown.catalogue,
-  useHomePortfolio: () => ({ status: shown.empty ? 'empty' : 'loading' }),
+  useHomePortfolio: () => (shown.refused ? { status: 'refused', code: shown.refused } : { status: shown.empty ? 'empty' : 'loading' }),
   useActivity: () => ({ status: 'loading' }),
   useSparklines: () => ({ status: 'empty' }),
   useVenueSparklines: () => ({ status: 'empty' }),
@@ -49,9 +49,25 @@ const ticker = (symbol: string, quoteVolume24h: string, changePct24h: string): T
   source: 'server',
 });
 const ready = <T,>(data: T) => ({ status: 'ready' as const, asOf: 1, data });
+const FUNDED: Record<string, unknown> = {
+  'started-passkeys': [{ id: 'k1' }],
+  'started-alerts': { items: [] },
+  'started-trade': { found: false },
+  'started-venue': {
+    accounts: { state: 'read', accounts: [{ balances: [{ total: '25' }] }] },
+    trades: { state: 'read', accounts: [false] },
+  },
+};
+const fundedSteps = (_load: unknown, key: string) => {
+  const data = FUNDED[key.split(':')[0]!];
+  return {
+    resource: data === undefined ? { status: 'loading' as const } : { status: 'ready' as const, data: data as never },
+    reload: () => undefined,
+  };
+};
 const renderHome = () =>
   renderToString(
-    <TestResourceProvider>
+    <TestResourceProvider value={shown.funded ? fundedSteps : undefined}>
       <TestSessionProvider value={{ userId: 'user-a', session: null, api: {} }}>
         <Home />
       </TestSessionProvider>
@@ -131,6 +147,7 @@ describe("Home's first-trade step", () => {
       return renderHome().replace(/<[^>]*>/g, '');
     };
     shown.empty = true;
+    shown.funded = true;
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-12T00:00:00.000Z'));
     try {
@@ -142,7 +159,35 @@ describe("Home's first-trade step", () => {
     } finally {
       vi.useRealTimers();
       shown.empty = false;
+      shown.funded = false;
       savePreferences({ hideBalances });
+    }
+  });
+});
+
+describe('Home before verification', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-12T00:00:00.000Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Catches: the general "Verify your identity first. You need a verified account to do this." under the balance, though
+  // the customer did nothing, beside a Deposit key larger and brighter than its small Verify now. Both are plain markup, so types miss it.
+  it('asks in Home’s own words, with Verify now as the main key and no Deposit key', () => {
+    shown.refused = 'bank.capability_required';
+    try {
+      const html = renderHome();
+      const text = html.replace(/<[^>]*>/g, '');
+      expect(text).toContain('Verify to see your balance and add money.');
+      expect(text).not.toContain('Verify your identity first');
+      expect(text).not.toContain('You need a verified account to do this.');
+      expect(html).toMatch(/<a class="app-key app-key--lime" href="\/verification"[^>]*>Verify now<\/a>/);
+      expect(html).not.toContain('data-testid="home-actions"');
+    } finally {
+      shown.refused = null;
     }
   });
 });

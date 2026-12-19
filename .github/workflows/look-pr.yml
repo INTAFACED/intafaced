@@ -33,6 +33,9 @@ on:
       after:
         description: The head commit (a SHA or ref)
         required: true
+      widths:
+        description: More screen widths to draw every room at beside 390 and 1440, as 2560,5120 (pictures only, no checks)
+        required: false
 
 permissions:
   contents: read
@@ -473,8 +476,10 @@ jobs:
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
           PR_COMMITS: ${{ github.event.pull_request.commits }}
+          WIDTHS: ${{ inputs.widths }}
         run: |
           args=()
+          if [ -n "$WIDTHS" ]; then args+=(--widths "$WIDTHS"); fi
           if [ -f "$RUNNER_TEMP/look-art/look-dist-parent/index.html" ]; then args+=(--parent "$RUNNER_TEMP/look-art/look-dist-parent"); fi
           node "$GATE" --pr --before "$RUNNER_TEMP/look-art/look-dist-before" --after "$RUNNER_TEMP/look-art/look-dist-after" "${args[@]}" --shard ${{ matrix.shard }}/12 --out look-pr-out
 

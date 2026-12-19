@@ -337,10 +337,12 @@ test(`${J} #1 opens Home: Spendable now is the partner balance, the venue's with
   const walletUsdc = await walletDollars(owner);
   expect(toUnits(walletUsdc) > 0n, 'the wallet holds TEST USDC on the chain').toBe(true);
   // Spendable now's wallet part is the wallet's TEST USDC as the chain holds it; the wallet also holds the chain's TESTUSD,
-  // which Home's own wallet part lists, and which has no published price, so it adds nothing.
-  const standingWallet = page.getByTestId('home-standing').locator('[data-testid="standing-part"][data-part="wallet"]');
+  // which has no published price, so it adds nothing: Home's standing values the wallet's USDC at 1 USD and names TESTUSD
+  // as not counted.
+  const homeStanding = page.getByTestId('home-standing');
+  const standingWallet = homeStanding.locator('[data-testid="standing-part"][data-part="wallet"]');
   await expect(standingWallet).toHaveAttribute('data-state', 'read', { timeout: 30_000 });
-  await expect(standingWallet.getByTestId('standing-part-amounts')).toContainText(/\bTESTUSD\b/);
+  await expect(homeStanding.getByTestId('standing-unpriced')).toHaveAttribute('data-assets', /(^|,)TESTUSD(,|$)/);
   const expected = { partner: PARTNER_USDC, venue: withdrawable, wallet: walletUsdc };
   const names = {
     partner: `At ${PARTNER_BANK}`,

@@ -3,7 +3,7 @@
  * Do not edit by hand: src/app/app.test.ts fails if the two drift. Load after lit/lit.css and lit/fonts.css.
  */
 
-[data-system='app']:not(.app-bare, .app-workspace) {
+[data-system='app']:not(.app-workspace) {
   --lit-page: #07080a;
   --lit-page-2: #0a0b0d;
   --lit-solid-bg: #101114;
@@ -40,7 +40,8 @@
   --lit-control-bg: var(--lit-solid-bg-raised);
 }
 
-[data-system='app'] {
+[data-system='app'],
+.ds {
   --app-page: var(--lit-page); /* the page */
   --app-panel: var(--lit-solid-bg); /* a panel */
   --app-raised: var(--lit-solid-bg-raised); /* a key, chip or chosen tab */
@@ -326,7 +327,8 @@
 }
 
 @media (min-width: 1024px) {
-  [data-system='app'] {
+  [data-system='app'],
+  .ds {
     --app-t-hero: 44px; /* the one monumental hero figure on laptop */
     --app-lh-hero: 48px; /*  */
     --app-key-h: 40px; /* a key: 44 on a phone, 40 on a laptop */
@@ -337,7 +339,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-system='app'] {
+  [data-system='app'],
+  .ds {
     --app-m-quick: 0ms; /* reduced motion */
     --app-m-leave: 0ms; /* reduced motion */
     --app-m-tab: 0ms; /* reduced motion */

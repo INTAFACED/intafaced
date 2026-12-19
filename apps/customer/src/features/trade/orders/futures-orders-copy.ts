@@ -13,6 +13,9 @@ const messages = {
   viewExecutions: 'Trades and executions',
   refresh: 'Refresh',
   deskLink: 'Open the futures desk',
+  tradeHistoryLead:
+    'This list holds only fills on the futures book. Every other fill, with its fee and realised result and a CSV file, is in Trade history.',
+  tradeHistoryLink: 'Open Trade history',
 
   filterContract: 'Contract',
   filterOrigin: 'From',

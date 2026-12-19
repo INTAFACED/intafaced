@@ -25,7 +25,7 @@ import { gateFilesTouched } from '../scripts/gate-files.mjs';
 import { drawsRoom } from './review-marker.mjs';
 import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH } from './journey-seal.mjs';
 import { exactReverse, revertTreeMatches } from './exact-revert.mjs';
-import { isBudgetResponse, budgetLine, runGh, titleFor } from './api-budget.mjs';
+import { isBudgetResponse, budgetLine, titleFor } from './api-budget.mjs';
 import { fetchFailure } from './api-count.mjs';
 import { githubFetch } from './github-fetch.mjs';
 import { compareFilesOf, everyFileIndexed, verifyCleanDisjointMerge } from './carry-merge.mjs';
@@ -714,7 +714,6 @@ export function partNote(parts, k, bytes) {
   ].join('\n');
 }
 
-export const REVERT_BRANCH_PREFIX = 'revert/auto-';
 export { AUTO_REVERT_AUTHOR as REVERT_AUTHOR };
 const REVERTS_COMMIT = /^This reverts commit ([0-9a-f]{40})\.$/m;
 
@@ -2078,40 +2077,13 @@ async function cmdJudge(dir) {
   }
 }
 
-async function cmdPremise(number, head) {
-  const repo = process.env.GITHUB_REPOSITORY ?? 'INTAFACED/intafaced';
-  const get = async (path, accept) => {
-    try {
-      return {
-        status: 200,
-        text: runGh(['api', path.slice(1), '-H', `accept: ${accept}`, '--allow-escape-sequences']),
-      };
-    } catch (e) {
-      return { status: Number(/HTTP (\d{3})/.exec(String(e.stderr))?.[1] ?? 0), text: '' };
-    }
-  };
-  const r = await get(`/repos/${repo}/pulls/${number}`, 'application/vnd.github+json');
-  if (r.status !== 200) throw new Error(`could not read pull request ${number}: HTTP ${r.status}`);
-  const pr = JSON.parse(r.text);
-  const at = (head ?? pr.head.sha).toLowerCase();
-  const streak = await readStreak({ repo, number: pr.number, ref: pr.head.ref, since: pr.created_at, head: at, get });
-  const lines = premiseLines(streak);
-  console.log(
-    streak.length
-      ? `${streak.length} FAIL(s) in a row at ${at}${lines.length ? '' : ': nothing new printed'}`
-      : `no CI review FAIL at ${at}: nothing new printed`,
-  );
-  if (lines.length) console.log(lines.join('\n'));
-}
-
 async function main() {
   const [cmd, dir] = process.argv.slice(2);
   if (cmd === 'index') return indexHead(dir);
   if (cmd === 'diff') return cmdDiff(dir);
   if (cmd === 'read') return cmdRead(dir);
   if (cmd === 'judge') return cmdJudge(dir);
-  if (cmd === 'premise') return cmdPremise(dir, process.argv[4]);
-  console.error('usage: ci-review.mjs index|diff|read|judge <dir> | premise <pr> [head]');
+  console.error('usage: ci-review.mjs index|diff|read|judge <dir>');
   process.exit(2);
 }
 

@@ -99,7 +99,7 @@ function applyEdits(code, edits) {
   return out;
 }
 
-export function stripContractsSource(id, code, options = {}) {
+function stripContractsSource(id, code, options = {}) {
   const file = normalizeId(id);
   if (!CONTRACT_DIST.test(file)) return null;
   if (PROCEDURE_STRICT_SCHEMA.test(file)) return BROWSER_STRICT_SCHEMA;

@@ -8,6 +8,7 @@ import { useSession } from '../features/session/session';
 import { PERSONAL_PROFILE } from '../features/session/profiles';
 import { LanguageMenu } from '../shared/LanguageMenu';
 import { savePreferences, useResolvedTheme, usePreferences } from '../shared/preferences';
+import type { BarParts } from '../shared/bar-slots';
 import { useResource } from '../shared/resource';
 import { accountMenuCopy } from './account-menu-copy';
 import { isHiddenPath } from './feature-registry';
@@ -16,7 +17,7 @@ import { IDENTITY_PROFILE_GET } from '@intafaced/contracts/identity-profile-proc
 import { callAs } from '../shared/api';
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 
-function Summary() {
+function Summary({ parts }: { parts: BarParts }) {
   const { api, userId, profiles } = useSession();
   const { t } = accountMenuCopy.useCopy();
   const copy = accountMenuCopy.useCopy();
@@ -41,9 +42,9 @@ function Summary() {
           ]
       : null;
   return (
-    <li className="tb-account-summary" aria-label={t('summaryLabel')} aria-busy={loading} data-testid="account-summary">
+    <li className={`${parts}-account-summary`} aria-label={t('summaryLabel')} aria-busy={loading} data-testid="account-summary">
       {loading ? (
-        <span className="tb-account-summary__skeleton" aria-hidden="true" />
+        <span className={`${parts}-account-summary__skeleton`} aria-hidden="true" />
       ) : (
         <>
           <strong>{name ?? (handle ? `@${handle}` : t('summaryUnread'))}</strong>
@@ -61,7 +62,7 @@ function Summary() {
   );
 }
 
-function Profiles({ close }: { close: () => void }) {
+function Profiles({ parts, close }: { parts: BarParts; close: () => void }) {
   const { profiles } = useSession();
   const { t } = accountMenuCopy.useCopy();
   const copy = accountMenuCopy.useCopy();
@@ -72,13 +73,13 @@ function Profiles({ close }: { close: () => void }) {
   };
   return (
     <>
-      <li role="presentation" className="tb-account-heading">
+      <li role="presentation" className={`${parts}-account-heading`}>
         {t('profilesTitle')}
       </li>
       <li>
         <Button
           tone="bare"
-          className="tb-account-item"
+          className={`${parts}-account-item`}
           aria-pressed={profiles.active === PERSONAL_PROFILE}
           data-testid="profile-personal"
           onClick={() => choose(PERSONAL_PROFILE)}
@@ -90,7 +91,7 @@ function Profiles({ close }: { close: () => void }) {
         <li key={row.id}>
           <Button
             tone="bare"
-            className="tb-account-item"
+            className={`${parts}-account-item`}
             aria-pressed={profiles.active === row.id}
             data-testid="profile-business"
             onClick={() => choose(row.id)}
@@ -100,27 +101,27 @@ function Profiles({ close }: { close: () => void }) {
         </li>
       ))}
       {profiles.status === 'unread' ? (
-        <li className="tb-account-note" role="status">
+        <li className={`${parts}-account-note`} role="status">
           {t('businessUnread')}{' '}
-          <Button tone="bare" className="tb-account-link" onClick={profiles.reload}>
+          <Button tone="bare" className={`${parts}-account-link`} onClick={profiles.reload}>
             {t('businessRetry')}
           </Button>
         </li>
       ) : null}
       {profiles.notice === 'gone' ? (
-        <li className="tb-account-note" role="status" data-testid="profile-gone">
+        <li className={`${parts}-account-note`} role="status" data-testid="profile-gone">
           {t('businessGone')}
         </li>
       ) : null}
       {profiles.status === 'ready' && profiles.businesses.length === 0 && !isHiddenPath('/pay/onboarding') ? (
         <li>
-          <a className="tb-account-item" href="/pay/onboarding" onClick={close} data-testid="open-business">
+          <a className={`${parts}-account-item`} href="/pay/onboarding" onClick={close} data-testid="open-business">
             {t('openBusiness')}
           </a>
         </li>
       ) : null}
       <li>
-        <a className="tb-account-item" href="/uc/account#subaccount-list-heading" onClick={close}>
+        <a className={`${parts}-account-item`} href="/uc/account#subaccount-list-heading" onClick={close}>
           {t('subAccounts')}
         </a>
       </li>
@@ -128,7 +129,7 @@ function Profiles({ close }: { close: () => void }) {
   );
 }
 
-export function AccountMenuBody({ close, onSignOut }: { close: () => void; onSignOut: () => void }) {
+export function AccountMenuBody({ parts = 'tb', close, onSignOut }: { parts?: BarParts; close: () => void; onSignOut: () => void }) {
   const { t } = accountMenuCopy.useCopy();
   const { theme } = usePreferences();
   const status = useAccountViewStatus();
@@ -136,9 +137,9 @@ export function AccountMenuBody({ close, onSignOut }: { close: () => void; onSig
   const row = (href: string, label: string, value?: string) =>
     isHiddenPath(href) ? null : (
       <li>
-        <a className="tb-account-item" href={href} onClick={close}>
+        <a className={`${parts}-account-item`} href={href} onClick={close}>
           {label}
-          {value ? <span className="tb-account-value">{value}</span> : null}
+          {value ? <span className={`${parts}-account-value`}>{value}</span> : null}
         </a>
       </li>
     );
@@ -148,24 +149,24 @@ export function AccountMenuBody({ close, onSignOut }: { close: () => void; onSig
       <span id={id} hidden>
         {t('menu')}
       </span>
-      <Summary />
-      <li className="tb-account-divider" role="separator" />
-      <Profiles close={close} />
-      <li className="tb-account-divider" role="separator" />
-      <li className="tb-account-language">
+      <Summary parts={parts} />
+      <li className={`${parts}-account-divider`} role="separator" />
+      <Profiles parts={parts} close={close} />
+      <li className={`${parts}-account-divider`} role="separator" />
+      <li className={`${parts}-account-language`}>
         <LanguageMenu keptIn={status === 'not-saved' ? 'not-saved' : 'account'} onSelect={(next) => savePreferences({ language: next })} />
       </li>
       {row('/view', t('theme'), t(drawn === 'light' ? 'themeLight' : 'themeDark'))}
-      <li className="tb-account-divider" role="separator" />
+      <li className={`${parts}-account-divider`} role="separator" />
       {row('/uc/account', t('account'))}
       {row('/uc/safe', t('security'))}
       {row('/verification', t('verification'))}
       {row('/developers', t('developer'))}
-      <li className="tb-account-divider" role="separator" />
+      <li className={`${parts}-account-divider`} role="separator" />
       <li>
         <Button
           tone="bare"
-          className="tb-account-item"
+          className={`${parts}-account-item`}
           onClick={() => {
             close();
             onSignOut();

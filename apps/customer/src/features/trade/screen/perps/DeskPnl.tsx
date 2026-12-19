@@ -19,6 +19,8 @@ import { ReadProblem } from '../../venue/VenueKit';
 import { JOURNAL_POLL_MS } from '../../venue/poll';
 import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
 import { displayAmount } from '../../../../shared/money';
+import { clockTime, stamp } from '../../../../shared/time';
+import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import { useBalance, useDeskView } from '../futures/desk-view';
 import {
   NOT_OFFERED,
@@ -27,8 +29,8 @@ import {
   RANGES,
   perpUnit,
   rangeChange,
+  dayPnlSince,
   timeText,
-  todayChange,
   useAccountHistory,
   useAccountSummary,
   type Range,
@@ -89,7 +91,8 @@ function OwnPnl({ status, owner, viewKeys }: { status: VenueUp; owner: string; v
   const equity = summary.data?.value ?? null;
   const history = read.data?.value ?? null;
   const asset = perpUnit(history?.asset ?? '');
-  const change = range === 'day' ? todayChange(history?.pnl ?? null) : rangeChange(history?.pnl ?? null);
+  const day = range === 'day' ? dayPnlSince(history?.pnl ?? null) : null;
+  const change = range === 'day' ? (day ? displayAmount(day.change) : null) : rangeChange(history?.pnl ?? null);
   const sign = change === null ? 'flat' : signOf(change);
   const tone = hideBalances ? 'flat' : sign;
   const problem = read.failure?.code === NOT_OFFERED ? null : read.failure;
@@ -128,6 +131,11 @@ function OwnPnl({ status, owner, viewKeys }: { status: VenueUp; owner: string; v
           <p className="pdl-figure lt-num lt-signed" data-direction={tone} data-testid="perps-pnl-change">
             {change === null ? '—' : `${shown(withSign(change))} ${asset}`}
           </p>
+          {day?.since ? (
+            <p className="pdl-note" data-testid="perps-pnl-since">
+              {t('Pnl since', { time: day.sameDay ? clockTime(day.since) : stamp(day.since) })}
+            </p>
+          ) : null}
           <TimeLine
             label={t('Pnl chart', { range: words(RANGE_NAME[range]) })}
             points={pointsOf(history?.pnl)}
@@ -236,6 +244,11 @@ function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; 
             rowMarks={(r) => ({ 'data-testid': 'perps-closed-trade', 'data-trade': r.tradeId })}
             empty={t('Trades none')}
           />
+          <p className="pdl-note">
+            <a className="lt-link" data-testid="trade-history-link" href={TRADE_HISTORY_HREF}>
+              {t('Trade history link')}
+            </a>
+          </p>
           {rules ? (
             <p className="pdl-note" data-testid="perps-rules-line">
               {words('endMade', { amount: `${shown(displayAmount(rules.made, 2))} ${journal.trades[0]!.feeAsset}` })} ·{' '}

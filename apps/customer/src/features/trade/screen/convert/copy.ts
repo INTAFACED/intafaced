@@ -27,7 +27,7 @@ const messages = {
   'Price expired': 'Price expired. Getting a new one…',
   'Getting your price': 'Getting your price…',
   'Preview conversion': 'Preview conversion',
-  'Log in to convert': 'Log in to convert',
+  'Log in to convert': 'Sign in to convert',
   'Enter an amount': 'Enter an amount',
   'Minimum is {min} {asset}.': 'Too small: the minimum is {min} {asset}.',
   'Minimum is about {min} {asset}.': 'Too small: the minimum is about {min} {asset}.',
