@@ -444,6 +444,22 @@ function Frame({
 }) {
   const { t } = marketsCopy.useCopy();
   const { session } = useSession();
+  const doors = (
+    <>
+      {session && !isHiddenPath('/money/activity') ? (
+        <Key variant="grey" href={TRADE_HISTORY_HREF}>
+          <Icon name="receipt" small />
+          {t('Trade history')}
+        </Key>
+      ) : null}
+      {isHiddenPath(DESK_PATH) ? null : (
+        <Key variant="grey" href={DESK_PATH}>
+          <Icon name="desk" small />
+          {t('Pro Desk')}
+        </Key>
+      )}
+    </>
+  );
   return (
     <AppScope>
       <div data-testid="if-markets" className="app-marketpage">
@@ -453,20 +469,10 @@ function Frame({
           aside={
             <span className="app-marketkeys">
               {meta}
-              {session && !isHiddenPath('/money/activity') ? (
-                <Key variant="grey" href={TRADE_HISTORY_HREF} data-testid="mkt-trade-history">
-                  <Icon name="receipt" small />
-                  {t('Trade history')}
-                </Key>
-              ) : null}
-              {isHiddenPath(DESK_PATH) ? null : (
-                <Key variant="grey" href={DESK_PATH} data-testid="mkt-pro-desk">
-                  <Icon name="desk" small />
-                  {t('Pro Desk')}
-                </Key>
-              )}
+              {doors}
             </span>
           }
+          lede={<span className="app-marketkeys">{doors}</span>}
         />
         <TradeAccess />
         {featured}
