@@ -13,11 +13,10 @@ export interface ProductSet {
   readonly olderText: OlderText;
   readonly dense: Partial<RoleMap>;
   readonly tiles: Partial<RoleMap>;
+  readonly workspace?: Partial<RoleMap>;
   readonly widths?: readonly {
     media: string;
     root?: Partial<RoleMap>;
-    type?: TypeSet;
-    olderText?: OlderText;
     parts?: readonly AppToken[];
     own?: readonly AppToken[];
   }[];

@@ -775,11 +775,11 @@ ${decl(roleVars(products[p].dense))}
 ${productNames
   .flatMap((p) =>
     (products[p].widths ?? [])
-      .filter((w) => w.root || w.type)
+      .filter((w) => w.root)
       .map(
         (w) => `@media ${w.media} {
   ${lookOf(p)} {
-${decl({ ...roleVars(w.root ?? {}), ...(w.type ? typeVars(w.type) : {}) }, '    ')}
+${decl(roleVars(w.root ?? {}), '    ')}
   }
 }`,
       ),
@@ -800,18 +800,7 @@ ${decl(todayInLookRoles)}
 ${perProduct(
   (p) => `:root[data-look='${LIT_LOOK}']:where(${isProduct(p)}) {
 ${decl(olderText(products[p].olderText))}
-}${(products[p].widths ?? [])
-    .map((w) =>
-      w.olderText
-        ? `
-@media ${w.media} {
-  :root[data-look='${LIT_LOOK}']:where(${isProduct(p)}) {
-${decl(olderText(w.olderText), '    ')}
-  }
-}`
-        : '',
-    )
-    .join('')}`,
+}`,
 )}
 
 /* Inside the desk's own frame (DeskShell): today's names again, since a custom property that reads another resolves where
@@ -819,6 +808,12 @@ ${decl(olderText(w.olderText), '    ')}
 :where([data-look='${LIT_LOOK}']) [data-palette='lime-a'] {
 ${decl(todayInLookRoles)}
 }
+${productNames
+  .flatMap((p) => {
+    const { workspace } = products[p];
+    return workspace ? [`:where([data-look='${LIT_LOOK}']${isProduct(p)}) [data-palette='lime-a'] {\n${decl(roleVars(workspace))}\n}`] : [];
+  })
+  .join('\n')}
 
 @media (prefers-reduced-motion: reduce) {
   ${L} {
@@ -845,7 +840,7 @@ const appBlock = (list: readonly AppToken[], indent: string, prefix = 'app') =>
   list.map(([name, value, note]) => `${indent}--${prefix}-${name}: ${value}; /* ${note.replaceAll('*/', '* /')} */`).join('\n');
 
 const inProduct = (product: Product, scope: string) => `:where(:root${isProduct(product)}) ${scope}`;
-const partsScope = (product: Product) => inProduct(product, product === 'desk' ? `:is(${APP_SCOPE}, .ds)` : APP_SCOPE);
+const partsScope = (product: Product) => inProduct(product, product === 'desktop' ? APP_SCOPE : `:is(${APP_SCOPE}, .ds)`);
 
 export function renderAppCss(): string {
   return [

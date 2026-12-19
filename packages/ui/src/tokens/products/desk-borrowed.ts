@@ -331,15 +331,3 @@ export const borrowedParts: readonly AppToken[] = [
   ['price-col', '80px', "a market list's price column, so every line starts at one place (parts-home.css)"],
   ['m-stagger', '150ms', "the delay between waiting rows' pulses (parts.css .skel)"],
 ];
-
-export const borrowedOnPhone: NonNullable<ProductSet['widths']>[number] = {
-  media: '(max-width: 1023.98px)',
-  parts: [
-    ['t-hero', '40px', 'the one monumental hero figure on phone, cents included'],
-    ['lh-hero', '44px', ''],
-    ['key-h', '44px', 'a key: a thumb presses it'],
-    ['field-h', '44px', '= the key, so a field and a key sit level'],
-    ['icon-key', '44px', 'an icon-only key'],
-    ['action-disc', '48px', "a floating quick action's tactile obsidian orb on phone"],
-  ],
-};

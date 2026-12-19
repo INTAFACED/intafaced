@@ -3496,7 +3496,7 @@ button.lt-book-last-price {
   background: transparent;
   box-shadow: none;
   color: var(--lit-text-2);
-  font-size: 13px;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   letter-spacing: 0.1px;
   transition: none;

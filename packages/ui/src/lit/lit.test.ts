@@ -426,7 +426,7 @@ describe("the look's material: the owner's faces and cents, on the desk redesign
     const block = (media: string, product: string) =>
       `@media ${media} {\n  :root:where([data-look='lit'][data-product='${product}']) {\n    --lit-control-h: `;
     expect(css).toContain(`${block('(min-width: 48rem)', 'phone')}32px;`);
-    expect(css).toContain(`${block('(width < 48rem)', 'desk')}44px;`);
+    expect(css, 'a phone wears this set on the desk too').toMatch(/\[data-product='phone'\]\) \{[^}]*--lit-control-h: 44px;/);
     expect([lit['radius-panel'], lit['radius-control'], lit['pad-panel'], lit['row-h']]).toEqual(['12px', '6px', '14px', '41px']);
     expect([litType.body.size, litType.heading.size, litType.hero.size]).toEqual(['13px', '17px', '28px']);
     expect(css).toContain('--if-text-base: 13px;');

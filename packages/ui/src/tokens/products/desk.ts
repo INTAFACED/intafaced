@@ -1,6 +1,5 @@
-import type { TypeRole } from '../../lit/contracts.js';
 import { marketStart } from '../market-colours.js';
-import { borrowedFrame, borrowedOnPhone, borrowedParts } from './desk-borrowed.js';
+import { borrowedFrame, borrowedParts } from './desk-borrowed.js';
 import { deskValues as v } from './desk-values.js';
 import { flatten, litRef, type AppToken, type OlderText, type ProductSet, type TypeSet } from './shape.js';
 
@@ -53,25 +52,6 @@ const olderTextOf = (t: TypeSet): OlderText =>
     ).map(([name, role]) => [name, [t[role].size, t[role].line, t[role].weight]]),
   );
 
-const touched = (role: TypeRole) => {
-  const [size, line, weight, tracking] = v.touch.type[role];
-  return { size, line, weight: String(weight), tracking };
-};
-const touchType: TypeSet = {
-  hero: touched('hero'),
-  figure: touched('figure'),
-  title: touched('title'),
-  heading: touched('heading'),
-  body: touched('body'),
-  label: touched('label'),
-  micro: touched('micro'),
-  pane: touched('pane'),
-  caption: touched('caption'),
-  readout: touched('readout'),
-  notice: touched('notice'),
-  menu: touched('menu'),
-};
-
 const strength = (hue: string, share: number) => (share === 0 ? 'transparent' : hue.replace(')', `, ${share})`).replace('rgb(', 'rgba('));
 const glow = (hue: string, { reach, fall, stops }: (typeof v.glow)['behind' | 'over']) =>
   `radial-gradient(${reach} ${fall} at 50% 0%, ${stops.map(([share, at]) => `${strength(hue, share)} ${at}%`).join(', ')})`;
@@ -89,6 +69,7 @@ const own: readonly AppToken[] = [
   ['lift-chosen', v.lift.chosen, 'the chosen one of several'],
   ['lift-thumb', v.lift.thumb, "a segmented control's chosen half"],
   ['lift-key', v.lift.key, 'a keyboard key'],
+  ['lift-search', v.lift.search, 'the search box in the top bar'],
   ['strong', v.text.strong, 'the few words that lead a panel'],
   ['notice-bg', v.notice.fill, 'the disconnected notice'],
   ['notice-fg', v.notice.ink, 'its words'],
@@ -123,6 +104,15 @@ const own: readonly AppToken[] = [
   ['h-check', v.size.check, 'a line of the checks before sending'],
   ['h-chart', v.size.chart, 'a small chart, at most'],
   ['h-chart-head', v.size.chartHead, 'its head'],
+  ['h-chart-days', v.size.chart, 'the result of each day'],
+  ['h-chart-funding', v.size.chartFunding, 'the funding paid each day'],
+  ['h-chart-hours', v.size.chartHours, 'the funding rate hour by hour'],
+  ['dot', v.size.dot, 'the mark beside the connection'],
+  ['bar', v.size.bar, 'a balance or exposure bar'],
+  ['runway', v.size.runway, 'how long the bar to liquidation is'],
+  ['runway-bar', v.size.runwayBar, 'and how thick'],
+  ['switch', v.size.switch, "a switch's track"],
+  ['switch-track', v.size.switchTrack, 'and its height'],
   ['coin', v.size.coin, "a coin's badge"],
   ['key', v.size.key, 'a keyboard key'],
   ['avatar', v.size.avatar, "the person's badge"],
@@ -140,6 +130,9 @@ const own: readonly AppToken[] = [
   ['gap-tabs', v.gap.tabs, "between a panel's tabs"],
   ['gap-strip', v.gap.strip, "between the market strip's figures"],
   ['gap-tight', v.gap.tight, "between the book's columns, at least"],
+  ['gap-hair', v.gap.hair, 'between things that belong together'],
+  ['gap-bar', v.gap.bar, "between the top bar's parts"],
+  ['gap-end', v.gap.end, "between the keys at the bar's end"],
   ['seam-w', v.gap.seam, 'how wide the cut between panels is'],
   ...track(v.track.wide, 'keeps this size while the chart takes the rest'),
   ['zone-core', v.zone.core, 'the middle zone when the wings stand beside it'],
@@ -223,13 +216,13 @@ export const desk: ProductSet = {
     'status-done': v.palette.green,
     'status-unknown': v.text.quiet,
     'status-stale': v.warn,
-    'study-1': v.palette.yellow,
-    'study-2': v.palette.purple,
+    'study-1': v.palette.orange,
+    'study-2': v.tints.pink,
     'study-3': v.palette.blue,
     'link-1': v.palette.green,
-    'link-2': v.palette.blue,
-    'link-3': v.palette.orange,
-    'link-4': v.palette.purple,
+    'link-2': v.palette.purple,
+    'link-3': v.palette.yellow,
+    'link-4': v.tints.rose,
     'font-ui': faces('Inter Desk'),
     'font-mono': faces('Inter Desk'),
     'font-figure': faces('Inter Desk'),
@@ -253,7 +246,7 @@ export const desk: ProductSet = {
     'row-h': v.size.row,
     'table-head-h': v.size.columns,
     'control-h': v.size.control,
-    'legal-band-min-h': v.touch.size.press,
+    'legal-band-min-h': v.touch.press,
     'topbar-h': v.size.topBar,
     'dock-h': v.touch.dock,
   },
@@ -263,26 +256,15 @@ export const desk: ProductSet = {
   dense: {},
   tiles: {},
   widths: [
+    { media: `(width < ${v.breaks.full}px)`, own: [['search', v.size.searchHalf, 'without the wings beside the core']] },
     {
       media: `(width < ${v.breaks.half}px)`,
-      own: [...track(v.track.laptop, 'on a laptop')],
+      own: [
+        ...track(v.track.laptop, 'on a laptop'),
+        ['search', v.size.searchLaptop, 'on a laptop'],
+        ['h-chart-days', v.size.chartLaptop, 'on a laptop'],
+      ],
     },
-    {
-      media: '(width < 1024px)',
-      root: {
-        'topbar-h': v.touch.size.topBar,
-        'row-h': v.touch.size.row,
-        'table-head-h': v.touch.size.head,
-        'control-h': v.touch.size.control,
-        'pad-panel': v.touch.size.pad,
-        'gap-section': v.touch.size.section,
-        'gap-item': v.touch.size.item,
-      },
-      type: touchType,
-      olderText: olderTextOf(touchType),
-    },
-    { media: '(width < 48rem)', root: { 'control-h': v.touch.size.press } },
-    borrowedOnPhone,
   ],
   parts: borrowedParts,
   own: {

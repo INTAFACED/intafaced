@@ -396,13 +396,13 @@
   --lit-status-done: #59d499;
   --lit-status-unknown: #adafb8;
   --lit-status-stale: #e3b55f;
-  --lit-study-1: #ffc531;
-  --lit-study-2: #a485ff;
+  --lit-study-1: #ff9217;
+  --lit-study-2: #e282c1;
   --lit-study-3: #56c2ff;
   --lit-link-1: #59d499;
-  --lit-link-2: #56c2ff;
-  --lit-link-3: #ff9217;
-  --lit-link-4: #a485ff;
+  --lit-link-2: #a485ff;
+  --lit-link-3: #ffc531;
+  --lit-link-4: #ecacd6;
   --lit-font-ui: 'Inter Desk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --lit-font-mono: 'Inter Desk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --lit-font-figure: 'Inter Desk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -731,6 +731,7 @@
   --ds-lift-chosen: rgba(255, 255, 255, 0.09); /* the chosen one of several */
   --ds-lift-thumb: rgba(255, 255, 255, 0.1); /* a segmented control's chosen half */
   --ds-lift-key: rgba(255, 255, 255, 0.08); /* a keyboard key */
+  --ds-lift-search: rgba(255, 255, 255, 0.06); /* the search box in the top bar */
   --ds-strong: #f2f2f4; /* the few words that lead a panel */
   --ds-notice-bg: #2a2416; /* the disconnected notice */
   --ds-notice-fg: #f0d6a4; /* its words */
@@ -803,6 +804,15 @@
   --ds-h-check: 17px; /* a line of the checks before sending */
   --ds-h-chart: 120px; /* a small chart, at most */
   --ds-h-chart-head: 26px; /* its head */
+  --ds-h-chart-days: 120px; /* the result of each day */
+  --ds-h-chart-funding: 88px; /* the funding paid each day */
+  --ds-h-chart-hours: 56px; /* the funding rate hour by hour */
+  --ds-dot: 6px; /* the mark beside the connection */
+  --ds-bar: 5px; /* a balance or exposure bar */
+  --ds-runway: 48px; /* how long the bar to liquidation is */
+  --ds-runway-bar: 3px; /* and how thick */
+  --ds-switch: 20px; /* a switch's track */
+  --ds-switch-track: 12px; /* and its height */
   --ds-coin: 14px; /* a coin's badge */
   --ds-key: 16px; /* a keyboard key */
   --ds-avatar: 22px; /* the person's badge */
@@ -820,6 +830,9 @@
   --ds-gap-tabs: 12px; /* between a panel's tabs */
   --ds-gap-strip: 22px; /* between the market strip's figures */
   --ds-gap-tight: 6px; /* between the book's columns, at least */
+  --ds-gap-hair: 2px; /* between things that belong together */
+  --ds-gap-bar: 16px; /* between the top bar's parts */
+  --ds-gap-end: 14px; /* between the keys at the bar's end */
   --ds-seam-w: 1px; /* how wide the cut between panels is */
   --ds-track-strip: 40px; /* keeps this size while the chart takes the rest */
   --ds-track-deck: 330px; /* keeps this size while the chart takes the rest */
@@ -834,6 +847,12 @@
   --ds-zone-inset: 8px; /* from the window edge to a drawer */
 }
 
+@media (width < 3600px) {
+  :root:where([data-product='desk']) {
+    --ds-search: 300px; /* without the wings beside the core */
+  }
+}
+
 @media (width < 2200px) {
   :root:where([data-product='desk']) {
     --ds-track-strip: 36px; /* on a laptop */
@@ -841,6 +860,8 @@
     --ds-track-liquidity: 48px; /* on a laptop */
     --ds-track-book: 240px; /* on a laptop */
     --ds-track-ticket: 280px; /* on a laptop */
+    --ds-search: 200px; /* on a laptop */
+    --ds-h-chart-days: 60px; /* on a laptop */
   }
 }
 
@@ -888,70 +909,6 @@
 @media (min-width: 48rem) {
   :root:where([data-look='lit'][data-product='phone']) {
     --lit-control-h: 32px;
-  }
-}
-@media (width < 1024px) {
-  :root:where([data-look='lit'][data-product='desk']) {
-    --lit-topbar-h: 56px;
-    --lit-row-h: 36px;
-    --lit-table-head-h: 30px;
-    --lit-control-h: 32px;
-    --lit-pad-panel: 12px;
-    --lit-gap-section: 12px;
-    --lit-gap-item: 8px;
-    --lit-type-hero-size: 28px;
-    --lit-type-hero-line: 34px;
-    --lit-type-hero-weight: 500;
-    --lit-type-hero-tracking: -0.01em;
-    --lit-type-figure-size: 22px;
-    --lit-type-figure-line: 27px;
-    --lit-type-figure-weight: 500;
-    --lit-type-figure-tracking: -0.01em;
-    --lit-type-title-size: 22px;
-    --lit-type-title-line: 27px;
-    --lit-type-title-weight: 500;
-    --lit-type-title-tracking: -0.01em;
-    --lit-type-heading-size: 17px;
-    --lit-type-heading-line: 22px;
-    --lit-type-heading-weight: 500;
-    --lit-type-heading-tracking: -0.006em;
-    --lit-type-body-size: 13px;
-    --lit-type-body-line: 20px;
-    --lit-type-body-weight: 400;
-    --lit-type-body-tracking: 0;
-    --lit-type-label-size: 12px;
-    --lit-type-label-line: 16px;
-    --lit-type-label-weight: 500;
-    --lit-type-label-tracking: 0;
-    --lit-type-micro-size: 11px;
-    --lit-type-micro-line: 15px;
-    --lit-type-micro-weight: 500;
-    --lit-type-micro-tracking: 0;
-    --lit-type-pane-size: 1.3125rem;
-    --lit-type-pane-line: 1.6875rem;
-    --lit-type-pane-weight: 400;
-    --lit-type-pane-tracking: -0.00625rem;
-    --lit-type-caption-size: 0.65625rem;
-    --lit-type-caption-line: 0.875rem;
-    --lit-type-caption-weight: 600;
-    --lit-type-caption-tracking: 0.03125rem;
-    --lit-type-readout-size: 0.71875rem;
-    --lit-type-readout-line: 1.3125rem;
-    --lit-type-readout-weight: 400;
-    --lit-type-readout-tracking: 0;
-    --lit-type-notice-size: 0.9375rem;
-    --lit-type-notice-line: 1.25rem;
-    --lit-type-notice-weight: 400;
-    --lit-type-notice-tracking: 0;
-    --lit-type-menu-size: 0.875rem;
-    --lit-type-menu-line: 1.25rem;
-    --lit-type-menu-weight: 400;
-    --lit-type-menu-tracking: 0;
-  }
-}
-@media (width < 48rem) {
-  :root:where([data-look='lit'][data-product='desk']) {
-    --lit-control-h: 44px;
   }
 }
 
@@ -1091,40 +1048,6 @@
   --if-leading-hero: 20px;
   --if-weight-hero: 500;
 }
-@media (width < 1024px) {
-  :root[data-look='lit']:where([data-product='desk']) {
-    --if-text-2xs: 11px;
-    --if-leading-2xs: 15px;
-    --if-weight-2xs: 500;
-    --if-text-xs: 11px;
-    --if-leading-xs: 15px;
-    --if-weight-xs: 500;
-    --if-text-sm: 12px;
-    --if-leading-sm: 16px;
-    --if-weight-sm: 500;
-    --if-text-base: 13px;
-    --if-leading-base: 20px;
-    --if-weight-base: 400;
-    --if-text-md: 13px;
-    --if-leading-md: 20px;
-    --if-weight-md: 400;
-    --if-text-lg: 17px;
-    --if-leading-lg: 22px;
-    --if-weight-lg: 500;
-    --if-text-xl: 22px;
-    --if-leading-xl: 27px;
-    --if-weight-xl: 500;
-    --if-text-2xl: 22px;
-    --if-leading-2xl: 27px;
-    --if-weight-2xl: 500;
-    --if-text-hero-pro: 28px;
-    --if-leading-hero-pro: 34px;
-    --if-weight-hero-pro: 500;
-    --if-text-hero: 28px;
-    --if-leading-hero: 34px;
-    --if-weight-hero: 500;
-  }
-}
 :root[data-look='lit']:where(:not([data-product='phone'], [data-product='desk'])) {
   --if-text-2xs: 11px;
   --if-leading-2xs: 15px;
@@ -1214,6 +1137,10 @@
   --color-border: var(--lit-line-strong);
   --color-search-border: var(--lit-line-strong);
   --color-destination-border: var(--lit-line-strong);
+}
+:where([data-look='lit'][data-product='phone']) [data-palette='lime-a'] {
+  --lit-top-glow: #0f2a1f;
+  --lit-header-tint: #0a1612;
 }
 
 @media (prefers-reduced-motion: reduce) {

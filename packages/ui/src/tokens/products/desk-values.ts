@@ -1,5 +1,3 @@
-import type { TypeRole } from '../../lit/contracts.js';
-
 type Hex = `#${string}`;
 type Rgb = `rgb(${number}, ${number}, ${number})`;
 type Rgba = `rgba(${number}, ${number}, ${number}, ${number})`;
@@ -12,9 +10,10 @@ type Track = 'strip' | 'deck' | 'liquidity' | 'book' | 'ticket';
 
 export interface DeskValues {
   readonly planes: Named<'canvas' | 'panel' | 'well' | 'seam', Hex>;
-  readonly lift: Named<'hover' | 'control' | 'chosen' | 'thumb' | 'line' | 'edge' | 'wellEdge' | 'key', Rgba>;
+  readonly lift: Named<'hover' | 'control' | 'chosen' | 'thumb' | 'line' | 'edge' | 'wellEdge' | 'key' | 'search', Rgba>;
   readonly text: Named<'strong' | 'body' | 'quiet' | 'faint' | 'onLight', Hex>;
   readonly palette: Named<'text' | 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'magenta', Hex>;
+  readonly tints: Named<'pink' | 'rose', Hex>;
   readonly warn: Hex;
   readonly notice: Named<'fill' | 'ink', Hex>;
   readonly bars: Named<'level' | 'balance' | 'exposure', Pct>;
@@ -47,19 +46,24 @@ export interface DeskValues {
     | 'searchLaptop'
     | 'chart'
     | 'chartHead'
+    | 'chartFunding'
+    | 'chartHours'
+    | 'chartLaptop'
+    | 'dot'
+    | 'bar'
+    | 'runway'
+    | 'runwayBar'
+    | 'switch'
+    | 'switchTrack'
     | 'sheet'
     | 'sheetKey',
     Px
   >;
   readonly radius: Named<'zone' | 'key' | 'control' | 'review' | 'bar' | 'float' | 'drawer' | 'box' | 'sheet' | 'sheetKey', Px>;
-  readonly gap: Named<'zone' | 'seam' | 'pad' | 'stack' | 'chips' | 'tabs' | 'strip' | 'tight', Px>;
+  readonly gap: Named<'zone' | 'seam' | 'pad' | 'stack' | 'chips' | 'tabs' | 'strip' | 'tight' | 'hair' | 'bar' | 'end', Px>;
   readonly track: { readonly wide: Named<Track | 'tape' | 'positions', Px>; readonly laptop: Named<Track, Px> };
   readonly zone: Named<'core' | 'scanner' | 'drawer' | 'drawerInset', Px>;
-  readonly touch: {
-    readonly type: Readonly<Record<TypeRole, readonly [size: string, line: string, weight: number, tracking: string]>>;
-    readonly size: Named<'topBar' | 'row' | 'head' | 'control' | 'press' | 'pad' | 'section' | 'item', Px>;
-    readonly dock: string;
-  };
+  readonly touch: { readonly press: Px; readonly dock: string };
   readonly rim: Named<'rest' | 'active', Rgba>;
   readonly motion: Named<'quick' | 'base' | 'slow', `${number}ms`> & Named<'ease' | 'spring', string>;
   readonly breaks: Named<'full' | 'half', number>;
@@ -81,6 +85,7 @@ export const deskValues = {
     edge: 'rgba(255, 255, 255, 0.028)',
     wellEdge: 'rgba(0, 0, 0, 0.35)',
     key: 'rgba(255, 255, 255, 0.08)',
+    search: 'rgba(255, 255, 255, 0.06)',
   },
   text: {
     strong: '#f2f2f4',
@@ -99,6 +104,7 @@ export const deskValues = {
     purple: '#a485ff',
     magenta: '#cf2f98',
   },
+  tints: { pink: '#e282c1', rose: '#ecacd6' },
   warn: '#e3b55f',
   notice: {
     fill: '#2a2416',
@@ -194,6 +200,15 @@ export const deskValues = {
     searchLaptop: '200px',
     chart: '120px',
     chartHead: '26px',
+    chartFunding: '88px',
+    chartHours: '56px',
+    chartLaptop: '60px',
+    dot: '6px',
+    bar: '5px',
+    runway: '48px',
+    runwayBar: '3px',
+    switch: '20px',
+    switchTrack: '12px',
     sheet: '440px',
     sheetKey: '34px',
   },
@@ -218,6 +233,9 @@ export const deskValues = {
     tabs: '12px',
     strip: '22px',
     tight: '6px',
+    hair: '2px',
+    bar: '16px',
+    end: '14px',
   },
   track: {
     wide: {
@@ -247,24 +265,7 @@ export const deskValues = {
     full: 3600,
     half: 2200,
   },
-  touch: {
-    type: {
-      hero: ['28px', '34px', 500, '-0.01em'],
-      figure: ['22px', '27px', 500, '-0.01em'],
-      title: ['22px', '27px', 500, '-0.01em'],
-      heading: ['17px', '22px', 500, '-0.006em'],
-      body: ['13px', '20px', 400, '0'],
-      label: ['12px', '16px', 500, '0'],
-      micro: ['11px', '15px', 500, '0'],
-      pane: ['1.3125rem', '1.6875rem', 400, '-0.00625rem'],
-      caption: ['0.65625rem', '0.875rem', 600, '0.03125rem'],
-      readout: ['0.71875rem', '1.3125rem', 400, '0'],
-      notice: ['0.9375rem', '1.25rem', 400, '0'],
-      menu: ['0.875rem', '1.25rem', 400, '0'],
-    },
-    dock: '4.8125rem',
-    size: { topBar: '56px', row: '36px', head: '30px', control: '32px', press: '44px', pad: '12px', section: '12px', item: '8px' },
-  },
+  touch: { press: '44px', dock: '4.8125rem' },
   rim: { rest: 'rgba(242, 242, 244, 0.42)', active: 'rgba(242, 242, 244, 0.6)' },
   motion: { quick: '120ms', base: '160ms', slow: '600ms', ease: 'ease-out', spring: 'cubic-bezier(0.34, 1.4, 0.64, 1)' },
 } as const satisfies DeskValues;

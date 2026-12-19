@@ -28,6 +28,16 @@ describe("the desk's values", () => {
     expect(contrastRatio(v.text.onLight, v.text.strong), 'the review key').toBeGreaterThanOrEqual(4.5);
   });
 
+  // Catches: two study or link colours given one value, so two indicators on a chart, or two linked panels, can't be told apart.
+  it('every study and link colour is its own, and reads as words on a panel', () => {
+    const roles = ['study-1', 'study-2', 'study-3', 'link-1', 'link-2', 'link-3', 'link-4'] as const;
+    for (const [i, role] of roles.entries()) {
+      expect(contrastRatio(desk.root[role], v.planes.panel), role).toBeGreaterThanOrEqual(4.5);
+      for (const other of roles.slice(i + 1))
+        expect(deltaE2000(desk.root[role], desk.root[other]), `${role} and ${other}`).toBeGreaterThan(8);
+    }
+  });
+
   // Catches: a glow made stronger until the faint words under its brightest point wash out.
   it('the faint tone still reads at 4.5:1 with the glow at its brightest over it', () => {
     const peak = v.glow.over.stops[0][0];

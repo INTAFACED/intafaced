@@ -41,7 +41,7 @@
   --lit-link-4: var(--lit-text-2);
 }
 
-:where(:root[data-product='phone']) [data-system='app'] {
+:where(:root[data-product='phone']) :is([data-system='app'], .ds) {
   --app-page: var(--lit-page); /* the page */
   --app-panel: var(--lit-solid-bg); /* a panel */
   --app-raised: var(--lit-solid-bg-raised); /* a key, chip or chosen tab */
@@ -640,17 +640,6 @@
   --app-chart-h-home: 316px; /* Home's chart on a laptop, level with What's moving beside it (parts-home.css) */
   --app-price-col: 80px; /* a market list's price column, so every line starts at one place (parts-home.css) */
   --app-m-stagger: 150ms; /* the delay between waiting rows' pulses (parts.css .skel) */
-}
-
-@media (max-width: 1023.98px) {
-  :where(:root[data-product='desk']) :is([data-system='app'], .ds) {
-    --app-t-hero: 40px; /* the one monumental hero figure on phone, cents included */
-    --app-lh-hero: 44px; /*  */
-    --app-key-h: 44px; /* a key: a thumb presses it */
-    --app-field-h: 44px; /* = the key, so a field and a key sit level */
-    --app-icon-key: 44px; /* an icon-only key */
-    --app-action-disc: 48px; /* a floating quick action's tactile obsidian orb on phone */
-  }
 }
 
 :where(:root:not([data-product='phone'], [data-product='desk'])) [data-system='app']:not(.app-workspace) {
