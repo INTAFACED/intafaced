@@ -356,6 +356,38 @@ describe('forms and reviews in the box', () => {
     }
   });
 
+  // Catches: the way out naming the missing amount while balances are hidden, which gives the balance away, or it no longer working
+  it('names the missing amount in the way out only while balances are shown, and opens the same form both ways', () => {
+    const cases: FormSpec[] = [
+      { form: 'withdraw', amount: '3000', method: 'bank' },
+      { form: 'trade', side: 'buy', coin: 'BTC', amount: '3000' },
+    ];
+    const wayOut = () => [...doc().querySelectorAll<HTMLButtonElement>('.bx-form .bx-problem button')].at(-1)!;
+    const take = (hideBalances: boolean, spec: FormSpec) => {
+      act(() => void savePreferences({ hideBalances }));
+      show(spec);
+      const said = wayOut().textContent!;
+      act(() => wayOut().click());
+      const opened = top();
+      act(() => closeBox(false));
+      return { said, opened };
+    };
+    try {
+      for (const spec of cases) {
+        const open = take(false, spec);
+        const hidden = take(true, spec);
+        expect(open.said).toMatch(/^Move 50\d\.00 USDC from Futures first/);
+        expect(hidden.said).toMatch(/^Move the rest from Futures first/);
+        expect(hidden.said).not.toMatch(/\d/);
+        expect(open.opened).toMatchObject({ v: 'form', spec: { form: 'move', from: 'futures' } });
+        expect(hidden.opened).toEqual(open.opened);
+      }
+    } finally {
+      act(() => void savePreferences({ hideBalances: false }));
+    }
+    nothingSent();
+  });
+
   // Catches: ⌘↵ with something wrong passing in silence, shaking on every repeat, or going on
   it('shakes the window once when something is wrong, and stays in the form at the wrong field', () => {
     show({ form: 'alert', coin: 'BTC' });
