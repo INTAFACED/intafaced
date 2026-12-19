@@ -8,7 +8,7 @@ import { CoinPage, Home, Markets } from './screens';
 import { GROUNDS, STRENGTH_CAP, groundSrc, setLook, takePhoto, useLook } from './look';
 import { startFrameProbe, startLive } from './live';
 import { Kbd } from './parts';
-import { Reviews, openPerpReview, reviewOpen } from './review';
+import { openFlatten, openPerpReview, reviewOpen } from './review';
 import { dropSpace, editDraft, getWs, keepSpace, setWs, useWs, type Preset, type Space } from './ws';
 import './b.css';
 
@@ -87,8 +87,7 @@ function useKeys(path: string) {
         else document.querySelector<HTMLInputElement>('#wb-size')?.focus();
       } else if (k === 'f' || k === 'F') {
         e.preventDefault();
-        if (getWorld().positions.length) setWs({ flatten: true });
-        else say('You have no positions to flatten');
+        openFlatten();
       } else if (k === 'Q' && e.shiftKey) {
         e.preventDefault();
         document.querySelector<HTMLInputElement>('#wb-size')?.focus();
@@ -444,7 +443,6 @@ export function Workspace() {
       </main>
       <KeyBar path={path} />
       {appearance && <Appearance />}
-      <Reviews />
     </div>
   );
 }

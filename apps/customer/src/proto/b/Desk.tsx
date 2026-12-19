@@ -9,7 +9,7 @@ import { compact, pct, price, size, usd } from './fmt';
 import { bookOf, liveOf, num } from './live';
 import { CoinMark, Dots, Kbd, Panel, Seg, Signed, Spark, Tab, Tick } from './parts';
 import { draftLive, editDraft, getWs, setWs, useWs, type Draft } from './ws';
-import { openPerpReview } from './review';
+import { openFlatten, openPerpReview } from './review';
 
 const symbolCoin = (search: string) => new URLSearchParams(search).get('symbol')?.split('-')[0]?.toUpperCase() ?? null;
 
@@ -549,7 +549,7 @@ function Health() {
         <button type="button" className="wb-btn" onClick={() => doAction('move', { kind: 'balance', account: 'futures' })}>
           Move
         </button>
-        <button type="button" className="wb-btn wb-btn--danger" onClick={() => setWs({ flatten: true })} title="Opens the flatten review">
+        <button type="button" className="wb-btn wb-btn--danger" onClick={openFlatten} title="Opens the flatten review">
           Flatten <Kbd>F</Kbd>
         </button>
       </div>
@@ -607,7 +607,7 @@ function Positions({ onPick }: { onPick: (coin: string) => void }) {
       }
       tools={
         tab === 'positions' && ps.length > 0 ? (
-          <button type="button" className="wb-ghost" onClick={() => setWs({ flatten: true })}>
+          <button type="button" className="wb-ghost" onClick={openFlatten}>
             Close all… <Kbd>F</Kbd>
           </button>
         ) : null

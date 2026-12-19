@@ -46,7 +46,6 @@ type State = {
   /** A market shown on the chart for a look while an order is being written; never linked to the ticket. */
   peek: string | null;
   draft: Draft;
-  flatten: boolean;
   appearance: boolean;
   layouts: boolean;
 };
@@ -67,7 +66,6 @@ let state: State = {
   linked: 'BTC',
   peek: null,
   draft: EMPTY_DRAFT,
-  flatten: false,
   appearance: false,
   layouts: false,
 };
