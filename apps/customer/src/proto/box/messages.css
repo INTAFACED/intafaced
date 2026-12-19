@@ -65,8 +65,9 @@
 }
 .bx .bx-sign [data-bx='x'] {
   position: absolute;
-  inset: 0;
-  margin: auto;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  translate: -50% -50%;
   opacity: 0;
   transition: opacity var(--bx-m-msg) linear;
 }
@@ -98,12 +99,13 @@
   justify-items: start;
   flex: 1;
   min-inline-size: 0;
-  align-self: stretch;
+  align-self: center;
   display: flex;
 }
 .bx-told .bx-toast {
   min-inline-size: 0;
   min-block-size: 0;
+  block-size: var(--app-chip-h);
   max-inline-size: 100%;
   padding-block: 0;
   padding-inline: var(--app-sp-2);
@@ -114,10 +116,13 @@
   border-radius: var(--app-r-round);
   animation: bx-back var(--bx-m-msg) linear;
 }
-.bx-told [data-words] {
+.bx .bx-told [data-words] {
   display: flex;
   gap: var(--app-sp-2);
-  align-items: baseline;
+  align-items: center;
+  block-size: auto;
+  min-block-size: 0;
+  padding: 0;
   min-inline-size: 0;
   flex: 0 1 auto;
   text-align: start;
@@ -144,10 +149,14 @@
   }
 }
 
+.bx-told .bx-sign > * {
+  scale: 0.8;
+}
+
 .bx-note {
   position: absolute;
   inset-inline-start: 0;
-  inset-block-end: calc(100% + var(--app-sp-2));
+  inset-block-end: calc(100% + var(--app-sp-3));
   z-index: 3;
   inline-size: max-content;
   min-inline-size: 100%;
