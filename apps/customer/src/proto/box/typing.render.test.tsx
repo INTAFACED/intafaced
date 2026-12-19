@@ -61,9 +61,6 @@ describe('typing in the box', () => {
     for (const q of ['btc', 'bitcoin', 'eth']) keepSearch(q);
     act(() => openBox());
     press('ArrowUp');
-    expect(getUi().query).toBe('');
-    expect(getUi().at).toBe(0);
-    press('ArrowUp');
     expect(getUi().query).toBe('eth');
     press('ArrowUp');
     press('ArrowUp');
@@ -103,7 +100,6 @@ describe('typing in the box', () => {
   it('a recalled money search opens at most a review, and sends nothing', () => {
     keepSearch('deposit 50');
     act(() => openBox());
-    press('ArrowUp');
     press('ArrowUp');
     expect(getUi().query).toBe('deposit 50');
     press('Enter');

@@ -120,8 +120,8 @@ describe('moving through the box', () => {
     expect(getUi().at).toBe(last - 1);
   });
 
-  // Catches: Up from the first result always landing on card 1 instead of the card chosen last
-  it('Up from the first result returns to the card chosen last', () => {
+  // Catches: Up in an empty box with no earlier searches always landing on card 1 instead of the card chosen last
+  it('with no earlier searches, Up from the first row of the empty box returns to the card chosen last', () => {
     act(() => openBox());
     const first = cards();
     act(() => setUi({ at: 2 }));
@@ -129,6 +129,29 @@ describe('moving through the box', () => {
     expect(getUi().at).toBe(first);
     press('ArrowUp');
     expect(getUi().at).toBe(2);
+  });
+
+  // Catches: Up on the first row of the empty box going to a card when there are earlier searches to recall
+  it('with earlier searches, one Up on the first row of the empty box recalls the last search', () => {
+    setMine({ recent: ['eth', 'btc'] });
+    act(() => openBox());
+    act(() => setUi({ at: 2 }));
+    act(() => setUi({ at: cards() }));
+    press('ArrowUp');
+    expect(getUi().query).toBe('eth');
+  });
+
+  // Catches: Up on the first typed result jumping to a card or replacing the typed text
+  it('with text in the field, Up on the first result stays there and keeps the text', () => {
+    setMine({ recent: ['eth'] });
+    act(() => openBox());
+    act(() => setQuery('bit'));
+    expect(cards()).toBe(0);
+    press('ArrowDown');
+    press('ArrowUp');
+    press('ArrowUp');
+    expect(getUi().at).toBe(0);
+    expect(getUi().query).toBe('bit');
   });
 
   // Catches: the small box dead-ending at its last row, or growing into an open form

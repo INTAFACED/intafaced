@@ -493,7 +493,7 @@ function List({ active }: { active: boolean }) {
       setUi({ at: clamped, ...(expand && small ? { grown: true } : {}) });
     };
 
-    const atTop = none || (!lost && (at < first || (at === first && first === 0)));
+    const atTop = none || (!lost && at <= first);
     if ((e.key === 'ArrowUp' && (isRecalling() || (ui.query === '' && atTop))) || (e.key === 'ArrowDown' && isRecalling())) {
       if (recall(e.key === 'ArrowUp' ? 1 : -1)) return e.preventDefault();
     }
