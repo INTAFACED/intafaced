@@ -1507,8 +1507,21 @@
 .bx-plot :is(line, path) {
   vector-effect: non-scaling-stroke;
 }
-.bx-chart-grid {
-  stroke: var(--bx-hair);
+.bx-chart-back,
+.bx-chart-fade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.bx-chart-back i {
+  position: absolute;
+  inset-inline: 0;
+  block-size: var(--app-hairline);
+  translate: 0 -50%;
+  background: var(--bx-hair);
+}
+.bx-chart-fade {
+  background: linear-gradient(to bottom, color-mix(in srgb, currentColor 22%, transparent) var(--bx-peak), transparent);
 }
 .bx-chart-line {
   fill: none;
