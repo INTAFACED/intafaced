@@ -5,7 +5,7 @@ import { Coin, Icon, Key, SearchInput, type IconName } from '@intafaced/ui/app';
 import { num } from '../../data/figures';
 import { str, type Scaled } from '../../data/decimal';
 import { usePreferences } from '../../shared/preferences';
-import { observeResize, useEventListener, useInterval, useWhenSet } from '../../shared/outside';
+import { observeResize, useEventListener, useInterval, useMediaQuery, useWhenSet } from '../../shared/outside';
 import { useLocation } from '../../app/location';
 import {
   actionById,
@@ -340,6 +340,7 @@ function List({ active }: { active: boolean }) {
   const query = ui.query;
   const empty = !query.trim();
   const small = ui.query === '' && !ui.grown && !ui.menu;
+  const phone = useMediaQuery('(max-width: 767px)');
   const widgets = useWidgets(empty);
   const groups = useGroups(query, ui.context, ui.left, small, widgets);
   const rows = groups.flatMap((g) => g.rows);
@@ -473,7 +474,7 @@ function List({ active }: { active: boolean }) {
       setUi({ at: clamped, ...(expand && small ? { grown: true } : {}) });
     };
 
-    const atTop = none || (!lost && (at < first || (at === first && first === 0)));
+    const atTop = none || (!lost && at <= first);
     if ((e.key === 'ArrowUp' && (isRecalling() || (ui.query === '' && atTop))) || (e.key === 'ArrowDown' && isRecalling())) {
       if (recall(e.key === 'ArrowUp' ? 1 : -1)) return e.preventDefault();
     }
@@ -516,7 +517,7 @@ function List({ active }: { active: boolean }) {
           aria-controls="bx-list"
           aria-activedescendant={at >= 0 && count ? `bx-o-${at}` : undefined}
           aria-label="Find a coin, buy, move money, or do anything"
-          placeholder="Find a coin, buy, move money, or do anything"
+          placeholder={phone ? 'Find or do anything' : 'Find a coin, buy, move money, or do anything'}
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="off"
@@ -623,7 +624,7 @@ function List({ active }: { active: boolean }) {
                     ) : null}
                   </span>
                   <span className="bx-r">{rightOf(r, w, hideBalances)}</span>
-                  {t ? (
+                  {t && !small ? (
                     <Key
                       variant="quiet"
                       tabIndex={-1}
