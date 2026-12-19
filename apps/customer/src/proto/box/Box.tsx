@@ -75,8 +75,6 @@ import {
   registerPortal,
   registerReviewHost,
   registerShortcuts,
-  say,
-  runInlineAction,
   setQuery,
   leaveMenu,
   messages,
