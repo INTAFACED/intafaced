@@ -13,6 +13,7 @@ import { closeBox, getUi, KEEP_SEARCH_MS, openBox, openForm, push, setQuery, set
 function seed() {
   const w = getWorld();
   w.ready = true;
+  w.readAt = Number.MAX_SAFE_INTEGER;
   w.coins = [{ coin: 'BTC', name: 'Bitcoin', perp: 'BTC-PERP', spot: 'BTC-USDC', last: '60000', change: '0.025', volume: '5000000' }];
   w.positions = [
     {
