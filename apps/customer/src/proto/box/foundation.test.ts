@@ -5,7 +5,8 @@ import { ACTIONS, actionsFor, keyOf, thingId, type FormSpec, type Thing } from '
 import { setMine } from './mine';
 import { planOf } from './plan';
 import { selectedIndex } from './selection';
-import { normalizeAmountToken, search } from './search';
+import { normalizeAmountToken, search, searchedRows } from './search';
+import { FULL_MARKETS, FULL_ORDERS, fullRows, rowsWanted } from './fullrows';
 import { apply, getWorld, n, readPrices } from './store';
 import {
   backToRoot,
@@ -516,5 +517,26 @@ describe('foundation', () => {
     const listed = { query: 'b', keys: ['a', 'b', 'c'], groups: ['coins', 'coins', 'coins'] };
     expect(selectedIndex(listed, 1, 0, { ...listed, key: 'a', at: null })).toBe(1);
     expect(selectedIndex(listed, 2, 0, { ...listed, key: 'b', at: 1 })).toBe(2);
+  });
+
+  // Catches: the full-size demo list switched on without the address asking for it
+  it('keeps the full-size demo list off unless the address asks for rows=full', () => {
+    expect(rowsWanted('')).toBe(false);
+    expect(rowsWanted('?q=1')).toBe(false);
+    expect(rowsWanted('?rows=small')).toBe(false);
+    expect(rowsWanted('?rows=full')).toBe(true);
+  });
+
+  // Catches: the full-size demo list drifting in size, repeating a market, or changing between runs
+  it('builds the same full-size demo list every time, with the expected number of rows', () => {
+    const w = getWorld();
+    const full = fullRows(w.coins.map((c) => c.coin));
+    expect(full).toEqual(fullRows(w.coins.map((c) => c.coin)));
+    expect(full.coins.length).toBe(FULL_MARKETS);
+    expect(full.orders.length).toBe(FULL_ORDERS);
+    expect(new Set([...w.coins, ...full.coins].map((c) => c.coin)).size).toBe(w.coins.length + FULL_MARKETS);
+    const big = { ...w, coins: [...w.coins, ...full.coins], orders: [...w.orders, ...full.orders] };
+    expect(searchedRows(big)).toBe(searchedRows(w) + FULL_MARKETS + FULL_ORDERS);
+    expect(searchedRows(big)).toBeGreaterThanOrEqual(1_490);
   });
 });

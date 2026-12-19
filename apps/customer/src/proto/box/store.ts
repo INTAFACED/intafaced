@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { add, dec, ratio, str, sub, times, SCALE, type Scaled } from '../../data/decimal';
+import { fullRows, rowsWanted } from './fullrows';
 
 export type Coin = {
   coin: string;
@@ -128,12 +129,14 @@ function toCoins(tickers: Record<string, RawTicker>): Coin[] {
     .sort((a, b) => (n(b.volume) > n(a.volume) ? 1 : n(b.volume) < n(a.volume) ? -1 : 0));
 }
 
+let extraCoins: Coin[] = [];
 let reading: Promise<void> | null = null;
 export function readPrices(): Promise<void> {
   reading ??= (async () => {
     set({ refreshing: true });
     const tickers = await read('tickers');
-    const nextCoins = tickers?.value ? toCoins(tickers.value as Record<string, RawTicker>) : [];
+    const got = tickers?.value ? toCoins(tickers.value as Record<string, RawTicker>) : [];
+    const nextCoins = got.length > 0 ? [...got, ...extraCoins] : got;
     if (nextCoins.length > 0) set({ coins: nextCoins, readAt: performance.now(), refreshing: false, refreshFailed: false });
     else set({ refreshing: false, refreshFailed: world.coins.length > 0 });
     reading = null;
@@ -190,7 +193,13 @@ export async function startWorld() {
     held: Object.fromEntries(rows.filter((row) => !row.asset.startsWith('USDC') && n(row.free) > 0n).map((row) => [row.asset, row.free])),
     feeBps: { spot: fee('spot'), perp: fee('perpetual') },
   });
-  for (const coin of world.coins) {
+  const real = world.coins;
+  if (typeof location !== 'undefined' && rowsWanted(location.search)) {
+    const full = fullRows(real.map((c) => c.coin));
+    extraCoins = full.coins;
+    set({ coins: [...real, ...full.coins], orders: [...world.orders, ...full.orders] });
+  }
+  for (const coin of real) {
     const candles = await read(`candles?interval=1h&limit=240&symbol=${coin.perp ?? coin.spot}`);
     const closes = ((candles?.value as { closePrice: string }[]) ?? [])
       .slice(-24)

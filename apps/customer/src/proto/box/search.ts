@@ -247,6 +247,9 @@ const GENERAL: readonly Result[] = [
   { id: 'g:keys', kind: 'keys', label: 'Letter keys on pages', icon: 'sliders' },
 ];
 
+export const searchedRows = (w = getWorld()) =>
+  w.coins.length + w.orders.length + w.positions.length * 5 + PAGES.length + 3 + GENERAL.length;
+
 const thing = (t: Thing): Result => {
   const w = getWorld();
   const id = thingId(t);
