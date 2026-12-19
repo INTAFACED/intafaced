@@ -144,6 +144,11 @@ for (const [w, h] of SIZES) {
   await page.keyboard.press('Escape');
   await sleep(1500);
   mark(`back url=${page.url()} size=${await size.inputValue()}`);
+  await page.getByRole('button', { name: /^Review long 0\.05/ }).click();
+  await sleep(3000);
+  mark(`perp-review ${(await page.locator('.bx-box').innerText()).replace(/\s+/g, ' ').slice(0, 400)}`);
+  await page.keyboard.press('Escape');
+  await sleep(1200);
   await page.getByRole('button', { name: 'Actions for ETH position' }).first().click();
   await sleep(1000);
   await page.getByText('Close half', { exact: false }).first().click();
