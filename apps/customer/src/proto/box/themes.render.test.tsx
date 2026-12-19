@@ -6,7 +6,7 @@ import { Box } from './Box';
 import { setMine } from './mine';
 import { getWorld } from './store';
 import { closeStudio, openStudio } from './studio';
-import { BUILT_IN, DARK_QUERY, getLook, jsonOf, linkOf, parseTheme, readLook, setLook } from './theme';
+import { BUILT_IN, DARK_QUERY, getLook, hslFrom, jsonOf, linkOf, parseTheme, readLook, setLook } from './theme';
 import { closeBox, getUi, openBox, openMenu, setUi } from './ui';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -84,12 +84,18 @@ describe('the theme editor', () => {
   it('locks a built-in theme until it is duplicated; the copy is renamed and edited with a live preview', async () => {
     act(() => openStudio());
     expect(field('Red').readOnly).toBe(true);
-    expect(field('Pick Red')?.disabled ?? true).toBe(true);
+    expect(button('Pick Red')).toBeUndefined();
     await click('Duplicate');
     type(field('Name'), 'Night');
     type(field('Red'), '#123456');
     type(field('Green'), '00ff00');
     type(field('Price up'), '#abcdef');
+    expect(getLook().themes).toEqual([]);
+    expect(preview().style.getPropertyValue('--bx-red')).toBe('#123456');
+    expect(studio()!.textContent).toContain('Unsaved');
+    expect(button('Use as the dark theme')).toBeUndefined();
+    await click('Save');
+    expect(studio()!.textContent).not.toContain('Unsaved');
     const [own] = getLook().themes;
     expect(own).toMatchObject({ name: 'Night', color: { red: '#123456', green: '#00ff00' }, semantic: { up: '#abcdef' } });
     expect(preview().style.getPropertyValue('--bx-red')).toBe('#123456');
@@ -105,11 +111,105 @@ describe('the theme editor', () => {
   it('saves neither half a colour nor an empty name', async () => {
     act(() => openStudio());
     await click('Duplicate');
-    const before = getLook().themes[0];
+    const before = getLook().drafts[0]!.now;
     type(field('Red'), '#12');
     type(field('Name'), ' ');
     expect(field('Red').value).toBe('#12');
-    expect(getLook().themes[0]).toEqual(before);
+    expect(getLook().drafts[0]!.now).toEqual(before);
+  });
+
+  // Catches: an unsaved change reaching the app, lost on closing, or left behind by Revert changes
+  it('keeps a change unsaved until Save, also after closing, and Revert changes takes it back', async () => {
+    act(() => openStudio());
+    await click('Duplicate');
+    await click('Save');
+    await click('Use as the dark theme');
+    type(field('Red'), '#123456');
+    expect(painted('--bx-red')).toBe('#ff6363');
+    act(() => field('Red').focus());
+    press('Escape');
+    expect(studio()).toBeNull();
+    expect(readLook(localStorage.getItem('intafaced.trial.theme.v1'))).toEqual(getLook());
+    act(() => openStudio());
+    expect(field('Red').value).toBe('#123456');
+    await click('Revert changes');
+    expect(field('Red').value).toBe('#ff6363');
+    type(field('Red'), '#654321');
+    await click('Save');
+    expect(painted('--bx-red')).toBe('#654321');
+  });
+
+  // Catches: Esc doing nothing after a button that goes away when it is pressed
+  it.each(['Save', 'Revert changes'])('Esc still closes the editor after %s', async (name) => {
+    act(() => openStudio());
+    await click('Duplicate');
+    type(field('Red'), '#123456');
+    act(() => button(name).focus());
+    await click(name);
+    await act(async () => void (await new Promise(requestAnimationFrame)));
+    expect(studio()!.contains(document.activeElement)).toBe(true);
+    press('Escape');
+    expect(studio()).toBeNull();
+  });
+
+  // Catches: a dark theme turned light still used as the dark one
+  it('a theme in use that is saved as light gives the dark place back to the built-in one', async () => {
+    act(() => openStudio());
+    await click('Duplicate');
+    await click('Save');
+    await click('Use as the dark theme');
+    await click('Appearance');
+    press('ArrowDown');
+    press('Enter');
+    expect(getLook().dark).not.toBe('dark');
+    await click('Save');
+    expect(getLook()).toMatchObject({ dark: 'dark', light: 'light', themes: [{ appearance: 'light' }] });
+  });
+
+  // Catches: one colour leaving an old second colour behind, or the second colour lost on the way back
+  it('offers one background colour or a gradient of two', async () => {
+    const pick = async (key: string) => {
+      await click('Background type');
+      press(key);
+      press('Enter');
+    };
+    const colors = () => getLook().drafts[0]!.now.color;
+    act(() => openStudio());
+    await click('Duplicate');
+    type(field('Background'), '#101010');
+    expect(colors()).toMatchObject({ background: '#101010', backgroundSecondary: '#101010' });
+    await pick('ArrowDown');
+    expect(field('End colour').value).toBe('#101010');
+    type(field('End colour'), '#202020');
+    expect(colors()).toMatchObject({ background: '#101010', backgroundSecondary: '#202020' });
+    expect(preview().style.getPropertyValue('--bx-glass')).toContain('linear-gradient');
+    await pick('ArrowUp');
+    expect(colors().backgroundSecondary).toBe('#101010');
+    await pick('ArrowDown');
+    expect(colors().backgroundSecondary).toBe('#202020');
+  });
+
+  // Catches: a colour slider leaving its colour's hues while held, or Esc closing the whole editor from it
+  it('the colour panel stays near its colour until it is let go', async () => {
+    act(() => openStudio());
+    await click('Duplicate');
+    await click('Pick Red');
+    const hue = () => studio()!.querySelector<HTMLInputElement>('input[type="range"]')!;
+    expect([hue().min, hue().max]).toEqual(['-25', '25']);
+    type(hue(), '-10');
+    expect(Math.round(hslFrom(getLook().drafts[0]!.now.color.red).h)).toBe(350);
+    await click('Stay near red');
+    expect([hue().min, hue().max]).toEqual(['0', '360']);
+    type(hue(), '200');
+    await click('Stay near red');
+    expect(hue().value).toBe('25');
+    act(() => hue().focus());
+    press('Escape');
+    expect(studio()!.querySelector('input[type="range"]')).toBeNull();
+    await click('Pick Text');
+    expect([hue().min, hue().max]).toEqual(['0', '360']);
+    type(hue(), '120');
+    expect(getLook().drafts[0]!.now.color.text).toBe('#40bf40');
   });
 
   // Catches: a shared theme arriving changed, or a broken one added
@@ -120,6 +220,7 @@ describe('the theme editor', () => {
     act(() => openStudio());
     await click('Duplicate');
     type(field('Blue'), '#0011ff');
+    await click('Save');
     const [own] = getLook().themes;
     await click(how);
     expect(copied).toEqual([text(own!, location.origin)]);
@@ -152,6 +253,7 @@ describe('the theme editor', () => {
     act(() => openStudio());
     await click('Duplicate');
     type(field('Red'), '#123456');
+    await click('Save');
     await click('Use as the dark theme');
     await click('Delete');
     press('Escape');

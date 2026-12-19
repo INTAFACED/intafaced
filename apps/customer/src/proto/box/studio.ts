@@ -33,7 +33,7 @@ if (TRIAL && typeof window !== 'undefined') {
 
 const GLIDE_MS = 300;
 export function glideTo(el: HTMLElement) {
-  const pane = el.closest<HTMLElement>('.bxt-main');
+  const pane = el.closest<HTMLElement>('.bxt-scroll, .bxt-main');
   if (!pane) return;
   const seen = pane.getBoundingClientRect();
   const own = el.getBoundingClientRect();

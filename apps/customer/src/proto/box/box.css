@@ -1,10 +1,10 @@
 .bx {
-  --bx-wash: color-mix(in srgb, var(--bx-selection) 10%, transparent);
-  --bx-hover: color-mix(in srgb, var(--bx-selection) 5%, transparent);
-  --bx-hair: color-mix(in srgb, var(--bx-text) 10%, transparent);
-  --bx-edge: color-mix(in srgb, var(--bx-text) 20%, transparent);
-  --bx-edge-on: color-mix(in srgb, var(--bx-text) 30%, transparent);
-  --bx-quiet: color-mix(in srgb, var(--bx-text) 60%, transparent);
+  --bx-wash: color-mix(in srgb, var(--bx-selection) var(--bx-share-wash), transparent);
+  --bx-hover: color-mix(in srgb, var(--bx-selection) var(--bx-share-hover), transparent);
+  --bx-hair: color-mix(in srgb, var(--bx-text) var(--bx-share-hair), transparent);
+  --bx-edge: color-mix(in srgb, var(--bx-text) var(--bx-share-edge), transparent);
+  --bx-edge-on: color-mix(in srgb, var(--bx-text) var(--bx-share-edge-on), transparent);
+  --bx-quiet: color-mix(in srgb, var(--bx-text) var(--bx-share-quiet), transparent);
   --bx-lift:
     inset 0 0 0 var(--app-hairline) var(--bx-hair), 0 var(--app-sp-5) var(--app-sp-7) color-mix(in srgb, var(--bx-shade) 30%, transparent);
   color-scheme: var(--bx-scheme);

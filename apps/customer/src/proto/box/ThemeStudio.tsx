@@ -8,30 +8,40 @@ import {
   DARK_QUERY,
   duplicate,
   editTheme,
+  hexFrom,
+  hslFrom,
+  HUE_SPANS,
   HUES,
+  hueWithin,
   installed,
+  isChanged,
   isHex,
+  isUnsaved,
   jsonOf,
   linkOf,
   NAME_MAX,
   parseTheme,
   removeTheme,
+  revertTheme,
+  saveTheme,
   setLook,
-  SLOTS,
+  shownThemes,
   styleOf,
   themeInUse,
   useLook,
+  type Hsl,
   type Installed,
   type Look,
   type Scheme,
   type Slot,
+  type Span,
   type Theme,
 } from './theme';
 import { closeStudio, glideTo, useStudio } from './studio';
 
 const NAMES: Record<Slot, string> = {
   background: 'Background',
-  backgroundSecondary: 'Background 2',
+  backgroundSecondary: 'End colour',
   text: 'Text',
   selection: 'Selection',
   loader: 'Loading light',
@@ -47,6 +57,10 @@ const LOCKED = 'This theme is built in. Duplicate it to change it.';
 const REFUSED = 'This is not one of our themes. Paste a theme link or its JSON.';
 const SETTINGS = 'settings';
 const ADD = 'add';
+
+const reveal = (el: HTMLElement | null) => {
+  if (el) glideTo(el);
+};
 
 function Choices<T extends string>({
   label,
@@ -105,7 +119,7 @@ function Choices<T extends string>({
         <Icon name="chevdown" small />
       </Key>
       {at === null ? null : (
-        <div className="bxt-list" role="listbox" id={`bxt-${label}`} aria-label={label}>
+        <div ref={reveal} className="bxt-list" role="listbox" id={`bxt-${label}`} aria-label={label}>
           {options.map(([v, name], i) => (
             <div
               key={v}
@@ -136,9 +150,9 @@ const shakeOf = (times: number) => (times === 0 ? undefined : times % 2 ? 'odd' 
 const swatch = (color: string) => ({ '--bxt-color': color }) as CSSProperties;
 
 function Preview({ theme, scheme }: { theme: Theme; scheme: Scheme }) {
-  const row = (icon: IconName, name: string, state: 'on' | 'near' | 'rest', right: ReactNode) => (
+  const row = (icon: IconName, hue: Slot, name: string, state: 'on' | 'near', right: ReactNode) => (
     <div className="bx-row" data-on={state === 'on' || undefined} data-near={state === 'near' || undefined}>
-      <span className="bx-ic">
+      <span className="bx-ic bxt-hue" data-hue={hue}>
         <Icon name={icon} small />
       </span>
       <span className="bx-nm">
@@ -160,15 +174,20 @@ function Preview({ theme, scheme }: { theme: Theme; scheme: Scheme }) {
     >
       <div className="bxt-plate" inert>
         <span className="bxt-loading" />
-        {row('chart', 'The selected row', 'on', <span className="is-gain">▲ Price up</span>)}
-        {row('star', 'The row under the pointer', 'near', <span className="is-down">▼ Price down</span>)}
-        {row('bell', 'Any other row', 'rest', <K>K</K>)}
+        {row('chart', 'blue', 'The selected row', 'on', <span className="is-gain">▲ Price up</span>)}
+        {row('star', 'yellow', 'The row under the pointer', 'near', <span className="is-down">▼ Price down</span>)}
         <div className="bxt-tags">
           {HUES.map((h) => (
-            <span key={h} className="bxt-tag" data-hue={h}>
+            <span key={h} className="bxt-tag bxt-hue" data-hue={h}>
               {NAMES[h]}
             </span>
           ))}
+        </div>
+        <div className="bxt-pair">
+          <span className="bx-field">A form field</span>
+          <code className="bxt-code">
+            <span data-token="word">open</span>(<span data-token="text">“theme”</span>) <span data-token="aside">// code</span>
+          </code>
         </div>
         <div className="bxt-bar">
           <span>The bottom bar</span>
@@ -181,7 +200,105 @@ function Preview({ theme, scheme }: { theme: Theme; scheme: Scheme }) {
   );
 }
 
-function ColorCell({ name, value, locked, set }: { name: string; value: string; locked: boolean; set: (hex: string) => void }) {
+const HALF = 50;
+function ColorPanel({ name, value, span, set }: { name: string; value: string; span?: Span; set: (hex: string) => void }) {
+  const [own, setOwn] = useState<Hsl>(() => hslFrom(value));
+  const [kept, setKept] = useState(() => span !== undefined && Math.abs(hueWithin(own.h, span) - own.h) % 360 < 1);
+  const now = hexFrom(own) === value ? own : hslFrom(value);
+  const [from, to] = kept && span ? span : [0, 360];
+  const hue = kept && span ? hueWithin(now.h, span) : now.h;
+  const take = (next: Hsl) => {
+    setOwn(next);
+    set(hexFrom(next));
+  };
+  const turn = (h: number) =>
+    take({ h, s: Math.round(now.s) === 0 ? HALF : now.s, l: [0, 100].includes(Math.round(now.l)) ? HALF : now.l });
+  const tone = (next: Partial<Hsl>) => hexFrom({ ...now, h: hue, ...next });
+  const slider = (
+    label: string,
+    unit: string,
+    at: number,
+    ends: Span,
+    stops: readonly string[],
+    move: (n: number) => void,
+    extra?: ReactNode,
+  ) => (
+    <div className="bxt-slide" style={{ '--bxt-track': `linear-gradient(to right, ${stops.join(', ')})` } as CSSProperties}>
+      <span>{label}</span>
+      {extra}
+      <span>
+        {Math.round(at < 0 ? at + 360 : at)}
+        {unit}
+      </span>
+      <TextField
+        type="range"
+        label={`${name}: ${label.toLowerCase()}`}
+        hideLabel
+        min={ends[0]}
+        max={ends[1]}
+        value={Math.round(at)}
+        onChange={(e) => move(Number(e.target.value))}
+      />
+    </div>
+  );
+  const steps = Array.from({ length: 11 }, (_, i) => i / 10);
+  return (
+    <div ref={reveal} className="bxt-panel" role="group" aria-label={`Change ${name}`}>
+      {slider(
+        'Hue',
+        '°',
+        hue,
+        [from, to],
+        steps.map((n) => hexFrom({ h: from + (to - from) * n, s: 100, l: HALF })),
+        turn,
+        span ? (
+          <Key
+            variant="quiet"
+            data-bx="x"
+            aria-label={`Stay near ${name.toLowerCase()}`}
+            aria-pressed={kept}
+            onClick={() => {
+              if (!kept) {
+                const h = hueWithin(now.h, span);
+                if (h !== now.h) take({ ...now, h });
+              }
+              setKept(!kept);
+            }}
+          >
+            <Icon name={kept ? 'lock' : 'unlink'} small />
+          </Key>
+        ) : null,
+      )}
+      {slider('Saturation', '%', now.s, [0, 100], [tone({ s: 0 }), tone({ s: 100 })], (n) => take({ ...now, h: hue, s: n }))}
+      {slider(
+        'Lightness',
+        '%',
+        now.l,
+        [0, 100],
+        steps.map((n) => tone({ l: n * 100 })),
+        (n) => take({ ...now, h: hue, l: n }),
+      )}
+    </div>
+  );
+}
+
+function ColorCell({
+  name,
+  value,
+  span,
+  locked,
+  open,
+  toggle,
+  set,
+}: {
+  name: string;
+  value: string;
+  span?: Span;
+  locked: boolean;
+  open: boolean;
+  toggle: () => void;
+  set: (hex: string) => void;
+}) {
   const [typed, setTyped] = useState<string | null>(null);
   const take = (text: string) => {
     const hex = text.startsWith('#') ? text : `#${text}`;
@@ -189,22 +306,39 @@ function ColorCell({ name, value, locked, set }: { name: string; value: string; 
     if (isHex(hex)) set(hex.toLowerCase());
   };
   return (
-    <div className="bxt-color">
-      <span className="bxt-swatch" style={swatch(value)}>
-        <TextField type="color" label={`Pick ${name}`} hideLabel value={value} disabled={locked} onChange={(e) => take(e.target.value)} />
-      </span>
-      <span className="bx-cut">{name}</span>
-      <span className="bx-field" data-bad={typed !== null || undefined}>
-        <SearchInput
-          aria-label={name}
-          aria-invalid={typed !== null || undefined}
-          readOnly={locked}
-          maxLength={7}
-          value={typed ?? value}
-          onChange={(e) => take(e.target.value)}
-          onBlur={() => setTyped(null)}
-        />
-      </span>
+    <div
+      className="bxt-cell"
+      data-open={open || undefined}
+      onKeyDown={(e) => {
+        if (!open || e.key !== 'Escape') return;
+        e.preventDefault();
+        e.stopPropagation();
+        toggle();
+        e.currentTarget.querySelector('button')?.focus();
+      }}
+    >
+      <div className="bxt-color" style={swatch(value)}>
+        {locked ? (
+          <span className="bxt-swatch" />
+        ) : (
+          <Key variant="quiet" data-bx="swatch" aria-label={`Pick ${name}`} aria-expanded={open} onClick={toggle}>
+            <span className="bxt-swatch" />
+          </Key>
+        )}
+        <span className="bx-cut">{name}</span>
+        <span className="bx-field" data-bad={typed !== null || undefined}>
+          <SearchInput
+            aria-label={name}
+            aria-invalid={typed !== null || undefined}
+            readOnly={locked}
+            maxLength={7}
+            value={typed ?? value}
+            onChange={(e) => take(e.target.value)}
+            onBlur={() => setTyped(null)}
+          />
+        </span>
+      </div>
+      {open ? <ColorPanel name={name} value={value} span={span} set={set} /> : null}
     </div>
   );
 }
@@ -262,57 +396,110 @@ function Editor({ theme, look }: { theme: Installed; look: Look }) {
   const locked = Boolean(theme.builtIn);
   const [name, setName] = useState<string | null>(null);
   const [refused, setRefused] = useState(0);
-  const color = (slot: Slot, hex: string) => editTheme(theme.id, { color: { ...theme.color, [slot]: hex } });
+  const [open, setOpen] = useState<string | null>(null);
+  const { background, backgroundSecondary } = theme.color;
+  const [gradient, setGradient] = useState(background !== backgroundSecondary);
+  const [end, setEnd] = useState<string | null>(null);
+  const paint = (next: Partial<Theme['color']>) => editTheme(theme.id, { color: { ...theme.color, ...next } });
   const price = (side: 'up' | 'down', hex: string) => editTheme(theme.id, { semantic: { ...theme.semantic, [side]: hex } });
-  return (
+  const cell = (key: string, name: string, value: string, set: (hex: string) => void, span?: Span) => (
+    <ColorCell
+      key={key}
+      name={name}
+      value={value}
+      span={span}
+      locked={locked}
+      open={open === key && !locked}
+      toggle={() => setOpen(open === key ? null : key)}
+      set={set}
+    />
+  );
+  const slot = (of: Slot, name = NAMES[of]) => cell(of, name, theme.color[of], (hex) => paint({ [of]: hex }), HUE_SPANS[of]);
+  const choice = (label: string, of: ReactNode) => (
     <>
-      <Preview theme={theme} scheme={look.scheme} />
-      <div className="bxt-name">
-        <span className="bx-field" data-shake={shakeOf(refused)}>
-          <SearchInput
-            aria-label="Name"
-            readOnly={locked}
-            maxLength={NAME_MAX}
-            value={name ?? theme.name}
-            onChange={(e) => {
-              const next = e.target.value;
-              setName(next.trim() ? null : '');
-              if (next.trim()) editTheme(theme.id, { name: next });
-            }}
-            onBlur={() => {
-              if (name === '') setRefused((n) => n + 1);
-              setName(null);
-            }}
-          />
-          {locked ? (
-            <span className="bxt-tip" tabIndex={0} role="img" aria-label={LOCKED}>
-              <Icon name="lock" small />
-              <span className="bxt-card" aria-hidden="true">
-                {LOCKED}
-              </span>
-            </span>
-          ) : null}
-        </span>
-      </div>
-      <div className="bx-grp">Colours</div>
-      <div className="bxt-colors">
-        {SLOTS.map((s) => (
-          <ColorCell key={`${theme.id}:${s}`} name={NAMES[s]} value={theme.color[s]} locked={locked} set={(hex) => color(s, hex)} />
-        ))}
-      </div>
-      <div className="bx-grp">Prices</div>
-      <div className="bxt-colors">
-        {(['up', 'down'] as const).map((side) => (
-          <ColorCell
-            key={`${theme.id}:${side}`}
-            name={side === 'up' ? 'Price up' : 'Price down'}
-            value={theme.semantic[side]}
-            locked={locked}
-            set={(hex) => price(side, hex)}
-          />
-        ))}
-      </div>
+      <span>{label}</span>
+      {of}
     </>
+  );
+  return (
+    <div className="bxt-editor">
+      <Preview theme={theme} scheme={look.scheme} />
+      <div className="bxt-scroll">
+        <div className="bxt-name">
+          <span className="bx-field" data-shake={shakeOf(refused)}>
+            <SearchInput
+              aria-label="Name"
+              readOnly={locked}
+              maxLength={NAME_MAX}
+              value={name ?? theme.name}
+              onChange={(e) => {
+                const next = e.target.value;
+                setName(next.trim() ? null : '');
+                if (next.trim()) editTheme(theme.id, { name: next });
+              }}
+              onBlur={() => {
+                if (name === '') setRefused((n) => n + 1);
+                setName(null);
+              }}
+            />
+            {locked ? (
+              <span className="bxt-tip" tabIndex={0} role="img" aria-label={LOCKED}>
+                <Icon name="lock" small />
+                <span className="bxt-card" aria-hidden="true">
+                  {LOCKED}
+                </span>
+              </span>
+            ) : null}
+          </span>
+        </div>
+        {locked ? null : (
+          <div className="bx-form bxt-settings">
+            {choice(
+              'Appearance',
+              <Choices
+                label="Appearance"
+                value={theme.appearance}
+                options={[
+                  ['dark', 'Dark'],
+                  ['light', 'Light'],
+                ]}
+                choose={(appearance) => editTheme(theme.id, { appearance })}
+              />,
+            )}
+            {choice(
+              'Background',
+              <Choices
+                label="Background type"
+                value={gradient ? 'gradient' : 'solid'}
+                options={[
+                  ['solid', 'One colour'],
+                  ['gradient', 'A gradient of two colours'],
+                ]}
+                choose={(type) => {
+                  setOpen(null);
+                  setGradient(type === 'gradient');
+                  if (type === 'solid' && gradient) setEnd(backgroundSecondary);
+                  paint({ backgroundSecondary: type === 'solid' ? background : gradient ? backgroundSecondary : (end ?? background) });
+                }}
+              />,
+            )}
+          </div>
+        )}
+        <div className="bx-grp">Colours</div>
+        <div className="bxt-colors">
+          {gradient
+            ? [slot('background', 'Start colour'), slot('backgroundSecondary')]
+            : cell('background', NAMES.background, background, (hex) => paint({ background: hex, backgroundSecondary: hex }))}
+          {(['text', 'selection', 'loader', ...HUES] as const).map((of) => slot(of))}
+        </div>
+        <div className="bx-grp">Prices</div>
+        <div className="bxt-colors">
+          {(['up', 'down'] as const).map((side) =>
+            cell(side, side === 'up' ? 'Price up' : 'Price down', theme.semantic[side], (hex) => price(side, hex)),
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -350,7 +537,7 @@ const writeClipboard = async (text: string) => {
 
 function Studio({ start }: { start: string }) {
   const look = useLook();
-  const themes = installed(look);
+  const themes = shownThemes(look);
   const systemDark = useMediaQuery(DARK_QUERY);
   const inUse = themeInUse(look, systemDark);
   const [at, setAt] = useState(start ? ADD : inUse.id);
@@ -434,16 +621,27 @@ function Studio({ start }: { start: string }) {
     </Key>
   );
   const button = (label: string, run: () => void, danger = false) => (
-    <Key variant="quiet" data-bx="do" data-danger={danger || undefined} onClick={run}>
+    <Key
+      variant="quiet"
+      data-bx="do"
+      data-danger={danger || undefined}
+      onClick={() => {
+        run();
+        requestAnimationFrame(() => {
+          if (!box.current?.contains(document.activeElement)) box.current?.querySelector<HTMLElement>('[data-on][data-go]')?.focus();
+        });
+      }}
+    >
       {label}
     </Key>
   );
+  const unsaved = theme ? isUnsaved(look, theme.id) : false;
   const used = theme ? look[theme.appearance] === theme.id : false;
   return (
     <div role="dialog" aria-modal="true" aria-label="Themes" className="bxt">
       <div className="bx bx-portal" data-open data-system="app" data-palette="titanium">
         <div className="bx-veil" onPointerDown={closeStudio} />
-        <div ref={attach} className="bx-box" data-themes onKeyDown={keys}>
+        <div ref={attach} className="bx-box" data-themes tabIndex={-1} onKeyDown={keys}>
           <div className="bx-in">
             <Icon name="layers" />
             <b className="bxt-title">Themes</b>
@@ -460,7 +658,9 @@ function Studio({ start }: { start: string }) {
                   t.id,
                   t.builtIn ? 'lock' : 'layers',
                   t.name,
-                  t.id === inUse.id ? (
+                  isUnsaved(look, t.id) ? (
+                    <span className="bx-q">Unsaved</span>
+                  ) : t.id === inUse.id ? (
                     <span className="bxt-tick" role="img" aria-label="In use">
                       <Icon name="check" small />
                     </span>
@@ -503,7 +703,14 @@ function Studio({ start }: { start: string }) {
             <div className="bx-cut">{theme ? theme.name : at === ADD ? 'Add a shared theme' : 'What you see'}</div>
             <div>
               {at === ADD ? button('Add this theme', add) : null}
-              {theme && !used
+              {theme && isChanged(look, theme.id) ? button('Revert changes', () => revertTheme(theme.id)) : null}
+              {theme && unsaved
+                ? button('Save', () => {
+                    saveTheme(theme.id);
+                    tell('Theme saved');
+                  })
+                : null}
+              {theme && !used && !unsaved
                 ? button(`Use as the ${theme.appearance} theme`, () => {
                     setLook({ [theme.appearance]: theme.id });
                     tell('Theme chosen');
