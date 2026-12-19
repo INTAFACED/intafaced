@@ -129,10 +129,12 @@ test(`${J} #1 opens /trade/futures: the full desk with the contracts the venue l
     await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill(OPEN.worst);
     // The control's refusal is typed: the door answers the venue's own code, and the desk shows its words.
     const refusal = page.waitForResponse(
-      (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/trade/trpc/venueReview.quote',
+      (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.startsWith('/api/v1/venue/') && r.status() >= 400,
     );
     await ticket.getByRole('button', { name: 'Review long' }).click();
-    expect((await (await refusal).json()).result.data).toMatchObject({ state: 'refused', code: 'trade.venue.venue_down' });
+    const refused = await refusal;
+    expect(refused.status()).toBe(503);
+    expect(await refused.json()).toMatchObject({ code: 'ExchangeNotAvailable', intafacedCode: 'trade.venue.venue_down' });
     await expect(ticket.getByRole('alert')).toContainText('is down (TEST switch)');
     await expect(page.getByTestId('venue-review')).toHaveCount(0);
   } finally {
