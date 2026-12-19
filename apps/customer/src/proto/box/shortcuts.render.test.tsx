@@ -251,7 +251,7 @@ describe('the shortcuts', () => {
   });
 
   // Catches: Command C copying nothing on a row, or taking the place of copying marked text
-  it('Command C copies the row, says so, and leaves marked text and price rows alone', async () => {
+  it('Command C copies the row, says so, and copies a price row as its plain number, and leaves marked text alone', async () => {
     act(() => openBox());
     act(() => setQuery('activity'));
     act(() => input().setSelectionRange(0, 3));
@@ -265,7 +265,13 @@ describe('the shortcuts', () => {
     act(() => openBox());
     expect(getUi().query).toBe('activity');
     act(() => setQuery('bitcoin'));
+    act(() => input().setSelectionRange(0, 3));
     expect(press('c', { code: 'KeyC', metaKey: true }).defaultPrevented).toBe(false);
+    act(() => input().setSelectionRange(3, 3));
+    expect(press('c', { code: 'KeyC', metaKey: true }).defaultPrevented).toBe(true);
+    await act(async () => undefined);
+    expect(copied).toEqual(['Activity', '100']);
+    expect(titles().filter((x) => x.includes('100'))).toEqual(['Copied 100']);
     expect(sends()).toEqual([]);
   });
 
