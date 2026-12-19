@@ -738,16 +738,16 @@ export function ProDeskView({
                   <table className="term-table" data-testid="term-positions-table">
                     <thead>
                       <tr>
-                        <th style={{ width: '13%' }}>Market</th>
-                        <th style={{ width: '7%' }} className="is-left">
+                        <th style={{ width: '14%' }}>Market</th>
+                        <th style={{ width: '8.5%' }} className="is-left">
                           Side
                         </th>
-                        <th style={{ width: '7%' }}>Size</th>
-                        <th style={{ width: '11%' }}>Entry</th>
-                        <th style={{ width: '11%' }}>Mark</th>
-                        <th style={{ width: '20%' }}>uPnL (%)</th>
-                        <th style={{ width: '10%' }}>Liq</th>
-                        <th style={{ width: '10%' }}>Margin</th>
+                        <th style={{ width: '6.5%' }}>Size</th>
+                        <th style={{ width: '10.5%' }}>Entry</th>
+                        <th style={{ width: '10.5%' }}>Mark</th>
+                        <th style={{ width: '19%' }}>uPnL (%)</th>
+                        <th style={{ width: '9.5%' }}>Liq</th>
+                        <th style={{ width: '10.5%' }}>Margin</th>
                         <th style={{ width: '11%' }}>Actions</th>
                       </tr>
                     </thead>

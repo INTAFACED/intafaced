@@ -120,11 +120,11 @@
 
 .term-bg-img {
   position: absolute;
-  inset: -12px;
-  width: calc(100% + 24px);
-  height: calc(100% + 24px);
+  inset: -8px;
+  width: calc(100% + 16px);
+  height: calc(100% + 16px);
   object-fit: cover;
-  filter: blur(3px) saturate(108%);
+  filter: blur(1.5px) saturate(112%);
   transform: translateZ(0);
 }
 
@@ -148,10 +148,11 @@
 }
 
 .term-frame[data-has-bg='true'] {
-  --t-frame-pad: 10px;
-  --t-frame-gap: 4px;
-  --t-chrome-bg: rgba(11, 13, 17, 0.56);
-  --t-data-bg: rgba(9, 11, 14, 0.945);
+  --t-frame-pad: 12px;
+  --t-frame-gap: 5px;
+  --t-chrome-bg: rgba(11, 14, 21, 0.34);
+  --t-panel-head-bg: rgba(11, 14, 21, 0.42);
+  --t-data-bg: #090b0e;
 }
 
 .term-shell-inner {
@@ -165,12 +166,45 @@
 }
 
 .term-frame[data-has-bg='true'] .term-shell-inner {
-  border-radius: 10px;
-  border-color: rgba(255, 255, 255, 0.14);
-  box-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.6),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    0 18px 44px -16px rgba(0, 0, 0, 0.7);
+  gap: 5px;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+.term-frame[data-has-bg='true'] .term-topbar,
+.term-frame[data-has-bg='true'] .term-mkt-strip,
+.term-frame[data-has-bg='true'] .term-keybar {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 7px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.term-frame[data-has-bg='true'] .term-workspace {
+  background: transparent;
+}
+
+.term-frame[data-has-bg='true'] .term-desk-grid {
+  gap: 6px;
+}
+
+.term-frame[data-has-bg='true'] .term-desk-left {
+  gap: 6px;
+  border-right: 0;
+}
+
+.term-frame[data-has-bg='true'] .term-chart-pane,
+.term-frame[data-has-bg='true'] .term-blotter-pane,
+.term-frame[data-has-bg='true'] .term-book-col,
+.term-frame[data-has-bg='true'] .term-ticket-col {
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 7px;
+  overflow: hidden;
+  background: transparent;
+}
+
+.term-frame[data-has-bg='true'] .term-panel-bar {
+  background: var(--t-panel-head-bg);
 }
 
 /* Tier 1: Top Chrome Bar (34px) — NO live backdrop-filter */
@@ -415,7 +449,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 10px;
-  background: var(--t-data-bg);
+  background: var(--t-chrome-bg);
   border-bottom: 1px solid var(--t-hairline);
   gap: 14px;
   overflow: hidden;
@@ -644,6 +678,7 @@
   min-height: 0;
   position: relative;
   overflow: hidden;
+  background: var(--t-data-bg);
 }
 
 .term-chart-canvas {
@@ -748,6 +783,7 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  background: var(--t-data-bg);
 }
 
 .term-table {
@@ -816,9 +852,37 @@
   align-items: center;
   font-size: 11px;
   font-weight: 600;
-  padding: 1px 5px;
+  padding: 1px 4px;
   border-radius: 3px;
   line-height: 15px;
+}
+
+@media (max-width: 1360px) {
+  .term-table thead th,
+  .term-table tbody td {
+    padding: 0 5px;
+  }
+
+  .term-blotter-pane .term-panel-bar {
+    padding: 0 5px;
+    gap: 4px;
+  }
+
+  .term-blotter-pane .term-tab {
+    padding: 0 4px;
+    font-size: 11px;
+    gap: 3px;
+  }
+
+  .term-health-strip {
+    gap: 5px;
+    font-size: 10.5px;
+  }
+
+  .term-blotter-pane .term-mini-btn {
+    padding: 0 5px;
+    font-size: 10.5px;
+  }
 }
 
 .term-side-tag.is-long {
@@ -906,6 +970,7 @@
   font-size: 11px;
   color: var(--t-text-3);
   border-bottom: 1px solid var(--t-hairline);
+  background: var(--t-data-bg);
 }
 
 .term-book-head span:not(:first-child) {
@@ -918,6 +983,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  background: var(--t-data-bg);
 }
 
 .term-book-half {
@@ -1037,6 +1103,7 @@
   padding: 8px 10px;
   gap: 7px;
   overflow: hidden;
+  background: var(--t-data-bg);
 }
 
 .term-side-seg {
@@ -1087,6 +1154,7 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
+  min-width: 0;
 }
 
 .term-field-top {
@@ -1100,6 +1168,8 @@
 .term-input-box {
   display: flex;
   align-items: center;
+  min-width: 0;
+  width: 100%;
   height: 30px;
   padding: 0 7px;
   border: 1px solid var(--t-hairline-strong);
@@ -1116,6 +1186,7 @@
 .term-input-box input {
   flex: 1;
   min-width: 0;
+  width: 100%;
   background: transparent;
   border: 0;
   outline: none;
@@ -1165,7 +1236,7 @@
 
 .term-tpsl-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 5px;
 }
 

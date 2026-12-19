@@ -139,6 +139,17 @@ async function measureBar(browser, width, height) {
       minMarkFontPx: Math.min(...barMarkEls.map((el) => parseFloat(getComputedStyle(el).fontSize) || 0)),
     };
 
+    const posCells = [...document.querySelectorAll('[data-bar-row="position"] td')];
+    const posAnyTruncated = posCells.some((td) => td.scrollWidth > td.clientWidth + 1);
+    const blotterRect = document.querySelector('[data-testid="term-blotter-pane"]')?.getBoundingClientRect();
+    const flattenRect = document.querySelector('[data-testid="term-flatten-btn"]')?.getBoundingClientRect();
+    const flattenBtnFits = Boolean(blotterRect && flattenRect && flattenRect.right <= blotterRect.right - 1);
+    const ticketRect = document.querySelector('[data-bar="ticket"]')?.getBoundingClientRect();
+    const ticketInputs = [...document.querySelectorAll('[data-bar="ticket"] input:not([type="checkbox"])')];
+    const ticketInputsFit = Boolean(
+      ticketRect && ticketInputs.length > 0 && ticketInputs.every((inp) => inp.getBoundingClientRect().right <= ticketRect.right - 2),
+    );
+
     return {
       viewport: { vw, vh },
       fixedChromePx: (topbar?.h ?? 0) + (mktStrip?.h ?? 0) + (keybar?.h ?? 0),
@@ -156,6 +167,9 @@ async function measureBar(browser, width, height) {
       positionsVisible,
       positionRowHeight,
       positionWrapped,
+      posAnyTruncated,
+      flattenBtnFits,
+      ticketInputsFit,
       orderFormW: orderForm?.w ?? 0,
       orderFormNoInnerScroll,
       reviewBtnH: reviewBtn?.h ?? 0,
@@ -357,13 +371,30 @@ async function captureScreenshots(browser, width, height) {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
 
-  // 6. Curated dark background active (Obsidian Nocturne + Appearance popover closed so full desk breathes)
+  // 6. Curated dark background active (Alpine Dusk — clear twilight landscape in frame, gutters, panel headers & chrome; solid obsidian behind ticking numbers)
   await page.click('[data-testid="term-appearance-btn"]');
   await page.waitForTimeout(250);
-  await page.click('[data-look-id="obsidian-nocturne"]');
-  await page.waitForTimeout(500);
+  await page.click('[data-look-id="alpine-dusk"]');
+  await page.waitForTimeout(550);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
+  const bgCheck = await page.evaluate(() => {
+    const posAnyTruncated = [...document.querySelectorAll('[data-bar-row="position"] td')].some(
+      (td) => td.scrollWidth > td.clientWidth + 1,
+    );
+    const blotterRect = document.querySelector('[data-testid="term-blotter-pane"]')?.getBoundingClientRect();
+    const flattenRect = document.querySelector('[data-testid="term-flatten-btn"]')?.getBoundingClientRect();
+    const flattenBtnFits = Boolean(blotterRect && flattenRect && flattenRect.right <= blotterRect.right - 1);
+    const ticketRect = document.querySelector('[data-bar="ticket"]')?.getBoundingClientRect();
+    const ticketInputsFit = Boolean(
+      ticketRect &&
+      [...document.querySelectorAll('[data-bar="ticket"] input:not([type="checkbox"])')].every(
+        (inp) => inp.getBoundingClientRect().right <= ticketRect.right - 2,
+      ),
+    );
+    return { posAnyTruncated, flattenBtnFits, ticketInputsFit };
+  });
+  console.log(`[capture] Background geometry check at ${width}x${height}:`, JSON.stringify(bgCheck));
   await page.screenshot({ path: join(OUT, `${tag}-06-background.png`) });
 
   await ctx.close();
@@ -389,11 +420,11 @@ async function recordWalkthrough(browser, width, height) {
 
   // Step 1: ⌘K, then open BTC
   await page.keyboard.press('Control+k');
-  await page.waitForTimeout(900);
-  await page.keyboard.type('btc', { delay: 140 });
-  await page.waitForTimeout(900);
+  await page.waitForTimeout(700);
+  await page.keyboard.type('btc', { delay: 120 });
+  await page.waitForTimeout(750);
   await page.keyboard.press('Enter');
-  await page.waitForTimeout(2000);
+  await page.waitForTimeout(1600);
 
   // Step 2: Start a BTC order of 0.05 (ticket populates plan estimates live!)
   await page.click('[data-testid="term-size-input"]');
@@ -437,11 +468,15 @@ async function recordWalkthrough(browser, width, height) {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(900);
 
-  // Step 7: Switch the background + measure frame timing with glass & background active!
+  // Step 7: Switch the background + show desk breathing + measure frame timing with glass & background active!
   await page.click('[data-testid="term-appearance-btn"]');
-  await page.waitForTimeout(900);
-  await page.click('[data-look-id="obsidian-nocturne"]');
-  await page.waitForTimeout(1200);
+  await page.waitForTimeout(700);
+  await page.click('[data-look-id="alpine-dusk"]');
+  await page.waitForTimeout(1100);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(1600);
+  await page.click('[data-testid="term-appearance-btn"]');
+  await page.waitForTimeout(500);
 
   // Measure real rAF frame timing for 4 seconds with glass popover + background + live ticking active
   const frameStats = await page.evaluate(async () => {

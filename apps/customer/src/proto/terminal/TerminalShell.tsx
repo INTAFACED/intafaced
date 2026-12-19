@@ -81,7 +81,7 @@ export function TerminalShell({ route }: { route: TerminalRoute }) {
 
   const bgUrl = activeBackgroundUrl(appearance);
   const hasBg = Boolean(bgUrl);
-  const veilOpacity = hasBg ? Math.max(0.28, 1 - (appearance.strength / 35) * 0.72) : 1;
+  const veilOpacity = hasBg ? Math.max(0.06, 0.42 - (appearance.strength / 35) * 0.36) : 1;
   const activeLookMeta = CURATED_LOOKS.find((l) => l.id === appearance.look);
 
   return (
