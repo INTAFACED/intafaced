@@ -1,6 +1,6 @@
-import type { PerpSpec } from '../box/actions';
+import { perpDraft, type PerpSpec } from '../box/actions';
 import { getWorld } from '../box/store';
-import { getUi, openForm, say } from '../box/ui';
+import { doAction, getUi, openForm, say } from '../box/ui';
 import { estimate } from './Desk';
 import { getWs } from './ws';
 
@@ -13,11 +13,7 @@ export function perpSpecOf(coin: string): PerpSpec | null {
   if (d.type === 'stop') return null;
   const e = estimate(coin, d);
   return {
-    form: 'trade',
-    market: 'perp',
-    side: d.side === 'long' ? 'buy' : 'sell',
-    coin,
-    size: d.unit === 'coin' ? d.size.trim() : coinSize(e.qty),
+    ...perpDraft(d.side === 'long' ? 'buy' : 'sell', coin, d.unit === 'coin' ? d.size.trim() : coinSize(e.qty)),
     leverage: String(e.lev),
     type: d.type,
     ...(d.type === 'limit' ? { price: d.price.trim() } : {}),
@@ -37,5 +33,5 @@ export function openPerpReview(coin: string) {
 
 export function openFlatten() {
   if (!getWorld().positions.length) return say('You have no positions to flatten');
-  openForm({ form: 'flatten' }, true);
+  doAction('flatten', { kind: 'balance', account: 'futures' });
 }
