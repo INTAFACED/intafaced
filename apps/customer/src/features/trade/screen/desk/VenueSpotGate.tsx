@@ -130,7 +130,7 @@ export function VenueSpotGate({
       ? v('Venue unavailable', { detail: mode.status.refusal.detail })
       : failure
         ? failure.code === 'trade.venue.venue_down'
-          ? v('Venue down', { venue: mode.status.venue.displayName, detail: failure.message })
+          ? v('Venue down', { venue: mode.status.venue.displayName })
           : v('Read failed', { detail: failure.message })
         : '';
     return (
@@ -144,6 +144,9 @@ export function VenueSpotGate({
               variant: 'unreachable',
               title: d('Couldn’t load this market'),
               body,
+              ...(failure?.code === 'trade.venue.venue_down' && mode.status.available
+                ? { action: { label: v('Try again'), href: location.pathname + location.search, onPress: markets.reload } }
+                : {}),
             },
           }}
           instrument={null}

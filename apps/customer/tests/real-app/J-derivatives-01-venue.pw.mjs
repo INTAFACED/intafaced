@@ -118,7 +118,10 @@ test(`${J} #1 opens /trade/futures: the full desk with the contracts the venue l
   // The venue goes down: the desk names it, and a control answers with the venue's typed refusal; nothing is sent.
   try {
     expect((await testVenue('/test/switches', { venueDown: true })).status).toBe(200);
-    await expect(page.getByTestId('venue-read-problem').first()).toContainText(`${displayName} is down`, { timeout: 20_000 });
+    // Named once for the whole desk, in plain words with a way to read it again; the adapter's raw words stay in the log.
+    await expect(page.getByTestId('venue-read-problem')).toContainText(`${displayName} isn’t answering`, { timeout: 20_000 });
+    await expect(page.getByTestId('venue-read-problem')).toHaveCount(1);
+    await expect(page.getByTestId('venue-read-problem').getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
     const ticket = page.getByTestId('venue-ticket');
     await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
     await ticket.getByRole('option', { name: 'Market', exact: true }).click();

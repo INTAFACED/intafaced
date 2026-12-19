@@ -67,11 +67,13 @@ it('opens by itself once the venue answers again, keeping the reason on screen u
       </TestSessionProvider>,
     ),
   );
-  expect(host.textContent).toContain('HTTP 429');
+  expect(host.textContent).toContain('TEST venue isn’t answering');
+  expect(host.textContent, 'the adapter’s raw words stay in the log (#16141)').not.toContain('HTTP 429');
 
   await act(async () => vi.advanceTimersByTimeAsync(1_000));
   expect(markets).toHaveBeenCalledTimes(2);
-  expect(host.textContent).toContain('HTTP 429');
+  expect(host.textContent).toContain('TEST venue isn’t answering');
+  expect(host.textContent, 'the adapter’s raw words stay in the log (#16141)').not.toContain('HTTP 429');
 
   await act(async () => vi.advanceTimersByTimeAsync(2_000));
   expect(host.querySelector('[data-testid="spot-desk"]')).not.toBeNull();
