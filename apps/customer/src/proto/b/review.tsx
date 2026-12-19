@@ -8,13 +8,11 @@ export const reviewOpen = () => getUi().open;
 
 const coinSize = (qty: number) => qty.toPrecision(6).replace(/\.?0+$/, '');
 
-export function openPerpReview(coin: string) {
+export function perpSpecOf(coin: string): PerpSpec | null {
   const d = getWs().draft;
+  if (d.type === 'stop') return null;
   const e = estimate(coin, d);
-  if (e.problem) return say(e.problem);
-  if (d.type === 'stop') return say('Stop orders have no review in this trial yet', 'Use Market or Limit');
-  if (d.tpsl && (d.tp || d.sl)) return say('Targets and stops are set after the order fills', 'Clear TP / SL, then review');
-  const spec: PerpSpec = {
+  return {
     form: 'trade',
     market: 'perp',
     side: d.side === 'long' ? 'buy' : 'sell',
@@ -25,7 +23,16 @@ export function openPerpReview(coin: string) {
     ...(d.type === 'limit' ? { price: d.price.trim() } : {}),
     ...(d.reduceOnly ? { reduceOnly: true } : {}),
   };
-  openForm(spec, true);
+}
+
+export function openPerpReview(coin: string) {
+  const d = getWs().draft;
+  const e = estimate(coin, d);
+  if (e.problem) return say(e.problem);
+  if (d.type === 'stop') return say('Stop orders have no review in this trial yet', 'Use Market or Limit');
+  if (d.tpsl && (d.tp || d.sl)) return say('Targets and stops are set after the order fills', 'Clear TP / SL, then review');
+  const spec = perpSpecOf(coin);
+  if (spec) openForm(spec, true);
 }
 
 export function openFlatten() {

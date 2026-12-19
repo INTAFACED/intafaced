@@ -4,15 +4,16 @@ import { useInterval, useResizeObserver, useWhenSet } from '../../shared/outside
 import { useFetched } from './fetched';
 import { navigate, useLocation } from '../../app/location';
 import { str } from '../../data/decimal';
-import { apply, coinName, getWorld } from '../box/store';
+import { apply, getWorld } from '../box/store';
 import { doAction, openBox, say } from '../box/ui';
 import { Chart, type Level, type Span } from './Chart';
 import { account, livePositions, markOf, useLive } from './data';
 import { compact, pct, price, size, usd, UNKNOWN } from './fmt';
 import { bookOf, liveOf, num } from './live';
-import { CoinBadge, Dots, Kbd, Panel, Seg, Signed, Spark, Tab, Tick } from './parts';
+import { CoinBadge, Dots, Kbd, Panel, Seg, Signed, Tab, Tick } from './parts';
 import { draftLive, editDraft, getWs, setWs, useWs, type Draft } from './ws';
-import { openFlatten, openPerpReview } from './review';
+import { openFlatten, openPerpReview, perpSpecOf } from './review';
+import { planOf } from '../box/plan';
 
 const symbolCoin = (search: string) => {
   const s = new URLSearchParams(search).get('symbol');
@@ -323,9 +324,6 @@ export function estimate(coin: string, d: Draft) {
   const p = getWorld().positions.find((x) => x.coin === coin);
   const lev = p ? p.leverageBps / 10_000 : 10;
   const margin = value / lev;
-  const bps = num(getWorld().feeBps.perp);
-  const fee = Number.isFinite(bps) ? (value * bps) / 10_000 : NaN;
-  const liq = d.side === 'long' ? at * (1 - 1 / lev + 0.02) : at * (1 + 1 / lev - 0.02);
   const problem =
     !Number.isFinite(raw) || raw <= 0
       ? 'Enter a size'
@@ -336,13 +334,15 @@ export function estimate(coin: string, d: Draft) {
           : margin > account().free
             ? 'Not enough available margin'
             : null;
-  return { mark, at, qty, value, lev, margin, fee, liq, problem };
+  return { mark, at, qty, value, lev, margin, problem };
 }
 
 function Ticket({ coin }: { coin: string }) {
   useLive();
   const { draft: d, peek } = useWs();
   const e = estimate(coin, d);
+  const spec = perpSpecOf(coin);
+  const estimateLines = ((spec && planOf(spec)?.lines) || []).filter((l) => l.label !== 'Order');
   const acct = account();
   const field = (k: keyof Draft) => ({
     value: String(d[k]),
@@ -440,20 +440,12 @@ function Ticket({ coin }: { coin: string }) {
           <dt>Order value</dt>
           <dd>{Number.isFinite(e.value) && e.value > 0 ? `${usd(e.value)} USDC` : UNKNOWN}</dd>
         </div>
-        <div>
-          <dt>Margin required</dt>
-          <dd>{Number.isFinite(e.margin) && e.margin > 0 ? `${usd(e.margin)} USDC` : UNKNOWN}</dd>
-        </div>
-        <div>
-          <dt>Est. liquidation</dt>
-          <dd className="wb-down-soft">{e.qty > 0 ? price(e.liq) : UNKNOWN}</dd>
-        </div>
-        <div>
-          <dt>Fee, at most</dt>
-          <dd>
-            {Number.isFinite(e.fee) && e.value > 0 ? `${usd(Math.max(0.01, e.fee))} USDC` : Number.isFinite(e.fee) ? UNKNOWN : 'not known'}
-          </dd>
-        </div>
+        {estimateLines.map((l) => (
+          <div key={l.label}>
+            <dt>{l.label}</dt>
+            <dd className={l.tone === 'warn' ? 'wb-warn' : undefined}>{e.problem ? UNKNOWN : l.value}</dd>
+          </div>
+        ))}
         <div>
           <dt>Available</dt>
           <dd>{usd(acct.free)} USDC</dd>
