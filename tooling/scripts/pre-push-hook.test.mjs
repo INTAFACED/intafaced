@@ -625,3 +625,26 @@ test('a proto/* push that adds a credential-shaped literal is refused by the sec
     }
   }
 });
+
+// Catches: the secret scan skipped when a proto/* trial shares no history with origin/main, so its changed files come up empty.
+test('an orphan proto/* trial with a credential-shaped literal is refused by the secret scan', () => {
+  const url = ['postgres://', 'admin', ':', 'Zq8vT3kLw9pXr2', '@db.internal:5432/app'].join('');
+  const p = plant({ prettier: 'exit 0' });
+  try {
+    git(p.work, 'checkout', '-q', '--orphan', 'trial');
+    git(p.work, 'rm', '-rq', '--cached', '.');
+    mkdirSync(join(p.work, 'config'), { recursive: true });
+    writeFileSync(join(p.work, 'config', 'app.yml'), `database:\n  url: ${url}\n`);
+    mkdirSync(join(p.work, 'tooling', 'ci'), { recursive: true });
+    copyFileSync(join(ROOT, 'tooling', 'ci', 'secret-scan.mjs'), join(p.work, 'tooling', 'ci', 'secret-scan.mjs'));
+    git(p.work, 'add', 'config/app.yml', 'tooling/ci/secret-scan.mjs');
+    git(p.work, 'commit', '-q', '-m', 'orphan trial');
+    const r = p.push('proto/orphan');
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, PROTO_SKIP);
+    assert.match(r.out, /SECRET SCAN FAILED/);
+    assert.match(r.out, /- secrets/);
+  } finally {
+    p.done();
+  }
+});
