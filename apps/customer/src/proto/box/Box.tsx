@@ -761,6 +761,13 @@ function subsequenceScore(haystack: string, needle: string): number {
   return 3;
 }
 
+const SHAKE_PX = [0, -7, 7, -5, 6, 0];
+const shake = (inside: Element | null) =>
+  void inside?.closest('.bx-box')?.animate?.(
+    SHAKE_PX.map((x) => ({ transform: `translateX(${x}px)` })),
+    { duration: 250, easing: 'ease-in-out' },
+  );
+
 type Item = {
   id: string;
   name: string;
@@ -1121,6 +1128,67 @@ function guardFormBackspace(e: KeyboardEvent<HTMLElement>) {
   }
 }
 
+function formKeys(e: KeyboardEvent<HTMLElement>, next: (fromKey: boolean) => void, fix: Plan['fix']) {
+  if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+  const mod = e.metaKey || e.ctrlKey;
+  const choosing = !mod && !e.altKey && !(e.target instanceof HTMLInputElement);
+  if (choosing) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.repeat || e.shiftKey || (mod && e.altKey)) return;
+  if (mod) next(true);
+  else if (e.altKey && fix) openForm(fix.spec);
+}
+
+const caretAtEnd = (el: HTMLInputElement) => el.setSelectionRange(el.value.length, el.value.length);
+
+function tabInForm(box: HTMLElement, back: boolean) {
+  const form = box.querySelector<HTMLElement>('.bx-form');
+  if (!form) return;
+  const stops = [...form.querySelectorAll<HTMLElement>('input, .bx-choice, .bx-problem button')];
+  const on = document.activeElement;
+  const i = stops.findIndex((x) => x === on || x.contains(on));
+  const to = i < 0 ? (back ? stops.length - 1 : 0) : (i + (back ? -1 : 1) + stops.length) % stops.length;
+  const stop = stops[to];
+  if (!stop) return;
+  const el = stop.matches('.bx-choice') ? (stop.querySelector<HTMLElement>('[aria-pressed="true"]') ?? stop.querySelector('button')) : stop;
+  el?.focus({ preventScroll: true });
+  const seen = form.getBoundingClientRect();
+  const at = stop.getBoundingClientRect();
+  form.scrollTop = to === 0 ? 0 : form.scrollTop + (at.top + at.height / 2) - (seen.top + seen.height / 2);
+}
+
+const FieldError = ({ id, children }: { id: string; children: ReactNode }) => (
+  <p id={id} className="bx-problem" role="alert" aria-atomic="true">
+    {children}
+  </p>
+);
+
+function FormHelp({ fix }: { fix?: Plan['fix'] }) {
+  const { host } = useUi();
+  if (!host.error && !fix) return null;
+  return (
+    <>
+      <span />
+      <div className="bx-problem">
+        {host.error ? (
+          <>
+            <span role="alert">{host.error}</span>
+            <Key variant="quiet" onClick={dismissHostError}>
+              Dismiss
+            </Key>
+          </>
+        ) : null}
+        {fix ? (
+          <Key variant="quiet" onClick={() => openForm(fix.spec)}>
+            {fix.label} <K>{isMac ? '⌥' : 'Alt '}↵</K>
+          </Key>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
 function Choice<T extends string>({
   label,
   value,
@@ -1141,6 +1209,9 @@ function Choice<T extends string>({
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
           e.preventDefault();
           e.stopPropagation();
+          const names = [...e.currentTarget.querySelectorAll('button')];
+          const i = names.indexOf(e.target as HTMLButtonElement);
+          names[i + (e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1)]?.focus({ preventScroll: true });
         }
         if (e.key === 'Enter' && e.repeat) {
           e.preventDefault();
@@ -1172,10 +1243,10 @@ const typingComma = (raw: string) => raw.replace(/^(\d*),$/, '$1.');
 function AmountForm({ spec }: { spec: EditableFormSpec }) {
   const w = useWorld();
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const selectedOnce = useRef(false);
+  const placedOnce = useRef(false);
   const plan = planOf(spec);
   const [tried, setTried] = useState(false);
-  const { menu, host } = useUi();
+  const { menu } = useUi();
   const about = useMemo(() => thingOfSpec(spec), [spec]);
   useMenuKey(about);
 
@@ -1184,9 +1255,9 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
       inputRef.current = el;
       if (!el || menu) return;
       el.focus({ preventScroll: true });
-      if (!selectedOnce.current) {
-        selectedOnce.current = true;
-        el.select();
+      if (!placedOnce.current) {
+        placedOnce.current = true;
+        caretAtEnd(el);
       }
     },
     [menu],
@@ -1197,9 +1268,13 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
   const unit = spec.form === 'trade' ? (spec.unit ?? (spec.side === 'buy' ? 'usdc' : 'coin')) : 'usdc';
   const unitName = spec.form === 'trade' ? (unit === 'usdc' ? 'USDC' : spec.coin) : spec.form === 'convert' ? spec.from : 'USDC';
   const amount = spec.amount ?? '';
-  const next = (fromEnter = false) => {
-    if (plan.problem === null) push({ v: 'review', spec }, fromEnter);
-    else setTried(true);
+  const same = spec.form === 'convert' && spec.from === spec.to;
+  const next = (fromKey: boolean) => {
+    if (plan.problem === null) return push({ v: 'review', spec }, fromKey);
+    setTried(true);
+    shake(inputRef.current);
+    const wrong = same ? document.querySelector<HTMLElement>('#bx-to [aria-pressed="true"]') : inputRef.current;
+    wrong?.focus({ preventScroll: true });
   };
   const refocus = (nextSpec: FormSpec) => {
     editForm(nextSpec);
@@ -1244,43 +1319,39 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
               ];
 
   const errorText =
-    host.error ||
-    plan.problem ||
-    (tried && plan.problem === '' ? (spec.form === 'alert' ? 'Type a price first.' : 'Type an amount first.') : '');
+    plan.problem || (tried && plan.problem === '' ? (spec.form === 'alert' ? 'Type a price first.' : 'Type an amount first.') : '');
 
   return (
-    <div className="bx-review" onKeyDown={guardFormBackspace}>
+    <div className="bx-review" onKeyDownCapture={(e) => formKeys(e, next, plan.fix)} onKeyDown={guardFormBackspace}>
       <Head title={plan.title} coin={plan.coin} icon={iconOf(spec)} />
       <div className="bx-form bx-body">
         <label htmlFor="bx-amount">{spec.form === 'alert' ? 'Tell me at' : 'Amount'}</label>
-        <div className="bx-field">
-          <SearchInput
-            ref={attachInput}
-            id="bx-amount"
-            data-main
-            inputMode="decimal"
-            autoComplete="off"
-            aria-label={spec.form === 'alert' ? 'Price' : `Amount in ${unitName}`}
-            aria-invalid={Boolean(errorText) || undefined}
-            aria-describedby="bx-form-error"
-            placeholder="0"
-            value={amount}
-            onChange={(e) => {
-              const raw = e.target.value;
-              const value = typingComma(raw);
-              if (/^\d*\.?\d{0,18}$/.test(value)) editForm({ ...spec, amount: value } as FormSpec);
-              else {
-                const normalized = normalizeAmountToken(raw);
-                if (normalized !== null) editForm({ ...spec, amount: normalized } as FormSpec);
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter') return;
-              e.preventDefault();
-              if (!e.metaKey && !e.ctrlKey && !e.repeat) next(true);
-            }}
-          />
-          <span className="bx-unit">{unitName}</span>
+        <div className="bx-at">
+          <div className="bx-field">
+            <SearchInput
+              ref={attachInput}
+              id="bx-amount"
+              data-main
+              inputMode="decimal"
+              autoComplete="off"
+              aria-label={spec.form === 'alert' ? 'Price' : `Amount in ${unitName}`}
+              aria-invalid={Boolean(errorText && !same) || undefined}
+              aria-describedby="bx-form-error"
+              placeholder="0"
+              value={amount}
+              onChange={(e) => {
+                const raw = e.target.value;
+                const value = typingComma(raw);
+                if (/^\d*\.?\d{0,18}$/.test(value)) editForm({ ...spec, amount: value } as FormSpec);
+                else {
+                  const normalized = normalizeAmountToken(raw);
+                  if (normalized !== null) editForm({ ...spec, amount: normalized } as FormSpec);
+                }
+              }}
+            />
+            <span className="bx-unit">{unitName}</span>
+          </div>
+          <FieldError id="bx-form-error">{same ? '' : errorText}</FieldError>
         </div>
         {spec.form === 'trade' ? (
           <>
@@ -1326,7 +1397,10 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
             <span>From</span>
             <Choice label="From asset" value={spec.from} options={assetChoices} choose={(from) => refocus({ ...spec, from })} />
             <span>To</span>
-            <Choice label="To asset" value={spec.to} options={assetChoices} choose={(to) => refocus({ ...spec, to })} />
+            <div className="bx-at" id="bx-to">
+              <Choice label="To asset" value={spec.to} options={assetChoices} choose={(to) => refocus({ ...spec, to })} />
+              <FieldError id="bx-to-error">{same ? errorText : ''}</FieldError>
+            </div>
           </>
         ) : null}
         {facts.map(([label, value]) => (
@@ -1335,22 +1409,9 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
             <div className="bx-fact">{value}</div>
           </Fragment>
         ))}
-        <span />
-        <p id="bx-form-error" className="bx-problem" role="alert" aria-atomic="true">
-          {errorText}
-          {host.error ? (
-            <Key variant="quiet" onClick={dismissHostError}>
-              Dismiss
-            </Key>
-          ) : null}
-          {plan.fix ? (
-            <Key variant="quiet" onClick={() => openForm(plan.fix!.spec)}>
-              {plan.fix.label}
-            </Key>
-          ) : null}
-        </p>
+        <FormHelp fix={plan.fix} />
       </div>
-      {menu ? null : <Foot where={plan.title} does="Review" main run={() => next(false)} thing={about} />}
+      {menu ? null : <Foot where={plan.title} does="Review" keys={`${MOD}↵`} main run={() => next(false)} thing={about} />}
     </div>
   );
 }
@@ -1358,16 +1419,22 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
 function ProtectForm({ spec }: { spec: Extract<FormSpec, { form: 'protect' }> }) {
   const w = useWorld();
   const tpRef = useRef<HTMLInputElement | null>(null);
+  const slRef = useRef<HTMLInputElement | null>(null);
+  const placedOnce = useRef(false);
   const plan = planOf(spec);
   const [tried, setTried] = useState(false);
-  const { menu, host } = useUi();
+  const { menu } = useUi();
   const about = useMemo(() => thingOfSpec(spec), [spec]);
   useMenuKey(about);
 
   const attachTp = useCallback(
     (el: HTMLInputElement | null) => {
       tpRef.current = el;
-      if (el && !menu) el.focus({ preventScroll: true });
+      if (!el || menu) return;
+      el.focus({ preventScroll: true });
+      if (placedOnce.current) return;
+      placedOnce.current = true;
+      caretAtEnd(el);
     },
     [menu],
   );
@@ -1375,11 +1442,15 @@ function ProtectForm({ spec }: { spec: Extract<FormSpec, { form: 'protect' }> })
   if (!plan) return null;
   const p = w.positions.find((x) => x.symbol === spec.symbol);
   if (!p) return null;
-  const next = (fromEnter = false) => {
-    if (plan.problem === null) push({ v: 'review', spec }, fromEnter);
-    else setTried(true);
+  const wrong = plan.wrong ?? {};
+  const next = (fromKey: boolean) => {
+    if (plan.problem === null) return push({ v: 'review', spec }, fromKey);
+    setTried(true);
+    shake(tpRef.current);
+    (wrong.stopLoss && !wrong.takeProfit ? slRef : tpRef).current?.focus({ preventScroll: true });
   };
-  const errorText = host.error || plan.problem || (tried && plan.problem === '' ? 'Type a take profit or stop loss price first.' : '');
+  const tpError = wrong.takeProfit ?? (tried && plan.problem === '' ? 'Type a take profit or stop loss price first.' : '');
+  const slError = wrong.stopLoss ?? '';
   const update = (field: 'takeProfit' | 'stopLoss', raw: string) => {
     const value = typingComma(raw);
     if (/^\d*\.?\d{0,18}$/.test(value)) editForm({ ...spec, [field]: value });
@@ -1389,50 +1460,47 @@ function ProtectForm({ spec }: { spec: Extract<FormSpec, { form: 'protect' }> })
     }
   };
   return (
-    <div className="bx-review" onKeyDown={guardFormBackspace}>
+    <div className="bx-review" onKeyDownCapture={(e) => formKeys(e, next, plan.fix)} onKeyDown={guardFormBackspace}>
       <Head title={plan.title} coin={plan.coin} icon={iconOf(spec)} />
       <div className="bx-form bx-body">
         <label htmlFor="bx-tp">Take profit</label>
-        <div className="bx-field">
-          <SearchInput
-            ref={attachTp}
-            id="bx-tp"
-            data-main
-            inputMode="decimal"
-            autoComplete="off"
-            aria-label="Take profit price"
-            aria-invalid={Boolean(errorText) || undefined}
-            aria-describedby="bx-form-error"
-            placeholder="Optional"
-            value={spec.takeProfit ?? ''}
-            onChange={(e) => update('takeProfit', e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter') return;
-              e.preventDefault();
-              if (!e.metaKey && !e.ctrlKey && !e.repeat) next(true);
-            }}
-          />
-          <span className="bx-unit">USDC</span>
+        <div className="bx-at">
+          <div className="bx-field">
+            <SearchInput
+              ref={attachTp}
+              id="bx-tp"
+              data-main
+              inputMode="decimal"
+              autoComplete="off"
+              aria-label="Take profit price"
+              aria-invalid={Boolean(tpError) || undefined}
+              aria-describedby="bx-form-error"
+              placeholder="Optional"
+              value={spec.takeProfit ?? ''}
+              onChange={(e) => update('takeProfit', e.target.value)}
+            />
+            <span className="bx-unit">USDC</span>
+          </div>
+          <FieldError id="bx-form-error">{tpError}</FieldError>
         </div>
         <label htmlFor="bx-sl">Stop loss</label>
-        <div className="bx-field">
-          <SearchInput
-            id="bx-sl"
-            inputMode="decimal"
-            autoComplete="off"
-            aria-label="Stop loss price"
-            aria-invalid={Boolean(errorText) || undefined}
-            aria-describedby="bx-form-error"
-            placeholder="Optional"
-            value={spec.stopLoss ?? ''}
-            onChange={(e) => update('stopLoss', e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter') return;
-              e.preventDefault();
-              if (!e.metaKey && !e.ctrlKey && !e.repeat) next(true);
-            }}
-          />
-          <span className="bx-unit">USDC</span>
+        <div className="bx-at">
+          <div className="bx-field">
+            <SearchInput
+              ref={slRef}
+              id="bx-sl"
+              inputMode="decimal"
+              autoComplete="off"
+              aria-label="Stop loss price"
+              aria-invalid={Boolean(slError) || undefined}
+              aria-describedby="bx-sl-error"
+              placeholder="Optional"
+              value={spec.stopLoss ?? ''}
+              onChange={(e) => update('stopLoss', e.target.value)}
+            />
+            <span className="bx-unit">USDC</span>
+          </div>
+          <FieldError id="bx-sl-error">{slError}</FieldError>
         </div>
         <span>Mark price</span>
         <div className="bx-fact">
@@ -1440,17 +1508,9 @@ function ProtectForm({ spec }: { spec: Extract<FormSpec, { form: 'protect' }> })
         </div>
         <span>Entry price</span>
         <div className="bx-fact">{num.price(p.entryPrice)}</div>
-        <span />
-        <p id="bx-form-error" className="bx-problem" role="alert" aria-atomic="true">
-          {errorText}
-          {host.error ? (
-            <Key variant="quiet" onClick={dismissHostError}>
-              Dismiss
-            </Key>
-          ) : null}
-        </p>
+        <FormHelp />
       </div>
-      {menu ? null : <Foot where={plan.title} does="Review" main run={() => next(false)} thing={about} />}
+      {menu ? null : <Foot where={plan.title} does="Review" keys={`${MOD}↵`} main run={() => next(false)} thing={about} />}
     </div>
   );
 }
@@ -1508,14 +1568,12 @@ function Review({ spec }: { spec: FormSpec }) {
       className="bx-review"
       role="group"
       aria-label={`Review: ${plan.title}`}
+      onMouseDown={(e) => e.preventDefault()}
       onKeyDown={(e) => {
         guardFormBackspace(e);
-        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.repeat) {
-          e.preventDefault();
-          yes(e.timeStamp);
-        } else if (e.key === 'Enter') {
-          e.preventDefault();
-        }
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && !e.repeat) yes(e.timeStamp);
       }}
     >
       <Head title={plan.title} coin={plan.coin} icon={iconOf(spec)} right={busy ? 'sending…' : 'nothing is sent yet'} />
@@ -1767,7 +1825,10 @@ function Dialog({ open }: { open: boolean }) {
             if (e.metaKey || e.ctrlKey) backToRoot();
             else back();
           }
-          if (e.key === 'Tab') {
+          if (e.key === 'Tab' && view.v !== 'list' && !ui.menu) {
+            e.preventDefault();
+            if (!e.metaKey && !e.ctrlKey && !e.altKey) tabInForm(e.currentTarget, e.shiftKey);
+          } else if (e.key === 'Tab') {
             const stops = [...e.currentTarget.querySelectorAll<HTMLElement>('input, button:not(:disabled):not([tabindex="-1"])')].filter(
               (x) => x.getClientRects().length,
             );

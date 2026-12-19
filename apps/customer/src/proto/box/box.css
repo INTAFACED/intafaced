@@ -648,6 +648,26 @@
   font-size: var(--app-t-head);
   letter-spacing: -0.02em;
 }
+.bx-at {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+}
+.bx-at > .bx-field {
+  flex: 0 0 50%;
+  min-inline-size: 0;
+}
+.bx-at > .bx-problem {
+  flex: 1 1 0;
+  display: block;
+  min-block-size: 0;
+  padding: 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+}
+.bx-at > .bx-choice + .bx-problem {
+  flex: 1 0 calc(var(--app-sp-6) * 4);
+}
 .bx-unit {
   color: var(--app-text-2);
   font-weight: var(--app-w-label);
@@ -1087,6 +1107,14 @@
   }
   .bx-field {
     block-size: var(--app-row-head);
+  }
+  .bx-at {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .bx-at > .bx-field,
+  .bx-at > .bx-problem {
+    flex-basis: 100%;
   }
   .bx-act {
     inset-block-start: auto;

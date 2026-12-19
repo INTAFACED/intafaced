@@ -925,7 +925,8 @@ export function listenForKeys() {
   );
 
   const letGo = (e: Event) => {
-    if (ui.host.enterHeld && (!('key' in e) || (e as KeyboardEvent).key === 'Enter')) {
+    // External: macOS browsers send no keyup for Enter while ⌘ is held, so letting go of ⌘ counts too.
+    if (ui.host.enterHeld && (!('key' in e) || ['Enter', 'Meta', 'Control'].includes((e as KeyboardEvent).key))) {
       setUi({ host: { ...ui.host, enterHeld: false } });
     }
     if (ui.mod && (!('key' in e) || (e as KeyboardEvent).key === 'Meta' || (e as KeyboardEvent).key === 'Control')) setUi({ mod: false });
