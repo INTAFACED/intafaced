@@ -6,7 +6,7 @@ import type { FormSpec } from './actions';
 import { Box } from './Box';
 import { setMine } from './mine';
 import { getWorld } from './store';
-import { closeBox, getReviewPaintedAt, getUi, openBox, openForm, openMenu, setQuery, setUi } from './ui';
+import { closeBox, editForm, getReviewPaintedAt, getUi, openBox, openForm, openMenu, setQuery, setUi } from './ui';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -310,7 +310,7 @@ describe('forms and reviews in the box', () => {
   // Catches: a form's main button offering to go on before its field is accepted
   it('keeps the main button off until the field is accepted', () => {
     const off = () => $<HTMLButtonElement>('[data-bx="next"]')!.disabled;
-    show({ form: 'alert', coin: 'BTC' });
+    show({ form: 'alert', coin: 'ETH' });
     expect(off()).toBe(true);
     press('Enter', { metaKey: true });
     expect(off()).toBe(true);
@@ -318,6 +318,7 @@ describe('forms and reviews in the box', () => {
     expect(off()).toBe(false);
     act(() => closeBox(false));
     show({ form: 'protect', symbol: 'BTC-PERP' });
+    act(() => editForm({ form: 'protect', symbol: 'BTC-PERP', takeProfit: '', stopLoss: '' }));
     expect(off()).toBe(true);
     type('70000');
     expect(off()).toBe(false);
