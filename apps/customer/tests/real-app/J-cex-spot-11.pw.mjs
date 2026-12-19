@@ -605,8 +605,9 @@ test(`${J} #8 sets a limit convert at a target rate and confirms its review: not
   await expect(review.locator('[data-line="spend"]')).toContainText('20.00 USDC', { timeout: 30_000 });
   await expect(review.locator('[data-line="target"]')).toContainText(`1 ${B.base} = 9.5 USDC`);
   await expect(review.locator('[data-line="price-now"]')).toContainText(`1 ${B.base} = 10 USDC`);
-  await expect(review.locator('[data-line="venue-fee"]')).toContainText(/\d/);
-  await expect(review.locator('[data-line="builder-fee"]')).toBeVisible();
+  await expect(line(review, 'builder-fee')).toHaveText('None on a buy');
+  await expect(line(review, 'venue-fee')).toContainText(new RegExp(`^[\\d.,]+ ${B.base}$`));
+  const venueFee = amountOf(await line(review, 'venue-fee').innerText(), B.base);
   const place = card(page).getByRole('button', { name: 'Place limit convert', exact: true });
   await expect(place).toBeEnabled();
   expect(sent, 'the review sends nothing').toEqual([]);
@@ -635,6 +636,10 @@ test(`${J} #8 sets a limit convert at a target rate and confirms its review: not
   expect(sameDecimal(fromFills(fills, 'buy', B.base, 'USDC').size, size)).toBe(true);
   for (const f of fills) expect(sameDecimal(f.price, '9.5')).toBe(true);
   expect(new Set(fills.map((f) => f.fillId)).size).toBe(fills.length);
+  // The venue took exactly the fee the review named, in the coin bought, and none of it is ours.
+  expect(toUnits(venueFee)).toBeGreaterThan(0n);
+  expect(fromUnits(fills.reduce((sum, f) => sum + toUnits(f.venueFee), 0n))).toBe(fromUnits(toUnits(venueFee)));
+  for (const f of fills) expect([f.feeAsset, toUnits(f.builderFee)]).toEqual([B.base, 0n]);
   expect(await orders(s.owner, cloid)).toHaveLength(1);
   expect(await openOn(s.owner, B.symbol)).toEqual([]);
   expect(await (await api(s.account)).balances()).toEqual(s.ledgerStart);

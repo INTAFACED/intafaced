@@ -268,12 +268,15 @@ async function holdAt(kind, price) {
  */
 async function letGoAndConfirm(letGo, kind, to, confirm = 'Confirm move') {
   const writes = doorWrites();
+  const { size } = await positionOf(ownerOf(state()), kind === 'entry' ? SHORT : LONG);
   await letGo();
   const review = page.getByTestId('exit-line-review');
   await expect(review).toBeVisible({ timeout: 20_000 });
   const said = (name) => review.locator(`[data-line="${name}"]`);
   await expect(said('to')).toHaveAttribute('data-value', to);
-  await expect(said('size')).toHaveAttribute('data-value', /[1-9]/);
+  await expect
+    .poll(async () => sameDecimal(await said('size').getAttribute('data-value'), size), `the review's size is the venue position's ${size}`)
+    .toBe(true);
   // The price it triggers at now, and the same result the draft line shows at the new one.
   for (const [name, shownOn] of [...(kind === 'entry' ? [] : [['from', 'data-held']]), ['result', 'data-net']])
     await expect

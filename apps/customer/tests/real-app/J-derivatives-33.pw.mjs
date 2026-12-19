@@ -306,17 +306,26 @@ test(`${J} #2 holds "Flatten everything" for 0.65 seconds, then confirms: a revi
   const sent = venueWrites(page);
   try {
     await holdToReview(page, button);
-    // The review names every leg, with each close's size and worst price, and has sent nothing.
+    // The review names every leg, each close with its size and its worst price (10 percent from the mark, on the venue's
+    // price steps) and each cancel with its own order, and has sent nothing.
     const review = reviewOf(page);
     for (const { symbol, size } of LEGS) {
       const close = review.locator(`[data-review-close="${symbol}"]`);
       const said = (name) => close.locator(`[data-line="${name}"]`).getAttribute('data-value');
       expect(sameDecimal(await said('close-size'), size), `${symbol}'s close is the whole position`).toBe(true);
-      expect(toUnits(await said('worst-price')) * 10_000n >= toUnits(marks[symbol]) * 8_990n).toBe(true);
+      const worst = toUnits(await said('worst-price')) * 10_000n;
+      const mark = toUnits(marks[symbol]);
+      expect(worst >= mark * 9_000n && worst < mark * 9_010n, `${symbol}'s worst price is 10% below the mark ${marks[symbol]}`).toBe(true);
       await expect(close.locator('[data-line="close-side"]')).toHaveAttribute('data-value', 'sell');
     }
     await expect(review.locator('[data-review-close]')).toHaveCount(LEGS.length);
     await expect(review.locator('[data-review-cancel]')).toHaveCount(orders.length);
+    for (const o of orders) {
+      const cancel = review.locator(`[data-review-cancel="${o.venueClientOrderId}"]`);
+      await expect(cancel).toContainText(`Cancel ${o.symbol} · Buy`);
+      const [, size, price] = (await cancel.innerText()).match(/ ([\d.,]+) \S+ at ([\d.,]+) /) ?? [];
+      expect(sameDecimal(size, o.remaining) && sameDecimal(price, o.price), `${o.symbol}'s cancel names its own order`).toBe(true);
+    }
     await twoPolls(page);
     expect(sent, 'the review sends nothing').toEqual([]);
     expect(await positionsOf(owner)).toHaveLength(LEGS.length);
