@@ -749,14 +749,13 @@
 }
 .bx-form {
   display: grid;
-  grid-template-columns: var(--bx-label-w) minmax(0, var(--bx-field-w));
-  justify-content: center;
+  grid-template-columns: var(--bx-label-w) minmax(0, 1fr);
   row-gap: var(--app-sp-2);
   column-gap: var(--app-sp-4);
   align-content: start;
   align-items: center;
   padding-block: var(--app-sp-5);
-  padding-inline: var(--app-sp-5);
+  padding-inline: max(var(--app-sp-5), calc(50% - (var(--bx-label-w) + var(--app-sp-4) + var(--bx-field-w)) / 2)) var(--app-sp-5);
 }
 .bx-form > :is(label, span) {
   text-align: end;
@@ -804,7 +803,7 @@
   gap: var(--app-sp-3);
 }
 .bx-at > .bx-field {
-  flex: 0 0 50%;
+  flex: 0 0 calc(var(--bx-field-w) / 2);
   min-inline-size: 0;
 }
 .bx-at > .bx-problem {
@@ -813,7 +812,7 @@
   min-block-size: 0;
   padding: 0;
   font-size: var(--app-t-label);
-  line-height: var(--app-lh-label);
+  line-height: var(--bx-area-line);
 }
 .bx-at > .bx-choice + .bx-problem {
   flex: 1 0 calc(var(--app-sp-6) * 4);
