@@ -66,9 +66,9 @@ describe('the theme', () => {
   });
 
   // Catches: the window, a chosen row, the menu or the bar drawn in another shade than measured
-  it.each(GLASS)('the %s glass over %s gives the measured colours, within 4 of 255', (appearance, behind, ...measured) => {
+  it.each(GLASS)('the %s glass over %s gives the measured colours, within 2 of 255', (appearance, behind, ...measured) => {
     const { plain, selected, menu, bar } = glassOver(appearance === 'dark' ? dark : light, behind);
-    [plain, selected, menu, bar].forEach((c, i) => expect(apart(c, measured[i]!), `${i}: ${c}`).toBeLessThanOrEqual(4));
+    [plain, selected, menu, bar].forEach((c, i) => expect(apart(c, measured[i]!), `${i}: ${c}`).toBeLessThanOrEqual(2));
   });
 
   // Catches: up and down swapped by the wrong switch, or a price colour too weak to read on the window

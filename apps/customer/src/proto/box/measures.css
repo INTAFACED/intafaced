@@ -17,13 +17,27 @@
   --bx-lh-row: 18px; /* look-drift-allow: ours, from the measured height */
   --bx-t-section: 11px; /* look-drift-allow: measured, 19 Dec */
   --bx-section-h: 32px; /* look-drift-allow: measured, 19 Dec */
+  --bx-lh-section: 14px; /* look-drift-allow: measured, 20 Dec */
+  --bx-section-over: 12px; /* look-drift-allow: measured, 20 Dec */
+  --bx-section-over-first: 4px; /* look-drift-allow: measured, 20 Dec */
+  --bx-section-under: 6px; /* look-drift-allow: measured, 20 Dec */
+  --bx-track: 0.1px; /* look-drift-allow: measured, 20 Dec */
+  --bx-line: 0.5px; /* look-drift-allow: measured, 20 Dec */
+  --bx-menu-icon: 16px; /* look-drift-allow: measured, 20 Dec */
+  --bx-t-result: 24px; /* look-drift-allow: measured, 20 Dec */
+  --bx-track-result: -0.17px; /* look-drift-allow: measured, 20 Dec */
+  --bx-fade-top: 96px; /* look-drift-allow: measured, 20 Dec */
+  --bx-fade-mid: 48px; /* look-drift-allow: measured, 20 Dec */
+  --bx-fade-foot: 72px; /* look-drift-allow: measured, 20 Dec */
+  --bx-veil-h: 72px; /* look-drift-allow: measured, 20 Dec */
+  --bx-veil-step: 0.25px; /* look-drift-allow: measured, 20 Dec */
   --bx-bar-h: 36px; /* look-drift-allow: measured, 19 Dec */
   --bx-bar-r: 18px; /* look-drift-allow: measured, 19 Dec */
   --bx-t-bar: 12px; /* look-drift-allow: measured, 19 Dec */
   --bx-sign: 18px; /* look-drift-allow: measured, 19 Dec */
   --bx-sign-gap: 2px; /* look-drift-allow: measured, 19 Dec */
   --bx-t-sign: 10px; /* look-drift-allow: measured, 19 Dec */
-  --bx-sign-r: 5px; /* look-drift-allow: measured, 19 Dec */
+  --bx-sign-r: 6px; /* look-drift-allow: measured, 19 Dec */
   --bx-menu-w: 350px; /* look-drift-allow: measured, 19 Dec */
   --bx-menu-h: 280px; /* look-drift-allow: measured, 19 Dec */
   --bx-menu-r: 18px; /* look-drift-allow: measured, 19 Dec */
@@ -32,20 +46,35 @@
   --bx-field-w: 360px; /* look-drift-allow: measured, 19 Dec */
   --bx-field-h: 32px; /* look-drift-allow: measured, 19 Dec */
   --bx-field-r: 12px; /* look-drift-allow: measured, 19 Dec */
-  --bx-label-w: 150px; /* look-drift-allow: ours, nothing measured */
+  --bx-label-w: 163px; /* look-drift-allow: ours, so that the fields start at the measured 195 */
+  --bx-label-gap: 24px; /* look-drift-allow: measured, 20 Dec */
+  --bx-field-gap: 24px; /* look-drift-allow: measured, 20 Dec */
+  --bx-form-over: 8px; /* look-drift-allow: measured, 20 Dec */
+  --bx-fact-gap: 8px; /* look-drift-allow: ours, nothing measured */
+  --bx-arrow-w: 8.5px; /* look-drift-allow: measured, 20 Dec */
+  --bx-arrow-h: 14px; /* look-drift-allow: measured, 20 Dec */
+  --bx-arrow-key-w: 23px; /* look-drift-allow: measured, 20 Dec */
+  --bx-arrow-key-h: 22px; /* look-drift-allow: measured, 20 Dec */
+  --bx-arrow-end: 6px; /* look-drift-allow: ours, so that the arrow starts at the measured 22 */
   --bx-ask-w: 260px; /* look-drift-allow: measured, 19 Dec */
-  --bx-ask-h: 207px; /* look-drift-allow: measured, 19 Dec */
-  --bx-ask-r: 28px; /* look-drift-allow: measured, 19 Dec */
+  --bx-ask-h: 206px; /* look-drift-allow: measured, 19 Dec */
+  --bx-ask-r: 26px; /* look-drift-allow: measured, 19 Dec */
   --bx-ask-key-w: 110px; /* look-drift-allow: measured, 19 Dec */
-  --bx-ask-key-h: 33px; /* look-drift-allow: measured, 19 Dec */
+  --bx-ask-key-h: 32px; /* look-drift-allow: measured, 19 Dec */
   --bx-ask-key-r: 16px; /* look-drift-allow: measured, 19 Dec */
+  --bx-ask-in: 22px; /* look-drift-allow: measured, 20 Dec */
+  --bx-ask-pic: 64px; /* look-drift-allow: measured, 20 Dec */
+  --bx-ask-pic-gap: 16px; /* look-drift-allow: measured, 20 Dec */
+  --bx-ask-key-gap: 6px; /* look-drift-allow: measured, 20 Dec */
   --bx-slide: 4px; /* look-drift-allow: measured, 19 Dec */
   --bx-list-w: 368px; /* look-drift-allow: measured, 19 Dec */
   --bx-area-h: 80px; /* look-drift-allow: measured, 19 Dec */
   --bx-area-line: 16px; /* look-drift-allow: measured, 19 Dec */
   --bx-switch-w: 36px; /* look-drift-allow: measured, 19 Dec */
   --bx-switch-h: 16px; /* look-drift-allow: measured, 19 Dec */
-  --bx-knob: 10px; /* look-drift-allow: ours, from the measured height */
+  --bx-knob-w: 21.5px; /* look-drift-allow: measured, 20 Dec */
+  --bx-knob-h: 13px; /* look-drift-allow: measured, 20 Dec */
+  --bx-knob-in: 1.5px; /* look-drift-allow: measured, 20 Dec */
   --bx-card-w: 300px; /* look-drift-allow: measured, 19 Dec */
   --bx-card-h: 44px; /* look-drift-allow: measured, 19 Dec */
   --bx-hud-w: 131px; /* look-drift-allow: measured, 19 Dec */
@@ -61,7 +90,6 @@
   --bx-m-loading-out: 700ms;
   --bx-m-shake: 250ms;
   --bx-m-tick: 150ms;
-  --bx-m-arrow: 180ms;
   --bx-m-switch: 250ms;
   --bx-m-tip-wait: 350ms;
   --bx-m-tip-in: 100ms;

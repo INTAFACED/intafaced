@@ -2,7 +2,7 @@ import '@intafaced/ui/app/parts-shared.css';
 import './measures.css';
 import './box.css';
 import './controls.css';
-import { Fragment, memo, useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, memo, useCallback, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { Coin, Icon, Key, SearchInput, type IconName } from '@intafaced/ui/app';
 import { num } from '../../data/figures';
 import { str, type Scaled } from '../../data/decimal';
@@ -36,7 +36,7 @@ import { ScrollBar } from './ScrollBar';
 import { registerChosen, shortcut, watchAccents } from './shortcuts';
 import { LOST, selectedIndex, type Held } from './selection';
 import { installDemoHooks } from './demo-hooks';
-import { K, MOD } from './signs';
+import { K, MOD, OwnSign } from './signs';
 import { WaitLight } from './WaitLight';
 import { openStudio } from './studio';
 import { ThemeStudio } from './ThemeStudio';
@@ -410,6 +410,7 @@ function useNumberSigns(held: boolean): boolean {
   return held && !scrolled;
 }
 
+const VEILS = [1, 1.5, 2, 3, 4.5, 7, 10, 14.4];
 const FIVE = 5;
 function List({ active }: { active: boolean }) {
   const ui = useUi();
@@ -731,7 +732,12 @@ function List({ active }: { active: boolean }) {
           <Icon name="close" small />
         </Key>
       </div>
-      <div className="bx-body" id="bx-list" role="listbox" aria-label="Results" data-foot={!(small && none) || undefined}>
+      <div className="bx-veils" aria-hidden="true">
+        {VEILS.map((times, i) => (
+          <span key={times} style={{ '--bx-veil-times': times, '--bx-veil-from': `${i * 12.5}%` } as CSSProperties} />
+        ))}
+      </div>
+      <div className="bx-body bx-list" id="bx-list" role="listbox" aria-label="Results" data-foot={!(small && none) || undefined}>
         {empty && widgets.length ? (
           <div className="bx-gl">
             {widgets.map((t, i) => (
@@ -903,44 +909,47 @@ function Foot({
   told?: boolean;
 }) {
   return (
-    <div className="bx-foot" data-main-button={main || undefined}>
-      {told ? <BarLeft where={where} /> : <div className="bx-cut">{where}</div>}
-      <div>
-        {does ? (
-          <Key
-            variant={main && !danger ? 'lime' : 'quiet'}
-            tabIndex={main ? undefined : -1}
-            data-bx={main ? 'next' : 'do'}
-            data-danger={danger || undefined}
-            data-hint={main ? (keys === '↵' ? 'Look at it first. Nothing is sent yet.' : 'Send it as shown here') : `${does} with Enter`}
-            disabled={off}
-            onClick={(e) => run?.(e.timeStamp)}
-            onKeyDown={(e) => {
-              if (e.repeat) {
-                e.preventDefault();
-                return;
-              }
-              if (keys !== '↵' && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
-            }}
-            onKeyUp={(e) => keys !== '↵' && e.key === ' ' && e.preventDefault()}
-          >
-            {does} <K>{keys}</K>
-          </Key>
-        ) : null}
-        {thing && actionsFor(thing).length ? (
-          <Key
-            variant="quiet"
-            tabIndex={-1}
-            data-bx="do"
-            data-actions
-            data-hint={`Everything you can do with ${nameOf(thing)}`}
-            onClick={() => openMenu(thing, action, row)}
-          >
-            Actions <K>{MOD}K</K>
-          </Key>
-        ) : null}
+    <>
+      <OwnSign />
+      <div className="bx-foot" data-main-button={main || undefined}>
+        {told ? <BarLeft where={where} /> : <div className="bx-cut">{where}</div>}
+        <div>
+          {does ? (
+            <Key
+              variant={main && !danger ? 'lime' : 'quiet'}
+              tabIndex={main ? undefined : -1}
+              data-bx={main ? 'next' : 'do'}
+              data-danger={danger || undefined}
+              data-hint={main ? (keys === '↵' ? 'Look at it first. Nothing is sent yet.' : 'Send it as shown here') : `${does} with Enter`}
+              disabled={off}
+              onClick={(e) => run?.(e.timeStamp)}
+              onKeyDown={(e) => {
+                if (e.repeat) {
+                  e.preventDefault();
+                  return;
+                }
+                if (keys !== '↵' && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+              }}
+              onKeyUp={(e) => keys !== '↵' && e.key === ' ' && e.preventDefault()}
+            >
+              {does} <K>{keys}</K>
+            </Key>
+          ) : null}
+          {thing && actionsFor(thing).length ? (
+            <Key
+              variant="quiet"
+              tabIndex={-1}
+              data-bx="do"
+              data-actions
+              data-hint={`Everything you can do with ${nameOf(thing)}`}
+              onClick={() => openMenu(thing, action, row)}
+            >
+              Actions <K>{MOD}K</K>
+            </Key>
+          ) : null}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -1239,7 +1248,7 @@ function ActionMenu({ menu }: { menu: Menu }) {
     <>
       <div className="bx-under" onClick={() => setUi({ menu: null })} />
       <div ref={attachPanel} className="bx-act" role="dialog" aria-label={`What you can do with ${nameOf(thing)}`}>
-        <div className="bx-grp">{title}</div>
+        {typed && !chosen ? null : <div className="bx-grp">{title}</div>}
         {chosen ? (
           <div
             className="bx-press"
@@ -1286,36 +1295,41 @@ function ActionMenu({ menu }: { menu: Menu }) {
         ) : (
           <div className="bx-actlist" role="listbox" id="bx-actlist">
             {shown.map((a, i) => (
-              <div
-                key={a.id}
-                ref={i === at ? scrollSelected : undefined}
-                id={`bx-a-${i}`}
-                role="option"
-                aria-selected={i === at}
-                aria-posinset={i + 1}
-                aria-setsize={shown.length}
-                data-danger={a.danger || undefined}
-                className="bx-row"
-                data-set={a.id === 'set-word' || undefined}
-                onPointerMove={() => {
-                  if (pointerMoved() && i !== at) setUi({ menu: { ...menu, at: i } });
-                }}
-                onPointerDown={(e) => {
-                  if (e.button === 0 && !e.ctrlKey) pressedOn.current = a.id;
-                }}
-                onPointerUp={(e) => {
-                  const was = pressedOn.current;
-                  pressedOn.current = null;
-                  if (was !== null && e.button === 0 && !e.ctrlKey) a.run();
-                }}
-              >
-                <Mark icon={a.icon} />
-                <span className="bx-nm">
-                  <b>{a.name}</b>
-                  {a.hint ? <span className="bx-q">{a.hint}</span> : null}
-                </span>
-                <span className="bx-r">{a.right}</span>
-              </div>
+              <Fragment key={a.id}>
+                {a.id === 'set-word' && !typed ? (
+                  <div className="bx-grp" role="presentation">
+                    Make it yours
+                  </div>
+                ) : null}
+                <div
+                  ref={i === at ? scrollSelected : undefined}
+                  id={`bx-a-${i}`}
+                  role="option"
+                  aria-selected={i === at}
+                  aria-posinset={i + 1}
+                  aria-setsize={shown.length}
+                  data-danger={a.danger || undefined}
+                  className="bx-row"
+                  onPointerMove={() => {
+                    if (pointerMoved() && i !== at) setUi({ menu: { ...menu, at: i } });
+                  }}
+                  onPointerDown={(e) => {
+                    if (e.button === 0 && !e.ctrlKey) pressedOn.current = a.id;
+                  }}
+                  onPointerUp={(e) => {
+                    const was = pressedOn.current;
+                    pressedOn.current = null;
+                    if (was !== null && e.button === 0 && !e.ctrlKey) a.run();
+                  }}
+                >
+                  <Mark icon={a.icon} />
+                  <span className="bx-nm">
+                    <b>{a.name}</b>
+                    {a.hint ? <span className="bx-q">{a.hint}</span> : null}
+                  </span>
+                  <span className="bx-r">{a.right}</span>
+                </div>
+              </Fragment>
             ))}
             {shown.length === 0 ? <p className="bx-none">Nothing here for “{menu.typed}”.</p> : null}
           </div>

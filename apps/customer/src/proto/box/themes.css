@@ -54,6 +54,15 @@
   overflow-y: auto;
   scrollbar-width: none;
   padding-block-end: calc(var(--bx-bar-h) + var(--bx-gap-out) * 3);
+  /* room for the fields' outside borders */
+  margin-inline: calc(var(--app-hairline) * -2);
+  padding-inline: calc(var(--app-hairline) * 2);
+}
+@media (min-width: 768px) {
+  .bxt-scroll,
+  .bxt-side {
+    mask-image: linear-gradient(to top, transparent, var(--bx-shade) calc(var(--bx-bar-h) + var(--bx-gap-out) * 2));
+  }
 }
 .bxt-main > * {
   margin-inline-start: var(--bx-gap-out);
@@ -176,6 +185,9 @@
 .bxt-name {
   padding-block-start: var(--app-sp-4);
 }
+.bxt-name:has(+ .bx-form) {
+  padding-block-end: calc(var(--bx-field-gap) - var(--bx-form-over));
+}
 .bxt-colors {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -208,8 +220,9 @@
   font-family: var(--app-font-mono);
   font-size: var(--bx-t-section);
 }
-.bx-field[data-bad] {
-  box-shadow: inset 0 0 0 calc(var(--app-hairline) * 2) var(--bx-red-text);
+.bx-field[data-bad],
+.bx-field[data-bad]:focus-within {
+  box-shadow: 0 0 0 calc(var(--app-hairline) * 2) var(--bx-wrong);
 }
 .bxt-swatch {
   display: block;
@@ -320,32 +333,43 @@
   justify-content: space-between;
   inline-size: 100%;
   block-size: var(--bx-field-h);
-  padding-inline: var(--app-sp-3);
+  padding-inline: var(--app-sp-3) var(--bx-arrow-end);
   border-radius: var(--bx-field-r);
-  background: var(--bx-hover);
-  box-shadow: inset 0 0 0 var(--app-hairline) var(--bx-edge);
+  background: var(--bx-fill);
+  box-shadow: 0 0 0 var(--app-hairline) var(--bx-edge);
   color: var(--app-text-1);
 }
 .bx button[data-bx='field']:is(:focus-visible, [aria-expanded='true']) {
   outline: none;
-  box-shadow: inset 0 0 0 calc(var(--app-hairline) * 2) var(--bx-edge-on);
+  box-shadow: 0 0 0 calc(var(--app-hairline) * 2) var(--bx-edge-on);
+}
+.bxt-arrow {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: var(--bx-arrow-key-w);
+  block-size: var(--bx-arrow-key-h);
+  color: var(--app-text-2);
 }
 .bx button[data-bx='field'] svg {
-  transition: rotate var(--bx-m-arrow);
-}
-.bx button[data-bx='field'][aria-expanded='true'] svg {
-  rotate: 180deg;
+  inline-size: var(--bx-arrow-w);
+  block-size: var(--bx-arrow-h);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .bxt-list {
   position: absolute;
   z-index: 4;
-  inset-block-start: calc(100% + var(--app-sp-1));
+  inset-block-start: calc(100% + var(--bx-gap-out));
   inset-inline-end: calc(var(--app-sp-1) * -1);
   inline-size: var(--bx-list-w);
   max-block-size: var(--bx-menu-h);
-  overflow-y: auto;
-  scrollbar-width: none;
-  padding: var(--bx-gap-out);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
   border-radius: var(--bx-menu-r);
   background: color-mix(in srgb, var(--bx-text) 8%, var(--bx-plate));
   box-shadow: var(--bx-lift);
@@ -353,13 +377,30 @@
 .bxt-list .bx-row {
   block-size: var(--bx-menu-row);
 }
+.bxt-options {
+  overflow-y: auto;
+  scrollbar-width: none;
+  min-block-size: 0;
+  padding: var(--bx-gap-out);
+}
+.bxt-options .bx-q {
+  padding-inline: var(--bx-gap-in);
+  line-height: var(--bx-menu-row);
+}
+.bx .bxt-list input {
+  flex: none;
+  block-size: var(--bx-menu-search);
+  inline-size: 100%;
+  padding-inline: var(--app-sp-4);
+  border-block-end: var(--bx-line) solid var(--bx-hair);
+}
 
 .bxt-add {
   display: grid;
   gap: var(--app-sp-2);
 }
 .bxt-area {
-  --app-e0: var(--bx-hover);
+  --app-e0: var(--bx-fill);
   --app-field-area: var(--bx-area-h);
   --app-r-field: var(--bx-field-r);
   --app-t-body: var(--bx-t-row);
@@ -369,8 +410,9 @@
 .bxt-area [role='alert'] {
   color: var(--bx-red-text);
 }
-.bxt-area textarea {
+.bxt .bxt-area textarea {
   field-sizing: content;
+  padding: var(--app-sp-2);
   max-block-size: calc(var(--bx-area-h) * 2);
   resize: none;
   overflow-wrap: anywhere;
@@ -418,16 +460,29 @@
 .bxt-ask {
   inline-size: var(--bx-ask-w);
   min-block-size: var(--bx-ask-h);
-  padding: var(--app-sp-4);
-  display: grid;
-  justify-items: center;
-  align-content: space-between;
-  gap: var(--app-sp-2);
-  text-align: center;
+  margin-block-end: calc(var(--bx-ask-in) * 2);
+  padding-block: var(--bx-ask-in) var(--app-sp-4);
+  padding-inline: var(--bx-ask-in);
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-sp-1);
   border-radius: var(--bx-ask-r);
   background: var(--bx-plate);
   box-shadow: var(--bx-lift);
   animation: bxt-arrive var(--bx-m-ask);
+}
+.bxt-ask > svg {
+  inline-size: var(--bx-ask-pic);
+  block-size: var(--bx-ask-pic);
+  margin-block-end: calc(var(--bx-ask-pic-gap) - var(--app-sp-1));
+  padding: var(--app-sp-3);
+  border-radius: var(--app-r-panel);
+  background: var(--bx-wash);
+}
+.bxt-ask > p {
+  font-size: var(--bx-t-section);
+  line-height: var(--bx-lh-section);
+  color: var(--app-text-1);
 }
 .bxt-ask > b {
   font-weight: var(--app-w-strong);
@@ -435,13 +490,18 @@
 }
 .bxt-ask > div {
   display: flex;
-  gap: var(--app-sp-2);
+  justify-content: center;
+  gap: var(--bx-ask-key-gap);
+  margin-block-start: auto;
+  margin-inline: calc(var(--bx-ask-key-gap) * -1);
+  padding-block-start: var(--app-sp-3);
 }
 .bx button[data-bx='ask'] {
   inline-size: var(--bx-ask-key-w);
   block-size: var(--bx-ask-key-h);
   border-radius: var(--bx-ask-key-r);
   background: var(--bx-wash);
+  color: var(--app-text-2);
   text-align: center;
   justify-content: center;
 }

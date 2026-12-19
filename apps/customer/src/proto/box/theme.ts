@@ -178,6 +178,7 @@ export function styleOf(t: Theme, scheme: Scheme): Record<`--${string}`, string>
     '--bx-down': onGlass(down),
     '--bx-warn': lifted(rgbOf(readableOnTag(t.color.yellow, t)), plates, WARN_LEAST),
     '--bx-shade': source.shade,
+    '--bx-fill': `color-mix(in srgb, ${source.fill} ${share(t.derived.rowHover)}, transparent)`,
     '--bx-plate': hexOf(mix(plates[0]!, plates[1]!, 0.5)),
     '--bx-glass': top === foot ? top : `linear-gradient(${top}, ${foot})`,
     '--bx-share-quiet': share(t.derived.textSecondary),

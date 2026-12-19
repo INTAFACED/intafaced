@@ -12,8 +12,8 @@ const css = (path: string) => readFileSync(here(path), 'utf8');
 const ui = '../../../../../packages/ui/';
 const geist = createRequire(here(`${ui}package.json`)).resolve('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2');
 
-// Catches: an error beside a form's field wrapping to a second line, so that it stands higher than its field
-it('keeps every error beside its field on one line, and a limit even at 168 px, in the real styles and typeface', async () => {
+// Catches: an error beside a form's field standing higher than its field, or a limit wrapping to a second line
+it('keeps every error beside its field no higher than the field, and a limit on one line even at 168 px, in the real styles and typeface', async () => {
   const w = getWorld();
   w.ready = true;
   w.coins = [{ coin: 'BTC', name: 'Bitcoin', perp: 'BTC-PERP', spot: 'BTC-USDC', last: '60000', change: '0', volume: '1' }];
@@ -82,14 +82,23 @@ it('keeps every error beside its field on one line, and a limit even at 168 px, 
         faces: loaded.length,
         rows: [...document.querySelectorAll('.bx-problem')].map((p) => {
           const box = p.getBoundingClientRect();
-          return { text: p.textContent, width: box.width, lines: Math.round(box.height / parseFloat(getComputedStyle(p).lineHeight)) };
+          return {
+            text: p.textContent,
+            width: box.width,
+            height: box.height,
+            lines: Math.round(box.height / parseFloat(getComputedStyle(p).lineHeight)),
+          };
         }),
       };
     });
     expect(seen.faces).toBe(1);
+    const high = seen.rows.filter((row) => row.height > 32).map((row) => row.text);
     const wrapped = seen.rows.filter((row) => row.lines !== 1).map((row) => row.text);
+    const limits = wrapped.filter((text) => texts.includes(text!));
     expect(seen.rows).toHaveLength(texts.length * 2 + others.length + 3);
-    expect(wrapped).toEqual([full]);
+    expect(high).toEqual([]);
+    expect(limits).toEqual([]);
+    expect(wrapped).toContain(full);
     expect(seen.rows.slice(-texts.length).every((row) => row.width === 168)).toBe(true);
   } finally {
     await browser.close();

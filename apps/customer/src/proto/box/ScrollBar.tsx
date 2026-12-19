@@ -28,13 +28,14 @@ export function ScrollBar() {
     const pane = of.current;
     const box = el?.parentElement;
     if (!el || !pane?.isConnected || !box || pane.clientHeight <= 0 || pane.scrollHeight <= pane.clientHeight) return false;
-    const track = pane.clientHeight - EDGE * 2;
+    const over = parseFloat(getComputedStyle(pane).scrollPaddingBlockStart) || 0;
+    const track = pane.clientHeight - over - EDGE * 2;
     const size = Math.max(LEAST_PX, (track * pane.clientHeight) / pane.scrollHeight);
     const far = pane.scrollHeight - pane.clientHeight;
     const gone = Math.max(0, Math.min(1, pane.scrollTop / far));
     const frame = box.getBoundingClientRect();
     const seen = pane.getBoundingClientRect();
-    el.style.insetBlockStart = `${seen.top - frame.top + EDGE + gone * (track - size)}px`;
+    el.style.insetBlockStart = `${seen.top - frame.top + over + EDGE + gone * (track - size)}px`;
     el.style.insetInlineEnd = `${Math.max(0, frame.right - seen.right) + EDGE}px`;
     el.style.blockSize = `${size}px`;
     return true;

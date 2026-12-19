@@ -32,13 +32,15 @@ if (TRIAL && typeof window !== 'undefined') {
 }
 
 const GLIDE_MS = 300;
-export function glideTo(el: HTMLElement) {
+export function glideTo(el: HTMLElement, above = 0) {
   const pane = el.closest<HTMLElement>('.bxt-scroll, .bxt-main');
   if (!pane) return;
   const seen = pane.getBoundingClientRect();
   const own = el.getBoundingClientRect();
   const room = 60;
-  const by = own.top < seen.top ? own.top - seen.top - 8 : own.bottom > seen.bottom - room ? own.bottom - seen.bottom + room : 0;
+  const most = own.top - seen.top - above;
+  const by =
+    own.top < seen.top ? own.top - seen.top - 8 : own.bottom > seen.bottom - room ? Math.min(own.bottom - seen.bottom + room, most) : 0;
   if (!by) return;
   const from = pane.scrollTop;
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {

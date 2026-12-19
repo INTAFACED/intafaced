@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { BrandMark } from '@intafaced/ui/app';
 
 const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
 export const MOD = isMac ? '⌘' : 'Ctrl ';
@@ -13,3 +14,9 @@ export function K({ children }: { children: ReactNode }) {
     </span>
   );
 }
+
+export const OwnSign = () => (
+  <span className="bx-own" aria-hidden="true">
+    <BrandMark size={18} />
+  </span>
+);

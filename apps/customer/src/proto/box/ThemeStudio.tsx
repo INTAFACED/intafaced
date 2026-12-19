@@ -2,7 +2,7 @@ import './themes.css';
 import { useCallback, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { Icon, Key, SearchInput, Switch, TextAreaField, TextField, type IconName } from '@intafaced/ui/app';
 import { useEventListener, useMediaQuery, useTimeout } from '../../shared/outside';
-import { K } from './signs';
+import { K, OwnSign } from './signs';
 import { WaitLight } from './WaitLight';
 import {
   addTheme,
@@ -63,6 +63,12 @@ const reveal = (el: HTMLElement | null) => {
   if (el) glideTo(el);
 };
 
+const FIELD_ABOVE = 42;
+const revealBelowField = (el: HTMLElement | null) => {
+  if (el) glideTo(el, FIELD_ABOVE);
+};
+const focusSelf = (el: HTMLInputElement | null) => el?.focus({ preventScroll: true });
+
 function Choices<T extends string>({
   label,
   value,
@@ -75,14 +81,26 @@ function Choices<T extends string>({
   choose: (v: T) => void;
 }) {
   const [at, setAt] = useState<number | null>(null);
+  const [typed, setTyped] = useState('');
   const root = useRef<HTMLDivElement>(null);
   const now = options.findIndex(([v]) => v === value);
+  const shown = options.filter(([, name]) => name.toLowerCase().includes(typed.trim().toLowerCase()));
+  const open = () => {
+    setTyped('');
+    setAt(now);
+  };
+  const close = () => {
+    root.current?.querySelector('button')?.focus();
+    setAt(null);
+  };
   useEventListener<PointerEvent>(at === null ? null : document, 'pointerdown', (e) => {
     if (!root.current?.contains(e.target as Node)) setAt(null);
   });
   const take = (i: number) => {
-    choose(options[i]![0]);
-    setAt(null);
+    const picked = shown[i];
+    if (!picked) return;
+    choose(picked[0]);
+    close();
   };
   return (
     <div
@@ -91,11 +109,11 @@ function Choices<T extends string>({
       onKeyDown={(e) => {
         if (at === null) {
           if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-          setAt(now);
-        } else if (e.key === 'Escape' || e.key === 'Tab') setAt(null);
-        else if (e.key === 'ArrowDown') setAt(Math.min(options.length - 1, at + 1));
+          open();
+        } else if (e.key === 'Escape' || e.key === 'Tab') close();
+        else if (e.key === 'ArrowDown') setAt(Math.max(0, Math.min(shown.length - 1, at + 1)));
         else if (e.key === 'ArrowUp') setAt(Math.max(0, at - 1));
-        else if (e.key === 'Enter' || e.key === ' ') take(at);
+        else if (e.key === 'Enter') take(at);
         else return;
         if (e.key === 'Tab') return;
         e.preventDefault();
@@ -105,42 +123,58 @@ function Choices<T extends string>({
       <Key
         variant="quiet"
         data-bx="field"
-        role="combobox"
         aria-label={label}
+        aria-description={options[now]?.[1]}
         aria-haspopup="listbox"
         aria-expanded={at !== null}
-        aria-controls={at === null ? undefined : `bxt-${label}`}
-        aria-activedescendant={at === null ? undefined : `bxt-${label}-${at}`}
-        onClick={(e) => {
-          e.currentTarget.focus();
-          setAt(at === null ? now : null);
-        }}
+        onClick={() => (at === null ? open() : close())}
       >
         <span className="bx-cut">{options[now]?.[1]}</span>
-        <Icon name="chevdown" small />
+        <span className="bxt-arrow">
+          <svg viewBox="0 0 8.5 14" aria-hidden="true">
+            <path d="M1.25 4.5 4.25 1.5l3 3M1.25 9.5l3 3 3-3" />
+          </svg>
+        </span>
       </Key>
       {at === null ? null : (
-        <div ref={reveal} className="bxt-list" role="listbox" id={`bxt-${label}`} aria-label={label}>
-          {options.map(([v, name], i) => (
-            <div
-              key={v}
-              id={`bxt-${label}-${i}`}
-              role="option"
-              aria-selected={i === at}
-              className="bx-row"
-              onPointerMove={() => i !== at && setAt(i)}
-              onClick={() => take(i)}
-            >
-              <span className="bx-nm">
-                <b>{name}</b>
-              </span>
-              {v === value ? (
-                <span className="bx-r bxt-tick">
-                  <Icon name="check" small />
+        <div ref={revealBelowField} className="bxt-list">
+          <SearchInput
+            ref={focusSelf}
+            role="combobox"
+            aria-label={`Search ${label.toLowerCase()}`}
+            aria-expanded="true"
+            aria-controls={`bxt-${label}`}
+            aria-activedescendant={shown[at] ? `bxt-${label}-${at}` : undefined}
+            placeholder="Search…"
+            value={typed}
+            onChange={(e) => {
+              setTyped(e.target.value);
+              setAt(0);
+            }}
+          />
+          <div className="bxt-options" role="listbox" id={`bxt-${label}`} aria-label={label}>
+            {shown.map(([v, name], i) => (
+              <div
+                key={v}
+                id={`bxt-${label}-${i}`}
+                role="option"
+                aria-selected={i === at}
+                className="bx-row"
+                onPointerMove={() => i !== at && setAt(i)}
+                onClick={() => take(i)}
+              >
+                <span className="bx-nm">
+                  <b>{name}</b>
                 </span>
-              ) : null}
-            </div>
-          ))}
+                {v === value ? (
+                  <span className="bx-r bxt-tick">
+                    <Icon name="check" small />
+                  </span>
+                ) : null}
+              </div>
+            ))}
+            {shown.length === 0 ? <p className="bx-q">Nothing here for “{typed}”.</p> : null}
+          </div>
         </div>
       )}
     </div>
@@ -700,6 +734,7 @@ function Studio({ start }: { start: string }) {
               ) : null}
             </div>
           </div>
+          <OwnSign />
           <div className="bx-foot">
             <div className="bx-cut">{theme ? theme.name : at === ADD ? 'Add a shared theme' : 'What you see'}</div>
             <div>

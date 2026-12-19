@@ -90,6 +90,7 @@
     }
   ],
   "shade": "#000000",
+  "fill": "#ffffff",
   "glass": {
     "dark": {
       "window": {
@@ -106,29 +107,29 @@
       },
       "bar": {
         "from": "text",
-        "toward": "#ffffff",
-        "by": 0,
-        "strength": 0.14
+        "toward": "#37d7ff",
+        "by": 0.05,
+        "strength": 0.138
       }
     },
     "light": {
       "window": {
         "from": "background",
-        "toward": "#0c3745",
+        "toward": "#293e50",
         "by": 0.07,
         "strength": 0.79
       },
       "menu": {
         "from": "background",
-        "toward": "#000000",
-        "by": 0,
-        "strength": 0.611
+        "toward": "#cde6ff",
+        "by": 0.04,
+        "strength": 0.64
       },
       "bar": {
         "from": "background",
-        "toward": "#000000",
-        "by": 0.04,
-        "strength": 0.556
+        "toward": "#0f2337",
+        "by": 0.05,
+        "strength": 0.56
       }
     }
   },
