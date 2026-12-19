@@ -63,7 +63,7 @@ describe('the personal banking rooms render outside the old wrapper (#13985)', (
   }, 90_000);
 
   it("the parked room's note takes its corner from the kit's control radius, not a 4px spacing step", () => {
-    const rule = /\.room-blocker \{[^}]*\}/.exec(readFileSync('src/app/shell.css', 'utf8'))?.[0] ?? '';
+    const rule = /\.room-blocker \{[^}]*\}/.exec(readFileSync('src/app/products/core.css', 'utf8'))?.[0] ?? '';
     expect(rule).toMatch(/border-radius: var\(--lit-radius-[a-z]+\)/);
   });
 });

@@ -1402,7 +1402,7 @@
     max-inline-size: calc(100% - 0.875rem);
   }
 }
-/* The APP tab bar is drawn below 1024px (app/shell.css, .app-bare): the ticket stands over it. */
+/* The APP tab bar is drawn below 1024px (app/products/desk/desk.css): the ticket stands over it. */
 @media (max-width: 1023.98px) {
   .pd .lo-ticket {
     --pdt-dock: var(--lit-dock-h, 0rem);

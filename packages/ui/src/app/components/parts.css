@@ -5,8 +5,8 @@
  * the chosen tab or chip, and gains (--app-gain): tooling/ci/app-values.mjs refuses anything else. Load after app.css.
  */
 
-/* Consumer type and material. The bare desk supplies its own roles. */
-[data-system='app']:not(.app-bare) {
+/* The app's type and material. The desk is no part of it and has its own roles. */
+[data-system='app'] {
   --lit-font-ui: var(--app-font-ui);
   --lit-font-figure: var(--app-font-ui);
   --lit-font-mono: var(--app-font-mono);

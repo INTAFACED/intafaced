@@ -9,7 +9,19 @@ export { walk } from './walk.js';
 export { Icon, type IconName } from './components/icon.js';
 export { PersonMark } from './components/person-mark.js';
 export { FileChip, FileKey, SheetWord } from './components/file-parts.js';
-export { Shell, TabBar, Palette, SearchKey, type AppTab, type ShellLinks, type PaletteItem, type GuestLinks } from './components/shell.js';
+export {
+  Shell,
+  DesktopBar,
+  PhoneTopBar,
+  PhoneBarScope,
+  TabBar,
+  Palette,
+  SearchKey,
+  type AppTab,
+  type ShellLinks,
+  type PaletteItem,
+  type GuestLinks,
+} from './components/shell.js';
 export { HeroBalance, Ledger, AccountCard, WidgetCard, CommandBar, Plane, LedgerLine } from './components/collection.js';
 export { Panel } from './components/panel.js';
 export { Row, Rows, Sparkline, type Trend } from './components/row.js';
