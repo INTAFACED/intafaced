@@ -5,7 +5,7 @@ import { installDemoHooks, type DemoHooks } from './demo-hooks';
 import { search } from './search';
 import { flattenPlan, planOf, UnknownOutcome, type Closer } from './plan';
 import { apply, getWorld } from './store';
-import { closeBox, getReviewPaintedAt, getUi, openBox, openForm, push, registerReviewHost, submitReview } from './ui';
+import { closeBox, getReviewPaintedAt, getUi, openBox, openForm, push, registerReviewHost, REVIEW_ARM_MS, submitReview } from './ui';
 
 const long = (symbol: string, coin: string, size: string, margin: string) => ({
   symbol,
@@ -54,7 +54,7 @@ function reviewOpen(spec: FormSpec): number {
   stamp += 1_000;
   frames.shift()?.(stamp);
   frames.shift()?.(stamp + 16);
-  return getReviewPaintedAt()! + 1;
+  return getReviewPaintedAt()! + REVIEW_ARM_MS;
 }
 
 describe('money reviews: flatten and futures orders', () => {

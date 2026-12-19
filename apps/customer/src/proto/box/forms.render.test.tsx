@@ -53,10 +53,16 @@ describe('forms and reviews in the box', () => {
   let root: Root;
   const sent: string[] = [];
   const shakes = vi.fn();
+  let clock = 0;
+  const wait = (ms: number) => {
+    clock += ms;
+    act(() => void vi.advanceTimersByTime(ms));
+  };
   beforeEach(() => {
     sent.length = 0;
     shakes.mockReset();
     vi.useFakeTimers();
+    clock = 0;
     Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: shakes });
     vi.stubGlobal('fetch', (url: string) => {
       sent.push(url);
@@ -86,7 +92,7 @@ describe('forms and reviews in the box', () => {
   const at = () => doc().activeElement as HTMLElement;
   const key = (kind: 'keydown' | 'keyup', name: string, more: KeyboardEventInit = {}) => {
     const e = new KeyboardEvent(kind, { key: name, bubbles: true, cancelable: true, ...more });
-    Object.defineProperty(e, 'timeStamp', { value: (getReviewPaintedAt() ?? 0) + 1 });
+    Object.defineProperty(e, 'timeStamp', { value: clock });
     act(() => void at().dispatchEvent(e));
     return e;
   };
@@ -108,9 +114,9 @@ describe('forms and reviews in the box', () => {
     expect(getWorld().cash).toEqual({ spot: '2500', futures: '1500' });
   };
   const painted = () => {
-    act(() => void vi.advanceTimersByTime(100));
+    wait(100);
     expect(getReviewPaintedAt()).not.toBeNull();
-    act(() => void vi.advanceTimersByTime(1_100));
+    wait(1_100);
   };
 
   // Catches: Enter in a one-line field going on to the review
@@ -157,6 +163,29 @@ describe('forms and reviews in the box', () => {
     press('Enter', { metaKey: true });
     expect(getUi().open).toBe(false);
     expect(sent.filter((u) => u.includes('/__demo/'))).toHaveLength(1);
+  });
+
+  // Catches: a double tap or a held ⌘↵ on a row that opens its review directly, confirming that review unseen
+  it('a review opened by ⌘↵ ignores ⌘↵ at 16, 100 and 250 ms and while held, and a later fresh one sends once', () => {
+    const half = { form: 'close', symbol: 'BTC-PERP', part: 'half' } as const;
+    const orders = () => sent.filter((u) => u.includes('/__demo/'));
+    show(half, true);
+    for (const ms of [16, 84, 150]) {
+      wait(ms);
+      press('Enter', { metaKey: true });
+      expect(top().v).toBe('review');
+    }
+    for (let i = 0; i < 30; i += 1) {
+      wait(30);
+      press('Enter', { metaKey: true, repeat: true });
+    }
+    expect(orders()).toEqual([]);
+    expect(getWorld().positions[0]!.size).toBe('0.1');
+    key('keyup', 'Enter');
+    press('Enter', { metaKey: true });
+    press('Enter', { metaKey: true });
+    expect(orders()).toHaveLength(1);
+    expect(getUi().open).toBe(false);
   });
 
   // Catches: Tab handing the keyboard to a button of the review, or Space, Enter or ⌥↵ pressing it
