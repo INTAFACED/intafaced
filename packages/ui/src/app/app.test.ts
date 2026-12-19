@@ -239,16 +239,23 @@ describe("each app's own sheets (project-state decision PR #5070)", () => {
     vi.unstubAllGlobals();
     return /^\(min-width: (\d+px)\)$/.exec(asked)?.[1];
   };
+  const doors = ['parts', 'parts-account', 'parts-home', 'parts-money', 'parts-shared', 'parts-tools', 'parts-wayin'].map(
+    (n) => `${n}.css`,
+  );
+  const moved = ['collection.css', 'scale.css'];
+  // Catches: a sheet put back in the folder both apps share, or present in one app only; each app holds every sheet itself, and
+  // the shared folder holds only the doors that choose between them.
+  it('collection.css and scale.css left the shared folder, and each app holds every sheet', () => {
+    expect(within('components').sort()).toEqual([...doors].sort());
+    for (const app of apps) expect(within(app).sort()).toEqual([...doors, ...moved].sort());
+  });
   // Catches: a sheet drawn by both apps again, so a desktop change moves the phone, or loaded at another width than the app
   // that draws with it; nothing else reads the pair, and types don't reach CSS.
-  it.each(within('components'))(
-    '%s loads the desktop app its own copy and the phone app its own, at the line where the app changes',
-    (name) => {
-      expect(read(`./components/${name}`)).toBe(
-        `@import '../desktop/${name}' (width >= ${line()});\n@import '../phone/${name}' (width < ${line()});\n`,
-      );
-    },
-  );
+  it.each(doors)('%s loads the desktop app its own copy and the phone app its own, at the line where the app changes', (name) => {
+    expect(read(`./components/${name}`)).toBe(
+      `@import '../desktop/${name}' (width >= ${line()});\n@import '../phone/${name}' (width < ${line()});\n`,
+    );
+  });
   // Catches: one app's copy choosing between the two apps again by width, which is how they were tied together.
   it.each(apps.flatMap((app) => within(app).map((name) => `${app}/${name}`)))('%s never asks which app it is in', (name) => {
     const asks = [...read(`./${name}`).matchAll(/@media[^{]*/g)]
