@@ -12,6 +12,7 @@ export type Coin = {
   volume: string | null;
 };
 export type Position = {
+  id?: string;
   symbol: string;
   coin: string;
   side: 'long' | 'short';
@@ -180,7 +181,7 @@ export async function startWorld() {
     ready: true,
     coins: toCoins((tickers?.value as Record<string, RawTicker>) ?? {}),
     readAt: performance.now(),
-    positions: ((positions?.value as Position[]) ?? []).map((p) => ({ ...p, coin: baseOf(p.symbol) })),
+    positions: ((positions?.value as Position[]) ?? []).map((p) => ({ ...p, coin: baseOf(p.symbol), id: `${p.symbol}#1` })),
     orders: ((orders?.value as (Order & { venueOrderId: string; remaining: string })[]) ?? []).map((o) => ({
       id: o.venueOrderId,
       symbol: o.symbol,
@@ -219,6 +220,8 @@ export function feeOn(usdc: Scaled, kind: 'spot' | 'perp'): Scaled | null {
 }
 
 const confirmed = (next: Partial<World>) => set({ ...next, version: world.version + 1 });
+export const positionId = (p: Position) => p.id ?? p.symbol;
+export const demoSetPositions = (positions: Position[]) => confirmed({ positions });
 
 export const apply = {
   trade(side: 'buy' | 'sell', coin: string, amount: Scaled, usdc: Scaled, fee: Scaled) {

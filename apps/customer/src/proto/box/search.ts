@@ -4,7 +4,7 @@ import { ratio, str, times, type Scaled } from '../../data/decimal';
 import { searchRooms } from '../../app/navigation';
 import { coinName, getWorld, n, type Coin } from './store';
 import { getMine } from './mine';
-import { actionById, fuller, nameOf, PAGES, thingId, thingOf, type FormSpec, type Thing } from './actions';
+import { actionById, fuller, nameOf, PAGES, perpDraft, thingId, thingOf, type FormSpec, type Thing } from './actions';
 
 export type Result = {
   id: string;
@@ -342,6 +342,59 @@ const asWord = (query: string): Result[] => {
   return [];
 };
 
+const FUTURES = /^(long|short)(?:\s+(.*))?$/;
+const FLATTEN = /^(flatten|close (all|every)( my| of my)? positions?|close everything)$/;
+
+function futuresRows(query: string, here: string | null): Result[] | null {
+  const m = FUTURES.exec(query.trim().toLowerCase());
+  if (!m) return null;
+  const side = m[1] === 'long' ? 'buy' : 'sell';
+  const tokens = (m[2] ?? '').split(/\s+/).filter(Boolean);
+  let size = '';
+  let leverage: string | null = null;
+  let price: string | undefined;
+  let reduceOnly = false;
+  const words: string[] = [];
+  for (let i = 0; i < tokens.length; i += 1) {
+    const t = tokens[i]!;
+    if (/^\d+(\.\d+)?x$/.test(t)) leverage = t.slice(0, -1);
+    else if (t === 'limit' || t === 'at') {
+      price = tokens[i + 1] ?? '';
+      i += 1;
+    } else if (t === 'reduce' || t === 'reduce-only') reduceOnly = true;
+    else if (/^[$\d.,]/.test(t)) size = t;
+    else words.push(t);
+  }
+  const w = getWorld();
+  const named = words.join(' ');
+  const perps = w.coins.filter((c) => c.perp);
+  const coins = named
+    ? perps
+        .map((c) => ({ c, tier: tierOf(named, c.coin, c.name) }))
+        .filter((x): x is { c: Coin; tier: number } => x.tier !== null)
+        .sort((a, b) => a.tier - b.tier)
+        .map((x) => x.c)
+        .slice(0, 3)
+    : [...perps].sort((a, b) => Number(b.coin === here) - Number(a.coin === here)).slice(0, 3);
+  const verb = side === 'buy' ? 'Long' : 'Short';
+  return coins.map((c): Result => {
+    const spec = { ...perpDraft(side, c.coin, size), ...(leverage ? { leverage } : {}) };
+    const full = { ...spec, ...(price !== undefined ? { type: 'limit' as const, price } : {}), ...(reduceOnly ? { reduceOnly } : {}) };
+    const extra = `${price !== undefined ? ` at ${price}` : ''}${reduceOnly ? ' · reduce only' : ''}`;
+    return {
+      id: `perp:${side}:${c.coin}`,
+      kind: 'form',
+      spec: full,
+      count: { action: side === 'buy' ? 'long' : 'short', thing: `coin:${c.coin}` },
+      label: size ? `${verb} ${size} ${c.coin} futures · ${full.leverage}×${extra}` : `${verb} ${c.name} futures`,
+      sub: size ? undefined : `type a size, like ${verb.toLowerCase()} ${c.coin.toLowerCase()} 0.1`,
+      off: !size,
+      icon: 'trade',
+      coin: c.coin,
+    };
+  });
+}
+
 export function search(raw: string, here: string | null): Result[] {
   const quoted = /^[“"](.+?)[”"]?$/.exec(raw.trim());
   const query = quoted ? quoted[1]! : raw;
@@ -349,6 +402,10 @@ export function search(raw: string, here: string | null): Result[] {
   const asked = read(query);
   const w = getWorld();
   const out: Result[] = [...own];
+  const futures = quoted || own.length ? null : futuresRows(query, here);
+  if (futures) return futures;
+  if (!quoted && FLATTEN.test(query.trim().toLowerCase()) && actionById('flatten')?.when({ kind: 'balance', account: 'futures' }))
+    out.push(actOn('flatten', { kind: 'balance', account: 'futures' }));
   const has = (verb: string) => asked.verbs.has(verb);
 
   const coins = w.coins

@@ -478,7 +478,52 @@ export const ACTIONS: readonly Action[] = [
     when: (t) => t.kind === 'balance',
     form: () => ({ form: 'withdraw', method: 'bank' }),
   },
+  {
+    id: 'flatten',
+    title: 'Close all positions',
+    on: ['balance', 'position'],
+    words: 'close all positions flatten exit everything futures',
+    icon: 'close',
+    key: 'F',
+    danger: true,
+    movesMoney: true,
+    touches: 'order',
+    name: () => 'Close all positions',
+    when: (t) => getWorld().positions.length > 0 && (t.kind === 'position' || (t.kind === 'balance' && t.account !== 'spot')),
+    form: () => ({ form: 'flatten' }),
+  },
+  {
+    id: 'long',
+    title: 'Long with futures',
+    on: ['coin'],
+    words: 'long futures perp leverage',
+    icon: 'trade',
+    key: 'L',
+    movesMoney: true,
+    touches: 'order',
+    name: () => 'Long with futures',
+    when: (t) => t.kind === 'coin' && Boolean(getWorld().coins.find((c) => c.coin === t.coin)?.perp),
+    form: (t) => perpDraft('buy', coinOfThing(t)!),
+  },
+  {
+    id: 'short',
+    title: 'Short with futures',
+    on: ['coin'],
+    words: 'short futures perp leverage',
+    icon: 'trade',
+    key: 'T',
+    movesMoney: true,
+    touches: 'order',
+    name: () => 'Short with futures',
+    when: (t) => t.kind === 'coin' && Boolean(getWorld().coins.find((c) => c.coin === t.coin)?.perp),
+    form: (t) => perpDraft('sell', coinOfThing(t)!),
+  },
 ];
+
+const PERP_LEVERAGE = '10';
+export function perpDraft(side: 'buy' | 'sell', coin: string, size = ''): PerpSpec {
+  return { form: 'trade', market: 'perp', side, coin, size, leverage: PERP_LEVERAGE, type: 'market' };
+}
 
 export const fuller = (): 'spot' | 'futures' => (n(getWorld().cash.spot) > n(getWorld().cash.futures) ? 'spot' : 'futures');
 

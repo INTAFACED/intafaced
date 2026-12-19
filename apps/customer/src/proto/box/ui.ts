@@ -362,6 +362,13 @@ export const push = (view: View, enterHeld = false) => {
 };
 
 export function openForm(spec: FormSpec, review = false, enterHeld = false) {
+  if (spec.form === 'trade' && spec.market === 'perp' && !spec.size.trim()) {
+    const text = `${spec.side === 'buy' ? 'long' : 'short'} ${spec.coin.toLowerCase()} `;
+    if (!ui.open) return openBox(text);
+    flushSync(() => setUi({ stack: [{ v: 'list' }], query: text, at: null, menu: null, grown: false, host: IDLE_HOST }));
+    listInputEl?.focus({ preventScroll: true });
+    return;
+  }
   const full = withDraft(spec);
   const view: View = { v: !needsAmount(full) || review ? 'review' : 'form', spec: full };
   if (ui.open) push(view, enterHeld);
