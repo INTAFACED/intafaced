@@ -872,17 +872,18 @@ function ActionMenu({ menu }: { menu: Menu }) {
         does: 'Choose one',
         run: () => step({ set: 'key' }),
       });
-    items.push({
-      id: 'themes',
-      name: 'Change the colours…',
-      words: 'theme themes look dark light colour color appearance',
-      icon: 'layers',
-      does: 'Open',
-      run: () => {
-        closeBox();
-        openStudio();
-      },
-    });
+    if (thing.kind !== 'row')
+      items.push({
+        id: 'themes',
+        name: 'Change the colours…',
+        words: 'theme themes look dark light colour color appearance',
+        icon: 'layers',
+        does: 'Open',
+        run: () => {
+          closeBox();
+          openStudio();
+        },
+      });
   }
   const score = (item: Item) => {
     const byName = subsequenceScore(plainLetters(item.name), typed);
