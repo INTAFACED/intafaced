@@ -362,6 +362,7 @@
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-04-custodial.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-33.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-34.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-35.pw.mjs"
       ]
