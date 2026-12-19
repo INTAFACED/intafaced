@@ -95,12 +95,14 @@ export function OpenPositions({ hidden }: { hidden: boolean }) {
       action={
         <>
           {total !== null ? (
-            <span className="app-label app-t2 app-only-l hm-unrealised" data-testid="home-unrealised">
-              {t('Unrealised')}{' '}
-              <span className={`app-num${tone(total, hidden)}`}>
-                <Shown value={num.moneyChange(total)} hidden={hidden} slot="amount" />
+            <OnlyOn on="desktop">
+              <span className="app-label app-t2 hm-unrealised" data-testid="home-unrealised">
+                {t('Unrealised')}{' '}
+                <span className={`app-num${tone(total, hidden)}`}>
+                  <Shown value={num.moneyChange(total)} hidden={hidden} slot="amount" />
+                </span>
               </span>
-            </span>
+            </OnlyOn>
           ) : null}
           {isHiddenPath(DESK_PATH) ? null : <Door href={DESK_PATH}>{t('Open the desk')}</Door>}
         </>
@@ -123,61 +125,65 @@ export function OpenPositions({ hidden }: { hidden: boolean }) {
       ) : (
         <>
           <OnlyOn on="phone">
-            <Rows label={t('Positions')}>
-              {drawn.map((row) => (
-                <li key={row.id} data-row="position">
-                  <Row
-                    href={deskOf(row.symbol)}
-                    lead={<Coin asset={marketCoin(row.symbol)} />}
-                    name={row.name}
-                    sub={
-                      <>
-                        {row.note}
-                        <b className="hm-side">{row.side}</b> {row.size}
-                      </>
-                    }
-                    value={row.pnl}
-                    note={hidden ? undefined : (row.share ?? undefined)}
-                    trend={row.trend}
-                    noteTrend={row.trend}
-                  />
-                </li>
-              ))}
-            </Rows>
+            <div>
+              <Rows label={t('Positions')}>
+                {drawn.map((row) => (
+                  <li key={row.id} data-row="position">
+                    <Row
+                      href={deskOf(row.symbol)}
+                      lead={<Coin asset={marketCoin(row.symbol)} />}
+                      name={row.name}
+                      sub={
+                        <>
+                          {row.note}
+                          <b className="hm-side">{row.side}</b> {row.size}
+                        </>
+                      }
+                      value={row.pnl}
+                      note={hidden ? undefined : (row.share ?? undefined)}
+                      trend={row.trend}
+                      noteTrend={row.trend}
+                    />
+                  </li>
+                ))}
+              </Rows>
+            </div>
           </OnlyOn>
-          <OnlyOn on="laptop">
-            <Table
-              columns={columns}
-              label={t('Positions')}
-              rows={drawn.map((row) => ({
-                id: row.id,
-                onPress: () => navigate(deskOf(row.symbol)),
-                cells: {
-                  market: (
-                    <TableMark mark={<Coin asset={marketCoin(row.symbol)} />}>
-                      <a href={deskOf(row.symbol)} onClick={(event) => event.stopPropagation()}>
-                        {row.name}
-                      </a>
-                      {row.note ? <span className="app-t3"> {row.note.replace(' · ', '')}</span> : null}
-                    </TableMark>
-                  ),
-                  side: <b className="hm-side">{row.side}</b>,
-                  size: <span className="app-num">{row.size}</span>,
-                  entry: <span className="app-num">{row.entry}</span>,
-                  mark: <span className="app-num">{row.mark}</span>,
-                  pnl: (
-                    <span className={`app-num${row.tone}`}>
-                      {row.pnl} {hidden ? null : <span className="app-label">{row.share}</span>}
-                    </span>
-                  ),
-                  go: (
-                    <span className="app-table__go">
-                      <Icon name="chev" small />
-                    </span>
-                  ),
-                },
-              }))}
-            />
+          <OnlyOn on="desktop">
+            <div>
+              <Table
+                columns={columns}
+                label={t('Positions')}
+                rows={drawn.map((row) => ({
+                  id: row.id,
+                  onPress: () => navigate(deskOf(row.symbol)),
+                  cells: {
+                    market: (
+                      <TableMark mark={<Coin asset={marketCoin(row.symbol)} />}>
+                        <a href={deskOf(row.symbol)} onClick={(event) => event.stopPropagation()}>
+                          {row.name}
+                        </a>
+                        {row.note ? <span className="app-t3"> {row.note.replace(' · ', '')}</span> : null}
+                      </TableMark>
+                    ),
+                    side: <b className="hm-side">{row.side}</b>,
+                    size: <span className="app-num">{row.size}</span>,
+                    entry: <span className="app-num">{row.entry}</span>,
+                    mark: <span className="app-num">{row.mark}</span>,
+                    pnl: (
+                      <span className={`app-num${row.tone}`}>
+                        {row.pnl} {hidden ? null : <span className="app-label">{row.share}</span>}
+                      </span>
+                    ),
+                    go: (
+                      <span className="app-table__go">
+                        <Icon name="chev" small />
+                      </span>
+                    ),
+                  },
+                }))}
+              />
+            </div>
           </OnlyOn>
         </>
       )}

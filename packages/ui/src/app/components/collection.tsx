@@ -1,4 +1,5 @@
 import type { ReactNode, Ref, ComponentPropsWithRef } from 'react';
+import { OnlyOn } from '../../product.js';
 import { Icon, type IconName } from './icon.js';
 import { linkPress } from './link-press.js';
 
@@ -157,7 +158,9 @@ export function WidgetCard({
 export function CommandBar({ back, children }: { back: ReactNode; children: ReactNode }) {
   return (
     <div className="app-commandbar">
-      <span>{back}</span>
+      <OnlyOn on="phone">
+        <span>{back}</span>
+      </OnlyOn>
       <label>
         <Icon name="search" small />
         {children}

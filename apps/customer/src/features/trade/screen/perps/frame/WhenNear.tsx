@@ -1,10 +1,9 @@
 import { Suspense, useState } from 'react';
-import { useMediaQuery } from '../../../../../shared/outside';
+import { useAppProduct } from '@intafaced/ui/product';
 import { useWhenNear } from '../../../../../shared/when-near';
-import { WIDE } from './frame-fit';
 
 export function WhenNear({ always, tall = false, children }: { always: boolean; tall?: boolean; children: React.ReactNode }) {
-  const stacked = !useMediaQuery(WIDE);
+  const stacked = useAppProduct() === 'phone';
   const [drawn, setDrawn] = useState(!stacked);
   if (!stacked && !drawn) setDrawn(true);
   const [place, setPlace] = useState<HTMLDivElement | null>(null);

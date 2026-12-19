@@ -450,7 +450,8 @@ jobs:
   read:
     name: Proof read
     needs: review
-    if: ${{ !cancelled() && needs.review.result != 'skipped' }}
+    # Off unless the PICTURE_READS variable is on: nothing required reads its status, and every pull request waited for it (Nino, 19 Dec 2026, project-state decision PR #5117).
+    if: ${{ !cancelled() && needs.review.result != 'skipped' && vars.PICTURE_READS == 'on' }}
     runs-on: ubuntu-24.04
     # Up to 50 minutes waiting for the journeys run's pictures (step-pictures.mjs), held up to 61 more for a spent API
     # budget's reset (project-state#4453), then the read itself.

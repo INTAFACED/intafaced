@@ -197,6 +197,21 @@ describe('createLiveMarket', () => {
     expect(m15.seen).toEqual([{ ch: 'candles', candle: { t: 900_000, o: '1', h: '2', l: '0.5', c: '1.5', v: '10' }, at: 7 }]);
   });
 
+  // Catches: a quiet market's chart a whole minute behind: svc-ws forgets the candles it could not read and then has none to send until the next print, so an app that ignores the notice neither hears nor asks for the new minute.
+  it('unavailable candles tell down, only for their own interval', () => {
+    const live = createLiveMarket(() => 'ws://test/ws/stream', { open });
+    const m1 = watcher();
+    const m15 = watcher();
+    live.watch({ ch: 'candles', market: 'BTC-PERP', interval: '1m' }, m1.watcher);
+    live.watch({ ch: 'candles', market: 'BTC-PERP', interval: '15m' }, m15.watcher);
+    const s = sockets[0]!;
+    s.onopen?.({});
+    s.ackAll();
+    const data = { type: 'status', code: 'candles.unavailable', marketId: 'BTC-PERP', interval: '1m' };
+    s.frame({ ch: 'candles', market: 'BTC-PERP', interval: '1m', data });
+    expect([m1.downs(), m15.downs()]).toEqual([1, 0]);
+  });
+
   it("a market's venue trades are live on trades.live or a print, each print told newest first, and down at unavailable", () => {
     const live = createLiveMarket(() => 'ws://test/ws/stream', { open, now: () => 9 });
     const tape = watcher();

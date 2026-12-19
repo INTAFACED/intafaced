@@ -171,9 +171,6 @@
   inset-inline: var(--app-margin-phone);
   z-index: 1;
 }
-.app-topbar-l {
-  display: none;
-}
 .app-avatar {
   inline-size: var(--app-avatar);
   block-size: var(--app-avatar);
@@ -1371,10 +1368,6 @@ html[data-app-sheet='open'] {
 
 /* ══ laptop: one top bar with the one lime Trade key ══ */
 @media (min-width: 1024px) {
-  .app-topbar-p,
-  .app-tabbar {
-    display: none;
-  }
   .app-topbar-l {
     display: flex;
     align-items: center;
@@ -1455,14 +1448,8 @@ html[data-app-sheet='open'] {
       transform: translate(-50%, calc(-50% + 8px));
     }
   }
-  .app-sheet__grab {
-    display: none;
-  }
   .app-sheet__head {
     padding-block-start: var(--app-sp-2);
-  }
-  .app-pad {
-    display: none;
   }
 }
 /* ── Pure Direction B: open dot-matrix StudioHero & sculptural BentoGrid ── */
@@ -1643,9 +1630,6 @@ html[data-app-sheet='open'] {
 }
 
 @media (max-width: 1023.98px) {
-  .app-only-laptop {
-    display: none;
-  }
   .app-bento--3 > .app-bento__tile:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }

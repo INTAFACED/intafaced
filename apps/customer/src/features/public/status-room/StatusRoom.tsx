@@ -18,6 +18,7 @@ import {
   StatusWord,
   ToolsPage,
   type IconName,
+  OnlyOn,
 } from '@intafaced/ui/app';
 import { useDataEnv, useSource } from '../../../data/hooks';
 import { refusalCopy, useVenueMarketStates, marketName, sharedNames, venueNote } from '../../../data';
@@ -119,8 +120,14 @@ export function StatusRoom({ at, noticeId }: { at?: StatusRoomPart; noticeId?: s
           ) : (
             <div className="app-c12 app-pagehead">
               <h1 className="app-title">{copy.t('title')}</h1>
-              <span className="app-label app-t2 app-only-l">{copy.t('lead')}</span>
-              {asOf === undefined ? null : <span className="app-label app-t3 app-only-l">{asOf}</span>}
+              <OnlyOn on="desktop">
+                <span className="app-label app-t2">{copy.t('lead')}</span>
+              </OnlyOn>
+              {asOf === undefined ? null : (
+                <OnlyOn on="desktop">
+                  <span className="app-label app-t3">{asOf}</span>
+                </OnlyOn>
+              )}
             </div>
           )}
           {at === 'api' ? (
@@ -191,11 +198,13 @@ function MarketModes({ load }: { load: Loadable<MarketMode[]> }) {
       ) : null}
       {load.status === 'ready' && load.data.length > 0 ? (
         <div className="app-modes" data-testid="status-modes">
-          <div className="app-modes__head app-only-laptop" aria-hidden="true">
-            <span>{copy.t('colMarket')}</span>
-            <span>{copy.t('colMode')}</span>
-            <span>{copy.t('colEffect')}</span>
-          </div>
+          <OnlyOn on="desktop">
+            <div className="app-modes__head" aria-hidden="true">
+              <span>{copy.t('colMarket')}</span>
+              <span>{copy.t('colMode')}</span>
+              <span>{copy.t('colEffect')}</span>
+            </div>
+          </OnlyOn>
           <ul className="app-rows" aria-label={copy.t('modesTitle')}>
             {load.data.map((row) => {
               const mode = knownMode(row.state);

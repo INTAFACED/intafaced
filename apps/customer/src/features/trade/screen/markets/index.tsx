@@ -475,9 +475,11 @@ function Frame({
           }
         />
         <OnlyOn on="phone">
-          <nav className="app-marketkeys" aria-label={t('More for trading')}>
-            {doors}
-          </nav>
+          <div>
+            <nav className="app-marketkeys" aria-label={t('More for trading')}>
+              {doors}
+            </nav>
+          </div>
         </OnlyOn>
         <TradeAccess />
         {featured}

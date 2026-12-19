@@ -62,7 +62,11 @@ export function rAt(net: string | null, riskNet: string | null): string | null {
   return `${sign}${abs / 100n}.${String(abs % 100n).padStart(2, '0')}`;
 }
 
-export function exitOf(position: VenuePosition, orders: readonly VenueOrder[], role: 'stop_loss' | 'take_profit'): VenueOrder | null {
+export function exitOf(
+  position: Pick<VenuePosition, 'symbol' | 'side'>,
+  orders: readonly VenueOrder[],
+  role: 'stop_loss' | 'take_profit',
+): VenueOrder | null {
   const against = position.side === 'long' ? 'sell' : 'buy';
   return (
     orders.find(

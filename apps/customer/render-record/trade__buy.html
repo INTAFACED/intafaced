@@ -48,8 +48,6 @@
 </button>
 </div>
 </header>
-<header class="app-topbar-p" data-obscures="top">
-</header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
 <div data-testid="if-buy">
@@ -151,20 +149,6 @@
 </li>
 </ul>
 </div>
-<div class="app-pad app-only-p" role="group" aria-label="Amount keys">
-<button type="button" class="app-key app-key--quiet">1</button>
-<button type="button" class="app-key app-key--quiet">2</button>
-<button type="button" class="app-key app-key--quiet">3</button>
-<button type="button" class="app-key app-key--quiet">4</button>
-<button type="button" class="app-key app-key--quiet">5</button>
-<button type="button" class="app-key app-key--quiet">6</button>
-<button type="button" class="app-key app-key--quiet">7</button>
-<button type="button" class="app-key app-key--quiet">8</button>
-<button type="button" class="app-key app-key--quiet">9</button>
-<button type="button" class="app-key app-key--quiet">.</button>
-<button type="button" class="app-key app-key--quiet">0</button>
-<button aria-label="Delete" type="button" class="app-key app-key--quiet">⌫</button>
-</div>
 </div>
 <div class="app-sheet__foot app-sheet__foot--end">
 <div class="app-what">
@@ -190,70 +174,7 @@
 </svg>
 </a>
 </div>
-<div class="app-only-p">
-<ul class="app-rows" aria-label="Your orders">
-<li>
-<div class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
-</path>
-</svg>
-</span>
-<a class="app-row__main" href="/money/activity?tab=orders">
-<span class="app-row__name">Buy 0.00008 BTC</span>
-<span class="app-row__sub">BTC/USDT · 14 Oct, 09:00</span>
-</a>
-<span class="app-row__end">
-<button aria-label="Cancel the buy order for BTC/USDT" type="button" class="app-key app-key--quiet">Cancel</button>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
-</path>
-</svg>
-</span>
-<a class="app-row__main" href="/money/activity?tab=orders">
-<span class="app-row__name">Buy 0.00015 BTC</span>
-<span class="app-row__sub">BTC/USDT · 14 Oct, 08:01</span>
-</a>
-<span class="app-row__end">
-<span>
-<span class="app-state app-state--done">
-<span class="app-state__dot" aria-hidden="true">
-</span>Filled</span>
-</span>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
-</path>
-</svg>
-</span>
-<a class="app-row__main" href="/money/activity?tab=orders">
-<span class="app-row__name">Buy 0.0001 BTC</span>
-<span class="app-row__sub">BTC/USDT · 13 Oct, 17:00</span>
-</a>
-<span class="app-row__end">
-<span>
-<span class="app-state app-state--plain">
-<span class="app-state__dot" aria-hidden="true">
-</span>Cancelled</span>
-</span>
-</span>
-</div>
-</li>
-</ul>
-</div>
-<div class="app-only-l">
+<div>
 <table class="app-table" aria-label="Your orders">
 <thead>
 <tr>
@@ -336,6 +257,108 @@
 </div>
 </div>
 </main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 20 -->
+<header class="app-topbar-p" data-obscures="top">
+<div class="tb-account">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
+<span aria-hidden="true">TE</span>
+</button>
+</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
+<span class="app-search__words">Search</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_4_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 102 -->
+<div class="app-pad" role="group" aria-label="Amount keys">
+<button type="button" class="app-key app-key--quiet">1</button>
+<button type="button" class="app-key app-key--quiet">2</button>
+<button type="button" class="app-key app-key--quiet">3</button>
+<button type="button" class="app-key app-key--quiet">4</button>
+<button type="button" class="app-key app-key--quiet">5</button>
+<button type="button" class="app-key app-key--quiet">6</button>
+<button type="button" class="app-key app-key--quiet">7</button>
+<button type="button" class="app-key app-key--quiet">8</button>
+<button type="button" class="app-key app-key--quiet">9</button>
+<button type="button" class="app-key app-key--quiet">.</button>
+<button type="button" class="app-key app-key--quiet">0</button>
+<button aria-label="Delete" type="button" class="app-key app-key--quiet">⌫</button>
+<!-- as on the desktop: 1 -->
+</div>
+<!-- as on the desktop: 25 -->
+<!-- not on the phone: 28 -->
+<ul class="app-rows" aria-label="Your orders">
+<li>
+<div class="app-row">
+<span class="app-row__lead">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
+</path>
+</svg>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<a class="app-row__main" href="/money/activity?tab=orders">
+<span class="app-row__name">Buy 0.00008 BTC</span>
+<span class="app-row__sub">BTC/USDT · 14 Oct, 09:00</span>
+</a>
+<span class="app-row__end">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 13 -->
+</span>
+</div>
+</li>
+<li>
+<div class="app-row">
+<span class="app-row__lead">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
+</path>
+</svg>
+</span>
+<a class="app-row__main" href="/money/activity?tab=orders">
+<span class="app-row__name">Buy 0.00015 BTC</span>
+<span class="app-row__sub">BTC/USDT · 14 Oct, 08:01</span>
+</a>
+<span class="app-row__end">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 14 -->
+</span>
+</div>
+</li>
+<li>
+<div class="app-row">
+<span class="app-row__lead">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
+</path>
+</svg>
+</span>
+<a class="app-row__main" href="/money/activity?tab=orders">
+<span class="app-row__name">Buy 0.0001 BTC</span>
+<span class="app-row__sub">BTC/USDT · 13 Oct, 17:00</span>
+</a>
+<span class="app-row__end">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 5 -->
+</span>
+<!-- as on the desktop: 1 -->
+</li>
+</ul>
+</div>
+<!-- as on the desktop: 7 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -358,8 +381,4 @@
 </path>
 </svg>Account</a>
 </nav>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
+<!-- as on the desktop: 5 -->

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import type { ProtectionView, VenueFill } from '../../venue-api';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { ProtectionView, VenueFill, VenueOrder } from '../../venue-api';
+import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { lostStop, positionStart } from './lost-stop';
 
 const LONG = { symbol: 'ETH-PERP', side: 'long' as const, size: '0.03' };
@@ -26,50 +27,69 @@ const stop = (over: Partial<ProtectionView>): ProtectionView =>
 
 const OPENED = [fill('buy', '0.03', '10:40:14', '0xentry')];
 
+let restingStop: VenueOrder;
+beforeAll(async () => {
+  vi.useFakeTimers({ now: new Date('2026-12-05T10:45:00.000Z') });
+  const { orders } = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
+  restingStop = { ...orders.find((o) => o.trigger?.role === 'stop_loss')!, symbol: LONG.symbol, side: 'sell' };
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
+
 describe('a stop the open position lost', () => {
   it('names the stop cancelled while the position stayed open, with none armed', () => {
-    expect(lostStop(LONG, [stop({})], OPENED)?.triggerPrice).toBe('1409.9');
+    expect(lostStop(LONG, [stop({})], OPENED, [])?.triggerPrice).toBe('1409.9');
   });
 
   it('names the newest one when several were cancelled', () => {
     const older = stop({ id: 'a', triggerPrice: '1400', placedAt: '2026-12-05T10:40:16.000Z' });
     const newer = stop({ id: 'b', triggerPrice: '1402.5', placedAt: '2026-12-05T10:41:00.000Z' });
-    expect(lostStop(LONG, [newer, older], OPENED)?.id).toBe('b');
+    expect(lostStop(LONG, [newer, older], OPENED, [])?.id).toBe('b');
   });
 
   it('says nothing while a stop is armed or firing on the closing side (a move that worked)', () => {
-    expect(lostStop(LONG, [stop({}), stop({ id: 'n', status: 'armed', triggerPrice: '1402.5' })], OPENED)).toBeNull();
-    expect(lostStop(LONG, [stop({}), stop({ id: 'n', status: 'triggered' })], OPENED)).toBeNull();
+    expect(lostStop(LONG, [stop({}), stop({ id: 'n', status: 'armed', triggerPrice: '1402.5' })], OPENED, [])).toBeNull();
+    expect(lostStop(LONG, [stop({}), stop({ id: 'n', status: 'triggered' })], OPENED, [])).toBeNull();
   });
 
   it('still warns when only a target or an opening-side stop is armed', () => {
     const target = stop({ id: 't', role: 'take_profit', kind: 'take_profit', status: 'armed' });
     const wrongSide = stop({ id: 'w', side: 'buy', status: 'armed' });
-    expect(lostStop(LONG, [stop({}), target, wrongSide], OPENED)?.id).toBe('protection:0xabc:stop_loss:s1');
+    expect(lostStop(LONG, [stop({}), target, wrongSide], OPENED, [])?.id).toBe('protection:0xabc:stop_loss:s1');
   });
 
   it('counts no stop the venue ended with a position or a filled pair', () => {
-    expect(lostStop(LONG, [stop({ cancelReason: 'position_closed' })], OPENED)).toBeNull();
-    expect(lostStop(LONG, [stop({ cancelReason: 'linked' })], OPENED)).toBeNull();
-    expect(lostStop(LONG, [stop({ cancelReason: 'margin' })], OPENED)?.cancelReason).toBe('margin');
+    expect(lostStop(LONG, [stop({ cancelReason: 'position_closed' })], OPENED, [])).toBeNull();
+    expect(lostStop(LONG, [stop({ cancelReason: 'linked' })], OPENED, [])).toBeNull();
+    expect(lostStop(LONG, [stop({ cancelReason: 'margin' })], OPENED, [])?.cancelReason).toBe('margin');
   });
 
   it('counts no stop an earlier position had', () => {
     const fills = [fill('buy', '0.02', '10:05:00'), fill('sell', '0.02', '10:20:00'), ...OPENED];
-    expect(lostStop(LONG, [stop({ placedAt: '2026-12-05T10:10:00.000Z' })], fills)).toBeNull();
+    expect(lostStop(LONG, [stop({ placedAt: '2026-12-05T10:10:00.000Z' })], fills, [])).toBeNull();
   });
 
   it('counts a stop attached to the order that opened it, placed before its fill', () => {
     const attached = stop({ parentClientOrderId: '0xentry', placedAt: '2026-12-05T10:40:13.000Z' });
-    expect(lostStop(LONG, [attached], OPENED)?.parentClientOrderId).toBe('0xentry');
-    expect(lostStop(LONG, [stop({ placedAt: '2026-12-05T10:40:13.000Z' })], OPENED)).toBeNull();
+    expect(lostStop(LONG, [attached], OPENED, [])?.parentClientOrderId).toBe('0xentry');
+    expect(lostStop(LONG, [stop({ placedAt: '2026-12-05T10:40:13.000Z' })], OPENED, [])).toBeNull();
+  });
+
+  // Catches: "No stop" shown over a stop the venue holds that our list of exits leaves out (moved by placing it anew, or set outside INTAFACED).
+  it('says nothing while the venue holds a stop that closes the position, ours or not', () => {
+    const lost = [stop({})];
+    expect(lostStop(LONG, lost, OPENED, [restingStop])).toBeNull();
+    expect(lostStop(LONG, lost, OPENED, [{ ...restingStop, symbol: 'BTC-PERP' }])?.triggerPrice).toBe('1409.9');
+    expect(lostStop(LONG, lost, OPENED, [{ ...restingStop, reduceOnly: false }])?.triggerPrice).toBe('1409.9');
+    expect(lostStop(LONG, lost, OPENED, null)).toBeNull();
   });
 
   it('claims nothing it cannot read: no fills, no time on the stop, or a flat position', () => {
-    expect(lostStop(LONG, [stop({})], null)).toBeNull();
-    expect(lostStop(LONG, [stop({ placedAt: null })], OPENED)).toBeNull();
-    expect(lostStop({ ...LONG, size: '0' }, [stop({})], OPENED)).toBeNull();
-    expect(lostStop({ ...LONG, symbol: 'BTC-PERP' }, [stop({ symbol: 'BTC-PERP' })], OPENED)).toBeNull();
+    expect(lostStop(LONG, [stop({})], null, [])).toBeNull();
+    expect(lostStop(LONG, [stop({ placedAt: null })], OPENED, [])).toBeNull();
+    expect(lostStop({ ...LONG, size: '0' }, [stop({})], OPENED, [])).toBeNull();
+    expect(lostStop({ ...LONG, symbol: 'BTC-PERP' }, [stop({ symbol: 'BTC-PERP' })], OPENED, [])).toBeNull();
   });
 });
 

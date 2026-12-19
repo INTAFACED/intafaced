@@ -933,6 +933,88 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     }
   });
 
+  // Catches: a stop or target moved by placing it anew missing from the list of exits, so the app says the position has no stop while the venue holds it; only the venue's orders beside our list show it.
+  it('an exit moved by placing it anew is listed at its new price, after a refused try too, and the list names the order that cancels it', async () => {
+    sim.declareMovesTriggersInPlace(false);
+    door = doorOn(() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }));
+    build();
+    await flat();
+    await long('1');
+    const account = await door.account(owner);
+    const armed = async () =>
+      (await p.list(person, owner))
+        .filter((v) => v.symbol === ETH && v.status === 'armed')
+        .map(({ kind, role, triggerPrice, limitPrice, venueClientOrderId }) => ({
+          kind,
+          role,
+          triggerPrice,
+          limitPrice,
+          venueClientOrderId,
+        }));
+    const waiting = async () =>
+      (await sim.openOrders(account)).value
+        .filter((o) => o.symbol === ETH && o.trigger?.state === 'waiting')
+        .map((o) => o.venueClientOrderId);
+    const refuseMoves = (reason: string | null) =>
+      fetch(`${url}/test/account-switches`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(encodeVenueWire({ owner, refuseTriggerMoves: reason })),
+      });
+    const moveTo = async (venueClientOrderId: string, triggerPrice: string) => {
+      const ask = () => p.move(person, { owner, symbol: ETH, venueClientOrderId, triggerPrice });
+      const placed = await ask();
+      expect((await send(placed)).outcome).toMatchObject({ accepted: true });
+      const cancel = await ask();
+      expect(cancel.does).toBe('cancel');
+      expect((await send(cancel)).outcome).toMatchObject({ accepted: true });
+      return placed.prepared.venueClientOrderId!;
+    };
+    try {
+      for (const [kind, triggerPrice, limitPrice, to, limit] of [
+        ['stop_loss', '2900', null, '2950', null],
+        ['stop_limit', '2900', '2890', '2950', '2940'],
+        ['take_profit', '3100', null, '3150', null],
+        ['take_profit_limit', '10000', '9990.5', '10050', '10041'],
+      ] as const) {
+        const made = await p.create(person, base({ kind, triggerPrice, ...(limitPrice ? { limitPrice } : {}) }), REGION);
+        if (made.restsOn !== 'venue') throw new Error('expected the venue');
+        expect((await send(made)).outcome).toMatchObject({ accepted: true });
+        const role = kind.startsWith('stop') ? 'stop_loss' : 'take_profit';
+        expect((await refuseMoves('TEST: the venue refuses this change')).status).toBe(200);
+        const tried = await p.move(person, {
+          owner,
+          symbol: ETH,
+          venueClientOrderId: made.prepared.venueClientOrderId!,
+          triggerPrice: to,
+        });
+        expect((await send(tried)).outcome).toMatchObject({ accepted: false });
+        expect((await armed()).map((v) => v.triggerPrice)).toEqual([triggerPrice]);
+        expect((await refuseMoves(null)).status).toBe(200);
+
+        const movedId = await moveTo(made.prepared.venueClientOrderId!, to);
+        expect(await armed()).toEqual([{ kind, role, triggerPrice: to, limitPrice: limit, venueClientOrderId: movedId }]);
+        const againAt = role === 'stop_loss' ? '2925' : '3125';
+        const againId = await moveTo(movedId, againAt);
+        expect((await armed()).map((v) => [v.kind, v.triggerPrice, v.venueClientOrderId])).toEqual([[kind, againAt, againId]]);
+
+        const [last] = (await p.list(person, owner)).filter((v) => v.status === 'armed');
+        const cancel = await door.prepare(person, {
+          owner,
+          signer: { role: 'owner', address: owner },
+          intent: { kind: 'cancel_order', symbol: ETH, clientOrderKey: last!.actionKey! },
+          removesStop: true,
+        });
+        expect((await send(cancel)).outcome).toMatchObject({ accepted: true });
+        expect([await waiting(), await armed()]).toEqual([[], []]);
+      }
+    } finally {
+      await refuseMoves(null);
+      sim.declareMovesTriggersInPlace(true);
+      await flat();
+    }
+  });
+
   it('J-derivatives-32: a stop dragged back to a trigger it was moved to before is moved there on the venue', async () => {
     await flat();
     await long('1');
