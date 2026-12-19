@@ -9,6 +9,7 @@ import { openResultRatio, orderTotal, positionValue } from './position-figures';
 import { displayAmount, parseAmount } from '../../../../shared/money';
 import { usePreferences, type Preferences } from '../../../../shared/preferences';
 import { stamp } from '../../../../shared/time';
+import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import { useVenueRead } from '../../venue/shared-read';
 import {
   draftId,
@@ -859,6 +860,11 @@ function History({ fills, desk }: { fills: AsOf<VenueFill[]> | null; desk: { emp
         />
       ) : null}
       <FillsTable fills={fills} desk={desk} hidden={hideBalances} />
+      <p className="lt-quiet">
+        <a className="lt-link" data-testid="trade-history-link" href={TRADE_HISTORY_HREF}>
+          {t('Trade history link')}
+        </a>
+      </p>
     </div>
   );
 }

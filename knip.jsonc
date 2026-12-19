@@ -26,8 +26,6 @@
         "tooling/scripts/{verify-look,look-options}.{pw,config}.mjs",
         // Started by hand: the Rust crates' recorders, which write their recorded files from the TypeScript.
         "crates/*/scripts/*.mjs",
-        // Run by hand: the prune of the kit ceilings, and the beta's rooms from a journeys report.
-        "tooling/design/volt-prune.mjs",
         // Started by path from tooling/ci/rust-p99.mjs: the svc-dex bench's request mix (project-state#4572).
         "tooling/bench/shadow/dex-requests.mjs",
         // Started by path: the codemods' oxlint plugins (jsPlugins) and the setup script runtime-safety.test.mjs runs.

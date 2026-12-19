@@ -63,6 +63,7 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
         'futures',
         'trading-account',
         'activity',
+        'trade-history',
         'pnl',
         'orders',
         'positions',

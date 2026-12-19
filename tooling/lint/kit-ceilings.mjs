@@ -81,22 +81,6 @@ const FIX = {
 };
 export const describe = (p) => `${p.kind}: ${FIX[p.kind](p)}`;
 
-export function lowered(counts, ceilings, renames = {}) {
-  const moved = Object.fromEntries(
-    RULES.map((r) => {
-      const cap = { ...ceilings[r] };
-      for (const file of Object.keys(counts[r] ?? {})) {
-        const ceiling = inherited(cap, file, renames);
-        if (ceiling !== undefined) cap[file] = ceiling;
-      }
-      return [r, cap];
-    }),
-  );
-  const up = judge(counts, moved).filter((p) => p.kind === 'over');
-  if (up.length) throw new Error(`refused: these would raise a ceiling\n${up.map(describe).join('\n')}`);
-  return Object.fromEntries(RULES.map((r) => [r, counts[r] ?? {}]));
-}
-
 export function forkPoint(ref, cwd = ROOT) {
   if (!ref) return ref;
   const base = spawnSync('git', ['merge-base', ref, 'HEAD'], { cwd, encoding: 'utf8' });
@@ -104,7 +88,6 @@ export function forkPoint(ref, cwd = ROOT) {
 }
 
 export const readCeilings = (root = ROOT) => JSON.parse(readFileSync(join(root, CEILINGS), 'utf8'));
-export const formatCeilings = (c) => `${JSON.stringify(c, null, 2)}\n`;
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const counts = countTree();

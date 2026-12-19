@@ -3,6 +3,7 @@ import {
   ChipGroup,
   Icon,
   SearchInput,
+  OnlyOn,
   PageHead,
   Key,
   Fail,
@@ -59,6 +60,7 @@ import {
 } from './view-state';
 import { ianaZone } from './window';
 import { useSession } from '../../../session';
+import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import { usePreferences } from '../../../../shared/preferences';
 import { useEventListener } from '../../../../shared/outside';
 import type { ScreenProps } from '../../../../app/screen-types';
@@ -442,6 +444,23 @@ function Frame({
   description?: ReactNode;
 }) {
   const { t } = marketsCopy.useCopy();
+  const { session } = useSession();
+  const doors = (
+    <>
+      {session && !isHiddenPath('/money/activity') ? (
+        <Key variant="grey" href={TRADE_HISTORY_HREF}>
+          <Icon name="receipt" small />
+          {t('Trade history')}
+        </Key>
+      ) : null}
+      {isHiddenPath(DESK_PATH) ? null : (
+        <Key variant="grey" href={DESK_PATH}>
+          <Icon name="desk" small />
+          {t('Pro Desk')}
+        </Key>
+      )}
+    </>
+  );
   return (
     <AppScope>
       <div data-testid="if-markets" className="app-marketpage">
@@ -449,17 +468,17 @@ function Frame({
           title={t('Markets')}
           words={description}
           aside={
-            <>
+            <span className="app-marketkeys">
               {meta}
-              {isHiddenPath(DESK_PATH) ? null : (
-                <Key variant="grey" href={DESK_PATH} data-testid="mkt-pro-desk">
-                  <Icon name="desk" small />
-                  {t('Pro Desk')}
-                </Key>
-              )}
-            </>
+              {doors}
+            </span>
           }
         />
+        <OnlyOn on="phone">
+          <nav className="app-marketkeys" aria-label={t('More for trading')}>
+            {doors}
+          </nav>
+        </OnlyOn>
         <TradeAccess />
         {featured}
         {children}

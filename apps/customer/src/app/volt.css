@@ -1,22 +1,23 @@
 /*
- * The customer app's look outside its frame (on the root; the beta is dark only): titles, figures, the page frame of a
- * kit room, the one primary action, charts, sheets, toasts and loading. The frame itself (top bar, menus, phone dock)
- * is app/shell.css. Role tokens only (--lit-*); colour lives in packages/ui/src/lit/tokens.ts.
+ * The app's look outside its frame (on the root; the beta is dark only): titles, figures, the page frame of a kit room,
+ * the one primary action, charts, sheets, toasts and loading. The frame itself (top bar, menus, phone dock) is
+ * app/shell.css. The desk is a product of its own and draws these itself (products/desk/desk.css), so each rule here that
+ * could reach it stops at its root. Role tokens only (--lit-*); colour lives in packages/ui/src/lit/tokens.ts.
  */
 
 /* A heading no sheet sizes takes the look's titles, never the browser's own. */
 @layer base {
-  :where(.if-app, .public-shell) :where(h1):not([class*='app-'], [data-sr-only]) {
+  :where(.if-app:not(.ds), .public-shell) :where(h1):not([class*='app-'], [data-sr-only]) {
     font-size: var(--lit-type-title-size);
     line-height: var(--lit-type-title-line);
     font-weight: var(--lit-type-title-weight);
   }
-  :where(.if-app, .public-shell) :where(h2, h3):not([class*='app-']) {
+  :where(.if-app:not(.ds), .public-shell) :where(h2, h3):not([class*='app-']) {
     font-size: var(--lit-type-heading-size);
     line-height: var(--lit-type-heading-line);
     font-weight: var(--lit-type-heading-weight);
   }
-  :where(.if-app, .public-shell) :where(h4):not([class*='app-']) {
+  :where(.if-app:not(.ds), .public-shell) :where(h4):not([class*='app-']) {
     font-size: var(--lit-type-body-size);
     line-height: var(--lit-type-body-line);
     font-weight: 600;
@@ -24,10 +25,10 @@
 }
 
 /* Every money figure in the wide grotesk. */
-:root .if-num,
-:root [data-slot='hero-number']:not(:where([class*='app-'])),
-:root [data-slot='money']:not(:where([data-system='app'] *)),
-:root :where(.desk-room, .pd-room) [data-slot='money'] {
+:root:where(:not([data-product='desk'])) .if-num,
+:root:where(:not([data-product='desk'])) [data-slot='hero-number']:not(:where([class*='app-'])),
+:root:where(:not([data-product='desk'])) [data-slot='money']:not(:where([data-system='app'] *)),
+:root:where(:not([data-product='desk'])) :where(.desk-room, .pd-room) [data-slot='money'] {
   font-family: var(--lit-font-figure);
   font-stretch: 112%;
 }
@@ -66,7 +67,7 @@
 
 /* The one primary action of a view is where the spark lands (the kit keeps one primary per view). A room whose spark is
    elsewhere (Home's money object) draws its primary in ink instead. */
-:root [data-slot='button'][data-variant='primary']:not(:disabled, [data-disabled]) {
+:root:where(:not([data-product='desk'])) [data-slot='button'][data-variant='primary']:not(:disabled, [data-disabled]) {
   background: var(--lit-primary-bg);
   color: var(--lit-primary-fg);
   box-shadow: var(--lit-primary-shadow);
@@ -75,26 +76,26 @@
 }
 
 /* The balance over time (AreaChart soft): the line is the spark; in light its deep cut, which holds 3:1 on the stone. */
-:root .lt-chart-line {
+:root:where(:not([data-product='desk'])) .lt-chart-line {
   stroke-width: 2.5;
 }
-:root .lt-chart-live {
+:root:where(:not([data-product='desk'])) .lt-chart-live {
   stroke: var(--lit-solid-bg);
   stroke-width: 3;
 }
-:root[data-theme='light'] .lt-chart {
+:root:where(:not([data-product='desk']))[data-theme='light'] .lt-chart {
   --lt-chart-soft: var(--lit-accent-text);
 }
-:root[data-theme='light'] :is(.lt-chart-line, .lt-chart-live) {
+:root:where(:not([data-product='desk']))[data-theme='light'] :is(.lt-chart-line, .lt-chart-live) {
   stroke: var(--lit-accent-text);
 }
-:root[data-theme='light'] .lt-chart-live {
+:root:where(:not([data-product='desk']))[data-theme='light'] .lt-chart-live {
   fill: var(--lit-accent-text);
   stroke: var(--lit-solid-bg);
 }
 
 /* A sheet or dialog: a heavy stone panel; on a phone it rises from the foot of the screen, full width. */
-:root [data-slot='dialog-content'] {
+:root:where(:not([data-product='desk'])) [data-slot='dialog-content'] {
   border: 0;
   border-radius: var(--lit-radius-panel);
   --lt-ground: var(--lit-solid-bg);
@@ -105,7 +106,7 @@
   color: var(--lit-text-1);
 }
 @media (max-width: 47.9375rem) {
-  :root [data-slot='dialog-content'] {
+  :root:where(:not([data-product='desk'])) [data-slot='dialog-content'] {
     inset-block: auto 0;
     inset-inline: 0;
     inline-size: 100%;
@@ -118,43 +119,43 @@
 }
 
 /* A toast: an ink pill of a panel, the page's own colours turned over. */
-:root [data-slot='toast'] {
+:root:where(:not([data-product='desk'])) [data-slot='toast'] {
   border: 0;
   border-radius: var(--lit-radius-tile);
   background: var(--lit-text-1);
   color: var(--lit-page);
   box-shadow: var(--lit-glass-shadow);
 }
-:root [data-slot='toast'] :is(p, span, div, button) {
+:root:where(:not([data-product='desk'])) [data-slot='toast'] :is(p, span, div, button) {
   color: inherit;
 }
 
 /* Loading: the skeleton is a stone a step lighter than what it sits on, so the shape of what is coming reads. */
-:root [data-slot='skeleton'] {
+:root:where(:not([data-product='desk'])) [data-slot='skeleton'] {
   background: color-mix(in srgb, var(--lit-text-1) 9%, transparent);
 }
 
 /* A room on its way (RoomLoading): the page's shape in still blocks under the bar. */
-:root .room-loading {
+:root:where(:not([data-product='desk'])) .room-loading {
   display: grid;
   gap: 0.875rem;
 }
-:root .room-loading__panels {
+:root:where(:not([data-product='desk'])) .room-loading__panels {
   display: grid;
   grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
   gap: 0.875rem;
 }
 @media (max-width: 64rem) {
-  :root .room-loading__panels {
+  :root:where(:not([data-product='desk'])) .room-loading__panels {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-:root .room-loading__panel {
+:root:where(:not([data-product='desk'])) .room-loading__panel {
   display: grid;
   gap: 0.875rem;
   align-content: start;
 }
-:root .room-loading__words {
+:root:where(:not([data-product='desk'])) .room-loading__words {
   position: absolute;
   inline-size: 0.0546875rem;
   block-size: 0.0546875rem;

@@ -101,6 +101,33 @@ describe("the account's value and P&L", () => {
     expect(byId('perps-pnl-change')?.textContent).toBe('+10 USDC');
     expect(byId('perps-pnl-change')?.dataset.direction).toBe('up');
   });
+
+  // Catches: the P&L figure reading "—" while the chart under it draws a line, because the day's figure needs a point near 00:00 UTC and the venue's history began later that day.
+  it('with no point near 00:00 UTC the figure counts from the day’s first point and says since when, never "—" over a drawn line (#16141)', async () => {
+    state.history.day = {
+      ok: true,
+      data: {
+        asOf: AT,
+        value: venueAccountHistorySchema.parse({
+          range: 'day',
+          asset: 'USDC',
+          accountValue: { known: false },
+          pnl: {
+            known: true,
+            value: [
+              { at: '2026-12-01T06:28:00Z', value: '40' },
+              { at: '2026-12-01T09:00:00Z', value: '35' },
+              { at: AT, value: '32.5' },
+            ],
+          },
+        }),
+      },
+    };
+    await render(pnl());
+    expect(byId('perps-pnl-change')?.textContent).toBe('-7.5 USDC');
+    expect(byId('perps-pnl-change')?.dataset.direction).toBe('down');
+    expect(byId('perps-pnl-since')?.textContent).toMatch(/^since \d\d:\d\d/);
+  });
 });
 
 describe('closed trades', () => {

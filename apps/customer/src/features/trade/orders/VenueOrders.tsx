@@ -6,6 +6,7 @@ import { displayAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { stamp } from '../../../shared/time';
+import { TRADE_HISTORY_HREF } from '../../../shared/trade-history';
 import { Button, DataTable, EmptyState, Failure, Loading, Page } from '../../../shared/ui';
 import { useSession } from '../../session';
 import { useVenueMode } from '../use-venue-mode';
@@ -527,6 +528,11 @@ function VenueExecutions({ ctx }: { ctx: VenueRoomContext }) {
   return (
     <section data-testid="venue-executions">
       <p className="lt-muted">{t('executionsLead')}</p>
+      <p className="lt-muted">
+        <a className="lt-link" data-testid="trade-history-link" href={TRADE_HISTORY_HREF}>
+          {t('tradeHistoryLink')}
+        </a>
+      </p>
       {resource.status === 'loading' ? <Loading label={t('viewExecutions')} /> : null}
       {resource.status === 'failed' ? <Failure result={resource.failure} retry={() => setRound((n) => n + 1)} /> : null}
       {resource.status === 'ready' ? (

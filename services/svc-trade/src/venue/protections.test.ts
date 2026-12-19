@@ -285,6 +285,40 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     expect(listed.venueOrderId).toMatch(/^sim-/);
   });
 
+  // Catches: a take profit limit sent at market or as IOC, or listed back without its limit; the kind maps to the venue's order fields in code no schema checks.
+  it('#16156: a take profit at a limit rests on the venue as its trigger order, sent as a resting limit at the typed price, and is listed back with that price', async () => {
+    await flat();
+    await long('1');
+    const made = await p.create(person, base({ kind: 'take_profit_limit', triggerPrice: '3100', limitPrice: '3095' }), REGION);
+    if (made.restsOn !== 'venue') throw new Error('expected the venue');
+    expect(made.prepared.intent).toMatchObject({
+      kind: 'place_order',
+      type: 'limit',
+      price: a('3095'),
+      timeInForce: 'GTC',
+      reduceOnly: true,
+      trigger: { role: 'take_profit', source: 'mark', price: a('3100') },
+    });
+    expect((await send(made)).outcome).toMatchObject({ accepted: true, order: { status: 'open' } });
+    const listed = (await p.list(person, owner)).find((v) => v.actionKey === made.actionKey)!;
+    expect(listed).toMatchObject({
+      kind: 'take_profit_limit',
+      role: 'take_profit',
+      restsOn: 'venue',
+      status: 'armed',
+      triggerPrice: '3100',
+      limitPrice: '3095',
+    });
+    expect(await refused(p.create(person, base({ kind: 'take_profit_limit', triggerPrice: '3100' }), REGION))).toMatchObject({
+      code: 'trade.protection_request_invalid',
+    });
+    expect(
+      await refused(p.create(person, base({ kind: 'take_profit_limit', triggerPrice: '2900', limitPrice: '2895' }), REGION)),
+    ).toMatchObject({
+      code: 'trade.protection_wrong_side',
+    });
+  });
+
   it("on a venue whose trades a session key signs, a stop loss and a take profit are prepared for the person's session key, which signs them with no wallet prompt", async () => {
     await flat();
     await long('1');

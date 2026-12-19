@@ -59,11 +59,11 @@ export function PanelSection({
   );
 }
 
-export function ProgressSegments({ total, done, label }: { total: number; done: number; label: string }) {
+export function ProgressSegments({ done, label }: { done: readonly boolean[]; label: string }) {
   return (
     <div className="lt-progress-segments" role="img" aria-label={label}>
-      {Array.from({ length: total }, (_, i) => (
-        <span key={i} data-done={i < done || undefined} />
+      {done.map((lit, i) => (
+        <span key={i} data-done={lit || undefined} />
       ))}
     </div>
   );

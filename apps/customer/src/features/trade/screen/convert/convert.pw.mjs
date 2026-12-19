@@ -552,10 +552,10 @@ test('error: markets fail inside the card', async ({ page }) => {
   await shot(page, 'convert-1440x900-error');
 });
 
-test('signed out: the button asks to log in', async ({ page }) => {
+test('signed out: the button asks to sign in', async ({ page }) => {
   await mock(page);
   await open(page, '/trade/convert?asset=ETH&signedout=1');
-  await expect(page.locator('a', { hasText: 'Log in to convert' })).toHaveAttribute('href', /^\/login\?redirect=/);
+  await expect(page.locator('a', { hasText: 'Sign in to convert' })).toHaveAttribute('href', /^\/login\?redirect=/);
   await shot(page, 'convert-1440x900-signed-out');
 });
 

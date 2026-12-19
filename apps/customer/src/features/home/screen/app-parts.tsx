@@ -7,7 +7,7 @@ const UNKNOWN = '—';
 const HIDDEN_MASK = '••••';
 const HIDDEN_NAME = 'Hidden'; // literal-text-ok: a fixed accessible name the app's tests read, not a sentence
 
-type StateAction = { label: string; onClick?: () => void; href?: string };
+type StateAction = { label: string; onClick?: () => void; href?: string; main?: boolean };
 
 export type AppStateProps =
   | { kind: 'empty'; title: ReactNode; body?: ReactNode; action?: StateAction }
@@ -15,12 +15,13 @@ export type AppStateProps =
   | { kind: 'refused'; title: string; body: ReactNode; code?: string; action?: StateAction };
 
 function ActionKey({ action }: { action: StateAction }) {
+  const variant = action.main ? 'lime' : 'grey';
   return action.href ? (
-    <Key variant="grey" href={action.href}>
+    <Key variant={variant} href={action.href}>
       {action.label}
     </Key>
   ) : (
-    <Key variant="grey" onClick={action.onClick}>
+    <Key variant={variant} onClick={action.onClick}>
       {action.label}
     </Key>
   );

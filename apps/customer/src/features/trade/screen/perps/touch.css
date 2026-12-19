@@ -45,7 +45,7 @@
   .pd .workspace-tabs {
     block-size: var(--pd-touch);
   }
-  .pd .topbar :is(.tab-glyph, .plus-btn, .topbar-icon, .tb-links-key, .tb-bell) {
+  .pd .topbar :is(.tab-glyph, .plus-btn, .topbar-icon, .ds-links-key, .ds-bell) {
     justify-content: center;
     inline-size: var(--pd-touch);
     block-size: var(--pd-touch);
@@ -54,7 +54,7 @@
     margin-inline: calc((var(--pd-touch) - 2rem) / 2);
   }
   .pd .topbar .topbar-icon.has-dot::after,
-  .pd .topbar .tb-badge {
+  .pd .topbar .ds-badge {
     inset-inline-end: 0.8125rem;
     inset-block-end: 0.75rem;
   }

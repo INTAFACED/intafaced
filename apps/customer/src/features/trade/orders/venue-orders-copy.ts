@@ -19,6 +19,7 @@ export const venueOrdersCopy = defineCopy('trade.venue-orders', {
   detailClose: 'Close',
   historyLead: 'All orders placed from your connected trading wallet: open, partly filled, filled, and cancelled.',
   executionsLead: 'Every trade fill and liquidation on your connected trading wallet, with fees and realised result.',
+  tradeHistoryLink: 'Every fill, with its fee and realised result, is in Trade history, which exports a CSV file.',
   venueOff: 'Connected-wallet trading is not currently available, so there is no wallet order history to show.',
   connectFirst: 'Connect your trading wallet to see its orders.',
   noneYet: 'No orders to show',

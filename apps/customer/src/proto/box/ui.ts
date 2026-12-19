@@ -278,6 +278,7 @@ export function openBox(typed = '', view?: View) {
   remember();
   if (!ui.open) ranAt = -Infinity;
   const kept = !typed && keptSearch && boxClock.now() < keptSearch.until ? keptSearch : null;
+  if (keptSearch && boxClock.now() >= keptSearch.until) keepSearch(keptSearch.query);
   keptSearch = null;
   const query = kept ? kept.query : typed;
   const context = ui.open ? ui.context : thingOnPage();

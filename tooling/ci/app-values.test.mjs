@@ -178,6 +178,22 @@ test('the backlog may fall: one fewer than main passes; with no main to read it 
   assert.match(none.out, /no main to hold the backlog to/);
 });
 
+// Catches: the app's own rules holding the desk, a separate product, to the app's parts and tokens:
+// its sheet reads the role tokens, and the same sheet one folder out still counts.
+test("the desk's folder is no part of the app's backlog, and a file beside it is", () => {
+  const sheet = '.ds-link { color: var(--lit-text-2); padding: var(--if-space-2); }\n';
+  const dir = tree(MAIN);
+  put(dir, {
+    'apps/customer/src/app/products/desk/desk.css': sheet,
+    'apps/customer/src/app/products/desk/desk-frame.tsx': "import './desk.css';\n",
+  });
+  assert.equal(check(dir).status, 0, check(dir).out);
+  put(dir, { 'apps/customer/src/app/products/core.css': sheet, 'apps/customer/src/app/products/Frame.tsx': "import './core.css';\n" });
+  const { status, out } = check(dir);
+  assert.equal(status, 1, out);
+  assert.match(out, /old token read \(--if-\*, --color-\*\): 0 on main, 1 here: apps\/customer\/src\/app\/products\/core\.css/);
+});
+
 // Catches: --app-e3-depth (which carries the V2 Bioluminescent emerald specular top hairline) either being rejected on
 // elevated floating surfaces (.app-sheet/.app-tabbar) or sneaking onto ordinary panels (.app-panel) without failing.
 test('allows --app-e3-depth emerald specular hairline on floating surfaces and refuses it on ordinary panels', () => {

@@ -3,7 +3,7 @@ import { Button, ButtonLink, Fold, ProgressSegments } from '@intafaced/ui/lit';
 import { homeCopy } from './copy';
 import { commandCopy } from './command-copy';
 import { Ghost, StatusTag } from './volt-parts';
-import { progress, type Step, type StepId, type StepStatus } from './started';
+import { nextStep, progress, type Step, type StepId, type StepStatus } from './started';
 
 export const STEP_TITLE = {
   register: 'Step register',
@@ -84,7 +84,7 @@ export function GetStarted({ steps, onHide, main = false }: { steps: Step[]; onH
   const { t } = homeCopy.useCopy();
   const command = commandCopy.useCopy();
   const count = progress(steps);
-  const next = steps.find((step) => step.status === 'todo') ?? steps.find((step) => step.status === 'unknown');
+  const next = nextStep(steps);
   return (
     <section data-testid="home-started" className="hm-started" aria-labelledby="home-started-title">
       <div className="hm-started-head">
@@ -100,7 +100,10 @@ export function GetStarted({ steps, onHide, main = false }: { steps: Step[]; onH
         </>
       ) : null}
       <div className="hm-started-progress">
-        <ProgressSegments total={count.total} done={count.done} label={t('Steps done', { done: count.done, total: count.total })} />
+        <ProgressSegments
+          done={steps.map((step) => step.status === 'done')}
+          label={t('Steps done', { done: count.done, total: count.total })}
+        />
         <ol className="hm-step-labels" aria-hidden="true">
           {steps.map((step) => (
             <li key={step.id} data-done={step.status === 'done'}>

@@ -1,7 +1,7 @@
 /*
  * The app's frame, the one set of styles for it: the top bar (the app's and the public pages' alike), its menus, the
- * search, the account menu, the phone dock, the session notice and the dev ribbon. The trading desk's own bar holds the
- * same keys and menus (TopBar's slots), so what is drawn here is drawn there too. Role tokens only (--lit-* from
+ * search, the account menu, the phone dock and the session notice. The trading desk is a separate product: nothing here
+ * reaches it, and its own bar's keys and menus are drawn in products/desk/desk.css. Role tokens only (--lit-* from
  * packages/ui/src/lit/contracts.ts); spacing on the --if-space-* steps. The structure's sizes are whole --if-space-*
  * steps, as their pixel sizes were, so they keep their size when a reader enlarges the text (a menu wider in rem than a
  * phone at 200% text would run off it); the look's sizes are rem, as they were (the root is 14px, so 1rem = 14px; a
@@ -12,30 +12,10 @@
  *   (`min-[1280px]:hidden` on the account menu's switch row), and the order is declared again so it holds in any bundle order.
  * - unlayered, `:root`-led: the frame's look, which wins over the layered structure and over the kit's bare reset.
  *   A part drawn on the kit's bare Button (`.lit-bare`, a zero-specificity reset) is styled by `:where()` rules here,
- *   which win over that reset by coming after it; the desk's own reset (`.rd button`) comes later still, as before.
+ *   which win over that reset by coming after it.
  */
 @layer theme, base, components, utilities;
 @layer components {
-  .if-app {
-    /* the page with the TEST banner is exactly the screen tall, not the screen and the banner */
-    min-block-size: calc(100dvh - var(--if-banner-offset, 0rem));
-    background: var(--lit-page);
-    color: var(--lit-text-1);
-  }
-  .if-app *,
-  .if-app *::before,
-  .if-app *::after {
-    box-sizing: border-box;
-  }
-  .if-app > main {
-    min-inline-size: 0;
-  }
-  .if-app > main:focus,
-  .if-app > main:focus-visible {
-    /* main only takes focus when the room arrives (room-arrival.ts), never from the keyboard */
-    outline: none;
-  }
-
   :where(.tb) a,
   :where(.tb) button {
     color: inherit;
@@ -190,65 +170,6 @@
     color: var(--lit-text-2);
   }
 
-  /* Old screens inside the new shell, rooms that left the old element sheet, and the public frame */
-  .legacy-room,
-  .desk-room,
-  .money-room,
-  .public-shell {
-    min-inline-size: 0;
-  }
-  /* A room on the desk's kit (LegacyRoom): the kit's parts space its words by their gaps, so a bare heading or paragraph
-     takes no browser margin. Nothing else: its colour, type and controls come from the kit. */
-  :where(.desk-room),
-  :where(.desk-room) * {
-    box-sizing: border-box;
-  }
-  :where(.desk-room) :where(h1, h2, h3, h4, p) {
-    margin: 0;
-  }
-
-  /* Dev builds: why a hidden screen is open */
-  .dev-ribbon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-block-size: var(--if-space-7);
-    padding: var(--if-space-1-5) var(--if-space-3);
-    overflow-wrap: anywhere;
-    text-align: center;
-    margin: var(--if-space-2) var(--if-space-6) 0;
-    border: 1px solid var(--lit-text-1);
-    border-radius: var(--if-space-1);
-    color: var(--lit-text-1);
-    font-size: var(--lit-type-micro-size);
-    line-height: var(--lit-type-micro-line);
-  }
-  /* A blocked room: what it waits for, above the room (its feature row's reason). It lines up with the room under it
-     (issue 13728): its inline margins put its edges on the room's content edges, from the same width and gutter as the
-     room's frame: the kit's page frame (volt.css) by default, the kit's PageGrid or a reading or form template, or the
-     older Page (shared/styles.css). */
-  .room-blocker {
-    --room-blocker-max: var(--if-container-max);
-    --room-blocker-gutter: var(--if-gutter);
-    box-sizing: border-box;
-    margin-block: var(--if-space-2) 0;
-    margin-inline: max(var(--room-blocker-gutter), calc((100% - var(--room-blocker-max)) / 2 + var(--room-blocker-gutter)));
-    padding: var(--if-space-1-5) var(--if-space-3);
-    overflow-wrap: anywhere;
-    border: 1px solid var(--lit-line-strong);
-    border-radius: var(--lit-radius-control);
-    color: var(--lit-text-2);
-    font-size: var(--lit-type-label-size);
-  }
-  .room-blocker:has(+ * :is(.lt-page, .lt-room:is([data-template='reading'], [data-template='flow']))) {
-    --room-blocker-max: var(--lt-page-max);
-    --room-blocker-gutter: var(--lt-page-gutter);
-  }
-  .room-blocker:has(+ * .page) {
-    --room-blocker-max: var(--page-max);
-    --room-blocker-gutter: var(--page-gutter);
-  }
-
   /* Phone */
   .mobile-doors {
     display: none;
@@ -273,16 +194,6 @@
       text-decoration: none;
     }
   }
-}
-
-/* The page under the frame: the look's ground and its type. */
-:root body {
-  background: var(--lit-field), var(--lit-page);
-  background-attachment: fixed;
-  font-family: var(--lit-font-ui);
-}
-:root .if-app {
-  font-family: var(--lit-font-ui);
 }
 
 /* The top bar, the app's and the public pages' alike, drawn as the desk's own top bar (issues 12740, 14306): on the
@@ -490,7 +401,7 @@
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
 }
-/* The account: a plain icon, as the bar's other icons (the merchant portal's bar; the desk draws its own in frame.css). */
+/* The account: a plain icon, as the bar's other icons (the merchant portal's bar). */
 :root .tb-account > .tb-icon-button {
   inline-size: 2.125rem;
   block-size: 2.125rem;
@@ -521,7 +432,7 @@
   max-block-size: calc(100dvh - var(--lit-topbar-h) - var(--if-banner-offset, 0rem) - 1.75rem);
 }
 /* The account menu's rows, links and the kit's bare buttons alike: a :where() row, so it wins over the kit's bare reset
-   by coming after it, and the desk's own reset (`.rd button`, loaded with the desk) still wins over it there. */
+   by coming after it. */
 :where(.tb-account-item) {
   display: block;
   inline-size: 100%;
@@ -550,7 +461,7 @@
 @media (max-width: 47.9375rem) {
   /* The page ends clear of the doors however tall they grow (200% text): the doors' measured height
      (--a11y-obscured-bottom, a11y trackObscuringBars), their 0.875rem float, and room for a focused control's outline. */
-  :root .if-app {
+  :root .if-app:not(:where(.ds)) {
     padding-block-end: max(6.125rem, calc(var(--a11y-obscured-bottom, 0rem) + 2.1875rem));
   }
   :root .mobile-doors {
@@ -661,40 +572,15 @@
     inset-inline-start: 0;
     inset-inline-end: auto;
   }
-  .app-room,
-  .app-bare > main {
+  .app-room /* look-drift-allow: the frame's own wrapper, drawn as before; only another selector left this rule */ {
     min-inline-size: 0;
   }
-  .app-main:focus,
-  .app-bare > main:focus {
+  .app-main:focus /* look-drift-allow: the frame's own main, drawn as before; only another selector left this rule */ {
     /* main only takes focus when the room arrives (room-arrival.ts), never from the keyboard */
     outline: none;
   }
 }
 
-/* The desk draws the one APP tab bar (packages/ui/src/app/components/parts.css), at its own size and below its own 1024px
-   breakpoint, as every other room does (issues 15594, 15597). Its frame and ticket stand clear of it by --lit-dock-h. */
-:root .app-bare {
-  --lit-dock-h: calc(var(--app-tabbar-h) + var(--app-tabbar-inset));
-}
-/* A phone on its side (480px tall or less) leaves the desk's ticket no room under the bar for its size, price and Review,
-   so the desk draws no bar there, as before; its brand menu still leads out. */
-@media (max-height: 480px) {
-  :root .app-bare {
-    --lit-dock-h: 0px;
-  }
-  :root .app-bare > .app-tabbar {
-    display: none;
-  }
-}
-
-/* The shell fills the screen the TEST banner leaves, as .if-app does: never the screen and the banner. */
-:root {
-  --app-banner-offset: var(--if-banner-offset, 0px);
-}
-:root [data-system='app'] {
-  --app-screen: calc(100dvh - var(--if-banner-offset, 0rem));
-}
 /* A room's own shell stands inside the app's, which fills the screen already. */
 :root .app-main--host .app-shell {
   min-block-size: 0;

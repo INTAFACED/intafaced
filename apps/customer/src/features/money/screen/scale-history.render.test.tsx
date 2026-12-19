@@ -362,11 +362,18 @@ it('suppresses premature No total and no-price refusals on Money while valuation
     await show(published);
     expect(tid('standing-figure')?.getAttribute('data-total-usd')).toBe('4310.00');
     await show({ published: false, code: 'valuation.prices_unset' });
+    expect([total(), tid('standing-prices')?.getAttribute('data-state'), Boolean(tid('assets-no-price-note'))]).toEqual([
+      '4310.00',
+      'unpublished',
+      false,
+    ]);
+    await show({ published: false, code: 'valuation.prices_unset' }, false, true);
     expect([
-      tid('standing-no-total')?.textContent,
+      total(),
+      tid('standing-no-total'),
       tid('standing-prices')?.getAttribute('data-state'),
-      Boolean(tid('assets-no-price-note')),
-    ]).toEqual(['No total', 'unpublished', true]);
+      tid('assets-no-price-note')?.textContent,
+    ]).toEqual(['4310.00', null, 'unpublished', 'No price is published for these assets here, so they are left out of the total.']);
   } finally {
     act(() => root.unmount());
     host.remove();

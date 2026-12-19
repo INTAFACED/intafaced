@@ -1256,6 +1256,7 @@ export const appStill: readonly AppToken[] = [
 ];
 
 export const APP_SCOPE = "[data-system='app']";
+const APP_VALUES = `${APP_SCOPE}, .ds`;
 const LAPTOP_MIN = '1024px';
 
 const appBlock = (list: readonly AppToken[], indent: string) =>
@@ -1268,11 +1269,11 @@ export function renderAppCss(): string {
     ' * Do not edit by hand: src/app/app.test.ts fails if the two drift. Load after lit/lit.css and lit/fonts.css.',
     ' */',
     '',
-    `${APP_SCOPE}:not(.app-bare, .app-workspace) {`,
+    `${APP_SCOPE}:not(.app-workspace) {`,
     decl(roleVars(TITANIUM satisfies Partial<RoleMap>)),
     '}',
     '',
-    `${APP_SCOPE} {`,
+    `${APP_VALUES} {`,
     appBlock(appRoles, '  '),
     '',
     appBlock(appTokens, '  '),
@@ -1281,13 +1282,13 @@ export function renderAppCss(): string {
     '}',
     '',
     `@media (min-width: ${LAPTOP_MIN}) {`,
-    `  ${APP_SCOPE} {`,
+    `  ${APP_VALUES} {`,
     appBlock(appLaptop, '    '),
     '  }',
     '}',
     '',
     '@media (prefers-reduced-motion: reduce) {',
-    `  ${APP_SCOPE} {`,
+    `  ${APP_VALUES} {`,
     appBlock(appStill, '    '),
     '  }',
     '}',

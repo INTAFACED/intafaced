@@ -4,6 +4,9 @@ export const tradeCopy = areaCopy({
   en: {
     'Trading account': 'Trading account',
     Journal: 'Journal',
+    'Trade history': 'Trade history',
+    'All your fills, each with its time, market, side, price, size, fee and realised result, exported as a CSV file':
+      'All your fills, each with its time, market, side, price, size, fee and realised result, exported as a CSV file',
     'Your closed futures trades from the venue, and what you made beside keeping your own rules':
       'Your closed futures trades from the venue, and what you made beside keeping your own rules',
     Vaults: 'Vaults',
@@ -75,6 +78,9 @@ export const tradeCopy = areaCopy({
     'Past trading orders': 'Past trading orders',
   },
   es: {
+    'Trade history': 'Historial de operaciones',
+    'All your fills, each with its time, market, side, price, size, fee and realised result, exported as a CSV file':
+      'Todas tus ejecuciones, cada una con su hora, mercado, lado, precio, tamaño, comisión y resultado realizado, exportadas en un archivo CSV',
     'Trading account': 'Cuenta de trading',
     'Your trading money on your venue accounts beside your spending money at your partner bank, and moves between them':
       'Tu dinero de trading en tus cuentas de mercado junto a tu dinero para gastar en tu banco asociado, y los movimientos entre ellos',
@@ -116,6 +122,9 @@ export const tradeCopy = areaCopy({
     'Past trading orders': 'Órdenes de operaciones anteriores',
   },
   fr: {
+    'Trade history': 'Historique des transactions',
+    'All your fills, each with its time, market, side, price, size, fee and realised result, exported as a CSV file':
+      'Toutes vos exécutions, chacune avec son heure, son marché, son sens, son prix, sa taille, ses frais et son résultat réalisé, exportées en fichier CSV',
     'Trading account': 'Compte de trading',
     'Your trading money on your venue accounts beside your spending money at your partner bank, and moves between them':
       'Votre argent de trading sur vos comptes de plateforme à côté de votre argent à dépenser chez votre banque partenaire, et les mouvements entre eux',
@@ -467,6 +476,15 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     kit: true,
   },
   { path: '/otc/trade/*', title: 'Quoted order', description: 'Your trade context', door: 'Trade', area: 'trade', hidden: true, kit: true },
+  {
+    path: '/trade/history',
+    title: 'Trade history',
+    description: 'All your fills, each with its time, market, side, price, size, fee and realised result, exported as a CSV file',
+    door: 'Trade',
+    area: 'trade',
+    alias: '/money/activity?view=trades',
+    searchable: true,
+  },
   {
     path: '/uc/entrust/current',
     title: 'Open orders',

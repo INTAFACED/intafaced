@@ -3,8 +3,8 @@ import { clobHonestySchema, type ClobHonesty } from '@intafaced/contracts/indexe
 export const INDEXER_CLOB_FIXTURE_NOT_LIVE = 'indexer.clob_fixture_not_live' as const;
 
 export const DEV_VENUE_ADDRESS = '0x0116686E2291dbd5e317F47faDBFb43B599786Ef';
-export const ZERO_VENUE_ADDRESS = '0x0000000000000000000000000000000000000000';
-export const PUBLISHED_VENUE_ADDRESS = '0x78fbe21605d9424efdd6b2fddc4e846e8c746a4b';
+const ZERO_VENUE_ADDRESS = '0x0000000000000000000000000000000000000000';
+const PUBLISHED_VENUE_ADDRESS = '0x78fbe21605d9424efdd6b2fddc4e846e8c746a4b';
 
 export { clobHonestySchema, type ClobHonesty };
 

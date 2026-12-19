@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
-import { createDecipheriv } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync, appendFileSync, statSync } from 'node:fs';
 import http from 'node:http';
 import { dirname, extname, join, resolve, sep } from 'node:path';
@@ -10,13 +9,12 @@ import { crop, decodePng, encodePng } from './png.mjs';
 import * as policy from './policy.mjs';
 import { revertParent } from './revert.mjs';
 import * as gpu from './gpu-budget.mjs';
-import { KIT_CONFIG, judgeKit, measureKit, offKitSection } from './kit-set.mjs';
+import { KIT_CONFIG, judgeKit, measureKit } from './kit-set.mjs';
 
 export { KIT_CONFIG, judgeKit, measureKit, offKit, offKitSection } from './kit-set.mjs';
 import { sweepRoutes } from './rooms.mjs';
 import * as world from '../../../apps/customer/tests/real-app/look-fixtures.mjs';
 import { fixtureAnswer as answerAt } from './fixture-answer.mjs';
-import { adminRoutes, edgeAnswer, isAddressInUse, sealSession, startAdmin } from './admin.mjs';
 import { DEMO_ROOMS, LOADING, connectDemoWallet, prepareDemoPage, startDemoNode } from '../../../apps/customer/tests/demo-world/page.mjs';
 import { readFit } from './layout-fit.mjs';
 import { antiSlopFindings, applyCrossRouteDates, drawnFindings, readDrawn, readHeadings } from './drawn-rules.mjs';
@@ -26,6 +24,11 @@ export { LOADING };
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const VIEWPORTS = { phone: { width: 390, height: 844 }, computer: { width: 1440, height: 900 } };
+
+export const pictureSizes = (widths = []) => ({
+  ...VIEWPORTS,
+  ...Object.fromEntries(widths.map((width) => [`wide-${width}`, { width, height: 1440 }])),
+});
 
 /**
  * External: The gate's browser: the machine's Chromium when LOOK_GATE_CHROMIUM names one, else Playwright's. A 2D canvas is drawn
@@ -63,7 +66,7 @@ const MIME = {
 };
 
 function args(argv) {
-  const out = { shard: [1, 1], out: join(ROOT, 'look-gate-out'), only: null, routes: null, changedFrom: null, pr: false };
+  const out = { shard: [1, 1], out: join(ROOT, 'look-gate-out'), routes: null, pr: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--shard') {
@@ -71,17 +74,17 @@ function args(argv) {
       if (!(k >= 1 && n >= k)) throw new Error(`--shard wants k/n, got ${argv[i]}`);
       out.shard = [k, n];
     } else if (a === '--out') out.out = resolve(argv[++i]);
-    else if (a === '--only') {
-      out.only = argv[++i];
-      if (!['gallery', 'customer', 'admin'].includes(out.only)) throw new Error(`--only takes gallery, customer or admin, not ${out.only}`);
-    } else if (a === '--routes') out.routes = argv[++i].split(',');
-    else if (a === '--changed-from') out.changedFrom = argv[++i];
+    else if (a === '--routes') out.routes = argv[++i].split(',');
     else if (a === '--self-test') out.selfTest = true;
     else if (a === '--pr') out.pr = true;
     else if (a === '--before') out.before = resolve(argv[++i]);
     else if (a === '--after') out.after = resolve(argv[++i]);
     else if (a === '--parent') out.parent = resolve(argv[++i]);
-    else throw new Error(`unknown argument ${a}`);
+    else if (a === '--widths') {
+      out.widths = argv[++i].split(',').map(Number);
+      if (out.widths.some((w) => !(Number.isInteger(w) && w >= 320 && w <= 5120)))
+        throw new Error(`--widths wants whole widths from 320 to 5120, got ${argv[i]}`);
+    } else throw new Error(`unknown argument ${a}`);
   }
   if (out.pr && !out.before) throw new Error('--pr needs --before <the base build of apps/customer/dist>');
   return out;
@@ -126,10 +129,6 @@ async function landed(page, target) {
 
 export async function parkPointer(page) {
   await page.mouse.move(-1, -1);
-}
-
-function serve(dir, reports, port) {
-  return serveSides({ default: dir }, reports, port, { defaultSide: 'default' });
 }
 
 export function serveSides(sideDirs, reports, port, { defaultSide = null } = {}) {
@@ -422,7 +421,7 @@ export function measure({ maxText }) {
   }
 
   const declared = [...new Set([...document.fonts].map((f) => f.family.replace(/^['"]|['"]$/g, '')))];
-  const lit = !!document.querySelector('[data-look="lit"], [data-system="app"]:not(.app-bare)');
+  const lit = !!document.querySelector('[data-look="lit"], [data-system="app"]');
   return { texts, money, small, declared, lit, overflowX: Math.max(0, document.documentElement.scrollWidth - innerWidth) };
 }
 
@@ -702,10 +701,8 @@ async function check(context, origin, target, vpName, opts) {
     await page.goto(origin + target.path, { waitUntil: 'domcontentloaded', timeout: 30_000 });
     await page.waitForLoadState('load', { timeout: 10_000 }).catch(() => {});
     await landed(page, target);
-    if (target.admin && target.path !== '/login' && new URL(page.url()).pathname === '/login')
-      add('signin', ['landed on /login: the console refused the TEST founder session (admin.mjs seals it as founder-session.ts)']);
     row.lit = await page.evaluate(
-      () => !!document.querySelector('[data-look="lit"], [data-moment][data-jurisdiction], [data-system="app"]:not(.app-bare)'),
+      () => !!document.querySelector('[data-look="lit"], [data-moment][data-jurisdiction], [data-system="app"]'),
     );
     const freeze = await page.addStyleTag({ content: FREEZE_CSS });
     if (!(await roomLoaded(page, row))) {
@@ -770,7 +767,7 @@ async function check(context, origin, target, vpName, opts) {
 
     add('font', await fontFindings(page, m));
 
-    if (target.customer && (await page.locator('[data-system="app"]:not(.app-bare)').count())) {
+    if (target.customer && (await page.locator('[data-system="app"]').count())) {
       row.drawn = await page.evaluate(readDrawn, {});
       for (const [kind, items] of Object.entries(drawnFindings(row.drawn))) add(kind, items);
       for (const [kind, items] of Object.entries(antiSlopFindings(row.drawn, { route: target.path, viewport: vpName }))) add(kind, items);
@@ -1033,214 +1030,9 @@ async function checkVariant(browser, origin, target, name, setup, opts, side = n
   return row;
 }
 
-async function variants(browser, origin, target, opts) {
-  const out = [];
-  for (const [name, setup] of VARIANT_SETUPS) out.push(await checkVariant(browser, origin, target, name, setup, opts));
-  return out;
-}
-
-function changedFiles(base) {
-  try {
-    return execFileSync('git', ['diff', '--name-only', `${base}...HEAD`], { cwd: ROOT, encoding: 'utf8' })
-      .split('\n')
-      .filter(Boolean);
-  } catch (error) {
-    console.error(`::warning::look gate: could not list the changed paths against ${base}: ${String(error.message).split('\n')[0]}`);
-    return null;
-  }
-}
-
-function importsLit(folder) {
-  try {
-    return (
-      execFileSync('git', ['grep', '-l', '-E', 'from [\'"]@intafaced/ui/(src/)?(lit|app)', '--', folder], {
-        cwd: ROOT,
-        encoding: 'utf8',
-        maxBuffer: 256 * 1024 * 1024,
-      }).trim().length > 0
-    );
-  } catch {
-    return false;
-  }
-}
-
-export function isBlockable(r, litTargets) {
-  return r.target.startsWith('kit ') || litTargets.has(r.target);
-}
-
-export function focusDebt(rows, litTargets) {
-  const seen = new Map();
-  for (const r of rows)
-    if (!isBlockable(r, litTargets))
-      for (const f of r.findings.focus ?? []) {
-        const key = `${r.target}: ${f}`;
-        if (!seen.has(key)) seen.set(key, `${r.target} (${r.viewport}): ${f}`);
-      }
-  if (!seen.size) return [];
-  return [`## Old-room focus debt (stage C): ${seen.size}`, '', ...[...seen.values()].map((l) => `- ${l.replace(/\|/g, '/')}`), ''];
-}
-
-function report(rows, opts) {
-  const failing = rows.filter((r) => Object.keys(r.findings).length);
-  const litTargets = new Set(rows.filter((r) => r.lit).map((r) => r.target));
-  const blockable = failing.filter((r) => isBlockable(r, litTargets));
-  const kinds = {};
-  for (const r of failing) for (const k of Object.keys(r.findings)) kinds[k] = (kinds[k] ?? 0) + 1;
-  const changed = opts.changedFrom ? changedFiles(opts.changedFrom) : [];
-  const v = policy.verdict({ failing: blockable, changed, today: new Date().toISOString().slice(0, 10), importsLit });
-  const lines = [
-    `# Look gate (shard ${opts.shard.join('/')})`,
-    '',
-    `${rows.length} page shots, ${failing.length} with findings (${
-      Object.entries(kinds)
-        .map(([k, n]) => `${k} ${n}`)
-        .join(', ') || 'none'
-    }). Blockable (kit gallery or new-look pages): ${blockable.length}.`,
-    '',
-    `Verdict: **${v.mode}**${v.why ? ` (${v.why})` : ''}${v.blocking?.length ? `; blocking paths changed: ${v.blocking.slice(0, 5).join(', ')}` : ''}.`,
-    '',
-    `Rows on what this pull request changes, which decide the verdict: ${v.rows.length ? v.rows.join(', ') : 'none'}.`,
-    '',
-    `Not checked yet: rooms with no fixture in apps/customer/tests/real-app/look-fixtures.mjs show their refuse state.`,
-    '',
-    ...focusDebt(rows, litTargets),
-    ...offKitSection(rows),
-    '## Every page',
-    '',
-    '| Page | Viewport | Findings | Notes |',
-    '| --- | --- | --- | --- |',
-    ...rows.map(
-      (r) =>
-        `| ${r.target} | ${r.viewport} | ${Object.entries(r.findings)
-          .map(([k, list]) => `**${k}** ${list.length}: ${list.slice(0, 2).join('; ')}`)
-          .join('<br>')
-          .replace(/\|/g, '/')} | ${r.notes.join('; ').replace(/\|/g, '/')} |`,
-    ),
-  ];
-  const md = lines.join('\n');
-  mkdirSync(opts.out, { recursive: true });
-  writeFileSync(join(opts.out, `report-${opts.shard.join('-of-')}.md`), md + '\n');
-  writeFileSync(join(opts.out, `report-${opts.shard.join('-of-')}.json`), JSON.stringify({ verdict: v, rows }, null, 2) + '\n');
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md.slice(0, 900_000) + '\n');
-  console.log(lines.slice(0, 8).join('\n'));
-  for (const r of failing.slice(0, 40)) console.log(`  ${r.target} ${r.viewport}: ${Object.keys(r.findings).join(', ')}`);
-  return v;
-}
-
-async function main(opts) {
-  const { chromium } = await import('@playwright/test');
-  const customerDist = join(ROOT, 'apps/customer/dist');
-  const galleryDist = join(ROOT, 'packages/ui/.gallery-dist');
-  const reports = [];
-  const servers = [];
-  const targets = [];
-  const browser = await launchBrowser(chromium, process.env);
-
-  if (!existsSync(join(ROOT, I18N_FIXTURES)))
-    throw new Error(`no @intafaced/i18n build for the 130% copy pass (${I18N_FIXTURES}): pnpm --filter @intafaced/i18n build`);
-  if (!opts.only || opts.only === 'gallery') {
-    if (!existsSync(join(galleryDist, 'index.html')))
-      throw new Error(`no kit gallery build in ${galleryDist}: pnpm --filter @intafaced/ui gallery:build`);
-    const g = await serve(galleryDist, reports, PORT_BASE + 1);
-    servers.push(g.server);
-    const page = await browser.newPage();
-    await page.goto(g.origin + '/', { waitUntil: 'networkidle' });
-    const ids = await page.$$eval('[data-kit-section]', (els) => els.map((e) => e.getAttribute('data-kit-section')));
-    await page.close();
-    for (const id of ids)
-      targets.push({
-        name: `kit ${id}`,
-        origin: g.origin,
-        path: `/?only=${id}`,
-        scope: `[data-kit-section="${id}"]`,
-        room: `kit-${id}`,
-      });
-  }
-  if (!opts.only || opts.only === 'customer') {
-    if (!existsSync(join(customerDist, 'index.html')))
-      throw new Error(`no Customer build in ${customerDist}: pnpm turbo run build --filter=@intafaced/customer`);
-    const c = await serve(customerDist, reports, PORT_BASE);
-    servers.push(c.server);
-    for (const route of opts.routes ?? customerRoutes())
-      targets.push({
-        name: route,
-        origin: c.origin,
-        path: route,
-        room: roomName(route),
-        customer: true,
-      });
-    const node = await startDemoNode();
-    servers.push({ close: node.close });
-    for (const t of venueTargets(opts.routes, node.url)) targets.push({ ...t, origin: c.origin });
-  }
-  if (opts.only === 'admin' || (!opts.only && !opts.routes)) {
-    const a = await startAdmin(ROOT, { now: FROZEN.getTime(), port: PORT_BASE + 10 });
-    servers.push({ close: a.stop });
-    for (const route of adminRoutes(ROOT))
-      targets.push({
-        name: `admin ${route}`,
-        origin: a.origin,
-        path: route,
-        room: `admin-${roomName(route)}`,
-        admin: true,
-        cookie: a.cookie,
-      });
-  }
-
-  const [k, n] = opts.shard;
-  const mine = targets.filter((_, i) => i % n === k - 1);
-  const perTarget = Array.from({ length: mine.length });
-  let next = 0;
-  const worker = async () => {
-    while (next < mine.length) {
-      const i = next++;
-      const target = mine[i];
-      const out = [];
-      for (const [vpName, viewport] of Object.entries(VIEWPORTS)) {
-        const context = await browser.newContext({
-          viewport,
-          deviceScaleFactor: 1,
-          reducedMotion: 'reduce',
-          timezoneId: 'UTC',
-          locale: 'en-GB',
-        });
-        if (target.cookie) await context.addCookies([target.cookie]);
-        out.push(await check(context, target.origin, target, vpName, opts));
-        await context.close();
-      }
-      if (!target.admin) out.push(...(await variants(browser, target.origin, target, opts)));
-      perTarget[i] = out;
-      process.stdout.write('.');
-    }
-  };
-  await Promise.all(Array.from({ length: Number(process.env.LOOK_GATE_WORKERS ?? 3) }, worker));
-  const rows = perTarget.flat();
-  process.stdout.write('\n');
-  await browser.close();
-  for (const s of servers) s.close();
-  if (reports.length) {
-    const r = {
-      target: 'all pages (report-uri)',
-      viewport: '-',
-      findings: {
-        csp: reports.map(
-          (x) =>
-            `${x['effective-directive'] ?? x.effectiveDirective} blocked ${x['blocked-uri'] ?? x.blockedURL ?? ''} on ${x['document-uri'] ?? x.documentURL ?? ''}`,
-        ),
-      },
-      notes: [],
-      lit: false,
-    };
-    rows.push(r);
-  }
-  applyCrossRouteDates(rows);
-  const v = report(rows, opts);
-  if (v.mode === 'block') process.exit(1);
-}
-
-async function picture(browser, origin, target, vpName, side = null, { captureHeadings = false } = {}) {
+async function picture(browser, origin, target, vpName, side = null, { captureHeadings = false, sizes = VIEWPORTS } = {}) {
   const context = await browser.newContext({
-    viewport: VIEWPORTS[vpName],
+    viewport: sizes[vpName],
     deviceScaleFactor: 1,
     reducedMotion: 'reduce',
     timezoneId: 'UTC',
@@ -1259,8 +1051,7 @@ async function picture(browser, origin, target, vpName, side = null, { captureHe
     await fitToPage(page);
     const png = await page.screenshot({ animations: 'disabled', caret: 'hide', timeout: 30_000 });
     if (!captureHeadings) return png;
-    const headings =
-      target.customer && (await page.locator('[data-system="app"]:not(.app-bare)').count()) ? await page.evaluate(readHeadings, {}) : [];
+    const headings = target.customer && (await page.locator('[data-system="app"]').count()) ? await page.evaluate(readHeadings, {}) : [];
     return { png, headings };
   } catch (error) {
     const err = `error: ${String(error?.message ?? error)
@@ -1356,6 +1147,7 @@ async function prMain(opts) {
   if (!existsSync(join(ROOT, I18N_FIXTURES)))
     throw new Error(`no @intafaced/i18n build for the 130% copy pass (${I18N_FIXTURES}): pnpm --filter @intafaced/i18n build`);
   const [k, n] = opts.shard;
+  const sizes = pictureSizes(opts.widths);
   const identicalBuild = !opts.parent && sameBuildDir(sides.before, sides.after);
   if (identicalBuild) {
     const rooms = [...(opts.routes ?? [...customerRoutes(), KIT_ROUTE]), ...venueTargets(opts.routes, null)].filter(
@@ -1455,10 +1247,10 @@ async function prMain(opts) {
   await withSides(['before', 'after'], async (origin) => {
     const ordered = targets.map((t, i) => ({ t, i })).sort((a, b) => Number(Boolean(b.t.venue)) - Number(Boolean(a.t.venue)));
     const shotTasks = ['before', 'after'].flatMap((side) =>
-      ordered.flatMap(({ t, i }) => Object.keys(VIEWPORTS).map((vp) => ({ side, i, t, vp }))),
+      ordered.flatMap(({ t, i }) => Object.keys(sizes).map((vp) => ({ side, i, t, vp }))),
     );
     const shotOut = await pool(shotTasks, ({ side, t, vp }) =>
-      picture(browser, origin, t, vp, side, { captureHeadings: side === 'before' }),
+      picture(browser, origin, t, vp, side, { captureHeadings: side === 'before', sizes }),
     );
     shots = {
       before: Array.from({ length: targets.length }, () => ({})),
@@ -1473,7 +1265,7 @@ async function prMain(opts) {
       }
     });
     const candidates = targets.flatMap((t, i) => {
-      const vps = Object.keys(VIEWPORTS).filter((vp) => picturesDiffer(shots.before[i][vp], shots.after[i][vp]).differ);
+      const vps = Object.keys(sizes).filter((vp) => picturesDiffer(shots.before[i][vp], shots.after[i][vp]).differ);
       return vps.length ? [{ t, i, vps }] : [];
     });
     again = {
@@ -1484,7 +1276,7 @@ async function prMain(opts) {
       const againTasks = ['before', 'after'].flatMap((side) =>
         candidates.flatMap((c, idx) => c.vps.map((vp) => ({ side, idx, i: c.i, t: c.t, vp }))),
       );
-      const againOut = await pool(againTasks, ({ side, t, vp }) => picture(browser, origin, t, vp, side));
+      const againOut = await pool(againTasks, ({ side, t, vp }) => picture(browser, origin, t, vp, side, { sizes }));
       againTasks.forEach((task, kIdx) => (again[task.side][task.idx][task.vp] = againOut[kIdx]));
     }
     const confirmed = new Set();
@@ -1500,7 +1292,7 @@ async function prMain(opts) {
   const manifest = [];
   targets.forEach((t, i) => {
     const views = [];
-    for (const vp of Object.keys(VIEWPORTS)) {
+    for (const vp of Object.keys(sizes)) {
       const a = shots.before[i][vp];
       const b = shots.after[i][vp];
       if (!confirmed.has(`${i}|${vp}`)) continue;
@@ -1986,6 +1778,17 @@ async function selfTest() {
     ],
     'the signed-in desk is drawn as the seeded trader, as a new tester with no wallet, and in each desk state',
   );
+  eq(
+    Object.entries(pictureSizes([2560, 5120])).map(([name, { width }]) => [name, width]),
+    [
+      ['phone', 390],
+      ['computer', 1440],
+      ['wide-2560', 2560],
+      ['wide-5120', 5120],
+    ],
+    '--widths draws every room wider too, beside the two sizes every pull request is drawn at',
+  );
+  eq(Object.keys(pictureSizes()), ['phone', 'computer'], 'a pull request draws the two sizes alone');
   eq(roomName('/'), 'root', 'root room');
   const api = (path, method = 'GET', body = null, signedIn = true) => fixtureAnswer('http://x' + path, method, body, { signedIn });
   eq(api('/api/identity/trpc/auth.refresh', 'POST', '{}')?.json.result.data.userId, world.session(0).userId, 'signed in');
@@ -2011,37 +1814,6 @@ async function selfTest() {
   );
   ok(world.SIGNED_OUT.includes('/') && world.SIGNED_OUT.every((r) => customerRoutes().includes(r)), 'signed-out rooms are swept routes');
   eq(roomName('/trade/spot/BTC-USDT'), 'trade-spot-btc-usdt', 'route room');
-  eq(
-    focusDebt(
-      [
-        { target: '/pay', viewport: 'phone', findings: { focus: ['a "Send" is under a fixed bar'] } },
-        { target: '/pay', viewport: 'phone rtl', findings: { focus: ['a "Send" is under a fixed bar'] } },
-        { target: '/lit', viewport: 'phone', findings: { focus: ['a "x" is under a fixed bar'] } },
-      ],
-      new Set(['/lit']),
-    ).filter((l) => l.startsWith('- ')),
-    ['- /pay (phone): a "Send" is under a fixed bar'],
-    'old-room focus debt: one line per control at its first viewport, new-look pages left to the blocking list',
-  );
-  const consoleRooms = adminRoutes(ROOT);
-  ok(['/', '/login', '/ledger'].every((r) => consoleRooms.includes(r)) && !consoleRooms.some((r) => /[[(]/.test(r)), 'console rooms');
-  eq(edgeAnswer('/api/identity/trpc/accountControls.operatorStatus?input=%7B%7D').json.result.data.status, 'enabled', 'founder check');
-  eq(edgeAnswer('/api/ops/trpc/consoleMode.get').status, 503, 'every other console call is refused');
-  eq(
-    [
-      '⨯ Failed to start server\nError: listen EADDRINUSE: address already in use 127.0.0.1:47310',
-      'Error: Could not find a production build',
-      '',
-    ].map(isAddressInUse),
-    [true, false, false],
-    'only a taken port starts the console again',
-  );
-  const sealKey = Buffer.alloc(32, 7);
-  const sealed = Buffer.from(sealSession({ a: 1 }, sealKey, 'http://127.0.0.1:1'), 'base64url');
-  const opened = createDecipheriv('aes-256-gcm', sealKey, sealed.subarray(0, 12));
-  opened.setAuthTag(sealed.subarray(12, 28));
-  opened.setAAD(Buffer.from('__Host-intafaced-admin\nhttp://127.0.0.1:1\nv1'));
-  eq(JSON.parse(Buffer.concat([opened.update(sealed.subarray(28)), opened.final()]).toString()), { a: 1 }, 'the session seal opens');
   eq(
     [
       'Send money',
@@ -2149,5 +1921,5 @@ if (process.argv[1] && pathToFileURL(realpathSync(process.argv[1])).href === imp
   const opts = args(process.argv.slice(2));
   if (opts.selfTest) await selfTest();
   else if (opts.pr) await prMain(opts);
-  else await main(opts);
+  else throw new Error('look-gate.mjs runs only with --pr --before <dir> or --self-test');
 }
