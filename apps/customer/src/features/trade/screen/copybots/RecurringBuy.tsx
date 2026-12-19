@@ -7,7 +7,7 @@ import { useApi, useSession } from '../../../session';
 import { useWallet } from '../../../protocol';
 import { useVenueMode } from '../../use-venue-mode';
 import { WalletBar, useOwner, useVenueApi, useWhenConnected } from '../../venue/VenueKit';
-import { TestMark, VenueFrame } from '../../venue/volt/VoltVenue';
+import { VenueFrame } from '../../venue/volt/VoltVenue';
 import { draftId, preparedAnswerSchema, walletTypedData, type VenueUp } from '../../venue-api';
 import type { ApiResult } from '../../../../shared/api';
 import { displayAmount } from '../../../../shared/money';
@@ -305,7 +305,6 @@ function RecurringEditor({
           'It trades on your own {venue} account, under an agent permission your wallet signs once. It can place and cancel orders there, never withdraw.',
           { venue: status.venue.displayName },
         )}{' '}
-        <TestMark test={status.test} />
       </InfoNote>
       <fieldset className="lt-stack" aria-label={t('Pay with')}>
         <legend>{t('Pay with')}</legend>
@@ -563,7 +562,7 @@ function RecurringManage({ ruleId, onClose }: { ruleId: string; onClose: () => v
               ...agentRows(shown.venue, t),
             ]}
           />
-          <TestMark test={shown.venue.test} />
+
           {waits ? (
             <PermissionPrompt
               revoke={isRevoke}
@@ -762,7 +761,6 @@ function RecurringShare({ ruleId }: { ruleId: string }) {
       <section role="region" aria-label={t('Recurring buy result')} className="lt-stack">
         <KeyValue rows={lines} />
         {value === null ? <InfoNote>{t('Value is Not set while a coin in the basket has no price on the venue.')}</InfoNote> : null}
-        <TestMark test={rule.venue.test} />
       </section>
       <div className="lt-actions">
         <Button tone="primary" onClick={() => setSheet(true)}>

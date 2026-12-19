@@ -3,25 +3,34 @@
 // sees, and none judges what the browser never draws (a closed <details>, display: none; #9596's false red).
 // Run: node --test tooling/ci/look-gate/look-gate.test.mjs (also by the tooling-tests gate). It needs a Chromium:
 // Playwright's own, or the machine's Chrome (GitHub's runners have one); with neither it says so and skips.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEMO_ROOMS, connectDemoWallet } from '../../../apps/customer/tests/demo-world/page.mjs';
-import { decodePng } from './png.mjs';
+import { decodePng, encodePng } from './png.mjs';
 import {
   CLIPPED_COPY,
   DESK_STATES,
   GENERATED_ID,
   HIDE_TEXT_CSS,
   LOADING,
+  bindSide,
   contrastFindings,
   fitToPage,
   focusState,
   fontFindings,
   measure,
+  neededBeforeChecks,
   parkPointer,
+  picturesDiffer,
+  sameBuildDir,
+  serveSides,
   venueTargets,
 } from './look-gate.mjs';
-import { placeOf } from './policy.mjs';
+import { readDrawn, readHeadings } from './drawn-rules.mjs';
+import { newFindings, placeOf } from './policy.mjs';
 
 let browser = null;
 let why = '';
@@ -502,4 +511,146 @@ test('the desk is drawn in each desk state as its own room, opened by the presse
     [],
     'a desk state opens on a signed-in demo room',
   );
+});
+
+// Catches: serving PR before/after builds on different ports changes window.location.origin and causes spurious
+// diffs on every PR for rooms that display the origin (/pay/receive, /developers, /uc/safe/post-quantum), or
+// mixing sides on one origin hides real diffs or leaks requests without an explicit side header.
+test('serveSides: before and after share one origin without mixing files, and reject missing or unknown sides', { skip }, async () => {
+  const root = mkdtempSync(join(tmpdir(), 'look-gate-sides-'));
+  const before = join(root, 'before');
+  const after = join(root, 'after');
+  mkdirSync(before);
+  mkdirSync(after);
+  writeFileSync(
+    join(before, 'index.html'),
+    '<!doctype html><html lang="en"><body><p id="s">before</p><p id="j"></p><p id="o"></p><script src="/side.js"></script></body></html>',
+  );
+  writeFileSync(
+    join(before, 'side.js'),
+    'document.getElementById("j").textContent="before-js";document.getElementById("o").textContent=location.origin;',
+  );
+  writeFileSync(
+    join(after, 'index.html'),
+    '<!doctype html><html lang="en"><body><p id="s">after</p><p id="j"></p><p id="o"></p><script src="/side.js"></script></body></html>',
+  );
+  writeFileSync(
+    join(after, 'side.js'),
+    'document.getElementById("j").textContent="after-js";document.getElementById("o").textContent=location.origin;',
+  );
+  const { server, origin } = await serveSides({ before, after }, [], 0);
+  try {
+    assert.equal((await fetch(origin)).status, 400, 'missing x-look-side fails closed');
+    assert.equal((await fetch(origin, { headers: { 'x-look-side': 'toString' } })).status, 400, 'unknown side fails closed');
+    const open = async (side) => {
+      const context = await browser.newContext({ viewport: { width: 400, height: 200 }, reducedMotion: 'reduce' });
+      try {
+        await bindSide(context, origin, side);
+        const page = await context.newPage();
+        await page.goto(`${origin}/`, { waitUntil: 'load' });
+        return await page.evaluate(() => ({
+          side: document.getElementById('s')?.textContent,
+          script: document.getElementById('j')?.textContent,
+          origin: document.getElementById('o')?.textContent,
+        }));
+      } finally {
+        await context.close();
+      }
+    };
+    const [a, b] = await Promise.all([open('before'), open('after')]);
+    assert.equal(a.origin, origin, 'before renders the shared origin');
+    assert.equal(b.origin, origin, 'after renders the exact same origin');
+    assert.equal(a.side, 'before', 'before context reads the before document');
+    assert.equal(b.side, 'after', 'after context reads the after document');
+    assert.equal(a.script, 'before-js', 'before context reads the before script');
+    assert.equal(b.script, 'after-js', 'after context reads the after script');
+  } finally {
+    server.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// Catches: sameBuildDir falsely skipping a changed build or picturesDiffer missing a 1-pixel change on the buffer fast-path.
+test('sameBuildDir and picturesDiffer fast-path identical bytes and catch 1-byte / 1-pixel planted faults', () => {
+  const root = mkdtempSync(join(tmpdir(), 'look-gate-same-'));
+  const a = join(root, 'a');
+  const b = join(root, 'b');
+  try {
+    mkdirSync(join(a, 'assets'), { recursive: true });
+    mkdirSync(join(b, 'assets'), { recursive: true });
+    writeFileSync(join(a, 'index.html'), '<html>same</html>');
+    writeFileSync(join(b, 'index.html'), '<html>same</html>');
+    writeFileSync(join(a, 'assets', 'app.js'), 'console.log(1);');
+    writeFileSync(join(b, 'assets', 'app.js'), 'console.log(1);');
+    assert.equal(sameBuildDir(a, b), true);
+    writeFileSync(join(b, 'assets', 'app.js'), 'console.log(2);');
+    assert.equal(sameBuildDir(a, b), false, '1-byte content diff must not skip');
+    writeFileSync(join(b, 'assets', 'app.js'), 'console.log(1);');
+    writeFileSync(join(b, 'assets', 'extra.js'), 'export {};');
+    assert.equal(sameBuildDir(a, b), false, 'added file must not skip');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  const pngA = encodePng({ width: 2, height: 1, data: new Uint8Array([10, 20, 30, 255, 40, 50, 60, 255]) });
+  const pngSame = Buffer.from(pngA);
+  const pngDiff = encodePng({ width: 2, height: 1, data: new Uint8Array([10, 20, 30, 255, 80, 50, 60, 255]) });
+  assert.deepEqual(picturesDiffer(pngA, pngSame), { differ: false, differing: 0, diff: null });
+  const changed = picturesDiffer(pngA, pngDiff);
+  assert.equal(changed.differ, true);
+  assert.equal(changed.differing, 1);
+  assert.ok(Buffer.isBuffer(changed.diff));
+});
+
+// Catches: lazy before-side checking skipping a baseline check when after has a finding or cross-route date conflict,
+// or readHeadings drifting from readDrawn().headings for manifest before-headings.
+test('neededBeforeChecks skips clean rooms, checks every failing room, and widens cross-route dates across reached rooms', () => {
+  const reached = [{ name: '/home' }, { name: '/money' }, { name: '/pay' }];
+  const cleanAfter = [
+    { target: '/home', viewport: 'phone', findings: {} },
+    { target: '/home', viewport: 'phone rtl', findings: {} },
+    { target: '/money', viewport: 'computer', findings: {} },
+  ];
+  assert.deepEqual([...neededBeforeChecks(cleanAfter, reached)], [], 'clean after needs zero before checks');
+
+  const withFinding = [
+    ...cleanAfter,
+    { target: '/money', viewport: 'phone', findings: { contrast: ['p.faint 2.84 < 4.5'] } },
+    { target: '/pay', viewport: 'phone copy-130', findings: { copy: ['span.label is cut at 130%'] } },
+  ];
+  assert.deepEqual(
+    [...neededBeforeChecks(withFinding, reached)].sort(),
+    ['/money|phone', '/pay|phone copy-130'],
+    'only the exact failing (target, viewport) keys need a before check',
+  );
+
+  const beforeRows = [{ target: '/pay', viewport: 'phone copy-130', findings: { copy: ['span.label is cut at 130%'] } }];
+  assert.deepEqual(
+    newFindings(beforeRows, withFinding).map((f) => [f.target, f.viewport, f.kind]),
+    [['/money', 'phone', 'contrast']],
+    'planted fresh finding is caught while pre-existing baseline finding is filtered',
+  );
+
+  const withCrossDate = [
+    { target: '/money', viewport: 'phone', findings: { 'dates-cross-route': ['date style "Dec 9" conflicts'] } },
+    { target: '/home', viewport: 'computer', findings: {} },
+  ];
+  assert.deepEqual(
+    [...neededBeforeChecks(withCrossDate, reached)].sort(),
+    ['/home|phone', '/money|phone', '/pay|phone'],
+    'cross-route date finding on phone checks all reached rooms on phone',
+  );
+});
+
+// Catches: readHeadings drifting from readDrawn().headings when manifest takes before headings from the initial shot.
+test('readHeadings matches readDrawn().headings on rendered pages', { skip }, async () => {
+  const { page, close } = await pageOf(
+    `<main><div class="app-panel"><span class="app-head">Balances <span class="app-panel__count">4</span></span><h3>Inner</h3></div><section aria-label="Quick move"><span>Move</span></section><div role="dialog"><h2>Hidden dialog</h2></div></main>`,
+  );
+  try {
+    const [fast, full] = await Promise.all([page.evaluate(readHeadings, {}), page.evaluate(readDrawn, {})]);
+    assert.deepEqual(fast, full.headings);
+    assert.deepEqual(fast, ['Balances', 'Quick move']);
+  } finally {
+    await close();
+  }
 });

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import type { ApiResult } from '../../../shared/api';
-import { displayAmount } from '../../../shared/money';
+import { num } from '../../../data/figures';
 import { usePreferences } from '../../../shared/preferences';
 import { PayAmount, PayDetails, PayFailure, PaySection, PayTime, payTimeText } from '../volt/parts';
 import type { PersonalPayApi } from '../pay-api';
@@ -73,7 +73,7 @@ function ReceiptView({ data }: { data: Receipt }) {
       `${r.fiatAmount} ${r.fiatCurrency}`,
       <PayAmount value={r.fiatAmount} unit={r.fiatCurrency} label={t('receiptPaid')} />,
     ],
-    [t('receiptPrice'), `${r.price} ${r.fiatCurrency}/${r.asset}`, `${displayAmount(r.price)} ${r.fiatCurrency} / ${r.asset}`],
+    [t('receiptPrice'), `${r.price} ${r.fiatCurrency}/${r.asset}`, `${num.asSent(r.price)} ${r.fiatCurrency} / ${r.asset}`],
     [t('receiptFee'), t('receiptFeeBps', { percent: bpsPercent(r.feeBps) }), t('receiptFeeBps', { percent: bpsPercent(r.feeBps) })],
     [t('receiptMethod'), r.method, <span lang="zxx">{r.method}</span>],
     [t('receiptOpened'), r.createdAt, at(r.createdAt)],

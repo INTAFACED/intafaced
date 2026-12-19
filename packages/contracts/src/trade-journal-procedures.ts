@@ -114,6 +114,8 @@ export const tradeJournalSchema = z.object({
 });
 export type TradeJournal = z.infer<typeof tradeJournalSchema>;
 
+export const TRADE_JOURNAL_NOT_SIGNED = 'trade.journal_wallet_not_own';
+
 const refuse = (map: Record<string, 'BAD_REQUEST' | 'FORBIDDEN' | 'NOT_FOUND' | 'SERVICE_UNAVAILABLE'>): Refusals => Object.freeze(map);
 
 const OWNER = '0x1111111111111111111111111111111111111111';

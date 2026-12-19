@@ -4,6 +4,15 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConvertBounds, OtcConvertQuote } from '../rooms/api';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 type Loadable<T> = { status: 'ready'; data: T } | { status: 'loading' };
 const state = vi.hoisted(() => ({
   bounds: null as Loadable<ConvertBounds> | null,
@@ -65,7 +74,7 @@ const QUOTE: OtcConvertQuote = {
   spreadBps: 25,
   quotedPrice: '200.5',
   userNotional: '100.25',
-  expiresAt: new Date(Date.now() + 60_000).toISOString(),
+  expiresAt: new Date(TEST_NOW_MS + 60_000).toISOString(),
   flow: 'convert',
   settleWindowMs: 45_000,
 } as OtcConvertQuote;

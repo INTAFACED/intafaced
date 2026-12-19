@@ -408,6 +408,43 @@ if (!(await postgresAvailable(URL_PG))) {
       await db.truncateAll();
     },
   );
+
+  // Catches: a payout that failed leaving no mark on the commission, so nobody can tell it is still owed; the callers swallow the error and no type ties the row to the ledger.
+  it('a commission row says owed after a failed payout call, and paid with its ledger transaction after one that works', async () => {
+    await db.truncateAll();
+    const store = new SqlAccrualStore(db.sql);
+    await store.saveRows([row()]);
+    const book = await fundedLedger();
+    const working = affiliatePayoutLedgerOver(book);
+    let down = true;
+    const f = Fastify({ logger: false });
+    registerAffiliateProducerPayout(f, {
+      internalSecret: SECRET,
+      freeze: { frozenIds: async () => new Set<string>() },
+      accounts: accountsOf(),
+      accruals: store,
+      accrualTierLaw: PUBLISHED,
+      programmeDepth: 5,
+      ledger: {
+        ...working,
+        postRecipe: (call) => (down ? Promise.reject(new Error('fetch failed')) : working.postRecipe(call)),
+      },
+    });
+    await f.ready();
+    const rowSays = async () => (await db.sql`SELECT * FROM affiliate_commission_accruals`)[0];
+    try {
+      const failed = await f.inject(signedProducerPost(AFFILIATE_PRODUCER_PAYOUT_PATH, { feeEventId: FEE }));
+      expect(failed.statusCode).toBe(503);
+      expect(await rowSays()).toMatchObject({ payout_status: 'owed', payout_tx_id: null });
+      down = false;
+      const worked = await f.inject(signedProducerPost(AFFILIATE_PRODUCER_PAYOUT_PATH, { feeEventId: FEE }));
+      expect(worked.statusCode).toBe(200);
+      expect(await rowSays()).toMatchObject({ payout_status: 'paid', payout_tx_id: expect.any(String), payout_reason: null });
+      expect(await bal(book, userAvailable(HOP0, ASSET))).toBe('13');
+    } finally {
+      await f.close();
+    }
+  });
 }
 
 describe('issue #4545: HTTP accrue doors refuse conflicting durable terms', () => {

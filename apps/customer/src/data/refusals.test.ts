@@ -184,6 +184,30 @@ describe('wallet withdrawal refusals', () => {
   });
 });
 
+describe('a money move whose answer was lost (#16089)', () => {
+  // Catches: "Nothing was changed. Try again" for a move that may have gone through, so a customer sends twice; the kind is a valid string either way, so types and lint pass.
+  it('never says nothing changed or to try again, and says where to look', () => {
+    const lost = [
+      ...Object.keys(EXACT).filter((code) => code.endsWith('_outcome_unknown')),
+      'bank.ledger_outcome_unknown',
+      'bank.global_outcome_unknown',
+      'bank.bills_outcome_unknown',
+      'pay.rail_outcome_unknown',
+      'pay.ledger_outcome_unknown',
+      'trade.market_outcome_unknown',
+      'never.seen_outcome_unknown',
+      'bank.partner_reply_lost',
+    ];
+    for (const code of lost) {
+      const { title, body, action } = refusalCopy(code, { helpHref: '/help' });
+      expect(`${title} ${body}`, code).not.toMatch(/nothing (was|has|is)|unchanged|again (in|later)|try again|can't be done/i);
+      expect(title, code).toMatch(/checking whether/i);
+      expect(body, code).toMatch(/don't send it again/i);
+      expect(action, code).toEqual({ label: 'Open activity', href: '/money/activity' });
+    }
+  });
+});
+
 describe('customer words', () => {
   it('no banned word is in any message refusals.ts gives, for every code the table sorts (as the E2E run checks)', () => {
     const codes = [
@@ -203,5 +227,23 @@ describe('customer words', () => {
           /unavailable|not connected|restricted|fixture|lifecycle/i,
         );
       }
+  });
+
+  // Catches: raw internal error codes (status.challenge_unset, agents.spend.cap_unset, agents.own.name_unset) falling through as generic unknown or raw keys; strings pass types and lint.
+  it('maps status and agent unset codes to plain human words with no raw code text (project-state decision PR #4930, project-state decision PR #4936)', () => {
+    const challenge = refusalCopy('status.challenge_unset');
+    expect(classifyRefusal('status.challenge_unset')).toBe('statusSubUnset');
+    expect(challenge.title).toBe('Status updates are switched off');
+    expect(`${challenge.title} ${challenge.body}`).not.toContain('status.challenge_unset');
+
+    const cap = refusalCopy('agents.spend.cap_unset');
+    expect(classifyRefusal('agents.spend.cap_unset')).toBe('agentSpendCapUnset');
+    expect(cap.title).toBe('No spend cap is set');
+    expect(`${cap.title} ${cap.body}`).not.toContain('agents.spend.cap_unset');
+
+    const name = refusalCopy('agents.own.name_unset');
+    expect(classifyRefusal('agents.own.name_unset')).toBe('agentNameUnset');
+    expect(name.title).toBe('Name this agent first');
+    expect(`${name.title} ${name.body}`).not.toContain('agents.own.name_unset');
   });
 });

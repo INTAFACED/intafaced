@@ -10,8 +10,10 @@ import {
   expectVenuePrice,
   continueInWallet,
   hyperliquidForThisFile,
+  expectPositionsAsOf,
   openPositionsRoom,
   openVenueDesk,
+  positionsReadTimes,
   recordPerpDesk,
   sameDecimal,
   signedByWhatSigns,
@@ -19,6 +21,7 @@ import {
   testDeposit,
   venueInfo,
   venueMinutePassed,
+  venuePace,
   venueRecord,
 } from './venue.mjs';
 import { moreOrderOptions } from './ticket-more.mjs';
@@ -58,7 +61,7 @@ test.describe.configure({ mode: 'default' });
  * afterAll hooks in the order they are declared).
  */
 test.afterAll(async ({ browser }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(360_000);
   await closeLeftover(browser);
 });
 
@@ -84,7 +87,7 @@ async function closeLeftover(browser) {
     await close.getByRole('button', { name: 'Close 100%', exact: true }).click();
     await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();
     await signed(page);
-    await expect.poll(async () => positionOf(owner), { timeout: 30_000, message: 'the position closed' }).toBeNull();
+    await expect.poll(async () => positionOf(owner), { timeout: pace.within(30_000), message: 'the position closed' }).toBeNull();
     return true;
   } finally {
     await page.close();
@@ -94,6 +97,7 @@ async function closeLeftover(browser) {
 const venue = hyperliquidForThisFile(test, 'J-derivatives-01-hl-orders-venue');
 /** On Hyperliquid (live or replayed) the trading session key signs every order: the wallet signs only the session. */
 const sessionVenue = venue.kind !== 'on';
+const pace = venuePace(test, venue);
 
 /**
  * TEST setup, not a journey step: a verified account and the wallet it signs with, the trader's own key on Hyperliquid
@@ -206,21 +210,11 @@ test.beforeAll(async ({ browser }) => {
 });
 
 /**
- * Live only: when the last step's desk closed. Each step opens the desk again, and a desk opened within the box's venue
- * weight window of the last one has its reads refused ("the box's venue weight is spent"), so its positions room stays
- * empty and the step after an open never sees the position.
- */
-let lastDeskClosed = null;
-test.afterEach(() => {
-  if (venue.kind === 'hl-testnet') lastDeskClosed = Date.now();
-});
-
-/**
  * The desk on BTC-PERP with the wallet connected, and the contract as the venue's own record lists it. Live, the last
  * step's weight window is waited out first.
  */
 async function desk(page) {
-  if (lastDeskClosed !== null) await venueMinutePassed(lastDeskClosed);
+  await pace.ready();
   const read = run.read();
   const s = { ...read, walletKey: venue.key ?? read.walletKey };
   if (!s.account || !s.walletKey) throw new Error(`${J} setup made no account and wallet, so this step has no one to act as`);
@@ -406,7 +400,7 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   // perpetual account's USDC; on the simulator the contract's settle asset).
   expect(settle).toBe(p.lock.asset);
   await expect(line(sheet, 'leverage')).toHaveText(`${LEVERAGE}x, Isolated`);
-  await expect(sheet.getByTestId('venue-test').first()).toHaveText('TEST');
+  await expect(sheet.getByTestId('venue-test')).toHaveCount(0);
   await stepPicture();
 
   // Our builder fee is approved by the wallet itself, once, so the open in #8 asks for no other signature; asked for only
@@ -454,7 +448,7 @@ test(`${J} #8 confirms Open long and signs: the venue opens one position; a doub
   expect(prepares).toHaveLength(1);
   expect(submits).toHaveLength(1);
   expect(wallet.requests.length - signedBefore).toBe(sessionVenue ? 0 : 1);
-  await expect.poll(async () => (await positionOf(owner))?.side ?? null, { timeout: 20_000 }).toBe('long');
+  await expect.poll(async () => (await positionOf(owner))?.side ?? null, { timeout: pace.within(20_000) }).toBe('long');
   const positions = (await venueRecord(owner, '/positions')).value.filter((x) => x.symbol === SYMBOL);
   expect(positions).toHaveLength(1);
   expect(positions[0]).toMatchObject({ symbol: SYMBOL, side: 'long', marginMode: 'isolated', leverageBps: Number(LEVERAGE) * 10_000 });
@@ -469,6 +463,8 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
   stepPicture,
 }) => {
   test.setTimeout(240_000);
+  const from = Date.now();
+  const reads = positionsReadTimes(page);
   const { owner, market } = await desk(page);
   const room = page.getByTestId('venue-positions');
   await expect(row(page)).toBeVisible({ timeout: 20_000 });
@@ -490,12 +486,10 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
   expect(p.leverageBps).toBe(Number(LEVERAGE) * 10_000);
   expect(p.marginMode).toBe('isolated');
   await expect(row(page).locator('[data-cell="leverage"]')).toHaveText(`${LEVERAGE}x Isolated`);
-  // The as-of line names a time, not only the words: the day and the time to the second, as the app writes an event's
-  // time (VenueKit useAsOfText).
-  await expect(room.getByTestId('venue-as-of')).toHaveText(
-    /^As of (Today|Yesterday|\d{1,2} [A-Z][a-z]{2,3}(?: \d{4})?), \d{2}:\d{2}:\d{2}(?: UTC(?:\+8)?)?$/,
-  );
-  await expect(room.getByTestId('venue-test').first()).toHaveText('TEST');
+  // The as-of line names the venue's own time: the asOf of a positions read the desk made in this step, written to the
+  // second as the app writes an event's time (VenueKit useAsOfText).
+  await expectPositionsAsOf(page, room, reads, from);
+  await expect(room.getByTestId('venue-test')).toHaveCount(0);
   // The step's picture is of the positions room, every figure the step names whole in it.
   await openPositionsRoom(page, row(page), ['size', 'entry', 'mark', 'unrealised', 'margin', 'leverage', 'liquidation']);
   await stepPicture();
@@ -554,7 +548,10 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
   expect(wallet.requests.length - signedBefore).toBe(sessionVenue ? 0 : 1);
   const first = await submits[0];
   await expect
-    .poll(async () => sameDecimal((await positionOf(owner))?.size ?? '0', rest), { timeout: 20_000, message: `${rest} left open` })
+    .poll(async () => sameDecimal((await positionOf(owner))?.size ?? '0', rest), {
+      timeout: pace.within(20_000),
+      message: `${rest} left open`,
+    })
     .toBe(true);
 
   // The first close's signed submit sent again, as a lost answer's retry would send it: the door answers the first close's
@@ -577,7 +574,7 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
   await close.getByRole('button', { name: 'Close 100%', exact: true }).click();
   await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();
   await signed(page);
-  await expect.poll(async () => positionOf(owner), { timeout: 30_000, message: 'the position closed' }).toBeNull();
+  await expect.poll(async () => positionOf(owner), { timeout: pace.within(30_000), message: 'the position closed' }).toBeNull();
   await expect(row(page)).toHaveCount(0, { timeout: 20_000 });
 
   // Two closes, each its own order with its own close id: 40 percent, then the rest, together the whole position. The

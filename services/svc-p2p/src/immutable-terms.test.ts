@@ -47,7 +47,7 @@ async function seed(sql: TestDatabase['sql'], status: 'created' | 'escrowed' = '
   await sql`INSERT INTO p2p.offers (id, maker_id, side, asset, fiat_currency, price_type, price, min_amt, max_amt, total_amt, remaining_amt, methods)
     VALUES (${OFFER}, ${SELLER}, 'sell', 'USDT', 'USD', 'fixed', '1', '10', '500', '500', '400', '["sepa"]')`;
   await sql`INSERT INTO p2p.p2p_trades (id, offer_id, taker_id, maker_id, seller_id, buyer_id, asset, fiat_currency, amount, price, fiat_amount, method, fee_bps, status, deadline_at, escrowed_at)
-    VALUES (${TRADE}, ${OFFER}, ${BUYER}, ${SELLER}, ${SELLER}, ${BUYER}, 'USDT', 'USD', '100', '1', '100', 'sepa', 100, ${status}, now() + interval '1 hour', ${status === 'created' ? null : new Date()})`;
+    VALUES (${TRADE}, ${OFFER}, ${BUYER}, ${SELLER}, ${SELLER}, ${BUYER}, 'USDT', 'USD', '100', '1', '100', 'sepa', 100, ${status}, now() + interval '1 hour', ${status === 'created' ? null : new Date('2026-06-01T00:00:00.000Z')})`;
   await sql`INSERT INTO p2p.payment_instruments (id, owner_id, method_id, country, fiat_currency, label, details, fingerprint, status)
     VALUES (${INSTRUMENT}, ${SELLER}, 'sepa', 'DE', 'USD', 'Fixture', '{"account_reference":"original"}', ${'a'.repeat(64)}, 'active')`;
   await sql`INSERT INTO p2p.trade_payment_instruments (trade_id, instrument_id, owner_id, method_id, country, fiat_currency, label, details, fingerprint)
@@ -687,7 +687,7 @@ describe('native P2P original terms and decisions', () => {
           });
         expect(
           (
-            await legacy.sql`SELECT to_jsonb(t) - 'original_terms_claimed_at' - 'escrow_lock_attempts' - 'escrow_lock_attempted_at' - 'terms_snapshot' - 'non_instant' - 'settlement_window_seconds' - 'cash_release_seconds' - 'shared_from' - 'release_window_seconds' - 'escrow_kind' - 'contract_chain_id' - 'contract_token' - 'contract_units' - 'contract_buyer_wallet' - 'contract_dispute_window_seconds' - 'contract_deal_id' - 'contract_seller_wallet' AS terms FROM p2p.p2p_trades t`
+            await legacy.sql`SELECT to_jsonb(t) - 'original_terms_claimed_at' - 'escrow_lock_attempts' - 'escrow_lock_attempted_at' - 'terms_snapshot' - 'non_instant' - 'settlement_window_seconds' - 'cash_release_seconds' - 'shared_from' - 'release_window_seconds' - 'escrow_kind' - 'contract_chain_id' - 'contract_token' - 'contract_units' - 'contract_buyer_wallet' - 'contract_dispute_window_seconds' - 'contract_payment_window_seconds' - 'contract_escrow' - 'contract_deal_id' - 'contract_seller_wallet' - 'contract_judge' AS terms FROM p2p.p2p_trades t`
           )[0]?.terms,
         ).toEqual(original);
         const row = (

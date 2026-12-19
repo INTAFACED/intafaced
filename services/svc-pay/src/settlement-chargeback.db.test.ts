@@ -85,8 +85,9 @@ describe('a dispute on a payment frozen into a pending settlement', { timeout: 3
       getTx: (txId) => base.getTx(txId),
       getTxByKey: (key) => base.getTxByKey(key),
     };
-    const card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
+    const card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300, now: () => new Date('2026-06-01T00:00:00.000Z') });
     pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([card]), {
+      now: () => new Date('2026-06-01T00:00:00.000Z'),
       payoutDestinations: memoryPayoutDestinations(),
       linkDefaultTtlDays: 30,
       linkMaxTtlDays: 365,
@@ -103,7 +104,7 @@ describe('a dispute on a payment frozen into a pending settlement', { timeout: 3
 
   function signed(payload: Record<string, unknown>) {
     const body = JSON.stringify(payload);
-    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const timestamp = Math.floor(Date.parse('2026-06-01T00:00:00.000Z') / 1000).toString();
     return {
       headers: { 'x-sandbox-signature': signPayload(SECRET, timestamp, body), 'x-sandbox-timestamp': timestamp },
       body,
@@ -129,8 +130,8 @@ describe('a dispute on a payment frozen into a pending settlement', { timeout: 3
   const window = () => ({
     window: 'w-dispute-pending',
     assetId: 'USDT',
-    from: new Date(Date.now() - 24 * 3600_000),
-    to: new Date(Date.now() + 24 * 3600_000),
+    from: new Date(0),
+    to: new Date('2099-01-01T00:00:00Z'),
   });
 
   it('refuses to post the frozen gross, so other payments keep their clearing', async () => {

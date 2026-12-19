@@ -62,6 +62,7 @@ const participants = {
   }),
 };
 
+const BASE_NOW = Date.parse('2040-01-01T00:00:00.000Z');
 const TERMS: CampaignPool = { activityAsset: 'USDC', dailySlice: '1', perUserCap: '0.5', minBalance: '10', daySeconds: DAY_SECONDS };
 let started: number;
 let names = 0;
@@ -103,7 +104,7 @@ beforeEach(async () => {
   if (!db) return;
   await db.sql`TRUNCATE campaigns.campaigns, campaigns.participations, campaigns.reward_intents, campaigns.redemption_attempts,
     campaigns.pool_days, campaigns.pool_day_shares, campaigns.audit_log CASCADE`;
-  started = Date.now() - 25 * MIN;
+  started = BASE_NOW - 25 * MIN;
   book = new MemoryLedger();
   const ledger: MemoryLedgerBook = {
     post: async (request: PostRequest) => {
@@ -127,13 +128,15 @@ beforeEach(async () => {
     rewardCeiling: { perCampaign: parseAmount('100'), total: parseAmount('1000') },
   });
   clock = null;
-  campaigns = new CampaignService({ sql: db.sql, timeZone: () => 'UTC', participants });
+  campaigns = new CampaignService({ sql: db.sql, timeZone: () => 'UTC', participants, now: () => new Date(clock ?? BASE_NOW) });
   fills = new Map();
   balances = new Map();
   const equity: EquitySource = {
     equity: async (userId) => {
       const b = balances.get(userId) ?? '100';
-      return b === 'unread' ? { unread: 'trade.venue.venue_down' } : { venueId: 'test-venue', asOf: new Date().toISOString(), equity: b };
+      return b === 'unread'
+        ? { unread: 'trade.venue.venue_down' }
+        : { venueId: 'test-venue', asOf: new Date(clock ?? BASE_NOW).toISOString(), equity: b };
     },
   };
   pools = new PoolService({
@@ -144,12 +147,12 @@ beforeEach(async () => {
         const list = fills.get(userId) ?? [];
         return list === 'unread'
           ? { unread: 'trade.venue.venue_down' }
-          : { venueId: 'test-venue', asOf: new Date().toISOString(), fills: list };
+          : { venueId: 'test-venue', asOf: new Date(clock ?? BASE_NOW).toISOString(), fills: list };
       },
     },
     equity,
     payDecimals: PAY_DECIMALS,
-    now: () => new Date(clock ?? Date.now()),
+    now: () => new Date(clock ?? BASE_NOW),
   });
 });
 

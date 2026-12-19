@@ -11,6 +11,8 @@ import { AccountInfo } from './DeskAccount';
 import { PerpsChart } from './PerpsChart';
 import { DeskSettingsProvider } from './desk-settings';
 import type { VenueMarketsRead } from '../../../charts';
+import { setDefaultPoller, type Poller } from '../../../../data/poll';
+import type { Resource } from '../../../../shared/resource';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 
@@ -74,40 +76,86 @@ const candle = (hour: number, open: string, close: string) => ({
 });
 
 let dayTicker: Record<string, unknown> | undefined;
-vi.mock('../../../../data', async (original) => ({
-  ...(await original<typeof import('../../../../data')>()),
-  useVenueTickers: () => ({ status: 'ready', asOf: 0, data: { value: dayTicker ? { 'BTC-PERP': dayTicker } : {} } }),
-}));
 let reads: Record<string, unknown>;
 let asked: string[];
 let failing: Set<string>;
 let chartMarketsRead: VenueMarketsRead;
 let ownerReads: Array<{ symbol: string | null; enabled: boolean }>;
-vi.mock('../../../charts/screen/venue-charts', async (original) => ({
-  ...(await original<typeof import('../../../charts')>()),
-  useVenueChartMarkets: () => chartMarketsRead,
-}));
-vi.mock('../../../charts/screen/owner-values', async (original) => ({
-  ...(await original<typeof import('../../../charts')>()),
-  useChartOwnerValues: (symbol: string, enabled = true) => {
-    ownerReads.push({ symbol, enabled });
-    return { status: 'loading' };
-  },
-  useChartOwnerCounts: (enabled = true) => {
-    ownerReads.push({ symbol: null, enabled });
-    return { status: 'loading' };
-  },
-}));
-vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => ({ ...real.currentPreferences(), timeZone: 'UTC' }) };
-});
+const LOADING = { status: 'loading' as const };
+const VENUE_OFF = { status: 'ready' as const, data: { kind: 'off' as const }, asOf: 0 };
+const snapCache = new Map<string, { sig: string; value: unknown }>();
+function stableSnap(slot: string, value: unknown) {
+  const sig = JSON.stringify(value);
+  const prev = snapCache.get(slot);
+  if (prev && prev.sig === sig) return prev.value;
+  snapCache.set(slot, { sig, value });
+  return value;
+}
+function marketsSnap() {
+  if (chartMarketsRead.status === 'loading') return LOADING;
+  if (chartMarketsRead.status === 'off') return VENUE_OFF;
+  if (chartMarketsRead.status === 'error') return chartMarketsRead;
+  const d = chartMarketsRead.data;
+  const value =
+    d.markets.length > 0
+      ? d.markets
+      : d.deskMarkets.map((m) => ({
+          symbol: m.symbol,
+          kind: 'perpetual' as const,
+          baseAsset: m.base,
+          quoteAsset: m.quote,
+          tickSize: m.tickSize,
+          lotSize: m.lotSize,
+          status: 'trading' as const,
+        }));
+  return stableSnap('markets', {
+    status: 'ready',
+    data: {
+      kind: 'venue',
+      read: {
+        venueId: d.venueId,
+        venueName: d.venueName,
+        test: d.test,
+        intervals: d.intervals,
+        asOf: new Date(d.asOf).toISOString(),
+        value,
+      },
+    },
+    asOf: d.asOf,
+  });
+}
+const testPoller: Poller = {
+  source: ((key: string) => ({
+    subscribe: () => () => undefined,
+    getSnapshot: () => {
+      if (key === 'venue-tickers')
+        return stableSnap('tickers', { status: 'ready', asOf: 0, data: { value: dayTicker ? { 'BTC-PERP': dayTicker } : {} } });
+      if (key === 'venue-chart-markets') return marketsSnap();
+      if (key === 'chart-owner-values') {
+        ownerReads.push({ symbol: null, enabled: true });
+        return LOADING;
+      }
+      if (key.startsWith('chart-owner-values:')) {
+        ownerReads.push({ symbol: key.slice('chart-owner-values:'.length), enabled: true });
+        return LOADING;
+      }
+      return LOADING;
+    },
+  })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
+const reload = vi.fn();
+const loadingResource = <T,>() => ({ resource: LOADING as Resource<T>, reload });
 const sent = vi.fn();
 
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  setDefaultPoller(testPoller);
+  snapCache.clear();
   localStorage.clear();
   asked = [];
   failing = new Set();
@@ -141,6 +189,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  setDefaultPoller(null);
 });
 
 const layers = (patch: Partial<ChartLayers> = {}): ChartLayers => ({
@@ -159,6 +208,7 @@ const draw = (l: ChartLayers, hideBalances = false, market: VenueMarket = BTC) =
   act(() =>
     root.render(
       <TestVenueProvider
+        resource={loadingResource}
         read={(_load: unknown, key: string) => {
           asked.push(key);
           if (failing.has(key))
@@ -320,6 +370,24 @@ describe('the perp chart panel', () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
+  // Catches: the book's price key named for the price alone ("Use 60,031 on the ticket") while a press sets the side, puts the
+  // ladder's size over the size typed on the ticket and opens the review; types and the fill tests never read the name.
+  it('a book price and the last price are named for what they do: the side, the ladder’s size and the review, not the price alone (#16073)', () => {
+    const l = layers();
+    draw(l);
+    const prices = [...host.querySelectorAll<HTMLElement>('[data-testid="perps-book-price"]')];
+    const name = (price: string) =>
+      prices
+        .find((p) => p.textContent === price)!
+        .querySelector('button')!
+        .getAttribute('aria-label');
+    expect(name('60,031')).toBe('Long 0.01 BTC at 60,031: opens the review on the ticket');
+    expect(name('60,029')).toBe('Short 0.01 BTC at 60,029: opens the review on the ticket');
+    expect(byId('perps-book-last').getAttribute('aria-label')).toMatch(
+      /^Long 0\.01 BTC at the last price, [\d,.]+: opens the review on the ticket$/,
+    );
+  });
+
   it("the book's Long limit key fills a buy at the best ask it shows, with the ladder's size; nothing goes to the venue (#13287)", () => {
     const l = layers();
     draw(l);
@@ -410,7 +478,7 @@ describe('the perp chart panel', () => {
     draw(layers({ flatten: { hold, letGo } }));
     const key = byId('perps-book-flatten') as HTMLButtonElement;
     expect(key.disabled).toBe(false);
-    expect(key.getAttribute('aria-label')).toBe('Hold to close and cancel open on BTC-PERP');
+    expect(key.getAttribute('aria-label')).toBe('Hold to review closing everything on BTC-PERP');
     act(() => key.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
     expect(hold).toHaveBeenCalledTimes(1);
     expect(byId('perps-book-flatten').hasAttribute('data-holding')).toBe(true);
@@ -439,7 +507,7 @@ describe('the perp chart panel', () => {
     draw(layers({ flatten: { hold, letGo } }));
     expect(host.querySelector('[data-testid="perps-book-head-flatten"]'), 'the book head draws the Flatten square').not.toBeNull();
     expect(head().disabled).toBe(false);
-    expect(head().getAttribute('aria-label')).toBe('Hold to close and cancel open on BTC-PERP');
+    expect(head().getAttribute('aria-label')).toBe('Hold to review closing everything on BTC-PERP');
     act(() => head().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
     expect(hold).toHaveBeenCalledTimes(1);
     act(() => head().dispatchEvent(new PointerEvent('pointerup', { bubbles: true })));
@@ -508,6 +576,7 @@ describe('the perp chart panel', () => {
       act(() =>
         root.render(
           <TestVenueProvider
+            resource={loadingResource}
             read={(_load: unknown, key: string) => {
               asked.push(key);
               if (failing.has(key))
@@ -557,6 +626,7 @@ describe('the perp chart panel', () => {
       act(() =>
         root.render(
           <TestVenueProvider
+            resource={loadingResource}
             read={(_load: unknown, key: string) => {
               asked.push(key);
               if (failing.has(key))
@@ -799,6 +869,7 @@ describe('the perp chart panel', () => {
     act(() =>
       root.render(
         <TestVenueProvider
+          resource={loadingResource}
           read={(_load: unknown, key: string) => {
             asked.push(key);
             if (failing.has(key))
@@ -870,6 +941,7 @@ describe('the perp chart panel', () => {
       act(() =>
         root.render(
           <TestVenueProvider
+            resource={loadingResource}
             read={(_load: unknown, key: string) => {
               asked.push(key);
               if (failing.has(key))
@@ -922,6 +994,7 @@ describe('the spot desk’s chart (#12919)', () => {
     act(() =>
       root.render(
         <TestVenueProvider
+          resource={loadingResource}
           read={(_load: unknown, key: string) => {
             asked.push(key);
             if (failing.has(key))

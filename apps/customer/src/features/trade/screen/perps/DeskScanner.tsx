@@ -58,7 +58,6 @@ import {
 } from '../../screener/model';
 import { useScreenMarkets, useTimeframeChanges, type Cell } from '../../screener/reads';
 import { screenerCopy } from '../../screener/screener-copy';
-import { TestMark } from '../../venue/VenueKit';
 import { useWatchlists } from '../../../watchlists';
 import { pairOf } from '../desk/market';
 import { DeskIcon } from './desk-icons';
@@ -207,7 +206,6 @@ function ScanResults({
   selected,
   pick,
   applied,
-  status,
 }: ScanResultsProps) {
   const { t } = scannerCopy.useCopy();
   const s = screenerCopy.useCopy().t;
@@ -395,9 +393,7 @@ function ScanResults({
             mode="pro"
           />
         )}
-        <p className="pds-note">
-          <TestMark test={status.test} />
-        </p>
+        <p className="pds-note"></p>
       </div>
     </>
   );

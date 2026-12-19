@@ -180,8 +180,8 @@
     display: none;
   }
 }
-/* The app's own keys in this bar: the notifications at the icons' measure, the account as the redesign's round one. */
-:where(.rd) .topbar .tb-icon-button {
+/* The shell's keys in this bar (app/products/desk): the notifications at the icons' measure, the account as the redesign's round one. */
+:where(.rd) .topbar .ds-icon-button {
   inline-size: 2rem;
   block-size: 2rem;
   color: color-mix(in srgb, var(--lit-text-1) 56%, var(--lit-text-2));
@@ -192,12 +192,12 @@
 }
 /* Signed out, the app's Sign in and Sign up sit in the room the lone sign-in and its lead had: the bar's end takes its
    width from the layout tabs, so a wider pair would push the last tab under the strip's fade (issue 14462). */
-:where(.rd) .topbar-account:not(:has(.tb-account)) {
+:where(.rd) .topbar-account:not(:has(.ds-account)) {
   gap: var(--if-space-1);
   margin-inline-start: var(--if-space-1);
 }
 /* Something unread is the redesign's dot; the count is in the key's name. */
-:where(.rd) .topbar .tb-badge {
+:where(.rd) .topbar .ds-badge {
   inset: auto 0.5rem 0.4375rem auto;
   min-width: 0;
   width: 0.3125rem;
@@ -206,14 +206,14 @@
   background: var(--green);
   font-size: 0;
 }
-:where(.rd) .topbar .tb-links-key {
+:where(.rd) .topbar .ds-links-key {
   display: flex;
   align-items: center;
   gap: 0.1875rem;
   min-height: 1.875rem;
   color: var(--text);
 }
-:where(.rd) .topbar .tb-links {
+:where(.rd) .topbar .ds-links {
   inset-inline: 0 auto;
 }
 :where(.rd) .widget-chrome[data-grip] {

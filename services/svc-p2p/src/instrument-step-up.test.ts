@@ -78,8 +78,8 @@ function identity() {
         requesterId: row.userId,
         approverId: row.userId,
         policyVersion: 'v1',
-        createdAt: new Date().toISOString(),
-        expiresAt: new Date(Date.now() + 300_000).toISOString(),
+        createdAt: '2026-06-01T00:00:00.000Z',
+        expiresAt: '2099-01-01T00:00:00.000Z',
         status: 'CONSUMED',
         operationId: input.approvalId,
         kind: 'same_person',
@@ -157,7 +157,7 @@ describe('svc-p2p payment-method confirmation (P-ads-merchant-18, J-p2p-04 #3)',
       scopes: ['p2p:read', 'p2p:write'],
       tier: 'basic',
       mfa: false,
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: new Date('2099-01-01T00:00:00Z'),
     } as Principal;
     const raw = encodePrincipal(principal);
     return createP2pRouter(p2p, instruments, undefined, {

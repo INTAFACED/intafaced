@@ -3,13 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
-const FROZEN = new Set([
-  'tooling/ci/brand-scan.mjs',
-  'tooling/ci/dependency-audit.mjs',
-  'tooling/ci/look-gate/look-gate.mjs',
-  'tooling/ci/secret-rotation-readiness-scan.mjs',
-  'tooling/scripts/matching-ledger-load-test.mjs',
-]);
+const FROZEN = new Set(['tooling/ci/brand-scan.mjs', 'tooling/ci/dependency-audit.mjs', 'tooling/ci/look-gate/look-gate.mjs']);
 
 const FLAG = /['"]--self-test['"]/;
 const SCRIPT = /^tooling\/.+\.mjs$/;

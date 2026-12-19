@@ -40,7 +40,7 @@ export { BETA_SLOT };
 export const BETA_LINK = `http://localhost:${3210 + 1000 * BETA_SLOT}/`;
 export const MAILBOX_PORT = 6290;
 const MAILBOX_LINK = `http://localhost:${MAILBOX_PORT}/`;
-const BANNER_MARK = 'not real money';
+const BANNER_MARK = 'data-money-mode="test"';
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 export function reservedHost(host) {
   if (/^(192\.0\.2|198\.51\.100|203\.0\.113)\.\d{1,3}$/.test(host)) return true;
@@ -102,6 +102,13 @@ const betaStackSettings = (ceiling) =>
     LOCAL_STACK_LIVE_TEST_NETWORK: 'on',
     LOCAL_STACK_DESK_OUTSIDE_SOURCES: 'on',
     LOCAL_STACK_TEST_MARKETS: 'off',
+    LOCAL_STACK_HOSTS: 'off',
+    LOCAL_STACK_SUPPORT_OFFICIAL_CHANNELS: 'off',
+    LOCAL_STACK_SUPPORT_MULE_POLICY: 'off',
+    LOCAL_STACK_TRADE_DEVELOPER_HOSTS: 'off',
+    LOCAL_STACK_TRADE_DEVELOPER_REGIONAL_RULE: 'off',
+    LOCAL_STACK_TRADE_DEVELOPER_DATA_TERMS: 'off',
+    LOCAL_STACK_TRADE_DEVELOPER_BOT_POLICY: 'off',
     LOCAL_STACK_VALUATION_PRICES: 'test',
     LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: walletProviderFor(ceiling),
     LOCAL_STACK_EMBEDDED_WALLET_WALKERS: AGENTS_INVITE_PREFIX,
@@ -654,6 +661,7 @@ const limitPaths = (paths) => ({
   venueLog: path.join(paths.state, 'logs', 'test-venue.log'),
   protocolLog: path.join(paths.state, 'logs', 'protocol.log'),
   backupRecord: backupPaths(paths.root).record,
+  backupOffBox: backupPaths(paths.root).offBox,
 });
 
 export async function recordLimits(paths, deps = {}) {
@@ -705,11 +713,11 @@ export function moveDue({ testers, invited = testers, now, updatedAt, at = BETA_
   if (!testers)
     return {
       due: true,
-      why: invited ? `with each merge: ${invited} invited, none seen in the last 24 hours` : 'with each merge: nobody is invited yet',
+      why: invited ? `with each merge: ${invited} invited, none used the app in the last hour` : 'with each merge: nobody is invited yet',
     };
   const moved = Date.parse(updatedAt ?? '');
   if (!Number.isFinite(moved) || moved < last) return { due: true, why: `at the daily slot, ${at} UTC` };
-  const who = `${testers} invited tester${testers === 1 ? '' : 's'} seen in the last 24 hours`;
+  const who = `${testers} invited tester${testers === 1 ? '' : 's'} used the app in the last hour`;
   return { due: false, why: `${who}: main waits for the daily slot at ${at} UTC (beta-host.mjs move moves it now)` };
 }
 
@@ -752,7 +760,8 @@ export function moneyGate({ sha, served, runOf, historyOf, money }) {
   const before = th.runs[s.id]?.passed ?? historyOf(s)?.runs?.[s.id]?.passed;
   if (!Array.isArray(before))
     return { ok: false, why: `run ${s.run_number} on the build served, ${short(served)}, stored no passes (${HISTORY_FILE})` };
-  const lost = moneyLost(before, passed, money);
+  const { leftForNight = [] } = th.runs[t.id];
+  const lost = moneyLost(before, [...passed, ...leftForNight], money);
   if (!lost.length) return { ok: true, why: `run ${t.run_number} passes every money step run ${s.run_number} on the build served passed` };
   const named = `${lost.slice(0, 5).join(', ')}${lost.length > 5 ? ` and ${lost.length - 5} more` : ''}`;
   return {

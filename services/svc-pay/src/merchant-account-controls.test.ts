@@ -1,7 +1,7 @@
 import { truncatePayForTest } from './payment-events-test-reset.js';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
-import { beforeAll, beforeEach, afterAll, describe, it, expect } from 'vitest';
+import { beforeAll, beforeEach, afterAll, describe, it, expect, afterEach, vi } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { accountControlResultSchema, type AccountControlInput, type Context } from '@intafaced/contracts';
 import { MerchantAccountControls, MerchantControlError } from './merchant-account-controls.js';
@@ -10,10 +10,19 @@ import type { IdentityOperationDecisionPort } from '@intafaced/contracts';
 import { SESSION_SCOPES, issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import { createMerchantStateRouter } from './merchant-state-router.js';
 import type { MerchantStateService } from './merchant-state-service.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 const founders: [string, string] = [randomUUID(), randomUUID()];
 function context(userId: string = founders[0]!, scopes: string[] = [...SESSION_SCOPES]): Context {
   return {
-    principal: { userId, sub: userId, sid: randomUUID(), scopes, mfa: true, tier: 'full', expiresAt: new Date(Date.now() + 60000) },
+    principal: { userId, sub: userId, sid: randomUUID(), scopes, mfa: true, tier: 'full', expiresAt: new Date(TEST_NOW_MS + 60000) },
     service: null,
     region: 'ID',
     requestId: randomUUID(),
@@ -241,7 +250,7 @@ describe('merchant founder controls real PostgreSQL', () => {
           intent: input.intent,
           grantId: randomUUID(),
           identityVersion: '1',
-          decidedAt: new Date().toISOString(),
+          decidedAt: new Date(TEST_NOW_MS).toISOString(),
         };
       },
     };
@@ -263,7 +272,7 @@ describe('merchant founder controls real PostgreSQL', () => {
             intent: input.intent,
             grantId: randomUUID(),
             identityVersion: '1',
-            decidedAt: new Date().toISOString(),
+            decidedAt: new Date(TEST_NOW_MS).toISOString(),
           };
           throw new Error('Lost acknowledgement');
         }
@@ -299,7 +308,7 @@ describe('merchant founder controls real PostgreSQL', () => {
         status: 'cancelled',
         intent: input.intent,
         code: 'admission.cancelled',
-        decidedAt: new Date().toISOString(),
+        decidedAt: new Date(TEST_NOW_MS).toISOString(),
       }),
     };
     const record = await preparedPayout(id, port);
@@ -355,11 +364,10 @@ describe('merchant founder controls real PostgreSQL', () => {
       changed = true;
       return r;
     });
-    for (let n = 0; n < 100; n++) {
+    for (let n = 0; n < 2_000; n++) {
       const rows =
         await db.sql`SELECT count(*)::int AS count FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%FOR UPDATE%'`;
       if (Number(rows[0]?.count) > 0) break;
-      await new Promise((r) => setTimeout(r, 10));
     }
     expect(changed).toBe(false);
     release();
@@ -444,7 +452,7 @@ describe('merchant founder controls real PostgreSQL', () => {
         target,
         action: 'restrict',
         reason: 'Pre-existing flood row',
-        occurredAt: new Date().toISOString(),
+        occurredAt: new Date(TEST_NOW_MS).toISOString(),
         outcome: 'refused',
         changed: false,
         actorUserId: actorId,

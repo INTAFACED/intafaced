@@ -11,7 +11,7 @@ import type { VenueMode } from '../use-venue-mode';
 import { draftId, keys, type VenuePosition, type VenueUp } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { DeskSessionLine, DeskSessionProvider } from '../venue/VenueSession';
-import { OutcomeLine, TestMark, VenueFrame } from '../venue/volt/VoltVenue';
+import { OutcomeLine, VenueFrame } from '../venue/volt/VoltVenue';
 import { WalletBar, keepsDraft, useOwner, useVenueActions, useVenueApi, type ActionResult, type RunAction } from '../venue/VenueKit';
 import {
   cancelBatches,
@@ -38,7 +38,6 @@ export function VenueRisk({ mode }: { mode: Extract<VenueMode, { mode: 'on' }> }
         figures={[]}
         actions={
           <div className="lt-stack">
-            <TestMark test={status.test} />
             <WalletBar />
           </div>
         }

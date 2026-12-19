@@ -3,12 +3,21 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { Principal } from '@intafaced/auth';
 import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import { MemoryMerchantWebhookStore, MerchantWebhookService } from './merchant-webhooks.js';
 import { PayError, type PayService } from './payment-service.js';
 import { registerPublicPayRest } from './public-rest.js';
 import { verifySignature } from './rails/webhook-signature.js';
 import { MemoryRestIdempotencyStore } from './rest-idempotency.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const TEST_RETRY_SCHEDULE = [60, 300, 1_800, 7_200, 43_200, 86_400, 86_400] as const;
 
@@ -25,7 +34,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: ['pay:read', 'pay:write', 'pay:refund'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }
@@ -121,8 +130,8 @@ describe('D26-P1-P7 Done bar — surface + webhooks + sandbox', () => {
     const webhooks = new MerchantWebhookService(store, {
       retryScheduleSeconds: TEST_RETRY_SCHEDULE,
       allowLocalHttp: true,
-      disableAfterFailures: 1,
-      maxAttempts: 4,
+      disableAfterSeconds: 0,
+      maxAttempts: 1,
     });
     app = Fastify({ logger: false });
     await registerPublicPayRest(app, {
@@ -254,7 +263,7 @@ describe('D26-P1-P7 Done bar — surface + webhooks + sandbox', () => {
 
     const dashboard = await app.inject({
       method: 'GET',
-      url: `/v1/webhook-deliveries?merchantId=${MERCHANT}&status=failed&limit=50`,
+      url: `/v1/webhook-deliveries?merchantId=${MERCHANT}&status=dead&limit=50`,
       headers: signed(),
     });
     expect(dashboard.statusCode).toBe(200);

@@ -1,8 +1,17 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { createNotifyRouter } from './router.js';
 import { type NotifyService } from './notify-service.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
 
@@ -21,7 +30,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: ['notify:read', 'notify:write'],
     tier: 'none',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }

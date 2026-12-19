@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
@@ -6,6 +6,15 @@ import { createEdgeContext, encodePrincipal, serviceAuthHeadersForBody, signPrin
 import { AuthError, type AuthService } from './auth-service.js';
 import { createApiKeyAttributionRouter } from '../api-key-attribution-router.js';
 import { installApiKeyAttribution } from './four-eyes.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const EDGE_SECRET = 'identity-api-key-attribution-public-door-secret-32';
 const INTERNAL_SECRET = 'identity-api-key-attribution-internal-secret-32';
@@ -38,7 +47,7 @@ function principal(scopes = ['identity:read', 'identity:write'], userId = USER):
     scopes,
     tier: 'none',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
 }
 

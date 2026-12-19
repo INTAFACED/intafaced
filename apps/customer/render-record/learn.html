@@ -1,7 +1,7 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell" tabindex="-1">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
@@ -15,8 +15,10 @@
 </a>
 <nav aria-label="Main navigation">
 <a href="/home">Home</a>
+<a href="/trade">Trade</a>
 <a href="/money">Money</a>
 <a href="/uc/account" aria-current="page">Account</a>
+<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
 <span class="app-topbar-l__space">
 </span>
@@ -40,11 +42,6 @@
 <span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
 </span>
 </button>
-<a class="app-key app-key--lime" href="/trade/futures">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>Trade</a>
 <div class="tb-account">
 <button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">TE</span>
@@ -160,7 +157,7 @@
 </section>
 </div>
 <div class="app-c4 app-col">
-<section class="app-panel" data-testid="help-requests">
+<section class="app-ledger-list" data-testid="help-requests">
 <div class="app-panel__head">
 <h2 class="app-head">
 <a href="/support/tickets">My requests</a>
@@ -274,7 +271,7 @@
 <path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
 </path>
 </svg>Home</a>
-<a href="/trade/futures">
+<a href="/trade">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>

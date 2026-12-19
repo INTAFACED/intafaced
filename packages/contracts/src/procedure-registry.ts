@@ -408,6 +408,7 @@ import * as m_trade_rfq_procedures from './trade-rfq-procedures.js';
 import * as m_trade_risk_alerts_procedures from './trade-risk-alerts-procedures.js';
 import * as m_trade_signals_procedures from './trade-signals-procedures.js';
 import * as m_trade_staff_access_procedures from './trade-staff-access-procedures.js';
+import * as m_trade_venue_convert_procedures from './trade-venue-convert-procedures.js';
 import * as m_trade_venue_demo_procedures from './trade-venue-demo-procedures.js';
 import * as m_trade_venue_order_labels_procedures from './trade-venue-order-labels-procedures.js';
 import * as m_ws_procedures from './ws-procedures.js';
@@ -1810,6 +1811,7 @@ const part_identity_affiliates_procedures: readonly ProcedureRecord[] = [
   m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MY_LAPSE,
   m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MY_ANCESTORS,
   m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MY_ACCRUALS,
+  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_UNPAID_COMMISSIONS,
   m_identity_affiliates_procedures.IDENTITY_AFFILIATES_SHARE_STATS,
   m_identity_affiliates_procedures.IDENTITY_AFFILIATES_SHARE_TAG,
   m_identity_affiliates_procedures.IDENTITY_AFFILIATES_ATTACH_WINDOW,
@@ -2120,6 +2122,7 @@ const part_identity_security_log_procedures: readonly ProcedureRecord[] = [m_ide
 
 const part_identity_self_freeze_manage_procedures: readonly ProcedureRecord[] = [
   m_identity_self_freeze_manage_procedures.IDENTITY_SELF_FREEZE_MANAGE_WAIT,
+  m_identity_self_freeze_manage_procedures.IDENTITY_SELF_FREEZE_MANAGE_ASK,
   m_identity_self_freeze_manage_procedures.IDENTITY_SELF_FREEZE_MANAGE_LIFT,
 ];
 
@@ -2552,6 +2555,8 @@ const part_p2p_disputes_procedures: readonly ProcedureRecord[] = [
   m_p2p_disputes_procedures.P2P_DISPUTES_BACKLOG,
   m_p2p_disputes_procedures.P2P_DISPUTES_LIST,
   m_p2p_disputes_procedures.P2P_DISPUTES_ESCALATE,
+  m_p2p_disputes_procedures.P2P_DISPUTES_RESOLVE,
+  m_p2p_disputes_procedures.P2P_DISPUTES_CONTRACT_RULING,
   m_p2p_disputes_procedures.P2P_DISPUTES_GET,
   m_p2p_disputes_procedures.P2P_DISPUTES_OPEN,
   m_p2p_disputes_procedures.P2P_DISPUTES_APPEND_EVIDENCE,
@@ -2910,6 +2915,7 @@ const part_pay_merchant_ops_procedures: readonly ProcedureRecord[] = [
   m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_CREATE,
   m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_UPDATE,
   m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_DISABLE,
+  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_ENABLE,
   m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET,
   m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY,
   m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER,
@@ -3395,6 +3401,7 @@ const part_support_desk_procedures: readonly ProcedureRecord[] = [
   m_support_desk_procedures.SUPPORT_DESK_TICKET_PROPERTIES,
   m_support_desk_procedures.SUPPORT_DESK_ACCOUNT_STATE,
   m_support_desk_procedures.SUPPORT_DESK_TICKET_LINKS,
+  m_support_desk_procedures.SUPPORT_DESK_LINK_RECORD,
   m_support_desk_procedures.SUPPORT_DESK_TICKET_LIFECYCLE,
   m_support_desk_procedures.SUPPORT_DESK_RATING_SUMMARY,
   m_support_desk_procedures.SUPPORT_DESK_PREVIEW_MERGE,
@@ -3781,6 +3788,8 @@ const part_trade_signals_procedures: readonly ProcedureRecord[] = [
 ];
 
 const part_trade_staff_access_procedures: readonly ProcedureRecord[] = [m_trade_staff_access_procedures.TRADE_STAFF_ACCESS_MINE];
+
+const part_trade_venue_convert_procedures: readonly ProcedureRecord[] = [m_trade_venue_convert_procedures.VENUE_CONVERT_RESOLVE_UNANSWERED];
 
 const part_trade_venue_demo_procedures: readonly ProcedureRecord[] = [m_trade_venue_demo_procedures.TRADE_VENUE_DEMO];
 
@@ -4201,6 +4210,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_risk_alerts_procedures,
   ...part_trade_signals_procedures,
   ...part_trade_staff_access_procedures,
+  ...part_trade_venue_convert_procedures,
   ...part_trade_venue_demo_procedures,
   ...part_trade_venue_order_labels_procedures,
   ...part_ws_procedures,

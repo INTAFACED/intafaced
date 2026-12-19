@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Order } from '../../trade-api';
 import { testChain } from '../options/fixtures';
-import type { ListedMarket } from '../rooms/api';
-import { optionOrderLines } from './option-lines';
+import type { ListedMarket, PaperOptionPosition } from '../rooms/api';
+import { optionOrderLines, optionPositionLines } from './option-lines';
 
 const order = (overrides: Partial<Order> = {}): Order =>
   ({
@@ -65,5 +65,41 @@ describe('option orders on the underlying’s chart', () => {
 
   it('a live contract’s name carries no TEST', () => {
     expect(optionOrderLines('BTC', [order({ symbol: 'TEST-BTC-LIVE-65000-C' })], testChain, name)[0]?.title).toBe('TEST-BTC-LIVE-65000-C');
+  });
+});
+
+const position = (overrides: Partial<PaperOptionPosition> = {}): PaperOptionPosition => ({
+  marketId: 'm-1',
+  symbol: 'TEST-BTC-25DEC26-60000-C',
+  underlying: 'BTC',
+  type: 'call',
+  strike: '60000',
+  expiry: '2026-12-25T08:00:00.000Z',
+  side: 'long',
+  qty: '2',
+  contractSize: '0.1',
+  avgPrice: '1890',
+  cost: '378',
+  realized: '0',
+  mark: '1830',
+  unrealized: '-12',
+  settledAt: null,
+  settleMark: null,
+  paper: true,
+  ...overrides,
+});
+
+describe('paper option positions on the underlying’s chart', () => {
+  // Catches: a settled, sold-out or other-asset position still drawn as held on this chart; the server lists all three, and the real-app test holds only one contract.
+  it('only a position still held on this asset draws a line, at its strike', () => {
+    const positions = [
+      position(),
+      position({ underlying: 'ETH', symbol: 'TEST-ETH-C' }),
+      position({ settledAt: '2026-12-25T08:01:00.000Z', settleMark: '61000' }),
+      position({ qty: '0' }),
+    ];
+    expect(optionPositionLines('BTC', positions, (p) => `${p.symbol} ×${p.qty}`)).toEqual([
+      { price: '60000', side: 'buy', tone: 'up', title: 'TEST-BTC-25DEC26-60000-C ×2' },
+    ]);
   });
 });

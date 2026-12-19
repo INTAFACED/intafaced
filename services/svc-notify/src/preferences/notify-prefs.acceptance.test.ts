@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { ChannelDeliveryError, type NotificationChannel, type OutboundMessage } from '../channels/channel.js';
@@ -22,6 +22,15 @@ import {
 import { planOutOfApp } from './gate.js';
 import { quietReleaseUtc } from './quiet-hours.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const SECRET = 'notify-prefs-acceptance-edge-secret-value';
 const USER = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -36,7 +45,7 @@ function principal(userId: string, scopes: string[]): Principal {
     scopes,
     tier: 'none',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
 }
 

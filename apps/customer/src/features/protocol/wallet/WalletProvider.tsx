@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Dialog } from '../volt/parts';
+import { useCommandValue } from '../../../shared/command-values';
 import { useIdleTimeout } from '../../../shared/idle';
-import { useWhenSet } from '../../../shared/outside';
+import { useMounted, useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { useDiscoveredWallets } from '../../../shared/wallet-discovery';
 import { useWalletEvents } from '../../../shared/wallet-events';
@@ -137,6 +138,7 @@ const empty: WalletApi = {
   setIdleMinutes: () => undefined,
 };
 const Context = createContext<WalletApi>(empty);
+const TestOverrideContext = createContext<WalletApi | null>(null);
 export const useWallet = (): WalletApi => useContext(Context);
 
 export function TestWalletProvider({
@@ -147,7 +149,11 @@ export function TestWalletProvider({
   children: ReactNode;
 }) {
   const merged: WalletApi = Object.assign({}, empty, value);
-  return <Context.Provider value={merged}>{children}</Context.Provider>;
+  return (
+    <TestOverrideContext.Provider value={merged}>
+      <Context.Provider value={merged}>{children}</Context.Provider>
+    </TestOverrideContext.Provider>
+  );
 }
 
 export function WalletGate({ children }: { children: ReactNode }) {
@@ -162,6 +168,10 @@ export function WalletGate({ children }: { children: ReactNode }) {
     children
   );
 }
+
+type Held = Pick<WalletState, 'connected' | 'address' | 'chainId'>;
+const NOTHING_HELD: Held = { connected: null, address: null, chainId: null };
+type Signer = { wallet: DiscoveredWallet; account: string; chainId: number | null };
 
 interface PendingSequence {
   sequence: Sequence;
@@ -200,19 +210,21 @@ interface Pending {
   started?: boolean;
 }
 
-export function WalletProvider({
-  children,
-  discovery = true,
-  scope,
-  chainId: configured = APP_CHAIN_ID,
-  gate = true,
-}: {
+type WalletProviderProps = {
   children: ReactNode;
   discovery?: boolean;
   gate?: boolean;
   scope?: string;
   chainId?: number;
-}) {
+};
+
+export function WalletProvider(props: WalletProviderProps) {
+  const override = useContext(TestOverrideContext);
+  if (override) return <Context.Provider value={override}>{props.children}</Context.Provider>;
+  return <LiveWalletProvider {...props} />;
+}
+
+function LiveWalletProvider({ children, discovery = true, scope, chainId: configured = APP_CHAIN_ID, gate = true }: WalletProviderProps) {
   const { language } = usePreferences();
   const { t } = walletCopy.forLocale(language);
   const store = useMemo(browserStore, []);
@@ -227,21 +239,46 @@ export function WalletProvider({
   const [idleMinutes, setIdleMinutes] = useState<number | null>(null);
   const [restoreStarted, setRestoreStarted] = useState(false);
   const restored = useRef(false);
+  const live = useRef<Held>(NOTHING_HELD);
+  const turn = useRef(0);
+  const notComingBack = useRef(false);
+  const waitingForWallet = useRef(new Set<() => void>());
+  const mounted = useMounted();
+  const scopeNow = useRef(scope);
+  scopeNow.current = scope;
 
-  const adopt = useCallback((wallet: DiscoveredWallet, accounts: unknown, chain: unknown) => {
-    const next = firstAddress(accounts);
-    setAddress(next);
-    setChainId(parseChainId(chain));
-    setConnected(next ? wallet : null);
-    setStatus(next ? 'connected' : 'disconnected');
+  const stopWaiting = useCallback(() => {
+    for (const settled of waitingForWallet.current) settled();
+  }, []);
+  const hold = useCallback(
+    (next: Held) => {
+      live.current = next;
+      setConnected(next.connected);
+      setAddress(next.address);
+      setChainId(next.chainId);
+      stopWaiting();
+    },
+    [stopWaiting],
+  );
+  const holdChain = useCallback((chain: unknown) => {
+    live.current = { ...live.current, chainId: parseChainId(chain) };
+    setChainId(live.current.chainId);
   }, []);
 
+  const adopt = useCallback(
+    (wallet: DiscoveredWallet, accounts: unknown, chain: unknown) => {
+      const next = firstAddress(accounts);
+      hold({ connected: next ? wallet : null, address: next, chainId: parseChainId(chain) });
+      setStatus(next ? 'connected' : 'disconnected');
+    },
+    [hold],
+  );
+
   const disconnect = useCallback(() => {
+    turn.current += 1;
     setStatus('disconnected');
-    setConnected(null);
-    setAddress(null);
-    setChainId(null);
     remember(store, null);
+    hold(NOTHING_HELD);
     setPending((current) => {
       current?.resolve({ status: 'rejected' });
       return null;
@@ -250,10 +287,14 @@ export function WalletProvider({
       current?.resolve({ status: 'rejected', sent: [] });
       return null;
     });
-  }, [store]);
+  }, [hold, store]);
 
   const connect = useCallback(
     async (wallet: DiscoveredWallet) => {
+      turn.current += 1;
+      notComingBack.current = false;
+      restored.current = true;
+      setRestoreStarted(true);
       setProblem(null);
       setStatus('connecting');
       try {
@@ -271,31 +312,38 @@ export function WalletProvider({
     [adopt, store, t],
   );
 
-  const restoring = !restoreStarted && status === 'restoring';
-  const rememberedRdns = restoring ? remembered(store) : null;
+  const stillToRestore = !restoreStarted && (status === 'restoring' || status === 'disconnected');
+  const rememberedRdns = stillToRestore ? remembered(store) : null;
   const restoreFrom = rememberedRdns ? (wallets.find((entry) => entry.info.rdns === rememberedRdns) ?? null) : null;
-  if (restoring && !restoreFrom && discovered) setStatus('disconnected');
+  if (stillToRestore && status === 'restoring' && !restoreFrom && discovered) setStatus('disconnected');
   useWhenSet(restoreFrom, (wallet) => {
     if (restored.current) return;
     restored.current = true;
     setRestoreStarted(true);
+    const at = turn.current;
     let answered = false;
-    const unanswered = setTimeout(() => {
-      answered = true;
+    const over = () => answered || turn.current !== at;
+    const gaveUp = () => {
+      notComingBack.current = true;
       setStatus('disconnected');
+      stopWaiting();
+    };
+    const unanswered = setTimeout(() => {
+      if (!over()) gaveUp();
+      answered = true;
     }, RESTORE_TIMEOUT_MS);
     void (async () => {
       try {
         const accounts = await wallet.provider.request({ method: 'eth_accounts' });
         const chain = firstAddress(accounts) ? await wallet.provider.request({ method: 'eth_chainId' }) : null;
-        if (answered) return;
+        if (over()) return;
         if (!firstAddress(accounts)) {
           remember(store, null);
-          return setStatus('disconnected');
+          return gaveUp();
         }
         adopt(wallet, accounts, chain);
       } catch {
-        if (!answered) setStatus('disconnected');
+        if (!over()) gaveUp();
       } finally {
         answered = true;
         clearTimeout(unanswered);
@@ -333,11 +381,14 @@ export function WalletProvider({
   const onAccounts = (accounts: unknown) => {
     closeOpenRequest({ status: 'rejected' });
     if (!firstAddress(accounts)) disconnect();
-    else setAddress(firstAddress(accounts));
+    else {
+      live.current = { ...live.current, address: firstAddress(accounts) };
+      setAddress(live.current.address);
+    }
   };
   const onChain = (chain: unknown) => {
     closeOpenRequest({ status: 'failed', reason: 'chain_mismatch', message: t('signWrongNetwork') });
-    setChainId(parseChainId(chain));
+    holdChain(chain);
   };
   useWalletEvents(connected?.provider, { accountsChanged: onAccounts, chainChanged: onChain });
 
@@ -348,23 +399,40 @@ export function WalletProvider({
     setProblem(null);
     try {
       await connected.provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: toHexChainId(configured) }] });
-      setChainId(parseChainId(await connected.provider.request({ method: 'eth_chainId' })));
+      holdChain(await connected.provider.request({ method: 'eth_chainId' }));
     } catch {
       setProblem(t('switchFailed'));
     }
-  }, [connected, configured, t]);
+  }, [connected, configured, holdChain, t]);
   useWhenSet(connected?.info.rdns === EMBEDDED_WALLET_RDNS ? configured : null, () => void switchNetwork());
 
+  const connectedOrOwnWalletOnceBack = useCallback(async (): Promise<Signer | 'left' | null> => {
+    if (connected && address) return { wallet: connected, account: address, chainId };
+    if (!live.current.connected && !notComingBack.current && remembered(store) === EMBEDDED_WALLET_RDNS)
+      await new Promise<void>((resolve) => {
+        const settled = () => {
+          clearTimeout(tooLong);
+          waitingForWallet.current.delete(settled);
+          resolve();
+        };
+        const tooLong = setTimeout(settled, RESTORE_TIMEOUT_MS);
+        waitingForWallet.current.add(settled);
+      });
+    if (!mounted.current || scopeNow.current !== scope) return 'left';
+    const now = live.current;
+    if (!now.connected || !now.address || now.connected.info.rdns !== EMBEDDED_WALLET_RDNS) return null;
+    return { wallet: now.connected, account: now.address, chainId: now.chainId };
+  }, [connected, address, chainId, mounted, scope, store]);
+
   const sign = useCallback(
-    (request: SignRequest): Promise<SignResult> => {
-      if (!connected || !address) return Promise.resolve({ status: 'failed', reason: 'not_connected', message: t('signNotConnected') });
+    async (request: SignRequest): Promise<SignResult> => {
+      const by = await connectedOrOwnWalletOnceBack();
+      if (by === 'left') return { status: 'rejected' };
+      if (!by) return { status: 'failed', reason: 'not_connected', message: t('signNotConnected') };
+      const { wallet, account, chainId } = by;
       const refused = refuseReason(request);
-      if (refused)
-        return Promise.resolve({ status: 'failed', reason: 'invalid_request', message: `${refused} Nothing was signed or sent.` });
-      if (!chainGuard(chainId, configured).ok)
-        return Promise.resolve({ status: 'failed', reason: 'chain_mismatch', message: t('signWrongNetwork') });
-      const wallet = connected;
-      const account = address;
+      if (refused) return { status: 'failed', reason: 'invalid_request', message: `${refused} Nothing was signed or sent.` };
+      if (!chainGuard(chainId, configured).ok) return { status: 'failed', reason: 'chain_mismatch', message: t('signWrongNetwork') };
       return new Promise<SignResult>((resolve) => {
         setPending({
           request,
@@ -375,7 +443,7 @@ export function WalletProvider({
         });
       });
     },
-    [connected, address, chainId, configured, t],
+    [connectedOrOwnWalletOnceBack, configured, t],
   );
 
   const call = useCallback(
@@ -429,9 +497,11 @@ export function WalletProvider({
   );
 
   const sendSequence = useCallback(
-    (next: Sequence): Promise<SequenceResult> => {
-      const notConnected: SequenceResult = { status: 'failed', step: 0, sent: [], message: t('signNotConnected') };
-      if (!connected || !address || next.steps.length === 0) return Promise.resolve(notConnected);
+    async (next: Sequence): Promise<SequenceResult> => {
+      const by = next.steps.length === 0 ? null : await connectedOrOwnWalletOnceBack();
+      if (by === 'left') return { status: 'rejected', sent: [] };
+      if (!by) return { status: 'failed', step: 0, sent: [], message: t('signNotConnected') };
+      const { wallet, account, chainId } = by;
       for (const step of next.steps) {
         const refused =
           'request' in step
@@ -439,12 +509,9 @@ export function WalletProvider({
             : 'sign' in step
               ? refuseReason({ kind: 'typedData', typedData: step.sign })
               : null;
-        if (refused) return Promise.resolve({ status: 'failed', step: 0, sent: [], message: `${refused} Nothing was signed or sent.` });
+        if (refused) return { status: 'failed', step: 0, sent: [], message: `${refused} Nothing was signed or sent.` };
       }
-      if (!chainGuard(chainId, configured).ok)
-        return Promise.resolve({ status: 'failed', step: 0, sent: [], message: t('signWrongNetwork') });
-      const wallet = connected;
-      const account = address;
+      if (!chainGuard(chainId, configured).ok) return { status: 'failed', step: 0, sent: [], message: t('signWrongNetwork') };
       const target = next.chainId ?? configured;
       return new Promise<SequenceResult>((resolve) => {
         setSequence({
@@ -466,7 +533,7 @@ export function WalletProvider({
               await wallet.provider
                 .request({ method: 'wallet_switchEthereumChain', params: [{ chainId: toHexChainId(configured) }] })
                 .catch(() => undefined);
-              setChainId(parseChainId(await wallet.provider.request({ method: 'eth_chainId' }).catch(() => null)));
+              holdChain(await wallet.provider.request({ method: 'eth_chainId' }).catch(() => null));
             }
           },
         });
@@ -531,7 +598,7 @@ export function WalletProvider({
         };
       });
     },
-    [connected, address, chainId, configured, t],
+    [connectedOrOwnWalletOnceBack, configured, holdChain, t],
   );
 
   const api: WalletApi = {
@@ -554,6 +621,8 @@ export function WalletProvider({
     idleMinutes,
     setIdleMinutes,
   };
+  const accountScreen = scope === 'home' || scope === 'assets' || scope === '/wallet';
+  useCommandValue('wallet', accountScreen && connected && api.guard?.ok && status === 'connected' ? address : null);
   return (
     <Context.Provider value={api}>
       {gate ? <WalletGate>{children}</WalletGate> : children}

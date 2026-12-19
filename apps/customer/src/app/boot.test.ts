@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BOOT_SCRIPT, homeBoot } from './boot';
 import { savePreferences } from '../shared/preferences';
+import { keepProductOnRoot } from '../shared/product';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const html = document.documentElement;
@@ -28,6 +29,23 @@ afterEach(() => {
 });
 
 describe('the boot script', () => {
+  // Catches: the boot frame drawn in another product's sizes than the app that replaces it, so every key moves as the app
+  // arrives: the script and the app each ask the window, in two files no type ties together.
+  it.each([390, 1023, 1024, 1440])('marks the product the app itself marks, %i wide', (width) => {
+    vi.stubGlobal('matchMedia', (query: string) =>
+      Object.assign(new EventTarget(), { matches: width >= Number(/min-width: (\d+)px/.exec(query)?.[1]) }),
+    );
+    try {
+      boot('/home');
+      const drawn = html.getAttribute('data-product');
+      keepProductOnRoot()();
+      expect(drawn).toBe(width >= 1024 ? 'desktop' : 'phone');
+      expect(html.getAttribute('data-product')).toBe(drawn);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('marks Home on its paths, and nothing else', () => {
     for (const path of ['/', '/home', '/home/']) {
       boot(path);

@@ -1,5 +1,5 @@
 import type http from 'node:http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
@@ -12,6 +12,15 @@ import { StoreVenueRoutingGate, type VenueRoutingGate } from './venue-listing.js
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { UserVenueRouter } from './venue-router.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const USER = { userId: '11111111-1111-4111-8111-1111111128a1', sid: 's-28', scopes: ['trade:read', 'trade:write'] } as Principal;
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue router')));
@@ -71,11 +80,11 @@ function router(published: { builder?: typeof BUILDER | null; builderAddress?: s
         slippageCapBps: TEST_SLIPPAGE_CAP_BPS,
         closeSlippageBps: 1000,
         spreadLimitBps: 5000,
-        now: () => new Date(),
+        now: () => new Date(TEST_NOW_MS),
         listings,
       }),
   );
-  return { router: new UserVenueRouter({ doors, store, now: () => new Date() }), store, doors };
+  return { router: new UserVenueRouter({ doors, store, now: () => new Date(TEST_NOW_MS) }), store, doors };
 }
 
 const TEST_SLIPPAGE_CAP_BPS = 5_000;

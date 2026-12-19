@@ -1,53 +1,56 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { TestSessionProvider } from '../session';
+import { VerificationTradingChecks } from './VerificationTradingChecks';
 
 const USER = '12345678-1234-4234-8234-123456789abc';
-const world = vi.hoisted(() => ({
+const world = {
   read: null as unknown,
   run: null as unknown,
   sent: [] as Array<{ procedure: string; input: unknown }>,
-}));
-vi.mock('../session/session', async (original) => ({
-  ...(await original<object>()),
-  useSession: () => ({
-    userId: USER,
-    api: {
-      query: () => Promise.resolve(world.read),
-      mutate: (_module: string, procedure: string, input: unknown) => {
-        world.sent.push({ procedure, input });
-        return Promise.resolve(world.run);
-      },
-      call(
-        this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },
-        record: { kind: string; module: string; path: string; output: unknown },
-        input?: unknown,
-        opts?: unknown,
-      ) {
-        return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
-          record.module,
-          record.path,
-          input,
-          record.output,
-          opts,
-        ]);
-      },
-    },
-  }),
-}));
-
-import { VerificationTradingChecks } from './VerificationTradingChecks';
+};
+const api = {
+  query: () => Promise.resolve(world.read),
+  mutate: (_module: string, procedure: string, input: unknown) => {
+    world.sent.push({ procedure, input });
+    return Promise.resolve(world.run);
+  },
+  call(
+    this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },
+    record: { kind: string; module: string; path: string; output: unknown },
+    input?: unknown,
+    opts?: unknown,
+  ) {
+    return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
+      record.module,
+      record.path,
+      input,
+      record.output,
+      opts,
+    ]);
+  },
+};
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root | null = null;
 let done = 0;
-const tick = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+const tick = () =>
+  act(async () => {
+    await Promise.resolve();
+  });
 async function open() {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<VerificationTradingChecks disabled={false} onDone={() => done++} />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider value={{ userId: USER, api }}>
+        <VerificationTradingChecks disabled={false} onDone={() => done++} />
+      </TestSessionProvider>,
+    ),
+  );
   await tick();
 }
 const BANNED = /selfie|passport|ID document|driving licen[cs]e|identity card/i;

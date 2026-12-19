@@ -26,6 +26,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, vendorKeys }) => ({
     ...(process.env.LOCAL_STACK_PAY_WEBHOOK_CAP === 'off' ? {} : { PAY_WEBHOOK_ENDPOINT_CAP: '10' }),
     ...(process.env.LOCAL_STACK_PAY_WEBHOOK_OVERLAP_MAX === 'off' ? {} : { PAY_WEBHOOK_SECRET_OVERLAP_MAX_SECONDS: '600' }),
     ...(process.env.LOCAL_STACK_PAY_WEBHOOK_RETRY_POLICY === 'off' ? {} : { PAY_WEBHOOK_RETRY_SCHEDULE_SECONDS: '5,10,20' }),
+    PAY_WEBHOOK_DISABLE_AFTER_SECONDS: '86400',
     TEST_AGE_DOOR: 'on',
     PAY_WEBHOOK_RESEND_WINDOW_SECONDS: /^[1-9][0-9]*$/.test(process.env.LOCAL_STACK_PAY_WEBHOOK_RESEND_WINDOW ?? '')
       ? process.env.LOCAL_STACK_PAY_WEBHOOK_RESEND_WINDOW
@@ -42,6 +43,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, vendorKeys }) => ({
     PAY_MERCHANT_TERMS_VERSION: 'TEST-merchant-terms-1',
     PAY_MERCHANT_TERMS_URL: 'https://terms.example/TEST-merchant-terms-1',
     PAY_KYB_DOC_KEY: secrets.payKybDocKey,
+    PAY_WEBHOOK_SECRET_KEY: secrets.payWebhookSecretKey,
     PAY_TRAVEL_RULE_MESSAGE_KEY: createHash('sha256').update(secrets.payTravelRuleKey).digest('base64'),
     PAY_TRAVEL_RULE_MESSAGE_KEY_ID: 'local-test-1',
     PAY_KYB_APPLICATION_DUE_DAYS: '30',

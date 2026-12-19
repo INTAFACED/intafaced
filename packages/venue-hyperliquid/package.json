@@ -34,11 +34,11 @@
     "@intafaced/ledger-client": "workspace:*",
     "@intafaced/venue-contracts": "workspace:*",
     "@nktkas/hyperliquid": "0.33.3",
-    "viem": "^2.58.10"
+    "viem": "^2.58.13"
   },
   "devDependencies": {
     "@intafaced/venue-sim": "workspace:*",
-    "@types/node": "^22.20.7",
+    "@types/node": "^22.20.8",
     "rimraf": "^6.1.4",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",

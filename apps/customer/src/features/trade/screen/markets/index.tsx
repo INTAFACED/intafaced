@@ -1,10 +1,27 @@
 import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Search } from 'lucide-react';
-import { Button, FootNotes, FreshnessTag, PageGrid, SearchField, Segmented, StatusNote, ToolbarEnd } from '@intafaced/ui/lit';
-import { CatalogueTemplate, SectionTabs, type SortState } from '@intafaced/ui/lit/templates';
-import { assetName, marketsCopy } from './copy';
 import {
+  ChipGroup,
+  Icon,
+  SearchInput,
+  OnlyOn,
+  PageHead,
+  Key,
+  Fail,
+  Note,
+  Seg,
+  type SortState,
+  useFreshnessClock,
+  freshnessOf,
+  asOfIso,
+  formatAsOf,
+} from '@intafaced/ui/app';
+import { AppScope } from '../../../../shared/app-system';
+import { assetName, marketsCopy } from './copy';
+import { DESK_PATH, isHiddenPath } from './deps';
+import {
+  marketName,
   refusalCopy,
+  sharedNames,
   useFavorites,
   useMarketCatalogue,
   useVenueMarketStates,
@@ -14,13 +31,22 @@ import {
   type MarketData,
   type TickerRow,
 } from './deps';
-import { KitState } from '../kit-parts';
 import { isSeparateFromSpot, useListingStatus } from './listing-status';
 import { MarketsList } from './MarketsList';
-import type { FavoriteControl } from './MarketRow';
 import { Board, BoardSkeleton } from './Board';
 import { TradeAccess } from './TradeAccess';
-import { anyListed, entriesFor, isAnnounced, isPaused, quotesOf, visibleEntries, type Chip, type Entry, type Tab } from './select';
+import {
+  anyListed,
+  entriesFor,
+  isAnnounced,
+  isPaused,
+  quotesOf,
+  visibleEntries,
+  type Chip,
+  type Entry,
+  type FavoriteControl,
+  type Tab,
+} from './select';
 import {
   applyAddress,
   browserStorage,
@@ -34,6 +60,7 @@ import {
 } from './view-state';
 import { ianaZone } from './window';
 import { useSession } from '../../../session';
+import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import { usePreferences } from '../../../../shared/preferences';
 import { useEventListener } from '../../../../shared/outside';
 import type { ScreenProps } from '../../../../app/screen-types';
@@ -66,12 +93,24 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
     writeView(browserStorage(), storageKey, next);
   };
 
-  useEventListener<KeyboardEvent>(window, 'keydown', (event) => {
-    if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
-    const target = event.target as HTMLElement | null;
-    if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
+  useEventListener<KeyboardEvent>(document, 'keydown', (event) => {
+    if (
+      event.key !== '/' ||
+      event.defaultPrevented ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.isComposing ||
+      tableTop.current?.closest('[inert]')
+    )
+      return;
+    const target = event.target;
+    if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, dialog, [role="dialog"]')))
+      return;
+    const field = document.getElementById(searchId);
+    if (!field) return;
     event.preventDefault();
-    document.getElementById(searchId)?.focus();
+    field.focus();
   });
 
   const tickerMap = tickers.status === 'ready' ? tickers.data : undefined;
@@ -88,19 +127,17 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
   );
   const openEntries = useMemo(() => everyEntry.filter((entry) => !isPaused(entry) || isAnnounced(entry.market)), [everyEntry]);
   const hasPaused = openEntries.length < everyEntry.length;
-  const perpEntries = useMemo<Entry[]>(
-    () =>
-      venueStates.status === 'ready'
-        ? venueStates.data.value.markets
-            .filter((m) => m.kind === 'perpetual')
-            .map((m) => ({
-              market: venueMarketRow(m),
-              ticker: tickerMap?.[m.symbol],
-              perp: { maxLeverage: m.maxLeverage ?? null, funding1h: m.funding1h ?? null, openInterest: m.openInterest ?? null },
-            }))
-        : [],
-    [venueStates, tickerMap],
-  );
+  const perpEntries = useMemo<Entry[]>(() => {
+    if (venueStates.status !== 'ready') return [];
+    const perps = venueStates.data.value.markets.filter((m) => m.kind === 'perpetual');
+    const shared = sharedNames(perps.map((m) => m.symbol));
+    return perps.map((m) => ({
+      market: venueMarketRow(m),
+      ticker: tickerMap?.[m.symbol],
+      perp: { maxLeverage: m.maxLeverage ?? null, funding1h: m.funding1h ?? null, openInterest: m.openInterest ?? null },
+      readsLikeAnother: shared.has(marketName(m.symbol)),
+    }));
+  }, [venueStates, tickerMap]);
   const boardEntries = useMemo(() => [...openEntries, ...perpEntries], [openEntries, perpEntries]);
   const tab: Tab = view.tab === 'perps' && perpEntries.length === 0 ? 'spot' : view.tab;
   const spotPool = view.status === 'open' ? openEntries : everyEntry;
@@ -117,8 +154,8 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
   const sort: SortState | null = view.sort;
 
   const rows = useMemo(
-    () => visibleEntries(pool, { tab, chip, quote, query, sort: null, favorites }, (base) => assetName(base, copy)),
-    [pool, tab, chip, quote, query, favorites, copy.renderedLocale],
+    () => visibleEntries(pool, { tab, chip, quote, query, sort: null, favorites }, (base) => assetName(marketName(base), copy)),
+    [pool, tab, chip, quote, query, favorites, copy],
   );
   const signedIn = userId != null;
   const signIn = `/login?redirect=${encodeURIComponent(path + search)}`;
@@ -137,27 +174,46 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
   if (markets.status === 'error')
     return (
       <Frame meta={meta}>
-        <KitState kind="error" title={t('Couldn’t load markets')} onRetry={markets.retry} retryLabel={t('Try again')} />
+        <div data-kind="error" data-refusal="unreachable">
+          <Fail
+            name={t('Couldn’t load markets')}
+            action={
+              <Key variant="grey" onPress={markets.retry}>
+                {t('Try again')}
+              </Key>
+            }
+          />
+        </div>
       </Frame>
     );
   if (markets.status === 'refused') {
     const refused = refusalCopy(markets.code);
     return (
       <Frame meta={meta}>
-        <KitState
-          kind="refused"
-          title={refused.title}
-          body={refused.body}
-          code={markets.code}
-          action={refused.action ? { label: refused.action.label, href: refused.action.href } : undefined}
-        />
+        <div data-kind="refused" data-refusal="refused">
+          <Fail
+            name={refused.title}
+            sub={
+              <>
+                {refused.body} {refused.reference && <code>{refused.reference}</code>}
+              </>
+            }
+            action={
+              refused.action && (
+                <Key variant="grey" href={refused.action.href}>
+                  {refused.action.label}
+                </Key>
+              )
+            }
+          />
+        </div>
       </Frame>
     );
   }
   if (markets.status === 'empty')
     return (
       <Frame meta={meta}>
-        <KitState kind="empty" title={t('No markets are open right now.')} />
+        <EmptyMarkets title={t('No markets are open right now.')} />
       </Frame>
     );
 
@@ -166,28 +222,25 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
   const empty = (() => {
     if (view.tab === 'favorites' && favorites.length === 0)
       return signedIn ? (
-        <KitState
-          kind="empty"
+        <EmptyMarkets
           title={t('Star a market to keep it here.')}
           action={{ label: t('Browse markets'), onClick: () => change({ tab: 'all', chip: 'all' }) }}
         />
       ) : (
-        <KitState kind="empty" title={t('Log in to keep your favorites here.')} action={{ label: t('Log in'), href: signIn }} />
+        <EmptyMarkets title={t('Sign in to keep your favorites here.')} action={{ label: t('Sign in'), href: signIn }} />
       );
     if (query.trim())
       return (
-        <KitState
-          kind="empty"
+        <EmptyMarkets
           title={t('No markets match “{query}”.', { query: query.trim() })}
           action={{ label: t('Clear search'), onClick: () => setQuery('') }}
         />
       );
-    if (chip === 'gainers') return <KitState kind="empty" title={t('Nothing is gaining right now.')} />;
-    if (chip === 'losers') return <KitState kind="empty" title={t('Nothing is falling right now.')} />;
-    if (chip === 'new') return <KitState kind="empty" title={t('No new listings.')} />;
+    if (chip === 'gainers') return <EmptyMarkets title={t('Nothing is gaining right now.')} />;
+    if (chip === 'losers') return <EmptyMarkets title={t('Nothing is falling right now.')} />;
+    if (chip === 'new') return <EmptyMarkets title={t('No new listings.')} />;
     return (
-      <KitState
-        kind="empty"
+      <EmptyMarkets
         title={view.tab === 'favorites' ? t('Star a market to keep it here.') : t('No markets are open right now.')}
         action={showPaused}
       />
@@ -195,6 +248,7 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
   })();
 
   const featured = marketsLoading ? <BoardSkeleton /> : <Board entries={boardEntries} mode="simple" />;
+  const tickersRefused = tickers.status === 'refused' ? refusalCopy(tickers.code) : null;
 
   return (
     <Frame
@@ -204,71 +258,90 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
         perpEntries.length > 0 ? t('Markets intro both', { count: allPool.length }) : t('Markets intro', { count: allPool.length })
       }
     >
-      <div className="lt-stack" ref={tableTop}>
-        <div data-testid="mkt-tabs" className="lt-toolbar">
-          <SectionTabs<TabValue>
+      <div className="app-gridlines" ref={tableTop}>
+        <div data-testid="mkt-tabs" className="app-marketfilters">
+          <ChipGroup<TabValue>
+            scroll
             label={t('Markets')}
-            items={[
-              { value: 'favorites', label: t('Favorites {count}', { count: favoriteCount }) },
-              { value: 'all', label: t('All {count}', { count: allPool.length }) },
-              { value: 'spot', label: t('Spot') },
-              ...(perpEntries.length > 0 ? [{ value: 'perps' as const, label: t('Perps') }] : []),
-              { value: 'gainers', label: t('Gainers') },
-              { value: 'losers', label: t('Losers') },
+            options={[
+              { id: 'favorites', label: t('Favorites {count}', { count: favoriteCount }) },
+              { id: 'all', label: t('All {count}', { count: allPool.length }) },
+              { id: 'spot', label: t('Spot') },
+              ...(perpEntries.length > 0 ? [{ id: 'perps' as const, label: t('Perps') }] : []),
+              { id: 'gainers', label: t('Gainers') },
+              { id: 'losers', label: t('Losers') },
             ]}
-            value={tabValue}
-            onChange={(value) =>
+            chosen={tabValue}
+            onChoose={(value) =>
               change(value === 'gainers' || value === 'losers' ? { tab: 'all', chip: value } : { tab: value, chip: 'all' })
             }
           />
-          <div data-testid="mkt-chips" className="lt-toolbar" hidden={tab === 'perps'}>
+          <div data-testid="mkt-chips" className="app-marketfilters" hidden={tab === 'perps'}>
             {hasPaused || view.status === 'all' ? (
-              <Segmented
+              <Seg
+                pressed
                 label={t('Filter by status')}
                 options={[
-                  { value: 'open', label: t('Open only') },
-                  { value: 'all', label: t('Include paused') },
+                  { id: 'open', label: t('Open only') },
+                  { id: 'all', label: t('Include paused') },
                 ]}
-                value={view.status}
-                onChange={(value) => change({ status: value === 'all' ? 'all' : 'open' })}
+                chosen={view.status}
+                onChoose={(value) => change({ status: value === 'all' ? 'all' : 'open' })}
               />
             ) : null}
           </div>
-          <ToolbarEnd>
-            <SearchField
+          <label className="app-search app-actsearch">
+            <Icon name="search" small />
+            <SearchInput
               id={searchId}
-              label={t('Search markets')}
+              aria-label={t('Search markets')}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder={t('Search by coin or name')}
-              icon={<Search size={16} aria-hidden="true" />}
-              onKeyDown={(event) => event.key === 'Escape' && setQuery('')}
+
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                if (event.key === 'Escape') setQuery('');
+                if (event.key === 'ArrowDown') {
+                  const first = tableTop.current?.querySelector<HTMLAnchorElement>('tbody a[data-row-link]');
+                  if (first) {
+                    event.preventDefault();
+                    first.focus();
+                  }
+                }
+              }}
             />
-          </ToolbarEnd>
+          </label>
         </div>
 
         {tickers.status === 'error' ? (
-          <StatusNote
-            data-testid="mkt-notice"
-            tone="warn"
-            title={t('Couldn’t load prices')}
-            actions={
-              <Button tone="quiet" onClick={tickers.retry}>
-                {t('Try again')}
-              </Button>
-            }
-          />
-        ) : tickers.status === 'refused' ? (
-          <StatusNote data-testid="mkt-notice" tone="warn" title={t('Couldn’t load prices')}>
-            {refusalCopy(tickers.code).title}. {refusalCopy(tickers.code).body} <span className="lt-ref">{tickers.code}</span>
-          </StatusNote>
+          <div data-testid="mkt-notice">
+            <Fail
+              name={t('Couldn’t load prices')}
+              action={
+                <Key variant="quiet" onPress={tickers.retry}>
+                  {t('Try again')}
+                </Key>
+              }
+            />
+          </div>
+        ) : tickersRefused ? (
+          <div data-testid="mkt-notice">
+            <Fail
+              name={t('Couldn’t load prices')}
+              sub={
+                <>
+                  {tickersRefused.title}. {tickersRefused.body} {tickersRefused.reference && <code>{tickersRefused.reference}</code>}
+                </>
+              }
+            />
+          </div>
         ) : null}
-
-        {tab === 'perps' && perpEntries.every((entry) => entry.ticker === undefined) ? (
-          <StatusNote data-testid="mkt-perps-note" tone="neutral" title={t('The venue publishes no perpetual prices to this list.')}>
-            {t('Open one to trade it on the futures desk.')}
-          </StatusNote>
-        ) : null}
+        {tab === 'perps' && perpEntries.every((entry) => entry.ticker === undefined) && (
+          <div data-testid="mkt-perps-note">
+            <Note name={t('The venue publishes no perpetual prices to this list.')} sub={t('Open one to trade it on the futures desk.')} />
+          </div>
+        )}
         <MarketsList
           label={t('Markets')}
           entries={rows}
@@ -291,18 +364,20 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
 function NotOffered() {
   const { t } = marketsCopy.useCopy();
   return (
-    <section data-testid="mkt-not-offered" aria-labelledby="mkt-not-offered" className="lt-stack">
-      <h2 id="mkt-not-offered" className="lt-sr">
+    <section data-testid="mkt-not-offered" aria-labelledby="mkt-not-offered" className="app-gridlines">
+      <h2 id="mkt-not-offered" className="app-head app-sr">
         {t('Not offered here')}
       </h2>
-      <FootNotes>
-        <li data-testid="mkt-not-offered-equity">
-          <strong>{t('Tokenized equities')}</strong> {t('Not available: licence not named')}
-        </li>
-        <li data-testid="mkt-not-offered-rpi">
-          <strong>{t('Retail price improvement')}</strong> {t('Not available: priority class not specified')}
-        </li>
-      </FootNotes>
+      <dl className="app-lines">
+        <div data-testid="mkt-not-offered-equity">
+          <dt>{t('Tokenized equities')}</dt>
+          <dd>{t('Not available: licence not named')}</dd>
+        </div>
+        <div data-testid="mkt-not-offered-rpi">
+          <dt>{t('Retail price improvement')}</dt>
+          <dd>{t('Not available: priority class not specified')}</dd>
+        </div>
+      </dl>
     </section>
   );
 }
@@ -311,29 +386,49 @@ function Freshness({ tickers }: { tickers: Loadable<Record<string, TickerRow>> }
   const { t } = marketsCopy.useCopy();
   const { timeZone } = usePreferences();
   const words = { live: t('Live'), stale: t('Stale'), unknown: t('Unknown'), refused: t('Refused') };
-  if (tickers.status === 'refused')
-    return (
-      <FreshnessTag
-        asOf={null}
-        staleAfterMs={STALE_AFTER_MS}
-        refused
-        words={words}
-        asOfLabel={t('as of')}
-        reason={refusalCopy(tickers.code).title}
-      />
-    );
-  if (tickers.status === 'ready')
-    return (
-      <FreshnessTag asOf={tickers.asOf} staleAfterMs={STALE_AFTER_MS} words={words} asOfLabel={t('as of')} timeZone={ianaZone(timeZone)} />
-    );
+  const asOf = tickers.status === 'ready' ? tickers.asOf : null;
+  const read = { asOf, staleAfterMs: STALE_AFTER_MS, refused: tickers.status === 'refused' };
+  const now = useFreshnessClock(read);
+  const kind = freshnessOf({ ...read, now });
+  const iso = asOfIso(asOf);
+  const reason =
+    tickers.status === 'refused'
+      ? refusalCopy(tickers.code).title
+      : tickers.status === 'error'
+        ? t('Prices could not be loaded')
+        : t('Prices have not arrived');
   return (
-    <FreshnessTag
-      asOf={null}
-      staleAfterMs={STALE_AFTER_MS}
-      words={words}
-      asOfLabel={t('as of')}
-      reason={tickers.status === 'error' ? t('Prices could not be loaded') : t('Prices have not arrived')}
-    />
+    <span role="status" data-freshness={kind}>
+      {words[kind]}{' '}
+      {iso ? (
+        <>
+          {t('as of')}{' '}
+          <time dateTime={iso} className="app-num">
+            {formatAsOf(asOf, { timeZone: ianaZone(timeZone), now })}
+          </time>
+        </>
+      ) : (
+        <span className="app-sr">{reason}</span>
+      )}
+    </span>
+  );
+}
+
+function EmptyMarkets({ title, action }: { title: string; action?: { label: string; href?: string; onClick?: () => void } | undefined }) {
+  return (
+    <div data-kind="empty">
+      <Note
+        center
+        name={title}
+        keys={
+          action && (
+            <Key variant="grey" href={action.href} onPress={action.onClick}>
+              {action.label}
+            </Key>
+          )
+        }
+      />
+    </div>
   );
 }
 
@@ -349,17 +444,45 @@ function Frame({
   description?: ReactNode;
 }) {
   const { t } = marketsCopy.useCopy();
+  const { session } = useSession();
+  const doors = (
+    <>
+      {session && !isHiddenPath('/money/activity') ? (
+        <Key variant="grey" href={TRADE_HISTORY_HREF}>
+          <Icon name="receipt" small />
+          {t('Trade history')}
+        </Key>
+      ) : null}
+      {isHiddenPath(DESK_PATH) ? null : (
+        <Key variant="grey" href={DESK_PATH}>
+          <Icon name="desk" small />
+          {t('Pro Desk')}
+        </Key>
+      )}
+    </>
+  );
   return (
-    <PageGrid layout="full" panels="tiles" data-testid="if-markets">
-      <CatalogueTemplate
-        title={t('Markets')}
-        description={description}
-        roomAction={meta}
-        state={{ kind: 'ready' }}
-        filters={<TradeAccess />}
-        featured={featured}
-        items={<div className="lt-stack">{children}</div>}
-      />
-    </PageGrid>
+    <AppScope>
+      <div data-testid="if-markets" className="app-marketpage">
+        <PageHead
+          title={t('Markets')}
+          words={description}
+          aside={
+            <span className="app-marketkeys">
+              {meta}
+              {doors}
+            </span>
+          }
+        />
+        <OnlyOn on="phone">
+          <nav className="app-marketkeys" aria-label={t('More for trading')}>
+            {doors}
+          </nav>
+        </OnlyOn>
+        <TradeAccess />
+        {featured}
+        {children}
+      </div>
+    </AppScope>
   );
 }

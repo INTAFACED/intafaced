@@ -4,52 +4,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
-import type { ChartOrderHost } from '../../../charts';
 import { ChartLookContext, DEFAULT_CHART_LOOK } from '../../../charts';
 import { DeskViewProvider } from './desk-view';
 import { ExitLines } from './ExitLines';
+import { fakeHost } from './exit-lines-host.test-util';
+import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
-  ...(await original<typeof import('../../../protocol')>()),
-  useConnectWallet: () => async () => ({ ok: true }),
-}));
-vi.mock('./VenueProtect', async (original) => ({
-  ...(await original<typeof import('./VenueProtect')>()),
-  useSignPrepared: () => vi.fn(),
-  useExitSigner: () => vi.fn(),
-}));
-
-const fake = <T,>(part: Partial<T>): T => part as T;
-type Chart = ChartOrderHost['chart'];
-type Pane = ReturnType<Chart['panes']>[number];
-
-function fakeHost(applied: Record<string, unknown>[]): ChartOrderHost {
-  const stage = document.createElement('div');
-  const element = document.createElement('div');
-  stage.append(element);
-  document.body.append(stage);
-  const timeScale = fake<ReturnType<Chart['timeScale']>>({
-    subscribeVisibleLogicalRangeChange: () => undefined,
-    unsubscribeVisibleLogicalRangeChange: () => undefined,
-  });
-  const chart = fake<Chart>({
-    timeScale: () => timeScale,
-    subscribeCrosshairMove: () => undefined,
-    unsubscribeCrosshairMove: () => undefined,
-    panes: () => [fake<Pane>({ paneIndex: () => 0, getHeight: () => 2000 })],
-  });
-  const main = fake<ChartOrderHost['main']>({
-    priceToCoordinate: (price: number) => 4000 - price,
-    coordinateToPrice: (y: number) => 4000 - y,
-    getPane: () => ({ paneIndex: () => 0, getHeight: () => 2000, getSeries: () => [] }),
-    priceScale: () => ({ width: () => 60 }),
-    applyOptions: (options: Record<string, unknown>) => void applied.push(options),
-  });
-  return { chart, main, element, tickSize: '0.1' };
-}
 
 const market = { symbol: 'BTC-PERP', quoteAsset: 'USDC', tickSize: '0.1' } as VenueMarket;
 let position: VenuePosition;
@@ -100,24 +62,26 @@ function scaleWith(openOrders: VenueOrder[], openPositions = true) {
   const applied: Record<string, unknown>[] = [];
   act(() =>
     root.render(
-      <TestVenueProvider api={new Proxy({}, { get: () => async () => ({ ok: false, reason: 'unreachable' }) })}>
-        <ChartLookContext.Provider value={{ ...DEFAULT_CHART_LOOK, openPositions }}>
-          <DeskViewProvider value={{ hideBalances: false }}>
-            <ExitLines
-              host={fakeHost(applied)}
-              market={market}
-              owner="0x1111111111111111111111111111111111111111"
-              position={position}
-              openOrders={openOrders}
-              basis={basis}
-              breakeven={vi.fn()}
-              breakevenBusy={false}
-              breakevenNote={null}
-              onChanged={vi.fn()}
-            />
-          </DeskViewProvider>
-        </ChartLookContext.Provider>
-      </TestVenueProvider>,
+      <TestSessionProvider value={{ userId: 'u-1', api: {} }}>
+        <TestVenueProvider wallet={{}} api={new Proxy({}, { get: () => async () => ({ ok: false, reason: 'unreachable' }) })}>
+          <ChartLookContext.Provider value={{ ...DEFAULT_CHART_LOOK, openPositions }}>
+            <DeskViewProvider value={{ hideBalances: false }}>
+              <ExitLines
+                host={fakeHost(applied)}
+                market={market}
+                owner="0x1111111111111111111111111111111111111111"
+                position={position}
+                openOrders={openOrders}
+                basis={basis}
+                breakeven={vi.fn()}
+                breakevenBusy={false}
+                breakevenNote={null}
+                onChanged={vi.fn()}
+              />
+            </DeskViewProvider>
+          </ChartLookContext.Provider>
+        </TestVenueProvider>
+      </TestSessionProvider>,
     ),
   );
   const provider = applied.findLast((options) => 'autoscaleInfoProvider' in options)?.autoscaleInfoProvider as

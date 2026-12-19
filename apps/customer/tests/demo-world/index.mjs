@@ -4,11 +4,21 @@ import { headlinesAnswer } from './headlines.mjs';
 import { homeWorld } from './home.mjs';
 import { optionsAnswer } from './options.mjs';
 import { postQuantumAnswer } from './post-quantum.mjs';
-import { DEMO_GAS_ETH, seededAccount } from './seed.mjs';
+import { DEMO_DEPOSIT_ROUTE, DEMO_GAS_ETH, seededAccount } from './seed.mjs';
+import { DEMO_WALLET_USDC } from './wallet.mjs';
 
 function load() {
   const dir = new URL('../../../../tooling/shots/recording/', import.meta.url);
   const beta = JSON.parse(readFileSync(new URL('beta.json', dir), 'utf8'));
+  const prices = beta.calls.trpc?.['GET /api/ops/trpc/valuation.prices']?.json?.result?.data;
+  if (prices?.test && prices.source === 'TEST price list') prices.source = 'Simulation prices';
+  for (const group of [beta.calls.signedOut, beta.calls.signedIn]) {
+    for (const { json } of Object.values(group)) {
+      for (const venue of [json?.venue, json?.value?.venue, ...(json?.venues ?? [])]) {
+        if ((venue?.id ?? venue?.venueId) === 'hyperliquid-testnet') venue.displayName = 'Hyperliquid testnet';
+      }
+    }
+  }
   const calls = { signedOut: { ...beta.calls.signedOut }, signedIn: { ...beta.calls.signedIn } };
   for (const name of readdirSync(dir)
     .filter((f) => f.startsWith('feed-') && f.endsWith('.json'))
@@ -60,7 +70,8 @@ const homeAnswer = homeWorld(SIGNED_IN_CALLS, { now: DEMO_NOW, eth: ETH_USD, tot
 function demoTotal() {
   const held = Object.fromEntries(SEEDED['/api/v1/venue/balances'].json.value.map((row) => [row.asset, Number(row.total)]));
   const purr = Number(SIGNED_IN_CALLS['GET /api/v1/venue/tickers']?.json?.value?.['PURR-USDC']?.last ?? '0');
-  return held.USDC + held['USDC-PERP'] + held.PURR * purr + DEMO_GAS_ETH * ETH_USD;
+  const wallet = Number(DEMO_WALLET_USDC) / 10 ** DEMO_DEPOSIT_ROUTE.tokenDecimals + DEMO_GAS_ETH * ETH_USD;
+  return held.USDC + held['USDC-PERP'] + held.PURR * purr + wallet;
 }
 
 export const SEEDED_READS = Object.keys(SEEDED);
@@ -122,7 +133,7 @@ function preferencesAnswer(url, method, body, store) {
   return null;
 }
 
-const HOME_WORLD_ROOMS = new Set(['/home', '/money']);
+const HOME_WORLD_ROOMS = new Set(['/home', '/money', '/money/move']);
 
 export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, preferences, room }) {
   const url = new URL(href, 'http://x');
@@ -145,6 +156,31 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
     if (told) return told;
   }
   if (signedIn && method === 'GET' && url.pathname === INBOX) return inboxAnswer(url);
+  if (room?.startsWith('/coin/') && method === 'GET' && url.pathname === '/api/v1/venue/chart-markets') {
+    const recorded = recordedAnswer(href, method, { signedIn });
+    if (recorded) return recorded;
+    const markets = recordedAnswer('/api/v1/venue/markets' + url.search, method, { signedIn });
+    const status = recordedAnswer('/api/v1/venue/status', method, { signedIn })?.json;
+    if (Array.isArray(markets?.json?.value) && status?.venue)
+      return {
+        ...markets,
+        json: {
+          ...markets.json,
+          value: markets.json.value.map(({ symbol, kind, baseAsset, quoteAsset, tickSize, lotSize, listing }) => ({
+            symbol,
+            kind,
+            baseAsset,
+            quoteAsset,
+            tickSize,
+            lotSize,
+            listing,
+          })),
+          test: status.test,
+          venueName: status.venue.displayName,
+          intervals: ['5m', '15m', '1h', '4h', '1d'],
+        },
+      };
+  }
   const chart = chartCandlesAnswer(url, method, { signedIn });
   if (chart) return chart;
   return (

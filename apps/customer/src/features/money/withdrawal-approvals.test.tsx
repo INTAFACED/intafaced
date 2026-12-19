@@ -1,7 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Resource } from '../../shared/resource';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { TestResourceProvider, type Resource } from '../../shared/resource';
+import { TestSessionProvider } from '../session';
 import type { ApprovalRequest } from './withdrawal-approval-reads';
+import { WithdrawalApprovals } from './WithdrawalApprovals';
 
 const owner = '11111111-1111-4111-8111-111111111111';
 const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -28,21 +30,15 @@ const base = {
 
 let viewer: string | null = owner;
 let resource: Resource<unknown> = { status: 'loading' };
-vi.mock('../session', async (original) => ({
-  ...(await original<typeof import('../session')>()),
-  useSession: () => ({ api: {}, userId: viewer }),
-}));
-vi.mock('../../shared/resource', async (original) => ({
-  ...(await original<typeof import('../../shared/resource')>()),
-  useResource: () => ({ resource, reload: () => undefined }),
-}));
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-import { WithdrawalApprovals } from './WithdrawalApprovals';
 
-const page = (search = '') => renderToStaticMarkup(<WithdrawalApprovals context={{ current: () => true }} search={search} />);
+const page = (search = '') =>
+  renderToStaticMarkup(
+    <TestSessionProvider value={{ api: {}, userId: viewer }}>
+      <TestResourceProvider value={() => ({ resource, reload: () => undefined }) as never}>
+        <WithdrawalApprovals context={{ current: () => true }} search={search} />
+      </TestResourceProvider>
+    </TestSessionProvider>,
+  );
 
 beforeEach(() => {
   viewer = owner;

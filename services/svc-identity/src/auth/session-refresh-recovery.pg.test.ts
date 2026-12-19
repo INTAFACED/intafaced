@@ -158,8 +158,7 @@ if (!databaseUrl) {
   }
 
   async function backdate(refreshToken: string, seconds: number): Promise<void> {
-    const rotatedAt = new Date(Date.now() - seconds * 1000);
-    await db.sql`UPDATE sessions SET rotated_at = ${rotatedAt} WHERE refresh_hash = ${hashToken(refreshToken)}`;
+    await db.sql`UPDATE sessions SET rotated_at = now() - (${seconds} * interval '1 second') WHERE refresh_hash = ${hashToken(refreshToken)}`;
   }
 
   async function twoDevices(service: AuthService): Promise<{ phone: SessionTokens; laptop: SessionTokens }> {

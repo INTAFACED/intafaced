@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { amountString } from './bank-earn-procedures.js';
 import { assetIdSchema } from './asset-id.js';
-import { stepUpApprovalField } from './bank-cards-procedures.js';
+
+const stepUpApprovalField = z.string().min(1).max(128).optional();
 
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 

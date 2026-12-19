@@ -11,6 +11,7 @@ import { marginCopy } from './margin/margin-copy';
 import { StatusBanner } from '../../charts';
 import type { DataStatus } from '../../charts';
 import { AccountBadge } from './copybots/parts';
+import { TestSessionProvider } from '../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -18,11 +19,6 @@ vi.mock('../../../app/feature-registry', async (original) => {
   const real = await original<typeof import('../../../app/feature-registry')>();
   return { ...real, isDevBuild: () => false };
 });
-
-vi.mock('./desk/data', () => ({
-  useDeskApi: () => ({ preview: vi.fn(), place: vi.fn() }),
-  useRefreshPrivate: () => vi.fn(),
-}));
 
 let host: HTMLDivElement;
 let root: Root | null = null;
@@ -45,7 +41,7 @@ afterEach(() => {
 function render(node: React.ReactElement) {
   root = createRoot(host);
   const mounted = root;
-  act(() => mounted.render(node));
+  act(() => mounted.render(<TestSessionProvider value={{ userId: 'u-1', api: {} }}>{node}</TestSessionProvider>));
 }
 
 describe('Trade and OTC customer copy (#6177)', () => {
@@ -118,7 +114,7 @@ describe('Trade and OTC customer copy (#6177)', () => {
     banner.id = 'local-test-stack-banner';
     document.body.append(banner);
     render(<AccountBadge paper={false} />);
-    expect(host.textContent).toContain('TEST account: no real money');
+    expect(host.textContent).not.toContain('TEST');
     expect(host.textContent).not.toContain('Live account: real orders');
   });
 

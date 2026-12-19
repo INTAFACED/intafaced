@@ -1,3 +1,37 @@
+export function readHeadings({ root = 'main' } = {}) {
+  const scope = document.querySelector(root);
+  if (!scope) return [];
+  const away = '[role=dialog],[role=menu],[role=listbox],dialog,[aria-hidden=true],[inert],.app-sheet,.sheet';
+  const seen = (e) => {
+    if (e.closest(away) || !e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
+    const r = e.getBoundingClientRect();
+    return r.width > 1 && r.height > 1;
+  };
+  const clean = (s) => (s ?? '').replace(/\s+/g, ' ').trim();
+  const textsIn = (e) => {
+    const out = [];
+    const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) if (n.textContent.trim() && seen(n.parentElement)) out.push(n);
+    return out;
+  };
+  const all = (s, e = scope) => [...e.querySelectorAll(s)].filter(seen);
+  const title = (h) => {
+    const c = h.cloneNode(true);
+    for (const n of c.querySelectorAll('[class*=count],[class*=tag]')) n.remove();
+    return clean(c.textContent);
+  };
+  const HEADING = 'h2,h3,h4,h5,h6,[role=heading],.app-head,.head';
+  const PANEL = '.app-panel,.panel';
+  const inner = (h) => {
+    const panel = h.parentElement.closest(PANEL);
+    return panel !== null && all(HEADING, panel)[0] !== h;
+  };
+  const heads = all(HEADING).filter((h) => !h.parentElement.closest(HEADING) && !inner(h));
+  const bare = all(`${PANEL},section`).filter((p) => !p.querySelector(`h1,${HEADING}`) && !p.parentElement.closest(PANEL));
+  const bareName = (p) => clean(p.getAttribute('aria-label') ?? textsIn(p)[0]?.textContent);
+  return [...new Set([...heads.map(title), ...bare.map(bareName)])].filter(Boolean);
+}
+
 export function readDrawn({ root = 'main' } = {}) {
   const scope = document.querySelector(root);
   if (!scope) return { headings: [], sizes: [], dates: [] };
@@ -169,6 +203,48 @@ export function readDrawn({ root = 'main' } = {}) {
 
 export function drawnFindings({ sizes, dates }) {
   return { sizes, dates: dates.length > 1 ? [`${dates.length} date styles on one page: ${dates.map((d) => d.style).join(' and ')}`] : [] };
+}
+
+const CANONICAL_DATE_STYLE = '9 Dec';
+const NON_CANONICAL_DATE_STYLES = new Set(['Dec 9', 'December 9', '12/9/26', '2026-12-09']);
+
+export function crossRouteDateFindings(rows) {
+  const byViewport = new Map();
+  for (const r of rows) {
+    const dates = r?.drawn?.dates;
+    if (!dates?.length) continue;
+    const vp = r.viewport ?? 'computer';
+    if (!byViewport.has(vp)) byViewport.set(vp, []);
+    byViewport.get(vp).push(r);
+  }
+  const out = [];
+  for (const [viewport, group] of byViewport) {
+    const styles = new Set();
+    for (const r of group) for (const d of r.drawn.dates) styles.add(d.style);
+    const hasConflict = styles.size > 1;
+    for (const r of group) {
+      const items = [];
+      for (const d of r.drawn.dates) {
+        if (NON_CANONICAL_DATE_STYLES.has(d.style) || (hasConflict && d.style !== CANONICAL_DATE_STYLE))
+          items.push(`date style "${d.style}" conflicts across APP routes (standard is "${CANONICAL_DATE_STYLE}")`);
+      }
+      if (items.length) out.push({ target: r.target, viewport, items: [...new Set(items)] });
+    }
+  }
+  return out;
+}
+
+export function applyCrossRouteDates(rows) {
+  const hits = crossRouteDateFindings(rows);
+  if (!hits.length) return rows;
+  const byKey = new Map(hits.map((h) => [`${h.target}|${h.viewport}`, h.items]));
+  for (const r of rows) {
+    const items = byKey.get(`${r.target}|${r.viewport ?? 'computer'}`);
+    if (!items?.length) continue;
+    r.findings ??= {};
+    r.findings['dates-cross-route'] = [...new Set([...(r.findings['dates-cross-route'] ?? []), ...items])];
+  }
+  return rows;
 }
 
 const ARTICLE_ROUTE = /^\/(?:helpdetail|terms|privacy|rulebook|developers|notice|about-us|partner|kit)(?:\/|$)/;

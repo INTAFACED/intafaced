@@ -15,7 +15,7 @@ import { Waiting } from '../../more';
 import { preparedAnswerSchema, walletTypedData } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { walletCannotSignFor } from '../venue/VenueKit';
-import { AsOfLine, TestMark } from '../venue/volt/VoltVenue';
+import { AsOfLine } from '../venue/volt/VoltVenue';
 import { positionsCopy } from './positions-copy';
 import { Stamp } from '../../../shared/Stamp';
 
@@ -125,9 +125,7 @@ export function AutoTopUpPanel({ owner, symbol, venueName }: { owner: string; sy
 
   return (
     <section className="lt-stack" aria-label={t('atuTitle', { symbol })} data-testid="auto-top-up">
-      <h3>
-        {t('atuTitle', { symbol })} <TestMark test={view?.venue.test ?? false} />
-      </h3>
+      <h3>{t('atuTitle', { symbol })}</h3>
       <p className="lt-hint">{t('atuLead', { venue: view?.venue.name ?? venueName })}</p>
       {view === null && read.failure ? (
         <p className="lt-refusal" role="alert">

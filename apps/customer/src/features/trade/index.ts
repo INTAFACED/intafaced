@@ -32,7 +32,6 @@ export {
   FillsTable,
   OrdersTable,
   OutcomeLine,
-  TestMark,
   heldKeys,
   orderPrice,
   readAllVenueOrders,
@@ -48,13 +47,14 @@ export { READ_OF, cutRange, type AccountRange } from './screen/perps/account-ran
 export { VenueFrame as VoltVenueFrame } from './venue/volt/VoltVenue';
 export { venueCopy } from './venue/venue-copy';
 export { TradingPermissions } from './permissions/TradingPermissions';
-export { loadChartLibrary, loadTradingAccountSheet } from './loaders';
+export { loadChartLibrary, loadMoveFromSpending, loadTradingAccountSheet } from './loaders';
+export { partnerFreeOf } from './account/move-route';
 export type { Order } from './trade-api';
 export { DeskSessionLine, DeskSessionProvider } from './venue/VenueSession';
 export { venueConvertApi } from './venue-convert-api';
 export { type Draft, draftSchema, type Preview } from './trade-api';
 export type { LiveBook } from './live-book';
-export type { FavoriteControl } from './screen/markets/MarketRow';
+export type { FavoriteControl } from './screen/markets/select';
 export type { MarketData } from './screen/markets/deps';
 export { NewsWidget } from './news/NewsWidget';
 export { REFUSED_NAME_KEY, TYPE_TAB_KEY } from './screen/desk/tif';

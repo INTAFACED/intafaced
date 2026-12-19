@@ -611,7 +611,7 @@ describe('svc-token money PG-hard', () => {
       await fund(USER_A, '1000');
       const stake = await token.stake({ userId: USER_A, amount: amt('1000'), tier: 'm3', stakeId: crypto.randomUUID() });
 
-      const afterLock = new Date(Date.now() + 400 * 24 * 60 * 60 * 1000);
+      const afterLock = new Date('2099-01-01T00:00:00.000Z');
       await token.unstake(stake.id, afterLock);
 
       expect(await balanceOf(USER_A)).toBe('1000');

@@ -12,6 +12,7 @@ export function SettingsWays({ title }: { title: string }) {
   const { load, mute } = useCentre();
   return (
     <Panel
+      surface="ledger"
       title={title}
       id="settings-ways"
       action={

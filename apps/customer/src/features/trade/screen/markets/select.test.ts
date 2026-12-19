@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { num } from '../../../../data/figures';
 import type { MarketData, TickerRow } from './deps';
 import {
   entriesFor,
   fundingText,
   interestText,
   leverageText,
-  priceText,
   volumeText,
   isAnnounced,
   isPaused,
@@ -78,11 +78,20 @@ describe('marketTarget', () => {
     expect(marketTarget(btc, 'pro', (path) => path === '/trade/spot/BTC-USDT')).toBeNull();
     expect(marketTarget(btc, 'simple', () => true)).toBeNull();
   });
-  it("the venue's market opens its spot desk in either mode, signed in or out, never the coin page or the Buy card", () => {
+  // Catches: Trade's simple list sending a coin the simple buy can trade to the desk, or a desk-only pair to a coin page with no Buy.
+  it("the venue's USDC market opens its coin page signed in and the Buy card signed out; pro mode and other pairs open the desk", () => {
     const purr = market('PURR', 'USDC', { symbol: 'PURR-USDC', venue: true });
-    for (const mode of ['simple', 'pro'] as const)
-      for (const signedIn of [true, false]) expect(marketTarget(purr, mode, () => false, signedIn)).toBe('/trade/spot/PURR-USDC');
-    expect(marketTarget(purr, 'simple', (path) => path === '/trade/spot/PURR-USDC')).toBeNull();
+    expect(marketTarget(purr, 'simple', () => false, true)).toBe('/coin/PURR?quote=USDC');
+    expect(marketTarget(purr, 'simple', () => false, false)).toBe('/trade/buy?asset=PURR');
+    expect(marketTarget(purr, 'pro', () => false, true)).toBe('/trade/spot/PURR-USDC');
+    const usdt = market('PURR', 'USDT', { symbol: 'PURR-USDT', venue: true });
+    for (const signedIn of [true, false]) expect(marketTarget(usdt, 'simple', () => false, signedIn)).toBe('/trade/spot/PURR-USDT');
+    expect(marketTarget(usdt, 'simple', (path) => path === '/trade/spot/PURR-USDT')).toBeNull();
+  });
+  // Catches: a limit-only venue market (the higher-risk zone) sent to the coin page, whose simple buy places no limit order.
+  it('a limit-only venue USDC market opens its spot desk, signed in or out', () => {
+    const zoned = market('XRSK', 'USDC', { symbol: 'XRSK-USDC', venue: true, limitOnly: true });
+    for (const signedIn of [true, false]) expect(marketTarget(zoned, 'simple', () => false, signedIn)).toBe('/trade/spot/XRSK-USDC');
   });
 });
 
@@ -155,8 +164,10 @@ describe('spot and perpetuals in one list (the pick)', () => {
   it('writes a USDC or USDT price and volume with its unit, never $, which only a real USD quote gets (#15595)', () => {
     const usdc = market('BTC', 'USDC', { tickSize: '0.1' } as Partial<MarketData>);
     const usd = market('BTC', 'USD', { tickSize: '0.1' } as Partial<MarketData>);
-    expect(priceText(usdc, '67812.4')).toBe('67,812.4 USDC');
-    expect(priceText(usd, '67812.4')).toBe('$67,812.4');
+    expect(num.marketPrice(usdc, '67812.4')).toBe('67,812.4 USDC');
+    expect(num.marketPrice(usd, '67812.4')).toBe('$67,812.4');
+    expect(num.marketPrice({ quote: 'USDT', tickSize: '0.00000001' }, '0.00000003')).toBe('0.00000003 USDT');
+    expect(num.marketPrice(usdc, null)).toBe('—');
     expect(volumeText(usdc, { quoteVolume24h: '284500000' } as TickerRow)).toBe('285 mn USDC');
   });
 });

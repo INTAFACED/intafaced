@@ -2,7 +2,12 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const read = (name: string) => readFileSync(new URL(name, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-const SHEETS = { 'shell.css': read('./shell.css'), 'volt.css': read('./volt.css') };
+const SHEETS = {
+  'products/core.css': read('./products/core.css'),
+  'shell.css': read('./shell.css'),
+  'volt.css': read('./volt.css'),
+  'products/desk/desk.css': read('./products/desk/desk.css'),
+};
 
 const namesIn = (css: string) => [...css.matchAll(/--[a-z0-9-]+/g)].map(([name]) => name);
 const KEPT = /^--if-(?:space-[\d-]+|dur-[a-z-]+|ease[a-z-]*|banner-offset|gutter|container-max|shadow-[a-z-]+)$/;
@@ -40,6 +45,23 @@ describe('the frame is drawn by one sheet on the kit roles', () => {
       expect(fonts).toEqual([]);
     });
   }
+
+  // Catches: a rule of the app's look written without a stop at the desk's root, so it redraws the desk again.
+  it("no rule of the app's sheets reaches the desk, and no rule of the desk's reaches the app", () => {
+    const selectors = (name: keyof typeof SHEETS) =>
+      SHEETS[name]
+        .split('{')
+        .slice(0, -1)
+        .map((chunk) => chunk.split(/[;}]/).pop()!.trim())
+        .filter((selector) => selector && !/^(?:@|from|to|\d)/.test(selector));
+    const appOnly =
+      /:not\((?::where\()?(?:\.ds|\[data-product='desk'\])\)|\.(?:tb|web3|public|mobile|app)-|\.tb\b|\.if-app(?:, \.public-shell\))? > main/;
+    expect(
+      [...selectors('shell.css'), ...selectors('volt.css')].filter((selector) => !appOnly.test(selector.replace(/\s+/g, ' '))),
+    ).toEqual([]);
+    const deskOnly = /\.ds\b|\[data-product='desk'\]/;
+    expect(selectors('products/desk/desk.css').filter((selector) => !deskOnly.test(selector))).toEqual([]);
+  });
 
   it('volt.css styles none of the frame: its parts are drawn in shell.css alone', () => {
     const selectors = SHEETS['volt.css']

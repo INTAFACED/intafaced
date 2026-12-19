@@ -1,7 +1,7 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell" tabindex="-1">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
@@ -15,8 +15,10 @@
 </a>
 <nav aria-label="Main navigation">
 <a href="/home">Home</a>
+<a href="/trade">Trade</a>
 <a href="/money">Money</a>
 <a href="/uc/account">Account</a>
+<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
 <span class="app-topbar-l__space">
 </span>
@@ -40,11 +42,6 @@
 <span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
 </span>
 </button>
-<a class="app-key app-key--lime" href="/trade/futures">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>Trade</a>
 <div class="tb-account">
 <button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">TE</span>
@@ -69,8 +66,8 @@
 <div class="app-tools" aria-label="Status">
 <div class="app-c12 app-pagehead app-only-l">
 <h1 class="app-title">Status</h1>
-<span class="app-label app-t2">Whether INTAFACED is working, and what it announced.</span>
-<span class="app-label app-t3">As of 2026-10-21 12:00 UTC · read every 30 s</span>
+<span class="app-label app-t2">Availability and notices</span>
+<span class="app-label app-t3">As of 2026-10-21 12:00 UTC · Refreshes every 30s</span>
 </div>
 <section class="app-panel" data-testid="status-notices" aria-labelledby="status-notices">
 <div class="app-panel__head">
@@ -88,7 +85,7 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">
-<span role="heading" aria-level="3">TEST: A new fee schedule</span>
+<span role="heading" aria-level="3">A new fee schedule</span>
 </span>
 <span class="app-row__sub">Announcement · <span data-testid="notice-category">Fees</span> · Published 2026-10-19</span>
 </span>
@@ -99,7 +96,7 @@
 </svg>
 </span>
 </a>
-<p class="app-pline">TEST notice.</p>
+<p class="app-pline">Demo notice.</p>
 </article>
 </li>
 <li>
@@ -113,7 +110,7 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">
-<span role="heading" aria-level="3">TEST: The balances event is renamed</span>
+<span role="heading" aria-level="3">The balances event is renamed</span>
 </span>
 <span class="app-row__sub">Announcement · <span data-testid="notice-category">API</span> · Published 2026-10-14</span>
 </span>
@@ -124,7 +121,7 @@
 </svg>
 </span>
 </a>
-<p class="app-pline">TEST notice.</p>
+<p class="app-pline">Demo notice.</p>
 </article>
 </li>
 <li>
@@ -138,7 +135,7 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">
-<span role="heading" aria-level="3">TEST: Tokenised equities keep market hours</span>
+<span role="heading" aria-level="3">Tokenised equities keep market hours</span>
 </span>
 <span class="app-row__sub">Announcement · <span data-testid="notice-category">Markets</span> · Published 2026-10-11</span>
 </span>
@@ -149,7 +146,7 @@
 </svg>
 </span>
 </a>
-<p class="app-pline">TEST notice.</p>
+<p class="app-pline">Demo notice.</p>
 </article>
 </li>
 </ul>
@@ -167,7 +164,7 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">
-<span role="heading" aria-level="4">TEST: balances event renamed to balance.changed</span>
+<span role="heading" aria-level="4">balances event renamed to balance.changed</span>
 </span>
 <span class="app-row__sub">WebSocket · Breaking · In effect 2026-11-18</span>
 </span>
@@ -178,7 +175,7 @@
 </svg>
 </span>
 </a>
-<p class="app-pline">TEST</p>
+<p class="app-pline">balances event renamed to balance.changed</p>
 </article>
 </li>
 </ul>
@@ -209,7 +206,8 @@
 </div>
 <div class="app-balance__change">
 <span class="app-balance__when">
-<span data-testid="status-asof">As of 2026-10-21 12:00 UTC</span> · from each component’s last reading</span>
+<time datetime="2026-10-21T12:00:00.000Z" data-testid="status-asof">As of 2026-10-21 12:00 UTC</time>
+</span>
 </div>
 </div>
 <div class="app-feehero__where">
@@ -241,58 +239,44 @@
 </div>
 </div>
 <div class="app-feehero__actions">
-<div class="app-moneyhero__keys app-only-p">
-<a class="app-key app-key--lime" href="#subscribe">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7l8 6 8-6">
-</path>
-</svg>Get status emails</a>
-<a class="app-key app-key--grey" href="#notices">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
-</path>
-</svg>Notices</a>
-</div>
-<div class="app-only-l">
-<div class="app-actions app-actions--bare" role="group" aria-label="Status actions" data-count="4" style="--app-n: 4;">
-<a class="app-act" href="#subscribe">
-<span class="app-act__disc">
+<div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="Status actions">
+<a class="app-act--lime" href="#subscribe">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7l8 6 8-6">
 </path>
 </svg>
-</span>Get emails</a>
-<a class="app-act" href="#notices">
-<span class="app-act__disc">
+<span>Get emails</span>
+</a>
+<a href="#notices">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
 </path>
 </svg>
-</span>Notices</a>
-<a class="app-act" href="/status?at=api">
-<span class="app-act__disc">
+<span>Notices</span>
+</a>
+<a href="/status?at=api">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14">
 </path>
 </svg>
-</span>Machine feed</a>
-<button type="button" class="app-act">
-<span class="app-act__disc">
+<span>Machine feed</span>
+</a>
+<button type="button">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M10.5 8.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5">
 </path>
 </svg>
-</span>Badge</button>
-</div>
+<span>Badge</span>
+</button>
 </div>
 </div>
 </section>
 <div class="app-tools__col" data-span="8">
-<section class="app-panel" aria-labelledby="status-components">
+<section class="app-ledger-list" aria-labelledby="status-components">
 <div class="app-panel__head">
-<h2 class="app-head" id="status-components">Components<span class="app-panel__count">1, each from its last reading</span>
+<h2 class="app-head" id="status-components">Components<span class="app-panel__count">1</span>
 </h2>
-<span class="app-label app-t3 app-only-laptop">A day with an incident stands up white</span>
+<span class="app-label app-t3 app-only-laptop">White marks incident days</span>
 </div>
 <div data-testid="status-components">
 <div>
@@ -300,7 +284,7 @@
 <li class="app-uptrow" data-testid="status-component-app" data-state="operational">
 <div class="app-uptrow__top">
 <strong class="app-uptrow__name">
-<button type="button" class="app-row__press" aria-haspopup="dialog" aria-label="Details of TEST App">TEST App</button>
+<button type="button" class="app-row__press" aria-haspopup="dialog" aria-label="Details of Demo app">Demo app</button>
 </strong>
 <span class="app-state app-state--done">
 <span class="app-state__dot" aria-hidden="true">
@@ -310,15 +294,17 @@
 </ul>
 </div>
 <div class="app-pfoot">
-<span data-testid="status-uptime-unset">Uptime window is not set, so no history is shown.</span>
+<span data-testid="status-uptime-unset">Uptime window is not set. History unavailable.</span>
 </div>
 </div>
 </section>
 <section class="app-panel" aria-labelledby="status-modes">
 <div class="app-panel__head">
-<h2 class="app-head" id="status-modes">Trading modes<span class="app-panel__count" aria-hidden="true">As the desk reads them</span>
+<h2 class="app-head" id="status-modes">Trading modes<span class="app-panel__count" aria-hidden="true">Desk data</span>
 </h2>
-<span class="app-label app-t3" data-testid="status-modes-asof">As of 2026-10-21 11:59 UTC</span>
+<span class="app-label app-t3" data-testid="status-modes-asof">
+<time datetime="2026-10-21T11:59:00.000Z">As of 2026-10-21 11:59 UTC</time>
+</span>
 </div>
 <div class="app-modes" data-testid="status-modes">
 <div class="app-modes__head app-only-laptop" aria-hidden="true">
@@ -430,7 +416,7 @@
 </section>
 </div>
 <div class="app-tools__col" data-span="4">
-<section class="app-panel" id="subscribe" data-testid="status-subscribe" aria-labelledby="status-subscribe">
+<section class="app-ledger-list" id="subscribe" data-testid="status-subscribe" aria-labelledby="status-subscribe">
 <div class="app-panel__head">
 <h2 class="app-head" id="status-subscribe">Get status emails</h2>
 </div>
@@ -490,7 +476,7 @@
 </ul>
 </details>
 </section>
-<section class="app-panel" aria-labelledby="status-maintenance">
+<section class="app-ledger-list" aria-labelledby="status-maintenance">
 <div class="app-panel__head">
 <h2 class="app-head" id="status-maintenance">Scheduled maintenance</h2>
 </div>
@@ -553,7 +539,7 @@
 <path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
 </path>
 </svg>Home</a>
-<a href="/trade/futures">
+<a href="/trade">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>

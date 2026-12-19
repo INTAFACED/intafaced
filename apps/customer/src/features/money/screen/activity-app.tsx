@@ -84,7 +84,11 @@ export function AmountText({
   direction?: 'in' | 'out';
 }) {
   return (
-    <span data-slot="amount" data-direction={direction} className={gain ? 'app-num app-mask app-gain' : 'app-num app-mask'}>
+    <span
+      data-slot="amount"
+      data-direction={hidden ? undefined : direction}
+      className={!hidden && gain ? 'app-num app-mask app-gain' : 'app-num app-mask'}
+    >
       {hidden ? '••••' : value}
     </span>
   );

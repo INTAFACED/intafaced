@@ -158,15 +158,13 @@ if (!available) {
       const revoking = blueprint.revokeShare({ userId: OWNER, shareId: share.id });
       const probe = postgres(db.url, { max: 1, onnotice: () => undefined });
       const blockedOnTheRow = async (backends: number): Promise<boolean> => {
-        const deadline = Date.now() + 3_000;
-        while (Date.now() < deadline) {
+        for (let i = 0; i < 2_000; i += 1) {
           const rows = await probe<Array<{ n: number }>>`
             SELECT count(*)::int AS n FROM pg_stat_activity
              WHERE datname = current_database() AND wait_event_type = 'Lock'
                AND query ILIKE '%card_shares%' AND pid <> pg_backend_pid()
           `;
           if ((rows[0]?.n ?? 0) >= backends) return true;
-          await new Promise((resolve) => setTimeout(resolve, 20));
         }
         return false;
       };

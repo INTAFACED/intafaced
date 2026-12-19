@@ -262,6 +262,37 @@ async function holdAt(kind, price) {
   await expect(handle).toHaveAttribute('data-dragging', 'true');
   return () => page.mouse.up();
 }
+/**
+ * The person lets go of a held line at `to`, reads the review it opens, which has sent nothing, and confirms it: the line
+ * stays a draft at the price they dragged it to until then.
+ */
+async function letGoAndConfirm(letGo, kind, to, confirm = 'Confirm move') {
+  const writes = doorWrites();
+  const { size } = await positionOf(ownerOf(state()), kind === 'entry' ? SHORT : LONG);
+  await letGo();
+  const review = page.getByTestId('exit-line-review');
+  await expect(review).toBeVisible({ timeout: 20_000 });
+  const said = (name) => review.locator(`[data-line="${name}"]`);
+  await expect(said('to')).toHaveAttribute('data-value', to);
+  await expect
+    .poll(async () => sameDecimal(await said('size').getAttribute('data-value'), size), `the review's size is the venue position's ${size}`)
+    .toBe(true);
+  // The price it triggers at now, and the same result the draft line shows at the new one.
+  for (const [name, shownOn] of [...(kind === 'entry' ? [] : [['from', 'data-held']]), ['result', 'data-net']])
+    await expect
+      .poll(async () => {
+        const [inReview, onLine] = await Promise.all([said(name).getAttribute('data-value'), line(kind).getAttribute(shownOn)]);
+        return inReview !== '' && sameDecimal(inReview, onLine);
+      }, `the review's ${name} is the line's ${shownOn}`)
+      .toBe(true);
+  await expect(line(kind)).toHaveAttribute('data-price', to);
+  await expect(line(kind)).toContainText('not sent');
+  const key = review.getByRole('button', { name: confirm, exact: true });
+  await expect(key).toBeEnabled();
+  expect(writes, 'letting go sends nothing before it is confirmed').toEqual([]);
+  await key.click();
+  await expect(review).toHaveCount(0);
+}
 
 // ── the Starts line ──
 
@@ -443,7 +474,7 @@ test(`${J} #2 drags the target line up and holds it: the price snapped to the ti
   heldTarget = letGo;
 });
 
-test(`${J} #3 lets go of the target line: the venue holds one take-profit at the new price, never two and never none, and the line and the top strip show the new figures`, async ({
+test(`${J} #3 lets go of the target line and confirms the move it reviews: nothing is sent before that; the venue holds one take-profit at the new price, never two and never none, and the line and the top strip show the new figures`, async ({
   stepPicture,
 }) => {
   test.setTimeout(180_000);
@@ -454,7 +485,7 @@ test(`${J} #3 lets go of the target line: the venue holds one take-profit at the
   // Let go of the line #2 holds; a worker that restarted after #2 drags it to the same price again first.
   const letGo = heldTarget ?? (await holdAt('target', s.dragged));
   heldTarget = null;
-  await letGo();
+  await letGoAndConfirm(letGo, 'target', s.dragged);
   await continueInWallet(page);
   await expect(note()).toHaveText(`The venue holds your target at ${s.dragged}.`, { timeout: 20_000 });
   // Read back from the venue: one take profit, the same order moved in place, at the new price.
@@ -479,7 +510,7 @@ test(`${J} #3 lets go of the target line: the venue holds one take-profit at the
   await stepPicture(page);
 });
 
-test(`${J} #4 drags the stop line closer and lets go while the venue refuses the move: the venue's reason in words, the line back at the price the venue still holds, the strip unchanged, and the stop never shown at the refused price`, async ({
+test(`${J} #4 drags the stop line closer, lets go and confirms while the venue refuses the move: the venue's reason in words, the line back at the price the venue still holds, the strip unchanged, and the stop never shown at the refused price`, async ({
   stepPicture,
 }) => {
   test.setTimeout(180_000);
@@ -492,7 +523,7 @@ test(`${J} #4 drags the stop line closer and lets go while the venue refuses the
     const letGo = await holdAt('stop', '97.42');
     const refusedAt = await line('stop').getAttribute('data-price');
     expect(sameDecimal(refusedAt, STOP)).toBe(false);
-    await letGo();
+    await letGoAndConfirm(letGo, 'stop', refusedAt);
     await continueInWallet(page);
     await expect(note()).toHaveText(`The venue refused the move: ${REFUSAL} Your order stays where the venue holds it.`, {
       timeout: 20_000,
@@ -586,7 +617,7 @@ test(`${J} #5 presses Breakeven on the long's position row with the mark past br
   await stepPicture(page);
 });
 
-test(`${J} #7 switches the chart to the short and drags a new stop out from its entry line: a dollar loss while dragging, one reduce-only stop resting on the venue on letting go, and the strip's stop total with no position named as having no stop`, async ({
+test(`${J} #7 switches the chart to the short and drags a new stop out from its entry line: a dollar loss while dragging, nothing sent on letting go until it is confirmed, then one reduce-only stop resting on the venue, and the strip's stop total with no position named as having no stop`, async ({
   stepPicture,
 }) => {
   test.setTimeout(180_000);
@@ -612,7 +643,7 @@ test(`${J} #7 switches the chart to the short and drags a new stop out from its 
   await expect(entry).toContainText(`New stop ${at} · -`);
   await expect(entry).toContainText('not sent');
   expect(writes).toEqual([]);
-  await letGo();
+  await letGoAndConfirm(letGo, 'entry', at, 'Confirm stop');
   await continueInWallet(page);
   await expect(note()).toHaveText(`Your stop rests on the venue at ${at}, reduce-only for the whole position.`, { timeout: 20_000 });
   const stops = await until(
@@ -675,7 +706,7 @@ async function scaleHolds(prices) {
     .toBe(true);
 }
 
-test(`${J} #3 lets go of the target line on a venue that moves no stop or target in place: the venue holds one take-profit at the new price, never two and never none, and the line and the top strip show the new figures`, async ({
+test(`${J} #3 lets go of the target line and confirms the move it reviews, on a venue that moves no stop or target in place: the venue holds one take-profit at the new price, never two and never none, and the line and the top strip show the new figures`, async ({
   stepPicture,
 }) => {
   test.setTimeout(300_000);
@@ -691,7 +722,7 @@ test(`${J} #3 lets go of the target line on a venue that moves no stop or target
   const asked = signatures();
   const letGo = await holdAt('target', '108.5');
   const to = await line('target').getAttribute('data-price');
-  await letGo();
+  await letGoAndConfirm(letGo, 'target', to);
   // The new take profit placed first, then the old one cancelled: each signed by the person.
   await continueInWallet(page);
   await continueInWallet(page);
@@ -719,7 +750,7 @@ test(`${J} #3 lets go of the target line on a venue that moves no stop or target
   await stepPicture(page);
 });
 
-test(`${J} #4 drags the stop line closer and lets go while the venue refuses the move, on a venue that moves no stop or target in place: the venue's reason in words, the line back at the price the venue still holds, the strip unchanged, and the stop never shown at the refused price`, async ({
+test(`${J} #4 drags the stop line closer, lets go and confirms while the venue refuses the move, on a venue that moves no stop or target in place: the venue's reason in words, the line back at the price the venue still holds, the strip unchanged, and the stop never shown at the refused price`, async ({
   stepPicture,
 }) => {
   test.setTimeout(300_000);
@@ -735,7 +766,7 @@ test(`${J} #4 drags the stop line closer and lets go while the venue refuses the
     const letGo = await holdAt('stop', '101.5');
     const refusedAt = await line('stop').getAttribute('data-price');
     expect(sameDecimal(refusedAt, held.trigger.price)).toBe(false);
-    await letGo();
+    await letGoAndConfirm(letGo, 'stop', refusedAt);
     // The new stop is asked for first, and the venue refuses it: the old one is never cancelled.
     await continueInWallet(page);
     await expect(note()).toHaveText(`The venue refused the move: ${REFUSAL} Your order stays where the venue holds it.`, {

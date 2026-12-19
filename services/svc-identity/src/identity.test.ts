@@ -741,7 +741,7 @@ if (!available) {
       await expect(
         db.sql`
           INSERT INTO api_keys (user_id, name, key_hash, key_prefix, scopes)
-          VALUES (${session.userId}, 'x', ${'h' + Date.now()}, 'ifc_x', ARRAY['trade:withdraw'])
+          VALUES (${session.userId}, 'x', 'h-withdraw-ck', 'ifc_x', ARRAY['trade:withdraw'])
         `,
       ).rejects.toThrow(/api_keys_no_withdraw_ck/);
 
@@ -756,7 +756,7 @@ if (!available) {
 
       await db.sql`
         INSERT INTO api_keys (user_id, name, key_hash, key_prefix, scopes)
-        VALUES (${session.userId}, 'pay_x', ${'hp' + Date.now()}, 'ifc_p', ARRAY['pay:payout'])
+        VALUES (${session.userId}, 'pay_x', 'hp-payout-ck', 'ifc_p', ARRAY['pay:payout'])
       `;
 
       await expect(
@@ -785,7 +785,7 @@ if (!available) {
         await expect(
           db.sql`
             INSERT INTO api_keys (user_id, name, key_hash, key_prefix, scopes)
-            VALUES (${session.userId}, ${'desk_' + scope}, ${'hd' + scope + Date.now()}, 'ifc_d', ${[scope]})
+            VALUES (${session.userId}, ${'desk_' + scope}, ${'hd-' + scope}, 'ifc_d', ${[scope]})
           `,
         ).rejects.toThrow(/api_keys_no_withdraw_ck/);
       }
@@ -809,7 +809,7 @@ if (!available) {
         name: 'expiring',
         scopes: ['trade:read'],
         grantorScopes: SESSION_SCOPES,
-        expiresAt: new Date(Date.now() - 1000),
+        expiresAt: new Date('2020-01-01T00:00:00Z'),
       });
       expect(await auth.verifyApiKey(other.key)).toBeNull();
     });
@@ -1816,7 +1816,8 @@ if (!available) {
         sessionId: session.sessionId,
         totpCode: totpNext(secret),
       });
-      const lifetimeSeconds = (elevated.expiresAt.getTime() - Date.now()) / 1000;
+      const [dbNow] = await db.sql<Array<{ now: Date }>>`SELECT now() AS now`;
+      const lifetimeSeconds = (elevated.expiresAt.getTime() - dbNow!.now.getTime()) / 1000;
 
       expect(lifetimeSeconds).toBeLessThanOrEqual(300);
       expect(lifetimeSeconds).toBeGreaterThan(240);
@@ -1883,7 +1884,8 @@ if (!available) {
       const principal = await verifyAccessToken(elevated.accessToken, tokenConfig);
       expect(hasScope(principal.scopes, 'trade:withdraw')).toBe(true);
       expect(principal.mfa).toBe(true);
-      const lifetimeSeconds = (elevated.expiresAt.getTime() - Date.now()) / 1000;
+      const [dbNow] = await db.sql<Array<{ now: Date }>>`SELECT now() AS now`;
+      const lifetimeSeconds = (elevated.expiresAt.getTime() - dbNow!.now.getTime()) / 1000;
       expect(lifetimeSeconds).toBeLessThanOrEqual(300);
       expect(lifetimeSeconds).toBeGreaterThan(240);
 
@@ -1973,7 +1975,8 @@ if (!available) {
       const principal = await verifyAccessToken(elevated.accessToken, tokenConfig);
       expect(hasScope(principal.scopes, 'trade:withdraw')).toBe(true);
       expect(principal.mfa).toBe(true);
-      const lifetimeSeconds = (elevated.expiresAt.getTime() - Date.now()) / 1000;
+      const [dbNow] = await db.sql<Array<{ now: Date }>>`SELECT now() AS now`;
+      const lifetimeSeconds = (elevated.expiresAt.getTime() - dbNow!.now.getTime()) / 1000;
       expect(lifetimeSeconds).toBeLessThanOrEqual(300);
       expect(lifetimeSeconds).toBeGreaterThan(240);
 

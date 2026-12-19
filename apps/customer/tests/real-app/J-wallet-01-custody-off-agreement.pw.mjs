@@ -169,6 +169,8 @@ test('custody-off agreement (partner-funded TEST $1,000, empty ledger): Home, Mo
   await expect(withdrawableTile).not.toContainText('Nothing is free to withdraw');
 
   // Withdraw (partner): same 1,000 USDT withdrawable and live send form.
+  await page.getByRole('button', { name: 'Spending', exact: true }).click();
+  await expect(assetsTotal.getByTestId('standing-worked-out')).toHaveAttribute('open', '');
   await page.getByTestId('source-partner').getByRole('button', { name: 'Withdraw', exact: true }).click();
   await expect(page).toHaveURL(/\/money\?withdraw=partner$/);
   const sheet = page.getByTestId('partner-withdraw-sheet');
@@ -281,6 +283,8 @@ test('custody-off agreement (venue-funded TEST $1,000, empty ledger): Home, Mone
   await expect(move.getByRole('tab', { name: 'Withdraw', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(move.getByText('Trading account', { exact: true })).toBeVisible({ timeout: 30_000 });
   await move.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'Trading', exact: true }).click();
+  await expect(assetsTotal.getByTestId('standing-worked-out')).toHaveAttribute('open', '');
   await page.getByRole('link', { name: 'Deposits and withdrawals on the venue', exact: true }).click();
   await expect(page).toHaveURL(/\/wallet\/venue$/);
   const connectBrowser = page.getByRole('button', { name: `Connect ${TEST_WALLET.name}`, exact: true });
@@ -289,11 +293,11 @@ test('custody-off agreement (venue-funded TEST $1,000, empty ledger): Home, Mone
   await expect(connectBrowser.or(connectedHeading).or(connectAccount)).toBeVisible({ timeout: 30_000 });
   if (await connectBrowser.isVisible()) await connectBrowser.click();
   await connectedNow(page);
-  await expect(page.getByTestId('venue-balance')).toHaveText(`${AMOUNT} TEST USDC`, { timeout: 30_000 });
+  await expect(page.getByTestId('venue-balance')).toHaveText(`${AMOUNT} USDC`, { timeout: 30_000 });
   const actions = page.getByRole('region', { name: 'Venue actions', exact: true });
   await expect(actions.getByLabel('Amount', { exact: true })).toBeVisible();
   await expect(actions.getByTestId('withdraw-destination')).toBeVisible();
-  await expect(actions.getByRole('button', { name: 'Withdraw TEST USDC', exact: true })).toBeEnabled();
+  await expect(actions.getByRole('button', { name: 'Withdraw USDC', exact: true })).toBeEnabled();
 
   // Fees & My tier: no own-book schedule anywhere.
   await expectLaunchFeesOnly(page);

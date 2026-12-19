@@ -17,7 +17,7 @@ export {
   type VenueWithdrawalTerms,
 } from './venue-wallet/venue-account-api';
 export { WalletAccountLink } from './venue-wallet/AccountLink';
-export { useConnectWallet, type WalletConnected } from './venue-wallet/connect-wallet';
+export { codeOf, useConnectWallet, type WalletConnected } from './venue-wallet/connect-wallet';
 export {
   APP_CHAIN_ID,
   refuseReason,
@@ -29,7 +29,7 @@ export {
 export { TabList } from './tokens/TabList';
 export { RepresentationPanel } from './wallet/RepresentationPanel';
 export { transferCalldata, nativeCurrency } from './wallet/transfer';
-export { usePolled } from './wallet/use-polled';
+export { TestPolledProvider, usePolled, type PolledOverride } from './wallet/use-polled';
 export { parseReceipt, type ChainReceipt, type ReadReceipt } from './wallet/receipt';
 export { estimateNetworkFee, gasToken, paidNetworkFee } from './embedded-wallet/venue-deposit';
 export { TestWalletProvider, useWallet, waitMined, WalletProvider, type MinedOutcome, type SequenceResult } from './wallet/WalletProvider';

@@ -46,15 +46,16 @@
  * stack is readied) or is down, a page load gets a short "updating" page instead of the app, and an open app tab, which
  * reads /__beta/state every 15 s through a script this front adds to the app's page, reloads onto it (#10299). The same
  * read names when the viewer's account was last approved or funded (`changed`), and the tab reloads once when that
- * moves, so a tester sees their new level and TEST funds with no sign-out (#11217).
+ * moves and edited fields have left the page, so a tester sees their new level and TEST funds with no sign-out (#11217).
  *
  * What a tester's trouble leaves behind (#12399), all on this machine, private: every identity call that answers 400 or
  * more, signed out included (the edge's own line names only a signed-in account), and the front's own refusals, is one
  * line in front-events.log by viewer, call name and typed code, never an address or a body; the same script sends each
  * uncaught error and rejected promise of the app's own code to BEACON_PATH, logged there by viewer with its words (any
  * address in them blanked) and the room it happened in. beta-testers.mjs reads that file and beta-reports.mjs files
- * what a builder must fix. Every request a viewer makes marks them seen in seen.json, which the round counts, so a tester
- * who signs in by passkey and never opens the mailbox holds the beta too.
+ * what a builder must fix. A touch of the page (tap, key, wheel) goes along with the tab's next look and marks the viewer
+ * seen in seen.json, which the round counts. The look alone does not: it runs every 15 s in a tab nobody is using too, and a
+ * forgotten tab would keep every fix waiting for the daily slot.
  *
  * The tour (#14350): a viewer who only wants to click through the beta turns it on for their own browser with
  * TOUR_ON_PATH (a first-party cookie, TOUR_COOKIE) and off with TOUR_OFF_PATH. With it on, the app's page also gets
@@ -85,7 +86,8 @@ const JOIN_LOOPBACK_ORIGINS = ['http://localhost:6220', 'http://127.0.0.1:6220']
 const HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'te', 'trailer', 'upgrade']);
 
 const servedHosts = (publicHost, port) => new Set([publicHost, `localhost:${port}`, `127.0.0.1:${port}`]);
-const APP_HOSTS = servedHosts(new URL(PUBLIC_ORIGIN).host, APP.listen);
+const APP_PUBLIC_HOST = new URL(PUBLIC_ORIGIN).host;
+const APP_HOSTS = servedHosts(APP_PUBLIC_HOST, APP.listen);
 const MAIL_HOSTS = servedHosts(MAIL_PUBLIC_HOST, MAIL.listen);
 const JOIN_HOSTS = servedHosts(new URL(JOIN_PUBLIC_ORIGIN).host, JOIN.listen);
 
@@ -280,11 +282,27 @@ export function publicLocation(location, loopbacks = LOOPBACK_ORIGINS, publicOri
   return location;
 }
 
-function responseHeaders(ur, loopbacks = LOOPBACK_ORIGINS, publicOrigin = PUBLIC_ORIGIN) {
+function withSecureCookie(line) {
+  if (typeof line !== 'string' || !line.trim()) return line;
+  const attrs = line.split(';').slice(1);
+  if (attrs.some((attr) => attr.trim().toLowerCase() === 'secure')) return line;
+  return `${line}; Secure`;
+}
+
+function publicSetCookie(value) {
+  return Array.isArray(value) ? value.map(withSecureCookie) : withSecureCookie(value);
+}
+
+function responseHeaders(ur, loopbacks = LOOPBACK_ORIGINS, publicOrigin = PUBLIC_ORIGIN, { secureCookies = false } = {}) {
   const out = {};
   for (const [k, v] of Object.entries(ur.headers)) {
     if (HOP.has(k)) continue;
-    out[k] = k === 'location' && typeof v === 'string' ? publicLocation(v, loopbacks, publicOrigin) : v;
+    out[k] =
+      k === 'location' && typeof v === 'string'
+        ? publicLocation(v, loopbacks, publicOrigin)
+        : k === 'set-cookie' && secureCookies
+          ? publicSetCookie(v)
+          : v;
   }
   return out;
 }
@@ -471,13 +489,11 @@ const HOLD_SCRIPT =
   "for(const el of document.querySelectorAll('time[data-local]')){try{el.textContent=new Date(el.dateTime).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZoneName:'short'})}catch{}}})();";
 const HOLD_SCRIPT_HASH = `sha256-${createHash('sha256').update(HOLD_SCRIPT).digest('base64')}`;
 
-const HOLD_STYLE = `:root{color-scheme:dark;--page:#07080c;--panel:#0f1117;--raised:#1a1d26;--line:#232734;--text-1:#edf0f7;--text-2:#aab1c2;--text-3:#8d95a8;--warn:#f2c14e;--key:#a6d94e;
+const HOLD_STYLE = `:root{color-scheme:dark;--page:#07080a;--panel:#101114;--raised:#1c1e22;--line:#24262a;--text-1:#f6f7f8;--text-2:#c3c6cb;--text-3:#a2a7b0;--warn:#f4c477;--key:#e4e7eb;
 --rim:color-mix(in srgb,var(--text-1) 6%,transparent);--rim-hi:color-mix(in srgb,var(--text-1) 10%,transparent);--edge:color-mix(in srgb,var(--text-1) 3.5%,transparent);--shade:color-mix(in srgb,black 55%,transparent);--shade-2:color-mix(in srgb,black 80%,transparent);
---line-2:#323848;--ease:cubic-bezier(0.2,0.8,0.2,1);--font:'Manrope Variable',Manrope,ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}
+--line-2:#383b41;--ease:cubic-bezier(0.2,0.8,0.2,1);--font:'Manrope Variable',Manrope,ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}
 *{box-sizing:border-box}html{background:var(--page)}body{margin:0;min-block-size:100vh;color:var(--text-1);font:400 15px/20px var(--font);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
 background:radial-gradient(120% 280px at 50% 0,color-mix(in srgb,var(--key) 9%,var(--page)),transparent) no-repeat var(--page)}
-.testbar{display:flex;justify-content:center;align-items:center;gap:8px;block-size:28px;padding-inline:16px;font-size:13px;line-height:18px;font-weight:400;color:var(--warn);background:color-mix(in srgb,var(--warn) 7%,var(--page));border-block-end:1px solid color-mix(in srgb,var(--warn) 22%,transparent);white-space:nowrap;overflow:hidden}
-.testbar i{inline-size:6px;block-size:6px;border-radius:999px;background:var(--warn)}.testbar b{font-weight:500}.testbar span{color:color-mix(in srgb,var(--warn) 70%,var(--text-2))}
 .brand{display:flex;justify-content:center;padding:24px 16px 8px;color:var(--text-1)}.lockup{block-size:16px;inline-size:auto}
 main{display:grid;padding:0 16px 48px}
 .panel{inline-size:100%;max-inline-size:684px;margin-inline:auto;background:var(--panel);border-radius:12px;overflow:hidden;
@@ -526,7 +542,7 @@ export function holdPage(kind, status = null) {
     `<li><a href="${href}"><span class="lead">${icon(lead, 'ic s')}</span><span class="name">${name}</span><span class="chev">${icon('chev', 'ic s')}</span></a></li>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="refresh" content="${HOLD_RECHECK_S}"><meta name="color-scheme" content="dark"><title>${copy.title} · INTAFACED</title><style>${manropeOnceInstalled()}${HOLD_STYLE}</style></head>
-<body data-system="app"><div class="testbar" role="note"><i aria-hidden="true"></i><b>TEST network</b><span>Test prices, test USDC, not real money</span></div>
+<body data-system="app"><div id="local-test-stack-banner" hidden aria-hidden="true" data-money-mode="test"></div>
 <div class="brand">${LOCKUP || '<b>INTAFACED</b>'}</div>
 <main><section class="panel" data-hold="${updating ? 'updating' : 'closed'}" aria-labelledby="hold-title">
 <div class="card"><span class="mark">${icon(copy.icon)}</span><h1 id="hold-title">${copy.title}</h1><p class="line">${copy.line}</p>${steps}
@@ -537,7 +553,11 @@ export function holdPage(kind, status = null) {
 }
 
 export const WATCH_SCRIPT =
-  `(()=>{let seen;const look=async()=>{try{const s=await(await fetch('${STATE_PATH}',{cache:'no-store'})).json();if(s.hold){clearInterval(t);location.reload();return}if(seen===undefined)seen=s.changed??null;else if((s.changed??null)!==seen){clearInterval(t);location.reload()}}catch{}};const t=setInterval(look,15000);look()})();\n` +
+  `(()=>{let seen;let used=false;const edits=new WeakSet();if(typeof addEventListener==='function'){addEventListener('input',e=>edits.add(e.target),true);for(const k of ['pointerdown','keydown','wheel'])addEventListener(k,()=>{used=true},{capture:true,passive:true})}
+` +
+  `const editing=()=>typeof document!=='undefined'&&Array.from(document.querySelectorAll('input,textarea,select,[contenteditable]')).some(el=>edits.has(el));
+` +
+  `const look=async()=>{const q=used?'?used=1':'';used=false;try{const s=await(await fetch('${STATE_PATH}'+q,{cache:'no-store'})).json();if(s.hold){clearInterval(t);location.reload();return}if(seen===undefined)seen=s.changed??null;else if((s.changed??null)!==seen&&!editing()){clearInterval(t);location.reload()}}catch{}};const t=setInterval(look,15000);look()})();\n` +
   `(()=>{if(typeof addEventListener!=='function')return;let sent=0;const report=(kind,message)=>{if(sent>=5)return;sent++;try{navigator.sendBeacon('${BEACON_PATH}',JSON.stringify({kind,message:String(message).slice(0,${WORDS_MAX}),where:location.pathname}))}catch{}};` +
   `addEventListener('error',(e)=>{const f=String(e.filename||'');if(f&&!f.startsWith(location.origin+'/'))return;if(/^ResizeObserver loop /.test(String(e.message)))return;report('error',e.message+(f?' ('+f.split('/').pop()+':'+e.lineno+':'+e.colno+')':''))});` +
   `addEventListener('unhandledrejection',(e)=>{const r=e.reason;report('rejection',r&&r.message!==undefined?(r.name||'Error')+': '+r.message:String(r))})})();\n` +
@@ -741,7 +761,6 @@ export function frontApp({
     }
     const pathname = String(req.url ?? '').split('?')[0];
     const who = viewerFromAccess(req.headers);
-    markSeen(who);
     if (pathname === TOUR_ON_PATH || pathname === TOUR_OFF_PATH) {
       req.resume();
       const on = pathname === TOUR_ON_PATH;
@@ -838,6 +857,7 @@ export function frontApp({
     }
     if (pathname === STATE_PATH) {
       const viewer = who;
+      if (req.url === `${STATE_PATH}?used=1`) markSeen(viewer);
       const changed = (viewer && changes()?.tokens?.[viewer]) || null;
       return send(res, 200, 'application/json; charset=utf-8', JSON.stringify({ hold: holdOf(status()), changed }));
     }
@@ -854,7 +874,7 @@ export function frontApp({
     if (page) delete headers['accept-encoding'];
     const forward = () => {
       const up = http.request({ host: '127.0.0.1', port: upstream, method: req.method, path: req.url, headers }, (ur) => {
-        const out = responseHeaders(ur);
+        const out = responseHeaders(ur, LOOPBACK_ORIGINS, PUBLIC_ORIGIN, { secureCookies: req.headers.host === APP_PUBLIC_HOST });
         const html =
           page &&
           ur.statusCode === 200 &&
@@ -886,7 +906,7 @@ export function frontApp({
         });
       });
       up.on('error', () => {
-        if (identityCall) failed(502, 'beta.app_unreachable');
+        if (identityCall && !hold) failed(502, 'beta.app_unreachable');
         if (res.headersSent) return res.destroy();
         return page ? sendHold(req, res, 'closed', status()) : refuse(res, 502, 'beta app unreachable');
       });

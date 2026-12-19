@@ -1,6 +1,7 @@
 import { test as base, expect as baseExpect, chromium as playwrightChromium } from '@playwright/test';
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -15,15 +16,15 @@ import {
   originalAt,
   settleCode,
 } from '../../../../tooling/scripts/journey-reach.mjs';
-import { codeReachDir } from '../../../../tooling/scripts/service-reach.mjs';
+import { codeReachDir, STACK_CODE_REACH_ENV } from '../../../../tooling/scripts/service-reach.mjs';
 import { makeFileContexts, makeScreens } from '../../../../tooling/scripts/journey-screens.mjs';
 import { localStackState } from '../../../../tooling/scripts/local-test-state.mjs';
 import { makeMoves } from '../../../../tooling/scripts/journey-moves.mjs';
 import { LEDGER, ROOT, recordSignIn } from './stack.mjs';
 import { enterFile } from './world-restore.mjs';
 import { beforeRequest, noteResponse, partnerFile } from './partner-start.mjs';
-import { fromTop, takePicture } from './step-picture.mjs';
-import { processSample, processesWhileStuck, ranWhileStuck, sidesAnswering, takeCoverage } from './coverage-read.mjs';
+import { fromTop, pageText, takePicture } from './step-picture.mjs';
+import { processSample, processesWhileStuck, ranWhileStuck, sidesAnswering, stacksWhileStuck, takeCoverage } from './coverage-read.mjs';
 
 // Every journey imports `test` (and `expect`) from here, never from '@playwright/test' directly
 // (tooling/scripts/journey-freeze-guard.test.mjs fails a file that does), and so does every helper that asserts, so a
@@ -87,6 +88,8 @@ const reach = makeRecorder({
   distDir: servesOtherDist ? null : path.join(ROOT, 'apps', 'customer', 'dist'),
   codeServices: () => stackCode.services(),
 });
+// Only main's runs feed the touched-journeys map, so a pull request's run turns the recording off (the stack's own switch).
+const recordsReach = process.env[STACK_CODE_REACH_ENV] !== 'off';
 let reachFile = 'outside-any-file';
 // What the stack's services logged they served, read from their own logs at each read below (journey-reach.mjs).
 const stackLogs = makeLogReader(path.join(localStackState(), 'logs'));
@@ -148,7 +151,7 @@ globalThis.fetch = (input, init) => {
 const covered = new Map(); // page -> { cdp, gone, started }
 const askedEarly = new WeakSet(); // pages that asked the customer app for something before their coverage started
 async function startCoverage(page, { opened = false } = {}) {
-  if (covered.has(page)) return;
+  if (!recordsReach || covered.has(page)) return;
   const entry = { cdp: null, gone: false };
   covered.set(page, entry);
   page.on('close', () => {
@@ -188,12 +191,16 @@ async function readCoverage(page, { last = false } = {}) {
       entry.stuck = true;
       // Its script is stopped to name what froze it, so the page closes: no later step may pass on a page it freed.
       // A page its script can't free is stuck in the browser's own work or blocked on a wait: its renderers say which,
-      // over the time the script is given to stop, and a new session says whether the browser or the page stopped answering.
+      // over the time the script is given to stop, a new session says whether the browser or the page stopped answering,
+      // and their stacks say what they wait on.
       const before = await processSampleOf(page);
       let ran = await ranWhileStuck(entry.cdp, error.asked, { where: sourceOf }).catch((e) => `not read: ${e.message}`);
       if (ran.startsWith('its script did not stop')) {
         ran += `; ${await processesOf(page, before)}`;
         ran += `; ${await sidesAnswering(() => page.context().newCDPSession(page)).catch((e) => `a new session not opened: ${e.message}`)}`;
+        // Each process's stacks name what its kernel wait (futex_do_wait) waits on, in this Chromium's own offsets.
+        if (before.list)
+          ran += `; Chromium ${page.context().browser()?.version()}; ${await stacksWhileStuck(before.list).catch((e) => `stacks not read: ${e.message}`)}`;
       }
       console.error(`${path.basename(reachFile ?? '')}: a page froze; ${ran}`);
       if (!last) await page.close().catch(() => {});
@@ -431,7 +438,7 @@ const extended = base.extend({
           try {
             const page = await context.newPage();
             const { founderSignIn } = await import('./admin.mjs');
-            return { page, founder: await founderSignIn(page, key) };
+            return { page, founder: await founderSignIn(page, key, { fresh: true }) };
           } catch (error) {
             await context.close().catch(() => {});
             throw error;
@@ -463,6 +470,7 @@ const extended = base.extend({
     async ({ context }, use, testInfo) => {
       void context;
       await use();
+      if (!recordsReach) return;
       try {
         await readAll([...covered.keys()]);
         readLogs();
@@ -523,6 +531,7 @@ const extended = base.extend({
       let taken = false;
       const take = async (page) => {
         if (taken || !page || page.isClosed()) return;
+        const began = Date.now();
         try {
           // What readying did, kept on the test, so a picture read BROKEN says whether the page was left scrolled and why.
           testInfo.annotations.push({ type: 'step picture', description: await fromTop(page) });
@@ -532,6 +541,16 @@ const extended = base.extend({
           taken = true;
         } catch {
           /* a picture never fails a test; one that could not be taken leaves the end picture to try */
+        }
+        // The same page as text, beside its picture, for a reviewer that reads no pictures (step-picture.mjs pageText). By
+        // path, so the report the judges read doesn't grow; none after a slow picture, so this fixture's 30 s never runs out.
+        if (!taken || Date.now() - began > 20_000) return;
+        try {
+          const file = testInfo.outputPath('step-text.txt');
+          await writeFile(file, await pageText(page));
+          await testInfo.attach('step-text', { path: file, contentType: 'text/plain' });
+        } catch {
+          /* nor does its text */
         }
       };
       const ownPage = () =>
@@ -614,10 +633,12 @@ extended.afterAll = (...args) => {
     try {
       return await hook(fixtures, testInfo);
     } finally {
-      await readAll([...covered.keys()]).catch(() => {});
-      readLogs();
-      await settleCode(stackCode, reach);
-      reach.afterAll(testInfo.file);
+      if (recordsReach) {
+        await readAll([...covered.keys()]).catch(() => {});
+        readLogs();
+        await settleCode(stackCode, reach);
+        reach.afterAll(testInfo.file);
+      }
       try {
         for (const file of reach.files()) {
           const record = reach.take(file);

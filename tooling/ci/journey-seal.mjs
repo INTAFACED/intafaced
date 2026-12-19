@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -26,7 +26,6 @@ import {
   DISPATCH_GROUP_MAX,
   RUN_FILE,
   SHARD_JOB,
-  belowBrowserAt,
   dispatchCommands,
   journeyTouch,
   mayBeQuiet,
@@ -34,11 +33,11 @@ import {
   namedJourneyIds,
   pathKind,
   printable,
-  pullPick,
+  prPick,
   stackImporters,
 } from './journey-touch.mjs';
-import { carriedHeads } from './journey-carry.mjs';
-import { subscribesVia, builtMap, headWanted, loadMap, newerMap, readHead, runsBehind } from './journey-reach-map.mjs';
+import { COMPARE_FILES_MAX, carriedHeads } from './journey-carry.mjs';
+import { subscribesVia, builtMap, headWanted, loadMap, newerMap, readHead, runsBehind, workspace } from './journey-reach-map.mjs';
 import { REVIEW_JOB, VERDICT_STEPS, isJudgeDown, mergedNothingToSeal, requiredChecks, reviewRan } from './review-marker.mjs';
 import { DEFER_MARK, TOUCH_JOB, readMainWaiting, strandedWhy } from './main-first.mjs';
 import { httpMessage, runGh, titleFor } from './api-budget.mjs';
@@ -179,7 +178,7 @@ const leaveLine = (keys) =>
 export const flakyWay = (key, sha, repo, runId) =>
   `a step that fails then passes on one commit is flaky and never counts as passing (project-state AGENTS.md "How work flows" 4), so a re-run that passes does not clear it; open its flaky item (node tooling/ci/open-flaky.mjs --step "${String(key).replace('#', ' #')}" --sha ${sha} --run https://github.com/${repo}/actions/runs/${runId} --title "<what fails>" --body-file <file>) and push a head on which every run passes it (its deterministic fix, made here or merged in from main)`;
 
-export async function judgeSteps({ sha, repo, title, body, runs, reportOf, derived = [], carried = [] }) {
+export async function judgeSteps({ sha, repo, title, body, runs, reportOf, derived = [], carried = [], scoped = [] }) {
   const named = [...new Set([...titleSteps(title), ...derived])];
   const unreadable = titleProblems(title);
   if (unreadable.length)
@@ -198,7 +197,8 @@ export async function judgeSteps({ sha, repo, title, body, runs, reportOf, deriv
     else needed.push(k);
   }
   if (needed.length === 0) return { ok: true, state: 'pass', lines };
-  const mine = onHead(runs, sha, repo, carried);
+  const mine = onHead(runs, sha, repo, carried, scoped);
+  const exclBySha = scopedExclusions(scoped);
   const running = mine.filter((r) => r.status !== 'completed');
   if (running.length) {
     const ids = running.map((r) => `${r.id} (attempt ${r.run_attempt ?? 1}, ${r.status})`).join(', ');
@@ -231,10 +231,12 @@ export async function judgeSteps({ sha, repo, title, body, runs, reportOf, deriv
   const notGreen = [];
   const kinds = new Set();
   for (const k of needed) {
+    const kj = journeyOf(k);
     let decided = null;
     let unreadable = null;
     const failedIn = [];
     for (const r of finished) {
+      if (exclBySha.get(r.head_sha)?.journeys.has(kj)) continue;
       const rep = await report(r);
       const where = `run ${r.id} (attempt ${r.run_attempt ?? 1})`;
       if (rep.error) {
@@ -297,11 +299,23 @@ export const isSharedSetup = (file) =>
 
 export const pullFilePaths = (files) => (files ?? []).flatMap((f) => [f?.filename, f?.previous_filename].filter(Boolean));
 
-const onHead = (runs, sha, repo, carried = []) => {
+const scopedExclusions = (scoped) => {
+  const by = new Map();
+  for (const entry of scoped ?? []) {
+    if (!entry?.sha) continue;
+    const files = new Set(entry.excluded ?? []);
+    const journeys = new Set([...files].map((f) => JOURNEY_TEST.exec(`apps/customer/tests/real-app/${f}`)?.[1] ?? f));
+    by.set(entry.sha, { files, journeys });
+  }
+  return by;
+};
+
+const onHead = (runs, sha, repo, carried = [], scoped = []) => {
   const heads = new Set([sha, ...carried]);
+  const scopedHeads = new Set((scoped ?? []).map((e) => e?.sha).filter(Boolean));
   return (runs ?? []).filter(
     (r) =>
-      heads.has(r?.head_sha) &&
+      (heads.has(r?.head_sha) || (scopedHeads.has(r?.head_sha) && (r.status !== 'completed' || r.conclusion === 'success'))) &&
       r?.path === JOURNEYS_WORKFLOW &&
       r?.head_repository?.full_name === repo &&
       r?.repository?.full_name === repo,
@@ -345,6 +359,7 @@ export async function judgeTouchedRun({
   named = null,
   branch = null,
   carried = [],
+  scoped = [],
   mainRunTests = null,
 }) {
   const why = `it touches ${files.length} journey file(s) (${files.slice(0, 5).join(', ')}${files.length > 5 ? `, ${files.length - 5} more` : ''})${reach?.length ? `, by the touched-journeys map (${reach.slice(0, 3).join('; ')}${reach.length > 3 ? `; ${reach.length - 3} more` : ''})` : ''}${named ? `, because ${named}` : ''}`;
@@ -352,7 +367,8 @@ export async function judgeTouchedRun({
     const cmds = dispatchCommands(branch ?? '<branch>', left);
     return `${cmds.length > 1 ? `run them in these ${cmds.length} runs by hand (each within GitHub's ${DISPATCH_GROUP_MAX}-character concurrency group limit): ` : 'run them by hand: '}${cmds.join(' ; ')}; the seal re-runs when they finish`;
   };
-  const mine = onHead(runs, sha, repo, carried);
+  const mine = onHead(runs, sha, repo, carried, scoped);
+  const exclBySha = scopedExclusions(scoped);
   const running = mine.filter((r) => r.status !== 'completed');
   if (running.length) {
     const ids = running.map((r) => `${r.id} (attempt ${r.run_attempt ?? 1}, ${r.status})`).join(', ');
@@ -388,13 +404,19 @@ export async function judgeTouchedRun({
     reps.push({ r, rep, where });
   }
   const passedIn = new Map();
-  for (const { rep, where } of reps)
-    for (const [k, st] of Object.entries(rep.states ?? {})) if (st === 'passed' && !passedIn.has(k)) passedIn.set(k, where);
+  for (const { r, rep, where } of reps) {
+    const excl = exclBySha.get(r.head_sha);
+    for (const [k, st] of Object.entries(rep.states ?? {})) {
+      if (excl?.journeys.has(journeyOf(k))) continue;
+      if (st === 'passed' && !passedIn.has(k)) passedIn.set(k, where);
+    }
+  }
   const flaky = (x, where, r) =>
     passedIn.has(x.step) && passedIn.get(x.step) !== where
       ? `${x.step}: ${x.why}; it passed in ${passedIn.get(x.step)}: ${flakyWay(x.step, sha, repo, r.id)}`
       : `${x.step}: ${x.why}`;
   for (const { r, rep, where } of reps) {
+    const excl = exclBySha.get(r.head_sha);
     for (const e of rep.earlier ?? []) {
       const at = `run ${r.id} (attempt ${e.attempt})`;
       let v;
@@ -411,7 +433,9 @@ export async function judgeTouchedRun({
           ],
         };
       }
-      const failed = (v.red ?? []).filter((x) => e.states?.[x.step] === 'failed' && passedIn.has(x.step));
+      const failed = (v.red ?? []).filter(
+        (x) => !excl?.journeys.has(journeyOf(x.step)) && e.states?.[x.step] === 'failed' && passedIn.has(x.step),
+      );
       const split = await splitOrAll(inherited, failed, r);
       read.push(...inheritedLines(split));
       if (split.blocking.length)
@@ -454,7 +478,8 @@ export async function judgeTouchedRun({
           .map((x) => x.step)
           .join(', ')}${v.offBeta.length > 10 ? `, ${v.offBeta.length - 10} more` : ''}`,
       );
-    const split = await splitOrAll(inherited, v.red, r);
+    const vRed = excl ? (v.red ?? []).filter((x) => !excl.journeys.has(journeyOf(x.step))) : v.red;
+    const split = await splitOrAll(inherited, vRed, r);
     read.push(...inheritedLines(split));
     const red = split.blocking;
     if (red.length)
@@ -471,12 +496,12 @@ export async function judgeTouchedRun({
           ...passedOver,
         ],
       };
-    const covered = (rep.ran ?? []).filter((f) => left.has(f));
+    const covered = (rep.ran ?? []).filter((f) => left.has(f) && !excl?.files.has(f));
     for (const f of covered) left.delete(f);
     if (covered.length) read.push(`${where} ran ${covered.join(', ')} clean`);
   }
   const own = [];
-  const stepLess = [...left].filter((f) => reps.some(({ rep }) => rep.runTests?.[f]));
+  const stepLess = [...left].filter((f) => reps.some(({ r, rep }) => !exclBySha.get(r.head_sha)?.files.has(f) && rep.runTests?.[f]));
   if (stepLess.length) {
     let ref;
     try {
@@ -489,7 +514,8 @@ export async function judgeTouchedRun({
       const journeyFile = JOURNEY_TEST.test(`apps/customer/tests/real-app/${f}`);
       const mine = [];
       const inherited = new Set();
-      for (const { rep, where } of reps)
+      for (const { r, rep, where } of reps) {
+        if (exclBySha.get(r.head_sha)?.files.has(f)) continue;
         for (const [title, x] of Object.entries(rep.runTests?.[f] ?? {}))
           if (x === 'passed') continue;
           else if (onMain && !journeyFile && sameFailure(onMain[title], x)) inherited.add(title);
@@ -497,6 +523,7 @@ export async function judgeTouchedRun({
             mine.push(
               `${title} (${where}: ${printable(x.first).slice(0, 160)}; ${journeyFile ? "a journey file's test, never passed over as main's" : !onMain ? 'not compared with main' : onMain[title] === undefined ? 'not on main' : onMain[title] === 'passed' ? 'passes on main' : 'fails another way on main'})`,
             );
+      }
       if (mine.length) {
         if (!onMain) read.push(`${f}'s red tests count: ${ref.none ?? `main's run ${ref.at} didn't run ${f}`}`);
         own.push(`${f}: ${mine.slice(0, 5).join('; ')}${mine.length > 5 ? `; ${mine.length - 5} more` : ''}`);
@@ -569,9 +596,19 @@ export function earlierReportArtifacts(run, artifacts, starts) {
 
 export const KEEP_REPORT_STEP = 'Keep the report';
 
+const UNEXPANDED_SHARD_JOB = 'Journeys (shard ${{';
+
+export function ranNoShard(jobs) {
+  const shards = jobs.filter((j) => SHARD_JOB.test(j?.name ?? '') || (j?.name ?? '').startsWith(UNEXPANDED_SHARD_JOB));
+  if (shards.some((j) => j.conclusion !== 'skipped')) return false;
+  const touch = jobs.find((j) => j?.name === TOUCH_JOB);
+  return shards.length > 0 || (typeof touch?.conclusion === 'string' && touch.conclusion !== 'success');
+}
+
 export function keptReport(jobs, from) {
   const start = Date.parse(from ?? '');
   if (!Array.isArray(jobs) || !Number.isFinite(start)) return null;
+  if (ranNoShard(jobs)) return false;
   const own = jobs.filter((j) => j?.name === REPORT_JOB && j.conclusion !== 'skipped' && Date.parse(j.started_at ?? '') >= start);
   if (!own.length) return false;
   for (const j of own) {
@@ -635,15 +672,24 @@ async function listWhole(path, key, token, what) {
   throw new Error(`${what}: more than 1,000 listed, not whole`);
 }
 
-export function betaOfArtifact(zip, exec = execFileSync) {
-  let list;
+function setAsideFile(zip, exec) {
   try {
-    list = JSON.parse(
+    return JSON.parse(
       exec('unzip', ['-p', zip, 'set-aside.json'], { maxBuffer: 64 * 2 ** 20, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }),
     );
   } catch {
-    return { unread: 'the run kept no readable set-aside.json' };
+    return null;
   }
+}
+
+export function asideOfArtifact(zip, exec = execFileSync) {
+  const list = setAsideFile(zip, exec);
+  return list?.ref === 'refs/heads/main' && !list.incomplete && Array.isArray(list.steps) ? list.steps : [];
+}
+
+export function betaOfArtifact(zip, exec = execFileSync) {
+  const list = setAsideFile(zip, exec);
+  if (list === null) return { unread: 'the run kept no readable set-aside.json' };
   if (list?.betaUnread) return { unread: String(list.betaUnread) };
   if (!Array.isArray(list?.notOnBeta)) return { unread: 'its set-aside.json holds no notOnBeta list' };
   return { steps: list.notOnBeta };
@@ -660,7 +706,7 @@ export function makeIo(repo, token) {
       if (!names.includes('report.json')) return { none: `artifact ${art.id} holds no report.json` };
       const text = execFileSync('unzip', ['-p', zip, 'report.json'], { maxBuffer: 256 * 2 ** 20, encoding: 'utf8' });
       const { states, files, ran, runTests } = readReport(JSON.parse(text));
-      return { states, files, ran, runTests, artifact: art.id, beta: betaOfArtifact(zip) };
+      return { states, files, ran, runTests, artifact: art.id, beta: betaOfArtifact(zip), aside: asideOfArtifact(zip) };
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -827,7 +873,6 @@ export function makeIo(repo, token) {
       if (!res.ok) throw new Error(`GET ${url}: HTTP ${res.status}`);
       return res.text();
     },
-    belowBrowser: belowBrowserAt(BASE_ROOT),
     journeyTexts: async (ref) => {
       if (!SHA40.test(String(ref))) throw new Error('journeyTexts: a head sha is needed');
       const list = await api(`/repos/${repo}/contents/apps/customer/tests/real-app?ref=${ref}`, token);
@@ -1290,7 +1335,8 @@ export async function mainReference({ repo, mainRuns, contains, reportOf, verdic
     const v = await verdictOf(rep, r);
     if (v.missing?.length) continue;
     const problems = v.red.filter((x) => x.step === '(input)').map((x) => x.why);
-    return { run: r, red: new Map(v.red.map((x) => [x.step, x.why])), lastPass: v.lastPass ?? {}, problems, runTests: rep.runTests ?? {} };
+    const red = new Map(v.red.map((x) => [x.step, x.why]));
+    return { run: r, red, lastPass: v.lastPass ?? {}, problems, runTests: rep.runTests ?? {}, aside: rep.aside ?? [] };
   }
   return null;
 }
@@ -1355,6 +1401,24 @@ export function mainsOwn({ blocking, latest, issues, touches }) {
         why: `${x.why}; ${at} has it red too (#${issue.number}), but this pull request changes ${tests ? printable(tests) : journey}, so it is this pull request's`,
       });
     else out.passed.push({ step: x.step, why: `it is main's: ${at} has it red too and #${issue.number} tracks it there` });
+  }
+  return out;
+}
+
+export function failsAtRandom({ blocking, latest, touches, now = Date.now() }) {
+  const tests = [...touches.paths].some((p) => MAINS_TEST_PATHS.some((t) => p.startsWith(t)));
+  if (touches.shared || tests || !latest || latest.problems.length) return { blocking, passed: [] };
+  const aside = new Map(latest.aside.filter((e) => e?.active === true && Date.parse(e.until) > now).map((e) => [e.step, e]));
+  const out = { blocking: [], passed: [] };
+  for (const x of blocking) {
+    const e = aside.get(x.step);
+    if (!e || x.money !== false || (x.kind ?? kindOfLine(x.why)) !== 'failed' || touches.journeys.has(journeyOf(x.step)))
+      out.blocking.push(x);
+    else
+      out.passed.push({
+        step: x.step,
+        why: `it fails at random on main too: set aside there since run ${e.since}, until ${new Date(e.until).toISOString()}, and it moves no money (project-state decision PR #5008)`,
+      });
   }
   return out;
 }
@@ -1486,6 +1550,165 @@ export async function reachInputs({ io, paths, head, base, text }) {
   };
 }
 
+const STALE_RENDER = /^apps\/customer\/render-record\//;
+const STALE_SHELL =
+  /^(?:packages\/ui\/src\/|apps\/customer\/src\/(?:app|shared|styles|theme)\/|apps\/customer\/index\.html$|apps\/customer\/scripts\/render-record)/;
+const STALE_HARNESS =
+  /^(?:tooling\/scripts\/local-test-stack\.mjs$|tooling\/scripts\/local-stack-services\/|tooling\/scripts\/local-stack-fixtures\/|tooling\/scripts\/journey-world\.mjs$|apps\/customer\/tests\/real-app\/(?:real-app\.playwright\.config|journey|stack|services|world-line|world-restore|way-in|test-browser|as-beta|launch|venue|venue-reads|venue-door)\.mjs$)/;
+const STALE_NON_RUNTIME =
+  /(?:^|\/)(?:README|CHANGELOG|AGENTS|CLAUDE|LICENSE|.*\.md)$|^\.(?:github\/ISSUE_TEMPLATE|vscode)\/|\/(?:tests?|__tests__|fixtures|stories)\/|\.(?:test|spec|compare)\.[cm]?[jt]sx?$/;
+
+export function staleScope(files) {
+  const rt = new Set();
+  const domains = new Set();
+  let render = false;
+  let shell = false;
+  let harness = false;
+  for (const raw of files ?? []) {
+    const p = String(raw);
+    if (STALE_RENDER.test(p)) {
+      render = true;
+      rt.add(p);
+      continue;
+    }
+    if (JOURNEY_TEST.test(p)) {
+      rt.add(p);
+      continue;
+    }
+    if (STALE_HARNESS.test(p)) {
+      harness = true;
+      rt.add(p);
+      continue;
+    }
+    if (STALE_NON_RUNTIME.test(p)) continue;
+    const key = p.replace(/^crates\/(svc-[a-z0-9-]+)\//, 'services/$1/');
+    if (STALE_SHELL.test(key)) {
+      shell = true;
+      rt.add(key);
+    }
+    const feat = /^apps\/customer\/src\/(?:features|screens)\/([^/]+)\//.exec(key);
+    if (feat) {
+      domains.add(`feat:${feat[1]}`);
+      rt.add(key);
+    }
+    if (key.startsWith('apps/customer/src/')) {
+      rt.add(key);
+      continue;
+    }
+    const svc = /^(services\/svc-[a-z0-9-]+)\//.exec(key);
+    if (svc) {
+      domains.add(svc[1]);
+      rt.add(key);
+      continue;
+    }
+    const pkg = /^(packages\/[a-z0-9-]+)\//.exec(key);
+    if (pkg) {
+      domains.add(pkg[1]);
+      rt.add(key);
+      continue;
+    }
+    const crate = /^(crates\/[a-z0-9-]+)\//.exec(key);
+    if (crate) {
+      domains.add(crate[1]);
+      rt.add(key);
+      continue;
+    }
+    if (key.startsWith('apps/')) rt.add(key);
+  }
+  return { rt, domains, render, shell, harness };
+}
+
+const THE_LEDGER = ['packages/ledger-client', 'services/svc-ledger'];
+export function usesAt(root) {
+  const uses = new Map(Object.entries(workspace(root).deps).map(([dir, deps]) => [dir, new Set(deps)]));
+  const key = (crate) => (crate.startsWith('svc-') ? `services/${crate}` : `crates/${crate}`);
+  for (const crate of readdirSync(join(root, 'crates'))) {
+    const f = join(root, 'crates', crate, 'Cargo.toml');
+    if (!existsSync(f)) continue;
+    const live = readFileSync(f, 'utf8')
+      .split(/^\[/m)
+      .find((part) => part.startsWith('dependencies]'));
+    const own = [...(live ?? '').matchAll(/path\s*=\s*"\.\.\/([a-z0-9-]+)/g)].map((m) => key(m[1]));
+    uses.set(key(crate), new Set([...own, ...(crate.startsWith('svc-') ? THE_LEDGER : [])]));
+  }
+  for (const set of uses.values()) if (set.has(THE_LEDGER[0])) set.add(THE_LEDGER[1]);
+  for (const set of uses.values()) for (const d of set) for (const next of uses.get(d) ?? []) set.add(next);
+  return uses;
+}
+let usesHere;
+
+export function staleCrossing(prFiles, mainFiles, uses = (usesHere ??= usesAt(BASE_ROOT))) {
+  const a = staleScope(prFiles);
+  const b = staleScope(mainFiles);
+  const reasons = [];
+  const sameFile = [...a.rt].filter((f) => b.rt.has(f));
+  if (sameFile.length) reasons.push(`same-file(${sameFile.length}: ${printable(sameFile[0])})`);
+  const sameDomain = [...a.domains].filter((d) => b.domains.has(d));
+  if (sameDomain.length) reasons.push(`same-domain(${sameDomain.slice(0, 3).join(',')})`);
+  if ((a.render && b.shell) || (a.shell && b.render)) reasons.push('shell-vs-render-record');
+  if ((a.harness && b.rt.size) || (b.harness && a.rt.size)) reasons.push('shared-harness');
+  const pairs = [...a.domains].flatMap((x) =>
+    [...b.domains].flatMap((y) => (uses.get(x)?.has(y) ? [`${x} on ${y}`] : uses.get(y)?.has(x) ? [`${y} on ${x}`] : [])),
+  );
+  if (pairs.length) reasons.push(`depends(${pairs.slice(0, 3).join(', ')})`);
+  return reasons;
+}
+
+export async function judgeStaleMain({ head, mainRef, paths, compare, reverting }) {
+  if (reverting || !compare || !mainRef) return { ok: true, lines: [], kinds: [] };
+  const pr = staleScope(paths);
+  if (!pr.rt.size) return { ok: true, lines: [], kinds: [] };
+  let cmp;
+  try {
+    cmp = await compare(head, mainRef);
+  } catch (e) {
+    return {
+      ok: false,
+      kinds: ['runner'],
+      lines: [
+        `stale main: could not compare this head against ${printable(mainRef)} (${printable(String(e?.message ?? e)).slice(0, 120)}), so the seal fails closed`,
+      ],
+    };
+  }
+  if (cmp?.status === 'identical' || cmp?.status === 'behind' || cmp?.ahead_by === 0) return { ok: true, lines: [], kinds: [] };
+  if (cmp?.status !== 'ahead' && cmp?.status !== 'diverged')
+    return {
+      ok: false,
+      kinds: ['runner'],
+      lines: [`stale main: unreadable compare status (${printable(String(cmp?.status ?? 'unknown'))}) against ${printable(mainRef)}`],
+    };
+  const ahead = Number(cmp.ahead_by ?? 0);
+  const rawFiles = Array.isArray(cmp.files) ? cmp.files : null;
+  if (!rawFiles)
+    return {
+      ok: false,
+      kinds: ['runner'],
+      lines: [`stale main: changed files on ${printable(mainRef)} could not be read`],
+    };
+  if (rawFiles.length >= COMPARE_FILES_MAX)
+    return {
+      ok: false,
+      kinds: ['yours'],
+      lines: [
+        `stale main: ${printable(mainRef)} moved ${ahead} commit(s) ahead (${rawFiles.length}+ changed files, past GitHub's ${COMPARE_FILES_MAX}-file compare limit); merge origin/${printable(mainRef)} and push so CI and Real-app journeys prove the code that lands`,
+      ],
+    };
+  const reasons = staleCrossing(paths, pullFilePaths(rawFiles));
+  if (!reasons.length)
+    return {
+      ok: true,
+      kinds: [],
+      lines: [`stale main: ${printable(mainRef)} moved ${ahead} commit(s) ahead, all disjoint from this pull request's code`],
+    };
+  return {
+    ok: false,
+    kinds: ['yours'],
+    lines: [
+      `stale main: ${printable(mainRef)} moved ${ahead} commit(s) ahead of this head in crossing code (${reasons.join('; ')}); merge origin/${printable(mainRef)} and push so CI and Real-app journeys prove the code that lands`,
+    ],
+  };
+}
+
 export async function sealPull({ repo, number, sha, io: given, requireOpen = true, mainAt }) {
   let mainRuns;
   const headRuns = new Map();
@@ -1549,28 +1772,35 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
     ? { mode: 'none', full: [], files: [] }
     : auto?.ok
       ? { mode: 'files', full: [], files: auto.files, reach: [auto.why] }
-      : pullPick(paths, journeyTouch(paths, touchAt, inputs, named, tooling), {
+      : prPick(paths, journeyTouch(paths, touchAt, inputs, named, tooling), {
           atHead: touchAt,
           reach: inputs,
           named,
-          below: io.belowBrowser ?? null,
         });
   const narrowed = new Set(reach.stack ?? []);
   const shared = reverting ? [] : paths.filter((p) => isSharedSetup(p) && !narrowed.has(p));
   const derived = touched.derived ?? [];
   const needRuns = titleSteps(pull.title).length || derived.length || shared.length || reach.mode !== 'none';
-  let carry = { heads: [], lines: [] };
+  let carry = { heads: [], scoped: [], lines: [] };
   if (needRuns && io.prCommits && io.compare && io.blobText)
     try {
-      carry = await carriedHeads({ head, commits: await io.prCommits(number), compare: io.compare, text: io.blobText });
+      carry = await carriedHeads({
+        head,
+        commits: await io.prCommits(number),
+        compare: io.compare,
+        text: io.blobText,
+        map: inputs?.map ?? null,
+      });
     } catch (e) {
       carry = {
         heads: [],
+        scoped: [],
         lines: [`earlier commits: could not be read (${printable(String(e?.message ?? e)).slice(0, 160)}), so only this head's runs count`],
       };
     }
-  const carriedLines = carry.heads.length ? carry.lines.map((l) => `carried: ${l}`) : [];
-  const runs = needRuns ? [...(await io.runs(head)), ...(await Promise.all(carry.heads.map((c) => io.runs(c)))).flat()] : [];
+  const carriedLines = carry.heads.length || carry.scoped?.length ? carry.lines.map((l) => `carried: ${l}`) : [];
+  const carryShas = [...carry.heads, ...(carry.scoped ?? []).map((e) => e.sha)];
+  const runs = needRuns ? [...(await io.runs(head)), ...(await Promise.all(carryShas.map((c) => io.runs(c)))).flat()] : [];
   const reports = new Map();
   const reportOf = (r) => {
     if (!reports.has(r.id)) reports.set(r.id, io.reportOf(r));
@@ -1596,6 +1826,7 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
     reportOf: headReportOf,
     derived,
     carried: carry.heads,
+    scoped: carry.scoped ?? [],
   });
   const verdictOf = (rep, r) => io.verdictOf(rep, r);
   const changesMoney = paths.filter(moneyInput);
@@ -1652,37 +1883,23 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
     if (ref.problems.length) return { none: `main's run ${at} has unreadable inputs (${ref.problems[0]})` };
     return { at, runTests: ref.runTests ?? {} };
   };
+  const newestMain = async () =>
+    (latest ??= mainReference({ repo, mainRuns: await io.mainRuns(), contains: async () => true, reportOf, verdictOf }));
   const inheritedFor = (full) =>
     io.mainRuns
-      ? async (red) =>
-          splitInherited({
-            red,
-            main: await inHistory(),
-            latest: (await main)
-              ? null
-              : await (latest ??= mainReference({
-                  repo,
-                  mainRuns: await io.mainRuns(),
-                  contains: async () => true,
-                  reportOf,
-                  verdictOf,
-                })),
-          }).then(async (split) => {
-            if (!full || !io.mainIssues || touches.shared || !split.blocking.length) return split;
-            const own = mainsOwn({
-              blocking: split.blocking,
-              latest: await (latest ??= mainReference({
-                repo,
-                mainRuns: await io.mainRuns(),
-                contains: async () => true,
-                reportOf,
-                verdictOf,
-              })),
-              issues: await (issues ??= io.mainIssues()),
-              touches,
-            });
-            return { ...split, blocking: own.blocking, passed: [...split.passed, ...own.passed] };
-          })
+      ? async (red) => {
+          const atHead = await inHistory();
+          let { blocking, passed, notes } = await splitInherited({ red, main: atHead, latest: atHead ? null : await newestMain() });
+          const take = (more) => {
+            blocking = more.blocking;
+            passed = [...passed, ...more.passed];
+          };
+          if (full && io.mainIssues && !touches.shared && blocking.length)
+            take(mainsOwn({ blocking, latest: await newestMain(), issues: await (issues ??= io.mainIssues()), touches }));
+          if (!touches.shared && blocking.some((x) => x.money === false))
+            take(failsAtRandom({ blocking, latest: await newestMain(), touches }));
+          return { blocking, passed, notes };
+        }
       : null;
   const inherited = inheritedFor(Boolean(reach.bounded));
   const full =
@@ -1699,26 +1916,37 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
           named: reach.named,
           branch: pull.head?.ref ?? null,
           carried: carry.heads,
+          scoped: carry.scoped ?? [],
           mainRunTests,
         })
       : { ok: true, state: 'none', lines: [] };
+  const stale = await judgeStaleMain({
+    head,
+    mainRef: mainAt ?? pull?.base?.ref,
+    paths,
+    compare: io.compare,
+    reverting: reverting || Boolean(auto?.ok),
+  });
   const culprit = pure?.ok ? pure.sha : auto?.ok ? auto.sha : null;
   const spent = culprit ? await revertSpent({ io, repo, pull, culprit }).catch(() => null) : null;
   const v = {
-    ok: steps.ok && full.ok && touched.ok && !spent,
+    ok: steps.ok && full.ok && touched.ok && stale.ok && !spent,
     stepsOk: steps.ok && touched.ok && !spent,
     fullOk: full.ok,
+    staleOk: stale.ok,
     stepsKinds: [
       ...(steps.ok ? [] : (steps.kinds ?? ['yours'])),
       ...(touched.ok ? [] : (touched.kinds ?? ['yours'])),
       ...(spent ? ['yours'] : []),
     ],
     fullKinds: full.ok ? [] : (full.kinds ?? []),
+    staleKinds: stale.ok ? [] : (stale.kinds ?? ['yours']),
     lines: [
       ...carriedLines,
       ...steps.lines,
       ...touched.lines,
       ...full.lines,
+      ...stale.lines,
       ...(pure && !pure.ok ? [pure.why] : []),
       ...(spent ? [spent] : []),
     ],
@@ -1827,17 +2055,25 @@ export function sealNow({ files, headCi, going, red = [], verdict = false, green
   if (gh.length && !appOnly)
     return {
       now: true,
+      open: true,
       why: `the change touches ${gh[0]}${gh.length > 1 ? ` and ${gh.length - 1} more under .github/` : ''}, which could add its own seal`,
     };
   if (!appOnly && !namesCiJobs(headCi))
-    return { now: true, why: "the head's ci.yml still names its seal job `CI merge seal` on a pull request" };
+    return { now: true, open: true, why: "the head's ci.yml still names its seal job `CI merge seal` on a pull request" };
   if (draft && appOnly && !verdict)
-    return { now: false, why: "a draft, which can't merge: `gh pr ready` starts the CI review, whose end starts the seal" };
-  if (!going.length && !red.length) return { now: true, why: 'every input on this head has finished' };
-  if (going.length && verdict) return { now: true, why: 'a seal verdict is already on this head, so this change re-judges it now' };
-  if (going.length) return { now: false, why: `waiting for ${going.join(', ')}; the re-check starts the seal when the last one finishes` };
-  if (green) return { now: true, why: 'a green seal verdict is on this head while an input is red, so this change re-judges it now' };
-  return { now: false, why: redWait(red) };
+    return { now: false, open: false, why: "a draft, which can't merge: `gh pr ready` starts the CI review, whose end starts the seal" };
+  if (!going.length && !red.length) return { now: true, open: true, why: 'every input on this head has finished' };
+  if (going.length && verdict)
+    return { now: true, open: true, why: 'a seal verdict is already on this head, so this change re-judges it now' };
+  if (going.length)
+    return {
+      now: false,
+      open: !draft,
+      why: `waiting for ${going.join(', ')}; the re-check starts the seal when the last one finishes`,
+    };
+  if (green)
+    return { now: true, open: true, why: 'a green seal verdict is on this head while an input is red, so this change re-judges it now' };
+  return { now: false, open: false, why: redWait(red) };
 }
 
 export const PR_READ_STEPS = new Set(['Require the named journey steps on this exact head', 'Require the CI review on this exact head']);
@@ -2159,6 +2395,20 @@ export const MONEY_PATHS = [
 export const touchesMoney = (files) =>
   (files ?? []).some((f) => MONEY_PATHS.some((p) => (p.endsWith('/**') ? f.startsWith(p.slice(0, -2)) : f === p)));
 
+export const MODEL_WORKFLOW_PATH = '.github/workflows/model-check.yml';
+export const MODEL_PATHS = [
+  'services/**',
+  'packages/**',
+  'crates/**',
+  '**/*.tla',
+  '.github/workflows/model-check.yml',
+  'tooling/ci/model-check.mjs',
+];
+export const touchesModel = (files) =>
+  (files ?? []).some((f) =>
+    MODEL_PATHS.some((p) => (p.endsWith('/**') ? f.startsWith(p.slice(0, -2)) : p === '**/*.tla' ? f.endsWith('.tla') : f === p)),
+  );
+
 const CI_SEAL_JOBS = [SEAL, 'CI jobs', START_JOB];
 const LOOK_JOBS = /^Look( \/ .+)?$/;
 
@@ -2207,7 +2457,7 @@ export async function readRed({ get, repo, sha, pulls, reportOf, files = null, l
     };
     const ci = await read(CI_WORKFLOW);
     const money = files === null || touchesMoney(files) ? await read('customer-money-browser.yml') : null;
-    const model = await read('model-check.yml');
+    const model = files === null || touchesModel(files) ? await read('model-check.yml') : null;
     const review = await read('ci-review.yml', 'pull_request_target');
     const pull = pulls?.length === 1 ? pulls[0] : null;
     const beta = Boolean(pull && isBetaPull({ headRef: pull?.head?.ref, headRepo: pull?.head?.repo?.full_name, repo }));
@@ -2244,7 +2494,7 @@ async function sealNowStep({ repo, token }) {
     } catch {}
     if (appOnly) {
       console.log('waits: this edit changes no title, base or body line the seal reads, so the verdict on the head stands');
-      if (GITHUB_OUTPUT) writeFileSync(GITHUB_OUTPUT, 'now=false\n', { flag: 'a' });
+      if (GITHUB_OUTPUT) writeFileSync(GITHUB_OUTPUT, 'now=false\nopen=false\n', { flag: 'a' });
       return;
     }
   }
@@ -2272,7 +2522,7 @@ async function sealNowStep({ repo, token }) {
       : { any: false, green: false, live: false };
   const v = sealNow({ files, headCi, going, red, appOnly, draft, verdict: verdicts.any, green: verdicts.live });
   console.log(`${v.now ? 'seals now' : 'waits'}: ${v.why}`);
-  if (GITHUB_OUTPUT) writeFileSync(GITHUB_OUTPUT, `now=${v.now}\n`, { flag: 'a' });
+  if (GITHUB_OUTPUT) writeFileSync(GITHUB_OUTPUT, `now=${v.now}\nopen=${v.open}\n`, { flag: 'a' });
 }
 
 export function waitStep({ pull, sha, going }) {
@@ -2456,10 +2706,17 @@ async function recheck({ repo, token, sha = process.env.SHA, carriedFrom = null 
   );
 }
 
-function report({ ok, lines, stepsOk = ok, fullOk = true, stepsKinds = [], fullKinds = [] }, how) {
+function report({ ok, lines, stepsOk = ok, fullOk = true, staleOk = true, stepsKinds = [], fullKinds = [], staleKinds = [] }, how) {
   for (const l of lines) console.log(l);
   for (const n of mainsNotices(lines)) console.log(n);
   if (ok) return console.log(`journey steps: ${how}`);
+  if (!staleOk)
+    console.error(
+      `::error title=${kindTitle(staleKinds, 'Pull request proof is stale against main')}::${lines
+        .filter((l) => /: stale main: /.test(l))
+        .join('; ')
+        .slice(0, 3000)}`,
+    );
   if (!fullOk)
     console.error(
       `::error title=${kindTitle(fullKinds, 'The journeys this pull request touches are not proven on this head')}::${lines

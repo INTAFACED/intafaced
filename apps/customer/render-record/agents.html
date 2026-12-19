@@ -1,7 +1,7 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell" tabindex="-1">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
@@ -15,8 +15,10 @@
 </a>
 <nav aria-label="Main navigation">
 <a href="/home">Home</a>
+<a href="/trade">Trade</a>
 <a href="/money">Money</a>
 <a href="/uc/account" aria-current="page">Account</a>
+<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
 <span class="app-topbar-l__space">
 </span>
@@ -40,11 +42,6 @@
 <span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
 </span>
 </button>
-<a class="app-key app-key--lime" href="/trade/futures">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>Trade</a>
 <div class="tb-account">
 <button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">TE</span>
@@ -62,21 +59,19 @@
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
-<div class="desk-room">
 <div lang="en" class="more-density">
 <div data-system="app" class="app-shell app-scope" aria-label="Agents">
 <div class="app-tools" aria-label="Agents">
 <div class="app-grid">
 <div class="app-c12 app-pagehead app-only-l">
 <h1 class="app-title">Agents</h1>
-<span class="app-label app-t2">Let an agent or your own AI assistant trade for you, inside limits you set and can revoke.</span>
+<span class="app-label app-t2">Run agents within your revocable limits.</span>
 <span class="app-label app-t3">Read 12:00</span>
 </div>
 <div class="app-c12">
 <section class="app-panel app-agenthero" aria-label="Your agents">
 <div class="app-balance">
-<div class="app-balance__label">Made by your agents, 7 days<span class="app-tag app-tag--test">TEST</span>
-<button type="button" class="app-iconkey" aria-label="Hide figures" aria-pressed="false">
+<div class="app-balance__label">Made by your agents, 7 days<button type="button" class="app-iconkey" aria-label="Hide figures" aria-pressed="false">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6z">
 </path>
@@ -111,54 +106,40 @@
 </div>
 </dl>
 <div class="app-agenthero__keys">
-<div class="app-moneyhero__keys app-only-p">
-<a class="app-key app-key--lime" href="/agents/new">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 5v14M5 12h14">
-</path>
-</svg>New agent</a>
-<a class="app-key app-key--grey" href="/agents/connect">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.5 13.8 8.2 18.5 10l-4.7 1.8L12 16.5l-1.8-4.7L5.5 10l4.7-1.8zM18 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z">
-</path>
-</svg>Connect your assistant</a>
-</div>
-<div class="app-only-l">
-<div class="app-actions app-actions--bare" role="group" aria-label="Agent actions" data-count="4" style="--app-n: 4;">
-<a class="app-act" href="/agents/new">
-<span class="app-act__disc">
+<div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="Agent actions">
+<a class="app-act--lime" href="/agents/new">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 5v14M5 12h14">
 </path>
 </svg>
-</span>New agent</a>
-<a class="app-act" href="/agents/connect">
-<span class="app-act__disc">
+<span>New agent</span>
+</a>
+<a href="/agents/connect">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 3.5 13.8 8.2 18.5 10l-4.7 1.8L12 16.5l-1.8-4.7L5.5 10l4.7-1.8zM18 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z">
 </path>
 </svg>
-</span>Assistant</a>
-<button type="button" class="app-act">
-<span class="app-act__disc">
+<span>Assistant</span>
+</a>
+<button type="button">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m12 4 8.5 4.5L12 13 3.5 8.5zM3.5 12.5 12 17l8.5-4.5M3.5 16.5 12 21l8.5-4.5">
 </path>
 </svg>
-</span>Compare</button>
-<button type="button" class="app-act">
-<span class="app-act__disc">
+<span>Compare</span>
+</button>
+<button type="button">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M9 6.5v11M15 6.5v11">
 </path>
 </svg>
-</span>Pause all</button>
-</div>
+<span>Pause all</span>
+</button>
 </div>
 </div>
 </section>
 </div>
-<div class="app-c8 app-stack app-stack--col">
+<div class="app-c12">
 <section class="app-panel">
 <div class="app-panel__head">
 <h2 class="app-head">Your agents<span class="app-panel__count">3</span>
@@ -180,7 +161,7 @@
 </svg>
 </span>
 <span class="app-row__main">
-<span class="app-row__name">TEST BTC grid</span>
+<span class="app-row__name">BTC grid</span>
 <span class="app-row__sub">Grid trader · BTC-USDC</span>
 </span>
 <span class="app-row__end">
@@ -212,7 +193,7 @@
 </svg>
 </span>
 <span class="app-row__main">
-<span class="app-row__name">TEST ETH buyer</span>
+<span class="app-row__name">ETH buyer</span>
 <span class="app-row__sub">DCA buyer · ETH-USDC</span>
 </span>
 <span class="app-row__end">
@@ -244,7 +225,7 @@
 </svg>
 </span>
 <span class="app-row__main">
-<span class="app-row__name">TEST stop guard</span>
+<span class="app-row__name">Stop guard</span>
 <span class="app-row__sub">Stop guard · Every new position</span>
 </span>
 <span class="app-row__end">
@@ -295,7 +276,7 @@
 </path>
 </svg>
 </span>
-<a href="/agents/11111111-1111-4111-8111-111111111111">TEST BTC grid</a>
+<a href="/agents/11111111-1111-4111-8111-111111111111">BTC grid</a>
 </span>
 </td>
 <td class="app-table__l">
@@ -335,7 +316,7 @@
 </path>
 </svg>
 </span>
-<a href="/agents/22222222-2222-4222-8222-222222222222">TEST ETH buyer</a>
+<a href="/agents/22222222-2222-4222-8222-222222222222">ETH buyer</a>
 </span>
 </td>
 <td class="app-table__l">
@@ -375,7 +356,7 @@
 </path>
 </svg>
 </span>
-<a href="/agents/33333333-3333-4333-8333-333333333333">TEST stop guard</a>
+<a href="/agents/33333333-3333-4333-8333-333333333333">Stop guard</a>
 </span>
 </td>
 <td class="app-table__l">
@@ -412,11 +393,13 @@
 </div>
 </div>
 </section>
+</div>
+<div class="app-c8 app-stack app-stack--col">
 <section class="app-panel">
 <div class="app-panel__head">
 <h2 class="app-head">Agent catalogue<span class="app-panel__count">6</span>
 </h2>
-<span class="app-label app-t2 app-only-l">Opening a session never starts a request by itself</span>
+<span class="app-label app-t2 app-only-l">Starting a session sends no request</span>
 </div>
 <div class="app-agentsort">
 <div class="app-chips app-chips--scroll" role="group" aria-label="How it is used">
@@ -612,7 +595,7 @@
 </section>
 </div>
 <div class="app-c4 app-stack app-stack--col">
-<section class="app-panel">
+<section class="app-ledger-list">
 <div class="app-panel__head">
 <h2 class="app-head">Your assistant<span class="app-panel__count">Agent account 1</span>
 </h2>
@@ -709,8 +692,115 @@
 </section>
 <section class="app-panel">
 <div class="app-panel__head">
+<h2 class="app-head">Agent activity</h2>
+<button type="button" class="app-link">All activity<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</button>
+</div>
+<ul class="app-rows" aria-label="Agent activity">
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 16.5 8 11l3.5 3L16 7.5l4 4M4 20h16">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">BTC grid bought 0.002 BTC</span>
+<span class="app-row__sub">11:56 · at 46,880.00 · 0x51ba…51ba</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span class="">Filled</span>
+</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 16.5 8 11l3.5 3L16 7.5l4 4M4 20h16">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">BTC grid sold 0.002 BTC</span>
+<span class="app-row__sub">11:37 · at 46,940.00 · 0x51ba…51ba</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span class="app-gain">+$0.12</span>
+</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM5.8 5.8l12.4 12.4">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Refused: past its allowance</span>
+<span class="app-row__sub">11:23 · BTC grid asked 14.00, 12.40 left</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span class="app-t2">Not sent</span>
+</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM12 8v5M12 16v.01">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Stop guard: stop on SOL-PERP</span>
+<span class="app-row__sub">06:40 · at 92.40 · Main account</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span class="">Armed</span>
+</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M9 6.5v11M15 6.5v11">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">ETH buyer paused by you</span>
+<span class="app-row__sub">19 Oct, 12:00</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span class="">Paused</span>
+</span>
+</span>
+</div>
+</li>
+</ul>
+</section>
+<section class="app-ledger-list">
+<div class="app-panel__head">
 <h2 class="app-head">Templates</h2>
-<span class="app-label app-t2">Nothing runs until you say</span>
+<span class="app-label app-t2">Start with a draft</span>
 </div>
 <ul class="app-rows" aria-label="Templates">
 <li>
@@ -723,7 +813,7 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">Grid trader</span>
-<span class="app-row__sub">Buys low and sells high inside a range you set.</span>
+<span class="app-row__sub">Buys low and sells high within your range.</span>
 </span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -743,7 +833,7 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">DCA buyer</span>
-<span class="app-row__sub">Buys a set amount on a schedule.</span>
+<span class="app-row__sub">Buys a fixed amount on schedule.</span>
 </span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -763,7 +853,7 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">Rebalancer</span>
-<span class="app-row__sub">Keeps your coins at the shares you choose.</span>
+<span class="app-row__sub">Restores your target allocation.</span>
 </span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -783,7 +873,7 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">Stop guard</span>
-<span class="app-row__sub">Puts a stop-loss on every new position.</span>
+<span class="app-row__sub">Adds a stop-loss to each new position.</span>
 </span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -814,114 +904,6 @@
 </li>
 </ul>
 </section>
-<section class="app-panel">
-<div class="app-panel__head">
-<h2 class="app-head">Agent activity</h2>
-<button type="button" class="app-link">All activity<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</button>
-</div>
-<ul class="app-rows" aria-label="Agent activity">
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M4 16.5 8 11l3.5 3L16 7.5l4 4M4 20h16">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">TEST BTC grid bought 0.002 BTC</span>
-<span class="app-row__sub">11:56 · at 46,880.00 · 0x51ba…51ba</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num">
-<span class="">Filled</span>
-</span>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M4 16.5 8 11l3.5 3L16 7.5l4 4M4 20h16">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">TEST BTC grid sold 0.002 BTC</span>
-<span class="app-row__sub">11:37 · at 46,940.00 · 0x51ba…51ba</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num">
-<span class="app-gain">+$0.12</span>
-</span>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM5.8 5.8l12.4 12.4">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Refused: past its allowance</span>
-<span class="app-row__sub">11:23 · TEST BTC grid asked 14.00, 12.40 left</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num">
-<span class="app-t2">Not sent</span>
-</span>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM12 8v5M12 16v.01">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">TEST stop guard: stop on SOL-PERP</span>
-<span class="app-row__sub">06:40 · at 92.40 · Main account</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num">
-<span class="">Armed</span>
-</span>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M9 6.5v11M15 6.5v11">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">TEST ETH buyer paused by you</span>
-<span class="app-row__sub">19 Oct, 12:00</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num">
-<span class="">Paused</span>
-</span>
-</span>
-</div>
-</li>
-</ul>
-</section>
-</div>
 </div>
 </div>
 </div>
@@ -935,7 +917,7 @@
 <path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
 </path>
 </svg>Home</a>
-<a href="/trade/futures">
+<a href="/trade">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>

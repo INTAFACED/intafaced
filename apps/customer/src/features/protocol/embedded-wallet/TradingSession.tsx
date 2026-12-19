@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { Tag } from '@intafaced/ui/lit';
 import { isRecord } from '@intafaced/contracts/guards';
 import type { ProtocolEmbeddedWalletRecord } from '@intafaced/contracts/protocol-embedded-wallet';
 import { tradingMarketsSchema } from '@intafaced/contracts/protocol-trading-session';
@@ -677,14 +676,7 @@ export function TradingSession(props: {
       data-session-state={!sessionRead ? 'reading' : onNow ? 'on' : state}
     >
       <h2>{t('sessionTitle')}</h2>
-      <p>
-        {t('sessionVenue', { venue: venueName })}{' '}
-        {doorReady.test ? (
-          <Tag tone="neutral" data-venue-test-label>
-            TEST
-          </Tag>
-        ) : null}
-      </p>
+      <p>{t('sessionVenue', { venue: venueName })}</p>
       <section aria-label={t('builderTitle')}>
         <h3>{t('builderTitle')}</h3>
         {doorReady.builder ? (

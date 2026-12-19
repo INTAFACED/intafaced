@@ -1,4 +1,5 @@
-import { dec, str, type ActivityItem, type ActivityKind } from './deps';
+import type { ActivityItem, ActivityKind } from '../../../data/activity';
+import { dec, str } from '../../../data/decimal';
 
 const TABS = ['all', 'trades', 'orders', 'deposits', 'transfers', 'fees', 'ledger'] as const;
 export type Tab = (typeof TABS)[number];

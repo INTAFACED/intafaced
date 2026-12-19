@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -22,6 +22,15 @@ import { sliceLiveAlgoParent as submitSlice } from './oms-slice.js';
 import { InMemoryEmsOrderStore, type EmsOrderStore } from './oms-ems-store.js';
 import type { OmsSubmitFn } from './oms-trade-submit.js';
 import { createExecutionRouter } from './router.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const fixtureJournals = new WeakMap<ApprovedAlgoParentStore, EmsOrderStore>();
 function sliceLiveAlgoParent(input: Parameters<typeof submitSlice>[0]) {
@@ -48,7 +57,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: ['admin:read', 'admin:write'],
     tier: 'none',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }
@@ -267,8 +276,8 @@ describe('sliceLiveAlgoParent', () => {
         status: 'filled',
         feePaid: ZERO,
         feeAsset: 'USDT',
-        createdAt: new Date(),
-        observedAt: new Date(),
+        createdAt: new Date(TEST_NOW_MS),
+        observedAt: new Date(TEST_NOW_MS),
       };
       for (const changed of [
         { clientOrderId: 'foreign' },

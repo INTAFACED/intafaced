@@ -16,7 +16,9 @@ test('desk at 1710x985: the book last price is a 24px round key that puts the pr
   await expect(key).toBeVisible();
   if (process.env.PERPS_FIT_SHOTS) await column.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/book-last-1710.png` });
   const figure = (await key.textContent()).trim();
-  await expect(key).toHaveAccessibleName(`Use the last price, ${figure}, on the ticket`);
+  await expect(key).toHaveAccessibleName(
+    new RegExp(`^Long \\S+ \\S+ at the last price, ${figure.replace(/[.]/g, '\\.')}: opens the review on the ticket$`),
+  );
 
   const look = () =>
     key.evaluate((el) => {

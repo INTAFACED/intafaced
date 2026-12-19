@@ -871,6 +871,12 @@
       "licence": "MIT",
       "kind": "crypto"
     },
+    "PURR": {
+      "file": "purr.svg",
+      "source": "INTAFACED original vector emblem",
+      "licence": "INTAFACED-original",
+      "kind": "crypto"
+    },
     "PYTH": {
       "file": "pyth.svg",
       "source": "0xa3k5/web3icons:raw-svgs/tokens/branded/PYTH.svg",
@@ -1242,6 +1248,12 @@
       "source": "0xa3k5/web3icons:raw-svgs/tokens/branded/XRP.svg",
       "licence": "MIT",
       "kind": "crypto"
+    },
+    "XYZ100": {
+      "file": "xyz100.svg",
+      "source": "INTAFACED original vector emblem",
+      "licence": "INTAFACED-original",
+      "kind": "index"
     },
     "YGG": {
       "file": "ygg.svg",

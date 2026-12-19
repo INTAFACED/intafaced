@@ -70,7 +70,7 @@ export function StatusSubscribe({ components }: { components: StatusPage['compon
 
   const closed = policy !== null && (policy.challengeBits === null || !policy.rateLimitSet);
   return (
-    <Panel title={t('title')} headingId="status-subscribe" testId="status-subscribe" id="subscribe">
+    <Panel surface="ledger" title={t('title')} headingId="status-subscribe" testId="status-subscribe" id="subscribe">
       {policy === null && !policyFailed ? <Skel rows={1} label={t('policyLoading')} /> : null}
       {policyFailed ? (
         <Fail
@@ -90,10 +90,7 @@ export function StatusSubscribe({ components }: { components: StatusPage['compon
       ) : null}
       {closed ? (
         <div role="status" data-testid="status-subscribe-closed">
-          <Note
-            name={t('unset')}
-            sub={<small lang="zxx">{policy?.challengeBits === null ? 'status.challenge_unset' : 'status.rate_limit_unset'}</small>}
-          />
+          <Note name={t('unset')} sub={policy?.challengeBits === null ? undefined : <small lang="zxx">status.rate_limit_unset</small>} />
         </div>
       ) : null}
       {policy && !closed ? (

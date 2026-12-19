@@ -27,7 +27,7 @@ const bodySchema = z
   .strict();
 
 export interface VipRestDeps {
-  edgeSecret: string;
+  edgeSecret?: string | undefined;
   edgeTrust?: EdgeTrust;
   serviceName: string;
   store: Pick<VipApplicationStore, 'submit' | 'listOwn' | 'keyed'>;

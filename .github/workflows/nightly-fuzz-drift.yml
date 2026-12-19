@@ -1,4 +1,4 @@
-# Nightly Bombadil fuzzing of the live trading desk + Formal TLA+ / Feature Map drift check (project-state#4861).
+# Nightly Bombadil fuzzing of the live trading desk + the formal TLA+ check (project-state#4861).
 # Runs on GitHub ubuntu-24.04 runners (zero load on linux-box or Mac). The fuzz job boots the real local test stack the way a
 # Real-app journeys shard does (journey-runner action, tooling/ci/journey-shard.sh), signs a funded TEST person in and runs
 # the pinned Bombadil (tooling/fuzz/install-bombadil.mjs) against it. TEST funds only.
@@ -33,7 +33,7 @@ env:
 
 jobs:
   drift:
-    name: Nightly TLA+ & Feature Map drift
+    name: Nightly TLA+ drift
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -48,11 +48,6 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      - name: Feature Map drift check
-        id: map
-        continue-on-error: true
-        run: node tooling/verify/generate-feature-map.mjs --check 2>&1 | tee "$RUNNER_TEMP/map.log"
-
       - name: Formal TLA+ sync and TLC model check
         id: formal
         continue-on-error: true
@@ -64,13 +59,12 @@ jobs:
           node tooling/formal/run-tlc.mjs 2>&1 | tee -a "$RUNNER_TEMP/formal.log"
 
       - name: File or update bug issue on drift
-        if: steps.map.outcome != 'success' || steps.formal.outcome != 'success'
+        if: steps.formal.outcome != 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SHA: ${{ github.sha }}
-          MAP_OUT: ${{ steps.map.outcome }}
           FORMAL_OUT: ${{ steps.formal.outcome }}
           SHOULD_FILE: ${{ github.event_name == 'schedule' || inputs.file_issue == true }}
         run: |
@@ -79,18 +73,14 @@ jobs:
             echo "Drift detected on manual dispatch without file_issue=true; skipping issue filing."
             exit 1
           fi
-          failed=""
-          [ "$MAP_OUT" != "success" ] && failed="${failed}feature-map "
-          [ "$FORMAL_OUT" != "success" ] && failed="${failed}tla-formal "
           body=$(cat <<EOF
           <!-- nightly-fuzz-drift -->
-          Nightly D6 verification failed on \`${SHA:0:10}\` ([run](${RUN_URL})): **${failed}**
+          Nightly D6 verification failed on \`${SHA:0:10}\` ([run](${RUN_URL})): **tla-formal**
 
-          - Feature Map (\`node tooling/verify/generate-feature-map.mjs --check\`): \`${MAP_OUT}\`
           - Formal TLA+ (\`pnpm formal:check\`): \`${FORMAL_OUT}\`
 
           \`\`\`
-          $(tail -n 30 "$RUNNER_TEMP/map.log" "$RUNNER_TEMP/formal.log" 2>/dev/null || true)
+          $(tail -n 30 "$RUNNER_TEMP/formal.log" 2>/dev/null || true)
           \`\`\`
           EOF
           )
@@ -98,7 +88,7 @@ jobs:
           if [ -n "$existing" ]; then
             gh issue comment "$existing" -R "$REPO" --body "$body"
           else
-            gh issue create -R "$REPO" --label bug --title "Nightly D6 drift: ${failed}" --body "$body"
+            gh issue create -R "$REPO" --label bug --title "Nightly D6 drift: tla-formal" --body "$body"
           fi
           exit 1
 

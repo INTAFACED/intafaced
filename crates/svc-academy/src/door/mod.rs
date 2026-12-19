@@ -146,9 +146,10 @@ pub struct DoorConfig {
 }
 
 pub struct AcademyDoor {
-    secret: String,
+    secret: Option<String>,
     jurisdiction: Jurisdiction,
     dev: bool,
+    prod_posture: bool,
     store: Store,
     ports: Ports,
     settings: Settings,
@@ -168,7 +169,19 @@ pub fn system_now() -> Instant {
 
 impl AcademyDoor {
     pub fn new(config: DoorConfig) -> Result<AcademyDoor, String> {
-        if config.edge_secret.chars().count() < MIN_SECRET_LENGTH {
+        Self::new_with_edge_key(config, None)
+    }
+
+    /// Build the door with an optional Ed25519 public key so it can boot without `EDGE_PRINCIPAL_SECRET`.
+    /// In production posture, once `edge_key` is set, any legacy HMAC secret is dropped.
+    pub fn new_with_edge_key(
+        config: DoorConfig,
+        edge_key: Option<EdgeKey>,
+    ) -> Result<AcademyDoor, String> {
+        let has_secret = !config.edge_secret.is_empty();
+        if (has_secret && config.edge_secret.chars().count() < MIN_SECRET_LENGTH)
+            || (!has_secret && edge_key.is_none())
+        {
             return Err(format!(
                 "svc-academy: EDGE_PRINCIPAL_SECRET must be at least {MIN_SECRET_LENGTH} characters to mount /trpc. \
                  Without it the principal header is caller-controlled and every scope check is decorative (§9)."
@@ -177,22 +190,32 @@ impl AcademyDoor {
         let quiz_proxies = crate::assessment::quizzes::proxy_rules(
             crate::assessment::setting_str(&config.settings, "ACADEMY_TRUSTED_PROXY_CIDRS"),
         )?;
+        let prod_posture = service_kit::posture::is_production_posture(&config.env);
+        let secret = if has_secret && !(edge_key.is_some() && prod_posture) {
+            Some(config.edge_secret)
+        } else {
+            None
+        };
         Ok(AcademyDoor {
             quiz_proxies,
-            secret: config.edge_secret,
+            secret,
             jurisdiction: Jurisdiction::from_env(&config.env)?,
             dev: config.env.get("NODE_ENV").map(String::as_str) != Some("production"),
+            prod_posture,
             store: config.store,
             ports: config.ports,
             settings: config.settings,
             now: config.now,
             requests: RequestIds::new(),
-            edge_key: None,
+            edge_key,
             certs: crate::certs::State::new(config.now),
         })
     }
 
     pub fn with_edge_key(mut self, key: EdgeKey) -> AcademyDoor {
+        if self.prod_posture {
+            self.secret = None;
+        }
         self.edge_key = Some(key);
         self
     }
@@ -274,10 +297,10 @@ impl AcademyDoor {
 
         let now = (self.now)();
         let region = trpc::header(req, "x-intafaced-region").unwrap_or_else(|| "XX".to_owned());
-        let principal = edge::verify_with(
+        let principal = edge::verify_with_opt(
             trpc::header(req, "x-intafaced-principal").as_deref(),
             trpc::header(req, "x-intafaced-principal-sig").as_deref(),
-            &self.secret,
+            self.secret.as_deref(),
             self.edge_key.as_ref(),
             now,
             &region,

@@ -4,20 +4,24 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueIntent, VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
 import { heldKeys, type ActionResult, type RunAction } from '../../venue/VenueKit';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 import { VenueEditOrder } from './VenueOrderChanges';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  return {
-    ...real,
-    useVenueApi: () => ({
-      preview: () =>
-        Promise.resolve({ ok: true, data: { asOf: '2026-12-01T00:00:00.000Z', value: { lock: { amount: '78', asset: 'USDC' } } } }),
-    }),
-  };
-});
+const venueApiProps = {
+  preview: () =>
+    Promise.resolve({ ok: true, data: { asOf: '2026-12-01T00:00:00.000Z', value: { lock: { amount: '78', asset: 'USDC' } } } }),
+};
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const ORIGINAL = '0xaaaa0000000000000000000000000001';
@@ -84,14 +88,16 @@ describe('Cancel and replace, then Cancel on the replacement', () => {
               order: { venueClientOrderId: REPLACEMENT, price: '39000', locked: '78', lockedAsset: 'USDC' },
             },
           ],
-          asOf: new Date(),
+          asOf: new Date(TEST_NOW_MS),
         } as never,
       };
       return Promise.resolve(answer);
     };
     await act(async () =>
       root.render(
-        <VenueEditOrder order={order} market={market} status={status} owner={OWNER} run={run} onDone={() => {}} onClose={() => {}} />,
+        <TestVenueProvider api={venueApiProps}>
+          <VenueEditOrder order={order} market={market} status={status} owner={OWNER} run={run} onDone={() => {}} onClose={() => {}} />
+        </TestVenueProvider>,
       ),
     );
     await type('Price', '39000');

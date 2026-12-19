@@ -1,29 +1,26 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { TestSessionProvider } from '../../session';
+import { AgentsRoom } from './AgentsRoom';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let answers: Record<string, unknown> = {};
 
-vi.mock('../../session/session', () => {
-  const answer = async (path: string, input?: unknown) =>
-    (typeof answers[path] === 'function' ? answers[path](input) : answers[path]) ?? {
-      ok: false,
-      reason: 'unreachable',
-      message: 'TEST: not answered here',
-    };
-  const api = {
-    canWrite: () => true,
-    call: (record: { path: string }, input?: unknown) => answer(record.path, input),
-    query: (_: string, path: string) => answer(path),
-    rest: (path: string) => answer(path),
+const answer = async (path: string, input?: unknown) =>
+  (typeof answers[path] === 'function' ? answers[path](input) : answers[path]) ?? {
+    ok: false,
+    reason: 'unreachable',
+    message: 'TEST: not answered here',
   };
-  return { useApi: () => api, useSession: () => ({ userId: 'u-test', api }) };
-});
-
-const { AgentsRoom } = await import('./AgentsRoom');
+const api = {
+  canWrite: () => true,
+  call: (record: { path: string }, input?: unknown) => answer(record.path, input),
+  query: (_: string, path: string) => answer(path),
+  rest: (path: string) => answer(path),
+};
 
 let host: HTMLElement | null = null;
 afterEach(() => {
@@ -35,7 +32,13 @@ afterEach(() => {
 async function draw() {
   host = document.createElement('div');
   document.body.append(host);
-  await act(async () => createRoot(host!).render(<AgentsRoom />));
+  await act(async () =>
+    createRoot(host!).render(
+      <TestSessionProvider value={{ userId: 'u-test', api }}>
+        <AgentsRoom />
+      </TestSessionProvider>,
+    ),
+  );
   for (let i = 0; i < 3; i++) await act(async () => {});
   return host;
 }
@@ -107,7 +110,12 @@ describe('#15111: /agents is drawn in the app design system', () => {
   it('New agent and Connect your assistant are links to their rooms, and a click opens their sheet', async () => {
     const page = await draw();
     const links = (href: string) => [...page.querySelectorAll<HTMLAnchorElement>(`a[href="${href}"]`)];
-    expect(links('/agents/new').map((link) => link.textContent)).toEqual(['New agent', 'New agent']);
+    expect(links('/agents/new').map((link) => link.textContent)).toEqual(['New agent']);
+    expect(links('/agents/new')[0]!.closest('[role="group"]')).toBe(
+      links('/agents/connect')
+        .find((link) => link.textContent === 'Assistant')
+        ?.closest('[role="group"]'),
+    );
     expect(links('/agents/connect').map((link) => link.textContent)).toContain('Assistant');
     for (const [href, title] of [
       ['/agents/new', 'New agent'],

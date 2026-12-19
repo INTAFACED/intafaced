@@ -269,8 +269,7 @@ export function KillSwitchBoard({ drop, flagEnv, initialControlPlane, moduleWrit
             <div className="adm-callout" data-tone="warn">
               <strong>{uncovered.length} module(s) cannot satisfy §14.6 as written</strong>
               These module ids appear in <code>MODULES</code> but in no entry of <code>FLAG_REGISTRY</code>, so there is nothing for an
-              operator to switch off. <code>tooling/ci/dod-gate.mjs</code> fails a service on exactly this condition, so each of these is a
-              blocked Definition of Done the day its service lands.
+              operator to switch off.
             </div>
             <div className="adm-inline">
               {uncovered.map((id) => (

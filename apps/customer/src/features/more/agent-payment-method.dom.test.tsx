@@ -1,41 +1,38 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { stamp } from '../../shared/time';
+import { TestSessionProvider } from '../session';
+import { Refusal } from './AgentBuilder';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const answers: Record<string, unknown> = {};
 const sent: Array<{ procedure: string; input: unknown }> = [];
 
-vi.mock('../session/session', () => {
-  const answer = async (_service: string, procedure: string, input: unknown) => {
-    sent.push({ procedure, input });
-    return answers[procedure];
-  };
-  const api = {
-    query: answer,
-    mutate: answer,
-    call(
-      this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },
-      record: { kind: string; module: string; path: string; output: unknown },
-      input?: unknown,
-      opts?: unknown,
-    ) {
-      return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
-        record.module,
-        record.path,
-        input,
-        record.output,
-        opts,
-      ]);
-    },
-  };
-  return { useApi: () => api, useSession: () => ({ userId: 'u-test' }) };
-});
-
-const { Refusal } = await import('./AgentBuilder');
+const answer = async (_service: string, procedure: string, input: unknown) => {
+  sent.push({ procedure, input });
+  return answers[procedure];
+};
+const api = {
+  query: answer,
+  mutate: answer,
+  call(
+    this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },
+    record: { kind: string; module: string; path: string; output: unknown },
+    input?: unknown,
+    opts?: unknown,
+  ) {
+    return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
+      record.module,
+      record.path,
+      input,
+      record.output,
+      opts,
+    ]);
+  },
+};
 
 const WALLET = '0x00000000000000000000000000000000000a11ce';
 
@@ -43,7 +40,7 @@ async function mount(node: React.ReactNode) {
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
-  await act(async () => root.render(node));
+  await act(async () => root.render(<TestSessionProvider value={{ userId: 'u-test', api }}>{node}</TestSessionProvider>));
   return host;
 }
 
@@ -64,7 +61,7 @@ describe('the Refusal of a run paid from a wallet (J-agents-02 #4)', () => {
   it('names the wallet, its figure in the chain’s own token name, the TEST chain and block, and the as-of time', async () => {
     const host = await mount(<Refusal code="agents.funds_insufficient" params={figure} />);
     const alert = host.querySelector('[role="alert"]')!;
-    expect(alert.textContent).toContain('Wallet 0x0000…11ce holds 0 TESTUSD, as TEST chain 84532, block 1234 reported it at');
+    expect(alert.textContent).toContain('Wallet 0x0000…11ce holds 0 TESTUSD, as chain 84532, block 1234 reported it at');
     expect(alert.textContent).toContain('worst case of 0.010245 USDT');
     expect(alert.textContent).toContain(stamp(figure.asOf));
     expect(alert.textContent).toContain('worst case of 0.010245 USDT');

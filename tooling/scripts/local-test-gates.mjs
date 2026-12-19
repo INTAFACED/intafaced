@@ -2059,33 +2059,6 @@ export function marketModePayloadHash({ symbol, mode, expectedMode, reason }) {
   return `sha256:${crypto.createHash('sha256').update(canonicalJson(body)).digest('hex')}`;
 }
 
-export async function setMarketMode(ctx, symbol, mode, { reason, sessions = null } = {}) {
-  const pair = sessions ?? (await approverSessions(ctx));
-  const current = data(await ctx.edge.query('trade', 'admin.marketMode.get', { symbol }, await pair.a.tradeOpsToken()));
-  if (typeof current?.mode !== 'string') throw new Error(`trade admin.marketMode.get gave no mode for ${symbol}`);
-  if (current.mode === mode) return current;
-  const body = { symbol, mode, expectedMode: current.mode, reason: (reason ?? `${MARKERS.label}: TEST trading mode ${mode}`).trim() };
-  const ids = await twoPerson(ctx, pair, {
-    actionType: MARKET_MODE_SET_ACTION,
-    targetService: 'svc-trade',
-    targetId: `market-mode:${symbol}`,
-    expectedVersion: current.transitionId ?? 'none',
-    payloadHash: marketModePayloadHash(body),
-    policyVersion: MARKERS.policyVersion,
-  });
-  assertActiveLocalStack({ stateDir: ctx.paths.stateDir });
-  const res = await ctx.edge.mutate(
-    'trade',
-    'admin.marketMode.set',
-    { ...body, approvalId: ids.approvalId, operationId: ids.operationId },
-    await pair.a.tradeOpsToken(),
-  );
-  const row = data(res);
-  if (row?.mode !== mode) throw new Error(`trade admin.marketMode.set refused (${res.status}): ${refusalText(res)}`);
-  ctx.log(`market mode ${symbol}: ${current.mode} -> ${mode} (${MARKERS.label}); approval ${ids.approvalId}`);
-  return row;
-}
-
 export const VIP_REVIEW_ACTION = 'trade.vip_application_review';
 export const VIP_TRIAL_GRANT_ACTION = 'trade.vip_trial_grant';
 
@@ -3136,12 +3109,14 @@ async function main() {
       await seedFuturesListing(ctx);
       await seedSpotTestListings(ctx);
       await seedOptionTestListings(ctx);
-      await seedPayKybRequirements(ctx);
+      if (profileOff('pay')) say('  kyb       skipped: svc-pay is off in this profile');
+      else await seedPayKybRequirements(ctx);
       await publishFuturesTerms(ctx);
       for (const r of await publishLifecycles(ctx)) say(`  lifecycle ${r.symbol.padEnd(10)} ${r.status}`);
       if (profileOff('matching')) say('  open      skipped: svc-matching is off in this profile');
       else for (const r of await openBooks(ctx)) say(`  open      ${r.symbol.padEnd(10)} accepted`);
-      for (const r of await publishTransferTerms(ctx)) say(`  terms     ${r.assetId.padEnd(10)} published`);
+      if (profileOff('bank')) say('  terms     skipped: svc-bank is off in this profile');
+      else for (const r of await publishTransferTerms(ctx)) say(`  terms     ${r.assetId.padEnd(10)} published`);
       for (const r of await publishAssetRegistry(ctx)) say(`  asset     ${r.assetId.padEnd(10)} ${r.status}`);
       for (const r of await publishPairRisk(ctx))
         say(`  limits    ${r.symbol.padEnd(10)} ${r.changed ? `version ${r.version}` : 'already published'}`);
@@ -3150,16 +3125,20 @@ async function main() {
       for (const a of v.approved) say(`  verify    ${a.handle} ${a.tier}: ${a.ok ? 'approved' : a.why}`);
       if (v.stillWithoutFull.length)
         say(`  still without a verified tier (they must submit the request themselves): ${v.stillWithoutFull.join(', ')}`);
-      await sleep(EDGE_AUTHORITY_CACHE_MAX_MS + 100);
       if (profileOff('p2p')) say('  p2p       skipped: svc-p2p is off in this profile');
-      else
+      else {
+        await sleep(EDGE_AUTHORITY_CACHE_MAX_MS + 100);
         for (const r of await publishP2pMethods(ctx))
           say(`  p2p       ${r.methodId} ${r.country} ${r.changed ? 'registered' : 'already registered'}`);
-      for (const r of await publishDepositTerms(ctx)) say(`  deposits  ${r.what}: ${r.status}`);
-      for (const r of await publishWithdrawalLimits(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
-      for (const r of await publishWithdrawQuotePolicy(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
-      for (const r of await publishWithdrawNetworkRules(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
-      for (const r of await publishWithdrawCustodyPolicy(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
+      }
+      if (profileOff('pay')) say('  pay       skipped: svc-pay is off in this profile');
+      else {
+        for (const r of await publishDepositTerms(ctx)) say(`  deposits  ${r.what}: ${r.status}`);
+        for (const r of await publishWithdrawalLimits(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
+        for (const r of await publishWithdrawQuotePolicy(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
+        for (const r of await publishWithdrawNetworkRules(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
+        for (const r of await publishWithdrawCustodyPolicy(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
+      }
     } else if (cmd === 'kyb') {
       const out = await seedPayKybRequirements(ctx);
       for (const t of out.types) say(`  kyb       ${t.entityType} ${t.changed ? 'published' : 'already published'}`);
@@ -3170,8 +3149,6 @@ async function main() {
       for (const r of await publishAssetRegistry(ctx)) say(`  asset     ${r.assetId.padEnd(10)} ${r.status} (revision ${r.revision})`);
     } else if (cmd === 'deposit-terms') {
       for (const r of await publishDepositTerms(ctx)) say(`  deposits  ${r.what}: ${r.status}`);
-    } else if (cmd === 'withdrawal-limits') {
-      for (const r of await publishWithdrawalLimits(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
     } else if (cmd === 'withdraw-terms') {
       for (const r of await publishWithdrawalLimits(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
       for (const r of await publishWithdrawQuotePolicy(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);

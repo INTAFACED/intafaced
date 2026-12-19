@@ -26,6 +26,7 @@ import {
   type DepositAddressStore,
   type UnavailableDepositAddressRecord,
 } from './deposit-address-store.js';
+import { MemoryInboundTransferStore, type DepositScan, type InboundTransferStore } from './inbound-transfer-store.js';
 import { SignerChainRefusedError, SignerUnsetError, type EvmSigner } from './evm-signer.js';
 import {
   DepositSourceChainRefusedError,
@@ -50,12 +51,31 @@ const ERC20_TRANSFER_ABI = [
   },
 ] as const;
 
+const ERC20_TRANSFER_EVENT = {
+  type: 'event',
+  name: 'Transfer',
+  inputs: [
+    { name: 'from', type: 'address', indexed: true },
+    { name: 'to', type: 'address', indexed: true },
+    { name: 'value', type: 'uint256', indexed: false },
+  ],
+} as const;
+
+const UNDATED_LOOKBACK_BLOCKS = 2_000n;
+const SCAN_CHUNK_BLOCKS = 2_000n;
+const SCAN_PARALLEL_READS = 10;
+// External: node providers cap how many addresses one log filter may name.
+const LOG_FILTER_ADDRESSES = 500;
+const SCAN_SAVE_EVERY_BLOCKS = 50n;
+const CHAIN_CLOCK_SKEW_MS = 3_600_000;
+
 export interface EvmLiveChainOptions {
   readonly rpcUrl: string;
   readonly chainId: number;
   readonly chainName?: string;
   readonly deposits: DepositAddressSource | null;
   readonly depositAddresses?: DepositAddressStore;
+  readonly inboundTransfers?: InboundTransferStore;
   readonly signer: EvmSigner | null;
   readonly assets: ReadonlyMap<string, EvmAsset>;
   readonly broadcasts: BroadcastStore;
@@ -79,6 +99,13 @@ interface AddressBookEntry {
 }
 
 const MAX_COLLISION_PROBES = 64;
+
+interface AddressScan {
+  from: bigint;
+  fromTime: number;
+  next: bigint;
+  saved: { readonly from: bigint; readonly to: bigint } | null;
+}
 
 interface ObservedInbound extends ConfirmedTransfer {
   readonly address: Address;
@@ -118,9 +145,16 @@ export class EvmLiveChain implements CryptoChainPort {
   private readonly observed = new Map<string, ObservedInbound>();
   private readonly finalizedEmitted = new Set<string>();
 
-  private scanCursor = 0n;
+  private readonly inbound: InboundTransferStore;
+  private readonly scans = new Map<string, AddressScan>();
+  private readonly createdAt = new Map<string, number>();
+  private readonly storedKeys = new Set<string>();
+  private readonly loadedAddresses = new Set<string>();
+
+  private scanStart: bigint | null = null;
   private tip = 0n;
-  private started = false;
+  private lastRefresh: Promise<void> = Promise.resolve();
+  private nextRefresh: Promise<void> | null = null;
 
   constructor(private readonly options: EvmLiveChainOptions) {
     if (!Number.isInteger(options.minConfirmations) || options.minConfirmations < 1) {
@@ -146,6 +180,8 @@ export class EvmLiveChain implements CryptoChainPort {
     }
     this.deposits = options.deposits;
     this.depositAddresses = options.depositAddresses ?? new MemoryDepositAddressStore();
+
+    this.inbound = options.inboundTransfers ?? new MemoryInboundTransferStore();
 
     this.assets = options.assets;
     this.broadcasts = options.broadcasts;
@@ -436,8 +472,9 @@ export class EvmLiveChain implements CryptoChainPort {
 
   async inboundTransfers(address: string): Promise<readonly ConfirmedTransfer[]> {
     if (!isAddress(address)) return [];
-    await this.refresh();
     const addr = getAddress(address).toLowerCase();
+    await this.loadStored(addr);
+    await this.refresh();
     return [...this.observed.values()]
       .filter((observed) => observed.address.toLowerCase() === addr && observed.inReceipt)
       .sort(compareObserved)
@@ -527,49 +564,157 @@ export class EvmLiveChain implements CryptoChainPort {
     return { txHash: stored };
   }
 
-  async refresh(): Promise<void> {
-    this.tip = await this.public.getBlockNumber();
-    if (!this.started) {
-      const lookback = 2_000n;
-      this.scanCursor = this.tip > lookback ? this.tip - lookback : 0n;
-      this.started = true;
-    }
+  scanSince(address: string, createdAt: Date): void {
+    const key = address.toLowerCase();
+    this.createdAt.set(key, Math.min(createdAt.getTime(), this.createdAt.get(key) ?? Number.POSITIVE_INFINITY));
+  }
 
-    if (this.byAddress.size === 0) {
+  refresh(): Promise<void> {
+    if (this.nextRefresh) return this.nextRefresh;
+    const run = this.lastRefresh.then(() => {
+      this.nextRefresh = null;
+      return this.scanToTip();
+    });
+    this.nextRefresh = run;
+    this.lastRefresh = run.catch(() => undefined);
+    return run;
+  }
+
+  private async scanToTip(): Promise<void> {
+    const tip = await this.public.getBlockNumber();
+    this.tip = tip;
+    await this.openScans(tip);
+    await this.skipUntouched(tip);
+
+    for (;;) {
+      const from = [...this.scans.values()].reduce((least, scan) => (scan.next < least ? scan.next : least), tip + 1n);
+      if (from > tip) break;
+      const to = from + SCAN_CHUNK_BLOCKS - 1n < tip ? from + SCAN_CHUNK_BLOCKS - 1n : tip;
+      const reading = [...this.scans.entries()].filter(([, scan]) => scan.next <= to);
+      const entries = reading.flatMap(([address]) => this.byAddress.get(address) ?? []);
+      await this.scanNative(entries, from, to);
+      await this.scanErc20(entries, from, to);
+      for (const [, scan] of reading) scan.next = to + 1n;
       await this.recomputeConfirmations();
-      return;
+      await this.saveSettled(tip);
+      if (to === tip) return;
     }
-
-    const fromBlock = this.scanCursor;
-    const toBlock = this.tip;
-
-    for (let blockNumber = fromBlock; blockNumber <= toBlock; blockNumber += 1n) {
-      const block = await this.public.getBlock({ blockNumber, includeTransactions: true });
-      for (const tx of block.transactions) {
-        if (typeof tx === 'string') continue;
-        if (!tx.to) continue;
-        const to = tx.to.toLowerCase();
-        const entry = this.byAddress.get(to);
-        if (!entry) continue;
-        const asset = this.assets.get(entry.assetId);
-        if (!asset || asset.kind !== 'native') continue;
-        if (tx.value === 0n) continue;
-
-        this.record({
-          address: getAddress(tx.to),
-          txHash: tx.hash,
-          from: tx.from,
-          assetId: entry.assetId,
-          amount: fromChainUnits(tx.value, asset.decimals),
-          blockNumber: block.number,
-          logIndex: typeof tx.transactionIndex === 'number' ? tx.transactionIndex : 0,
-        });
-      }
-    }
-
-    await this.scanErc20(fromBlock, toBlock);
     await this.recomputeConfirmations();
-    if (fromBlock <= toBlock) this.scanCursor = toBlock + 1n;
+  }
+
+  private async loadStored(address: string): Promise<void> {
+    if (this.loadedAddresses.has(address)) return;
+    for (const stored of await this.inbound.transfersTo(this.options.chainId, getAddress(address))) {
+      const key = observationKey(stored.address, stored.txHash, stored.logIndex);
+      this.storedKeys.add(key);
+      if (!this.observed.has(key)) this.observed.set(key, { ...stored, confirmations: 0, inReceipt: false });
+    }
+    this.loadedAddresses.add(address);
+  }
+
+  private async openScans(tip: bigint): Promise<void> {
+    let recent: Promise<{ from: bigint; fromTime: number }> | null = null;
+    for (const address of this.byAddress.keys()) {
+      let scan = this.scans.get(address);
+      if (!scan) {
+        await this.loadStored(address);
+        const held = this.scanStart === null ? await this.inbound.scanOf(this.options.chainId, getAddress(address)) : null;
+        if (held) {
+          scan = {
+            from: held.scannedFrom,
+            fromTime: held.scannedFromTime,
+            next: held.scannedTo + 1n,
+            saved: { from: held.scannedFrom, to: held.scannedTo },
+          };
+        } else {
+          const start = await (recent ??= this.recentStart(tip));
+          scan = { ...start, next: start.from, saved: null };
+        }
+        this.scans.set(address, scan);
+      }
+      const createdAt = this.createdAt.get(address);
+      if (createdAt === undefined) continue;
+      if (createdAt < scan.fromTime) {
+        const from = await this.firstBlockAt(createdAt - CHAIN_CLOCK_SKEW_MS, tip);
+        if (from < scan.from) {
+          scan.from = from;
+          scan.next = from;
+        }
+        scan.fromTime = createdAt;
+      }
+      this.createdAt.delete(address);
+    }
+  }
+
+  private async recentStart(tip: bigint): Promise<{ from: bigint; fromTime: number }> {
+    const from = this.scanStart ?? (tip > UNDATED_LOOKBACK_BLOCKS ? tip - UNDATED_LOOKBACK_BLOCKS : 0n);
+    return { from, fromTime: from === 0n || this.scanStart !== null ? 0 : await this.blockTime(from) };
+  }
+
+  private async blockTime(blockNumber: bigint): Promise<number> {
+    return Number((await this.public.getBlock({ blockNumber })).timestamp) * 1_000;
+  }
+
+  private async firstBlockAt(time: number, tip: bigint): Promise<bigint> {
+    let low = 0n;
+    let high = tip;
+    while (low < high) {
+      const middle = (low + high) / 2n;
+      if ((await this.blockTime(middle)) < time) low = middle + 1n;
+      else high = middle;
+    }
+    return low;
+  }
+
+  // External: an EVM account with no balance that never sent a transaction never received a native transfer.
+  private async skipUntouched(tip: bigint): Promise<void> {
+    const behind = [...this.scans.entries()].filter(([address, scan]) => {
+      const entry = this.byAddress.get(address);
+      return tip - scan.next >= UNDATED_LOOKBACK_BLOCKS && entry !== undefined && this.assets.get(entry.assetId)?.kind === 'native';
+    });
+    for (let i = 0; i < behind.length; i += SCAN_PARALLEL_READS) {
+      await Promise.all(
+        behind.slice(i, i + SCAN_PARALLEL_READS).map(async ([key, scan]) => {
+          const address = getAddress(key);
+          const [balance, sent] = await Promise.all([
+            this.public.getBalance({ address, blockNumber: tip }),
+            this.public.getTransactionCount({ address, blockNumber: tip }),
+          ]);
+          if (balance === 0n && sent === 0) scan.next = tip + 1n;
+        }),
+      );
+    }
+  }
+
+  private async saveSettled(tip: bigint): Promise<void> {
+    const settled = tip - BigInt(this.minConfirmations) + 1n;
+    const transfers = [...this.observed.entries()].filter(
+      ([key, seen]) => seen.inReceipt && seen.confirmations >= this.minConfirmations && !this.storedKeys.has(key),
+    );
+    const unread = new Map<string, bigint>();
+    for (const seen of this.observed.values()) {
+      if (seen.inReceipt) continue;
+      const address = seen.address.toLowerCase();
+      const least = unread.get(address);
+      if (least === undefined || seen.blockNumber < least) unread.set(address, seen.blockNumber);
+    }
+    const due: Array<{ scan: AddressScan; row: DepositScan }> = [];
+    for (const [address, scan] of this.scans) {
+      const held = unread.get(address);
+      const to = [scan.next - 1n, settled, ...(held === undefined ? [] : [held - 1n])].reduce((a, b) => (b < a ? b : a));
+      if (to < scan.from) continue;
+      const { saved } = scan;
+      if (saved && (to < saved.to || (scan.from === saved.from && to - saved.to < SCAN_SAVE_EVERY_BLOCKS))) continue;
+      due.push({ scan, row: { address: getAddress(address), scannedFrom: scan.from, scannedFromTime: scan.fromTime, scannedTo: to } });
+    }
+    if (transfers.length === 0 && due.length === 0) return;
+    await this.inbound.save(
+      this.options.chainId,
+      transfers.map(([, seen]) => ({ ...seen, from: getAddress(seen.from) })),
+      due.map(({ row }) => row),
+    );
+    for (const [key] of transfers) this.storedKeys.add(key);
+    for (const { scan, row } of due) scan.saved = { from: row.scannedFrom, to: row.scannedTo };
   }
 
   drainFinalized(): FinalizedInbound[] {
@@ -623,8 +768,10 @@ export class EvmLiveChain implements CryptoChainPort {
   }
 
   resetScan(fromBlock = 0n): void {
-    this.scanCursor = fromBlock;
-    this.started = true;
+    this.scanStart = fromBlock;
+    this.scans.clear();
+    this.storedKeys.clear();
+    this.loadedAddresses.clear();
     this.observed.clear();
     this.finalizedEmitted.clear();
   }
@@ -654,28 +801,48 @@ export class EvmLiveChain implements CryptoChainPort {
     this.observed.set(key, next);
   }
 
-  private async scanErc20(fromBlock: bigint, toBlock: bigint): Promise<void> {
-    const erc20 = [...this.assets.values()].filter((a): a is Extract<EvmAsset, { kind: 'erc20' }> => a.kind === 'erc20');
-    if (erc20.length === 0) return;
-    if (fromBlock > toBlock) return;
+  private async scanNative(entries: readonly AddressBookEntry[], fromBlock: bigint, toBlock: bigint): Promise<void> {
+    const native = new Map(
+      entries.flatMap((entry) => {
+        const asset = this.assets.get(entry.assetId);
+        return asset?.kind === 'native' ? [[entry.address.toLowerCase(), asset] as const] : [];
+      }),
+    );
+    if (native.size === 0) return;
 
-    for (const asset of erc20) {
-      const logs = await this.public.getLogs({
-        address: asset.address,
-        fromBlock,
-        toBlock,
-        events: [
-          {
-            type: 'event',
-            name: 'Transfer',
-            inputs: [
-              { name: 'from', type: 'address', indexed: true },
-              { name: 'to', type: 'address', indexed: true },
-              { name: 'value', type: 'uint256', indexed: false },
-            ],
-          },
-        ],
-      });
+    for (let first = fromBlock; first <= toBlock; first += BigInt(SCAN_PARALLEL_READS)) {
+      const numbers = Array.from({ length: SCAN_PARALLEL_READS }, (_, i) => first + BigInt(i)).filter((n) => n <= toBlock);
+      const blocks = await Promise.all(numbers.map((blockNumber) => this.public.getBlock({ blockNumber, includeTransactions: true })));
+      for (const block of blocks) {
+        for (const tx of block.transactions) {
+          if (typeof tx === 'string' || !tx.to || tx.value === 0n) continue;
+          const asset = native.get(tx.to.toLowerCase());
+          if (!asset) continue;
+          this.record({
+            address: getAddress(tx.to),
+            txHash: tx.hash,
+            from: tx.from,
+            assetId: asset.assetId,
+            amount: fromChainUnits(tx.value, asset.decimals),
+            blockNumber: block.number,
+            logIndex: typeof tx.transactionIndex === 'number' ? tx.transactionIndex : 0,
+          });
+        }
+      }
+    }
+  }
+
+  private async scanErc20(entries: readonly AddressBookEntry[], fromBlock: bigint, toBlock: bigint): Promise<void> {
+    for (const asset of this.assets.values()) {
+      if (asset.kind !== 'erc20') continue;
+      const watched = entries.filter((entry) => entry.assetId === asset.assetId).map((entry) => entry.address);
+      const logs = [];
+      for (let i = 0; i < watched.length; i += LOG_FILTER_ADDRESSES) {
+        const to = watched.slice(i, i + LOG_FILTER_ADDRESSES);
+        logs.push(
+          ...(await this.public.getLogs({ address: asset.address, event: ERC20_TRANSFER_EVENT, args: { to }, fromBlock, toBlock })),
+        );
+      }
 
       for (const log of logs) {
         const toTopic = log.topics[2];
@@ -713,9 +880,18 @@ export class EvmLiveChain implements CryptoChainPort {
       }
       const blockNumber = typeof receipt.blockNumber === 'bigint' ? receipt.blockNumber : observed.blockNumber;
       const confirmations = Number(this.tip - blockNumber + 1n);
-      this.observed.set(key, {
+      // External: a reorg can move a native transfer to another index in its block; it is still one transfer.
+      const native = this.assets.get(observed.assetId)?.kind === 'native';
+      const logIndex = native && typeof receipt.transactionIndex === 'number' ? receipt.transactionIndex : observed.logIndex;
+      const placed = observationKey(observed.address, observed.txHash, logIndex);
+      if (placed !== key) {
+        this.observed.delete(key);
+        if (this.finalizedEmitted.has(key)) this.finalizedEmitted.add(placed);
+      }
+      this.observed.set(placed, {
         ...observed,
         blockNumber,
+        logIndex,
         inReceipt: true,
         confirmations: confirmations < 0 ? 0 : confirmations,
       });

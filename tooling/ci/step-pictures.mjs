@@ -1,29 +1,17 @@
 #!/usr/bin/env node
 import { runJobsSync } from './run-jobs.mjs';
-import { execFileSync } from 'node:child_process';
-import {
-  closeSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  openSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DEFER_MARK, TOUCH_JOB } from './main-first.mjs';
-import { downloadShards, pause } from './shard-download.mjs';
-import { RESET_MAX_MIN, ghReset, isBudgetText, resetWait, runGh } from './api-budget.mjs';
+import { SHARD, api, downloadShards, listArtifacts, pause, unpack } from './shard-download.mjs';
+import { RESET_MAX_MIN, ghReset, isBudgetText, resetWait } from './api-budget.mjs';
 import { carriedHeads } from './journey-carry.mjs';
 import { makeIo } from './journey-seal.mjs';
+import { newestArtifacts } from './post-merge-trust.mjs';
 
 export const WORKFLOW = 'real-app-journeys.yml';
 export const STEP_PICTURE = 'step-picture';
-export const SHARD = /^real-app-journeys-shard-/;
 const STEP = /^(J-[a-z0-9]+(?:-[a-z0-9]+)*-\d+) ?#(\d+)\b/;
 const norm = (s) => String(s).replace(/\s+/g, '');
 
@@ -114,10 +102,13 @@ export function attach(readDir, picDir) {
     if (p) meta.pictures[norm(s)] = { file: p.file.slice(p.file.lastIndexOf('/results/') + 9), run: p.run, path: p.file };
   }
   writeFileSync(join(readDir, 'meta.json'), JSON.stringify(meta));
-  for (const [d, steps] of [
+  const targets = [
     [readDir, meta.required],
     [join(readDir, 'second'), meta.secondRequired],
-  ]) {
+    ...(meta.chunks ?? []).map((steps, i) => [join(readDir, 'chunks', String(i)), steps]),
+    ...(meta.secondChunks ?? []).map((steps, i) => [join(readDir, 'second', 'chunks', String(i)), steps]),
+  ];
+  for (const [d, steps] of targets) {
     const f = join(d, 'prompt.txt');
     if (!existsSync(f) || !steps.length) continue;
     const prompt = readFileSync(f, 'utf8');
@@ -129,29 +120,12 @@ export function attach(readDir, picDir) {
   return `pictures: ${have} of ${meta.required.length} step(s)`;
 }
 
-const api = (path) => JSON.parse(runGh(['api', path]));
-
-function unpack(repo, artifact, dir) {
-  const zip = join(dir, 'a.zip');
-  const out = openSync(zip, 'w');
-  try {
-    runGh(['api', `repos/${repo}/actions/artifacts/${artifact.id}/zip`], { stdio: ['ignore', out, 'pipe'] });
-  } finally {
-    closeSync(out);
-  }
-  execFileSync('sh', ['-c', 'unzip -qo "$1" -d "$2" && rm -f "$1" && find "$2" -type l -delete', 'sh', zip, dir], {
-    stdio: ['ignore', 'ignore', 'pipe'],
-  });
-}
-
-const shards = (repo, run) => api(`repos/${repo}/actions/runs/${run.id}/artifacts?per_page=100`).artifacts ?? [];
-
-export function fetchRun(repo, run, picDir, { list = shards, get = unpack, wait = pause, log = console.error } = {}) {
+export function fetchRun(repo, run, picDir, { list = listArtifacts, get = unpack, wait = pause, log = console.error } = {}) {
   const into = join(picDir, `${run.id}-${run.run_attempt ?? 1}`);
   if (existsSync(join(into, '.done'))) return 0;
   rmSync(into, { recursive: true, force: true });
   let n = 0;
-  for (const a of list(repo, run).filter((x) => SHARD.test(x.name) && !x.expired)) {
+  for (const a of newestArtifacts(list(repo, run)).filter((x) => SHARD.test(x.name))) {
     const dir = join(into, a.name);
     const download = () => {
       rmSync(dir, { recursive: true, force: true });

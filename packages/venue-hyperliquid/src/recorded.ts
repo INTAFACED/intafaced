@@ -276,7 +276,38 @@ function cloidsIn(value: unknown, into: Set<string>, key: string | null = null):
   else if (isRecord(value)) Object.entries(value).forEach(([k, v]) => cloidsIn(v, into, k));
 }
 
-export function replayRecording(recording: HlRecording, opts: { trader?: string } = {}): ReplayFetch {
+interface SignedAt {
+  readonly recorded: number;
+  readonly now: number;
+}
+
+const STAMP_KEYS = new Set(['time', 'timestamp', 'statusTimestamp']);
+
+const nonceOf = (request: unknown): number | null => (isRecord(request) && typeof request.nonce === 'number' ? request.nonce : null);
+
+// External: Hyperliquid stamps a fill or an order after the millisecond nonce of the write that made it.
+function onThisRunsClock(value: unknown, writes: readonly SignedAt[], key: string | null = null): unknown {
+  if (typeof value === 'number') {
+    if (key === null || !STAMP_KEYS.has(key)) return value;
+    const after = writes.findLast((w) => w.recorded <= value);
+    return after ? after.now + (value - after.recorded) : value;
+  }
+  if (Array.isArray(value)) return value.map((v) => onThisRunsClock(v, writes));
+  if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, onThisRunsClock(v, writes, k)]));
+  return value;
+}
+
+// External: an agent's validUntil is a stamp too, set when it was approved, possibly before the recording's first write.
+function agentsOnThisRunsClock(answer: unknown, drift: number, paired: ReadonlyMap<number, number>): unknown {
+  if (!Array.isArray(answer)) return answer;
+  return answer.map((agent) =>
+    isRecord(agent) && typeof agent.validUntil === 'number' && !paired.has(agent.validUntil)
+      ? { ...agent, validUntil: agent.validUntil + drift }
+      : agent,
+  );
+}
+
+export function replayRecording(recording: HlRecording, opts: { trader?: string; now?: () => number } = {}): ReplayFetch {
   if (String(recording.label) !== 'TEST') throw new Error('hl-recorded: a recording must be labelled TEST');
   const trader = opts.trader?.toLowerCase() ?? null;
   if (recording.trader === TRADER && (trader === null || !ADDRESS_RE.test(trader)))
@@ -311,6 +342,8 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
   const toCurrent = new Map<string, string>();
   const toRecorded = new Map<string, string>();
   const expiryNow = new Map<number, number>();
+  const signedAt: SignedAt[] = [];
+  const clock = opts.now ?? Date.now;
   const misses: ReplayMiss[] = [];
   const earlier = new Set<string>();
   const sentCloids = new Set<string>();
@@ -369,6 +402,8 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
           misses.splice(misses.indexOf(miss), 1);
           askedBeforeSent.delete(miss);
         }
+        const [recordedNonce, sentNonce] = [nonceOf(next.call.request), nonceOf(request)];
+        if (recordedNonce !== null && sentNonce !== null) signedAt.push({ recorded: recordedNonce, now: sentNonce });
         const sentOrders = ordersOf(request);
         const oids = answeredOids(next.call.answer);
         ordersOf(next.call.request).forEach((was, i) => {
@@ -408,13 +443,28 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
       }
       throw new NotRecordedError(path, request);
     }
+    const type = isRecord(request) ? request.type : undefined;
+    const drift = () => {
+      const last = signedAt.at(-1);
+      if (last) return last.now - last.recorded;
+      const next = writes[epoch];
+      const recordedNonce = next ? nonceOf(next.call.request) : null;
+      return recordedNonce === null ? 0 : clock() - recordedNonce;
+    };
+    const stamped = type === 'extraAgents' ? agentsOnThisRunsClock(found.answer, drift(), expiryNow) : found.answer;
     const swapped = swapNumbers(
-      swapStrings(swapOrderPrices(found.answer, movedPrices), (s) =>
+      swapStrings(swapOrderPrices(stamped, movedPrices), (s) =>
         CLOID_RE.test(s) || ADDRESS_RE.test(s) ? (toCurrent.get(s.toLowerCase()) ?? s) : s,
       ),
       (n) => expiryNow.get(n) ?? n,
     );
-    return answer({ ...found, answer: show(swapped) });
+    const timed =
+      type === 'clearinghouseState' && isRecord(swapped) && typeof swapped.time === 'number'
+        ? { ...swapped, time: clock() }
+        : user === TRADER
+          ? onThisRunsClock(swapped, signedAt)
+          : swapped;
+    return answer({ ...found, answer: show(timed) });
   };
   const replaying: ReplayFetch = Object.assign(replay, { misses });
   return replaying;

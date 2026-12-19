@@ -955,7 +955,15 @@ try {
       if (statSync(full).isDirectory()) return f === 'vendor' || f === 'node_modules' ? [] : walk(full);
       return /\.(ts|tsx)$/.test(f) && !/\.(test|pw|spec)\./.test(f) ? [full] : [];
     });
-  const { recordName } = await import('../codemod/call-records/index.mjs');
+  const recordName = (mod, path) =>
+    [mod, ...path.split('.').filter((seg, i) => !(i === 0 && seg === mod && path.includes('.')))]
+      .map((s) =>
+        s
+          .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+          .replace(/-/g, '_')
+          .toUpperCase(),
+      )
+      .join('_');
   const recordModule = new Map();
   const published = join(repo, 'packages', 'contracts', 'procedures');
   for (const f of readdirSync(published).filter((x) => x.endsWith('.schema.json'))) {
@@ -1633,23 +1641,23 @@ console.log('local-test-stack: customer folder override checks passed');
 
 {
   const { bannerSiteDecision } = await import('./local-test-stack.mjs');
-  const { BANNER_TEXT } = await import('../../apps/customer/deployment/test-banner.mjs');
-  const page = (banner) => `<html><body><div>${banner}</div></body></html>`;
-  assert.equal(bannerSiteDecision({ owned: true, status: 200, text: page(BANNER_TEXT) }), 'ready');
+  const { BANNER_HTML } = await import('../../apps/customer/deployment/test-banner.mjs');
+  const page = (banner) => `<html><body>${banner}</body></html>`;
+  assert.equal(bannerSiteDecision({ owned: true, status: 200, text: page(BANNER_HTML) }), 'ready');
   assert.equal(
     bannerSiteDecision({ owned: true, status: 200, text: page('LOCAL TEST STACK — TEST PRICES · TEST FUNDS · not real money') }),
     'restart',
     'a page with an older banner restarts its process',
   );
-  assert.equal(bannerSiteDecision({ owned: true, status: 200, text: page(BANNER_TEXT) }, 'A NEWER BANNER'), 'restart');
+  assert.equal(bannerSiteDecision({ owned: true, status: 200, text: page(BANNER_HTML) }, 'A NEWER BANNER'), 'restart');
   assert.equal(bannerSiteDecision({ owned: true, status: 0, text: '' }), 'start');
-  assert.equal(bannerSiteDecision({ owned: false, status: 200, text: page(BANNER_TEXT) }), 'start');
+  assert.equal(bannerSiteDecision({ owned: false, status: 200, text: page(BANNER_HTML) }), 'start');
   const { bannerSiteReady, startCustomer, startInvitation, startApex } = await import('./local-test-stack.mjs');
   const { STACK_PORTS } = await import('./local-test-facts.mjs');
   const rec = { pid: 4242 };
   for (const [banner, kept] of [
     ['LOCAL TEST STACK — TEST PRICES · TEST FUNDS · not real money', false],
-    [BANNER_TEXT, true],
+    [BANNER_HTML, true],
   ]) {
     const stops = [];
     const answer = await bannerSiteReady('apex', rec, 'http://apex.test/', STACK_PORTS.apex, {
@@ -2569,7 +2577,15 @@ console.log('local-test-stack: customer folder override checks passed');
 {
   const { parseSync } = await import('oxc-parser');
   const { PROFILES } = await import('./local-stack-profile.mjs');
-  const { recordName } = await import('../codemod/call-records/index.mjs');
+  const recordName = (mod, path) =>
+    [mod, ...path.split('.').filter((seg, i) => !(i === 0 && seg === mod && path.includes('.')))]
+      .map((s) =>
+        s
+          .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+          .replace(/-/g, '_')
+          .toUpperCase(),
+      )
+      .join('_');
   const { UPSTREAMS } = await tsImport('../../services/svc-edge/src/routes.ts', import.meta.url);
   const { betaRoomList } = await tsImport('../../apps/customer/src/app/beta-volt.ts', import.meta.url);
   const { betaOffFeatureFor } = await tsImport('../../apps/customer/src/app/feature-registry.ts', import.meta.url);

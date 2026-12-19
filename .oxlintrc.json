@@ -103,13 +103,7 @@
   "overrides": [
     {
       "files": ["tooling/ci/**/*.mjs"],
-      "excludeFiles": [
-        "**/*.test.mjs",
-        "tooling/ci/github-fetch.mjs",
-        "tooling/ci/dependency-audit.mjs",
-        "tooling/ci/rust-p99.mjs",
-        "tooling/ci/look-gate/admin.mjs"
-      ],
+      "excludeFiles": ["**/*.test.mjs", "tooling/ci/github-fetch.mjs", "tooling/ci/dependency-audit.mjs", "tooling/ci/rust-p99.mjs"],
       "rules": {
         "no-restricted-globals": [
           "error",
@@ -135,7 +129,7 @@
               {
                 "name": "@intafaced/contracts",
                 "allowTypeImports": true,
-                "message": "The barrel runs all 210 contract files (40 MB in each service). Import the file that defines the name: @intafaced/contracts/<file>. node tooling/codemod/contracts-subpaths/rewrite.mjs rewrites it."
+                "message": "The barrel runs all 210 contract files (40 MB in each service). Import the file that defines the name: @intafaced/contracts/<file>."
               },
               {
                 "name": "@intafaced/contracts/service-auth",
@@ -162,7 +156,7 @@
               {
                 "name": "@intafaced/contracts",
                 "allowTypeImports": true,
-                "message": "The barrel runs all 210 contract files (40 MB in each service). Import the file that defines the name: @intafaced/contracts/<file>. node tooling/codemod/contracts-subpaths/rewrite.mjs rewrites it."
+                "message": "The barrel runs all 210 contract files (40 MB in each service). Import the file that defines the name: @intafaced/contracts/<file>."
               }
             ]
           }

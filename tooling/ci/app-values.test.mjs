@@ -1,3 +1,4 @@
+// tooling-tests: first. Takes ~37 s on CI (run 49468002666).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -5,6 +6,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { removedAtExit } from '../scripts/temp-dir.test-util.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const script = join(root, 'tooling/ci/app-values.mjs');
@@ -19,7 +21,7 @@ const check = (cwd, args = ['--base', 'HEAD']) => {
 };
 
 function tree(files) {
-  const dir = mkdtempSync(join(tmpdir(), 'app-values-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'app-values-')));
   const all = { [TOKENS]: PLANTED_TOKENS, ...files };
   for (const [p, text] of Object.entries(all)) {
     mkdirSync(dirname(join(dir, p)), { recursive: true });
@@ -174,4 +176,84 @@ test('the backlog may fall: one fewer than main passes; with no main to read it 
   const none = check(dir, []);
   assert.equal(none.status, 1, none.out);
   assert.match(none.out, /no main to hold the backlog to/);
+});
+
+// Catches: one product's backlog growing under cover of the other's falling (both counted as one), or the desk held to the
+// app's parts: a desk sheet on its own roles passes, an old token in it is the desk's, and the same sheet one folder out
+// is the app's.
+test("the desk's backlog is counted apart from the app's", () => {
+  const sheet = '.ds-link { color: var(--lit-text-2); padding: var(--if-space-2); }\n';
+  const dir = tree(MAIN);
+  put(dir, {
+    'apps/customer/src/app/products/desk/desk.css': sheet.replace('--if-space-2', '--ds-gap'),
+    'apps/customer/src/app/products/desk/desk-frame.tsx': "import './desk.css';\n",
+  });
+  assert.equal(check(dir).status, 0, check(dir).out);
+  put(dir, { 'apps/customer/src/app/products/desk/desk.css': sheet });
+  assert.match(
+    check(dir).out,
+    /the desk: old token read \(--if-\*, --color-\*\): 0 on main, 1 here: apps\/customer\/src\/app\/products\/desk/,
+  );
+  put(dir, { 'apps/customer/src/app/products/core.css': sheet, 'apps/customer/src/app/products/Frame.tsx': "import './core.css';\n" });
+  const { status, out } = check(dir);
+  assert.equal(status, 1, out);
+  assert.match(out, /falls: old token read \(--if-\*, --color-\*\): 0 on main, 1 here: apps\/customer\/src\/app\/products\/core\.css/);
+});
+
+// Catches: --app-e3-depth (which carries the V2 Bioluminescent emerald specular top hairline) either being rejected on
+// elevated floating surfaces (.app-sheet/.app-tabbar) or sneaking onto ordinary panels (.app-panel) without failing.
+test('allows --app-e3-depth emerald specular hairline on floating surfaces and refuses it on ordinary panels', () => {
+  const tokens =
+    "[data-system='app'] {\n  --app-key: var(--lit-primary-bg);\n  --app-rim-e3: color-mix(in srgb, var(--app-key) 22%, transparent);\n  --app-e3-depth: inset 0 1px 0 var(--app-rim-e3);\n}\n";
+  const good = check(tree({ [TOKENS]: tokens, [PARTS]: '.app-sheet {\n  box-shadow: var(--app-e3-depth);\n}\n' }));
+  assert.equal(good.status, 0, good.out);
+  const bad = check(tree({ [TOKENS]: tokens, [PARTS]: '.app-panel {\n  box-shadow: var(--app-e3-depth);\n}\n' }));
+  assert.equal(bad.status, 1, bad.out);
+  assert.match(bad.out, /lime \(--app-e3-depth\) on "\.app-panel"/);
+});
+
+// Catches: lazy-loaded APP child components escaping the import graph for @intafaced/ui/lit imports, raw spacing,
+// font-weight, or Tailwind arbitrary px sizes, or screens re-introducing ad-hoc date formatters outside dates.ts
+// (project-state decision PR #4930, project-state decision PR #4936).
+test('closes APP import graph, lazy child lit-import, spacing/weight/Tailwind, and ad-hoc date formatter blind spots (project-state decision PR #4930, project-state decision PR #4936)', () => {
+  const lazyChild = 'apps/customer/src/features/home/screen/LazyPanel.tsx';
+  const baseFiles = {
+    ...MAIN,
+    [HOME]:
+      "import { Row } from '@intafaced/ui/app';\nimport { dates } from '../../../data/dates';\nconst Lazy = () => import('./LazyPanel');\nexport const Home = ({ ts }: { ts: string }) => <Row name={dates.stamp(ts)} value={String(Boolean(Lazy))} />;\n",
+    [lazyChild]: 'export const LazyPanel = () => <section className="panel" />;\n',
+    'apps/customer/src/data/dates.ts': 'export const dates = { stamp: (v: string) => v };\n',
+  };
+
+  const dirLit = tree(baseFiles);
+  assert.equal(check(dirLit).status, 0, check(dirLit).out);
+  put(dirLit, { [lazyChild]: "import { Panel } from '@intafaced/ui/lit/templates';\nexport const LazyPanel = () => <Panel />;\n" });
+  const litFail = check(dirLit);
+  assert.equal(litFail.status, 1, litFail.out);
+  assert.match(
+    litFail.out,
+    /lit import in APP screen graph: 0 on main, 1 here: apps\/customer\/src\/features\/home\/screen\/LazyPanel\.tsx/,
+  );
+
+  const dirSpacing = tree(baseFiles);
+  put(dirSpacing, {
+    [lazyChild]:
+      'export const LazyPanel = () => <div className="w-[400px] p-[12px] text-[15px]" style={{ padding: "12px", fontWeight: 600 }} />;\n',
+  });
+  const spacingFail = check(dirSpacing);
+  assert.equal(spacingFail.status, 1, spacingFail.out);
+  assert.match(
+    spacingFail.out,
+    /raw value in the APP system: 0 on main, [1-9]\d* here: apps\/customer\/src\/features\/home\/screen\/LazyPanel\.tsx/,
+  );
+
+  const dirDate = tree(baseFiles);
+  put(dirDate, {
+    [HOME]:
+      "import { Row } from '@intafaced/ui/app';\nexport const Home = ({ d }: { d: Date }) => <Row name={new Intl.DateTimeFormat('en-US').format(d)} value={d.toLocaleDateString()} />;\n",
+  });
+  const dateFail = check(dirDate);
+  assert.equal(dateFail.status, 1, dateFail.out);
+  assert.match(dateFail.out, /ad-hoc date formatter: use dates from apps\/customer\/src\/data\/dates\.ts/);
+  assert.match(dateFail.out, /ad-hoc date formatter outside dates\.ts: 0 on main, 1 here/);
 });

@@ -264,27 +264,7 @@ export function planAffiliatePayout(input: {
     beneficiaries.add(row.beneficiaryId);
     total += amount;
 
-    legs.push({
-      beneficiaryId: row.beneficiaryId,
-      payerId: row.payerId,
-      hop: row.hop,
-      commissionAmount: formatAmount(amount),
-      asset: row.asset,
-      sweep: doorCall({
-        recipe: 'sweepFeesToRewards',
-        input: { windowId: key, sourceModule, assetId: row.asset, amount: formatAmount(amount) },
-      }),
-      payout: doorCall({
-        recipe: 'rewardPay',
-        input: {
-          rewardId: key,
-          userId: row.beneficiaryId,
-          assetId: row.asset,
-          amount: formatAmount(amount),
-          reason: AFFILIATE_PAYOUT_REASON,
-        },
-      }),
-    });
+    legs.push(payoutLegOf(row, sourceModule));
   }
 
   const plan: AffiliatePayoutPlan = {
@@ -298,6 +278,26 @@ export function planAffiliatePayout(input: {
 
   assertPayoutPlanBalanced(plan);
   return plan;
+}
+
+export function payoutLegOf(row: CommissionRow, sourceModule: string): AffiliatePayoutLeg {
+  const key = affiliatePayoutRowKey(row);
+  const amount = formatAmount(parseAmount(row.commissionAmount));
+  return {
+    beneficiaryId: row.beneficiaryId,
+    payerId: row.payerId,
+    hop: row.hop,
+    commissionAmount: amount,
+    asset: row.asset,
+    sweep: doorCall({
+      recipe: 'sweepFeesToRewards',
+      input: { windowId: key, sourceModule, assetId: row.asset, amount },
+    }),
+    payout: doorCall({
+      recipe: 'rewardPay',
+      input: { rewardId: key, userId: row.beneficiaryId, assetId: row.asset, amount, reason: AFFILIATE_PAYOUT_REASON },
+    }),
+  };
 }
 
 function doorCall(call: PostRecipeCall): PostRecipeCall {
@@ -507,21 +507,41 @@ async function executeAndVerifyStep(ledger: AffiliatePayoutLedger, call: PostRec
   }
 }
 
-export async function postAffiliatePayout(ledger: AffiliatePayoutLedger, plan: AffiliatePayoutPlan): Promise<AffiliatePayoutReceipt> {
+export async function postAffiliatePayoutLeg(
+  ledger: AffiliatePayoutLedger,
+  leg: AffiliatePayoutLeg,
+): Promise<{ readonly sweepTxId: string; readonly payoutTxId: string }> {
+  const sweep = await executeAndVerifyStep(ledger, leg.sweep);
+  const payout = await executeAndVerifyStep(ledger, leg.payout);
+  if (sweep.debitAccountId !== payout.creditAccountId || sweep.creditAccountId === payout.debitAccountId) {
+    refuse(
+      `Verified sweep and payout receipts for ${leg.beneficiaryId} at hop ${leg.hop} do not connect through the same rewards account — outcome unknown`,
+      'affiliate.payout.outcome_unknown',
+    );
+  }
+  return { sweepTxId: sweep.id, payoutTxId: payout.id };
+}
+
+export async function paidTxIdOf(ledger: AffiliatePayoutLedger, row: CommissionRow): Promise<string | null> {
+  const expected = doorPost(payoutLegOf(row, row.sourceModule).payout);
+  const receipt = await ledger.getTxReceiptByKey(expected.idempotencyKey);
+  if (!receipt) return null;
+  return (await verifyReceiptMatchesExpected({ ledger, expected, receipt, requireEntryIds: false }))?.id ?? null;
+}
+
+export async function postAffiliatePayout(
+  ledger: AffiliatePayoutLedger,
+  plan: AffiliatePayoutPlan,
+  onLegPaid?: (leg: AffiliatePayoutLeg, payoutTxId: string) => Promise<void>,
+): Promise<AffiliatePayoutReceipt> {
   const idempotencyKeys: string[] = [];
   const txIds: string[] = [];
 
   for (const leg of plan.legs) {
-    const sweep = await executeAndVerifyStep(ledger, leg.sweep);
-    const payout = await executeAndVerifyStep(ledger, leg.payout);
-    if (sweep.debitAccountId !== payout.creditAccountId || sweep.creditAccountId === payout.debitAccountId) {
-      refuse(
-        `Verified sweep and payout receipts for ${leg.beneficiaryId} at hop ${leg.hop} do not connect through the same rewards account — outcome unknown`,
-        'affiliate.payout.outcome_unknown',
-      );
-    }
-    idempotencyKeys.push(sweep.idempotencyKey, payout.idempotencyKey);
-    txIds.push(sweep.id, payout.id);
+    const { sweepTxId, payoutTxId } = await postAffiliatePayoutLeg(ledger, leg);
+    await onLegPaid?.(leg, payoutTxId);
+    idempotencyKeys.push(...affiliatePayoutLegKeys(leg));
+    txIds.push(sweepTxId, payoutTxId);
   }
 
   return {

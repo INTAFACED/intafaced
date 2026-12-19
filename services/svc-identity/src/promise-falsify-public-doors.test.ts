@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { affiliatePayoutLedgerOver } from './ledger-client.js';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
@@ -23,6 +23,15 @@ import { BOOT_TIMEOUT_MS, BOOT_INTERNAL_SECRET, bootIdentity, type SqlCall } fro
 import { createIdentityRouter } from './router.js';
 import { stubActionApprovals } from './auth/privileged-dual-control.js';
 import { userCopy } from './user-copy.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const EDGE_SECRET = 'identity-promise-falsify-public-doors-edge-secret-32';
 const INTERNAL_SECRET = 'identity-promise-falsify-public-doors-internal';
@@ -151,7 +160,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: ['identity:read', 'identity:write'],
     tier: 'full',
     mfa: true,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }

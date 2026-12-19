@@ -19,7 +19,9 @@ describe("/trade/perps's panel gallery", () => {
   it('a removed panel comes back from the gallery, and the ticket keeps what it holds throughout; kept on the device', () => {
     render(perps());
     const ticket = host.querySelector('[data-testid="venue-ticket"]');
-    const size = ticket!.querySelector<HTMLInputElement>('input')!;
+    const size = ticket!.querySelector<HTMLInputElement>(
+      'input[data-testid="perps-ticket-size"], [data-testid="perps-ticket-size"] input',
+    )!;
     typeInto(size, '0.25');
     remove('perps-markets');
     expect(panels()).toEqual(['perps-account', 'perps-chart', 'perps-orders', 'perps-blotter', 'perps-ticket']);

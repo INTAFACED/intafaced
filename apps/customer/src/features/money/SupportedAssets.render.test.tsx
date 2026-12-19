@@ -1,17 +1,9 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
-
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-vi.mock('../session', async (original) => ({
-  ...(await original<typeof import('../session')>()),
-  useSession: () => ({ userId: 'u1', api: {} }),
-}));
+import { TestSessionProvider } from '../session';
 import { SupportedAssetsView } from './SupportedAssets';
 import { venueDepositRouteSchema } from '@intafaced/contracts/protocol-venue-account';
 import type { SupportedAsset } from './supported-assets-reads';
@@ -33,7 +25,7 @@ afterEach(() => {
 async function mount(node: React.ReactNode) {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(node));
+  await act(async () => mounted.render(<TestSessionProvider value={{ userId: 'u1', api: {} }}>{node}</TestSessionProvider>));
 }
 const row = (id: string) => host.querySelector(`tr[data-asset="${id}"]`)!;
 
@@ -60,7 +52,13 @@ describe('supported assets and networks', () => {
     await mount(<SupportedAssetsView resource={assets} reload={() => undefined} sourceRecords="checking" />);
     expect(host.querySelector('table')).toBeNull();
     expect(host.querySelector('[role="status"]')).not.toBeNull();
-    await act(async () => root!.render(<SupportedAssetsView resource={assets} reload={() => undefined} sourceRecords />));
+    await act(async () =>
+      root!.render(
+        <TestSessionProvider value={{ userId: 'u1', api: {} }}>
+          <SupportedAssetsView resource={assets} reload={() => undefined} sourceRecords />
+        </TestSessionProvider>,
+      ),
+    );
     expect(row('OLD').querySelector('a')!.getAttribute('href')).toBe('/money/balance/OLD?source=all');
   });
 

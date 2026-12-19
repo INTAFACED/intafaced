@@ -8,7 +8,7 @@ import type { EdgeTrust } from '../edge-trust.js';
 import { privateWrite } from '../route-inventory.js';
 
 export interface GreeksWhatIfRestDeps {
-  edgeSecret: string;
+  edgeSecret?: string | undefined;
   edgeTrust?: EdgeTrust;
   serviceName: string;
   adapter?: GreeksAdapter;

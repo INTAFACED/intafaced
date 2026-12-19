@@ -150,7 +150,7 @@ test(`${J} #1 opens Settings, Trading permissions: each venue where they approve
     expect(toUnits(approved)).toBe(toUnits(builder.feeBps));
     const row = rowOf(page, venue);
     await expect(row).toContainText(venue.displayName);
-    await expect(row.getByTestId('venue-test')).toHaveText('TEST');
+    await expect(row.getByTestId('venue-test')).toHaveCount(0);
     await expect(row).toHaveAttribute('data-state', 'approved', { timeout: 15_000 });
     await expect(cell(row, 'approved')).toHaveText(bpsWords(approved));
     await expect(cell(row, 'published')).toHaveText(bpsWords(builder.feeBps));

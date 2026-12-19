@@ -3,7 +3,7 @@ import { defineCopy, type CopyMessage } from '../../../../shared/i18n';
 const en = {
   reference: 'Reference',
   feeStory: 'Fee {pct} — taken when a payment settles',
-  feeStoryTest: 'Starter fee {pct} (TEST value) — taken when a payment settles',
+  feeStoryTest: 'Starter fee {pct} — taken when a payment settles',
   feeStoryNone: 'No rate is set on your account.',
   updatedJustNow: 'Updated just now',
   updatedMinutes: 'Updated {n} min ago',
@@ -43,7 +43,6 @@ const en = {
   rateHow: 'Fees taken divided by gross payments, worked out per asset for the period shown above. Assets are never added together.',
   rateLabel: 'Effective fee rate by asset',
   rateNone: 'no rate, nothing was paid in',
-  testTag: 'TEST',
   testTip: 'Test money. Nothing here is real.',
   chipRefund_pending: 'Pending',
   tipRefund_pending: 'The refund is being sent back to the customer.',

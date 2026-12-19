@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
-const shell = read('./shell.css');
+const core = read('./products/core.css');
 const volt = read('./volt.css');
 const styles = read('../shared/styles.css');
 
@@ -16,9 +16,9 @@ function rules(css: string) {
 const declared = (body: string, property: string) => new RegExp(`(?:^|;)\\s*${property}:\\s*([^;]+);`).exec(body)?.[1]?.trim();
 const ruleOf = (css: string, test: (selector: string) => boolean) => rules(css).find((r) => test(r.selector))?.body ?? '';
 
-const note = ruleOf(shell, (s) => s === '.room-blocker');
+const note = ruleOf(core, (s) => s === '.room-blocker');
 const noteFrame = (selector: string) => {
-  const body = ruleOf(shell, (s) => s === selector);
+  const body = ruleOf(core, (s) => s === selector);
   return { max: declared(body, '--room-blocker-max'), gutter: declared(body, '--room-blocker-gutter') };
 };
 

@@ -38,8 +38,10 @@ import {
   type PickedPart,
   moveTo,
   panelTypesOf,
+  phoneChartOf,
   phoneTabOf,
   phoneTabs,
+  unshownChart,
   presetIdsOf,
   showing,
   switchTo,
@@ -118,8 +120,11 @@ export function PerpsFrame(parts: DeskParts) {
     if (where === 'orders' && shownId && layoutOf(here) !== null && layoutOf(here) !== shownId) navigate(layoutHref(here, shownId), true);
   });
   const [positionsAsked] = useState(() => place === 'positions');
-  const desk =
+  const withPositions =
     positionsAsked && !shown.panels.some((panel) => panel.type === 'positions') ? addPanel(shown, 'positions', deskMarket) : shown;
+  const wide = useMediaQuery(WIDE);
+  const phoneChart = !wide && parts.kind === 'perpetual' && place === null && !ordersPlace ? phoneChartOf(withPositions, deskMarket) : null;
+  const desk = phoneChart?.desk ?? withPositions;
   useWhenSet<PerpPanelType>(place === 'journal' || place === 'whos-trading' || place === 'scanner' ? PLACE_PANEL[place] : null, (wanted) =>
     showHolding(
       wanted,
@@ -146,7 +151,7 @@ export function PerpsFrame(parts: DeskParts) {
       return showing(chartInterval === null ? focus : atInterval(focus, chartInterval), deskMarket);
     }, 'replace');
   });
-  const setDesk = (next: DeskWorkspaceV2) => setState((held) => withDesk(held, next));
+  const setDesk = (next: DeskWorkspaceV2) => setState((held) => withDesk(held, unshownChart(next, phoneChart, deskMarket)));
   const [chartHosts, setChartHosts] = useState<Readonly<Record<string, SyncChartHost | null>>>({});
   const onChartHost = useCallback(
     (panelId: string, host: SyncChartHost | null) => setChartHosts((now) => (now[panelId] === host ? now : { ...now, [panelId]: host })),
@@ -194,10 +199,11 @@ export function PerpsFrame(parts: DeskParts) {
   const bell = useRef<HTMLButtonElement | null>(null);
   const order = desk.panels.find((panel) => panel.type === 'order-entry');
   const ticket = useFloatingTicket(layer, order?.id);
-  const wide = useMediaQuery(WIDE);
   const stepFirst = useUnverified() || !parts.owner;
   const tree = treeOf(desk);
-  const phoneStrip = parts.ticker ?? (parts.kind === 'perpetual' ? <PerpStrip market={parts.market} /> : null);
+  const phoneStrip =
+    parts.ticker ??
+    (parts.kind === 'perpetual' ? <PerpStrip market={parts.market} perps={parts.perps} choose={parts.choose} layer={layer} /> : null);
   const tabs = useMemo(() => phoneTabs(desk, stepFirst), [desk, stepFirst]);
   const [pickedIn, setPickedIn] = useState<PickedPart | null>(null);
   const setPicked = (next: PhoneTab) => setPickedIn({ layout: layout.id, tab: next });
@@ -296,6 +302,7 @@ export function PerpsFrame(parts: DeskParts) {
     orderShown: ordersPlace?.order ?? null,
     liveCharts: () => liveChartIds(state),
     onChartHost,
+    unsavedChart: phoneChart?.added ?? null,
   };
   useSyncedCharts(
     desk.panels

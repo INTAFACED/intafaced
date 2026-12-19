@@ -1,8 +1,17 @@
 import type { Sql } from 'postgres';
 import type { AccountRef, Balance } from '@intafaced/ledger-client';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { PayFail } from './common.js';
 import { STATEMENT_INSTANCE_CAP, STATEMENT_LEASE_SECONDS, listMerchantStatement } from './statement.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const USER = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd4';
 const RANGE = { limit: 20, from: '2026-06-01T00:00:00.000Z', to: '2026-07-01T00:00:00.000Z' };
@@ -49,8 +58,8 @@ function leaseSql(options?: { onScan?: (merchantId: string) => void; block?: { g
         return [];
       }
       const existing = leases.get(merchantId);
-      if (existing && !(existing.expiresAt < Date.now())) return [];
-      leases.set(merchantId, { leaseId, expiresAt: Date.now() + STATEMENT_LEASE_SECONDS * 1000 });
+      if (existing && !(existing.expiresAt < TEST_NOW_MS)) return [];
+      leases.set(merchantId, { leaseId, expiresAt: TEST_NOW_MS + STATEMENT_LEASE_SECONDS * 1000 });
       return [{ lease_id: leaseId }];
     }
     if (text.includes('FROM pay.merchants')) return [{ user_id: USER }];
@@ -91,19 +100,12 @@ describe('statement lease', () => {
     const ids = Array.from({ length: STATEMENT_INSTANCE_CAP + 1 }, (_, index) => merchantId(index + 1));
     const running = ids.slice(0, STATEMENT_INSTANCE_CAP).map((id) => list(sql, id));
     const extra = ids[STATEMENT_INSTANCE_CAP]!;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      await Promise.race([
-        bothIn,
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error('statement scans did not enter')), 1_000);
-        }),
-      ]);
+      await bothIn;
       await expect(list(sql, extra)).rejects.toThrow(/pay\.statement_busy/);
       expect(leases.has(extra)).toBe(false);
       expect([...leases.keys()].sort()).toEqual(ids.slice(0, STATEMENT_INSTANCE_CAP).sort());
     } finally {
-      if (timer) clearTimeout(timer);
       release();
       await Promise.allSettled(running);
     }
@@ -122,7 +124,7 @@ describe('statement lease', () => {
         if (throwOnScan) throw new Error('scan failed');
       },
     });
-    leases.set(other, { leaseId: 'other-lease', expiresAt: Date.now() + 60_000 });
+    leases.set(other, { leaseId: 'other-lease', expiresAt: TEST_NOW_MS + 60_000 });
     await expect(list(sql, mine)).rejects.toThrow('scan failed');
     expect(leases.has(mine)).toBe(false);
     expect(leases.get(other)?.leaseId).toBe('other-lease');
@@ -138,7 +140,7 @@ describe('statement lease', () => {
     expect(STATEMENT_LEASE_SECONDS).toBe(60);
     const mine = merchantId(1);
     const live = leaseSql();
-    live.leases.set(mine, { leaseId: 'live-lease', expiresAt: Date.now() + 60_000 });
+    live.leases.set(mine, { leaseId: 'live-lease', expiresAt: TEST_NOW_MS + 60_000 });
     await expect(list(live.sql, mine)).rejects.toThrow(/pay\.statement_busy/);
     expect(live.leases.get(mine)?.leaseId).toBe('live-lease');
     expect(live.deletes()).toBe(0);
@@ -149,7 +151,7 @@ describe('statement lease', () => {
         seen = watching.leases.get(id)?.leaseId;
       },
     });
-    watching.leases.set(mine, { leaseId: 'stale-lease', expiresAt: Date.now() - 1_000 });
+    watching.leases.set(mine, { leaseId: 'stale-lease', expiresAt: TEST_NOW_MS - 1_000 });
     const page = await list(watching.sql, mine);
     expect(page.runningBalances).toBe('within_range');
     expect(seen).toBeTruthy();

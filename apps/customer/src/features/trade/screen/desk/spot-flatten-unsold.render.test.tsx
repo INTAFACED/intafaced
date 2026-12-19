@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeskMarket } from './market';
 import type { BookPick } from './OrderBook';
+import { TestSessionProvider } from '../../../session';
+import { setDefaultPoller } from '../../../../data/poll';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -37,7 +39,13 @@ const { preview, api } = vi.hoisted(() => {
   };
 });
 const loading = { status: 'loading' } as const;
-vi.mock('../../../session/session', () => ({ useSession: () => ({ userId: 'TEST-user', api: {} }) }));
+const session = {
+  userId: 'TEST-user',
+  api: {
+    rest: () => new Promise(() => undefined),
+    call: () => new Promise(() => undefined),
+  },
+};
 vi.mock('./data', async (original) => ({
   ...(await original<typeof import('./data')>()),
   useDeskApi: () => api,
@@ -46,14 +54,6 @@ vi.mock('./data', async (original) => ({
   useMyFees: () => loading,
   useFeeToken: () => loading,
   useRefreshPrivate: () => () => undefined,
-}));
-vi.mock('../../../../data/hooks', async (original) => ({
-  ...(await original<typeof import('../../../../data/hooks')>()),
-  useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }),
-}));
-vi.mock('../../lead-mode', async (original) => ({
-  ...(await original<typeof import('../../lead-mode')>()),
-  useLeadMode: () => ({ isLead: false, instruments: [], regionBlocked: false, regionReason: null }),
 }));
 
 const { OrderPanel } = await import('./OrderForm');
@@ -76,6 +76,7 @@ const balancesOf = (free: string) => ready({ BTC: { free, used: '0', total: free
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  setDefaultPoller(null);
   preview.mockClear();
   sessionStorage.clear();
   localStorage.clear();
@@ -85,6 +86,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   act(() => root.unmount());
+  setDefaultPoller(null);
   host.remove();
 });
 
@@ -94,17 +96,19 @@ async function reviewOpened() {
 
 describe('the Assets tab Flatten', () => {
   const tabs = (free: string, onFlatten = vi.fn()) => (
-    <BottomTabs
-      market={MARKET}
-      markets={[MARKET]}
-      openOrders={ready([])}
-      fills={ready([])}
-      balances={balancesOf(free)}
-      tab="assets"
-      onTab={() => undefined}
-      onFlatten={onFlatten}
-      lastPrice={null}
-    />
+    <TestSessionProvider value={session}>
+      <BottomTabs
+        market={MARKET}
+        markets={[MARKET]}
+        openOrders={ready([])}
+        fills={ready([])}
+        balances={balancesOf(free)}
+        tab="assets"
+        onTab={() => undefined}
+        onFlatten={onFlatten}
+        lastPrice={null}
+      />
+    </TestSessionProvider>
   );
   const flattenButton = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Flatten');
 
@@ -133,15 +137,17 @@ describe('the Assets tab Flatten', () => {
 
 describe('the review Flatten opens', () => {
   const panel = (free: string, suggestion: BookPick | null) => (
-    <OrderPanel
-      market={MARKET}
-      reference={{ bestBid: '60000', bestAsk: '60001' }}
-      referenceFresh
-      balances={balancesOf(free)}
-      suggestion={suggestion}
-      focusSide={null}
-      onPlaced={() => undefined}
-    />
+    <TestSessionProvider value={session}>
+      <OrderPanel
+        market={MARKET}
+        reference={{ bestBid: '60000', bestAsk: '60001' }}
+        referenceFresh
+        balances={balancesOf(free)}
+        suggestion={suggestion}
+        focusSide={null}
+        onPlaced={() => undefined}
+      />
+    </TestSessionProvider>
   );
   const unsoldNote = () => document.querySelector('[data-testid="dk-review-unsold"]');
 

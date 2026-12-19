@@ -1,4 +1,3 @@
-import './account.css';
 import { readyAccess, useMerchantAccess, type MerchantAccessValue } from '../../access/MerchantAccess';
 import type { RoomTable } from '../../rooms-model';
 import { ActivityRoom } from '../activity/Activity';

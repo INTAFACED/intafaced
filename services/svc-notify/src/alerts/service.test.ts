@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { NotifyService } from '../notify-service.js';
 import { MemoryNotifyStore } from '../store.js';
 import { AlertService } from './service.js';
@@ -6,6 +6,15 @@ import { MemoryAlertStore } from './store.js';
 import { createDarkWhaleMarkSource } from './whale-mark.js';
 import { ALERT_KIND_UNPUBLISHED, AlertKindUnpublishedError, UNPUBLISHED_ALERT_KINDS, type MarkQuote, type MarkSource } from './types.js';
 import { TEST_ALERT_LIMITS } from './test-limits.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 function quoteSource(mark: MarkQuote): MarkSource {
   return {
@@ -26,7 +35,7 @@ function harness(mark: MarkQuote, whaleMark: MarkQuote | 'dark' = 'dark') {
 
 describe('AlertService — unpublished kinds named-refuse, never an active live watch', () => {
   it.each([...UNPUBLISHED_ALERT_KINDS])('createUnpublishedKind(%s) throws and stores nothing', async (kind) => {
-    const { alerts, notifyStore } = harness({ kind: 'ok', price: '100.5', at: new Date() });
+    const { alerts, notifyStore } = harness({ kind: 'ok', price: '100.5', at: new Date(TEST_NOW_MS) });
     expect(() => alerts.createUnpublishedKind({ kind, userId: 'u1' })).toThrow(AlertKindUnpublishedError);
     try {
       alerts.createUnpublishedKind({ kind, userId: 'u1' });
@@ -41,7 +50,7 @@ describe('AlertService — unpublished kinds named-refuse, never an active live 
   });
 
   it.each([...UNPUBLISHED_ALERT_KINDS])('evaluateUnpublishedKind(%s) refuses and never fires', async (kind) => {
-    const { alerts, notifyStore } = harness({ kind: 'ok', price: '100.5', at: new Date() });
+    const { alerts, notifyStore } = harness({ kind: 'ok', price: '100.5', at: new Date(TEST_NOW_MS) });
     const out = alerts.evaluateUnpublishedKind(kind);
     expect(out).toMatchObject({ kind: 'refuse', code: ALERT_KIND_UNPUBLISHED });
     expect(out.kind).not.toBe('fire');
@@ -54,7 +63,7 @@ describe('AlertService — funding and liquidation_proximity on the sourced mark
   it.each(['funding', 'liquidation_proximity'] as const)(
     'create %s stores an active watch; live cross fires; dark refuses and never fires',
     async (kind) => {
-      const live = harness({ kind: 'ok', price: '100.5', at: new Date() });
+      const live = harness({ kind: 'ok', price: '100.5', at: new Date(TEST_NOW_MS) });
       const row = await live.alerts.create({
         userId: 'u1',
         marketId: 'BTC-USD',
@@ -111,7 +120,7 @@ describe('AlertService — fire only when the inbox can receive it', () => {
     const marks: MarkSource = {
       kind: 'live',
       async quote() {
-        return { kind: 'ok', price, at: new Date() };
+        return { kind: 'ok', price, at: new Date(TEST_NOW_MS) };
       },
     };
     const alerts = new AlertService(
@@ -156,7 +165,7 @@ describe('AlertService — fire only when the inbox can receive it', () => {
     const marks: MarkSource = {
       kind: 'live',
       async quote() {
-        return { kind: 'ok', price, at: new Date() };
+        return { kind: 'ok', price, at: new Date(TEST_NOW_MS) };
       },
     };
     const alerts = new AlertService(

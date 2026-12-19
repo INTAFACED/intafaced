@@ -73,7 +73,7 @@ describe('/trade/perps, its settings on the desk', () => {
     const box = () => row()!.querySelector('select')!;
     expect(box().getAttribute('aria-label')).toBe('Time in force');
     expect([...box().options].map((o) => [o.value, o.textContent])).toEqual([
-      ['GTC', 'Good til cancelled'],
+      ['GTC', 'Good till cancelled'],
       ['IOC', 'Immediate or cancel'],
     ]);
     act(() => {

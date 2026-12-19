@@ -11,7 +11,7 @@ const rule = (sheet: string, selector: string) => {
 const KIT = '../../../../../../../packages/ui/src/lit/';
 
 describe('the venue perp and futures desks draw on the desk kit only (#14014)', () => {
-  it.each(['./VenueFuturesDesk.tsx', './VenueProtect.tsx'])('%s holds no raw control', (file) => {
+  it.each(['./VenueFuturesDesk.tsx', './MarginStep.tsx', './VenueProtect.tsx'])('%s holds no raw control', (file) => {
     expect(read(file)).not.toMatch(/<(?:button|input|select|textarea)\b/);
     expect(read(file)).not.toMatch(/<DateOrInput\b/);
   });
@@ -19,8 +19,9 @@ describe('the venue perp and futures desks draw on the desk kit only (#14014)', 
   it('the margin step names its amounts and modes with the kit Field and Radio', () => {
     const src = read('./VenueFuturesDesk.tsx');
     expect(src).toMatch(/<Field\s+label=\{t\('Market margin amount'/);
-    expect(src).toMatch(/<Field\s+label=\{t\('Leverage x'\)\}/);
-    expect(src).toMatch(/<Radio name=\{`mode-\$\{market\.symbol\}`\}/);
+    const step = read('./MarginStep.tsx');
+    expect(step).toMatch(/<Field\s+label=\{t\('Leverage x'\)\}/);
+    expect(step).toMatch(/<Radio name=\{`mode-\$\{market\.symbol\}`\}/);
     expect(read('./VenueProtect.tsx')).toMatch(/<Field label=\{label\} aria-label=\{label\} inputMode="decimal"/);
   });
 

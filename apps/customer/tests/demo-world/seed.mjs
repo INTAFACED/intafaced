@@ -30,14 +30,14 @@ const partnerSpace = (asOf) => ({
   balance: '10',
   ledgerAccount: null,
   heldAt: {
-    label: 'TEST partner',
+    label: 'Demo partner',
     asOf,
-    figure: { state: 'known', source: 'TEST partner', amount: '10', asOf, staleAfterMs: 86_400_000, reason: null },
+    figure: { state: 'known', source: 'Demo partner', amount: '10', asOf, staleAfterMs: 86_400_000, reason: null },
   },
 });
 
 const payYourself = (asOf) => ({
-  payIn: { unset: 'The TEST partner has no pay-in address.' },
+  payIn: { unset: 'The Demo partner has no pay-in address.' },
   partnerFee: null,
   realised: { since: asOf, asOf, amount: '84.12', owner: null },
   moves: [],
@@ -280,6 +280,11 @@ export function seededAccount(calls, { now, venueId }) {
     },
     '/api/v1/venue/status': venueThatTakesDeposits(calls['GET /api/v1/venue/status']),
     '/api/v1/venue/convert/history': { status: 200, json: { conversions, asOf: at(0) } },
+    '/api/trade/trpc/options.paperAccount': {
+      status: 200,
+      json: { result: { data: { asset: 'USDC', startBalance: '100000', cash: '100000', held: '0', buyingPower: '100000', paper: true } } },
+    },
+    '/api/trade/trpc/options.paperPositions': { status: 200, json: { result: { data: [] } } },
     '/api/v1/venue/session': (u) => ({
       status: 200,
       json: { venueId, owner: (u.searchParams.get('owner') ?? '').toLowerCase(), current: null, asOf: at(0) },

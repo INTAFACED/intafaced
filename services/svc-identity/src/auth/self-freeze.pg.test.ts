@@ -139,7 +139,7 @@ if (!available) {
       const u = await person();
       const before = await auth.selfFreezeState(u.userId);
       expect(selfFreezeStateSchema.parse(before)).toEqual({ userId: u.userId, frozen: false, since: null });
-      const done = await auth.selfFreeze({ userId: u.userId, actor: me, reason: 'compromise', password: PASSWORD });
+      const done = await auth.selfFreeze({ userId: u.userId, actor: me, reason: 'temporary', password: PASSWORD });
       const during = selfFreezeStateSchema.parse(await auth.selfFreezeState(u.userId));
       expect(during).toEqual({ userId: u.userId, frozen: true, since: done.since.toISOString() });
       await expect(new SelfFreezeLift(db.sql, 0).lift(u.userId)).resolves.toMatchObject({ frozen: false, changed: true });
@@ -188,15 +188,17 @@ if (!available) {
       const failing: Parameters<typeof relaySelfFreezeEvents>[0]['bus'] = {
         publish: async () => Promise.reject(new Error('bus down')),
       };
-      await expect(relaySelfFreezeEvents({ sql: db.sql, bus: failing, now: () => new Date() })).rejects.toThrow('bus down');
+      await expect(relaySelfFreezeEvents({ sql: db.sql, bus: failing, now: () => new Date('2026-06-01T00:00:00.000Z') })).rejects.toThrow(
+        'bus down',
+      );
       bus.reset();
-      expect(await relaySelfFreezeEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(1);
+      expect(await relaySelfFreezeEvents({ sql: db.sql, bus, now: () => new Date('2026-06-01T00:00:00.000Z') })).toBe(1);
       const sent = bus.emitted('selfFreezeApplied');
       expect(sent.map((e) => e.payload)).toEqual([{ userId: u.userId, freezeId: row!.id, since: done.since.toISOString() }]);
       expect(sent[0]!.idempotencyKey).toBe(`identity.self_freeze.frozen:${row!.id}`);
-      expect(await relaySelfFreezeEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(0);
+      expect(await relaySelfFreezeEvents({ sql: db.sql, bus, now: () => new Date('2026-06-01T00:00:00.000Z') })).toBe(0);
       await auth.selfFreeze({ userId: u.userId, actor: me, reason: 'personal', password: PASSWORD });
-      expect(await relaySelfFreezeEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(0);
+      expect(await relaySelfFreezeEvents({ sql: db.sql, bus, now: () => new Date('2026-06-01T00:00:00.000Z') })).toBe(0);
     });
 
     it('leaves other people untouched', async () => {
@@ -213,7 +215,7 @@ if (!available) {
     const outbox = withFreezeLink({ send: async (m) => void sent.push(m) }, db.sql, { warn: (_o, msg) => void warned.push(msg) });
     const notice = async (userId: string, email: string, purpose: 'password-changed' | 'password-reset') => {
       sent.length = 0;
-      await outbox.send({ email, userId, code: '', expiresAt: new Date(Date.now() + 60_000), purpose });
+      await outbox.send({ email, userId, code: '', expiresAt: new Date('2099-01-01T00:00:00Z'), purpose });
       return sent[0]!;
     };
 
@@ -243,7 +245,7 @@ if (!available) {
       expect(rows).toHaveLength(1);
     });
 
-    it('a link used while a freeze is open keeps that freeze and still ends a session that outlived it', async () => {
+    it('a link used while a freeze is open keeps that freeze, now for a compromise, and still ends a session that outlived it', async () => {
       const u = await person();
       const done = await auth.selfFreeze({ userId: u.userId, actor: me, reason: 'temporary', password: PASSWORD });
       await db.sql`UPDATE sessions SET revoked = false WHERE user_id = ${u.userId}`;
@@ -252,7 +254,7 @@ if (!available) {
       const used = await auth.redeemFreezeLink({ token: token! });
       expect(used).toMatchObject({ since: done.since, firstUse: true, changed: true, frozenNow: true });
       expect(await countLive(u.userId)).toEqual({ sessions: 0, keys: 0 });
-      expect(await auth.selfFreezeStatus(u.userId)).toMatchObject({ reason: 'temporary' });
+      expect(await auth.selfFreezeStatus(u.userId)).toMatchObject({ reason: 'compromise', since: done.since });
       const rows = await db.sql`SELECT id FROM account_self_freezes WHERE user_id = ${u.userId}`;
       expect(rows).toHaveLength(1);
     });
@@ -287,7 +289,7 @@ if (!available) {
       const broken = withFreezeLink({ send: async (m) => void sent.push(m) }, {} as never, { warn: (_o, msg) => void warned.push(msg) });
       sent.length = 0;
       warned.length = 0;
-      await broken.send({ email: 'a@example.com', code: '', expiresAt: new Date(), purpose: 'password-changed' });
+      await broken.send({ email: 'a@example.com', code: '', expiresAt: new Date('2026-06-01T00:00:00.000Z'), purpose: 'password-changed' });
       expect(sent).toHaveLength(1);
       expect(sent[0]!.freezeToken).toBeUndefined();
       expect(warned).toEqual(['auth.freeze_link_mint_failed']);
@@ -319,7 +321,12 @@ if (!available) {
 
     it('a notice to an address with no account carries no link', async () => {
       sent.length = 0;
-      await outbox.send({ email: 'nobody-here@example.com', code: '', expiresAt: new Date(), purpose: 'password-changed' });
+      await outbox.send({
+        email: 'nobody-here@example.com',
+        code: '',
+        expiresAt: new Date('2026-06-01T00:00:00.000Z'),
+        purpose: 'password-changed',
+      });
       expect(sent).toHaveLength(1);
       expect(sent[0]!.freezeToken).toBeUndefined();
     });

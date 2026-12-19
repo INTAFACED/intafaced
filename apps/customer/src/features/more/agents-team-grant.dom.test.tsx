@@ -35,19 +35,17 @@ const team = (runnerAllow: boolean, runnerVersion: number) => ({
   used: '0',
 });
 
-vi.mock('../session/session', () => {
-  const api = {
-    call(record: { path: string }, input?: unknown) {
-      if (record.path === 'business.list')
-        return Promise.resolve({ ok: true, data: [{ id: 'b-1', name: 'TEST business', status: 'active' }] });
-      if (!['team.view', 'team.grants.set', 'team.projects.create'].includes(record.path)) return new Promise(() => {});
-      return new Promise((answer) => held.push({ path: record.path, input, answer }));
-    },
-  };
-  return { useApi: () => api, useSession: () => ({ userId: OWNER }) };
-});
+import { TestSessionProvider } from '../session';
+import { AgentsTeam } from './AgentsTeam';
 
-const { AgentsTeam } = await import('./AgentsTeam');
+const api = {
+  call(record: { path: string }, input?: unknown) {
+    if (record.path === 'business.list')
+      return Promise.resolve({ ok: true, data: [{ id: 'b-1', name: 'TEST business', status: 'active' }] });
+    if (!['team.view', 'team.grants.set', 'team.projects.create'].includes(record.path)) return new Promise(() => {});
+    return new Promise((answer) => held.push({ path: record.path, input, answer }));
+  },
+};
 
 async function answer(path: string, a: Answer) {
   await vi.waitFor(() => expect(held.some((h) => h.path === path)).toBe(true));
@@ -62,7 +60,13 @@ describe('AgentsTeam roles', () => {
     const host = document.createElement('div');
     document.body.append(host);
     const root = createRoot(host);
-    await act(async () => root.render(<AgentsTeam />));
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={{ userId: OWNER, api }}>
+          <AgentsTeam />
+        </TestSessionProvider>,
+      ),
+    );
     await answer('team.view', { ok: true, data: team(false, 0) });
     const box = () => host.querySelector<HTMLInputElement>('input[type="checkbox"][aria-label="Allow Runner"]')!;
     await vi.waitFor(() => expect(box()).not.toBeNull());

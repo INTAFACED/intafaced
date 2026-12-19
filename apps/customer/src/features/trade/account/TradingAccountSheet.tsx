@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { BANK_SPACES_LIST } from '@intafaced/contracts/bank-spaces-list';
 import { Button, StateBlock } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { ScrollTable, Waiting } from '../../more';
@@ -9,7 +8,6 @@ import { usePolled } from '../../protocol';
 import { isNotOffered, type VenueUp } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { useVenueApi } from '../venue/VenueKit';
-import { TestMark } from '../venue/volt/VoltVenue';
 import { tradingAccountCopy } from './trading-account-copy';
 import { AccountModePanel } from './AccountMode';
 import { MarginModePanel } from './MarginMode';
@@ -17,7 +15,8 @@ import { percentOf } from '../positions/positions-math';
 import { CrossCollateral, CrossPositions } from './CrossAccount';
 import { TradingStatement } from './TradingStatement';
 import { MoveOut } from './MoveOut';
-import { MoveIn, MOVE_AMOUNT_ID, MOVE_ASSET, Owned } from './MoveIn';
+import { MoveIn, MOVE_AMOUNT_ID, MOVE_ASSET, MovesMade, Owned, useOwnMoves } from './MoveIn';
+import { useSpendingSpaces } from './spending-spaces';
 import { partnerFreeOf } from './move-route';
 import { BANK_CARDS_LIST, BANK_CARDS_PARTNER_HELD } from '@intafaced/contracts/bank-cards-procedures';
 import { usePreferences } from '../../../shared/preferences';
@@ -33,7 +32,6 @@ export function TradingAccountSheet({ status, onClose }: { status: VenueUp; onCl
   return (
     <Sheet open title={t('title')} description={t('lead')} onClose={onClose} closeLabel={t('close')} testId="trading-account-sheet">
       <div className="lt-stack">
-        <TestMark test={status.test} />
         <p data-testid="liquidation-line">{t('liquidationLine')}</p>
         {!userId ? (
           <StateBlock
@@ -75,7 +73,12 @@ function Room({ owner, status }: { owner: string; status: VenueUp }) {
   const venues = venuesOf(status);
   const primary = venues[0]!;
   const [revision, setRevision] = useState(0);
-  const spaces = useSpendingSpaces(revision);
+  const spaces = useSpendingSpaces();
+  const moves = useOwnMoves();
+  const onMoved = () => {
+    spaces.reload();
+    setRevision((n) => n + 1);
+  };
   const partner = (spaces.data ?? []).find((s) => s.heldAt)?.heldAt?.label ?? null;
   const primarySummary = useAccountSummary(owner, primary, revision);
   const openMoveIn = () => {
@@ -85,53 +88,30 @@ function Room({ owner, status }: { owner: string; status: VenueUp }) {
   };
   return (
     <>
-      <div className="lt-grid" data-revision={revision}>
-        <section className="lt-stack" aria-label="Trading" data-testid="group-trading">
-          {venues.map((venue) => (
-            <VenueAccount
-              key={venue.id ?? 'venue'}
-              owner={owner}
-              venue={venue}
-              test={status.test}
-              revision={revision}
-              onMoveIn={openMoveIn}
-            />
-          ))}
-          <TradingStatement status={status} owner={owner} />
-        </section>
-        <SpendingGroup revision={revision} spaces={spaces} />
-      </div>
       <MoveIn
         owner={owner}
         venue={primary}
         partner={partner}
         spending={partnerFreeOf(spaces.data, MOVE_ASSET)}
-        onMoved={() => setRevision((n) => n + 1)}
+        moves={moves}
+        onMoved={onMoved}
       />
-      <MoveOut
-        owner={owner}
-        venue={primary}
-        summary={primarySummary.data?.value ?? null}
-        partner={partner}
-        onMoved={() => setRevision((n) => n + 1)}
-      />
+      <div className="lt-grid" data-revision={revision}>
+        <section className="lt-stack" aria-label="Trading" data-testid="group-trading">
+          {venues.map((venue) => (
+            <VenueAccount key={venue.id ?? 'venue'} owner={owner} venue={venue} revision={revision} onMoveIn={openMoveIn} />
+          ))}
+          <TradingStatement status={status} owner={owner} />
+        </section>
+        <SpendingGroup revision={revision} spaces={spaces} />
+      </div>
+      <MoveOut owner={owner} venue={primary} summary={primarySummary.data?.value ?? null} partner={partner} onMoved={onMoved} />
+      <MovesMade moves={moves} />
     </>
   );
 }
 
-function VenueAccount({
-  owner,
-  venue,
-  test,
-  revision,
-  onMoveIn,
-}: {
-  owner: string;
-  venue: Venue;
-  test: boolean;
-  revision: number;
-  onMoveIn: () => void;
-}) {
+function VenueAccount({ owner, venue, revision, onMoveIn }: { owner: string; venue: Venue; revision: number; onMoveIn: () => void }) {
   const { t } = tradingAccountCopy.useCopy();
   const api = useVenueApi();
   const balances = usePolled(
@@ -143,9 +123,7 @@ function VenueAccount({
   const summary = useAccountSummary(owner, venue, revision);
   return (
     <div data-testid="trading-venue" data-venue={venue.name}>
-      <h2>
-        {t('tradingTitle')} <TestMark test={test} />
-      </h2>
+      <h2>{t('tradingTitle')}</h2>
       <p className="lt-hint" data-testid="trading-source">
         {t('tradingSource', { venue: venue.name })} · <AsOf iso={balances.data?.asOf} t={t} />
       </p>
@@ -305,11 +283,6 @@ function Liquidations({ owner, venue, revision }: { owner: string; venue: Venue;
       </ScrollTable>
     </div>
   );
-}
-
-function useSpendingSpaces(revision: number) {
-  const { api, userId } = useSession();
-  return usePolled((signal) => api.call(BANK_SPACES_LIST, { limit: 200 }, { signal }), `spending:${userId}:${revision}`, READ_EVERY_MS);
 }
 
 function SpendingGroup({ revision, spaces }: { revision: number; spaces: ReturnType<typeof useSpendingSpaces> }) {

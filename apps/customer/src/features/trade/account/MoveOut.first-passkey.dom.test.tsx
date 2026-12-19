@@ -16,41 +16,31 @@ const { OWNER, USER, PAY_YOURSELF, server, run, id } = vi.hoisted(() => ({
 }));
 const bytes = (text: string) => new TextEncoder().encode(text).buffer;
 
-vi.mock('../../session/session', async (original) => {
-  const known: Record<string, (input: never) => unknown> = {
-    'identity.factorStatus': () => ({ authenticator: { on: false }, passkeys: { count: server.passkeys } }),
-    'identity.webauthn.registerOptions': () => ({
-      challenge: id('challenge'),
-      rp: { name: 'TEST' },
-      user: { id: id(USER), name: 'a', displayName: 'a' },
-      pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
-    }),
-    'identity.webauthn.registerVerify': (input: { rawId: string }) => {
-      server.passkeys += 1;
-      return { credentialId: input.rawId };
-    },
-    'identity.stepUp.begin': (input) => {
-      server.asked.push(input);
-      return { challengeId: USER, totp: false, webauthn: { challenge: id('again') } };
-    },
-    'identity.stepUp.complete': () => ({ stepUpApprovalId: 'approval-1' }),
-  };
-  const api = {
-    canWrite: () => true,
-    call: async (record: { name: string }, input: never) =>
-      known[record.name]
-        ? { ok: true, data: known[record.name]!(input) }
-        : { ok: false, reason: 'error', message: `unread ${record.name}` },
-  };
-  const session = { session: null, userId: USER, api };
-  return { ...(await original<object>()), useSession: () => session as never, useApi: () => api as never };
-});
-vi.mock('../../protocol', async (original) => ({
-  ...(await original<object>()),
-  useWallet: () => ({ sign: vi.fn() }),
-  usePolled: () => ({ data: PAY_YOURSELF, failure: null, reload: () => undefined }),
-}));
-
+const known: Record<string, (input: never) => unknown> = {
+  'identity.factorStatus': () => ({ authenticator: { on: false }, passkeys: { count: server.passkeys } }),
+  'identity.webauthn.registerOptions': () => ({
+    challenge: id('challenge'),
+    rp: { name: 'TEST' },
+    user: { id: id(USER), name: 'a', displayName: 'a' },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+  }),
+  'identity.webauthn.registerVerify': (input: { rawId: string }) => {
+    server.passkeys += 1;
+    return { credentialId: input.rawId };
+  },
+  'identity.stepUp.begin': (input) => {
+    server.asked.push(input);
+    return { challengeId: USER, totp: false, webauthn: { challenge: id('again') } };
+  },
+  'identity.stepUp.complete': () => ({ stepUpApprovalId: 'approval-1' }),
+};
+const sessionApi = {
+  canWrite: () => true,
+  call: async (record: { name: string }, input: never) =>
+    known[record.name] ? { ok: true, data: known[record.name]!(input) } : { ok: false, reason: 'error', message: `unread ${record.name}` },
+};
+import { TestPolledProvider, TestWalletProvider } from '../../protocol';
+import { TestSessionProvider } from '../../session';
 import { MoveOut } from './MoveOut';
 import { TestVenueProvider } from '../venue/venue.testkit';
 
@@ -98,9 +88,15 @@ it('a first move out with no second factor adds a passkey there, then goes on wi
   const venue = { id: 'test-venue', name: 'TEST venue', withdrawalChainId: 84532 };
   await act(async () =>
     root.render(
-      <TestVenueProvider actions={{ run }}>
-        <MoveOut owner={OWNER} venue={venue} summary={summary as never} partner="TEST partner" onMoved={() => undefined} />
-      </TestVenueProvider>,
+      <TestWalletProvider value={{ sign: vi.fn() }}>
+        <TestPolledProvider value={() => ({ data: PAY_YOURSELF as never, failure: null, reload: () => undefined })}>
+          <TestSessionProvider value={{ session: null, userId: USER, api: sessionApi }}>
+            <TestVenueProvider actions={{ run }}>
+              <MoveOut owner={OWNER} venue={venue} summary={summary as never} partner="TEST partner" onMoved={() => undefined} />
+            </TestVenueProvider>
+          </TestSessionProvider>
+        </TestPolledProvider>
+      </TestWalletProvider>,
     ),
   );
   const input = document.querySelector('input[name="move-out-amount"]') as HTMLInputElement;

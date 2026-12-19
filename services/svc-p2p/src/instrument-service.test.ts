@@ -101,7 +101,7 @@ describe('svc-p2p payment instruments', () => {
       scopes,
       tier: 'basic',
       mfa: false,
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: new Date('2099-01-01T00:00:00Z'),
     } as Principal;
 
     const raw = encodePrincipal(principal);
@@ -1117,7 +1117,7 @@ describe('svc-p2p payment instruments', () => {
           fiatCurrency: 'USD',
           size: '1',
           price: '1',
-          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          expiresAt: '2099-01-01T00:00:00.000Z',
           capacity: 'principal',
           firmness: 'firm',
         },
@@ -1126,6 +1126,7 @@ describe('svc-p2p payment instruments', () => {
         'rfq.get': { quoteId: crypto.randomUUID() },
         'rfq.allocate': { quoteId: crypto.randomUUID(), allocations: [{ receivingAccount: 'probe' }] },
         'rfq.giveUp': { quoteId: crypto.randomUUID(), receivingAccount: 'probe' },
+        'disputes.contractRuling': { tradeId: trade.id },
         'disputes.escalate': { disputeId: crypto.randomUUID(), reason: 'probe', clientRequestId: 'probe-escalate' },
         'ops.offers': { status: 'active', limit: 1 },
         'ops.trades': { status: 'escrowed', limit: 1 },
@@ -1433,7 +1434,7 @@ describe('svc-p2p payment instruments', () => {
         scopes: ['p2p:read', 'p2p:write'],
         tier: 'basic',
         mfa: false,
-        expiresAt: new Date(Date.now() + 60_000),
+        expiresAt: new Date('2099-01-01T00:00:00Z'),
       } as Principal);
       const seller = counted.createCaller(
         edgeContext({

@@ -16,7 +16,7 @@ import { useBackoffPoll } from '../../shared/backoff-poll';
 import { useResource } from '../../shared/resource';
 import { useMounted } from '../../shared/outside';
 import { serviceOffCopy } from '../../shared/service-off';
-import { displayAmount } from '../../shared/money';
+import { num } from '../../data/figures';
 import { channelStatus } from '../notifications';
 import { agentRunCopy } from './agent-run-copy';
 import { agentRefusal } from './AgentsCatalogue';
@@ -175,7 +175,7 @@ export function AgentRunPage({ runId }: { runId: string }) {
                     <td data-label={t('colReply')} lang="und">
                       {step.reply ?? '—'}
                     </td>
-                    <td data-label={t('colCost')}>{step.cost === null ? '—' : displayAmount(step.cost)}</td>
+                    <td data-label={t('colCost')}>{step.cost === null ? '—' : num.asSent(step.cost)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -191,7 +191,7 @@ export function AgentRunPage({ runId }: { runId: string }) {
             <>
               <p>{t('stoppedNote')}</p>
               {run.stop ? (
-                <p>{run.stop.unpaid ? t('unpaid') : t('settled', { amount: displayAmount(run.stop.billed), asset: run.stop.assetId })}</p>
+                <p>{run.stop.unpaid ? t('unpaid') : t('settled', { amount: num.asSent(run.stop.billed), asset: run.stop.assetId })}</p>
               ) : null}
             </>
           ) : null}

@@ -35,7 +35,12 @@ describe('the shell draws its controls whatever the feature registry says', () =
       const bar = page.querySelector('[data-system="app"] .app-topbar-l');
       expect(bar, 'the top bar is drawn').not.toBeNull();
       expect(bar!.querySelector('[data-testid="tb-bell"]'), 'the bell').not.toBeNull();
-      expect(bar!.querySelector('a.app-key--lime')?.getAttribute('href'), 'the Trade key opens the desk').toBe('/trade/futures');
+      const desk = [...bar!.querySelectorAll('nav a')].filter((link) => link.textContent === 'Trade');
+      expect(
+        desk.map((link) => link.getAttribute('href')),
+        'one Trade link opens the markets list (#16126)',
+      ).toEqual(['/trade']);
+      expect(bar!.querySelector('nav button[aria-haspopup="dialog"]')?.textContent).toBe('Widgets');
       expect(bar!.querySelector('button[aria-label="Account menu"]'), 'the account menu').not.toBeNull();
       expect(page.querySelector('[aria-label="Simple or Pro layout"]'), 'no Simple/Pro switch').toBeNull();
       expect(page.querySelector('.web3-switch'), 'no Exchange/Web3 switch').toBeNull();

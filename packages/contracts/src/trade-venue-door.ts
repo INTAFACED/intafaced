@@ -1070,7 +1070,7 @@ export const submitAnswerSchema = z.object({
     .nullable(),
 });
 export type SubmitAnswer = z.infer<typeof submitAnswerSchema>;
-export const PROTECTION_KINDS = ['take_profit', 'stop_loss', 'stop_market', 'stop_limit', 'trailing_stop'] as const;
+export const PROTECTION_KINDS = ['take_profit', 'take_profit_limit', 'stop_loss', 'stop_market', 'stop_limit', 'trailing_stop'] as const;
 export type ProtectionKind = (typeof PROTECTION_KINDS)[number];
 export const PROTECTION_SOURCES = ['mark', 'last', 'index'] as const;
 export type ProtectionSource = (typeof PROTECTION_SOURCES)[number];

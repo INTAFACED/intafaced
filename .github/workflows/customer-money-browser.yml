@@ -154,6 +154,11 @@ jobs:
         if: ${{ !cancelled() && matrix.shard == 1 }}
         run: pnpm exec playwright test --config apps/customer/src/app/idle-rooms.playwright.config.mjs
 
+      # Home's boot frame against Home's loading boxes, so a cold open does not jump when Home replaces the frame (#11475).
+      - name: Boot frame on Home's boxes
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        run: pnpm exec playwright test --config apps/customer/src/app/boot-frame.playwright.config.mjs
+
   # The one verdict of the run: green only when the rooms and every desk part passed. The merge seal (ci-jobs-seal.mjs
   # MONEY_JOB) and the held pass (journeys-revive.mjs HELD_CHECKS) read this job by its name.
   money:

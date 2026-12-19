@@ -116,6 +116,11 @@
       "value": "5,10,20",
       "note": "J-developer-10 #7, #10: the webhook retry policy, seconds before each retry. Blank sends nothing and the deliveries page says so."
     },
+    "PAY_WEBHOOK_DISABLE_AFTER_SECONDS": {
+      "service": "pay",
+      "value": "86400",
+      "note": "#16091: how long an endpoint must have accepted nothing before an event that ran out of tries turns it off. Blank never turns one off by itself; HTTP 410 always does."
+    },
     "PAY_WEBHOOK_RESEND_WINDOW_SECONDS": {
       "service": "pay",
       "value": "604800",

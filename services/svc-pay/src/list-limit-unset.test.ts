@@ -6,7 +6,7 @@ import { PAY_PAYMENT_HISTORY } from '@intafaced/contracts/pay-payment-procedures
 import { PAY_MERCHANT_LIST_LINKS } from '@intafaced/contracts/pay-merchant-procedures';
 import { PAY_ACCOUNT_CONTROLS_HISTORY } from '@intafaced/contracts/pay-account-controls-procedures';
 import { accountControlHistoryInputSchema } from '@intafaced/contracts/account-controls';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import {
   PayError,
   PayService,
@@ -46,6 +46,15 @@ import type { MerchantAccountControls } from './merchant-account-controls.js';
 import { createSubMerchantRouter } from './submerchant-router.js';
 import { createSubscriptionRouter } from './subscription-router.js';
 import { scriptedSql, type SqlCall } from './scripted-sql.testkit.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 function refusePay(fn: (n: number | undefined) => number, code: string) {
   expect(() => fn(undefined)).toThrow(PayError);
@@ -245,12 +254,12 @@ describe('svc-pay list/history limit unset refuse', () => {
       mandate_id: '55555555-5555-4555-8555-555555555555',
       merchant_id: MERCHANT,
       customer_id: 'customer-1',
-      next_run_at: new Date(),
+      next_run_at: new Date(TEST_NOW_MS),
       status: 'active',
       cancelled_at: null,
       path: 'crypto_invoice',
-      created_at: new Date(),
-      anchor_at: new Date(),
+      created_at: new Date(TEST_NOW_MS),
+      anchor_at: new Date(TEST_NOW_MS),
       anchor_occurrence: 0,
       paused_at: null,
       resumed_at: null,
@@ -370,7 +379,7 @@ describe('svc-pay list/history limit unset refuse', () => {
         scopes,
         mfa: true,
         tier: 'full',
-        expiresAt: new Date(Date.now() + 60_000),
+        expiresAt: new Date(TEST_NOW_MS + 60_000),
       },
       service: null,
       region: 'DE',

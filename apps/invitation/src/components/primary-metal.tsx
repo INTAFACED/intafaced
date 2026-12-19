@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ComponentPropsWithoutRef } from 'react';
+import { useCallback, useRef, useState, type ComponentPropsWithoutRef } from 'react';
+import { usePrefersReducedMotion } from '../lib/reduced-motion';
 import { ArrowRight } from './icons';
 import { MetalButton } from './metal-button';
 
@@ -17,26 +18,25 @@ export function PrimaryMetal({
   busy?: boolean;
   busyLabel?: string;
 }) {
-  const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const reducedMotion = usePrefersReducedMotion();
   const [active, setActive] = useState(true);
   const feedbackTimer = useRef<number | undefined>(undefined);
-  const feedback = () => {
+  const feedback = useCallback(() => {
     window.clearTimeout(feedbackTimer.current);
     setActive(true);
     feedbackTimer.current = window.setTimeout(() => setActive(false), 700);
-  };
-  useEffect(() => {
-    feedback();
-    return () => window.clearTimeout(feedbackTimer.current);
   }, []);
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const changed = () => setReducedMotion(media.matches);
-    media.addEventListener('change', changed);
-    return () => media.removeEventListener('change', changed);
-  }, []);
+  const mountRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node) return;
+      feedback();
+      return () => window.clearTimeout(feedbackTimer.current);
+    },
+    [feedback],
+  );
   return (
     <MetalButton
+      ref={mountRef}
       {...props}
       className={`outreach-primary ${className}`}
       metalFxClassName="invitation-metal"

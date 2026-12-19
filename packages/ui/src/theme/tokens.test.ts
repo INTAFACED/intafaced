@@ -53,22 +53,26 @@ describe('UI-SPEC 2 tokens: tokens.ts and tokens.css cannot drift', () => {
     expect(css).toContain(`${name}: ${cssValue(value)};`);
   });
 
-  it('holds the spec anchors', () => {
-    expect(colors.bg).toBe('#000000');
-    expect(colors.lime).toBe('#C8F64A');
-    expect(colors['on-lime']).toBe('#0B0B0B');
+  it('holds the V2 Bioluminescent Solid spec anchors', () => {
+    expect(colors.bg).toBe('#050708');
+    expect(colors.panel).toBe('#0B0F10');
+    expect(colors.raised).toBe('#111819');
+    expect(colors.lime).toBe('#3CE0A0');
+    expect(colors.up).toBe('#3CE0A0');
+    expect(colors['up-text']).toBe('#3CE0A0');
+    expect(colors['on-lime']).toBe('#04110B');
     expect(JSON.stringify(colors).toLowerCase()).not.toContain('#bcff2f');
     expect(controlHeights).toEqual([28, 32, 40, 48, 56]);
     expect(textStyles.hero.size).toBe('48px');
     expect(textStyles.base.size).toBe('14px');
   });
 
-  it('holds the measured OKX values from critic round 1', () => {
+  it('holds the measured OKX values from critic round 1 with V2 Bioluminescent soft wash', () => {
     expect(colors.warn).toBe('#F5A915');
     expect(colors['warn-text']).toBe('#FFC452');
     expect(colors.scrim).toBe('rgba(0, 0, 0, 0.68)');
     expect(colors['ma-2']).toBe('#EC407A');
-    expect(colors['lime-soft']).toBe('rgba(200, 246, 74, 0.16)');
+    expect(colors['lime-soft']).toBe('rgba(60, 224, 160, 0.16)');
     expect(textStyles['2xs']).toEqual({ size: '12px', line: '16px', weight: '500' });
     expect(textStyles.xl).toEqual({ size: '24px', line: '28px', weight: '600' });
     expect(textStyles['2xl']).toEqual({ size: '28px', line: '34px', weight: '700' });

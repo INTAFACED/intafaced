@@ -1,10 +1,6 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 vi.stubGlobal('window', {
   location: new URL('https://app.example.com/bank/ramps/new'),
   addEventListener: () => undefined,

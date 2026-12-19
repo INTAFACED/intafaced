@@ -287,14 +287,14 @@ function OwnBook({ schedule }: { schedule: PublicFeeSchedule }) {
   const own = feesCopy.useCopy();
   return (
     <>
-      <Panel title={own.t('makerTakerTitle')} headingId="fees-maker-taker">
+      <Panel surface="ledger" title={own.t('makerTakerTitle')} headingId="fees-maker-taker">
         <PLine>{own.t('makerTakerBody')}</PLine>
         <div className="app-pline">
           <PanelLink href="/exchange">{own.t('tradeLink')}</PanelLink>
         </div>
       </Panel>
       <div data-fees="network">
-        <Panel title={own.t('networkTitle')} headingId="fees-network">
+        <Panel surface="ledger" title={own.t('networkTitle')} headingId="fees-network">
           <PLine>
             <strong>{own.t('networkLine')}</strong>
           </PLine>
@@ -310,7 +310,7 @@ function Groups({ schedule }: { schedule: PublicFeeSchedule }) {
   const copy = feesCopy.useCopy();
   if (schedule.groups.length === 0)
     return (
-      <Panel title={copy.t('scheduleTitle')}>
+      <Panel surface="ledger" title={copy.t('scheduleTitle')}>
         <PLine>{copy.t('noGroups')}</PLine>
       </Panel>
     );

@@ -170,8 +170,14 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
     );
     ledger = new MemoryLedger();
     chain = new MemoryChain();
-    card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
-    crypto = new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 });
+    card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300, now: () => new Date('2099-01-01T00:00:00.000Z') });
+    crypto = new CryptoNativeAdapter({
+      chain,
+      secret: SECRET,
+      minConfirmations: 6,
+      toleranceSeconds: 300,
+      now: () => new Date('2099-01-01T00:00:00.000Z'),
+    });
     rails = new RailRegistry([card, crypto, new BankPayoutAbsentAdapter()]);
     dests = memoryPayoutDestinations();
     pay = new PayService(sql, payLedgerOver(ledger), rails, {
@@ -226,7 +232,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
   }
 
   async function expectEligibilityReadWaiting(): Promise<void> {
-    for (let attempt = 0; attempt < 100; attempt += 1) {
+    for (let attempt = 0; attempt < 2_000; attempt += 1) {
       const [row] = await sql<{ waiting: number }[]>`
         SELECT count(*)::int AS waiting
           FROM pg_stat_activity
@@ -235,7 +241,6 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
            AND query ILIKE '%FROM pay.merchants%FOR SHARE%'
       `;
       if ((row?.waiting ?? 0) > 0) return;
-      await new Promise((resolve) => setTimeout(resolve, 10));
     }
     throw new Error('money door never waited on the concurrent merchant cutoff lock');
   }
@@ -283,8 +288,8 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       merchantId,
       window,
       assetId,
-      from: new Date(Date.now() - 24 * 3600_000),
-      to: new Date(Date.now() + 24 * 3600_000),
+      from: new Date(0),
+      to: new Date('2099-01-01T00:00:00Z'),
     });
   }
 
@@ -311,7 +316,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
 
   const events = async (paymentId: string) => (await pay.history(paymentId, 50)).map((e) => e.event);
 
-  function signed(rail: 'card-sandbox' | 'crypto-native', payload: Record<string, unknown>, at = new Date()) {
+  function signed(rail: 'card-sandbox' | 'crypto-native', payload: Record<string, unknown>, at = new Date('2099-01-01T00:00:00.000Z')) {
     const body = JSON.stringify(payload);
     const timestamp = Math.floor(at.getTime() / 1000).toString();
     const prefix = rail === 'card-sandbox' ? 'x-sandbox' : 'x-chain';
@@ -397,8 +402,8 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
         merchantId: m.id,
         window: '2026-07-27',
         assetId: 'USDT',
-        from: new Date(Date.now() - 24 * 3600_000),
-        to: new Date(Date.now() + 24 * 3600_000),
+        from: new Date(0),
+        to: new Date('2099-01-01T00:00:00Z'),
       });
       expect(settlement.status).toBe('posted');
       expect(told).toEqual([
@@ -840,8 +845,8 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
               merchantId: m.id,
               window: 'w-lost-reply',
               assetId: 'USDT',
-              from: new Date(Date.now() - 24 * 3600_000),
-              to: new Date(Date.now() + 24 * 3600_000),
+              from: new Date(0),
+              to: new Date('2099-01-01T00:00:00Z'),
             });
             expect((await svc.getPayment(p1.id)).status).toBe('settled');
 
@@ -2084,7 +2089,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
             return event ? { ...event, type: 'voided' } : null;
           }
         }
-        const voiding = new VoidingCard({ secret: SECRET, toleranceSeconds: 300 });
+        const voiding = new VoidingCard({ secret: SECRET, toleranceSeconds: 300, now: () => new Date('2099-01-01T00:00:00.000Z') });
         const local = new PayService(sql, payLedgerOver(ledger), new RailRegistry([voiding, crypto, new BankPayoutAbsentAdapter()]), {
           checkoutRiskBand: 'low',
           payoutDestinations: dests,
@@ -2222,8 +2227,8 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
         merchantId: m.id,
         window: 'w-capture-race',
         assetId: 'USDT',
-        from: new Date(Date.now() - 24 * 3600_000),
-        to: new Date(Date.now() + 24 * 3600_000),
+        from: new Date(0),
+        to: new Date('2099-01-01T00:00:00Z'),
       });
       await merchantLocked;
       const capturing = racing.capture(toCapture.id);
@@ -2403,8 +2408,8 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
           merchantId: m.id,
           window: 'w-freeze',
           assetId: 'USDT',
-          from: new Date(Date.now() - 24 * 3600_000),
-          to: new Date(Date.now() + 24 * 3600_000),
+          from: new Date(0),
+          to: new Date('2099-01-01T00:00:00Z'),
         }),
       ).rejects.toThrow(/simulated ledger outage/);
 
@@ -2419,8 +2424,8 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
         merchantId: m.id,
         window: 'w-freeze',
         assetId: 'USDT',
-        from: new Date(Date.now() - 24 * 3600_000),
-        to: new Date(Date.now() + 24 * 3600_000),
+        from: new Date(0),
+        to: new Date('2099-01-01T00:00:00Z'),
       });
       expect(settlement.status).toBe('posted');
       expect((await gated.getPayment(payment.id)).status).toBe('settled');
@@ -2486,8 +2491,8 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
           merchantId: m.id,
           window: 'w-desync',
           assetId: 'USDT',
-          from: new Date(Date.now() - 24 * 3600_000),
-          to: new Date(Date.now() + 24 * 3600_000),
+          from: new Date(0),
+          to: new Date('2099-01-01T00:00:00Z'),
         }),
       ).rejects.toThrow(/simulated ledger outage/);
 
@@ -2506,8 +2511,8 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
           merchantId: m.id,
           window: 'w-desync',
           assetId: 'USDT',
-          from: new Date(Date.now() - 24 * 3600_000),
-          to: new Date(Date.now() + 24 * 3600_000),
+          from: new Date(0),
+          to: new Date('2099-01-01T00:00:00Z'),
         }),
       ).rejects.toMatchObject({ code: 'pay.settlement_desynced' });
 
@@ -2550,8 +2555,8 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
           merchantId: m.id,
           window: 'w-g3-stuck',
           assetId: 'USDT',
-          from: new Date(Date.now() - 24 * 3600_000),
-          to: new Date(Date.now() + 24 * 3600_000),
+          from: new Date(0),
+          to: new Date('2099-01-01T00:00:00Z'),
         }),
       ).rejects.toThrow(/simulated ledger outage/);
 
@@ -2614,8 +2619,8 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
           merchantId: stuckMerchant.id,
           window: 'w-adopt-release',
           assetId: 'USDT',
-          from: new Date(Date.now() - 24 * 3600_000),
-          to: new Date(Date.now() + 24 * 3600_000),
+          from: new Date(0),
+          to: new Date('2099-01-01T00:00:00Z'),
         }),
       ).rejects.toThrow(/ledger down/);
       await postLegacySettlement(stuckMerchant.id, 'w-adopt-release', '25');
@@ -2665,8 +2670,8 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
           merchantId: m.id,
           window: 'w-lag-release',
           assetId: 'USDT',
-          from: new Date(Date.now() - 24 * 3600_000),
-          to: new Date(Date.now() + 24 * 3600_000),
+          from: new Date(0),
+          to: new Date('2099-01-01T00:00:00Z'),
         }),
       ).rejects.toThrow(/injected crash after merchantSettlement/);
 
@@ -2702,8 +2707,8 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
         merchantId: m.id,
         window: 'w-lag-later',
         assetId: 'USDT',
-        from: new Date(Date.now() - 24 * 3600_000),
-        to: new Date(Date.now() + 24 * 3600_000),
+        from: new Date(0),
+        to: new Date('2099-01-01T00:00:00Z'),
       });
       expect(later.status).toBe('posted');
       expect(formatAmount(later.gross)).toBe('20');
@@ -2811,7 +2816,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       const owner = admittedService({
         decide: async ({ intent }) => {
           decisions++;
-          return { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: new Date().toISOString() };
+          return { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: '2026-01-01T00:00:00.000Z' };
         },
       });
       await expect(owner.createPayment({ ...request, amount: amt('9') })).rejects.toMatchObject({
@@ -2852,7 +2857,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
             kind: 'merchant_policy',
             merchantId: intent.operation.service === 'svc-pay' ? intent.operation.merchantId : '',
           });
-          return { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: new Date().toISOString() };
+          return { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: '2026-01-01T00:00:00.000Z' };
         },
       });
       const m = await merchant(0),
@@ -2867,7 +2872,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       const owner = admittedService({
         decide: async ({ intent }) => {
           kinds.push(intent.operation.kind);
-          return { status: 'cancelled', intent, code: 'auth.account_frozen', decidedAt: new Date().toISOString() };
+          return { status: 'cancelled', intent, code: 'auth.account_frozen', decidedAt: '2026-01-01T00:00:00.000Z' };
         },
       });
       const m = await merchant(0),
@@ -2897,7 +2902,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
               await sql`SELECT kind FROM pay.payment_admission_outcomes WHERE business_id=${intent.businessId} AND kind='identity_requested'`,
             ).toHaveLength(1);
           }
-          return { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: new Date().toISOString() };
+          return { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: '2026-01-01T00:00:00.000Z' };
         },
       });
       const m = await merchant(0),
@@ -2929,8 +2934,8 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
           decide: async ({ intent }) => {
             kinds.push(intent.operation.kind);
             return frozen
-              ? { status: 'cancelled', intent, code: 'auth.account_frozen', decidedAt: new Date().toISOString() }
-              : { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: new Date().toISOString() };
+              ? { status: 'cancelled', intent, code: 'auth.account_frozen', decidedAt: '2026-01-01T00:00:00.000Z' }
+              : { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: '2026-01-01T00:00:00.000Z' };
           },
         });
         const m = await merchant(0),
@@ -2960,7 +2965,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
         decide: async ({ mode, intent }) =>
           mode === 'grant'
             ? { status: 'unavailable', code: 'authority.unavailable' }
-            : { status: 'cancelled', intent, code: 'admission.cancelled', decidedAt: new Date().toISOString() },
+            : { status: 'cancelled', intent, code: 'admission.cancelled', decidedAt: '2026-01-01T00:00:00.000Z' },
       };
       const owner = admittedService(identity),
         m = await merchant(0),
@@ -2975,7 +2980,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
             scopes: ['admin:write'],
             mfa: true,
             tier: 'full',
-            expiresAt: new Date(Date.now() + 60000),
+            expiresAt: new Date('2099-01-01T00:00:00Z'),
           },
           service: null,
           region: 'ID',
@@ -3007,8 +3012,8 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
         decide: async ({ intent }) => {
           decisions++;
           return frozen
-            ? { status: 'cancelled', intent, code: 'auth.account_frozen', decidedAt: new Date().toISOString() }
-            : { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: new Date().toISOString() };
+            ? { status: 'cancelled', intent, code: 'auth.account_frozen', decidedAt: '2026-01-01T00:00:00.000Z' }
+            : { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: '2026-01-01T00:00:00.000Z' };
         },
       });
       const m = await merchant(0),
@@ -3040,9 +3045,9 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
               refundAttempts++;
               return { status: 'unavailable', code: 'authority.unavailable' };
             }
-            return { status: 'cancelled', intent, code: 'admission.cancelled', decidedAt: new Date().toISOString() };
+            return { status: 'cancelled', intent, code: 'admission.cancelled', decidedAt: '2026-01-01T00:00:00.000Z' };
           }
-          return { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: new Date().toISOString() };
+          return { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: '2026-01-01T00:00:00.000Z' };
         },
       };
       const owner = admittedService(identity);
@@ -3065,7 +3070,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
           scopes: ['admin:write'],
           mfa: true,
           tier: 'full',
-          expiresAt: new Date(Date.now() + 60000),
+          expiresAt: new Date('2099-01-01T00:00:00Z'),
         },
         service: null,
         region: 'ID',
@@ -3101,7 +3106,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
           intent,
           grantId: randomUUID(),
           identityVersion: '0',
-          decidedAt: new Date().toISOString(),
+          decidedAt: '2026-01-01T00:00:00.000Z',
         }),
       });
       const m = await merchant(0);
@@ -4107,16 +4112,17 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
   describe('payment links', () => {
     it('always has an expiry, even when the merchant does not ask for one', async () => {
       const m = await merchant();
-      const before = Date.now();
       const link = await pay.createPaymentLink({ merchantId: m.id, label: 'Invoice 1', amount: amt('10'), currency: 'USDT' });
 
       expect(link.expiresAt).toBeInstanceOf(Date);
-      const day = 24 * 3600_000;
-      expect(link.expiresAt.getTime()).toBeGreaterThanOrEqual(before + 30 * day - 2_000);
-      expect(link.expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 30 * day + 2_000);
-
-      const rows = await sql<Array<{ expires_at: Date | null }>>`SELECT expires_at FROM pay.payment_links WHERE id = ${link.id}`;
+      const rows = await sql<
+        Array<{ created_at: Date; expires_at: Date | null }>
+      >`SELECT created_at, expires_at FROM pay.payment_links WHERE id = ${link.id}`;
       expect(rows[0]!.expires_at).not.toBeNull();
+      const day = 24 * 3600_000;
+      const ttl = link.expiresAt.getTime() - rows[0]!.created_at.getTime();
+      expect(ttl).toBeGreaterThanOrEqual(30 * day - 2_000);
+      expect(ttl).toBeLessThanOrEqual(30 * day + 2_000);
     });
 
     it('REFUSES omitted expiry when PAY_LINK_DEFAULT_TTL_DAYS is unset — never 30', async () => {
@@ -4147,7 +4153,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
           label: 'Invoice 1',
           amount: amt('10'),
           currency: 'USDT',
-          expiresAt: new Date(Date.now() + 7 * 24 * 3600_000),
+          expiresAt: new Date('2099-01-01T00:00:00Z'),
         }),
       ).rejects.toMatchObject({ code: 'pay.link_max_ttl_unset' });
       expect(await sql`SELECT id FROM pay.payment_links WHERE merchant_id = ${m.id}`).toHaveLength(0);
@@ -4166,7 +4172,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
     it('caps a lifetime the merchant asked to be longer than the ceiling', async () => {
       const m = await merchant();
       const capped = new PayService(sql, payLedgerOver(ledger), rails, { linkMaxTtlDays: 7 });
-      const tenYears = new Date(Date.now() + 3650 * 24 * 3600_000);
+      const tenYears = new Date('2099-01-01T00:00:00Z');
       const link = await capped.createPaymentLink({
         merchantId: m.id,
         label: 'Long',
@@ -4175,7 +4181,8 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
         expiresAt: tenYears,
       });
 
-      expect(link.expiresAt.getTime()).toBeLessThan(Date.now() + 8 * 24 * 3600_000);
+      const rows = await sql<Array<{ created_at: Date }>>`SELECT created_at FROM pay.payment_links WHERE id = ${link.id}`;
+      expect(link.expiresAt.getTime() - rows[0]!.created_at.getTime()).toBeLessThan(8 * 24 * 3600_000);
     });
 
     it('refuses to resolve an expired link', async () => {
@@ -4472,7 +4479,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       chain.credit({ address, assetId: 'USDT', amount: amt('40'), from: '0xlatepayer', confirmations: 12 });
       const outcome = await pay.handleWebhook(
         'crypto-native',
-        signed('crypto-native', { id: 'evt-late-1', type: 'captured', ref: address, occurredAt: new Date().toISOString() }),
+        signed('crypto-native', { id: 'evt-late-1', type: 'captured', ref: address, occurredAt: '2026-01-01T00:00:00.000Z' }),
       );
 
       expect(outcome.applied).toBe(true);
@@ -4490,7 +4497,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
         id: 'evt-dup-1',
         type: 'captured',
         ref: address,
-        occurredAt: new Date().toISOString(),
+        occurredAt: '2026-01-01T00:00:00.000Z',
       });
 
       await pay.handleWebhook('crypto-native', delivery);
@@ -4509,7 +4516,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       const deliver = (id: string) =>
         pay.handleWebhook(
           'crypto-native',
-          signed('crypto-native', { id, type: 'captured', ref: address, occurredAt: new Date().toISOString() }),
+          signed('crypto-native', { id, type: 'captured', ref: address, occurredAt: '2026-01-01T00:00:00.000Z' }),
         );
 
       chain.creditAnother({ address, assetId: 'USDT', amount: amt('60'), from: '0xbuyer', confirmations: 12, txHash: '0xpart1' });
@@ -4545,7 +4552,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       const deliver = (id: string) =>
         pay.handleWebhook(
           'crypto-native',
-          signed('crypto-native', { id, type: 'captured', ref: address, occurredAt: new Date().toISOString() }),
+          signed('crypto-native', { id, type: 'captured', ref: address, occurredAt: '2026-01-01T00:00:00.000Z' }),
         );
       expect(await pay.paymentConfirmations(paymentId)).toBeNull();
 
@@ -4609,7 +4616,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       chain.creditAnother({ address, assetId: 'USDT', amount: amt('60'), from: '0xbuyer', confirmations: 12, txHash: '0xe1' });
       await pay.handleWebhook(
         'crypto-native',
-        signed('crypto-native', { id: 'evt-closed-1', type: 'captured', ref: address, occurredAt: new Date().toISOString() }),
+        signed('crypto-native', { id: 'evt-closed-1', type: 'captured', ref: address, occurredAt: '2026-01-01T00:00:00.000Z' }),
       );
 
       await sql`UPDATE pay.checkout_sessions SET expires_at = now() - interval '1 minute' WHERE id = ${session.id}`;
@@ -4623,7 +4630,12 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       const { merchant: m, link } = await linked({ amount: '20', currency: 'USDT' });
       const { session } = await pay.openCheckoutSession({ linkToken: link.token, ...geo });
       const address = session.instruction!.reference;
-      const delivery = signed('crypto-native', { id: 'evt-early-1', type: 'captured', ref: address, occurredAt: new Date().toISOString() });
+      const delivery = signed('crypto-native', {
+        id: 'evt-early-1',
+        type: 'captured',
+        ref: address,
+        occurredAt: '2026-01-01T00:00:00.000Z',
+      });
 
       chain.credit({ address, assetId: 'USDT', amount: amt('20'), from: '0xbuyer', confirmations: 1 });
       expect(await pay.handleWebhook('crypto-native', delivery)).toMatchObject({ applied: false, duplicate: false });
@@ -4760,7 +4772,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
         ['pending', 'approved', 'case-h2', operator.id, operator.scope],
       ]);
       const r = await pay.createMerchant({ userId: '33333333-3333-4333-8333-333333333333', pricing: { feeBps: 100 } });
-      const noActor = { id: null as unknown as string, scope: 'pay:onboard' };
+      const noActor: { id: string; scope: string } = JSON.parse('{"id":null,"scope":"pay:onboard"}');
       await expect(pay.submitKyb({ actor: noActor, merchantId: r.id, kybRef: 'case-rollback' })).rejects.toThrow();
       expect(await pay.getMerchant(r.id)).toMatchObject({ kybStatus: 'none', kybRef: null });
       await pay.submitKyb({ actor: KYB_ACTOR, merchantId: r.id, kybRef: 'case-rollback' });

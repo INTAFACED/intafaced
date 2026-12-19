@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { betaRooms } from '../../../../app/beta-volt';
 import { consumeMenuSpotNavigation, defaultDeskPair } from '../../../../app/navigation';
 import { useResource } from '../../../../shared/resource';
 import { useWhenSet } from '../../../../shared/outside';
@@ -101,7 +102,7 @@ export function VenueSpotGate({
         ? { status: 'failed', code: r.failure.code }
         : { status: 'loading' },
   );
-  if (choice === 'today') return <>{fallback}</>;
+  if (choice === 'today') return betaRooms() ? <MissingSpotMarket /> : <>{fallback}</>;
   if (choice === 'verify' && mode.status.available)
     return (
       <VenueFrame mode={mode}>
@@ -129,7 +130,7 @@ export function VenueSpotGate({
       ? v('Venue unavailable', { detail: mode.status.refusal.detail })
       : failure
         ? failure.code === 'trade.venue.venue_down'
-          ? v('Venue down', { venue: mode.status.venue.displayName, detail: failure.message })
+          ? v('Venue down', { venue: mode.status.venue.displayName })
           : v('Read failed', { detail: failure.message })
         : '';
     return (
@@ -143,6 +144,9 @@ export function VenueSpotGate({
               variant: 'unreachable',
               title: d('Couldn’t load this market'),
               body,
+              ...(failure?.code === 'trade.venue.venue_down' && mode.status.available
+                ? { action: { label: v('Try again'), href: location.pathname + location.search, onPress: markets.reload } }
+                : {}),
             },
           }}
           instrument={null}
@@ -161,5 +165,26 @@ export function VenueSpotGate({
         </DeskShell>
       </SpotDeskSession>
     </VenueFrame>
+  );
+}
+
+export function MissingSpotMarket() {
+  const { t } = deskCopy.useCopy();
+  return (
+    <div data-testid="if-desk">
+      <DeskTemplate
+        title={t('Spot desk')}
+        mode="pro"
+        state={{
+          kind: 'empty',
+          title: t('Market not found title'),
+          body: t('Market not found body'),
+          action: { label: t('See all markets'), href: '/trade' },
+        }}
+        instrument={undefined}
+        chart={undefined}
+        ticket={undefined}
+      />
+    </div>
   );
 }

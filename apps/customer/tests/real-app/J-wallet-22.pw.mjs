@@ -4,7 +4,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { walletSection } from './wallet-page.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
-import { api, journeyState, restartService, stackUrl, startService, stopService, testPerson } from './stack.mjs';
+import { api, journeyState, restartService, stackUrl, startService, stopService, testPerson, toUnits } from './stack.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
 import {
   otherTraderKey,
@@ -42,7 +42,8 @@ import { moreOrderOptions } from './ticket-more.mjs';
 // for an approval whose answer is lost on the way back.
 const J = 'J-wallet-22';
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
-const PROVIDER = 'TEST wallet provider';
+const PROVIDER = 'Passkey wallet provider';
+const NO_VISIBLE_TEST = 'no visible TEST on customer screens, project-state decision PR #4936';
 /** The TEST region AA's reason while it is not served (TEST_BUSINESS_BLOCK_REASON in packages/config jurisdiction.ts). */
 const REGION_REASON = 'TEST region, not served at launch';
 
@@ -97,6 +98,52 @@ const passkeyOf = (held, credential) => held.find((c) => c.credentialId === cred
 const boundId = (credential) => Buffer.from(credential.credentialId, 'base64').toString('base64url');
 
 const card = (page) => page.getByRole('dialog', { name: 'Your wallet', exact: true });
+
+/**
+ * The beta host's send of its starter funds to one person, as the host makes it on the venue's test network
+ * (tooling/beta/beta-testnet.mjs TESTNET_GRANT and `giftReports`, proven by beta-testnet.test.mjs and beta-invited.test.mjs):
+ * the send's state reported to svc-protocol's own gift door, signed as the stack's tooling, and the venue's `usd_send` of the
+ * grant to the wallet's address. A test stack has no testnet faucet, so a TEST venue trader, given the grant by the TEST
+ * deposit control, is the funder. `dispatch` reports the send under way; `land` sends it on the venue and reports it taken.
+ */
+const BETA_GRANT = '25';
+let giftCtx;
+async function betaSend(who, address) {
+  giftCtx ??= import('../../../../tooling/scripts/local-test-gates.mjs').then((gates) => gates.makeContext({ log: () => {} }));
+  const ctx = await giftCtx;
+  const { userId } = await api(who);
+  const report = async (state) => {
+    const raw = JSON.stringify({ userId, address: address.toLowerCase(), state, retrying: false, at: new Date().toISOString() });
+    const res = await fetch(`${ctx.url('protocol')}/internal/test-gift`, {
+      method: 'POST',
+      redirect: 'error',
+      headers: {
+        'content-type': 'application/json',
+        ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
+      },
+      body: raw,
+      signal: AbortSignal.timeout(30_000),
+    });
+    expect(res.status, await res.clone().text()).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, state });
+  };
+  const funderName = `${J} beta funder ${userId}`;
+  const funder = otherTraderKey(funderName).address.toLowerCase();
+  expect(await testDeposit(funder, 'USDC', BETA_GRANT, `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
+  return {
+    dispatch: () => report('sent'),
+    land: async () => {
+      await otherTraderRun(funderName, {
+        kind: 'usd_send',
+        destination: address.toLowerCase(),
+        asset: 'USDC',
+        amount: BETA_GRANT,
+        sendKey: `beta-testnet:${userId}:${address.toLowerCase()}`,
+      });
+      await report('accepted');
+    },
+  };
+}
 
 /** A new TEST person on "Your wallet", the sign-up sheet's last card, on a device of their own in `page`. */
 async function newOnCard(page, prefix) {
@@ -177,7 +224,9 @@ test(`${J} #1 reads the choice on "Your wallet" and presses Create with a passke
     card(page)
       .locator('dl > div')
       .filter({ has: page.getByText(label, { exact: true }) });
-  await expect(fact('Kept at')).toHaveText(`Kept at${PROVIDER}TEST`);
+  await expect(fact('Kept at')).toHaveText(`Kept at${PROVIDER}`);
+  // No "TEST" badge beside the provider (the owner's rule: no visible TEST on customer screens; test isolation stays on the backend): the TEST provider is isolated on the backend, never badged on screen.
+  await expect(fact('Kept at'), NO_VISIBLE_TEST).not.toContainText(/\btest\b/i);
   await expect(fact('Kept at').locator('[data-embedded-provider]')).toHaveText(PROVIDER);
   await expect(fact('Who can sign')).toHaveText('Who can signOnly you, after your passkey');
   await expect(fact('Who can sign')).toBeVisible();
@@ -197,7 +246,7 @@ test(`${J} #1 reads the choice on "Your wallet" and presses Create with a passke
   await expect(page.getByRole('main').getByRole('button', { name: 'Create with a passkey', exact: true })).toBeEnabled();
 });
 
-test(`${J} #2 creates it with a passkey: an address on the venue's network, labelled TEST; no seed phrase; INTAFACED records the address and the provider's wallet id, never key material`, async ({
+test(`${J} #2 creates it with a passkey: an address on the venue's network, with no visible TEST badge; no seed phrase; INTAFACED records the address and the provider's wallet id, never key material`, async ({
   page,
 }) => {
   const { who } = state();
@@ -206,7 +255,9 @@ test(`${J} #2 creates it with a passkey: an address on the venue's network, labe
   await page.getByRole('button', { name: 'Create with a passkey', exact: true }).click();
   const address = panel(page).locator('[data-embedded-address]');
   await expect(address).toHaveText(/^0x[0-9a-fA-F]{40}$/, { timeout: 20_000 });
-  await expect(panel(page).locator('[data-test-label]')).toHaveText('TEST');
+  // Zero visible "TEST" badge on the customer's screen (the owner's rule: no visible TEST on customer screens; test isolation stays on the backend); the record below still carries test: true.
+  await expect(panel(page).locator('[data-test-label]'), NO_VISIBLE_TEST).toHaveCount(0);
+  await expect(panel(page).locator('dl').first(), NO_VISIBLE_TEST).not.toContainText(/\btest\b/i);
   await expect(page.getByText('There is no seed phrase. Your passkey on your device is what lets you sign.')).toBeVisible();
   // Nothing asks for or shows recovery words.
   await expect(panel(page).getByRole('textbox')).toHaveCount(0);
@@ -300,8 +351,13 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
   browser,
   stepPicture,
 }) => {
-  test.setTimeout(240_000);
-  for (const beta of [true, false]) {
+  test.setTimeout(360_000);
+  // The beta's card, then the launch card twice: once for each of its two buttons.
+  for (const [beta, launchPress] of [
+    [true, null],
+    [false, 'Look around first'],
+    [false, 'Add funds'],
+  ]) {
     const context = await browser.newContext({ baseURL: PASSKEY_ORIGIN });
     if (beta) await asBeta(context);
     try {
@@ -311,16 +367,20 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
         'request',
         (r) => WALLET_SIGN.test(new URL(r.url()).pathname) && signs.push({ path: new URL(r.url()).pathname, body: r.postDataJSON() }),
       );
-      const { who, phone } = await newOnCard(page, beta ? 'jw22bt' : 'jw22ln');
+      const { who, phone } = await newOnCard(page, beta ? 'jw22bt' : launchPress === 'Add funds' ? 'jw22la' : 'jw22ln');
       await card(page).getByRole('button', { name: 'Create with a passkey', exact: true }).click();
       const connect = card(page).getByRole('button', { name: 'Sign to connect', exact: true });
       await expect(connect).toBeVisible({ timeout: 30_000 });
+      // The wallet step 2 made, as recorded before anything is signed: the connection below must be this same address.
+      const made = (await recorded(who)).wallet;
+      expect(made?.address).toMatch(/^0x[0-9a-fA-F]{40}$/);
       const [credential] = await phone.held();
       const passkeyUses = credential.signCount;
       await connect.click();
       const done = page.getByRole('dialog', { name: 'You’re in.', exact: true });
       await expect(done).toBeVisible({ timeout: 30_000 });
       const { wallet } = await recorded(who);
+      expect(wallet, 'connecting kept the wallet step 2 made').toEqual(made);
       await expect(done.locator('[data-embedded-address]')).toHaveText(wallet.address);
       const expiresAt = await done.getByTestId('embedded-venue-expires').getAttribute('datetime');
       expect(Date.parse(expiresAt)).toBeGreaterThan(Date.now());
@@ -338,12 +398,24 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
       // The venue's own record, as J-wallet-09 #2: the one signature gave no agent key for the new wallet, so only its own
       // key can act for its account there.
       expect((await onVenue(wallet.address)).agents, 'the venue knows no agent key for the wallet the card connected').toEqual([]);
+      // The card's own lines: the trading account connected until the expiry the venue connection holds, and the trading
+      // checks passed (About you cleared them), so the sheet ends here only once they have.
+      const line = (label) => done.locator('dl > div').filter({ has: page.getByText(label, { exact: true }) });
+      await expect(line('Trading account')).toContainText('Connected until');
+      await expect(line('Trading account').getByTestId('embedded-venue-expires')).toBeVisible();
+      await expect(line('Trading checks')).toHaveText(/^Trading checksPassed, \d{2}:\d{2}/);
       if (beta) {
-        // The send itself is the beta host's (tooling/beta/beta-testnet.mjs TESTNET_GRANT, to the wallet's address once the
-        // trading checks pass, proven by beta-testnet.test.mjs); a test stack has no testnet funder, so the card's words are read.
-        // The venue credits it to that address's account there, never to the wallet on chain.
-        await expect(done.getByText('25 TEST USDC is on its way to your trading account', { exact: true })).toBeVisible();
-        await expect(done).toContainText('This is test money on the venue’s test network.');
+        // Nothing is free on the venue for the new wallet yet: the starter funds come from the beta host's send below.
+        expect(sameDecimal((await venueBalance(wallet.address, 'USDC')).total, '0')).toBe(true);
+        await expect(done.getByText('25 USDC is on its way to your trading account', { exact: true })).toBeVisible();
+        // The beta host sends them unasked, to this wallet's address once the wallet exists and the checks passed, and
+        // tells svc-protocol where the send stands; the card reads that and moves on by itself.
+        const send = await betaSend(who, wallet.address);
+        await send.dispatch();
+        const track = done.getByTestId('way-in-test-money');
+        await expect(track.locator('[aria-current="step"]')).toHaveText('Confirming', { timeout: 30_000 });
+        // Zero visible "TEST" text on the card (the owner's rule: no visible TEST on customer screens; test isolation stays on the backend).
+        await expect(done, NO_VISIBLE_TEST).not.toContainText(/\btest\b/i);
         await stepPicture(page);
         await done.getByRole('button', { name: 'Open the desk', exact: true }).click();
         await expect(page).toHaveURL(/\/trade\/futures/);
@@ -355,18 +427,44 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
         const free = ticket.getByTestId('perps-ticket-available');
         await expect(free).toHaveAttribute('data-value', '0');
         await expect(review).toBeEnabled();
-        expect(await testDeposit(wallet.address, 'USDC', '1000', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
-        // The venue's own record of the wallet's USDC, read on loopback, holds the 1000 free that the ticket then shows.
-        const held = await venueBalance(wallet.address, 'USDC');
-        expect(sameDecimal(held.free, '1000'), `the venue holds ${held.free} USDC free for the wallet`).toBe(true);
-        await expect(free).toHaveAttribute('data-value', '1000', { timeout: 30_000 });
+        // Zero visible "TEST" on the desk's ticket either, before and after the money lands.
+        await expect(ticket, NO_VISIBLE_TEST).not.toContainText(/\btest\b/i);
+        await send.land();
+        // The venue's own record, read on loopback: one send of 25 USDC into the wallet's account, which the venue credits
+        // less its one-time fee to open the account; the ticket then shows the venue's figure.
+        const arrivals = (await venueRecord(wallet.address, '/arrivals')).value;
+        expect(arrivals).toHaveLength(1);
+        expect(arrivals[0]).toMatchObject({ kind: 'transfer_in', asset: 'USDC' });
+        const arrived = arrivals[0].amount;
+        expect(toUnits(arrived) + toUnits(arrivals[0].accountFee ?? '0'), 'the venue took the 25 USDC sent').toBe(toUnits('25'));
+        expect(sameDecimal((await venueBalance(wallet.address, 'USDC')).free, arrived)).toBe(true);
+        await expect
+          .poll(async () => sameDecimal((await free.getAttribute('data-value')) ?? 'none', arrived), { timeout: 30_000 })
+          .toBe(true);
         await expect(review).toBeEnabled();
+        // svc-protocol now holds the send as taken by the venue, the state the card reads.
+        const status = await (await api(who)).get('/api/protocol/trpc/testGift.status');
+        expect(status.status).toBe(200);
+        expect(status.body.result.data.gift).toMatchObject({ state: 'accepted', retrying: false });
+        await expect(ticket, NO_VISIBLE_TEST).not.toContainText(/\btest\b/i);
       } else {
         await expect(done.getByRole('button', { name: 'Add funds', exact: true })).toBeVisible();
         await expect(done).not.toContainText('on its way');
+        await expect(done, NO_VISIBLE_TEST).not.toContainText(/\btest\b/i);
+        await expect(done.getByRole('button', { name: 'Look around first', exact: true })).toBeVisible();
+        if (launchPress === 'Add funds') {
+          // The card's own Add funds opens the new wallet's deposit (J-wallet-24 #1).
+          await done.getByRole('button', { name: 'Add funds', exact: true }).click();
+          await expect(page).toHaveURL(/\/wallet\/embedded/);
+          await expect(sheet(page)).toHaveCount(0);
+          await expect(page.locator('[data-embedded-address]').first()).toHaveText(wallet.address, { timeout: 30_000 });
+          continue;
+        }
         await done.getByRole('button', { name: 'Look around first', exact: true }).click();
         await expect(page).toHaveURL(/\/trade\/futures/);
         await expect(page.getByTestId('venue-ticket-add-funds')).toHaveText('Add funds', { timeout: 30_000 });
+        // Zero visible "TEST" on the desk's ticket either.
+        await expect(page.getByTestId('venue-ticket'), NO_VISIBLE_TEST).not.toContainText(/\btest\b/i);
         await page.getByTestId('venue-ticket-add-funds').click();
         await expect(page).toHaveURL(/\/wallet\/embedded/);
       }
@@ -587,7 +685,7 @@ test(`${J} #7 asks for a signature while the provider is down: refused with the 
 
 /** The stack's TEST venue (local-test-stack.mjs PORTS['test-venue']). */
 const TEST_VENUE = stackUrl('test-venue');
-const VENUE_NAME = 'TEST venue simulator';
+const VENUE_NAME = 'Venue simulator';
 
 /** One call to the TEST venue: its JSON answer. Amounts travel as decimal strings. */
 async function testVenue(path, body) {
@@ -730,7 +828,7 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
   await openRoom(page, who);
   const panel = sessionPanel(page);
   await expect(panel.getByText(`Venue: ${VENUE_NAME}`)).toBeVisible({ timeout: 20_000 });
-  await expect(panel.locator('[data-venue-test-label]')).toHaveText('TEST');
+  await expect(panel.locator('[data-venue-test-label]'), NO_VISIBLE_TEST).toHaveCount(0);
   // Our builder fee is approved once per account by the wallet (its own approval, before any order).
   const approveFee = panel.getByRole('button', { name: 'Approve the builder fee' });
   await expect(panel.locator('[data-builder-approved]').or(approveFee)).toBeVisible({ timeout: 20_000 });
@@ -993,7 +1091,7 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
 });
 
 /** The name the page announces the person's TEST wallet under (EIP-6963), for every room that offers a browser wallet. */
-const ANNOUNCED = 'INTAFACED wallet (TEST)';
+const ANNOUNCED = 'INTAFACED wallet';
 
 test(`${J} outside: the wallet is a browser wallet for the rest of the app: Money's wallet panel offers Connect ${ANNOUNCED} and connects it, and the futures desk places and cancels an order it signs after the passkey`, async ({
   page,

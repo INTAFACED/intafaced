@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
+export type BarParts = 'tb' | 'ds';
+
 export interface BarSlots {
   links: HTMLElement;
   notices: HTMLElement;
@@ -28,16 +30,13 @@ const placeFor = (name: keyof BarSlots) => (el: HTMLElement | null) => {
 
 export const barSlot = { links: placeFor('links'), notices: placeFor('notices'), account: placeFor('account') };
 
-const watch = (changed: () => void) => {
+export const barSlotsNow = () => slots;
+
+export const watchBarSlots = (changed: () => void) => {
   watchers.add(changed);
   return () => {
     watchers.delete(changed);
   };
 };
 
-export const useBarSlots = () =>
-  useSyncExternalStore(
-    watch,
-    () => slots,
-    () => null,
-  );
+export const useBarSlots = () => useSyncExternalStore(watchBarSlots, barSlotsNow, () => null);

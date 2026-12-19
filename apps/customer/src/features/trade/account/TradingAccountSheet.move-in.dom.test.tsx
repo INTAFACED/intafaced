@@ -85,20 +85,29 @@ const STATUS = {
 } as Partial<VenueUp> as VenueUp;
 
 vi.mock('./TradingStatement', () => ({ TradingStatement: () => null }));
-vi.mock('../../protocol', async (original) => ({
-  ...(await original<typeof import('../../protocol')>()),
-  useWallet: () => ({
-    sign: async (request: { kind: string }) => {
-      if (request.kind !== 'transaction') return { status: 'failed', message: 'not in this test' };
-      world.sends += 1;
-      await Promise.resolve();
-      return { status: 'sent', hash: HASH };
-    },
-  }),
-}));
+
+const testWallet = {
+  status: 'connected' as const,
+  address: OWNER,
+  chainId: 84532,
+  guard: null,
+  connected: null,
+  wallets: [],
+  problem: null,
+  connect: async () => undefined,
+  disconnect: () => undefined,
+  switchNetwork: async () => undefined,
+  sign: async (request: { kind: string }) => {
+    if (request.kind !== 'transaction') return { status: 'failed' as const, message: 'not in this test' };
+    world.sends += 1;
+    await Promise.resolve();
+    return { status: 'sent' as const, hash: HASH };
+  },
+};
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+import { TestWalletProvider } from '../../protocol';
 const { TradingAccountSheet } = await import('./TradingAccountSheet');
 const recorded = await recordedVenueAccount('J-derivatives-03-hl-venue');
 
@@ -146,11 +155,13 @@ async function openTab() {
   tabs.push({ host, root });
   await act(async () =>
     root.render(
-      <TestVenueProvider api={venueApi} owner={OWNER} actions={{ run: vi.fn() }}>
-        <TestSessionProvider value={{ api, userId: 'u-1' }}>
-          <TradingAccountSheet status={STATUS} onClose={() => {}} />
-        </TestSessionProvider>
-      </TestVenueProvider>,
+      <TestWalletProvider value={testWallet}>
+        <TestVenueProvider api={venueApi} owner={OWNER} actions={{ run: vi.fn() }}>
+          <TestSessionProvider value={{ api, userId: 'u-1' }}>
+            <TradingAccountSheet status={STATUS} onClose={() => {}} />
+          </TestSessionProvider>
+        </TestVenueProvider>
+      </TestWalletProvider>,
     ),
   );
   await advance(10);
@@ -286,6 +297,18 @@ async function review(host: HTMLElement, amount: string) {
   await act(async () => button.click());
   await advance(10);
 }
+
+describe('the sheet the desk’s Deposit and "Add money" open', () => {
+  // Catches: the move in drawn under the balances again, out of sight of a trader who pressed Deposit; types and
+  // the tests above find the form wherever it stands in the sheet.
+  it('offers the move from spending before any balance', async () => {
+    world.spaces = [held('USDC', '1000')];
+    const tab = await openTab();
+    const move = tab.querySelector('[data-testid="move-in"]')!;
+    const balances = tab.querySelector('[data-testid="group-trading"]')!;
+    expect(move.compareDocumentPosition(balances) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
 
 describe('the move in above what the partner reports free (J-derivatives-25 #3)', () => {
   it('is refused at Review with the partner’s free figure, before the second factor or the wallet is asked', async () => {

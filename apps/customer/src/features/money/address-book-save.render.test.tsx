@@ -2,38 +2,30 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TestResourceProvider } from '../../shared/resource';
+import { TestSessionProvider } from '../session';
 import type { Destination, WithdrawAsset } from './contracts';
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 const mutate = vi.fn();
 const query = vi.fn();
-vi.mock('../session', async (original) => ({
-  ...(await original<typeof import('../session')>()),
-  useSession: () => ({
-    userId: 'u1',
-    api: {
-      mutate,
-      query,
-      call(
-        this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },
-        record: { kind: string; module: string; path: string; output: unknown },
-        input?: unknown,
-        opts?: unknown,
-      ) {
-        return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
-          record.module,
-          record.path,
-          input,
-          record.output,
-          opts,
-        ]);
-      },
-    },
-  }),
-}));
+const sessionApi = {
+  mutate,
+  query,
+  call(
+    this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },
+    record: { kind: string; module: string; path: string; output: unknown },
+    input?: unknown,
+    opts?: unknown,
+  ) {
+    return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
+      record.module,
+      record.path,
+      input,
+      record.output,
+      opts,
+    ]);
+  },
+};
 const mint = vi.fn();
 vi.mock('./withdraw-step-up', async (original) => ({
   ...(await original<typeof import('./withdraw-step-up')>()),
@@ -52,14 +44,10 @@ const ASSETS: WithdrawAsset[] = [
     defaultNetworkId: 'base',
   },
 ];
-vi.mock('./components', async (original) => {
-  const real = await original<typeof import('./components')>();
-  const useBankRead = (procedure: string) =>
-    procedure === 'ramps.destinations.networks'
-      ? { resource: { status: 'ready', data: ASSETS }, reload: () => undefined }
-      : { resource: { status: 'ready', data: rows }, reload: () => void (reloads.book += 1) };
-  return { ...real, useBankRead, useBankRecord: (record: { path: string }) => useBankRead(record.path) };
-});
+const NETWORKS_RES = { resource: { status: 'ready' as const, data: ASSETS }, reload: () => undefined };
+const reloadBook = () => void (reloads.book += 1);
+const resourceOverride = (_load: unknown, key: string) =>
+  key.includes(':ramps.destinations.networks:') ? NETWORKS_RES : { resource: { status: 'ready' as const, data: rows }, reload: reloadBook };
 import { WithdrawalAddresses } from './WithdrawalAddresses';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -87,7 +75,15 @@ afterEach(() => {
 async function mount() {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<WithdrawalAddresses />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider value={{ userId: 'u1', api: sessionApi }}>
+        <TestResourceProvider value={resourceOverride as never}>
+          <WithdrawalAddresses />
+        </TestResourceProvider>
+      </TestSessionProvider>,
+    ),
+  );
 }
 function field(label: string): HTMLInputElement | HTMLSelectElement {
   const found = [...document.querySelectorAll('label.lt-field')].find((l) => l.querySelector('span')?.textContent === label);

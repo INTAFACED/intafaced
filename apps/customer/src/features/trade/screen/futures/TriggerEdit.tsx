@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { SessionStartHere } from '../../venue/VenueSession';
 import { Button } from '@intafaced/ui/lit';
 import { DecimalInput, Sheet } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../../shared/money';
@@ -55,11 +56,13 @@ export function TriggerEdit({
           ? { tone: 'good', text: t(isStop ? 'Stop moved' : 'Target moved', { price: displayAmount(to) }), code: null }
           : moved.by === 'unfinished'
             ? { tone: 'bad', text: t('No answer'), code: null }
-            : {
-                tone: 'bad',
-                text: t(moved.by === 'door' ? 'Not moved' : 'Venue refused move', { detail: moved.message }),
-                code: moved.code,
-              },
+            : moved.by === 'unknown'
+              ? { tone: 'bad', text: t('Move unknown', { kind, price: displayAmount(moved.at) }), code: null }
+              : {
+                  tone: 'bad',
+                  text: t(moved.by === 'door' ? 'Not moved' : 'Venue refused move', { detail: moved.message }),
+                  code: moved.code,
+                },
       );
     } catch {
       setNote({ tone: 'bad', text: t('No answer'), code: null });
@@ -117,6 +120,7 @@ export function TriggerEdit({
           {note.text}
         </p>
       ) : null}
+      <SessionStartHere code={note?.code ?? undefined} />
     </Sheet>
   );
 }

@@ -2,15 +2,25 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setDefaultPoller, type Poller } from '../../../../data/poll';
+import { TestSessionProvider } from '../../../session';
 import { PositionLast } from './position-last';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const reads = vi.hoisted(() => ({ tickers: { status: 'loading' } as unknown, tape: [] as Array<{ price: string }> | null }));
-vi.mock('../../../../data', async (original) => ({
-  ...(await original<typeof import('../../../../data')>()),
-  useVenueTickers: () => reads.tickers,
-}));
+const LOADING = { status: 'loading' as const };
+const reads = { tickers: LOADING as unknown, tape: [] as Array<{ price: string }> | null };
+const testPoller: Poller = {
+  source: ((key: string) => ({
+    subscribe: () => () => undefined,
+    getSnapshot: () => (key === 'venue-tickers' ? reads.tickers : LOADING),
+  })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
+const sessionApi = { rest: () => new Promise(() => undefined) };
 vi.mock('../../venue/live-reads', async (original) => ({
   ...(await original<typeof import('../../venue/live-reads')>()),
   useVenueTape: () => ({ data: reads.tape ? { asOf: '2026-12-07T00:00:00Z', value: reads.tape } : null, failure: null, reload: vi.fn() }),
@@ -24,6 +34,7 @@ const ticker = (last: string | null) => ({
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  setDefaultPoller(testPoller);
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -31,9 +42,16 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  setDefaultPoller(null);
 });
 const lastShown = () => {
-  act(() => root.render(<PositionLast symbol="BTC-PERP" tick="1" />));
+  act(() =>
+    root.render(
+      <TestSessionProvider value={{ userId: null, api: sessionApi }}>
+        <PositionLast symbol="BTC-PERP" tick="1" />
+      </TestSessionProvider>,
+    ),
+  );
   return host.textContent;
 };
 

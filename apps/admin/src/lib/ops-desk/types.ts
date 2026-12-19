@@ -60,6 +60,7 @@ export type RowAction =
   | 'academy.ambassador'
   | 'academy.residency'
   | 'p2p.dispute.escalate'
+  | 'p2p.dispute.sign'
   | 'pay.transfer.detail'
   | 'identity.kyc_document.open'
   | 'identity.kyc_selfie.decide'

@@ -2,29 +2,42 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setDefaultPoller, type Poller } from '../../../data/poll';
+import { savePreferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
+import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
+import { TestWalletProvider } from '../../protocol';
+import { DeskSessionLine, DeskSessionProvider } from './VenueSession';
+import { TestSessionProvider } from '../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const USER = 'u-13371';
 const OWNER = '0x1111111111111111111111111111111111111111';
 
-const world = vi.hoisted(() => ({ next: undefined as unknown, calls: [] as string[] }));
+const world = { next: undefined as unknown, calls: [] as string[] };
 const walletSign = vi.fn();
-
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => ({ ...real.currentPreferences(), timeZone: 'UTC' }) };
-});
-vi.mock('../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
-vi.mock('../../protocol', async (original) => {
-  const real = await original<typeof import('../../protocol')>();
-  return {
-    ...real,
-    useWallet: () => ({ status: 'connected', address: OWNER, guard: null, sign: walletSign }),
-    useConnectWallet: () => () => Promise.resolve({ ok: true }),
-  };
-});
+const LOADING = { status: 'loading' as const };
+const testPoller: Poller = {
+  source: (() => ({ subscribe: () => () => undefined, getSnapshot: () => LOADING })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
+const testWallet = {
+  status: 'connected' as const,
+  address: OWNER,
+  chainId: 421614,
+  guard: null,
+  connected: null,
+  wallets: [],
+  problem: null,
+  connect: async () => undefined,
+  disconnect: () => undefined,
+  switchNetwork: async () => undefined,
+  sign: walletSign,
+};
 
 const refused = { ok: false, reason: 'refused', code: 'test.not_answered', message: 'TEST: not answered here' };
 function rest(path: string): Promise<unknown> {
@@ -43,9 +56,6 @@ function rest(path: string): Promise<unknown> {
   }
   return Promise.resolve(refused);
 }
-import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
-import { DeskSessionLine, DeskSessionProvider } from './VenueSession';
-import { TestSessionProvider } from '../../session';
 
 const STATUS = {
   enabled: true,
@@ -62,6 +72,9 @@ const STATUS = {
 let host: HTMLDivElement;
 let root: Root | null = null;
 beforeEach(() => {
+  setDefaultPoller(testPoller);
+  localStorage.clear();
+  savePreferences({ timeZone: 'UTC' });
   forgetDeviceSessionKeys();
   world.next = undefined;
   world.calls = [];
@@ -73,6 +86,7 @@ afterEach(() => {
   act(() => root?.unmount());
   root = null;
   host.remove();
+  setDefaultPoller(null);
 });
 
 async function show() {
@@ -80,11 +94,13 @@ async function show() {
   const mounted = root;
   await act(async () =>
     mounted.render(
-      <TestSessionProvider value={{ userId: USER, api: { rest, call: () => Promise.resolve(refused) } }}>
-        <DeskSessionProvider owner={OWNER} status={STATUS as never}>
-          <DeskSessionLine />
-        </DeskSessionProvider>
-      </TestSessionProvider>,
+      <TestWalletProvider value={testWallet}>
+        <TestSessionProvider value={{ userId: USER, api: { rest, call: () => Promise.resolve(refused) } }}>
+          <DeskSessionProvider owner={OWNER} status={STATUS as never}>
+            <DeskSessionLine />
+          </DeskSessionProvider>
+        </TestSessionProvider>
+      </TestWalletProvider>,
     ),
   );
   await vi.waitFor(() => expect(host.querySelector('[data-testid="venue-session-start"]')).not.toBeNull());

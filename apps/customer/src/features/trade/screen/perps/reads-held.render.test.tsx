@@ -28,7 +28,6 @@ const STATUS = {
 const net = vi.hoisted(() => ({ limited: false, sent: [] as string[], held: 0 }));
 const door = vi.hoisted(() => ({ venue: null as unknown }));
 
-vi.mock('../../../../app/location', () => ({ navigate: () => undefined, useLocation: () => '/trade/perps' }));
 vi.mock('../../venue/public-reads', async (original) => ({
   ...(await original<typeof import('../../venue/public-reads')>()),
   useUnverified: () => false,
@@ -37,6 +36,7 @@ vi.mock('../../venue/public-reads', async (original) => ({
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  window.history.replaceState(null, '', '/trade/perps');
   vi.useFakeTimers({ now: new Date('2026-12-04T12:00:00Z') });
   net.limited = false;
   net.sent = [];
@@ -96,7 +96,6 @@ const render = () =>
             <RecentOrders
               owner={RECORDED_OWNER}
               fills={null}
-              test
               panel={{ venueName: 'TEST venue (testnet)', asset: 'BTC', onTrade: () => undefined }}
             />
           </section>

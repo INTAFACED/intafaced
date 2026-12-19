@@ -387,7 +387,6 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
            WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
         `;
         if ((row?.n ?? 0) > 0) return;
-        await new Promise((resolve) => setImmediate(resolve));
       }
       throw new Error('nothing ever waited on the row lock');
     }

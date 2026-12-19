@@ -98,7 +98,8 @@ describe('svc-p2p merchant console (P-ads-merchant-08)', () => {
 
   it('on a schedule, the ads are on the board inside a window and off outside it, with when that changes next', async () => {
     const offer = await sellOffer();
-    const now = new Date();
+    const [dbNow] = await sql<Array<{ now: Date }>>`SELECT now() AS now`;
+    const now = dbNow!.now;
     const { zone: tz, offsetHours } = awayFromMidnight(now);
     const today = day(local(now, offsetHours));
     const tomorrow = (today % 7) + 1;

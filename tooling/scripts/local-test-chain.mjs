@@ -568,9 +568,9 @@ async function cmdGate(state, network) {
 async function cmdFund(address, kind) {
   if (
     !/^0x[0-9a-fA-F]{40}$/.test(address ?? '') ||
-    ![undefined, 'stable', 'spam', 'venue', 'plain', 'reset', 'positions', 'bridge'].includes(kind)
+    ![undefined, 'stable', 'spam', 'venue', 'plain', 'reset', 'usdc', 'positions', 'bridge'].includes(kind)
   )
-    throw new Error('usage: fund <0x address> [stable|spam|venue|plain|reset|positions|bridge]');
+    throw new Error('usage: fund <0x address> [stable|spam|venue|plain|reset|usdc|positions|bridge]');
   const status = await chainStatus();
   if (status.chain !== 'running') {
     console.error('local-test-chain.no_chain: this stack runs no TEST chain (no anvil binary), so nothing can be funded');
@@ -595,7 +595,7 @@ if (runningAsCli) {
   else if (command === 'fund') await cmdFund(arg, extra);
   else {
     console.error(
-      'usage: local-test-chain.mjs serve | status | gate open|closed [second] | fund <address> [stable|spam|venue|plain|positions|bridge]',
+      'usage: local-test-chain.mjs serve | status | gate open|closed [second] | fund <address> [stable|spam|venue|plain|usdc|positions|bridge]',
     );
     process.exit(2);
   }

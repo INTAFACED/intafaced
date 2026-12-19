@@ -82,7 +82,6 @@ describe('native transactional P2P counter down', () => {
             { blocked: number }[]
           >`SELECT count(*)::int AS blocked FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%p2p_trades%'`;
           blocked = Boolean(row?.blocked);
-          if (!blocked) await new Promise((resolve) => setTimeout(resolve, 10));
         }
         expect(blocked).toBe(true);
       } finally {

@@ -97,7 +97,6 @@ describe('MerchantWebhookService', () => {
     const svc = new MerchantWebhookService(store, {
       retryScheduleSeconds: TEST_RETRY_SCHEDULE,
       allowLocalHttp: true,
-      disableAfterFailures: 3,
       maxAttempts: 3,
     });
     const created = await svc.registerEndpoint(MERCHANT, url);
@@ -125,7 +124,7 @@ describe('MerchantWebhookService', () => {
     expect(payload.data.payment.amount).toBe('1.1');
   });
 
-  it('retries on 5xx, then disables the endpoint after consecutive failures', async () => {
+  it('turns an endpoint off once an event ran out of tries and nothing was delivered for the set period', async () => {
     const store = new MemoryMerchantWebhookStore();
     const { url, server: s } = await listen((_req, res) => {
       res.writeHead(500);
@@ -136,9 +135,11 @@ describe('MerchantWebhookService', () => {
     const svc = new MerchantWebhookService(store, {
       retryScheduleSeconds: TEST_RETRY_SCHEDULE,
       allowLocalHttp: true,
-      disableAfterFailures: 2,
-      maxAttempts: 8,
+      disableAfterSeconds: 3_600,
+      maxAttempts: 2,
+      now: () => new Date(at),
     });
+    let at = Date.parse('2026-11-14T10:00:00.000Z');
     await svc.registerEndpoint(MERCHANT, url);
     await svc.enqueue({ type: 'payment.authorized', payment: payment({ status: 'authorized' }) });
 
@@ -146,18 +147,18 @@ describe('MerchantWebhookService', () => {
     expect(r1.failed).toBe(1);
     expect(r1.disabled).toBe(0);
 
-    for (const d of store.deliveries.values()) {
-      d.nextAttemptAt = new Date(0);
-    }
+    at += 3_600_000;
     const r2 = await svc.processDue(25);
     expect(r2.failed).toBe(1);
     expect(r2.disabled).toBe(1);
 
     const eps = await svc.listEndpoints(MERCHANT, 50);
     expect(eps[0]?.status).toBe('disabled');
-    expect(eps[0]?.disabledReason).toBe('consecutive_failures');
+    expect(eps[0]?.disabledReason).toBe('delivery_exhausted');
+    expect(store.notices).toHaveLength(1);
+    expect(store.notices[0]).toMatchObject({ merchantId: MERCHANT, kind: 'webhook_failing', subjectId: eps[0]!.id });
 
-    const dashboard = await svc.listDeliveries(MERCHANT, { status: 'failed', limit: 50 });
+    const dashboard = await svc.listDeliveries(MERCHANT, { status: 'dead', limit: 50 });
     expect(dashboard.length).toBe(1);
     expect(dashboard[0]?.lastStatusCode).toBe(500);
   });
@@ -173,7 +174,6 @@ describe('MerchantWebhookService', () => {
     const svc = new MerchantWebhookService(store, {
       retryScheduleSeconds: TEST_RETRY_SCHEDULE,
       allowLocalHttp: true,
-      disableAfterFailures: 99,
       maxAttempts: 2,
     });
     await svc.registerEndpoint(MERCHANT, url);
@@ -188,7 +188,7 @@ describe('MerchantWebhookService', () => {
     expect(dead[0]?.attempts).toBe(2);
   });
 
-  it('enableEndpoint restores active status after consecutive-failure disable', async () => {
+  it('enableEndpoint restores active status after the endpoint was turned off', async () => {
     const store = new MemoryMerchantWebhookStore();
     const { url, server: s } = await listen((_req, res) => {
       res.writeHead(500);
@@ -199,8 +199,8 @@ describe('MerchantWebhookService', () => {
     const svc = new MerchantWebhookService(store, {
       retryScheduleSeconds: TEST_RETRY_SCHEDULE,
       allowLocalHttp: true,
-      disableAfterFailures: 1,
-      maxAttempts: 8,
+      disableAfterSeconds: 0,
+      maxAttempts: 1,
     });
     const created = await svc.registerEndpoint(MERCHANT, url);
     await svc.enqueue({ type: 'payment.authorized', payment: payment({ status: 'authorized' }) });
@@ -228,7 +228,6 @@ describe('MerchantWebhookService', () => {
     const svc = new MerchantWebhookService(store, {
       retryScheduleSeconds: TEST_RETRY_SCHEDULE,
       allowLocalHttp: true,
-      disableAfterFailures: 8,
       maxAttempts: 8,
     });
     const created = await svc.registerEndpoint(MERCHANT, url);
@@ -275,7 +274,7 @@ describe('MerchantWebhookService — SSRF guard', () => {
 
   async function seed(svc: MerchantWebhookService, store: MemoryMerchantWebhookStore, url: string) {
     const id = '55555555-5555-4555-8555-555555555555';
-    await store.insertEndpoint({ id, merchantId: MERCHANT, url, secretHash: 'h', secretEncrypted: 'x'.repeat(64) });
+    await store.insertEndpoint({ id, merchantId: MERCHANT, url, secretHash: 'h', secret: 'x'.repeat(64) });
     await svc.enqueue({ type: 'payment.captured', payment: payment() });
     for (const d of store.deliveries.values()) d.nextAttemptAt = new Date(0);
     return id;
@@ -304,8 +303,8 @@ describe('MerchantWebhookService — SSRF guard', () => {
       retryScheduleSeconds: TEST_RETRY_SCHEDULE,
       transport,
       resolver: publicResolver,
-      disableAfterFailures: 2,
-      maxAttempts: 8,
+      disableAfterSeconds: 0,
+      maxAttempts: 2,
     });
     const id = await seed(svc, store, 'http://169.254.169.254/latest/meta-data/');
 
@@ -320,7 +319,7 @@ describe('MerchantWebhookService — SSRF guard', () => {
     const r2 = await svc.processDue(25);
     expect(r2).toEqual({ delivered: 0, failed: 1, unknown: 0, disabled: 1 });
     expect(store.endpoints.get(id)?.status).toBe('disabled');
-    expect(store.endpoints.get(id)?.disabledReason).toBe('consecutive_failures');
+    expect(store.endpoints.get(id)?.disabledReason).toBe('delivery_exhausted');
     expect(calls).toHaveLength(0);
   });
 
@@ -382,7 +381,8 @@ describe('MerchantWebhookService — SSRF guard', () => {
       retryScheduleSeconds: TEST_RETRY_SCHEDULE,
       transport,
       resolver: publicResolver,
-      disableAfterFailures: 1,
+      disableAfterSeconds: 0,
+      maxAttempts: 1,
     });
     const id = await seed(svc, store, 'https://merchant.example/hook');
 
@@ -445,7 +445,7 @@ describe('MerchantWebhookService — one delivery deadline (DNS + connect + head
       merchantId: MERCHANT_ID,
       url: 'https://merchant.example/hook',
       secretHash: 'h',
-      secretEncrypted: 'x'.repeat(64),
+      secret: 'x'.repeat(64),
     });
     await svc.enqueue({ type: 'payment.captured', payment: payment() });
     for (const d of store.deliveries.values()) d.nextAttemptAt = new Date(0);
@@ -468,7 +468,8 @@ describe('MerchantWebhookService — one delivery deadline (DNS + connect + head
       retryScheduleSeconds: TEST_RETRY_SCHEDULE,
       transport,
       resolver: hung,
-      disableAfterFailures: 1,
+      disableAfterSeconds: 0,
+      maxAttempts: 1,
     });
     await seedOne(svc, store);
 
@@ -529,7 +530,7 @@ describe('MerchantWebhookService — J-developer-10 subscriptions, retry policy,
   const resolver: WebhookResolver = async () => [{ address: PUBLIC, family: 4 }];
   const URL_A = 'https://receiver.merchant.example/hook';
 
-  function harness(script: Array<number | 'hang'>, opts: { schedule?: readonly number[] | null } = {}) {
+  function harness(script: Array<number | 'hang'>, opts: { schedule?: readonly number[] | null; disableAfterSeconds?: number } = {}) {
     let at = new Date('2026-11-14T10:00:00.000Z').getTime();
     const now = () => new Date(at);
     const posts: PinnedPostRequest[] = [];
@@ -541,7 +542,13 @@ describe('MerchantWebhookService — J-developer-10 subscriptions, retry policy,
     };
     const store = new MemoryMerchantWebhookStore();
     const schedule = opts.schedule === undefined ? [5, 10, 20] : opts.schedule;
-    const svc = new MerchantWebhookService(store, { now, transport, resolver, retryScheduleSeconds: schedule });
+    const svc = new MerchantWebhookService(store, {
+      now,
+      transport,
+      resolver,
+      retryScheduleSeconds: schedule,
+      disableAfterSeconds: opts.disableAfterSeconds,
+    });
     const advance = (ms: number) => {
       at += ms;
     };
@@ -553,7 +560,7 @@ describe('MerchantWebhookService — J-developer-10 subscriptions, retry policy,
     eventTypes?: Array<'payment.authorized' | 'payment.captured' | 'payment.refunded' | 'payment.failed'>,
   ) {
     const id = '55555555-5555-4555-8555-' + String(store.endpoints.size).padStart(12, '0');
-    await store.insertEndpoint({ id, merchantId: MERCHANT, url: URL_A, secretHash: 'h', secretEncrypted: 'a'.repeat(64), eventTypes });
+    await store.insertEndpoint({ id, merchantId: MERCHANT, url: URL_A, secretHash: 'h', secret: 'a'.repeat(64), eventTypes });
     return id;
   }
 
@@ -624,6 +631,70 @@ describe('MerchantWebhookService — J-developer-10 subscriptions, retry policy,
     expect(store.endpoints.get(id)?.status).toBe('disabled');
     expect(store.endpoints.get(id)?.disabledReason).toBe('receiver_gone');
     expect([...store.deliveries.values()][0]?.status).toBe('dead');
+  });
+
+  const paymentNo = (n: number) => payment({ id: `44444444-4444-4444-8444-${String(n).padStart(12, '0')}` });
+  const eventNo = (n: number) => `payment.captured:${paymentNo(n).id}`;
+
+  // Catches: a one-minute outage turning a merchant's endpoint off for good; no type or constraint holds a rate.
+  it('#16091 five failures in one minute leave the endpoint on, and every event is delivered once it recovers', async () => {
+    const { store, svc, posts, advance } = harness([500, 500, 500, 500, 500], { schedule: [60], disableAfterSeconds: 3_600 });
+    const id = await endpointFor(store);
+    for (let n = 0; n < 5; n += 1) {
+      await svc.enqueue({ type: 'payment.captured', payment: paymentNo(n) });
+      expect(await svc.processDue(25)).toEqual({ delivered: 0, failed: 1, unknown: 0, disabled: 0 });
+      advance(12_000);
+    }
+    expect(store.endpoints.get(id)).toMatchObject({ status: 'active', consecutiveFailures: 5 });
+    advance(60_000);
+    expect((await svc.processDue(25)).delivered).toBe(5);
+    expect(posts.slice(5).map((p) => p.headers['x-intafaced-event-id'])).toEqual([0, 1, 2, 3, 4].map(eventNo));
+    expect(store.endpoints.get(id)).toMatchObject({ status: 'active', consecutiveFailures: 0, failingSince: null });
+    expect(store.notices).toEqual([]);
+  });
+
+  // Catches: an event dropped because it happened while the endpoint was off: no row existed to send later.
+  it('#16091 events that happen while an endpoint is off wait and are sent once it is turned on again', async () => {
+    const { store, svc, posts } = harness([410]);
+    const id = await endpointFor(store);
+    await svc.enqueue({ type: 'payment.captured', payment: paymentNo(0) });
+    await svc.processDue(25);
+    expect(store.notices.map((n) => n.body)).toEqual([expect.stringContaining('HTTP 410')]);
+    expect(await svc.enqueue({ type: 'payment.captured', payment: paymentNo(1) })).toBe(1);
+    expect(await svc.processDue(25)).toEqual({ delivered: 0, failed: 0, unknown: 0, disabled: 0 });
+    expect(posts).toHaveLength(1);
+    await svc.enableEndpoint(MERCHANT, id);
+    expect((await svc.processDue(25)).delivered).toBe(1);
+    expect(posts[1]!.headers['x-intafaced-event-id']).toBe(eventNo(1));
+  });
+
+  // Catches: an event out of tries turning the endpoint off too early, or at all while the owner's period is blank.
+  it.each([
+    ['the period is blank', undefined, 1_000_000_000],
+    ['a delivery got through inside the period', 3_600, 3_599_000],
+  ])('#16091 an event that ran out of tries leaves the endpoint on when %s', async (_why, disableAfterSeconds, wait) => {
+    const { store, svc, advance } = harness([500, 200, 500, 500], { schedule: [1], disableAfterSeconds });
+    const id = await endpointFor(store);
+    await svc.enqueue({ type: 'payment.captured', payment: paymentNo(0) });
+    await svc.processDue(25);
+    advance(3_600_000);
+    expect((await svc.processDue(25)).delivered).toBe(1);
+    await svc.enqueue({ type: 'payment.captured', payment: paymentNo(1) });
+    await svc.processDue(25);
+    advance(wait);
+    expect(await svc.processDue(25)).toEqual({ delivered: 0, failed: 1, unknown: 0, disabled: 0 });
+    expect([...store.deliveries.values()][1]?.status).toBe('dead');
+    expect(store.endpoints.get(id)?.status).toBe('active');
+  });
+
+  // Catches: one hung receiver holding every merchant's events up for its whole backlog.
+  it('#16091 a receiver that hangs is tried once a pass, and its other events keep their tries', async () => {
+    const { store, svc, posts } = harness(['hang', 200]);
+    await endpointFor(store);
+    for (const n of [0, 1, 2]) await svc.enqueue({ type: 'payment.captured', payment: paymentNo(n) });
+    expect(await svc.processDue(25)).toEqual({ delivered: 0, failed: 0, unknown: 1, disabled: 0 });
+    expect(posts).toHaveLength(1);
+    expect([...store.deliveries.values()].map((d) => d.attempts)).toEqual([1, 0, 0]);
   });
 
   it('#5 while a rolled secret overlaps, the header carries two signatures and either secret verifies; after, only the new one', async () => {
@@ -727,7 +798,7 @@ describe('MerchantWebhookService — J-developer-10 subscriptions, retry policy,
       resolver,
       retryScheduleSeconds: [5],
       maxAttempts: 1,
-      disableAfterFailures: 1,
+      disableAfterSeconds: 0,
     });
     await svc.enqueue({ type: 'payment.captured', payment: payment() });
     const [delivery] = [...store.deliveries.values()];

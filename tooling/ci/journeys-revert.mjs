@@ -5,13 +5,14 @@ import { appendFileSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeF
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { JOURNEYS_ARTIFACT, JOURNEYS_WORKFLOW, stepStates } from './post-merge-trust.mjs';
+import { JOURNEYS_ARTIFACT, JOURNEYS_WORKFLOW, MONEY_FLAKY_CAUSE_NOTE, newestArtifacts, stepStates } from './post-merge-trust.mjs';
 import { journeyTouch } from './journey-touch.mjs';
 import { SUBSCRIBES, loadMap, runsBehind } from './journey-reach-map.mjs';
 import { gateFilesTouched } from '../scripts/gate-files.mjs';
 import { parseJobs, parseTests } from './bisect-main.mjs';
 import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH } from './exact-revert.mjs';
 import { BASELINE_PATH, moneyGuardAt } from './journey-verdict.mjs';
+import { nightSteps } from './night-tests.mjs';
 import { budgetLine, isBudgetResponse } from './api-budget.mjs';
 import { githubFetch } from './github-fetch.mjs';
 
@@ -222,9 +223,18 @@ export const shardOf = (name) =>
 
 export const joinReports = (reports) => ({ suites: reports.flatMap((r) => r?.suites ?? []) });
 
+export async function runArtifacts(gh, repo, runId) {
+  const all = [];
+  for (let page = 1; ; page++) {
+    const { json } = await gh('GET', `/repos/${repo}/actions/runs/${runId}/artifacts?per_page=100&page=${page}`);
+    if (!Array.isArray(json?.artifacts)) return [];
+    all.push(...json.artifacts);
+    if (json.artifacts.length < 100) return newestArtifacts(all);
+  }
+}
+
 async function runReport(gh, repo, runId, token, { partial = false, shards = null } = {}) {
-  const { json } = await gh('GET', `/repos/${repo}/actions/runs/${runId}/artifacts?per_page=100`);
-  const live = (json?.artifacts ?? []).filter((a) => !a.expired);
+  const live = await runArtifacts(gh, repo, runId);
   const artifact = shards ? null : live.find((a) => a.name === JOURNEYS_ARTIFACT);
   if (artifact) return artifactReport(artifact, runId, token);
   if (!partial && !shards) return null;
@@ -236,8 +246,7 @@ async function runReport(gh, repo, runId, token, { partial = false, shards = nul
 }
 
 async function runLeftOut(gh, repo, runId, token) {
-  const { json } = await gh('GET', `/repos/${repo}/actions/runs/${runId}/artifacts?per_page=100`);
-  const artifact = (json?.artifacts ?? []).find((a) => !a.expired && a.name === LEAVE_OUT_ARTIFACT);
+  const artifact = (await runArtifacts(gh, repo, runId)).find((a) => a.name === LEAVE_OUT_ARTIFACT);
   if (!artifact) return new Set();
   const res = await githubFetch(artifact.archive_download_url, { headers: token ? { authorization: `Bearer ${token}` } : {} });
   if (res.status === 403 || res.status === 429) throw new Error(refusal(res, `the leave-out list of run ${runId}`));
@@ -546,9 +555,40 @@ async function trigger(env) {
     await runLeftOut(gh, repo, prevRun.id, env.GH_TOKEN),
     await passesAheadOfStricter(gh, repo, prevRun.head_sha),
   );
-  const fresh = await triggerFresh(gh, repo, { steps, run, prevRun });
+  let failed;
+  for (const { ran, steps: group } of lastRan(steps, prev, prevRun)) {
+    if (ran !== prevRun)
+      summary(await noteBreakIssues(env.GH_TOKEN, repo, nightBreakNotes({ steps: group, ran, redRun: run.id, sha: run.head_sha, repo })));
+    failed = (await triggerFresh(gh, repo, { steps: group, run, prevRun: ran })) || failed;
+  }
+  if (!steps.length) await triggerFresh(gh, repo, { steps, run, prevRun });
   const again = await rearm(env, gh, repo, { now, fresh: steps });
-  return fresh || again;
+  return failed || again;
+}
+
+export function lastRan(steps, prev, prevRun) {
+  const night = nightSteps(prev);
+  const groups = new Map();
+  for (const step of steps) {
+    const ran = night.get(step);
+    const key = ran?.sha ?? null;
+    if (!groups.has(key)) groups.set(key, { ran: ran ? { id: ran.id, head_sha: ran.sha } : prevRun, steps: [] });
+    groups.get(key).steps.push(step);
+  }
+  return [...groups.values()];
+}
+
+export function nightBreakNotes({ steps, ran, redRun, sha, repo }) {
+  const run = (id) => `[run ${id}](https://github.com/${repo}/actions/runs/${id})`;
+  return journeysOf(steps).map((journey) => {
+    const own = steps.filter((s) => s.split('#')[0] === journey);
+    return {
+      title: `${BREAK_ISSUE_PREFIX}${journey}`,
+      labels: ['regression'],
+      opens: true,
+      body: `${own.map((s) => `\`${s.replace('#', ' #')}\``).join(', ')} failed on \`${sha.slice(0, 10)}\` (${run(redRun)}). It shows a screen customers can't open yet, so it runs once a night: it last ran, and passed, on \`${ran.head_sha.slice(0, 10)}\` (${run(ran.id)}). Main bisect searches the merges between them for the one that broke it. From now on it runs after every merge again, until it passes.\n\n<!-- steps: ${own.join(', ')} -->\n_Posted by tooling/ci/journeys-revert.mjs. It closes itself when the steps pass again on main._`,
+    };
+  });
 }
 
 async function triggerFresh(gh, repo, { steps, run, prevRun }) {
@@ -616,11 +656,13 @@ async function rearm(env, gh, repo, { now, fresh }) {
       lines.push(`- ${group.join(', ')}: the red run on \`${bad.slice(0, 10)}\` or the run before it can't be read.`);
       continue;
     }
-    const { started, missed } = await startRevert(gh, repo, { good: goodRun.head_sha, bad, steps: group, redRun: redRun.id, again: true });
-    if (started.length) lines.push(`- Started the find again for ${started.join(', ')} on red run ${redRun.id}.`);
-    if (missed.length) {
-      lines.push(`- The find did not start for ${missed.join(', ')}.`);
-      failed = true;
+    for (const { ran, steps: own } of lastRan(group, await runReport(gh, repo, goodRun.id, env.GH_TOKEN), goodRun)) {
+      const { started, missed } = await startRevert(gh, repo, { good: ran.head_sha, bad, steps: own, redRun: redRun.id, again: true });
+      if (started.length) lines.push(`- Started the find again for ${started.join(', ')} on red run ${redRun.id}.`);
+      if (missed.length) {
+        lines.push(`- The find did not start for ${missed.join(', ')}.`);
+        failed = true;
+      }
     }
   }
   if (plan.spent.length)
@@ -1328,6 +1370,7 @@ async function early(env, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)
   const changed = await changedBetween(gh, repo, prevRun.head_sha, env.HEAD_SHA);
   const leftOut = await runLeftOut(gh, repo, prevRun.id, env.GH_TOKEN);
   const unproven = await passesAheadOfStricter(gh, repo, prevRun.head_sha);
+  const night = nightSteps(prev);
   const seen = new Set();
   const lines = ['### Journeys revert, as each shard ends', ''];
   const start = now();
@@ -1341,7 +1384,7 @@ async function early(env, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)
         lines.push(`- shard ${shard}: no report kept`);
         continue;
       }
-      const steps = revertSteps(prev, report, changed, leftOut, unproven);
+      const steps = revertSteps(prev, report, changed, leftOut, unproven).filter((s) => !night.has(s));
       if (!steps.length) continue;
       const { started, missed } = await startRevert(gh, repo, { good: prevRun.head_sha, bad: env.HEAD_SHA, steps, redRun: env.RUN_ID });
       const said = [
@@ -1533,12 +1576,15 @@ export function settleNotes({ steps, back, sha, runUrl, redRunUrl, at, money = {
   const head = `main's head \`${sha.slice(0, 10)}\``;
   const tail = '_Posted by tooling/ci/journeys-revert.mjs._';
   if (back === true)
-    return steps.map((step) => ({
-      title: flakyStepTitle(step),
-      labels: ['flaky'],
-      opens: true,
-      body: `\`${step.replace('#', ' #')}\` failed on main ([red run](${redRunUrl})), traced to no single merge, and passed run alone on ${head} ([settle run](${runUrl})). It is flaky, not broken: main counts it green, and it never counts as proven from the red run. Fix the race in the test or the code it checks, never by weakening the test.\n\n<!-- flaky: ${step} -->\n${(money[step] ?? true) ? `<!-- money-flaky: ${step} -->\n` : ''}${record([step])}\n${tail}`,
-    }));
+    return steps.map((step) => {
+      const isMoney = money[step] ?? true;
+      return {
+        title: flakyStepTitle(step),
+        labels: ['flaky'],
+        opens: true,
+        body: `\`${step.replace('#', ' #')}\` failed on main ([red run](${redRunUrl})), traced to no single merge, and passed run alone on ${head} ([settle run](${runUrl})). It is flaky, not broken: main counts it green, and it never counts as proven from the red run.${isMoney ? ` ${MONEY_FLAKY_CAUSE_NOTE}` : ''} Fix the race in the test or the code it checks, never by weakening the test.\n\n<!-- flaky: ${step} -->\n${isMoney ? `<!-- money-flaky: ${step} -->\n` : ''}${record([step])}\n${tail}`,
+      };
+    });
   return journeysOf(steps).map((journey) => {
     const list = steps.filter((s) => s.split('#')[0] === journey);
     const named = list.map((s) => `\`${s.replace('#', ' #')}\``).join(', ');

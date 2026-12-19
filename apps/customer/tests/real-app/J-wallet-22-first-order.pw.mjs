@@ -17,7 +17,7 @@ import { aboutYou, reachAboutYou } from './way-in.mjs';
 // before any order; it is signed with the key the person exports from their own wallet. Every figure is TEST.
 const J = 'J-wallet-22';
 const SYMBOL = 'BTC-PERP';
-const PROVIDER = 'TEST wallet provider';
+const PROVIDER = 'Passkey wallet provider';
 const run = journeyState(`${J}-first-order-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 
 /** A new TEST person through the sign-up sheet to the desk, with a wallet made and connected there; nothing traded yet. */

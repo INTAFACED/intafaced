@@ -25,7 +25,6 @@ import {
   Known,
   OutcomeLine,
   ReadProblem,
-  TestMark,
   VENUE_POLL_MS,
   useOwner,
   useVenueActions,
@@ -47,6 +46,8 @@ import {
   type ListedPlaces,
 } from './venue-desk';
 import { DeskSessionLine } from '../../venue/VenueSession';
+import { MoveFromSpending } from '../../account/MoveFromSpending';
+import { useSpendingHolds } from '../../account/spending-spaces';
 import { stamp } from '../../../../shared/time';
 
 const NOTE = { plain: 'lt-note', bad: 'lt-note lt-note-bad' } as const;
@@ -97,7 +98,6 @@ function aboveZero(amount: string): boolean {
 }
 
 export function VenueAccountPanel({
-  status,
   market,
   balances,
   onDeposit,
@@ -122,9 +122,7 @@ export function VenueAccountPanel({
   const rowOf = (asset: string) => balances?.value.find((b) => b.asset === asset) ?? null;
   return (
     <section className="lt-panel" aria-label={t('Venue account')} data-testid="venue-account">
-      <h2 className="lt-panel-title">
-        {t('Venue account')} <TestMark test={status.test} />
-      </h2>
+      <h2 className="lt-panel-title">{t('Venue account')}</h2>
       <p className="lt-note">{t('Venue account note')}</p>
       <VenueWalletRow />
       <DeskSessionLine />
@@ -248,13 +246,27 @@ export function VenueWalletRow() {
   );
 }
 
-export function DepositDialog({ route, test, onClose }: { route: DepositRoute | null; test: boolean; onClose: () => void }) {
+export function DepositDialog({
+  route,
+  owner,
+  venueName,
+  onMoved,
+  onClose,
+}: {
+  route: DepositRoute | null;
+  owner: string;
+  venueName: string;
+  onMoved: () => void;
+  onClose: () => void;
+}) {
   const { t } = spotVenueCopy.useCopy();
   const closeLabel = uiCopy.useCopy().t('closeDialog');
   const wallet = useWallet();
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState<{ good: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const spendingHolds = useSpendingHolds();
+  const [fromSpending, setFromSpending] = useState(false);
   const asset = route ? depositCoin(route) : '';
   const listed = useListed(asset, 'deposit', route?.tokenDecimals ?? 0);
   const places = route && listed !== 'loading' && listed.ok ? depositPlaces(route, listed.places) : null;
@@ -280,9 +292,15 @@ export function DepositDialog({ route, test, onClose }: { route: DepositRoute | 
   return (
     <Sheet open title={t('Deposit title')} onClose={onClose} closeLabel={closeLabel}>
       <div className="lt-stack" data-testid="venue-deposit">
-        <TestMark test={test} />
-        {route ? (
+        {route && fromSpending ? (
+          <MoveFromSpending owner={owner} venueName={venueName} onMoved={onMoved} />
+        ) : route ? (
           <>
+            {spendingHolds ? (
+              <Button tone="secondary" onClick={() => setFromSpending(true)}>
+                {t('Use spending')}
+              </Button>
+            ) : null}
             <p className="lt-note">{t('Deposit why', { asset })}</p>
             <Field
               label={t('Deposit amount', { asset })}
@@ -401,7 +419,6 @@ export function WithdrawDialog({
     <>
       <Sheet open title={t('Withdraw title')} onClose={onClose} closeLabel={closeLabel}>
         <div className="lt-stack" data-testid="venue-withdraw">
-          <TestMark test={status.test} />
           <ReadProblem failure={summary.failure} venueName={status.venue.displayName} />
           <Field
             label={t('Withdraw amount', { asset: coin })}

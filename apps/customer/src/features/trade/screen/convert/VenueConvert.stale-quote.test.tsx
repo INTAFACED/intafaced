@@ -3,9 +3,29 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueUp } from '../../venue-api';
-import type { VenueMode } from '../../use-venue-mode';
+import { setDefaultPoller, type Poller } from '../../../../data/poll';
 import { TestSessionProvider } from '../../../session';
-import { TestWalletProvider } from '../../../protocol';
+import { TestPolledProvider, TestWalletProvider } from '../../../protocol';
+import { TestVenueProvider } from '../../venue/venue.testkit';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+const LOADING_SNAPSHOT = { status: 'loading' as const };
+const testPoller: Poller = {
+  source: (() => ({ subscribe: () => () => undefined, getSnapshot: () => LOADING_SNAPSHOT })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
+beforeEach(() => {
+  setDefaultPoller(testPoller);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  setDefaultPoller(null);
+});
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const world = vi.hoisted(() => ({ balances: [] as Array<{ asset: string; free: string }> }));
@@ -30,54 +50,9 @@ const PAIRS = {
   ],
 };
 
-vi.mock('../../../protocol/wallet/use-polled', () => ({
-  usePolled: (_load: unknown, key: string) => ({
-    data: key.endsWith('venue-pairs')
-      ? PAIRS
-      : key.startsWith('trade-sheet-price:')
-        ? { value: { symbol: 'PURR-USDC', bid: '0.99', ask: '1' }, slippageCapBps: { known: true, value: '100' } }
-        : { conversions: [], orders: [] },
-    failure: null,
-    reload: () => undefined,
-  }),
-}));
-const rest = vi.hoisted(() => {
-  const fn: (...args: unknown[]) => Promise<unknown> = async () => undefined;
-  return { fn };
-});
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  return {
-    ...real,
-    VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    WalletBar: () => null,
-    useOwner: () => OWNER,
-    useTradingAddress: () => OWNER,
-    useOwnMadeWalletConnectedOnEveryDevice: () => undefined,
-    useWhenConnected: () => (send: () => unknown) => send(),
-    useVenueActions: () => ({ run: vi.fn(), resend: vi.fn() }),
-    useDeskSigning: () => null,
-    useVenueApi: () => ({}),
-    useVenueAccount: () => ({
-      balances: { data: { value: world.balances }, failure: null, reload: () => undefined },
-      openOrders: { data: { value: [] }, failure: null, reload: () => undefined },
-      reload: () => undefined,
-    }),
-  };
-});
-vi.mock('../../use-venue-mode', () => ({ useVenueMode: () => mode }));
-vi.mock('../../account/AccountMode', async (original) => ({
-  ...(await original<typeof import('../../account/AccountMode')>()),
-  useAccountMode: () => ({ state: 'reading' }),
-}));
-vi.mock('../../../../data', async (original) => ({
-  ...(await original<typeof import('../../../../data')>()),
-  useVenueTickers: () => ({ status: 'loading' }),
-}));
-vi.mock('../../venue/VenueSession', () => ({
-  VenueSessionPanel: () => null,
-  useDeskSession: () => ({ signing: null }),
-}));
+const rest = {
+  fn: (async () => undefined) as (...args: unknown[]) => Promise<unknown>,
+};
 vi.mock('../futures/VenueProtect', () => ({ useExitSigner: () => null }));
 vi.mock('../desk/VenueAccountPanel', () => ({ DepositDialog: () => <div data-testid="venue-deposit" /> }));
 
@@ -96,11 +71,16 @@ afterEach(() => {
   host.remove();
 });
 
-const status = { available: true, test: true, deposit: null } as Partial<VenueUp> as VenueUp;
-const mode: Extract<VenueMode, { mode: 'on' }> = { mode: 'on', status, reload: () => undefined };
+const status = {
+  enabled: true,
+  available: true,
+  test: true,
+  deposit: null,
+  venue: { id: 'test-hl', displayName: 'TEST venue' },
+} as Partial<VenueUp> as VenueUp;
 
 const quoteFor = (spend: string, quoteKey: string) => {
-  const now = Date.now();
+  const now = TEST_NOW_MS;
   return {
     quoteId: quoteKey,
     venueId: 'test-hl',
@@ -152,11 +132,43 @@ describe('Convert: the amount is edited while its price is asked', () => {
     };
     await act(async () =>
       root.render(
-        <TestWalletProvider value={{ status: 'connected', address: OWNER, chainId: null, guard: null, wallets: [], sign: vi.fn() }}>
-          <TestSessionProvider value={{ userId: 'u-test', api: { rest: (...args: unknown[]) => rest.fn(...args) } }}>
-            <ConvertScreen path="/trade/convert" search="" params={{}} />
-          </TestSessionProvider>
-        </TestWalletProvider>,
+        <TestPolledProvider
+          value={(_load, key) => ({
+            data: (key.startsWith('account-mode:')
+              ? null
+              : key.endsWith('venue-pairs')
+                ? PAIRS
+                : key.startsWith('trade-sheet-price:')
+                  ? { value: { symbol: 'PURR-USDC', bid: '0.99', ask: '1' }, slippageCapBps: { known: true, value: '100' } }
+                  : { conversions: [], orders: [] }) as never,
+            failure: null,
+            reload: () => undefined,
+          })}
+        >
+          <TestWalletProvider value={{ status: 'connected', address: OWNER, chainId: null, guard: null, wallets: [], sign: vi.fn() }}>
+            <TestVenueProvider
+              owner={OWNER}
+              api={{}}
+              actions={{ run: vi.fn(), resend: vi.fn() }}
+              account={{
+                balances: { data: { value: world.balances }, failure: null, reload: () => undefined },
+                openOrders: { data: { value: [] }, failure: null, reload: () => undefined },
+              }}
+            >
+              <TestSessionProvider
+                value={{
+                  userId: 'u-test',
+                  api: {
+                    rest: (path: unknown, ...args: unknown[]) =>
+                      path === '/venue/status' ? Promise.resolve({ ok: true, data: status }) : rest.fn(path, ...args),
+                  },
+                }}
+              >
+                <ConvertScreen path="/trade/convert" search="" params={{}} />
+              </TestSessionProvider>
+            </TestVenueProvider>
+          </TestWalletProvider>
+        </TestPolledProvider>,
       ),
     );
     await act(async () => type('500'));

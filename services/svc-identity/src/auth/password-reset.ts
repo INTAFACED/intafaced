@@ -6,6 +6,7 @@ import { AuthError } from './auth-service.js';
 import { checkMailSourceCap, lockMailSource, mailSourceHash, publishedSourceRateMax, recordMailSourceAttempt } from './mail-source-cap.js';
 import { maskEmail } from '../ops/account-directory.js';
 import { recordPasswordChange } from './password-changed-notice.js';
+import { recordPasswordRenewedByMail } from './freeze-link.js';
 import { assertNotSecurityLocked } from './security-lock.js';
 import {
   assertPasswordNotBreached,
@@ -59,6 +60,7 @@ export type MailPurpose =
   | 'factor-changed'
   | 'support-recovery'
   | 'support-recovery-used'
+  | 'self-freeze-lift-asked'
   | 'appeal-decided'
   | 'receive-contact-code'
   | 'staff-invite';
@@ -293,6 +295,7 @@ const SECURITY_NOTICES = new Set([
   'mfa-reset-completed',
   'factor-changed',
   'support-recovery-used',
+  'self-freeze-lift-asked',
 ]);
 
 export async function relayMailOutbox(
@@ -480,6 +483,7 @@ export async function completePasswordReset(
       `;
       if (!proof[0]) throw new AuthError(INVALID_PROOF, 'auth.reset_proof_invalid');
       await tx`UPDATE users SET password_hash = ${nextHash}, password_set = true, updated_at = now() WHERE id = ${user.id}`;
+      await recordPasswordRenewedByMail(tx, user.id);
       await tx`
         UPDATE auth_flows SET status = 'consumed', consumed_at = ${deps.now()}
         WHERE user_id = ${user.id} AND kind = 'password_reset' AND consumed_at IS NULL

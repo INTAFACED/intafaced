@@ -3,7 +3,6 @@ import { Button, Segmented } from '@intafaced/ui/lit';
 import { DecimalInput, KeyValue } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../../shared/money';
 import type { VenueMarket } from '../../venue-api';
-import { TestMark } from '../../venue/VenueKit';
 import { fractionDigits } from '../../../../data/decimal';
 import { fmtPctPoints, fmtPrice } from '../../../../data/format';
 import { calculateVenueMargin, type VenueCalcResult } from './venue-calculator-logic';
@@ -16,7 +15,6 @@ export function VenueCalculator({
   builderFeeBps,
   crossAvailable = null,
   reading = false,
-  test,
 }: {
   market: VenueMarket;
   venueName: string;
@@ -87,9 +85,7 @@ export function VenueCalculator({
   return (
     <section aria-label={t('Heading')} data-testid="venue-calculator" className="lt-stack">
       <div>
-        <h3 className="lt-panel-title">
-          {t('Heading')} <TestMark test={test} />
-        </h3>
+        <h3 className="lt-panel-title">{t('Heading')}</h3>
         <p className="lt-note">{t('Intro', { venue: venueName })}</p>
       </div>
       <form

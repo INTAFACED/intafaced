@@ -1,7 +1,7 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell" tabindex="-1">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
@@ -15,8 +15,10 @@
 </a>
 <nav aria-label="Main navigation">
 <a href="/home">Home</a>
+<a href="/trade">Trade</a>
 <a href="/money">Money</a>
 <a href="/uc/account" aria-current="page">Account</a>
+<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
 <span class="app-topbar-l__space">
 </span>
@@ -40,11 +42,6 @@
 <span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
 </span>
 </button>
-<a class="app-key app-key--lime" href="/trade/futures">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>Trade</a>
 <div class="tb-account">
 <button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">TE</span>
@@ -70,18 +67,16 @@
 <div class="app-grid">
 <div class="app-c12 app-pagehead app-only-l">
 <h1 class="app-title">API keys</h1>
-<span class="app-label app-t2">Keys your own programs trade with.</span>
-<span class="app-label app-t3">3 of 3 keys</span>
 </div>
 <div class="app-c8 app-stack app-stack--col">
-<section class="app-panel" data-testid="security__card" aria-labelledby="api-keys-cap">
+<section class="app-ledger-list" data-testid="security__card" aria-labelledby="api-keys-cap">
 <div class="app-panel__head">
 <h2 class="app-head" id="api-keys-cap">Keys on this account</h2>
 <button type="button" class="app-key app-key--quiet">Revoke all keys</button>
 </div>
-<p class="app-pline app-pline--top">
-<span id="api-keys-cap-reason" role="status">3 of 3 keys in use. Revoked and ended keys do not count. This account holds as many keys as it may. Revoke one to make another.</span>
-</p>
+<div id="api-keys-cap-reason" role="status">
+<p class="app-pline app-pline--top">3 of 3 keys in use. Revoked and ended keys do not count.</p> <p class="app-pline">This account holds as many keys as it may. Revoke one to make another.</p>
+</div>
 <div class="app-only-p">
 <ul class="app-rows" aria-label="Keys on this account">
 <li>
@@ -96,13 +91,17 @@
 <span class="app-row__name">
 <bdi lang="und">Grid bot</bdi>
 </span>
-<span class="app-row__sub">Read and trade</span>
+<span class="app-row__sub">
+<code lang="und">ifc_7Qd2f3</code>
+</span>
 </span>
 <span class="app-row__end">
-<code lang="und" class="app-row__note">ifc_7Qd2f3</code>
+<span class="app-row__value app-num">
 <span class="app-state app-state--done">
 <span class="app-state__dot" aria-hidden="true">
 </span>Active</span>
+</span>
+<span class="app-row__note app-num">Read and trade</span>
 </span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -124,13 +123,17 @@
 <span class="app-row__name">
 <bdi lang="und">Tax export</bdi>
 </span>
-<span class="app-row__sub">Read only</span>
+<span class="app-row__sub">
+<code lang="und">ifc_2Mx99b</code>
+</span>
 </span>
 <span class="app-row__end">
-<code lang="und" class="app-row__note">ifc_2Mx99b</code>
+<span class="app-row__value app-num">
 <span class="app-state app-state--done">
 <span class="app-state__dot" aria-hidden="true">
 </span>Active</span>
+</span>
+<span class="app-row__note app-num">Read only</span>
 </span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -152,13 +155,17 @@
 <span class="app-row__name">
 <bdi lang="und">My assistant</bdi>
 </span>
-<span class="app-row__sub">Read and trade</span>
+<span class="app-row__sub">
+<code lang="und">ifc_K41p0e</code>
+</span>
 </span>
 <span class="app-row__end">
-<code lang="und" class="app-row__note">ifc_K41p0e</code>
+<span class="app-row__value app-num">
 <span class="app-state app-state--done">
 <span class="app-state__dot" aria-hidden="true">
 </span>Active</span>
+</span>
+<span class="app-row__note app-num">Read and trade</span>
 </span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -181,15 +188,19 @@
 <bdi lang="und">bot-old</bdi>
 </span>
 <span class="app-row__sub">
-<span>Revoked by you: <bdi lang="und">Leaked in a log</bdi>
-</span>
+<code lang="und">ifc_9Tz0c1</code>
 </span>
 </span>
 <span class="app-row__end">
-<code lang="und" class="app-row__note">ifc_9Tz0c1</code>
+<span class="app-row__value app-num">
 <span class="app-state app-state--plain">
 <span class="app-state__dot" aria-hidden="true">
 </span>Revoked</span>
+</span>
+<span class="app-row__note app-num">
+<span>Revoked by you: <bdi lang="und">Leaked in a log</bdi>
+</span>
+</span>
 </span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -399,7 +410,7 @@
 </table>
 </div>
 </section>
-<section class="app-panel" data-testid="api-keys__usage" aria-labelledby="api-keys-usage">
+<section class="app-ledger-list" data-testid="api-keys__usage" aria-labelledby="api-keys-usage">
 <div class="app-panel__head">
 <h2 class="app-head" id="api-keys-usage">Usage</h2>
 <button type="button" class="app-key app-key--quiet">
@@ -426,7 +437,7 @@
 <time datetime="2026-10-21T12:00:00.000Z">As of 12:00 UTC.</time>
 </p>
 </section>
-<section class="app-panel" data-testid="api-keys__call-log" aria-labelledby="api-keys-calls">
+<section class="app-ledger-list" data-testid="api-keys__call-log" aria-labelledby="api-keys-calls">
 <div class="app-panel__head">
 <h2 class="app-head" id="api-keys-calls">Call log</h2>
 <button type="button" class="app-key app-key--quiet">All calls</button>
@@ -442,15 +453,22 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">
-<code lang="und">POST /api/v1/orders</code>
+<bdi lang="und">Grid bot</bdi>
 </span>
 <span class="app-row__sub">
-<bdi lang="und">Grid bot</bdi> · <time datetime="2026-10-21T11:58:02.000Z">Today, 11:58:02</time>
+<code lang="und">POST /api/v1/orders</code>
 </span>
 </span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
 <span class="app-state app-state--done">
 <span class="app-state__dot" aria-hidden="true">
 </span>Done</span>
+</span>
+<span class="app-row__note app-num">
+<time datetime="2026-10-21T11:58:02.000Z">Today, 11:58:02</time>
+</span>
+</span>
 </div>
 </li>
 <li>
@@ -463,15 +481,22 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">
+<bdi lang="und">Grid bot</bdi>
+</span>
+<span class="app-row__sub">
 <code lang="und">DELETE /api/v1/orders</code>
 </span>
-<span class="app-row__sub">
-<bdi lang="und">Grid bot</bdi> · <time datetime="2026-10-21T11:58:01.000Z">Today, 11:58:01</time>
 </span>
-</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
 <span class="app-state app-state--done">
 <span class="app-state__dot" aria-hidden="true">
 </span>Done</span>
+</span>
+<span class="app-row__note app-num">
+<time datetime="2026-10-21T11:58:01.000Z">Today, 11:58:01</time>
+</span>
+</span>
 </div>
 </li>
 <li>
@@ -484,15 +509,22 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">
-<code lang="und">POST /api/v1/orders</code>
+<bdi lang="und">My assistant</bdi>
 </span>
 <span class="app-row__sub">
-<bdi lang="und">My assistant</bdi> · <time datetime="2026-10-21T11:57:44.000Z">Today, 11:57:44</time>
+<code lang="und">POST /api/v1/orders</code>
 </span>
 </span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
 <span class="app-state app-state--plain">
 <span class="app-state__dot" aria-hidden="true">
 </span>Over limit</span>
+</span>
+<span class="app-row__note app-num">
+<time datetime="2026-10-21T11:57:44.000Z">Today, 11:57:44</time>
+</span>
+</span>
 </div>
 </li>
 <li>
@@ -505,22 +537,29 @@
 </span>
 <span class="app-row__main">
 <span class="app-row__name">
-<code lang="und">GET /api/v1/history</code>
+<bdi lang="und">Tax export</bdi>
 </span>
 <span class="app-row__sub">
-<bdi lang="und">Tax export</bdi> · <time datetime="2026-10-20T08:00:00.000Z">Yesterday, 08:00:00</time>
+<code lang="und">GET /api/v1/history</code>
 </span>
 </span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
 <span class="app-state app-state--done">
 <span class="app-state__dot" aria-hidden="true">
 </span>Done</span>
+</span>
+<span class="app-row__note app-num">
+<time datetime="2026-10-20T08:00:00.000Z">Yesterday, 08:00:00</time>
+</span>
+</span>
 </div>
 </li>
 </ul>
 </section>
 </div>
 <div class="app-c4 app-stack app-stack--col">
-<section class="app-panel" data-testid="security__card" aria-labelledby="api-keys-safety">
+<section class="app-ledger-list" data-testid="security__card" aria-labelledby="api-keys-safety">
 <div class="app-panel__head">
 <h2 class="app-head" id="api-keys-safety">Keeping a key safe</h2>
 </div>
@@ -579,15 +618,25 @@
 </li>
 </ul>
 </section>
-<section class="app-panel" data-testid="security__card" aria-labelledby="api-keys-apps">
+<section class="app-ledger-list" data-testid="security__card" aria-labelledby="api-keys-apps">
 <div class="app-panel__head">
 <h2 class="app-head" id="api-keys-apps">Connected apps</h2>
 </div>
-<div class="app-note">
-<span class="app-note__name">No connected apps. This platform gives no outside app access to an account, so there is none to remove. Your own programs use the API keys on this page.</span>
-</div>
+<details class="app-keys__choice">
+<summary class="app-row">
+<span class="app-row__main">No connected apps.</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</summary>
+<p class="app-pline">This platform gives no outside app access to an account, so there is none to remove.</p>
+<p class="app-pline">Your own programs use API keys.</p>
+</details>
 </section>
-<section class="app-panel" data-testid="api-keys__limits" aria-labelledby="api-keys-limits">
+<section class="app-ledger-list" data-testid="api-keys__limits" aria-labelledby="api-keys-limits">
 <div class="app-panel__head">
 <h2 class="app-head" id="api-keys-limits">Limits</h2>
 </div>
@@ -613,7 +662,7 @@
 <time datetime="2026-10-21T12:00:00.000Z">As of 12:00 UTC.</time> <a class="app-link" href="/developers/rate-limits">Ask for more in Developers.</a>
 </p>
 </section>
-<section class="app-panel" data-testid="api-version" aria-labelledby="api-version-title">
+<section class="app-ledger-list" data-testid="api-version" aria-labelledby="api-version-title">
 <div class="app-panel__head">
 <h2 class="app-head" id="api-version-title">API version</h2>
 </div>
@@ -695,7 +744,7 @@
 <path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
 </path>
 </svg>Home</a>
-<a href="/trade/futures">
+<a href="/trade">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>

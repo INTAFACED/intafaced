@@ -384,7 +384,7 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
       at: 't',
     });
   const passed = settle(true);
-  const marked = settleNotes({
+  const settled = settleNotes({
     steps: ['J-a-01#2', 'J-b-01#1', 'J-c-01#1'],
     back: true,
     sha: A,
@@ -392,16 +392,27 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
     redRunUrl: 'https://x/actions/runs/42',
     at: 't',
     money: { 'J-a-01#2': true, 'J-b-01#1': false },
-  }).map((n) => /<!-- money-flaky: (\S+) -->/.exec(n.body)?.[1] ?? null);
+  });
+  const marked = settled.map((n) => /<!-- money-flaky: (\S+) -->/.exec(n.body)?.[1] ?? null);
   eq(
     marked,
     ['J-a-01#2', null, 'J-c-01#1'],
     'a money step (or one the guard does not know) is marked money-flaky; a non-money step is not',
   );
+  eq(
+    settled.map((n) => /failure screenshot.*write the cause/i.test(n.body)),
+    [true, false, true],
+    'settled flaky money steps tell the builder to read the failure screenshot and write the cause; non-money steps do not',
+  );
   const guard = moneyGuardAt('.');
   eq(guard['J-cex-spot-01#8'], true, "the guard at this checkout calls J-cex-spot-01 #8 money, as main's verdict did");
   const real = settleNotes({ steps: ['J-cex-spot-01#8'], back: true, sha: A, runUrl: 'u', redRunUrl: 'r', at: 't', money: guard })[0].body;
   eq(real.includes('<!-- money-flaky: J-cex-spot-01#8 -->'), true, "#8379's step, settled flaky, opens marked money-flaky");
+  eq(
+    /failure screenshot.*write the cause/i.test(real),
+    true,
+    'a real money step settled flaky tells the builder to read the failure screenshot and write the cause',
+  );
   eq(
     passed.map((n) => [n.title, n.labels, n.opens]),
     [
@@ -975,4 +986,27 @@ test("journeys-revert: a pass ahead of the baseline's stricter test starts no fi
     ['J-derivatives-07#5', 'J-derivatives-07#6', 'J-derivatives-07#7'],
     'planted fault: without it, the pass from before the stricter test starts finds for the unbuilt steps',
   );
+});
+
+// Catches: main's re-run judged on its older report: GitHub lists a run's artifacts by id, highest first, 100 to a page, so a
+// newest result with a low id is on the second page (run 50377920155 has 111, and three shards only there).
+test("journeys-revert: a run's newest report is read from every page of its artifacts", async () => {
+  const art = (id, name, at) => ({ id, name, created_at: `2026-12-18T${at}:00Z` });
+  const all = [
+    art(999, 'real-app-journeys', '20:27'),
+    ...Array.from({ length: 99 }, (_, i) => art(900 - i, `real-app-journeys-shard-${i + 1}`, '20:20')),
+    art(5, 'real-app-journeys', '20:49'),
+  ];
+  const asked = [];
+  const gh = async (_method, path) => {
+    const page = Number(new URL(path, 'https://x').searchParams.get('page') ?? 1);
+    asked.push(page);
+    return { status: 200, json: { total_count: all.length, artifacts: all.slice((page - 1) * 100, page * 100) } };
+  };
+  const live = await revert.runArtifacts(gh, 'o/r', 1);
+  assert.equal(live.find((a) => a.name === 'real-app-journeys').id, 5);
+  assert.equal(live.length, 100);
+  assert.deepEqual(asked, [1, 2]);
+  const cut = async (method, path) => (path.endsWith('page=2') ? { status: 500, json: null } : gh(method, path));
+  assert.deepEqual(await revert.runArtifacts(cut, 'o/r', 1), [], 'half a list is no list: an older report is never read for it');
 });

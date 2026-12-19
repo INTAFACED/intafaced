@@ -145,7 +145,8 @@ if (!available) {
     expect(standing.state).toBe('active');
     if (standing.state !== 'active') return;
     expect(standing.endsAt.getTime() - standing.lastActivityAt.getTime()).toBe(30 * DAY * 1000);
-    expect(Math.abs(standing.endsAt.getTime() - (Date.now() + 20 * DAY * 1000))).toBeLessThan(60_000);
+    const [dbNow] = await db.sql<Array<{ now: Date }>>`SELECT now() AS now`;
+    expect(Math.abs(standing.endsAt.getTime() - (dbNow!.now.getTime() + 20 * DAY * 1000))).toBeLessThan(60_000);
     expect(await lapse(5 * DAY).sweep()).toHaveLength(1);
   });
 
@@ -166,7 +167,8 @@ if (!available) {
     await lapse().recordFeeEvent(FRIEND);
     expect(await lapse().sweep()).toEqual([]);
     const standing = await lapse().standingOf(FRIEND);
-    expect(standing.state === 'active' && Math.abs(standing.lastActivityAt.getTime() - Date.now())).toBeLessThan(60_000);
+    const [dbNow] = await db.sql<Array<{ now: Date }>>`SELECT now() AS now`;
+    expect(standing.state === 'active' && Math.abs(standing.lastActivityAt.getTime() - dbNow!.now.getTime())).toBeLessThan(60_000);
     await db.sql`UPDATE referral_activity SET last_fee_at = now() + interval '1 hour' WHERE user_id = ${FRIEND}`;
     await lapse().recordFeeEvent(FRIEND);
     const [row] = await db.sql`SELECT last_fee_at > now() AS ahead FROM referral_activity WHERE user_id = ${FRIEND}`;
@@ -187,7 +189,8 @@ if (!available) {
     expect(await lapse().sweep()).toEqual([]);
     expect(await edgeOf(FRIEND)).toMatchObject({ referrer_id: REFERRER });
     const standing = await lapse().standingOf(FRIEND);
-    expect(standing.state === 'active' && Math.abs(standing.lastActivityAt.getTime() - Date.now())).toBeLessThan(60_000);
+    const [dbNow] = await db.sql<Array<{ now: Date }>>`SELECT now() AS now`;
+    expect(standing.state === 'active' && Math.abs(standing.lastActivityAt.getTime() - dbNow!.now.getTime())).toBeLessThan(60_000);
   });
 
   it('two sweeps at once end the relationship once', async () => {

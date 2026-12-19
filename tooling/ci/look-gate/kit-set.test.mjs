@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as gate from './look-gate.mjs';
-import { newFindings } from './policy.mjs';
+import { newFindings, verdict } from './policy.mjs';
 
 let browser = null;
 let why = '';
@@ -192,3 +192,57 @@ test('the report names every Customer page still off the kit', () => {
     '- /money: kit-wrapper, kit-scale',
   ]);
 });
+
+// Catches: APP runtime enforcement missing off-scale font/type/radius inside .app-panel, raw controls inside APP
+// layout containers, sub-44px phone tap targets, or packages/ui/src/app/ changes in policy.verdict (project-state decision PR #4930, project-state decision PR #4936).
+test(
+  'APP-scale enforcement catches off-scale values, raw controls in .app-panel, sub-44px phone tap targets, and passes clean APP rooms and the desk (project-state decision PR #4930, project-state decision PR #4936)',
+  { skip },
+  async () => {
+    const appCss = `[data-system="app"] {
+      --app-font-ui: 'Kitface', sans-serif;
+      --app-t-title: 24px;
+      --app-t-body: 15px;
+      --app-r-panel: 12px;
+      --app-hit: 44px;
+      font-family: var(--app-font-ui);
+      font-size: var(--app-t-body);
+    }
+    .app-key, .app-pill, .ti-btn { font-family: var(--app-font-ui); font-size: var(--app-t-body); min-width: 44px; min-height: 44px; border-radius: var(--app-r-panel); }
+    .app-chip { position: relative; font-family: var(--app-font-ui); font-size: var(--app-t-body); width: 44px; height: 28px; }
+    .app-chip::after { content: ''; position: absolute; width: 44px; height: 44px; }`;
+    const planted = `<div data-system="app" class="app-shell"><section class="app-panel">
+      <p style="font-family: Arial">Off font</p>
+      <p style="font-size: 19px">Off size</p>
+      <div style="border-radius: 17px; width: 5rem; height: 5rem"></div>
+      <button>Raw inside panel</button>
+      <button class="app-key" style="width: 30px; height: 28px; min-width: 0; min-height: 0">Tiny</button>
+      <p style="color: var(--lit-text-1)">Lit leak</p>
+    </section></div>`;
+    const bad = (await kitOn(planted, appCss)).findings;
+    assert.ok(bad['kit-scale'].includes('font arial'), String(bad['kit-scale']));
+    assert.ok(bad['kit-scale'].includes('type size 19px'), String(bad['kit-scale']));
+    assert.ok(bad['kit-scale'].includes('radius 17px'), String(bad['kit-scale']));
+    assert.ok(bad['kit-scale'].includes('tap target 30x28px (< 44px)'), String(bad['kit-scale']));
+    assert.deepEqual(bad['kit-control'], ['raw <button>']);
+    assert.deepEqual(bad['kit-token'], ['reads --lit-text-1']);
+
+    const clean = `<div data-system="app" class="app-shell"><section class="app-panel" style="border-radius: var(--app-r-panel)">
+      <h2 style="font-size: var(--app-t-title)">Home</h2>
+      <p style="font-size: var(--app-t-body)">Clean copy</p>
+      <button class="app-key">Send</button>
+      <button class="app-chip">1D</button>
+      <button class="app-pill">Glass pill</button>
+      <button class="ti-btn">Titanium</button>
+    </section></div>`;
+    assert.deepEqual((await kitOn(clean, appCss)).findings, {});
+
+    const deskBare = `<div class="ds"><button class="lt-button" style="width: 30px; height: 28px">Desk</button><nav data-system="app"><button class="lt-button" style="width: 30px; height: 28px">Tab</button></nav></div>`;
+    assert.deepEqual((await kitOn(deskBare, appCss)).findings, {});
+
+    assert.equal(
+      verdict({ failing: [{ target: '/home' }], changed: ['packages/ui/src/app/components/key.tsx'], today: '2026-12-14' }).mode,
+      'block',
+    );
+  },
+);

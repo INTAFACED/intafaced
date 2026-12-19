@@ -3,15 +3,14 @@ import { Column, Icon, Key, Mono, Row, Rows, StateCard, ToolsPage } from '@intaf
 import { AppScope } from '../shared/app-system';
 import { notFoundCopy } from './not-found-copy';
 import { APP_LINKS } from './app-links';
+import { DESK_PATH } from './way-in';
 import { openTopSearch } from './TopSearch';
-import { useMediaQuery } from '../shared/outside';
 
 const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
 
 export default function NotFound({ path }: { path: string }) {
   const { t } = notFoundCopy.useCopy();
   const titleId = useId();
-  const barHoldsTheLimeKey = useMediaQuery('(min-width: 1024px)');
   return (
     <AppScope>
       <ToolsPage label={t('Not found')}>
@@ -24,7 +23,7 @@ export default function NotFound({ path }: { path: string }) {
               line={t('Nothing lives at this address.')}
               detail={<Mono>{path}</Mono>}
               keys={
-                <Key variant={barHoldsTheLimeKey ? 'grey' : 'lime'} href={APP_LINKS.home}>
+                <Key variant="lime" href={APP_LINKS.home}>
                   <Icon name="home" small />
                   {t('Go home')}
                 </Key>
@@ -48,7 +47,7 @@ export default function NotFound({ path }: { path: string }) {
                 <Row size="one" lead={<Icon name="money" small />} name={t('Money')} href={APP_LINKS.money} chevron />
               </li>
               <li>
-                <Row size="one" lead={<Icon name="desk" small />} name={t('Trade on the desk')} href={APP_LINKS.trade} chevron />
+                <Row size="one" lead={<Icon name="desk" small />} name={t('Trade on the desk')} href={DESK_PATH} chevron />
               </li>
             </Rows>
           </section>

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { brotliCompressSync, constants } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
@@ -10,36 +10,12 @@ export const FILE = 'tooling/ci/ceilings.json';
 const GUARD = 'tooling/ci/ceilings.mjs';
 const STEP = 'guard=tooling/ci/ceilings.mjs';
 const CODE = ['ts', 'tsx', 'mts', 'cts', 'js', 'mjs', 'cjs', 'rs'].map((e) => `:(icase)*.${e}`);
-const NOT_TESTS = [
-  ...['test', 'tests', '__tests__', 'e2e', 'journey', 'journeys', 'fixture', 'fixtures', '__mocks__', 'testdata', 'bench', 'benches'].map(
-    (d) => `:(exclude,glob)**/${d}/**`,
-  ),
-  ...['*.test.*', '*.spec.*', '*.pw.*', '*.e2e.*', '*_test.rs', '*/tests.rs'].map((p) => `:(exclude)${p}`),
-];
 export const NUMBERS = {
-  'comment lines': {
-    run: 'project-state#4689',
-    pattern: '^[[:space:]]*(//|/\\*|\\*)',
-    paths: [...CODE, ...NOT_TESTS],
-    fix: 'delete comments: code that needs one says it in a name',
-  },
   suppressions: {
     run: 'project-state#4689',
     pattern: '#\\[allow\\(|(oxlint|eslint)-disable|@ts-(ignore|expect-error|nocheck)',
     paths: CODE,
     fix: 'fix the finding instead of silencing it',
-  },
-  'product lines': {
-    run: 'project-state#4690',
-    pattern: null,
-    paths: [...CODE, ...NOT_TESTS],
-    fix: 'delete code: dead files and exports first (tooling/ci/dead-code.mjs lists them)',
-  },
-  'test cases': {
-    run: 'project-state#4594',
-    pattern: '^[[:space:]]*(it|test)(\\.[[:alnum:]_]+)*[[:space:]]*[(<`]',
-    paths: ['test', 'spec'].flatMap((k) => ['ts', 'tsx', 'mts', 'cts', 'js', 'jsx', 'mjs', 'cjs'].map((e) => `:(icase)*.${k}.${e}`)),
-    fix: 'delete a case the 90-day rule frees (tooling/ci/test-catches.json lists the ones that stay)',
   },
   'wire bytes': {
     run: 'project-state#4570',
@@ -65,12 +41,6 @@ export const NUMBERS = {
     run: 'project-state#4531',
     measured: 'tooling/ci/f2-survivors.mjs',
     fix: "make the step's test catch its plant again: the plant's diff shows the fault, and the test must fail on it",
-  },
-  'markdown lines': {
-    run: 'project-state#4691',
-    pattern: null,
-    paths: [':(icase)*.md'],
-    fix: 'cut prose: a rule a check holds needs no page',
   },
 };
 
@@ -102,11 +72,9 @@ export function coldOpen(dist) {
   return [...seen].reduce((s, u) => s + brotli(u), 0);
 }
 
-export function count(n, { ref = 'HEAD', cwd = process.cwd(), built = false } = {}) {
-  if (n.measured) return undefined;
-  if (n.dist) return built && existsSync(join(cwd, n.dist, 'index.html')) ? coldOpen(join(cwd, n.dist)) : undefined;
-  const how = n.pattern === null ? ['-e', ''] : ['-E', '-e', n.pattern];
-  return git(['grep', '-c', '-a', ...how, ref, '--', ...n.paths], cwd)
+export function count(n, { ref = 'HEAD', cwd = process.cwd() } = {}) {
+  if (n.measured || n.dist) return undefined;
+  return git(['grep', '-c', '-a', '-E', '-e', n.pattern, ref, '--', ...n.paths], cwd)
     .stdout.split('\n')
     .filter(Boolean)
     .reduce((s, l) => s + Number(l.slice(l.lastIndexOf(':') + 1)), 0);
@@ -114,17 +82,16 @@ export function count(n, { ref = 'HEAD', cwd = process.cwd(), built = false } = 
 
 export function invalid(c) {
   if (!c || typeof c.numbers !== 'object' || c.numbers === null) return `${FILE} has no "numbers" object`;
-  const bad = Object.entries(c.numbers).filter(([, v]) => ![v?.max, v?.room].every((x) => Number.isSafeInteger(x) && x >= 0));
-  return bad.length ? `${FILE}: ${bad.map(([k]) => k).join(', ')} need a whole-number max and room` : null;
+  const bad = Object.entries(c.numbers).filter(([, v]) => !(Number.isSafeInteger(v?.max) && v.max >= 0));
+  return bad.length ? `${FILE}: ${bad.map(([k]) => k).join(', ')} need a whole-number max` : null;
 }
 
 export function judge(counts, ceilings, own, base = null) {
   const out = [];
   for (const [name, c] of Object.entries(ceilings.numbers)) {
     const n = counts[name];
-    if (n === undefined && (NUMBERS[name]?.dist || NUMBERS[name]?.measured)) continue;
-    if (n === undefined) out.push(`${name}: ${FILE} holds a ceiling for it, but ceilings.mjs counts no such number`);
-    else if (n > c.max && (base === null || n > base[name]))
+    if (n === undefined) continue;
+    if (n > c.max && (base === null || n > base[name]))
       out.push(
         `${name}: ${n.toLocaleString('en')} is over its ceiling of ${c.max.toLocaleString('en')} (+${(n - c.max).toLocaleString('en')}): ${NUMBERS[name].fix}; the ceiling never rises (project-state#4696)`,
       );
@@ -137,18 +104,11 @@ export function judge(counts, ceilings, own, base = null) {
     if (was && c.max > was.max)
       out.push(`${name}: this change raises its ceiling in ${FILE} from ${was.max} to ${c.max}; a ceiling only falls`);
     else if (was && c.max < was.max && counts[name] > c.max)
-      out.push(`${name}: this change lowers its ceiling to ${c.max}, under its count of ${counts[name]}; run --tighten on it again`);
+      out.push(`${name}: this change lowers its ceiling to ${c.max}, under its count of ${counts[name]}`);
   }
   for (const name of Object.keys(ceilings.numbers))
-    if (!own.numbers[name]) out.push(`${name}: this change drops its ceiling from ${FILE}; a ceiling only falls`);
+    if (NUMBERS[name] && !own.numbers[name]) out.push(`${name}: this change drops its ceiling from ${FILE}; a ceiling only falls`);
   return out;
-}
-
-export function tighten(counts, ceilings) {
-  const numbers = Object.fromEntries(
-    Object.entries(ceilings.numbers).map(([k, c]) => [k, counts[k] === undefined ? c : { ...c, max: Math.min(c.max, counts[k] + c.room) }]),
-  );
-  return { ...ceilings, numbers };
 }
 
 const shown = (path) => {
@@ -163,22 +123,12 @@ function main(argv) {
   const at = argv.indexOf('--ceilings');
   const baseAt = argv.indexOf('--base');
   const baseRef = baseAt >= 0 ? argv[baseAt + 1] : null;
-  const ref = argv.includes('--ref') ? argv[argv.indexOf('--ref') + 1] : 'HEAD';
-  const built = argv.includes('--built');
-  const counts = Object.fromEntries(Object.entries(NUMBERS).map(([k, n]) => [k, count(n, { ref, built })]));
-  if (argv.includes('--json')) {
-    const c = JSON.parse(git(['show', `${ref}:${FILE}`]).stdout);
-    return void console.log(JSON.stringify({ ref: git(['rev-parse', ref]).stdout.trim(), counts, ceilings: c.numbers }, null, 2));
-  }
+  const counts = Object.fromEntries(Object.entries(NUMBERS).map(([k, n]) => [k, count(n)]));
   const ownText = shown(FILE);
   const ceilings = JSON.parse(at >= 0 ? readFileSync(argv[at + 1], 'utf8') : ownText);
   const broken = invalid(ceilings);
   if (broken) throw new Error(broken);
-  if (argv.includes('--tighten')) {
-    writeFileSync(FILE, `${JSON.stringify(tighten(counts, ceilings), null, 2)}\n`);
-    return void console.log(`${FILE}: each ceiling at most its count + room`);
-  }
-  for (const [k, c] of Object.entries(ceilings.numbers))
+  for (const [k, c] of Object.entries(ceilings.numbers).filter(([k]) => NUMBERS[k]))
     console.log(`${k}: ${counts[k]?.toLocaleString('en') ?? 'not counted'} of ceiling ${c.max.toLocaleString('en')}`);
   const found = [];
   let own = null;

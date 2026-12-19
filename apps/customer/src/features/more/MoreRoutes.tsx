@@ -238,11 +238,7 @@ function MoreRooms({ path }: { path: string }) {
       </div>
     );
   } else if (p === '/support' || p.startsWith('/support/')) {
-    volt = (
-      <div className="support-room">
-        <Support path={p + url.search} />
-      </div>
-    );
+    volt = <Support path={p + url.search} />;
   } else {
     const hit = matchMoreRoute(p);
     if (hit) {
