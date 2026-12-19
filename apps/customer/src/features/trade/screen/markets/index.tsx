@@ -62,7 +62,7 @@ import { ianaZone } from './window';
 import { useSession } from '../../../session';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import { usePreferences } from '../../../../shared/preferences';
-import { useEventListener } from '../../../../shared/outside';
+import { useSearchField } from '../../../../shared/search-entry';
 import type { ScreenProps } from '../../../../app/screen-types';
 
 type TabValue = Tab | 'gainers' | 'losers';
@@ -93,24 +93,9 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
     writeView(browserStorage(), storageKey, next);
   };
 
-  useEventListener<KeyboardEvent>(document, 'keydown', (event) => {
-    if (
-      event.key !== '/' ||
-      event.defaultPrevented ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.altKey ||
-      event.isComposing ||
-      tableTop.current?.closest('[inert]')
-    )
-      return;
-    const target = event.target;
-    if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, dialog, [role="dialog"]')))
-      return;
-    const field = document.getElementById(searchId);
-    if (!field) return;
-    event.preventDefault();
-    field.focus();
+  useSearchField((by, { target }) => {
+    const elsewhere = tableTop.current?.closest('[inert]') || (target instanceof Element && target.closest('dialog, [role="dialog"]'));
+    return by === 'slash' && !elsewhere ? document.getElementById(searchId) : null;
   });
 
   const tickerMap = tickers.status === 'ready' ? tickers.data : undefined;
