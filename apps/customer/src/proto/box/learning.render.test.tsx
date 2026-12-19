@@ -345,7 +345,8 @@ describe('short words, earlier searches and learning', () => {
   });
 
   // Catches: learning sending a money row by itself, or lifting one that can't be afforded
-  it('lets a money row rise by learning, but Enter on it only opens its form or review', () => {
+  // Enter on a row still missing a field puts the cursor in that field (batch-3 fields, project-state#5004)
+  it('lets a money row rise by learning, but Enter on it only asks for its first missing field', () => {
     expect(ids('buy')[0]).toBe('buy|coin:BTC');
     openWith('buy', 'buy|coin:DOGE');
     act(() => openBox());
@@ -353,7 +354,10 @@ describe('short words, earlier searches and learning', () => {
     expect(ids('buy')[0]).toBe('buy|coin:DOGE');
     expect(getUi().stack).toHaveLength(1);
     press('Enter', main());
-    expect(['form', 'review']).toContain(getUi().stack.at(-1)!.v);
+    expect(getUi().stack).toHaveLength(1);
+    expect(getUi().stack.map((v) => v.v)).not.toContain('form');
+    expect(getUi().stack.map((v) => v.v)).not.toContain('review');
+    expect((doc().activeElement as HTMLElement | null)?.dataset.field).toBe('amount');
     expect(sent.filter((x) => x.includes('/__demo/'))).toEqual([]);
 
     const dear = search('buy 100000', null).find((r) => r.off)!;

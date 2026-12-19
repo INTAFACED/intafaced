@@ -270,7 +270,9 @@ describe('forms and reviews in the box', () => {
   // Catches: an error standing under the form, or both protection errors at one field
   it('puts each error beside its own field', () => {
     show({ form: 'withdraw', amount: '99999999', method: 'bank' });
-    expect($('#bx-amount')!.closest('.bx-at')!.querySelector('[role="alert"]')!.textContent).toMatch(/^Your Spot account has/);
+    expect($('#bx-amount')!.closest('.bx-at')!.querySelector('[role="alert"]')!.textContent).toMatch(
+      /^That is more than your Spot account has: 2,500\.00 USDC\./,
+    );
     act(() => closeBox(false));
     show({ form: 'protect', symbol: 'BTC-PERP', takeProfit: '70000', stopLoss: '65000' });
     const beside = (id: string) => $(id)!.closest('.bx-at')!.querySelector('[role="alert"]')!.textContent;
