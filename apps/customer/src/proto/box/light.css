@@ -1,0 +1,28 @@
+/* The light while an answer is awaited (WaitLight.tsx). It swings over the window's top edge and glows into the window. */
+.bx-light > span {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  block-size: var(--app-hairline);
+  pointer-events: none;
+  background: linear-gradient(to right, transparent, var(--bx-loader), transparent);
+  opacity: 0;
+  transition: opacity var(--bx-m-loading-out) ease-out;
+  animation: bx-light-swing var(--bx-m-loading) cubic-bezier(0.45, 0, 0.55, 1) infinite alternate paused;
+}
+.bx-light > span:not(:last-child) {
+  filter: blur(calc(var(--bx-glow-steps) * var(--bx-glow-step)));
+}
+.bx-light[data-on] > span {
+  opacity: 1;
+  transition: opacity var(--bx-m-loading-in) ease-in;
+  animation-play-state: running;
+}
+@keyframes bx-light-swing {
+  from {
+    translate: -35% 0;
+  }
+  to {
+    translate: 35% 0;
+  }
+}

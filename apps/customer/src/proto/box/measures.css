@@ -52,12 +52,13 @@
   --bx-hud-h: 52px; /* look-drift-allow: measured, 19 Dec */
   --bx-hud-up: 150px; /* look-drift-allow: measured, 19 Dec */
   --bx-themes-w: 230px; /* look-drift-allow: ours, nothing measured */
+  --bx-glow-step: 2px; /* look-drift-allow: measured, 19 Dec */
   --bx-shake: 1px;
   --bx-frost: blur(30px); /* look-drift-allow: the window's own blur, from the shared theme draft */
   --bx-m-ask: 120ms;
-  --bx-m-loading: 740ms;
+  --bx-m-loading: 750ms;
   --bx-m-loading-in: 300ms;
-  --bx-m-loading-out: 600ms;
+  --bx-m-loading-out: 700ms;
   --bx-m-shake: 250ms;
   --bx-m-tick: 150ms;
   --bx-m-arrow: 180ms;
