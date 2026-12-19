@@ -60,6 +60,46 @@ describe('reading a typed amount', () => {
     expect(normalizeAmountToken('2k')).toBe('2000');
   });
 
+  // Catches: any of the lab's typed amounts read differently from the agreed rule, including the cases that are no amount
+  it('reads every case of the lab table as agreed', () => {
+    const table: [string, string | null][] = [
+      ['100', '100'],
+      ['1,500', '1500'],
+      ['1,000,000', '1000000'],
+      ['1,250.50', '1250.5'],
+      ['$1,250.50', '1250.5'],
+      ['12,345.6', '12345.6'],
+      ['1,234,567.89', '1234567.89'],
+      ['1.5', '1.5'],
+      ['1.500', '1.5'],
+      ['0.5', '0.5'],
+      ['0,5', '0.5'],
+      ['1,5', '1.5'],
+      ['1,50', '1.5'],
+      ['12,5', '12.5'],
+      ['0,500', '0.5'],
+      ['0,050', '0.05'],
+      ['00,500', '0.5'],
+      ['1234,567', '1234.567'],
+      ['1,0000', '1'],
+      ['1,2,3', null],
+      ['12,34,567', null],
+      ['12,50.5', null],
+      ['1,234,56', null],
+      ['1234,567,890', null],
+      ['1.5.2', null],
+      ['1.250.000', null],
+      ["1'000", null],
+      ['1·000', null],
+      ['12.345,67', '12345.67'],
+      ['1_000', null],
+    ];
+    for (const [typed, reads] of table) expect(normalizeAmountToken(typed), typed).toBe(reads);
+    seed();
+    for (const query of ['1 000 usd in btc', "deposit 1'000", 'deposit 1·000', '1_000 usdc to sol'])
+      expect(amountsOffered(query), query).toEqual([]);
+  });
+
   // Catches: a money row offering an amount other than the one typed, such as 500 for "0,500" or 1 for "1 000"
   it('offers money rows only for the amount typed, and none for text that is not an amount', () => {
     seed();
