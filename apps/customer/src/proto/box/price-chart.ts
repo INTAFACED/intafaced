@@ -100,12 +100,8 @@ export async function loadChart(coin: string, of: Range): Promise<void> {
   if (!symbol) return;
   put(key, { line: had?.line ?? null, readAt: had?.readAt ?? null, loading: true });
   const { interval, limit } = ASK[of];
-  const ask = async () => {
-    await whenShown();
-    return readVenue(
-      `chart-candles?interval=${interval}&limit=${of === 'day' ? DAY_BARS_WITH_CLOSE : limit}&symbol=${encodeURIComponent(symbol)}`,
-    );
-  };
+  const asked = of === 'day' ? DAY_BARS_WITH_CLOSE : limit;
+  const ask = () => readVenue(`chart-candles?interval=${interval}&limit=${asked}&symbol=${encodeURIComponent(symbol)}`);
   let answer = await ask();
   if (!Array.isArray(answer?.value)) {
     await sleep(TRY_AGAIN_MS);
