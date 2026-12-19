@@ -5,6 +5,7 @@ const messages = {
   'Buy on desk': 'Buy {asset} on Pro Desk',
   'Pro Desk': 'Pro Desk',
   'Trade history': 'Trade history',
+  'More for trading': 'More for trading',
   'Markets intro both': {
     one: '{count} market, spot and perpetuals. Open any row to trade.',
     other: '{count} markets, spot and perpetuals. Open any row to trade.',

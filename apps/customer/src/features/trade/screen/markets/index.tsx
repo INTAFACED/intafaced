@@ -3,6 +3,7 @@ import {
   ChipGroup,
   Icon,
   SearchInput,
+  OnlyOn,
   PageHead,
   Key,
   Fail,
@@ -472,8 +473,12 @@ function Frame({
               {doors}
             </span>
           }
-          lede={<span className="app-marketkeys">{doors}</span>}
         />
+        <OnlyOn on="phone">
+          <nav className="app-marketkeys" aria-label={t('More for trading')}>
+            {doors}
+          </nav>
+        </OnlyOn>
         <TradeAccess />
         {featured}
         {children}
