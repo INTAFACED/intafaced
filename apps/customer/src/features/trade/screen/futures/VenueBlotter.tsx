@@ -405,7 +405,7 @@ function PositionsTable({
       >
         {p('Reverse key')}
       </Button>
-      <BreakevenAnswer note={breakevenNote(row.symbol)} />
+      <BreakevenAnswer note={breakevenNote(row.symbol)} openOrders={resting} />
     </>
   );
   const tickOf = (symbol: string) => marketOf(symbol)?.tickSize ?? null;
