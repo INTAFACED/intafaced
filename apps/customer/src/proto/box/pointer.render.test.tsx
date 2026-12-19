@@ -47,26 +47,33 @@ describe('button hints and the scroll bar', () => {
   const doing = () => $('.bx-foot [data-bx="do"]:not([data-actions])');
   const actions = () => $('.bx-foot [data-actions]');
 
-  // Catches: the first hint coming too soon, the next one as slowly as the first, or a hint outliving the pointer
-  it('the first hint waits 0.2 s after the last movement, the next 0.05 s, and 0.7 s later it is slow again', () => {
+  // Catches: hints at other times than a real Raycast on a Mac shows them: 330 ms first, about 185 ms next, "just open" until 1.0 to 1.1 s after leaving
+  it('the first hint waits 315 ms after the last movement, the next 170 ms, and from 1.1 s after leaving it is slow again', () => {
     move(doing());
     pass(150);
     move(doing());
-    pass(199);
+    pass(314);
     expect(hint()).toBeNull();
     pass(1);
     expect(hint()?.textContent).toContain('with Enter');
     move(actions());
     expect(hint()?.dataset.leaving).toBe('true');
-    pass(50);
+    pass(169);
+    expect(hint()?.textContent).toContain('with Enter');
+    pass(1);
     expect(hint()?.textContent).toContain('Everything you can do with Bitcoin');
     expect(hint()?.dataset.leaving).toBeUndefined();
     move($('#bx-list'));
-    pass(250);
+    pass(310);
     expect(hint()).toBeNull();
-    pass(701);
+    pass(690);
     move(doing());
-    pass(199);
+    pass(170);
+    expect(hint()).not.toBeNull();
+    move($('#bx-list'));
+    pass(1_100);
+    move(doing());
+    pass(314);
     expect(hint()).toBeNull();
     pass(1);
     expect(hint()).not.toBeNull();
@@ -85,7 +92,7 @@ describe('button hints and the scroll bar', () => {
     const show = () => {
       move($('#bx-list'));
       move(doing());
-      pass(200);
+      pass(315);
       expect(hint()).not.toBeNull();
     };
     show();
@@ -106,7 +113,7 @@ describe('button hints and the scroll bar', () => {
     const esc = () =>
       act(() => void $('.bx-in input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
     move(doing());
-    pass(200);
+    pass(315);
     esc();
     expect(hint()).toBeNull();
     expect(getUi().query).toBe('bitcoin');
@@ -172,7 +179,7 @@ describe('button hints and the scroll bar', () => {
       'inline-size: 11px;',
       'opacity 0.3s ease-out, inline-size 0.18s 2s ease-out;',
       'animation: bx-tip-in 0.1s ease-out;',
-      'transition: opacity 0.25s ease-out;',
+      'transition: opacity 0.25s 0.06s ease-out;',
     ])
       expect(css).toContain(part);
   });

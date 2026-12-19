@@ -3,10 +3,10 @@ import { useEventListener, useWhenSet } from '../../shared/outside';
 import { registerHint } from './shortcuts';
 import { useUi } from './ui';
 
-const FIRST_MS = 200;
-const NEXT_MS = 50;
-const JUST_OPEN_MS = 700;
-const HINT_OUT_MS = 250;
+const FIRST_MS = 315;
+const NEXT_MS = 170;
+const JUST_OPEN_MS = 740;
+const HINT_OUT_MS = 310;
 const GAP = 8;
 
 type Hint = { on: HTMLElement; text: string; keys: string | undefined; leaving: boolean };

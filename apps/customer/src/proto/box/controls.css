@@ -91,7 +91,7 @@
 }
 .bx-tip[data-leaving] {
   opacity: 0;
-  transition: opacity 0.25s ease-out;
+  transition: opacity 0.25s 0.06s ease-out;
 }
 @keyframes bx-tip-in {
   from {
