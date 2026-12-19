@@ -48,6 +48,92 @@
 </button>
 </div>
 </header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<p class="room-blocker" role="note" data-room-blocker="quant">Waits for: a later release: algo trading is not part of the first one</p>
+<div class="desk-room algo-room">
+<div lang="en" class="more-density">
+<div class="lt-room" data-template="record-list" data-state="ready" data-mode="simple">
+<header class="lt-title-row">
+<div>
+<h1 class="lt-title">Shared with me</h1>
+<p class="lt-description">Strategies other people shared with you. Every one is simulated.</p>
+</div>
+</header>
+<div class="lt-room-section">
+<nav class="lt-tabs" aria-label="Algo dev rooms" data-region="section-tabs">
+<a href="/quant" class="lt-tab">Start</a>
+<a href="/quant/strategies" class="lt-tab">Strategies</a>
+<a href="/quant/shared" class="lt-tab" aria-current="page">Shared with me</a>
+<a href="/quant/library" class="lt-tab">Library</a>
+<a href="/quant/live" class="lt-tab">Live runs</a>
+<a href="/quant/limits" class="lt-tab">Limits</a>
+<a href="/quant/studio" class="lt-tab">Studio</a>
+<a href="/quant/backtest" class="lt-tab">Backtest</a>
+<a href="/quant/sandbox" class="lt-tab">Sandbox</a>
+<a href="/quant/editor" class="lt-tab">Editor</a>
+<a href="/quant/tester" class="lt-tab">Tester</a>
+<a href="/quant/optimise" class="lt-tab">Optimiser</a>
+<a href="/quant/data" class="lt-tab">Data</a>
+<a href="/execution" class="lt-tab">Execution</a>
+</nav>
+</div>
+<div class="lt-body">
+<div class="lt-toolbar">
+</div>
+<div class="lt-grid">
+<section class="lt-region" data-region="list" aria-label="Records">
+<section aria-label="Shared with me">
+<div data-testid="quant-shared">
+<div class="lt-stack" data-testid="quant-my-account-id" data-id="00000000-0000-4000-8000-000000000001">
+<strong>Your sharing ID</strong>
+<div class="lt-actions">
+<span lang="zxx" title="00000000-0000-4000-8000-000000000001" data-reference="00000000-0000-4000-8000-000000000001">00000000</span>
+<button aria-label="Copy your sharing ID" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Copy</button>
+<span class="lt-sr" role="status">
+</span>
+</div>
+<p class="lt-hint">Send it to a strategy owner so they can share a strategy with you.</p>
+</div>
+<div class="lt-empty" data-first="" data-kind="empty">
+<span class="lt-first-mark" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-share-2" aria-hidden="true">
+<circle cx="18" cy="5" r="3">
+</circle>
+<circle cx="6" cy="12" r="3">
+</circle>
+<circle cx="18" cy="19" r="3">
+</circle>
+<line x1="8.59" x2="15.42" y1="13.51" y2="17.49">
+</line>
+<line x1="15.41" x2="8.59" y1="6.51" y2="10.49">
+</line>
+</svg>
+</span>
+<h3 class="lt-empty-title">No strategy is shared with you.</h3>
+<p class="lt-empty-body">When a strategy owner shares one with your sharing ID, it is listed here with what you may do with it.</p>
+<a class="lt-button lt-button-secondary" href="/quant/library">Browse the strategy library</a>
+</div>
+</div>
+</section>
+</section>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<div>
+<div class="if-app">
+<a href="#main" class="skip-link">Skip to content</a>
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-p" data-obscures="top">
 <a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -56,6 +142,26 @@
 </svg>
 </a>
 <h1 class="app-title">Shared with me</h1>
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
+</div>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
+<path d="M10.268 21a2 2 0 0 0 3.464 0">
+</path>
+<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
+</path>
+</svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
+</button>
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">

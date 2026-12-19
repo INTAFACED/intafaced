@@ -1,6 +1,6 @@
 import { useId, useRef, type ReactNode } from 'react';
 import { appProductNow } from '@intafaced/ui/app/product';
-import { Icon, Key } from '@intafaced/ui/app';
+import { Icon, Key, SheetGrab } from '@intafaced/ui/app';
 import { useModalDialog } from '../../../../shared/modal-dialog';
 import { useWhenSet } from '../../../../shared/outside';
 import { uiCopy } from '../../../../shared/ui-copy';
@@ -65,7 +65,7 @@ export function TradeSheet({
         if (event.target === event.currentTarget && step === 'form') onClose();
       }}
     >
-      <div className="app-sheet__grab" aria-hidden="true" />
+      <SheetGrab />
       <div className="app-sheet__head">
         {back ? (
           <Key variant="quiet" aria-label={back.label} disabled={busy} onClick={back.onPress}>

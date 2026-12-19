@@ -48,7 +48,361 @@
 </button>
 </div>
 </header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<div class="cw-page" data-market="BTC-USDT" data-workbench="main" data-featureset="styles=candles,bars,line,area,columns,heikin-ashi studies=on drawings=on templates=on">
+<header class="cw-head">
+<div>
+<h1>Charts</h1>
+<p>One market and one interval, read by every chart on this page.</p>
+</div>
+<div class="cw-head-actions">
+<label class="lt-field cw-select">
+<span id="_r_2_-label">Market</span>
+<select aria-labelledby="_r_2_-label" data-testid="cw-market">
+<option value="BTC-USDT">BTC-USDT</option>
+<option value="ETH-USDT">ETH-USDT</option>
+<option value="IFC-USDT">IFC-USDT</option>
+<option value="SOL-USDT">SOL-USDT</option>
+<option value="BTC-USDC">BTC-USDC</option>
+<option value="XRP-USDT">XRP-USDT</option>
+<option value="DOGE-USDT">DOGE-USDT</option>
+</select>
+</label>
+<span class="cw-link-refused">
+<button data-testid="cw-link" disabled="" aria-describedby="cw-trade-refusal" data-code="trade.chart.order_entry_refused" type="button" class="lit-bare cw-link" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Trade this market</button>
+<span id="cw-trade-refusal" role="status">Order entry is refused: the market state can’t be read.</span>
+</span>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_3_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" class="cw-templates-btn">Templates</button>
+<button aria-expanded="false" aria-controls="_r_4_" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">News</button>
+</div>
+</header>
+<div class="cw-split">
+<div data-testid="cw-split-chart" class="cw-split-chart">
+<div class="cg">
+<div class="cg-bar" role="toolbar" aria-label="Chart layout">
+<label class="lt-field cw-select cw-select--inline">
+<span id="_r_5_-label">Layout</span>
+<select aria-labelledby="_r_5_-label">
+<option value="single">One chart</option>
+<option value="two-across">Two charts side by side</option>
+<option value="two-down">Two charts, one above the other</option>
+<option value="grid">Four charts (2 × 2)</option>
+</select>
+</label>
+<button type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Keyboard shortcuts</button>
+</div>
+<div data-testid="cg-area" class="cg-area" style="grid-template-columns: 1fr; grid-template-rows: 1fr;" data-layout="single" data-maximised="">
+<div class="cg-cell" data-cell="0" data-symbol="BTC-USDT" data-interval="15m" data-group="blue" style="grid-column: 1; grid-row: 1;" aria-label="Chart 1" role="region">
+<section data-testid="cw" class="cw" aria-label="Price chart of BTC-USDT" data-feed="poll" data-basis="last">
+<div class="cw-titlerow">
+<h2 class="cw-title" data-testid="chart-title">BTC-USDT · 15m</h2>
+<span class="cw-status" data-testid="chart-status" data-status="lifecycle_unavailable" data-feed="connected" aria-label="Data status: Market state unavailable">
+<span class="cw-status-dot" aria-hidden="true">
+</span>Market state unavailable</span>
+</div>
+<div class="cw-bar">
+<div class="cw-chips" role="group" aria-label="Chart intervals">
+<button aria-pressed="false" type="button" class="lit-bare" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">1m</button>
+<button aria-pressed="false" type="button" class="lit-bare" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">5m</button>
+<button aria-pressed="true" type="button" class="lit-bare" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">15m</button>
+<button aria-pressed="false" type="button" class="lit-bare" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">1h</button>
+<button aria-pressed="false" type="button" class="lit-bare" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">4h</button>
+<button aria-pressed="false" type="button" class="lit-bare" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">1D</button>
+<button data-testid="cw-more" tabindex="0" aria-haspopup="menu" aria-expanded="false" id="base-ui-_r_6_" type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="sm">More<span aria-hidden="true"> ▾</span>
+</button>
+</div>
+<div class="cw-chips" role="group" aria-label="Chart style">
+<button aria-pressed="true" type="button" class="lit-bare" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Candles</button>
+<button aria-pressed="false" type="button" class="lit-bare" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Bars</button>
+<button aria-pressed="false" type="button" class="lit-bare" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Line</button>
+<button aria-pressed="false" type="button" class="lit-bare" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Area</button>
+<button aria-pressed="false" type="button" class="lit-bare" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Columns</button>
+<button aria-pressed="false" type="button" class="lit-bare" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Heikin Ashi</button>
+</div>
+</div>
+<details class="cw-tools" open="">
+<summary class="cw-tools-summary">Chart tools<span aria-hidden="true"> ▾</span>
+</summary>
+<div class="cw-bar cw-bar--options">
+<label class="lt-field cw-select cw-select--inline">
+<span id="_r_7_-label">Colours</span>
+<select aria-labelledby="_r_7_-label">
+<option value="standard">Green up, red down</option>
+<option value="inverted">Red up, green down</option>
+<option value="mono">Monochrome</option>
+</select>
+</label>
+<label class="lt-field cw-select cw-select--inline">
+<span id="_r_8_-label">Price source</span>
+<select aria-labelledby="_r_8_-label">
+<option value="last">Last trade</option>
+<option value="bid">Best bid</option>
+<option value="mark">Mark price</option>
+</select>
+</label>
+<button aria-pressed="false" type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Bar replay</button>
+<button aria-haspopup="dialog" type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Chart settings</button>
+<button aria-pressed="false" type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Price line</button>
+<form class="cw-date">
+<label class="cw-select cw-select--inline">
+<span>Go to date</span>
+<span class="lit-date" data-empty="">
+<input required="" type="datetime-local" name="date">
+<span data-part="shown" aria-hidden="true" data-shown="mo day, yr, hr:min" style="inset-inline-start: calc(0px + 0px); font: 16px &quot;Times New Roman&quot;;">
+</span>
+</span>
+</label>
+<button type="submit" class="lit-bare" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Go</button>
+</form>
+</div>
+<div class="cw-bar cw-bar--options cw-compare" role="group" aria-label="Compare and share">
+<label class="lt-field cw-select cw-select--inline">
+<span id="_r_9_-label">Compare with</span>
+<select aria-labelledby="_r_9_-label">
+<option value="ETH-USDT">ETH-USDT</option>
+<option value="IFC-USDT">IFC-USDT</option>
+<option value="SOL-USDT">SOL-USDT</option>
+<option value="BTC-USDC">BTC-USDC</option>
+<option value="XRP-USDT">XRP-USDT</option>
+<option value="DOGE-USDT">DOGE-USDT</option>
+</select>
+</label>
+<button type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Add</button>
+<label class="lt-field cw-check">
+<input type="checkbox">
+<span>Percent scale</span>
+</label>
+<span class="cw-compare-actions">
+<button disabled="" type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Snapshot (PNG)</button>
+<button type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Copy link</button>
+<button type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Print</button>
+<button type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Export bars (CSV)</button>
+<button type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Public page</button>
+</span>
+</div>
+</details>
+<p class="cw-banner" role="status" data-testid="chart-banner" data-kind="lifecycle">Market state unavailable. Order entry is refused until the market state can be read.</p>
+<div class="cw-canvas">
+<div class="wc-root">
+<div class="wc-stage">
+<div data-testid="wc-host" class="wc-host" role="application" tabindex="0" aria-label="Price chart of BTC-USDT" aria-description="Arrow keys move the chart, plus and minus zoom, Home shows the newest bars." data-style="candles" data-scheme="standard" data-scale="price" data-base="" data-first-percent="" data-bars="121" data-price-lines="" data-log="off" data-grid="on" data-first="1792476000000" data-last="1792584000000">
+</div>
+<div class="wc-legend" data-testid="chart-legend">
+<span data-testid="wc-time" class="wc-time">Today, 12:00</span>
+<span>O <b>66,000.00</b>
+</span>
+<span>H <b>67,812.40</b>
+</span>
+<span>L <b>66,000.00</b>
+</span>
+<span>C <b>67,812.40</b>
+</span>
+<span class="wc-change" data-direction="up">Change +1,812.40 (+2.75%)</span>
+</div>
+</div>
+<div class="dw-layer">
+<div class="dw-toolbar" role="toolbar" aria-label="Drawing tools" aria-orientation="vertical">
+<div class="dw-group" role="group" aria-label="Cursors">
+<button aria-pressed="true" aria-label="Select" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Select</button>
+<button aria-pressed="false" aria-label="Dot cursor" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Dot cursor</button>
+<button aria-pressed="false" aria-label="Arrow cursor" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Arrow cursor</button>
+<button aria-pressed="false" aria-label="Eraser" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Eraser</button>
+</div>
+<div class="dw-group" role="group" aria-label="Lines">
+<button aria-pressed="false" aria-label="Horizontal line" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Horizontal line</button>
+<button aria-pressed="false" aria-label="Ray" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Ray</button>
+<button aria-pressed="false" aria-label="Vertical line" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Vertical line</button>
+<button aria-pressed="false" aria-label="Cross line" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Cross line</button>
+<button aria-pressed="false" aria-label="Trend line" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Trend line</button>
+<button aria-pressed="false" aria-label="Info line" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Info line</button>
+</div>
+<div class="dw-group" role="group" aria-label="Channels and Fibonacci">
+<button aria-pressed="false" aria-label="Parallel channel" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Parallel channel</button>
+<button aria-pressed="false" aria-label="Pitchfork" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Pitchfork</button>
+<button aria-pressed="false" aria-label="Fib retracement" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Fib retracement</button>
+<button aria-pressed="false" aria-label="Fib extension" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Fib extension</button>
+</div>
+<div class="dw-group" role="group" aria-label="Gann">
+<button aria-pressed="false" aria-label="Gann fan" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Gann fan</button>
+<button aria-pressed="false" aria-label="Gann box" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Gann box</button>
+</div>
+<div class="dw-group" role="group" aria-label="Patterns">
+<button aria-pressed="false" aria-label="Pattern ABCD" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Pattern ABCD</button>
+<button aria-pressed="false" aria-label="Pattern XABCD" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Pattern XABCD</button>
+</div>
+<div class="dw-group" role="group" aria-label="Positions">
+<button aria-pressed="false" aria-label="Long position" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Long position</button>
+<button aria-pressed="false" aria-label="Short position" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Short position</button>
+</div>
+<div class="dw-group" role="group" aria-label="Measure">
+<button aria-pressed="false" aria-label="Measure" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Measure</button>
+</div>
+<div class="dw-group" role="group" aria-label="Shapes">
+<button aria-pressed="false" aria-label="Rectangle" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Rectangle</button>
+<button aria-pressed="false" aria-label="Ellipse" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Ellipse</button>
+</div>
+<div class="dw-group" role="group" aria-label="Brush">
+<button aria-pressed="false" aria-label="Brush" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Brush</button>
+</div>
+<div class="dw-group" role="group" aria-label="Annotation">
+<button aria-pressed="false" aria-label="Text" type="button" class="lit-bare dw-tool" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Text</button>
+</div>
+<div class="dw-group dw-actions" role="group" aria-label="Drawing actions">
+<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Undo</button>
+<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Redo</button>
+<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Delete</button>
+<button aria-pressed="false" type="button" class="lit-bare dw-toggle" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Magnet off</button>
+<button aria-pressed="false" disabled="" type="button" class="lit-bare dw-toggle" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Lock</button>
+<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Hide all</button>
+<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Clear all</button>
+</div>
+<div class="lit-field-control dw-text-field">
+<label for="_r_10_">Text to place or edit</label>
+<input maxlength="120" id="_r_10_" data-slot="input" value="Text">
+</div>
+<label class="lt-field dw-text-field">
+<span id="_r_11_-label">Text size</span>
+<select aria-labelledby="_r_11_-label">
+<option value="12">12 px</option>
+<option value="14">14 px</option>
+<option value="18">18 px</option>
+<option value="24">24 px</option>
+</select>
+</label>
+<label class="lt-field dw-text-field">
+<span id="_r_12_-label">Text colour</span>
+<select aria-labelledby="_r_12_-label">
+<option value="accent">Accent</option>
+<option value="up">Up</option>
+<option value="down">Down</option>
+<option value="text">Neutral</option>
+</select>
+</label>
+<p class="dw-hint" role="status">Click a drawing to select it. Delete removes it. Ctrl+Z undoes.</p>
+</div>
+<section class="dw-tree" aria-label="Objects" data-testid="object-tree">
+<h2 class="dw-tree-title">Objects</h2>
+<p class="dw-note">Every drawing on this chart, with its bar times and prices. Indicators are listed here too.</p>
+<div class="dw-tree-slot">
+<div class="st-tree" data-testid="tree-indicators">
+<h3 class="dw-tree-title" id="st-tree-main">Indicators on this chart</h3>
+<ul class="dw-rows" aria-labelledby="st-tree-main">
+<li class="dw-row" data-study-id="volume-1" data-study-kind="volume" data-shown-here="true">
+<span class="dw-row-name">Volume</span>
+<div class="dw-row-actions">
+<button type="button" class="lit-bare dw-link" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Hide on 15m</button>
+<button type="button" class="lit-bare dw-link" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Edit Volume</button>
+<button type="button" class="lit-bare dw-link" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Remove Volume</button>
+</div>
+</li>
+</ul>
+</div>
+</div>
+<p class="dw-note">No drawings on this chart.</p>
+<ul class="dw-rows" aria-label="Objects">
+</ul>
+</section>
+</div>
+<section class="st" aria-label="Studies on this chart" data-testid="studies">
+<div class="st-bar">
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Indicators</button>
+<div class="lt-actions" role="group" aria-label="Studies on this chart">
+<button aria-label="Settings for Volume" type="button" class="lit-bare st-chip" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Volume</button>
+</div>
+<label class="lt-field st-check">
+<input type="checkbox">
+<span>Legend always shown</span>
+</label>
+<button aria-pressed="false" type="button" class="lit-bare st-toggle" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Data window</button>
+</div>
+<div class="st-legend" data-testid="study-legend">
+<div class="st-row" data-study="volume-1" data-pane="sub">
+<span class="st-row-name">Volume</span> <span class="st-row-formula">Volume</span>
+<span class="st-pane" role="group" aria-label="Volume pane" data-pane-state="open">
+<button aria-label="Move Volume pane up" title="Move Volume pane up" disabled="" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Move Volume pane up</button>
+<button aria-label="Move Volume pane down" title="Move Volume pane down" disabled="" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Move Volume pane down</button>
+<button aria-label="Collapse Volume pane" title="Collapse Volume pane" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Collapse Volume pane</button>
+<button aria-label="Make Volume pane taller" title="Make Volume pane taller" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Make Volume pane taller</button>
+<button aria-label="Make Volume pane shorter" title="Make Volume pane shorter" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Make Volume pane shorter</button>
+<button aria-label="Maximise Volume pane" title="Maximise Volume pane" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Maximise Volume pane</button>
+<button aria-label="Move Volume to the main pane" title="Move Volume to the main pane" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Move Volume to the main pane</button>
+</span>
+<span class="st-fact">Bars with no volume: 90</span>
+</div>
+</div>
+</section>
+<div class="lt-toolbar" data-testid="chart-trading" data-locked="true">
+<p class="cw-note" role="status" data-testid="chart-trading-refusal" data-code="trade.chart.order_entry_refused">Order entry is refused: the market state can’t be read.</p>
+<button aria-expanded="false" disabled="" type="button" class="lit-bare" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Order on chart</button>
+</div>
+</div>
+</div>
+<p class="cw-source" data-testid="chart-source">Based on executed trades on this venue. Quiet periods show flat bars at the previous close.</p>
+<p class="cw-feed" data-testid="chart-feed">Feed connected · Refreshes every 10 seconds. Last read 0 s ago</p>
+<p class="cw-feed" data-testid="chart-depth">121 bars loaded. Scroll back for more.</p>
+</section>
+</div>
+</div>
+</div>
+</div>
+<section class="wl" aria-label="Watchlists" data-status="error" data-workbench="main">
+<header class="wl-head">
+<h2>Watchlists</h2>
+<div class="wl-head-actions">
+<button disabled="" type="button" class="lit-bare wl-btn" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">New list</button>
+<button disabled="" type="button" class="lit-bare wl-btn" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Export CSV</button>
+<div class="wl-btn wl-import">
+<div class="lt-field">
+<label for="_r_13_">Import CSV</label>
+<input accept=".csv,text/csv" aria-label="Import CSV file" class="wl-file" disabled="" id="_r_13_" type="file">
+</div>
+</div>
+</div>
+</header>
+<p role="alert" class="lt-hint">Could not read your lists. Nothing can be changed until they load. <button type="button" class="lit-bare wl-btn" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Try again</button>
+</p>
+</section>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<div>
+<div class="if-app">
+<a href="#main" class="skip-link">Skip to content</a>
+<div data-system="app" class="app-shell app-canvas app-workspace" tabindex="-1">
 <header data-system="app" class="app-topbar-p" data-obscures="top">
+<div class="tb-account">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
+<span aria-hidden="true">TE</span>
+</button>
+</div>
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
+</div>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_14_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
+<path d="M10.268 21a2 2 0 0 0 3.464 0">
+</path>
+<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
+</path>
+</svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
+</button>
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">

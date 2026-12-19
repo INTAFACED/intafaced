@@ -15,7 +15,7 @@ function watchProduct(changed: () => void): () => void {
   };
 }
 
-export const useProduct = (): Product => useSyncExternalStore(watchProduct, productNow, () => 'desktop');
+export const useProduct = (): Product => useSyncExternalStore(watchProduct, productNow, productNow);
 
 export function keepProductOnRoot(): () => void {
   const mark = () => document.documentElement.setAttribute('data-product', productNow());

@@ -48,15 +48,6 @@
 </button>
 </div>
 </header>
-<header class="app-topbar-p" data-obscures="top">
-<a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m14.5 6-6 6 6 6">
-</path>
-</svg>
-</a>
-<h1 class="app-title">Developers</h1>
-</header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
 <div class="public-shell">
@@ -64,13 +55,13 @@
 <div data-system="app" class="app-shell app-scope" aria-label="Developers">
 <div data-testid="developers-home" data-room="developers">
 <div class="app-tools" aria-label="Developers">
-<div class="app-c12 app-pagehead app-only-l">
+<div class="app-c12 app-pagehead">
 <h1 class="app-title">Developers</h1>
 <span class="app-label app-t2">Trade from your own code. Public market data needs no key; a key never withdraws.</span>
 <span class="app-label app-t3">API version 2026-11-20</span>
 </div>
 <div class="app-tools__col" data-span="3">
-<div class="app-only-l">
+<div>
 <nav class="app-panel app-contents app-contents--rail" aria-label="Contents">
 <div>
 <div class="app-contents__group">Start</div>
@@ -167,6 +158,172 @@
 </p>
 </nav>
 </div>
+</div>
+<div class="app-tools__col" data-span="9">
+<section class="app-panel">
+<div class="app-partbody">
+<section id="dev-downloads-part" class="lt-stack" data-testid="data-downloads-room" aria-labelledby="dev-downloads-title">
+<h2 id="dev-downloads-title" tabindex="-1">Data downloads</h2>
+<p>Downloadable historical trades, candles and order book snapshots with SHA-256 checksums and completeness metrics.</p>
+<div class="lt-toolbar" data-testid="history-filters">
+<div class="lit-segmented" role="group" aria-label="Dataset type">
+<button type="button" aria-pressed="true">All</button>
+<button type="button" aria-pressed="false">Trades</button>
+<button type="button" aria-pressed="false">Candles</button>
+<button type="button" aria-pressed="false">Book snapshots</button>
+</div>
+<div class="lit-field-control">
+<label for="_r_2_" class="lt-sr">Filter by market or day</label>
+<div data-part="box">
+<input placeholder="e.g. BTC/USDT or 2026-11-24" id="_r_2_" type="text" value="">
+</div>
+</div>
+</div>
+<div class="lt-stack">
+<div tabindex="0" role="region" aria-label="Data downloads">
+<table class="lt-table" data-testid="history-datasets-table">
+<thead>
+<tr>
+<th scope="col">Market</th>
+<th scope="col">Type</th>
+<th scope="col">Published window (UTC)</th>
+<th scope="col">Rows</th>
+<th scope="col">Completeness</th>
+<th scope="col">SHA-256 checksum</th>
+<th scope="col">Corrections</th>
+<th scope="col">File</th>
+</tr>
+</thead>
+<tbody>
+<tr data-dataset-id="test-dataset-1" data-dataset-kind="trades" data-dataset-day="2026-10-20" data-sha256="9f2c0000000000000000000000000000000000000000000000000000000041ab">
+<th scope="row">BTC-USDC</th>
+<td>Trades</td>
+<td>
+<div>2026-10-20</div>
+<small class="lt-hint">2026-10-20 00:00 – 2026-10-21 00:00 UTC</small>
+</td>
+<td>1000</td>
+<td>
+<div>100%</div>
+<small class="lt-hint">No gaps</small>
+</td>
+<td>
+<code class="lt-wrap" data-testid="checksum-test-dataset-1">9f2c0000000000000000000000000000000000000000000000000000000041ab</code>
+</td>
+<td>
+<span class="lt-hint">None</span>
+</td>
+<td>
+<a class="lt-link" href="/api/v1/history/datasets/test-dataset-1/download" data-testid="download-test-dataset-1">Download .ndjson.gz</a>
+</td>
+</tr>
+<tr data-dataset-id="test-dataset-2" data-dataset-kind="book_snapshots" data-dataset-day="2026-10-20" data-sha256="7d0e00000000000000000000000000000000000000000000000000000000c3f1">
+<th scope="row">ETH-USDC</th>
+<td>Book snapshots</td>
+<td>
+<div>2026-10-20</div>
+<small class="lt-hint">2026-10-20 00:00 – 2026-10-21 00:00 UTC</small>
+</td>
+<td>1000</td>
+<td>
+<div>100%</div>
+<small class="lt-hint">No gaps</small>
+</td>
+<td>
+<code class="lt-wrap" data-testid="checksum-test-dataset-2">7d0e00000000000000000000000000000000000000000000000000000000c3f1</code>
+</td>
+<td>
+<span class="lt-hint">None</span>
+</td>
+<td>
+<a class="lt-link" href="/api/v1/history/datasets/test-dataset-2/download" data-testid="download-test-dataset-2">Download .ndjson.gz</a>
+</td>
+</tr>
+<tr data-dataset-id="test-dataset-3" data-dataset-kind="candles" data-dataset-day="2026-10-20" data-sha256="a14b0000000000000000000000000000000000000000000000000000000007e2">
+<th scope="row">BTC-USDC</th>
+<td>Candles</td>
+<td>
+<div>2026-10-20</div>
+<small class="lt-hint">2026-10-20 00:00 – 2026-10-21 00:00 UTC</small>
+</td>
+<td>1000</td>
+<td>
+<div>100%</div>
+<small class="lt-hint">No gaps</small>
+</td>
+<td>
+<code class="lt-wrap" data-testid="checksum-test-dataset-3">a14b0000000000000000000000000000000000000000000000000000000007e2</code>
+</td>
+<td>
+<span class="lt-hint">None</span>
+</td>
+<td>
+<a class="lt-link" href="/api/v1/history/datasets/test-dataset-3/download" data-testid="download-test-dataset-3">Download .ndjson.gz</a>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p class="lt-hint">Files contain public market data only (engine match sequences, candle buckets and book snapshots), never account or order identifiers. Corrections are append-only and keep the original file intact.</p>
+</div>
+</section>
+</div>
+</section>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<div>
+<div class="if-app">
+<a href="#main" class="skip-link">Skip to content</a>
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<header class="app-topbar-p" data-obscures="top">
+<a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+</path>
+</svg>
+</a>
+<h1 class="app-title">Developers</h1>
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
+</div>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_3_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
+<path d="M10.268 21a2 2 0 0 0 3.464 0">
+</path>
+<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
+</path>
+</svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
+</button>
+</header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<div class="public-shell">
+<div>
+<div data-system="app" class="app-shell app-scope" aria-label="Developers">
+<div data-testid="developers-home" data-room="developers">
+<div class="app-tools" aria-label="Developers">
+<div class="app-tools__col" data-span="3">
 </div>
 <div class="app-tools__col" data-span="9">
 <section class="app-panel">

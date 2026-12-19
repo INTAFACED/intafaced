@@ -78,12 +78,12 @@ export function P2PBoard({ pay, userId }: { pay: PersonalPayApi; userId: string 
                 />
               </div>
             </Col>
-            <Col span={8} stack="col" on={shown === 'offers' ? undefined : 'desktop'}>
+            <Col span={8} stack="col" tabOff={shown !== 'offers'}>
               <BoardOffers key={visit} pay={pay} userId={userId} arrival={arrival} first={first.resource} retry={first.reload} />
               {how}
               {verification.row}
             </Col>
-            <Col span={4} stack="col" on={shown === 'orders' ? undefined : 'desktop'}>
+            <Col span={4} stack="col" tabOff={shown !== 'orders'}>
               <MyOrders pay={pay} userId={userId} />
               <ExportOrders pay={pay} compact />
             </Col>

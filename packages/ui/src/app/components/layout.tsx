@@ -30,16 +30,22 @@ export function Col({
   stack = false,
   children,
   on,
+  tabOff = false,
 }: {
   span?: Span;
   stack?: boolean | 'col';
   children: ReactNode;
   on?: AppProduct;
+  tabOff?: boolean;
 }) {
   const product = useAppProduct();
   if (on !== undefined && on !== product) return null;
   const cls = `app-c${span}${stack ? ' app-stack' : ''}${stack === 'col' ? ' app-stack--col' : ''}`;
-  return <div className={cls}>{children}</div>;
+  return (
+    <div className={cls} hidden={tabOff && product === 'phone'}>
+      {children}
+    </div>
+  );
 }
 
 export function PhoneHead({ title, back }: { title: ReactNode; back?: Back }) {

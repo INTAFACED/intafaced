@@ -48,6 +48,75 @@
 </button>
 </div>
 </header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<div data-system="app" class="app-shell app-scope" aria-label="Profit and loss">
+<div data-testid="if-money">
+<div class="app-grid">
+<div class="app-c12 app-pagehead">
+<h1 class="app-title">Profit and loss</h1>
+<span class="app-label app-t2">Trade performance.</span>
+</div>
+<div class="app-c8 app-stack app-stack--col">
+<section class="app-panel">
+<div data-testid="money-state" data-kind="error" data-refusal="unreachable">
+<div class="app-fail" role="alert">
+<span class="app-fail__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
+</path>
+</svg>
+</span>
+<span class="app-fail__main">
+<span class="app-fail__name">Couldn’t load your profit and loss.</span>
+</span>
+<button type="button" class="app-key app-key--line">Try again</button>
+</div>
+</div>
+</section>
+</div>
+<div class="app-c4 app-stack app-stack--col">
+<section data-testid="money-card" class="app-panel" aria-label="Matching method">
+<header data-testid="money-card__head" class="app-panel__head">
+<h2 class="app-head">Method</h2>
+</header>
+<div class="app-methods">
+<div class="app-chips app-chips--spread" role="group" aria-label="Matching method">
+<button type="button" class="app-chip" aria-pressed="false" aria-label="FIFO: oldest first">FIFO</button>
+<button type="button" class="app-chip" aria-pressed="false" aria-label="LIFO: newest first">LIFO</button>
+<button type="button" class="app-chip" aria-pressed="false" aria-label="HIFO: dearest first">HIFO</button>
+<button type="button" class="app-chip" aria-pressed="false" aria-label="Average: one cost per coin">Average</button>
+</div>
+</div>
+<details class="app-moneyfold">
+<summary>Fees and missing costs</summary>
+<div>
+<p data-testid="money-note">Each sale is matched against the lots you bought, one lot at a time, using the method you pick.</p>
+<p>The fee on a buy is inside the cost. You receive fewer coins for the same price.</p>
+<p>Deposits and transfers have no recorded cost. Their sales show no profit or loss figure.</p>
+</div>
+</details>
+<p data-testid="money-note" class="app-pline" data-indicator="true">Indicator, not tax advice. It is worked out from your own trades and is not a tax form.</p>
+</section>
+</div>
+<p class="app-c12 app-pline">
+<a class="app-link" href="/money">Back to Money</a>
+</p>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<div>
+<div class="if-app">
+<a href="#main" class="skip-link">Skip to content</a>
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-p" data-obscures="top">
 <a class="app-iconkey" href="/money" aria-label="Back to Money">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -56,6 +125,26 @@
 </svg>
 </a>
 <h1 class="app-title">Profit and loss</h1>
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
+</div>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
+<path d="M10.268 21a2 2 0 0 0 3.464 0">
+</path>
+<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
+</path>
+</svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
+</button>
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">

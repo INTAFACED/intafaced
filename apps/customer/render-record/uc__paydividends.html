@@ -48,6 +48,114 @@
 </button>
 </div>
 </header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<div class="desk-room">
+<div lang="en" style="display: contents;">
+<div lang="en">
+<div class="lt-room" data-template="record-list" data-state="ready" data-mode="simple">
+<header class="lt-title-row">
+<div>
+<h1 class="lt-title">Dividend records</h1>
+<p class="lt-description">Payouts recorded to your account: airdrops of INTAFACED’s own pool, and dividends.</p>
+</div>
+</header>
+<div class="lt-body">
+<div class="lt-toolbar">
+</div>
+<section class="lt-region" data-region="summary" aria-label="Summary">
+<section aria-labelledby="dividends-what">
+<h2 id="dividends-what">
+<span lang="en" dir="ltr" data-i18n="account.dividends.whatTitle">What an airdrop is here</span>
+</h2>
+<p>
+<span lang="en" dir="ltr" data-i18n="account.dividends.whatBody">An airdrop shares a pool of INTAFACED’s own money among the accounts that joined it, each by the value of its trading account at a set time (the snapshot). Each share is paid once to your connected wallet, and its record shows the payment on the chain.</span>
+</p>
+</section>
+<section aria-labelledby="dividends-need">
+<h2 id="dividends-need">
+<span lang="en" dir="ltr" data-i18n="account.dividends.needTitle">Dividends</span>
+</h2>
+<p>
+<span lang="en" dir="ltr" data-i18n="account.dividends.needBody">Dividends to token holders are not paid, so none is listed here. That doesn’t mean you were owed one or paid nothing.</span>
+</p>
+<p class="lt-hint">
+<span lang="en" dir="ltr" data-i18n="account.dividends.needToken">Token holdings and earning activity are in their own rooms.</span>
+</p>
+</section>
+</section>
+<div class="lt-grid">
+<section class="lt-region" data-region="list" aria-label="Records">
+<section aria-labelledby="dividends-history">
+<h2 id="dividends-history">
+<span lang="en" dir="ltr" data-i18n="account.dividends.historyTitle">Your records</span>
+</h2>
+<div class="lt-actions" role="group" aria-label="Kind of payout" data-testid="dividends-kind">
+<button aria-pressed="true" data-kind="airdrop" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Airdrops</button>
+<button aria-pressed="false" data-kind="dividend" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Dividends</button>
+</div>
+<div data-testid="failure" class="lt-refusal" role="status">
+<h3 class="lt-refusal-title">Can’t connect right now</h3>
+<p class="lt-refusal-body">No services run in the look gate.</p>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+</div>
+<div>
+<table class="lt-table" aria-label="Distribution records">
+<thead>
+<tr>
+<th scope="col">Date</th>
+<th scope="col">Asset</th>
+<th scope="col">Amount</th>
+<th scope="col">Paid for</th>
+<th scope="col">Payment</th>
+</tr>
+</thead>
+<tbody>
+<tr data-testid="dividends-empty" data-kind="airdrop" data-empty="">
+<td colspan="5">
+<strong>
+<span lang="en" dir="ltr" data-i18n="account.dividends.emptyTitle">No records yet</span>
+</strong>
+<br>
+<span class="lt-hint">
+<span lang="en" dir="ltr" data-i18n="account.dividends.emptyBody">You have no distribution records. An airdrop you join is listed here once its snapshot time comes.</span>
+</span>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<div class="lt-actions">
+<a class="lt-button lt-button-secondary" href="/token">
+<span lang="en" dir="ltr" data-i18n="account.dividends.token">Open Token →</span>
+</a>
+<a class="lt-button lt-button-secondary" href="/bank/earn">
+<span lang="en" dir="ltr" data-i18n="account.dividends.earn">Open Earn →</span>
+</a>
+<a class="lt-button lt-button-secondary" href="/money/activity">
+<span lang="en" dir="ltr" data-i18n="account.dividends.activity">Open money activity →</span>
+</a>
+</div>
+</section>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<div>
+<div class="if-app">
+<a href="#main" class="skip-link">Skip to content</a>
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-p" data-obscures="top">
 <a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -56,6 +164,26 @@
 </svg>
 </a>
 <h1 class="app-title">Dividend records</h1>
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
+</div>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
+<path d="M10.268 21a2 2 0 0 0 3.464 0">
+</path>
+<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
+</path>
+</svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
+</button>
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">

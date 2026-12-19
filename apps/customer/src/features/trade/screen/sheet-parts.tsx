@@ -1,5 +1,19 @@
 import { useId, useRef, type ReactNode } from 'react';
-import { ChipGroup, Fail, Icon, Key, Note, Row, Seg, Skel, TextField, type IconName, OnlyOn, useAppProduct } from '@intafaced/ui/app';
+import {
+  ChipGroup,
+  Fail,
+  Icon,
+  Key,
+  Note,
+  Row,
+  Seg,
+  Skel,
+  TextField,
+  type IconName,
+  OnlyOn,
+  useAppProduct,
+  SheetGrab,
+} from '@intafaced/ui/app';
 import { navigate } from '../../../app/location';
 import { isHiddenPath } from '../../../app/feature-registry';
 import { useModalDialog } from '../../../shared/modal-dialog';
@@ -239,7 +253,7 @@ export function SheetDialog({
         if (!alert && event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="app-sheet__grab" aria-hidden="true" />
+      <SheetGrab />
       <div className="app-sheet__head">
         {back ? (
           <Key variant="quiet" aria-label={back.label} onClick={back.onPress}>

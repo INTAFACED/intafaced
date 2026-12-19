@@ -48,15 +48,6 @@
 </button>
 </div>
 </header>
-<header class="app-topbar-p" data-obscures="top">
-<a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m14.5 6-6 6 6 6">
-</path>
-</svg>
-</a>
-<h1 class="app-title">Status</h1>
-</header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
 <div class="public-shell">
@@ -64,7 +55,7 @@
 <div data-system="app" class="app-shell app-scope" aria-label="Status">
 <div data-room="status">
 <div class="app-tools" aria-label="Status">
-<div class="app-c12 app-pagehead app-only-l">
+<div class="app-c12 app-pagehead">
 <h1 class="app-title">Status</h1>
 <span class="app-label app-t2">Availability and notices</span>
 <span class="app-label app-t3">As of 2026-10-21 12:00 UTC · Refreshes every 30s</span>
@@ -215,7 +206,7 @@
 <div class="app-panel__head">
 <h2 class="app-head" id="status-components">Components<span class="app-panel__count">1</span>
 </h2>
-<span class="app-label app-t3 app-only-laptop">White marks incident days</span>
+<span class="app-label app-t3">White marks incident days</span>
 </div>
 <div data-testid="status-components">
 <div>
@@ -246,11 +237,526 @@
 </span>
 </div>
 <div class="app-modes" data-testid="status-modes">
-<div class="app-modes__head app-only-laptop" aria-hidden="true">
+<div class="app-modes__head" aria-hidden="true">
 <span>Market</span>
 <span>Mode</span>
 <span>What it means</span>
 </div>
+<ul class="app-rows" aria-label="Trading modes">
+<li class="app-modes__row" data-testid="status-mode-BTC-USDT" data-state="OPEN">
+<span class="app-modes__market">
+<span class="app-coin" data-asset="BTC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
+</span>
+<span class="app-row__name">BTC-USDT</span>
+</span>
+<span class="app-modes__mode">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Open</span>
+</span>
+<span class="app-modes__effect">Orders are accepted and can be cancelled.</span>
+</li>
+<li class="app-modes__row" data-testid="status-mode-ETH-USDT" data-state="OPEN">
+<span class="app-modes__market">
+<span class="app-coin" data-asset="ETH" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/eth.svg">
+</span>
+<span class="app-row__name">ETH-USDT</span>
+</span>
+<span class="app-modes__mode">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Open</span>
+</span>
+<span class="app-modes__effect">Orders are accepted and can be cancelled.</span>
+</li>
+<li class="app-modes__row" data-testid="status-mode-IFC-USDT" data-state="OPEN">
+<span class="app-modes__market">
+<span class="app-coin" data-asset="IFC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/ifc.svg">
+</span>
+<span class="app-row__name">IFC-USDT</span>
+</span>
+<span class="app-modes__mode">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Open</span>
+</span>
+<span class="app-modes__effect">Orders are accepted and can be cancelled.</span>
+</li>
+<li class="app-modes__row" data-testid="status-mode-SOL-USDT" data-state="OPEN">
+<span class="app-modes__market">
+<span class="app-coin" data-asset="SOL" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/sol.svg">
+</span>
+<span class="app-row__name">SOL-USDT</span>
+</span>
+<span class="app-modes__mode">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Open</span>
+</span>
+<span class="app-modes__effect">Orders are accepted and can be cancelled.</span>
+</li>
+<li class="app-modes__row" data-testid="status-mode-BTC-USDC" data-state="OPEN">
+<span class="app-modes__market">
+<span class="app-coin" data-asset="BTC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
+</span>
+<span class="app-row__name">BTC-USDC</span>
+</span>
+<span class="app-modes__mode">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Open</span>
+</span>
+<span class="app-modes__effect">Orders are accepted and can be cancelled.</span>
+</li>
+<li class="app-modes__row" data-testid="status-mode-XRP-USDT" data-state="OPEN">
+<span class="app-modes__market">
+<span class="app-coin" data-asset="XRP" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/xrp.svg">
+</span>
+<span class="app-row__name">XRP-USDT</span>
+</span>
+<span class="app-modes__mode">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Open</span>
+</span>
+<span class="app-modes__effect">Orders are accepted and can be cancelled.</span>
+</li>
+<li class="app-modes__row" data-testid="status-mode-DOGE-USDT" data-state="OPEN">
+<span class="app-modes__market">
+<span class="app-coin" data-asset="DOGE" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/doge.svg">
+</span>
+<span class="app-row__name">DOGE-USDT</span>
+</span>
+<span class="app-modes__mode">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Open</span>
+</span>
+<span class="app-modes__effect">Orders are accepted and can be cancelled.</span>
+</li>
+</ul>
+</div>
+</section>
+</div>
+<div class="app-tools__col" data-span="4">
+<section class="app-ledger-list" id="subscribe" data-testid="status-subscribe" aria-labelledby="status-subscribe">
+<div class="app-panel__head">
+<h2 class="app-head" id="status-subscribe">Get status emails</h2>
+</div>
+<form class="app-panelform">
+<div class="app-field">
+<label class="app-field__k app-sr" for="_r_2_">Email address</label>
+<input autocomplete="email" required="" placeholder="you@example.com" id="_r_2_" class="app-field__in" aria-describedby="_r_2_-hint" type="email" value="">
+<small class="app-field__hint" id="_r_2_-hint">We send one confirmation first, nothing before you confirm.</small>
+</div>
+<div class="app-chips" role="group" aria-label="Which components">
+<button type="button" class="app-chip" aria-pressed="true">All components</button>
+<button type="button" class="app-chip" aria-pressed="false">Pick some</button>
+</div>
+<div>
+<button type="submit" class="app-key app-key--grey">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7l8 6 8-6">
+</path>
+</svg>Subscribe</button>
+</div>
+</form>
+<details class="app-panelmore" data-testid="status-subscribe-channels">
+<summary>Text messages and app notifications</summary>
+<ul class="app-rows">
+<li>
+<div class="app-row app-row--card app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 17.5 17.5 6.5M9.5 6.5h8v8">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Text messages: not offered in this build.</span>
+<span class="app-row__sub">
+<small lang="zxx">vendor.sms</small>
+</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--card app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">App notifications: not offered in this build.</span>
+<span class="app-row__sub">
+<small lang="zxx">vendor.push</small>
+</span>
+</span>
+</div>
+</li>
+</ul>
+</details>
+</section>
+<section class="app-ledger-list" aria-labelledby="status-maintenance">
+<div class="app-panel__head">
+<h2 class="app-head" id="status-maintenance">Scheduled maintenance</h2>
+</div>
+<ul class="app-rows" aria-label="Scheduled maintenance">
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 5.5h12a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2zM4 10h16M8.5 3.5v4M15.5 3.5v4">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Venue testnet upgrade</span>
+<span class="app-row__sub">2026-10-24 02:00 UTC to 02:30 UTC</span>
+</span>
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Scheduled</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 5.5h12a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2zM4 10h16M8.5 3.5v4M15.5 3.5v4">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Passkey provider update</span>
+<span class="app-row__sub">2026-10-17 12:00 UTC to 12:20 UTC</span>
+</span>
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Completed</span>
+</div>
+</li>
+</ul>
+</section>
+<section class="app-ledger-list" id="notices" data-testid="status-notices-latest" aria-labelledby="status-notices-latest">
+<div class="app-panel__head">
+<h2 class="app-head" id="status-notices-latest">Notices</h2>
+<a class="app-link" href="/notice">All notices<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</div>
+<ul class="app-rows" aria-label="Notices">
+<li>
+<a class="app-row" href="/notice/7e57a11d-0000-4000-8000-000000000101">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">A new fee schedule</span>
+<span class="app-row__sub">Announcement · Fees · 2026-10-19</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li>
+<a class="app-row" href="/notice/7e57a11d-0000-4000-8000-000000000102">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">The balances event is renamed</span>
+<span class="app-row__sub">Announcement · API · 2026-10-14</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li>
+<a class="app-row" href="/notice/7e57a11d-0000-4000-8000-000000000103">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Tokenised equities keep market hours</span>
+<span class="app-row__sub">Announcement · Markets · 2026-10-11</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+</ul>
+</section>
+<section class="app-panel" data-testid="status-incidents" aria-labelledby="status-incidents">
+<div class="app-panel__head">
+<h2 class="app-head" id="status-incidents">Past incidents</h2>
+</div>
+<div class="app-note">
+<span class="app-note__name">No incident has been published.</span>
+</div>
+</section>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<div>
+<div class="if-app">
+<a href="#main" class="skip-link">Skip to content</a>
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<header class="app-topbar-p" data-obscures="top">
+<a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+</path>
+</svg>
+</a>
+<h1 class="app-title">Status</h1>
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
+</div>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_3_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
+<path d="M10.268 21a2 2 0 0 0 3.464 0">
+</path>
+<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
+</path>
+</svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
+</button>
+</header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<div class="public-shell">
+<div>
+<div data-system="app" class="app-shell app-scope" aria-label="Status">
+<div data-room="status">
+<div class="app-tools" aria-label="Status">
+<section class="lt-stack" data-testid="developers-status" aria-labelledby="st-service">
+<h2 id="st-service" tabindex="-1">Service status</h2>
+<p>Read by people and by programs. A component shows a problem only when an operator has published one; nothing here measures health.</p>
+<p>As of 2026-10-21 11:59 UTC</p>
+<section aria-labelledby="st-components">
+<h3 id="st-components">Components</h3>
+<table class="lt-table">
+<thead>
+<tr>
+<th scope="col">Component</th>
+<th scope="col">State</th>
+<th scope="col">Since</th>
+</tr>
+</thead>
+<tbody>
+<tr data-component-state="unknown">
+<th scope="row">API</th>
+<td>Not measured<small> · Nothing in this build checks this component, so no all-clear is shown.</small>
+</td>
+<td>
+</td>
+</tr>
+<tr data-component-state="unknown">
+<th scope="row">Webhooks</th>
+<td>Not measured<small> · Nothing in this build checks this component, so no all-clear is shown.</small>
+</td>
+<td>
+</td>
+</tr>
+<tr data-component-state="unknown">
+<th scope="row">Console</th>
+<td>Not measured<small> · Nothing in this build checks this component, so no all-clear is shown.</small>
+</td>
+<td>
+</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section aria-labelledby="st-incidents">
+<h3 id="st-incidents">Incidents</h3>
+<p>No incident has been published.</p>
+</section>
+<section aria-labelledby="st-maintenance">
+<h3 id="st-maintenance">Planned maintenance</h3>
+<ul>
+<li>
+<strong>Venue testnet upgrade</strong> <small>API · 2026-10-24 02:00 UTC – 2026-10-24 02:30 UTC</small>
+</li>
+<li>
+<strong>Passkey provider update</strong> <small>Console · 2026-10-17 12:00 UTC – 2026-10-17 12:20 UTC</small>
+</li>
+</ul>
+</section>
+<section aria-labelledby="st-history">
+<h3 id="st-history">Incident minutes by day</h3>
+<p>Minutes covered by published incidents. This is not an uptime figure: nothing measures uptime.</p>
+<p>No incident minutes in this period.</p>
+</section>
+</section>
+<section class="app-panel app-moneyhero app-feehero app-statushero" aria-label="Platform status" data-testid="status-overall" data-state="operational">
+<div>
+<div class="app-balance__label">
+<span class="app-label app-t2">Platform status</span>
+</div>
+<div class="app-bigstate">
+<span class="app-bigstate__ring">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>
+</span>
+<span class="app-title">Everything is working</span>
+</div>
+<div class="app-balance__change">
+<span class="app-balance__when">
+<time datetime="2026-10-21T12:00:00.000Z" data-testid="status-asof">As of 2026-10-21 12:00 UTC</time>
+</span>
+</div>
+</div>
+<div class="app-feehero__where">
+<div class="app-bento app-bento--4" role="group" aria-label="Status figures">
+<div class="app-bento__tile">
+<span class="app-bento__top">
+<span class="app-bento__label">Up</span>
+</span>
+<span class="app-bento__value app-num">Not set</span>
+</div>
+<div class="app-bento__tile">
+<span class="app-bento__top">
+<span class="app-bento__label">Open incidents</span>
+</span>
+<span class="app-bento__value app-num">0</span>
+</div>
+<div class="app-bento__tile">
+<span class="app-bento__top">
+<span class="app-bento__label">Next maintenance</span>
+</span>
+<span class="app-bento__value app-num">2026-10-24 02:00 UTC</span>
+</div>
+<div class="app-bento__tile">
+<span class="app-bento__top">
+<span class="app-bento__label">Notices</span>
+</span>
+<span class="app-bento__value app-num">3</span>
+</div>
+</div>
+</div>
+<div class="app-feehero__actions">
+<div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="Status actions">
+<a class="app-act--lime" href="#subscribe">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7l8 6 8-6">
+</path>
+</svg>
+<span>Get emails</span>
+</a>
+<a href="#notices">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
+</path>
+</svg>
+<span>Notices</span>
+</a>
+<a href="/status?at=api">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14">
+</path>
+</svg>
+<span>Machine feed</span>
+</a>
+<button type="button">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M10.5 8.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5">
+</path>
+</svg>
+<span>Badge</span>
+</button>
+</div>
+</div>
+</section>
+<div class="app-tools__col" data-span="8">
+<section class="app-ledger-list" aria-labelledby="status-components">
+<div class="app-panel__head">
+<h2 class="app-head" id="status-components">Components<span class="app-panel__count">1</span>
+</h2>
+</div>
+<div data-testid="status-components">
+<div>
+<ul class="app-rows" aria-label="Components">
+<li class="app-uptrow" data-testid="status-component-app" data-state="operational">
+<div class="app-uptrow__top">
+<strong class="app-uptrow__name">
+<button type="button" class="app-row__press" aria-haspopup="dialog" aria-label="Details of Demo app">Demo app</button>
+</strong>
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Working</span>
+</div>
+</li>
+</ul>
+</div>
+<div class="app-pfoot">
+<span data-testid="status-uptime-unset">Uptime window is not set. History unavailable.</span>
+</div>
+</div>
+</section>
+<section class="app-panel" aria-labelledby="status-modes">
+<div class="app-panel__head">
+<h2 class="app-head" id="status-modes">Trading modes<span class="app-panel__count" aria-hidden="true">Desk data</span>
+</h2>
+<span class="app-label app-t3" data-testid="status-modes-asof">
+<time datetime="2026-10-21T11:59:00.000Z">As of 2026-10-21 11:59 UTC</time>
+</span>
+</div>
+<div class="app-modes" data-testid="status-modes">
 <ul class="app-rows" aria-label="Trading modes">
 <li class="app-modes__row" data-testid="status-mode-BTC-USDT" data-state="OPEN">
 <span class="app-modes__market">

@@ -48,7 +48,153 @@
 </button>
 </div>
 </header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<div class="lt-room">
+<nav class="lt-tabs" aria-label="Trading rooms" data-region="section-tabs">
+<a href="/trade/spot/BTC-USDT" class="lt-tab">Spot</a>
+<a href="/trade/margin" class="lt-tab">Margin</a>
+<a href="/trade/futures" class="lt-tab">Futures</a>
+<a href="/trade/options" class="lt-tab">Options</a>
+<a href="/trade/copy" class="lt-tab">Copy</a>
+<a href="/trade/bots" class="lt-tab">Bots</a>
+<a href="/trade/convert" class="lt-tab">Convert</a>
+<a href="/execution" class="lt-tab">Execution</a>
+<a href="/otc" class="lt-tab">Quote desk</a>
+</nav>
+<header class="lt-title-row">
+<div class="lt-stack">
+<div>
+<h1 class="lt-title">Terminal</h1>
+<p class="lt-description">Your orders, fills, copied positions and algo orders in one view, read from your account.</p>
+</div>
+</div>
+</header>
+<div class="lt-body">
+<div class="lt-stack">
+<div class="lt-tabs" role="tablist" aria-label="Terminal">
+<button type="button" role="tab" id="_r_2_-tab-orders" aria-controls="_r_2_-panel-orders" aria-selected="true" tabindex="0" class="lt-tab">Orders</button>
+<button type="button" role="tab" id="_r_2_-tab-history" aria-controls="_r_2_-panel-history" aria-selected="false" tabindex="-1" class="lt-tab">History</button>
+<button type="button" role="tab" id="_r_2_-tab-positions" aria-controls="_r_2_-panel-positions" aria-selected="false" tabindex="-1" class="lt-tab">Positions</button>
+<button type="button" role="tab" id="_r_2_-tab-algo" aria-controls="_r_2_-panel-algo" aria-selected="false" tabindex="-1" class="lt-tab">Algo orders</button>
+<button type="button" role="tab" id="_r_2_-tab-dom" aria-controls="_r_2_-panel-dom" aria-selected="false" tabindex="-1" class="lt-tab">DOM</button>
+</div>
+<div class="lt-tab-panel lt-stack terminal-panel" role="tabpanel" id="_r_2_-panel-orders" aria-labelledby="_r_2_-tab-orders">
+<div class="lt-stack">
+<div class="lt-table-scroll" tabindex="0" role="region" aria-label="Open orders">
+<table class="lt-table lt-table-dense" data-mode="simple">
+<caption class="lt-sr">Open orders</caption>
+<thead>
+<tr>
+<th scope="col" data-align="start">Time</th>
+<th scope="col" data-align="start">Order</th>
+<th scope="col" data-align="start">Market</th>
+<th scope="col" data-align="start">Side</th>
+<th scope="col" data-align="start">Type</th>
+<th scope="col" data-align="end">Price</th>
+<th scope="col" data-align="end">Size</th>
+<th scope="col" data-align="end">Filled</th>
+<th scope="col" data-align="end">Average</th>
+<th scope="col" data-align="start">State</th>
+<th scope="col" data-align="start">Source</th>
+<th scope="col" data-align="start">Actions</th>
+</tr>
+</thead>
+<tbody>
+<tr data-row="">
+<td data-label="Time" data-align="start">
+<bdi>14 Oct, 09:00</bdi>
+</td>
+<td data-label="Order" data-align="start">
+<bdi dir="ltr" data-ltr="" class="lt-mono">
+<span class="lt-mono lt-label">o1</span>
+</bdi>
+</td>
+<td data-label="Market" data-align="start">
+<bdi>BTC/USDT</bdi>
+</td>
+<td data-label="Side" data-align="start">
+<bdi>Buy</bdi>
+</td>
+<td data-label="Type" data-align="start">
+<bdi>Limit</bdi>
+</td>
+<td data-label="Price" data-align="end">
+<bdi>62,500</bdi>
+</td>
+<td data-label="Size" data-align="end">
+<bdi>0.00008</bdi>
+</td>
+<td data-label="Filled" data-align="end">
+<bdi>0</bdi>
+</td>
+<td data-label="Average" data-align="end">
+<bdi>—</bdi>
+</td>
+<td data-label="State" data-align="start">
+<bdi>
+<span class="lit-tag" data-tone="accent">Open</span>
+</bdi>
+</td>
+<td data-label="Source" data-align="start">
+<bdi>
+<span class="lit-tag" data-tone="neutral">Manual</span>
+</bdi>
+</td>
+<td data-label="Actions" data-align="start">
+<bdi>
+<button aria-label="Cancel order o1" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Cancel</button>
+</bdi>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="lt-stack" aria-live="polite">
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<div>
+<div class="if-app">
+<a href="#main" class="skip-link">Skip to content</a>
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-p" data-obscures="top">
+<div class="tb-account">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
+<span aria-hidden="true">TE</span>
+</button>
+</div>
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
+</div>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_3_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
+<path d="M10.268 21a2 2 0 0 0 3.464 0">
+</path>
+<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
+</path>
+</svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
+</button>
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">

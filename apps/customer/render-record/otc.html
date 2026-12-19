@@ -48,7 +48,196 @@
 </button>
 </div>
 </header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<p class="room-blocker" role="note" data-room-blocker="execution-quote">Waits for: a later release: scheduled execution and the quote desk are not part of the first one</p>
+<div class="lt-room">
+<nav class="lt-tabs" aria-label="Trading rooms" data-region="section-tabs">
+<a href="/trade/spot/BTC-USDT" class="lt-tab">Spot</a>
+<a href="/trade/margin" class="lt-tab">Margin</a>
+<a href="/trade/futures" class="lt-tab">Futures</a>
+<a href="/trade/options" class="lt-tab">Options</a>
+<a href="/trade/copy" class="lt-tab">Copy</a>
+<a href="/trade/bots" class="lt-tab">Bots</a>
+<a href="/trade/convert" class="lt-tab">Convert</a>
+<a href="/execution" class="lt-tab">Execution</a>
+<a href="/otc" class="lt-tab" aria-current="page">Quote desk</a>
+</nav>
+<header class="lt-title-row">
+<div class="lt-stack">
+<div>
+<h1 class="lt-title">Quote desk</h1>
+<p class="lt-description">Ask the desk for a firm price on a size, accept it before it runs out, then settle it.</p>
+</div>
+<div class="lt-toolbar">
+<span class="lt-chip" role="status" data-freshness="unknown">
+<span class="lt-chip-mark" aria-hidden="true">
+</span>
+<span>
+<span data-part="word">Unknown</span>
+</span>
+</span>
+</div>
+</div>
+</header>
+<div class="lt-body">
+<div class="lt-stack">
+<div class="lt-note flex items-center gap-3">We couldn’t read the desk status.<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Try again</button>
+</div>
+<div class="lt-stack" aria-live="polite">
+</div>
+<div class="grid grid-cols-1 gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
+<section aria-label="Request a price" class="lt-panel">
+<h2 class="lt-panel-title">Request a price</h2>
+<div class="lt-field">
+<span id="_r_2_">Pair</span>
+<div class="lt-select">
+<button type="button" role="combobox" class="lt-select-button" aria-labelledby="_r_2_" aria-haspopup="listbox" aria-expanded="false" aria-controls="_r_3_-list">
+<span>BTC-USDT</span>
+<span class="lt-select-mark" aria-hidden="true">
+</span>
+</button>
+</div>
+</div>
+<div class="lit-segmented" role="group" aria-label="Side">
+<button type="button" aria-pressed="true">Buy</button>
+<button type="button" aria-pressed="false">Sell</button>
+</div>
+<div class="lt-field" data-unit="">
+<label for="_r_4_">Quantity</label>
+<div class="lt-field-row lt-field-row-decimal">
+<input placeholder="0" id="_r_4_" dir="ltr" aria-describedby="_r_4_-hint" data-slot="input" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
+<span class="lt-field-unit">BTC</span>
+</div>
+<small id="_r_4_-hint">Size in BTC. Must be above zero.</small>
+</div>
+<fieldset class="m-0 flex flex-col gap-2 border-0 p-0">
+<legend class="lt-small">Providers</legend>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Couldn’t load providers. Retry</button>
+</fieldset>
+<p class="lt-hint">You don’t name a price. The desk names it, and it is firm until it expires.</p>
+<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Request price</button>
+<p class="lt-hint" data-testid="request-block">The desk status couldn’t be read, so the desk is treated as closed.</p>
+</section>
+<div class="lt-stack min-w-0">
+<div class="lt-tabs" role="tablist">
+<button type="button" role="tab" id="_r_5_-tab-quotes" aria-controls="_r_5_-panel-quotes" aria-selected="true" tabindex="0" class="lt-tab">Quotes</button>
+<button type="button" role="tab" id="_r_5_-tab-export" aria-controls="_r_5_-panel-export" aria-selected="false" tabindex="-1" class="lt-tab">Request history export</button>
+<button type="button" role="tab" id="_r_5_-tab-allocation" aria-controls="_r_5_-panel-allocation" aria-selected="false" tabindex="-1" class="lt-tab">Allocation and give-up</button>
+<button type="button" role="tab" id="_r_5_-tab-rules" aria-controls="_r_5_-panel-rules" aria-selected="false" tabindex="-1" class="lt-tab">Rules</button>
+</div>
+<div class="lt-tab-panel lt-stack" role="tabpanel" id="_r_5_-panel-quotes" aria-labelledby="_r_5_-tab-quotes">
+<div class="lt-stack">
+<div class="lt-table-scroll" tabindex="0" role="region" aria-label="Quotes">
+<table class="lt-table lt-table-dense" data-mode="simple" role="grid">
+<caption class="lt-sr">Quotes</caption>
+<thead>
+<tr>
+<th scope="col" data-align="start" aria-sort="none" data-said="Quote reference">
+<button type="button" class="lt-sort">Quote reference<span class="lt-sort-mark" aria-hidden="true">
+</span>
+</button>
+</th>
+<th scope="col" data-align="start" aria-sort="none" data-said="Pair">
+<button type="button" class="lt-sort">Pair<span class="lt-sort-mark" aria-hidden="true">
+</span>
+</button>
+</th>
+<th scope="col" data-align="start">Side</th>
+<th scope="col" data-align="end" aria-sort="none" data-said="Quantity">
+<button type="button" class="lt-sort">Quantity<span class="lt-sort-mark" aria-hidden="true">
+</span>
+</button>
+</th>
+<th scope="col" data-align="end" aria-sort="none" data-said="Quoted price">
+<button type="button" class="lt-sort">Quoted price<span class="lt-sort-mark" aria-hidden="true">
+</span>
+</button>
+</th>
+<th scope="col" data-align="end" aria-sort="none" data-said="Value">
+<button type="button" class="lt-sort">Value<span class="lt-sort-mark" aria-hidden="true">
+</span>
+</button>
+</th>
+<th scope="col" data-align="start">Counterparty</th>
+<th scope="col" data-align="start">Expires / accepted</th>
+<th scope="col" data-align="start" aria-sort="none" data-said="Status">
+<button type="button" class="lt-sort">Status<span class="lt-sort-mark" aria-hidden="true">
+</span>
+</button>
+</th>
+<th scope="col" data-align="end">Actions</th>
+</tr>
+</thead>
+<tbody>
+<tr data-empty="">
+<td colspan="10">
+<p class="lt-note p-3">No quotes. Request a price, or open one by id.</p>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p class="lt-hint">Quotes this browser knows. Each is read from the desk again before it is shown; the device keeps only the ids.</p>
+<form class="lt-field-row">
+<div class="lit-field-control min-w-64 flex-1">
+<label for="_r_6_">Open a quote that isn’t listed</label>
+<input autocomplete="off" spellcheck="false" id="_r_6_" data-slot="input" value="">
+</div>
+<button disabled="" type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Open quote</button>
+<p class="lt-hint basis-full">Your quotes are listed above. Paste the reference of one that isn’t to look it up. Only your own quotes open.</p>
+</form>
+</div>
+</div>
+</div>
+</div>
+<section aria-label="Your requests" class="lt-panel">
+<h2 class="lt-panel-title">Your requests</h2>
+<p class="lt-hint">Each request with every quote it collected, best price first; equal prices go to the quote asked earlier.</p>
+<div class="lt-note flex items-center gap-3">We couldn’t read your requests.<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Try again</button>
+</div>
+</section>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<div>
+<div class="if-app">
+<a href="#main" class="skip-link">Skip to content</a>
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-p" data-obscures="top">
+<div class="tb-account">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
+<span aria-hidden="true">TE</span>
+</button>
+</div>
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
+</div>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_7_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
+<path d="M10.268 21a2 2 0 0 0 3.464 0">
+</path>
+<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
+</path>
+</svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
+</button>
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">

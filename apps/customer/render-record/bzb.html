@@ -48,6 +48,62 @@
 </button>
 </div>
 </header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<div class="public-shell">
+<div>
+<div data-room="lab">
+<div class="lt-room" data-template="reading" data-state="ready" data-mode="simple">
+<header class="lt-title-row">
+<div>
+<h1 class="lt-title">Lab</h1>
+<p class="lt-description">Short entries the owner chooses to point at: rooms of the app that are not in the main navigation.</p>
+</div>
+</header>
+<div class="lt-body">
+<div class="lt-grid lt-grid-reading-toc">
+<div class="lt-reading-main">
+<section class="lt-region" data-region="body" aria-label="Article">
+<section role="status" aria-labelledby="lab-state">
+<h2 id="lab-state">No Lab entry is published</h2>
+<p>What the Lab holds is the owner’s decision, and it has not been made. No entry is shown, and none is made up.</p>
+<p class="service-off lt-service-off" data-not-connected="owner.decision" role="note">Publishing Lab entries needs an owner decision. It is switched off in this build. <span class="lt-service-off-code">owner.decision</span>
+</p>
+</section>
+</section>
+<section class="lt-region" data-region="related" aria-label="Related">
+<section aria-labelledby="lab-elsewhere">
+<h2 id="lab-elsewhere">Looking for something else?</h2>
+<p>Every room of the app is listed on the home page. Questions go to the help centre.</p>
+<p class="lt-actions">
+<a class="lt-link lt-link-alone" href="/">See what is inside <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+<a class="lt-link lt-link-alone" href="/help">Open the help centre <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+</section>
+</section>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<div>
+<div class="if-app">
+<a href="#main" class="skip-link">Skip to content</a>
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-p" data-obscures="top">
 <a class="app-iconkey" href="/home" aria-label="Back to Home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -56,6 +112,26 @@
 </svg>
 </a>
 <h1 class="app-title">Lab</h1>
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
+</div>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
+<path d="M10.268 21a2 2 0 0 0 3.464 0">
+</path>
+<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
+</path>
+</svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
+</button>
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">

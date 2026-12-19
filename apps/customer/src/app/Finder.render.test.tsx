@@ -519,9 +519,11 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     for (const shiftKey of [false, true]) {
       const key = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
       await act(async () => {
+        searchInput().focus();
         searchInput().dispatchEvent(key);
       });
-      expect(key.defaultPrevented).toBe(false);
+      expect(key.defaultPrevented, 'going back from the first stop goes round to the last').toBe(shiftKey);
+      expect(document.activeElement === searchInput()).toBe(!shiftKey);
     }
   });
 

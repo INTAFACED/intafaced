@@ -6,6 +6,11 @@ import { fixtureAnswer, SIGNED_OUT, VIEW } from '../../../../../tooling/ci/look-
 
 export const FROZEN = Date.parse('2026-10-21T12:00:00Z');
 const ORIGIN = 'http://127.0.0.1:3200';
+const ON_PHONE = '<!-- the phone app draws -->';
+const SCREENS = { desktop: { width: 1024, height: 768 }, phone: { width: 390, height: 844 } };
+/** External: happy-dom 21's MediaQueryList reports its first change only from no match to match, so a page drawn on the desktop hears one resize before it becomes a phone. */
+const screenOf = (product: keyof typeof SCREENS) =>
+  (Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number; height: number }): void }).setViewport(SCREENS[product]);
 
 type Answer = { status: number; json: unknown } | 'network-down' | null;
 export type Part = {
@@ -56,6 +61,7 @@ export async function renderPart(part: Part): Promise<string> {
   localStorage.clear();
   sessionStorage.clear();
   localStorage.setItem('intafaced.customer.view.v1', JSON.stringify(VIEW));
+  screenOf('desktop');
   document.head.innerHTML = '';
   document.body.innerHTML = '';
   const style = document.createElement('style');
@@ -119,7 +125,15 @@ export async function renderPart(part: Part): Promise<string> {
     await act(async () => part.act!(host));
     settled = await settle();
   }
-  const html = pinIds(settled ? host.innerHTML : `<!-- never settled -->${host.innerHTML}`);
+  const desktop = host.innerHTML;
+  if (settled) {
+    await act(async () => {
+      window.dispatchEvent(new Event('resize'));
+      screenOf('phone');
+    });
+    settled = await settle();
+  }
+  const html = pinIds(settled ? `${desktop}${ON_PHONE}${host.innerHTML}` : `<!-- never settled -->${host.innerHTML}`);
   await act(async () => root.unmount());
   (await import('../../data/poll')).setDefaultPoller(null);
   vi.restoreAllMocks();

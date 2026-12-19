@@ -48,6 +48,484 @@
 </button>
 </div>
 </header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<div data-testid="acct" data-section="verification">
+<div lang="en" style="display: contents;">
+<div data-testid="verification" lang="en">
+<div data-system="app" class="app-shell app-scope" aria-label="Verification">
+<div class="app-verify">
+<div class="app-grid">
+<div class="app-c12 app-pagehead">
+<h1 class="app-title">Verification</h1>
+<span class="app-label app-t2">Prove who you are, only when your spending account needs it.</span>
+<span class="app-label app-t3">Sandbox network: reviews here are simulated</span>
+</div>
+<div class="app-c5 app-stack app-stack--col">
+<section class="app-ledger-list" data-testid="verification__bank" aria-labelledby="verification-bank-title">
+<div class="app-panel__head">
+<h2 class="app-head" id="verification-bank-title">Verification for the bank</h2>
+</div>
+<div data-testid="verification__list" aria-label="Your requests">
+<div data-testid="verification__tier">
+<div class="app-levelhead">
+<span class="app-label app-t2">Your level</span>
+<div class="app-levelhead__title">
+<span class="app-title" data-testid="verification__level-tag" data-status="filled">
+<span lang="en" dir="ltr" data-i18n="account.verification.basic">Basic</span>
+</span>
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Verified</span>
+</div>
+</div>
+<p class="app-pline">Nothing to do. Full unlocks more.</p>
+</div>
+</div>
+</section>
+<section class="app-panel" aria-labelledby="verification-capabilities-title">
+<div class="app-panel__head">
+<h2 class="app-head" id="verification-capabilities-title">Capabilities</h2>
+</div>
+<ul class="app-rows" data-testid="verification__capabilities" data-mapped="true">
+<li data-testid="verification__trading-row" data-state="cleared">
+<button type="button" class="app-row">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Trading</span>
+</span>
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Active</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</button>
+</li>
+<li data-testid="verification__capability" data-capability="custody_crypto" data-state="active">
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3M6.5 8H18a2.5 2.5 0 0 1 2.5 2.5V17a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 1 4 17v-6.5A2.5 2.5 0 0 1 6.5 8zM16 13.8h1.5">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Hold crypto</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Active</span>
+</span>
+<span class="app-row__note app-num">Comes with level Basic</span>
+</span>
+</div>
+</li>
+<li data-testid="verification__capability" data-capability="transfer_crypto" data-state="active">
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 17.5 17.5 6.5M9.5 6.5h8v8">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Send and receive crypto</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Active</span>
+</span>
+<span class="app-row__note app-num">Comes with level Basic</span>
+</span>
+</div>
+</li>
+<li data-testid="verification__capability" data-capability="trade_crypto" data-state="active">
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Trade crypto</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Active</span>
+</span>
+<span class="app-row__note app-num">Comes with level Basic</span>
+</span>
+</div>
+</li>
+<li data-testid="verification__capability" data-capability="custody_fiat" data-state="unrequested">
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3.5 9.5 12 4.5l8.5 5M5.5 10v7.5M10 10v7.5M14 10v7.5M18.5 10v7.5M3.5 20h17">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Hold cash</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Not requested</span>
+</span>
+<span class="app-row__note app-num">Comes with level Full</span>
+</span>
+</div>
+</li>
+<li data-testid="verification__capability" data-capability="transfer_fiat" data-state="unrequested">
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM3.5 12h17M12 3.2c2.4 2.4 3.5 5.4 3.5 8.8s-1.1 6.4-3.5 8.8c-2.4-2.4-3.5-5.4-3.5-8.8s1.1-6.4 3.5-8.8z">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Send and receive cash</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Not requested</span>
+</span>
+<span class="app-row__note app-num">Comes with level Full</span>
+</span>
+</div>
+</li>
+<li>
+<button type="button" class="app-row">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Restrictions on your account</span>
+<span class="app-row__sub">What limits your account, and why</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</button>
+</li>
+</ul>
+</section>
+<section class="app-ledger-list" aria-labelledby="verification-documents-title">
+<div class="app-panel__head">
+<h2 class="app-head" id="verification-documents-title">Your documents</h2>
+</div>
+<ul class="app-rows">
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M9 5.8a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4zM17 7.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 19.5c.9-3.2 3.3-4.7 6-4.7s5.1 1.5 6 4.7M16 15c2.4 0 4.2 1.3 5 4">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Who sees them</span>
+<span class="app-row__sub">A person who reviews your request</span>
+</span>
+</div>
+</li>
+<li>
+<button type="button" class="app-row">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">What we keep</span>
+<span class="app-row__sub">Your requests and their history</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</button>
+</li>
+<li>
+<button type="button" class="app-row">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7l8 6 8-6">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Proof of address</span>
+<span class="app-row__sub">Your name and address, recent</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</button>
+</li>
+<li>
+<a class="app-row" href="/support">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 17v.01">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">A detail is wrong</span>
+<span class="app-row__sub">Ask us to correct it</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+</ul>
+</section>
+</div>
+<div class="app-c7 app-stack app-stack--col">
+<section class="app-ledger-list" aria-labelledby="verification-ladder-title">
+<div class="app-panel__head">
+<h2 class="app-head" id="verification-ladder-title">What each level unlocks</h2>
+</div>
+<ul class="app-rows app-ladder">
+<li data-testid="verification__rung" data-level="none">
+<div class="app-row">
+<span class="app-row__lead">
+<span class="app-mark app-mark--done" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>
+</span>
+</span>
+<span class="app-row__main">
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_2_">
+<span lang="en" dir="ltr" data-i18n="account.verificationLadder.none">Not verified</span>
+</button>
+<span class="app-row__sub" id="_r_2_">Deposit, Withdraw, Trade</span>
+</span>
+</div>
+</li>
+<li data-testid="verification__rung" data-level="basic" aria-current="step">
+<div class="app-row">
+<span class="app-row__lead">
+<span class="app-mark app-mark--done" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>
+</span>
+</span>
+<span class="app-row__main">
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_3_">
+<span lang="en" dir="ltr" data-i18n="account.verificationLadder.basic">Basic</span>
+</button>
+<span class="app-row__sub" id="_r_3_">Card · USDC 10,000 a day</span>
+</span>
+<span class="app-label app-t2">
+<span lang="en" dir="ltr" data-i18n="account.verificationLadder.yourLevel">Your level</span>
+</span>
+</div>
+</li>
+<li data-testid="verification__rung" data-level="full">
+<div class="app-row">
+<span class="app-row__lead">
+<span class="app-mark app-mark--n" aria-hidden="true">2</span>
+</span>
+<span class="app-row__main">
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_4_">
+<span lang="en" dir="ltr" data-i18n="account.verificationLadder.full">Full</span>
+</button>
+<span class="app-row__sub" id="_r_4_">Earn · USDC 50,000 a day</span>
+</span>
+<button type="button" class="app-key app-key--quiet">
+<span lang="en" dir="ltr" data-i18n="account.verificationLadder.verify">Verify to unlock</span>
+</button>
+</div>
+</li>
+<li data-testid="verification__rung" data-level="institutional">
+<div class="app-row">
+<span class="app-row__lead">
+<span class="app-mark app-mark--n" aria-hidden="true">3</span>
+</span>
+<span class="app-row__main">
+<button type="button" class="app-row__name app-row__press">
+<span lang="en" dir="ltr" data-i18n="account.verificationLadder.institutional">Institutional</span>
+</button>
+</span>
+<button type="button" class="app-key app-key--quiet">
+<span lang="en" dir="ltr" data-i18n="account.verificationLadder.verify">Verify to unlock</span>
+</button>
+</div>
+</li>
+</ul>
+<div class="app-figwords">
+<dl class="app-figs" data-count="2">
+<div>
+<dt>Full needs</dt>
+<dd class="app-num">Proof of address, Source of funds</dd>
+</div>
+<div>
+<dt>Review</dt>
+<dd class="app-num">Up to 24 hours</dd>
+</div>
+</dl>
+</div>
+</section>
+<section class="app-ledger-list" aria-labelledby="verification-guided-title">
+<div class="app-panel__head">
+<h2 class="app-head" id="verification-guided-title">Guided verification</h2>
+</div>
+<ul class="app-rows" data-testid="verification__guided">
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<span class="app-mark app-mark--n" aria-hidden="true">1</span>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">1. Where you live</span>
+<span class="app-row__sub">Not started</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<span class="app-mark app-mark--n" aria-hidden="true">2</span>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">2. Your name and date of birth</span>
+<span class="app-row__sub">Not started</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<span class="app-mark app-mark--n" aria-hidden="true">3</span>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">3. ID document</span>
+<span class="app-row__sub">Not started</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<span class="app-mark app-mark--n" aria-hidden="true">4</span>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">4. Your address</span>
+<span class="app-row__sub">Not started</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<span class="app-mark app-mark--n" aria-hidden="true">5</span>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">5. Photo of your ID</span>
+<span class="app-row__sub">Not started</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<span class="app-mark app-mark--n" aria-hidden="true">6</span>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">6. Check and send</span>
+<span class="app-row__sub">Not started</span>
+</span>
+</div>
+</li>
+<li>
+<button type="button" class="app-row">
+<span class="app-row__lead">
+<span class="app-mark app-mark--n" aria-hidden="true">7</span>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Selfie and liveness</span>
+<span class="app-row__sub">Taken live, on this device or your phone</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</button>
+</li>
+</ul>
+<div class="app-pfoot">
+<button type="button" class="app-key app-key--quiet">
+<span lang="en" dir="ltr" data-i18n="account.verificationGuided.start">Start guided verification</span>
+</button>
+<span class="app-label app-t2">
+<span lang="en" dir="ltr" data-i18n="account.verificationGuided.intro">Six short steps. Each one is saved as you go, so you can leave and come back where you stopped.</span>
+</span>
+</div>
+</section>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<div>
+<div class="if-app">
+<a href="#main" class="skip-link">Skip to content</a>
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-p" data-obscures="top">
 <a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -56,6 +534,26 @@
 </svg>
 </a>
 <h1 class="app-title">Verification</h1>
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
+</div>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_5_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
+<path d="M10.268 21a2 2 0 0 0 3.464 0">
+</path>
+<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
+</path>
+</svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
+</button>
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
@@ -65,11 +563,6 @@
 <div data-system="app" class="app-shell app-scope" aria-label="Verification">
 <div class="app-verify">
 <div class="app-grid">
-<div class="app-c12 app-pagehead app-only-l">
-<h1 class="app-title">Verification</h1>
-<span class="app-label app-t2">Prove who you are, only when your spending account needs it.</span>
-<span class="app-label app-t3">Sandbox network: reviews here are simulated</span>
-</div>
 <div class="app-c5 app-stack app-stack--col">
 <section class="app-ledger-list" data-testid="verification__bank" aria-labelledby="verification-bank-title">
 <div class="app-panel__head">

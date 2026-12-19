@@ -48,6 +48,157 @@
 </button>
 </div>
 </header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<p class="room-blocker" role="note" data-room-blocker="bank-analytics">Waits for: a full check that this room shows your spending correctly</p>
+<div class="bank-room">
+<div lang="en" style="display: contents;">
+<div class="lt-room" data-template="monitor" data-state="ready" data-mode="pro">
+<header class="lt-title-row">
+<div>
+<h1 class="lt-title">Analytics</h1>
+<p class="lt-description">Money in and out of your account, by asset and date. This is not investment performance.</p>
+</div>
+<div class="lt-room-action">
+<a class="lt-button lt-button-secondary" href="/bank">
+<span lang="en" dir="ltr" data-i18n="customer.money.rooms.bank.overview">Bank overview</span>
+</a>
+</div>
+</header>
+<div class="lt-room-section">
+<div data-testid="money-bank-nav">
+<p class="lt-hint">
+<span lang="en" dir="ltr" data-i18n="customer.money.rooms.money.bank">Money / Bank</span>
+</p>
+<nav class="lt-tabs" aria-label="Bank rooms" data-region="section-tabs">
+<a href="/bank" class="lt-tab">Overview</a>
+<a href="/bank/spaces" class="lt-tab">Spaces</a>
+<a href="/bank/transfers" class="lt-tab">Transfers</a>
+<a href="/bank/earn" class="lt-tab">Earn</a>
+<a href="/bank/loans" class="lt-tab">Loans</a>
+<a href="/bank/cards" class="lt-tab">Cards</a>
+<a href="/bank/ramps" class="lt-tab">Ramps</a>
+<a href="/bank/analytics" class="lt-tab" aria-current="page">Analytics</a>
+<a href="/bank/business" class="lt-tab">Business</a>
+</nav>
+</div>
+</div>
+<div class="lt-body">
+<div class="lt-grid lt-grid-main-side">
+<div class="lt-col-main">
+<section class="lt-region" data-region="panels" aria-label="Details">
+<div class="lt-stack">
+<section aria-labelledby="_r_2_">
+<h3 id="_r_2_">Budgets</h3>
+<p class="lt-hint">A monthly target for a kind of spending, and the share of it at which you want an alert.</p>
+<div class="lt-stack" data-testid="analytics-budgets">
+<form class="lt-stack" novalidate="">
+<label class="lt-field">
+<span id="_r_3_-label">Category</span>
+<select aria-labelledby="_r_3_-label">
+<option value="transfers">Transfers</option>
+<option value="trading">Trading</option>
+<option value="p2p">P2P</option>
+<option value="fees">Fees</option>
+<option value="withdrawals">Withdrawals</option>
+<option value="earn">Earn</option>
+<option value="rewards">Rewards</option>
+<option value="other">Other</option>
+</select>
+</label>
+<div class="lit-field-control">
+<label for="_r_4_">Monthly target (USDT)</label>
+<input inputmode="decimal" id="_r_4_" data-slot="input" value="">
+</div>
+<div class="lit-field-control">
+<label for="_r_5_">Alert at (percent of target)</label>
+<input inputmode="decimal" id="_r_5_" data-slot="input" value="">
+</div>
+<button type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Save budget</button>
+</form>
+<p class="lt-hint">No budget set yet.</p>
+<p class="lt-hint" data-testid="left-to-spend" data-code="">No services run in the look gate.</p>
+</div>
+</section>
+<section aria-labelledby="_r_6_">
+<h3 id="_r_6_">Compare months</h3>
+<p class="lt-hint">Each kind of spending per month side by side. A month with no movement shows 0.</p>
+<div class="lt-stack" data-testid="analytics-compare">
+<div class="lit-field-control">
+<label for="_r_7_">First month</label>
+<span class="lit-date">
+<input id="_r_7_" type="month" value="2026-09">
+<span data-part="shown" aria-hidden="true" data-shown="Sep 2026" style="inset-inline-start: calc(0px + 0px); font: 16px &quot;Times New Roman&quot;;">
+</span>
+</span>
+</div>
+<div class="lit-field-control">
+<label for="_r_8_">Second month</label>
+<span class="lit-date">
+<input id="_r_8_" type="month" value="2026-10">
+<span data-part="shown" aria-hidden="true" data-shown="Oct 2026" style="inset-inline-start: calc(0px + 0px); font: 16px &quot;Times New Roman&quot;;">
+</span>
+</span>
+</div>
+<p role="alert" class="lt-refusal" data-code="">No services run in the look gate.</p>
+</div>
+</section>
+<section>
+<header class="lt-title-row lt-title-row-wrap">
+<div>
+<h2>Movement window</h2>
+</div>
+</header>
+<div class="lt-stack">
+<label class="lt-field">
+<span id="_r_9_-label">Asset</span>
+<select aria-labelledby="_r_9_-label">
+<option value="USDT">USDT</option>
+<option value="BTC">BTC</option>
+<option value="ETH">ETH</option>
+</select>
+<small>Only assets you hold are listed.</small>
+</label>
+<div class="lt-actions" role="group" aria-label="Period">
+<button aria-pressed="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Last 7 days</button>
+<button aria-pressed="true" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Last 30 days</button>
+<button aria-pressed="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">This month</button>
+<button aria-pressed="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Last month</button>
+<button aria-pressed="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Choose dates</button>
+</div>
+</div>
+</section>
+<div class="lt-refusal" data-testid="failure" data-refusal="refused" role="status">
+<h3 class="lt-refusal-title">Can’t connect right now</h3>
+<p class="lt-refusal-body">No services run in the look gate.</p>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+</div>
+</div>
+</section>
+</div>
+<div class="lt-col-side">
+<section class="lt-region" data-region="related" aria-label="Related">
+<p class="lt-hint">
+<a class="lt-link" href="/bank/statements">Statements and exports</a> Signed statements and CSV or PDF exports of your lines</p>
+</section>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<div>
+<div class="if-app">
+<a href="#main" class="skip-link">Skip to content</a>
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-p" data-obscures="top">
 <a class="app-iconkey" href="/money" aria-label="Back to Money">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -56,6 +207,26 @@
 </svg>
 </a>
 <h1 class="app-title">Spending</h1>
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
+</div>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_10_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
+<path d="M10.268 21a2 2 0 0 0 3.464 0">
+</path>
+<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
+</path>
+</svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
+</button>
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">

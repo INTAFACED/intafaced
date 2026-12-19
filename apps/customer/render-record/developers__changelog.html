@@ -48,15 +48,6 @@
 </button>
 </div>
 </header>
-<header class="app-topbar-p" data-obscures="top">
-<a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m14.5 6-6 6 6 6">
-</path>
-</svg>
-</a>
-<h1 class="app-title">Developers</h1>
-</header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
 <div class="public-shell">
@@ -64,13 +55,13 @@
 <div data-system="app" class="app-shell app-scope" aria-label="Developers">
 <div data-testid="developers-home" data-room="developers">
 <div class="app-tools" aria-label="Developers">
-<div class="app-c12 app-pagehead app-only-l">
+<div class="app-c12 app-pagehead">
 <h1 class="app-title">Developers</h1>
 <span class="app-label app-t2">Trade from your own code. Public market data needs no key; a key never withdraws.</span>
 <span class="app-label app-t3">API version 2026-11-20</span>
 </div>
 <div class="app-tools__col" data-span="3">
-<div class="app-only-l">
+<div>
 <nav class="app-panel app-contents app-contents--rail" aria-label="Contents">
 <div>
 <div class="app-contents__group">Start</div>
@@ -167,6 +158,115 @@
 </p>
 </nav>
 </div>
+</div>
+<div class="app-tools__col" data-span="9">
+<section class="app-panel">
+<div class="app-partbody">
+<section id="dev-changelog-part" class="lt-stack" data-testid="developers-changelog" aria-labelledby="dev-changelog">
+<h2 id="dev-changelog" tabindex="-1">Changelog</h2>
+<p>What changed in the developer interfaces, newest first.</p>
+<div class="lt-actions">
+<label class="lt-field">
+<span id="_r_2_-label">Area</span>
+<select aria-labelledby="_r_2_-label">
+<option value="">All areas</option>
+<option value="trading">Trading</option>
+<option value="market_data">Market data</option>
+<option value="account">Account</option>
+<option value="wallet">Wallet</option>
+<option value="payments">Payments</option>
+<option value="webhooks">Webhooks</option>
+<option value="websocket">WebSocket</option>
+<option value="fix">FIX</option>
+<option value="authentication">Authentication</option>
+</select>
+</label>
+<label class="lt-field">
+<input type="checkbox">
+<span>Breaking changes only</span>
+</label>
+<a class="lt-link lt-link-alone" href="/developers/changelog/upcoming">Upcoming breaking changes <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</div>
+<article class="lt-region" data-breaking="false" lang="en" data-language="en">
+<h3 class="lt-sheet-title">cancel by client id returns the first outcome on a repeat</h3>
+<p class="lt-hint">Trading · 2026-10-19 · Added date not set · In effect date not set</p>
+<p>cancel by client id returns the first outcome on a repeat</p>
+</article>
+<article class="lt-region" data-breaking="true" lang="en" data-language="en">
+<h3 class="lt-sheet-title">balances event renamed to balance.changed</h3>
+<p class="lt-hint">WebSocket · Breaking · 2026-10-14 · Added date not set · In effect 2026-11-18</p>
+<p>balances event renamed to balance.changed</p>
+</article>
+<article class="lt-region" data-breaking="false" lang="en" data-language="en">
+<h3 class="lt-sheet-title">new read: your tier and the volume counted</h3>
+<p class="lt-hint">Account · 2026-10-08 · Added date not set · In effect date not set</p>
+<p>new read: your tier and the volume counted</p>
+</article>
+<article class="lt-region" data-breaking="true" lang="en" data-language="en">
+<h3 class="lt-sheet-title">sub-account list gains a cursor</h3>
+<p class="lt-hint">Account · Breaking · Added date not set · In effect date not set</p>
+<p>sub-account list gains a cursor</p>
+</article>
+</section>
+</div>
+</section>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<div>
+<div class="if-app">
+<a href="#main" class="skip-link">Skip to content</a>
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<header class="app-topbar-p" data-obscures="top">
+<a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+</path>
+</svg>
+</a>
+<h1 class="app-title">Developers</h1>
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
+</div>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_3_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
+<path d="M10.268 21a2 2 0 0 0 3.464 0">
+</path>
+<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
+</path>
+</svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
+</button>
+</header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<div class="public-shell">
+<div>
+<div data-system="app" class="app-shell app-scope" aria-label="Developers">
+<div data-testid="developers-home" data-room="developers">
+<div class="app-tools" aria-label="Developers">
+<div class="app-tools__col" data-span="3">
 </div>
 <div class="app-tools__col" data-span="9">
 <section class="app-panel">

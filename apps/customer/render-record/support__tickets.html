@@ -48,6 +48,93 @@
 </button>
 </div>
 </header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<div class="desk-room">
+<div lang="en" class="more-density">
+<div class="support-room">
+<div class="lt-room" data-template="record-list" data-state="ready" data-mode="simple">
+<header class="lt-title-row">
+<div>
+<h1 class="lt-title">My requests</h1>
+<p class="lt-description">Help articles and your support requests.</p>
+</div>
+</header>
+<div class="lt-body">
+<div class="lt-toolbar">
+</div>
+<div class="lt-grid">
+<section class="lt-region" data-region="list" aria-label="Records">
+<div class="lt-stack" data-room="support">
+<div class="lit-segmented" role="group" aria-label="Support sections">
+<button type="button" aria-pressed="false">Help articles</button>
+<button type="button" aria-pressed="true">Your requests</button>
+<button type="button" aria-pressed="false">New request</button>
+</div>
+<section class="lt-stack" aria-label="Your requests">
+<p class="lt-hint">Everything you have asked us, newest activity first.</p>
+<div class="lt-toolbar">
+<div class="lt-actions" role="group" aria-label="Show requests">
+<button aria-pressed="true" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">All <span aria-hidden="true">2</span>
+</button>
+<button aria-pressed="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Active <span aria-hidden="true">1</span>
+</button>
+<button aria-pressed="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Resolved <span aria-hidden="true">1</span>
+</button>
+<button aria-pressed="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Closed <span aria-hidden="true">0</span>
+</button>
+</div>
+<div class="lt-field">
+<label for="_r_2_">Search your requests</label>
+<input maxlength="200" id="_r_2_" data-slot="input" value="">
+</div>
+</div>
+<ul class="lt-stack">
+<li>
+<button data-testid="support-row" aria-label="Open request: Deposit not showing" type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md" data-block="true">
+<span class="lt-stack">
+<strong class="lt-wrap" lang="und">Deposit not showing</strong>
+<span class="lt-hint">
+<span lang="zxx">#7A2C4821</span> · Account and sign-in · Last activity <span lang="zxx">Today, 11:35</span>
+</span>
+</span>
+<span data-testid="support-status" data-status="awaiting_reply" class="lit-tag" data-tone="accent">Awaiting your reply</span>
+</button>
+</li>
+<li>
+<button data-testid="support-row" aria-label="Open request: Change the email on my account" type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md" data-block="true">
+<span class="lt-stack">
+<strong class="lt-wrap" lang="und">Change the email on my account</strong>
+<span class="lt-hint">
+<span lang="zxx">#3B8D4821</span> · Account and sign-in · Last activity <span lang="zxx">11 Oct, 12:00</span>
+</span>
+</span>
+<span data-testid="rate-chip" class="lit-tag" data-tone="accent">Rate this request</span>
+<span data-testid="support-status" data-status="solved" class="lit-tag" data-tone="up">Solved</span>
+</button>
+</li>
+</ul>
+</section>
+</div>
+</section>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<div>
+<div class="if-app">
+<a href="#main" class="skip-link">Skip to content</a>
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-p" data-obscures="top">
 <a class="app-iconkey" href="/help" aria-label="Back to Help">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -56,6 +143,26 @@
 </svg>
 </a>
 <h1 class="app-title">My requests</h1>
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
+</div>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_3_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
+<path d="M10.268 21a2 2 0 0 0 3.464 0">
+</path>
+<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
+</path>
+</svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
+</button>
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">

@@ -74,7 +74,10 @@ describe('person-to-person rooms with nothing chosen', () => {
     expect(current(html)).toEqual(['Your orders']);
   });
 
-  it('the Offers tab is the only one marked on the board', async () => {
+  it('the Offers tab is the only one marked on the board a phone draws', async () => {
+    const page = Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number }): void };
+    page.setViewport({ width: 390 });
+    shut.push(() => page.setViewport({ width: 1024 }));
     const board = await loadedBoard();
     const marked = [...board.querySelectorAll('[role="tab"][aria-selected="true"], a[aria-current="page"]')];
     expect(marked.map((tab) => tab.textContent)).toEqual(['Offers']);

@@ -48,6 +48,59 @@
 </button>
 </div>
 </header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<p class="room-blocker" role="note" data-room-blocker="p2p">Waits for: a provider that encrypts your payment details</p>
+<div class="desk-room">
+<div lang="en" style="display: contents;">
+<div class="pay-p2p">
+<div class="lt-page" data-scale="auto">
+<div data-slot="page" class="lt-page-grid" data-layout="full">
+<div class="lt-page-col" data-span="all">
+<header class="lt-title-row">
+<div>
+<p class="lt-hint">Personal Pay</p>
+<h1 class="lt-title">P2P order</h1>
+</div>
+</header>
+</div>
+<div class="lt-page-col" data-span="all">
+<div data-testid="p2p-rooms" data-order="true">
+<nav class="lt-tabs" aria-label="P2P rooms" data-region="section-tabs">
+<a href="/p2p" class="lt-tab">Offers</a>
+<a href="/uc/order" class="lt-tab" aria-current="page">Your orders</a>
+<a href="/uc/ad" class="lt-tab">Your offers</a>
+<a href="/p2p/methods" class="lt-tab">Payment methods</a>
+<a href="/p2p/access" class="lt-tab">Trading access</a>
+</nav>
+</div>
+<div data-slot="empty-state" class="lt-stack">
+<div data-slot="state-block" data-kind="empty" class="lt-state">
+<h3 class="lt-state-title">Choose an order</h3>
+<p class="lt-state-body">Order chat opens from one of your orders. Pick an order to read and write messages, and to see its status, payment details and dispute options.</p>
+</div>
+<div class="lt-actions justify-center">
+<a class="lt-button lt-button-primary" href="/uc/order">Go to Your orders</a>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<div>
+<div class="if-app">
+<a href="#main" class="skip-link">Skip to content</a>
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-p" data-obscures="top">
 <a class="app-iconkey" href="/money" aria-label="Back to Money">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -56,6 +109,26 @@
 </svg>
 </a>
 <h1 class="app-title">Order conversation</h1>
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
+</div>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
+<path d="M10.268 21a2 2 0 0 0 3.464 0">
+</path>
+<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
+</path>
+</svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
+</button>
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">

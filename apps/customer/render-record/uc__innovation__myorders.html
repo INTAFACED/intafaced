@@ -48,6 +48,98 @@
 </button>
 </div>
 </header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<div class="desk-room">
+<div lang="en" class="more-density">
+<div class="lt-room" data-template="record-list" data-state="ready" data-mode="simple">
+<header class="lt-title-row">
+<div>
+<h1 class="lt-title">My Launch orders</h1>
+<p class="lt-description">New coins launching here, and the launches you have joined</p>
+</div>
+</header>
+<div class="lt-body">
+<div class="lt-toolbar">
+<section class="lt-region" data-region="filters">
+<nav class="lt-tabs" aria-label="Launch sections" data-region="section-tabs">
+<a href="/launch" class="lt-tab">Launches</a>
+<a href="/launch/new" class="lt-tab">Issuer journey</a>
+<a href="/launch/check" class="lt-tab">Pre-listing check</a>
+<a href="/launch/requirements" class="lt-tab">Requirements</a>
+<a href="/launch/mine" class="lt-tab" aria-current="page">My participation</a>
+</nav>
+</section>
+</div>
+<div class="lt-grid">
+<section class="lt-region" data-region="list" aria-label="Records">
+<section class="lt-stack">
+<h2 class="lt-heading">Your launch participation</h2>
+<p class="lt-muted">
+<span lang="en" dir="ltr" data-i18n="more.launch.depth.participationBody">Sale subscriptions, allocations and refunds would be listed here with the round they belong to. No sale-round service exists, so they cannot be read and nothing is counted.</span>
+</p>
+<div class="lt-toolbar">
+<label class="lt-field">
+<span id="_r_2_-label">Sale round</span>
+<select aria-labelledby="_r_2_-label">
+<option value="">Any</option>
+</select>
+</label>
+<label class="lt-field">
+<span id="_r_3_-label">Status</span>
+<select aria-labelledby="_r_3_-label">
+<option value="">Any</option>
+</select>
+</label>
+</div>
+<div class="lt-empty">
+<h3 class="lt-empty-title">
+<span lang="en" dir="ltr" data-i18n="more.launch.depth.participationUnavailable">Unavailable, not zero. An unreadable record does not mean you have no orders.</span>
+</h3>
+<p class="lt-empty-body">
+<span class="lit-tag" data-tone="neutral">
+<span lang="en" dir="ltr" data-i18n="more.launch.depth.modeBlocked">Blocked</span>
+</span> <span lang="en" dir="ltr" data-i18n="more.launch.depth.participationBlocker">Blocked: no sale-round service exists, so no order or allocation can be read or placed.</span>
+</p>
+</div>
+<div role="region" aria-label="Your launch participation" tabindex="0">
+<table class="lt-table">
+<thead>
+<tr>
+<th scope="col">Round</th>
+<th scope="col">Subscribed</th>
+<th scope="col">Allocated</th>
+<th scope="col">Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td colspan="4">
+<span lang="en" dir="ltr" data-i18n="more.launch.depth.participationUnavailable">Unavailable, not zero. An unreadable record does not mean you have no orders.</span>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</section>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<div>
+<div class="if-app">
+<a href="#main" class="skip-link">Skip to content</a>
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-p" data-obscures="top">
 <a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -56,6 +148,26 @@
 </svg>
 </a>
 <h1 class="app-title">Launch orders</h1>
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
+</div>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_4_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
+<path d="M10.268 21a2 2 0 0 0 3.464 0">
+</path>
+<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
+</path>
+</svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
+</button>
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">

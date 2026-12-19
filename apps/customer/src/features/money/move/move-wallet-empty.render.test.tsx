@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { TestResourceProvider } from '../../../shared/resource';
@@ -27,6 +28,8 @@ vi.mock('../../trade', async (original) => ({
 }));
 
 import { MoveMoneySheet } from './MoveMoneySheet';
+
+(Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number }): void }).setViewport({ width: 390 });
 
 const sheet = () =>
   renderToString(

@@ -48,6 +48,163 @@
 </button>
 </div>
 </header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<p class="room-blocker" role="note" data-room-blocker="quant">Waits for: a later release: algo trading is not part of the first one</p>
+<div class="desk-room algo-room">
+<div lang="en" class="more-density">
+<div class="more-feature">
+<div data-testid="page" class="page">
+<header data-testid="page-heading" class="page-heading">
+<div>
+<p class="eyebrow">More</p>
+<h1>Optimiser</h1>
+<p class="lt-muted">Every row here is sample data. The engines behind these rooms are not built in this build.</p>
+</div>
+</header>
+<nav class="lt-tabs" aria-label="Algo dev rooms" data-region="section-tabs">
+<a href="/quant" class="lt-tab">Start</a>
+<a href="/quant/strategies" class="lt-tab">Strategies</a>
+<a href="/quant/shared" class="lt-tab">Shared with me</a>
+<a href="/quant/library" class="lt-tab">Library</a>
+<a href="/quant/live" class="lt-tab">Live runs</a>
+<a href="/quant/limits" class="lt-tab">Limits</a>
+<a href="/quant/studio" class="lt-tab">Studio</a>
+<a href="/quant/backtest" class="lt-tab">Backtest</a>
+<a href="/quant/sandbox" class="lt-tab">Sandbox</a>
+<a href="/quant/editor" class="lt-tab">Editor</a>
+<a href="/quant/tester" class="lt-tab">Tester</a>
+<a href="/quant/optimise" class="lt-tab" aria-current="page">Optimiser</a>
+<a href="/quant/data" class="lt-tab">Data</a>
+<a href="/execution" class="lt-tab">Execution</a>
+</nav>
+<div data-testid="quant-preview" data-room="optimise" class="quant-preview">
+<p class="badge" role="note">
+<strong>Preview · sample data</strong>
+</p>
+<section aria-label="Optimisation passes" class="lt-panel" data-live="false">
+<div class="lt-panel-head" data-part="panel-head">
+<h2 class="lt-panel-title">Optimisation passes</h2>
+</div>
+<button type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Start</button>
+<label class="lt-field">
+<span id="_r_2_-label">Show passes</span>
+<select aria-labelledby="_r_2_-label">
+<option value="all">All passes</option>
+<option value="loss">Loss-making passes</option>
+</select>
+</label>
+<div data-testid="preview-engine" data-blurred="true" aria-label="Best parameters: sample data, not a result" class="preview-engine" style="filter: blur(0.109375rem);">
+<p lang="zxx">DEMO fast average 10 bars, slow average 30 bars</p>
+</div>
+<p role="note">Passes sort by their number only. A performance column does not sort, so the table never ranks the best-looking pass first.</p>
+<div data-testid="optimise-passes">
+<table aria-label="Optimisation passes" class="preview-passes">
+<thead>
+<tr>
+<th scope="col" aria-sort="none">
+<button type="button" class="lit-bare preview-sort" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Pass</button>
+</th>
+<th scope="col">
+<button type="button" class="lit-bare preview-sort" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Profit</button>
+</th>
+<th scope="col">
+<button type="button" class="lit-bare preview-sort" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Profit factor</button>
+</th>
+<th scope="col">
+<button type="button" class="lit-bare preview-sort" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Drawdown</button>
+</th>
+<th scope="col">
+<button type="button" class="lit-bare preview-sort" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Trades</button>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr data-pass="3">
+<td lang="zxx">DEMO 3</td>
+<td lang="zxx">412.50</td>
+<td lang="zxx">1.62</td>
+<td lang="zxx">8.1%</td>
+<td lang="zxx">41</td>
+</tr>
+<tr data-pass="7">
+<td lang="zxx">DEMO 7</td>
+<td lang="zxx">-120.25</td>
+<td lang="zxx">0.84</td>
+<td lang="zxx">12.4%</td>
+<td lang="zxx">38</td>
+</tr>
+<tr data-pass="1">
+<td lang="zxx">DEMO 1</td>
+<td lang="zxx">95.00</td>
+<td lang="zxx">1.11</td>
+<td lang="zxx">6.0%</td>
+<td lang="zxx">22</td>
+</tr>
+<tr data-pass="9">
+<td lang="zxx">DEMO 9</td>
+<td lang="zxx">-310.75</td>
+<td lang="zxx">0.61</td>
+<td lang="zxx">19.8%</td>
+<td lang="zxx">57</td>
+</tr>
+<tr data-pass="4">
+<td lang="zxx">DEMO 4</td>
+<td lang="zxx">220.10</td>
+<td lang="zxx">1.34</td>
+<td lang="zxx">7.3%</td>
+<td lang="zxx">30</td>
+</tr>
+<tr data-pass="6">
+<td lang="zxx">DEMO 6</td>
+<td lang="zxx">-15.40</td>
+<td lang="zxx">0.97</td>
+<td lang="zxx">9.9%</td>
+<td lang="zxx">26</td>
+</tr>
+<tr data-pass="2">
+<td lang="zxx">DEMO 2</td>
+<td lang="zxx">58.80</td>
+<td lang="zxx">1.07</td>
+<td lang="zxx">5.2%</td>
+<td lang="zxx">19</td>
+</tr>
+<tr data-pass="8">
+<td lang="zxx">DEMO 8</td>
+<td lang="zxx">-88.00</td>
+<td lang="zxx">0.89</td>
+<td lang="zxx">11.0%</td>
+<td lang="zxx">33</td>
+</tr>
+<tr data-pass="5">
+<td lang="zxx">DEMO 5</td>
+<td lang="zxx">301.30</td>
+<td lang="zxx">1.48</td>
+<td lang="zxx">6.6%</td>
+<td lang="zxx">44</td>
+</tr>
+</tbody>
+</table>
+</div>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Walk-forward</button>
+</section>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<div>
+<div class="if-app">
+<a href="#main" class="skip-link">Skip to content</a>
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-p" data-obscures="top">
 <a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -56,6 +213,26 @@
 </svg>
 </a>
 <h1 class="app-title">Optimiser</h1>
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
+</div>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_3_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
+<path d="M10.268 21a2 2 0 0 0 3.464 0">
+</path>
+<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
+</path>
+</svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
+</button>
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">

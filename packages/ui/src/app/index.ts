@@ -35,6 +35,7 @@ export { BalanceHero, IconKey } from './components/balance-hero.js';
 export { Chart, type ChartData, type ChartPoint } from './components/chart.js';
 export {
   Sheet,
+  SheetGrab,
   MoveMoney,
   MoveMoneyForm,
   moveCanGo,

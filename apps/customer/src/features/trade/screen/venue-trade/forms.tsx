@@ -345,7 +345,7 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
       <AmountPad label={t('Amount keys')} deleteLabel={t('Delete')} onKey={(next) => entry.type(next(trade.amount))} />
       {pair ? (
         <OnlyOn on="desktop">
-          <div>
+          <div className="app-tradesheet__door">
             <Door href={`/trade/spot/${encodeURIComponent(pair.symbol)}`}>{t('More order types on the desk')}</Door>
           </div>
         </OnlyOn>

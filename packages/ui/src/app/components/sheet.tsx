@@ -21,6 +21,12 @@ function useSheetMarkOnRoot() {
   }, []);
 }
 
+export const SheetGrab = () => (
+  <OnlyOn on="phone">
+    <div className="app-sheet__grab" aria-hidden="true" />
+  </OnlyOn>
+);
+
 export function Sheet({
   title,
   onClose,
@@ -56,7 +62,7 @@ export function Sheet({
         data-testid={testId}
         data-test-mode={test ? 'true' : undefined}
       >
-        <div className="app-sheet__grab" aria-hidden="true" />
+        <SheetGrab />
         <div className="app-sheet__head">
           <h2 className="app-head" id={head}>
             {title}
@@ -240,13 +246,15 @@ export function MoveMoneyForm({
       </div>
       <RouteBox from={from} to={to} lines={lines} currency={currency} decimals={decimals} onFrom={onFrom} onTo={onTo} />
       {extra}
-      <div className="app-pad" role="group" aria-label="Keypad">
-        {PAD.map((k) => (
-          <button key={k} type="button" aria-label={k === 'back' ? 'Delete' : k} onClick={() => onType(typeKey(typed, k, decimals))}>
-            {k === 'back' ? '⌫' : k}
-          </button>
-        ))}
-      </div>
+      <OnlyOn on="phone">
+        <div className="app-pad" role="group" aria-label="Keypad">
+          {PAD.map((k) => (
+            <button key={k} type="button" aria-label={k === 'back' ? 'Delete' : k} onClick={() => onType(typeKey(typed, k, decimals))}>
+              {k === 'back' ? '⌫' : k}
+            </button>
+          ))}
+        </div>
+      </OnlyOn>
     </>
   );
 }
