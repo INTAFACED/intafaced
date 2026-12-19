@@ -56,11 +56,11 @@ function pointsIn(hay: string, typed: string, { fromStart = false, spaceCost = 0
   const text = typed.trimEnd();
   const ended = text !== typed;
   const lastSpace = hay.lastIndexOf(' ');
-  const known = new Map<number, number>();
+  const known: (number | undefined)[] = [];
   const best = (ti: number, last: number): number => {
     if (ti === text.length) return ended && lastSpace > last ? (hay[last + 1] === ' ' ? JOINED : AFTER_GAP) - spaceCost : 0;
     const key = ti * (hay.length + 1) + last + 1;
-    const before = known.get(key);
+    const before = known[key];
     if (before !== undefined) return before;
     let points = -Infinity;
     if (text[ti] === ' ' && lastSpace <= last) points = best(ti + 1, last);
@@ -73,7 +73,7 @@ function pointsIn(hay: string, typed: string, { fromStart = false, spaceCost = 0
         const lostToSpace = ended && ti === text.length - 1 && lastSpace <= i;
         points = Math.max(points, (lostToSpace ? 0 : ti === 0 ? first : later) - (text[ti] === ' ' ? spaceCost : 0) + best(ti + 1, i));
       }
-    known.set(key, points);
+    known[key] = points;
     return points;
   };
   const points = Math.max(0, best(0, -1));
@@ -84,13 +84,26 @@ function pointsIn(hay: string, typed: string, { fromStart = false, spaceCost = 0
 
 const reaches = (hay: string, text: string, fromStart = false) => pointsIn(hay, text, { fromStart, spaceCost: PER_LETTER }) >= enough(text);
 
+const namesKept = new Map<string, readonly string[]>();
+function namesOf(first: string, other: string): readonly string[] {
+  if (!other || other === first) return [first];
+  const key = `${first}\n${other}`;
+  let names = namesKept.get(key);
+  if (!names) {
+    if (namesKept.size > 20_000) namesKept.clear();
+    namesKept.set(key, (names = [first, other, `${first} ${other}`, `${other} ${first}`]));
+  }
+  return names;
+}
+
 export function findMatch(typed: string, name: string, second?: string): Match | null {
   const text = plain(typed);
   const tight = text.replaceAll(' ', '');
   if (!tight) return null;
   const first = plain(name);
   const other = second === undefined ? '' : plain(second);
-  const names = other && other !== first ? [first, other, `${first} ${other}`, `${other} ${first}`] : [first];
+  const names = namesOf(first, other);
+  if (!names.some((hay) => hasLetters(hay, text))) return null;
   if (!names.some((hay) => reaches(hay, text))) return null;
   const points = Math.max(pointsIn(first, text), other ? pointsIn(other, text) : 0);
   const words = first.includes(' ') ? text.trimEnd() : tight;

@@ -103,7 +103,22 @@ export function doorLabel(door: Door, locale: UiLocale = currentPreferences().la
   return navigationCopy.forLocale(locale).t(door);
 }
 const publicSearchable = new Set(['/help', '/status', '/notice', '/lab', '/fees', '/rulebook', '/app', '/partner', '/developers']);
-export function searchRooms(query: string, mode: 'Personal' | 'Business', locale: UiLocale = currentPreferences().language): Room[] {
+export const searchableRooms = (mode: 'Personal' | 'Business'): Room[] =>
+  rooms.filter(
+    (room) =>
+      !room.hidden &&
+      (!room.alias || room.searchable === true) &&
+      room.area !== 'team' &&
+      (room.area !== 'public' || publicSearchable.has(room.path)) &&
+      !isHiddenPath(room.path) &&
+      (!room.business || mode === 'Business' || room.path === '/pay/merchant'),
+  );
+export function searchRooms(
+  query: string,
+  mode: 'Personal' | 'Business',
+  locale: UiLocale = currentPreferences().language,
+  among: readonly Room[] = searchableRooms(mode),
+): Room[] {
   const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const whole = words.join(' ');
   const rank = (room: Room): number => {
@@ -113,19 +128,12 @@ export function searchRooms(query: string, mode: 'Personal' | 'Business', locale
     if (titles.some((title) => words.every((word) => title.includes(word)))) return 2;
     return 3;
   };
-  const found = rooms.filter(
-    (room) =>
-      !room.hidden &&
-      (!room.alias || room.searchable === true) &&
-      room.area !== 'team' &&
-      (room.area !== 'public' || publicSearchable.has(room.path)) &&
-      !isHiddenPath(room.path) &&
-      (!room.business || mode === 'Business' || room.path === '/pay/merchant') &&
-      words.every((word) =>
-        `${room.title} ${room.description} ${room.door ?? ''} ${roomTitle(room, locale)} ${roomDescription(room, locale)} ${room.door ? doorLabel(room.door, locale) : ''}`
-          .toLowerCase()
-          .includes(word),
-      ),
+  const found = among.filter((room) =>
+    words.every((word) =>
+      `${room.title} ${room.description} ${room.door ?? ''} ${roomTitle(room, locale)} ${roomDescription(room, locale)} ${room.door ? doorLabel(room.door, locale) : ''}`
+        .toLowerCase()
+        .includes(word),
+    ),
   );
   return words.length
     ? found

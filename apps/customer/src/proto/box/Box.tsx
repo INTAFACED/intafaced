@@ -2,7 +2,7 @@ import '@intafaced/ui/app/parts-shared.css';
 import './measures.css';
 import './box.css';
 import './controls.css';
-import { Fragment, useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, memo, useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Coin, Icon, Key, SearchInput, type IconName } from '@intafaced/ui/app';
 import { num } from '../../data/figures';
 import { str, type Scaled } from '../../data/decimal';
@@ -349,6 +349,24 @@ function rightOf(r: Result, w: World, hidden: boolean): ReactNode {
   );
 }
 
+const sameRow = (a: Result, b: Result) => a === b || JSON.stringify(a) === JSON.stringify(b);
+const RowBody = memo(
+  function RowBody({ r, w, hidden }: { r: Result; w: World; hidden: boolean; mine: unknown }) {
+    usePreferences();
+    return (
+      <>
+        <Mark coin={r.coin} icon={r.icon} />
+        <span className="bx-nm">
+          <b>{r.label}</b>
+          {r.sub ? <span className="bx-q">{hidden && r.kind === 'thing' && r.thing.kind === 'position' ? '••••' : r.sub}</span> : null}
+        </span>
+        <span className="bx-r">{rightOf(r, w, hidden)}</span>
+      </>
+    );
+  },
+  (a, b) => a.w === b.w && a.mine === b.mine && a.hidden === b.hidden && sameRow(a.r, b.r),
+);
+
 function whyNot(spec: FormSpec, hidden: boolean): string | null {
   const problem = planOf(spec)?.problem;
   if (!problem) return null;
@@ -394,6 +412,7 @@ function useNumberSigns(held: boolean): boolean {
 const FIVE = 5;
 function List({ active }: { active: boolean }) {
   const ui = useUi();
+  const mine = useMine();
   const path = useLocation();
   const w = useWorld();
   const { hideBalances } = usePreferences();
@@ -711,7 +730,7 @@ function List({ active }: { active: boolean }) {
           <Icon name="close" small />
         </Key>
       </div>
-      <div className="bx-body" id="bx-list" role="listbox" aria-label="Results">
+      <div className="bx-body" id="bx-list" role="listbox" aria-label="Results" data-foot={!(small && none) || undefined}>
         {empty && widgets.length ? (
           <div className="bx-gl">
             {widgets.map((t, i) => (
@@ -755,7 +774,6 @@ function List({ active }: { active: boolean }) {
             {g.rows.map((r, ri) => {
               const i = index++;
               const t = thingIn(r);
-              const isPhone = typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
               const open = {
                 ref: at === i ? scrollSelected : undefined,
                 id: `bx-o-${i}`,
@@ -763,7 +781,7 @@ function List({ active }: { active: boolean }) {
                 'aria-selected': at === i,
                 'aria-posinset': i + 1,
                 'aria-setsize': count,
-                onClick: () => (isPhone ? pick(r) : choose(i)),
+                onClick: () => (phone ? pick(r) : choose(i)),
                 onDoubleClick: () => (at === i && fields.count ? fields.run() : pick(r)),
               } as const;
               if (r.card && gi === 0 && ri === 0) {
@@ -808,6 +826,7 @@ function List({ active }: { active: boolean }) {
                   {...open}
                   aria-disabled={r.off || undefined}
                   className="bx-row"
+                  data-bare={!t || small || undefined}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     if (!t) return;
@@ -815,14 +834,7 @@ function List({ active }: { active: boolean }) {
                     openMenu(t, r.kind === 'act' ? r.action : undefined, r.id);
                   }}
                 >
-                  <Mark coin={r.coin} icon={r.icon} />
-                  <span className="bx-nm">
-                    <b>{r.label}</b>
-                    {r.sub ? (
-                      <span className="bx-q">{hideBalances && r.kind === 'thing' && r.thing.kind === 'position' ? '••••' : r.sub}</span>
-                    ) : null}
-                  </span>
-                  <span className="bx-r">{rightOf(r, w, hideBalances)}</span>
+                  <RowBody r={r} w={w} hidden={hideBalances} mine={mine} />
                   {t && !small ? (
                     <Key
                       variant="quiet"
@@ -1361,7 +1373,7 @@ function ActionMenu({ menu }: { menu: Menu }) {
               e.preventDefault();
               const nextIdx = e.key === 'ArrowDown' ? Math.min(shown.length - 1, at + 1) : Math.max(0, at - 1);
               setUi({ menu: { ...menu, at: nextIdx } });
-            } else if (((e.key === 'ArrowLeft' && !set) || e.key === 'Backspace') && !menu.typed) {
+            } else if (!set && (e.key === 'ArrowLeft' || e.key === 'Backspace') && !menu.typed) {
               e.preventDefault();
               if (e.key !== 'Backspace' || !e.repeat) back();
             }

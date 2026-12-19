@@ -25,7 +25,7 @@ function openCard(place: number): void {
 
 function favourite(): void {
   const { menu } = getUi();
-  if (menu?.set) return;
+  if (menu?.action) return;
   const thing = menu ? menu.thing : onList() ? chosen.thing : null;
   const coin = thing && coinOfThing(thing);
   if (coin && exists({ kind: 'coin', coin })) runInlineAction('watch', { kind: 'coin', coin });

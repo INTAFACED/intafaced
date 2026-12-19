@@ -179,6 +179,28 @@ describe('the shortcuts', () => {
     expect(sends()).toEqual([]);
   });
 
+  // Catches: the favourite key needing the closed menu, its action in view, or the menu's first level; or acting while a letter is being set
+  it('Shift Command F works from the open menu, a filtered one and a sub-list, and closes it; not while a letter is being chosen', () => {
+    const from = (menu: object) => {
+      act(() => openMenu({ kind: 'coin', coin: 'BTC' }));
+      act(() => setUi({ menu: { ...getUi().menu!, ...menu } }));
+      press('F', { code: 'KeyF', metaKey: true, shiftKey: true });
+    };
+    act(() => openBox());
+    act(() => setQuery('bitcoin'));
+    from({});
+    expect([getMine().watched, getUi().menu]).toEqual([['BTC'], null]);
+    from({ typed: 'bu' });
+    expect([getMine().watched, getUi().menu]).toEqual([[], null]);
+    from({ set: 'word' });
+    expect([getMine().watched, getUi().menu]).toEqual([['BTC'], null]);
+    from({ set: 'key', action: 'buy' });
+    expect(getMine().watched).toEqual(['BTC']);
+    expect(getUi().menu?.action).toBe('buy');
+    expect(top()).toEqual({ v: 'list' });
+    expect(sends()).toEqual([]);
+  });
+
   // Catches: a favourite not moving, moving past the end, or the choice staying behind on the old place
   it('Option Command Up and Down move a favourite one place, stop at the ends, and the choice goes with it', () => {
     setMine({ watched: ['SOL', 'ETH'] });
