@@ -181,6 +181,38 @@ describe('going back, Tab and the unusable card', () => {
     }
   });
 
+  // Catches: a copy shortening the keep time to 15 seconds, or the rule for copies sparing other actions that close the box
+  it('a copy keeps the search for the normal time; another action that closes the box keeps it for 15 seconds', async () => {
+    let now = 1_000_000;
+    boxClock.now = () => now;
+    const copied: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: (text: string) => (copied.push(text), Promise.resolve()) },
+    });
+    const closedBy = async (text: string, run: () => void, closedFor: number) => {
+      act(() => openBox(text));
+      await act(async () => run());
+      expect(getUi().open).toBe(false);
+      now += closedFor;
+      act(() => openBox());
+      expect(getUi().stack).toEqual([{ v: 'list' }]);
+      const { query } = getUi();
+      act(() => backToRoot());
+      act(() => closeBox(false));
+      now += KEEP_SEARCH_MS;
+      return query;
+    };
+    const copyPrice = () => doAction('copy-price', BTC);
+    const copyKey = () => press('c', { metaKey: true }, main());
+    expect(await closedBy('btc', copyPrice, 20_000)).toBe('btc');
+    expect(await closedBy('btc', copyKey, 20_000)).toBe('btc');
+    expect(await closedBy('activity', copyKey, 20_000)).toBe('activity');
+    expect(await closedBy('btc', copyPrice, KEEP_SEARCH_MS)).toBe('');
+    expect(copied).toEqual(['60000', '60000', 'Activity', '60000']);
+    expect(await closedBy('btc', () => doAction('watch', BTC), 20_000)).toBe('');
+  });
+
   // Catches: the search text coming back after a row opened its page, or after a sent review
   it('opening a page or sending a review clears the search; an action that keeps the box open keeps it', () => {
     vi.useFakeTimers({ now: 1_800_000_000_000 });

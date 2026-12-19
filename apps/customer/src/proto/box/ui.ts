@@ -657,7 +657,7 @@ export const dropToast = (id: number) => messages.drop(id);
 
 type Offer = { title: string; sub: string; word: Word };
 function didIt(action: string, thing: string): Offer | null {
-  if (ui.open) tookAway(thing);
+  if (ui.open && !actionById(action)?.copies) tookAway(thing);
   const id = `${action}|${thing}`;
   const mine = getMine();
   const times = (mine.done[id] ?? 0) + 1;

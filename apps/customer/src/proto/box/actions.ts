@@ -139,6 +139,7 @@ type Base = {
   name: (t: Thing) => string;
   hint?: string;
   chord?: string;
+  copies?: true;
   when: (t: Thing) => boolean;
 };
 
@@ -367,6 +368,7 @@ export const ACTIONS: readonly Action[] = [
     words: 'copy price clipboard number',
     icon: 'layers',
     chord: 'C',
+    copies: true,
     movesMoney: false,
     touches: 'nothing',
     name: () => 'Copy price',
