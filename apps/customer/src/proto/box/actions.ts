@@ -349,7 +349,7 @@ export const ACTIONS: readonly Action[] = [
     movesMoney: false,
     touches: 'nothing',
     name: (t) => `Open ${coinName(coinOfThing(t)!)}`,
-    when: (t) => coinOfThing(t) !== null && location.pathname !== `/coin/${coinOfThing(t)}`,
+    when: (t) => coinOfThing(t) !== null,
     go: (t) => `/coin/${coinOfThing(t)}`,
   },
   {
@@ -586,6 +586,9 @@ export const actionsFor = (t: Thing): Action[] => {
   const list = ACTIONS.filter((a) => a.on.includes(t.kind) && (!a.room || !isHiddenPath(a.room)) && a.when(t));
   return [...list.filter((a) => !a.danger), ...list.filter((a) => a.danger)];
 };
+
+export const pageActions = (t: Thing): Action[] =>
+  actionsFor(t).filter((a) => a.id !== 'coin-page' || location.pathname !== `/coin/${coinOfThing(t)}`);
 
 export const rankedActions = (t: Thing, action?: string): Action[] => {
   const all = actionsFor(t);
