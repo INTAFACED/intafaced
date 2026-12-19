@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Box } from './Box';
 import { keepWord, setMine } from './mine';
 import { demoSetPositions, getWorld } from './store';
-import { back, closeBox, getUi, openBox, setQuery } from './ui';
+import { back, boxClock, closeBox, getUi, leftOpen, openBox, setQuery } from './ui';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -83,6 +83,40 @@ describe('fields beside the search line', () => {
     act(() => search().setSelectionRange(text.length, text.length));
     expect(at()).toBe('search');
   };
+
+  // Catches: an amount typed beside the search line coming back after the box closes, by the kept search, history or a left-open draft
+  it('never keeps an amount typed beside the search line: empty again within 10 s and after 95 s, no draft offered, nothing sent', () => {
+    const realNow = boxClock.now;
+    let now = 1_000_000;
+    boxClock.now = () => now;
+    try {
+      ask('buy btc');
+      press('Tab');
+      expect(at()).toBe('amount');
+      put('50');
+      expect(field('amount').value).toBe('50');
+      act(() => closeBox());
+
+      now += 5_000;
+      act(() => openBox());
+      expect(field('amount')?.value ?? '').toBe('');
+      expect(leftOpen()).toBeNull();
+      expect(getUi().stack).toEqual([{ v: 'list' }]);
+      act(() => closeBox());
+
+      now += 95_000;
+      act(() => openBox());
+      expect(getUi().query).toBe('');
+      press('ArrowUp');
+      expect(getUi().query).toBe('buy btc');
+      expect(field('amount')?.value ?? '').toBe('');
+      expect(leftOpen()).toBeNull();
+      expect(getUi().stack).toEqual([{ v: 'list' }]);
+      expect(orders()).toEqual([]);
+    } finally {
+      boxClock.now = realNow;
+    }
+  });
 
   // Catches: Tab leaving the row for another button, or Shift Tab not reaching the last field
   it('kb.app-2ec3a0bd0f: Tab goes to the first empty field of the chosen row, Shift Tab to the last, and nothing opens', () => {
