@@ -218,9 +218,22 @@ async function measureBar(browser, width, height) {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
 
-  // Blur input then press F to verify real Flatten review opens without sending
+  // Verify L (trial default key) opens foundation futures search hint, and F opens Close all positions review without sending
   await page.click('[data-testid="term-chart-pane"]', { position: { x: 40, y: 80 } });
   await page.waitForTimeout(100);
+  await page.keyboard.press('l');
+  await page.waitForTimeout(200);
+  const lQueryVal =
+    (await page
+      .locator('.bx-in')
+      .inputValue()
+      .catch(() => '')) ?? '';
+  const lOpenedPerpSearch = /^long btc/i.test(lQueryVal.trim());
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(80);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+
   await page.keyboard.press('f');
   await page.waitForTimeout(250);
   const flattenText = (await page.locator('.bx-review').textContent()) ?? '';
@@ -291,6 +304,7 @@ async function measureBar(browser, width, height) {
       estLiqLive,
       estFeeLive,
       perpRefusalShown,
+      lOpenedPerpSearch,
       fOpenedReview,
       fIsFlattenAll,
       fHasSafetyLine,
@@ -411,9 +425,17 @@ async function recordWalkthrough(browser, width, height) {
 
   // Step 6: Close half through the review host and cancel there
   await page.locator('.bx-menu [role="menuitem"]', { hasText: /Close half/i }).click();
-  await page.waitForTimeout(2400);
+  await page.waitForTimeout(2200);
   await page.keyboard.press('Escape');
-  await page.waitForTimeout(1400);
+  await page.waitForTimeout(1000);
+
+  // Step 6b: Press F (trial default key) to open "Close all positions" review and cancel with Escape (NEVER sent!)
+  await page.click('[data-testid="term-chart-pane"]', { position: { x: 40, y: 80 } });
+  await page.waitForTimeout(200);
+  await page.keyboard.press('f');
+  await page.waitForTimeout(2000);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(900);
 
   // Step 7: Switch the background + measure frame timing with glass & background active!
   await page.click('[data-testid="term-appearance-btn"]');

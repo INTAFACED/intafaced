@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { add, ratio, sub, times, toFixedString } from '../../data/decimal';
 import { num } from '../../data/figures';
 import { navigate } from '../../app/location';
-import { openBox, openForm, openPageMenu, say, useUi } from '../box/ui';
-import type { PerpSpec } from '../box/actions';
+import { doAction, openBox, openForm, openPageMenu, say, useUi } from '../box/ui';
+import { perpDraft, type PerpSpec } from '../box/actions';
 import { planOf, type Plan } from '../box/plan';
 import { n, useWorld } from '../box/store';
 import { TerminalCandleChart, DailyPnlChart, type PriceLineSpec } from './Charts';
@@ -139,20 +139,16 @@ export function ProDeskView({
     return qty && qty > 0n ? toFixedString(qty, Math.max(4, ticketMarket.sizeDecimals)) : '';
   }, [sizeText, sizeUnit, ticketMarket.last, ticketMarket.sizeDecimals]);
 
-  const perpSpec = useMemo<PerpSpec>(
-    () => ({
-      form: 'trade',
-      market: 'perp',
-      coin: ticketMarket.coin,
-      side,
-      size: resolvedCoinSize,
+  const perpSpec = useMemo<PerpSpec>(() => {
+    const base = perpDraft(side, ticketMarket.coin, resolvedCoinSize);
+    return {
+      ...base,
       leverage: String(leverage),
       type: orderType === 'Limit' ? 'limit' : 'market',
       ...(orderType === 'Limit' && limitPrice.trim() ? { price: limitPrice.trim() } : {}),
       ...(reduceOnly ? { reduceOnly: true } : {}),
-    }),
-    [ticketMarket.coin, side, resolvedCoinSize, leverage, orderType, limitPrice, reduceOnly],
-  );
+    };
+  }, [ticketMarket.coin, side, resolvedCoinSize, leverage, orderType, limitPrice, reduceOnly]);
 
   const perpPlan: Plan | null = useMemo(() => {
     void world.version;
@@ -166,16 +162,17 @@ export function ProDeskView({
   const estFeeLine = planLine(/fee/i);
   const effectLine = planLine(/flips your position|shrinks your position/i);
 
-  const openTicketReview = useCallback(
-    (overrideSide?: 'buy' | 'sell') => {
-      const s = overrideSide ?? side;
-      openForm({
-        ...perpSpec,
-        side: s,
-      });
-    },
-    [side, perpSpec],
-  );
+  const openTicketReview = useCallback(() => {
+    openForm(perpSpec);
+  }, [perpSpec]);
+
+  const openLongAction = useCallback(() => {
+    doAction('long', { kind: 'coin', coin: chartMarket.coin });
+  }, [chartMarket.coin]);
+
+  const openShortAction = useCallback(() => {
+    doAction('short', { kind: 'coin', coin: chartMarket.coin });
+  }, [chartMarket.coin]);
 
   // Price lines on chart: Entry, Liquidation, Open Orders, TP/SL
   const chartLines = useMemo<PriceLineSpec[]>(() => {
@@ -212,9 +209,12 @@ export function ProDeskView({
     return out;
   }, [snap.positions, snap.orders, chartMarket.symbol, world.protections, isPeeking, tpPrice, slPrice]);
 
-  const openFlattenReview = useCallback(() => {
-    openForm({ form: 'flatten' });
-  }, []);
+  const openFlattenAction = useCallback(() => {
+    const target = selectedPos
+      ? { kind: 'position' as const, symbol: selectedPos }
+      : { kind: 'balance' as const, account: 'futures' as const };
+    doAction('flatten', target);
+  }, [selectedPos]);
 
   // Desk keyboard shortcuts + Escape state machine (DESK.md §6)
   useEffect(() => {
@@ -278,22 +278,32 @@ export function ProDeskView({
         sizeInputRef.current?.focus();
         return;
       }
+      if (upper === 'L' && !e.shiftKey) {
+        e.preventDefault();
+        openLongAction();
+        return;
+      }
+      if (upper === 'T' && !e.shiftKey) {
+        e.preventDefault();
+        openShortAction();
+        return;
+      }
       if (upper === 'B' && !e.shiftKey) {
         e.preventDefault();
         setSide('buy');
-        openTicketReview('buy');
+        sizeInputRef.current?.focus();
         return;
       }
       if (upper === 'S' && !e.shiftKey) {
         e.preventDefault();
         setSide('sell');
-        openTicketReview('sell');
+        sizeInputRef.current?.focus();
         return;
       }
-      // F opens the foundation flatten review (⌘↵ only, never sends on press or hold)
+      // F (trial default key) reaches "Close all positions" strictly through ACTIONS (⌘↵ only, never sends on press or hold)
       if (upper === 'F' && !e.shiftKey) {
         e.preventDefault();
-        openFlattenReview();
+        openFlattenAction();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -307,8 +317,9 @@ export function ProDeskView({
     activePreset,
     onSelectPreset,
     hotkeysEnabled,
-    openTicketReview,
-    openFlattenReview,
+    openLongAction,
+    openShortAction,
+    openFlattenAction,
   ]);
 
   // Sync Persistent Bottom Key Bar context
@@ -321,9 +332,9 @@ export function ProDeskView({
       enterLabel: isPeeking ? `Return to ${ticketMarket.coin} draft` : `Review ${side === 'buy' ? 'Buy' : 'Sell'} ${ticketMarket.coin}`,
       onEnter: isPeeking ? exitPeek : () => openTicketReview(),
       secondary: [
-        { key: 'B / S', label: 'Review', onClick: () => openTicketReview() },
+        { key: 'L / T', label: 'Long / Short (trial)', onClick: openLongAction },
         { key: '⇧Q', label: 'Size', onClick: () => sizeInputRef.current?.focus() },
-        { key: 'F', label: 'Flatten review', onClick: () => openFlattenReview() },
+        { key: 'F', label: 'Close all (trial)', onClick: openFlattenAction },
       ],
     });
   }, [
@@ -339,7 +350,8 @@ export function ProDeskView({
     side,
     exitPeek,
     openTicketReview,
-    openFlattenReview,
+    openLongAction,
+    openFlattenAction,
   ]);
 
   const hide = (s: string) => (privacy ? '••••' : s);
@@ -489,16 +501,21 @@ export function ProDeskView({
                   {isPeeking ? (
                     <span style={{ fontSize: 11, color: 'var(--t-amber)', fontFamily: 'var(--t-font-mono)' }}>Unlinked peek</span>
                   ) : null}
-                  <button type="button" className="term-qbtn is-long" onClick={() => openTicketReview('buy')} title="Open Buy review (B)">
-                    Long <span className="t-muted">B</span>
+                  <button
+                    type="button"
+                    className="term-qbtn is-long"
+                    onClick={openLongAction}
+                    title="Long with futures (L is a trial default key)"
+                  >
+                    Long <span className="t-muted">L</span>
                   </button>
                   <button
                     type="button"
                     className="term-qbtn is-short"
-                    onClick={() => openTicketReview('sell')}
-                    title="Open Sell review (S)"
+                    onClick={openShortAction}
+                    title="Short with futures (T is a trial default key)"
                   >
-                    Short <span className="t-muted">S</span>
+                    Short <span className="t-muted">T</span>
                   </button>
                 </div>
               </div>
@@ -691,7 +708,7 @@ export function ProDeskView({
                   </button>
                 </div>
 
-                <div className="term-health-strip" data-bar="margin" data-testid="term-margin-health">
+                <div className="term-health-strip" data-bar="margin" data-thing="balance:futures" data-testid="term-margin-health">
                   <span>
                     Eq <strong>{hide(num.money(toFixedString(perpEquity, 2)))}</strong>
                   </span>
@@ -704,7 +721,13 @@ export function ProDeskView({
                   <span className={totalUpnl >= 0n ? 't-up' : 't-down'}>
                     uPnL <strong>{hide(num.moneyChange(toFixedString(totalUpnl, 2)))}</strong>
                   </span>
-                  <button type="button" className="term-mini-btn is-danger" onClick={openFlattenReview} data-testid="term-flatten-btn">
+                  <button
+                    type="button"
+                    className="term-mini-btn is-danger"
+                    onClick={openFlattenAction}
+                    title="Close all positions review (F is a trial default key; confirm ⌘↵)"
+                    data-testid="term-flatten-btn"
+                  >
                     Flatten F
                   </button>
                 </div>

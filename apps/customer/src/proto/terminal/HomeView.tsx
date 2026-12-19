@@ -4,7 +4,7 @@ import { num } from '../../data/figures';
 import { navigate } from '../../app/location';
 import { useMine } from '../box/mine';
 import { n, useWorld } from '../box/store';
-import { openForm, openPageMenu, say } from '../box/ui';
+import { doAction, openForm, openPageMenu, say } from '../box/ui';
 import { DailyPnlChart, EquityLineChart } from './Charts';
 import type { KeyBarState } from './ProDeskView';
 import { cancelTerminalOrder, useTerminalSnapshot } from './ticker';
@@ -26,8 +26,8 @@ export function HomeView({
   const [period, setPeriod] = useState<(typeof PERIODS)[number]>('1D');
   const [leftTab, setLeftTab] = useState<'positions' | 'balances' | 'pinned'>(mode === 'money' ? 'balances' : 'positions');
 
-  const openFlattenReview = () => {
-    openForm({ form: 'flatten' });
+  const openFlattenAction = () => {
+    doAction('flatten', { kind: 'balance', account: 'futures' });
   };
 
   const spotCash = world.ready ? world.cash.spot : '12484.40';
@@ -55,7 +55,7 @@ export function HomeView({
       enterLabel: 'Open Pro Desk',
       onEnter: () => navigate('/trade/futures'),
       secondary: [
-        { key: 'F', label: 'Flatten review', onClick: openFlattenReview },
+        { key: 'F', label: 'Close all (trial)', onClick: openFlattenAction },
         { key: 'D', label: 'Deposit', onClick: () => openForm({ form: 'deposit', method: 'bank' }) },
       ],
     });
@@ -157,7 +157,12 @@ export function HomeView({
         <div className="term-risk-cell">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span className="term-stat-lbl">Open P&amp;L &amp; Exposure</span>
-            <button type="button" className="term-mini-btn is-danger" onClick={openFlattenReview}>
+            <button
+              type="button"
+              className="term-mini-btn is-danger"
+              onClick={openFlattenAction}
+              title="Close all positions review (F is a trial default key; confirm ⌘↵)"
+            >
               Flatten F
             </button>
           </div>
