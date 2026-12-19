@@ -3,24 +3,40 @@ import { Button } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../../shared/money';
 import { usePreferences } from '../../../../shared/preferences';
 import { stamp } from '../../../../shared/time';
-import { draftId, keys, type VenueMarket, type VenueOrder, type VenuePosition } from '../../venue-api';
+import { draftId, heldReadSeconds, keys, type VenueMarket, type VenueOrder, type VenuePosition } from '../../venue-api';
 import { orderPrice, outcomeText, useDeskSigning, useVenueApi, type RunAction } from '../../venue/VenueKit';
+import { useSendReview, type ReviewCheck, type ReviewRead } from '../../venue/use-send-review';
 import { venueCopy } from '../../venue/venue-copy';
+import { SETTLED_STATUSES } from '../../venue/venue-words';
 import { futuresVenueCopy } from './venue-copy';
 import { flattenHowWords } from './flatten-words';
+import { FlattenReviewSheet, type CloseQuote, type FlattenAsk, type FlattenReview } from './FlattenReviewSheet';
 import {
   cancelsGoneAreDone,
+  closeIdOf,
+  closeIntent,
+  closeLeg,
   exitDoorKeysOf,
+  flattenChanged,
   guardStillNeeded,
   laterOf,
   legAnswer,
   planLegs,
   verdictOf,
+  type CloseLeg,
+  type CloseTerms,
   type FlattenLeg,
   type FlattenVerdict,
 } from './flatten-logic';
 
 const FLATTEN_HOLD_MS = 650;
+const FLATTEN_QUOTE_MAX_MS = 3_000;
+
+type Unanswered = { readonly owner: string; readonly leg: CloseLeg; readonly clientOrderId: string | null };
+const unanswered = new Map<string, Unanswered>();
+
+const orNull = <T,>(answer: Promise<T>, ms: number): Promise<T | null> =>
+  Promise.race([answer.catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
 
 function flattenCancelKey(base: string, draft: string, tries: number): string {
   return `${base}:flat${draft}${tries > 1 ? `:${tries}` : ''}`;
@@ -70,12 +86,12 @@ export function FlattenHold({
   const [legs, setLegs] = useState<readonly FlattenLeg[]>([]);
   const [verdict, setVerdict] = useState<FlattenVerdict | null>(null);
   const live = useRef<FlattenLeg[]>([]);
-  const unanswered = useRef(new Map<string, string>());
-  const closeId = (p: VenuePosition) => `${p.symbol}:${p.side}:${p.size}`;
   const exitDoorKeys = useRef(new Map<string, string>());
   const flatDraft = useRef('');
   const onlyMarket = useRef<string | null>(null);
   const [scoped, setScoped] = useState<string | null>(null);
+
+  const askedId = (legId: string) => `${owner}:${legId}`.toLowerCase();
 
   const unread = positions === null;
   const anything = unread || positions.length > 0 || orders.length > 0;
@@ -87,7 +103,10 @@ export function FlattenHold({
   };
   const update = (id: string, change: Partial<FlattenLeg>) =>
     show(live.current.map((l) => (l.id === id ? ({ ...l, ...change } as FlattenLeg) : l)));
-  const tickOf = (symbol: string) => markets.find((m) => m.symbol === symbol)?.tickSize ?? null;
+  const worstOf = (p: VenuePosition) => {
+    const tick = markets.find((m) => m.symbol === p.symbol)?.tickSize;
+    return tick ? closeWorst(p, tick, closeSlippageBps) : p.markPrice;
+  };
 
   async function readAccount() {
     const [p, o] = await Promise.all([venue.positions(owner), venue.openOrders(owner)]);
@@ -96,7 +115,7 @@ export function FlattenHold({
     return { positions: p.data.value, orders: o.data.value, readAt: laterOf(p.data.asOf, o.data.asOf) };
   }
 
-  async function send(leg: FlattenLeg, opts: { retry: boolean }) {
+  async function send(leg: FlattenLeg) {
     update(leg.id, { state: sessionSigns ? 'sent' : 'signing', reason: null });
     const onSigned = () => update(leg.id, { state: 'sent' });
     const words = {
@@ -133,37 +152,27 @@ export function FlattenHold({
         tries,
       });
     }
-    const p = leg.position;
-    const answer = await run(
-      {
-        kind: 'place_order',
-        symbol: p.symbol,
-        side: p.side === 'long' ? 'sell' : 'buy',
-        type: 'market',
-        amount: p.size,
-        price: leg.worst,
-        timeInForce: 'IOC',
-        reduceOnly: true,
-        clientOrderKey: leg.clientOrderKey,
-        builderFee: null,
-      },
-      opts.retry && leg.refused ? { retryRefused: true, onSigned } : { onSigned },
-    );
+    const answer = await run(closeIntent(leg), leg.retryRefused ? { retryRefused: true, onSigned } : { onSigned });
     const { state, reason, refused } = legAnswer(leg, answer, words);
     if (state !== 'unknown') {
-      unanswered.current.delete(closeId(p));
+      unanswered.delete(askedId(leg.id));
       return update(leg.id, { state, reason, refused });
     }
-    const id = answer.kind === 'unknown' ? answer.clientOrderId : null;
-    const back = id ? await venue.orderByClientId(owner, id).catch(() => null) : null;
-    const order = back?.ok ? back.data.value : undefined;
-    if (order) unanswered.current.delete(closeId(p));
-    else unanswered.current.set(closeId(p), leg.clientOrderKey);
+    const clientOrderId = answer.kind === 'unknown' ? answer.clientOrderId : null;
+    const settled = await settledClose(clientOrderId);
+    if (settled) unanswered.delete(askedId(leg.id));
+    else unanswered.set(askedId(leg.id), { owner, leg, clientOrderId });
     return update(leg.id, {
-      state: order?.status === 'filled' ? 'done' : order ? 'failed' : 'unknown',
-      reason: order?.status === 'filled' ? null : order ? t('Flatten not filled', { status: order.status }) : t('Flatten unknown'),
+      state: settled?.status === 'filled' ? 'done' : settled ? 'failed' : 'unknown',
+      reason: settled?.status === 'filled' ? null : settled ? t('Flatten not filled', { status: settled.status }) : t('Flatten unknown'),
       refused: false,
     });
+  }
+
+  async function settledClose(clientOrderId: string | null): Promise<VenueOrder | null> {
+    const back = clientOrderId ? await venue.orderByClientId(owner, clientOrderId).catch(() => null) : null;
+    const order = back?.ok ? back.data.value : null;
+    return order && SETTLED_STATUSES.includes(order.status) ? order : null;
   }
 
   async function settle() {
@@ -187,74 +196,112 @@ export function FlattenHold({
     }
   }
 
-  const flatten = () =>
+  async function readReview(ask: FlattenAsk): Promise<ReviewRead<FlattenReview>> {
+    const [read, exits] = await Promise.all([
+      readAccount(),
+      venue.protections(owner).catch(() => null),
+      ...[...unanswered].map(async ([id, asked]) => {
+        if (asked.owner === owner && (await settledClose(asked.clientOrderId))) unanswered.delete(id);
+      }),
+    ]);
+    if (exits?.ok) exitDoorKeys.current = exitDoorKeysOf(exits.data.protections);
+    const now = 'failed' in read ? (positions === null ? null : { positions, orders }) : read;
+    const retried = ask.retry;
+    const heldStill = retried === null || now?.positions.some((p) => closeIdOf(p) === retried.id) === true;
+    if (now === null || ('failed' in read && !heldStill)) return { ok: false, why: t('Flatten no answer') };
+    const draft = draftId();
+    const closeTerms = (position: VenuePosition): CloseTerms => {
+      const asked = unanswered.get(askedId(closeIdOf(position)))?.leg;
+      if (asked) return { ...asked, checking: true };
+      return {
+        position,
+        clientOrderKey: keys.close(owner, position.symbol, `flat${draft}-${position.side}`),
+        worst: worstOf(position),
+        retryRefused: false,
+        checking: false,
+      };
+    };
+    const legsNow = retried ? retryLegs(retried, now, closeTerms) : planLegs(now.orders, now.positions, closeTerms, ask.only);
+    if (retried && legsNow.length === 0) {
+      await guarded(async () => update(retried.id, { state: 'done', reason: null }));
+      return { ok: true, value: null };
+    }
+    const quotes = new Map<string, CloseQuote>();
+    await Promise.all(
+      legsNow.map(async (leg) => {
+        if (leg.kind === 'cancel' || leg.checking) return;
+        const quote = await orNull(venue.preview(owner, closeIntent(leg), { maxMs: 0 }), FLATTEN_QUOTE_MAX_MS);
+        if (quote?.ok) quotes.set(leg.id, { fees: quote.data.value });
+        else if (quote && heldReadSeconds(quote) === null && quote.code) quotes.set(leg.id, { refuses: quote.message });
+      }),
+    );
+    const stays = retried
+      ? 0
+      : now.orders.filter((o) => o.venueClientOrderId === null && (ask.only === null || o.symbol === ask.only)).length;
+    return { ok: true, value: { ask, draft, legs: legsNow, quotes, stays, readAt: 'failed' in read ? null : read.readAt } };
+  }
+
+  function retryLegs(
+    failed: CloseLeg,
+    now: { positions: readonly VenuePosition[]; orders: readonly VenueOrder[] },
+    terms: (p: VenuePosition) => CloseTerms,
+  ): FlattenLeg[] {
+    const held = now.positions.find((p) => closeIdOf(p) === failed.id);
+    const kept = live.current.filter((l) => l.kind === 'cancel' && l.symbol === failed.symbol && l.state === 'kept');
+    const still = cancelsGoneAreDone(kept, now.orders)
+      .filter((l) => l.state !== 'done')
+      .map((l): FlattenLeg => ({ ...l, state: 'waiting', reason: null }));
+    if (!held) return still;
+    const fresh = terms(held);
+    return [
+      closeLeg(failed.refused && !fresh.checking ? { ...fresh, clientOrderKey: failed.clientOrderKey, retryRefused: true } : fresh),
+      ...still,
+    ];
+  }
+
+  async function checkReview({ ask, legs: reviewed }: FlattenReview): Promise<ReviewCheck> {
+    const now = await readAccount();
+    if ('failed' in now) return 'same';
+    return flattenChanged(reviewed, now, ask.retry ? { retryOf: ask.retry } : { only: ask.only }) ? 'changed' : 'same';
+  }
+
+  const sendReviewed = ({ ask, draft, legs: reviewed }: FlattenReview) =>
     guarded(async () => {
-      const [read, exits] = await Promise.all([readAccount(), venue.protections(owner).catch(() => null)]);
-      if (exits?.ok) exitDoorKeys.current = exitDoorKeysOf(exits.data.protections);
-      const nowOrders = 'failed' in read ? orders : read.orders;
-      if ('failed' in read && positions === null) return;
-      const nowPositions = 'failed' in read ? (positions ?? []) : read.positions;
-      const draft = draftId();
       flatDraft.current = draft;
-      const plan = planLegs(
-        nowOrders,
-        nowPositions,
-        (p) => {
-          const tick = tickOf(p.symbol);
-          return {
-            clientOrderKey: unanswered.current.get(closeId(p)) ?? keys.close(owner, p.symbol, `flat${draft}`),
-            worst: tick ? closeWorst(p, tick, closeSlippageBps) : p.markPrice,
-          };
-        },
-        onlyMarket.current,
-      );
-      show(plan);
-      for (const leg of plan) await sendOrKeep(leg);
+      if (ask.retry) {
+        const { id } = ask.retry;
+        if (!reviewed.some((l) => l.id === id)) update(id, { state: 'done', reason: null });
+        for (const leg of reviewed) update(leg.id, leg);
+      } else {
+        onlyMarket.current = ask.only;
+        setScoped(ask.only);
+        show([...reviewed]);
+      }
+      for (const leg of reviewed) {
+        if (guardStillNeeded(live.current, leg)) update(leg.id, { state: 'kept', reason: t('Flatten kept') });
+        else await send(leg);
+      }
     });
 
-  async function sendOrKeep(leg: FlattenLeg) {
-    if (!guardStillNeeded(live.current, leg)) return send(leg, { retry: false });
-    update(leg.id, { state: 'kept', reason: t('Flatten kept') });
-  }
-
-  async function sendKept(symbol: string) {
-    for (const leg of live.current.filter((l) => l.kind === 'cancel' && l.symbol === symbol && l.state === 'kept')) await sendOrKeep(leg);
-  }
+  const review = useSendReview<FlattenAsk, FlattenReview>({
+    scope: owner,
+    read: readReview,
+    check: checkReview,
+    send: sendReviewed,
+    noAnswer: t('Flatten no answer'),
+  });
 
   const retry = (leg: FlattenLeg) =>
-    guarded(async () => {
-      if (leg.kind === 'close' && !leg.refused) {
-        const read = await readAccount();
-        const now = 'failed' in read ? null : read.positions.find((p) => p.symbol === leg.symbol && p.side === leg.position.side);
-        if (!now) {
-          update(leg.id, { state: 'done', reason: null });
-          return sendKept(leg.symbol);
-        }
-        const tick = tickOf(now.symbol);
-        const next: FlattenLeg = {
-          ...leg,
-          position: now,
-          clientOrderKey: keys.close(owner, now.symbol, `flat${draftId()}`),
-          worst: tick ? closeWorst(now, tick, closeSlippageBps) : now.markPrice,
-        };
-        update(leg.id, next);
-        await send(next, { retry: false });
-        return sendKept(leg.symbol);
-      }
-      await send(leg, { retry: true });
-      if (leg.kind === 'close') await sendKept(leg.symbol);
-    });
+    leg.kind === 'close' ? review.open({ only: onlyMarket.current, retry: leg }) : guarded(() => send(leg));
 
   const start = (only: string | null = null) => {
-    if (running.current || timer.current || positions === null) return;
+    if (running.current || timer.current || positions === null || review.shown || review.stage !== 'idle') return;
     if (only === null ? !anything : !positions.some((p) => p.symbol === only) && !orders.some((o) => o.symbol === only)) return;
-    onlyMarket.current = only;
-    setScoped(only);
     setHolding(true);
     timer.current = setTimeout(() => {
       timer.current = null;
       setHolding(false);
-      void flatten();
+      void review.open({ only, retry: null });
     }, FLATTEN_HOLD_MS);
   };
   const stop = () => {
@@ -264,7 +311,7 @@ export function FlattenHold({
   };
   const pct = closeSlippageBps === null ? null : String(closeSlippageBps / 100);
   useImperativeHandle(handle, () => ({ start, stop }));
-  if (!anything && legs.length === 0) return null;
+  if (!anything && legs.length === 0 && !review.shown) return null;
 
   return (
     <div className="xd-flatten" data-testid="venue-flatten">
@@ -288,6 +335,19 @@ export function FlattenHold({
       >
         {busy ? t('Flattening') : t('Flatten')}
       </Button>
+      {review.shown ? (
+        <FlattenReviewSheet review={review} shown={review.shown} markets={markets} sessionSigns={sessionSigns} venueName={venueName} />
+      ) : null}
+      {review.stage === 'reading' ? (
+        <p className="lt-quiet" role="status" data-testid="venue-flatten-reading">
+          {t('Flatten reading')}
+        </p>
+      ) : null}
+      {review.problem && !review.shown ? (
+        <p className="lt-callout lt-callout-bad" role="alert" data-testid="venue-flatten-problem">
+          {review.problem}
+        </p>
+      ) : null}
       {verdict && verdict.kind !== 'running' ? (
         <p role="status" data-testid="venue-flatten-verdict" data-verdict={verdict.kind}>
           {verdict.kind === 'clear' ? (

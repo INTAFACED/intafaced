@@ -623,7 +623,7 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(preview).not.toHaveBeenCalled();
   });
 
-  it('holding F past 0.65 s (including key repeats) runs the flatten hold', async () => {
+  it('holding F past 0.65 s (including key repeats) opens the flatten review, which sends only once it is confirmed', async () => {
     held.positions = [LONG];
     run.mockResolvedValue({ kind: 'rejected', reason: 'TEST: not sent on' });
     render();
@@ -638,6 +638,12 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
         await vi.advanceTimersByTimeAsync(700);
       });
       await key('KeyF', { up: true });
+      await act(async () => void (await vi.advanceTimersByTimeAsync(4_000)));
+      expect(run).not.toHaveBeenCalled();
+      await act(async () => {
+        [...document.querySelectorAll('button')].find((b) => b.textContent === 'Confirm flatten')!.click();
+        await vi.advanceTimersByTimeAsync(100);
+      });
     } finally {
       vi.useRealTimers();
     }

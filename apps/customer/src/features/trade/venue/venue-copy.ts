@@ -68,6 +68,9 @@ export const venueCopy = defineCopy('trade.venue', {
   'Fee asset': 'Fee asset',
   'Realised result': 'Realised result',
   Cancel: 'Cancel',
+  'Review sends nothing': 'Nothing is sent until you confirm.',
+  'Review changed':
+    'This changed while the review was open, so nothing was sent. These are the figures now: check them, then confirm again.',
   Edit: 'Edit',
   'Edit order': 'Edit order {id}',
   'Cancel again': 'Cancel again',

@@ -478,7 +478,7 @@ describe('the perp chart panel', () => {
     draw(layers({ flatten: { hold, letGo } }));
     const key = byId('perps-book-flatten') as HTMLButtonElement;
     expect(key.disabled).toBe(false);
-    expect(key.getAttribute('aria-label')).toBe('Hold to close and cancel open on BTC-PERP');
+    expect(key.getAttribute('aria-label')).toBe('Hold to review closing everything on BTC-PERP');
     act(() => key.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
     expect(hold).toHaveBeenCalledTimes(1);
     expect(byId('perps-book-flatten').hasAttribute('data-holding')).toBe(true);
@@ -507,7 +507,7 @@ describe('the perp chart panel', () => {
     draw(layers({ flatten: { hold, letGo } }));
     expect(host.querySelector('[data-testid="perps-book-head-flatten"]'), 'the book head draws the Flatten square').not.toBeNull();
     expect(head().disabled).toBe(false);
-    expect(head().getAttribute('aria-label')).toBe('Hold to close and cancel open on BTC-PERP');
+    expect(head().getAttribute('aria-label')).toBe('Hold to review closing everything on BTC-PERP');
     act(() => head().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
     expect(hold).toHaveBeenCalledTimes(1);
     act(() => head().dispatchEvent(new PointerEvent('pointerup', { bubbles: true })));

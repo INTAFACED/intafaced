@@ -4,43 +4,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
-import type { ChartOrderHost } from '../../../charts';
 import { ChartLookContext, DEFAULT_CHART_LOOK } from '../../../charts';
 import { DeskViewProvider } from './desk-view';
 import { ExitLines } from './ExitLines';
+import { fakeHost } from './exit-lines-host.test-util';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-const fake = <T,>(part: Partial<T>): T => part as T;
-type Chart = ChartOrderHost['chart'];
-type Pane = ReturnType<Chart['panes']>[number];
-
-function fakeHost(applied: Record<string, unknown>[]): ChartOrderHost {
-  const stage = document.createElement('div');
-  const element = document.createElement('div');
-  stage.append(element);
-  document.body.append(stage);
-  const timeScale = fake<ReturnType<Chart['timeScale']>>({
-    subscribeVisibleLogicalRangeChange: () => undefined,
-    unsubscribeVisibleLogicalRangeChange: () => undefined,
-  });
-  const chart = fake<Chart>({
-    timeScale: () => timeScale,
-    subscribeCrosshairMove: () => undefined,
-    unsubscribeCrosshairMove: () => undefined,
-    panes: () => [fake<Pane>({ paneIndex: () => 0, getHeight: () => 2000 })],
-  });
-  const main = fake<ChartOrderHost['main']>({
-    priceToCoordinate: (price: number) => 4000 - price,
-    coordinateToPrice: (y: number) => 4000 - y,
-    getPane: () => ({ paneIndex: () => 0, getHeight: () => 2000, getSeries: () => [] }),
-    priceScale: () => ({ width: () => 60 }),
-    applyOptions: (options: Record<string, unknown>) => void applied.push(options),
-  });
-  return { chart, main, element, tickSize: '0.1' };
-}
 
 const market = { symbol: 'BTC-PERP', quoteAsset: 'USDC', tickSize: '0.1' } as VenueMarket;
 let position: VenuePosition;
