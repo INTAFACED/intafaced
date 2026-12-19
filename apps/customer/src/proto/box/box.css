@@ -1125,35 +1125,10 @@
   margin-inline-start: var(--app-sp-2);
 }
 
-@keyframes bx-loading {
-  from {
-    translate: -100% 0;
-  }
-  to {
-    translate: 200% 0;
-  }
-}
 @keyframes bx-draw {
   from {
     stroke-dashoffset: 19;
   }
-}
-.bx-box::after {
-  content: '';
-  position: absolute;
-  inset-block-start: calc(var(--bx-head-h) - var(--app-hairline));
-  inset-inline-start: 25%;
-  inline-size: 25%;
-  block-size: var(--app-hairline);
-  pointer-events: none;
-  background: linear-gradient(to right, transparent, var(--bx-loader), transparent);
-  opacity: 0;
-  transition: opacity var(--bx-m-loading-out);
-}
-.bx-box:has([data-busy])::after {
-  opacity: 1;
-  transition-duration: var(--bx-m-loading-in);
-  animation: bx-loading var(--bx-m-loading) ease-in-out infinite alternate;
 }
 .bx-gain-ok path {
   stroke-dasharray: 19;

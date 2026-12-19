@@ -77,15 +77,6 @@
   padding: var(--bx-gap-out);
   background: var(--bx-glass);
 }
-.bxt-loading {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-start: 25%;
-  inline-size: 25%;
-  block-size: var(--app-hairline);
-  background: linear-gradient(to right, transparent, var(--bx-loader), transparent);
-  animation: bx-loading var(--bx-m-loading) ease-in-out infinite alternate;
-}
 .bxt-plate .bx-row[data-near] {
   background: var(--bx-hover);
 }

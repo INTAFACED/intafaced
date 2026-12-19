@@ -36,6 +36,7 @@ import { registerChosen, shortcut, watchAccents } from './shortcuts';
 import { LOST, selectedIndex, type Held } from './selection';
 import { installDemoHooks } from './demo-hooks';
 import { K, MOD } from './signs';
+import { WaitLight } from './WaitLight';
 import { openStudio } from './studio';
 import { ThemeStudio } from './ThemeStudio';
 import { addDemoMessages } from './demo-messages';
@@ -2100,6 +2101,7 @@ function Dialog({ open }: { open: boolean }) {
         ) : null}
         {ui.menu ? <ActionMenu menu={ui.menu} /> : null}
         <ScrollBar />
+        <WaitLight on={Boolean(ui.busy)} />
       </div>
     </div>
   );

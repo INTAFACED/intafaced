@@ -3,6 +3,7 @@ import { useCallback, useMemo, useRef, useState, type CSSProperties, type Keyboa
 import { Icon, Key, SearchInput, Switch, TextAreaField, TextField, type IconName } from '@intafaced/ui/app';
 import { useEventListener, useMediaQuery, useTimeout } from '../../shared/outside';
 import { K } from './signs';
+import { WaitLight } from './WaitLight';
 import {
   addTheme,
   DARK_QUERY,
@@ -173,7 +174,7 @@ function Preview({ theme, scheme }: { theme: Theme; scheme: Scheme }) {
       style={styleOf(theme, scheme) as CSSProperties}
     >
       <div className="bxt-plate" inert>
-        <span className="bxt-loading" />
+        <WaitLight on />
         {row('chart', 'blue', 'The selected row', 'on', <span className="is-gain">▲ Price up</span>)}
         {row('star', 'yellow', 'The row under the pointer', 'near', <span className="is-down">▼ Price down</span>)}
         <div className="bxt-tags">
