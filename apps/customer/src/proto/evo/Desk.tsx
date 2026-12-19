@@ -4,8 +4,9 @@ import { navigate } from '../../app/location';
 import { add, dec, ratio, str, times, SCALE, type Scaled } from '../../data/decimal';
 import { num } from '../../data/figures';
 import type { PerpSpec } from '../box/actions';
+import { planOf } from '../box/plan';
 import { openBox, openForm, getUi } from '../box/ui';
-import { coinName, feeOn, getWorld, n, useWorld } from '../box/store';
+import { coinName, getWorld, n, useWorld } from '../box/store';
 import { Chart, type ChartLine } from './Chart';
 import { Frame } from './Frame';
 import { bookOf, fundingOf, liveOf, lotsText, nextFundingMs, useLive } from './live';
@@ -175,22 +176,8 @@ export function Desk({ path, search }: { path: string; search: string }) {
   });
 
   const review = (d: Draft) => {
-    const typed = dec(d.size.trim() || null);
-    if (typed === null || typed <= 0n || STOP_TYPES.has(d.type)) return sizeRef.current?.focus();
-    const limit = d.type === 'limit';
-    const at = limit && dec(d.price.trim() || null) ? dec(d.price.trim())! : markOf(ticketCoin);
-    const lev = livePositions().find((p) => p.coin === ticketCoin)?.lev ?? 10;
-    const spec: PerpSpec = {
-      form: 'trade',
-      market: 'perp',
-      side: d.side === 'long' ? 'buy' : 'sell',
-      coin: ticketCoin,
-      size: d.unit === 'coin' ? d.size.trim() : str(ratio(typed, at) ?? 0n),
-      leverage: String(lev),
-      type: limit ? 'limit' : 'market',
-      ...(limit ? { price: d.price.trim() } : {}),
-      reduceOnly: d.reduce,
-    };
+    const spec = specOf(d, ticketCoin);
+    if (!spec) return sizeRef.current?.focus();
     openForm(spec, true);
   };
 
@@ -622,15 +609,13 @@ function Ticket({
   const lev = pos?.lev ?? 10;
   const limit = draft.type === 'limit' || draft.type === 'stop-limit';
   const at = limit && dec(draft.price) ? dec(draft.price)! : mark;
-  const typed = dec(draft.size.trim() || null);
-  const sizeCoin = typed === null ? null : draft.unit === 'coin' ? typed : ratio(typed, at);
-  const value = sizeCoin === null ? null : times(sizeCoin, at);
-  const margin = value === null ? null : (value * 10_000n) / BigInt(Math.round(lev * 10_000));
-  const fee = value === null ? null : feeOn(value, 'perp');
-  const levBps = BigInt(Math.round(lev * 10_000));
-  const liq = sizeCoin === null ? null : draft.side === 'long' ? at - (at * 9_000n) / levBps : at + (at * 9_000n) / levBps;
   const avail = n(w.cash.futures);
-  const tooBig = margin !== null && margin > avail;
+  const spec = specOf(draft, coin);
+  const plan = spec ? planOf(spec) : null;
+  const estimate = (re: RegExp) => {
+    const line = plan?.lines.find((l) => re.test(l.label));
+    return line ? line.value.replace(/, estimate on demo data$/, '').replace(/^about /, '≈ ') : '—';
+  };
   const set = (p: Partial<Draft>) => setDraft({ ...draft, ...p });
   useEffect(() => {
     const take = (e: Event) => {
@@ -770,37 +755,23 @@ function Ticket({
           </div>
         ) : null}
         <dl className="evo-sum">
-          <div>
-            <dt>Order value</dt>
-            <dd className="evo-num">{value === null ? '—' : `${usd(value)}`}</dd>
-          </div>
-          <div>
-            <dt>Margin required</dt>
-            <dd className="evo-num" data-tone={tooBig ? 'down' : undefined}>
-              {margin === null ? '—' : usd(margin)}
-            </dd>
-          </div>
-          <div>
-            <dt>Est. liquidation</dt>
-            <dd className="evo-num">{liq === null ? '—' : price(liq)}</dd>
-          </div>
-          <div>
-            <dt>Fee, taker</dt>
-            <dd className="evo-num">{value === null ? '—' : fee === null ? 'shown at review' : usd(fee)}</dd>
-          </div>
+          {ESTIMATE_ROWS.map(([label, re]) => (
+            <div key={label}>
+              <dt>{plan?.lines.find((l) => re.test(l.label))?.label ?? label}</dt>
+              <dd className="evo-num">{estimate(re)}</dd>
+            </div>
+          ))}
           <div>
             <dt>Available</dt>
             <dd className="evo-num">{usd(avail)}</dd>
           </div>
         </dl>
-        <button type="submit" className="evo-review" data-side={draft.side} disabled={tooBig || STOP_TYPES.has(draft.type)}>
+        <button type="submit" className="evo-review" data-side={draft.side} disabled={STOP_TYPES.has(draft.type)}>
           {STOP_TYPES.has(draft.type)
             ? 'Stop orders are not sent from this ticket'
-            : tooBig
-              ? 'More than your available margin'
-              : draft.size.trim()
-                ? `Review ${draft.side} ${draft.size.trim()} ${draft.unit === 'coin' ? coin : 'USDC'}`
-                : `Review ${draft.side}`}
+            : draft.size.trim()
+              ? `Review ${draft.side} ${draft.size.trim()} ${draft.unit === 'coin' ? coin : 'USDC'}`
+              : `Review ${draft.side}`}
           <kbd>↵</kbd>
         </button>
         {peek ? (
@@ -812,6 +783,30 @@ function Ticket({
     </Panel>
   );
 }
+function specOf(d: Draft, coin: string): PerpSpec | null {
+  const typed = dec(d.size.trim() || null);
+  if (typed === null || typed <= 0n || STOP_TYPES.has(d.type)) return null;
+  const limit = d.type === 'limit';
+  const at = limit && dec(d.price.trim() || null) ? dec(d.price.trim())! : markOf(coin);
+  const lev = livePositions().find((p) => p.coin === coin)?.lev ?? 10;
+  return {
+    form: 'trade',
+    market: 'perp',
+    side: d.side === 'long' ? 'buy' : 'sell',
+    coin,
+    size: d.unit === 'coin' ? d.size.trim() : str(ratio(typed, at) ?? 0n),
+    leverage: String(lev),
+    type: limit ? 'limit' : 'market',
+    ...(limit ? { price: d.price.trim() } : {}),
+    reduceOnly: d.reduce,
+  };
+}
+const ESTIMATE_ROWS = [
+  ['Worst price', /^(Worst price|Limit price)$/],
+  ['Margin, estimate', /^Margin/],
+  ['Liquidation, estimate', /^Liquidation/],
+  ['Fee, estimate', /^Fee/],
+] as const;
 const STOP_TYPES = new Set<Draft['type']>(['stop-market', 'stop-limit', 'trailing']);
 const TYPE_NAME: Record<Draft['type'], string> = {
   market: 'Market',
