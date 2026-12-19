@@ -222,7 +222,7 @@ describe('Valuation price outages on standing and spendable', () => {
     });
 
   // Catches: premature No total/no-price on cold load or unreachable PayYourself/stale totals on outage.
-  it('clears hero totals on outage/unpublished while keeping PayYourself source cash openable, drops stale source amounts on failure, and masks cleanly', async () => {
+  it('clears the hero total on outage, keeps the dollar-coin total when unpublished, while keeping PayYourself source cash openable, drops stale source amounts on failure, and masks cleanly', async () => {
     await draw(null);
     expect([
       q('wait')?.textContent,
@@ -246,7 +246,7 @@ describe('Valuation price outages on standing and spendable', () => {
     await draw(PUB);
     expect([q('tot')?.textContent, q('sp')?.textContent, tid('spendable-valuation-note')]).toEqual(['$4310.00', '4310', null]);
     await draw(UNPUB);
-    expect([q('tot'), q('sp')?.textContent]).toEqual([null, 'view-sources']);
+    expect([q('tot')?.textContent, q('sp')?.textContent]).toEqual(['$4310.00', 'view-sources']);
     expect(tid('spendable-valuation-note')?.textContent).toContain('independent of portfolio prices');
     await draw(UNPUB, null, true);
     expect(q('dr')?.textContent).toBe('');

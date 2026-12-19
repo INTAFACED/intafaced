@@ -9,7 +9,7 @@ import { SEVERITY, WorkDetail, workTitleOf } from './WorkList';
 import { HOME_CONFIG_UNWIRED, type WorkList } from './work-list';
 import { BackupCard, type useBackupReminder } from './BackupReminder';
 import { HomeInbox, type useLatestNotice } from './HomeInbox';
-import type { Step, StepId } from './started';
+import { nextStep, type Step, type StepId } from './started';
 
 const WORK_ICON = {
   verification: 'shield',
@@ -88,7 +88,8 @@ export function NextStep(reads: NextReads) {
   const command = commandCopy.useCopy();
   const { work, backup, notice, steps, connect } = reads;
   const needs = useWorkCard(reads);
-  const step = steps.find((entry) => entry.status === 'todo');
+  const next = nextStep(steps);
+  const step = next?.status === 'todo' ? next : undefined;
   const reading =
     work?.state === 'loading' || backup.state === 'reading' || notice.reading || steps.some((entry) => entry.status === 'checking');
   const card =
@@ -130,13 +131,15 @@ export function NextStep(reads: NextReads) {
 
 export function NextSteps(reads: NextReads & { busiest: string | null; desk: string | null }) {
   const { t } = commandCopy.useCopy();
+  const home = homeCopy.useCopy();
   const { backup, steps, busiest, desk, connect } = reads;
   const needs = useWorkCard(reads);
-  const trades = desk !== null && steps.some((step) => step.id === 'trade' && step.status !== 'done');
+  const next = nextStep(steps);
+  const step = next?.status === 'todo' ? next : undefined;
   const rows = [
     needs,
     connect,
-    trades ? (
+    step?.id === 'trade' && desk !== null ? (
       <Row
         size="card"
         href={desk}
@@ -151,6 +154,20 @@ export function NextSteps(reads: NextReads & { busiest: string | null; desk: str
         trailing={
           <span className="app-door">
             {t('Open the desk')}
+            <Icon name="chev" small />
+          </span>
+        }
+      />
+    ) : step && step.id !== 'trade' ? (
+      <Row
+        size="card"
+        href={step.href}
+        lead={<Icon name={STEP_ICON[step.id]} small />}
+        name={home.t(STEP_TITLE[step.id])}
+        sub={home.t(STEP_HINT[step.id])}
+        trailing={
+          <span className="app-door">
+            {t('Step go')}
             <Icon name="chev" small />
           </span>
         }

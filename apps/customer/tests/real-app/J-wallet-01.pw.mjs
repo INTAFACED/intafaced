@@ -531,7 +531,7 @@ test(`${J} #3 buys with a card and with a bank pull through the partner, then op
   }
 });
 
-test(`${J} #4 looks at an asset with no published price: it reads "No price published", never a zero value, and nothing is totalled`, async ({
+test(`${J} #4 looks at an asset with no published price: it reads "No price published", never a zero value, and is left out of the total`, async ({
   page,
 }) => {
   await openAssets(page);
@@ -539,10 +539,11 @@ test(`${J} #4 looks at an asset with no published price: it reads "No price publ
   const usd = wallet.locator('tr[data-asset="TESTUSD"]');
   await expect(usd.locator('[data-cell="amount"]')).toHaveText('100');
   await expect(usd.locator('[data-cell="value"]')).toHaveText('No price published');
+  // USDC needs no price list: dollar coins count as 1 USD (intafaced#16140), so it is valued at 1.00 and nothing else is.
   const usdc = page.getByTestId('source-venue').locator('tr[data-asset="USDC"]');
-  await expect(usdc.locator('[data-cell="value"]')).toHaveText('No price published');
+  await expect(usdc.locator('[data-cell="price"]')).toHaveText('$1.00');
   await expect(page.getByTestId('assets-no-price-note')).toHaveText(
-    'No price is published for these assets here, so none is valued and nothing is totalled.',
+    'No price is published for these assets here, so they are left out of the total.',
   );
   const sources = page.getByTestId('assets-by-source');
   await expect(sources).not.toContainText(/\$\s?0(\.0+)?\b|\b0(\.0+)? USD\b/);

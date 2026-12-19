@@ -137,7 +137,7 @@ export const whereCopy = defineCopy('money.where', {
   'Records all sources': 'Every source',
   'Records back': 'Back to your assets',
   'No price published': 'No price published',
-  'No price note': 'No price is published for these assets here, so none is valued and nothing is totalled.',
+  'No price note': 'No price is published for these assets here, so they are left out of the total.',
   'Order lock': 'Open order {id} ({side} {symbol}) locks {amount} {asset}',
   buy: 'buy',
   sell: 'sell',
