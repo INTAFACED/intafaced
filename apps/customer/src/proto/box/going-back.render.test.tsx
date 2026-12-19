@@ -182,7 +182,7 @@ describe('going back, Tab and the unusable card', () => {
 
   // Catches: the search text coming back after a row opened its page, or after a sent review
   it('opening a page or sending a review clears the search; an action that keeps the box open keeps it', () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ now: 1_800_000_000_000 });
     act(() => openBox('btc'));
     act(() => runInlineAction('watch', BTC));
     expect(getUi()).toMatchObject({ open: true, query: 'btc' });
