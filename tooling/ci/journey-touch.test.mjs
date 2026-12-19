@@ -6,6 +6,9 @@ import { dirname, join, normalize, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   CANARY,
+  CRITICAL,
+  journeyOf,
+  prPick,
   DOCS_READ,
   FACTORY_SCRIPTS,
   HELPER,
@@ -46,6 +49,7 @@ import {
 import { mapChosenAt } from './journey-seal.mjs';
 import { JOURNEYS_WORKFLOW, JOURNEY_TEST, isSharedSetup, judgeTouchedRun, sealPull } from './journey-seal.mjs';
 import { headWanted, importTargets, isTest, reachSelect } from './journey-reach-map.mjs';
+process.env.PR_JOURNEYS = 'all';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const REPO = 'INTAFACED/intafaced';
@@ -2532,4 +2536,44 @@ test('applyScopedReuse (project-state#4915): leaves out untouched journeys from 
   const trimmed = afterReuse('J-a-01.pw.mjs J-b-01.pw.mjs J-c-01.pw.mjs', reused, how);
   assert.equal(trimmed.mode, 'run');
   assert.equal(trimmed.target, 'J-a-01.pw.mjs');
+});
+
+// Catches: a pull request that again runs, or a seal that again requires, every reached journey; one that drops a critical flow, or the journey file it edits. The reach tests above run on PR_JOURNEYS=all, so they miss it.
+test('a pull request runs only the critical flows it reaches, and PR_JOURNEYS=all brings the rest back (Nino, 19 Dec 2026, project-state#5091)', () => {
+  const files = (...xs) => ({ mode: 'files', full: [], files: xs });
+  const product = ['services/svc-bank/src/a.ts'];
+  delete process.env.PR_JOURNEYS;
+  try {
+    assert.equal(prPick(product, files('J-bank-13.pw.mjs', 'J-agents-12.pw.mjs')).mode, 'none', 'no critical flow reached: nothing runs');
+    assert.deepEqual(prPick(product, files('J-bank-13.pw.mjs', 'J-cex-spot-01.pw.mjs', 'J-cex-spot-01-hl-venue.pw.mjs')).files, [
+      'J-cex-spot-01.pw.mjs',
+      'J-cex-spot-01-hl-venue.pw.mjs',
+    ]);
+    assert.deepEqual(
+      prPick(['apps/customer/tests/real-app/J-bank-13.pw.mjs'], files('J-bank-13.pw.mjs')).files,
+      ['J-bank-13.pw.mjs'],
+      'its own journey file',
+    );
+    assert.deepEqual(
+      prPick(product, files('J-bank-13.pw.mjs'), { named: { files: ['J-bank-13.pw.mjs'] } }).files,
+      ['J-bank-13.pw.mjs'],
+      'a journey its title names',
+    );
+    assert.equal(CRITICAL.size, 12);
+    assert.deepEqual(['J-cex-spot-01-hl-venue.pw.mjs', 'apps/customer/tests/real-app/J-wallet-26.pw.mjs'].map(journeyOf), [
+      'J-cex-spot-01',
+      'J-wallet-26',
+    ]);
+    assert.ok(
+      CANARY.some((f) => CRITICAL.has(journeyOf(f))),
+      'the canary keeps a critical flow',
+    );
+    process.env.PR_JOURNEYS = 'all';
+    assert.deepEqual(
+      prPick(product, files('J-bank-13.pw.mjs', 'J-agents-12.pw.mjs')),
+      pullPick(product, files('J-bank-13.pw.mjs', 'J-agents-12.pw.mjs')),
+    );
+  } finally {
+    process.env.PR_JOURNEYS = 'all';
+  }
 });

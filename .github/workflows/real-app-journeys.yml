@@ -300,7 +300,7 @@ jobs:
           fi
           jq -r 'select(.why != null and .why != "") | .why' <<<"$auto" 2>/dev/null || true
           # --reach: product code runs only the journeys main's touched-journeys map recorded reaching it (the base's map,
-          # beside its journey-touch.mjs), else its bounded set (pullPick).
+          # beside its journey-touch.mjs), else its bounded set, kept to the critical flows (prPick, project-state#5091).
           touch=$(node "$GITHUB_WORKSPACE/.base/tooling/ci/journey-touch.mjs" --json --reach --files-from "$list") || full "journey-touch couldn't judge this pull request"
           mode=$(jq -r .mode <<<"$touch")
           echo "journey-touch: $mode ($listed changed files)"
@@ -1344,7 +1344,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # This run's shard artifacts, each into shards/<artifact name> (one alone lands flat; the merge below gives it its
-      # folder, #13687), the newest of a re-run's two, through the runner's
+      # folder, #13687), the one with the highest id of a re-run's two, through the runner's
       # artifact service, which spends no API call (#13396: the REST download spent one call per shard, 62 on a 60-shard run,
       # from the hourly budget every merge seal needs). Any failure fails this step, and the merge below is skipped; a run
       # whose shards uploaded nothing downloads nothing, and the steps below name the missing shards.
@@ -1355,6 +1355,16 @@ jobs:
         with:
           pattern: real-app-journeys-shard-*
           path: ${{ runner.temp }}/shards
+      # An artifact's id doesn't follow time, and download-artifact keeps the highest id of two with one name (@actions/artifact,
+      # filterLatest), so a re-run that passed can be judged on the failure it repeated (run 50500309039, shard 17). One call
+      # to list them, and one download for each shard where that happened. A refusal fails the step.
+      - name: Take the newest of a re-run's two
+        if: env.NOTHING != 'true' && github.run_attempt > 1
+        timeout-minutes: 70
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset, an older result can't stand in
+        run: node tooling/ci/shard-download.mjs newest "$GITHUB_RUN_ID" "$RUNNER_TEMP/shards"
       - name: Download the last results of the tests that wait for the night run
         if: env.NOTHING != 'true' && needs.touch.outputs.night != ''
         env:
