@@ -283,6 +283,7 @@ export function VenueSpotDesk({
       host={host}
       market={market}
       venueName={status.venue.displayName}
+      movesPostOnly={status.replacedOrdersPostOnly === true}
       owner={owner}
       openOrders={account.openOrders.data?.value ?? null}
       run={run}
