@@ -814,7 +814,7 @@
   font-size: var(--app-t-label);
   line-height: var(--bx-area-line);
 }
-.bx-at > .bx-choice + .bx-problem {
+.bx-at > .bx-choice + .bx-problem:not(:empty) {
   flex: 1 0 calc(var(--app-sp-6) * 4);
 }
 .bx-unit {
