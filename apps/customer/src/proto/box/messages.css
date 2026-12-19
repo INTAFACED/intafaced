@@ -1,0 +1,193 @@
+.bx-toast {
+  --bx-tone: transparent;
+  position: relative;
+  isolation: isolate;
+}
+.bx-toast[data-tone='ok'] {
+  --bx-tone: color-mix(in srgb, var(--bx-green, var(--app-gain)) 10%, transparent);
+}
+.bx-toast[data-tone='error'] {
+  --bx-tone: color-mix(in srgb, var(--bx-red, var(--app-down)) 10%, transparent);
+}
+.bx-toast::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background-color: var(--bx-tone);
+  pointer-events: none;
+  transition: background-color 2s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: bx-tone-in 5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes bx-tone-in {
+  from {
+    opacity: 0;
+  }
+}
+.bx-sign {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.bx-sign > :first-child {
+  transition: opacity 0.2s linear;
+}
+.bx-sign > .bx-turning {
+  inline-size: 14px; /* look-drift-allow: measured, 19 Dec */
+  block-size: 14px; /* look-drift-allow: measured, 19 Dec */
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  animation: bx-turn 0.8s linear infinite;
+  transition-duration: 0.35s;
+}
+.bx-turning circle {
+  opacity: 0.25;
+}
+@keyframes bx-turn {
+  to {
+    rotate: 1turn;
+  }
+}
+.bx .bx-sign [data-bx='x'] {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  opacity: 0;
+  transition: opacity 0.2s linear;
+}
+.bx-toast:hover .bx-sign > :first-child,
+.bx-sign:has([data-bx='x']:focus-visible) > :first-child {
+  opacity: 0;
+  transition-duration: 0.1s;
+}
+.bx-toast:hover .bx-sign [data-bx='x'],
+.bx .bx-sign [data-bx='x']:focus-visible {
+  opacity: 1;
+  transition-duration: 0.1s;
+}
+@media (hover: none) {
+  .bx-toast .bx-sign > :first-child {
+    opacity: 0;
+  }
+  .bx .bx-toast .bx-sign [data-bx='x'] {
+    opacity: 1;
+  }
+}
+
+.bx .bx-told {
+  position: static;
+  inset: auto;
+  z-index: auto;
+  pointer-events: auto;
+  gap: 0;
+  justify-items: start;
+  flex: 1;
+  min-inline-size: 0;
+  align-self: stretch;
+  display: flex;
+}
+.bx-told .bx-toast {
+  min-inline-size: 0;
+  min-block-size: 0;
+  max-inline-size: 100%;
+  padding-block: 0;
+  padding-inline: var(--app-sp-2);
+  gap: var(--app-sp-2);
+  background: none;
+  backdrop-filter: none;
+  box-shadow: none;
+  border-radius: var(--app-r-round);
+  animation: bx-back 0.2s linear;
+}
+.bx-told [data-words] {
+  display: flex;
+  gap: var(--app-sp-2);
+  align-items: baseline;
+  min-inline-size: 0;
+  flex: 0 1 auto;
+  text-align: start;
+}
+.bx-told [data-words] > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bx-told [data-words] > b {
+  flex: 0 1 auto;
+  color: var(--app-text-1);
+}
+.bx-told [data-words] > .bx-q {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+}
+.bx-where[data-back] {
+  animation: bx-back 0.2s linear;
+}
+@keyframes bx-back {
+  from {
+    opacity: 0;
+  }
+}
+
+.bx-note {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-end: calc(100% + var(--app-sp-2));
+  z-index: 3;
+  inline-size: max-content;
+  min-inline-size: 100%;
+  max-inline-size: min(var(--app-sheet-w), calc(100dvw - var(--app-sp-6)));
+  padding: var(--app-sp-1);
+  border-radius: var(--app-r-panel);
+  background: var(--app-raised);
+  box-shadow: var(--app-glass-rim), var(--app-glass-shadow);
+  outline: none;
+}
+.bx-note p {
+  padding-block: var(--app-sp-2);
+  padding-inline: var(--app-sp-3);
+  white-space: normal;
+}
+.bx .bx-note [data-bx='row'] {
+  inline-size: 100%;
+  block-size: var(--app-contents-row);
+  padding-inline: var(--app-sp-3);
+  padding-block: 0;
+}
+.bx-spoken {
+  position: absolute;
+  inline-size: var(--app-hairline);
+  block-size: var(--app-hairline);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.bx-press {
+  border-radius: var(--app-r-panel);
+  transition: background-color 0.15s linear;
+}
+.bx-press[data-saved] {
+  background-color: color-mix(in srgb, var(--bx-green, var(--app-gain)) 14%, transparent);
+}
+.bx-press[data-taken] {
+  background-color: color-mix(in srgb, var(--bx-red, var(--app-down)) 14%, transparent);
+}
+.bx-eg {
+  display: inline-flex;
+  gap: var(--app-sp-1);
+  align-items: center;
+  margin-inline-start: var(--app-sp-2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bx-toast,
+  .bx-toast::after,
+  .bx-where[data-back] {
+    animation: none;
+    transition: none;
+  }
+}

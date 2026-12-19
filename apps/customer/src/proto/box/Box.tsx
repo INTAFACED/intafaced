@@ -26,6 +26,9 @@ import {
 } from './actions';
 import { LOST, selectedIndex, type Held } from './selection';
 import { installDemoHooks } from './demo-hooks';
+import { addDemoMessages } from './demo-messages';
+import { BarLeft, Spoken, Toasts } from './MessageBar';
+import { actionName } from './messages';
 import { actResult, normalizeAmountToken, often, search, takers, thingResult, type Result } from './search';
 import { n, startWorld, useWorld, type World } from './store';
 import { getMine, keepWord, setMine, useMine, wordFor, wordProblem } from './mine';
@@ -39,7 +42,6 @@ import {
   dismissHostError,
   KEEP_SEARCH_MS,
   doAction,
-  dropToast,
   editForm,
   getUi,
   isBoxWarmed,
@@ -54,9 +56,11 @@ import {
   registerPortal,
   registerReviewHost,
   runInlineAction,
-  say,
   setQuery,
+  leaveMenu,
   leftOpen,
+  messages,
+  runMessageAction,
   listenForKeys,
   restPointer,
   isRecalling,
@@ -673,18 +677,13 @@ function List({ active }: { active: boolean }) {
             <>
               {empty ? (ui.context ? nameOf(ui.context) : 'Everything') : 'Results'}
               {w.refreshFailed ? <StaleAge /> : null}
-              {ui.busy ? (
-                <span className="bx-q" data-busy="true">
-                  {' '}
-                  · updating…
-                </span>
-              ) : null}
             </>
           }
           does={lost ? null : at < first ? 'Open' : verbOf(row)}
           run={go}
           thing={thing}
           action={row?.kind === 'act' ? row.action : undefined}
+          told={active}
         />
       )}
     </>
@@ -701,6 +700,7 @@ function Foot({
   run,
   thing,
   action,
+  told = true,
 }: {
   where: ReactNode;
   does: string | null;
@@ -711,10 +711,11 @@ function Foot({
   run?: (eventTimeStamp?: number) => void;
   thing?: Thing | null;
   action?: string;
+  told?: boolean;
 }) {
   return (
     <div className="bx-foot" data-main-button={main || undefined}>
-      <div className="bx-cut">{where}</div>
+      {told ? <BarLeft where={where} /> : <div className="bx-cut">{where}</div>}
       <div>
         {does ? (
           <Key
@@ -772,11 +773,26 @@ type Item = {
   does: string;
   run: () => void;
 };
+const EXAMPLE_MS = 1_800;
+const SAVED_MS = 200;
+function LetterExample({ action }: { action: Action }) {
+  const [turn, setTurn] = useState(0);
+  useInterval(() => setTurn((x) => x + 1), EXAMPLE_MS);
+  const free = 'JGYUEZQIXKMVTLRNPFCHODBSWA'.split('').filter((c) => c !== keyOf(action) && keyProblem(c, action) === null);
+  if (!free.length) return null;
+  return (
+    <span className="bx-eg" aria-hidden="true">
+      e.g. <K>{free[turn % free.length]}</K>
+    </span>
+  );
+}
+
 function ActionMenu({ menu }: { menu: Menu }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const lastScrolled = useRef<Element | null>(null);
   const mine = useMine();
   const { coins } = useWorld();
+  const message = useUi().toasts.at(-1);
   const { thing, set } = menu;
   const id = thingId(thing);
   const typed = plainLetters(menu.typed.trim());
@@ -830,6 +846,33 @@ function ActionMenu({ menu }: { menu: Menu }) {
       run: () => step({ set: 'key' }),
     });
   }
+  if (!set && message)
+    for (const a of message.actions ?? [])
+      items.push({
+        id: `message:${a.do}`,
+        name: actionName(a),
+        words: 'message offer',
+        hint: 'from the message',
+        icon: 'bell',
+        does: 'Do it',
+        run: () => {
+          leaveMenu();
+          runMessageAction(message.id, a);
+        },
+      });
+  if (!set && message?.sticky)
+    items.push({
+      id: 'message:close',
+      name: 'Close the message',
+      words: 'message dismiss',
+      hint: message.title,
+      icon: 'close',
+      does: 'Close it',
+      run: () => {
+        leaveMenu();
+        messages.drop(message.id);
+      },
+    });
   const score = (item: Item) => {
     const byName = subsequenceScore(plainLetters(item.name), typed);
     if (byName < 4) return byName;
@@ -900,6 +943,12 @@ function ActionMenu({ menu }: { menu: Menu }) {
         ),
       },
     });
+  const takeLetter = (letter: string) => {
+    if (!chosen || keyProblem(letter, chosen)) return;
+    setMine({ keys: { ...mine.keys, [chosen.id]: letter } });
+    const shown = getUi().menu;
+    setTimeout(() => getUi().menu === shown && backToList(), SAVED_MS);
+  };
   const keep = () => {
     if (!chosen || !pressed || problem) return;
     if (set === 'word') keepWord(pressed, chosen.id, id);
@@ -929,14 +978,19 @@ function ActionMenu({ menu }: { menu: Menu }) {
       <div ref={attachPanel} className="bx-act" role="dialog" aria-label={`What you can do with ${nameOf(thing)}`}>
         <div className="bx-grp">{title}</div>
         {chosen ? (
-          <div className="bx-press" onClick={() => inputRef.current?.focus()}>
+          <div
+            className="bx-press"
+            data-taken={Boolean(problem) || undefined}
+            data-saved={(set === 'key' && pressed !== '' && pressed === now) || undefined}
+            onClick={() => inputRef.current?.focus()}
+          >
             <div className="bx-caps">
               {(pressed || now || '').split('').map((c, i) => (
                 <K key={i}>{c}</K>
               ))}
               {pressed || now ? null : <span className="bx-q">Press the letters</span>}
             </div>
-            <p className={problem ? 'bx-warn' : 'bx-q'} role="alert" aria-atomic="true">
+            <p className={problem ? 'bx-warn' : 'bx-q'} role={problem ? 'alert' : undefined} aria-atomic="true">
               {problem ??
                 (set === 'word'
                   ? pressed
@@ -947,6 +1001,7 @@ function ActionMenu({ menu }: { menu: Menu }) {
                   : pressed
                     ? `Press ${pressed} on a page to do this.`
                     : 'Press a new letter to change it.')}
+              {chosen && set === 'key' && !pressed ? <LetterExample action={chosen} /> : null}
             </p>
             {now && !pressed && (set === 'word' || mine.keys[chosen.id]) ? (
               <Key variant="quiet" tabIndex={-1} data-bx="do" onClick={remove}>
@@ -1007,7 +1062,10 @@ function ActionMenu({ menu }: { menu: Menu }) {
           spellCheck={false}
           maxLength={chosen && set === 'word' ? 12 : undefined}
           value={menu.typed}
-          onChange={(e) => setUi({ menu: { ...menu, typed: e.target.value, at: 0 } })}
+          onChange={(e) => {
+            setUi({ menu: { ...menu, typed: e.target.value, at: 0 } });
+            if (chosen && set === 'key') takeLetter(e.target.value.slice(-1).toUpperCase());
+          }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return;
             const mod = e.metaKey || e.ctrlKey;
@@ -1679,42 +1737,6 @@ function PageMenuView() {
   );
 }
 
-function Toasts() {
-  const { toasts } = useUi();
-  return (
-    <div className="bx bx-toasts" data-system="app" data-palette="titanium" role="status" aria-live="polite">
-      {toasts.map((t) => (
-        <div key={t.id} className="bx-toast" role={t.tone === 'error' ? 'alert' : undefined}>
-          <span className={t.tone === 'error' ? 'bx-err' : 'bx-gain-ok'}>
-            <Icon name={t.tone === 'error' ? 'close' : t.word ? 'star' : 'check'} small />
-          </span>
-          <span>
-            <b>{t.title}</b>
-            {t.sub ? <span className="bx-q">{t.sub}</span> : null}
-          </span>
-          {t.word ? (
-            <Key
-              variant="quiet"
-              data-bx="use"
-              onClick={() => {
-                const { word } = t;
-                if (word) setMine({ words: [...getMine().words, word] });
-                dropToast(t.id);
-                say(`“${word?.word}” is yours`, 'Type it in the box, then an amount.');
-              }}
-            >
-              Use “{t.word.word}”
-            </Key>
-          ) : null}
-          <Key variant="quiet" data-bx="x" aria-label="Dismiss" onClick={() => dropToast(t.id)}>
-            <Icon name="close" small />
-          </Key>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 const WARM_ICONS: readonly IconName[] = [
   'deposit',
   'withdraw',
@@ -1752,6 +1774,7 @@ function Dialog({ open }: { open: boolean }) {
           <Icon key={name} name={name} small />
         ))}
       </span>
+      <Spoken />
       <div className="bx-veil" onPointerDown={() => closeBox()} />
       <div
         className="bx-box"
@@ -1780,6 +1803,7 @@ function Dialog({ open }: { open: boolean }) {
         <div
           hidden={view.v !== 'list'}
           aria-hidden={view.v !== 'list' || undefined}
+          data-busy={ui.busy || undefined}
           style={{ display: view.v === 'list' ? 'contents' : 'none' }}
         >
           <List active={open && view.v === 'list'} />
@@ -1815,7 +1839,7 @@ export function Box() {
     const end = beginWait();
     void startWorld()
       .then(() => {
-        installDemoHooks(window as Parameters<typeof installDemoHooks>[0]);
+        if (installDemoHooks(window as Parameters<typeof installDemoHooks>[0])) addDemoMessages(window);
         warmBox();
       })
       .finally(end);

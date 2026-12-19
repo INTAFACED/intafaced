@@ -18,22 +18,14 @@ import {
 import { areaOf, search, type Result } from './search';
 import { TRIAL } from './trial';
 import { getMine, keepSearch, setMine, suggestWord, used, pinOf } from './mine';
-import { getWorld, readPrices } from './store';
+import { ACTION_KEYS, createMessages, type MessageAction, type Note, type Toast } from './messages';
+import { getWorld, readPrices, type Word } from './store';
 import { needsAmount, planOf, type Outcome, type Plan } from './plan';
 
 export type View = { v: 'list' } | { v: 'form'; spec: FormSpec } | { v: 'review'; spec: FormSpec };
 
 export type Menu = { thing: Thing; typed: string; at: number; set?: 'word' | 'key'; action?: string; first?: string; from?: Menu };
 export type PageMenu = { thing: Thing; x: number; y: number; at: number };
-export type Toast = {
-  id: number;
-  title: string;
-  sub?: string;
-  tone?: 'ok' | 'error';
-  sticky?: boolean;
-  done?: boolean;
-  word?: { action: string; thing: string; word: string };
-};
 
 export type HostPhase = 'idle' | 'sending' | 'done' | 'refused' | 'unknown';
 export type FormHost = {
@@ -52,6 +44,8 @@ export type Ui = {
   menu: Menu | null;
   page: PageMenu | null;
   toasts: Toast[];
+  note: Note | null;
+  bar: boolean;
   grown: boolean;
   mod: boolean;
   left: FormSpec | null;
@@ -73,6 +67,8 @@ let ui: Ui = {
   menu: null,
   page: null,
   toasts: [],
+  note: null,
+  bar: false,
   grown: false,
   mod: false,
   left: null,
@@ -95,9 +91,13 @@ export const useUi = () =>
     getUi,
   );
 export const setUi = (next: Partial<Ui>) => {
+  const before = ui;
   ui = { ...ui, ...next };
+  if (ui.open !== before.open) messages.moved();
+  if (!ui.menu !== !before.menu) messages.menuMoved(Boolean(ui.menu));
   for (const listener of listeners) listener();
 };
+export const messages = createMessages(getUi, (next) => setUi(next));
 const top = () => ui.stack.at(-1)!;
 
 const SECRET_KEYS = /(password|passphrase|secret|token|seed|mnemonic|private|pin|otp|totp|cvv|code)/i;
@@ -257,7 +257,7 @@ export function openBox(typed = '', view?: View) {
   keptSearch = null;
   const query = kept ? kept.query : typed;
   const context = ui.open ? ui.context : thingOnPage();
-  if (performance.now() - getWorld().readAt > 25_000) void refreshPrices();
+  if (performance.now() - getWorld().readAt > 25_000) void refreshPrices(!view && !query.trim());
   if (portalEl) {
     portalEl.dataset.open = 'true';
     portalEl.inert = false;
@@ -511,7 +511,8 @@ export function submitReview(spec: FormSpec, shownPlan: Plan, eventTimeStamp: nu
   sayDone(shownPlan.done.title, shownPlan.done.sub);
   finished(current.spec);
   const done = COUNTS[current.spec.form](current.spec);
-  if (done) didIt(...done);
+  const offer = done && didIt(...done);
+  if (offer) tellResult(null, offer);
   return true;
 }
 
@@ -537,26 +538,46 @@ function finished(spec: FormSpec) {
   closeBox();
 }
 
-let toastId = 0;
-const CONFIRMATION_MS = 6_000;
-const kept = (keep: (t: Toast) => boolean) => ui.toasts.filter((x) => x.done || keep(x));
-
-export function say(title: string, sub?: string, word?: Toast['word']) {
-  const id = (toastId += 1);
-  setUi({ toasts: [...kept((x) => !!x.sticky), { id, title, sub, tone: 'ok', word }] });
-  setTimeout(() => dropToast(id), word ? 20_000 : 6_000);
+export function say(title: string, sub?: string, actions?: readonly MessageAction[]) {
+  messages.tell({ title, sub, tone: 'ok', actions }, (x) => Boolean(x.done || x.sticky));
 }
 
 function sayDone(title: string, sub?: string) {
-  const id = (toastId += 1);
-  setUi({ toasts: [...kept((x) => !!x.sticky), { id, title, sub, tone: 'ok', done: true }] });
-  setTimeout(() => dropToast(id), CONFIRMATION_MS);
+  messages.tell({ title, sub, tone: 'ok', done: true }, (x) => Boolean(x.done || x.sticky));
 }
 
 function sayError(title: string, sub?: string) {
-  const id = (toastId += 1);
   const others = ui.toasts.filter((x) => !x.done).slice(-2);
-  setUi({ toasts: [...ui.toasts.filter((x) => x.done || others.includes(x)), { id, title, sub, tone: 'error', sticky: true }] });
+  messages.tell({ title, sub, tone: 'error', sticky: true }, (x) => x.done || others.includes(x));
+}
+
+function sayFailed(title: string, sub: string, actions: readonly MessageAction[]) {
+  messages.tell({ title, sub, tone: 'error', actions }, (x) => Boolean(x.done || x.sticky));
+}
+
+type End = { title: string; sub?: string; actions?: readonly MessageAction[] };
+export function sayWorking(title: string, sub?: string) {
+  const id = messages.tell({ title, sub, tone: 'work' }, (x) => Boolean(x.done || x.sticky));
+  const end = (tone: 'ok' | 'error') => (said: End) => messages.change(id, { sub: undefined, actions: undefined, ...said, tone });
+  return { done: end('ok'), failed: end('error') };
+}
+
+const PRICES_FAILED: End = { title: 'The prices didn’t load', sub: 'The last ones stay on screen.', actions: [{ do: 'read-prices' }] };
+
+export function runMessageAction(id: number, action: MessageAction) {
+  if (!ui.toasts.some((t) => t.id === id)) return;
+  messages.closeNote();
+  dropToast(id);
+  if (action.do === 'keep-word') {
+    setMine({ words: [...getMine().words, action.word] });
+    say(`“${action.word.word}” is yours`, 'Type it in the box, then an amount.');
+    return;
+  }
+  pricesFailedSaid = true;
+  const work = sayWorking('Reading the prices again');
+  void refreshPrices().then(() =>
+    getWorld().refreshFailed ? work.failed(PRICES_FAILED) : work.done({ title: 'The prices are up to date' }),
+  );
 }
 
 function tellDemoOrder(key: string, spec: FormSpec) {
@@ -569,16 +590,17 @@ function tellDemoOrder(key: string, spec: FormSpec) {
   }).catch(() => undefined);
 }
 
-export const dropToast = (id: number) => setUi({ toasts: ui.toasts.filter((x) => x.id !== id) });
+export const dropToast = (id: number) => messages.drop(id);
 
-function didIt(action: string, thing: string) {
+type Offer = { title: string; sub: string; word: Word };
+function didIt(action: string, thing: string): Offer | null {
   const id = `${action}|${thing}`;
   const mine = getMine();
   const times = (mine.done[id] ?? 0) + 1;
   setMine({ done: { ...mine.done, [id]: times } });
   const t = thingOf(thing);
   const a = actionById(action);
-  if (times < 3 || !t || !a || mine.offered.includes(id) || mine.words.some((w) => w.action === action && w.thing === thing)) return;
+  if (times < 3 || !t || !a || mine.offered.includes(id) || mine.words.some((w) => w.action === action && w.thing === thing)) return null;
   setMine({ offered: [...mine.offered, id] });
   const name = nameOf(t).replace(/^Your/, 'your');
   const plain = a.name(t);
@@ -593,20 +615,32 @@ function didIt(action: string, thing: string) {
             ? plain
             : `${plain}: ${name}`;
   const lowerFirst = what.replace(/^./, (c) => c.toLowerCase());
-  say(`You do this often: ${lowerFirst}`, 'Next time, just type a short word for it.', {
-    action,
-    thing,
-    word: suggestWord(what, getWorld().coins),
-  });
+  return {
+    title: `You do this often: ${lowerFirst}`,
+    sub: 'Next time, just type a short word for it.',
+    word: { action, thing, word: suggestWord(what, getWorld().coins) },
+  };
 }
 
-const BUSY_DELAY_MS = 50;
+function tellResult(said: string | null, offer: Offer | null) {
+  if (!offer) {
+    if (said) say(said);
+    return;
+  }
+  const actions: MessageAction[] = [{ do: 'keep-word', word: offer.word }];
+  if (said) say(said, `You do this often. Next time, type “${offer.word.word}”.`, actions);
+  else say(offer.title, offer.sub, actions);
+}
+
+export const BUSY_DELAY_MS = 300;
 let pendingWaits = 0;
 let busyTimer: ReturnType<typeof setTimeout> | null = null;
 
-export function beginWait(): () => void {
+export function beginWait(atOnce = false): () => void {
   pendingWaits += 1;
-  if (pendingWaits === 1 && busyTimer === null) {
+  if (atOnce) {
+    if (!ui.busy) setUi({ busy: true });
+  } else if (pendingWaits === 1 && busyTimer === null) {
     busyTimer = setTimeout(() => {
       busyTimer = null;
       if (pendingWaits > 0 && !ui.busy) setUi({ busy: true });
@@ -627,9 +661,19 @@ export function beginWait(): () => void {
   };
 }
 
-export function refreshPrices(): Promise<void> {
-  const end = beginWait();
-  return readPrices().finally(end);
+let pricesFailedSaid = false;
+const onStart = () => ui.open && top().v === 'list' && !ui.query.trim();
+export function refreshPrices(atOnce = onStart()): Promise<void> {
+  const end = beginWait(atOnce);
+  return readPrices()
+    .finally(end)
+    .then(() => {
+      if (!getWorld().refreshFailed) pricesFailedSaid = false;
+      else if (ui.open && !pricesFailedSaid) {
+        pricesFailedSaid = true;
+        sayFailed(PRICES_FAILED.title, PRICES_FAILED.sub!, PRICES_FAILED.actions!);
+      }
+    });
 }
 
 let warmCount = 0;
@@ -707,23 +751,22 @@ function navigateAndClose(href: string) {
   }
 }
 
+const seenAlready = (action: string) => action === 'pin' && location.pathname === '/home';
+
 export function doAction(action: string, t: Thing) {
   const a = actionById(action);
   if (!a) return;
   if ('form' in a && a.form) return openForm(a.form(t));
-  didIt(action, thingId(t));
+  const offer = didIt(action, thingId(t));
   if ('go' in a && a.go) {
     navigateAndClose(a.go(t));
+    tellResult(null, offer);
     return;
   }
   if ('run' in a && a.run) {
     const said = a.run(t);
-    if (!ui.open) {
-      if (said && !(action === 'pin' && location.pathname === '/home')) say(said);
-    } else {
-      closeBox();
-      if (said && !(action === 'pin' && location.pathname === '/home')) say(said);
-    }
+    if (ui.open) closeBox();
+    tellResult(seenAlready(action) ? null : said, offer);
     if (action.startsWith('pin') && pinOf(thingId(t)))
       requestAnimationFrame(() => document.querySelector<HTMLElement>(`.bx-pin[data-thing="${CSS.escape(thingId(t))}"]`)?.focus());
   }
@@ -733,15 +776,16 @@ export function runInlineAction(action: string, t: Thing) {
   const a = actionById(action);
   if (!a) return;
   if ('form' in a && a.form) return openForm(a.form(t));
-  didIt(action, thingId(t));
+  const offer = didIt(action, thingId(t));
   if ('go' in a && a.go) {
     navigateAndClose(a.go(t));
+    tellResult(null, offer);
     return;
   }
   if ('run' in a && a.run) {
     const said = a.run(t);
     if (ui.menu) setUi({ menu: null });
-    if (said && !(action === 'pin' && location.pathname === '/home')) say(said);
+    tellResult(seenAlready(action) ? null : said, offer);
   }
 }
 
@@ -758,6 +802,11 @@ export function pick(r: Result) {
   if (r.kind === 'form') return openForm(r.spec);
   if (r.kind === 'act') return doAction(r.action, r.thing);
   navigateAndClose(r.kind === 'go' ? r.href : openOf(r.thing));
+}
+
+export function leaveMenu() {
+  flushSync(() => setUi({ menu: null }));
+  if (top().v === 'list') listInputEl?.focus({ preventScroll: true });
 }
 
 export function openMenu(t: Thing, action?: string) {
@@ -836,6 +885,31 @@ export const restPointer = () => {
   if (typeof document !== 'undefined') delete document.documentElement.dataset[POINTER];
 };
 let pointerAt = '';
+
+const letterOf = (e: KeyboardEvent) =>
+  /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : (/^Key([A-Z])$/.exec(e.code)?.[1]?.toLowerCase() ?? '');
+
+function messageKey(e: KeyboardEvent) {
+  if (e.defaultPrevented || e.isComposing || !ui.open || top().v === 'review') return;
+  if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+  const t = ui.toasts.at(-1);
+  if (!t) return;
+  if (!e.shiftKey && letterOf(e) === 't') {
+    if (!hasNote(t)) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (ui.menu) setUi({ menu: null });
+    messages.openNote(t.id);
+  } else if (e.shiftKey && !ui.menu) {
+    const action = t.actions?.find((a) => ACTION_KEYS[a.do] === letterOf(e));
+    if (!action) return;
+    e.preventDefault();
+    if (!e.repeat) runMessageAction(t.id, action);
+  }
+}
+export const cutOff = () =>
+  [...document.querySelectorAll<HTMLElement>('.bx-told [data-words] > *')].some((el) => el.scrollWidth > el.clientWidth);
+const hasNote = (t: Toast) => Boolean(t.actions?.length || t.sticky) || cutOff();
 
 let listening = false;
 export function listenForKeys() {
@@ -930,6 +1004,7 @@ export function listenForKeys() {
     }
     if (ui.mod && (!('key' in e) || (e as KeyboardEvent).key === 'Meta' || (e as KeyboardEvent).key === 'Control')) setUi({ mod: false });
   };
+  window.addEventListener('keydown', messageKey);
   window.addEventListener('keyup', letGo, true);
   window.addEventListener('blur', letGo);
 
