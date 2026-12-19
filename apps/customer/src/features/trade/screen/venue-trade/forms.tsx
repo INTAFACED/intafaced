@@ -13,10 +13,10 @@ import {
   TextKey,
   UnitField,
   What,
+  useAppProduct,
 } from '@intafaced/ui/app';
 import { marketName, num } from '../../../../data';
 import { formatAmount } from '../../../../shared/money';
-import { useMediaQuery } from '../../../../shared/outside';
 import { usePreferences } from '../../../../shared/preferences';
 import { clockSeconds } from '../desk/time';
 import { venueConvertCopy } from '../convert/venue-convert-copy';
@@ -40,7 +40,7 @@ function Change({ ratio }: { ratio: string | null | undefined }) {
 }
 
 function useEntry({ trade, label, unit, note, t }: { trade: Trade; label: string; unit: string; note: ReactNode; t: TradeCopy }) {
-  const phone = useMediaQuery('(max-width: 1023.98px)');
+  const phone = useAppProduct() === 'phone';
   const type = (raw: string) => {
     const next = typedDecimal(raw, trade.places);
     if (next !== null) trade.type(next);
@@ -334,7 +334,7 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
                   </>
                 ),
               line: 'price',
-              laptop: true,
+              desktop: true,
             },
             { label: t('Fee'), value: feeWords(trade, t), line: 'fee' },
             { label: t('Price protection'), value: protectionWords(trade, t), line: 'protection' },
@@ -344,8 +344,10 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
       <Notices trade={trade} t={t} onDesk={() => open('desk')} />
       <AmountPad label={t('Amount keys')} deleteLabel={t('Delete')} onKey={(next) => entry.type(next(trade.amount))} />
       {pair ? (
-        <OnlyOn on="laptop">
-          <Door href={`/trade/spot/${encodeURIComponent(pair.symbol)}`}>{t('More order types on the desk')}</Door>
+        <OnlyOn on="desktop">
+          <div className="app-tradesheet__door">
+            <Door href={`/trade/spot/${encodeURIComponent(pair.symbol)}`}>{t('More order types on the desk')}</Door>
+          </div>
         </OnlyOn>
       ) : null}
     </>
@@ -514,9 +516,9 @@ export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => vo
                       : t('Rate value', { base: coin, price: `${num.exactPrice(quote?.bestPrice.price ?? trade.price)} ${quoteAsset}` }),
                   line: 'rate',
                 },
-                { label: t('Price protection'), value: protectionWords(trade, t), line: 'protection', laptop: true },
+                { label: t('Price protection'), value: protectionWords(trade, t), line: 'protection', desktop: true },
                 { label: t('Fee'), value: feeWords(trade, t), line: 'fee' },
-                { label: t('Price source'), value: t('Live book'), line: 'source', laptop: true },
+                { label: t('Price source'), value: t('Live book'), line: 'source', desktop: true },
               ]}
             />
           </div>

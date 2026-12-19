@@ -1,5 +1,5 @@
 import { displayAmount } from '../../../../shared/money';
-import type { VenueMarket, VenuePreview } from '../../venue-api';
+import type { VenueMarket, VenueOrder, VenuePreview } from '../../venue-api';
 import { SendReviewSheet } from '../../venue/SendReviewSheet';
 import type { SendReview } from '../../venue/use-send-review';
 import { orderPrice, word } from '../../venue/VenueKit';
@@ -7,6 +7,11 @@ import { venueCopy } from '../../venue/venue-copy';
 import { useBalance } from './desk-view';
 import { closeIntent, type CloseLeg, type FlattenLeg } from './flatten-logic';
 import { futuresVenueCopy } from './venue-copy';
+
+const cancelWords = ({ reduceOnly, trigger }: VenueOrder) => {
+  if (!reduceOnly || !trigger) return 'Flatten review cancel';
+  return trigger.role === 'take_profit' ? 'Flatten review cancel target' : 'Flatten review cancel stop';
+};
 
 export type FlattenAsk = { readonly only: string | null; readonly retry: CloseLeg | null };
 export type CloseQuote = { readonly fees: Pick<VenuePreview, 'venueFee' | 'builderFee'> } | { readonly refuses: string };
@@ -93,7 +98,7 @@ export function FlattenReviewSheet({
         {shown.legs.map((leg) => (leg.kind === 'close' ? close(leg) : null))}
         {cancels.map((leg) => (
           <li key={leg.id} className="lt-num" data-review-cancel={leg.order.venueClientOrderId}>
-            {t('Flatten review cancel', {
+            {t(cancelWords(leg.order), {
               symbol: leg.symbol,
               side: word(v, 'side', leg.order.side),
               amount: amount(displayAmount(leg.order.remaining)),

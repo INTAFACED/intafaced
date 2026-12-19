@@ -4,6 +4,7 @@ import type { PrivateKeyAccount } from 'viem/accounts';
 import { add, compare, formatAmount, max, min, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { AuthError, type Principal } from '@intafaced/auth';
 import { JurisdictionError } from '@intafaced/contracts/trpc';
+import { movedLimitPrice } from '@intafaced/contracts/venue-price';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertPlaceEligible } from '../spot/place-eligibility.js';
 import {
@@ -17,6 +18,7 @@ import {
   type UserVenueOrder,
   type UserVenuePosition,
   type VenueSignature,
+  type VenueTrigger,
   openingFeesOf,
   venueClientOrderId,
 } from '@intafaced/venue-contracts';
@@ -818,7 +820,14 @@ export class VenueProtections {
     }
     const price =
       order.type === 'limit'
-        ? add(order.price, sub(triggerPrice, order.trigger.price))
+        ? parseAmount(
+            movedLimitPrice(order.side, {
+              limit: formatAmount(order.price),
+              from: formatAmount(order.trigger.price),
+              to: formatAmount(triggerPrice),
+              tick: formatAmount(market.tickSize),
+            }),
+          )
         : this.worstPrice(order.side, triggerPrice, market.tickSize);
     if (compare(price, ZERO) <= 0) bad('the stop limit would move its limit price to zero or below');
     const moved = {
@@ -896,7 +905,7 @@ export class VenueProtections {
       const read = await this.deps.door.orders(principal, account.owner, cursor, undefined);
       for (const o of read.orders) {
         const cloid = o.venueClientOrderId?.toLowerCase();
-        if (cloid && clientIdOf(account.venueId, o.actionKey) === cloid) keys.set(cloid, o.actionKey);
+        if (cloid && clientIdOf(account.venueId, o.clientOrderKey) === cloid) keys.set(cloid, o.clientOrderKey);
       }
       if (!read.nextCursor) break;
       cursor = read.nextCursor;
@@ -1222,12 +1231,17 @@ function engineView(row: EngineProtection, order: UserVenueOrder | null): Protec
   };
 }
 
+const movedKind = ({ type }: UserVenueOrder, { role }: VenueTrigger): ProtectionKind =>
+  role === 'take_profit' ? (type === 'limit' ? 'take_profit_limit' : 'take_profit') : type === 'limit' ? 'stop_limit' : 'stop_loss';
+
 function venueView(o: VenueOrderByKey): ProtectionView | null {
-  const m = /^protection:0x[0-9a-f]{40}:(take_profit_limit|take_profit|stop_loss|stop_market|stop_limit):(.+)$/.exec(o.actionKey);
-  if (!m || !o.order?.trigger) return null;
+  const placed = /^protection:0x[0-9a-f]{40}:(take_profit_limit|take_profit|stop_loss|stop_market|stop_limit):(.+)$/.exec(o.clientOrderKey);
+  const moved = placed ? null : /^trigger-move:0x[0-9a-f]{40}:(.+)$/.exec(o.clientOrderKey);
+  const clientOrderId = placed?.[2] ?? moved?.[1];
   const order = o.order;
-  const trigger = order.trigger!;
-  const kind = m[1] as ProtectionKind;
+  const trigger = order?.trigger;
+  if (clientOrderId === undefined || !order || !trigger) return null;
+  const kind = placed ? (placed[1] as ProtectionKind) : movedKind(order, trigger);
   const status: ProtectionView['status'] =
     trigger.state === 'failed'
       ? 'failed'
@@ -1261,8 +1275,8 @@ function venueView(o: VenueOrderByKey): ProtectionView | null {
     venueClientOrderId: order.venueClientOrderId,
     parentClientOrderId: order.parentClientOrderId ?? null,
     agentPermission: null,
-    clientOrderId: m[2]!,
-    actionKey: o.actionKey,
+    clientOrderId,
+    actionKey: o.clientOrderKey,
     placedAt: o.placedAt?.toISOString() ?? null,
   };
 }

@@ -1,4 +1,5 @@
 import { useId, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { OnlyOn } from '../../product.js';
 import { amountText } from '../amount.js';
 import { walk } from '../walk.js';
 
@@ -150,13 +151,15 @@ export function Chart({
         )}
       </svg>
       {side && (
-        <div className="app-chart__side app-only-l app-num" aria-hidden="true">
-          {marks.map((v) => (
-            <span key={v} style={{ insetBlockStart: `${y(v)}%` }}>
-              {side(v.toFixed(8))}
-            </span>
-          ))}
-        </div>
+        <OnlyOn on="desktop">
+          <div className="app-chart__side app-num" aria-hidden="true">
+            {marks.map((v) => (
+              <span key={v} style={{ insetBlockStart: `${y(v)}%` }}>
+                {side(v.toFixed(8))}
+              </span>
+            ))}
+          </div>
+        </OnlyOn>
       )}
       {inspect && shown && <span className="app-lens" aria-hidden="true" style={{ left: left + '%', top: top + '%' }} />}
       {shown && (

@@ -48,8 +48,6 @@
 </button>
 </div>
 </header>
-<header class="app-topbar-p" data-obscures="top">
-</header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room" data-panels="tiles">
 <div data-testid="if-home" class="hm-app" data-order="drawn">
@@ -1724,7 +1722,7 @@
 <div class="app-panel__head">
 <h2 class="app-head" id="home-open-title">Positions<span class="app-panel__count">3 open</span>
 </h2>
-<span class="app-label app-t2 app-only-l hm-unrealised" data-testid="home-unrealised">Unrealised <span class="app-num app-gain">
+<span class="app-label app-t2 hm-unrealised" data-testid="home-unrealised">Unrealised <span class="app-num app-gain">
 <span data-slot="amount" dir="ltr" data-ltr="">+$228.35</span>
 </span>
 </span>
@@ -1734,74 +1732,7 @@
 </svg>
 </a>
 </div>
-<div class="app-only-p">
-<ul class="app-rows" aria-label="Positions">
-<li data-row="position">
-<a class="app-row" href="/trade/futures/BTC-PERP">
-<span class="app-row__lead">
-<span class="app-coin" data-asset="BTC" aria-hidden="true">
-<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
-</span>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">BTC-PERP</span>
-<span class="app-row__sub">
-<b class="hm-side">Long 5×</b> <span data-slot="amount" dir="ltr" data-ltr="">0.15</span> <span class="app-t3">BTC</span>
-</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num app-gain">
-<span data-slot="amount" dir="ltr" data-ltr="">+$256.95</span>
-</span>
-<span class="app-row__note app-num app-gain">▲ 3.79%</span>
-</span>
-</a>
-</li>
-<li data-row="position">
-<a class="app-row" href="/trade/futures/ETH-PERP">
-<span class="app-row__lead">
-<span class="app-coin" data-asset="ETH" aria-hidden="true">
-<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/eth.svg">
-</span>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">ETH-PERP</span>
-<span class="app-row__sub">
-<b class="hm-side">Short 3×</b> <span data-slot="amount" dir="ltr" data-ltr="">2</span> <span class="app-t3">ETH</span>
-</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num app-gain">
-<span data-slot="amount" dir="ltr" data-ltr="">+$64.60</span>
-</span>
-<span class="app-row__note app-num app-gain">▲ 2.18%</span>
-</span>
-</a>
-</li>
-<li data-row="position">
-<a class="app-row" href="/trade/futures/SOL-PERP">
-<span class="app-row__lead">
-<span class="app-coin" data-asset="SOL" aria-hidden="true">
-<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/sol.svg">
-</span>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">SOL-PERP</span>
-<span class="app-row__sub">
-<b class="hm-side">Long 10×</b> <span data-slot="amount" dir="ltr" data-ltr="">40</span> <span class="app-t3">SOL</span>
-</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num app-down">
-<span data-slot="amount" dir="ltr" data-ltr="">−$93.20</span>
-</span>
-<span class="app-row__note app-num app-down">▼ 2.36%</span>
-</span>
-</a>
-</li>
-</ul>
-</div>
-<div class="app-only-l">
+<div>
 <table class="app-table" aria-label="Positions">
 <thead>
 <tr>
@@ -2143,6 +2074,110 @@
 </div>
 </div>
 </main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 20 -->
+<header class="app-topbar-p" data-obscures="top">
+<div class="tb-account">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
+<span aria-hidden="true">TE</span>
+</button>
+</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
+<span class="app-search__words">Search</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_4_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 1675 -->
+<!-- not on the phone: 4 -->
+<!-- as on the desktop: 7 -->
+<!-- not on the phone: 18 -->
+<ul class="app-rows" aria-label="Positions">
+<li data-row="position">
+<a class="app-row" href="/trade/futures/BTC-PERP">
+<span class="app-row__lead">
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 7 -->
+<span class="app-row__main">
+<span class="app-row__name">BTC-PERP</span>
+<span class="app-row__sub">
+<b class="hm-side">Long 5×</b> <span data-slot="amount" dir="ltr" data-ltr="">0.15</span> <span class="app-t3">BTC</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 10 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 7 -->
+<span class="app-row__end">
+<span class="app-row__value app-num app-gain">
+<span data-slot="amount" dir="ltr" data-ltr="">+$256.95</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 5 -->
+<span class="app-row__note app-num app-gain">▲ 3.79%</span>
+</span>
+</a>
+</li>
+<li data-row="position">
+<a class="app-row" href="/trade/futures/ETH-PERP">
+<span class="app-row__lead">
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 7 -->
+<span class="app-row__main">
+<span class="app-row__name">ETH-PERP</span>
+<span class="app-row__sub">
+<b class="hm-side">Short 3×</b> <span data-slot="amount" dir="ltr" data-ltr="">2</span> <span class="app-t3">ETH</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 10 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 7 -->
+<span class="app-row__end">
+<span class="app-row__value app-num app-gain">
+<span data-slot="amount" dir="ltr" data-ltr="">+$64.60</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 5 -->
+<span class="app-row__note app-num app-gain">▲ 2.18%</span>
+</span>
+</a>
+</li>
+<li data-row="position">
+<a class="app-row" href="/trade/futures/SOL-PERP">
+<span class="app-row__lead">
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 7 -->
+<span class="app-row__main">
+<span class="app-row__name">SOL-PERP</span>
+<span class="app-row__sub">
+<b class="hm-side">Long 10×</b> <span data-slot="amount" dir="ltr" data-ltr="">40</span> <span class="app-t3">SOL</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 10 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 7 -->
+<span class="app-row__end">
+<span class="app-row__value app-num app-down">
+<span data-slot="amount" dir="ltr" data-ltr="">−$93.20</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 4 -->
+<span class="app-row__note app-num app-down">▼ 2.36%</span>
+</span>
+</a>
+</li>
+</ul>
+<!-- as on the desktop: 213 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home" aria-current="page">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -2165,8 +2200,4 @@
 </path>
 </svg>Account</a>
 </nav>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
+<!-- as on the desktop: 5 -->

@@ -122,14 +122,18 @@ export function movingPart(snapshot: WithdrawalSnapshot): PartRead | null {
 
 export type { PartnerRead } from './partner-read';
 
-export function usePartnerRead(): PartnerRead {
+export function usePartnerSpaces() {
   const { api, userId } = useSession();
-  const read = usePolled(
+  return usePolled(
     (signal) => api.call(BANK_SPACES_LIST, { limit: 200 }, { signal }),
     `standing:partner:${userId}`,
     READ_EVERY_MS,
     'foreground',
   );
+}
+
+export function usePartnerRead(): PartnerRead {
+  const read = usePartnerSpaces();
   return partnerReadOf(read.failure ? null : read.data, read.failure);
 }
 

@@ -1,7 +1,5 @@
 import { observeResize } from '../../../../../shared/outside';
 
-export const WIDE = '(min-width: 1024px)';
-
 export function fitToWindow(el: HTMLDivElement | null) {
   if (!el || typeof window === 'undefined') return;
   const fit = () => {

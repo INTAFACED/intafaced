@@ -98,6 +98,14 @@ test('the scoreboard downloads its shards through the artifact service, never th
   assert.match(step, /^ +pattern: real-app-journeys-shard-\*$/m);
   assert.match(step, /^ +path: \$\{\{ runner\.temp \}\}\/shards$/m);
   assert.doesNotMatch(step, /github-token|run-id|merge-multiple|continue-on-error/);
+  const next = yml.slice(yml.indexOf('\n      - ', at + 1), yml.indexOf('- name: Merge the shards'));
+  assert.match(
+    next,
+    /^ +if: env\.NOTHING != 'true' && github\.run_attempt > 1$/m,
+    "a re-run takes each shard's newest result before the merge",
+  );
+  assert.match(next, /^ +run: node tooling\/ci\/shard-download\.mjs newest "\$GITHUB_RUN_ID" "\$RUNNER_TEMP\/shards"$/m);
+  assert.doesNotMatch(next.split('- name: Download the last results')[0], /continue-on-error/);
   const merge = yml.slice(yml.indexOf('- name: Merge the shards'), yml.indexOf('- name: Scoreboard'));
   assert.doesNotMatch(merge, /shard-download\.mjs|GH_TOKEN/, 'the merge itself calls no GitHub API');
 });

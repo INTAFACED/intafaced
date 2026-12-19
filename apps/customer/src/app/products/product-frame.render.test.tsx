@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { Storage } from 'happy-dom';
 import { TestSessionProvider } from '../../features/session';
+import { OnlyOn, PageHead } from '@intafaced/ui/app';
 import { barSlot } from '../../shared/bar-slots';
 import { keepProductOnRoot } from '../../shared/product';
 import { Shell } from '../Shell';
@@ -66,6 +67,62 @@ it('the desk stands in its own frame, outside the app, and a screen keeps its st
     expect(product()).toBe('desktop');
     expect(input()).toBe(typed);
 
+    await act(async () => root.unmount());
+  } finally {
+    stopMarking();
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+// Catches: one app drawing the other's bars, page head or rows and hiding them with CSS again, or a room that starts over when the window crosses the line between the two; types and lint allow both.
+it('the desktop app and the phone app each draw only their own tree, and the room between them stays (project-state decision PR #5070)', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('localStorage', new Storage());
+  const width = Object.assign(new EventTarget(), { matches: true });
+  vi.stubGlobal('matchMedia', () => width);
+  const api = { query: () => new Promise(() => undefined), call: () => new Promise(() => undefined) };
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const stopMarking = keepProductOnRoot();
+  const drawn = () => ({
+    product: document.documentElement.getAttribute('data-product'),
+    bars: [...host.querySelectorAll('.app-topbar-l, .app-topbar-p, .app-tabbar')].map((bar) => bar.className),
+    head: host.querySelectorAll('.app-pagehead').length,
+    own: [...host.querySelectorAll('[data-own]')].map((own) => own.textContent),
+  });
+  const cross = (matches: boolean) =>
+    act(async () => {
+      width.matches = matches;
+      width.dispatchEvent(new Event('change'));
+    });
+  const desktop = { product: 'desktop', bars: ['app-topbar-l'], head: 1, own: ['desktop'] };
+  const phone = { product: 'phone', bars: ['app-topbar-p', 'app-tabbar'], head: 0, own: ['phone'] };
+  try {
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={{ session: { userId: 'u-1' }, userId: 'u-1', restoring: false, api }}>
+          <Shell door="Money" path="/money">
+            <PageHead title="Money" />
+            <input aria-label="amount" />
+            {(['desktop', 'phone'] as const).map((on) => (
+              <OnlyOn key={on} on={on}>
+                <p data-own="">{on}</p>
+              </OnlyOn>
+            ))}
+          </Shell>
+        </TestSessionProvider>,
+      ),
+    );
+    expect(drawn()).toEqual(desktop);
+    const typed = host.querySelector('input')!;
+    typed.value = '25';
+    await cross(false);
+    expect(drawn()).toEqual(phone);
+    expect(host.querySelector('input')).toBe(typed);
+    await cross(true);
+    expect(drawn()).toEqual(desktop);
+    expect(host.querySelector('input')!.value).toBe('25');
     await act(async () => root.unmount());
   } finally {
     stopMarking();

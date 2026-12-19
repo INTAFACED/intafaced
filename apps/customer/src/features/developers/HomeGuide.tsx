@@ -104,16 +104,18 @@ export function StartPanel({ liveKeys }: { liveKeys: number | null }) {
         </li>
       </Rows>
       <OnlyOn on="phone">
-        <PanelKeys>
-          <Key variant="lime" href="/uc/safe/api-keys/new">
-            <Icon name="plus" small />
-            {t('createKey')}
-          </Key>
-          <Key variant="grey" href="/developers/reference">
-            <Icon name="book" small />
-            {t('openReference')}
-          </Key>
-        </PanelKeys>
+        <div>
+          <PanelKeys>
+            <Key variant="lime" href="/uc/safe/api-keys/new">
+              <Icon name="plus" small />
+              {t('createKey')}
+            </Key>
+            <Key variant="grey" href="/developers/reference">
+              <Icon name="book" small />
+              {t('openReference')}
+            </Key>
+          </PanelKeys>
+        </div>
       </OnlyOn>
     </Panel>
   );
@@ -230,43 +232,47 @@ export function HostsPanel() {
       ) : (
         <>
           <OnlyOn on="phone">
-            <Rows>
-              {rows.map((row) => (
-                <li key={`${row.protocol}:${row.environment}`}>
-                  <Row
-                    name={`${portal(`protocol_${row.protocol}` as const)} · ${portal(`environment_${row.environment}` as const)}`}
-                    sub={row.cell.state === 'set' ? <span className="app-mono">{row.cell.host}</span> : unset}
-                  />
-                </li>
-              ))}
-            </Rows>
+            <div>
+              <Rows>
+                {rows.map((row) => (
+                  <li key={`${row.protocol}:${row.environment}`}>
+                    <Row
+                      name={`${portal(`protocol_${row.protocol}` as const)} · ${portal(`environment_${row.environment}` as const)}`}
+                      sub={row.cell.state === 'set' ? <span className="app-mono">{row.cell.host}</span> : unset}
+                    />
+                  </li>
+                ))}
+              </Rows>
+            </div>
           </OnlyOn>
-          <OnlyOn on="laptop">
-            <div className="app-devhosts">
-              <Table
-                label={portal('hostsTitle')}
-                columns={[
-                  { id: 'protocol', label: portal('colProtocol'), start: true },
-                  { id: 'environment', label: portal('colEnvironment'), start: true },
-                  { id: 'host', label: portal('colHost'), start: true },
-                  { id: 'copy', label: '' },
-                ]}
-                rows={rows.map((row) => ({
-                  id: `${row.protocol}:${row.environment}`,
-                  cells: {
-                    protocol: portal(`protocol_${row.protocol}` as const),
-                    environment: <span className="app-label app-t2">{portal(`environment_${row.environment}` as const)}</span>,
-                    host:
-                      row.cell.state === 'set' ? (
-                        <span className="app-mono">{row.cell.host}</span>
-                      ) : (
-                        <span className="app-t3">{unset}</span>
-                      ),
-                    copy:
-                      row.cell.state === 'set' ? <CopyKey value={row.cell.host} label={t('hostCopy', { host: row.cell.host })} /> : null,
-                  },
-                }))}
-              />
+          <OnlyOn on="desktop">
+            <div>
+              <div className="app-devhosts">
+                <Table
+                  label={portal('hostsTitle')}
+                  columns={[
+                    { id: 'protocol', label: portal('colProtocol'), start: true },
+                    { id: 'environment', label: portal('colEnvironment'), start: true },
+                    { id: 'host', label: portal('colHost'), start: true },
+                    { id: 'copy', label: '' },
+                  ]}
+                  rows={rows.map((row) => ({
+                    id: `${row.protocol}:${row.environment}`,
+                    cells: {
+                      protocol: portal(`protocol_${row.protocol}` as const),
+                      environment: <span className="app-label app-t2">{portal(`environment_${row.environment}` as const)}</span>,
+                      host:
+                        row.cell.state === 'set' ? (
+                          <span className="app-mono">{row.cell.host}</span>
+                        ) : (
+                          <span className="app-t3">{unset}</span>
+                        ),
+                      copy:
+                        row.cell.state === 'set' ? <CopyKey value={row.cell.host} label={t('hostCopy', { host: row.cell.host })} /> : null,
+                    },
+                  }))}
+                />
+              </div>
             </div>
           </OnlyOn>
         </>
@@ -293,9 +299,9 @@ export function ChangelogPanel() {
       headingId="dev-home-changelog"
       count={
         coming > 0 ? (
-          <a className="app-only-l" href="/developers/changelog/upcoming">
-            {t('changelogUpcoming', { count: coming })}
-          </a>
+          <OnlyOn on="desktop">
+            <a href="/developers/changelog/upcoming">{t('changelogUpcoming', { count: coming })}</a>
+          </OnlyOn>
         ) : undefined
       }
       action={

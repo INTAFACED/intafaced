@@ -20,6 +20,7 @@ import {
   UptimeRows,
   type IconName,
   type UptimeMark,
+  OnlyOn,
 } from '@intafaced/ui/app';
 import { refusalCopy } from '../../../data';
 import type { Loadable } from '../../../data/types';
@@ -200,7 +201,13 @@ export function StatusComponents({ load }: { load: Loadable<StatusPage> }) {
       surface="ledger"
       title={copy.t('componentsTitle')}
       count={ready ? copy.t('componentsCount', { n: String(ready.components.length) }) : undefined}
-      action={ready ? <span className="app-label app-t3 app-only-laptop">{copy.t('componentsWhite')}</span> : undefined}
+      action={
+        ready ? (
+          <OnlyOn on="desktop">
+            <span className="app-label app-t3">{copy.t('componentsWhite')}</span>
+          </OnlyOn>
+        ) : undefined
+      }
       headingId="status-components"
     >
       <div data-testid="status-components">

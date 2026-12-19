@@ -1,13 +1,12 @@
 import { CommandSource } from '../shared/command-values';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui/lit';
-import { BrandBar, DesktopBar, Key, PhoneTopBar, TabBar } from '@intafaced/ui/app';
+import { BrandBar, Key, useAppProduct } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import { useSession } from '../features/session/session';
 import { usePreferences } from '../shared/preferences';
 import { useBannerOffset } from '../shared/banner-offset';
-import { useMediaQuery } from '../shared/outside';
 import type { Door } from './navigation';
 import { findRoom, roomTitle, safeReturnTo } from './navigation';
 import { shellCopy } from './shell-copy';
@@ -19,9 +18,11 @@ import { currentReturnLocation, navigate } from './location';
 import { DESK_PATH } from './way-in';
 import { APP_LINKS, appTab } from './app-links';
 import { LazyBell } from './LazyBell';
-import { ProductFrame, type FrameParts } from './products/ProductFrame';
+import { ProductFrame } from './products/ProductFrame';
 import { useProduct } from '../shared/product';
 import { deskFrame } from './products/desk/desk-frame';
+import { desktopFrame } from './products/desktop/desktop-frame';
+import { phoneFrame } from './products/phone/phone-frame';
 
 const AlertPopups = lazy(() => import('../features/notifications/screen/AlertPopups').then((m) => ({ default: m.AlertPopups })));
 
@@ -65,7 +66,7 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
   const { session, restoring } = useSession();
   const { logoutNote, signOut, retrySignOut } = useSignOut();
   const product = useProduct();
-  const wide = useMediaQuery('(min-width: 1024px)');
+  const onPhone = useAppProduct() === 'phone';
   const held = useHeldSearch();
   useBannerOffset();
   const merchant = isMerchantArea(path);
@@ -116,45 +117,34 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
     held.setActive(0);
     openTopSearch();
   };
-  const consumer = (): FrameParts => ({
-    root: 'if-app',
-    stage: {
-      'data-system': 'app',
-      className: workspace ? 'app-shell app-canvas app-workspace' : 'app-shell app-canvas',
-      'data-palette': workspace ? undefined : 'titanium',
-      tabIndex: -1,
-    },
-    top: (
-      <>
-        <DesktopBar
-          tab={tab}
-          brand={brand}
-          links={APP_LINKS}
-          widgets={guest ? undefined : openWidgets}
-          search={wide ? <TopSearch held={held} words={t('Search markets and screens')} /> : null}
-          bell={session && wide ? <LazyBell path={path} /> : null}
-          account={session && wide ? <AccountButton avatar onSignOut={signOut} /> : null}
-          guest={guest}
-          labels={labels}
-          workspace={workspace}
-        />
-        <PhoneTopBar
-          fallbackTitle={guest ? undefined : phoneTitle}
-          back={back}
-          brand={brand}
-          search={wide ? null : <TopSearch held={held} words={t('Search')} />}
-          bell={session && !wide ? <LazyBell path={path} /> : null}
-          account={session && !wide ? <AccountButton avatar onSignOut={signOut} /> : null}
-          guest={guest}
-          labels={labels}
-          workspace={workspace}
-        />
-      </>
-    ),
-    main: 'app-main app-main--host',
-    room: { className: 'app-room', 'data-panels': drawsDeskTiles(path) ? 'tiles' : undefined },
-    foot: tabs ? <TabBar {...tabs} /> : null,
-  });
+  const app = {
+    brand,
+    bell: session ? <LazyBell path={path} /> : null,
+    account: session ? <AccountButton avatar onSignOut={signOut} /> : null,
+    guest,
+    labels,
+    workspace,
+    tiles: drawsDeskTiles(path),
+  };
+  const frame = {
+    desk: () => deskFrame({ path, onSignOut: signOut, tabs: onPhone ? tabs : undefined }),
+    desktop: () =>
+      desktopFrame({
+        ...app,
+        tab,
+        links: APP_LINKS,
+        widgets: guest ? undefined : openWidgets,
+        search: <TopSearch held={held} words={t('Search markets and screens')} />,
+      }),
+    phone: () =>
+      phoneFrame({
+        ...app,
+        tabs,
+        back,
+        fallbackTitle: guest ? undefined : phoneTitle,
+        search: <TopSearch held={held} words={t('Search')} />,
+      }),
+  }[product];
   return (
     <HideBalancesProvider hidden={hideBalances}>
       <TooltipProvider>
@@ -175,10 +165,7 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
               </main>
             </div>
           ) : (
-            <ProductFrame
-              skip={t('Skip to content')}
-              parts={desk ? deskFrame({ path, onSignOut: signOut, tabs: wide ? undefined : tabs }) : consumer()}
-            >
+            <ProductFrame skip={t('Skip to content')} parts={frame()}>
               {body}
             </ProductFrame>
           )}

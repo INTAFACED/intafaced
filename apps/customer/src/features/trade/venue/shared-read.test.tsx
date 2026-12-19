@@ -308,6 +308,43 @@ describe('useVenueRead with a live channel', () => {
     expect(load).toHaveBeenCalledTimes(1);
   });
 
+  // Catches: a quiet market's chart a whole minute behind: the app stops asking once the stream is up, so if the first update, a lost stream or a slower read sets the answer's time back, nothing moves it before the next minute turns; the rows are equal, so every other test sees the right data.
+  it('an answer whose rows stay the same never goes back to an earlier time', async () => {
+    const at = (second: number) => new Date(Date.UTC(2026, 11, 19, 14, 54, second)).toISOString();
+    const answers: ((second: number) => Promise<void>)[] = [];
+    const load = vi.fn(
+      (_signal: AbortSignal) =>
+        new Promise<ApiResult<Stamped>>((resolve) =>
+          answers.push((second) =>
+            act(async () => resolve({ ok: true, data: { asOf: at(second), value: [{ symbol: 'BTC-PERP', price: '60000' }] } })),
+          ),
+        ),
+    );
+    const stamped: LiveRead<Stamped> = {
+      channel: { ch: 'candles', market: 'BTC-PERP', interval: '1m' },
+      apply: (read, update) => ({ asOf: new Date(update.at).toISOString(), value: read.value.map((row) => ({ ...row })) }),
+    };
+    const update = (second: number) => act(() => watchers[0]!.watcher.update({ ch: 'trades', prints: [], at: Date.parse(at(second)) }));
+    function Minute() {
+      const read = useVenueRead(load, 'live:rows', VENUE_POLL_MS, stamped);
+      shown.asOf = useFreshAsOf(read.data);
+      return null;
+    }
+    await act(async () => root.render(<Minute />));
+    await answers[0]!(58);
+    expect(shown.asOf).toBe(at(58));
+    update(60);
+    expect(shown.asOf, 'the first update').toBe(at(60));
+    await act(async () => watchers[0]!.watcher.down());
+    expect(shown.asOf, 'a lost stream').toBe(at(60));
+    expect(load).toHaveBeenCalledTimes(2);
+    update(63);
+    await answers[1]!(61);
+    expect(shown.asOf, 'a read that was overtaken').toBe(at(63));
+    update(64);
+    expect(shown.asOf).toBe(at(64));
+  });
+
   it('drops an answer older than 30 s once the stream is down and the reads fail', async () => {
     let ok = true;
     const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> =>

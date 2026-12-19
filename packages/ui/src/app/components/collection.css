@@ -526,11 +526,6 @@ dialog.app-plane--glass,
   translate: 0 calc(-2 * var(--app-hairline));
   box-shadow: var(--app-glass-rim);
 }
-@media (min-width: 1024px) {
-  .app-commandbar > span {
-    display: none;
-  }
-}
 @media (max-width: 650px) {
   .app-widgetgrid {
     grid-auto-flow: row;
