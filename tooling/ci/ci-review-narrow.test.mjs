@@ -1,10 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { narrowedReview, narrowNote, writeReviewInputs, NARROW_MIN_BYTES, NARROW_MAX_SHARE } from './ci-review.mjs';
+import {
+  BRIEF_PATH,
+  narrowedReview,
+  narrowNote,
+  readVerdicts,
+  writeReviewInputs,
+  NARROW_MIN_BYTES,
+  NARROW_MAX_SHARE,
+} from './ci-review.mjs';
 
 const PR = 41;
 const BIG = Array.from({ length: 2500 }, (_, i) => `big line ${i} ${'x'.repeat(30)}`).join('\n') + '\n';
@@ -83,6 +91,7 @@ test('a later push that changes one small file of a large PASSed patch is review
   const note = narrowNote(got, Buffer.byteLength(full));
   assert.match(note, new RegExp(`at head ${s.first.toLowerCase()}, which this review and its test part PASSed`));
   assert.match(note, /never fail it for a file left out/);
+  assert.match(note, /Your checkout is main's, without this pull request/);
   assert.match(note, /\nbig\.txt$/);
   done(s);
 });
@@ -126,6 +135,24 @@ test('a file whose patch changed is never left out, and a head that changed most
   assert.deepEqual(got.carried, ['big.txt']);
   assert.match(got.diff, /^diff --git a\/c\.txt b\/c\.txt\n/m, 'the file main touched is in the review');
   done(m);
+  const leans = scene({
+    first: {
+      'Vault.sol': 'contract Vault {\n  function redeem(uint256 shares) external {}\n}\n',
+      'helpers.mjs': 'export function sharesFor(amount) {\n  return amount;\n}\n',
+      'Vault.json': '{ "abi": [] }\n',
+      'Other.sol': 'contract Other {\n  function unrelated() external {}\n}\n',
+    },
+    next: { 'Vault.t.sol': 'contract VaultTest {\n  Vault vault;\n  function test_redeem() public { vault.redeem(sharesFor(1)); }\n}\n' },
+  });
+  const leaned = await narrow(leans);
+  const shown = [...leaned.diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]);
+  assert.deepEqual(shown, ['Vault.sol', 'Vault.t.sol', 'helpers.mjs']);
+  assert.match(leaned.diff, /^\+  function redeem/m);
+  assert.deepEqual(leaned.carried, ['Other.sol', 'Vault.json', 'a.txt', 'big.txt']);
+  done(leans);
+  const whole = scene({ next: { 'a.txt': SMALL.replace('line 11', 'line 11 reads big.txt') } });
+  assert.equal(await narrow(whole), null, 'what it names is most of the diff: reviewed whole');
+  done(whole);
 });
 
 test('the newest decided head FAILing either part, a dropped file, new briefs or a small diff: reviewed whole', async () => {
@@ -149,4 +176,139 @@ test('the newest decided head FAILing either part, a dropped file, new briefs or
   };
   assert.equal(await narrow(tiny), null, 'a diff under NARROW_MIN_BYTES');
   done(small);
+});
+
+const fileDiff = (path, lines) =>
+  `diff --git a/${path} b/${path}\nindex 1..2 100644\n--- a/${path}\n+++ b/${path}\n@@ -1,0 +1,${lines.length} @@\n${lines.map((l) => `+${l}`).join('\n')}\n`;
+
+// Catches: narrowed CI review drops owner/decision PR citations from carried files and fails Look review for missing authority (#15838); types, lint and un-narrowed tests miss the narrowed-vs-fullDiff split.
+test('a narrowed diff without citations still loads owner records from fullDiff and guards private words', async () => {
+  const head = 'a'.repeat(40);
+  const base = 'b'.repeat(40);
+  const ref = 'c'.repeat(40);
+  const narrowedDiff = fileDiff('a.txt', ['line 11 fixed again']);
+  const fullDiff =
+    narrowedDiff +
+    fileDiff('apps/customer/src/features/home/Home.tsx', [
+      'export const note = "project-state decision PR #4930: the public decision phrase from full diff";',
+    ]) +
+    fileDiff(BRIEF_PATH, ['- OWNER 277: "the public owner phrase from full diff".']);
+  const ownerText = '277. Public part: "the public owner phrase from full diff". Private part: "secret owner words only the job reads".';
+  const decisionBody = 'His words: "the public decision phrase from full diff". Private card: "secret decision prose never in the diff".';
+  const dir = mkdtempSync(join(tmpdir(), 'ci-review-narrow-owner-'));
+  let asked = null;
+  let reads = 0;
+  try {
+    await writeReviewInputs(dir, {
+      diff: narrowedDiff,
+      fullDiff,
+      base,
+      head,
+      pr: PR,
+      src: {
+        diff: async () => ({ diff: fullDiff, mergeBase: base }),
+        read: async () => null,
+        journeys: async () => [],
+        readGraph: () => null,
+      },
+      loadWords: async () => assert.fail('no step words for a non-journey change'),
+      reviewBrief: 'THE BRIEF\n<!-- RELEVANT_OWNER_DECISIONS -->\n',
+      testsBrief: 'THE TESTS BRIEF',
+      narrow: 'narrowed note',
+      loadOwner: async (rows) => {
+        reads++;
+        asked = rows;
+        return { text: ownerText, ref, rows: new Map([['#4930', decisionBody]]) };
+      },
+    });
+    assert.equal(reads, 1);
+    assert.deepEqual(asked, ['#4930']);
+    const [trusted, untrusted] = readFileSync(join(dir, 'prompt.txt'), 'utf8').split('\nBEGIN UNTRUSTED DIFF\n');
+    assert.match(trusted, /2026-11-20/, 'standing owner decisions matching fullDiff are injected into the brief');
+    assert.match(trusted, /\nBEGIN OWNER RECORD\n/);
+    assert.match(trusted, /277\. Public part:/);
+    assert.match(trusted, /Decision PR #4930 \(project-state, merged into main, labelled `decision`; its body\):/);
+    assert.match(trusted, /secret decision prose never in the diff/);
+    assert.match(untrusted, /line 11 fixed again/);
+    assert.doesNotMatch(untrusted, /#4930|OWNER 277/);
+    assert.ok(existsSync(join(dir, 'owner-shingles.json')));
+    const quoted = 'note: cites "the public decision phrase from full diff" and "the public owner phrase from full diff"';
+    const leaked = 'Home.tsx:1: repeats "secret decision prose never in the diff" and "secret owner words only the job reads"';
+    writeFileSync(
+      join(dir, 'answer.json'),
+      JSON.stringify({
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        structured_output: { verdict: 'FAIL', findings: [quoted, leaked], cleared: ['checked'] },
+      }),
+    );
+    const v = readVerdicts(dir);
+    assert.equal(v.ok, true, v.why);
+    const { verdict, findings } = JSON.parse(readFileSync(join(dir, 'verdict.json'), 'utf8'));
+    assert.equal(verdict, 'FAIL');
+    assert.equal(findings[0], quoted, 'public phrases quoted in fullDiff are not withheld');
+    assert.match(findings[1], /\[the owner's words, withheld\]/, 'private record prose is withheld');
+    assert.doesNotMatch(findings[1], /secret decision prose|secret owner words/);
+    await assert.rejects(
+      writeReviewInputs(join(dir, 'no-loader'), {
+        diff: narrowedDiff,
+        fullDiff,
+        base,
+        head,
+        pr: PR,
+        src: { diff: async () => ({ diff: fullDiff, mergeBase: base }) },
+        loadWords: async () => assert.fail('no step words'),
+        reviewBrief: 'THE BRIEF',
+        testsBrief: 'THE TESTS BRIEF',
+      }),
+      /cites OWNER items 277 and rows #4930 and the job can't read the owner's record/,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Catches: omitting fullDiff in writeReviewInputs breaks default owner-citation loading for callers that pass only diff (#15838); untyped JS does not enforce the default fallback.
+test('writeReviewInputs falls back to diff for owner citations when fullDiff is omitted', async () => {
+  const head = 'a'.repeat(40);
+  const base = 'b'.repeat(40);
+  const ref = 'c'.repeat(40);
+  const citedDiff = fileDiff('a.txt', ['project-state decision PR #4930']);
+  const plainDiff = fileDiff('a.txt', ['plain change']);
+  const dir = mkdtempSync(join(tmpdir(), 'ci-review-narrow-fallback-'));
+  try {
+    let asked = null;
+    await writeReviewInputs(join(dir, 'cited'), {
+      diff: citedDiff,
+      base,
+      head,
+      pr: PR,
+      src: { diff: async () => ({ diff: citedDiff, mergeBase: base }) },
+      loadWords: async () => assert.fail('no step words'),
+      reviewBrief: 'THE BRIEF',
+      testsBrief: 'THE TESTS BRIEF',
+      loadOwner: async (rows) => {
+        asked = rows;
+        return { text: '', ref, rows: new Map([['#4930', 'His words: "approved".']]) };
+      },
+    });
+    assert.deepEqual(asked, ['#4930']);
+    assert.match(readFileSync(join(dir, 'cited', 'prompt.txt'), 'utf8'), /Decision PR #4930/);
+
+    await writeReviewInputs(join(dir, 'plain'), {
+      diff: plainDiff,
+      base,
+      head,
+      pr: PR,
+      src: { diff: async () => ({ diff: plainDiff, mergeBase: base }) },
+      loadWords: async () => assert.fail('no step words'),
+      reviewBrief: 'THE BRIEF',
+      testsBrief: 'THE TESTS BRIEF',
+      loadOwner: async () => assert.fail('nothing cited, nothing read'),
+    });
+    assert.doesNotMatch(readFileSync(join(dir, 'plain', 'prompt.txt'), 'utf8'), /BEGIN OWNER RECORD/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

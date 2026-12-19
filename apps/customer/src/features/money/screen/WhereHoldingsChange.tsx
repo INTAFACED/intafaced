@@ -5,36 +5,19 @@ import { useSession } from '../../session';
 import { usePolled } from '../../protocol';
 import { createVenueAccountApi } from '../../protocol';
 import { useVenueApi } from '../../trade';
-import { usePreferences } from '../../../shared/preferences';
 import { moneyCopy } from './copy';
-import { dec, num } from './deps';
+import { num } from './deps';
 import { CHANGE_RANGES, type ChangeRangeKey } from './holdings-change-source';
-import { Shown } from './money-parts';
+import { ChangeTable } from './HoldingsChange';
 import { READ_EVERY_MS } from './standing-data';
-import { stamp } from '../../../shared/time';
 import { venueHoldingsChange, type VenueHoldingsChange } from './where-holdings-change';
 import { whereCopy } from './where-it-sits-copy';
 
 type WhereT = ReturnType<typeof whereCopy.useCopy>['t'];
 
-function signedAmount(change: string, asset: string): string {
-  return `${(dec(change) ?? 0n) > 0n ? '+' : ''}${num.coin(change)} ${asset}`;
-}
-
-export function WhereHoldingsChange({
-  owner,
-  prices,
-  hidden,
-  t,
-}: {
-  owner: string;
-  prices: ValuationPrices | null;
-  hidden: boolean;
-  t: WhereT;
-}) {
+export function WhereHoldingsChange({ owner, prices, t }: { owner: string; prices: ValuationPrices | null; t: WhereT }) {
   const copy = moneyCopy.useCopy();
   const { t: mt } = copy;
-  const { timeZone } = usePreferences();
   const { api } = useSession();
   const venue = useVenueApi();
   const venueAccount = useMemo(() => createVenueAccountApi(api), [api]);
@@ -56,6 +39,7 @@ export function WhereHoldingsChange({
       if (!balances.ok) return balances;
       if (!markets.ok) return markets;
       if (!fills.ok) return fills;
+      if (!vaultsRes.ok && !/not_offered/.test(vaultsRes.code ?? '')) return vaultsRes;
 
       let arrivals;
       if (arrivalsRes.ok) {
@@ -102,7 +86,7 @@ export function WhereHoldingsChange({
   let body;
   if (!read.data && !read.failure) {
     body = <Skel rows={2} />;
-  } else if (read.failure && !read.data) {
+  } else if (read.failure) {
     if (read.failure.code === 'venue.arrivals_not_offered') {
       body = (
         <p data-testid="money-note" className="app-pline" data-refused="venue.arrivals_not_offered">
@@ -130,76 +114,7 @@ export function WhereHoldingsChange({
       </p>
     );
   } else {
-    const data = read.data;
-    body = (
-      <table
-        data-testid="money-table"
-        className="app-table"
-        aria-label={mt('Holdings change table', { from: stamp(data.from, timeZone), to: stamp(data.to, timeZone) })}
-      >
-        <thead>
-          <tr>
-            <th scope="col">{mt('Coin')}</th>
-            <th scope="col" data-align="end">
-              {mt('Change then')}
-            </th>
-            <th scope="col" data-align="end">
-              {mt('Change now')}
-            </th>
-            <th scope="col" data-align="end">
-              {mt('Change amount')}
-            </th>
-            <th scope="col" data-align="end">
-              {mt('Change value then')}
-            </th>
-            <th scope="col" data-align="end">
-              {mt('Change value now')}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.rows.map((row) => {
-            const none = (dec(row.startAmount) ?? 0n) === 0n;
-            return (
-              <tr
-                key={row.assetId}
-                data-change-asset={row.assetId}
-                data-start={row.startAmount}
-                data-end={row.endAmount}
-                data-change={row.change}
-              >
-                <th scope="row">{row.assetId}</th>
-                <td data-align="end" data-label={mt('Change then')}>
-                  {none ? (
-                    mt('No holding yet')
-                  ) : (
-                    <Shown slot="amount" text={`${num.coin(row.startAmount)} ${row.assetId}`} hidden={hidden} />
-                  )}
-                </td>
-                <td data-align="end" data-label={mt('Change now')}>
-                  <Shown slot="amount" text={`${num.coin(row.endAmount)} ${row.assetId}`} hidden={hidden} />
-                </td>
-                <td data-align="end" data-label={mt('Change amount')}>
-                  <Shown slot="amount" text={signedAmount(row.change, row.assetId)} hidden={hidden} />
-                </td>
-                <td data-align="end" data-label={mt('Change value then')}>
-                  {none ? (
-                    '—'
-                  ) : row.startValueUsd === null ? (
-                    mt('Not priced')
-                  ) : (
-                    <Shown slot="amount" text={num.money(row.startValueUsd)} hidden={hidden} />
-                  )}
-                </td>
-                <td data-align="end" data-label={mt('Change value now')}>
-                  {row.endValueUsd === null ? mt('Not priced') : <Shown slot="amount" text={num.money(row.endValueUsd)} hidden={hidden} />}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    );
+    body = <ChangeTable data={read.data} hidden={false} copy={copy} value={num.money} />;
   }
 
   return (

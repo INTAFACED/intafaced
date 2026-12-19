@@ -1,13 +1,22 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setDefaultPoller, type Poller } from '../../../../data/poll';
+import { TestSessionProvider } from '../../../session';
 import type { Entry } from './select';
-
-vi.mock('./deps', async (original) => {
-  const real = await original<typeof import('./deps')>();
-  return { ...real, useSparklines: () => ({ status: 'empty' }), useVenueDays: () => ({ status: 'empty' }) };
-});
-
 import { MarketsList } from './MarketsList';
+
+const EMPTY = { status: 'empty' as const };
+const testPoller: Poller = {
+  source: (() => ({ subscribe: () => () => undefined, getSnapshot: () => EMPTY })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
+const sessionApi = { rest: () => new Promise(() => undefined) };
+
+beforeEach(() => setDefaultPoller(testPoller));
+afterEach(() => setDefaultPoller(null));
 
 const entry = (base: string, orderable: boolean): Entry => ({
   market: {
@@ -25,19 +34,32 @@ const entry = (base: string, orderable: boolean): Entry => ({
 
 const list = (entries: Entry[]) =>
   renderToStaticMarkup(
-    <MarketsList
-      entries={entries}
-      mode="simple"
-      density="comfortable"
-      sort={null}
-      onSortChange={() => {}}
-      favorite={() => ({ signInHref: '/login' })}
-      signedIn={false}
-      loading={false}
-      empty="No markets"
-      label="Markets"
-    />,
+    <TestSessionProvider value={{ userId: null, api: sessionApi }}>
+      <MarketsList
+        entries={entries}
+        mode="simple"
+        density="comfortable"
+        sort={null}
+        onSortChange={() => {}}
+        favorite={() => ({ signInHref: '/login' })}
+        signedIn={false}
+        loading={false}
+        empty="No markets"
+        label="Markets"
+      />
+    </TestSessionProvider>,
   );
+
+// Catches: the list drawing the venue's own prefix ("xyz:GOLD"), or dropping it where two listings would read the same.
+it('names a venue-listed market without its prefix unless another reads the same', () => {
+  const perp = (base: string, readsLikeAnother = false): Entry => ({
+    ...entry(base, true),
+    perp: { maxLeverage: null, funding1h: null, openInterest: null },
+    readsLikeAnother,
+  });
+  const names = (entries: Entry[]) => [...list(entries).matchAll(/data-testid="mkt-name__ticker">([^<]*)</g)].map((found) => found[1]);
+  expect(names([perp('xyz:TSLA'), perp('xyz:GOLD', true), perp('GOLD')])).toEqual(['TSLA', 'xyz:GOLD', 'GOLD']);
+});
 
 describe('the paused note on the markets list', () => {
   it('is not on the page when no listed market is paused', () => {
@@ -61,4 +83,11 @@ describe('J-cex-spot-14 #1', () => {
     expect(row).toContain('title="This market is being delisted"');
     expect(html).not.toContain('Orders are paused on this market');
   });
+});
+
+// Catches: the signed-out star saying "Log in" while the top bar on the same page says "Sign in"; copy is free text, so no type or lint sees two words for one act.
+it('the signed-out star says Sign in, as the top bar does', () => {
+  const html = list([entry('BTC', true)]);
+  expect(html).toContain('aria-label="Sign in to star BTC"');
+  expect(html).not.toMatch(/Log in/);
 });

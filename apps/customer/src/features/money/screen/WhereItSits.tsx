@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Coin,
   Col,
@@ -7,12 +7,13 @@ import {
   Icon,
   IconKey,
   Key,
-  MetalCard,
-  OnlyOn,
+  AccountCard,
+  HeroBalance,
+  Ledger,
   PageHead,
   Panel,
   PanelLink,
-  QuickActions,
+  ActionBar,
   Row,
   Rows,
   Sheet,
@@ -22,7 +23,7 @@ import {
 } from '@intafaced/ui/app';
 import { PartnerHolds, PartnerSend, usePartnerWithdrawable } from '..';
 import { formatAmount, parseAmount } from '../../../shared/money';
-import { mul } from '@intafaced/money-math';
+import { div, mul } from '@intafaced/money-math';
 import { useSession } from '../../session';
 import { createVenueAccountApi } from '../../protocol';
 import { useResource } from '../../../shared/resource';
@@ -30,18 +31,27 @@ import { networkLabel } from '../../protocol';
 import { APP_CHAIN_ID } from '../../protocol';
 import { WalletProvider } from '../../protocol';
 import { shortAddress } from '../../protocol';
-import { WalletBar, useAsOfText, useTradingAddress } from '../../trade';
+import { WalletBar, useAsOfText, useTradingWallet } from '../../trade';
 import type { VenueUp } from '../../trade';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
-import { shortOrderId, type WalletRead } from './where-it-sits';
+import { orderLock, shortOrderId, type WalletRead } from './where-it-sits';
 import { whereCopy } from './where-it-sits-copy';
 import { assetName, moneyCopy } from './copy';
-import { VALUATION_REFRESH_MS, usePartnerStanding, useStanding, venueTotals, type PartnerRead, type VenueRead } from './standing-data';
+import {
+  VALUATION_REFRESH_MS,
+  usePartnerStanding,
+  useStanding,
+  vaultsUnavailable,
+  venueTotals,
+  type PartnerRead,
+  type VenueRead,
+} from './standing-data';
 import { collateralPar, type Standing, type ValuedPart } from './standing';
 import type { MoneyView } from './portfolio-source';
+import { standingCopy } from './standing-copy';
 import { StandingTotal } from './StandingTotal';
-import { ChangeLine, Shown, signOf } from './money-parts';
-import { marketName, num } from './deps';
+import { Shown, signOf } from './money-parts';
+import { besideArrow, marketName, num } from './deps';
 import { WhereTiles } from './WhereTiles';
 import { ValuationNote } from './ValuationNote';
 import { Movers, spokenOf } from './Movers';
@@ -50,10 +60,9 @@ import { VerifyFirstNote } from '../../../shared/verify-first';
 import { WhereAllocation } from './WhereAllocation';
 import { WhereHoldingsChange } from './WhereHoldingsChange';
 import { isHiddenPath, navigate, refusalCopy } from './deps';
-import { buyHref, deskHref } from './links';
+import { buyHref, venueDeskHref } from './links';
 import { balanceEntriesHref } from './balance-entries-model';
-import { SourceActivity } from './SourceActivity';
-import { NO_FILTERS } from './activity-filter';
+import { RecentSourceActivity } from './SourceActivity';
 import { WhereSide, type DepositsRead } from './WhereSide';
 import { useFocusStep } from '../../../shared/focus-step';
 import type { MoneyPart, MovePart } from './money-part';
@@ -100,7 +109,7 @@ function Sources({
   at?: MoneyPart;
 }) {
   const { t } = whereCopy.useCopy();
-  const owner = useTradingAddress();
+  const { address: owner, source } = useTradingWallet();
   const [withdrawOpen, setWithdrawOpen] = useState(() => new URLSearchParams(location.search).get('withdraw') === 'partner');
   const [moving, setMoving] = useState<MoveStart | null>(onLeaveMove ? 'deposit' : null);
   const closeMove = () => {
@@ -118,7 +127,16 @@ function Sources({
   return (
     <div data-testid="assets-by-source" className="money-where">
       {owner ? (
-        <Read owner={owner} status={status} chainId={chainId} t={t} onWithdraw={openWithdraw} onMove={setMoving} at={at} />
+        <Read
+          owner={owner}
+          connected={source === 'connected'}
+          status={status}
+          chainId={chainId}
+          t={t}
+          onWithdraw={openWithdraw}
+          onMove={setMoving}
+          at={at}
+        />
       ) : (
         <BeforeWallet t={t} onWithdraw={openWithdraw} onMove={setMoving} />
       )}
@@ -166,7 +184,7 @@ function PricesRefused() {
 }
 
 function Head({ t }: { t: T }) {
-  return <PageHead title={t('Title')} words={t('Page words')} aside={<MoneyLinks t={t} />} />;
+  return <PageHead title={t('Title')} aside={<MoneyLinks t={t} />} />;
 }
 
 function MoneyLinks({ t }: { t: T }) {
@@ -188,20 +206,8 @@ function MoveKeys({ t, onMove, pay }: { t: T; onMove: (tab: MoveStart) => void; 
     ...(pay ? [{ id: 'pay' as const, label: t('Move pay'), icon: 'pay' as const, onPress: () => onMove('pay') }] : []),
   ];
   return (
-    <div data-testid="assets-actions" role="group" aria-label={t('Actions')}>
-      <div className="app-moneyhero__keys app-only-p">
-        <Key variant="lime" onClick={() => onMove('deposit')}>
-          <Icon name="deposit" small />
-          {t('Move deposit')}
-        </Key>
-        <Key variant="grey" onClick={() => onMove('withdraw')}>
-          <Icon name="withdraw" small />
-          {t('Move withdraw')}
-        </Key>
-      </div>
-      <OnlyOn on="laptop">
-        <QuickActions bare actions={actions} lime="deposit" />
-      </OnlyOn>
+    <div data-testid="assets-actions">
+      <ActionBar label={t('Actions')} actions={actions} />
     </div>
   );
 }
@@ -210,18 +216,18 @@ const SPLIT_NAME = { wallet: 'Split wallet', venue: 'Split venue', partner: 'Spl
 
 function TotalSplit({ standing, hidden, t }: { standing: Standing; hidden: boolean; t: T }) {
   const total = standing.totalUsd === null ? 0n : parseAmount(standing.totalUsd);
-  if (total <= 0n) return null;
+  if (hidden || total <= 0n) return null;
   const parts: SplitPart[] = standing.parts.flatMap((part) => {
     if (part.valueUsd === null) return [];
     const value = parseAmount(part.valueUsd);
-    const share = Number((value * 10000n) / total) / 10000;
+    const share = formatAmount(div(value, total, 'half-up'));
     return [
       {
         id: part.id,
         name: t(SPLIT_NAME[part.id]),
-        share,
-        figure: hidden ? '••••' : num.money(part.valueUsd),
-        shareText: num.share(String(share)),
+        share: Number(share),
+        figure: num.money(part.valueUsd),
+        shareText: num.share(share),
       },
     ];
   });
@@ -242,12 +248,12 @@ function BeforeWallet({ t, onWithdraw, onMove }: { t: T; onWithdraw: () => void;
         </Col>
       ) : null}
       <Col span={12}>
-        <section className="app-panel app-moneyhero" aria-labelledby="assets-total-title">
+        <HeroBalance label={t('Total title')}>
           <div>
             {held ? (
               <>
                 <h2 id="assets-total-title" className="app-label app-t2">
-                  {t('Total title')}
+                  {totalLine(standing, t)}
                 </h2>
                 <StandingTotal
                   standing={standing}
@@ -264,7 +270,7 @@ function BeforeWallet({ t, onWithdraw, onMove }: { t: T; onWithdraw: () => void;
             </p>
           </div>
           <MoveKeys t={t} onMove={onMove} pay={partner.state !== 'none'} />
-        </section>
+        </HeroBalance>
       </Col>
       <Col span={4} stack>
         <WalletBar />
@@ -280,6 +286,7 @@ function BeforeWallet({ t, onWithdraw, onMove }: { t: T; onWithdraw: () => void;
 
 function Read({
   owner,
+  connected,
   status,
   chainId,
   t,
@@ -288,6 +295,7 @@ function Read({
   at,
 }: {
   owner: string;
+  connected: boolean;
   status: VenueUp;
   chainId: number;
   t: T;
@@ -296,7 +304,8 @@ function Read({
   at?: MoneyPart;
 }) {
   const tradingHeading = useRef<HTMLHeadingElement | null>(null);
-  useFocusStep([at], () => (at === 'trading' ? tradingHeading.current : null));
+  const walletHeading = useRef<HTMLHeadingElement | null>(null);
+  useFocusStep([at], () => (at === 'trading' ? tradingHeading.current : at === 'wallet' ? walletHeading.current : null));
   const { displayCurrency, hideBalances, timeZone } = usePreferences();
   const money = moneyCopy.useCopy();
   const network = networkLabel(chainId).name;
@@ -311,6 +320,15 @@ function Read({
   const { resource: deposits } = useResource((signal) => account.deposits(owner, signal), `where-moving:${owner}`);
   const partnerWithdrawable = usePartnerWithdrawable();
   const part = (id: ValuedPart['id']) => standing.parts.find((p) => p.id === id);
+  const targets = useRef<Partial<Record<ValuedPart['id'], HTMLDivElement | null>>>({});
+  function reveal(id: ValuedPart['id']) {
+    const section = targets.current[id];
+    const fold = section?.closest('details');
+    if (!section || !fold) return;
+    fold.open = true;
+    section.focus({ preventScroll: true });
+    section.scrollIntoView({ block: 'start' });
+  }
   const valuation = standing.prices && standing.valuation && standing.valuation.rows.length > 0 ? standing.valuation : null;
   const sinceLabel =
     valuation && valuation.windowStart !== null
@@ -320,128 +338,226 @@ function Read({
     <Grid>
       <Head t={t} />
       <Col span={12}>
-        <section className="app-panel app-moneyhero" aria-labelledby="assets-total-title">
-          {standing.prices || pricesFailed ? (
-            <div className="money-where__total">
-              <div className="app-balance__label">
-                <h2 id="assets-total-title" className="app-label app-t2">
-                  {totalLine(standing, t)}
-                </h2>
-                <IconKey
-                  icon="eye"
-                  label={hideBalances ? t('Show balances') : t('Hide balances')}
-                  pressed={hideBalances}
-                  onPress={() => savePreferences({ hideBalances: !hideBalances })}
-                />
-              </div>
-              <StandingTotal
-                standing={standing}
-                pricesFailed={pricesFailed}
-                displayCurrency={displayCurrency}
-                hidden={hideBalances}
-                testId="assets-total"
-                face="headline"
-                lineStart={valuation ? <TodayChange view={valuation} hidden={hideBalances} /> : undefined}
-                lineEnd={<MovingLine deposits={deposits} standing={standing} hidden={hideBalances} t={t} />}
-                foldLead={
-                  <p className="app-label app-t2" data-testid="assets-lede">
-                    {t('Lede')}
-                  </p>
-                }
-                foldMore={
-                  <>
-                    {valuation && standing.prices ? (
-                      <ValuationNote
-                        view={valuation}
-                        copy={money}
-                        refreshMs={VALUATION_REFRESH_MS}
-                        timeZone={timeZone}
-                        priceSourceNote={money.t('Valuation price sources', {
-                          published: standing.prices.source,
-                          venue: status.venue.displayName,
-                        })}
-                      />
-                    ) : null}
-                    {valuation ? <Movers view={valuation} hidden={hideBalances} copy={money} sinceLabel={sinceLabel} /> : null}
-                  </>
-                }
-              />
-            </div>
-          ) : (
-            <span />
-          )}
-          <TotalSplit standing={standing} hidden={hideBalances} t={t} />
-          <MoveKeys t={t} onMove={onMove} pay={partner.state !== 'none'} />
-        </section>
-      </Col>
-      {pricesFailed ? (
-        <Col span={12}>
-          <PricesRefused />
-        </Col>
-      ) : null}
-      <Col span={4} stack>
-        <WalletCard owner={owner} read={wallet} valued={part('wallet')} hidden={hideBalances} t={t} />
-        <WhereSide owner={owner} deposits={deposits} withdrawals={withdrawals} t={t} />
-        {isHiddenPath('/money/pnl') ? null : (
-          <Panel>
-            <Rows>
-              <li>
-                <Row size="one" lead={<Icon name="pulse" small />} name={t('PnL row')} href="/money/pnl" chevron />
-              </li>
-            </Rows>
-          </Panel>
-        )}
-      </Col>
-      <Col span={8} stack>
-        <div className={partner.state === 'none' ? 'app-moneypair app-moneypair--one' : 'app-moneypair'}>
-          <TradingCard
-            venue={venue}
-            valued={part('venue')}
-            status={status}
-            hidden={hideBalances}
-            t={t}
-            headingRef={at === 'trading' ? tradingHeading : undefined}
-          />
-          {partner.state === 'none' ? null : (
-            <SpendingCard read={partner} valued={part('partner')} hidden={hideBalances} t={t} onMove={onMove} />
-          )}
-        </div>
-        <WhereTiles
+        <StandingTotal
           standing={standing}
-          venue={venue}
-          wallet={wallet}
-          partner={partnerWithdrawable}
-          deposits={deposits}
-          withdrawals={withdrawals}
+          pricesFailed={pricesFailed}
+          displayCurrency={displayCurrency}
           hidden={hideBalances}
-          t={t}
+          testId="assets-total"
+          face="headline"
+          lineStart={!hideBalances && valuation ? <TodayChange view={valuation} /> : undefined}
+          lineEnd={<MovingLine deposits={deposits} standing={standing} hidden={hideBalances} t={t} />}
+          renderHeadline={(balance, details) => (
+            <>
+              <HeroBalance label={t('Total title')} masked={hideBalances}>
+                <div className="app-balance">
+                  <div className="app-balance__label">
+                    <h2 id="assets-total-title" className="app-label app-t2">
+                      {t('Total title')}
+                    </h2>
+                    <IconKey
+                      icon="eye"
+                      label={hideBalances ? t('Show balances') : t('Hide balances')}
+                      pressed={hideBalances}
+                      onPress={() => savePreferences({ hideBalances: !hideBalances })}
+                    />
+                  </div>
+                  {balance}
+                  {!hideBalances && standing.unpriced.length > 0 && (
+                    <p className="app-label app-t2">{t('Excluded assets', { assets: standing.unpriced.join(', ') })}</p>
+                  )}
+                  {(vaultsUnavailable(venue.data) || standing.unread.length > 0 || standing.parts.some((p) => p.missing.length > 0)) && (
+                    <p role="status" className="app-label app-t2">
+                      {t('Incomplete')}
+                    </p>
+                  )}
+                </div>
+                <MoveKeys t={t} onMove={onMove} pay={partner.state !== 'none'} />
+              </HeroBalance>
+              {!connected && <WalletBar />}
+              {pricesFailed && <PricesRefused />}
+              <div className="app-columns">
+                <div className="app-breakdown">
+                  <WhereTiles
+                    onWithdraw={() => onMove('withdraw')}
+                    standing={standing}
+                    venue={venue}
+                    wallet={wallet}
+                    partner={partnerWithdrawable}
+                    partnerAccount={partner}
+                    deposits={deposits}
+                    withdrawals={withdrawals}
+                    hidden={hideBalances}
+                    t={t}
+                  />
+                  <Ledger
+                    id="account-heading"
+                    title={t('Accounts title')}
+                    action={isHiddenPath('/money/pnl') ? undefined : <PanelLink href="/money/pnl">{t('PnL row')}</PanelLink>}
+                  >
+                    <div className="app-accountstrip">
+                      {(['wallet', 'venue', 'partner'] as const).map((id) => {
+                        if (id === 'partner' && partner.state === 'none') return null;
+                        const value = part(id);
+                        const raw = value?.rows.length === 1 ? value.rows[0] : undefined;
+                        const figure = hideBalances ? (
+                          <Shown text={null} hidden />
+                        ) : value?.state === 'reading' || !value ? (
+                          t('Reading')
+                        ) : value.state === 'unread' ? (
+                          t('Unavailable')
+                        ) : value.valueUsd !== null ? (
+                          <Shown text={num.money(value.valueUsd)} hidden={false} />
+                        ) : value.rows.length === 0 ? (
+                          value.missing.length > 0 ? (
+                            t('Unavailable')
+                          ) : (
+                            <Shown text={num.money('0')} hidden={false} />
+                          )
+                        ) : raw ? (
+                          <Shown text={num.coin(raw.amount) + ' ' + raw.asset} hidden={false} />
+                        ) : (
+                          t('Not valued')
+                        );
+                        const caption =
+                          !hideBalances && value?.state === 'read' && value.rows.some((r) => r.valueUsd === null)
+                            ? value.valueUsd === null
+                              ? t('Excluded')
+                              : t('Partial')
+                            : id === 'wallet'
+                              ? hideBalances
+                                ? undefined
+                                : shortAddress(owner)
+                              : id === 'venue'
+                                ? status.venue.displayName
+                                : value?.label;
+                        return (
+                          <AccountCard
+                            key={id}
+                            headingRef={id === 'venue' ? tradingHeading : id === 'wallet' ? walletHeading : undefined}
+                            label={t(SPLIT_NAME[id])}
+                            figure={figure}
+                            note={caption}
+                            icon={id === 'wallet' ? 'wallet' : id === 'venue' ? 'trade' : 'pay'}
+                            onPress={() => reveal(id)}
+                          />
+                        );
+                      })}
+                    </div>
+                  </Ledger>
+                </div>
+                <Ledger
+                  testId="assets-recent"
+                  id="assets-recent-title"
+                  title={t('Activity title')}
+                  action={isHiddenPath('/money/activity') ? undefined : <PanelLink href="/money/activity">{t('Recent all')}</PanelLink>}
+                >
+                  <RecentSourceActivity status={status} hidden={hideBalances} count={RECENT_LINES} />
+                </Ledger>
+              </div>
+              {details}
+            </>
+          )}
+          foldLead={
+            <p className="app-label app-t2" data-testid="assets-lede">
+              {totalLine(standing, t)}. {t('Lede')}
+            </p>
+          }
+          foldMore={
+            <>
+              <TotalSplit standing={standing} hidden={hideBalances} t={t} />
+              {!hideBalances && standing.totalUsd !== null ? (
+                <WhereAllocation standing={standing} venueRows={venue.data?.rows ?? []}>
+                  {(allocation) => (
+                    <Fold title={t('Allocation fold')} testId="assets-allocation-fold" panel>
+                      {allocation}
+                    </Fold>
+                  )}
+                </WhereAllocation>
+              ) : null}
+              <div
+                tabIndex={-1}
+                className="app-breakdown"
+                ref={(node) => {
+                  targets.current.venue = node;
+                }}
+              >
+                <VenueSource
+                  status={status}
+                  read={venue}
+                  valued={part('venue')}
+                  hidden={hideBalances}
+                  t={t}
+                  change={!hideBalances && venue.data ? <WhereHoldingsChange owner={owner} prices={prices} t={t} /> : null}
+                />
+                <Rows>
+                  {venueDeskHref() && (
+                    <li>
+                      <Row name={t('Open the desk')} href={venueDeskHref() ?? undefined} chevron />
+                    </li>
+                  )}
+                  {!isHiddenPath('/wallet/venue') && (
+                    <li>
+                      <Row name={t('Venue wallet room')} href="/wallet/venue" chevron />
+                    </li>
+                  )}
+                </Rows>
+              </div>
+              <div
+                tabIndex={-1}
+                className="app-breakdown"
+                ref={(node) => {
+                  targets.current.wallet = node;
+                }}
+              >
+                <WalletSource owner={owner} network={network} read={wallet} valued={part('wallet')} hidden={hideBalances} t={t} />
+              </div>
+              {partner.state === 'none' ? null : (
+                <div
+                  tabIndex={-1}
+                  className="app-breakdown"
+                  ref={(node) => {
+                    targets.current.partner = node;
+                  }}
+                >
+                  <PartnerSource read={partner} valued={part('partner')} hidden={hideBalances} t={t} onWithdraw={onWithdraw} />
+                  <Rows>
+                    <li>
+                      <Row name={t('Pay yourself row')} note={t('Pay yourself note')} onPress={() => onMove('pay')} chevron />
+                    </li>
+                    {!isHiddenPath('/verification') && (
+                      <li>
+                        <Row name={t('Verification row')} href="/verification" chevron />
+                      </li>
+                    )}
+                    {!isHiddenPath('/p2p') && (
+                      <li>
+                        <Row name={t('P2P row')} href="/p2p" chevron />
+                      </li>
+                    )}
+                  </Rows>
+                </div>
+              )}
+
+              <WhereSide hidden={hideBalances} showWallet={connected} owner={owner} deposits={deposits} withdrawals={withdrawals} t={t} />
+              {!hideBalances && valuation && standing.prices ? (
+                <ValuationNote
+                  view={valuation}
+                  copy={money}
+                  refreshMs={VALUATION_REFRESH_MS}
+                  timeZone={timeZone}
+                  priceSourceNote={money.t('Valuation price sources', {
+                    published: standing.prices.source,
+                    venue: status.venue.displayName,
+                  })}
+                />
+              ) : null}
+              {valuation ? <Movers view={valuation} hidden={hideBalances} copy={money} sinceLabel={sinceLabel} /> : null}
+            </>
+          }
         />
-        {standing.totalUsd !== null ? (
-          <Fold title={t('Allocation fold')} testId="assets-allocation-fold" panel>
-            <WhereAllocation standing={standing} venueRows={venue.data?.rows ?? []} />
-          </Fold>
-        ) : null}
-        <VenueSource
-          status={status}
-          read={venue}
-          valued={part('venue')}
-          hidden={hideBalances}
-          t={t}
-          change={<WhereHoldingsChange owner={owner} prices={prices} hidden={hideBalances} t={t} />}
-        />
-        <WalletSource owner={owner} network={network} read={wallet} valued={part('wallet')} hidden={hideBalances} t={t} />
-        {partner.state === 'none' ? null : (
-          <PartnerSource read={partner} valued={part('partner')} hidden={hideBalances} t={t} onWithdraw={onWithdraw} />
-        )}
-        <section data-testid="assets-recent" aria-labelledby="assets-recent-title">
-          <Panel
-            title={<span id="assets-recent-title">{t('Activity title')}</span>}
-            action={isHiddenPath('/money/activity') ? undefined : <PanelLink href="/money/activity">{t('Recent all')}</PanelLink>}
-          >
-            <SourceActivity status={status} filters={NO_FILTERS} asset={null} hidden={hideBalances} recent={RECENT_LINES} />
-          </Panel>
-        </section>
-        {standing.prices ? null : (
+
+        {!hideBalances && !pricesFailed && !standing.reading && !standing.prices && standing.unpriced.length > 0 && (
           <p className="app-label app-t2" data-testid="assets-no-price-note">
             {t('No price note')}
           </p>
@@ -450,163 +566,6 @@ function Read({
     </Grid>
   );
 }
-
-function WalletCard({
-  owner,
-  read,
-  valued,
-  hidden,
-  t,
-}: {
-  owner: string;
-  read: Polled<WalletRead>;
-  valued: ValuedPart | undefined;
-  hidden: boolean;
-  t: T;
-}) {
-  const data = read.data;
-  if (!data) return null;
-  if (!data.ok) return <Fail name={t('Card wallet read failed')} />;
-  if (data.rows.length === 0 && data.unread.length > 0) return <Fail name={t('Wallet unread', { tokens: data.unread.join(', ') })} />;
-  const first = data.rows[0];
-  const value = valued?.valueUsd ?? null;
-  return (
-    <MetalCard
-      label={t('Card wallet')}
-      corner={<span className="app-num app-t2">{shortAddress(owner)}</span>}
-      figure={value !== null ? num.money(value) : num.coin(first?.amount ?? '0')}
-      unit={value !== null ? undefined : first?.symbol}
-      hidden={hidden}
-      foot={
-        data.rows.length > 0 ? (
-          <>
-            {data.rows.slice(0, 3).map((row) => (
-              <span key={row.token ?? row.symbol}>
-                {marketName(row.symbol)} <span className="app-num app-mask">{hidden ? '••••' : num.coin(row.amount)}</span>
-              </span>
-            ))}
-          </>
-        ) : undefined
-      }
-    />
-  );
-}
-
-function TradingCard({
-  venue,
-  valued,
-  status,
-  hidden,
-  t,
-  headingRef,
-}: {
-  venue: Polled<VenueRead>;
-  valued: ValuedPart | undefined;
-  status: VenueUp;
-  hidden: boolean;
-  t: T;
-  headingRef?: Ref<HTMLHeadingElement>;
-}) {
-  const data = venue.data;
-  const totals = data ? venueTotals(data) : null;
-  const free = data ? (data.rows.find((r) => r.asset === totals?.asset) ?? data.rows.find((r) => /USDC/.test(r.asset))) : undefined;
-  const desk = deskHref(null, false);
-  return (
-    <Panel
-      title={t('Place trading')}
-      headingRef={headingRef}
-      count={status.test ? 'TEST' : undefined}
-      action={desk ? <PanelLink href={desk}>{status.venue.displayName}</PanelLink> : undefined}
-    >
-      <div className="app-moneyacct">
-        {!data ? (
-          <p className="app-moneyacct__sub">{venue.failure ? t('Venue read failed', { detail: '' }) : t('Reading')}</p>
-        ) : (
-          <>
-            <div className="app-moneyacct__fig app-num app-mask">
-              {valued?.valueUsd ? <Shown text={num.money(valued.valueUsd)} hidden={hidden} /> : t('Not valued')}
-            </div>
-            {free ? (
-              <div className="app-moneyacct__sub">
-                {t('Free to trade')}{' '}
-                <span className="app-num app-mask">
-                  {hidden ? '••••' : `${num.coin(free.free)} ${collateralPar(free.asset) ?? free.asset}`}
-                </span>
-              </div>
-            ) : null}
-          </>
-        )}
-        {desk || !isHiddenPath('/wallet/venue') ? (
-          <Rows>
-            {desk ? (
-              <li>
-                <Row size="one" lead={<Icon name="trade" small />} name={t('Open the desk')} href={desk} chevron />
-              </li>
-            ) : null}
-            {isHiddenPath('/wallet/venue') ? null : (
-              <li>
-                <Row size="one" lead={<Icon name="money" small />} name={t('Venue wallet room')} href="/wallet/venue" chevron />
-              </li>
-            )}
-          </Rows>
-        ) : null}
-      </div>
-    </Panel>
-  );
-}
-
-function SpendingCard({
-  read,
-  valued,
-  hidden,
-  t,
-  onMove,
-}: {
-  read: Exclude<PartnerRead, { state: 'none' }>;
-  valued: ValuedPart | undefined;
-  hidden: boolean;
-  t: T;
-  onMove: (tab: MoveStart) => void;
-}) {
-  return (
-    <Panel title={t('Place spending')} count={read.state === 'read' && read.label ? read.label : undefined}>
-      <div className="app-moneyacct">
-        {read.state === 'reading' ? (
-          <p className="app-moneyacct__sub">{t('Reading')}</p>
-        ) : read.state === 'unread' ? (
-          <p className="app-moneyacct__sub">{read.verify ? t('Verification row') : t('Partner read failed')}</p>
-        ) : (
-          <div className="app-moneyacct__fig app-num app-mask">
-            {valued?.valueUsd ? <Shown text={num.money(valued.valueUsd)} hidden={hidden} /> : t('Not valued')}
-          </div>
-        )}
-        <Rows>
-          <li>
-            <Row
-              size="one"
-              lead={<Icon name="pay" small />}
-              name={t('Pay yourself row')}
-              note={t('Pay yourself note')}
-              onPress={() => onMove('pay')}
-              chevron
-            />
-          </li>
-          {isHiddenPath('/verification') ? null : (
-            <li>
-              <Row size="one" lead={<Icon name="shield" small />} name={t('Verification row')} href="/verification" chevron />
-            </li>
-          )}
-          {isHiddenPath('/p2p') ? null : (
-            <li>
-              <Row size="one" lead={<Icon name="send" small />} name={t('P2P row')} href="/p2p" chevron />
-            </li>
-          )}
-        </Rows>
-      </div>
-    </Panel>
-  );
-}
-
 const TOTAL_PART = {
   wallet: 'Total part wallet',
   venue: 'Total part venue',
@@ -624,7 +583,7 @@ function totalLine(standing: Standing, t: T): string {
   return t('Total line', { parts });
 }
 
-function TodayChange({ view, hidden }: { view: MoneyView; hidden: boolean }) {
+function TodayChange({ view }: { view: MoneyView }) {
   const money = moneyCopy.useCopy();
   const { timeZone } = usePreferences();
   if (view.change24hUsd === null || !/[1-9]/.test(view.cryptoUsd ?? '')) return null;
@@ -634,21 +593,25 @@ function TodayChange({ view, hidden }: { view: MoneyView; hidden: boolean }) {
       : view.source === 'derived'
         ? money.t('Today, from price moves')
         : money.t('Today');
+  const sign = signOf(view.change24hUsd);
+  const spoken = spokenOf(money);
+  const text = num.moneyChange(view.change24hUsd, view.change24hPct);
+  const toneClass = sign === 'flat' ? '' : sign === 'up' ? ' app-gain' : ' app-down';
+  const arrow = sign === 'flat' ? '' : sign === 'up' ? '▲ ' : '▼ ';
   return (
     <span data-testid="assets-change">
-      <ChangeLine
-        text={num.moneyChange(view.change24hUsd, view.change24hPct)}
-        sign={signOf(view.change24hUsd)}
-        hidden={hidden}
-        spoken={spokenOf(money)}
-      />{' '}
-      {label} ·
+      <span data-slot="change-text" className={`app-num${toneClass}`} dir="ltr">
+        {spoken[sign] ? <span className="app-sr">{spoken[sign]} </span> : null}
+        <span aria-hidden="true">{arrow}</span>
+        {besideArrow(text)}
+      </span>{' '}
+      <span className="app-balance__when">{label}</span>
     </span>
   );
 }
 
 function MovingLine({ deposits, standing, hidden, t }: { deposits: DepositsRead; standing: Standing; hidden: boolean; t: T }) {
-  if (deposits.status !== 'ready') return null;
+  if (hidden || deposits.status !== 'ready') return null;
   const moving = deposits.data.value.filter((d) => d.status === 'confirming');
   if (moving.length === 0) return null;
   const price = (asset: string) => {
@@ -660,7 +623,7 @@ function MovingLine({ deposits, standing, hidden, t }: { deposits: DepositsRead;
     return <span data-testid="assets-moving-line"> · {t('Line moving unpriced', { assets: unpriced.join(', ') })}</span>;
   const total = moving.reduce((sum, d) => sum + mul(parseAmount(d.amount), parseAmount(price(d.asset) ?? '0'), 'half-up'), 0n);
   return (
-    <span data-testid="assets-moving-line" data-value-usd={formatAmount(total)}>
+    <span data-testid="assets-moving-line" data-value-usd={hidden ? undefined : formatAmount(total)}>
       {' · '}
       {t('Line moving')} <Shown text={num.money(formatAmount(total))} hidden={hidden} />, {t('Line moving note')}
     </span>
@@ -764,15 +727,16 @@ function ValueCells({
   t: T;
 }) {
   const row = valued?.rows.find((r) => r.asset === asset && r.key === rowKey);
+  const pending = valued?.state === 'reading';
   return (
     <td data-label={t('Value')}>
       <span className="app-row__end">
         <span data-cell="value" className="app-row__value app-num">
-          {row?.valueUsd ? num.money(row.valueUsd) : t('No price published')}
+          {row?.valueUsd ? num.money(row.valueUsd) : pending ? t('Reading') : t('No price published')}
         </span>
         <span className="app-row__note">
           <span data-cell="price" title={t('Price')}>
-            {row?.priceUsd ? num.priceUsd(row.priceUsd) : t('No price published')}
+            {row?.priceUsd ? num.priceUsd(row.priceUsd) : pending ? t('Reading') : t('No price published')}
           </span>
           {' · '}
           <span data-cell="share" title={t('Share')}>
@@ -840,7 +804,7 @@ function SourcePanel({
       action={
         <>
           {mark}
-          {valueUsd ? (
+          {!hidden && valueUsd ? (
             <strong className="app-num" title={t('Panel total')}>
               <span className="app-sr">{t('Panel total')} </span>
               <Shown text={num.money(valueUsd)} hidden={hidden} />
@@ -855,7 +819,7 @@ function SourcePanel({
         {line && read ? ' · ' : null}
         {read}
       </p>
-      {children}
+      {hidden ? <Shown text={null} hidden /> : children}
     </Panel>
   );
 }
@@ -894,7 +858,7 @@ function WalletSource({
   const data = read.data;
   const move = isHiddenPath('/wallet/venue') ? null : '/wallet/venue';
   return (
-    <section data-testid="source-wallet" data-source="chain" data-address={owner} aria-label={t('Wallet title')}>
+    <section data-testid="source-wallet" data-source="chain" data-address={hidden ? undefined : owner} aria-label={t('Wallet title')}>
       <SourcePanel
         chip={network}
         title={t('Wallet title')}
@@ -1033,13 +997,7 @@ function VenueSource({
         chip={venueName}
         title={title}
         line={t('Venue line')}
-        mark={
-          status.test ? (
-            <span data-testid="source-venue-test" title={t('TEST note')}>
-              <Tag test>{t('TEST')}</Tag>
-            </span>
-          ) : null
-        }
+        mark={null}
         read={data ? <ReadAgo iso={data.asOf} words="Read venue" t={t} /> : null}
         valueUsd={data ? valued?.valueUsd : null}
         hidden={hidden}
@@ -1050,7 +1008,7 @@ function VenueSource({
         ) : !data ? (
           <p className="app-pline">{t('Reading')}</p>
         ) : data.rows.length === 0 && vaults.length === 0 ? (
-          <p className="app-pline">{t('Venue empty')}</p>
+          <p className="app-pline">{t(valued?.state === 'unread' ? 'Unavailable' : 'Venue empty')}</p>
         ) : data.rows.length === 0 ? null : (
           <SourceTable
             label={title}
@@ -1111,7 +1069,7 @@ function VenueSource({
                             />
                           ) : null}
                         </ul>
-                      ) : nonZero(row.locked) ? (
+                      ) : nonZero(orderLock(row).rest) ? (
                         <p data-testid="source-venue-split-unknown">{t('Split not reported')}</p>
                       ) : null}
                       {row.orders.length > 0 ? (
@@ -1266,6 +1224,10 @@ export function PartnerAccount() {
   );
 }
 
+function partnerEmpty(read: PartnerRead) {
+  return read.state === 'read' && read.rows.length === 0 && !read.missing?.length;
+}
+
 function PartnerSource({
   read,
   valued,
@@ -1281,6 +1243,8 @@ function PartnerSource({
   entriesHref?: (asset: string) => string;
   onWithdraw?: () => void;
 }) {
+  const standing = standingCopy.useCopy();
+  const empty = partnerEmpty(read);
   const title = read.state === 'read' ? t('Partner title', { partner: read.label }) : t('Partner title unnamed');
   return (
     <section data-testid="source-partner" data-source="partner" aria-label={title}>
@@ -1291,7 +1255,7 @@ function PartnerSource({
         valueUsd={read.state === 'read' ? valued?.valueUsd : null}
         hidden={hidden}
         action={
-          onWithdraw && read.state === 'read' ? (
+          onWithdraw && !hidden && read.state === 'read' && !empty ? (
             <Key variant="grey" onClick={onWithdraw}>
               {t('Partner withdraw')}
             </Key>
@@ -1307,6 +1271,8 @@ function PartnerSource({
           </div>
         ) : read.state === 'unread' ? (
           <Fail name={t('Partner read failed')} />
+        ) : empty ? (
+          <p className="app-pline">{standing.t('Part empty')}</p>
         ) : (
           <>
             <SourceTable label={title} headers={[{ text: t('Asset') }, { text: t('Amount'), end: true }, ...valueHeads(t)]}>

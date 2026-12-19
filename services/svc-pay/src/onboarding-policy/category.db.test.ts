@@ -138,7 +138,7 @@ describe('business categories', () => {
       scopes: [...SESSION_SCOPES],
       mfa: true,
       tier: 'full',
-      expiresAt: new Date(Date.now() + 3_600_000),
+      expiresAt: new Date('2099-01-01T00:00:00Z'),
     };
     api = ns.createCaller({ principal, service: null, region: 'DE', requestId: 'r' });
   }, 120_000);

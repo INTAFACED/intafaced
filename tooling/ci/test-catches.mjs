@@ -337,6 +337,20 @@ export function casesFixed(file, src, ranges) {
 
 const gitIn = (dir) => (args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', maxBuffer: 1024 * 1024 * 1024 });
 
+export function regressionFixes(merged, history, since, now) {
+  const fixes = new Map(merged.filter((p) => p.bugs.length).map((p) => [p.number, p]));
+  // External: GitHub can hide a linked issue from the repository token. Recover only
+  // the identity of the fix. The original patch still decides which files and cases it protects.
+  for (const line of history.split('\n')) {
+    const match = /^\+\s*"[^"]+":\s*"(\S+) regression #(\d+) bug #(\d+)",?\s*$/.exec(line);
+    if (!match) continue;
+    const [, mergedAt, number, issue] = match;
+    const at = Date.parse(mergedAt);
+    if (at >= since && at <= now && !fixes.has(Number(number))) fixes.set(Number(number), { mergedAt, bugs: [Number(issue)] });
+  }
+  return fixes;
+}
+
 export async function collect({ repo, workflow = 'ci.yml', days = 90, now = Date.now(), cache = null, log = () => {}, git = gitIn('.') }) {
   const opt = { cache };
   if (cache) mkdirSync(cache, { recursive: true });
@@ -407,7 +421,18 @@ export async function collect({ repo, workflow = 'ci.yml', days = 90, now = Date
     }
   });
 
-  const fixes = new Map(merged.filter((p) => p.bugs.length).map((p) => [p.number, p]));
+  const history = git([
+    'log',
+    '--first-parent',
+    '--no-color',
+    '--format=',
+    '-U0',
+    `--since=${new Date(since).toISOString()}`,
+    'HEAD',
+    '--',
+    'tooling/ci/test-catches.json',
+  ]);
+  const fixes = regressionFixes(merged, history, since, now);
   const read = new Set();
   let fixed = 0;
   for (const p of testPatches(

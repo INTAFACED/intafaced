@@ -86,7 +86,7 @@ const writePrivate = (file, value) => {
   fs.renameSync(tmp, file);
 };
 
-export const INVITED_RECENT_MS = 24 * 3_600_000;
+export const INVITED_RECENT_MS = 3_600_000;
 const SEEN_EVERY_MS = 10 * 60_000;
 
 export function readInvited(file, { seenSince, seen } = {}) {
@@ -94,8 +94,8 @@ export function readInvited(file, { seenSince, seen } = {}) {
   const revoked = doc?.revoked ?? {};
   const tokens = Object.entries(doc?.tokens ?? {}).filter(([t]) => !Object.hasOwn(revoked, t));
   const front = seen ? (readJson(seen, {})?.tokens ?? {}) : {};
-  const on = (t, at) => seenSince === undefined || Date.parse(at) >= seenSince || Date.parse(front[t] ?? '') >= seenSince;
-  const kept = new Set(tokens.filter(([t, at]) => on(t, at)).map(([t]) => t));
+  const on = (t) => seenSince === undefined || Date.parse(front[t] ?? '') >= seenSince;
+  const kept = new Set(tokens.filter(([t]) => on(t)).map(([t]) => t));
   return withEmails(
     kept,
     Object.entries(doc?.emails ?? {})
@@ -300,7 +300,12 @@ async function sendOnTestnet({ gates, secrets, tokens, files, checkout }) {
     return testnetAddress({ embedded, connections });
   };
   try {
-    await testnetStep({ file: files.testnet, candidates, deps: { ...liveDeps(), walletOf }, log: (l) => console.log(l) });
+    await testnetStep({
+      file: files.testnet,
+      candidates,
+      deps: { ...liveDeps(), walletOf, userOf: (id) => users.find((u) => u.id === id) },
+      log: (l) => console.log(l),
+    });
   } catch (err) {
     console.log(`invited: testnet TEST USDC step stopped: ${err.message}`);
   }

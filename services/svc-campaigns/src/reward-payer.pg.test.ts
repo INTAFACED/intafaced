@@ -59,7 +59,7 @@ const A = 'operator-a';
 const B = 'operator-b';
 const ME = '00000000-0000-4000-8000-0000000000a1';
 const FUNDER = '00000000-0000-4000-8000-0000000000c3';
-const HOUR = 3_600_000;
+const BASE_NOW = new Date('2020-06-01T00:00:00.000Z');
 const CEILING: RewardCeiling = { perCampaign: parseAmount('15'), total: parseAmount('25') };
 const OURS = '0x00000000000000000000000000000000ce510001';
 const MY_WALLET = '0x1111111111111111111111111111111111111111';
@@ -88,8 +88,8 @@ const definition = (over: Partial<CampaignDefinitionInput> = {}): CampaignDefini
   name: `TEST paid campaign ${(names += 1)}`,
   type: 'task',
   rules: 'TEST rules',
-  startsAt: new Date(Date.now() - HOUR).toISOString(),
-  endsAt: new Date(Date.now() + 30 * 24 * HOUR).toISOString(),
+  startsAt: '2020-01-01T00:00:00.000Z',
+  endsAt: '2099-01-01T00:00:00.000Z',
   participation: { exclusions: [], regionScope: 'platform', restrictedRegions: null },
   budget: { asset: 'USDC', limit: '100' },
   limits: { perCustomer: { count: 100, periodSeconds: 86_400 }, totalRedemptions: null },
@@ -202,7 +202,7 @@ const wallets: VenueDepositSource = {
   wallets: async (forwarded) => (Object.keys(forwarded).length > 0 ? connected : null),
   deposits: async (owner) => {
     const list = venue.get(owner);
-    return list ? { venueId: VENUE, asOf: (clock ?? new Date()).toISOString(), deposits: list } : null;
+    return list ? { venueId: VENUE, asOf: (clock ?? BASE_NOW).toISOString(), deposits: list } : null;
   },
 };
 const FORWARDED = { 'x-intafaced-principal': 'TEST' };
@@ -321,7 +321,7 @@ if (!db) {
         rollbackWindowSeconds: 86_400,
         venueDeposits: wallets,
         rewardsPaidTo: rewardsPaidToWallet(db.sql),
-        now: () => clock ?? new Date(),
+        now: () => clock ?? BASE_NOW,
       });
       payer = new RewardPayer({
         sql: db.sql,
@@ -329,7 +329,7 @@ if (!db) {
         chain: world.chain,
         wallet: WALLET,
         postingEnabled: async () => posting,
-        now: () => clock ?? new Date(),
+        now: () => clock ?? BASE_NOW,
       });
     });
 
@@ -368,7 +368,7 @@ if (!db) {
       venue.get(MY_WALLET)!.push({ depositRef: '0xlater:0', asset: 'USDC', amount: '5', status: 'credited', seenAt: after });
       for (let i = 0; i < 3; i += 1) expect((await read()).steps.map((st) => st.done)).toEqual([1, 0]);
       expect(await events()).toHaveLength(1);
-      await tasks.onFill({ fillId: 'fill-deposit-1', userId: ME, marketId: 'm', side: 'buy', ts: new Date().toISOString() });
+      await tasks.onFill({ fillId: 'fill-deposit-1', userId: ME, marketId: 'm', side: 'buy', ts: after });
       expect((await read()).completed).toBe(2);
       expect(await events()).toHaveLength(2);
       const s = new CampaignService({ sql: db.sql, timeZone: () => 'UTC', participants });
@@ -394,7 +394,7 @@ if (!db) {
         },
       });
       const read = () => tasks.progress({ campaignId: c.id, accountId: ME, forwarded: FORWARDED });
-      const after = new Date(Date.now() + 1_000).toISOString();
+      const after = '2040-01-01T00:00:01.000Z';
       venue.set(MY_WALLET, [{ depositRef: '0xback:0', asset: 'USDC', amount: '10', status: 'credited', seenAt: after }]);
       expect((await read()).completed).toBe(0);
       venue.get(MY_WALLET)!.push({ depositRef: '0xmine:0', asset: 'USDC', amount: '1', status: 'credited', seenAt: after });
@@ -498,11 +498,12 @@ if (!db) {
         markets: null,
         timeZone: () => 'UTC',
         rollbackWindowSeconds: 86_400,
-        venueDeposits: { ...wallets, deposits: async () => ({ venueId: VENUE, asOf: new Date().toISOString(), deposits: venue }) },
+        now: () => new Date('2040-01-01T00:00:00.000Z'),
+        venueDeposits: { ...wallets, deposits: async () => ({ venueId: VENUE, asOf: '2040-01-01T00:00:00.000Z', deposits: venue }) },
         rewardsPaidTo: rewardsPaidToWallet(db.sql),
       });
-      await welcome.onSignUp({ userId: ME, eventId: `user.created:${ME}`, at: new Date(Date.now() - 60_000).toISOString() });
-      await welcome.onWelcomeEvent({ userId: ME, event: 'identity.verified', eventId: 'kyc-1', at: new Date().toISOString() });
+      await welcome.onSignUp({ userId: ME, eventId: `user.created:${ME}`, at: '2039-12-31T23:59:00.000Z' });
+      await welcome.onWelcomeEvent({ userId: ME, event: 'identity.verified', eventId: 'kyc-1', at: '2040-01-01T00:00:00.000Z' });
 
       const claim = await welcome.welcomeClaim({ accountId: ME, event: 'identity.verified', forwarded: FORWARDED });
       expect(claim).toMatchObject({ created: true, reward: { state: 'owed', amount: '5', owed: { txId: expect.any(String) } } });
@@ -521,7 +522,7 @@ if (!db) {
       expect(await payer.pass()).toEqual({ sent: 0, paid: 0 });
       expect(world.balances.get(MY_WALLET)).toBe(5_000_000n);
 
-      venue = [{ depositRef: '84532:0xback:0', asset: 'USDC', amount: '5', status: 'credited', seenAt: new Date().toISOString() }];
+      venue = [{ depositRef: '84532:0xback:0', asset: 'USDC', amount: '5', status: 'credited', seenAt: '2040-01-01T00:00:01.000Z' }];
       const list = await welcome.welcomeChecklist({ accountId: ME, forwarded: FORWARDED });
       expect(list.deposit).toMatchObject({ source: 'read' });
       expect(list.tasks.find((t) => t.event === 'pay.deposit')).toMatchObject({ state: 'open', doneAt: null, record: null });
@@ -529,7 +530,7 @@ if (!db) {
         code: 'campaigns.tasks_incomplete',
       });
       expect(await db.sql`SELECT 1 FROM campaigns.welcome_events WHERE account_id = ${ME} AND event = 'pay.deposit'`).toHaveLength(0);
-      const own = new Date().toISOString();
+      const own = '2040-01-01T00:00:02.000Z';
       venue = [...venue, { depositRef: '84532:0xown:0', asset: 'USDC', amount: '1', status: 'credited', seenAt: own }];
       const ticked = await welcome.welcomeChecklist({ accountId: ME, forwarded: FORWARDED });
       expect(ticked.tasks.find((t) => t.event === 'pay.deposit')).toMatchObject({ state: 'done', doneAt: own });
@@ -589,7 +590,7 @@ if (!db) {
       await payer.pass();
       expect(world.transfers).toEqual([]);
       expect(await recordOf(reward.rewardKey)).toMatchObject({ state: 'owed', status: 'on_hold' });
-      clock = new Date(Date.now() + 2 * HOUR);
+      clock = new Date('2090-01-01T00:00:00.000Z');
       await tasks.releaseHolds();
       await payer.pass();
       expect(await recordOf(reward.rewardKey)).toMatchObject({ state: 'paid' });
@@ -739,7 +740,7 @@ if (!db) {
       await payer.pass();
       world.chain.send = send;
       expect(await recordOf(reward.rewardKey)).toMatchObject({ state: 'owed' });
-      clock = new Date(Date.now() + 2 * 60_000);
+      clock = new Date('2090-01-01T00:00:00.000Z');
       await payer.pass();
       await payer.pass();
       expect(world.transfers).toEqual([]);
@@ -759,7 +760,7 @@ if (!db) {
       world.mode.throwAfterTaking = true;
       expect(await payer.pass()).toEqual({ sent: 1, paid: 0 });
       expect(world.pending).toHaveLength(1);
-      clock = new Date(Date.now() + 2 * 60_000);
+      clock = new Date('2090-01-01T00:00:00.000Z');
       await payer.pass();
       world.mine();
       await payer.pass();
@@ -791,7 +792,7 @@ if (!db) {
         chain: world.chain,
         wallet: WALLET,
         postingEnabled: async () => posting,
-        now: () => new Date(Date.now() + 2 * 60_000),
+        now: () => new Date('2090-01-01T00:00:00.000Z'),
       });
       await second.pass();
       release();

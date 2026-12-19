@@ -114,10 +114,13 @@ export function attach(readDir, picDir) {
     if (p) meta.pictures[norm(s)] = { file: p.file.slice(p.file.lastIndexOf('/results/') + 9), run: p.run, path: p.file };
   }
   writeFileSync(join(readDir, 'meta.json'), JSON.stringify(meta));
-  for (const [d, steps] of [
+  const targets = [
     [readDir, meta.required],
     [join(readDir, 'second'), meta.secondRequired],
-  ]) {
+    ...(meta.chunks ?? []).map((steps, i) => [join(readDir, 'chunks', String(i)), steps]),
+    ...(meta.secondChunks ?? []).map((steps, i) => [join(readDir, 'second', 'chunks', String(i)), steps]),
+  ];
+  for (const [d, steps] of targets) {
     const f = join(d, 'prompt.txt');
     if (!existsSync(f) || !steps.length) continue;
     const prompt = readFileSync(f, 'utf8');
@@ -144,7 +147,18 @@ function unpack(repo, artifact, dir) {
   });
 }
 
-const shards = (repo, run) => api(`repos/${repo}/actions/runs/${run.id}/artifacts?per_page=100`).artifacts ?? [];
+export function listArtifacts(repo, run, get = api) {
+  const out = [];
+  for (let page = 1; ; page++) {
+    const res = get(`repos/${repo}/actions/runs/${run.id}/artifacts?per_page=100&page=${page}`);
+    const batch = res?.artifacts ?? [];
+    out.push(...batch);
+    if (batch.length < 100 || (typeof res?.total_count === 'number' && out.length >= res.total_count)) break;
+  }
+  return out;
+}
+
+const shards = (repo, run) => listArtifacts(repo, run);
 
 export function fetchRun(repo, run, picDir, { list = shards, get = unpack, wait = pause, log = console.error } = {}) {
   const into = join(picDir, `${run.id}-${run.run_attempt ?? 1}`);

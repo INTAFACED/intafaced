@@ -184,7 +184,11 @@ function serve(root: ReturnType<typeof router>, records: readonly ProcedureRecor
     err instanceof TRPCError ? err : new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: String(err) });
   const ZERO = '0x0000000000000000000000000000000000000000' as const;
   const chainReads = router({
-    escrow: createEscrowRouter({ chain: noChain, setting: () => ({ chainId: 31337, escrow: null, mainnet: false }), toTrpcError }),
+    escrow: createEscrowRouter({
+      chain: noChain,
+      setting: () => ({ chainId: 31337, escrow: null, judge: null, mainnet: false }),
+      toTrpcError,
+    }),
     venue: createVenueFundsRouter({ chain: noChain, venue: () => null, toTrpcError }),
     lending: createLendingRouter({ chain: noChain, market: () => null, toTrpcError }),
     contract: createContractSourceRouter({ chain: noChain, sources: [], toTrpcError }),

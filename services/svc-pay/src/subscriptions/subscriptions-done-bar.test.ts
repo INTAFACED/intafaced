@@ -53,7 +53,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: ['pay:read', 'pay:write'],
     tier: 'full',
     mfa: true,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date('2099-01-01T00:00:00Z'),
     ...overrides,
   } as Principal;
 }
@@ -137,7 +137,7 @@ describe('pay.subscriptions Done bar PG-hard', () => {
     `,
     );
     ledger = new MemoryLedger();
-    card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
+    card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300, now: () => new Date('2026-06-01T00:00:00.000Z') });
     opened = [];
     failOn = new Set();
     clock = JAN;
@@ -181,6 +181,7 @@ describe('pay.subscriptions Done bar PG-hard', () => {
   function build(): { subs: SubscriptionService } {
     let subs: SubscriptionService;
     pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([card]), {
+      now: () => new Date('2026-06-01T00:00:00.000Z'),
       defaultFeeBps: 250,
       afterPaymentEvent: async (event) => {
         if (event.type === 'payment.captured') await subs.markExecutionSettledForPayment(event.payment.id);
@@ -194,12 +195,11 @@ describe('pay.subscriptions Done bar PG-hard', () => {
   }
 
   async function settleLanded(paymentId: string): Promise<void> {
-    for (let attempt = 0; attempt < 100; attempt++) {
+    for (let attempt = 0; attempt < 2_000; attempt++) {
       const rows = await sql<Array<{ status: string }>>`
         SELECT status FROM pay.subscription_executions WHERE payment_id = ${paymentId}
       `;
       if (rows.length === 0 || rows[0]!.status === 'settled') return;
-      await new Promise((resolve) => setTimeout(resolve, 20));
     }
     throw new Error(`capture watch did not settle ${paymentId}`);
   }
@@ -207,7 +207,7 @@ describe('pay.subscriptions Done bar PG-hard', () => {
   async function payInvoice(paymentId: string, amount: string): Promise<void> {
     const payment = await pay.authorize(paymentId);
     const body = JSON.stringify({ id: `evt_${paymentId}`, type: 'captured', ref: payment.railRef, amount });
-    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const timestamp = Math.floor(Date.parse('2026-06-01T00:00:00.000Z') / 1000).toString();
     await pay.handleWebhook('card-sandbox', {
       body,
       headers: {

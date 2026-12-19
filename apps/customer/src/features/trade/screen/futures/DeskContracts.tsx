@@ -9,7 +9,6 @@ import { useVenueRead } from '../../venue/shared-read';
 import type { VenueIntent, VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import {
-  DeskSigningContext,
   WalletBar,
   heldKeys,
   reloadVenueAccount,
@@ -20,7 +19,7 @@ import {
   type ActionResult,
   type RunAction,
 } from '../../venue/VenueKit';
-import { ApproveDeskSheet, VenueSessionPanel, useDeskSession } from '../../venue/VenueSession';
+import { ApproveDeskSheet, DeskSessionScope, VenueSessionPanel, useDeskSession } from '../../venue/VenueSession';
 import { betaRooms } from '../../../../app/beta-volt';
 import { ChartLookContext } from '../../../charts';
 import { DeskEmpty } from '../perps/desk-empty';
@@ -53,7 +52,7 @@ import {
   type AccountRowBase,
   preloadBlotter,
 } from './desk-reads';
-import { MarginStep, MarketMarginStep } from './VenueFuturesDesk';
+import { MarketMarginStep } from './VenueFuturesDesk';
 
 const AllVenuesPositions = lazyPart(() => import('../../positions/AllVenuesPositions').then((m) => ({ default: m.AllVenuesPositions })));
 const VenueAccountPanel = lazyPart(() => import('./VenueAccount').then((m) => ({ default: m.VenueAccount })));
@@ -215,9 +214,8 @@ export function Contracts({
         {owner ? <WalletBar /> : null}
         {owner ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
         {owner && market.marginAccount?.known ? (
-          <MarketMarginStep key={`mm:${market.symbol}`} market={market} owner={owner} run={run} test={status.test} />
+          <MarketMarginStep key={`mm:${market.symbol}`} market={market} owner={owner} run={run} />
         ) : null}
-        {owner ? <MarginStep key={market.symbol} market={market} owner={owner} run={run} test={status.test} disabled={false} /> : null}
         {owner ? <TicketBalances owner={owner} market={market} status={status} hidden={hideBalances} /> : null}
       </div>
     );
@@ -250,14 +248,14 @@ export function Contracts({
   );
   const specs = (
     <div className="lt-stack">
-      <ContractStrip market={market} test={status.test} />
+      <ContractStrip market={market} />
       <GatedList status={status} />
-      <MarketRules market={market} venueName={status.venue.displayName} test={status.test} />
-      <VenueTiers market={market} venueName={status.venue.displayName} test={status.test} />
+      <MarketRules market={market} venueName={status.venue.displayName} />
+      <VenueTiers market={market} venueName={status.venue.displayName} />
     </div>
   );
   return (
-    <DeskSigningContext.Provider value={session.signing}>
+    <DeskSessionScope session={session} owner={owner} status={status}>
       <FrameHost
         frame={frame}
         parts={{
@@ -288,7 +286,6 @@ export function Contracts({
           recentOrders: owner ? (
             <RecentOrdersRead
               owner={owner}
-              test={status.test}
               panel={{ venueName: status.venue.displayName, asset: market.baseAsset, onTrade: toTicketField, placeAgain }}
             />
           ) : null,
@@ -297,7 +294,7 @@ export function Contracts({
         }}
       />
       {fillSounds}
-    </DeskSigningContext.Provider>
+    </DeskSessionScope>
   );
 }
 

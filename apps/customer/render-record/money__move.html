@@ -1,7 +1,7 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell" tabindex="-1">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
@@ -15,8 +15,10 @@
 </a>
 <nav aria-label="Main navigation">
 <a href="/home">Home</a>
+<a href="/trade">Trade</a>
 <a href="/money" aria-current="page">Money</a>
 <a href="/uc/account">Account</a>
+<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
 <span class="app-topbar-l__space">
 </span>
@@ -40,11 +42,6 @@
 <span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
 </span>
 </button>
-<a class="app-key app-key--lime" href="/trade/futures">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>Trade</a>
 <div class="tb-account">
 <button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">TE</span>
@@ -63,25 +60,17 @@
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
 <div data-testid="if-money" data-unit="USD" data-source="server">
-<div class="lt-room" data-template="overview" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Money</h1>
-</div>
-</header>
-<div class="lt-body">
-<div class="lt-grid lt-grid-main-side">
-<div class="lt-col-main">
-<section class="lt-region" data-region="hero" data-reserve="" style="--lt-reserve: 3;" aria-label="Balance">
-<div data-testid="money-head" class="lt-stack">
-<div data-testid="money-label" class="lt-actions">
-<span class="lt-hint">Est. total value</span>
-<button aria-label="Hide balances" type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-eye" aria-hidden="true">
-<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0">
+<div data-system="app" class="app-shell app-scope">
+<h1 class="app-sr">Money</h1>
+<div class="app-statement">
+<section aria-label="Balance" class="app-amount app-wealth">
+<div data-testid="money-head" class="app-balance-stack">
+<div data-testid="money-label" class="app-balance__label">
+<span class="app-label app-t2">Est. total value</span>
+<button type="button" class="app-iconkey" aria-label="Hide balances" aria-pressed="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6z">
 </path>
-<circle cx="12" cy="12" r="3">
-</circle>
 </svg>
 </button>
 <span class="lit-tip" data-side="end">
@@ -154,76 +143,100 @@
 </span>
 </p>
 </div>
-</section>
-<section class="lt-region" data-region="actions" aria-label="Actions">
-<nav data-testid="money-actions" class="lt-actions" aria-label="Actions">
-<a class="lt-button lt-button-primary" data-variant="primary" href="/trade/buy?side=buy">Buy</a>
-<a class="lt-button lt-button-secondary" data-variant="secondary" href="/trade/buy?side=sell">Sell</a>
-<a class="lt-button lt-button-secondary" data-variant="secondary" href="/trade/convert">Convert</a>
-<a class="lt-button lt-button-secondary" data-variant="secondary" href="/pay/send">Send</a>
-<a class="lt-button lt-button-secondary" data-variant="secondary" href="/pay/receive">Receive</a>
+<nav data-testid="money-actions" aria-label="Actions">
+<div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="Actions">
+<a class="app-act--lime" href="/trade/buy?side=buy">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
+</path>
+</svg>
+<span>Buy</span>
+</a>
+<a href="/trade/buy?side=sell">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 15.5V4.5M7.5 9 12 4.5 16.5 9M5 19.5h14">
+</path>
+</svg>
+<span>Sell</span>
+</a>
+<a href="/trade/convert">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 8h15l-3.5-3.5M20 16H5l3.5 3.5">
+</path>
+</svg>
+<span>Convert</span>
+</a>
+<a href="/pay/send">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 17.5 17.5 6.5M9.5 6.5h8v8">
+</path>
+</svg>
+<span>Send</span>
+</a>
+<a href="/pay/receive">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
+</path>
+</svg>
+<span>Receive</span>
+</a>
+</div>
 </nav>
 </section>
-<section class="lt-region" data-region="sections" aria-label="Activity">
-<div class="lt-stack">
-<label class="lt-field">
-<span id="_r_5_-label">Accounts shown</span>
-<select aria-labelledby="_r_5_-label">
+<aside class="lt-stack">
+<span class="app-pick app-pick--select">Accounts shown<b>All accounts</b>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m6 9.5 6 6 6-6">
+</path>
+</svg>
+<select aria-label="Accounts shown">
 <option value="combined">All accounts</option>
 <option value="main">Main account</option>
 <option value="s1">Rent</option>
 <option value="s2">Long term</option>
 </select>
-</label>
-<section data-testid="money-alloc" class="lt-stack" aria-label="Where your money is">
-<div class="lit-segmented" role="group" aria-label="Group by">
-<button type="button" aria-pressed="true">Coin</button>
-<button type="button" aria-pressed="false">Kind</button>
-<button type="button" aria-pressed="false">Place</button>
+</span>
+<section data-testid="money-alloc" aria-label="Where your money is">
+<div class="app-chips" role="group" aria-label="Group by">
+<button type="button" class="app-chip" aria-pressed="true">Coin</button>
+<button type="button" class="app-chip" aria-pressed="false">Kind</button>
+<button type="button" class="app-chip" aria-pressed="false">Place</button>
 </div>
 <div data-testid="money-alloc__legend" aria-hidden="true">
-<figure class="lt-parts" aria-label="Share of your total by coin">
-<div class="lt-parts-bar" aria-hidden="true">
-<span data-part="0" style="flex-grow: 0.543286;">
-</span>
-<span data-part="1" style="flex-grow: 0.328475;">
-</span>
-<span data-part="2" style="flex-grow: 0.12819;">
-</span>
-<span data-part="3" style="flex-grow: 0.000049;">
-</span>
+<div class="app-split" role="group" aria-label="Share of your total by coin">
+<div class="app-split__bar" aria-hidden="true">
+<i style="--app-share: 54.328556238871265%;">
+</i>
+<i style="--app-share: 32.847544192414986%;">
+</i>
+<i style="--app-share: 12.81895441099356%;">
+</i>
+<i style="--app-share: 0.0049451577201874005%;">
+</i>
 </div>
-<ul class="lt-parts-list">
-<li data-group="BTC">
-<span class="lt-parts-swatch" data-part="0" aria-hidden="true">
-</span>
-<span>BTC</span>
-<span class="lt-parts-value" dir="ltr" data-ltr="">54.33%</span>
+<ul class="app-split__legend">
+<li data-split="BTC" data-group="BTC">
+<i aria-hidden="true">
+</i>BTC<span class="app-num">54.33%</span>
 </li>
-<li data-group="USDT">
-<span class="lt-parts-swatch" data-part="1" aria-hidden="true">
-</span>
-<span>USDT</span>
-<span class="lt-parts-value" dir="ltr" data-ltr="">32.85%</span>
+<li data-split="USDT" data-group="USDT">
+<i aria-hidden="true">
+</i>USDT<span class="app-num">32.85%</span>
 </li>
-<li data-group="ETH">
-<span class="lt-parts-swatch" data-part="2" aria-hidden="true">
-</span>
-<span>ETH</span>
-<span class="lt-parts-value" dir="ltr" data-ltr="">12.82%</span>
+<li data-split="ETH" data-group="ETH">
+<i aria-hidden="true">
+</i>ETH<span class="app-num">12.82%</span>
 </li>
-<li data-group="DOGE">
-<span class="lt-parts-swatch" data-part="3" aria-hidden="true">
-</span>
-<span>DOGE</span>
-<span class="lt-parts-value" dir="ltr" data-ltr="">&lt;0.01%</span>
+<li data-split="DOGE" data-group="DOGE">
+<i aria-hidden="true">
+</i>DOGE<span class="app-num">&lt;0.01%</span>
 </li>
 </ul>
-</figure>
 </div>
-<div class="lt-sr">
+</div>
+<div class="app-sr">
 <table>
-<caption class="lt-sr">Share of your total by coin</caption>
+<caption class="app-sr">Share of your total by coin</caption>
 <thead>
 <tr>
 <th scope="col">Group</th>
@@ -251,6 +264,72 @@
 </table>
 </div>
 </section>
+<section id="movers" data-testid="money-card" class="lt-stack" aria-labelledby="money-movers-title">
+<header data-testid="money-card__head" class="lt-title-row">
+<h2 id="money-movers-title">Best and worst today</h2>
+<span class="lt-hint">Today</span>
+</header>
+<p class="lt-hint">Price moves of the coins you hold, from the same prices as your total. Not profit and loss.</p>
+<div class="lt-figures">
+<div class="lt-stack" data-side="best">
+<h3>Best</h3>
+<ol class="lt-rows">
+<li data-asset="BTC">
+<span class="lt-actions">
+<span class="app-coin" data-asset="BTC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
+</span>
+<span>BTC</span>
+<span data-slot="change-text">
+<span class="lit-change" data-dir="up">
+<span class="lt-arrow lt-arrow-up" aria-hidden="true" data-arrow="up">
+</span> <span class="lit-sr">up </span>
+<span dir="ltr" data-ltr="">$181.24 (2.75%)</span>
+</span>
+</span>
+</span>
+</li>
+<li data-asset="ETH">
+<span class="lt-actions">
+<span class="app-coin" data-asset="ETH" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/eth.svg">
+</span>
+<span>ETH</span>
+<span data-slot="change-text">
+<span class="lit-change" data-dir="up">
+<span class="lt-arrow lt-arrow-up" aria-hidden="true" data-arrow="up">
+</span> <span class="lit-sr">up </span>
+<span dir="ltr" data-ltr="">$25.05 (1.59%)</span>
+</span>
+</span>
+</span>
+</li>
+</ol>
+</div>
+<div class="lt-stack" data-side="worst">
+<h3>Worst</h3>
+<ol class="lt-rows">
+<li data-asset="DOGE">
+<span class="lt-actions">
+<span class="app-coin" data-asset="DOGE" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/doge.svg">
+</span>
+<span>DOGE</span>
+<span data-slot="change-text">
+<span class="lit-change" data-dir="down">
+<span class="lt-arrow lt-arrow-down" aria-hidden="true" data-arrow="down">
+</span> <span class="lit-sr">down </span>
+<span dir="ltr" data-ltr="">$0.03 (4.94%)</span>
+</span>
+</span>
+</span>
+</li>
+</ol>
+</div>
+</div>
+</section>
+</aside>
+<div class="lt-stack">
 <section id="cash" data-testid="money-card" class="lt-stack" aria-labelledby="money-cash-title">
 <header data-testid="money-card__head" class="lt-title-row">
 <h2 id="money-cash-title">Cash</h2>
@@ -278,13 +357,13 @@
 <tr data-testid="money-row" data-asset="USDT">
 <td data-label="Coin">
 <span class="lt-cell-name">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="USDT" data-size="md">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/usdt.svg">
+<span class="app-coin" data-asset="USDT" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/usdt.svg">
 </span>
 <span data-testid="money-coin__text">
 <span>
 <span>USDT</span>
-<span data-col="share">· 32.8%</span>
+<span data-col="share">· 32.85%</span>
 </span>
 <span class="lt-hint">Tether</span>
 </span>
@@ -353,13 +432,13 @@
 <tr data-testid="money-row" data-asset="BTC">
 <td data-label="Coin">
 <span class="lt-cell-name">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="BTC" data-size="md">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/btc.svg">
+<span class="app-coin" data-asset="BTC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
 </span>
 <span data-testid="money-coin__text">
 <span>
 <span>BTC</span>
-<span data-col="share">· 54.3%</span>
+<span data-col="share">· 54.33%</span>
 </span>
 <span class="lt-hint">Bitcoin</span>
 </span>
@@ -406,13 +485,13 @@
 <tr data-testid="money-row" data-asset="ETH">
 <td data-label="Coin">
 <span class="lt-cell-name">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="ETH" data-size="md">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/eth.svg">
+<span class="app-coin" data-asset="ETH" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/eth.svg">
 </span>
 <span data-testid="money-coin__text">
 <span>
 <span>ETH</span>
-<span data-col="share">· 12.8%</span>
+<span data-col="share">· 12.82%</span>
 </span>
 <span class="lt-hint">Ethereum</span>
 </span>
@@ -459,7 +538,7 @@
 <tr data-testid="money-row" data-asset="ZED">
 <td data-label="Coin">
 <span class="lt-cell-name">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="ZED" data-size="md" data-fallback="lettered">Z</span>
+<span class="app-coin app-coin--none" data-asset="ZED" data-fallback="lettered" aria-hidden="true">Z</span>
 <span data-testid="money-coin__text">
 <span>
 <span>ZED</span>
@@ -500,27 +579,23 @@
 </tbody>
 </table>
 </div>
-<details data-testid="money-small" class="lit-fold">
-<summary>
-<span data-part="title">Small balances <span class="lt-hint">1 coin under $1</span>
-</span>
-<span data-part="mark" aria-hidden="true">
-</span>
+<details data-testid="money-small" class="app-moneyfold">
+<summary>Small balances <span class="app-label app-t2">1 coin under $1</span>
 </summary>
-<div data-part="body">
+<div>
 <div data-testid="money-table" class="lt-table-scroll" role="region" tabindex="0" aria-label="Small balances">
 <table class="lt-table">
 <tbody>
 <tr data-testid="money-row" data-asset="DOGE">
 <td data-label="Coin">
 <span class="lt-cell-name">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="DOGE" data-size="md">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/doge.svg">
+<span class="app-coin" data-asset="DOGE" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/doge.svg">
 </span>
 <span data-testid="money-coin__text">
 <span>
 <span>DOGE</span>
-<span data-col="share">· 0.0%</span>
+<span data-col="share">· &lt;0.01%</span>
 </span>
 </span>
 </span>
@@ -539,7 +614,7 @@
 <span class="lit-change" data-dir="down">
 <span class="lt-arrow lt-arrow-down" aria-hidden="true" data-arrow="down">
 </span> <span class="lit-sr">down </span>
-<span dir="ltr" data-ltr="">$0.0321 (4.94%)</span>
+<span dir="ltr" data-ltr="">$0.03 (4.94%)</span>
 </span>
 </span>
 </td>
@@ -587,8 +662,8 @@
 <tr data-coin="BTC">
 <td>
 <span class="lt-actions">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="BTC" data-size="sm">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/btc.svg">
+<span class="app-coin" data-asset="BTC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
 </span>
 <span>BTC</span>
 </span>
@@ -599,8 +674,8 @@
 <tr data-coin="USDT">
 <td>
 <span class="lt-actions">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="USDT" data-size="sm">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/usdt.svg">
+<span class="app-coin" data-asset="USDT" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/usdt.svg">
 </span>
 <span>USDT</span>
 </span>
@@ -611,8 +686,8 @@
 <tr data-coin="ETH">
 <td>
 <span class="lt-actions">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="ETH" data-size="sm">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/eth.svg">
+<span class="app-coin" data-asset="ETH" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/eth.svg">
 </span>
 <span>ETH</span>
 </span>
@@ -623,8 +698,8 @@
 <tr data-coin="DOGE">
 <td>
 <span class="lt-actions">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="DOGE" data-size="sm">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/doge.svg">
+<span class="app-coin" data-asset="DOGE" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/doge.svg">
 </span>
 <span>DOGE</span>
 </span>
@@ -635,7 +710,7 @@
 <tr data-coin="ZED">
 <td>
 <span class="lt-actions">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="ZED" data-size="sm" data-fallback="lettered">Z</span>
+<span class="app-coin app-coin--none" data-asset="ZED" data-fallback="lettered" aria-hidden="true">Z</span>
 <span>ZED</span>
 </span>
 </td>
@@ -645,16 +720,20 @@
 </tbody>
 </table>
 </section>
-<section data-testid="money-card" class="lt-stack" aria-label="What you hold, then and now">
-<header data-testid="money-card__head" class="lt-title-row">
-<h2>What you hold, then and now</h2>
-</header>
-<div class="lit-segmented" role="group" aria-label="Compare with">
-<button type="button" aria-pressed="false">24 hours ago</button>
-<button type="button" aria-pressed="true">7 days ago</button>
-<button type="button" aria-pressed="false">30 days ago</button>
+<div data-testid="money-card">
+<section class="app-panel" aria-label="What you hold, then and now">
+<div class="app-panel__head">
+<h2 class="app-head">What you hold, then and now</h2>
 </div>
-<table data-testid="money-table" class="lt-table" aria-label="What you held, 14 Oct, 12:00 and Yesterday, 12:00">
+<div class="app-panel__tools">
+<div class="app-chips" role="group" aria-label="Compare with">
+<button type="button" class="app-chip" aria-pressed="false">24 hours ago</button>
+<button type="button" class="app-chip" aria-pressed="true">7 days ago</button>
+<button type="button" class="app-chip" aria-pressed="false">30 days ago</button>
+</div>
+</div>
+<div class="app-sourcetab">
+<table data-testid="money-table" class="app-table" aria-label="What you held, 14 Oct, 12:00 and Yesterday, 12:00">
 <thead>
 <tr>
 <th scope="col">Coin</th>
@@ -686,8 +765,10 @@
 </tr>
 </tbody>
 </table>
-<p data-testid="money-note" class="lt-hint">Your main account and spaces together. Each end is valued at the last closed price then; USDT and USDC count as 1 USD. Moves between your own accounts cancel out.</p>
+</div>
+<p data-testid="money-note" class="app-pline">Your main account and spaces together. Each end is valued at the last closed price then; USDT and USDC count as 1 USD. Moves between your own accounts cancel out.</p>
 </section>
+</div>
 <section id="accounts" data-testid="money-card" class="lt-stack" aria-labelledby="money-accounts-title">
 <header data-testid="money-card__head" class="lt-title-row">
 <h2 id="money-accounts-title">Your spaces</h2>
@@ -696,8 +777,8 @@
 <ul class="lt-rows">
 <li data-testid="money-accounts__row">
 <span class="lt-actions">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="USDT" data-size="md">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/usdt.svg">
+<span class="app-coin" data-asset="USDT" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/usdt.svg">
 </span>
 <span>Rent</span>
 <span data-slot="amount" dir="ltr">300 USDT</span>
@@ -705,8 +786,8 @@
 </li>
 <li data-testid="money-accounts__row">
 <span class="lt-actions">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="BTC" data-size="md">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/btc.svg">
+<span class="app-coin" data-asset="BTC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
 </span>
 <span>Long term</span>
 <span data-slot="amount" dir="ltr">0.04 BTC</span>
@@ -714,6 +795,12 @@
 </li>
 </ul>
 </section>
+<a data-testid="money-trade-history-link" class="lt-row-link" href="/money/activity?view=trades">
+<span class="lt-stack">
+<span>Trade history</span>
+<span class="lt-hint">Every fill with its fee and realised result, and a CSV file</span>
+</span>
+</a>
 <a data-testid="money-pnl-link" class="lt-row-link" href="/money/pnl">
 <span class="lt-stack">
 <span>Profit and loss</span>
@@ -721,89 +808,18 @@
 </span>
 </a>
 </div>
-</section>
-</div>
-<div class="lt-col-side">
-<section class="lt-region" data-region="watching" aria-label="Watching">
-<section id="movers" data-testid="money-card" class="lt-stack" aria-labelledby="money-movers-title">
-<header data-testid="money-card__head" class="lt-title-row">
-<h2 id="money-movers-title">Best and worst today</h2>
-<span class="lt-hint">Today</span>
-</header>
-<p class="lt-hint">Price moves of the coins you hold, from the same prices as your total. Not profit and loss.</p>
-<div class="lt-figures">
-<div class="lt-stack" data-side="best">
-<h3>Best</h3>
-<ol class="lt-rows">
-<li data-asset="BTC">
-<span class="lt-actions">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="BTC" data-size="sm">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/btc.svg">
-</span>
-<span>BTC</span>
-<span data-slot="change-text">
-<span class="lit-change" data-dir="up">
-<span class="lt-arrow lt-arrow-up" aria-hidden="true" data-arrow="up">
-</span> <span class="lit-sr">up </span>
-<span dir="ltr" data-ltr="">$181.24 (2.75%)</span>
-</span>
-</span>
-</span>
-</li>
-<li data-asset="ETH">
-<span class="lt-actions">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="ETH" data-size="sm">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/eth.svg">
-</span>
-<span>ETH</span>
-<span data-slot="change-text">
-<span class="lit-change" data-dir="up">
-<span class="lt-arrow lt-arrow-up" aria-hidden="true" data-arrow="up">
-</span> <span class="lit-sr">up </span>
-<span dir="ltr" data-ltr="">$25.05 (1.59%)</span>
-</span>
-</span>
-</span>
-</li>
-</ol>
-</div>
-<div class="lt-stack" data-side="worst">
-<h3>Worst</h3>
-<ol class="lt-rows">
-<li data-asset="DOGE">
-<span class="lt-actions">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="DOGE" data-size="sm">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/doge.svg">
-</span>
-<span>DOGE</span>
-<span data-slot="change-text">
-<span class="lit-change" data-dir="down">
-<span class="lt-arrow lt-arrow-down" aria-hidden="true" data-arrow="down">
-</span> <span class="lit-sr">down </span>
-<span dir="ltr" data-ltr="">$0.03 (4.94%)</span>
-</span>
-</span>
-</span>
-</li>
-</ol>
-</div>
-</div>
-</section>
-</section>
-</div>
-</div>
 </div>
 </div>
 </div>
 <div data-system="app" class="app-shell app-scope">
+<div data-focus-sheet="v2-solid">
 <div class="app-veil" data-layer="sheet" aria-hidden="true">
 </div>
-<section class="app-sheet" role="dialog" aria-modal="true" aria-labelledby="_r_6_">
+<section class="app-sheet" role="dialog" aria-modal="true" aria-labelledby="_r_5_" data-test-mode="true">
 <div class="app-sheet__grab" aria-hidden="true">
 </div>
 <div class="app-sheet__head">
-<h2 class="app-head" id="_r_6_">Move money</h2>
-<span class="app-tag app-tag--test">TEST</span>
+<h2 class="app-head" id="_r_5_">Move money</h2>
 <button type="button" class="app-iconkey" aria-label="Close">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m6.5 6.5 11 11M17.5 6.5l-11 11">
@@ -837,6 +853,7 @@
 </section>
 </div>
 </div>
+</div>
 </main>
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
@@ -844,7 +861,7 @@
 <path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
 </path>
 </svg>Home</a>
-<a href="/trade/futures">
+<a href="/trade">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>

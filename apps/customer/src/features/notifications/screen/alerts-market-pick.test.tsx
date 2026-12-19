@@ -3,12 +3,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../session/session', async (original) => {
-  const real = await original<typeof import('../../session')>();
-  return { ...real, useSession: () => ({ ...real.useSession(), mode: 'Personal', userId: 'u1' }) };
-});
-
-import { SessionProvider } from '../../session';
+import { TestSessionProvider } from '../../session';
+import { createApiClient } from '../../../shared/api';
 import AlertsPage from './AlertsPage';
 
 const listed = (id: string, base: string, patch: Record<string, unknown> = {}) => ({
@@ -84,9 +80,9 @@ describe('the price alert form’s market', () => {
   it('offers only markets that take an order now, and shows the chosen one’s last price and best bid and ask', async () => {
     act(() =>
       root.render(
-        <SessionProvider>
+        <TestSessionProvider value={{ mode: 'Personal', userId: 'u1', api: createApiClient() }}>
           <AlertsPage />
-        </SessionProvider>,
+        </TestSessionProvider>,
       ),
     );
     await settle();

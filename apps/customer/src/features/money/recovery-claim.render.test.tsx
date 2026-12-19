@@ -40,11 +40,7 @@ const api = {
     ]);
   },
 };
-vi.mock('../session', async (original) => ({
-  ...(await original<typeof import('../session')>()),
-  useSession: () => ({ userId: HEIR, api }),
-}));
-
+import { TestSessionProvider } from '../session';
 import { RecoveryClaim } from './RecoveryClaim';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -86,15 +82,30 @@ const openAnswer = (message = recoveryClaimMessage({ userId: OWNER, heirUserId: 
   },
 });
 
-const settle = () => act(() => new Promise<void>((resolve) => setImmediate(resolve)));
+const settle = () =>
+  act(async () => {
+    await Promise.resolve();
+  });
 async function settleUntil(done: () => boolean) {
-  for (const started = Date.now(); !done() && Date.now() - started < 5000;) await settle();
+  await vi.waitFor(
+    async () => {
+      await settle();
+      expect(done()).toBe(true);
+    },
+    { timeout: 5000, interval: 5 },
+  );
 }
 async function show(list: unknown) {
   world.estates = { ok: true, data: { estates: list } };
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<RecoveryClaim />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider value={{ userId: HEIR, api }}>
+        <RecoveryClaim />
+      </TestSessionProvider>,
+    ),
+  );
   await settle();
 }
 const valueOf = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;

@@ -105,7 +105,7 @@
   inline-size: 100%;
   border-collapse: collapse;
 }
-.app-matrix th {
+.app-matrix thead th {
   block-size: var(--app-row-receipt);
   padding: 0 var(--app-sp-1);
   font-size: var(--app-t-label);
@@ -126,10 +126,11 @@
   text-align: start;
   padding-inline-start: var(--app-pad);
 }
+/* a category's name wraps when its column is narrow (a 4-of-12 column on a 1024px laptop, #16050) */
 .app-matrix tbody th {
   font-size: var(--app-t-body);
+  font-weight: var(--app-w-body);
   color: var(--app-text-1);
-  white-space: nowrap;
 }
 .app-matrix td:last-child,
 .app-matrix th:last-child {
@@ -229,7 +230,7 @@
 
 /* API keys (/uc/safe/api-keys): the key table keeps every column the journeys read, so a narrow window scrolls it
    inside its panel rather than pushing the page wide; long words (permissions, addresses, a revoke reason) wrap */
-.app-keys {
+[data-room='api-keys'] .app-keys {
   overflow-x: auto;
 }
 /* the API keys Usage strip: three labels on a phone wrap at large text rather than cut */
@@ -468,10 +469,10 @@
 [data-room='security'] .app-row > .app-key {
   position: relative;
   flex: none;
-  min-inline-size: 0;
+  min-inline-size: var(--app-hit);
   padding-inline: 0;
   block-size: auto;
-  min-block-size: var(--app-row-receipt);
+  min-block-size: var(--app-key-h);
   color: var(--app-text-1);
   font-size: var(--app-t-label);
   font-weight: var(--app-w-body);
@@ -609,6 +610,7 @@
   margin-inline-start: calc(var(--app-sp-3) * -1);
 }
 .app-safe__link {
+  position: relative;
   color: var(--app-text-1);
   text-decoration: underline;
   text-underline-offset: 3px;

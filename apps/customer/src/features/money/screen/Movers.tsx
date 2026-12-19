@@ -1,4 +1,4 @@
-import { AssetIcon } from '@intafaced/ui/lit';
+import { Coin } from '@intafaced/ui/app';
 import { num } from './deps';
 import { moneyCopy } from './copy';
 import { ChangeLine, signOf } from './money-parts';
@@ -36,7 +36,7 @@ function MoverList({
           {rows.map((row) => (
             <li key={row.asset} data-asset={row.asset}>
               <span className="lt-actions">
-                <AssetIcon asset={row.asset} size="sm" />
+                <Coin asset={row.asset} />
                 <span>{row.asset}</span>
                 <ChangeLine
                   text={num.moneyChange(row.usdChange24h, row.changeRatio)}
@@ -55,6 +55,7 @@ function MoverList({
 
 export function Movers({ view, hidden, copy, sinceLabel }: { view: MoneyView; hidden: boolean; copy: Copy; sinceLabel: string }) {
   const { t } = copy;
+  if (hidden) return null;
   const movers = moversOf(view);
   const anyCrypto = movers.best.length + movers.worst.length + movers.flat.length + movers.unranked.length > 0;
   if (!anyCrypto) return null;

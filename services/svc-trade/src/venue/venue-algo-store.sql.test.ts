@@ -74,15 +74,15 @@ describe('SqlVenueAlgoStore on Postgres (trade.user_venue_algo_orders)', () => {
     expect([claimed, cancelled].filter((x) => x !== null)).toHaveLength(1);
 
     const r2 = await store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000a6', 'twap-5'));
-    const sending = await store.update(r2, { status: 'sending' }, new Date());
+    const sending = await store.update(r2, { status: 'sending' }, new Date('2026-06-01T00:00:00.000Z'));
     expect(sending?.status).toBe('sending');
     expect((await store.live()).map((x) => x.id)).toContain(r2.id);
 
-    const cancelling = await store.update(sending!, { status: 'cancelling' }, new Date());
+    const cancelling = await store.update(sending!, { status: 'cancelling' }, new Date('2026-06-01T00:00:00.000Z'));
     expect(cancelling?.status).toBe('cancelling');
     expect((await store.live()).map((x) => x.id)).toContain(r2.id);
 
-    const done = await store.update(cancelling!, { status: 'cancelled', nextSlice: 1 }, new Date());
+    const done = await store.update(cancelling!, { status: 'cancelled', nextSlice: 1 }, new Date('2026-06-01T00:00:00.000Z'));
     expect(done).toMatchObject({ status: 'cancelled', nextSlice: 1 });
     expect((await store.live()).map((x) => x.id)).not.toContain(r2.id);
     await expect(db!.sql`UPDATE trade.user_venue_algo_orders SET status = 'sending' WHERE id = ${r2.id}`).rejects.toThrow(

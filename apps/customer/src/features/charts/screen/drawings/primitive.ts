@@ -13,6 +13,15 @@ export interface PrimitiveState {
   t(key: string, vars?: Record<string, string>): string;
 }
 
+export interface AxisLabel {
+  coordinate(): number;
+  text(): string;
+  textColor(): string;
+  backColor(): string;
+  visible(): boolean;
+  tickVisible(): boolean;
+}
+
 export interface PaintedText {
   id: string;
   text: string;
@@ -95,6 +104,33 @@ export class DrawingsPrimitive {
   }
 
   updateAllViews(): void {}
+
+  priceAxisViews(): AxisLabel[] {
+    const state = this.state;
+    const series = this.series;
+    if (!state || !series) return [];
+    const colours = readTones(this.chart?.chartElement?.());
+    const page = boxColours(this.chart?.chartElement?.())('--lit-page') || 'currentColor';
+    const levels = [...state.drawings, ...(state.preview ? [state.preview] : [])].filter(
+      (d) => (d.kind === 'horizontal' || d.kind === 'cross') && d.points.length > 0,
+    );
+    return levels.flatMap((d) => {
+      const price = d.points[0]!.price;
+      const value = chartValue(price);
+      const y = Number.isFinite(value) ? series.priceToCoordinate(value) : null;
+      if (y === null) return [];
+      return [
+        {
+          coordinate: () => y,
+          text: () => price,
+          textColor: () => page,
+          backColor: () => colours[d.tone],
+          visible: () => true,
+          tickVisible: () => true,
+        },
+      ];
+    });
+  }
 
   private viewFor(width: number, height: number, state: PrimitiveState): View | null {
     const chart = this.chart;

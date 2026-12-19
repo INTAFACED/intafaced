@@ -3,7 +3,6 @@ import { useVenueMode, VenueReconnecting, type VenueMode } from '../../trade';
 import { FillsTable as VenueFillsTable, OrdersTable as VenueOrdersTable } from '../../trade';
 import {
   OutcomeLine,
-  TestMark,
   VenueFrame,
   WalletBar,
   heldKeys,
@@ -25,7 +24,8 @@ import { useClosedOrders, useDeskMarkets, useFills, useOpenOrders, useRefreshPri
 import { DeskFillsTable as FillsTable, LoadState, DeskOrdersTable as OrdersTable, precisionOf } from '../../trade';
 import { StateBlock } from '@intafaced/ui/lit';
 import { Skeleton, Table } from '@intafaced/ui/lit/templates';
-import { displayAmount } from '../../../shared/money';
+import { num } from '../../../data/figures';
+import { marketName } from '../../../data/market-name';
 import { useResource } from '../../../shared/resource';
 import type { Order } from '../../trade';
 import { FILLS_PAGE, symbolHasAsset, tradesEmpty } from './activity-view';
@@ -110,7 +110,7 @@ function VenueTrades({ asset }: { asset: string | null }) {
     <VenueFrame mode={mode}>
       <section data-testid="money-venue-trades" className="lt-stack">
         <WalletBar />
-        <VenueFills test={mode.status.available ? mode.status.test : false} asset={asset} />
+        <VenueFills asset={asset} />
       </section>
     </VenueFrame>
   );
@@ -118,16 +118,12 @@ function VenueTrades({ asset }: { asset: string | null }) {
 
 const EVERY_FILL = new Date(0).toISOString();
 
-function VenueFills({ test, asset }: { test: boolean; asset: string | null }) {
+function VenueFills({ asset }: { asset: string | null }) {
   const owner = useTradingAddress();
-  return owner ? (
-    <OwnerVenueFills owner={owner} test={test} asset={asset} />
-  ) : (
-    <CsvExport kind="trades" count={0} make={() => tradesCsv([])} />
-  );
+  return owner ? <OwnerVenueFills owner={owner} asset={asset} /> : <CsvExport kind="trades" count={0} make={() => tradesCsv([])} />;
 }
 
-function OwnerVenueFills({ owner, test, asset }: { owner: string; test: boolean; asset: string | null }) {
+function OwnerVenueFills({ owner, asset }: { owner: string; asset: string | null }) {
   const api = useVenueApi();
   const { resource } = useResource(async (signal) => {
     const [fills, orders] = await Promise.all([api.fills(owner, EVERY_FILL, signal), readAllVenueOrders(api, owner, signal)]);
@@ -155,7 +151,7 @@ function OwnerVenueFills({ owner, test, asset }: { owner: string; test: boolean;
   return (
     <>
       <CsvExport kind="trades" count={rows.length} make={() => tradesCsv(rows)} />
-      <VenueFillsTable fills={sorted} test={test} withTotal orders={orderMap} groupByOrder />
+      <VenueFillsTable fills={sorted} withTotal orders={orderMap} groupByOrder />
     </>
   );
 }
@@ -206,7 +202,6 @@ function OwnerVenueOrders({ owner, status }: { owner: string; status: Extract<Ve
   const [round, setRound] = useState(0);
   const [cancelResult, setCancelResult] = useState<ActionResult | null>(null);
   const { resource: history } = useResource((signal) => readAllVenueOrders(api, owner, signal), `venue-orders-history:${owner}:${round}`);
-  const test = status.available ? status.test : false;
   const cancelsPerAction = status.available ? (status.cancelsPerAction ?? 0) : 0;
 
   async function cancel(order: VenueOrder) {
@@ -241,7 +236,7 @@ function OwnerVenueOrders({ owner, status }: { owner: string; status: Extract<Ve
         </a>
       </div>
       <OutcomeLine result={cancelResult} owner={owner} />
-      <VenueOrdersTable orders={account.openOrders.data} test={test} onCancel={(o) => void cancel(o)} />
+      <VenueOrdersTable orders={account.openOrders.data} onCancel={(o) => void cancel(o)} />
       <h2 data-testid="money-trade-tab__head" className="lt-heading">
         {t('Order history')}
       </h2>
@@ -251,7 +246,6 @@ function OwnerVenueOrders({ owner, status }: { owner: string; status: Extract<Ve
         <StateBlock kind="empty" testId="money-state" title={t('No order history')} />
       ) : (
         <div data-testid="venue-order-history">
-          <TestMark test={test} />
           <Table
             caption={t('Order history')}
             dense
@@ -263,17 +257,17 @@ function OwnerVenueOrders({ owner, status }: { owner: string; status: Extract<Ve
                 cell: (o: VenueOrder) =>
                   o.venueClientOrderId ? (
                     <a className="lt-link" data-testid="venue-order-link" href={`/trade/orders/${o.venueClientOrderId}`}>
-                      {o.symbol}
+                      {marketName(o.symbol)}
                     </a>
                   ) : (
-                    o.symbol
+                    marketName(o.symbol)
                   ),
               },
               { key: 'side', label: v('Side'), cell: (o) => word(v, 'side', o.side) },
               { key: 'type', label: v('Type'), cell: (o) => word(v, 'type', o.type) },
-              { key: 'price', label: v('Price'), align: 'end', cell: (o) => displayAmount(orderPrice(o)) },
-              { key: 'amount', label: v('Amount'), align: 'end', cell: (o) => displayAmount(o.amount) },
-              { key: 'filled', label: v('Filled'), align: 'end', cell: (o) => displayAmount(o.filled) },
+              { key: 'price', label: v('Price'), align: 'end', cell: (o) => num.asSent(orderPrice(o)) },
+              { key: 'amount', label: v('Amount'), align: 'end', cell: (o) => num.asSent(o.amount) },
+              { key: 'filled', label: v('Filled'), align: 'end', cell: (o) => num.asSent(o.filled) },
               { key: 'status', label: v('Status'), cell: (o) => word(v, 'status', o.status), cellMarks: () => ({ 'data-cell': 'status' }) },
             ]}
             rows={ended}

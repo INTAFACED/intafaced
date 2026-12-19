@@ -442,7 +442,7 @@ test(`${J} #6 once the model choice is set a draft appears whose tools passed th
   const assistant = main(page).getByRole('region', { name: 'Draft with the assistant' });
   const proposal = assistant.getByRole('region', { name: 'Proposed draft' });
   const describe = assistant.getByRole('textbox', { name: 'Describe the agent in plain words' });
-  await expect(assistant).toContainText('TEST engine: it drafts by rule from your words and calls no model.');
+  await expect(assistant).toContainText('Rule engine: it drafts by rule from your words and calls no model.');
   await expect(assistant.getByRole('note')).toHaveCount(0);
 
   // A tool the validator refuses never reaches the draft: asked for one that moves money, the draft leaves it out with

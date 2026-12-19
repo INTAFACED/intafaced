@@ -3,7 +3,8 @@ import { Icon, Key, Lines, ShortAddress, Skel } from '@intafaced/ui/app';
 import { accountStatusSchema, type AccountStatus } from '@intafaced/contracts/identity-account-status';
 import { IDENTITY_ACCOUNT_STATUS_MINE } from '@intafaced/contracts/identity-account-status-procedures';
 import { betaRooms } from '../../../app/beta-volt';
-import { navigate } from '../../../app/location';
+import { currentReturnLocation, navigate } from '../../../app/location';
+import { safeReturnTo } from '../../../app/navigation';
 import { closeWayIn, DESK_PATH, type SignUpTicket, type WayIn } from '../../../app/way-in';
 import { callAs } from '../../../shared/api';
 import { useWhenSet } from '../../../shared/outside';
@@ -52,14 +53,14 @@ export default function WayInSheet({ way }: { way: WayIn }) {
   const { timeZone } = usePreferences();
   const [left, setLeft] = useState<number | undefined>(undefined);
   const context: { returnTo?: string | undefined; invite?: string | undefined } = way.step === 'checks' ? {} : way;
+  const returnTo = context.returnTo ? safeReturnTo(context.returnTo) : undefined;
 
   const leave = (to?: string) => {
     const onSignIn = location.pathname.startsWith('/login');
     const back =
-      to ??
-      (context.invite ? `/invite?token=${encodeURIComponent(context.invite)}` : (context.returnTo ?? (onSignIn ? DESK_PATH : undefined)));
+      to ?? (context.invite ? `/invite?token=${encodeURIComponent(context.invite)}` : (returnTo ?? (onSignIn ? DESK_PATH : undefined)));
     closeWayIn({ changed: userId !== null });
-    if (back && back !== location.pathname + location.search + location.hash) navigate(back, onSignIn);
+    if (back && back !== currentReturnLocation()) navigate(back, onSignIn);
   };
 
   const checked = (at: number | null) => (at === null ? t('checked') : t('checkedAt', { time: clockTime(at, timeZone) }));
@@ -107,8 +108,8 @@ export default function WayInSheet({ way }: { way: WayIn }) {
             navigate(
               publicAuthHref(
                 {
-                  destination: context.returnTo ?? location.pathname + location.search,
-                  hasReturn: Boolean(context.returnTo) || !context.invite,
+                  destination: returnTo ?? safeReturnTo(currentReturnLocation()),
+                  hasReturn: Boolean(returnTo) || !context.invite,
                   invite: context.invite,
                 },
                 '/login',
@@ -144,6 +145,7 @@ export default function WayInSheet({ way }: { way: WayIn }) {
           onReady={() => setStep('done')}
           onOpen={leave}
           invited={Boolean(context.invite)}
+          returnTo={returnTo}
           again={again}
           onAgain={setAgain}
           onMade={() => setMade(true)}
@@ -173,6 +175,7 @@ function WalletStep({
   onReady,
   onOpen,
   invited,
+  returnTo,
   again,
   onAgain,
   onMade,
@@ -182,6 +185,7 @@ function WalletStep({
   onReady: () => void;
   onOpen: (to?: string) => void;
   invited: boolean;
+  returnTo: string | undefined;
   again: boolean;
   onAgain: (again: boolean) => void;
   onMade: () => void;
@@ -197,14 +201,16 @@ function WalletStep({
   return (
     <WalletProvider chainId={up?.chainId ?? undefined} scope="way-in">
       <YourWallet
-        network={name && up.test && !/\btest/i.test(name) ? t('networkTest', { name }) : name}
+        network={name}
         settled={<SoFar title={t('soFar')} steps={settled} />}
         choosingAgain={again}
         onChosen={() => onAgain(false)}
         onMade={onMade}
         foot={(key) => <WayInFoot label={t('cardOf', { n: 4, of: 4 })}>{key}</WayInFoot>}
       >
-        {(wallet) => <YouAreIn wallet={wallet} onReady={onReady} onOpen={onOpen} invited={invited} passedAt={passedAt} />}
+        {(wallet) => (
+          <YouAreIn wallet={wallet} onReady={onReady} onOpen={onOpen} invited={invited} returnTo={returnTo} passedAt={passedAt} />
+        )}
       </YourWallet>
     </WalletProvider>
   );
@@ -215,12 +221,14 @@ function YouAreIn({
   onReady,
   onOpen,
   invited,
+  returnTo,
   passedAt,
 }: {
   wallet: ConnectedWallet;
   onReady: () => void;
   onOpen: (to?: string) => void;
   invited: boolean;
+  returnTo: string | undefined;
   passedAt: number | null;
 }) {
   const { t } = wayInCopy.useCopy();
@@ -228,12 +236,12 @@ function YouAreIn({
   useWhenSet(wallet.address, onReady);
   const beta = Boolean(betaRooms());
   const { api } = useSession();
-  const desk = () =>
-    onOpen(invited ? undefined : location.pathname.startsWith('/trade/') ? location.pathname + location.search : DESK_PATH);
+  const hasDestination = invited || returnTo !== undefined;
+  const desk = () => onOpen(hasDestination ? undefined : location.pathname.startsWith('/trade/') ? currentReturnLocation() : DESK_PATH);
   return (
     <div className="app-wi__form" data-testid="way-in-done">
       <div className="app-receipt">
-        <span className="app-receipt__mark" aria-hidden="true">
+        <span className="app-receipt__mark" data-obsidian-check="true" aria-hidden="true">
           <Icon name="check" />
         </span>
         <h3 className="app-title">{t('doneTitle')}</h3>
@@ -251,7 +259,7 @@ function YouAreIn({
       {beta ? (
         <WayInFoot label={t('signedInHere')}>
           <Key variant="lime" onClick={desk}>
-            {t(invited ? 'continue' : 'openDesk')}
+            {t(hasDestination ? 'continue' : 'openDesk')}
           </Key>
         </WayInFoot>
       ) : (

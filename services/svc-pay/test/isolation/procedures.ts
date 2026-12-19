@@ -710,6 +710,13 @@ export const MERCHANT_PROCS: MerchantProc[] = [
     input: (i) => ({ endpointId: i.spareEndpointId }),
   },
   {
+    path: 'merchantOps.webhooks.enable',
+    scope: 'pay:write',
+    own: 'ok',
+    sessionOnly: true,
+    input: (i) => ({ endpointId: i.spareEndpointId }),
+  },
+  {
     path: 'merchantOps.webhooks.rotateSecret',
     scope: 'pay:write',
     own: 'ok',

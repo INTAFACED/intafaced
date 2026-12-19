@@ -1,7 +1,7 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell" tabindex="-1">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
@@ -15,8 +15,10 @@
 </a>
 <nav aria-label="Main navigation">
 <a href="/home">Home</a>
+<a href="/trade" aria-current="page">Trade</a>
 <a href="/money">Money</a>
 <a href="/uc/account">Account</a>
+<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
 <span class="app-topbar-l__space">
 </span>
@@ -40,11 +42,6 @@
 <span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
 </span>
 </button>
-<a class="app-key app-key--lime" href="/trade/futures">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>Trade</a>
 <div class="tb-account">
 <button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">TE</span>
@@ -52,779 +49,799 @@
 </div>
 </header>
 <header class="app-topbar-p" data-obscures="top">
+<h1 class="app-title">Markets</h1>
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
-<div class="lt-page" data-scale="auto" data-panels="tiles">
-<div data-testid="if-markets" class="lt-page-grid" data-layout="full">
-<div class="lt-room" data-template="catalogue" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Markets</h1>
-<p class="lt-description">7 markets. Open any row to trade.</p>
-</div>
-<div class="lt-room-action">
-<span role="status" class="lit-tag" data-tone="up" data-freshness="live">
-<span data-part="word">Live</span>
-<span>as of <time datetime="2026-10-21T12:00:00.000Z" class="lt-num">12:00:00</time>
+<div data-system="app" class="app-shell app-scope">
+<div data-testid="if-markets" class="app-marketpage">
+<div class="app-c12 app-pagehead app-only-l">
+<h1 class="app-title">Markets</h1>
+<span class="app-label app-t2">7 markets. Open any row to trade.</span>
+<span class="app-label app-t3">
+<span class="app-marketkeys">
+<span role="status" data-freshness="live">Live as of <time datetime="2026-10-21T12:00:00.000Z" class="app-num">12:00:00</time>
+</span>
+<a class="app-key app-key--grey" href="/money/activity?view=trades" data-testid="mkt-trade-history">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 3.5h12v17l-2.2-1.4-2 1.4-1.8-1.4-1.8 1.4-2-1.4L6 20.5zM9 8.5h6M9 12h6">
+</path>
+</svg>Trade history</a>
+<a class="app-key app-key--grey" href="/trade/futures" data-testid="mkt-pro-desk">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM3.5 9h17M9.5 9v10.5">
+</path>
+</svg>Pro Desk</a>
 </span>
 </span>
 </div>
-</header>
-<div class="lt-body">
-<section class="lt-region" data-region="filters">
-<div data-testid="trade-access" data-state="verified" data-level="basic" class="lt-toolbar">
+<div data-testid="trade-access" data-state="verified" data-level="basic" class="app-gridpair app-label">
 <strong>Verified to trade</strong>
-<span class="lt-hint">Your level: Basic</span>
+<span class="app-t2">Your level: Basic</span>
 </div>
-</section>
-<section class="lt-region" data-region="featured" aria-label="Featured">
-<div data-testid="mkt-board" class="lt-market-board">
-<section data-testid="mkt-hero" class="lt-market-hero" aria-label="BTC/USDT today">
-<div class="lt-market-hero-main">
-<div class="lt-market-hero-picks">
-<div class="lit-chips" role="group" aria-label="Show a market">
-<button type="button" aria-pressed="true">BTC</button>
-<button type="button" aria-pressed="false">ETH</button>
-<button type="button" aria-pressed="false">IFC</button>
-<button type="button" aria-pressed="false">SOL</button>
+<section aria-label="Featured" class="app-columns" data-testid="mkt-board">
+<section data-testid="mkt-hero" class="app-marketlead" aria-label="BTC/USDT today">
+<div class="app-chips app-chips--scroll" role="group" aria-label="Show a market">
+<button type="button" class="app-chip" aria-pressed="true">BTC</button>
+<button type="button" class="app-chip" aria-pressed="false">ETH</button>
+<button type="button" class="app-chip" aria-pressed="false">IFC</button>
+<button type="button" class="app-chip" aria-pressed="false">SOL</button>
 </div>
-</div>
-<div class="lt-market-hero-name">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="BTC" data-size="md">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/btc.svg">
+<div class="app-gridmore">
+<div class="app-gridasset">
+<span class="app-coin app-coin--l" data-asset="BTC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
 </span>
-<span class="lt-market-hero-pair">
-<span class="lt-market-name">
+<div class="app-gridlines">
+<div class="app-gridpair">
 <strong>BTC/USDT</strong>
-<span class="lit-tag" data-tone="neutral">Spot</span>
-</span>
-<span class="lt-market-hero-dim">Bitcoin</span>
-</span>
+<span class="app-tag">Spot</span>
 </div>
-<p class="lt-market-hero-price" dir="ltr">
-<span data-slot="price" class="lt-num" dir="ltr" data-ltr="">67,812<span class="lt-cents">.40</span> USDT</span>
-</p>
-<p class="lt-market-hero-change">
-<span data-slot="pct" data-direction="up" data-dir="up" dir="ltr" data-ltr="" class="lt-num">
-<span class="lt-arrow lt-arrow-up" aria-hidden="true" data-arrow="up">
-</span> +2.75%</span> <span class="lt-market-hero-dim">in 24h</span>
-</p>
-<div class="lt-market-hero-go">
-<a href="/coin/BTC" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Buy BTC</a>
+<span class="app-label app-t2">Bitcoin</span>
 </div>
-<dl class="lt-market-hero-stats">
+</div>
+<a class="app-key app-key--lime" href="/coin/BTC">Buy BTC</a>
+</div>
+<strong class="app-title app-num">67,812.40 USDT</strong>
 <div>
-<dt>24h high</dt>
-<dd dir="ltr">—</dd>
+<span data-slot="pct" data-direction="up" data-dir="up" dir="ltr" data-ltr="" class="app-num app-gain">
+<span aria-hidden="true" data-arrow="up">▲</span> 2.75%</span> <span class="app-label app-t2">in 24h</span>
 </div>
-<div>
-<dt>24h low</dt>
-<dd dir="ltr">—</dd>
-</div>
-<div>
-<dt>Volume</dt>
-<dd dir="ltr">—</dd>
-</div>
-<div>
-<dt>Open interest</dt>
-<dd dir="ltr">—</dd>
-</div>
-<div>
-<dt>Funding 1h</dt>
-<dd dir="ltr">—</dd>
-</div>
-<div>
-<dt>Max leverage</dt>
-<dd dir="ltr">—</dd>
-</div>
-</dl>
-</div>
-<div class="lt-market-hero-chart">
-<span class="lt-market-hero-dim" data-part="chart-title">Price, last 24 hours</span>
-<figure class="lt-chart" data-tone="ink" dir="ltr">
-<svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="BTC/USDT, last 24 hours">
+<div class="app-history">
+<div class="app-scale" data-kind="market" style="--scale-rail: 10ch;">
+<div class="app-foil" data-chart="" data-scrubbing="false" tabindex="0" role="slider" aria-label="BTC/USDT, last 24 hours" aria-describedby="_r_2_" aria-valuemin="0" aria-valuemax="23" aria-valuenow="23" aria-valuetext="112.26030060897241 USDT 24 / 24">
+<svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
 <defs>
-<linearGradient id="lt-chart-soft-_r_2_" x1="0" y1="0" x2="0" y2="1">
-<stop offset="0" class="lt-chart-soft-top">
-</stop>
-<stop offset="1" class="lt-chart-soft-bottom">
-</stop>
-</linearGradient>
+<path id="_r_3_line" data-line="" d="M0 80.1H18.519M34.219 78.2H52.738M77.697 83.6H96.216M121.176 90.7H139.695M164.654 92H183.173M208.132 83.7H226.651M251.61 68.6H270.129M295.089 54.1H313.608M338.567 47H357.086M382.045 48.6H400.564M425.523 53.9H444.042M469.002 55.6H487.521M512.48 49.9H530.999M555.958 39.4H574.477M599.436 30.7H617.955M642.915 29.7H661.434M686.393 36.5H704.912M729.871 45.4H748.39M773.349 48.4H791.868M816.828 41.8H835.347M860.306 28.1H878.825M903.784 14.6H922.303M947.262 8H965.781M981.481 9.1H1000" vector-effect="non-scaling-stroke">
+</path>
 </defs>
-<path class="lt-chart-area" data-soft="true" d="M8.0,166.0 L33.4,161.8 L58.8,173.5 L84.2,189.1 L109.6,192.0 L135.0,173.9 L160.3,140.7 L185.7,109.0 L211.1,93.5 L236.5,97.0 L261.9,108.5 L287.3,112.3 L312.7,99.9 L338.1,76.7 L363.5,57.7 L388.9,55.4 L414.3,70.5 L439.7,89.8 L465.0,96.6 L490.4,81.9 L515.8,51.9 L541.2,22.5 L566.6,8.0 L592.0,10.5 L592.0,192 L8.0,192 Z" style="fill: url(#lt-chart-soft-_r_2_);">
+<path d="M0 8h1000M0 29h1000M0 50h1000M0 71h1000M0 92h1000" stroke="var(--app-line-2)" stroke-dasharray="1 5" vector-effect="non-scaling-stroke">
 </path>
-<path class="lt-chart-line" d="M8.0,166.0 L33.4,161.8 L58.8,173.5 L84.2,189.1 L109.6,192.0 L135.0,173.9 L160.3,140.7 L185.7,109.0 L211.1,93.5 L236.5,97.0 L261.9,108.5 L287.3,112.3 L312.7,99.9 L338.1,76.7 L363.5,57.7 L388.9,55.4 L414.3,70.5 L439.7,89.8 L465.0,96.6 L490.4,81.9 L515.8,51.9 L541.2,22.5 L566.6,8.0 L592.0,10.5" vector-effect="non-scaling-stroke">
-</path>
+<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+<use href="#_r_3_line" stroke-width="1.65">
+</use>
+<use href="#_r_3_line" stroke-width=".65" stroke="var(--app-text-1)" opacity=".76">
+</use>
+</g>
 </svg>
-<div class="lt-sr">
+<span class="app-scale__level" style="left: 100%; top: 9.1%;">
+</span>
+<span class="app-scale__wedge" style="top: 9.1%;">
+</span>
+</div>
+<div class="app-scale__values app-chart__side app-num" aria-hidden="true">
+<span style="top: 9.1%;">112.26</span>
+<span style="top: 92%;">99.14</span>
+</div>
+<div class="app-scale__times" aria-hidden="true">
+<span style="left: 0%; transform: translateX(-0%);">#1</span>
+<span style="left: 47.82608695652174%; transform: translateX(-47.82608695652174%);">#12</span>
+<span style="left: 100%; transform: translateX(-100%);">#24</span>
+</div>
+<div class="app-scale__tools">
+<div id="_r_2_">Untimed closes</div>
+<button aria-pressed="false" type="button" class="app-key app-key--quiet">Measure</button>
+</div>
+<div class="app-scale__tables">
 <table>
-<caption class="lt-sr">BTC/USDT, last 24 hours</caption>
-<tbody>
+<caption>BTC/USDT, last 24 hours</caption>
+<thead>
 <tr>
-<th scope="row">0</th>
+<th>Start</th>
+<th>Close</th>
+</tr>
+</thead>
+<tbody class="app-num">
+<tr>
+<th scope="row">1 / 24</th>
 <td>101.01527156879764 USDT</td>
 </tr>
 <tr>
-<th scope="row">1</th>
+<th scope="row">2 / 24</th>
 <td>101.31846769918785 USDT</td>
 </tr>
 <tr>
-<th scope="row">2</th>
+<th scope="row">3 / 24</th>
 <td>100.47231186147825 USDT</td>
 </tr>
 <tr>
-<th scope="row">3</th>
+<th scope="row">4 / 24</th>
 <td>99.34834121541101 USDT</td>
 </tr>
 <tr>
-<th scope="row">4</th>
+<th scope="row">5 / 24</th>
 <td>99.13524609385878 USDT</td>
 </tr>
 <tr>
-<th scope="row">5</th>
+<th scope="row">6 / 24</th>
 <td>100.44565506893696 USDT</td>
 </tr>
 <tr>
-<th scope="row">6</th>
+<th scope="row">7 / 24</th>
 <td>102.84098912475679 USDT</td>
 </tr>
 <tr>
-<th scope="row">7</th>
+<th scope="row">8 / 24</th>
 <td>105.13578469725876 USDT</td>
 </tr>
 <tr>
-<th scope="row">8</th>
+<th scope="row">9 / 24</th>
 <td>106.25553500758404 USDT</td>
 </tr>
 <tr>
-<th scope="row">9</th>
+<th scope="row">10 / 24</th>
 <td>106.00505610644113 USDT</td>
 </tr>
 <tr>
-<th scope="row">10</th>
+<th scope="row">11 / 24</th>
 <td>105.17296634437957 USDT</td>
 </tr>
 <tr>
-<th scope="row">11</th>
+<th scope="row">12 / 24</th>
 <td>104.90003664655835 USDT</td>
 </tr>
 <tr>
-<th scope="row">12</th>
+<th scope="row">13 / 24</th>
 <td>105.79493183582098 USDT</td>
 </tr>
 <tr>
-<th scope="row">13</th>
+<th scope="row">14 / 24</th>
 <td>107.4698392519946 USDT</td>
 </tr>
 <tr>
-<th scope="row">14</th>
+<th scope="row">15 / 24</th>
 <td>108.8480030778404 USDT</td>
 </tr>
 <tr>
-<th scope="row">15</th>
+<th scope="row">16 / 24</th>
 <td>109.00821105937409 USDT</td>
 </tr>
 <tr>
-<th scope="row">16</th>
+<th scope="row">17 / 24</th>
 <td>107.92246665720224 USDT</td>
 </tr>
 <tr>
-<th scope="row">17</th>
+<th scope="row">18 / 24</th>
 <td>106.52219429480981 USDT</td>
 </tr>
 <tr>
-<th scope="row">18</th>
+<th scope="row">19 / 24</th>
 <td>106.03576753544013 USDT</td>
 </tr>
 <tr>
-<th scope="row">19</th>
+<th scope="row">20 / 24</th>
 <td>107.09200979504715 USDT</td>
 </tr>
 <tr>
-<th scope="row">20</th>
+<th scope="row">21 / 24</th>
 <td>109.26289314250157 USDT</td>
 </tr>
 <tr>
-<th scope="row">21</th>
+<th scope="row">22 / 24</th>
 <td>111.38857827224233 USDT</td>
 </tr>
 <tr>
-<th scope="row">22</th>
+<th scope="row">23 / 24</th>
 <td>112.43863553359263 USDT</td>
 </tr>
 <tr>
-<th scope="row">23</th>
+<th scope="row">24 / 24</th>
 <td>112.26030060897241 USDT</td>
 </tr>
 </tbody>
 </table>
 </div>
-</figure>
 </div>
+</div>
+<dl class="app-figs app-figs--wrap" aria-label="BTC/USDT" data-count="3">
+<div>
+<dt>24h high</dt>
+<dd class="app-num">—</dd>
+</div>
+<div>
+<dt>24h low</dt>
+<dd class="app-num">—</dd>
+</div>
+<div>
+<dt>Volume</dt>
+<dd class="app-num">—</dd>
+</div>
+</dl>
 </section>
-<section aria-label="What’s moving" data-testid="mkt-moving">
-<div class="lt-panel-head" data-part="panel-head">
-<h2 class="lt-panel-title">What’s moving</h2>
-<div class="lt-panel-aside">Biggest 24h moves</div>
+<section data-testid="mkt-moving" aria-label="What’s moving">
+<section class="app-ledger-list" aria-labelledby="market-movers">
+<div class="app-panel__head">
+<h2 class="app-head" id="market-movers">What’s moving<span class="app-panel__count">Biggest 24h moves</span>
+</h2>
 </div>
-<div role="region" aria-label="What’s moving" tabindex="0" class="lt-tile-row" data-min="card">
-<a class="lt-mover" href="/coin/DOGE">
-<span class="lt-mover-top">
-<span class="lt-mover-name">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="DOGE" data-size="md">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/doge.svg">
-</span>
-<span>
-<span class="lt-market-symbol">DOGE/USDT</span>
+<a data-testid="mkt-mover" class="app-row" href="/coin/DOGE">
+<span class="app-row__lead">
+<span class="app-coin" data-asset="DOGE" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/doge.svg">
 </span>
 </span>
-<span data-slot="pct" data-direction="down" class="lt-num lt-signed" dir="ltr" data-ltr="">−4.94%</span>
+<span class="app-row__main">
+<span class="app-row__name">DOGE/USDT</span>
+<span class="app-row__sub">
+<span data-slot="pct" data-direction="down" data-dir="down" dir="ltr" data-ltr="" class="app-num app-down">
+<span aria-hidden="true" data-arrow="down">▼</span> 4.94%</span>
 </span>
-<span data-slot="price" class="lt-num lt-mover-price" dir="ltr" data-ltr="">0.1235 USDT</span>
-<figure class="lt-chart lt-spark" data-size="row" data-tone="down">
-<svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="DOGE/USDT, last 24 hours">
-<path class="lt-chart-line" d="M8.0,28.4 L33.4,11.4 L58.8,8.0 L84.2,26.3 L109.6,59.5 L135.0,90.6 L160.3,105.3 L185.7,101.7 L211.1,91.5 L236.5,90.3 L261.9,105.5 L287.3,130.6 L312.7,150.0 L338.1,151.2 L363.5,134.8 L388.9,114.5 L414.3,107.5 L439.7,122.0 L465.0,151.4 L490.4,179.3 L515.8,192.0 L541.2,188.5 L566.6,180.6 L592.0,183.6" vector-effect="non-scaling-stroke">
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">0.1235 USDT</span>
+<span class="app-row__note app-num">
+<span role="img" aria-label="DOGE/USDT, last 24 hours">
+<svg class="app-spark app-spark--loss" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<path stroke-linecap="round" d="M0 17.3L43.5 9.5L87 8L130.4 16.4L173.9 31.5L217.4 45.7L260.9 52.4L304.3 50.8L347.8 46.1L391.3 45.6L434.8 52.5L478.3 64L521.7 72.8L565.2 73.4L608.7 65.9L652.2 56.6L695.7 53.4L739.1 60L782.6 73.4L826.1 86.2L869.6 92L913 90.4L956.5 86.8L1000 88.2">
 </path>
 </svg>
-</figure>
+</span>
+</span>
+</span>
 </a>
-<a class="lt-mover" href="/coin/BTC">
-<span class="lt-mover-top">
-<span class="lt-mover-name">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="BTC" data-size="md">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/btc.svg">
-</span>
-<span>
-<span class="lt-market-symbol">BTC/USDT</span>
+<a data-testid="mkt-mover" class="app-row" href="/coin/BTC">
+<span class="app-row__lead">
+<span class="app-coin" data-asset="BTC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
 </span>
 </span>
-<span data-slot="pct" data-direction="up" class="lt-num lt-signed" dir="ltr" data-ltr="">+2.75%</span>
+<span class="app-row__main">
+<span class="app-row__name">BTC/USDT</span>
+<span class="app-row__sub">
+<span data-slot="pct" data-direction="up" data-dir="up" dir="ltr" data-ltr="" class="app-num app-gain">
+<span aria-hidden="true" data-arrow="up">▲</span> 2.75%</span>
 </span>
-<span data-slot="price" class="lt-num lt-mover-price" dir="ltr" data-ltr="">67,812<span class="lt-cents">.40</span> USDT</span>
-<figure class="lt-chart lt-spark" data-size="row" data-tone="up">
-<svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="BTC/USDT, last 24 hours">
-<path class="lt-chart-line" d="M8.0,166.0 L33.4,161.8 L58.8,173.5 L84.2,189.1 L109.6,192.0 L135.0,173.9 L160.3,140.7 L185.7,109.0 L211.1,93.5 L236.5,97.0 L261.9,108.5 L287.3,112.3 L312.7,99.9 L338.1,76.7 L363.5,57.7 L388.9,55.4 L414.3,70.5 L439.7,89.8 L465.0,96.6 L490.4,81.9 L515.8,51.9 L541.2,22.5 L566.6,8.0 L592.0,10.5" vector-effect="non-scaling-stroke">
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">67,812.40 USDT</span>
+<span class="app-row__note app-num">
+<span role="img" aria-label="BTC/USDT, last 24 hours">
+<svg class="app-spark app-spark--gain" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<path stroke-linecap="round" d="M0 80.1L43.5 78.2L87 83.6L130.4 90.7L173.9 92L217.4 83.7L260.9 68.6L304.3 54.1L347.8 47L391.3 48.6L434.8 53.9L478.3 55.6L521.7 49.9L565.2 39.4L608.7 30.7L652.2 29.7L695.7 36.5L739.1 45.4L782.6 48.4L826.1 41.8L869.6 28.1L913 14.6L956.5 8L1000 9.1">
 </path>
 </svg>
-</figure>
+</span>
+</span>
+</span>
 </a>
-<a class="lt-mover" href="/coin/XRP">
-<span class="lt-mover-top">
-<span class="lt-mover-name">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="XRP" data-size="md">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/xrp.svg">
-</span>
-<span>
-<span class="lt-market-symbol">XRP/USDT</span>
+<a data-testid="mkt-mover" class="app-row" href="/coin/XRP">
+<span class="app-row__lead">
+<span class="app-coin" data-asset="XRP" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/xrp.svg">
 </span>
 </span>
-<span data-slot="pct" data-direction="up" class="lt-num lt-signed" dir="ltr" data-ltr="">+2.15%</span>
+<span class="app-row__main">
+<span class="app-row__name">XRP/USDT</span>
+<span class="app-row__sub">
+<span data-slot="pct" data-direction="up" data-dir="up" dir="ltr" data-ltr="" class="app-num app-gain">
+<span aria-hidden="true" data-arrow="up">▲</span> 2.15%</span>
 </span>
-<span data-slot="price" class="lt-num lt-mover-price" dir="ltr" data-ltr="">0.5230 USDT</span>
-<figure class="lt-chart lt-spark" data-size="row" data-tone="up">
-<svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="XRP/USDT, last 24 hours">
-<path class="lt-chart-line" d="M8.0,192.0 L33.4,170.7 L58.8,142.5 L84.2,121.5 L109.6,116.1 L135.0,123.1 L160.3,130.8 L185.7,128.0 L211.1,112.5 L236.5,93.2 L261.9,82.9 L287.3,88.1 L312.7,103.8 L338.1,116.7 L363.5,115.0 L388.9,96.6 L414.3,70.8 L439.7,51.5 L465.0,46.4 L490.4,52.1 L515.8,56.7 L541.2,49.8 L566.6,30.4 L592.0,8.0" vector-effect="non-scaling-stroke">
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">0.5230 USDT</span>
+<span class="app-row__note app-num">
+<span role="img" aria-label="XRP/USDT, last 24 hours">
+<svg class="app-spark app-spark--gain" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<path stroke-linecap="round" d="M0 92L43.5 82.3L87 69.4L130.4 59.8L173.9 57.3L217.4 60.6L260.9 64.1L304.3 62.8L347.8 55.7L391.3 46.9L434.8 42.2L478.3 44.6L521.7 51.7L565.2 57.6L608.7 56.9L652.2 48.4L695.7 36.7L739.1 27.9L782.6 25.5L826.1 28.1L869.6 30.3L913 27.1L956.5 18.2L1000 8">
 </path>
 </svg>
-</figure>
+</span>
+</span>
+</span>
 </a>
-<a class="lt-mover" href="/coin/IFC">
-<span class="lt-mover-top">
-<span class="lt-mover-name">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="IFC" data-size="md">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/ifc.svg">
-</span>
-<span>
-<span class="lt-market-symbol">IFC/USDT</span>
+<a data-testid="mkt-mover" class="app-row" href="/coin/IFC">
+<span class="app-row__lead">
+<span class="app-coin" data-asset="IFC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/ifc.svg">
 </span>
 </span>
-<span data-slot="pct" data-direction="down" class="lt-num lt-signed" dir="ltr" data-ltr="">−2.14%</span>
+<span class="app-row__main">
+<span class="app-row__name">IFC/USDT</span>
+<span class="app-row__sub">
+<span data-slot="pct" data-direction="down" data-dir="down" dir="ltr" data-ltr="" class="app-num app-down">
+<span aria-hidden="true" data-arrow="down">▼</span> 2.14%</span>
 </span>
-<span data-slot="price" class="lt-num lt-mover-price" dir="ltr" data-ltr="">0.4120 USDT</span>
-<figure class="lt-chart lt-spark" data-size="row" data-tone="down">
-<svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="IFC/USDT, last 24 hours">
-<path class="lt-chart-line" d="M8.0,8.0 L33.4,30.8 L58.8,44.9 L84.2,45.0 L109.6,37.7 L135.0,36.0 L160.3,48.8 L185.7,74.1 L211.1,99.6 L236.5,111.8 L261.9,106.0 L287.3,89.7 L312.7,77.5 L338.1,79.8 L363.5,96.0 L388.9,115.3 L414.3,125.0 L439.7,121.2 L465.0,111.1 L490.4,108.4 L515.8,121.8 L541.2,148.9 L566.6,176.9 L592.0,192.0" vector-effect="non-scaling-stroke">
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">0.4120 USDT</span>
+<span class="app-row__note app-num">
+<span role="img" aria-label="IFC/USDT, last 24 hours">
+<svg class="app-spark app-spark--loss" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<path stroke-linecap="round" d="M0 8L43.5 18.4L87 24.8L130.4 24.9L173.9 21.6L217.4 20.8L260.9 26.6L304.3 38.2L347.8 49.8L391.3 55.4L434.8 52.7L478.3 45.3L521.7 39.7L565.2 40.8L608.7 48.2L652.2 57L695.7 61.4L739.1 59.7L782.6 55.1L826.1 53.8L869.6 60L913 72.3L956.5 85.1L1000 92">
 </path>
 </svg>
-</figure>
+</span>
+</span>
+</span>
 </a>
-<a class="lt-mover" href="/coin/SOL">
-<span class="lt-mover-top">
-<span class="lt-mover-name">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="SOL" data-size="md">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/sol.svg">
-</span>
-<span>
-<span class="lt-market-symbol">SOL/USDT</span>
+<a data-testid="mkt-mover" class="app-row" href="/coin/SOL">
+<span class="app-row__lead">
+<span class="app-coin" data-asset="SOL" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/sol.svg">
 </span>
 </span>
-<span data-slot="pct" data-direction="up" class="lt-num lt-signed" dir="ltr" data-ltr="">+1.75%</span>
+<span class="app-row__main">
+<span class="app-row__name">SOL/USDT</span>
+<span class="app-row__sub">
+<span data-slot="pct" data-direction="up" data-dir="up" dir="ltr" data-ltr="" class="app-num app-gain">
+<span aria-hidden="true" data-arrow="up">▲</span> 1.75%</span>
 </span>
-<span data-slot="price" class="lt-num lt-mover-price" dir="ltr" data-ltr="">142<span class="lt-cents">.55</span> USDT</span>
-<figure class="lt-chart lt-spark" data-size="row" data-tone="up">
-<svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="SOL/USDT, last 24 hours">
-<path class="lt-chart-line" d="M8.0,186.8 L33.4,192.0 L58.8,176.1 L84.2,148.7 L109.6,126.7 L135.0,121.3 L160.3,129.5 L185.7,136.6 L211.1,127.9 L236.5,100.1 L261.9,64.9 L287.3,40.5 L312.7,38.3 L338.1,54.5 L363.5,73.1 L388.9,77.6 L414.3,62.9 L439.7,38.9 L465.0,21.8 L490.4,21.8 L515.8,34.6 L541.2,44.6 L566.6,36.6 L592.0,8.0" vector-effect="non-scaling-stroke">
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">142.55 USDT</span>
+<span class="app-row__note app-num">
+<span role="img" aria-label="SOL/USDT, last 24 hours">
+<svg class="app-spark app-spark--gain" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<path stroke-linecap="round" d="M0 89.6L43.5 92L87 84.8L130.4 72.2L173.9 62.2L217.4 59.7L260.9 63.4L304.3 66.7L347.8 62.7L391.3 50L434.8 34L478.3 22.9L521.7 21.8L565.2 29.2L608.7 37.7L652.2 39.8L695.7 33.1L739.1 22.1L782.6 14.3L826.1 14.3L869.6 20.2L913 24.7L956.5 21.1L1000 8">
 </path>
 </svg>
-</figure>
+</span>
+</span>
+</span>
 </a>
-<a class="lt-mover" href="/coin/ETH">
-<span class="lt-mover-top">
-<span class="lt-mover-name">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="ETH" data-size="md">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/eth.svg">
-</span>
-<span>
-<span class="lt-market-symbol">ETH/USDT</span>
+<a data-testid="mkt-mover" class="app-row" href="/coin/ETH">
+<span class="app-row__lead">
+<span class="app-coin" data-asset="ETH" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/eth.svg">
 </span>
 </span>
-<span data-slot="pct" data-direction="up" class="lt-num lt-signed" dir="ltr" data-ltr="">+1.59%</span>
+<span class="app-row__main">
+<span class="app-row__name">ETH/USDT</span>
+<span class="app-row__sub">
+<span data-slot="pct" data-direction="up" data-dir="up" dir="ltr" data-ltr="" class="app-num app-gain">
+<span aria-hidden="true" data-arrow="up">▲</span> 1.59%</span>
 </span>
-<span data-slot="price" class="lt-num lt-mover-price" dir="ltr" data-ltr="">3,200<span class="lt-cents">.10</span> USDT</span>
-<figure class="lt-chart lt-spark" data-size="row" data-tone="up">
-<svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="ETH/USDT, last 24 hours">
-<path class="lt-chart-line" d="M8.0,180.2 L33.4,184.3 L58.8,192.0 L84.2,188.4 L109.6,167.2 L135.0,136.1 L160.3,111.5 L185.7,106.6 L211.1,120.9 L236.5,141.1 L261.9,150.1 L287.3,139.9 L312.7,116.6 L338.1,95.6 L363.5,89.1 L388.9,96.9 L414.3,106.4 L439.7,102.4 L465.0,79.0 L490.4,44.8 L515.8,16.7 L541.2,8.0 L566.6,18.7 L592.0,35.5" vector-effect="non-scaling-stroke">
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">3,200.10 USDT</span>
+<span class="app-row__note app-num">
+<span role="img" aria-label="ETH/USDT, last 24 hours">
+<svg class="app-spark app-spark--gain" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<path stroke-linecap="round" d="M0 86.6L43.5 88.5L87 92L130.4 90.4L173.9 80.7L217.4 66.5L260.9 55.3L304.3 53L347.8 59.6L391.3 68.8L434.8 72.9L478.3 68.2L521.7 57.6L565.2 48L608.7 45L652.2 48.6L695.7 52.9L739.1 51.1L782.6 40.4L826.1 24.8L869.6 12L913 8L956.5 12.9L1000 20.6">
 </path>
 </svg>
-</figure>
+</span>
+</span>
+</span>
 </a>
-</div>
 </section>
-</div>
 </section>
-<section class="lt-region" data-region="items" aria-label="Products">
-<div class="lt-stack">
-<div class="lt-stack">
-<div data-testid="mkt-tabs" class="lt-toolbar">
-<div class="lt-tabs" role="group" aria-label="Markets">
-<button type="button" class="lt-tab" aria-pressed="false">Favorites 0</button>
-<button type="button" class="lt-tab" aria-pressed="false">All 7</button>
-<button type="button" class="lt-tab" aria-pressed="true">Spot</button>
-<button type="button" class="lt-tab" aria-pressed="false">Gainers</button>
-<button type="button" class="lt-tab" aria-pressed="false">Losers</button>
+</section>
+<div class="app-gridlines">
+<div data-testid="mkt-tabs" class="app-marketfilters">
+<div class="app-chips app-chips--scroll" role="group" aria-label="Markets">
+<button type="button" class="app-chip" aria-pressed="false">Favorites 0</button>
+<button type="button" class="app-chip" aria-pressed="false">All 7</button>
+<button type="button" class="app-chip" aria-pressed="true">Spot</button>
+<button type="button" class="app-chip" aria-pressed="false">Gainers</button>
+<button type="button" class="app-chip" aria-pressed="false">Losers</button>
 </div>
-<div data-testid="mkt-chips" class="lt-toolbar">
+<div data-testid="mkt-chips" class="app-marketfilters">
 </div>
-<div class="lt-toolbar-end">
-<div class="lit-field-control">
-<label for="_r_3_" class="lt-sr">Search markets</label>
-<div data-part="box">
-<span data-part="before" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true">
-<path d="m21 21-4.34-4.34">
+<label class="app-search app-actsearch">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
 </path>
-<circle cx="11" cy="11" r="8">
-</circle>
 </svg>
-</span>
-<input placeholder="Search by coin or name" id="_r_3_" type="text" value="">
+<input autocomplete="off" spellcheck="false" enterkeyhint="search" id="_r_4_" aria-label="Search markets" placeholder="Search by coin or name" class="app-search__input" type="text" value="">
+</label>
 </div>
-</div>
-</div>
-</div>
-<div class="lt-table-scroll" tabindex="0">
-<table class="lt-table" role="grid" aria-label="Markets" data-mode="simple" data-phone="line">
+<div class="app-gridscroll" tabindex="0" role="region" aria-label="Markets">
+<table class="app-table app-gridtable" data-pin="true" role="grid" aria-label="Markets" data-mode="simple" data-phone="line">
 <thead>
 <tr data-testid="mkt-header">
-<th style="position: sticky; inset-inline-start: 0; z-index: 1; background: var(--lit-solid-bg);" data-col="name" data-phone="name" scope="col" data-align="start" aria-sort="none" data-said="Market">
-<button type="button" class="lt-sort" aria-label="Sort by Market">Market<span class="lt-sort-mark" aria-hidden="true">
+<th data-col="name" data-phone="name" scope="col" data-align="start" aria-sort="none" data-said="Market">
+<button type="button" class="app-sortkey" aria-label="Sort by Market">Market<span aria-hidden="true">
 </span>
 </button>
 </th>
 <th data-col="last" data-phone="top" scope="col" data-align="end" aria-sort="none" data-said="Price">
-<button type="button" class="lt-sort" aria-label="Sort by Price">Price<span class="lt-sort-mark" aria-hidden="true">
+<button type="button" class="app-sortkey" aria-label="Sort by Price">Price<span aria-hidden="true">
 </span>
 </button>
 </th>
 <th data-col="change" data-phone="bottom" scope="col" data-align="end" aria-sort="none" data-said="24h">
-<button type="button" class="lt-sort" aria-label="Sort by 24h">24h<span class="lt-sort-mark" aria-hidden="true">
+<button type="button" class="app-sortkey" aria-label="Sort by 24h">24h<span aria-hidden="true">
 </span>
 </button>
 </th>
 <th data-col="chart" data-phone="hide" scope="col" data-align="start">Last 24h</th>
 <th data-col="volume" data-phone="hide" scope="col" data-align="end" aria-sort="none" data-said="Volume 24h">
-<button type="button" class="lt-sort" aria-label="Sort by Volume 24h">Volume 24h<span class="lt-sort-mark" aria-hidden="true">
+<button type="button" class="app-sortkey" aria-label="Sort by Volume 24h">Volume 24h<span aria-hidden="true">
 </span>
 </button>
 </th>
 <th data-col="action" data-phone="hide" data-reveal="true" scope="col" data-align="end">
-<span class="lt-sr">Action</span>
+<span class="app-sr">Action</span>
 </th>
 </tr>
 </thead>
 <tbody>
 <tr data-testid="mkt-row" data-symbol="BTC-USDT" data-row="">
-<td data-col="name" data-cell="name" data-phone="name" style="position: sticky; inset-inline-start: 0; z-index: 1; background: var(--lit-solid-bg);" data-label="Market" data-align="start">
-<span class="lt-cell-name">
-<button type="button" class="lt-star" aria-pressed="false" aria-label="Add BTC to favorites">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-star" aria-hidden="true">
-<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z">
+<td data-phone="name" data-col="name" data-cell="name" data-label="Market" data-align="start">
+<span class="app-gridasset">
+<button aria-pressed="false" aria-label="Add BTC to favorites" type="button" class="app-key app-key--quiet">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z">
 </path>
 </svg>
 </button>
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="BTC" data-size="md">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/btc.svg">
+<span class="app-coin" data-asset="BTC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
 </span>
-<span class="lt-lines">
-<a class="lt-row-link" data-row-link="" href="/coin/BTC">
-<span class="lt-lines">
-<span class="lt-market-name">
-<span data-testid="mkt-name__ticker">BTC<span data-testid="mkt-name__quote" class="lt-muted">/USDT</span>
+<span class="app-gridlines">
+<a class="app-gridlink" data-row-link="" href="/coin/BTC">
+<span class="app-gridlines">
+<span class="app-gridpair">
+<span data-testid="mkt-name__ticker">BTC<span data-testid="mkt-name__quote" class="app-t2">/USDT</span>
 </span>
-<span data-testid="mkt-kind" class="lit-tag" data-tone="neutral">Spot</span>
+<span class="app-tag" data-testid="mkt-kind">Spot</span>
 </span>
-<span data-testid="mkt-name__full" class="lt-hint">Bitcoin</span>
+<span data-testid="mkt-name__full" class="app-label app-t2">Bitcoin</span>
 </span>
 </a>
 </span>
 </span>
 </td>
-<td data-col="last" data-cell="last" data-phone="top" data-label="Price" data-align="end">
-<span data-slot="price" class="lt-num" dir="ltr">67,812.40 USDT</span>
+<td data-phone="top" data-col="last" data-cell="last" data-label="Price" data-align="end">
+<span data-slot="price" class="app-num" dir="ltr">67,812.40 USDT</span>
 </td>
-<td data-col="change" data-cell="change" data-phone="bottom" data-label="24h" data-align="end">
-<span class="lt-lines">
-<span data-slot="pct" data-direction="up" data-dir="up" dir="ltr" data-ltr="" class="lt-num">
-<span class="lt-arrow lt-arrow-up" aria-hidden="true" data-arrow="up">
-</span> +2.75%</span>
+<td data-phone="bottom" data-col="change" data-cell="change" data-label="24h" data-align="end">
+<span class="app-gridlines">
+<span data-slot="pct" data-direction="up" data-dir="up" dir="ltr" data-ltr="" class="app-num app-gain">
+<span aria-hidden="true" data-arrow="up">▲</span> 2.75%</span>
 </span>
 </td>
-<td data-col="chart" data-cell="chart" data-phone="hide" data-label="Last 24h" data-align="start">
-<figure class="lt-chart lt-spark" data-size="row" data-tone="up">
-<svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="BTC/USDT Last 24h">
-<path class="lt-chart-line" d="M8.0,166.0 L33.4,161.8 L58.8,173.5 L84.2,189.1 L109.6,192.0 L135.0,173.9 L160.3,140.7 L185.7,109.0 L211.1,93.5 L236.5,97.0 L261.9,108.5 L287.3,112.3 L312.7,99.9 L338.1,76.7 L363.5,57.7 L388.9,55.4 L414.3,70.5 L439.7,89.8 L465.0,96.6 L490.4,81.9 L515.8,51.9 L541.2,22.5 L566.6,8.0 L592.0,10.5" vector-effect="non-scaling-stroke">
+<td data-phone="hide" data-col="chart" data-cell="chart" data-label="Last 24h" data-align="start">
+<span role="img" aria-label="BTC/USDT Last 24h">
+<svg class="app-spark app-spark--gain" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<path stroke-linecap="round" d="M0 80.1L43.5 78.2L87 83.6L130.4 90.7L173.9 92L217.4 83.7L260.9 68.6L304.3 54.1L347.8 47L391.3 48.6L434.8 53.9L478.3 55.6L521.7 49.9L565.2 39.4L608.7 30.7L652.2 29.7L695.7 36.5L739.1 45.4L782.6 48.4L826.1 41.8L869.6 28.1L913 14.6L956.5 8L1000 9.1">
 </path>
 </svg>
-</figure>
-</td>
-<td data-col="volume" data-cell="volume" data-phone="hide" data-label="Volume 24h" data-align="end">
-<span class="lt-lines">
-<span class="lt-num" data-slot="volume" dir="ltr">—</span>
 </span>
 </td>
-<td data-col="action" data-cell="action" data-phone="hide" data-reveal="true" data-label="Action" data-align="end">
-<span class="lt-actions">
-<a class="lt-button lt-button-secondary" role="button" href="/coin/BTC" aria-label="Buy BTC">Buy</a>
+<td data-phone="hide" data-col="volume" data-cell="volume" data-label="Volume 24h" data-align="end">
+<span class="app-gridlines">
+<span class="app-num" data-slot="volume" dir="ltr">—</span>
+</span>
+</td>
+<td data-phone="hide" data-reveal="true" data-col="action" data-cell="action" data-label="Action" data-align="end">
+<span class="app-gridactions">
+<a class="app-key app-key--grey" href="/coin/BTC" aria-label="Buy BTC">Buy</a>
 </span>
 </td>
 </tr>
 <tr data-testid="mkt-row" data-symbol="ETH-USDT" data-row="">
-<td data-col="name" data-cell="name" data-phone="name" style="position: sticky; inset-inline-start: 0; z-index: 1; background: var(--lit-solid-bg);" data-label="Market" data-align="start">
-<span class="lt-cell-name">
-<button type="button" class="lt-star" aria-pressed="false" aria-label="Add ETH to favorites">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-star" aria-hidden="true">
-<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z">
+<td data-phone="name" data-col="name" data-cell="name" data-label="Market" data-align="start">
+<span class="app-gridasset">
+<button aria-pressed="false" aria-label="Add ETH to favorites" type="button" class="app-key app-key--quiet">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z">
 </path>
 </svg>
 </button>
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="ETH" data-size="md">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/eth.svg">
+<span class="app-coin" data-asset="ETH" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/eth.svg">
 </span>
-<span class="lt-lines">
-<a class="lt-row-link" data-row-link="" href="/coin/ETH">
-<span class="lt-lines">
-<span class="lt-market-name">
-<span data-testid="mkt-name__ticker">ETH<span data-testid="mkt-name__quote" class="lt-muted">/USDT</span>
+<span class="app-gridlines">
+<a class="app-gridlink" data-row-link="" href="/coin/ETH">
+<span class="app-gridlines">
+<span class="app-gridpair">
+<span data-testid="mkt-name__ticker">ETH<span data-testid="mkt-name__quote" class="app-t2">/USDT</span>
 </span>
-<span data-testid="mkt-kind" class="lit-tag" data-tone="neutral">Spot</span>
+<span class="app-tag" data-testid="mkt-kind">Spot</span>
 </span>
-<span data-testid="mkt-name__full" class="lt-hint">Ethereum</span>
+<span data-testid="mkt-name__full" class="app-label app-t2">Ethereum</span>
 </span>
 </a>
 </span>
 </span>
 </td>
-<td data-col="last" data-cell="last" data-phone="top" data-label="Price" data-align="end">
-<span data-slot="price" class="lt-num" dir="ltr">3,200.10 USDT</span>
+<td data-phone="top" data-col="last" data-cell="last" data-label="Price" data-align="end">
+<span data-slot="price" class="app-num" dir="ltr">3,200.10 USDT</span>
 </td>
-<td data-col="change" data-cell="change" data-phone="bottom" data-label="24h" data-align="end">
-<span class="lt-lines">
-<span data-slot="pct" data-direction="up" data-dir="up" dir="ltr" data-ltr="" class="lt-num">
-<span class="lt-arrow lt-arrow-up" aria-hidden="true" data-arrow="up">
-</span> +1.59%</span>
+<td data-phone="bottom" data-col="change" data-cell="change" data-label="24h" data-align="end">
+<span class="app-gridlines">
+<span data-slot="pct" data-direction="up" data-dir="up" dir="ltr" data-ltr="" class="app-num app-gain">
+<span aria-hidden="true" data-arrow="up">▲</span> 1.59%</span>
 </span>
 </td>
-<td data-col="chart" data-cell="chart" data-phone="hide" data-label="Last 24h" data-align="start">
-<figure class="lt-chart lt-spark" data-size="row" data-tone="up">
-<svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="ETH/USDT Last 24h">
-<path class="lt-chart-line" d="M8.0,180.2 L33.4,184.3 L58.8,192.0 L84.2,188.4 L109.6,167.2 L135.0,136.1 L160.3,111.5 L185.7,106.6 L211.1,120.9 L236.5,141.1 L261.9,150.1 L287.3,139.9 L312.7,116.6 L338.1,95.6 L363.5,89.1 L388.9,96.9 L414.3,106.4 L439.7,102.4 L465.0,79.0 L490.4,44.8 L515.8,16.7 L541.2,8.0 L566.6,18.7 L592.0,35.5" vector-effect="non-scaling-stroke">
+<td data-phone="hide" data-col="chart" data-cell="chart" data-label="Last 24h" data-align="start">
+<span role="img" aria-label="ETH/USDT Last 24h">
+<svg class="app-spark app-spark--gain" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<path stroke-linecap="round" d="M0 86.6L43.5 88.5L87 92L130.4 90.4L173.9 80.7L217.4 66.5L260.9 55.3L304.3 53L347.8 59.6L391.3 68.8L434.8 72.9L478.3 68.2L521.7 57.6L565.2 48L608.7 45L652.2 48.6L695.7 52.9L739.1 51.1L782.6 40.4L826.1 24.8L869.6 12L913 8L956.5 12.9L1000 20.6">
 </path>
 </svg>
-</figure>
-</td>
-<td data-col="volume" data-cell="volume" data-phone="hide" data-label="Volume 24h" data-align="end">
-<span class="lt-lines">
-<span class="lt-num" data-slot="volume" dir="ltr">—</span>
 </span>
 </td>
-<td data-col="action" data-cell="action" data-phone="hide" data-reveal="true" data-label="Action" data-align="end">
-<span class="lt-actions">
-<a class="lt-button lt-button-secondary" role="button" href="/coin/ETH" aria-label="Buy ETH">Buy</a>
+<td data-phone="hide" data-col="volume" data-cell="volume" data-label="Volume 24h" data-align="end">
+<span class="app-gridlines">
+<span class="app-num" data-slot="volume" dir="ltr">—</span>
+</span>
+</td>
+<td data-phone="hide" data-reveal="true" data-col="action" data-cell="action" data-label="Action" data-align="end">
+<span class="app-gridactions">
+<a class="app-key app-key--grey" href="/coin/ETH" aria-label="Buy ETH">Buy</a>
 </span>
 </td>
 </tr>
 <tr data-testid="mkt-row" data-symbol="IFC-USDT" data-row="">
-<td data-col="name" data-cell="name" data-phone="name" style="position: sticky; inset-inline-start: 0; z-index: 1; background: var(--lit-solid-bg);" data-label="Market" data-align="start">
-<span class="lt-cell-name">
-<button type="button" class="lt-star" aria-pressed="false" aria-label="Add IFC to favorites">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-star" aria-hidden="true">
-<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z">
+<td data-phone="name" data-col="name" data-cell="name" data-label="Market" data-align="start">
+<span class="app-gridasset">
+<button aria-pressed="false" aria-label="Add IFC to favorites" type="button" class="app-key app-key--quiet">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z">
 </path>
 </svg>
 </button>
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="IFC" data-size="md">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/ifc.svg">
+<span class="app-coin" data-asset="IFC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/ifc.svg">
 </span>
-<span class="lt-lines">
-<a class="lt-row-link" data-row-link="" href="/coin/IFC">
-<span class="lt-lines">
-<span class="lt-market-name">
-<span data-testid="mkt-name__ticker">IFC<span data-testid="mkt-name__quote" class="lt-muted">/USDT</span>
+<span class="app-gridlines">
+<a class="app-gridlink" data-row-link="" href="/coin/IFC">
+<span class="app-gridlines">
+<span class="app-gridpair">
+<span data-testid="mkt-name__ticker">IFC<span data-testid="mkt-name__quote" class="app-t2">/USDT</span>
 </span>
-<span data-testid="mkt-kind" class="lit-tag" data-tone="neutral">Spot</span>
+<span class="app-tag" data-testid="mkt-kind">Spot</span>
 </span>
 </span>
 </a>
 </span>
 </span>
 </td>
-<td data-col="last" data-cell="last" data-phone="top" data-label="Price" data-align="end">
-<span data-slot="price" class="lt-num" dir="ltr">0.4120 USDT</span>
+<td data-phone="top" data-col="last" data-cell="last" data-label="Price" data-align="end">
+<span data-slot="price" class="app-num" dir="ltr">0.4120 USDT</span>
 </td>
-<td data-col="change" data-cell="change" data-phone="bottom" data-label="24h" data-align="end">
-<span class="lt-lines">
-<span data-slot="pct" data-direction="down" data-dir="down" dir="ltr" data-ltr="" class="lt-num">
-<span class="lt-arrow lt-arrow-down" aria-hidden="true" data-arrow="down">
-</span> −2.14%</span>
+<td data-phone="bottom" data-col="change" data-cell="change" data-label="24h" data-align="end">
+<span class="app-gridlines">
+<span data-slot="pct" data-direction="down" data-dir="down" dir="ltr" data-ltr="" class="app-num app-down">
+<span aria-hidden="true" data-arrow="down">▼</span> 2.14%</span>
 </span>
 </td>
-<td data-col="chart" data-cell="chart" data-phone="hide" data-label="Last 24h" data-align="start">
-<figure class="lt-chart lt-spark" data-size="row" data-tone="down">
-<svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="IFC/USDT Last 24h">
-<path class="lt-chart-line" d="M8.0,8.0 L33.4,30.8 L58.8,44.9 L84.2,45.0 L109.6,37.7 L135.0,36.0 L160.3,48.8 L185.7,74.1 L211.1,99.6 L236.5,111.8 L261.9,106.0 L287.3,89.7 L312.7,77.5 L338.1,79.8 L363.5,96.0 L388.9,115.3 L414.3,125.0 L439.7,121.2 L465.0,111.1 L490.4,108.4 L515.8,121.8 L541.2,148.9 L566.6,176.9 L592.0,192.0" vector-effect="non-scaling-stroke">
+<td data-phone="hide" data-col="chart" data-cell="chart" data-label="Last 24h" data-align="start">
+<span role="img" aria-label="IFC/USDT Last 24h">
+<svg class="app-spark app-spark--loss" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<path stroke-linecap="round" d="M0 8L43.5 18.4L87 24.8L130.4 24.9L173.9 21.6L217.4 20.8L260.9 26.6L304.3 38.2L347.8 49.8L391.3 55.4L434.8 52.7L478.3 45.3L521.7 39.7L565.2 40.8L608.7 48.2L652.2 57L695.7 61.4L739.1 59.7L782.6 55.1L826.1 53.8L869.6 60L913 72.3L956.5 85.1L1000 92">
 </path>
 </svg>
-</figure>
-</td>
-<td data-col="volume" data-cell="volume" data-phone="hide" data-label="Volume 24h" data-align="end">
-<span class="lt-lines">
-<span class="lt-num" data-slot="volume" dir="ltr">—</span>
 </span>
 </td>
-<td data-col="action" data-cell="action" data-phone="hide" data-reveal="true" data-label="Action" data-align="end">
-<span class="lt-actions">
-<a class="lt-button lt-button-secondary" role="button" href="/coin/IFC" aria-label="Buy IFC">Buy</a>
+<td data-phone="hide" data-col="volume" data-cell="volume" data-label="Volume 24h" data-align="end">
+<span class="app-gridlines">
+<span class="app-num" data-slot="volume" dir="ltr">—</span>
+</span>
+</td>
+<td data-phone="hide" data-reveal="true" data-col="action" data-cell="action" data-label="Action" data-align="end">
+<span class="app-gridactions">
+<a class="app-key app-key--grey" href="/coin/IFC" aria-label="Buy IFC">Buy</a>
 </span>
 </td>
 </tr>
 <tr data-testid="mkt-row" data-symbol="SOL-USDT" data-row="">
-<td data-col="name" data-cell="name" data-phone="name" style="position: sticky; inset-inline-start: 0; z-index: 1; background: var(--lit-solid-bg);" data-label="Market" data-align="start">
-<span class="lt-cell-name">
-<button type="button" class="lt-star" aria-pressed="false" aria-label="Add SOL to favorites">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-star" aria-hidden="true">
-<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z">
+<td data-phone="name" data-col="name" data-cell="name" data-label="Market" data-align="start">
+<span class="app-gridasset">
+<button aria-pressed="false" aria-label="Add SOL to favorites" type="button" class="app-key app-key--quiet">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z">
 </path>
 </svg>
 </button>
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="SOL" data-size="md">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/sol.svg">
+<span class="app-coin" data-asset="SOL" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/sol.svg">
 </span>
-<span class="lt-lines">
-<a class="lt-row-link" data-row-link="" href="/coin/SOL">
-<span class="lt-lines">
-<span class="lt-market-name">
-<span data-testid="mkt-name__ticker">SOL<span data-testid="mkt-name__quote" class="lt-muted">/USDT</span>
+<span class="app-gridlines">
+<a class="app-gridlink" data-row-link="" href="/coin/SOL">
+<span class="app-gridlines">
+<span class="app-gridpair">
+<span data-testid="mkt-name__ticker">SOL<span data-testid="mkt-name__quote" class="app-t2">/USDT</span>
 </span>
-<span data-testid="mkt-kind" class="lit-tag" data-tone="neutral">Spot</span>
+<span class="app-tag" data-testid="mkt-kind">Spot</span>
 </span>
 </span>
 </a>
 </span>
 </span>
 </td>
-<td data-col="last" data-cell="last" data-phone="top" data-label="Price" data-align="end">
-<span data-slot="price" class="lt-num" dir="ltr">142.55 USDT</span>
+<td data-phone="top" data-col="last" data-cell="last" data-label="Price" data-align="end">
+<span data-slot="price" class="app-num" dir="ltr">142.55 USDT</span>
 </td>
-<td data-col="change" data-cell="change" data-phone="bottom" data-label="24h" data-align="end">
-<span class="lt-lines">
-<span data-slot="pct" data-direction="up" data-dir="up" dir="ltr" data-ltr="" class="lt-num">
-<span class="lt-arrow lt-arrow-up" aria-hidden="true" data-arrow="up">
-</span> +1.75%</span>
+<td data-phone="bottom" data-col="change" data-cell="change" data-label="24h" data-align="end">
+<span class="app-gridlines">
+<span data-slot="pct" data-direction="up" data-dir="up" dir="ltr" data-ltr="" class="app-num app-gain">
+<span aria-hidden="true" data-arrow="up">▲</span> 1.75%</span>
 </span>
 </td>
-<td data-col="chart" data-cell="chart" data-phone="hide" data-label="Last 24h" data-align="start">
-<figure class="lt-chart lt-spark" data-size="row" data-tone="up">
-<svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="SOL/USDT Last 24h">
-<path class="lt-chart-line" d="M8.0,186.8 L33.4,192.0 L58.8,176.1 L84.2,148.7 L109.6,126.7 L135.0,121.3 L160.3,129.5 L185.7,136.6 L211.1,127.9 L236.5,100.1 L261.9,64.9 L287.3,40.5 L312.7,38.3 L338.1,54.5 L363.5,73.1 L388.9,77.6 L414.3,62.9 L439.7,38.9 L465.0,21.8 L490.4,21.8 L515.8,34.6 L541.2,44.6 L566.6,36.6 L592.0,8.0" vector-effect="non-scaling-stroke">
+<td data-phone="hide" data-col="chart" data-cell="chart" data-label="Last 24h" data-align="start">
+<span role="img" aria-label="SOL/USDT Last 24h">
+<svg class="app-spark app-spark--gain" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<path stroke-linecap="round" d="M0 89.6L43.5 92L87 84.8L130.4 72.2L173.9 62.2L217.4 59.7L260.9 63.4L304.3 66.7L347.8 62.7L391.3 50L434.8 34L478.3 22.9L521.7 21.8L565.2 29.2L608.7 37.7L652.2 39.8L695.7 33.1L739.1 22.1L782.6 14.3L826.1 14.3L869.6 20.2L913 24.7L956.5 21.1L1000 8">
 </path>
 </svg>
-</figure>
-</td>
-<td data-col="volume" data-cell="volume" data-phone="hide" data-label="Volume 24h" data-align="end">
-<span class="lt-lines">
-<span class="lt-num" data-slot="volume" dir="ltr">—</span>
 </span>
 </td>
-<td data-col="action" data-cell="action" data-phone="hide" data-reveal="true" data-label="Action" data-align="end">
-<span class="lt-actions">
-<a class="lt-button lt-button-secondary" role="button" href="/coin/SOL" aria-label="Buy SOL">Buy</a>
+<td data-phone="hide" data-col="volume" data-cell="volume" data-label="Volume 24h" data-align="end">
+<span class="app-gridlines">
+<span class="app-num" data-slot="volume" dir="ltr">—</span>
+</span>
+</td>
+<td data-phone="hide" data-reveal="true" data-col="action" data-cell="action" data-label="Action" data-align="end">
+<span class="app-gridactions">
+<a class="app-key app-key--grey" href="/coin/SOL" aria-label="Buy SOL">Buy</a>
 </span>
 </td>
 </tr>
 <tr data-testid="mkt-row" data-symbol="BTC-USDC" data-row="">
-<td data-col="name" data-cell="name" data-phone="name" style="position: sticky; inset-inline-start: 0; z-index: 1; background: var(--lit-solid-bg);" data-label="Market" data-align="start">
-<span class="lt-cell-name">
-<button type="button" class="lt-star" aria-pressed="false" aria-label="Add BTC to favorites">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-star" aria-hidden="true">
-<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z">
+<td data-phone="name" data-col="name" data-cell="name" data-label="Market" data-align="start">
+<span class="app-gridasset">
+<button aria-pressed="false" aria-label="Add BTC to favorites" type="button" class="app-key app-key--quiet">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z">
 </path>
 </svg>
 </button>
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="BTC" data-size="md">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/btc.svg">
+<span class="app-coin" data-asset="BTC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
 </span>
-<span class="lt-lines">
-<a class="lt-row-link" data-row-link="" href="/coin/BTC">
-<span class="lt-lines">
-<span class="lt-market-name">
-<span data-testid="mkt-name__ticker">BTC<span data-testid="mkt-name__quote" class="lt-muted">/USDC</span>
+<span class="app-gridlines">
+<a class="app-gridlink" data-row-link="" href="/coin/BTC">
+<span class="app-gridlines">
+<span class="app-gridpair">
+<span data-testid="mkt-name__ticker">BTC<span data-testid="mkt-name__quote" class="app-t2">/USDC</span>
 </span>
-<span data-testid="mkt-kind" class="lit-tag" data-tone="neutral">Spot</span>
+<span class="app-tag" data-testid="mkt-kind">Spot</span>
 </span>
-<span data-testid="mkt-name__full" class="lt-hint">Bitcoin</span>
+<span data-testid="mkt-name__full" class="app-label app-t2">Bitcoin</span>
 </span>
 </a>
 </span>
 </span>
 </td>
-<td data-col="last" data-cell="last" data-phone="top" data-label="Price" data-align="end">
-<span data-slot="price" class="lt-num" dir="ltr">—</span>
+<td data-phone="top" data-col="last" data-cell="last" data-label="Price" data-align="end">
+<span data-slot="price" class="app-num" dir="ltr">—</span>
 </td>
-<td data-col="change" data-cell="change" data-phone="bottom" data-label="24h" data-align="end">
-<span class="lt-lines">
-<span data-slot="pct" data-direction="flat" dir="ltr" data-ltr="" class="lt-num">—</span>
+<td data-phone="bottom" data-col="change" data-cell="change" data-label="24h" data-align="end">
+<span class="app-gridlines">
+<span data-slot="pct" data-direction="flat" dir="ltr" data-ltr="" class="app-num">—</span>
 </span>
 </td>
-<td data-col="chart" data-cell="chart" data-phone="hide" data-label="Last 24h" data-align="start">
-<span class="lt-sr">No price history</span>
+<td data-phone="hide" data-col="chart" data-cell="chart" data-label="Last 24h" data-align="start">
+<span class="app-sr">No price history</span>
 </td>
-<td data-col="volume" data-cell="volume" data-phone="hide" data-label="Volume 24h" data-align="end">
-<span class="lt-lines">
-<span class="lt-num" data-slot="volume" dir="ltr">—</span>
+<td data-phone="hide" data-col="volume" data-cell="volume" data-label="Volume 24h" data-align="end">
+<span class="app-gridlines">
+<span class="app-num" data-slot="volume" dir="ltr">—</span>
 </span>
 </td>
-<td data-col="action" data-cell="action" data-phone="hide" data-reveal="true" data-label="Action" data-align="end">
-<span class="lt-actions">
-<a class="lt-button lt-button-secondary" role="button" href="/coin/BTC" aria-label="Buy BTC">Buy</a>
+<td data-phone="hide" data-reveal="true" data-col="action" data-cell="action" data-label="Action" data-align="end">
+<span class="app-gridactions">
+<a class="app-key app-key--grey" href="/coin/BTC" aria-label="Buy BTC">Buy</a>
 </span>
 </td>
 </tr>
 <tr data-testid="mkt-row" data-symbol="XRP-USDT" data-row="">
-<td data-col="name" data-cell="name" data-phone="name" style="position: sticky; inset-inline-start: 0; z-index: 1; background: var(--lit-solid-bg);" data-label="Market" data-align="start">
-<span class="lt-cell-name">
-<button type="button" class="lt-star" aria-pressed="false" aria-label="Add XRP to favorites">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-star" aria-hidden="true">
-<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z">
+<td data-phone="name" data-col="name" data-cell="name" data-label="Market" data-align="start">
+<span class="app-gridasset">
+<button aria-pressed="false" aria-label="Add XRP to favorites" type="button" class="app-key app-key--quiet">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z">
 </path>
 </svg>
 </button>
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="XRP" data-size="md">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/xrp.svg">
+<span class="app-coin" data-asset="XRP" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/xrp.svg">
 </span>
-<span class="lt-lines">
-<a class="lt-row-link" data-row-link="" href="/coin/XRP">
-<span class="lt-lines">
-<span class="lt-market-name">
-<span data-testid="mkt-name__ticker">XRP<span data-testid="mkt-name__quote" class="lt-muted">/USDT</span>
+<span class="app-gridlines">
+<a class="app-gridlink" data-row-link="" href="/coin/XRP">
+<span class="app-gridlines">
+<span class="app-gridpair">
+<span data-testid="mkt-name__ticker">XRP<span data-testid="mkt-name__quote" class="app-t2">/USDT</span>
 </span>
-<span data-testid="mkt-kind" class="lit-tag" data-tone="neutral">Spot</span>
+<span class="app-tag" data-testid="mkt-kind">Spot</span>
 </span>
 </span>
 </a>
 </span>
 </span>
 </td>
-<td data-col="last" data-cell="last" data-phone="top" data-label="Price" data-align="end">
-<span data-slot="price" class="lt-num" dir="ltr">0.5230 USDT</span>
+<td data-phone="top" data-col="last" data-cell="last" data-label="Price" data-align="end">
+<span data-slot="price" class="app-num" dir="ltr">0.5230 USDT</span>
 </td>
-<td data-col="change" data-cell="change" data-phone="bottom" data-label="24h" data-align="end">
-<span class="lt-lines">
-<span data-slot="pct" data-direction="up" data-dir="up" dir="ltr" data-ltr="" class="lt-num">
-<span class="lt-arrow lt-arrow-up" aria-hidden="true" data-arrow="up">
-</span> +2.15%</span>
+<td data-phone="bottom" data-col="change" data-cell="change" data-label="24h" data-align="end">
+<span class="app-gridlines">
+<span data-slot="pct" data-direction="up" data-dir="up" dir="ltr" data-ltr="" class="app-num app-gain">
+<span aria-hidden="true" data-arrow="up">▲</span> 2.15%</span>
 </span>
 </td>
-<td data-col="chart" data-cell="chart" data-phone="hide" data-label="Last 24h" data-align="start">
-<figure class="lt-chart lt-spark" data-size="row" data-tone="up">
-<svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="XRP/USDT Last 24h">
-<path class="lt-chart-line" d="M8.0,192.0 L33.4,170.7 L58.8,142.5 L84.2,121.5 L109.6,116.1 L135.0,123.1 L160.3,130.8 L185.7,128.0 L211.1,112.5 L236.5,93.2 L261.9,82.9 L287.3,88.1 L312.7,103.8 L338.1,116.7 L363.5,115.0 L388.9,96.6 L414.3,70.8 L439.7,51.5 L465.0,46.4 L490.4,52.1 L515.8,56.7 L541.2,49.8 L566.6,30.4 L592.0,8.0" vector-effect="non-scaling-stroke">
+<td data-phone="hide" data-col="chart" data-cell="chart" data-label="Last 24h" data-align="start">
+<span role="img" aria-label="XRP/USDT Last 24h">
+<svg class="app-spark app-spark--gain" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<path stroke-linecap="round" d="M0 92L43.5 82.3L87 69.4L130.4 59.8L173.9 57.3L217.4 60.6L260.9 64.1L304.3 62.8L347.8 55.7L391.3 46.9L434.8 42.2L478.3 44.6L521.7 51.7L565.2 57.6L608.7 56.9L652.2 48.4L695.7 36.7L739.1 27.9L782.6 25.5L826.1 28.1L869.6 30.3L913 27.1L956.5 18.2L1000 8">
 </path>
 </svg>
-</figure>
-</td>
-<td data-col="volume" data-cell="volume" data-phone="hide" data-label="Volume 24h" data-align="end">
-<span class="lt-lines">
-<span class="lt-num" data-slot="volume" dir="ltr">—</span>
 </span>
 </td>
-<td data-col="action" data-cell="action" data-phone="hide" data-reveal="true" data-label="Action" data-align="end">
-<span class="lt-actions">
-<a class="lt-button lt-button-secondary" role="button" href="/coin/XRP" aria-label="Buy XRP">Buy</a>
+<td data-phone="hide" data-col="volume" data-cell="volume" data-label="Volume 24h" data-align="end">
+<span class="app-gridlines">
+<span class="app-num" data-slot="volume" dir="ltr">—</span>
+</span>
+</td>
+<td data-phone="hide" data-reveal="true" data-col="action" data-cell="action" data-label="Action" data-align="end">
+<span class="app-gridactions">
+<a class="app-key app-key--grey" href="/coin/XRP" aria-label="Buy XRP">Buy</a>
 </span>
 </td>
 </tr>
 <tr data-testid="mkt-row" data-symbol="DOGE-USDT" data-row="">
-<td data-col="name" data-cell="name" data-phone="name" style="position: sticky; inset-inline-start: 0; z-index: 1; background: var(--lit-solid-bg);" data-label="Market" data-align="start">
-<span class="lt-cell-name">
-<button type="button" class="lt-star" aria-pressed="false" aria-label="Add DOGE to favorites">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-star" aria-hidden="true">
-<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z">
+<td data-phone="name" data-col="name" data-cell="name" data-label="Market" data-align="start">
+<span class="app-gridasset">
+<button aria-pressed="false" aria-label="Add DOGE to favorites" type="button" class="app-key app-key--quiet">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z">
 </path>
 </svg>
 </button>
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="DOGE" data-size="md">
-<img alt="" decoding="async" loading="eager" draggable="false" class="lit-asset__art" src="/coins/doge.svg">
+<span class="app-coin" data-asset="DOGE" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/doge.svg">
 </span>
-<span class="lt-lines">
-<a class="lt-row-link" data-row-link="" href="/coin/DOGE">
-<span class="lt-lines">
-<span class="lt-market-name">
-<span data-testid="mkt-name__ticker">DOGE<span data-testid="mkt-name__quote" class="lt-muted">/USDT</span>
+<span class="app-gridlines">
+<a class="app-gridlink" data-row-link="" href="/coin/DOGE">
+<span class="app-gridlines">
+<span class="app-gridpair">
+<span data-testid="mkt-name__ticker">DOGE<span data-testid="mkt-name__quote" class="app-t2">/USDT</span>
 </span>
-<span data-testid="mkt-kind" class="lit-tag" data-tone="neutral">Spot</span>
+<span class="app-tag" data-testid="mkt-kind">Spot</span>
 </span>
 </span>
 </a>
 </span>
 </span>
 </td>
-<td data-col="last" data-cell="last" data-phone="top" data-label="Price" data-align="end">
-<span data-slot="price" class="lt-num" dir="ltr">0.1235 USDT</span>
+<td data-phone="top" data-col="last" data-cell="last" data-label="Price" data-align="end">
+<span data-slot="price" class="app-num" dir="ltr">0.1235 USDT</span>
 </td>
-<td data-col="change" data-cell="change" data-phone="bottom" data-label="24h" data-align="end">
-<span class="lt-lines">
-<span data-slot="pct" data-direction="down" data-dir="down" dir="ltr" data-ltr="" class="lt-num">
-<span class="lt-arrow lt-arrow-down" aria-hidden="true" data-arrow="down">
-</span> −4.94%</span>
+<td data-phone="bottom" data-col="change" data-cell="change" data-label="24h" data-align="end">
+<span class="app-gridlines">
+<span data-slot="pct" data-direction="down" data-dir="down" dir="ltr" data-ltr="" class="app-num app-down">
+<span aria-hidden="true" data-arrow="down">▼</span> 4.94%</span>
 </span>
 </td>
-<td data-col="chart" data-cell="chart" data-phone="hide" data-label="Last 24h" data-align="start">
-<figure class="lt-chart lt-spark" data-size="row" data-tone="down">
-<svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="DOGE/USDT Last 24h">
-<path class="lt-chart-line" d="M8.0,28.4 L33.4,11.4 L58.8,8.0 L84.2,26.3 L109.6,59.5 L135.0,90.6 L160.3,105.3 L185.7,101.7 L211.1,91.5 L236.5,90.3 L261.9,105.5 L287.3,130.6 L312.7,150.0 L338.1,151.2 L363.5,134.8 L388.9,114.5 L414.3,107.5 L439.7,122.0 L465.0,151.4 L490.4,179.3 L515.8,192.0 L541.2,188.5 L566.6,180.6 L592.0,183.6" vector-effect="non-scaling-stroke">
+<td data-phone="hide" data-col="chart" data-cell="chart" data-label="Last 24h" data-align="start">
+<span role="img" aria-label="DOGE/USDT Last 24h">
+<svg class="app-spark app-spark--loss" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<path stroke-linecap="round" d="M0 17.3L43.5 9.5L87 8L130.4 16.4L173.9 31.5L217.4 45.7L260.9 52.4L304.3 50.8L347.8 46.1L391.3 45.6L434.8 52.5L478.3 64L521.7 72.8L565.2 73.4L608.7 65.9L652.2 56.6L695.7 53.4L739.1 60L782.6 73.4L826.1 86.2L869.6 92L913 90.4L956.5 86.8L1000 88.2">
 </path>
 </svg>
-</figure>
-</td>
-<td data-col="volume" data-cell="volume" data-phone="hide" data-label="Volume 24h" data-align="end">
-<span class="lt-lines">
-<span class="lt-num" data-slot="volume" dir="ltr">—</span>
 </span>
 </td>
-<td data-col="action" data-cell="action" data-phone="hide" data-reveal="true" data-label="Action" data-align="end">
-<span class="lt-actions">
-<a class="lt-button lt-button-secondary" role="button" href="/coin/DOGE" aria-label="Buy DOGE">Buy</a>
+<td data-phone="hide" data-col="volume" data-cell="volume" data-label="Volume 24h" data-align="end">
+<span class="app-gridlines">
+<span class="app-num" data-slot="volume" dir="ltr">—</span>
+</span>
+</td>
+<td data-phone="hide" data-reveal="true" data-col="action" data-cell="action" data-label="Action" data-align="end">
+<span class="app-gridactions">
+<a class="app-key app-key--grey" href="/coin/DOGE" aria-label="Buy DOGE">Buy</a>
 </span>
 </td>
 </tr>
@@ -832,19 +849,19 @@
 </table>
 </div>
 </div>
-<section data-testid="mkt-not-offered" aria-labelledby="mkt-not-offered" class="lt-stack">
-<h2 id="mkt-not-offered" class="lt-sr">Not offered here</h2>
-<ul class="lt-footnotes">
-<li data-testid="mkt-not-offered-equity">
-<strong>Tokenized equities</strong> Not available: licence not named</li>
-<li data-testid="mkt-not-offered-rpi">
-<strong>Retail price improvement</strong> Not available: priority class not specified</li>
-</ul>
+<section data-testid="mkt-not-offered" aria-labelledby="mkt-not-offered" class="app-gridlines">
+<h2 id="mkt-not-offered" class="app-head app-sr">Not offered here</h2>
+<dl class="app-lines">
+<div data-testid="mkt-not-offered-equity">
+<dt>Tokenized equities</dt>
+<dd>Not available: licence not named</dd>
+</div>
+<div data-testid="mkt-not-offered-rpi">
+<dt>Retail price improvement</dt>
+<dd>Not available: priority class not specified</dd>
+</div>
+</dl>
 </section>
-</div>
-</section>
-</div>
-</div>
 </div>
 </div>
 </div>
@@ -855,7 +872,7 @@
 <path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
 </path>
 </svg>Home</a>
-<a href="/trade/futures" aria-current="page">
+<a href="/trade" aria-current="page">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>

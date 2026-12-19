@@ -4,10 +4,11 @@
 # this check. Each model's check.sh
 # must pass the code as it is and show each deliberately broken version failing on its rule.
 #
-# Every pull request gets the `Model check` verdict, a pass when nothing modelled changed, and the CI merge seal waits for
-# it and requires it (ci-jobs-seal.mjs modelVerdict; project-state#2962). A check.sh that could not check (exit 3: the
-# tools did not download, TLC could not parse or ran out of memory; no rule broke) ends the verdict job in its
-# `Judge down` step, with no Verdict: the seal reads that as judge down and waits, never as a red on the change.
+# Every pull request touching services/, packages/, crates/, a .tla file, or this check gets the `Model check` verdict,
+# and the CI merge seal waits for it and requires it on those paths (ci-jobs-seal.mjs modelVerdict; project-state#2962).
+# Pull requests touching none of those paths skip this workflow instead of running a no-op plan job. A check.sh that
+# could not check (exit 3: the tools did not download, TLC could not parse or ran out of memory; no rule broke) ends the
+# verdict job in its `Judge down` step, with no Verdict: the seal reads that as judge down and waits, never as a red.
 #
 # Cost: the plan is one short job; each model is its own job, no build and no services. Java is the runner's own
 # (JAVA_HOME_21_X64), the TLA+ tools are fetched pinned by URL and SHA-256.
@@ -15,12 +16,20 @@ name: Model check
 
 on:
   pull_request:
+    paths:
+      - services/**
+      - packages/**
+      - crates/**
+      - '**/*.tla'
+      - .github/workflows/model-check.yml
+      - tooling/ci/model-check.mjs
   push:
     branches: [main]
     paths:
       - services/**
       - packages/**
       - crates/**
+      - '**/*.tla'
       - .github/workflows/model-check.yml
       - tooling/ci/model-check.mjs
   workflow_dispatch:

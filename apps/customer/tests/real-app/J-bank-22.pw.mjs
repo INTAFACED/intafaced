@@ -171,7 +171,7 @@ async function ledgerUnchanged(w) {
 const receiptFile = (text, name = 'receipt.txt') => ({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
 
 async function spendInApp(page, merchant, amount) {
-  const form = page.getByRole('form', { name: 'Spend on the TEST card network' });
+  const form = page.getByRole('form', { name: 'Spend on the card network' });
   await form.getByLabel('Merchant').fill(merchant);
   await form.getByLabel('Amount').fill(amount);
   await form.getByRole('button', { name: 'Pay with this card' }).click();
@@ -202,8 +202,8 @@ test(`${J} #1 issues a card to a member with a limit of 100.00: the card is in t
   await expect(card).toHaveCount(1);
   await expect(card).toHaveAttribute('data-limit', '100');
   await expect(card).toHaveAttribute('data-member', b.mem.userId);
-  await expect(card).toContainText(`TEST card •••• ${issued[0].panTail} for you: up to 100 USDT a purchase`);
-  await expect(page.getByRole('form', { name: 'Spend on the TEST card network' })).toBeVisible();
+  await expect(card).toContainText(`Card •••• ${issued[0].panTail} for you: up to 100 USDT a purchase`);
+  await expect(page.getByRole('form', { name: 'Spend on the card network' })).toBeVisible();
 
   // The card API path: listed beside the cards, and under Developers, where it links back to it.
   const paths = page.getByTestId('card-api-path');

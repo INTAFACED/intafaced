@@ -44,8 +44,8 @@ if (!available) {
     const userId = randomUUID();
     const sessionId = randomUUID();
     const handle = `c${userId.replaceAll('-', '').slice(0, 16)}`;
-    await db.sql`INSERT INTO users (id, handle, email, password_hash, totp_secret, totp_enrolled_at) VALUES (${userId}, ${handle}, ${`${handle}@example.com`}, ${'test-password-hash'}, ${'verified-test-factor'}, ${new Date()})`;
-    await db.sql`INSERT INTO sessions (id, user_id, refresh_hash, mfa, expires_at) VALUES (${sessionId}, ${userId}, ${`refresh:${sessionId}`}, ${true}, ${new Date(Date.now() + 3600000)})`;
+    await db.sql`INSERT INTO users (id, handle, email, password_hash, totp_secret, totp_enrolled_at) VALUES (${userId}, ${handle}, ${`${handle}@example.com`}, ${'test-password-hash'}, ${'verified-test-factor'}, ${new Date('2026-06-01T00:00:00.000Z')})`;
+    await db.sql`INSERT INTO sessions (id, user_id, refresh_hash, mfa, expires_at) VALUES (${sessionId}, ${userId}, ${`refresh:${sessionId}`}, ${true}, ${new Date('2099-01-01T00:00:00.000Z')})`;
     const { token } = await issueAccessToken({ userId, sessionId, scopes: ['identity:read', 'identity:write'], mfa: true }, tokens);
     return { principal: await verifyAccessToken(token, tokens), service: null, region: 'DE', requestId: randomUUID() };
   };
@@ -277,10 +277,13 @@ if (!available) {
           enabled: true,
           coolingOffDays: 1,
           founderUserIds: [],
-          bank: { check: async () => ({ ok: true, blockers: [], balances: [] }) },
-          trade: { check: async () => ({ ok: true, blockers: [], balances: [] }) },
-          p2p: { check: async () => ({ ok: true, blockers: [], balances: [] }) },
-          now: () => new Date(),
+          doors: {
+            bank: { check: async () => ({ ok: true, blockers: [], balances: [] }) },
+            trade: { check: async () => ({ ok: true, blockers: [], balances: [] }) },
+            p2p: { check: async () => ({ ok: true, blockers: [], balances: [] }) },
+            pay: { check: async () => ({ ok: true, blockers: [], balances: [] }) },
+          },
+          now: () => new Date('2026-06-01T00:00:00.000Z'),
         });
       expect(await flow().status(target)).toMatchObject({ status: 'closed' });
       expect(await controls.closure(first, await approved(first, id(second), reopen('0')))).toMatchObject({ outcome: 'changed' });

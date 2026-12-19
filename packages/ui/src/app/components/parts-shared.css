@@ -62,7 +62,7 @@
 /* the Home-style hero: on a phone on the page, on a laptop in a panel */
 .app-heropanel {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   background: transparent;
   box-shadow: none;
   border-radius: 0;
@@ -171,7 +171,7 @@ button.app-door:hover {
   text-underline-offset: 3px;
 }
 
-/* ── coin marks: one grey, the symbol drawn in text 1 ── */
+/* ── coin marks: transparent for real SVGs; raised circle + text-2 only on fallback (.app-coin--none / .none) ── */
 .app-coin {
   inline-size: var(--app-mark);
   block-size: var(--app-mark);
@@ -179,11 +179,15 @@ button.app-door:hover {
   border-radius: var(--app-r-round);
   display: grid;
   place-items: center;
-  background: var(--app-e2);
-  color: var(--app-text-1);
+  background: transparent;
   overflow: hidden;
 }
+.app-coin--none,
+.app-coin.none,
+.app-coin[data-fallback='lettered'],
 .app-coin:not(:has(img, svg)) {
+  background: var(--app-e2);
+  color: var(--app-text-2);
   box-shadow: var(--app-hair-inset-rim);
 }
 .app-coin > span,
@@ -202,13 +206,6 @@ button.app-door:hover {
 /* ── a status word at a row's end; the chosen row ── */
 .app-row__end .app-state {
   justify-content: flex-end;
-}
-.app-row--sel {
-  background: var(--app-row-hover);
-}
-.app-row--sel::before,
-.app-rows > li:has(> .app-row--sel) + li > .app-row::before {
-  opacity: 0;
 }
 
 /* ── tables (laptop) ── */
@@ -368,9 +365,6 @@ button.app-door:hover {
   transition: box-shadow var(--app-m-quick) var(--app-ease);
 }
 .app-field__in::placeholder,
-.app-field__ph {
-  color: var(--app-text-3);
-}
 .app-field__in:hover {
   box-shadow: var(--app-e-field-hover);
 }
@@ -382,11 +376,6 @@ button.app-door:hover {
 /* a refused value: a brighter rim and a plain line, never the loss colour */
 .app-field--bad .app-field__in {
   box-shadow: var(--app-e-field-hover);
-}
-.app-field__in--tall {
-  min-block-size: var(--app-field-tall);
-  align-items: flex-start;
-  padding-block-start: var(--app-sp-3);
 }
 textarea.app-field__in {
   block-size: auto;
@@ -608,7 +597,7 @@ select.app-field__in {
 .app-seg button[aria-pressed='true'] {
   background: var(--app-e2);
   color: var(--app-text-1);
-  box-shadow: var(--app-e2-depth);
+  box-shadow: var(--app-hair-inset-edge), var(--app-e2-depth);
 }
 
 /* ── chips that scroll sideways on a phone, never wrap; a chip's count; a chip that removes its filter ── */
@@ -618,7 +607,14 @@ select.app-field__in {
   padding: var(--app-sp-2) 0;
   margin-block: calc(var(--app-sp-2) * -1);
 }
-.app-panel:has(.app-chips--scroll, .app-actchips) {
+.app-heropanel .app-chips.app-chips--scroll {
+  padding-block: var(--app-sp-2);
+  margin-block: 0;
+}
+.app-heropanel .app-chips.app-chips--scroll .app-chip {
+  flex: none;
+}
+.app-panel:has(.app-chips--scroll) {
   min-inline-size: 0;
   overflow: visible;
 }
@@ -786,6 +782,9 @@ select.app-field__in {
   display: block;
   background: var(--app-e2);
   animation: app-live var(--app-m-live) var(--app-ease) infinite;
+}
+.app-skel--still :is(.app-skel__lead, .app-skel__bar, .app-skel__end) {
+  animation: none;
 }
 .app-skel__lead {
   inline-size: var(--app-mark);
@@ -963,6 +962,7 @@ select.app-field__in {
 }
 .app-key--quiet {
   background: transparent;
+  box-shadow: none;
   color: var(--app-text-2);
   padding: 0 var(--app-sp-3);
 }
@@ -990,10 +990,14 @@ select.app-field__in {
   block-size: var(--app-hit);
 }
 /* a heading that opens more: it reads as the heading, and a press opens what it names */
+.app-key--head,
+.app-panel__head > .app-head > a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--app-hit);
+}
 .app-key--head {
-  display: inline;
   block-size: auto;
-  min-block-size: 0;
   padding: 0;
   font: inherit;
   color: inherit;
@@ -1039,7 +1043,12 @@ select.app-field__in {
 /* ══ hit areas: everything a thumb presses is at least --hit, even drawn smaller ══ */
 .app-link::after,
 .app-seg a::after,
-.app-switch::after {
+.app-switch::after,
+.app-chip::after,
+.app-door::after,
+.app-actlink::after,
+.app-textkey::after,
+.app-safe__link::after {
   content: '';
   position: absolute;
   inset-inline-start: calc(50% - max(100%, var(--app-hit)) / 2);
@@ -1056,11 +1065,21 @@ select.app-field__in {
   block-size: var(--app-hit);
 }
 
+/* New wallet link in APP rooms (/fees, /money) meets the 44px touch target without altering non-APP lit rooms. */
+[data-system='app']:not(.app-bare) a[data-testid='venue-wallet-make'] {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--app-hit);
+}
+
 /* ══ phone ══ */
 @media (max-width: 1023.98px) {
   .app-only-l,
   .app-hide-p {
     display: none !important;
+  }
+  .app-link {
+    min-block-size: var(--app-hit);
   }
   .app-chips--scroll .app-chip {
     min-inline-size: var(--app-hit);
@@ -1141,7 +1160,7 @@ select.app-field__in {
     box-shadow: var(--app-e1-depth);
     border-radius: var(--app-r-panel);
     overflow: hidden;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: 'bal chips' 'figs figs' 'chart chart';
     padding: var(--app-pad) 0 var(--app-sp-3);
   }
@@ -1153,6 +1172,9 @@ select.app-field__in {
     grid-area: chips;
     align-self: start;
     padding: 0 var(--app-pad);
+  }
+  .app-heropanel .app-chips.app-chips--scroll {
+    padding-block: var(--app-sp-2);
   }
   .app-heropanel .app-chips .app-chip {
     flex: none;
@@ -1176,9 +1198,6 @@ select.app-field__in {
     padding: 0 var(--app-pad) var(--app-sp-3);
   }
   /* a chart with its own price axis keeps the axis's room beside it */
-  .app-heropanel .app-chartwrap--axis .app-chart {
-    margin-inline-end: calc(var(--app-sp-7) + var(--app-sp-6));
-  }
   .app-fields--two-l {
     grid-template-columns: 1fr 1fr;
     row-gap: 0;
@@ -1199,14 +1218,5 @@ select.app-field__in {
   }
   .app-banner__do {
     grid-column: auto;
-  }
-  /* the bar's Trade key is a laptop screen's one lime key, so a page's own lime key goes grey, in a scope too */
-  .app-scope .app-key--lime:not(.app-sheet .app-key--lime),
-  .app-scope .app-act--lime .app-act__disc {
-    background: var(--app-e2);
-    color: var(--app-text-1);
-  }
-  .app-scope .app-key--lime:not(.app-sheet .app-key--lime):hover {
-    background: var(--app-raised-hover);
   }
 }

@@ -11,34 +11,14 @@ test('desk at 1440x900 and 1710x985: the chart fills its panel until the book fi
   const book = chart.getByTestId('venue-book-tape');
   await expect(book).toBeHidden();
   expect((await chart.getByTestId('pc-host').boundingBox()).width).toBeGreaterThanOrEqual((await chart.boundingBox()).width - 2);
-  const middle = async (part) => {
-    const box = await part.boundingBox();
-    return box.y + box.height / 2;
-  };
   for (const [id, title] of [
     ['perps-orders', page.getByTestId('perps-orders').locator('.widget-title')],
     ['perps-blotter', page.getByTestId('perps-blotter').getByRole('heading', { name: 'Positions', exact: true })],
   ]) {
     const panel = page.getByTestId(id);
-    const mark = panel.getByTestId('venue-test').first();
-    await expect(mark).toBeInViewport({ ratio: 1 });
-    expect(Math.abs((await middle(mark)) - (await middle(title))), `${id}: the mark is on the title's line`).toBeLessThanOrEqual(6);
-    expect(
-      await mark.evaluate((node) => {
-        const box = node.getBoundingClientRect();
-        const across = box.top + box.height / 2;
-        const down = box.left + box.width / 2;
-        const points = [
-          [box.left + box.height / 2, across],
-          [down, across],
-          [box.right - box.height / 2, across],
-          [down, box.top + 2],
-          [down, box.bottom - 2],
-        ];
-        return points.every(([x, y]) => node.contains(document.elementFromPoint(x, y)));
-      }),
-      `${id}: nothing covers the mark`,
-    ).toBe(true);
+    await expect(panel.getByTestId('venue-test')).toHaveCount(0);
+    await expect(title).toBeInViewport({ ratio: 1 });
+    expect(await title.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), `${id}: title fits whole`).toBe(true);
     const head = await panel.locator('thead').first().boundingBox();
     const tabs = panel.locator('.pd-blotter > .lit-segmented');
     if (await tabs.count()) {

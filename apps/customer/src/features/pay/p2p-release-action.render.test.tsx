@@ -7,6 +7,15 @@ import { OrderActions } from './P2P';
 import type { PersonalPayApi } from './pay-api';
 import type { Trade } from './schemas';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const asked: StepUpBegin[] = [];
 vi.mock('../money/StepUpConfirm', () => ({
   StepUpConfirm: ({ request, onApproved }: { request: () => StepUpBegin; onApproved: (id: string | null) => void }) => (
@@ -124,7 +133,7 @@ describe('Release with the pre-release checklist and a fresh check (J-p2p-02 #5)
       ok: true as const,
       data: { ...trade, status: 'released' as const, resolution: 'released' as const },
     }));
-    const until = new Date(Date.now() + 5 * 60_000).toISOString();
+    const until = new Date(TEST_NOW_MS + 5 * 60_000).toISOString();
     const review = await openRelease(manageTrade as PersonalPayApi['manageTrade'], until);
     expect(review.querySelector('[data-testid="order-release-covered"]')?.textContent).toContain(
       'You confirmed it’s you here, so this release needs no new check until',

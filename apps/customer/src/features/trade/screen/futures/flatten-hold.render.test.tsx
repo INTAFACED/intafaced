@@ -7,28 +7,23 @@ import type { ActionResult, RunAction } from '../../venue/VenueKit';
 import { savePreferences } from '../../../../shared/preferences';
 import { FlattenHold, type FlattenHoldHandle } from './VenueFlatten';
 import { closeWorstPrice } from './VenueFuturesDesk';
+import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const venueReads = vi.hoisted(() => ({
+const venueReads = {
   positions: [] as unknown[],
   orders: [] as unknown[],
   byClientId: null as unknown,
   protections: [] as unknown[],
   asOf: '2026-11-28T05:00:00.000Z',
-}));
-vi.mock('../../venue/VenueKit', async (original) => {
-  const real = await original<typeof import('../../venue/VenueKit')>();
-  return {
-    ...real,
-    useVenueApi: () => ({
-      positions: () => Promise.resolve({ ok: true, data: { asOf: venueReads.asOf, value: venueReads.positions } }),
-      openOrders: () => Promise.resolve({ ok: true, data: { asOf: venueReads.asOf, value: venueReads.orders } }),
-      orderByClientId: () => Promise.resolve({ ok: true, data: { asOf: venueReads.asOf, value: venueReads.byClientId } }),
-      protections: () => Promise.resolve({ ok: true, data: { protections: venueReads.protections } }),
-    }),
-  };
-});
+};
+const venueApiProps = {
+  positions: () => Promise.resolve({ ok: true, data: { asOf: venueReads.asOf, value: venueReads.positions } }),
+  openOrders: () => Promise.resolve({ ok: true, data: { asOf: venueReads.asOf, value: venueReads.orders } }),
+  orderByClientId: () => Promise.resolve({ ok: true, data: { asOf: venueReads.asOf, value: venueReads.byClientId } }),
+  protections: () => Promise.resolve({ ok: true, data: { protections: venueReads.protections } }),
+};
 
 const market = (symbol: string) => ({ symbol, orderTypes: ['market', 'limit'], tickSize: '0.1', lotSize: '0.001' }) as VenueMarket;
 const position = (symbol: string, side: 'long' | 'short', size: string) =>
@@ -106,20 +101,22 @@ function render(
   venueReads.orders = orders;
   act(() =>
     root.render(
-      <FlattenHold
-        positions={positions}
-        orders={orders}
-        markets={[market('BTC-PERP'), market('ETH-PERP'), market('SOL-PERP')]}
-        owner={OWNER}
-        run={run}
-        closeSlippageBps={1000}
-        closeWorst={closeWorstPrice}
-        cancelsPerAction={cancelsPerAction}
-        heldKey={heldKey}
-        venueName="TEST venue"
-        onSettled={onSettled}
-        handle={handle}
-      />,
+      <TestVenueProvider api={venueApiProps}>
+        <FlattenHold
+          positions={positions}
+          orders={orders}
+          markets={[market('BTC-PERP'), market('ETH-PERP'), market('SOL-PERP')]}
+          owner={OWNER}
+          run={run}
+          closeSlippageBps={1000}
+          closeWorst={closeWorstPrice}
+          cancelsPerAction={cancelsPerAction}
+          heldKey={heldKey}
+          venueName="TEST venue"
+          onSettled={onSettled}
+          handle={handle}
+        />
+      </TestVenueProvider>,
     ),
   );
 }
@@ -404,6 +401,48 @@ describe('Flatten everything (J-derivatives-33)', () => {
     expect(run).toHaveBeenCalledTimes(2);
     const [first, second] = run.mock.calls.map((c) => c[1]?.actionKey);
     expect(first).not.toBe(second);
+  });
+
+  // Catches: Flatten cancelling a position's stop before its close, so a close the venue refuses leaves the position open with no stop; the other tests here only check that every leg is sent.
+  it("#4 #5 a refused close keeps that market's stop on the venue; once Retry closes it, the stop is cancelled (#12586)", async () => {
+    const stop = { ...order('BTC-PERP', '0xs1'), side: 'sell', reduceOnly: true } as VenueOrder;
+    const far = "The prices in the BTC-PERP order book are too far from the venue's reference price for a market order.";
+    const run = vi.fn<RunAction>(async (intent, opts) => {
+      if (intent.kind === 'cancel_orders') {
+        const gone = new Set(intent.orders.map((o) => o.venueClientOrderId));
+        venueReads.orders = (venueReads.orders as VenueOrder[]).filter((o) => !gone.has(o.venueClientOrderId!));
+        return cancelled;
+      }
+      if (!opts?.retryRefused) return refused(far);
+      venueReads.positions = [];
+      return filled;
+    });
+    render(run, [position('BTC-PERP', 'long', '0.001')], [stop, order('PURR-USDC', '0xb1')]);
+    await hold();
+    expect(run.mock.calls.map((c) => c[0])).toMatchObject([
+      { kind: 'cancel_orders', orders: [{ venueClientOrderId: '0xb1' }] },
+      { kind: 'place_order', symbol: 'BTC-PERP', side: 'sell', reduceOnly: true },
+    ]);
+    expect(lines().map((l) => `${l.getAttribute('data-leg')} ${l.getAttribute('data-symbol')} ${l.getAttribute('data-state')}`)).toEqual([
+      'cancel PURR-USDC done',
+      'close BTC-PERP failed',
+      'cancel BTC-PERP kept',
+    ]);
+    expect(lines()[2]?.textContent).toContain('kept: it still guards the position flatten could not close');
+    expect(verdict()?.getAttribute('data-verdict')).toBe('not_clear');
+    expect(verdict()?.textContent).toContain(`BTC-PERP (${far})`);
+    expect([...host.querySelectorAll('button')].filter((b) => b.textContent?.startsWith('Retry'))).toHaveLength(1);
+    const retryButton = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Retry BTC-PERP')!;
+    await act(async () => {
+      retryButton.click();
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(run.mock.calls.slice(2).map((c) => c[0])).toMatchObject([
+      { kind: 'place_order', symbol: 'BTC-PERP', reduceOnly: true },
+      { kind: 'cancel_orders', orders: [{ symbol: 'BTC-PERP', venueClientOrderId: '0xs1' }] },
+    ]);
+    expect(lines().map((l) => l.getAttribute('data-state'))).toEqual(['done', 'done', 'done']);
+    expect(verdict()?.getAttribute('data-verdict')).toBe('clear');
   });
 
   it('is not shown with no position and no order', () => {

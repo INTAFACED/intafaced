@@ -51,8 +51,8 @@ function approvals() {
         approverIsFounder: true,
         requesterIsFounder: true,
         policyVersion: 'p1',
-        createdAt: new Date().toISOString(),
-        expiresAt: new Date(Date.now() + 600_000).toISOString(),
+        createdAt: new Date('2026-06-01T00:00:00.000Z').toISOString(),
+        expiresAt: '2099-01-01T00:00:00.000Z',
         status: 'CONSUMED',
       };
     },
@@ -86,7 +86,7 @@ describe('staff holds on real PostgreSQL', () => {
         ledger: { postRecipe: (call) => recipePosterOver(ledger).postRecipe(call), findByKey: (key) => keyOf(ledger, key) },
         approvals: ids,
         settings: { confirmAccount: 'held-funds', expiryMaxHours: 24 },
-        now: () => new Date(),
+        now: () => new Date('2026-06-01T00:00:00.000Z'),
       });
       const bal = async (account: Parameters<MemoryLedger['balance']>[0]) => formatAmount((await ledger.balance(account)).amount);
 

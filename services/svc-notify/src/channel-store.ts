@@ -10,7 +10,7 @@ const BUS_ACK_WAIT_MS = 30_000;
 
 const CLAIM_LEASE_ACK_SLACK_MS = 5_000;
 
-export const MAX_GATEWAY_TIMEOUT_MS = BUS_ACK_WAIT_MS - CLAIM_LEASE_ACK_SLACK_MS;
+const MAX_GATEWAY_TIMEOUT_MS = BUS_ACK_WAIT_MS - CLAIM_LEASE_ACK_SLACK_MS;
 
 export function claimLeaseMsFromGatewayTimeout(gatewayTimeoutMs: number): number {
   const fromTimeout = Math.max(1, Math.floor(gatewayTimeoutMs) * 2);

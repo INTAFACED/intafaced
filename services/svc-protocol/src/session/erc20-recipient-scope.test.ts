@@ -80,10 +80,12 @@ describe('the liquidity router adds to and takes from only pools the session may
 
 describe('protocol calls that pay out or hand over control cannot be put in a session', () => {
   const SELECTORS: Record<string, string> = {
+    'open(address,address,uint128,address,uint32,bytes32)': '0xad080217',
     'open(address,address,uint128,address,address,uint16,uint32,uint8)': '0x492284ae',
     'lock(uint256)': '0xdd467064',
     'release(uint256)': '0x37bdc99b',
     'dispute(uint256)': '0x86d6282c',
+    'returnToSeller(uint256)': '0xe7931b97',
     'approveSpend(uint256)': '0xad453b6f',
   };
 
@@ -197,6 +199,8 @@ describe('every function with an address input in the compiled contracts is clas
     'SmartAccount.validateUserOp((address,uint256,bytes,bytes,bytes32,uint256,bytes32,bytes,bytes),bytes32,uint256)':
       'EntryPoint-only; unreachable by a session (self-target is forbidden)',
     'SovereignNft.mint(address)': 'mints a NEW token; no asset of the account moves',
+    'UserElectedRecovery.executeRecovery(address)':
+      'permissionless: lands only a new owner that the threshold of guardians already backs after the delay; the caller adds nothing and no asset moves',
     'StealthAnnouncer.announce(uint256,address,bytes,bytes)': 'emits an event; moves nothing',
   };
 

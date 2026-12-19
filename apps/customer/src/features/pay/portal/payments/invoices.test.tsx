@@ -23,18 +23,9 @@ vi.mock('../volt/Review', async () => {
   };
 });
 let allowWrite = true;
-vi.mock('../access/MerchantAccess', async (original) => {
-  const real = await original<typeof import('../access/MerchantAccess')>();
-  return {
-    ...real,
-    useMerchantAccess: () => ({
-      access: { status: 'ready', merchantId: '11111111-1111-4111-8111-111111111111', role: 'owner' },
-      can: (need: string) => (need === 'invoices.write' ? allowWrite : true),
-    }),
-  };
-});
 
 import { findRoom } from '../../../../app/navigation';
+import { MerchantAccessContext, type MerchantAccessValue } from '../access/MerchantAccess';
 import type { PortalApi } from '../api';
 import { parsePortalRoute } from '../routes';
 import { paymentsCopy } from './copy';
@@ -87,8 +78,26 @@ const invoice = (patch: Partial<Invoice> = {}): Invoice => ({
 });
 const portal = {} as PortalApi;
 const noop = () => undefined;
+const accessValue = (): MerchantAccessValue =>
+  Object.assign({} as MerchantAccessValue, {
+    access: Object.assign({} as MerchantAccessValue['access'], {
+      status: 'ready' as const,
+      merchantId: '11111111-1111-4111-8111-111111111111',
+      role: 'owner' as const,
+      capabilities: new Set(),
+    }),
+    merchant: { status: 'ready' as const, data: null },
+    team: { status: 'loading' as const },
+    reloadMerchant: noop,
+    reload: noop,
+    can: (need: string) => (need === 'invoices.write' ? allowWrite : true),
+    canOwnerWrite: true,
+    sessionScopes: null,
+    moneyReason: () => null,
+  });
+const withAccess = (node: ReactNode) => <MerchantAccessContext.Provider value={accessValue()}>{node}</MerchantAccessContext.Provider>;
 const detail = (i: Invoice, minted = null as never) =>
-  renderToString(<InvoiceDetailView portal={portal} invoice={i} minted={minted} onChanged={noop} back="Back" />);
+  renderToString(withAccess(<InvoiceDetailView portal={portal} invoice={i} minted={minted} onChanged={noop} back="Back" />));
 
 describe('invoice routes', () => {
   it('routes the list, the create form and one invoice', () => {
@@ -202,7 +211,7 @@ describe('invoice words', () => {
 describe('create invoice', () => {
   it('starts as a form with its fields and a disabled create button', () => {
     allowWrite = true;
-    const out = renderToString(<InvoiceCreate portal={portal} />);
+    const out = renderToString(withAccess(<InvoiceCreate portal={portal} />));
     for (const label of ['Amount', 'Asset', 'Customer reference', 'Description', 'Create invoice']) expect(out).toContain(label);
     expect(out).toContain('disabled');
     expect(out).not.toMatch(/pay\.[a-z_]+/);

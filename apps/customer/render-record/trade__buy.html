@@ -1,7 +1,7 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell" tabindex="-1">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
@@ -15,8 +15,10 @@
 </a>
 <nav aria-label="Main navigation">
 <a href="/home">Home</a>
+<a href="/trade" aria-current="page">Trade</a>
 <a href="/money">Money</a>
 <a href="/uc/account">Account</a>
+<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
 <span class="app-topbar-l__space">
 </span>
@@ -40,11 +42,6 @@
 <span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
 </span>
 </button>
-<a class="app-key app-key--lime" href="/trade/futures">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>Trade</a>
 <div class="tb-account">
 <button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">TE</span>
@@ -59,7 +56,7 @@
 <div data-system="app" class="app-shell app-scope">
 <div class="app-pagehead app-tradepage__head" data-testid="buy-hero">
 <h1 class="app-title">Buy crypto in a few steps</h1>
-<p class="app-label app-t2 app-tradepage__words">Buy a coin offered here, paid from your USDT or USDC balance.</p>
+<p class="app-label app-t2 app-tradepage__words">Buy with your USDT or USDC balance.</p>
 <div class="app-label app-tradepage__links">
 <nav data-testid="buy-crumbs" class="app-tradepage__crumbs" aria-label="Buy crypto">
 <a class="app-link" href="/trade">Trade</a>
@@ -70,7 +67,7 @@
 </div>
 </div>
 <div data-testid="buy-desk" class="app-tradepage">
-<section data-testid="buy-card" class="app-sheet app-tradesheet" aria-label="Buy or sell">
+<section data-focus-sheet="v2-solid" data-testid="buy-card" class="app-sheet app-tradesheet" aria-label="Buy or sell">
 <div class="app-sheet__head">
 <h2 class="app-head">Trade</h2>
 </div>
@@ -82,6 +79,7 @@
 </div>
 </div>
 <div class="app-sheet__body">
+<div data-entry-role="entry-hero">
 <div class="app-entry app-tradeentry">
 <div class="app-entry__amount app-num">
 <div class="app-field">
@@ -94,8 +92,14 @@
 <span data-testid="approx">—</span>
 </span>
 </div>
+</div>
 <div class="app-chips app-chips--quick" role="group" aria-label="Amount">
+<button type="button" class="app-chip" aria-pressed="false">100</button>
+<button type="button" class="app-chip" aria-pressed="false">250</button>
+<button type="button" class="app-chip" aria-pressed="false">500</button>
 <button type="button" class="app-chip" aria-pressed="false">Max</button>
+</div>
+<div class="app-chips app-chips--quick" role="group" aria-label="Enter in BTC">
 <button type="button" class="app-chip" aria-pressed="false">Enter in BTC</button>
 </div>
 <div class="app-box">
@@ -173,7 +177,7 @@
 <div class="app-tradepage__side">
 <section class="app-panel" aria-label="Your orders" data-testid="your-orders">
 <div class="app-panel__head">
-<h2 class="app-head">Your orders<span class="app-panel__count">Open orders first, then your latest finished ones.</span>
+<h2 class="app-head">Your orders<span class="app-panel__count">Open and recent.</span>
 </h2>
 <span data-testid="orders-freshness" data-freshness="live">
 <span class="app-state app-state--live">
@@ -338,7 +342,7 @@
 <path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
 </path>
 </svg>Home</a>
-<a href="/trade/futures" aria-current="page">
+<a href="/trade" aria-current="page">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>

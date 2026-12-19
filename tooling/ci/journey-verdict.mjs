@@ -137,7 +137,8 @@ export function readReport(report) {
   };
   for (const suite of report?.suites ?? []) walk(suite, suite.file);
   for (const f of partial) if (!partialFailed.has(f) && !ran.has(f)) ran.add(f);
-  return { states, files, ran: [...ran].sort(), retried, tests: tests_, testFiles, screens, runTests };
+  const carried = new Set(Object.keys(report?.night?.files ?? {}));
+  return { states, files, ran: [...ran].sort(), retried, tests: tests_, testFiles, screens, runTests, carried };
 }
 export function betaScreensOf(tests) {
   const out = new Set();
@@ -224,6 +225,7 @@ export const moneyCodeDirs = (manifests) =>
     'services/svc-ops',
     'services/svc-protocol',
   ]);
+const ownMark = (st) => (typeof st.money === 'boolean' ? st.money : null);
 export function moneyRule({ journeys, slices, manifests }) {
   const money = new Set([...manifests].filter(([, m]) => isMoneyPackage(m)).map(([root]) => root));
   const bySlice = new Map(slices.map((s) => [s.id, s]));
@@ -233,7 +235,7 @@ export function moneyRule({ journeys, slices, manifests }) {
       return root === null || money.has(root) || (root.startsWith('services/') && money.has(root.replace(/^services\//, 'crates/')));
     });
   const steps = {};
-  for (const j of journeys) for (const st of j.steps ?? []) steps[`${j.id}#${st.n}`] = (st.slices ?? []).some(sliceMoney);
+  for (const j of journeys) for (const st of j.steps ?? []) steps[`${j.id}#${st.n}`] = ownMark(st) ?? (st.slices ?? []).some(sliceMoney);
   return steps;
 }
 
@@ -245,11 +247,12 @@ export function setAsideGuard({ journeys, slices, money }) {
       const key = `${j.id}#${st.n}`;
       const ids = st.slices ?? [];
       out[key] =
-        (money[key] ?? true) ||
-        /^J-(wallet|bank|pay|p2p)-/.test(j.id) ||
-        j.id === 'J-ops-console-27' ||
-        ids.length === 0 ||
-        ids.some((id) => !(touches.get(id)?.length > 0));
+        ownMark(st) ??
+        ((money[key] ?? true) ||
+          /^J-(wallet|bank|pay|p2p)-/.test(j.id) ||
+          j.id === 'J-ops-console-27' ||
+          ids.length === 0 ||
+          ids.some((id) => !(touches.get(id)?.length > 0)));
     }
   return out;
 }
@@ -532,8 +535,8 @@ export function judgeOwn({
     : [];
   const headAdded = new Set(headAddedEntries.map((e) => e.step));
   const none = { states: {}, files: {}, tests: {} };
-  const byMoney = new Map();
-  const asMoney = judge({
+  const byBaseline = new Map();
+  const asBaseline = judge({
     newest: { ...none, states: Object.fromEntries([...failing].map((k) => [k, 'failed'])) },
     named: none,
     baseline,
@@ -542,13 +545,14 @@ export function judgeOwn({
     headMoney,
     headBaseline: headMoney ? (headBaseline ?? baseline) : null,
   });
-  for (const r of asMoney.red) if (r.money || r.mismatch || moneyAt(r.step)) byMoney.set(r.step, r);
+  for (const r of asBaseline.red) if (baseline != null || r.money || r.mismatch || moneyAt(r.step)) byBaseline.set(r.step, r);
   for (const step of [...failing].sort(byStep)) {
-    const m = byMoney.get(step);
+    const m = byBaseline.get(step);
     const mark = m?.mismatch ? { mismatch: true } : {};
+    const mMoney = Boolean(m && (m.money || m.mismatch || moneyAt(step)));
     if (steps.has(step) && !(headAdded.has(step) && !m))
-      no(step, `proven on main, failing in this run${m ? `; ${m.why}` : ''}`, moneyAt(step) || Boolean(m), mark);
-    else if (m) no(step, m.why, true, mark);
+      no(step, `proven on main, failing in this run${mMoney ? `; ${m.why}` : ''}`, moneyAt(step) || mMoney, mark);
+    else if (m) no(step, m.why, mMoney, mark);
   }
   for (const e of headAddedEntries) {
     const s = states[e.step];
@@ -579,7 +583,7 @@ export function judgeOwn({
     red,
     setAside: [],
     flaky: [],
-    moneyByHead: asMoney.moneyByHead,
+    moneyByHead: asBaseline.moneyByHead,
     retired,
     offBeta: hiddenRed,
   };
@@ -701,14 +705,22 @@ export const STORED_LOOKBACK = 5;
 export const HISTORY_VERSION = 1;
 export const passedSteps = (report) =>
   Object.entries(report.states)
-    .filter(([, s]) => s === 'passed' || s === 'flaky')
+    .filter(([step, s]) => (s === 'passed' || s === 'flaky') && !report.carried?.has(report.files?.[step]))
     .map(([step]) => step)
     .sort(byStep);
 export const passedTests = (report) =>
   Object.entries(report.tests ?? {})
-    .filter(([, s]) => s === 'passed' || s === 'flaky')
+    .filter(([k, s]) => (s === 'passed' || s === 'flaky') && !report.carried?.has(report.testFiles?.[k]))
     .map(([k]) => k)
     .sort(byStep);
+export const stepsLeftForNight = (report) =>
+  Object.keys(report.files ?? {})
+    .filter((step) => report.carried?.has(report.files[step]))
+    .sort(byStep);
+export const historyEntry = (number, attempt, report) => {
+  const leftForNight = stepsLeftForNight(report);
+  return { number, attempt, passed: passedSteps(report), tests: passedTests(report), ...(leftForNight.length ? { leftForNight } : {}) };
+};
 export const attemptOf = (run) => Number(run.run_attempt || 1);
 export function storedRuns(file) {
   if (file?.version !== HISTORY_VERSION || !file.runs || typeof file.runs !== 'object') return null;
@@ -737,19 +749,21 @@ export function toDownload(runs, stored) {
 export function historyThrough(runs, { stored, read }) {
   const entries = {};
   const downloaded = [];
+  const passesOf = (e) => ({
+    states: Object.fromEntries(e.passed.map((step) => [step, 'passed'])),
+    tests: Object.fromEntries((e.tests ?? []).map((k) => [k, 'passed'])),
+  });
   const got = readHistory(runs, (r) => {
     const e = stored?.runs[String(r.id)];
     if (e && e.attempt === attemptOf(r)) {
       entries[r.id] = e;
-      return {
-        states: Object.fromEntries(e.passed.map((step) => [step, 'passed'])),
-        tests: Object.fromEntries((e.tests ?? []).map((k) => [k, 'passed'])),
-      };
+      return passesOf(e);
     }
     downloaded.push(r.run_number);
     const report = read(r);
-    if (report) entries[r.id] = { number: r.run_number, attempt: attemptOf(r), passed: passedSteps(report), tests: passedTests(report) };
-    return report;
+    if (!report) return report;
+    entries[r.id] = historyEntry(r.run_number, attemptOf(r), report);
+    return report.carried?.size ? passesOf(entries[r.id]) : report;
   });
   return { ...got, entries, read: downloaded };
 }
@@ -1099,12 +1113,7 @@ function main() {
   if (arg('--history-out') && onMain && entries) {
     const runs = { ...entries };
     if (newest && process.env.GITHUB_RUN_ID)
-      runs[process.env.GITHUB_RUN_ID] = {
-        number: thisRun.number,
-        attempt: Number(process.env.GITHUB_RUN_ATTEMPT || 1),
-        passed: passedSteps(newest),
-        tests: passedTests(newest),
-      };
+      runs[process.env.GITHUB_RUN_ID] = historyEntry(thisRun.number, Number(process.env.GITHUB_RUN_ATTEMPT || 1), newest);
     writeFileSync(arg('--history-out'), `${JSON.stringify({ version: HISTORY_VERSION, run: thisRun.number, runs })}\n`);
   }
   const setAside = newest
@@ -1165,7 +1174,7 @@ function main() {
     own ? "### Verdict on this run's own report, against the proven list" : '### Verdict against the list of steps not built yet',
     '',
     own
-      ? `Off main, so judged on this run alone (project-state #4385): red only for a step in \`${PROVEN_PATH}\` that fails, is skipped or is missing here, or a money step that fails and the baseline doesn't list as unbuilt. Main's runs are not read; main's full run after the merge judges every step.${target ? ` Targeted run: ${[...target].join(', ')}.` : ''}`
+      ? `Off main, so judged on this run alone (project-state #4385, #4915): red for a step in \`${PROVEN_PATH}\` that fails, is skipped or is missing here, or any built step that fails and \`${BASELINE_PATH}\` does not excuse. Main's runs are not read; main's full run after the merge judges every step.${target ? ` Targeted run: ${[...target].join(', ')}.` : ''}`
       : `Baseline: run ${baseline.run?.number} (\`${BASELINE_PATH}\`).${target ? ` Targeted run: ${[...target].join(', ')}.` : ''}`,
     ...(skipped.length
       ? [
@@ -1185,7 +1194,7 @@ function main() {
       ? verdict.red.map((r) => `- ${r.step}${r.money ? ' (money)' : ''}: ${r.why}`)
       : [
           own
-            ? 'No proven step and no money step fails here, so this run is green.'
+            ? 'No proven step and no built step outside the baseline fails here, so this run is green.'
             : 'Every failing step is on the list by its rules, so this run is green.',
         ]),
     '',

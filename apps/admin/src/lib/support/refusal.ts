@@ -220,7 +220,7 @@ const BY_SUPPORT_CODE: Readonly<Record<string, Entry>> = {
   },
   'support.ticket_closed': {
     title: 'This ticket is closed',
-    body: 'svc-support does not change the properties of a closed ticket.',
+    body: 'svc-support changes nothing on a closed ticket: no properties, no links and no account freeze.',
     next: 'Nothing was changed.',
   },
   'support.kb_revision_stale': {
@@ -242,6 +242,21 @@ const BY_SUPPORT_CODE: Readonly<Record<string, Entry>> = {
     title: 'svc-support did not accept that audience',
     body: 'The audience must be everyone, signed-in customers only, or staff only.',
     next: 'Pick one of the three and try again. Nothing was changed.',
+  },
+  'support.link_record_not_owned': {
+    title: 'That record is not this customer’s',
+    body: 'svc-support links only an order, withdrawal or deposit that already belongs to the customer on this request, and the service that holds it did not say it is theirs. It may be another customer’s, of another kind, or not exist.',
+    next: 'Nothing was linked. Check the kind and the id the customer gave, then try again.',
+  },
+  'support.link_record_unverifiable': {
+    title: 'Whose record it is could not be checked',
+    body: 'The service that holds the record did not answer, so svc-support linked nothing rather than guess.',
+    next: 'Nothing was linked. Try again in a moment.',
+  },
+  'support.account_freeze_unavailable': {
+    title: 'svc-identity could not record the freeze',
+    body: 'svc-support asked svc-identity to freeze the account and got no clear answer.',
+    next: 'Read the freezes below before asking again: a repeat from this request answers the first record and never freezes twice.',
   },
   'support.kb_vendor_name': {
     title: 'Article keys may not name another company’s product',

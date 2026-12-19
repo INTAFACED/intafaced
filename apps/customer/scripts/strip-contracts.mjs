@@ -2,8 +2,30 @@ import { parseSync } from 'vite';
 
 const CONTRACT_DIST = /\/packages\/(?:contracts|exchange-contract)\/dist\/(?!openapi-from-zod\.js$|procedure-registry\.js$).+\.js$/;
 const PROCEDURE_RUNTIME = /\/packages\/contracts\/dist\/procedure\.js$/;
+const PROCEDURE_STRICT_SCHEMA = /\/packages\/contracts\/dist\/procedure-strict-schema\.js$/;
+const SERVER_ONLY_PROCEDURE_EXPORTS = new Set(['procedureJsonSchema', 'procedureSchemaFiles']);
 const STRIPPED_METADATA = new Set(['samples', 'checks', 'outputChecks', 'access']);
 const KEEP_INPUT_PROCEDURES = new Set(['market.listing']);
+
+const BROWSER_STRICT_SCHEMA = [
+  "import { z } from 'zod';",
+  "export const REFINEMENT = '.refine/.superRefine (a TypeScript predicate the export drops)';",
+  "export const REWRITTEN_CHECK = 'a check on the rewritten text (.trim, .toLowerCase) JSON Schema cannot say; name it in checks';",
+  'export class SchemaNotPortableError extends Error {',
+  '  constructor(label, findings) {',
+  '    super(String(label));',
+  '    this.label = label;',
+  '    this.findings = findings;',
+  "    this.name = 'SchemaNotPortableError';",
+  '  }',
+  '}',
+  'export const jsonValueSchema = /*#__PURE__*/ (() => z.json())();',
+  "const serverOnly = () => { throw new Error('JSON schema export is not available in browser builds'); };",
+  'export const portabilityFindings = serverOnly;',
+  'export const strictJsonSchema = serverOnly;',
+  'export const exportJsonSchema = serverOnly;',
+  '',
+].join('\n');
 
 function normalizeId(id) {
   return id.split('?')[0].replace(/\\/g, '/');
@@ -77,9 +99,10 @@ function applyEdits(code, edits) {
   return out;
 }
 
-export function stripContractsSource(id, code, options = {}) {
+function stripContractsSource(id, code, options = {}) {
   const file = normalizeId(id);
   if (!CONTRACT_DIST.test(file)) return null;
+  if (PROCEDURE_STRICT_SCHEMA.test(file)) return BROWSER_STRICT_SCHEMA;
   const { program, errors } = parseSync(file, code);
   if (errors.length > 0) return null;
 
@@ -88,10 +111,23 @@ export function stripContractsSource(id, code, options = {}) {
 
   if (PROCEDURE_RUNTIME.test(file)) {
     for (const stmt of program.body) {
+      if (stmt.type === 'ImportDeclaration' && stmt.source?.value === './procedure-strict-schema.js') {
+        edits.push({ start: stmt.start, end: stmt.end, text: '', order: 1 });
+        continue;
+      }
       const fn = stmt.type === 'ExportNamedDeclaration' ? stmt.declaration : stmt;
-      if (fn?.type !== 'FunctionDeclaration' || fn.id?.name !== 'defineProcedure') continue;
-      const param = fn.params[0]?.type === 'Identifier' ? fn.params[0].name : 'record';
-      edits.push({ start: fn.body.start, end: fn.body.end, text: `{ return ${param}; }`, order: 1 });
+      if (fn?.type !== 'FunctionDeclaration') continue;
+      if (fn.id?.name === 'defineProcedure') {
+        const param = fn.params[0]?.type === 'Identifier' ? fn.params[0].name : 'record';
+        edits.push({ start: fn.body.start, end: fn.body.end, text: `{ return ${param}; }`, order: 1 });
+      } else if (fn.id?.name && SERVER_ONLY_PROCEDURE_EXPORTS.has(fn.id.name)) {
+        edits.push({
+          start: fn.body.start,
+          end: fn.body.end,
+          text: "{ throw new Error('JSON schema export is not available in browser builds'); }",
+          order: 1,
+        });
+      }
     }
   }
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ApiResult } from '../../shared/api';
-import { displayAmount } from '../../shared/money';
+import { num } from '../../data/figures';
 import { Field, PayFailure } from './volt/parts';
 import { Button, Radio } from '@intafaced/ui/lit';
 import type { PersonalPayApi } from './pay-api';
@@ -41,7 +41,7 @@ export function ReportMismatch({ trade, pay, onReported }: { trade: Trade; pay: 
       </fieldset>
       <Field
         label={t('amount', { currency: trade.fiatCurrency })}
-        hint={t('expected', { amount: displayAmount(trade.fiatAmount), currency: trade.fiatCurrency })}
+        hint={t('expected', { amount: num.asSent(trade.fiatAmount), currency: trade.fiatCurrency })}
         inputMode="decimal"
         value={amount}
         onChange={(event) => setAmount(event.target.value.trim())}
@@ -81,7 +81,7 @@ function MismatchResult({ report, currency }: { report: TradeMismatch; currency:
   const { t } = mismatchCopy.useCopy();
   return (
     <div className="lt-stack" role="status" data-testid="order-mismatch-result">
-      <p>{t('reported', { amount: displayAmount(report.amountReceived), expected: displayAmount(report.expected), currency })}</p>
+      <p>{t('reported', { amount: num.asSent(report.amountReceived), expected: num.asSent(report.expected), currency })}</p>
       <p className="lt-muted">
         {report.classification === 'within_tolerance'
           ? t('within')
@@ -100,7 +100,7 @@ export function BuyerMismatch({ trade }: { trade: Trade }) {
   const currency = trade.fiatCurrency;
   return (
     <div className="lt-stack" role="status" data-testid="order-mismatch-seen">
-      <p>{t('buyerReported', { amount: displayAmount(report.amountReceived), expected: displayAmount(report.expected), currency })}</p>
+      <p>{t('buyerReported', { amount: num.asSent(report.amountReceived), expected: num.asSent(report.expected), currency })}</p>
       <p className="lt-muted">
         {report.classification === 'within_tolerance'
           ? t('buyerWithin')

@@ -1,7 +1,7 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell" tabindex="-1">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
@@ -15,8 +15,10 @@
 </a>
 <nav aria-label="Main navigation">
 <a href="/home">Home</a>
+<a href="/trade">Trade</a>
 <a href="/money">Money</a>
 <a href="/uc/account" aria-current="page">Account</a>
+<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
 <span class="app-topbar-l__space">
 </span>
@@ -40,11 +42,6 @@
 <span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
 </span>
 </button>
-<a class="app-key app-key--lime" href="/trade/futures">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>Trade</a>
 <div class="tb-account">
 <button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">TE</span>
@@ -289,7 +286,7 @@ call() {
   T=$(date +%s); N=$(openssl rand -hex 16)
   B=$(printf %s "$2" | openssl dgst -sha256 -r | cut -d' ' -f1)
   S=$(printf 'INTAFACED-REQ-V1\nPOST\n%s\n%s\n%s\n%s' "$1" "$T" "$N" "$B" |
-    openssl dgst -sha256 -hmac "$INTAFACED_SIGNING_SECRET" -r | cut -d' ' -f1)
+    openssl dgst -sha256 -hmac "$INTAFACED_API_SIGNING_SECRET" -r | cut -d' ' -f1)
   curl -X POST "$BASE$1" -d "$2" \
     -H "Authorization: Bearer $INTAFACED_API_KEY" \
     -H "Idempotency-Key: grid-148-01" \
@@ -312,7 +309,7 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
   "signature":"'$SIGNATURE'","signedBy":"'$WALLET'"}}'</code>
 </pre>
 </section>
-<section class="app-panel" aria-labelledby="dev-exchange-api">
+<section class="app-ledger-list" aria-labelledby="dev-exchange-api">
 <div class="app-panel__head">
 <h2 class="app-head" id="dev-exchange-api">Exchange API</h2>
 <a class="app-link" href="/developers?at=sections">Your own orders need a key</a>
@@ -418,7 +415,7 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </li>
 </ul>
 </section>
-<section class="app-panel" data-testid="developers-home-hosts" aria-labelledby="dev-home-hosts">
+<section class="app-ledger-list" data-testid="developers-home-hosts" aria-labelledby="dev-home-hosts">
 <div class="app-panel__head">
 <h2 class="app-head" id="dev-home-hosts">Base addresses</h2>
 <a class="app-link" href="/developers/hosts">By protocol and environment</a>
@@ -580,7 +577,7 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </div>
 </div>
 </section>
-<section class="app-panel" aria-labelledby="dev-home-changelog">
+<section class="app-ledger-list" aria-labelledby="dev-home-changelog">
 <div class="app-panel__head">
 <h2 class="app-head" id="dev-home-changelog">Changelog<span class="app-panel__count">
 <a class="app-only-l" href="/developers/changelog/upcoming">1 upcoming breaking change</a>
@@ -598,7 +595,7 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </svg>
 </span>
 <span class="app-row__main">
-<span class="app-row__name">TEST: cancel by client id returns the first outcome on a repeat</span>
+<span class="app-row__name">cancel by client id returns the first outcome on a repeat</span>
 <span class="app-row__sub">19 Oct · Trading</span>
 </span>
 <span class="app-row__chev">
@@ -618,7 +615,7 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </svg>
 </span>
 <span class="app-row__main">
-<span class="app-row__name">TEST: balances event renamed to balance.changed</span>
+<span class="app-row__name">balances event renamed to balance.changed</span>
 <span class="app-row__sub">14 Oct · WebSocket</span>
 </span>
 <span class="app-tag">Breaking</span>
@@ -639,7 +636,7 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </svg>
 </span>
 <span class="app-row__main">
-<span class="app-row__name">TEST: new read: your tier and the volume counted</span>
+<span class="app-row__name">new read: your tier and the volume counted</span>
 <span class="app-row__sub">8 Oct · Account</span>
 </span>
 <span class="app-row__chev">
@@ -659,7 +656,7 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </svg>
 </span>
 <span class="app-row__main">
-<span class="app-row__name">TEST: sub-account list gains a cursor</span>
+<span class="app-row__name">sub-account list gains a cursor</span>
 <span class="app-row__sub">Date not set · Account</span>
 </span>
 <span class="app-tag">Breaking</span>
@@ -675,7 +672,7 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </section>
 </div>
 <div class="app-tools__col" data-span="3">
-<section class="app-panel" aria-labelledby="dev-home-keys">
+<section class="app-ledger-list" aria-labelledby="dev-home-keys">
 <div class="app-panel__head">
 <h2 class="app-head" id="dev-home-keys">Your API keys</h2>
 <a class="app-link" href="/uc/safe/api-keys">API keys</a>
@@ -781,7 +778,7 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 <p class="app-label app-t3">Over it: <span class="app-mono">edge.rate_limited</span>, with the reset time</p>
 </div>
 </section>
-<section class="app-panel" aria-labelledby="dev-home-status">
+<section class="app-ledger-list" aria-labelledby="dev-home-status">
 <div class="app-panel__head">
 <h2 class="app-head" id="dev-home-status">Service status</h2>
 <a class="app-link" href="/status">Status</a>
@@ -819,7 +816,7 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </li>
 </ul>
 </section>
-<section class="app-panel" aria-labelledby="dev-home-downloads">
+<section class="app-ledger-list" aria-labelledby="dev-home-downloads">
 <div class="app-panel__head">
 <h2 class="app-head" id="dev-home-downloads">Data downloads</h2>
 </div>
@@ -889,7 +886,7 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </li>
 </ul>
 </section>
-<section class="app-panel" aria-labelledby="dev-home-support">
+<section class="app-ledger-list" aria-labelledby="dev-home-support">
 <div class="app-panel__head">
 <h2 class="app-head" id="dev-home-support">Developer support</h2>
 </div>
@@ -930,7 +927,7 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 <path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
 </path>
 </svg>Home</a>
-<a href="/trade/futures">
+<a href="/trade">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>

@@ -9,6 +9,7 @@ export { loadOrdersPanel } from './loaders';
 export type { VenueRow, WalletRead } from './screen/where-it-sits';
 export { AccountDetailsByCurrency } from './AccountDetails';
 export { DerivedTotalTag } from './screen/total-note';
+export { RecentSourceActivity } from './screen/SourceActivity';
 export { FILLS_PAGE, groupActivity } from './screen/activity-view';
 export { type DrawnFace, StandingTotal } from './screen/StandingTotal';
 export { detailHref } from './screen/activity-detail';

@@ -18,7 +18,15 @@ export default ({ c, secrets, urlOf, PORTS, CUSTOMER_ORIGIN, CUSTOMER_LOCALHOST_
   name: 'ws',
   env: () => {
     const shared = c('svc-ws', PORTS.ws);
-    for (const key of ['INTERNAL_SERVICE_SECRET', 'EDGE_PRINCIPAL_SECRET', 'DATABASE_URL']) delete shared[key];
+    for (const key of [
+      'INTERNAL_SERVICE_SECRET',
+      'EDGE_PRINCIPAL_SECRET',
+      'EDGE_PRINCIPAL_PUBLIC_KEY',
+      'EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS',
+      'EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS',
+      'DATABASE_URL',
+    ])
+      delete shared[key];
     return {
       ...shared,
       MATCHING_URL: urlOf('matching'),

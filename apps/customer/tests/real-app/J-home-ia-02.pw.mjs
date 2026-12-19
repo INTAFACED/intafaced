@@ -135,22 +135,16 @@ async function withOpsValueBlank(key, fn) {
   }
 }
 
-// The spine: on a laptop the bar holds Home, Money and Account and one Trade key to the desk; on a phone the tab bar holds
-// the four tabs.
-const LAPTOP = [
-  ['Home', '/home'],
-  ['Money', '/money'],
-  ['Account', '/uc/account'],
-];
 const DESK = '/trade/futures';
-const PHONE = [
+const MARKETS = '/trade';
+const TABS = [
   ['Home', '/home'],
-  ['Trade', DESK],
+  ['Trade', MARKETS],
   ['Money', '/money'],
   ['Account', '/uc/account'],
 ];
 
-test(`${J} #1 the top bar holds Home, Money, Account and one Trade key to the desk, the phone bar the four tabs; each opens a room the hosted beta shows, with no Pay, More or switch`, async ({
+test(`${J} #1 the top bar holds Home, Money, Account and one Trade key to the list of markets, where a coin leads to its Buy and Sell and Pro Desk has its own door, the phone bar the four tabs; each opens a room the hosted beta shows, with no Pay, More or switch`, async ({
   page,
   stepPicture,
 }) => {
@@ -162,15 +156,15 @@ test(`${J} #1 the top bar holds Home, Money, Account and one Trade key to the de
 
   // The laptop bar: Home, Money and Account, and one Trade key, each to a room the beta shows.
   const bar = page.getByRole('banner');
-  await expect(mainNav(page).getByRole('link')).toHaveText(LAPTOP.map(([name]) => name));
+  await expect(mainNav(page).getByRole('link')).toHaveText(TABS.map(([name]) => name));
   expect(
     await mainNav(page)
       .getByRole('link')
       .evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
-  ).toEqual(LAPTOP.map(([, href]) => href));
+  ).toEqual(TABS.map(([, href]) => href));
   const trade = bar.getByRole('link', { name: 'Trade', exact: true });
-  await expect(trade).toHaveAttribute('href', DESK);
-  for (const [, href] of PHONE) expect(betaShows(href), `${href} is a room the beta shows`).toBe(true);
+  await expect(trade).toHaveAttribute('href', MARKETS);
+  for (const [, href] of TABS) expect(betaShows(href), `${href} is a room the beta shows`).toBe(true);
   // No Pay or More door, and neither switch: Simple/Pro and Exchange/Web3 are gone.
   await expect(bar.getByRole('link', { name: /^(Pay|More)$/ })).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'Simple or Pro layout', exact: true })).toHaveCount(0);
@@ -178,25 +172,41 @@ test(`${J} #1 the top bar holds Home, Money, Account and one Trade key to the de
   await stepPicture();
 
   // Each, pressed in the bar, opens its room, never one the beta sends elsewhere.
-  for (const [name, href] of LAPTOP) {
+  for (const [name, href] of TABS) {
     await page.goto('/home');
     await mainNav(page).getByRole('link', { name, exact: true }).click();
     await openedRoom(page, href, `the ${name} tab`);
   }
+  // The list of markets Trade opens: a coin row leads to the coin's own page with its Buy and Sell, and not the desk, which has
+  // its own door with its name on it.
   await page.goto('/home');
-  await page.getByRole('banner').getByRole('link', { name: 'Trade', exact: true }).click();
-  await openedRoom(page, DESK, 'the Trade key');
+  await mainNav(page).getByRole('link', { name: 'Trade', exact: true }).click();
+  await openedRoom(page, MARKETS, 'the Trade tab');
+  const proDesk = page.getByRole('link', { name: 'Pro Desk', exact: true });
+  await expect(proDesk, 'the markets list has one door named Pro Desk').toHaveCount(1);
+  await expect(proDesk).toHaveAttribute('href', DESK);
+  const coinRow = page.locator('tbody a[data-row-link][href^="/coin/"]').first();
+  await expect(coinRow, 'a coin row leads to its own page').toBeVisible({ timeout: 30_000 });
+  await coinRow.click();
+  await expect(page).toHaveURL((url) => url.pathname.startsWith('/coin/'));
+  await expect(page.getByTestId('buy-button'), "the coin's Buy and Sell").toHaveText('Buy or sell');
+  await expect(page.getByTestId('trade-button'), 'the desk, one press away under its name').toHaveText('Pro Desk');
+  await page.goto('/home');
+  await mainNav(page).getByRole('button', { name: 'Widgets', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Search', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Search', exact: true })).toHaveCount(0);
 
   // On a phone the four tabs sit in the bottom bar, in that order, to the same places, and each opens its room.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/home');
-  await expect(phoneBar(page).getByRole('link')).toHaveText(PHONE.map(([name]) => name));
+  await expect(phoneBar(page).getByRole('link')).toHaveText(TABS.map(([name]) => name));
   expect(
     await phoneBar(page)
       .getByRole('link')
       .evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
-  ).toEqual(PHONE.map(([, href]) => href));
-  for (const [name, href] of PHONE) {
+  ).toEqual(TABS.map(([, href]) => href));
+  for (const [name, href] of TABS) {
     await page.goto('/home');
     await phoneBar(page).getByRole('link', { name, exact: true }).click();
     await openedRoom(page, href, `the phone ${name} tab`);
@@ -266,7 +276,15 @@ test(`${J} #2 More and All services have a tile for every room of the one route 
   // Every tile More shows is a room the beta shows.
   const tiles = await main.getByTestId('more-tile').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
   expect(tiles.length, 'More shows tiles').toBeGreaterThan(0);
-  for (const href of tiles) expect(betaShows(href), `the ${href} tile is a room the beta shows`).toBe(true);
+  const spot = '/trade/spot';
+  const listedSpot = '/trade/spot/BTC-USDC';
+  await expect(main.locator('[data-tile="spot"]')).toHaveAttribute('href', spot);
+  expect(tiles).toContain(spot);
+  expect(betaHides(spot, BETA)).toBe(false);
+  expect(findRoom(spot)?.screen).toBe('trade/desk');
+  expect(findRoom(listedSpot)?.screen).toBe(findRoom(spot)?.screen);
+  const destination = (href) => (href === spot ? listedSpot : href);
+  for (const href of tiles) expect(betaShows(destination(href)), `the ${href} tile is a room the beta shows`).toBe(true);
   await stepPicture();
 
   // Every tile and every link of All services, pressed, opens its room, never one the beta sends elsewhere.
@@ -274,7 +292,13 @@ test(`${J} #2 More and All services have a tile for every room of the one route 
   for (const href of links) {
     await page.goto('/more');
     await main.locator(`a[href="${href}"]`).first().click();
-    await openedRoom(page, href, 'More');
+    await openedRoom(page, destination(href), 'More');
+    if (href === spot) {
+      const desk = page.getByTestId('if-desk');
+      await expect(desk).toHaveAttribute('data-venue', 'on');
+      await expect(desk).toHaveAttribute('data-market', 'BTC-USDC');
+      await expect(desk.getByTestId('perps-frame')).toBeVisible();
+    }
   }
 });
 

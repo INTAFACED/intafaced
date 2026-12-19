@@ -15,13 +15,14 @@ import {
   type HeldKey,
 } from '../../protocol';
 import { isHiddenPath } from '../../../app/feature-registry';
+import { useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
 import { useSession } from '../../session';
 import { venueCopy } from './venue-copy';
 import { VENUE_POLL_MS } from './poll';
 import { useVenueApi } from './venue-words';
-import { DeskSigningContext } from './VenueKit';
+import { DeskSigningContext, SESSION_NEEDED } from './VenueKit';
 import { sessionLine, startSession, type SessionSigning, type SessionStartResult } from './session-signer';
 import { preparedAnswerSchema, walletTypedData, type VenueUp } from '../venue-api';
 
@@ -69,6 +70,24 @@ const DeskSessionContext = createContext<{ session: DeskSession; owner: string |
 
 export function DeskSessionProvider({ owner, status, children }: { owner: string | null; status: VenueUp; children: ReactNode }) {
   const session = useDeskSession(owner, status);
+  return (
+    <DeskSessionScope session={session} owner={owner} status={status}>
+      {children}
+    </DeskSessionScope>
+  );
+}
+
+export function DeskSessionScope({
+  session,
+  owner,
+  status,
+  children,
+}: {
+  session: DeskSession;
+  owner: string | null;
+  status: VenueUp;
+  children: ReactNode;
+}) {
   const value = useMemo(() => ({ session, owner, status }), [session, owner, status]);
   return (
     <DeskSessionContext.Provider value={value}>
@@ -82,7 +101,46 @@ export function DeskSessionLine() {
   return desk?.owner ? <VenueSessionPanel session={desk.session} owner={desk.owner} status={desk.status} /> : null;
 }
 
-export function VenueSessionPanel({ session, owner, status }: { session: DeskSession; owner: string; status: VenueUp }) {
+export function useSessionWanted(code: string | undefined): boolean {
+  const desk = useContext(DeskSessionContext);
+  return code === SESSION_NEEDED && Boolean(desk?.owner) && desk?.session.on === true && desk.session.signing.live === null;
+}
+
+export function SessionStartHere({ code, onLive }: { code: string | undefined; onLive?: () => void }) {
+  const desk = useContext(DeskSessionContext);
+  const [startedHere, setStartedHere] = useState(false);
+  const live = Boolean(desk?.session.signing.live);
+  useWhenSet(startedHere && live ? true : null, () => {
+    setStartedHere(false);
+    onLive?.();
+  });
+  if (code !== SESSION_NEEDED || !desk?.owner) return null;
+  return (
+    <div data-testid="venue-session-here">
+      <VenueSessionPanel
+        session={desk.session}
+        owner={desk.owner}
+        status={desk.status}
+        startOnly
+        onStart={(result) => setStartedHere(result.kind === 'joined' || (result.kind === 'sent' && result.answer === 'accepted'))}
+      />
+    </div>
+  );
+}
+
+export function VenueSessionPanel({
+  session,
+  owner,
+  status,
+  startOnly = false,
+  onStart,
+}: {
+  session: DeskSession;
+  owner: string;
+  status: VenueUp;
+  startOnly?: boolean;
+  onStart?: (result: SessionStartResult) => void;
+}) {
   const { t } = venueCopy.useCopy();
   const { timeZone } = usePreferences();
   const wallet = useWallet();
@@ -150,6 +208,7 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
       });
       setSaid(startWords(result, t));
       setUnconnected(result.kind === 'unconnected');
+      onStart?.(result);
     });
 
   const end = () =>
@@ -197,7 +256,7 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
         </p>
       ) : null}
       {unconnected ? <WalletAccountLink address={owner} href={isHiddenPath('/wallet/venue') ? null : '/wallet/venue'} /> : null}
-      {line ? (
+      {line && !(startOnly && line.offer === 'end') ? (
         <div className="lt-actions">
           {line.offer === 'start' ? (
             <Button tone="primary" disabled={busy !== null} onClick={() => void start()} data-testid="venue-session-start">

@@ -97,6 +97,9 @@ const LOCAL_COPY: Readonly<Record<string, string>> = {
   'identity.account_frozen_self': 'You froze this account. Lift the freeze before doing this.',
   'identity.self_freeze_lift_wait_unset': 'Lifting a freeze is not available yet. The waiting time is not published.',
   'identity.self_freeze_lift_too_soon': 'Your freeze can be lifted later. Try again after the waiting time.',
+  'identity.self_freeze_lift_not_asked': 'Ask to reactivate first. We tell every contact on your account, then the waiting time starts.',
+  'identity.self_freeze_lift_new_password':
+    'Set a new password through the link we mail you first. The old password cannot reactivate an account someone else got into.',
   'identity.security_locked': 'Your security lock is on, so this change is refused until the lock ends.',
   'identity.security_lock_unlock_wait_unset': 'Unlocking is not available. The waiting time is not published.',
   'identity.security_lock_not_found': 'That account was not found.',

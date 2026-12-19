@@ -99,6 +99,7 @@ import {
   PAY_MERCHANT_OPS_WEBHOOKS_CREATE,
   PAY_MERCHANT_OPS_WEBHOOKS_UPDATE,
   PAY_MERCHANT_OPS_WEBHOOKS_DISABLE,
+  PAY_MERCHANT_OPS_WEBHOOKS_ENABLE,
   PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER,
@@ -119,6 +120,7 @@ export interface MerchantOpsDeps {
   readonly webhookRetry?: WebhookRetryLimit;
   readonly webhookSettings?: WebhookSettings;
   readonly webhookResolver?: WebhookResolver | undefined;
+  readonly webhookSecretKey?: Buffer | null;
   readonly disputeFundsLedger?: DisputeFundsLedger;
   readonly teamEmailInvite?: TeamEmailInviteLimit;
   readonly exportKick?: (jobId: string, run: () => Promise<boolean>) => void;
@@ -152,6 +154,7 @@ function makeParts(deps: MerchantOpsDeps) {
           retry: deps.webhookRetry,
           ...(deps.webhookSettings ? { settings: deps.webhookSettings } : {}),
           ...(deps.webhookResolver ? { resolver: deps.webhookResolver } : {}),
+          secretKey: deps.webhookSecretKey ?? null,
         }),
         notes: new OperatorNotes(sql),
       }
@@ -509,6 +512,11 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
         disable: mountRecord(
           PAY_MERCHANT_OPS_WEBHOOKS_DISABLE,
           ({ ctx, input }) => wrapOps(async () => need().webhooks.disable(await callerOf(ctx), input.endpointId)),
+          { refusalOf: payRefusal, checks: { teamMember } },
+        ),
+        enable: mountRecord(
+          PAY_MERCHANT_OPS_WEBHOOKS_ENABLE,
+          ({ ctx, input }) => wrapOps(async () => need().webhooks.enable(await callerOf(ctx), input.endpointId)),
           { refusalOf: payRefusal, checks: { teamMember } },
         ),
         rotateSecret: mountRecord(

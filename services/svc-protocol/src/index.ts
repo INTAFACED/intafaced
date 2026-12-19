@@ -193,6 +193,7 @@ export const appRouter = createProtocolRouter({
   claimEscrow: () => env.PROTOCOL_CLAIM_ESCROW_ADDRESS as `0x${string}`,
   p2pEscrow: () => ({
     escrow: env.PROTOCOL_P2P_ESCROW_ADDRESS as `0x${string}`,
+    judge: env.PROTOCOL_P2P_ESCROW_JUDGE_ADDRESS as `0x${string}`,
     mainnet: chainIsMainnet(env.PROTOCOL_CHAIN_ID, loadNetworks()),
   }),
   venue: () => env.PROTOCOL_VENUE_ADDRESS as `0x${string}`,
@@ -233,6 +234,7 @@ export const appRouter = createProtocolRouter({
     maxGroups: () => env.PROTOCOL_WALLET_GROUPS_MAX,
   },
   venueWallet: {
+    chainId: () => env.PROTOCOL_VENUE_CHAIN_ID ?? env.PROTOCOL_CHAIN_ID,
     store: new PostgresVenueConnectionStore(db.sql),
     session: () => walletSessionSetting,
     ttlSeconds: () => venueConnectionTtl,

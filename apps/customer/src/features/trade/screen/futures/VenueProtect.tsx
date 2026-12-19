@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+import { SessionStartHere } from '../../venue/VenueSession';
 import { Button, Field } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { uiCopy } from '../../../../shared/ui-copy';
@@ -159,10 +160,13 @@ export function RefusalAlert({ refusal }: { refusal: Refusal | null }) {
   const { t } = venueProtectCopy.useCopy();
   if (!refusal) return null;
   return (
-    <div className="lt-callout lt-callout-bad" role="alert" data-testid="protection-refusal">
-      <p>{refusal.message}</p>
-      {refusal.code ? <p className="lt-quiet">{t('Code', { code: refusal.code })}</p> : null}
-    </div>
+    <>
+      <div className="lt-callout lt-callout-bad" role="alert" data-testid="protection-refusal">
+        <p>{refusal.message}</p>
+        {refusal.code ? <p className="lt-quiet">{t('Code', { code: refusal.code })}</p> : null}
+      </div>
+      <SessionStartHere code={refusal.code ?? undefined} />
+    </>
   );
 }
 
@@ -179,6 +183,7 @@ export function ProtectDialog({
   run,
   onClose,
   fills = null,
+  initialKind = 'take_profit',
 }: {
   market: VenueMarket;
   position: VenuePosition | null;
@@ -188,6 +193,7 @@ export function ProtectDialog({
   run: RunAction;
   onClose: () => void;
   fills?: readonly VenueFill[] | null;
+  initialKind?: ProtectionKind;
 }) {
   const { t } = venueProtectCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -195,7 +201,7 @@ export function ProtectDialog({
   const sign = useSignPrepared(owner);
   const connected = useWhenConnected(owner);
   const exitSigner = useExitSigner(owner);
-  const [kind, setKind] = useState<ProtectionKind>('take_profit');
+  const [kind, setKind] = useState<ProtectionKind>(initialKind);
   const [source, setSource] = useState<ProtectionSource>('mark');
   const [fields, setFields] = useState<Record<Field, string>>({ triggerPrice: '', limitPrice: '', trailingDistance: '' });
   const [typedQuantity, setTypedQuantity] = useState<string | null>(null);

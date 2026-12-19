@@ -1,4 +1,5 @@
 export {
+  assertDeployerForChain,
   assertNotDevKey,
   createAddressAfterOneTx,
   namedAddress,

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { affiliatePayoutLedgerOver } from './ledger-client.js';
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { fakeSql, partial } from '@intafaced/service-kit/testing';
 import { SESSION_SCOPES, issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
@@ -29,6 +29,15 @@ import { IDENTITY_KYC_GET_DOCUMENT } from '@intafaced/contracts/identity-kyc-pro
 import type { ProcedureSample } from '@intafaced/contracts/procedure';
 import { KycPoaError, type KycPoaDesk } from './kyc/proof-of-address.js';
 import { KycSelfieError, type KycSelfieDesk } from './kyc/selfie.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const authConfig = {
   secret: 'an-identity-router-test-secret-long-enough',
@@ -1731,7 +1740,7 @@ describe('auth.register optional referrerId', () => {
     const referral = {
       attribute: async (input: { userId: string; referrerId: string }) => {
         attributeCalls.push(input);
-        return { userId: input.userId, referrerId: input.referrerId, attributedAt: new Date() };
+        return { userId: input.userId, referrerId: input.referrerId, attributedAt: new Date(TEST_NOW_MS) };
       },
     } as import('./affiliates/referral-service.js').ReferralService;
 
@@ -1752,7 +1761,7 @@ describe('auth.register optional referrerId', () => {
     const referral = {
       attribute: async (input: { userId: string; referrerId: string }) => {
         attributeCalls.push(input);
-        return { userId: input.userId, referrerId: input.referrerId, attributedAt: new Date() };
+        return { userId: input.userId, referrerId: input.referrerId, attributedAt: new Date(TEST_NOW_MS) };
       },
     } as import('./affiliates/referral-service.js').ReferralService;
 
@@ -2382,7 +2391,7 @@ describe('affiliates.accrue / accrueDryRun under rate authority (D26-P1-O2)', ()
     const parent = new Map<string, string>([[PAYER, BENE0]]);
     const referral = partial<import('./affiliates/referral-service.js').ReferralService>({
       loadParentMap: async () => parent,
-      attribute: async () => ({ userId: PAYER, referrerId: BENE0, attributedAt: new Date() }),
+      attribute: async () => ({ userId: PAYER, referrerId: BENE0, attributedAt: new Date(TEST_NOW_MS) }),
       treeBoard: async () => ({
         edges: 1,
         referrers: 1,
@@ -3079,7 +3088,7 @@ describe('affiliates createShare / revokeShare / shareHits', () => {
     const referral = {
       attribute: async (input: { userId: string; referrerId: string }) => {
         attributeCalls.push(input);
-        return { userId: input.userId, referrerId: input.referrerId, attributedAt: new Date() };
+        return { userId: input.userId, referrerId: input.referrerId, attributedAt: new Date(TEST_NOW_MS) };
       },
     } as import('./affiliates/referral-service.js').ReferralService;
     return {
@@ -3160,9 +3169,10 @@ describe('affiliates createShare / revokeShare / shareHits', () => {
         windows.push(late?.windowSeconds);
         if (edges.has(input.userId)) throw new ReferralError('Referral already set for this user', 'referral.already_set');
         edges.set(input.userId, input.referrerId);
-        return { userId: input.userId, referrerId: input.referrerId, attributedAt: new Date() };
+        return { userId: input.userId, referrerId: input.referrerId, attributedAt: new Date(TEST_NOW_MS) };
       },
-      edgeOf: async (userId: string) => (edges.has(userId) ? { userId, referrerId: edges.get(userId)!, attributedAt: new Date() } : null),
+      edgeOf: async (userId: string) =>
+        edges.has(userId) ? { userId, referrerId: edges.get(userId)!, attributedAt: new Date(TEST_NOW_MS) } : null,
     } as import('./affiliates/referral-service.js').ReferralService;
     const api = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, share, referral, referralAttachWindowSeconds: 600 });
     const mine = await api.createCaller(await ctx(['identity:write'])).affiliates.createShare();
@@ -3179,9 +3189,9 @@ describe('affiliates createShare / revokeShare / shareHits', () => {
   });
 
   it('attachWindow reads unset while the owner window is blank, and open or closed from the account age', async () => {
-    const created = new Date(Date.now() - 120_000);
+    const created = new Date(TEST_NOW_MS - 120_000);
     const referral = partial<import('./affiliates/referral-service.js').ReferralService>({
-      accountAge: async () => ({ createdAt: created, reopenedAt: null, now: new Date() }),
+      accountAge: async () => ({ createdAt: created, reopenedAt: null, now: new Date(TEST_NOW_MS) }),
     });
     const unset = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, referral });
     expect(await unset.createCaller(await ctx(['identity:read'])).affiliates.attachWindow()).toMatchObject({
@@ -3200,9 +3210,9 @@ describe('affiliates createShare / revokeShare / shareHits', () => {
   });
 
   it('attachWindow runs again from a lapsed relationship (reopenedAt), measured from the lapse, not sign-up', async () => {
-    const reopened = new Date(Date.now() - 60_000);
+    const reopened = new Date(TEST_NOW_MS - 60_000);
     const referral = partial<import('./affiliates/referral-service.js').ReferralService>({
-      accountAge: async () => ({ createdAt: new Date(Date.now() - 86_400_000), reopenedAt: reopened, now: new Date() }),
+      accountAge: async () => ({ createdAt: new Date(TEST_NOW_MS - 86_400_000), reopenedAt: reopened, now: new Date(TEST_NOW_MS) }),
     });
     const api = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, referral, referralAttachWindowSeconds: 600 });
     expect(await api.createCaller(await ctx(['identity:read'])).affiliates.attachWindow()).toMatchObject({
@@ -3320,7 +3330,7 @@ describe('affiliates createShare / revokeShare / shareHits', () => {
     const auth = partial<typeof stub.auth>({
       ...stub.auth,
       signUpFinish: (async () => ({
-        session: { userId: VISITOR, sessionId: VISITOR, accessToken: 'a', refreshToken: 'r', expiresAt: new Date() },
+        session: { userId: VISITOR, sessionId: VISITOR, accessToken: 'a', refreshToken: 'r', expiresAt: new Date(TEST_NOW_MS) },
         checked: { state: 'cleared' },
       })) as never,
     });

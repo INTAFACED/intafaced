@@ -1,9 +1,18 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import { GATEWAY_MAIL_TRANSPORT, MailTransportRefused, gatewayMailContent } from './gateway-mail.js';
 import { localMailLine, openIdentityMail } from './local-mail.js';
 import type { MailPurpose } from './password-reset.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 type Seen = { method: string; auth: string | undefined; type: string | undefined; body: Record<string, string> };
 
@@ -61,7 +70,7 @@ describe('http-gateway mail transport', () => {
   it('throws on a refused handoff, naming the status and never the code or the key', async () => {
     const gw = await fakeGateway(500);
     const mail = openIdentityMail({ appEnv: 'test', transport: GATEWAY_MAIL_TRANSPORT, outboxPath: undefined, gateway: settings(gw.url) });
-    const sent = mail!.send({ email: 'p@example.com', code: '111222', expiresAt: new Date(), purpose: 'login-code' });
+    const sent = mail!.send({ email: 'p@example.com', code: '111222', expiresAt: new Date(TEST_NOW_MS), purpose: 'login-code' });
     await expect(sent).rejects.toThrow('auth.mail_gateway_failed: the mail gateway answered 500');
     await sent.catch((err: Error) => {
       expect(err.message).not.toContain('111222');
@@ -74,9 +83,9 @@ describe('http-gateway mail transport', () => {
     await new Promise<void>((resolve) => server!.close(() => resolve()));
     server = undefined;
     const mail = openIdentityMail({ appEnv: 'test', transport: GATEWAY_MAIL_TRANSPORT, outboxPath: undefined, gateway: settings(gw.url) });
-    await expect(mail!.send({ email: 'p@example.com', code: '1', expiresAt: new Date(), purpose: 'login-code' })).rejects.toThrow(
-      'auth.mail_gateway_failed: the mail gateway could not be reached',
-    );
+    await expect(
+      mail!.send({ email: 'p@example.com', code: '1', expiresAt: new Date(TEST_NOW_MS), purpose: 'login-code' }),
+    ).rejects.toThrow('auth.mail_gateway_failed: the mail gateway could not be reached');
   });
 
   it('makes each link whole under the app address, freeze link and anti-phishing code included', () => {
@@ -93,8 +102,23 @@ describe('http-gateway mail transport', () => {
     );
     expect(content.text).toContain('This was not me — freeze my account: https://app.example.com/beta/freeze/confirm#token=fz');
     expect(content.text).toContain('Your anti-phishing code: Blue42');
+    const asked = gatewayMailContent(
+      {
+        email: 'p@example.com',
+        code: '',
+        expiresAt: new Date('2026-11-24T10:00:00.000Z'),
+        purpose: 'self-freeze-lift-asked',
+        freezeToken: 'fz',
+      },
+      { app: new URL('https://app.example.com'), console: undefined },
+    );
+    expect(asked.subject).toBe('Someone asked to reactivate your frozen INTAFACED account');
+    expect(asked.text).toContain(
+      'This was not me — cancel the request and keep my account frozen: https://app.example.com/freeze/confirm#token=fz',
+    );
+    expect(asked.text).toContain('If it was not, open the link above.');
     const reset = gatewayMailContent(
-      { email: 'p@example.com', code: 'tok/en', expiresAt: new Date(), purpose: 'password-reset' },
+      { email: 'p@example.com', code: 'tok/en', expiresAt: new Date(TEST_NOW_MS), purpose: 'password-reset' },
       { app: new URL('https://app.example.com'), console: undefined },
     );
     expect(reset.text).toContain('Open: https://app.example.com/completePasswordReset?code=tok%2Fen');
@@ -103,12 +127,12 @@ describe('http-gateway mail transport', () => {
   it('keeps a username’s underscores as written, and turns only word-joining underscores into spaces', () => {
     const app = { app: new URL('https://app.example.com'), console: undefined };
     const recovery = gatewayMailContent(
-      { email: 'p@example.com', code: '', expiresAt: new Date(), purpose: 'handle-recovery', handle: 'john_doe' },
+      { email: 'p@example.com', code: '', expiresAt: new Date(TEST_NOW_MS), purpose: 'handle-recovery', handle: 'john_doe' },
       app,
     );
     expect(recovery.text).toContain('Your username: john_doe\n');
     const factor = gatewayMailContent(
-      { email: 'p@example.com', code: '', expiresAt: new Date(), purpose: 'factor-changed', detail: 'totp_added' },
+      { email: 'p@example.com', code: '', expiresAt: new Date(TEST_NOW_MS), purpose: 'factor-changed', detail: 'totp_added' },
       app,
     );
     expect(factor.text).toContain('change: totp added\n');
@@ -117,7 +141,7 @@ describe('http-gateway mail transport', () => {
   it('refuses a staff invite with no console address rather than linking to the app', () => {
     expect(() =>
       gatewayMailContent(
-        { email: 's@example.com', code: 't', expiresAt: new Date(), purpose: 'staff-invite' },
+        { email: 's@example.com', code: 't', expiresAt: new Date(TEST_NOW_MS), purpose: 'staff-invite' },
         { app: new URL('https://app.example.com'), console: undefined },
       ),
     ).toThrow(MailTransportRefused);
@@ -147,7 +171,7 @@ describe("J-identity-03 #7 a mailed link opens only on INTAFACED's own address",
     for (const purpose of [...linked, 'staff-invite' as const, 'password-changed' as const]) {
       for (const code of hostile) {
         const { text } = gatewayMailContent(
-          { email: 'p@example.com', code, expiresAt: new Date(), purpose, freezeToken: code, detail: code },
+          { email: 'p@example.com', code, expiresAt: new Date(TEST_NOW_MS), purpose, freezeToken: code, detail: code },
           links,
         );
         const urls = [...text.matchAll(/^(.+?): (https?:\/\/\S+)$/gm)].map((m) => ({ label: m[1], url: new URL(m[2]!) }));
@@ -164,15 +188,18 @@ describe("J-identity-03 #7 a mailed link opens only on INTAFACED's own address",
 
   it('J-identity-03 #7 a mail with an unknown target is refused: no reset link is made and nothing is sent', async () => {
     expect(() =>
-      gatewayMailContent({ email: 'p@example.com', code: 'tok', expiresAt: new Date(), purpose: 'wallet-sweep' as MailPurpose }, links),
+      gatewayMailContent(
+        { email: 'p@example.com', code: 'tok', expiresAt: new Date(TEST_NOW_MS), purpose: 'wallet-sweep' as MailPurpose },
+        links,
+      ),
     ).toThrow('auth.mail_purpose_unknown');
     expect(() =>
-      localMailLine({ email: 'p@example.com', code: 'tok', expiresAt: new Date(), purpose: 'wallet-sweep' as MailPurpose }),
+      localMailLine({ email: 'p@example.com', code: 'tok', expiresAt: new Date(TEST_NOW_MS), purpose: 'wallet-sweep' as MailPurpose }),
     ).toThrow('auth.mail_purpose_unknown');
     const gw = await fakeGateway(202);
     const mail = openIdentityMail({ appEnv: 'test', transport: GATEWAY_MAIL_TRANSPORT, outboxPath: undefined, gateway: settings(gw.url) });
     await expect(
-      mail!.send({ email: 'p@example.com', code: 'tok', expiresAt: new Date(), purpose: 'wallet-sweep' as MailPurpose }),
+      mail!.send({ email: 'p@example.com', code: 'tok', expiresAt: new Date(TEST_NOW_MS), purpose: 'wallet-sweep' as MailPurpose }),
     ).rejects.toThrow('auth.mail_purpose_unknown');
     expect(gw.seen).toHaveLength(0);
   });

@@ -7,18 +7,13 @@ import type { ApiResult } from '../../../../shared/api';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const { markets } = vi.hoisted(() => ({ markets: vi.fn<() => Promise<ApiResult<unknown>>>() }));
-vi.mock('../../venue/VenueKit', async (original) => ({
-  ...(await original<typeof import('../../venue/VenueKit')>()),
-  VenueFrame: ({ children }: { children: React.ReactNode }) => children,
-  useOwner: () => null,
-  useVenueApi: () => ({ markets }),
-}));
-vi.mock('../../venue/VenueSession', () => ({ DeskSessionProvider: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock('../perps/DeskShell', () => ({ DeskShell: ({ children }: { children: () => React.ReactNode }) => children() }));
 vi.mock('./VenueSpotDesk', () => ({ VenueSpotDesk: () => <p data-testid="spot-desk" /> }));
 
 import { venueStatusSchema } from '../../venue-api';
 import { VenueSpotGate } from './VenueSpotGate';
+import { TestVenueProvider } from '../../venue/venue.testkit';
+import { TestSessionProvider } from '../../../session';
 
 const status = venueStatusSchema.parse({
   enabled: true,
@@ -63,12 +58,22 @@ it('opens by itself once the venue answers again, keeping the reason on screen u
   if (!status.enabled) throw new Error('the TEST status is an enabled venue');
   const mode = { mode: 'on' as const, status, reload: () => undefined };
 
-  await act(async () => root.render(<VenueSpotGate mode={mode} pair="PURR-USDC" fallback={null} />));
-  expect(host.textContent).toContain('HTTP 429');
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={{ userId: null, api: { rest: () => new Promise(() => undefined) } }}>
+        <TestVenueProvider owner={null} api={{ markets }} wallet={{ status: 'disconnected', address: null, guard: null, wallets: [] }}>
+          <VenueSpotGate mode={mode} pair="PURR-USDC" fallback={null} />
+        </TestVenueProvider>
+      </TestSessionProvider>,
+    ),
+  );
+  expect(host.textContent).toContain('TEST venue isn’t answering');
+  expect(host.textContent, 'the adapter’s raw words stay in the log (#16141)').not.toContain('HTTP 429');
 
   await act(async () => vi.advanceTimersByTimeAsync(1_000));
   expect(markets).toHaveBeenCalledTimes(2);
-  expect(host.textContent).toContain('HTTP 429');
+  expect(host.textContent).toContain('TEST venue isn’t answering');
+  expect(host.textContent, 'the adapter’s raw words stay in the log (#16141)').not.toContain('HTTP 429');
 
   await act(async () => vi.advanceTimersByTimeAsync(2_000));
   expect(host.querySelector('[data-testid="spot-desk"]')).not.toBeNull();

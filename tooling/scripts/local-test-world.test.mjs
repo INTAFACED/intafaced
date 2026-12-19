@@ -1514,7 +1514,7 @@ function scriptedWorld({ kyb = 'stub', operators = true, founders = null, over =
       st.clock += ms;
     },
   };
-  st.clock = Date.now();
+  st.clock = Date.parse('2026-12-01T00:00:00Z');
   const records = [];
   const logs = [];
   const baseCtx = {
@@ -2049,7 +2049,7 @@ function moneyWorld({ settled = false, refunded = false, dispute = null, over = 
         return okRes({
           accessToken: who === W.opB ? MATE_STEPUP : OWNER_STEPUP,
           refreshable: false,
-          expiresAt: new Date(Date.now() + 300_000).toISOString(),
+          expiresAt: '2099-01-01T00:00:00.000Z',
         });
       },
       'pay payment.refund': (input) => okRes({ id: input.paymentId, amount: '18', status: 'captured', refundedAmount: input.amount }),
@@ -2081,7 +2081,7 @@ function moneyWorld({ settled = false, refunded = false, dispute = null, over = 
     w.deps,
   );
   user.token = ownerToken;
-  user.tokenAt = Date.now();
+  user.tokenAt = Date.parse('2099-01-01T00:00:00Z');
   const ctx = { ...w.baseCtx, user };
   return { ...w, ctx, OWNER_STEPUP, MATE_STEPUP, window };
 }
@@ -2265,7 +2265,7 @@ test('the payout checker approves only the teammate request for this settlement,
             ? {
                 status: 200,
                 json: {
-                  result: { data: { accessToken: 'fresh', refreshable: false, expiresAt: new Date(Date.now() + 300_000).toISOString() } },
+                  result: { data: { accessToken: 'fresh', refreshable: false, expiresAt: '2099-01-01T00:00:00.000Z' } },
                 },
                 text: '',
               }
@@ -2303,7 +2303,7 @@ test('the payout teammate is invited by the owner and accepts once with a pay:wr
   try {
     const user = new EdgeClient({ handle: MERCHANT_OWNER.handle, email: 'o', password: 'pw', userId: W.owner }, null, w.deps);
     user.token = jwtOf({ sub: W.owner, mfa: true, sid: 's-owner' });
-    user.tokenAt = Date.now();
+    user.tokenAt = Date.parse('2099-01-01T00:00:00Z');
     const ctx = { ...w.baseCtx, user };
     const pair = await operatorPair(ctx);
     assert.equal(pair.ok, true);
@@ -2341,7 +2341,7 @@ test('the payout teammate is invited by the owner and accepts once with a pay:wr
   try {
     const user = new EdgeClient({ handle: 'o', email: 'o', password: 'pw', userId: W.owner }, null, r.deps);
     user.token = jwtOf({ sub: W.owner });
-    user.tokenAt = Date.now();
+    user.tokenAt = Date.parse('2099-01-01T00:00:00Z');
     const ctx = { ...r.baseCtx, user };
     const out = await ensurePayoutTeammate(ctx, await operatorPair(ctx));
     assert.equal(out.ok, false);
@@ -2473,7 +2473,7 @@ test('populate merchant: on the card sandbox only the seed refund goes without a
           ? okRes({
               accessToken: claimsOf(bearer)?.sub === W.opB ? MATE_STEPUP : OWNER_STEPUP,
               refreshable: false,
-              expiresAt: new Date(Date.now() + 300_000).toISOString(),
+              expiresAt: '2099-01-01T00:00:00.000Z',
             })
           : noRes('factor proof required'),
       'pay merchantOps.team.list': () =>
@@ -2584,7 +2584,7 @@ test('The step-up token is only ever a one-request bearer', async () => {
         return ok({
           accessToken: who === 'owner' ? OWNER_TOKEN : MATE_TOKEN,
           refreshable: false,
-          expiresAt: new Date(Date.now() + 300_000).toISOString(),
+          expiresAt: '2099-01-01T00:00:00.000Z',
         });
       case 'pay payment.refund':
         return ok({ id: input.paymentId, amount: '12', status: 'captured', refundedAmount: input.amount });

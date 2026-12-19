@@ -18,51 +18,36 @@ const chain = vi.hoisted(() => ({
   token: '0xaf2bc0' as string | null,
 }));
 
-vi.mock('../../session', async (original) => {
-  const real = await original<object>();
-  const unanswered = () => new Promise(() => undefined);
-  const api = { query: unanswered, mutate: unanswered, call: unanswered, canWrite: () => false };
-  return { ...real, useSession: () => ({ session: null, userId: 'u-1', api }) as never, useApi: () => api as never };
-});
-vi.mock('../../../shared/resource', () => ({
-  useResource: (_load: unknown, key: string) => {
-    if (key === 'assets:pairs') return { resource: { status: 'ready', data: { tokens: chain.listed } } };
-    if (key.startsWith('embedded-wallet-address:'))
-      return {
-        resource: {
-          status: 'ready',
-          data: {
-            provider: { id: 'test', displayName: 'TEST provider', test: true, capabilities: { export: true, recovery: true } },
-            wallet: {
-              address: OWNER,
-              providerWalletId: 'w-1',
-              provider: 'test',
-              idempotencyKey: 'wallet:embedded:u-1',
-              createdAt: '2026-12-01T00:00:00.000Z',
-              test: true,
-              holdsKey: false,
-            },
-            gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' },
+const unanswered = () => new Promise(() => undefined);
+const sessionApi = { query: unanswered, mutate: unanswered, call: unanswered, rest: unanswered, canWrite: () => false };
+const resourceOverride = (_load: unknown, key: string) => {
+  const reload = () => undefined;
+  if (key === 'assets:pairs') return { resource: { status: 'ready' as const, data: { tokens: chain.listed } }, reload };
+  if (key.startsWith('embedded-wallet-address:'))
+    return {
+      resource: {
+        status: 'ready' as const,
+        data: {
+          provider: { id: 'test', displayName: 'TEST provider', test: true, capabilities: { export: true, recovery: true } },
+          wallet: {
+            address: OWNER,
+            providerWalletId: 'w-1',
+            provider: 'test',
+            idempotencyKey: 'wallet:embedded:u-1',
+            createdAt: '2026-12-01T00:00:00.000Z',
+            test: true,
+            holdsKey: false,
           },
+          gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' },
         },
-      };
-    return { resource: { status: 'loading' } };
-  },
-}));
-vi.mock('../../trade', async (original) => {
-  const real = await original<typeof import('../../trade')>();
-  const unanswered = () => new Promise(() => undefined);
-  const venue = {
-    balances: unanswered,
-    openOrders: unanswered,
-    vaultHoldings: unanswered,
-    stakingAccount: unanswered,
-    markets: unanswered,
-  };
-  return { ...real, useVenueApi: () => venue as never };
-});
-
+      },
+      reload,
+    };
+  return { resource: { status: 'loading' as const }, reload };
+};
 import { APP_CHAIN_ID } from '../../protocol';
+import { TestResourceProvider } from '../../../shared/resource';
+import { TestSessionProvider } from '../../session';
 import { StandingTotal } from './StandingTotal';
 import { useStanding } from './standing-data';
 
@@ -109,7 +94,15 @@ async function render(route: typeof PAYOUT | null = null, on = PAYOUT.chainId) {
   chainId = on;
   deposit = route;
   root = createRoot(document.body.appendChild(document.createElement('div')));
-  await act(async () => root!.render(<Probe />));
+  await act(async () =>
+    root!.render(
+      <TestSessionProvider value={{ session: null, userId: 'u-1', api: sessionApi }}>
+        <TestResourceProvider value={resourceOverride as never}>
+          <Probe />
+        </TestResourceProvider>
+      </TestSessionProvider>,
+    ),
+  );
   await vi.waitFor(() => expect(seen?.data).not.toBeNull());
   return seen!.data!;
 }

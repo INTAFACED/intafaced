@@ -34,7 +34,7 @@ type UserRow = {
   customer_closed_at: Date | null;
   close_grace_until: Date | null;
 };
-type FreezeRow = { reason: string; since: Date; available_at: Date | null };
+type FreezeRow = { reason: string; since: Date; lift_asked_at: Date | null; available_at: Date | null };
 type LockRow = { set_by: 'self' | 'support'; locked_at: Date; unlocks_at: Date | null };
 type TradingRow = { restricted: true; reason_code: string | null };
 type CapabilityRow = { capability: KycCapability; reason_code: string; at: Date };
@@ -58,7 +58,8 @@ export class AccountStatusDesk {
           (SELECT MAX(finalized_at) FROM account_closures c WHERE c.user_id = users.id AND c.status = 'closed') AS customer_closed_at
         FROM users WHERE id = ${userId}`,
       this.sql<FreezeRow[]>`
-        SELECT reason, since, CASE WHEN ${wait}::int IS NULL THEN NULL ELSE since + make_interval(secs => ${wait}::int) END AS available_at
+        SELECT reason, since, lift_asked_at,
+          CASE WHEN reason = 'compromise' THEN lift_asked_at ELSE since END + make_interval(secs => ${wait}::int) AS available_at
         FROM account_self_freezes WHERE user_id = ${userId} AND state = 'frozen'`,
       this.sql<LockRow[]>`
         SELECT set_by, locked_at, unlocks_at FROM account_security_locks
@@ -107,7 +108,10 @@ export class AccountStatusDesk {
         reasonCode: freeze.reason as AccountStatusReason,
         since: iso(freeze.since),
         blocks: [...BLOCKS.self_freeze],
-        lift: { by: 'owner_after_wait', availableAt: iso(freeze.available_at) },
+        lift:
+          freeze.reason === 'compromise'
+            ? { by: 'owner_after_ask', askedAt: iso(freeze.lift_asked_at), availableAt: iso(freeze.available_at) }
+            : { by: 'owner_after_wait', availableAt: iso(freeze.available_at) },
         capability: null,
         owner: null,
       });

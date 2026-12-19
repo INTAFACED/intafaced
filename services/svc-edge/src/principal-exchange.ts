@@ -46,7 +46,7 @@ export interface ExchangeResult {
 
 export interface ExchangeOptions {
   tokens: TokenConfig;
-  edgeSecret: string;
+  edgeSecret?: string | undefined;
   ed25519?: { privateKey: string; maxLifetimeSeconds: number };
   region: string;
   identityUrl?: string;

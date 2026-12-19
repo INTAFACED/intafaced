@@ -5,7 +5,7 @@ import { githubFetch, githubToken } from './github-fetch.mjs';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { JOURNEY_TEST, isSharedSetup, pullFiles } from './journey-seal.mjs';
 import { TOUCH_JOB } from './main-first.mjs';
 import {
@@ -27,6 +27,7 @@ import {
 import { runGh } from './api-budget.mjs';
 import { reachesLook } from './look-paths.mjs';
 import { carriedHeads, supersededRuns } from './journey-carry.mjs';
+import { changesHiding } from './night-tests.mjs';
 
 export const RUN_FILE = /^apps\/customer\/tests\/real-app\/([A-Za-z0-9._-]+\.pw\.mjs)$/;
 export const HL_RECORDING = /^packages\/venue-hyperliquid\/recordings\/(J-[A-Za-z0-9._-]+-venue)\.json$/;
@@ -47,6 +48,7 @@ export const JOURNEY_CI = [
   'tooling/ci/proven-steps.json',
   'tooling/ci/proven-steps.mjs',
   'tooling/ci/beta-hides.mjs',
+  'tooling/ci/night-tests.mjs',
   'tooling/ci/beta-proof-held.json',
   'tooling/ci/shard-download.mjs',
   'tooling/ci/stack-log-window.mjs',
@@ -87,6 +89,7 @@ export const JUDGE_ONLY = [
   'tooling/ci/proven-steps.json',
   'tooling/ci/proven-steps.mjs',
   'tooling/ci/beta-hides.mjs',
+  'tooling/ci/night-tests.mjs',
   'tooling/ci/beta-proof-held.json',
   'tooling/ci/tooling-reach.mjs',
   'tooling/ci/post-merge-trust.mjs',
@@ -128,9 +131,6 @@ export const DOCS_READ = [
 
 export const FACTORY_SCRIPTS = [
   'tooling/scripts/agent-models.test.mjs',
-  'tooling/scripts/agent-pr.mjs',
-  'tooling/scripts/ci-checks.mjs',
-  'tooling/scripts/ci-checks.test.mjs',
   'tooling/scripts/fleet-tip-image.mjs',
   'tooling/scripts/journey-baseline-guard.test.mjs',
   'tooling/scripts/journey-fail-fast-retries.test.mjs',
@@ -139,20 +139,24 @@ export const FACTORY_SCRIPTS = [
   'tooling/scripts/journey-screens.test.mjs',
   'tooling/scripts/journey-world.test.mjs',
   'tooling/scripts/local-founder-seed.test.mjs',
+  'tooling/scripts/local-jobs.test.mjs',
   'tooling/scripts/local-tester-seed.test.mjs',
-  'tooling/scripts/main-journeys-time.mjs',
-  'tooling/scripts/main-journeys-time.test.mjs',
-  'tooling/scripts/matching-ledger-load-test.mjs',
   'tooling/scripts/mvn-run.test.mjs',
   'tooling/scripts/order-path-cx8-boot.test.mjs',
   'tooling/scripts/owner-settings.test.mjs',
+  'tooling/scripts/pre-push-bug-imports.mjs',
+  'tooling/scripts/pre-push-bug-imports.test.mjs',
+  'tooling/scripts/pre-push-changed.mjs',
+  'tooling/scripts/pre-push-changed.property.test.mjs',
+  'tooling/scripts/pre-push-changed.test.mjs',
+  'tooling/scripts/pre-push-ci-running.mjs',
+  'tooling/scripts/pre-push-ci-running.test.mjs',
   'tooling/scripts/pre-push-hook.test.mjs',
-  'tooling/scripts/purge-charting-library-history.sh',
+  'tooling/scripts/pre-push-wire-replay.mjs',
+  'tooling/scripts/pre-push-wire-replay.test.mjs',
   'tooling/scripts/real-app-navigation.test.mjs',
   'tooling/scripts/real-app-services.test.mjs',
   'tooling/scripts/real-app-tool-error.test.mjs',
-  'tooling/scripts/redesign-shots.mjs',
-  'tooling/scripts/redesign-shots.test.mjs',
   'tooling/scripts/review-before-push.mjs',
   'tooling/scripts/review-before-push.test.mjs',
   'tooling/scripts/roadmap.test.mjs',
@@ -194,6 +198,7 @@ const NONE_RULES = [
   (p) => /^[^/]+\.md$/.test(p),
   (p) => p.startsWith('docs/'),
   (p) => p === '.oxlintrc.json' || p.startsWith('tooling/lint/') || p.startsWith('.claude/'),
+  (p) => /^(apps|services|packages)\//.test(p) && /(?:^|\/)vitest(?:\.[^/]+)?\.config\.[cm]?[jt]s$/.test(p),
   (p) => p.startsWith('sdks/'),
 ];
 
@@ -432,69 +437,40 @@ export function journeyTouch(paths, atHead = () => true, reach = null, named = n
 
 export const PR_MAX_FILES = 100;
 
-export const BELOW_BROWSER_PATH = 'tooling/ci/proven-steps.json';
-const BELOW_ID = /^J-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+$/;
-export function readBelowBrowser(text) {
-  try {
-    const list = JSON.parse(text)?.belowBrowser;
-    if (!Array.isArray(list) || !list.length || !list.every((id) => typeof id === 'string' && BELOW_ID.test(id))) return null;
-    return new Set(list);
-  } catch {
-    return null;
-  }
-}
-export function belowBrowserAt(root = fileURLToPath(new URL('../..', import.meta.url))) {
-  try {
-    return readBelowBrowser(readFileSync(join(root, BELOW_BROWSER_PATH), 'utf8'));
-  } catch {
-    return null;
-  }
-}
-export function browserKept(files, below, keep = new Set()) {
-  if (!below) return { files: [...files], left: [] };
-  const idOf = (f) => JOURNEY_TEST.exec(`apps/customer/tests/real-app/${f}`)?.[1];
-  const kept = new Set([...keep].map(idOf).filter(Boolean));
-  const goes = (f) => !keep.has(f) && below.has(idOf(f)) && !kept.has(idOf(f));
-  return { files: files.filter((f) => !goes(f)), left: files.filter(goes) };
-}
-function keptPick(pick, below, keep) {
-  if (!below || pick.mode !== 'files') return pick;
-  const { files, left } = browserKept(pick.files, below, keep);
-  if (!left.length) return pick;
-  const why = printable(
-    `${left.length} journey file(s) of journeys whose every step the proof count reads below the browser are left out (browser-kept rule, #13815; main's full run judges them)`,
-  );
-  return files.length ? { ...pick, files, belowBrowser: why } : { mode: 'none', full: [], files: [], belowBrowser: why };
+export function pullPick(paths, touch, opts = {}) {
+  const night = nightOnly(paths, opts);
+  if (!night.size) return dayPick(paths, touch, opts);
+  const day = (files) => files.filter((f) => !night.has(f));
+  const pick = dayPick(paths, touch.mode === 'files' ? { ...touch, files: day(touch.files) } : touch, opts);
+  if (pick.mode !== 'files') return pick;
+  const files = day(pick.files);
+  return { ...pick, files: files.length ? files : CANARY.filter((f) => opts.reach.journeyFiles.has(f)) };
 }
 
-export function pullPick(paths, touch, { atHead = () => true, reach = null, named = null, below = null } = {}) {
-  const keepOf = (extra = []) =>
-    new Set([
-      ...[...new Set(paths ?? [])]
-        .map((p) => [p, pathKind(p)])
-        .filter(([p, k]) => (k.kind === 'file' || k.sweep) && atHead(p))
-        .map(([, k]) => k.file ?? k.sweep),
-      ...(named?.files ?? []),
-      ...CANARY,
-      ...extra,
-    ]);
+export function nightOnly(paths, { reach = null, named = null } = {}) {
+  const all = [...new Set(paths ?? [])];
+  const waits = reach?.map?.night;
+  if (!Array.isArray(waits) || !(reach.journeyFiles instanceof Set) || changesHiding(all)) return new Set();
+  if (mapProblem(reach.map, reach.behind, reach.mode ?? REACH_MAP_MODE)) return new Set();
+  const own = all.map(pathKind).flatMap((k) => (k.kind === 'file' ? [k.file] : []));
+  const runs = new Set(withSiblings([...own, ...(named?.files ?? [])], reach.journeyFiles));
+  return new Set(waits.filter((f) => !runs.has(f)));
+}
+
+function dayPick(paths, touch, { atHead = () => true, reach = null, named = null } = {}) {
   const over = touch.mode === 'files' && touch.files.length > PR_MAX_FILES;
-  if (touch.mode !== 'full' && !over) return keptPick(touch, below, keepOf());
+  if (touch.mode !== 'full' && !over) return touch;
   const journeyFiles = named?.journeyFiles ?? reach?.journeyFiles ?? null;
   const known = journeyFiles instanceof Set;
   const mapOk = Boolean(reach) && known && !mapProblem(reach.map, reach.behind, reach.mode ?? REACH_MAP_MODE);
   const room = mapOk ? roomReach(paths, reach) : null;
   if (room && over)
-    return keptPick(
-      {
-        ...touch,
-        room: printable(
-          `it draws a Customer room or kit part (${room.part}), so it runs all ${touch.files.length} journey files the map records reaching it, past a pull request's ${PR_MAX_FILES}`,
-        ),
-      },
-      below,
-      keepOf(),
-    );
+    return {
+      ...touch,
+      room: printable(
+        `it draws a Customer room or kit part (${room.part}), so it runs all ${touch.files.length} journey files the map records reaching it, past a pull request's ${PR_MAX_FILES}`,
+      ),
+    };
   const always = mapOk ? alwaysRun(reach.map, journeyFiles) : [];
   const ranIt = mapOk ? ranChanged(paths, reach) : null;
   const wide = unnarrowed(paths, reach, mapOk);
@@ -530,7 +506,7 @@ export function pullPick(paths, touch, { atHead = () => true, reach = null, name
         .join('; ')}${touch.full.length > 3 ? `; ${touch.full.length - 3} more` : ''})`;
   const bounded = `${cause}, so it runs ${named ? `the journeys it names (${named.ids.join(', ')}), ` : ''}${own.length ? `the ${own.length} journey file(s) it changes, ` : ''}${sweep.length ? `the ${sweep.length} run file(s) with no journey steps it changes (${sweep.join(', ')}), ` : ''}${room ? `the ${room.files.length} journey file(s) the map records reaching the ${room.paths} path(s) it can narrow (it draws a Customer room or kit part: ${room.part}), ` : ''}${ranIt ? `the ${ranIt.files.length} journey file(s) recorded running ${ranIt.paths} of the files it changes${ranIt.left ? ` (${ranIt.left} more ran in too many journeys to fit ${PR_MAX_FILES})` : ''}, ` : ''}${wide ? `the ${wide.files.length} journey file(s) that could reach the ${wide.paths} product path(s) no recorded run narrows${wide.all ? ` (${wide.all} of them could reach any journey, so every journey file runs)` : ''}, ` : ''}the ${always.length} journey file(s) the map can't speak for and the CANARY; main's full run after the merge judges the rest`;
   const pick = { mode: 'files', full: [], files, bounded: printable(bounded), mainJudges: touch.full.map((x) => x.path) };
-  return keptPick(pick, below, keepOf(canary));
+  return pick;
 }
 
 export function unnarrowed(paths, reach, mapOk) {
@@ -817,6 +793,47 @@ export function firstPullRunAt(runs, self, workflow = '.github/workflows/real-ap
   return made.length ? Math.min(...made) : null;
 }
 
+export function scopedCarryPath(sha) {
+  return join(process.env.RUNNER_TEMP || tmpdir(), `carried-scope-${sha}.json`);
+}
+
+export function applyScopedReuse({ target, reused, going, scoped, runsFor, picksFor, journeyFiles, named, repo, pr, self }) {
+  let how = null;
+  const want = String(target ?? '')
+    .split(/\s+/)
+    .filter(Boolean);
+  for (const entry of scoped ?? []) {
+    const c = entry?.sha;
+    if (!/^[0-9a-f]{40}$/.test(c)) continue;
+    const excl = new Set(entry?.excluded ?? []);
+    const runsThere = (runsFor(c) ?? []).filter((r) => r.status !== 'completed' || r.conclusion === 'success');
+    if (!runsThere.length) continue;
+    const had = pullRunsCover(runsThere, { sha: c, repo, pr, self, picks: picksFor(c, runsThere), journeyFiles, named });
+    const statusOf = new Map(runsThere.map((r) => [r.id, r.status]));
+    const use = (id) => {
+      if (statusOf.get(id) !== 'completed') going.set(id, c);
+    };
+    if (had.full) {
+      for (const f of want) {
+        if (!excl.has(f) && !reused.has(f)) {
+          reused.set(f, had.full);
+          use(had.full);
+          how = `by this pull request's clean run on ${c.slice(0, 10)} (scoped carry across delta),`;
+        }
+      }
+      continue;
+    }
+    for (const [f, id] of had.files) {
+      if (!excl.has(f) && !reused.has(f)) {
+        reused.set(f, id);
+        use(id);
+        how = `by this pull request's clean run on ${c.slice(0, 10)} (scoped carry across delta),`;
+      }
+    }
+  }
+  return how;
+}
+
 function reuseMain() {
   const target = process.env.TARGET ?? '';
   const sha = process.env.HEAD_SHA ?? '';
@@ -898,6 +915,30 @@ function reuseMain() {
             how = `by this pull request's run on ${c.slice(0, 10)}, whose runs count for this head (nothing a journeys run executes changed since),`;
           }
       }
+      let scopedEntries = [];
+      try {
+        const sp = scopedCarryPath(sha);
+        if (existsSync(sp)) {
+          const parsed = JSON.parse(readFileSync(sp, 'utf8'));
+          if (parsed?.head === sha && Array.isArray(parsed?.scoped)) scopedEntries = parsed.scoped;
+        }
+      } catch {
+        scopedEntries = [];
+      }
+      const scopedHow = applyScopedReuse({
+        target,
+        reused,
+        going,
+        scoped: scopedEntries.filter((e) => e?.sha !== sha),
+        runsFor: (c) => pullRunsOnHead(repo, c),
+        picksFor: (c, runsThere) => readPicks(repo, c, runsThere, self),
+        journeyFiles,
+        named,
+        repo,
+        pr,
+        self,
+      });
+      if (scopedHow) how = scopedHow;
     } catch (e) {
       console.error(`this pull request's earlier runs on this head couldn't be read (${printable(e.message).slice(0, 200)})`);
     }
@@ -917,7 +958,7 @@ async function carriedMain() {
   const branch = process.env.GITHUB_HEAD_REF ?? '';
   const self = Number(process.env.GITHUB_RUN_ID);
   const json = (p) => JSON.parse(ghApi(p));
-  let carry = { heads: [], lines: [] };
+  let carry = { heads: [], scoped: [], lines: [] };
   let stop = [];
   try {
     if (!/^[0-9a-f]{40}$/.test(sha) || !(pr > 0)) throw new Error('no head or pull request');
@@ -951,17 +992,36 @@ async function carriedMain() {
         return null;
       }
     };
-    carry = await carriedHeads({ head: sha, commits, compare: (a, b) => json(`repos/${repo}/compare/${a}...${b}?per_page=250`), text });
+    let map = loadMap();
+    try {
+      const built = await builtMap({
+        get: (path) => json(path.replace(/^\//, '')),
+        raw: (path) => ghApi(path.replace(/^\//, ''), 'buffer'),
+        before: mapTime(),
+        repo,
+      });
+      map = newerMap(built, map);
+    } catch {}
+    carry = await carriedHeads({
+      head: sha,
+      commits,
+      compare: (a, b) => json(`repos/${repo}/compare/${a}...${b}?per_page=250`),
+      text,
+      map,
+    });
+    try {
+      if (carry.scoped?.length) writeFileSync(scopedCarryPath(sha), JSON.stringify({ head: sha, scoped: carry.scoped }));
+    } catch {}
     if (json(`repos/${repo}/pulls/${pr}`)?.head?.sha === sha && branch) {
       const runs = json(
         `repos/${repo}/actions/workflows/real-app-journeys.yml/runs?branch=${encodeURIComponent(branch)}&event=pull_request&per_page=100`,
       ).workflow_runs;
-      stop = supersededRuns(runs, { head: sha, carried: carry.heads, complete: carry.complete, self, repo, branch });
+      stop = supersededRuns(runs, { head: sha, carried: carry.heads, scoped: carry.scoped, complete: carry.complete, self, repo, branch });
     }
   } catch (e) {
     carry.lines.push(`could not be read (${printable(String(e?.message ?? e)).slice(0, 200)}): nothing carried`);
   }
-  console.log(JSON.stringify({ heads: carry.heads, stop, lines: carry.lines.map(printable) }));
+  console.log(JSON.stringify({ heads: carry.heads, scoped: carry.scoped ?? [], stop, lines: carry.lines.map(printable) }));
 }
 
 function pullRunsOnHead(repo, sha) {
@@ -1135,8 +1195,7 @@ async function main() {
       const { checkoutTree, reachOf } = await import('./tooling-reach.mjs');
       tooling = reachOf(checkoutTree(process.cwd()))?.journeys ?? null;
     } catch {}
-  const t = pullPick(paths, journeyTouch(paths, atHead, reach, named, tooling), { atHead, reach, named, below: belowBrowserAt() });
-  if (t.belowBrowser && args.includes('--json')) console.error(`journey-touch: ${t.belowBrowser}`);
+  const t = pullPick(paths, journeyTouch(paths, atHead, reach, named, tooling), { atHead, reach, named });
   if (t.named && args.includes('--json')) console.error(`journey-touch: ${t.named}`);
   if (t.bounded && args.includes('--json')) console.error(`journey-touch: ${t.bounded}`);
   if (args.includes('--json')) return console.log(JSON.stringify(t));
@@ -1144,7 +1203,6 @@ async function main() {
     for (const l of t.reach ?? []) console.log(`  reach: ${l}`);
     if (t.named) console.log(`  named: ${t.named}`);
     if (t.bounded) console.log(`  bounded: ${t.bounded}`);
-    if (t.belowBrowser) console.log(`  below the browser: ${t.belowBrowser}`);
     for (const p of (t.mainJudges ?? []).slice(0, 20)) console.log(`  main's full run judges: ${printable(p)}`);
     let branch = '';
     try {
@@ -1152,8 +1210,7 @@ async function main() {
     } catch {}
     for (const c of dispatchCommands(branch && branch !== 'HEAD' ? branch : '<branch>', t.files, 'INTAFACED/intafaced'))
       console.log(`files: ${c}`);
-  } else if (t.belowBrowser) console.log(`none: ${t.belowBrowser}`);
-  else console.log('none: no journeys run executes or reads what this change touches');
+  } else console.log('none: no journeys run executes or reads what this change touches');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href)

@@ -387,7 +387,13 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
       reason: 'trade.adl_disclosure_before_action',
       disclosureEventId: 'evt-race',
     });
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    for (let i = 0; i < 2_000; i += 1) {
+      const [waiting] = await sql<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
+      `;
+      if ((waiting?.n ?? 0) > 0) break;
+    }
     release();
     await holder;
 
@@ -561,7 +567,6 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
          WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
       `;
       if ((waiting?.n ?? 0) > 0) break;
-      await new Promise((resolve) => setImmediate(resolve));
     }
     releaseLock();
     await blocker;

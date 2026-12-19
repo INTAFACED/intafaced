@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Dialog } from '../volt/parts';
+import { useCommandValue } from '../../../shared/command-values';
 import { useIdleTimeout } from '../../../shared/idle';
 import { useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
@@ -137,6 +138,7 @@ const empty: WalletApi = {
   setIdleMinutes: () => undefined,
 };
 const Context = createContext<WalletApi>(empty);
+const TestOverrideContext = createContext<WalletApi | null>(null);
 export const useWallet = (): WalletApi => useContext(Context);
 
 export function TestWalletProvider({
@@ -147,7 +149,11 @@ export function TestWalletProvider({
   children: ReactNode;
 }) {
   const merged: WalletApi = Object.assign({}, empty, value);
-  return <Context.Provider value={merged}>{children}</Context.Provider>;
+  return (
+    <TestOverrideContext.Provider value={merged}>
+      <Context.Provider value={merged}>{children}</Context.Provider>
+    </TestOverrideContext.Provider>
+  );
 }
 
 export function WalletGate({ children }: { children: ReactNode }) {
@@ -200,19 +206,21 @@ interface Pending {
   started?: boolean;
 }
 
-export function WalletProvider({
-  children,
-  discovery = true,
-  scope,
-  chainId: configured = APP_CHAIN_ID,
-  gate = true,
-}: {
+type WalletProviderProps = {
   children: ReactNode;
   discovery?: boolean;
   gate?: boolean;
   scope?: string;
   chainId?: number;
-}) {
+};
+
+export function WalletProvider(props: WalletProviderProps) {
+  const override = useContext(TestOverrideContext);
+  if (override) return <Context.Provider value={override}>{props.children}</Context.Provider>;
+  return <LiveWalletProvider {...props} />;
+}
+
+function LiveWalletProvider({ children, discovery = true, scope, chainId: configured = APP_CHAIN_ID, gate = true }: WalletProviderProps) {
   const { language } = usePreferences();
   const { t } = walletCopy.forLocale(language);
   const store = useMemo(browserStore, []);
@@ -554,6 +562,8 @@ export function WalletProvider({
     idleMinutes,
     setIdleMinutes,
   };
+  const accountScreen = scope === 'home' || scope === 'assets' || scope === '/wallet';
+  useCommandValue('wallet', accountScreen && connected && api.guard?.ok && status === 'connected' ? address : null);
   return (
     <Context.Provider value={api}>
       {gate ? <WalletGate>{children}</WalletGate> : children}

@@ -1119,7 +1119,8 @@ test(`${J} #10 moves TEST USDC between spot and perps, and withdraws some, while
   // person sets up an authenticator app in Security first.
   const { totp } = await totpLib();
   const { secret, step } = await addAuthenticator(page, totp);
-  // To the venue's BTC/USDC spot desk from the Markets list, as a trader goes there.
+  // To the venue's BTC/USDC spot desk from the Markets list, as a trader goes there: the row opens the coin's page, whose
+  // Pro Desk key opens the pair's spot desk.
   await page.goto('/trade');
   const grid = page.getByRole('grid', { name: 'Markets', exact: true });
   await expect(grid).toBeVisible({ timeout: 30_000 });
@@ -1127,7 +1128,9 @@ test(`${J} #10 moves TEST USDC between spot and perps, and withdraws some, while
   await expect(grid.getByTestId('mkt-name__ticker').first()).toBeVisible({ timeout: 30_000 });
   while (await more.isVisible()) await more.click();
   const btc = grid.getByRole('row').filter({ has: page.getByTestId('mkt-name__ticker').filter({ hasText: /^BTC\/USDC$/ }) });
-  await btc.getByRole('button', { name: /^(Trade|Buy) / }).click();
+  await btc.getByRole('link', { name: /^(Trade|Buy) / }).click();
+  await expect(page).toHaveURL(/\/coin\/BTC\?quote=USDC$/, { timeout: 30_000 });
+  await page.getByRole('link', { name: 'Pro Desk', exact: true }).click();
   await expect(page).toHaveURL(/\/trade\/spot\/BTC-USDC$/, { timeout: 30_000 });
   await expect(page.getByRole('button', { name: 'Buy BTC', exact: true })).toBeVisible({ timeout: 30_000 });
   const panel = page.getByRole('region', { name: /venue account/i });

@@ -55,6 +55,23 @@ describe('Spendable now (J-bank-31)', () => {
     expect(parseAmount(venue.amount!)).toBe(parseAmount('31227.4'));
   });
 
+  // Catches: Spendable now counting the wallet's 100 TESTUSD as 100 USD while Money names it "No price published" and
+  // Home's own wallet reads "Not valued"; both are plain decimal strings, so types pass it.
+  it('J-home-ia-01 #1: a wallet coin with no published price is not counted in Spendable now', () => {
+    const wallet = sourceFigure('wallet', {
+      state: 'read',
+      asOf,
+      rows: [
+        { asset: 'TESTUSD', amount: '100' },
+        { asset: 'USDC', amount: '4.5' },
+      ],
+    });
+    expect(parseAmount(wallet.amount!)).toBe(parseAmount('4.5'));
+    const venue = sourceFigure('venue', { state: 'read', asOf, rows: [{ asset: 'USDC', amount: '500.11' }] });
+    const partner = sourceFigure('partner', { state: 'read', asOf, rows: [{ asset: 'USDT', amount: '1001.11111111011111111' }] });
+    expect(parseAmount(spendableNow([partner, venue, wallet]).total!)).toBe(parseAmount('1505.72111111011111111'));
+  });
+
   // Catches: Home showing "Spendable now $0.00" while the venue's balance could not be read; both are plain decimal strings.
   it('J-bank-31 #1: no total when no source could be read', () => {
     const spendable = spendableNow([sourceFigure('partner', { state: 'unread' }), sourceFigure('wallet', { state: 'unread' })]);

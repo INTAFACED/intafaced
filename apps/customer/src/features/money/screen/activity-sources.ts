@@ -289,6 +289,53 @@ const signedUnits = (value: string): bigint => (value.startsWith('-') ? -parseAm
 const signedText = (value: bigint): string => (value < 0n ? `-${formatAmount(-value)}` : formatAmount(value));
 const isPerp = (symbol: string): boolean => /-PERP$/i.test(symbol);
 
+export type PerpTurn = 'opened' | 'added' | 'reduced' | 'closed' | 'turned';
+
+export function perpTurn(records: readonly VenueFillRecord[]): { side: 'long' | 'short'; turn: PerpTurn } | null {
+  const ordered = [...records].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.fillId.localeCompare(b.fillId));
+  const first = ordered[0];
+  if (!first || first.positionBefore === undefined) return null;
+  const before = signedUnits(first.positionBefore);
+  const after = ordered.reduce((held, r) => (r.side === 'buy' ? held + parseAmount(r.size) : held - parseAmount(r.size)), before);
+  const side = (value: bigint) => (value > 0n ? ('long' as const) : ('short' as const));
+  const size = (value: bigint) => (value < 0n ? -value : value);
+  if (before === 0n) return after === 0n ? null : { side: side(after), turn: 'opened' };
+  if (after === 0n) return { side: side(before), turn: 'closed' };
+  if (before > 0n !== after > 0n) return { side: side(after), turn: 'turned' };
+  return { side: side(before), turn: size(after) > size(before) ? 'added' : 'reduced' };
+}
+
+export interface PerpFill {
+  market: string;
+  move: { side: 'long' | 'short'; turn: PerpTurn } | null;
+  closing: boolean;
+  result: string | null;
+  shown: { amount: string; asset: string; up: boolean } | null;
+}
+
+export function perpFillOf(line: SourceLine): PerpFill | null {
+  const detail = line.detail;
+  if (detail?.kind !== 'trade' || detail.convert || detail.records.length === 0) return null;
+  if (!detail.records.every((r) => isPerp(r.market))) return null;
+  const move = perpTurn(detail.records);
+  const closing = move !== null && move.turn !== 'opened' && move.turn !== 'added';
+  const known = detail.records.every((r) => r.realisedPnl !== null);
+  const result = detail.records.reduce((sum, r) => sum + signedUnits(r.realisedPnl ?? '0'), 0n);
+  const feeAsset = detail.records[0]!.feeAsset;
+  const oneFeeAsset = detail.records.every((r) => r.feeAsset === feeAsset);
+  const fee = detail.records.reduce((sum, r) => sum + signedUnits(r.venueFee) + signedUnits(r.builderFee), 0n);
+  const abs = (v: bigint) => formatAmount(v < 0n ? -v : v);
+  const shown =
+    closing && known
+      ? { amount: abs(result), asset: detail.quote.asset, up: result > 0n }
+      : closing
+        ? null
+        : oneFeeAsset
+          ? { amount: abs(fee), asset: feeAsset, up: fee < 0n }
+          : null;
+  return { market: detail.records[0]!.market, move, closing, result: closing && known ? signedText(result) : null, shown };
+}
+
 function withPositions(fills: readonly VenueFillRead[]): VenueFillRead[] {
   const held = new Map<string, bigint>();
   const before = new Map<string, string>();
@@ -634,7 +681,7 @@ export interface VenueOrderRead {
   type?: string;
 }
 
-export type FillPartKind = 'received' | 'sold' | 'paid' | 'got' | 'fee' | 'rebate' | 'held' | 'released';
+export type FillPartKind = 'received' | 'sold' | 'paid' | 'got' | 'perp-buy' | 'perp-sell' | 'fee' | 'rebate' | 'held' | 'released';
 export interface FillPart {
   part: FillPartKind;
   up: boolean;
@@ -660,28 +707,39 @@ export function fillParts(fills: readonly SourceLine[], order: VenueOrderRead | 
   for (const line of fills) {
     if (line.detail?.kind !== 'trade') continue;
     const buy = line.detail.side === 'buy';
+    const perp = perpFillOf(line);
     const legs: readonly VenueFillLeg[] = line.detail.fills ?? [
       { fillId: line.ref, amount: line.amount, quoteAmount: line.detail.quote.amount, fee: line.detail.fee },
     ];
     for (const leg of legs) {
-      out.push(
-        {
-          part: buy ? 'received' : 'sold',
+      if (perp)
+        out.push({
+          part: buy ? 'perp-buy' : 'perp-sell',
           up: buy,
-          asset: line.asset,
+          asset: perp.market,
           amount: leg.amount,
           fill: leg.fillId,
-          fromHold: rested && !buy && holdIsBase,
-        },
-        {
-          part: buy ? 'paid' : 'got',
-          up: !buy,
-          asset: line.detail.quote.asset,
-          amount: leg.quoteAmount,
-          fill: leg.fillId,
-          fromHold: rested && buy && !holdIsBase,
-        },
-      );
+          fromHold: false,
+        });
+      else
+        out.push(
+          {
+            part: buy ? 'received' : 'sold',
+            up: buy,
+            asset: line.asset,
+            amount: leg.amount,
+            fill: leg.fillId,
+            fromHold: rested && !buy && holdIsBase,
+          },
+          {
+            part: buy ? 'paid' : 'got',
+            up: !buy,
+            asset: line.detail.quote.asset,
+            amount: leg.quoteAmount,
+            fill: leg.fillId,
+            fromHold: rested && buy && !holdIsBase,
+          },
+        );
       if (leg.fee)
         out.push({
           part: leg.fee.rebate ? 'rebate' : 'fee',

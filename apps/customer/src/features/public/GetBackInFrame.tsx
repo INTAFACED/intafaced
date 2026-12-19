@@ -8,7 +8,7 @@ export function GetBackInFrame({ signInHref, title, children }: { signInHref: st
   const { session, restoreFailed } = useSession();
   const known = Boolean(session) || restoreFailed;
   return (
-    <div data-room="get-back-in" data-system="app" className="app-shell app-gbi">
+    <div data-room="get-back-in" data-system="app" className="app-shell app-canvas app-gbi" data-palette="titanium">
       <header className="app-topbar-l" data-layer="nav" data-obscures="top">
         <a className="app-topbar-l__brand" href="/" aria-label="INTAFACED">
           <BrandBar />
@@ -70,7 +70,7 @@ export function GetBackInCard({
       <div className="app-sheet__body">
         {done && (
           <div className="app-receipt">
-            <span className="app-receipt__mark" aria-hidden="true">
+            <span className="app-receipt__mark" data-obsidian-check="true" aria-hidden="true">
               <Icon name="check" />
             </span>
           </div>
@@ -85,7 +85,13 @@ export function GetBackInCard({
     </>
   );
   return (
-    <section className="app-panel app-gbi__card" aria-labelledby={heading} id={id} data-testid={testId}>
+    <section
+      className="app-plane app-plane--solid app-gbi__card"
+      data-focus-sheet="v2-solid"
+      aria-labelledby={heading}
+      id={id}
+      data-testid={testId}
+    >
       <div role={done ? 'status' : undefined}>
         <div className="app-sheet__head">
           <h2 className="app-head" id={heading} ref={headingRef} tabIndex={-1}>

@@ -1,29 +1,54 @@
 import { renderToString } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-const reads = vi.hoisted(() => ({
-  alerts: { status: 'loading' } as unknown,
-  markets: { status: 'loading' } as unknown,
-  mode: 'Personal' as 'Personal' | 'Business',
-}));
-vi.mock('./use-alerts', () => ({
-  useAlerts: () => ({ state: reads.alerts, reload: () => undefined }),
-  useAlertMarkets: () => reads.markets,
-}));
-vi.mock('../../session/session', async (original) => {
-  const real = await original<typeof import('../../session')>();
-  return { ...real, useSession: () => ({ ...real.useSession(), mode: reads.mode, userId: 'u1' }) };
-});
-
-import { SessionProvider } from '../../session';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { TestResourceProvider, type ResourceOverride } from '../../../shared/resource';
+import { TestSessionProvider } from '../../session';
 import NotificationsScreen from './index';
 import type { PriceAlert } from './notify-api';
 
+const reads = {
+  alerts: { status: 'loading' } as unknown,
+  markets: { status: 'loading' } as unknown,
+  mode: 'Personal' as 'Personal' | 'Business',
+};
+const sessionApi = { rest: () => new Promise(() => undefined), call: () => new Promise(() => undefined) };
+const resourceOverride: ResourceOverride = ((_load: unknown, key: string) => {
+  const reload = () => undefined;
+  if (key.startsWith('notify-alert-markets:')) {
+    const m = reads.markets as { status: string; markets?: Array<{ id: string; symbol: string; quote: string; tickSize: string }> };
+    if (m.status === 'failed')
+      return { resource: { status: 'failed', failure: { ok: false, reason: 'unreachable', message: 'failed' } }, reload };
+    if (m.status === 'ready') {
+      const rows = (m.markets ?? []).map((x) => ({
+        id: x.id,
+        symbol: x.symbol,
+        base: x.symbol.split('/')[0]!,
+        quote: x.quote,
+        spot: true,
+        paper: false,
+        orderable: true,
+        precision: { price: x.tickSize },
+      }));
+      return { resource: { status: 'ready', data: rows }, reload };
+    }
+    return { resource: { status: 'loading' }, reload };
+  }
+  if (key.startsWith('notify-alerts:')) {
+    const a = reads.alerts as { status: string; items?: PriceAlert[]; evaluation?: unknown };
+    return {
+      resource: a.status === 'ready' ? { status: 'ready', data: { items: a.items, evaluation: a.evaluation } } : { status: 'loading' },
+      reload,
+    };
+  }
+  return { resource: { status: 'loading' }, reload };
+}) as ResourceOverride;
+
 const render = () =>
   renderToString(
-    <SessionProvider>
-      <NotificationsScreen path="/notifications" search="?view=alerts" params={{}} />
-    </SessionProvider>,
+    <TestSessionProvider value={{ mode: reads.mode, userId: 'u1', api: sessionApi }}>
+      <TestResourceProvider value={resourceOverride}>
+        <NotificationsScreen path="/notifications" search="?view=alerts" params={{}} />
+      </TestResourceProvider>
+    </TestSessionProvider>,
   );
 const ready = (items: PriceAlert[], canFire = false) => ({
   status: 'ready',

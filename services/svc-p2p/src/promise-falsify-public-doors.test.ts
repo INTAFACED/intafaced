@@ -79,6 +79,8 @@ const migrations = [
   '20261118060000_p2p_contract_escrow.sql',
   '20261130150000_p2p_ad_taker_requirements.sql',
   '20261202102441_p2p_affiliate_accruals.sql',
+  '20261218040000_p2p_contract_payment_window.sql',
+  '20261218090000_p2p_contract_support_judge.sql',
 ].map((file) => readFileSync(join(here, '..', 'drizzle', file), 'utf8'));
 
 const H8A_IMAGE = 'postgres:16-alpine';
@@ -132,7 +134,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: ['p2p:read', 'p2p:write'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date('2099-01-01T00:00:00Z'),
     ...overrides,
   } as Principal;
 }

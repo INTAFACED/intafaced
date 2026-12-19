@@ -5,7 +5,7 @@ const messages = {
   'Quote desk description': 'Ask the desk for a firm price on a size, accept it before it runs out, then settle it.',
   'Sign in title': 'Sign in to use the quote desk',
   'Sign in reason': 'Quotes belong to your account, so the desk needs to know who is asking.',
-  'Log in': 'Log in',
+  'Log in': 'Sign in',
   'Try again': 'Try again',
   Close: 'Close',
 
@@ -22,7 +22,6 @@ const messages = {
   'Board sell': 'Sell',
   'Board quote': '{provider}: {price} {asset}',
   'Board best': 'Best',
-  'Board test': 'TEST',
   'Board unknown provider': 'Provider not on the list',
   'Board house': 'Desk',
   'Board more': 'More requests than shown; the counts are of the requests shown.',

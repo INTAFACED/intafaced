@@ -147,9 +147,8 @@ describe('authorized capture reconciler', () => {
     const holder = postgres(db.url, { max: 1, onnotice: () => undefined });
     const pending: Array<Promise<unknown>> = [];
     const waitFor = async (label: string, ready: () => Promise<boolean>) => {
-      for (let i = 0; i < 250; i += 1) {
+      for (let i = 0; i < 2_000; i += 1) {
         if (await ready()) return;
-        await new Promise((resolve) => setTimeout(resolve, 20));
       }
       throw new Error(label);
     };
@@ -268,8 +267,8 @@ describe('authorized capture reconciler', () => {
             requesterId: userId,
             approverId: userId,
             policyVersion: '1',
-            createdAt: new Date().toISOString(),
-            expiresAt: new Date(Date.now() + 300_000).toISOString(),
+            createdAt: '2026-06-01T00:00:00.000Z',
+            expiresAt: '2099-01-01T00:00:00.000Z',
             status: 'CONSUMED',
             operationId: approvalId,
             kind: 'same_person',

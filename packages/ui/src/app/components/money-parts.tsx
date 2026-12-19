@@ -123,9 +123,10 @@ export function QrBox({ code, address, label, keys }: { code: ReactNode; address
 export function Coin({ asset, label, large = false }: { asset: string; label?: string; large?: boolean }) {
   const coin = normalizeCoinKey(asset);
   const art = hasCoinArt(asset);
+  const className = [large ? 'app-coin app-coin--l' : 'app-coin', !art ? 'app-coin--none' : ''].filter(Boolean).join(' ');
   return (
     <span
-      className={large ? 'app-coin app-coin--l' : 'app-coin'}
+      className={className}
       data-asset={coin}
       data-fallback={art ? undefined : 'lettered'}
       role={label ? 'img' : undefined}
@@ -138,7 +139,7 @@ export function Coin({ asset, label, large = false }: { asset: string; label?: s
 }
 
 export function CoinGhost() {
-  return <span className="app-coin" aria-hidden="true" />;
+  return <span className="app-coin app-coin--none" aria-hidden="true" />;
 }
 
 export type PnlPoint = { at: number; value: number };

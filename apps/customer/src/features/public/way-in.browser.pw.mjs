@@ -27,6 +27,13 @@ async function setup(page) {
   return { calls, errors, called: (name) => calls.filter((call) => call.path.endsWith(`/trpc/${name}`)) };
 }
 
+async function openSignedOutRegistration(page) {
+  await page.route('**/api/identity/trpc/auth.refresh', (route) =>
+    route.fulfill({ status: 401, json: { error: { message: 'Session not found', data: { intafacedCode: 'auth.session_invalid' } } } }),
+  );
+  await page.goto('/register');
+}
+
 async function fillAboutYou(sheet) {
   await sheet.getByLabel('Legal name', { exact: true }).fill('TEST Person');
   await sheet.getByLabel('Date of birth', { exact: true }).fill('1990-01-01');
@@ -95,9 +102,27 @@ for (const [size, viewport] of [
       expect(errors).toEqual([]);
     });
 
+    // Catches: a temporary restore outage opens signup over Desk before a returning visitor can reach Money.
+    test('registration waits for an unavailable session and restores the requested room on retry', async ({ page }) => {
+      const { errors, called } = await setup(page);
+      const path = '/register?redirect=%2Fmoney';
+      await page.goto(path);
+      const retry = page.getByRole('button', { name: 'Retry', exact: true });
+      await expect(retry).toBeVisible();
+      expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(path);
+      await expect(page.getByTestId('way-in')).toHaveCount(0);
+      await page.route('**/api/identity/trpc/auth.refresh', (route) => reply(route, session));
+      await retry.click();
+      await expect(page).toHaveURL(/\/money$/);
+      await expect(page.getByTestId('way-in')).toHaveCount(0);
+      expect(called('auth.loginCodeRequest')).toHaveLength(0);
+      expect(called('auth.signUpFinish')).toHaveLength(0);
+      expect(errors).toEqual([]);
+    });
+
     test('create account: every control of the sheet does what its label says, through the code and "About you"', async ({ page }) => {
       const { errors, called } = await setup(page);
-      await page.goto('/register');
+      await openSignedOutRegistration(page);
       const sheet = page.getByTestId('way-in');
       await expect(sheet.getByRole('heading', { name: 'Sign in or create your account' })).toBeVisible();
       const name = sheet.getByLabel('Email or phone number', { exact: true });
@@ -208,7 +233,7 @@ for (const [size, viewport] of [
       await page.route('**/api/identity/trpc/auth.signUpFinish', (route) =>
         reply(route, { ...session, accountType: 'individual', trading: { state: 'cleared' } }),
       );
-      await page.goto('/register');
+      await openSignedOutRegistration(page);
       const sheet = page.getByTestId('way-in');
       const next = sheet.getByRole('button', { name: 'Continue', exact: true });
       await sheet.getByLabel('Email or phone number', { exact: true }).fill('walk@example.invalid');

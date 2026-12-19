@@ -485,6 +485,7 @@ async function deskWithDom(page, s, { columns = 'Single', step = '1 tick' } = {}
 test(`${J} #1 opens the DOM from the chart; it binds to the chart's symbol and re-binds when the symbol changes`, async ({
   page,
   browser,
+  stepPicture,
 }) => {
   test.setTimeout(420_000);
   await startsLine(browser);
@@ -497,10 +498,13 @@ test(`${J} #1 opens the DOM from the chart; it binds to the chart's symbol and r
   await openDom(page);
   await expect(page.getByTestId('venue-chart').getByRole('button', { name: 'Close DOM' })).toHaveAttribute('aria-pressed', 'true');
   await expect(dom(page)).toHaveAttribute('data-symbol', SYMBOL);
-  await expect(dom(page).getByRole('heading', { name: `Depth of market for ${SYMBOL}` })).toBeVisible();
-  await expect(dom(page).getByTestId('venue-test')).toBeVisible();
+  await expect(dom(page).getByRole('heading', { name: `Depth of market for ${SYMBOL}`, exact: true })).toBeVisible();
+  // The DOM opens under the chart; the click brings it into view, so the person sees what it opened, with no scrolling.
+  await expect(dom(page).getByRole('heading', { name: `Depth of market for ${SYMBOL}`, exact: true })).toBeInViewport();
+  await expect(dom(page).getByTestId('venue-test')).toHaveCount(0);
   await setLadder(page, 'Single', '1 tick');
   await ladderIsVenueBook(page, SYMBOL);
+  await expect(ladder(page)).toBeInViewport();
   // A ladder setting, to see that it follows the DOM to the next symbol.
   await setLadder(page, 'Double', '2 ticks');
   await expect(dom(page)).toHaveAttribute('data-columns', 'double');
@@ -511,7 +515,7 @@ test(`${J} #1 opens the DOM from the chart; it binds to the chart's symbol and r
   await expect(page).toHaveURL(new RegExp(`/trade/spot/${s.second}$`));
   await expect(page.getByTestId('if-desk')).toHaveAttribute('data-market', s.second);
   await expect(dom(page)).toHaveAttribute('data-symbol', s.second);
-  await expect(dom(page).getByRole('heading', { name: `Depth of market for ${s.second}` })).toBeVisible();
+  await expect(dom(page).getByRole('heading', { name: `Depth of market for ${s.second}`, exact: true })).toBeVisible();
   await expect(dom(page)).toHaveAttribute('data-columns', 'double');
   await expect(dom(page)).toHaveAttribute('data-step-ticks', '2');
   await setLadder(page, 'Single', '1 tick');
@@ -522,6 +526,12 @@ test(`${J} #1 opens the DOM from the chart; it binds to the chart's symbol and r
   await page.getByTestId('venue-chart').getByLabel('Chart market').selectOption(SYMBOL);
   await expect(dom(page)).toHaveAttribute('data-symbol', SYMBOL);
   await ladderIsVenueBook(page, SYMBOL);
+  // The step's picture: the person looks back down at the DOM (the market list is above it, in the chart), re-bound to
+  // BTC-USDC: its heading and its ladder of that book.
+  await ladder(page).scrollIntoViewIfNeeded();
+  await expect(dom(page).getByRole('heading', { name: `Depth of market for ${SYMBOL}`, exact: true })).toBeInViewport();
+  await expect(ladder(page)).toBeInViewport();
+  await stepPicture(page);
   // Reading sends nothing: no prepare or submit, no signature, the venue holds the same orders, the ledger posts nothing.
   expect(door.sent()).toEqual([]);
   expect(signatures(wallet)).toBe(0);

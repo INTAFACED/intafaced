@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
@@ -11,6 +11,15 @@ import { MemoryPendingTotpEnrolmentStore } from './pending-totp-store.js';
 import type { RankService } from '../rank/rank-service.js';
 import { ChallengeStore } from './webauthn.js';
 import { createIdentityRouter } from '../router.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const EDGE_SECRET = 'identity-totp-enrol-public-door-edge-secret-32b';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -67,7 +76,7 @@ function principal(): Principal {
     scopes: ['identity:read', 'identity:write'],
     tier: 'none',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
 }
 

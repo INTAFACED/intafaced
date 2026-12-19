@@ -47,7 +47,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   element.remove();
-  vi.mocked(window.getComputedStyle).mockRestore();
+  vi.restoreAllMocks();
   for (const token of [...TOKENS, ...TOKENS_MA]) document.documentElement.style.removeProperty(token);
 });
 

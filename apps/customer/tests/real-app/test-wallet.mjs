@@ -50,7 +50,10 @@ function tokenAnswers(chainId, owner, token) {
  * node for `chainId` (the stack's TEST chain): sends are signed and sent there, and unanswered reads go there, but only
  * while the wallet is on `chainId`; on any other network it answers as it does with no node.
  */
-export async function installTestWallet(page, { chainId, tokens = [], privateKey = generatePrivateKey(), rpcUrl = null, nodes = {} }) {
+export async function installTestWallet(
+  page,
+  { chainId, tokens = [], privateKey = generatePrivateKey(), rpcUrl = null, nodes = {}, name = TEST_WALLET.name },
+) {
   // `nodes` connects the wallet to more networks, {chainId: rpcUrl}, the way a real wallet holds several (the stack's
   // second TEST chain, where a bridge mints): on each it signs and sends, and passes unanswered reads to that node.
   const urls = new Map(Object.entries(nodes).map(([id, url]) => [Number(id), url]));
@@ -228,7 +231,7 @@ export async function installTestWallet(page, { chainId, tokens = [], privateKey
         },
       };
     },
-    { info: { uuid: crypto.randomUUID(), ...TEST_WALLET }, address, startChain: chainId, calls },
+    { info: { uuid: crypto.randomUUID(), ...TEST_WALLET, name }, address, startChain: chainId, calls },
   );
   return {
     address,

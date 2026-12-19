@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { linkedMarketSymbolSchema, marketSymbolSchema } from './market-symbol.js';
 
-export const DESK_LAYOUTS_NAMESPACE = 'trade.desk.layouts' as const;
+import { DESK_LAYOUTS_NAMESPACE } from './desk-preference-namespaces.js';
+export { DESK_LAYOUTS_NAMESPACE };
 
 export const DESK_LAYOUTS_HARD_MAX = 100;
 export const DESK_LAYOUTS_DELETED_HARD_MAX = 200;

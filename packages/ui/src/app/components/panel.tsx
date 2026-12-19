@@ -2,6 +2,7 @@ import type { ReactNode, Ref } from 'react';
 import { Icon } from './icon.js';
 
 export function Panel({
+  surface = 'raised',
   title,
   count,
   countSaid = true,
@@ -15,6 +16,7 @@ export function Panel({
   headingRef,
   href,
 }: {
+  surface?: 'raised' | 'ledger';
   title?: ReactNode;
   count?: ReactNode;
   countSaid?: boolean;
@@ -43,7 +45,7 @@ export function Panel({
   );
   return (
     <section
-      className="app-panel"
+      className={surface === 'ledger' ? 'app-ledger-list' : 'app-panel'}
       id={id}
       data-testid={testId}
       aria-label={headingId === undefined ? label : undefined}

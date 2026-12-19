@@ -229,7 +229,7 @@ test(`${J} #1 the markets list shows open, upcoming and delisting markets with l
   const more = page.getByRole('button', { name: /^Show \d+ more markets?$/ });
   const pair = (x) => new RegExp(`^${x.base}/${x.quote}$`);
   const rowOf = (x) => grid.getByRole('row').filter({ has: page.getByTestId('mkt-name__ticker').filter({ hasText: pair(x) }) });
-  const action = (row) => row.getByRole('button', { name: /^(Trade|Buy) / });
+  const action = (row) => row.getByRole('button', { name: /^(Trade|Buy) / }).or(row.getByRole('link', { name: /^(Trade|Buy) / }));
   await expect(
     grid
       .getByRole('row')
@@ -268,6 +268,7 @@ test(`${J} #1 the markets list shows open, upcoming and delisting markets with l
     const button = action(row);
     await expect(button, name).toHaveCount(1);
     const trades = tradeable(m);
+    await expect(button, name).toHaveRole(trades ? 'link' : 'button');
     await expect(button, `${name} ${trades ? 'trades' : 'is not a tradeable row'}`).toBeEnabled({ enabled: trades });
     await expect
       .poll(() => button.getAttribute('href'), { message: `${name}'s link` })
@@ -821,7 +822,7 @@ test(`${J} #7 a market inside its opening window or the higher-risk zone shows a
     .getByRole('row')
     .filter({ hasText: `${zoned.base}/${zoned.quote}` });
   const writesZone = venueWrites(page);
-  await zoneRow.getByRole('button', { name: `Buy ${zoned.base}`, exact: true }).click();
+  await zoneRow.getByRole('link', { name: `Buy ${zoned.base}`, exact: true }).click();
   await expect(page.getByTestId('dk-zone')).toContainText('Higher-risk zone', { timeout: UNBUILT_MS });
   await expect(page.getByTestId('dk-zone')).toContainText(`Limit orders only, up to 100 ${zoned.quote} an order`);
   await expect(page.locator('[role=tab]', { hasText: /^Market$/ })).toHaveCount(0);

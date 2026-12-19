@@ -53,6 +53,18 @@ export function computeSourceHash(sources, version = EXPECTED_SOLC, own = {}) {
   );
 }
 
+export function artefactDrift(built, dir = OUT_DIR) {
+  const onDisk = new Set(readdirSync(dir).filter((name) => name.endsWith('.json')));
+  const drift = [];
+  for (const [name, text] of built) {
+    if (!onDisk.delete(name)) drift.push(`${name}: not committed`);
+    else if (readFileSync(join(dir, name), 'utf8').replace(/\r\n/g, '\n') !== text)
+      drift.push(`${name}: differs from the compiler's output`);
+  }
+  for (const name of onDisk) drift.push(`${name}: no source compiles to it`);
+  return drift.sort();
+}
+
 export const SUITES = [
   {
     name: 'accounts',
@@ -62,7 +74,7 @@ export const SUITES = [
   {
     name: 'escrow',
     expect: 'compiles',
-    sources: ['escrow/SovereignEscrow.sol', 'escrow/MockERC20.sol', 'amm/IERC20Minimal.sol'],
+    sources: ['escrow/SovereignEscrow.sol', 'escrow/EscrowJudge.sol', 'escrow/MockERC20.sol', 'amm/IERC20Minimal.sol'],
   },
   {
     name: 'passkey',

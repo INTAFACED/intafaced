@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { z } from 'zod';
 import { useWhenSet } from '../../../shared/outside';
 import type { ReactNode } from 'react';
 import { Door, Icon, Key, PFig, PLine, PageHead, Skel, Tag } from '@intafaced/ui/app';
@@ -149,6 +150,7 @@ export default function ActivityDetail({ rawId }: { rawId: string }) {
     pageTitle = title;
     const amount = num.exact(item.amount);
     const bought = group.lines.find((line) => line.purchase === true)?.asset ?? null;
+    const spotOrder = z.guid().safeParse(item.orderId).data;
     const sharedOrderId = group.lines.length > 1 ? sharedOrder(group.lines) : null;
     const facts: Fact[] = [
       { label: t('Type'), value: title },
@@ -207,10 +209,10 @@ export default function ActivityDetail({ rawId }: { rawId: string }) {
             </div>
             <PLine top>{t('Report a problem note')}</PLine>
             <RefundPointer item={item} copy={copy} />
-            {bought || item.orderId ? (
+            {bought || spotOrder ? (
               <div className="app-panelkeys app-actkeys">
                 {bought && <Door href={coinHref(bought)}>{t('See {asset} history', { asset: bought })}</Door>}
-                {item.orderId && <Door href="/money/activity?tab=orders">{t('See the order')}</Door>}
+                {spotOrder && <Door href={`/trade/orders/${spotOrder}`}>{t('See the order')}</Door>}
               </div>
             ) : null}
             <ActivityNote key={item.id} item={item} />

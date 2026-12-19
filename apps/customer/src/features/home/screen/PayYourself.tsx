@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import { Button, EmptyState, Field } from '@intafaced/ui/lit';
-import { displayAmount } from '../../../shared/money';
+import { num } from '../../../data/figures';
 import { useSession } from '../../session';
 import { StepUpConfirm } from '../../money';
 import type { StepUpBegin } from '../../account';
@@ -78,12 +78,14 @@ export default function PayYourself({
   partner,
   venue,
   wallet: walletRead,
+  valuationUnavailable = false,
 }: {
   owner: string;
   status: VenueUp;
   partner: PartnerRead;
   venue: { data: { asOf: string; rows: VenueRow[] } | null; failure: unknown };
   wallet: { data: WalletRead | null };
+  valuationUnavailable?: boolean;
 }) {
   const { t } = payYourselfCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -105,10 +107,11 @@ export default function PayYourself({
       : id === 'venue'
         ? t('partVenue', { name: status.venue.displayName })
         : t('partWallet');
-  const venueRows = venue.data?.rows ?? [];
-  const parts = spendableFrom({ partner, venue, wallet: walletRead });
+  const venueSnapshot = venue.data && !venue.failure ? venue.data : null;
+  const venueRows = venueSnapshot?.rows ?? [];
+  const parts = spendableFrom({ partner, venue: { data: venueSnapshot, failure: venue.failure }, wallet: walletRead });
   const someRead = parts.parts.some((part) => part.state === 'read');
-  const s = summary.data;
+  const s = summary.failure ? null : summary.data;
   const realised = s && !('unread' in s.realised) ? s.realised : null;
   const shownAmount = amount ?? (realised && /[1-9]/.test(realised.amount) && !realised.amount.startsWith('-') ? realised.amount : '');
 
@@ -130,8 +133,8 @@ export default function PayYourself({
         return setRefusal({
           title: t('aboveTitle'),
           body: figures.feeTaken
-            ? t('aboveBody', { withdrawable: displayAmount(figures.withdrawable) })
-            : t('aboveBodyFree', { withdrawable: displayAmount(figures.withdrawable) }),
+            ? t('aboveBody', { withdrawable: num.asSent(figures.withdrawable) })
+            : t('aboveBodyFree', { withdrawable: num.asSent(figures.withdrawable) }),
           code: 'bank.above_withdrawable',
         });
       setAsk({ moveKey, amount: canonicalAmount(value) ?? value, asset, terms: published, phase: 'review' });
@@ -223,7 +226,7 @@ export default function PayYourself({
       <section aria-label={t('spendableTitle')} data-testid="spendable-now" className="lt-stack">
         <h2>{t('spendableTitle')}</h2>
         {parts.total !== null ? (
-          <p data-testid="spendable-total">{t('spendableTotal', { amount: displayAmount(parts.total) })}</p>
+          <p data-testid="spendable-total">{t('spendableTotal', { amount: num.asSent(parts.total) })}</p>
         ) : (
           <div data-testid="spendable-no-total">
             {parts.parts.some((part) => part.state === 'reading') ? (
@@ -239,13 +242,18 @@ export default function PayYourself({
           </p>
         ) : null}
         <p className="lt-hint">{t('spendableNote')}</p>
+        {valuationUnavailable ? (
+          <p className="lt-hint" role="status" data-testid="spendable-valuation-note">
+            {t('spendableValuationUnavailable')}
+          </p>
+        ) : null}
         <ul>
           {parts.parts.map((part) => (
             <li key={part.id} data-spendable={part.id}>
               <span data-part-name>{partName(part.id)}</span>{' '}
               {part.state === 'read' ? (
                 <>
-                  <strong data-part-amount>{displayAmount(part.amount)} USD</strong>{' '}
+                  <strong data-part-amount>{num.asSent(part.amount)} USD</strong>{' '}
                   <span className="lt-hint" data-part-source>
                     {part.id === 'partner' ? t('sourcePartner') : part.id === 'venue' ? t('sourceVenue') : t('sourceWallet')}, {t('asOf')}{' '}
                     <At iso={part.asOf} />
@@ -266,11 +274,11 @@ export default function PayYourself({
                 <li key={c.key} data-credit={c.txHash}>
                   {c.from === owner.toLowerCase()
                     ? c.held
-                      ? t('onItsWayWalletHeld', { amount: displayAmount(c.amount), partner: partnerName })
-                      : t('onItsWayWalletLine', { amount: displayAmount(c.amount), partner: partnerName })
+                      ? t('onItsWayWalletHeld', { amount: num.asSent(c.amount), partner: partnerName })
+                      : t('onItsWayWalletLine', { amount: num.asSent(c.amount), partner: partnerName })
                     : c.held
-                      ? t('onItsWayHeld', { amount: displayAmount(c.amount), partner: partnerName })
-                      : t('onItsWayLine', { amount: displayAmount(c.amount), partner: partnerName })}{' '}
+                      ? t('onItsWayHeld', { amount: num.asSent(c.amount), partner: partnerName })
+                      : t('onItsWayLine', { amount: num.asSent(c.amount), partner: partnerName })}{' '}
                   <At iso={c.seenAt} />
                 </li>
               ))}
@@ -281,11 +289,11 @@ export default function PayYourself({
 
       <section aria-label={t('lockedTitle')} data-testid="locked-in-trades">
         <h3>{t('lockedTitle')}</h3>
-        {venue.data ? (
+        {venueSnapshot ? (
           <p>
-            <strong data-locked-amount>{displayAmount(lockedInTrades(venueRows))} USD</strong>{' '}
+            <strong data-locked-amount>{num.asSent(lockedInTrades(venueRows))} USD</strong>{' '}
             <span className="lt-hint">
-              {t('sourceLocked')}, {t('asOf')} <At iso={venue.data.asOf} />
+              {t('sourceLocked')}, {t('asOf')} <At iso={venueSnapshot.asOf} />
             </span>
           </p>
         ) : (
@@ -312,8 +320,8 @@ export default function PayYourself({
         ) : (
           <>
             <p data-testid="realised-profit">
-              {t('realised', { amount: displayAmount(s.realised.amount) })} ({lastSent ? t('realisedSince') : t('realisedEver')}),{' '}
-              {t('asOf')} <At iso={s.realised.asOf} />
+              {t('realised', { amount: num.asSent(s.realised.amount) })} ({lastSent ? t('realisedSince') : t('realisedEver')}), {t('asOf')}{' '}
+              <At iso={s.realised.asOf} />
             </p>
             {shownAmount === '' && !ask ? <p className="lt-hint">{t('realisedNone')}</p> : null}
             {!ask ? (
@@ -324,7 +332,7 @@ export default function PayYourself({
                   disabled={busy}
                   onClick={() => void begin(unsettled?.moveKey ?? manualMoveKey(owner, Date.now()), shownAmount)}
                 >
-                  {t('payButton', { amount: displayAmount(canonicalAmount(shownAmount) ?? '0', 2) })}
+                  {t('payButton', { amount: num.exactPrice(canonicalAmount(shownAmount) ?? '0') })}
                 </Button>
               </div>
             ) : null}
@@ -387,14 +395,14 @@ export default function PayYourself({
             <h3>{t('preparedTitle')}</h3>
             <p>
               {t('preparedLine', {
-                amount: displayAmount(m.amount),
+                amount: num.asSent(m.amount),
                 from: m.windowFrom ? stamp(m.windowFrom, timeZone) : '',
                 to: m.windowTo ? stamp(m.windowTo, timeZone) : '',
               })}
             </p>
             {!ask ? (
               <Button tone="primary" disabled={busy} onClick={() => void begin(m.moveKey, m.amount)}>
-                {t('preparedSign', { amount: displayAmount(m.amount, 2) })}
+                {t('preparedSign', { amount: num.exactPrice(m.amount) })}
               </Button>
             ) : null}
           </div>
@@ -434,10 +442,9 @@ function FromWallet({
           <dt>{t('fromWalletAddress')}</dt>
           <dd data-pay-in="address">
             <div className="lt-scroll-x">
-              <code className="lt-mono lt-nowrap" dir="ltr">
+              <code className="app-mono lt-mono lt-nowrap" dir="ltr">
                 {payIn.address}
-              </code>{' '}
-              <span data-pay-in="label">{t('TEST')}</span>
+              </code>
             </div>
           </dd>
         </div>
@@ -470,7 +477,7 @@ function FromWallet({
         </div>
         <div>
           <dt>{t('fromWalletPartnerFee')}</dt>
-          <dd data-pay-in="partner-fee">{partnerFee !== null ? `${displayAmount(partnerFee)} ${payIn.asset}` : t('notKnown')}</dd>
+          <dd data-pay-in="partner-fee">{partnerFee !== null ? `${num.asSent(partnerFee)} ${payIn.asset}` : t('notKnown')}</dd>
         </div>
       </dl>
       <p className="lt-hint" role="note" data-pay-in="wrong-chain">
@@ -497,7 +504,7 @@ function FromWallet({
           {newest.map((c) => (
             <li key={c.key} data-pay-in-credit={c.txHash} data-status={c.status}>
               <strong data-credit-amount>
-                {displayAmount(c.amount)} {payIn.asset}
+                {num.asSent(c.amount)} {payIn.asset}
               </strong>{' '}
               <span data-credit-state>
                 {c.status === 'available'
@@ -541,17 +548,15 @@ function Review({
       <h3>{t('reviewTitle')}</h3>
       <dl>
         <dt>{t('reviewAmount')}</dt>
-        <dd data-review="amount">{displayAmount(ask.amount)} USDC</dd>
+        <dd data-review="amount">{num.asSent(ask.amount)} USDC</dd>
         <dt>{t('reviewTo')}</dt>
         <dd data-review="to">{t('reviewToValue', { partner })}</dd>
         <dt>{t('reviewVenueFee')}</dt>
-        <dd data-review="venue-fee">{terms && terms.fee.known ? `${displayAmount(terms.fee.value)} USDC` : t('notKnown')}</dd>
+        <dd data-review="venue-fee">{terms && terms.fee.known ? `${num.asSent(terms.fee.value)} USDC` : t('notKnown')}</dd>
         <dt>{t('reviewNetworkFee')}</dt>
-        <dd data-review="network-fee">
-          {terms && terms.networkFee.known ? `${displayAmount(terms.networkFee.value)} USDC` : t('notKnown')}
-        </dd>
+        <dd data-review="network-fee">{terms && terms.networkFee.known ? `${num.asSent(terms.networkFee.value)} USDC` : t('notKnown')}</dd>
         <dt>{t('reviewPartnerFee')}</dt>
-        <dd data-review="partner-fee">{partnerFee !== null ? `${displayAmount(partnerFee)} USDC` : t('notKnown')}</dd>
+        <dd data-review="partner-fee">{partnerFee !== null ? `${num.asSent(partnerFee)} USDC` : t('notKnown')}</dd>
         <dt>{t('reviewArrival')}</dt>
         <dd data-review="arrival">
           {terms && terms.arrivalSeconds !== null ? t('reviewArrivalValue', { seconds: String(terms.arrivalSeconds) }) : t('notPublished')}
@@ -634,7 +639,7 @@ function Tracker({
       <dl>
         <dt>{t('trackVenue')}</dt>
         <dd data-track="venue">
-          <span data-track-state>{venueState}</span> {displayAmount(move.amount)} USDC{' '}
+          <span data-track-state>{venueState}</span> {num.asSent(move.amount)} USDC{' '}
           {seen ? (
             <span data-track-pending-at>
               {t('statePending')} <At iso={seen.pending} />
@@ -651,7 +656,7 @@ function Tracker({
           <span data-track-state>{partnerState}</span>{' '}
           {credit ? (
             <>
-              {displayAmount(credit.amount)} USDC{' '}
+              {num.asSent(credit.amount)} USDC{' '}
               <span data-track-pending-at>
                 {t('statePending')} <At iso={credit.seenAt} />
               </span>{' '}
@@ -672,7 +677,7 @@ function Tracker({
           {card.data === null && !card.failure
             ? t('partReading')
             : held && held.figures
-              ? t('cardAvailable', { amount: available !== null ? displayAmount(available) : t('cardNotKnown'), partner })
+              ? t('cardAvailable', { amount: available !== null ? num.asSent(available) : t('cardNotKnown'), partner })
               : t('cardNone')}
         </dd>
       </dl>
@@ -688,7 +693,7 @@ function Rule({ summary, t, onSaved }: { summary: PayYourselfSummary; t: T; onSa
   const dayId = useId();
   async function save() {
     const saved = await api.call(BANK_PAY_YOURSELF_SET_RULE, { weekday, cap: cap.trim() });
-    setNote(saved.ok ? t('ruleSaved') : `${saved.message}${saved.code ? ` (${saved.code})` : ''}`);
+    setNote(saved.ok ? t('ruleSaved') : saved.code ? refusalCopy(saved.code).title : saved.message);
     if (saved.ok) onSaved();
   }
   const rule = summary.rule;
@@ -697,7 +702,7 @@ function Rule({ summary, t, onSaved }: { summary: PayYourselfSummary; t: T; onSa
       <h3>{t('ruleTitle')}</h3>
       <p data-rule-now>
         {rule
-          ? t('ruleNow', { weekday: t(rule.weekday), cap: displayAmount(rule.cap), next: new Date(rule.nextRunAt).toUTCString() })
+          ? t('ruleNow', { weekday: t(rule.weekday), cap: num.asSent(rule.cap), next: new Date(rule.nextRunAt).toUTCString() })
           : t('ruleNone')}
       </p>
       <div>

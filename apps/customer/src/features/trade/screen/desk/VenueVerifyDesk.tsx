@@ -3,7 +3,7 @@ import { Button } from '@intafaced/ui/lit';
 import { DecimalInput, DeskTemplate, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { refusalCopy } from '../../../../data';
 import { type VenueUp } from '../../venue-api';
-import { TestMark, VenueHeader } from '../../venue/VenueKit';
+import { VenueHeader } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import { deskCopy } from './copy';
 import { spotVenueCopy } from './venue-copy';
@@ -49,9 +49,7 @@ export function VenueVerifyDesk({ status, symbol }: { status: VenueUp; symbol: s
   });
   const account = (
     <section className="lt-panel" aria-label={t('Venue account')} data-testid="venue-account" data-access={access}>
-      <h2 className="lt-panel-title">
-        {t('Venue account')} <TestMark test={status.test} />
-      </h2>
+      <h2 className="lt-panel-title">{t('Venue account')}</h2>
       <p className="lt-note">{t(access === 'review' ? 'Venue account review' : 'Venue account verify')}</p>
       <VenueWalletRow />
       <p className="lt-row">

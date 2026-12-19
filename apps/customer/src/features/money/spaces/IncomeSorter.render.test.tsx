@@ -1,26 +1,20 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { TestResourceProvider } from '../../../shared/resource';
+import { TestSessionProvider } from '../../session';
 import type { Space } from '../client';
 import type { sorterListSchema, sorterRunSchema } from '../contracts';
 import type { z } from 'zod';
+import { IncomeSorter } from './IncomeSorter';
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 let list: z.infer<typeof sorterListSchema>;
 let runs: z.infer<typeof sorterRunSchema>[] = [];
-vi.mock('../components', async (original) => {
-  const real = await original<typeof import('../components')>();
-  const useBankRead = (procedure: string) => ({
-    resource: { status: 'ready', data: procedure === 'sorter.list' ? list : runs },
-    reload: () => undefined,
-  });
-  return { ...real, useBankRead, useBankRecord: (record: { path: string }) => useBankRead(record.path) };
+const resourceOverride = (_load: unknown, key: string) => ({
+  resource: { status: 'ready' as const, data: key.includes(':sorter.list:') ? list : runs },
+  reload: () => undefined,
 });
-import { IncomeSorter } from './IncomeSorter';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const BILLS = '11111111-1111-4111-8111-111111111111';
@@ -75,7 +69,15 @@ afterEach(() => {
 async function mount() {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<IncomeSorter spaces={[live]} open={() => undefined} />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider value={{ userId: 'u1', api: {} }}>
+        <TestResourceProvider value={resourceOverride as never}>
+          <IncomeSorter spaces={[live]} open={() => undefined} />
+        </TestResourceProvider>
+      </TestSessionProvider>,
+    ),
+  );
 }
 
 describe('IncomeSorter', () => {

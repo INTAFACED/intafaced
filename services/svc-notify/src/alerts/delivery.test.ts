@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { NotificationChannel, OutboundMessage } from '../channels/channel.js';
 import { InAppChannel, UnconfiguredChannel } from '../channels/gateway.js';
 import { ChannelRegistry } from '../channels/registry.js';
@@ -13,6 +13,15 @@ import { TEST_ALERT_LIMITS } from './test-limits.js';
 import type { MarkSource } from './types.js';
 import { MemoryAlertWebhookStore, type AlertWebhookPolicy, type Resolve } from './webhook.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const USER = '11111111-1111-4111-8111-111111111111';
 const BTC = '22222222-2222-4222-8222-222222222222';
 const publicHost: Resolve = async () => [{ address: '93.184.216.34', family: 4 }];
@@ -22,7 +31,7 @@ function marks(price: string | { price: string }): MarkSource {
   return {
     kind: 'live',
     async quote() {
-      return { kind: 'ok', price: typeof price === 'string' ? price : price.price, at: new Date() };
+      return { kind: 'ok', price: typeof price === 'string' ? price : price.price, at: new Date(TEST_NOW_MS) };
     },
     async marketIdsBySymbol() {
       return new Map([['BTC/USDT', BTC]]);
@@ -63,9 +72,9 @@ async function harness(
       address: 'person@example.test',
       locale: 'en',
       verifyTokenHash: 'h',
-      verifyExpiresAt: new Date(Date.now() + 60_000),
+      verifyExpiresAt: new Date(TEST_NOW_MS + 60_000),
     });
-    await targets.markVerified(USER, 'email', 'h', new Date());
+    await targets.markVerified(USER, 'email', 'h', new Date(TEST_NOW_MS));
   }
   const deliveries = new MemoryDeliveryStore();
   const store = new MemoryNotifyStore();

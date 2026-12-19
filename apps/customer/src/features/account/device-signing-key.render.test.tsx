@@ -7,11 +7,8 @@ import { makeHybridKey } from '../../shared/hybrid-key';
 import { deviceApprovalFor, saveDeviceKey } from '../../shared/device-signing-key';
 
 const KEY_ID = '0b6f2c1e-3d4a-4f5b-8c6d-7e8f9a0b1c2d';
-const world = vi.hoisted(() => ({ view: null as unknown }));
-vi.mock('../session', () => ({
-  useSession: () => ({ userId: '12345678-1234-4234-8234-123456789abc', api: { call: () => Promise.resolve(world.view) } }),
-}));
-
+const world = { view: null as unknown };
+import { TestSessionProvider } from '../session';
 import { DeviceSigningKey } from './DeviceSigningKey';
 import { signWithdrawToken } from '../../shared/step-up-device';
 
@@ -47,7 +44,13 @@ it('a key whose add reply was lost is named again from what identity holds, and 
   world.view = { ok: true, data: { key, trustedDevice: true } };
   const host = document.createElement('div');
   const root = createRoot(host);
-  await act(async () => root.render(<DeviceSigningKey />));
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={{ userId: '12345678-1234-4234-8234-123456789abc', api: { call: () => Promise.resolve(world.view) } }}>
+        <DeviceSigningKey />
+      </TestSessionProvider>,
+    ),
+  );
   await vi.waitFor(() => expect(host.querySelector('[data-testid="device-key__state"]')).not.toBeNull());
 
   expect((await deviceApprovalFor(request))?.keyId).toBe(KEY_ID);

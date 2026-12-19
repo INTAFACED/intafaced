@@ -66,7 +66,7 @@ describe('Home panels, in plain words', () => {
   });
   it('tells one fee story, with the TEST label from the server and no basis points', () => {
     const test = panels({ merchant: { ...merchant, feeBps: 250, starterFee: { bps: 250, source: 'local_test' as const } } });
-    expect(test).toContain('Starter fee 2.50% (TEST value) — taken when a payment settles');
+    expect(test).toContain('Starter fee 2.50% — taken when a payment settles');
     expect(test).not.toMatch(/bps|basis points/i);
     const none = panels({ merchant: { ...merchant, feeBps: null } });
     expect(none).toContain('No rate is set on your account.');

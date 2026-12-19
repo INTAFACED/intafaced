@@ -1,93 +1,100 @@
 import { useState } from 'react';
+import { ChipGroup, Fail, Key, Panel, Skel } from '@intafaced/ui/app';
 import { moneyCopy } from './copy';
-import { Button, RefusalBox, Segmented } from '@intafaced/ui/lit';
-import { Skeleton } from '@intafaced/ui/lit/templates';
-import { dec, fmtAmount, refusalCopy } from './deps';
+import { dec, num, refusalCopy } from './deps';
 import { useValueText } from './display-unit';
 import { VALUE_REFUSAL } from './pnl/ValueOverTime';
 import { Shown } from './money-parts';
 import { CHANGE_RANGES, useHoldingsChange, type BankHoldingsChange, type ChangeRangeKey } from './holdings-change-source';
+import type { VenueHoldingsChange } from './where-holdings-change';
 import { stamp } from '../../../shared/time';
 import { usePreferences } from '../../../shared/preferences';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;
 
 function signedAmount(change: string, asset: string): string {
-  return `${(dec(change) ?? 0n) > 0n ? '+' : ''}${fmtAmount(change)} ${asset}`;
+  return `${(dec(change) ?? 0n) > 0n ? '+' : ''}${num.coin(change)} ${asset}`;
 }
 
 export function HoldingsChange({ hidden }: { hidden: boolean }) {
   const copy = moneyCopy.useCopy();
   const { t } = copy;
-  const { timeZone } = usePreferences();
+  const value = useValueText();
   const [key, setKey] = useState<ChangeRangeKey>('7d');
   const result = useHoldingsChange(CHANGE_RANGES.find((range) => range.key === key)!.hours);
 
+  if (hidden) return null;
   let body;
-  if (result.status === 'loading') body = <Skeleton shape="rows" count={2} />;
+  if (result.status === 'loading') body = <Skel rows={2} />;
   else if (result.status === 'error')
     body = (
-      <div data-testid="money-state" data-slot="state-block" data-kind="error" className="lt-stack">
-        <RefusalBox refusal={{ variant: 'unreachable', title: t('Change unreadable'), body: '' }} />
-        <div className="lt-actions">
-          <Button tone="secondary" onClick={result.retry}>
-            {t('Try again')}
-          </Button>
-        </div>
+      <div data-testid="money-state" data-slot="state-block" data-kind="error">
+        <Fail
+          name={t('Change unreadable')}
+          action={
+            <Key variant="grey" onClick={result.retry}>
+              {t('Try again')}
+            </Key>
+          }
+        />
       </div>
     );
   else if (result.status === 'refused') {
     const own = VALUE_REFUSAL[result.code];
     const words = refusalCopy(result.code);
     body = (
-      <p data-testid="money-note" className="lt-hint" data-refused={result.code}>
+      <p data-testid="money-note" className="app-pline" data-refused={result.code}>
         {own ? t(own) : `${words.title}. ${words.body ?? ''}`} {words.reference ?? ''}
       </p>
     );
   } else if (result.status === 'empty' || result.data.rows.length === 0)
     body = (
-      <p data-testid="money-note" className="lt-hint">
+      <p data-testid="money-note" className="app-pline">
         {t('Change nothing held')}
       </p>
     );
-  else body = <ChangeTable data={result.data} hidden={hidden} copy={copy} timeZone={timeZone} />;
+  else body = <ChangeTable data={result.data} hidden={hidden} copy={copy} value={value} />;
 
   return (
-    <section data-testid="money-card" className="lt-stack" aria-label={t('Holdings change')}>
-      <header data-testid="money-card__head" className="lt-title-row">
-        <h2>{t('Holdings change')}</h2>
-      </header>
-      <Segmented
-        label={t('Change range')}
-        value={key}
-        onChange={setKey}
-        options={CHANGE_RANGES.map((range) => ({ value: range.key, label: t(range.label) }))}
-      />
-      {body}
-      <p data-testid="money-note" className="lt-hint">
-        {t('Holdings change rule')}
-      </p>
-    </section>
+    <div data-testid="money-card">
+      <Panel
+        title={t('Holdings change')}
+        label={t('Holdings change')}
+        tools={
+          <ChipGroup
+            label={t('Change range')}
+            chosen={key}
+            onChoose={(next) => setKey(next as ChangeRangeKey)}
+            options={CHANGE_RANGES.map((range) => ({ id: range.key, label: t(range.label) }))}
+          />
+        }
+      >
+        <div className="app-sourcetab">{body}</div>
+        <p data-testid="money-note" className="app-pline">
+          {t('Holdings change rule')}
+        </p>
+      </Panel>
+    </div>
   );
 }
 
-function ChangeTable({
+export function ChangeTable({
   data,
   hidden,
   copy,
-  timeZone,
+  value,
 }: {
-  data: BankHoldingsChange;
+  data: BankHoldingsChange | VenueHoldingsChange;
   hidden: boolean;
   copy: Copy;
-  timeZone: Parameters<typeof stamp>[1];
+  value: (usd: string) => string | null;
 }) {
   const { t } = copy;
-  const value = useValueText();
+  const { timeZone } = usePreferences();
   return (
     <table
       data-testid="money-table"
-      className="lt-table"
+      className="app-table"
       aria-label={t('Holdings change table', { from: stamp(data.from, timeZone), to: stamp(data.to, timeZone) })}
     >
       <thead>
@@ -123,10 +130,10 @@ function ChangeTable({
             >
               <th scope="row">{row.assetId}</th>
               <td data-align="end" data-label={t('Change then')}>
-                {none ? t('No holding yet') : <Shown slot="amount" text={`${fmtAmount(row.startAmount)} ${row.assetId}`} hidden={hidden} />}
+                {none ? t('No holding yet') : <Shown slot="amount" text={`${num.coin(row.startAmount)} ${row.assetId}`} hidden={hidden} />}
               </td>
               <td data-align="end" data-label={t('Change now')}>
-                <Shown slot="amount" text={`${fmtAmount(row.endAmount)} ${row.assetId}`} hidden={hidden} />
+                <Shown slot="amount" text={`${num.coin(row.endAmount)} ${row.assetId}`} hidden={hidden} />
               </td>
               <td data-align="end" data-label={t('Change amount')}>
                 <Shown slot="amount" text={signedAmount(row.change, row.assetId)} hidden={hidden} />

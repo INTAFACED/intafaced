@@ -50,7 +50,7 @@ export const MARKET_RULE_WORDS = {
   event_halt_open: 'No new open on {symbol} until the venue resumes it.',
   event_halt_reopened: 'The venue resumed {symbol} at {reopened}.',
   event_split:
-    '{venue} reports a TEST {ratio} for 1 split on {symbol} at {at}: every order on it was cancelled and every position settled at the mark price {price}. The venue reopened it at {reopened}.',
+    '{venue} reports a {ratio} for 1 split on {symbol} at {at}: every order on it was cancelled and every position settled at the mark price {price}. The venue reopened it at {reopened}.',
 } as const;
 
 export const futuresVenueCopy = defineCopy('trade.futures.venue', {
@@ -64,6 +64,12 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Size from my risk': 'Size from my risk',
   'Order value': 'Order value',
   'Margin at': 'Margin at {times}x',
+  'Margin at unsigned': 'Margin at {times}x, once you sign it',
+  'Liquidation at unsigned': 'At {times}x, once you sign it',
+  'Stop past liquidation long':
+    'Your stop loss at {stop} is at or below the estimated liquidation price, {liquidation}: the venue would liquidate this long before the stop triggers.',
+  'Stop past liquidation short':
+    'Your stop loss at {stop} is at or above the estimated liquidation price, {liquidation}: the venue would liquidate this short before the stop triggers.',
   'Venue fee': 'Venue fee',
   'Venue fee maker': 'Venue fee, as maker {pct}%',
   'Venue fee taker': 'Venue fee, as taker {pct}%',
@@ -126,6 +132,8 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Flatten state done': '· done',
   'Flatten state failed': '· failed',
   'Flatten state unknown': '· answer not known',
+  'Flatten state kept': '· kept',
+  'Flatten kept': 'it still guards the position flatten could not close, so it stays on the venue until that close is done',
   'Flatten reason': ': {reason}',
   'Flatten retry': 'Retry {symbol}',
   'Flatten not filled': 'the venue did not fill all of it ({status})',
@@ -259,7 +267,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   Ticket: 'Order ticket',
   'Time in force': 'Time in force',
   'Ticket time in force default': 'For this order only. Your default is set in the desk’s settings, under Orders.',
-  tif_GTC: 'Good til cancelled',
+  tif_GTC: 'Good till cancelled',
   tif_IOC: 'Immediate or cancel',
   tif_ALO: 'Post only',
   Long: 'Long',
@@ -350,6 +358,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Close review last figures':
     'The venue’s request limit still holds its reads, so this review is from the last figures, read at the time below, and its fees are not known.',
   'Closed positions': 'Closed positions',
+  'Trade history link': 'Every fill, with its fee and realised result, is in Trade history, which exports a CSV file.',
   'No recent orders': 'No orders.',
   'Recent orders': 'Recent orders',
   'Avg fill price': 'Avg fill price',

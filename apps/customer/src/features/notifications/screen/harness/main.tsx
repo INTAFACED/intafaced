@@ -2,7 +2,7 @@ import '../../../../shared/styles.css';
 import '../../../../app/public-styles';
 import '../../../../app/redesign.css';
 import '../../../../app/lit-look-styles';
-import './harness-tokens.css';
+import '../../../../shared/harness/harness-tokens.css';
 import { StrictMode, type MouseEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TooltipProvider } from '@intafaced/ui/lit';

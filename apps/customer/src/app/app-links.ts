@@ -1,8 +1,7 @@
 import type { AppTab, ShellLinks } from '@intafaced/ui/app';
 import { findRoom, type Door } from './navigation';
-import { DESK_PATH } from './way-in';
 
-export const APP_LINKS: ShellLinks = { home: '/home', trade: DESK_PATH, money: '/money', account: '/uc/account' };
+export const APP_LINKS: ShellLinks = { home: '/home', trade: '/trade', money: '/money', account: '/uc/account' };
 
 export function appMenuLinks(): string[] {
   return [...Object.values(APP_LINKS), '/help'];
@@ -15,6 +14,7 @@ export function appTab(door: Door | undefined, path: string): AppTab | undefined
   const pathname = path.split(/[?#]/)[0] ?? path;
   if (under(pathname, ['/notifications'])) return undefined;
   if (under(pathname, ['/coin'])) return 'home';
+  if (under(pathname, ['/wallet'])) return 'money';
   if (door === 'Home') return 'home';
   if (door === 'Money' || door === 'Pay') return 'money';
   if (door === 'Trade') return 'trade';

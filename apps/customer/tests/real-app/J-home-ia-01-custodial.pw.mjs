@@ -226,13 +226,20 @@ test(`${J}, part of #5, checked on our own ledger: Recent activity lists the thr
   const empty = await fresh.newPage();
   const nobody = await signUp(empty, 'hme');
   // Before verification the bank refuses the read: Home says what the card will hold once verified, not a bare
-  // "couldn't load", and does not repeat the summary's own "Verify your identity first" (one ask per page).
+  // "couldn't load", and does not repeat the summary's own ask (one ask per page). The summary asks in Home's own
+  // words, with Verify now as its main key and no Deposit key beside it (intafaced#16140).
   await empty.goto('/');
   const refused = empty.locator('section[aria-labelledby="home-activity-title"]');
   await expect(refused.locator('[data-slot="state-block"]')).toContainText('Your activity shows here once you’re verified');
   await expect(refused).not.toContainText('Couldn’t load your activity');
   await expect(refused).not.toContainText('Verify your identity first');
-  await expect(empty.getByText(/Verify your identity first/)).toHaveCount(1);
+  await expect(empty.getByText(/Verify your identity first/)).toHaveCount(0);
+  await expect(empty.getByText('Verify to see your balance and add money.', { exact: true })).toHaveCount(1);
+  await expect(empty.getByTestId('home-hero').getByRole('link', { name: 'Verify now', exact: true })).toHaveAttribute(
+    'href',
+    '/verification',
+  );
+  await expect(empty.getByTestId('home-actions')).toHaveCount(0);
   await verify(empty, nobody);
   await signIn(empty, nobody);
   await empty.goto('/');

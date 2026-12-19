@@ -1219,6 +1219,30 @@ test('the set-aside guard: money by the rule, a wallet, bank or pay journey, J-o
   });
 });
 
+// Catches: a step's own mark losing to the package rule, or a mark that can't be read taking a money step's protection away.
+test("the money mark: a step's own mark decides for the rule and the set-aside guard; without a readable one the package rule does", () => {
+  const steps = [{ n: 1, money: true }, { n: 2, money: false }, { n: 3 }, { n: 4, money: 'no' }, { n: 5, money: null }];
+  const list = (id, slice) => [{ id, steps: steps.map((st) => ({ ...st, slices: [slice] })) }];
+  const slices = [
+    { id: 'S-bank', touches: ['svc-bank'] },
+    { id: 'S-page', touches: ['customer: charts'] },
+  ];
+  const manifests = new Map([['services/svc-bank', { dependencies: { '@intafaced/ledger-client': '*' } }]]);
+  const marks = (journeys) => {
+    const rule = moneyRule({ journeys, slices, manifests });
+    return [Object.values(rule), Object.values(setAsideGuard({ journeys, slices, money: rule }))];
+  };
+  assert.deepEqual(marks(list('J-bank-01', 'S-bank')), [
+    [true, false, true, true, true],
+    [true, false, true, true, true],
+  ]);
+  assert.deepEqual(marks(list('J-charts-01', 'S-page')), [
+    [true, false, false, false, false],
+    [true, false, false, false, false],
+  ]);
+  assert.deepEqual(marks(list('J-pay-01', 'S-page'))[1], [true, false, true, true, true]);
+});
+
 test('never set aside: a wallet step the baseline rule calls non-money gets no set-aside, and its outright failure is red', () => {
   const guard = { ...money, 'J-wallet-01#1': true };
   const states = readReport(report(flaky('J-wallet-01 #1'))).states;
@@ -1248,7 +1272,9 @@ test("a carried list's end date is re-derived from its start, never taken as wri
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const repoJson = (f) => JSON.parse(readFileSync(`${ROOT}${f}`, 'utf8'));
-const realJourneys = repoJson('docs/roadmap/journeys.json');
+const markedJourneys = repoJson('docs/roadmap/journeys.json');
+const withoutMarks = (journeys) => journeys.map((j) => ({ ...j, steps: j.steps.map((st) => ({ ...st, money: undefined })) }));
+const realJourneys = withoutMarks(markedJourneys);
 const realSlices = repoJson('docs/roadmap/slices.json');
 const realMoney = moneyRule({ journeys: realJourneys, slices: realSlices, manifests: manifestsAt(ROOT) });
 const realGuard = setAsideGuard({ journeys: realJourneys, slices: realSlices, money: realMoney });
@@ -1424,7 +1450,14 @@ test('a refused download (403, 429, a rate limit) or a missing artifact is never
   }
 });
 
-const freeStep = Object.keys(realGuard).find((k) => realGuard[k] === false);
+// Catches: a step written without its mark, which the package rule would then judge by the folders it names.
+test('every step on the list carries its own mark', () => {
+  const bare = markedJourneys.flatMap((j) => j.steps.filter((st) => typeof st.money !== 'boolean').map((st) => `${j.id}#${st.n}`));
+  assert.deepEqual(bare, []);
+});
+
+const free = markedJourneys.find((j) => j.steps.some((st) => st.money === false));
+const freeStep = `${free.id}#${free.steps.find((st) => st.money === false).n}`;
 function cli({ ref, target, priorIncomplete = false, state = 'unexpected' }) {
   const dir = mkdtempSync(join(tmpdir(), 'verdict-test-'));
   const [id, n] = freeStep.split('#');
@@ -2183,7 +2216,48 @@ test('judgeOwn: money steps keep their rules off the list; an unreadable list, a
   assert.equal(judgeOwn({ newest: ownReport(), proven: null, money }).red.length, 1);
   const a1 = ownReport(fail('J-a-01 #1', 'J-a-01.pw.mjs'));
   const aT = t('J-a-01.pw.mjs');
-  assert.deepEqual(judgeOwn({ newest: a1, proven: provenOf('J-z-01#1'), money, baseline: { steps: [] }, target: aT }).red, []);
+  assert.deepEqual(
+    judgeOwn({ newest: a1, proven: provenOf('J-z-01#1'), money, baseline: { steps: [] }, target: aT }).red.map((r) => [
+      r.step,
+      r.money,
+      r.why,
+    ]),
+    [['J-a-01#1', false, 'failing, not in the baseline']],
+    'a failing built non-money step not excused by the baseline is red even off proven-steps.json',
+  );
+  const builtOffBeta = judgeOwn({ newest: a1, proven: provenOf('J-z-01#1'), money, baseline: { steps: [] }, offBeta: lane, target: aT });
+  assert.deepEqual([builtOffBeta.red, builtOffBeta.offBeta.map((r) => r.step)], [[], ['J-a-01#1']]);
+  assert.deepEqual(
+    judgeOwn({
+      newest: a1,
+      proven: provenOf('J-z-01#1'),
+      money,
+      baseline: { steps: [{ step: 'J-a-01#1', state: 'unbuilt', money: false }] },
+      target: aT,
+    }).red,
+    [],
+    'a failing unbuilt non-money step in the baseline stays green off proven-steps.json',
+  );
+  const pastReverts = [
+    ['J-identity-13 #2', 'J-identity-13.pw.mjs', 'J-identity-13#2'],
+    ['J-derivatives-30 #1', 'J-derivatives-30.pw.mjs', 'J-derivatives-30#1'],
+    ['J-agents-18 #4', 'J-agents-18.pw.mjs', 'J-agents-18#4'],
+    ['J-developer-18 #1', 'J-developer-18.pw.mjs', 'J-developer-18#1'],
+  ];
+  for (const [title, file, step] of pastReverts) {
+    const r = judgeOwn({
+      newest: ownReport(fail(title, file)),
+      proven: provenOf('J-z-01#1'),
+      money: { [step]: false },
+      baseline: { steps: [] },
+      target: t(file),
+    });
+    assert.deepEqual(
+      r.red.map((x) => [x.step, x.money]),
+      [[step, false]],
+      `replay ${step} (#15487/#14342/#14220/#14169, project-state#4915) must fail judgeOwn when built and absent from journey-baseline.json`,
+    );
+  }
   assert.deepEqual(
     judgeOwn({
       newest: a1,
@@ -2263,7 +2337,8 @@ test('planted through the verdict itself: a pull request run red only on a prove
       ],
     },
   ];
-  const go = ({ fail = null, list = { steps: ['J-a-01#1'] }, fetch = false } = {}) => {
+  const unbuilt2 = { ...baseline1719, steps: [{ step: 'J-a-01#2', state: 'unbuilt', money: false }] };
+  const go = ({ fail = null, list = { steps: ['J-a-01#1'] }, fetch = false, base = unbuilt2 } = {}) => {
     const dir = mkdtempSync(join(tmpdir(), 'verdict-own-'));
     try {
       mkdirSync(join(dir, 'docs/roadmap'), { recursive: true });
@@ -2282,7 +2357,7 @@ test('planted through the verdict itself: a pull request run red only on a prove
         ],
       };
       writeFileSync(join(dir, 'report.json'), JSON.stringify(rep));
-      writeFileSync(join(dir, 'baseline.json'), JSON.stringify(baseline1719));
+      writeFileSync(join(dir, 'baseline.json'), JSON.stringify(base));
       const env = {
         ...process.env,
         GITHUB_STEP_SUMMARY: '',
@@ -2311,9 +2386,12 @@ test('planted through the verdict itself: a pull request run red only on a prove
   assert.equal(
     good.status,
     0,
-    `known good: only a step off the list fails, and no named run or history is asked for: ${good.stdout}${good.stderr}`,
+    `known good: only an unbuilt step fails, and no named run or history is asked for: ${good.stdout}${good.stderr}`,
   );
   assert.match(good.stdout, /Verdict on this run's own report, against the proven list/);
+  const builtOffList = go({ base: baseline1719 });
+  assert.equal(builtOffList.status, 1, 'planted: a failing built step not in the baseline is red even off proven-steps.json');
+  assert.match(builtOffList.stdout, /J-a-01#2: failing, not in the baseline/);
   const broke = go({ fail: 'J-a-01 #1' });
   assert.equal(broke.status, 1, 'planted: the proven step fails');
   assert.match(broke.stdout, /J-a-01#1: proven on main, failing in this run/);

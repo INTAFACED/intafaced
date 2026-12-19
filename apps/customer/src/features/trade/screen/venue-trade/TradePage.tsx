@@ -1,3 +1,5 @@
+import { DESK_PATH } from '../../../../app/way-in';
+import { isHiddenPath } from '../../../../app/feature-registry';
 import { useMemo, useState, type ReactNode } from 'react';
 import {
   Coin,
@@ -45,13 +47,7 @@ type Placed = { order: VenueOrder; placedAt: string | null };
 
 export function TradeHead({ status }: { status: VenueUp | null }) {
   const { t } = venueTradeCopy.useCopy();
-  return (
-    <PageHead
-      title={t('Trade')}
-      words={t('Page words')}
-      aside={status ? (status.test ? t('Prices live test') : t('Prices live')) : undefined}
-    />
-  );
+  return <PageHead title={t('Trade')} words={t('Page words')} aside={status ? t('Prices live') : undefined} />;
 }
 
 export function NothingYet({ onOpen }: { onOpen: () => void }) {
@@ -162,16 +158,18 @@ export function TradePage({
         </OnlyOn>
         <Conversions read={history} rows={conversions} />
         <Waiting rows={conversions} open={open} pairs={pairs} cancel={cancel} />
-        <Panel label={t('More order types')}>
-          <Row
-            size="one"
-            lead={<Icon name="desk" />}
-            name={t('More order types')}
-            trailing={<span className="app-door">{t('Open the desk')}</span>}
-            href="/trade"
-            chevron
-          />
-        </Panel>
+        {!isHiddenPath(DESK_PATH) && (
+          <Panel label={t('More order types')}>
+            <Row
+              size="one"
+              lead={<Icon name="desk" />}
+              name={t('More order types')}
+              trailing={<span className="app-door">{t('Open the desk')}</span>}
+              href={DESK_PATH}
+              chevron
+            />
+          </Panel>
+        )}
       </Col>
     </>
   );
@@ -409,11 +407,14 @@ function Prices({
                 </TableMark>
               ),
               price: <span className="app-num">{price === null ? '—' : num.price(price)}</span>,
-              change: (
-                <span className={`app-num${change === null ? '' : change.startsWith('-') ? ' app-down' : ' app-gain'}`}>
-                  {change === null ? '—' : num.percent(change)}
-                </span>
-              ),
+              change: (() => {
+                const trend = num.trend(change);
+                return (
+                  <span className={`app-num${trend === 'gain' ? ' app-gain' : trend === 'loss' ? ' app-down' : ''}`}>
+                    {change === null ? '—' : num.percent(change)}
+                  </span>
+                );
+              })(),
               have: (
                 <span className="app-num app-t2" data-testid="trade-have" data-asset={base} data-total={held ?? ''}>
                   {balances === null ? '—' : held === null || units(held) === 0n ? t('None') : `${num.coin(held)} ${marketName(base)}`}
@@ -433,7 +434,9 @@ const sum = (...values: (string | null | undefined)[]): string => formatAmount(v
 function TradingAccount({ owner, account }: { owner: string; account: ReturnType<typeof useVenueAccount> }) {
   const { t } = venueTradeCopy.useCopy();
   const mode = useAccountMode(owner);
-  const held = account.balances.data?.value ?? null;
+  const held = account.balances.failure ? null : (account.balances.data?.value ?? null);
+  const spotFree = freeOf(held, PAY);
+  const futures = futuresFree(mode, held);
   const spot = held?.find((b) => b.asset === PAY) ?? null;
   const perps =
     (mode.state === 'known' ? mode.read.perps : null)?.find((b) => b.asset === PAY) ?? held?.find((b) => b.asset === PERP_CASH) ?? null;
@@ -463,7 +466,13 @@ function TradingAccount({ owner, account }: { owner: string; account: ReturnType
       ) : (
         <SheetLines
           lines={[
-            { label: t('Available to trade'), value: cents(sum(freeOf(held, PAY), futuresFree(mode, held))), line: 'free' },
+            { label: t('Spot available'), value: cents(spotFree), line: 'spot-free' },
+            ...(futures === null
+              ? []
+              : [
+                  { label: t('Futures available'), value: cents(futures), line: 'futures-free' },
+                  { label: t('Available to trade'), value: cents(sum(spotFree, futures)), line: 'free' },
+                ]),
             {
               label: t('Set aside'),
               value: cents(sum(spot?.lockedBy?.inOrders ?? spot?.locked, perps?.lockedBy?.inOrders)),

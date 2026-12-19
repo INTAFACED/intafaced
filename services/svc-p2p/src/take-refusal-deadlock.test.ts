@@ -44,6 +44,8 @@ const migrations = [
   '20261106120000_p2p_ad_release_window.sql',
   '20261118060000_p2p_contract_escrow.sql',
   '20261130150000_p2p_ad_taker_requirements.sql',
+  '20261218040000_p2p_contract_payment_window.sql',
+  '20261218090000_p2p_contract_support_judge.sql',
 ].map((file) => readFileSync(join(here, '..', 'drizzle', file), 'utf8'));
 
 const SELLER = '11111111-1111-4111-8111-111111111111';

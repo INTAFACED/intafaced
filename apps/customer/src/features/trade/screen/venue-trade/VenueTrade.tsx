@@ -6,8 +6,8 @@ import { usePolled } from '../../../protocol';
 import type { VenueUp } from '../../venue-api';
 import type { VenueMode } from '../../use-venue-mode';
 import { VenueReconnecting } from '../../venue-loading';
-import { DeskSigningContext, useOwnMadeWalletConnectedOnEveryDevice, useTradingAddress, VenueFrame, WalletBar } from '../../venue/VenueKit';
-import { useDeskSession, VenueSessionPanel, type DeskSession } from '../../venue/VenueSession';
+import { useOwnMadeWalletConnectedOnEveryDevice, useTradingAddress, VenueFrame, WalletBar } from '../../venue/VenueKit';
+import { DeskSessionScope, useDeskSession, VenueSessionPanel, type DeskSession } from '../../venue/VenueSession';
 import { ConvertFaq } from '../convert/ConvertFaq';
 import { OTC_DESK_ID, OtcConvert } from '../convert/OtcConvert';
 import { venueConvertCopy } from '../convert/venue-convert-copy';
@@ -78,20 +78,22 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
   const [tab, setTab] = useState(firstTab);
   const [open, setOpen] = useState(true);
   const [coin, setCoin] = useState<{ asset: string; turn: number } | null>(null);
-  const onTab = (next: TradeTab) => {
+  const onTab = (next: TradeTab, asset?: string) => {
     setTab(next);
-    window.history.replaceState(window.history.state, '', HREF[next]);
+    const url = new URL(HREF[next], window.location.origin);
+    if (asset && next !== 'convert') url.searchParams.set('asset', asset);
+    window.history.replaceState(window.history.state, '', url.pathname + url.search);
   };
   const onOpen = (asset?: string) => {
     if (asset) {
-      if (tab === 'convert') onTab('buy');
+      onTab(tab === 'convert' ? 'buy' : tab, asset);
       setCoin((was) => ({ asset, turn: (was?.turn ?? 0) + 1 }));
     }
     setOpen(true);
   };
   const shared = { status, tab, onTab, open, onClose: () => setOpen(false), onOpen: () => setOpen(true) };
   return (
-    <DeskSigningContext.Provider value={session.signing}>
+    <DeskSessionScope session={session} owner={owner} status={status}>
       <Grid>
         <TradeHead status={status} />
         {owner ? (
@@ -112,11 +114,18 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
       ) : open ? (
         <NotReady {...shared} owner={owner} pairs={pairs} />
       ) : null}
-    </DeskSigningContext.Provider>
+    </DeskSessionScope>
   );
 }
 
-type Shared = { status: VenueUp; tab: TradeTab; onTab: (tab: TradeTab) => void; open: boolean; onClose: () => void; onOpen: () => void };
+type Shared = {
+  status: VenueUp;
+  tab: TradeTab;
+  onTab: (tab: TradeTab, asset?: string) => void;
+  open: boolean;
+  onClose: () => void;
+  onOpen: () => void;
+};
 
 function Tabs({ tab, onTab }: { tab: TradeTab; onTab: (tab: TradeTab) => void }) {
   const { t } = venueTradeCopy.useCopy();
@@ -134,20 +143,11 @@ function Tabs({ tab, onTab }: { tab: TradeTab; onTab: (tab: TradeTab) => void })
   );
 }
 
-function NotReady({ status, tab, onTab, onClose, owner, pairs }: Shared & { owner: string | null; pairs: PairsRead }) {
+function NotReady({ tab, onTab, onClose, owner, pairs }: Shared & { owner: string | null; pairs: PairsRead }) {
   const { t } = venueTradeCopy.useCopy();
   const vt = venueConvertCopy.useCopy().t;
   return (
-    <TradeSheet
-      testId="cvt-card"
-      wallet={null}
-      title={t('Trade')}
-      test={status.test}
-      testWord={t('TEST')}
-      step="form"
-      onClose={onClose}
-      tabs={<Tabs tab={tab} onTab={onTab} />}
-    >
+    <TradeSheet testId="cvt-card" wallet={null} title={t('Trade')} step="form" onClose={onClose} tabs={<Tabs tab={tab} onTab={onTab} />}>
       {!owner ? (
         <>
           <SheetState kind="empty" title={t('Connect to trade')} body={t('Connect to trade body')} />
@@ -183,6 +183,7 @@ function Trading({
 }: Shared & { owner: string; session: DeskSession; pairs: NonNullable<PairsRead['data']>; asked: Asked }) {
   const { t } = venueTradeCopy.useCopy();
   const connectMade = useMadeWalletConnect();
+  const vt = venueConvertCopy.useCopy().t;
   const trade = useTrade({
     owner,
     status,
@@ -191,6 +192,7 @@ function Trading({
     paused: pairs.paused,
     tab,
     asked,
+    onAssetChange: (asset) => onTab(tab, asset),
     t,
   });
   const { conversion } = trade;
@@ -302,10 +304,25 @@ function Trading({
         tab={tab}
         onTab={(next) => {
           trade.restart();
-          onTab(next);
+          onTab(next, trade.selectedAsset);
         }}
       />
     );
+    if (tab !== 'convert' && !trade.pair)
+      return {
+        step: 'route',
+        title: t('Trade'),
+        tabs,
+        foot: null,
+        body: (
+          <SheetState
+            kind="empty"
+            title={t('Pair unavailable')}
+            body={vt('Unlisted body', { from: trade.from, to: trade.to })}
+            action={{ label: t('Go to Markets'), href: '/trade' }}
+          />
+        ),
+      };
     if (tab === 'convert' && !trade.pair)
       return {
         step: 'route',
@@ -321,8 +338,6 @@ function Trading({
       testId="cvt-card"
       wallet={owner}
       title={shown.title}
-      test={status.test}
-      testWord={t('TEST')}
       step={shown.step}
       focusId={shown.focusId}
       back={shown.back}

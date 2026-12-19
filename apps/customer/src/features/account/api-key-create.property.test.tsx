@@ -16,9 +16,9 @@ const api = {
         : api.mutate(),
   plain: () => Promise.resolve({ ok: true, data: { state: 'none', asOf: '2026-11-07T08:00:00.000Z', keyId: '' } }),
 };
-vi.mock('../session/session', () => ({ useSession: () => ({ userId: '12345678-1234-4234-8234-123456789abc', api }) }));
 vi.mock('../session/webauthn', () => ({ requestPasskeyAssertion: () => Promise.resolve({ ok: false, reason: 'cancelled' }) }));
 
+import { TestSessionProvider } from '../session';
 import { ApiKeyCreate } from './ApiKeyCreate';
 import { ApiKeys } from './ApiKeys';
 
@@ -30,7 +30,9 @@ async function render(element: React.ReactElement, ready: (host: HTMLDivElement)
   host = document.createElement('div');
   document.body.append(host);
   const mounted = (root = createRoot(host));
-  await act(async () => mounted.render(element));
+  await act(async () =>
+    mounted.render(<TestSessionProvider value={{ userId: '12345678-1234-4234-8234-123456789abc', api }}>{element}</TestSessionProvider>),
+  );
   for (let tick = 0; !ready(host) && tick < 200; tick += 1) await act(async () => {});
   return host;
 }

@@ -54,7 +54,6 @@ const api = {
     return Promise.resolve({ ok: true, data: { state: 'none', asOf: '2026-11-07T08:00:00.000Z', keyId } });
   },
 };
-vi.mock('../session/session', () => ({ useSession: () => ({ userId: USER, api }) }));
 vi.mock('../session/webauthn', () => ({
   requestPasskeyAssertion: () => {
     world.assertions += 1;
@@ -62,6 +61,7 @@ vi.mock('../session/webauthn', () => ({
   },
 }));
 
+import { TestSessionProvider } from '../session';
 import { ApiKeyCreate } from './ApiKeyCreate';
 import { ApiKeys } from './ApiKeys';
 import { ApiKeyDetail } from './ApiKeyDetail';
@@ -99,15 +99,24 @@ const detail = (key: ApiKeyRecord, idleExpirySeconds: number | null = null): { o
   data: { key, requireNonEmptyIpAllowlist: true, idleExpirySeconds },
 });
 
-const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+const settle = () =>
+  act(async () => {
+    await Promise.resolve();
+  });
 async function settleUntil(done: () => boolean) {
-  for (const started = Date.now(); !done() && Date.now() - started < 5000;) await settle();
+  await vi.waitFor(
+    async () => {
+      await settle();
+      expect(done()).toBe(true);
+    },
+    { timeout: 5000, interval: 5 },
+  );
 }
 const shows = (text: string) => () => Boolean(host.textContent?.includes(text));
 async function render(element: React.ReactElement) {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(element));
+  await act(async () => mounted.render(<TestSessionProvider value={{ userId: USER, api }}>{element}</TestSessionProvider>));
   await settle();
 }
 const buttons = (pattern: RegExp, within: ParentNode = host) =>
@@ -152,15 +161,9 @@ describe('the key list on the app system (#15109)', () => {
     expect(host.querySelector('[data-system="app"]'), 'the page is drawn in the app scope').not.toBeNull();
     const scope = host.querySelector('[data-system="app"]')!;
     expect(scope.querySelector('h1')?.textContent).toBe('API keys');
-    expect([...scope.querySelectorAll('section.app-panel h2')].map((h) => h.textContent)).toEqual([
-      'Keys on this account',
-      'Usage',
-      'Call log',
-      'Keeping a key safe',
-      'Connected apps',
-      'Limits',
-      'API version',
-    ]);
+    expect(
+      [...scope.querySelectorAll('section.app-ledger-list:not(.app-panel) > .app-panel__head > h2')].map((h) => h.textContent),
+    ).toEqual(['Keys on this account', 'Usage', 'Call log', 'Keeping a key safe', 'Connected apps', 'Limits', 'API version']);
     await settleUntil(shows('Left this minute'));
     expect(
       [...scope.querySelectorAll('[data-testid="api-keys__usage"] dl div')].map((d) => [
@@ -252,11 +255,11 @@ describe('the key list on the app system (#15109)', () => {
     expect(scope.textContent).toContain('0 of 3 keys in use.');
     const create = [...scope.querySelectorAll('a[href="/uc/safe/api-keys/new"]')];
     expect(create.map((a) => [a.textContent, a.className])).toEqual([['Create a key', 'app-key app-key--lime']]);
-    const heads = [...scope.querySelectorAll('section.app-panel h2')].map((h) => h.textContent);
+    const heads = [...scope.querySelectorAll('section.app-ledger-list:not(.app-panel) > .app-panel__head > h2')].map((h) => h.textContent);
     expect(heads).toEqual([
       'Keys on this account',
       'What a key can do',
-      'Try it on TEST first',
+      'Try it in the sandbox first',
       'Keeping a key safe',
       'Connected apps',
       'Limits',

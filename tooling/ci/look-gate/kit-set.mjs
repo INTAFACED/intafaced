@@ -15,16 +15,18 @@ const APP_OLD_NAMES =
 
 const APP_SET = {
   font: '^--app-font-',
-  size: '^--app-t-[a-z]+$',
+  size: '^--app-t-[a-z0-9-]+$',
   radius: '^--app-r-',
-  duration: '^--app-m-[a-z]+$',
-  easing: '^--app-ease$',
+  duration: '^--app-m-[a-z0-9-]+$',
+  easing: '^--app-ease(?:-[a-z0-9-]+)?$',
+  hit: '^--app-hit$',
 };
 
 const KIT_CONTROL_WRAPPER =
   '^(?:lit|lt)-[a-z-]*(?:field|choice|radio|date|amount|search|select|chip|segment|tab|switch|check|pick|sort|star|stepper|toggle|input|key|button|tip|legal|chart-mark|disclosure-head)';
 
-const APP_CONTROL_WRAPPER = '^app-[a-z0-9-]+';
+const APP_CONTROL_WRAPPER =
+  '^(?:app|ti)-(?:[a-z0-9-]*(?:key|btn|button|field|chip|pill|switch|tick|choice|pick|search|link|door|file|seg|pad|selbox|code6|tab|toggle|check|radio|select|input|ctrl|control|trigger|close|dismiss|stepper|slider|range|amount|copy|cmd|action|act(?:$|link|--))|bento__tile|[a-z0-9-]+--press|row__press|dock__item|nav__item|tabbar__item|topbar__item)';
 
 const APP_SYSTEM = '[data-system="app"]:not(.app-bare)';
 
@@ -51,10 +53,11 @@ export function measureKit({
   const old = new RegExp(oldNames, 'g');
   const appOld = new RegExp(appOldNames, 'g');
   const kitClass = (el) => !!el?.classList && [...el.classList].some((c) => /^(?:lit|lt)-/.test(c));
-  const appClass = (el) => !!el?.classList && [...el.classList].some((c) => c.startsWith('app-'));
+  const wrapper = new RegExp(controlWrapper);
+  const appWrapper = new RegExp(appControlWrapper);
   const isApp = (el) => !!appSystem && !!el.closest?.(appSystem) && !el.closest?.('.app-bare, .desk-room, .pd-room');
   const isKit = (el) => kitClass(el) || kitClass(el.parentElement);
-  const isAppPart = (el) => isApp(el) && (appClass(el) || appClass(el.parentElement));
+  const isAppPart = (el) => isApp(el) && !el.hasAttribute('style') && !!el?.classList && [...el.classList].some((c) => appWrapper.test(c));
   const name = (el) => {
     const id = el.getAttribute('data-testid');
     const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/)[0] : '';
@@ -124,9 +127,8 @@ export function measureKit({
     if (names) for (const n of new Set(names)) put('token', 'reads ' + n, el);
   }
 
-  const wrapper = new RegExp(controlWrapper);
-  const appWrapper = new RegExp(appControlWrapper);
   const wrapped = (el) => {
+    if (isApp(el) && el.classList?.contains('app-row')) return true;
     const re = isApp(el) ? appWrapper : wrapper;
     for (let a = el, i = 0; a && a !== room && i < 4; a = a.parentElement, i++)
       if (a.classList && [...a.classList].some((c) => re.test(c))) return true;
@@ -148,7 +150,7 @@ export function measureKit({
         const kind = p.startsWith('--') ? Object.keys(want).find((k) => want[k].test(p)) : null;
         if (kind) props.set(p, kind);
       }
-    const scopes = [document.documentElement, ...room.querySelectorAll('*')].map((s) => getComputedStyle(s));
+    const scopes = [document.documentElement, room, ...room.querySelectorAll('*')].map((s) => getComputedStyle(s));
     const raw = Object.fromEntries(Object.keys(want).map((k) => [k, new Set()]));
     for (const [p, kind] of props)
       for (const s of scopes) {
@@ -166,7 +168,9 @@ export function measureKit({
   const resolve = (prop, value, read) => {
     probe.style.removeProperty(prop);
     probe.style.setProperty(prop, value);
-    return read(getComputedStyle(probe));
+    const got = read(getComputedStyle(probe));
+    probe.style.removeProperty(prop);
+    return got;
   };
   const px = (s) => parseFloat(s);
   const family = (s) =>
@@ -184,6 +188,7 @@ export function measureKit({
       .filter(Number.isFinite),
     duration: new Set([...(raw.duration ?? [])].map((v) => resolve('transition-duration', v, (c) => c.transitionDuration))),
     easing: new Set([...(raw.easing ?? [])].map((v) => resolve('transition-timing-function', v, (c) => c.transitionTimingFunction))),
+    hit: [...(raw.hit ?? [])].map((v) => resolve('height', v, (c) => px(c.height))).filter(Number.isFinite),
   });
   const set = buildSet(deskRaw);
   const appScale = buildSet(appRaw);
@@ -223,6 +228,38 @@ export function measureKit({
     const h = el.getBoundingClientRect().height;
     if (!el.innerText?.trim() && !el.querySelector('img, svg, canvas, picture, input, button, select, textarea')) continue;
     if (h < 2 * Math.min(...set.row) && !near(set.row, h, 1)) put('scale', 'row height ' + round(h) + 'px', el);
+  }
+  if (window.innerWidth <= 430 && appScale.hit.length) {
+    const hitMin = Math.min(...appScale.hit);
+    const inText = (el) =>
+      el.tagName === 'A' &&
+      !!el.parentElement &&
+      [...el.parentElement.childNodes].some((n) => n !== el && n.nodeType === Node.TEXT_NODE && n.textContent.trim());
+    const hitBox = (el) => {
+      const r = el.getBoundingClientRect();
+      let w = r.width;
+      let h = r.height;
+      for (const pseudo of ['::after', '::before']) {
+        const ps = getComputedStyle(el, pseudo);
+        if (!ps.content || ps.content === 'none') continue;
+        const pw = parseFloat(ps.width);
+        const ph = parseFloat(ps.height);
+        if (Number.isFinite(pw) && pw > w) w = pw;
+        if (Number.isFinite(ph) && ph > h) h = ph;
+      }
+      return { w, h };
+    };
+    for (const el of room.querySelectorAll(
+      'button, a[href], input:not([type="hidden"]), select, [role="button"], [role="tab"], [role="switch"], [role="checkbox"]',
+    )) {
+      if (!isApp(el) || !shown(el) || inText(el)) continue;
+      if (el.matches(':disabled, [aria-disabled="true"]')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 2 || r.height <= 2) continue;
+      const { w, h } = hitBox(el);
+      if (w < hitMin - 0.5 || h < hitMin - 0.5)
+        put('scale', `tap target ${Math.round(w)}x${Math.round(h)}px (< ${Math.round(hitMin)}px)`, el);
+    }
   }
   return out;
 }

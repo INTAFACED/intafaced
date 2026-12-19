@@ -1,7 +1,7 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell" tabindex="-1">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
@@ -15,8 +15,10 @@
 </a>
 <nav aria-label="Main navigation">
 <a href="/home">Home</a>
+<a href="/trade">Trade</a>
 <a href="/money" aria-current="page">Money</a>
 <a href="/uc/account">Account</a>
+<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
 <span class="app-topbar-l__space">
 </span>
@@ -40,11 +42,6 @@
 <span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
 </span>
 </button>
-<a class="app-key app-key--lime" href="/trade/futures">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>Trade</a>
 <div class="tb-account">
 <button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">TE</span>
@@ -62,25 +59,25 @@
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
-<div class="desk-room">
 <div lang="en" style="display: contents;">
-<div class="pay-p2p">
 <div data-system="app" class="app-shell app-scope">
 <div class="app-grid">
 <div class="app-c12 app-pagehead app-only-l">
 <h1 class="app-title">Person-to-person</h1>
-<span class="app-label app-t2">Buy or sell crypto with another person. Coins stay in escrow until both sides agree.</span>
+<span class="app-label app-t2">Peer-to-peer crypto with escrow protection.</span>
 </div>
-<p class="app-lede app-only-p">Buy or sell crypto with another person. Coins stay in escrow until both sides agree.</p>
+<p class="app-lede app-only-p">Peer-to-peer crypto with escrow protection.</p>
 <div class="app-c12 app-only-p">
+<div data-testid="p2p-phone-tabs">
 <div class="app-seg app-seg--n2 app-seg--inpage" role="tablist" aria-label="Offers · Your orders">
 <button type="button" role="tab" aria-selected="true">Offers</button>
 <button type="button" role="tab" aria-selected="false">Your orders</button>
 </div>
 </div>
+</div>
 <div class="app-c8 app-stack app-stack--col">
 <div tabindex="-1" aria-label="P2P offers" role="group">
-<section class="app-panel">
+<section class="app-ledger-list">
 <div class="app-panel__head">
 <h2 class="app-head">Offers<span class="app-panel__count">USDC for IDR</span>
 </h2>
@@ -96,7 +93,7 @@
 <button type="button" class="app-chip" aria-pressed="false">I want to sell</button>
 </div>
 </div>
-<div class="app-filters" data-testid="pay-filters" role="group" aria-label="Filters">
+<div class="app-filters" style="flex-wrap: wrap;" data-testid="pay-filters" role="group" aria-label="Filters">
 <button type="button" class="app-pick" aria-haspopup="dialog">Asset<b>USDC</b>
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m6 9.5 6 6 6-6">
@@ -618,8 +615,6 @@
 </div>
 </div>
 </div>
-</div>
-</div>
 </main>
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
@@ -627,7 +622,7 @@
 <path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
 </path>
 </svg>Home</a>
-<a href="/trade/futures">
+<a href="/trade">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>

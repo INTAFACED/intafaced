@@ -1,9 +1,18 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import Fastify from 'fastify';
 import type { Principal } from '@intafaced/auth';
 import { encodePrincipal, serviceAuthHeaders, serviceAuthHeadersForBody, signPrincipalHeader } from '@intafaced/contracts';
 import { createOutcomeMarket } from './outcomes/outcome-market.js';
 import { memoryOutcomeCatalogue, registerOutcomesRest } from './outcomes-rest.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const EDGE_SECRET = 'outcomes-rest-edge-secret-long-enough';
 const INTERNAL_SECRET = 'outcomes-rest-internal-secret-long-enough';
@@ -17,7 +26,7 @@ function signedHeaders(): Record<string, string> {
     scopes: ['trade:read', 'trade:write'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
   const raw = encodePrincipal(principal);
   return {

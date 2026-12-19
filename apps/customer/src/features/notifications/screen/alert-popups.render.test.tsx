@@ -1,22 +1,32 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi, beforeEach } from 'vitest';
 import { ToastProvider } from '@intafaced/ui/lit';
-import { createPoller } from '../../../data/poll';
+import { NOTIFY_LIST } from '@intafaced/contracts/notify-notify-procedures';
+import { createPoller, setDefaultPoller } from '../../../data/poll';
+import { TestSessionProvider } from '../../session';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const sounds = vi.hoisted(() => [] as string[]);
-const fired = vi.hoisted(() => ({ items: [] as unknown[] }));
+const fired = { items: [] as unknown[] };
 vi.mock('../../../shared/tone', async (original) => ({
   ...(await original<typeof import('../../../shared/tone')>()),
   playTone: async (notes: readonly number[]) => void sounds.push(notes.join(',')),
 }));
-vi.mock('./notify-api', async (original) => ({
-  ...(await original<typeof import('./notify-api')>()),
-  listNotifications: async () => ({ ok: true, data: { items: fired.items, nextCursor: null } }),
-}));
-const env = vi.hoisted(() => ({ current: null as unknown }));
-vi.mock('./data', async (original) => ({ ...(await original<typeof import('./data')>()), useDataEnv: () => env.current }));
+const api = {
+  call: async (record: { path?: string }) =>
+    record.path === NOTIFY_LIST.path ? { ok: true, data: { items: fired.items, nextCursor: null } } : { ok: false, reason: 'unreachable' },
+  rest: () => new Promise(() => undefined),
+};
 
 import { AlertPopups } from './AlertPopups';
 
@@ -25,6 +35,7 @@ const roots: Root[] = [];
 afterEach(() => {
   act(() => roots.forEach((root) => root.unmount()));
   roots.length = 0;
+  setDefaultPoller(null);
   document.body.innerHTML = '';
   localStorage.clear();
   sounds.length = 0;
@@ -52,17 +63,19 @@ it('a fired alert pops up with its text and the alert tone, once across two open
       href: '/markets/BTC-PERP',
       severity: 'action',
       readAt: null,
-      createdAt: new Date().toISOString(),
+      createdAt: new Date(TEST_NOW_MS).toISOString(),
     },
   ];
   const tabs = [tab(), tab()];
   for (const { root } of tabs) {
-    env.current = { userId: 'u1', api: {}, poller: createPoller() };
+    setDefaultPoller(createPoller());
     await act(async () =>
       root.render(
-        <ToastProvider closeLabel="Dismiss">
-          <AlertPopups />
-        </ToastProvider>,
+        <TestSessionProvider value={{ userId: 'u1', api }}>
+          <ToastProvider closeLabel="Dismiss">
+            <AlertPopups />
+          </ToastProvider>
+        </TestSessionProvider>,
       ),
     );
   }
@@ -77,13 +90,15 @@ it('a fired alert pops up with its text and the alert tone, once across two open
 });
 
 it('signed out, it asks for nothing and shows nothing', async () => {
-  env.current = { userId: null, api: {}, poller: createPoller() };
+  setDefaultPoller(createPoller());
   const { host, root } = tab();
   await act(async () =>
     root.render(
-      <ToastProvider closeLabel="Dismiss">
-        <AlertPopups />
-      </ToastProvider>,
+      <TestSessionProvider value={{ userId: null, api }}>
+        <ToastProvider closeLabel="Dismiss">
+          <AlertPopups />
+        </ToastProvider>
+      </TestSessionProvider>,
     ),
   );
   expect(host.querySelectorAll('[data-slot="toast"]')).toHaveLength(0);

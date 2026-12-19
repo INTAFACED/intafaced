@@ -81,7 +81,7 @@ describe('generateFounderInvites', () => {
       expect(lib.base32(new Uint8Array(lib.INVITE_BYTES))).toHaveLength(lib.INVITE_CANONICAL_LENGTH);
       expect(lib.matchInvite(out.codes[0]!, out.hashes)).toBe(out.hashes[0]);
       expect(lib.parseInviteHashes(out.hashes.join(','))).toEqual(out.hashes);
-      expect(lib.parseInviteExpiry(new Date(Date.now() + 3_600_000).toISOString())).toBeInstanceOf(Date);
+      expect(lib.parseInviteExpiry('2099-01-01T00:00:00.000Z')).toBeInstanceOf(Date);
       expect(lib.founderEnrolmentConfig(out.hashes.join(','), out.expiresAt)?.hashes).toEqual(out.hashes);
       expect(lib.founderEnrolmentConfig(undefined, undefined)).toBeUndefined();
       const functions = Object.entries(lib)

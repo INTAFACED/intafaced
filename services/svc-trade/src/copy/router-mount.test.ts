@@ -81,7 +81,7 @@ function deferred() {
 }
 
 async function nextTurn() {
-  await new Promise<void>((resolve) => setImmediate(resolve));
+  for (let i = 0; i < 8; i += 1) await Promise.resolve();
 }
 
 class BlockingLedger extends MemoryLedger {

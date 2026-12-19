@@ -1,8 +1,7 @@
 import { defineCopy } from '../../../shared/i18n';
 
 export const venueCopy = defineCopy('trade.venue', {
-  TEST: 'TEST',
-  'Venue TEST note': 'Every figure here is a TEST figure from a TEST venue.',
+  'Venue TEST note': 'Figures reported by your venue.',
   'Not known': 'not known',
   'Liquidation none': 'none at this size: your account’s money covers it',
   'As of': 'As of {time}',
@@ -10,6 +9,8 @@ export const venueCopy = defineCopy('trade.venue', {
   'Trading mode': 'Trading mode',
   'Trading mode line':
     'Your own account on {venue}. Your wallet signs every order, cancel and withdrawal; INTAFACED holds none of your funds.',
+  'Trading mode line session':
+    'Your own account on {venue}. A trading session key made on this device signs your orders, cancels and closes; your wallet signs its approval and every withdrawal. INTAFACED holds none of your funds.',
   'Fee bps': '{bps} bps',
   'Fee line spot': 'Fees on {symbol}: maker {maker}, taker {taker} (the venue’s); our builder fee on a sell: {builder}; a buy carries none',
   'Builder fee blank spot': 'not published, so no sell can be placed',
@@ -30,7 +31,9 @@ export const venueCopy = defineCopy('trade.venue', {
   'Signer not on venue network':
     'Connect the wallet that owns this account, on this venue’s network, then try again. Nothing was signed or sent.',
 
-  'Venue down': '{venue} is down: {detail}',
+  'Venue down': '{venue} isn’t answering. Nothing was changed there. Trying again.',
+  'Try again': 'Try again',
+  'Not read': 'Not read.',
   'Venue unavailable': 'The venue is not answering: {detail}',
   'Venue refused': '{detail}',
   'Read failed': 'Couldn’t read the venue: {detail}',

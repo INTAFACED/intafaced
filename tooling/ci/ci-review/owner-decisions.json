@@ -70,6 +70,16 @@
       "id": "2026-11-24-journey-retired-decision",
       "match": "journey-list-guard|Journey-retired|journeys\\.json",
       "text": "- **2026-11-24, the owner may swap later journeys out, and a retirement may cite his decision pull request** (project-state decision PR #3989, 24 Nov 2026 03:33 UTC: the owner's \"yes 1 2 3\", whose item 2 reads: \"Let us swap low-value later journeys out when adding Phantom's, so the finish date doesn't keep sliding. Agents still can never cut on their own.\"). Carrying it out means that `tooling/ci/journey-list-guard.mjs` may accept a `Journey-retired:` line ending `(decision project-state#<n>)` as well as `(OWNER <n>)`, and a change that does exactly that is not a weakening under item 3. Such a line retires only journeys or steps that the cited merged project-state pull request, labelled `decision`, quotes the owner swapping out; an agent never retires one on its own. Nothing else in the guard changes."
+    },
+    {
+      "id": "2026-12-14-zero-visible-test-ui",
+      "match": "apps/customer/|packages/ui/|look-gate|look-pictures|REVIEW\\.md|TEST|test-banner|J-home-ia-11|J-wallet-22",
+      "text": "- **2026-12-14, zero visible \"TEST\" anywhere in customer UI, single @intafaced/ui token source, and /trade on Manrope** (project-state decision PR #4936, merged 14 Dec 2026: the owner's words \"yes i go with your recommendations\", \"I dont want to see \\\"test\\\" anywhere\", and \"i dont want to compromise or be held back by our old system or decisions\"). Carrying it out means that customer UI removes all visible \"TEST\" tags, badges, pills, banners, pop-ups and \"TEST \" prefixes across customer screens (superseding earlier \"labelled TEST\" display wording and authorizing customer journey assertions in J-home-ia-01-venue.pw.mjs, J-home-ia-11.pw.mjs, J-wallet-01.pw.mjs and J-wallet-22.pw.mjs to drop visible 'TEST' text assertions), `@intafaced/ui` collapses its 3-way token split into one token source with app vs desk roles, and `/trade` keeps Manrope with V2 `#3CE0A0` emerald colors and Tier 1/Tier 2 fixes. Backend real-money isolation and anti-fabrication controls (hidden non-visual `data-money-mode=\"test\"`, `INTAFACED_BETA_POSTURE`, mainnet refusal, `fabricated-money-scan.mjs` and `PLAYBOOK.md` Part A) stay intact."
+    },
+    {
+      "id": "2026-12-15-titanium-taste-locked",
+      "match": "apps/customer/|packages/ui/|look-gate|look-pictures|gpu-budget|kit-set|titanium|render-record",
+      "text": "- **2026-12-15, Titanium is chosen as the locked taste for beta rollout** (project-state decision PR #4966, merged 15 Dec 2026: the owner's words \"i choose titanium\" and \"Taste is locked on Titanium. You have my go to move from private preview to real GitHub PRs, full CI/journey verification, and live `beta.intafaced.com` rollout.\"). Carrying it out means Titanium is the locked taste and work may move from private preview to real GitHub PRs, full CI and journey verification, and live `beta.intafaced.com` rollout. Nothing else changes."
     }
   ]
 }

@@ -107,9 +107,9 @@ const TEST_AGENT_TASKS = {
   'copy-intel': 'copy_intel.read',
 };
 const TEST_OWN_AGENTS = [
-  { id: '11111111-1111-4111-8111-111111111111', name: 'TEST BTC grid', template: 'grid-trader' },
-  { id: '22222222-2222-4222-8222-222222222222', name: 'TEST ETH buyer', template: 'dca-buyer' },
-  { id: '33333333-3333-4333-8333-333333333333', name: 'TEST stop guard', template: 'stop-guard' },
+  { id: '11111111-1111-4111-8111-111111111111', name: 'BTC grid', template: 'grid-trader' },
+  { id: '22222222-2222-4222-8222-222222222222', name: 'ETH buyer', template: 'dca-buyer' },
+  { id: '33333333-3333-4333-8333-333333333333', name: 'Stop guard', template: 'stop-guard' },
 ];
 
 export const TRPC = {
@@ -402,7 +402,7 @@ export const TRPC = {
   },
   // protocol: this person has made no wallet yet, so Wallet shows its drawn empty state (demo-world/wallet.mjs has the full one).
   'protocol:embeddedWallet.status': () => ({
-    provider: { id: 'test', displayName: 'TEST passkey provider', test: true, capabilities: { export: true, recovery: true } },
+    provider: { id: 'test', displayName: 'Demo passkey provider', test: true, capabilities: { export: true, recovery: true } },
     wallet: null,
     gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' },
   }),
@@ -727,8 +727,8 @@ function testChangelog() {
   const entry = (n, title, area, publishedAt, breaking = false, releaseOn = null) => ({
     id: `cccccccc-cccc-4ccc-8ccc-ccccccccccc${n}`,
     kind: 'changelog',
-    title: `TEST: ${title}`,
-    body: 'TEST',
+    title,
+    body: title,
     status: 'published',
     publishedAt,
     startsAt: null,
@@ -1096,7 +1096,7 @@ function testStatusPage() {
       source: null,
       state: 'operational',
       basis: 'reading',
-      reading: { state: 'operational', observedAt: ago(1), source: 'TEST probe' },
+      reading: { state: 'operational', observedAt: ago(1), source: 'Demo probe' },
       incidentId: null,
       uptime: days(faults),
     })),
@@ -1178,9 +1178,9 @@ function testNotices() {
     audience: 'everyone',
   });
   return [
-    notice(1, 'announcement', 'TEST: A new fee schedule', 'TEST notice.', 2 * 1440, { id: 'fees', name: 'Fees' }),
-    notice(2, 'announcement', 'TEST: The balances event is renamed', 'TEST notice.', 7 * 1440, { id: 'api', name: 'API' }),
-    notice(3, 'announcement', 'TEST: Tokenised equities keep market hours', 'TEST notice.', 10 * 1440, { id: 'markets', name: 'Markets' }),
+    notice(1, 'announcement', 'A new fee schedule', 'Demo notice.', 2 * 1440, { id: 'fees', name: 'Fees' }),
+    notice(2, 'announcement', 'The balances event is renamed', 'Demo notice.', 7 * 1440, { id: 'api', name: 'API' }),
+    notice(3, 'announcement', 'Tokenised equities keep market hours', 'Demo notice.', 10 * 1440, { id: 'markets', name: 'Markets' }),
   ];
 }
 

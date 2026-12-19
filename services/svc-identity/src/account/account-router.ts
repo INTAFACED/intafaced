@@ -41,7 +41,7 @@ function toTrpc(err: unknown): never {
             err.code === 'identity.phone_missing' ||
             err.code.startsWith('identity.step_up_')
           ? 'PRECONDITION_FAILED'
-          : err.code === 'identity.delegated_refused'
+          : err.code === 'identity.delegated_refused' || err.code === 'identity.account_frozen_self'
             ? 'FORBIDDEN'
             : 'BAD_REQUEST';
     const message = err.code === 'auth.change_unwired' ? err.message : userCopy(err.code);

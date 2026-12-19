@@ -205,7 +205,7 @@ import { CustomerStepUpService } from './auth/customer-step-up.js';
 import { SqlCustomerStepUpStore } from './auth/customer-step-up-store.js';
 import { ProfileService } from './profile/profile-service.js';
 import { AccountChange } from './account/account-router.js';
-import { httpClosureChecker } from './closure/closure-client.js';
+import { checkClosureDoors, httpClosureChecker, type ClosureDoors } from './closure/closure-client.js';
 import { SubAccountDeleteService } from './sub-accounts/sub-account-delete.js';
 import { SubAccountEditService } from './sub-accounts/sub-account-edit.js';
 import { AntiPhishingService, antiPhishingKey } from './profile/anti-phishing.js';
@@ -219,6 +219,7 @@ import { registerAffiliateProducerAccrue } from './affiliates/producer-accrue.js
 import { registerBusinessDirectoryRoutes, sqlBusinessDirectory } from './business-directory.js';
 import { registerHolderNameCheck } from './holder-name-check.js';
 import { registerAffiliateProducerPayout } from './affiliates/producer-payout.js';
+import { sweepAffiliatePayouts } from './affiliates/payout-settlement.js';
 import { createNavigatorSessionStore } from './agents/navigator-session-store.js';
 import { registerNavigatorSessionRoutes } from './agents/navigator-session-routes.js';
 import { subscribeBlueprintProfileEvents, subscribeXpEvents } from './events.js';
@@ -656,7 +657,11 @@ const actionApprovals = new ActionApprovalService(
 const customerStepUp = new CustomerStepUpService(sql, stepUpStore, auth);
 const securityStepUp = new SecurityStepUp({ sql, approvals: actionApprovals, secondFactor: requireEnrolledSecondFactor(sql) });
 const kycCapabilityReasons = parseKycRejectReasons(env.IDENTITY_KYC_CAPABILITY_REASONS, 'IDENTITY_KYC_CAPABILITY_REASONS');
-const selfFreezeLift = new SelfFreezeLift(sql, env.IDENTITY_SELF_FREEZE_LIFT_WAIT_SECONDS);
+const selfFreezeLift = new SelfFreezeLift(
+  sql,
+  env.IDENTITY_SELF_FREEZE_LIFT_WAIT_SECONDS,
+  mail && { afterQueue: () => void setImmediate(drainRecoveryMail) },
+);
 const securityLock = new SecurityLock(sql, env.IDENTITY_SECURITY_LOCK_UNLOCK_WAIT_SECONDS);
 await sql`SELECT frozen FROM sub_accounts LIMIT 0`.catch((cause) => {
   throw new Error(
@@ -703,13 +708,15 @@ const p2pClosureCheck = httpClosureChecker({
   secret: closureSecret,
   ...(outS2s ? { s2s: { ...outS2s, audience: 'svc-p2p' } } : {}),
 });
+const payClosureCheck = httpClosureChecker({
+  url: env.IDENTITY_CLOSURE_PAY_URL,
+  secret: closureSecret,
+  ...(outS2s ? { s2s: { ...outS2s, audience: 'svc-pay' } } : {}),
+});
+const closureDoors: ClosureDoors = { bank: bankClosureCheck, trade: tradeClosureCheck, p2p: p2pClosureCheck, pay: payClosureCheck };
 founderControls.useAccountTiers(parseAccountTiers(env.IDENTITY_ACCOUNT_TIERS));
 founderControls.useDormancyDays(parseDormancyDays(env.IDENTITY_DORMANCY_DAYS));
-founderControls.useClosureChecks(async (input) => {
-  const results = await Promise.all([bankClosureCheck.check(input), tradeClosureCheck.check(input), p2pClosureCheck.check(input)]);
-  if (results.some((result) => !result.ok)) return { ok: false };
-  return { ok: true, blockers: results.flatMap((result) => (result.ok ? result.blockers : [])) };
-});
+founderControls.useClosureChecks((input) => checkClosureDoors(closureDoors, input));
 const subAccountDelete = new SubAccountDeleteService({ sql, approvals: actionApprovals, bank: bankClosureCheck, trade: tradeClosureCheck });
 const subAccountEdit = new SubAccountEditService({ sql, approvals: actionApprovals });
 const antiPhishing = new AntiPhishingService({
@@ -724,9 +731,7 @@ const closure = new AccountClosureService({
   enabled: env.IDENTITY_ACCOUNT_CLOSE_ENABLED,
   coolingOffDays: env.IDENTITY_ACCOUNT_CLOSE_COOLING_OFF_DAYS,
   founderUserIds: founderPair ?? [],
-  bank: bankClosureCheck,
-  trade: tradeClosureCheck,
-  p2p: p2pClosureCheck,
+  doors: closureDoors,
   now: () => new Date(),
 });
 account.email.useOnConfirmed((userId) => auth.claimConfirmedEmailInvites(userId));
@@ -1107,15 +1112,11 @@ registerHolderNameCheck(app, { internalSecret: env.INTERNAL_SERVICE_SECRET, s2s:
 
 registerClosureFinalize(app, { secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, closure });
 registerGraceClosureFinalize(app, { secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, controls: founderControls });
+const affiliateSettlement = { freeze, accounts: auth, accruals, accrualTierLaw, programmeDepth, ledger };
 registerAffiliateProducerPayout(app, {
+  ...affiliateSettlement,
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
-  freeze,
-  accounts: auth,
-  accruals,
-  accrualTierLaw,
-  programmeDepth,
-  ledger,
   installRawBody: false,
 });
 
@@ -1543,12 +1544,27 @@ if (referralLapsePeriodSeconds !== undefined && referralLapseSweepSeconds !== un
   }, referralLapseSweepSeconds * 1000).unref();
 }
 
+let payoutSweep: Promise<unknown> | null = null;
+const payoutTimer = setInterval(() => {
+  if (payoutSweep) return;
+  payoutSweep = sweepAffiliatePayouts(affiliateSettlement)
+    .then(({ events, unpaid, errors }) => {
+      if (unpaid + errors.length > 0) app.log.warn({ events, unpaid, errors: errors.map(String) }, 'affiliate.payout_sweep_left_unpaid');
+    })
+    .catch((err) => app.log.warn({ err: err instanceof Error ? err.message : String(err) }, 'affiliate.payout_sweep_failed'))
+    .finally(() => {
+      payoutSweep = null;
+    });
+}, 5_000).unref();
+
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     void (async () => {
       clearInterval(lapseTimer);
+      clearInterval(payoutTimer);
       await app.close();
       await lapseSweep;
+      await payoutSweep;
       await Promise.all([...blueprintSubs, xpSub].map((s) => s.unsubscribe()));
       await bus.close();
       await sql.end({ timeout: 5 });

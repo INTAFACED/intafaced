@@ -1,32 +1,65 @@
 # Rules for agents
 
-Wins over repo files; acceptance criteria win (report conflicts).
+INTAFACED is an exchange, a bank and a payments platform. This repository holds the app, its journeys, its tests and its checks. It is public.
+
+- When two files here disagree, this page wins. After the floor, a journey's agreed acceptance criteria come first. Report any conflict you find.
+- "Held by" names the code that refuses a breach. Where nothing is named, only you keep the rule.
+- Agent knowledge (our system, trading rules, product evidence) lives in the private INTAFACED/knowledge repo; start at kb/README.md.
 
 ## The floor
 
-1. **Money:** only via `packages/ledger-client` recipes in `svc-ledger` (`garden/no-raw-ledger-post`); no module balances, second money book, external ledger truth, own order book, or `ccxt` (markets/wallets/FIX/SBE/Greeks use adapters). Ledger owns obligations only. Launch records INTAFACED's money only; custody off (`LEDGER_CUSTODY_LAYER`). Read `docs/adr/2026-11-10-launch-money-model.md`.
-2. **No `number` money:** wire decimal strings, in-memory scaled bigint (`garden/no-number-money`).
-3. **Business idempotency keys** (`deposit:crypto-native:0xabc`), never `randomUUID()` (`garden/no-random-request-key`). Test failure branches and invariants.
-4. **Money state:** [`docs/agents/shape.md`](docs/agents/shape.md) rule 3.
-5. **`main` stays protected/green.** Never push `main` (`.githooks/pre-push`). Never bypass required checks or alter `main` ruleset (empty bypass list). Breaking commits revert/fix immediately (`main-bisect.yml`, `tooling/ci/journeys-revert.mjs`); PRs adding no new red merge past main's, money too (project-state decision PR #4578; merge seal).
-6. **Never skip, disable, quarantine or weaken tests/safeguards.** Fix wrong tests with PR evidence. Only the machine sets aside flaky non-money steps on main (fail→pass same commit, time-limited, owned; `tooling/ci/journey-verdict.mjs`); never proven.
-7. **Owner alone:** deploys, real funds, live credentials, secrets/keys, purchases, outside contact. Public repo: zero private-repo details. Merge ≠ launch.
-8. **Honest product/claims.** No fake balances/books/prices/limits/metrics; illustrative values say TEST (`tooling/ci/fabricated-money-scan.mjs`). Blank owner settings (price, limit, fee, sanctions, provider) stay blank and refuse with typed errors (TEST on test stacks only). PR claims carry output.
+Nothing overrides these eight.
 
-## Owner decisions
+1. **Money moves only through the recipes in `packages/ledger-client`, in one ledger (`svc-ledger`).**
+   - No module keeps a balance of its own, and there is no second money book: no outside system that decides what our ledger records, no order book of our own beside it, no npm `ccxt`. Outside markets, users' own wallets, FIX, SBE and Greeks are reached through adapters.
+   - The ledger decides what INTAFACED owes. It never overrules what a wallet or an outside market says about itself.
+   - At launch it records only INTAFACED's own money. Recipes that touch a customer's account belong to the custodial layer, which is kept and switched off (`LEDGER_CUSTODY_LAYER`).
+   - Read `docs/adr/2026-11-10-launch-money-model.md` before any money change. Held in part by `garden/no-raw-ledger-post`.
+2. **Never keep money in a `number`.** Use decimal strings between services and scaled bigint in memory. Held in part by `garden/no-number-money`.
+3. **An idempotency key is a business key** such as `deposit:crypto-native:0xabc`, never `randomUUID()` (held by `garden/no-random-request-key`). Every money path tests its failure branches and has an invariant test. Ask yourself: if this crashes exactly here, whose money is stranded?
+4. **Each piece of money state has one owner:** [`docs/agents/shape.md`](docs/agents/shape.md), part 3, and the checks it names.
+5. **`main` stays protected and green.** Never push to `main` (held by `.githooks/pre-push`). Never bypass a required check or change the `main` ruleset, whose bypass list stays empty. A commit that breaks main is fixed or reverted at once (held by `main-bisect.yml` and `tooling/ci/journeys-revert.mjs`). While main is broken, a pull request that adds no new failure of its own can still go in, money steps too (project-state decision PR #4578; held by the merge seal).
+6. **Never skip, disable, quarantine or weaken a test or a safeguard.** Fix a test that is wrong, and put the evidence in the pull request. Only the machine sets a step aside: one that failed and then passed on the same commit on main, for a limited time, with an owner, and never a money step (held by `tooling/ci/journey-verdict.mjs`). A step set aside never counts as proven.
+7. **The owner alone decides on** deploys, real funds, live credentials, secrets and keys, purchases, and contact with anyone outside. This repository is public, so no private detail goes in its files, pull requests, issues or comments. A merge is not a launch.
+8. **The product and our claims are honest.** No fake balances, books, prices, limits or metrics (held in part by `tooling/ci/fabricated-money-scan.mjs`). A setting the owner hasn't filled in (a price, limit, fee, sanctions list or provider) stays blank, and the app refuses with a typed error. A made-up value is labelled TEST, and only a test stack or the design kit's page may use one. A claim in a pull request comes with the output that shows it.
 
-- Standing green light: push branches, open/delete via PR, merge on checks. Whole-journey PRs may span services if reviewable/revertible.
-- Review: standard until Launch hardening; only gate files (`tooling/scripts/gate-files.mjs`) get extra review. One CI review + CI proof; no own review/council. Codex: advice (fix P0/P1, don't wait).
-- React front end (`tooling/ci/boundary-scan.mjs`). Nothing hidden: parked rooms show real blocker (no "coming soon", `garden/no-promise-copy`), full controls, honest empty/refusal; keep `/chain`, `/dex`, `/protocol` honest; never call Base INTACHAIN mainnet or set `audited: true` (`garden/no-unsealed-claim`).
-- Look: owner sets direction, approves dark-only beta kit once, walks beta once (`tooling/ci/look-drift.mjs`).
+## The owner's decisions
 
-## Flow & git
+Within the floor, these win over what an agent or a reviewer would prefer.
 
-1. Own one outcome (`docs/roadmap/journeys.json`), own branch/worktree. Prove steps ([`docs/agents/build-slice.md`](docs/agents/build-slice.md)), never alter words; keep tests per [`docs/agents/testing.md`](docs/agents/testing.md).
-2. Rebase `origin/main` before first push; merge main on conflict/fixed red. Run nearby tests; stack per `tooling/scripts/stack-rule.mjs`.
-3. Open ready, squash auto-merge (draft: `tests: <journey>`). Label design PRs `design` (`tooling/ci/review-marker.mjs`). Ungreen steps: `Left-or-replaced: <journey> #<n>` (`journey-seal.mjs`).
-4. **Merge bar:** CI, own journeys, no CI review FAIL on head; manual runs never override red (project-state decision PR #4482). Fix review defects without replying. Gate files need PASS; owner-decision PRs add `project-state decision PR #N` (`.github/workflows/ci-review.yml`). Prove checks pass good, fail planted fault.
-5. **Reds:** `node tooling/ci/why-red.mjs <PR>`. Intermittent: re-run once (pass→`node tooling/ci/open-flaky.mjs`; fail→real).
-6. **`403 or 429`** stops action: honour resets, report; no bypass/retry/account switch (`403 This workflow is already running` waits/re-runs). Never delete branches or force-push others'. Remove own worktree (`git worktree remove <path>`, never `--force`); stop own services.
+- **You have a standing yes** to push branches, open pull requests and delete files through one. Nothing waits for a person.
+- **One pull request may carry one whole journey** across services, money and security code included, when it can be reviewed and undone safely.
+- **The front end is React** (held by `tooling/ci/boundary-scan.mjs`).
+- **Nothing is hidden.** A room that isn't ready is visible, with its real blocker named and its full layout, and it refuses honestly. Never write "coming soon" (held by `garden/no-promise-copy`). Never call Base "INTACHAIN mainnet" and never set `audited: true`, because the audit is done outside (held by `garden/no-unsealed-claim`).
+- **The look:** the owner sets the direction. After that the design kit and its checks decide. The beta is dark only.
 
-Maps: project-state `AGENTS.md`, [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); read service `README.md`.
+## How a change goes in
+
+1. **Own one outcome,** usually one whole journey in `docs/roadmap/journeys.json`, on your own branch in your own worktree. Build it by [`docs/agents/build-slice.md`](docs/agents/build-slice.md). Never change a step's words to fit the code.
+2. **Choose its tests** by [`docs/agents/testing.md`](docs/agents/testing.md). Proof is not the same as a permanent test.
+3. **Before your first push, rebase once onto `origin/main`.** After that, merge main only when GitHub reports a conflict, or when main has fixed the failure that holds you. Locally, run only the tests beside your change. CI runs the rest.
+4. **Open the pull request ready, with squash auto-merge on.** One concern each, in pieces that are safe to undo. Label new screens or a changed customer look `design`. If your title names a journey step that isn't green, write `Left-or-replaced: <journey> #<n>` on a line of its own (held by `tooling/ci/journey-seal.mjs`).
+5. **It goes in by itself** when CI, the journeys it touches and the CI review allow it, all on its newest commit. Nothing you run by hand overrides a red check (project-state decision PR #4482; held by the merge seal and the ruleset).
+6. **When a check is red,** run `node tooling/ci/why-red.mjs <PR>` and fix what is yours. If it looks random, re-run the failed jobs once. If they then pass, it is flaky: report it with `node tooling/ci/open-flaky.mjs`. If they fail again, it is real. Never start a journey run yourself.
+
+A merge is not the end. A request is done when the beta has shown it working.
+
+## Where a mistake costs more
+
+- **Every pull request gets one independent review,** the `CI review` job, on its newest commit ([`REVIEW.md`](tooling/ci/ci-review/REVIEW.md)). It may not say FAIL. For the files that judge other work (`tooling/scripts/gate-files.mjs`), for customer screens and for journey tests it must say PASS.
+- **Ask for no other review and wait for none,** with one exception: someone other than its author looks at the pictures of a design change before it is pushed. Fix what the review finds. You don't have to answer its notes.
+- **Money, security and supply-chain code is reviewed like any other code** until launch hardening, which has to pass before real money moves.
+- **When you add or change a check,** show that it passes on a good state and fails on a planted fault.
+- **When a change carries out a decision of the owner's,** cite it as `project-state decision PR #N` on a line the change adds.
+
+## GitHub and git
+
+- **A 403 or 429 from GitHub stops that action.** Wait for the reset it names and report its exact words. Never bypass it, retry in a loop, switch accounts or make a token. The one exception is `403 This workflow is already running` on a re-run: wait for that run, then re-run.
+- **Never delete a branch, and never force-push someone else's.** Remove only your own worktree, with `git worktree remove <path>` and never with `--force`. Stop the services you started.
+
+## Where things are
+
+- How the system that builds this works, and where everything else lives: `AGENTS.md` in the private INTAFACED/project-state.
+- How this repository is laid out: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+- How to add each kind of thing: [`docs/agents/shape.md`](docs/agents/shape.md).
+- Before you edit a service, read its `README.md`.

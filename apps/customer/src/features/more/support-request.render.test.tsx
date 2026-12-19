@@ -3,75 +3,71 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const TICKET = '7b0d7f1e-3c1a-4d2e-9f00-0000000000a1';
-
-vi.mock('../session', async (original) => {
-  const real = await original<typeof import('../session')>();
-  const ticket = {
-    id: '7b0d7f1e-3c1a-4d2e-9f00-0000000000a1',
-    userId: '7b0d7f1e-3c1a-4d2e-9f00-0000000000b2',
-    category: 'account',
-    subject: 'TEST deposit not showing',
-    body: 'TEST I sent it at 14:32.',
-    status: 'pending',
-    customerStatus: 'awaiting_reply',
-    assigneeId: null,
-    createdAt: '2026-12-01T14:40:00.000Z',
-    updatedAt: '2026-12-01T15:04:00.000Z',
-  };
-  const comment = {
-    id: '7b0d7f1e-3c1a-4d2e-9f00-0000000000d4',
-    ticketId: ticket.id,
-    authorId: '7b0d7f1e-3c1a-4d2e-9f00-0000000000c3',
-    authorRole: 'operator',
-    visibility: 'public',
-    body: 'TEST Could you send a screenshot?',
-    createdAt: '2026-12-01T15:04:00.000Z',
-  };
-  const operator = comment.authorId;
-  const opened = {
-    id: '7b0d7f1e-3c1a-4d2e-9f00-0000000000e5',
-    ticketId: ticket.id,
-    sequence: 1,
-    kind: 'opened',
-    actorId: ticket.userId,
-    actorRole: 'user',
-    fromStatus: null,
-    toStatus: null,
-    note: null,
-    occurredAt: '2026-12-01T14:40:00.000Z',
-  };
-  const reads: Record<string, unknown> = {
-    get: ticket,
-    listComments: [comment],
-    events: [opened],
-    requestTeam: [{ id: operator, name: 'Rani' }],
-    myLinkedRecords: [
-      {
-        kind: 'deposit',
-        recordId: 'TEST-1',
-        linkedAt: comment.createdAt,
-        facts: { at: '2026-12-01T14:33:00.000Z', state: 'done', asset: 'USDC', amount: '2000', side: null },
-      },
-    ],
-    ticketAttachments: [],
-    attachmentLimits: { maxBytes: 1_048_576, maxCount: 5, allowedTypes: ['image/png'], missing: null, revision: 1, updatedAt: null },
-    readAccess: { ticketId: ticket.id, grant: null, reads: [] },
-    listMine: [ticket],
-    ratedMine: [],
-    searchKb: [],
-    myTicketProperties: { status: 'ok', priority: { value: 'high' }, ticketType: { value: 'problem' } },
-  };
-  const api = {
-    canWrite: () => true,
-    call: async (record: { path: string }) =>
-      record.path in reads ? { ok: true, data: reads[record.path] } : { ok: false, reason: 'unreachable', message: 'TEST off' },
-  };
-  const held = { api, userId: ticket.userId, session: { accessToken: 'token' } };
-  return { ...real, useApi: () => api, useSession: () => held };
-});
-
+import { TestSessionProvider } from '../session';
 import { Support } from './Support';
+
+const TICKET = '7b0d7f1e-3c1a-4d2e-9f00-0000000000a1';
+const ticket = {
+  id: '7b0d7f1e-3c1a-4d2e-9f00-0000000000a1',
+  userId: '7b0d7f1e-3c1a-4d2e-9f00-0000000000b2',
+  category: 'account',
+  subject: 'TEST deposit not showing',
+  body: 'TEST I sent it at 14:32.',
+  status: 'pending',
+  customerStatus: 'awaiting_reply',
+  assigneeId: null,
+  createdAt: '2026-12-01T14:40:00.000Z',
+  updatedAt: '2026-12-01T15:04:00.000Z',
+};
+const comment = {
+  id: '7b0d7f1e-3c1a-4d2e-9f00-0000000000d4',
+  ticketId: ticket.id,
+  authorId: '7b0d7f1e-3c1a-4d2e-9f00-0000000000c3',
+  authorRole: 'operator',
+  visibility: 'public',
+  body: 'TEST Could you send a screenshot?',
+  createdAt: '2026-12-01T15:04:00.000Z',
+};
+const operator = comment.authorId;
+const opened = {
+  id: '7b0d7f1e-3c1a-4d2e-9f00-0000000000e5',
+  ticketId: ticket.id,
+  sequence: 1,
+  kind: 'opened',
+  actorId: ticket.userId,
+  actorRole: 'user',
+  fromStatus: null,
+  toStatus: null,
+  note: null,
+  occurredAt: '2026-12-01T14:40:00.000Z',
+};
+const reads: Record<string, unknown> = {
+  get: ticket,
+  listComments: [comment],
+  events: [opened],
+  requestTeam: [{ id: operator, name: 'Rani' }],
+  myLinkedRecords: [
+    {
+      kind: 'deposit',
+      recordId: 'TEST-1',
+      linkedAt: comment.createdAt,
+      facts: { at: '2026-12-01T14:33:00.000Z', state: 'done', asset: 'USDC', amount: '2000', side: null },
+    },
+  ],
+  ticketAttachments: [],
+  attachmentLimits: { maxBytes: 1_048_576, maxCount: 5, allowedTypes: ['image/png'], missing: null, revision: 1, updatedAt: null },
+  readAccess: { ticketId: ticket.id, grant: null, reads: [] },
+  listMine: [ticket],
+  ratedMine: [],
+  searchKb: [],
+  myTicketProperties: { status: 'ok', priority: { value: 'high' }, ticketType: { value: 'problem' } },
+};
+const api = {
+  canWrite: () => true,
+  call: async (record: { path: string }) =>
+    record.path in reads ? { ok: true, data: reads[record.path] } : { ok: false, reason: 'unreachable', message: 'TEST off' },
+};
+const heldSession = { api, userId: ticket.userId, session: { accessToken: 'token' } };
 
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
@@ -94,7 +90,13 @@ describe('a support request is the drawn screen', () => {
     const path = `/support/tickets/${TICKET}`;
     history.replaceState(null, '', path);
     root = createRoot(host);
-    await act(async () => root.render(<Support path={path} />));
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={heldSession}>
+          <Support path={path} />
+        </TestSessionProvider>,
+      ),
+    );
     await act(async () => undefined);
     const scope = host.querySelector('[data-room="support-request"][data-system="app"]')!;
     expect(textOf(scope.querySelector('h1, h2'))).toBe('TEST deposit not showing');
@@ -106,11 +108,9 @@ describe('a support request is the drawn screen', () => {
     expect(textOf(scope.querySelector('[data-testid="support-linked-record"]'))).toContain('2,000 USDC');
     const details = scope.querySelector('[data-testid="support-detail-head"]')!;
     expect([...details.querySelectorAll('dt')].map(textOf)).toEqual(['Status', 'Request', 'Type', 'Topic', 'Opened']);
-    expect([...scope.querySelectorAll('.app-panel h2, .app-panel h3')].map(textOf).slice(-3)).toEqual([
-      'Details',
-      'Allow support to read',
-      'My requests',
-    ]);
+    expect([...scope.querySelectorAll(':is(.app-ledger-list, .app-panel) > .app-panel__head > :is(h2, h3)')].map(textOf).slice(-3)).toEqual(
+      ['Details', 'Allow support to read', 'My requests'],
+    );
     expect([...scope.querySelectorAll('.app-composer .app-key')].map(textOf)).toEqual(['Send reply']);
     for (const undrawn of ['Priority', 'Last activity', 'Close this request', 'Check for new replies', 'Help articles'])
       expect(textOf(scope), undrawn).not.toContain(undrawn);
@@ -130,7 +130,13 @@ describe('one way to write a time on a support request (#15595)', () => {
     const path = `/support/tickets/${TICKET}`;
     history.replaceState(null, '', path);
     root = createRoot(host);
-    await act(async () => root.render(<Support path={path} />));
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={heldSession}>
+          <Support path={path} />
+        </TestSessionProvider>,
+      ),
+    );
     await act(async () => undefined);
     const times = [...host.querySelectorAll('time')].map((node) => node.textContent);
     expect(times.length).toBeGreaterThan(0);

@@ -31,6 +31,7 @@ type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type View = 'open' | 'history' | 'executions';
 const VIEWS: readonly View[] = ['open', 'history', 'executions'];
 const PAGE = 50;
+const TRADE_HISTORY_HREF = '/money/activity?view=trades';
 
 export interface FuturesParams {
   readonly view: View;
@@ -401,6 +402,14 @@ export function FuturesOrdersRoom({ path }: { path: string }) {
               {t('deskLink')}
             </a>
           </p>
+          {params.view === 'executions' ? (
+            <p className="lt-hint" data-testid="futures-trade-history">
+              {t('tradeHistoryLead')}{' '}
+              <a className="lt-link" href={TRADE_HISTORY_HREF}>
+                {t('tradeHistoryLink')}
+              </a>
+            </p>
+          ) : null}
         </div>
       }
       list={

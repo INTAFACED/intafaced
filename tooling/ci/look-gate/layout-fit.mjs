@@ -11,7 +11,7 @@ export function readFit({ roots = ['body'], skip = null, desk = false } = {}) {
   const drawnBox = (e) => {
     const r = e.getBoundingClientRect();
     const s = getComputedStyle(e);
-    return r.width >= 4 && r.height >= 4 && s.visibility !== 'hidden' && s.opacity !== '0' && !hiddenClip(e);
+    return e.checkVisibility() && r.width >= 4 && r.height >= 4 && s.visibility !== 'hidden' && s.opacity !== '0' && !hiddenClip(e);
   };
   const drawn = (e) => (drawnBox(e) ? e : e.closest('label') && drawnBox(e.closest('label')) ? e.closest('label') : null);
   const nameOf = (e) =>

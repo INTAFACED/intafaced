@@ -1,7 +1,7 @@
 import { reloadVenueReads, useFreshAsOf, useVenueRead } from './shared-read';
 import { createContext, useCallback, useContext, useRef, type ReactNode } from 'react';
 import { EmailProofNotice } from '../../account';
-import { Button, Checkbox, HIDDEN_MASK, Tag } from '@intafaced/ui/lit';
+import { Button, Checkbox, HIDDEN_MASK } from '@intafaced/ui/lit';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
 import { useDeskTable, type DeskColumnKeys } from './table-view';
 import type { ApiResult } from '../../../shared/api';
@@ -25,6 +25,8 @@ import {
 } from '../venue-api';
 import type { VenueMode } from '../use-venue-mode';
 import { venueCopy } from './venue-copy';
+import { useWhenSet } from '../../../shared/outside';
+import { useVenueOutageLine, VenueOutageProvider } from './venue-outage';
 import { feeShown } from './fee-rates';
 import { READ_STALE, READS_HELD, VENUE_POLL_MS } from './poll';
 import { unknownText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
@@ -35,16 +37,6 @@ import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type S
 export { VENUE_POLL_MS, readAllVenueOrders };
 export { knownText, outcomeText, partialEnd, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 export { OutcomeLine, ReadBack } from './volt/VoltVenue';
-
-export function TestMark({ test }: { test: boolean }) {
-  const { t } = venueCopy.useCopy();
-  if (!test) return null;
-  return (
-    <Tag tone="warn" data-testid="venue-test" title={t('Venue TEST note')}>
-      {t('TEST')}
-    </Tag>
-  );
-}
 
 export function Known({
   value,
@@ -75,7 +67,7 @@ export function VenueFrame({ mode, children }: { mode: Extract<VenueMode, { mode
   const chainId = status.available && status.chainId ? status.chainId : undefined;
   return (
     <WalletProvider chainId={chainId} scope="venue-desk">
-      {children}
+      <VenueOutageProvider>{children}</VenueOutageProvider>
     </WalletProvider>
   );
 }
@@ -84,14 +76,15 @@ export function VenueHeader({ status, title, feeLine }: { status: VenueUp; title
   const { t } = venueCopy.useCopy();
   return (
     <header className="lt-panel" data-testid="venue-header" aria-label={t('Venue')}>
-      <h1 className="lt-panel-title">
-        {title} <TestMark test={status.test} />
-      </h1>
+      <h1 className="lt-panel-title">{title}</h1>
       <p data-testid="venue-name">
-        {t('Venue')}: {status.venue.displayName} <TestMark test={status.test} />
+        {t('Venue')}: {status.venue.displayName}
       </p>
       <p data-testid="venue-trading-mode">
-        {t('Trading mode')}: {t('Trading mode line', { venue: status.venue.displayName })}
+        {t('Trading mode')}:{' '}
+        {t(status.tradesSignedBy === 'session_key' ? 'Trading mode line session' : 'Trading mode line', {
+          venue: status.venue.displayName,
+        })}
       </p>
       {feeLine ? <p data-testid="venue-fee-line">{feeLine}</p> : null}
       <EmailProofNotice />
@@ -466,23 +459,45 @@ export function keepsDraft(result: ActionResult): boolean {
   return result.kind !== 'outcome';
 }
 
-export function ReadProblem({ failure, venueName }: { failure: { message: string; code?: string } | null; venueName: string }) {
+const VENUE_DOWN = 'trade.venue.venue_down';
+
+export function ReadProblem({
+  failure,
+  venueName,
+}: {
+  failure: { message: string; code?: string; retryAfterSeconds?: number } | null;
+  venueName: string;
+}) {
   const { t } = venueCopy.useCopy();
+  const held = failure?.code === READS_HELD || (failure?.code === VENUE_DOWN && failure.retryAfterSeconds !== undefined);
+  const outage = useVenueOutageLine(failure !== null && !held && failure.code === VENUE_DOWN);
+  useWhenSet(outage.shown && failure ? failure.message : null, (detail) => outage.log(`venue ${venueName} down: ${detail}`));
   if (!failure) return null;
-  if (failure.code === READS_HELD)
+  if (held)
     return (
       <p className="lt-quiet" role="status" data-testid="venue-read-held">
         {t('Read held')}
       </p>
     );
-  const down = failure.code === 'trade.venue.venue_down';
+  if (failure.code === VENUE_DOWN) {
+    if (!outage.shown)
+      return (
+        <p className="lt-quiet" data-testid="venue-read-missing" ref={outage.place}>
+          {t('Not read')}
+        </p>
+      );
+    return (
+      <div className="lt-note lt-note-bad" role="alert" data-testid="venue-read-problem" ref={outage.place}>
+        <p>{t('Venue down', { venue: venueName })}</p>
+        <Button tone="secondary" size="sm" onClick={outage.retry} data-testid="venue-read-retry">
+          {t('Try again')}
+        </Button>
+      </div>
+    );
+  }
   return (
     <p className="lt-note lt-note-bad" role="alert" data-testid="venue-read-problem">
-      {down
-        ? t('Venue down', { venue: venueName, detail: failure.message })
-        : failure.code === READ_STALE
-          ? t('Read stale')
-          : t('Read failed', { detail: failure.message })}
+      {failure.code === READ_STALE ? t('Read stale') : t('Read failed', { detail: failure.message })}
     </p>
   );
 }
@@ -514,13 +529,11 @@ export function BalanceTable({ label, rows, hidden: hiddenProp }: { label: strin
   );
 }
 
-export function BalancesPanel({ balances, test, hidden }: { balances: AsOf<VenueBalance[]> | null; test: boolean; hidden?: boolean }) {
+export function BalancesPanel({ balances, hidden }: { balances: AsOf<VenueBalance[]> | null; hidden?: boolean }) {
   const { t } = venueCopy.useCopy();
   return (
     <section className="lt-panel" aria-label={t('Balances')} data-testid="venue-balances">
-      <h2 className="lt-panel-title">
-        {t('Balances')} <TestMark test={test} />
-      </h2>
+      <h2 className="lt-panel-title">{t('Balances')}</h2>
       {balances && balances.value.length > 0 ? (
         <BalanceTable label={t('Balances')} rows={balances.value} hidden={hidden} />
       ) : balances ? (
@@ -552,7 +565,6 @@ const newestFirst = (fills: readonly VenueFill[]): VenueFill[] =>
 
 export function FillsTable({
   fills,
-  test,
   symbol,
   tagOf,
   withTotal = false,
@@ -562,7 +574,6 @@ export function FillsTable({
   hidden: hiddenProp,
 }: {
   fills: AsOf<VenueFill[]> | null;
-  test: boolean;
   symbol?: string;
   withTotal?: boolean;
   tagOf?: (clientOrderId: string) => string | undefined;
@@ -596,7 +607,6 @@ export function FillsTable({
   const sorting = useDeskTable('fills', tableRows, FILL_SORT, Boolean(desk) && !groupByOrder);
   return (
     <div data-testid="venue-fills">
-      <TestMark test={test} />
       {tableRows.length === 0 ? (
         (desk?.empty ?? <p className="lt-quiet">{t('No fills')}</p>)
       ) : (
@@ -779,7 +789,6 @@ export function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: 
 
 export function OrdersTable({
   orders,
-  test,
   onCancel,
   finished,
   isPerpetual,
@@ -791,7 +800,6 @@ export function OrdersTable({
   read,
 }: {
   orders: AsOf<VenueOrder[]> | null;
-  test: boolean;
   onCancel: (order: VenueOrder) => void;
   finished?: VenueOrder[];
   isPerpetual?: (symbol: string) => boolean;
@@ -811,7 +819,6 @@ export function OrdersTable({
   if (finished && rows.length === 0) return null;
   return (
     <div data-testid={finished ? 'venue-finished-orders' : 'venue-open-orders'}>
-      <TestMark test={test} />
       {read ? <ReadProblem failure={failure} venueName={read.venueName} /> : null}
       {rows.length === 0 ? (
         failure && !orders ? null : (

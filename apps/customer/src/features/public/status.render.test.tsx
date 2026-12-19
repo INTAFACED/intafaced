@@ -1,35 +1,51 @@
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setDefaultPoller, type Poller } from '../../data/poll';
 import type { Loadable } from '../../data/types';
+import { TestSessionProvider } from '../session';
 import type { MaintenanceWindow, MarketMode, PublishedPostmortem, StatusPage as StatusPageRead } from './status';
-
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
+import { StatusRoom } from './status-room/StatusRoom';
 
 let load: Loadable<MarketMode[]> = { status: 'loading' };
 let maintenanceLoad: Loadable<MaintenanceWindow[]> = { status: 'loading' };
 let pageLoad: Loadable<StatusPageRead> = { status: 'loading' };
 let postmortemLoad: Loadable<PublishedPostmortem[]> = { status: 'loading' };
 const noticesLoad: Loadable<unknown[]> = { status: 'loading' };
-vi.mock('../../data/hooks', () => ({
-  useDataEnv: () => ({ poller: { source: (key: string) => ({ key }) }, api: {}, userId: null }),
-  useSource: (source: { key: string }) =>
-    source.key === 'venue-market-states'
-      ? { status: 'refused', code: 'trade.user_venue_off' }
-      : source.key === 'public-status-maintenance'
-        ? maintenanceLoad
-        : source.key === 'public-status-page'
-          ? pageLoad
-          : source.key === 'public-status-postmortems'
-            ? postmortemLoad
-            : source.key === 'public-status-notices'
-              ? noticesLoad
-              : load,
-}));
 
-import { StatusRoom as StatusPage } from './status-room/StatusRoom';
+const snapshotFor = (key: string): Loadable<unknown> =>
+  key === 'venue-market-states'
+    ? { status: 'refused', code: 'trade.user_venue_off' }
+    : key === 'public-status-maintenance'
+      ? maintenanceLoad
+      : key === 'public-status-page'
+        ? pageLoad
+        : key === 'public-status-postmortems'
+          ? postmortemLoad
+          : key === 'public-status-notices'
+            ? noticesLoad
+            : load;
+
+const testPoller: Poller = {
+  source: ((key: string) => ({
+    subscribe: () => () => undefined,
+    getSnapshot: () => snapshotFor(key),
+  })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
+
+beforeEach(() => setDefaultPoller(testPoller));
+afterEach(() => setDefaultPoller(null));
+
+function StatusPage() {
+  return (
+    <TestSessionProvider value={{ userId: null, api: {} }}>
+      <StatusRoom />
+    </TestSessionProvider>
+  );
+}
 
 describe('/status', () => {
   it('says each reported mode and what it does to orders', () => {

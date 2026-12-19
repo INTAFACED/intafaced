@@ -54,6 +54,13 @@ export function buildSteps(statuses: Record<StepId, StepStatus>): Step[] {
   return STEP_ORDER.map((id) => ({ id, status: statuses[id], href: hrefs[id] }));
 }
 
+export function nextStep(steps: readonly Step[]): Step | undefined {
+  const deposit = steps.find((step) => step.id === 'deposit');
+  const funded = !deposit || deposit.status === 'done';
+  const open = (step: Step) => step.status === 'todo' && (step.id !== 'trade' || funded);
+  return steps.find(open) ?? steps.find((step) => step.status === 'unknown');
+}
+
 export interface Progress {
   done: number;
   total: number;

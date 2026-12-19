@@ -75,106 +75,105 @@ const ACTIVITY = [
   },
 ];
 
-vi.mock('../session/session', () => {
-  const api = {
-    rest: async (path: string, _schema: unknown, opts: { method?: string; body?: unknown } = {}) => {
-      calls.push({ kind: opts.method ?? 'GET', target: path, body: opts.body });
-      if (doorOff) return { ok: false, reason: 'not_mounted', message: 'off', code: 'trade.user_venue_off' };
-      if (path === '/venue/agent-accounts/terms') return { ok: true, data: { ceiling, asset: 'USDC', agentPermission: permission } };
-      if (path === '/venue/agent-accounts' && opts.method !== 'POST') return { ok: true, data: { accounts: [ACCOUNT] } };
-      if (path === '/venue/agent-accounts/connections')
+const api = {
+  rest: async (path: string, _schema: unknown, opts: { method?: string; body?: unknown } = {}) => {
+    if (path === '/venue/status')
+      return doorOff ? { ok: true, data: { enabled: false } } : { ok: true, data: { enabled: true, available: true, chainId: 84532 } };
+    calls.push({ kind: opts.method ?? 'GET', target: path, body: opts.body });
+    if (doorOff) return { ok: false, reason: 'not_mounted', message: 'off', code: 'trade.user_venue_off' };
+    if (path === '/venue/agent-accounts/terms') return { ok: true, data: { ceiling, asset: 'USDC', agentPermission: permission } };
+    if (path === '/venue/agent-accounts' && opts.method !== 'POST') return { ok: true, data: { accounts: [ACCOUNT] } };
+    if (path === '/venue/agent-accounts/connections')
+      return {
+        ok: true,
+        data: {
+          connections: connected ? [{ keyId: KEY_ID, accountId: ACCOUNT.accountId, subAccount: ACCOUNT.subAccount }] : [],
+          revokesWaiting: revokeWaiting ? [{ keyId: KEY_ID, accountId: ACCOUNT.accountId }] : [],
+        },
+      };
+    if (path === '/venue/agent-accounts' && opts.method === 'POST') {
+      const ask = opts.body as { accountId: string; owner: string; cap: string; stepUpApprovalId: string | null };
+      if (ceiling === null)
         return {
-          ok: true,
-          data: {
-            connections: connected ? [{ keyId: KEY_ID, accountId: ACCOUNT.accountId, subAccount: ACCOUNT.subAccount }] : [],
-            revokesWaiting: revokeWaiting ? [{ keyId: KEY_ID, accountId: ACCOUNT.accountId }] : [],
-          },
+          ok: false,
+          reason: 'error',
+          message: 'the owner has published no ceiling for agent accounts, so none can be made',
+          code: 'agents.account_ceiling_unset',
         };
-      if (path === '/venue/agent-accounts' && opts.method === 'POST') {
-        const ask = opts.body as { accountId: string; owner: string; cap: string; stepUpApprovalId: string | null };
-        if (ceiling === null)
-          return {
-            ok: false,
-            reason: 'error',
-            message: 'the owner has published no ceiling for agent accounts, so none can be made',
-            code: 'agents.account_ceiling_unset',
-          };
-        if (Number(ask.cap) > Number(ceiling))
-          return {
-            ok: false,
-            reason: 'error',
-            message: `a cap of ${ask.cap}.00 USDC is above the ceiling of ${ceiling} USDC`,
-            code: 'agents.account_cap_above_ceiling',
-          };
-        if (!ask.stepUpApprovalId)
-          return {
-            ok: false,
-            reason: 'error',
-            message: 'Confirm this with your passkey or authenticator code first: no confirmation was sent',
-            code: 'identity.step_up_required',
-          };
+      if (Number(ask.cap) > Number(ceiling))
         return {
-          ok: true,
-          data: {
-            ...ACCOUNT,
-            accountId: ask.accountId,
-            owner: ask.owner,
-            status: 'opening',
-            subAccount: null,
-            balances: null,
-            next: OPENING_NEXT,
-          },
+          ok: false,
+          reason: 'error',
+          message: `a cap of ${ask.cap}.00 USDC is above the ceiling of ${ceiling} USDC`,
+          code: 'agents.account_cap_above_ceiling',
         };
-      }
-      if (path.endsWith('/abandon'))
-        return abandonAnswers
-          ? {
-              ok: true,
-              data: { ...ACCOUNT, status: 'abandoned', subAccount: subAccountOpened ? ACCOUNT.subAccount : null, balances: null },
-            }
-          : { ok: false, reason: 'unreachable', message: 'Gateway error', code: 'trade.venue_unreachable' };
-      if (path === `/venue/agent-accounts/connections/${KEY_ID}/revoke`)
+      if (!ask.stepUpApprovalId)
         return {
-          ok: true,
-          data: {
-            keyId: KEY_ID,
-            accountId: ACCOUNT.accountId,
-            subAccount: ACCOUNT.subAccount,
-            endedAt: '2026-12-10T00:00:00.000Z',
-            cancels: [],
-            agentKeyDropped: true,
-            agent: { address: '0x00000000000000000000000000000000000000dd', onVenue: true },
-            next: { ...OPENING_NEXT, actionKey: `agent:account:${ACCOUNT.accountId}:revoke`, step: 'revoke_agent' },
-            test: true,
-          },
+          ok: false,
+          reason: 'error',
+          message: 'Confirm this with your passkey or authenticator code first: no confirmation was sent',
+          code: 'identity.step_up_required',
         };
-      if (path === `/venue/agent-accounts/connections/${KEY_ID}/activity`)
-        return { ok: true, data: { keyId: KEY_ID, accountId: ACCOUNT.accountId, asOf: '2026-12-07T13:18:00.000Z', rows: ACTIVITY } };
-      if (path === `/venue/agent-accounts/${ACCOUNT.accountId}/connections`) {
-        connected = true;
-        return { ok: true, data: { keyId: KEY_ID, accountId: ACCOUNT.accountId, subAccount: ACCOUNT.subAccount } };
-      }
-      return { ok: false, reason: 'error', message: 'unexpected' };
-    },
-    query: async (_m: string, procedure: string) => {
-      calls.push({ kind: 'query', target: procedure });
-      if (procedure === 'developerKeys.list') return { ok: true, data: { keys: [] } };
-      return { ok: false, reason: 'error', message: 'unexpected' };
-    },
-    mutate: async (_m: string, procedure: string, input: { scopes: string[]; kind: string }) => {
-      calls.push({ kind: 'mutate', target: procedure, body: input });
-      if (procedure === 'developerKeys.create') {
-        if (input.scopes.includes('trade:withdraw'))
-          return { ok: false, reason: 'error', message: 'An agent key cannot hold …', code: 'auth.agent_scope_forbidden' };
-        return { ok: true, data: { record: RECORD, key: 'ifc_agent_TEST_key', signingSecret: 'TEST_signing_secret', replayed: false } };
-      }
-      return { ok: false, reason: 'error', message: 'unexpected' };
-    },
-    call: async (record: { path: string; kind: 'query' | 'mutation' }, input: { scopes: string[]; kind: string }) =>
-      record.kind === 'query' ? api.query('identity', record.path) : api.mutate('identity', record.path, input),
-  };
-  return { useSession: () => ({ api, userId: 'user-1' }) };
-});
+      return {
+        ok: true,
+        data: {
+          ...ACCOUNT,
+          accountId: ask.accountId,
+          owner: ask.owner,
+          status: 'opening',
+          subAccount: null,
+          balances: null,
+          next: OPENING_NEXT,
+        },
+      };
+    }
+    if (path.endsWith('/abandon'))
+      return abandonAnswers
+        ? {
+            ok: true,
+            data: { ...ACCOUNT, status: 'abandoned', subAccount: subAccountOpened ? ACCOUNT.subAccount : null, balances: null },
+          }
+        : { ok: false, reason: 'unreachable', message: 'Gateway error', code: 'trade.venue_unreachable' };
+    if (path === `/venue/agent-accounts/connections/${KEY_ID}/revoke`)
+      return {
+        ok: true,
+        data: {
+          keyId: KEY_ID,
+          accountId: ACCOUNT.accountId,
+          subAccount: ACCOUNT.subAccount,
+          endedAt: '2026-12-10T00:00:00.000Z',
+          cancels: [],
+          agentKeyDropped: true,
+          agent: { address: '0x00000000000000000000000000000000000000dd', onVenue: true },
+          next: { ...OPENING_NEXT, actionKey: `agent:account:${ACCOUNT.accountId}:revoke`, step: 'revoke_agent' },
+          test: true,
+        },
+      };
+    if (path === `/venue/agent-accounts/connections/${KEY_ID}/activity`)
+      return { ok: true, data: { keyId: KEY_ID, accountId: ACCOUNT.accountId, asOf: '2026-12-07T13:18:00.000Z', rows: ACTIVITY } };
+    if (path === `/venue/agent-accounts/${ACCOUNT.accountId}/connections`) {
+      connected = true;
+      return { ok: true, data: { keyId: KEY_ID, accountId: ACCOUNT.accountId, subAccount: ACCOUNT.subAccount } };
+    }
+    return { ok: false, reason: 'error', message: 'unexpected' };
+  },
+  query: async (_m: string, procedure: string) => {
+    calls.push({ kind: 'query', target: procedure });
+    if (procedure === 'developerKeys.list') return { ok: true, data: { keys: [] } };
+    return { ok: false, reason: 'error', message: 'unexpected' };
+  },
+  mutate: async (_m: string, procedure: string, input: { scopes: string[]; kind: string }) => {
+    calls.push({ kind: 'mutate', target: procedure, body: input });
+    if (procedure === 'developerKeys.create') {
+      if (input.scopes.includes('trade:withdraw'))
+        return { ok: false, reason: 'error', message: 'An agent key cannot hold …', code: 'auth.agent_scope_forbidden' };
+      return { ok: true, data: { record: RECORD, key: 'ifc_agent_TEST_key', signingSecret: 'TEST_signing_secret', replayed: false } };
+    }
+    return { ok: false, reason: 'error', message: 'unexpected' };
+  },
+  call: async (record: { path: string; kind: 'query' | 'mutation' }, input: { scopes: string[]; kind: string }) =>
+    record.kind === 'query' ? api.query('identity', record.path) : api.mutate('identity', record.path, input),
+};
 vi.mock('../session/webauthn', () => ({
   requestPasskeyAssertion: async () => ({ ok: true, data: { id: 'TEST' } }),
 }));
@@ -205,11 +204,7 @@ vi.mock('../protocol/wallet/WalletProvider', () => ({
         }
       : { status: 'disconnected', address: null, wallets: [], problem: null, sign: async () => ({ status: 'rejected' }) },
 }));
-vi.mock('../trade/use-venue-mode', () => ({
-  useVenueMode: () =>
-    doorOff ? { mode: 'off' } : { mode: 'on', status: { enabled: true, available: true, chainId: 84532 }, reload: () => undefined },
-}));
-
+import { TestSessionProvider } from '../session';
 const { AgentConnect } = await import('./AgentConnect');
 
 const settle = () =>
@@ -221,7 +216,13 @@ async function render() {
   const host = document.createElement('div');
   document.body.replaceChildren(host);
   const root = createRoot(host);
-  await act(async () => root.render(<AgentConnect />));
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={{ api, userId: 'user-1' }}>
+        <AgentConnect />
+      </TestSessionProvider>,
+    ),
+  );
   await settle();
   return host;
 }

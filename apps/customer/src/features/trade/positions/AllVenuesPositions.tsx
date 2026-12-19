@@ -23,7 +23,7 @@ import {
 } from '../venue-api';
 import { isNotOffered, type VenueSubAccountAsset } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { AsOfLine, Known, OutcomeLine, TestMark } from '../venue/volt/VoltVenue';
+import { AsOfLine, Known, OutcomeLine } from '../venue/volt/VoltVenue';
 import { keepsDraft, knownText, useTradingAddress, useVenueApi, type ActionResult, type RunAction } from '../venue/VenueKit';
 import { venueCopy } from '../venue/venue-copy';
 import {
@@ -186,7 +186,6 @@ function Room({ owner, status, run }: { owner: string; status: VenueUp; run: Run
             fillsOf={fillsOf}
             run={run}
             onDone={reload}
-            test={status.test}
             builder={status.builder}
             closeSlippageBps={status.closeSlippageBps ?? null}
             desk={{ id: status.venue.id, name: status.venue.displayName }}
@@ -307,7 +306,6 @@ function AllPositions({
   fillsOf,
   run,
   onDone,
-  test,
   builder,
   closeSlippageBps,
   desk,
@@ -319,7 +317,6 @@ function AllPositions({
   fillsOf: (venueId: string) => VenueFill[] | null;
   run: RunAction;
   onDone: () => void;
-  test: boolean;
   builder: VenueUp['builder'];
   closeSlippageBps: number | null;
   desk: { id: string; name: string };
@@ -334,9 +331,7 @@ function AllPositions({
   const [liquidation, setLiquidation] = useState<{ venue: Venue; symbol: string } | null>(null);
   return (
     <section className="lt-stack" aria-label={t('allTitle')} data-testid="positions-all">
-      <h2>
-        {t('allTitle')} <TestMark test={test} />
-      </h2>
+      <h2>{t('allTitle')}</h2>
       {(reads ?? []).map((r) =>
         r.venue.down !== null ? (
           <p key={r.venue.id} className="lt-refusal" role="alert" data-venue-down={r.venue.id}>

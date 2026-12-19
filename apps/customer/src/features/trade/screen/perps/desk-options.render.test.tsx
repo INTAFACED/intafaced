@@ -6,6 +6,8 @@ import { testChain, testPolicyLive } from '../options/fixtures';
 import { useRef, useState } from 'react';
 import type { VenueMarket } from '../../venue-api';
 import { DeskSettingsProvider, type DeskSettingsValue } from './desk-settings';
+import { setDefaultPoller, type Poller } from '../../../../data/poll';
+import { TestSessionProvider } from '../../../session';
 import { OptionChain, OptionPayoff, type ChainKept } from './DeskOptions';
 import { useDeskOptions } from './options-state';
 
@@ -14,17 +16,29 @@ import { useDeskOptions } from './options-state';
 const ready = vi.hoisted(() => <T,>(data: T) => ({ status: 'ready' as const, asOf: 1_797_000_000_000, data }));
 const quotes = vi.hoisted(() => new Map<string, unknown>());
 const api = vi.hoisted(() => ({ preview: vi.fn(), place: vi.fn(), cancel: vi.fn(), order: vi.fn(), reconcile: vi.fn() }));
+const PAPER_ACCOUNT = { asset: 'USDC', startBalance: '100000', cash: '100000', held: '0', buyingPower: '100000', paper: true as const };
+const paperAccount = vi.hoisted(() => ({ read: null as unknown }));
 vi.mock('../options/data', () => ({
+  usePaperOptionsAccount: () => paperAccount.read,
   useOptionsPolicy: () => ready(testPolicyLive),
   useOptionMarkets: () => ready(testChain),
   useOptionQuotes: () => quotes,
   useOptionOrders: () => ({ open: ready([]), closed: ready([]) }),
 }));
-vi.mock('../../../../data', async (original) => ({
-  ...(await original<typeof import('../../../../data')>()),
-  useVenueTickers: () => ({ status: 'empty' }),
-}));
 vi.mock('../desk/data', () => ({ useDeskApi: () => api, useRefreshPrivate: () => () => undefined }));
+const EMPTY = { status: 'empty' as const };
+const LOADING = { status: 'loading' as const };
+const testPoller: Poller = {
+  source: ((key: string) => ({
+    subscribe: () => () => undefined,
+    getSnapshot: () => (key === 'venue-tickers' ? EMPTY : LOADING),
+  })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
+const sessionApi = { rest: () => new Promise(() => undefined) };
 vi.mock('../rooms/write', async (original) => ({
   ...(await original<typeof import('../rooms/write')>()),
   useRoomWriter: () => ({
@@ -56,29 +70,33 @@ function Desk({
   const layer = useRef<HTMLDivElement>(null);
   const [bar, setBar] = useState<HTMLElement | null>(null);
   return (
-    <DeskSettingsProvider value={{ record: { status: 'ready', value: kept }, change: vi.fn() }}>
-      <div ref={layer} data-testid="desk">
-        <span ref={setBar} />
-        <div data-testid="chain">
-          <OptionChain options={options} under={under(base)} choose={choose} bar={bar} layer={layer} kept={chain} keep={keep} />
+    <TestSessionProvider value={{ userId: null, api: sessionApi }}>
+      <DeskSettingsProvider value={{ record: { status: 'ready', value: kept }, change: vi.fn() }}>
+        <div ref={layer} data-testid="desk">
+          <span ref={setBar} />
+          <div data-testid="chain">
+            <OptionChain options={options} under={under(base)} choose={choose} bar={bar} layer={layer} kept={chain} keep={keep} />
+          </div>
+          <div data-testid="payoff">
+            <OptionPayoff options={options} />
+          </div>
         </div>
-        <div data-testid="payoff">
-          <OptionPayoff options={options} />
-        </div>
-      </div>
-    </DeskSettingsProvider>
+      </DeskSettingsProvider>
+    </TestSessionProvider>
   );
 }
 
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  setDefaultPoller(testPoller);
   vi.setSystemTime(new Date('2026-12-03T00:00:00Z'));
   api.preview.mockReset().mockResolvedValue({
     ok: true,
     data: { orderable: true, refusals: [], estimatedFee: '0', feeAsset: 'USDT', holdAmount: '0', holdAsset: 'USDT' },
   });
   api.place.mockReset().mockResolvedValue({ ok: true, data: {} });
+  paperAccount.read = ready(PAPER_ACCOUNT);
   choose.mockReset();
   quotes.clear();
   host = document.createElement('div');
@@ -89,6 +107,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  setDefaultPoller(null);
   vi.useRealTimers();
 });
 
@@ -155,23 +174,23 @@ describe("the perp desk's Options layout", () => {
   it('a paper contract: every figure says TEST, its payoff follows the ticket, and its order is reviewed and placed', async () => {
     expect(part('payoff').textContent).toBe('Pick a contract in the chain to see its payoff at expiry.');
     await trade('TEST-BTC-25DEC26-60000-C');
-    expect(row('TEST-BTC-25DEC26-60000-C')!.textContent).toContain('60,000 TEST');
+    expect(row('TEST-BTC-25DEC26-60000-C')!.textContent).toContain('60,000 DEMO');
     expect(part('payoff').textContent).toContain('Enter a size and a limit price');
-    expect(part(TICKET).textContent).toContain('0.1 BTC TEST a contract');
+    expect(part(TICKET).textContent).toContain('0.1 BTC DEMO a contract');
     await type('Size in contracts', '1');
     await type('Limit price', '500');
     const payoff = Object.fromEntries(
       [...part('payoff').querySelectorAll('dl > div')].map((r) => [r.querySelector('dt')!.textContent, r.querySelector('dd')!.textContent]),
     );
     expect(payoff).toEqual({
-      'Net price': 'You pay 50 TEST',
+      'Net price': 'You pay 50 DEMO',
       'Best result': 'Unlimited',
-      'Worst result': '−50 TEST',
-      'Break-even': '60,500 TEST',
+      'Worst result': '−50 DEMO',
+      'Break-even': '60,500 DEMO',
     });
     await click(button('Review order'));
     expect(api.preview).toHaveBeenCalledTimes(1);
-    expect(part(TICKET).textContent).toContain('50 USDT TEST');
+    expect(part(TICKET).textContent).toContain('50 USDT DEMO');
     await click(button('Place order'));
     await act(
       async () =>
@@ -181,19 +200,71 @@ describe("the perp desk's Options layout", () => {
     expect(api.place.mock.calls[0]![0]).toMatchObject({ symbol: 'TEST-BTC-25DEC26-60000-C', side: 'buy', amount: '1', price: '500' });
   });
 
+  // Catches: the ticket telling a paper buyer nothing is held while svc-trade holds the cost from their paper balance; the preview's own hold reads 0 for a paper market, so only the drawn rows show it.
+  it('a paper ticket shows its buying power, what the order uses of it and the total, before and in its review', async () => {
+    paperAccount.read = ready({ ...PAPER_ACCOUNT, cash: '1000', held: '200', buyingPower: '800' });
+    await trade('TEST-BTC-25DEC26-60000-C');
+    await type('Size in contracts', '2');
+    await type('Limit price', '500');
+    const rows = () =>
+      Object.fromEntries(
+        [...part('perps-option-buying-power').querySelectorAll('dl > div')].map((r) => [
+          r.querySelector('dt')!.textContent,
+          r.querySelector('dd')!.textContent,
+        ]),
+      );
+    expect(rows()).toEqual({
+      'Paper buying power': '800 USDC DEMO',
+      'This order uses': '100 USDC DEMO',
+      'Buying power after': '700 USDC DEMO',
+      'Total cost': '100 USDC DEMO',
+    });
+    await click(button('Review order'));
+    expect(part(TICKET).textContent).toContain('This order uses100 USDC DEMO');
+    expect(part(TICKET).textContent).not.toContain('nothing is held');
+    await click(button('Place order'));
+    const confirm = host.querySelector('[role="alertdialog"]')!;
+    expect(confirm.textContent).toContain('It uses 100 USDC DEMO of your paper buying power.');
+  });
+
+  // Catches: an unaffordable paper buy offered for review and refused only after it is sent; no other test draws the ticket with a low balance.
+  it('a paper buy above its buying power is refused by name, with nothing reviewed or sent', async () => {
+    paperAccount.read = ready({ ...PAPER_ACCOUNT, cash: '100', held: '60', buyingPower: '40' });
+    await trade('TEST-BTC-25DEC26-60000-C');
+    await type('Size in contracts', '1');
+    await type('Limit price', '500');
+    expect(part(TICKET).textContent).toContain('You don’t have enough paper buying power to place this order.');
+    expect(button('Review order')!.disabled).toBe(true);
+    await click(button('Review order'));
+    expect(api.preview).not.toHaveBeenCalled();
+    await click(button('Sell'));
+    expect(part(TICKET).textContent).not.toContain('enough paper buying power');
+  });
+
+  // Catches: a ticket that takes a paper order while the starting balance is blank, which svc-trade refuses; the test stacks always set it, so no browser test meets it.
+  it('a blank paper starting amount refuses every paper order by name', async () => {
+    paperAccount.read = { status: 'refused', code: 'trade.paper_options_balance_unset' };
+    await trade('TEST-BTC-25DEC26-60000-C');
+    await type('Size in contracts', '1');
+    await type('Limit price', '500');
+    expect(part(TICKET).textContent).toContain('the paper starting balance is not set');
+    expect(button('Review order')!.disabled).toBe(true);
+    expect(host.querySelector('[data-testid="perps-option-buying-power"]')).toBeNull();
+  });
+
   it("lists the market's contracts by strike around its price, for the type and expiry picked", async () => {
-    expect(strikes()).toEqual(['80,000 TEST', '70,000 TEST', '65,000', '61,000', '60,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    expect(strikes()).toEqual(['80,000 DEMO', '70,000 DEMO', '65,000', '61,000', '60,000 DEMO', 'TEST-BTC-NOTERMS-C']);
     await click(host.querySelector('[aria-label="Sort by strike"]'));
-    expect(strikes()).toEqual(['60,000 TEST', '61,000', '65,000', '70,000 TEST', '80,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    expect(strikes()).toEqual(['60,000 DEMO', '61,000', '65,000', '70,000 DEMO', '80,000 DEMO', 'TEST-BTC-NOTERMS-C']);
     await click(choice('Put'));
-    expect(strikes()).toEqual(['60,000 TEST', '61,000', '70,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    expect(strikes()).toEqual(['60,000 DEMO', '61,000', '70,000 DEMO', 'TEST-BTC-NOTERMS-C']);
     const expiry = part('chain').querySelector('select')!;
     expect([...expiry.options].map((one) => one.value)).toEqual(['2026-12-25', '2027-03-26']);
     await act(async () => {
       expiry.value = '2027-03-26';
       expiry.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    expect(strikes()).toEqual(['61,000', '65,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    expect(strikes()).toEqual(['61,000', '65,000 DEMO', 'TEST-BTC-NOTERMS-C']);
   });
 
   it('J-12921 names each expiry as the redesign\'s list does (S02, "Exp Dec 4 (5D)"): its date, the year only when it isn\'t this one, its days left, and Today on the day itself', () => {
@@ -222,12 +293,12 @@ describe("the perp desk's Options layout", () => {
       test: true,
     });
     act(() => root.render(<Desk />));
-    expect(cells()).toEqual(['312 TEST', '845 TEST', '21.8% TEST', '−0.4330 TEST', '1,890 TEST']);
-    expect(part('chain').textContent).toContain('Figures marked TEST are illustrative');
+    expect(cells()).toEqual(['312 DEMO', '845 DEMO', '21.8% DEMO', '−0.4330 DEMO', '1,890 DEMO']);
+    expect(part('chain').textContent).toContain('Figures marked DEMO are illustrative');
     await click(choice('Sell'));
-    expect(cells()).toEqual(['312 TEST', '845 TEST', '78.1% TEST', '−0.4330 TEST', '1,830 TEST']);
+    expect(cells()).toEqual(['312 DEMO', '845 DEMO', '78.1% DEMO', '−0.4330 DEMO', '1,830 DEMO']);
     await click(row(contract)!.querySelector('button'));
-    expect(part('chain').textContent).toContain('Implied volatility 54% TEST');
+    expect(part('chain').textContent).toContain('Implied volatility 54% DEMO');
   });
 
   it("a contract an outside market quotes shows that market's figures unlabelled, and the chain names the market and the read (#13946)", () => {
@@ -303,7 +374,7 @@ describe("the perp desk's Options layout", () => {
     await click(row(contract)!.querySelector('.chain-strike'));
     const typed = () => [...part(TICKET).querySelectorAll<HTMLInputElement>('.lo-input')].map((input) => input.value);
     expect(typed()).toEqual(['1', '1890']);
-    expect(part('perps-option-quote').textContent).toBe('Mark 1,860 TEST · Ask 1,890 TEST');
+    expect(part('perps-option-quote').textContent).toBe('Mark 1,860 DEMO · Ask 1,890 DEMO');
     await click(host.querySelector('[aria-label="Close the option ticket"]'));
     for (const key of ['Enter', ' ']) {
       await act(async () => void row('TEST-BTC-25DEC26-70000-C')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
@@ -320,7 +391,7 @@ describe("the perp desk's Options layout", () => {
     await click(choice('Sell'));
     await act(async () => void row(contract)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     expect(typed()).toEqual(['1', '1830']);
-    expect(part('perps-option-quote').textContent).toBe('Mark 1,860 TEST · Bid 1,830 TEST');
+    expect(part('perps-option-quote').textContent).toBe('Mark 1,860 DEMO · Bid 1,830 DEMO');
   });
 
   it("the ticket's Buy/Sell moves an untouched price to the new side's quote, as the chain's does; a typed price stays (#13060)", async () => {
@@ -332,7 +403,7 @@ describe("the perp desk's Options layout", () => {
     expect(typed()).toEqual(['1', '2.10']);
     await click(button('Sell'));
     expect(typed()).toEqual(['1', '1.95']);
-    expect(part('perps-option-quote').textContent).toBe('Mark 2.025 TEST · Bid 1.95 TEST');
+    expect(part('perps-option-quote').textContent).toBe('Mark 2.025 DEMO · Bid 1.95 DEMO');
     await click(button('Buy'));
     expect(typed()).toEqual(['1', '2.10']);
     await click(choice('Sell'));
@@ -374,6 +445,21 @@ describe("the perp desk's Options layout", () => {
     await trade('TEST-BTC-25DEC26-70000-C');
     expect(typed()).toEqual(['1', '']);
   });
+
+  // Catches: the returns view losing the size and price once the ticket closes (the entry moved into the ticket's own
+  // state), or the ticket no longer closing on a press outside it, which the journey's open-ticket reads rely on; the
+  // other cases here never close the ticket by a press outside it.
+  it("a press on the chain's Simulated returns, outside the open ticket, closes the ticket; the returns keep what it held", async () => {
+    await trade('TEST-BTC-25DEC26-60000-C');
+    await type('Size in contracts', '1');
+    await type('Limit price', '500');
+    const returns = choice('Simulated returns', host)!;
+    await act(async () => void returns.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true })));
+    await click(returns);
+    expect(host.querySelector(`[data-testid="${TICKET}"]`)).toBeNull();
+    expect(chosen('Simulated returns', host)).toBe(true);
+    expect(part('chain').textContent).toContain('You pay 50 DEMO');
+  });
 });
 
 describe("the Options chain's choices, kept in its panel's settings", () => {
@@ -405,16 +491,16 @@ describe("the Options chain's choices, kept in its panel's settings", () => {
     await click(choice('Put'));
     await pickExpiry('2027-03-26');
     await click(host.querySelector('[aria-label="Sort by strike"]'));
-    expect(strikes()).toEqual(['61,000', '65,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    expect(strikes()).toEqual(['61,000', '65,000 DEMO', 'TEST-BTC-NOTERMS-C']);
     remount();
-    expect(strikes()).toEqual(['61,000', '65,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    expect(strikes()).toEqual(['61,000', '65,000 DEMO', 'TEST-BTC-NOTERMS-C']);
     expect(chosen('Put')).toBe(true);
     expect(part('chain').querySelector('select')!.value).toBe('2027-03-26');
     await click(choice('Orders', host));
     remount();
     expect(view()).toBe('Orders');
     await click(choice('Chain', host));
-    expect(strikes()).toEqual(['61,000', '65,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    expect(strikes()).toEqual(['61,000', '65,000 DEMO', 'TEST-BTC-NOTERMS-C']);
   });
 
   it('a second panel keeps its own; an expiry no longer listed, or settings that do not read, start as before', async () => {
@@ -430,6 +516,6 @@ describe("the Options chain's choices, kept in its panel's settings", () => {
     expect(part('chain').querySelector('select')!.value).toBe('2026-12-25');
     expect(chosen('Put')).toBe(true);
     remount('option-chain-2');
-    expect(strikes()).toEqual(['80,000 TEST', '70,000 TEST', '65,000', '61,000', '60,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    expect(strikes()).toEqual(['80,000 DEMO', '70,000 DEMO', '65,000', '61,000', '60,000 DEMO', 'TEST-BTC-NOTERMS-C']);
   });
 });

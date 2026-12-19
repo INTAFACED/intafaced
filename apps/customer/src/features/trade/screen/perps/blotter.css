@@ -167,6 +167,15 @@
   position: relative;
   padding: 0;
 }
+/* History in a panel: the closed positions scroll in their own region, leaving the panel 17rem under it for the fills'
+   heading and the newest fills (at least the region's headings and one row stay), so the fills that make up the newest
+   result show under it however long the list of closed positions grows. */
+@container room (min-width: 600px) {
+  .pd-panel-body .pd-blotter [data-testid='venue-history'] > .lt-table-view > .lt-table-scroll {
+    max-block-size: max(5rem, 100cqb - 17rem);
+    overflow-y: auto;
+  }
+}
 
 /* The redesign's rows (issue 12900): figures in columns of their own width, 40px high, the keys after the figures. A panel
    wide enough for all of them draws each position on one line; a narrower one wraps them (below). A phone stacks each row
@@ -400,24 +409,9 @@
   }
 }
 
-/* A panel wide enough holds its TEST mark beside its title. */
-@container blotter (min-width: 28rem) {
-  .pd-blotter [data-testid='venue-positions'] > [data-testid='venue-test'] {
-    position: absolute;
-    inset-block-start: 0.3125rem;
-    inset-inline-end: 0;
-  }
-}
-/* A narrow panel's TEST mark ends the title's line too, in the room the kit's title tabs leave. */
 @container blotter (max-width: 28rem) {
   [data-type='positions'] .pd-blotter > :first-child {
     padding-block-start: 1.375rem;
-  }
-  .pd-blotter [data-testid='venue-positions'] > [data-testid='venue-test'] {
-    position: absolute;
-    inset-block-start: 1.6875rem;
-    inset-inline-end: -0.5rem;
-    padding-inline: 0.1875rem;
   }
 }
 
@@ -460,21 +454,15 @@
 }
 
 /* The docked desk's positions open on their plain title, as every desk panel's (issue 14361), their lists' tabs under it,
-   and the TEST mark ends the title's line: its 22px middle on the title's 27px line, 16px under the head. */
+   16px under the head. */
 [data-type='positions'] .pd-blotter[data-lit-segmented='tabs-line'] > .widget-title {
   padding-block-start: 0;
 }
-.pd-blotter[data-lit-segmented='tabs-line'] [data-testid='venue-positions'] > [data-testid='venue-test'] {
-  inset-block-start: 1.15625rem;
-}
 /* A panel too short for a title, its tabs and two positions (Chart focus's strip under the chart) keeps its tabs as its
-   top line, as before, so its positions stay in view; the TEST mark ends the tabs' line. */
+   top line, as before, so its positions stay in view. */
 @container positions (height < 14rem) {
   [data-type='positions'] .pd-blotter[data-lit-segmented='tabs-line'] > .widget-title {
     display: none;
-  }
-  .pd-blotter[data-lit-segmented='tabs-line'] [data-testid='venue-positions'] > [data-testid='venue-test'] {
-    inset-block-start: 0.3125rem;
   }
 }
 
@@ -519,4 +507,12 @@
   font-size: var(--lit-type-body-size);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* The Funding tab's now-figures (rate, next period, premium, interest, cap and the mark and index the rate was built
+   from) in tight rows, as the option panels keep theirs, so a desk panel shows all of them without scrolling; at the
+   kit's full row height the mark and index fell under the panel's edge on a 900-pixel window (J-derivatives-08 #1). */
+.pd-blotter [data-testid='venue-funding-now'] .lt-kv > div {
+  min-block-size: 0;
+  padding-block: 0.21875rem;
 }

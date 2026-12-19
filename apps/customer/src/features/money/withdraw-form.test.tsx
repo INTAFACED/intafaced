@@ -1,32 +1,30 @@
-import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Resource } from '../../shared/resource';
+import { renderToStaticMarkup as rawRender } from 'react-dom/server';
+import type { ReactNode } from 'react';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { TestResourceProvider, type Resource } from '../../shared/resource';
+import { TestSessionProvider } from '../session';
 import type { Destination, WithdrawAsset } from './contracts';
-
-type Held = { assets: { assetId: string; available: string }[]; spaces: never[]; holdings: never[] };
-let resource: Resource<Held> = { status: 'loading' };
-vi.mock('./holdings', () => ({ useHoldings: () => ({ resource, reload: () => undefined }) }));
-let book: Resource<Destination[]> = { status: 'loading' };
-let networks: Resource<WithdrawAsset[]> = { status: 'loading' };
-vi.mock('./components', async (original) => {
-  const real = await original<typeof import('./components')>();
-  const useBankRead = (procedure: string) => ({
-    resource: procedure === 'ramps.destinations.networks' ? networks : book,
-    reload: () => undefined,
-  });
-  return { ...real, useBankRead, useBankRecord: (record: { path: string }) => useBankRead(record.path) };
-});
-vi.mock('../session', async (original) => ({
-  ...(await original<typeof import('../session')>()),
-  useSession: () => ({ userId: 'u1', api: {} }),
-}));
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 import { WithdrawForm } from './WithdrawForm';
 import { AddressBook, AddressTable, WithdrawalAddresses, readinessWords } from './WithdrawalAddresses';
 import { withdrawalCopy } from './withdrawal-copy';
+
+type Held = { assets: { assetId: string; available: string }[]; spaces: never[]; holdings: never[] };
+let resource: Resource<Held> = { status: 'loading' };
+let book: Resource<Destination[]> = { status: 'loading' };
+let networks: Resource<WithdrawAsset[]> = { status: 'loading' };
+const resourceOverride = (_load: unknown, key: string) => {
+  const reload = () => undefined;
+  if (key.endsWith(':holdings')) return { resource, reload };
+  if (key.includes(':ramps.destinations.networks:')) return { resource: networks, reload };
+  if (key.includes(':ramps.destinations.list:')) return { resource: book, reload };
+  return { resource: { status: 'loading' as const }, reload };
+};
+const renderToStaticMarkup = (node: ReactNode) =>
+  rawRender(
+    <TestSessionProvider value={{ userId: 'u1', api: {} }}>
+      <TestResourceProvider value={resourceOverride as never}>{node}</TestResourceProvider>
+    </TestSessionProvider>,
+  );
 
 const ready = (...assets: Held['assets']): Resource<Held> => ({ status: 'ready', data: { assets, spaces: [], holdings: [] } });
 const off = (html: string, label: string) => expect(html).toMatch(new RegExp(`<button[^>]*disabled[^>]*>${label}</button>`));

@@ -18,8 +18,13 @@ export default ({
 }) => ({
   name: 'edge',
   env: () => {
+    const shared = c('svc-edge', PORTS.edge);
+    delete shared.EDGE_PRINCIPAL_PUBLIC_KEY;
+    delete shared.EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS;
     const env = {
-      ...c('svc-edge', PORTS.edge),
+      ...shared,
+      EDGE_PRINCIPAL_PRIVATE_KEY: secrets.edgePrincipalPrivateKey,
+      EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: '30',
       IDENTITY_OWNERSHIP_SECRET: secrets.edgeAuthority,
       EDGE_ALLOWED_ORIGINS: `${CUSTOMER_ORIGIN},${CUSTOMER_LOCALHOST_ORIGIN},${INVITATION_ORIGIN}`,
       EDGE_RATE_LIMIT_ENABLED: 'true',
