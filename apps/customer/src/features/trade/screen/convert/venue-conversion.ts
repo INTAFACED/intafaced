@@ -15,7 +15,7 @@ import { venueConvertCopy } from './venue-convert-copy';
 
 export type SentOrder = { at: string; side: 'buy' | 'sell'; from: string; to: string; amount: string };
 export type Unconfirmed = { actionKey: string; venueClientOrderId: string; sent?: SentOrder; limit?: true };
-export type NotFilled = { detail: string; at: string; quote: ConvertQuote | null };
+export type NotFilled = { detail: string; at: string; quote: ConvertQuote | null; sent?: SentOrder; coinKept: string | null };
 export type QuoteState =
   | { state: 'idle' }
   | { state: 'asking' }
@@ -208,7 +208,12 @@ export function useVenueConversion(owner: string, status: VenueUp) {
           sent: { at: new Date().toISOString(), side, from, to, amount: spend },
         });
       if (!result.outcome.accepted)
-        return setNotFilled({ detail: result.outcome.refusal.detail, at: new Date().toISOString(), quote: shown });
+        return setNotFilled({
+          detail: result.outcome.refusal.detail,
+          at: new Date().toISOString(),
+          quote: shown,
+          coinKept: shown.cashLeg?.coin ?? null,
+        });
       setDone({ actionKey: prepared.data.actionKey, order: (result.outcome.order as VenueOrder | null) ?? null });
       account.reload();
     } finally {
@@ -256,7 +261,24 @@ export function useVenueConversion(owner: string, status: VenueUp) {
     try {
       const read = await venue.orderByClientId(owner, unknown.venueClientOrderId);
       if (!read.ok) return setCheckNote(t('Check failed', { detail: read.message }));
-      if (!read.data.value) return setCheckNote(t('Not on venue'));
+      if (!read.data.value) {
+        const resolved = await convert.resolveUnanswered(unknown.actionKey);
+        if (!resolved.ok) return setCheckNote(t('Check failed', { detail: resolved.message }));
+        const { state, detail, coinKept } = resolved.data;
+        if (state === 'waiting') return setCheckNote(t('Not on venue'));
+        if (state !== 'accepted') {
+          setNotFilled({
+            detail: state === 'refused' && detail ? detail : t('Never arrived'),
+            at: new Date().toISOString(),
+            quote: null,
+            sent: unknown.sent,
+            coinKept,
+          });
+          setUnknown(null);
+          account.reload();
+          return;
+        }
+      }
       if (unknown.limit) setLimitDone({ order: read.data.value, venueClientOrderId: unknown.venueClientOrderId });
       else setDone({ actionKey: unknown.actionKey, order: read.data.value });
       setUnknown(null);

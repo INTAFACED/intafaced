@@ -75,6 +75,13 @@ const order = (state: string) => ({
 const down = { ok: false, reason: 'network', message: 'TEST the venue gave no answer' };
 let status: VenueUp = STATUS;
 let onVenue: ReturnType<typeof order> | null = null;
+let resolved: 'waiting' | 'never_arrived' = 'waiting';
+const resolves: string[] = [];
+const call = (record: { name: string }, input: { actionKey: string }) => {
+  if (record.name !== 'trade.venueConvert.resolveUnanswered') return new Promise(() => undefined);
+  resolves.push(input.actionKey);
+  return Promise.resolve({ ok: true, data: { state: resolved, detail: null, coinKept: null } });
+};
 
 const venueApi = {
   bestPrices: () =>
@@ -154,6 +161,8 @@ beforeEach(() => {
   market = { ask: '1', role: 'maker', fee: '0.01', down: false };
   answers = [];
   onVenue = null;
+  resolved = 'waiting';
+  resolves.length = 0;
   previews.length = 0;
   prepares.length = 0;
   submits.length = 0;
@@ -220,7 +229,7 @@ async function openForm() {
               openOrders: { data: { value: [] }, failure: null, reload: () => undefined },
             }}
           >
-            <TestSessionProvider value={{ userId: 'u-test', api: { rest } }}>
+            <TestSessionProvider value={{ userId: 'u-test', api: { rest, call } }}>
               <ConvertScreen path="/trade/convert" search="" params={{}} />
             </TestSessionProvider>
           </TestVenueProvider>
@@ -229,6 +238,9 @@ async function openForm() {
     ),
   );
   await press('Limit');
+  await fillForm();
+}
+async function fillForm() {
   await fill(host.querySelector('dialog .app-tradesheet__entry input') as HTMLInputElement, '20');
   await fill(
     [...host.querySelectorAll<HTMLInputElement>('dialog input')].find(
@@ -366,6 +378,31 @@ describe('A limit convert on the venue opens a review before anything is sent (p
     await press('Check order');
     expect(byTest('cvt-limit-result')?.textContent).toContain('Resting on the venue');
     expect(submits).toHaveLength(1);
+  });
+
+  // Catches: an order that never reached the venue holds the sheet on "Check order" for good, so nothing can be bought or
+  // sold there again; or the next try goes out under the key of the lost one, which answers only for that one.
+  it('opens the form again once a lost order can no longer arrive, and the next one has a key of its own', async () => {
+    answers = ['lost', 'accepted'];
+    await openReview();
+    await press('Place limit convert');
+    await press('Check order');
+    expect(byTest('cvt-unknown')?.textContent).toContain('Nothing was sent again');
+    resolved = 'never_arrived';
+    await press('Check order');
+    expect(resolves).toEqual([submits[0], submits[0]]);
+    expect(byTest('cvt-unknown')).toBeNull();
+    expect(byTest('cvt-message')?.textContent).toContain('never reached the trading venue');
+    expect(byTest('cvt-message')?.textContent).toContain('Nothing was bought or sold');
+    expect(byTest('cvt-message')?.textContent).toContain('20.00 USDC');
+    expect(submits).toHaveLength(1);
+    await press('Try again');
+    await fillForm();
+    await press('Review limit convert');
+    await pass(800);
+    await press('Place limit convert');
+    expect(submits).toHaveLength(2);
+    expect(new Set(prepares.map((p) => p.limitKey)).size).toBe(2);
   });
 
   // Catches: after the venue refused, the same key is used again, so every new try answers with the old refusal.
