@@ -1,4 +1,4 @@
-import { node, openDesk, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
+import { connectDeskWallet, deskRoles, keepOwnDesk, node, openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 
@@ -21,17 +21,19 @@ const look = (key) =>
       fade: css.transitionDuration.split(',').some((d) => Number.parseFloat(d) > 0),
     };
   });
-const SQUARE = { tag: 'BUTTON', size: [32, 32], icon: [16, 16], padding: [8, 8, 8, 8], radius: '4px', filled: true, fade: false };
+const square = ({ control, corner }) => ({ tag: 'BUTTON', size: [control, control], radius: `${corner}px`, filled: true, fade: false });
 
-test('desk at 1710x985: the book and the ladder panel each have the redesign’s 32px Flatten square in their head', async ({ page }) => {
+test('desk at 1710x985: the book and the ladder panel each have a Flatten square in their head', async ({ page }) => {
   await page.setViewportSize({ width: 1710, height: 985 });
   await prepareDemoPage(page, {
     signedIn: true,
     node: node.url,
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
+  await keepOwnDesk(page);
   await page.goto('/trade/perps');
   await connectDeskWallet(page);
+  const roles = await deskRoles(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
   const column = page.getByTestId('perps-chart').getByTestId('venue-book-tape');
@@ -43,7 +45,7 @@ test('desk at 1710x985: the book and the ladder panel each have the redesign’s
   await expect(key).toHaveAccessibleName(/^Hold to review closing everything on \S+$/);
   await page.mouse.move(1, 1);
   const rest = await look(key);
-  expect(rest).toEqual(SQUARE);
+  expect(rest).toMatchObject(square(roles));
   await key.hover();
   const over = await key.evaluate((el) => `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).backgroundImage}`);
   await page.mouse.move(1, 1);
@@ -58,7 +60,7 @@ test('desk at 1710x985: the book and the ladder panel each have the redesign’s
   if (process.env.PERPS_FIT_SHOTS) await panel.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/ladder-head-flatten-1710.png` });
   const ladderKey = panel.getByTestId('perps-book-head-flatten');
   await page.mouse.move(1, 1);
-  expect(await look(ladderKey)).toEqual(SQUARE);
+  expect(await look(ladderKey)).toMatchObject(square(roles));
   const place = await panel.evaluate((root) => {
     const box = (id) => root.querySelector(`[data-testid="${id}"]`).getBoundingClientRect();
     const k = box('perps-book-head-flatten');

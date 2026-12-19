@@ -13,7 +13,7 @@ test('desk at 1440x900 and 1710x985: the chart fills its panel until the book fi
   expect((await chart.getByTestId('pc-host').boundingBox()).width).toBeGreaterThanOrEqual((await chart.boundingBox()).width - 2);
   for (const [id, title] of [
     ['perps-orders', page.getByTestId('perps-orders').locator('.widget-title')],
-    ['perps-blotter', page.getByTestId('perps-blotter').getByRole('heading', { name: 'Positions', exact: true })],
+    ['perps-blotter', page.getByTestId('perps-blotter').locator('.pd-blotter > .lit-segmented > button').first()],
   ]) {
     const panel = page.getByTestId(id);
     await expect(panel.getByTestId('venue-test')).toHaveCount(0);
@@ -31,6 +31,8 @@ test('desk at 1440x900 and 1710x985: the chart fills its panel until the book fi
     const bound = (await tabs.count()) ? 112 + 30 : 112;
     expect(head.y - (await panel.boundingBox()).y, `${id}: where its table starts`).toBeLessThanOrEqual(bound);
   }
+
+  await expect(page.getByTestId('perps-blotter').getByRole('heading', { name: 'Positions', exact: true })).toBeAttached();
 
   await page.setViewportSize({ width: 1710, height: 985 });
   await expect(book).toBeVisible();

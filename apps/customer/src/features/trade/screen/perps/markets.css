@@ -75,7 +75,7 @@
   border-block-end: 0;
   color: var(--lit-text-2);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   white-space: nowrap;
 }
 .pdm-table .lt-table tbody td {
@@ -202,7 +202,7 @@
   .pdm-table .lt-market-full {
     color: var(--lit-text-1);
     font-size: var(--lit-type-body-size);
-    font-weight: 700;
+    font-weight: var(--ds-w-strong, 700);
   }
   /* In a narrow column (a 1440 window's quarter) the market keeps the table's smaller words, so Volume still lies whole
      in view with nothing scrolled; wider, the redesign's 13px. */
@@ -335,7 +335,7 @@
   padding-inline: 0.5234375rem;
   color: var(--lit-text-1);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 .pdm-group-note {
   font-weight: 400;

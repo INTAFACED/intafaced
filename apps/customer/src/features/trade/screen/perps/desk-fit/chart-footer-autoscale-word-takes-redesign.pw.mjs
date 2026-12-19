@@ -1,4 +1,4 @@
-import { connectDeskWallet, node, openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { connectDeskWallet, deskRoles, node, openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 
@@ -20,10 +20,10 @@ const footOf = (chart) =>
     };
   });
 
-test('desk at 1710x985: the chart foot shows the word Auto-scale beside its lock, as S01 measures it, and the word presses the key (#12921)', async ({
-  page,
-}) => {
+// Catches: the word Auto-scale cut, drawn over its lock or off the end of the chart's foot, or the word no longer pressing the key
+test('desk at 1710x985: the chart foot shows the word Auto-scale whole beside its lock, and the word presses the key', async ({ page }) => {
   await openDesk(page, 1710, 985);
+  const roles = await deskRoles(page);
   const chart = page.getByTestId('perps-chart');
   const key = chart.getByTestId('perps-chart-autoscale');
   await expect(key).toHaveAttribute('aria-pressed', 'true');
@@ -32,12 +32,11 @@ test('desk at 1710x985: the chart foot shows the word Auto-scale beside its lock
   const on = await footOf(chart);
   const at = JSON.stringify(on);
   expect(on.keyWidth, at).toBe(36);
-  expect(on.word.font, at).toBe('13px 700');
+  expect(on.word.font, at).toBe(`${roles.label} ${roles.key}`);
   expect(on.word.width, at).toBeGreaterThan(55);
   expect(on.word.left - on.lockMiddle, at).toBeGreaterThanOrEqual(11.5);
   expect(on.word.left - on.lockMiddle, at).toBeLessThanOrEqual(14.5);
-  expect(on.footEnd - on.word.right, at).toBeGreaterThanOrEqual(21.5);
-  expect(on.footEnd - on.word.right, at).toBeLessThanOrEqual(25.5);
+  expect(Math.abs(on.footEnd - on.word.right - roles.pad), at).toBeLessThanOrEqual(1);
 
   const plot = chart.getByTestId('pc-host');
   await expect(plot.locator('canvas').first()).toBeAttached();

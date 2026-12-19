@@ -1,4 +1,4 @@
-import { boxOf, openDesk, routeDeskSettings, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { boxOf, deskRoles, openDesk, routeDeskSettings, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -35,6 +35,7 @@ test('desk settings: the menu, the flyover and the shortcuts tabs take the redes
   page,
 }) => {
   await openDesk(page, 1710, 985, () => routeDeskSettings(page));
+  const roles = await deskRoles(page);
 
   await page.getByTestId('perps-settings-key').click();
   const menu = page.locator('.lt-menu').filter({ has: page.getByTestId('perps-menu-settings') });
@@ -62,7 +63,7 @@ test('desk settings: the menu, the flyover and the shortcuts tabs take the redes
   expect(await reactions(page, theme)).toEqual({ over: ['fill'], held: ['fill'] });
 
   const accessible = page.getByTestId('perps-settings-accessible').locator('.lo-row-label');
-  expect(await sized(accessible, 'font-size', 'font-weight')).toEqual({ 'font-size': '13px', 'font-weight': '400' });
+  expect(await sized(accessible, 'font-size', 'font-weight')).toEqual({ 'font-size': roles.body, 'font-weight': '400' });
 
   const tick = page.getByTestId('perps-settings-sound-loading');
   const box = await boxOf(tick);
@@ -71,7 +72,7 @@ test('desk settings: the menu, the flyover and the shortcuts tabs take the redes
 
   const reset = page.getByTestId('perps-settings-display-reset');
   expect(Math.round((await boxOf(reset)).height)).toBe(32);
-  expect(await sized(reset, 'font-size', 'font-weight')).toEqual({ 'font-size': '13px', 'font-weight': '700' });
+  expect(await sized(reset, 'font-size', 'font-weight')).toEqual({ 'font-size': roles.body, 'font-weight': roles.strong });
 
   await page.keyboard.press('Escape');
   await page.getByTestId('perps-settings-key').click();

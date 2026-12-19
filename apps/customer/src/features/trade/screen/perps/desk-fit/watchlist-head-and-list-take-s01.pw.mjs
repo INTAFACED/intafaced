@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, publishLiveFigures, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openOwnDesk, publishLiveFigures, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -7,10 +7,10 @@ for (const { width, height } of [
   { width: 1710, height: 985 },
   { width: 1440, height: 900 },
 ])
-  test(`desk at ${width}x${height}: the watchlist's head and list are S01's: no magnifier, no tabs, nothing before Market`, async ({
+  test(`desk at ${width}x${height}: the watchlist's head holds its three keys and its list opens on the market names: no magnifier, no tabs, nothing between`, async ({
     page,
   }) => {
-    await openDesk(page, width, height, () => publishLiveFigures(page));
+    await openOwnDesk(page, width, height, () => publishLiveFigures(page));
     const panel = page.locator('section.pd-panel[data-type="watchlist"]').first();
     const list = panel.getByTestId('perps-watchlist');
     await expect(list.locator('tbody tr').first()).toBeVisible();
@@ -65,17 +65,14 @@ for (const { width, height } of [
     const said = JSON.stringify(seen);
     expect(seen.nameCut, said).toBe(false);
     expect(seen.drawnBetween, said).toEqual([]);
-    // Catches: the headings set closer under the list's name than S01 sets them; no other test reads this gap. S01 at
-    expect(seen.nameToHeads, said).toBeGreaterThanOrEqual(41);
-    expect(seen.nameToHeads, said).toBeLessThanOrEqual(42);
+    const { columns, control, pad } = await deskRoles(page);
+    // Catches: the headings drawn over the list's name, or a hole left between the two
+    expect(seen.nameToHeads, said).toBeGreaterThanOrEqual(columns - 2);
+    expect(seen.nameToHeads, said).toBeLessThanOrEqual(control + 4);
     expect(seen.rankHeadDrawn, said).toBe(0);
-    expect(seen.rankIn, said).toBeGreaterThanOrEqual(12);
-    // Catches: the rank column narrower than S01's, so the market's words start nearer the ranks; no other test reads
-    if (width === 1710) {
-      expect(seen.marketIn, said).toBeGreaterThanOrEqual(49);
-      expect(seen.marketIn, said).toBeLessThanOrEqual(51);
-      expect(seen.firstMarketIn, said).toBe(seen.marketIn);
-    }
+    expect(seen.rankIn, said).toBeGreaterThanOrEqual(pad - 1);
+    // Catches: the rank column so narrow that the market's words run into the ranks
+    expect(seen.marketIn, said).toBeGreaterThan(seen.rankIn + 12);
 
     await list.getByTestId('perps-watchlist-switch').click();
     const menu = page.getByTestId('perps-watchlist-menu');

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -23,6 +23,7 @@ for (const { width, height } of [
 ])
   test(`desk at ${width}x${height}: the chain's expiry list and ask keys take the reference's measures`, async ({ page }) => {
     await openDesk(page, width, height);
+    const roles = await deskRoles(page);
     await page.getByTestId('perps-layout-add').first().click();
     await page.getByTestId('perps-preset-options').first().click();
     if (width < 1024) await showPart(page, 'Options');
@@ -38,7 +39,7 @@ for (const { width, height } of [
 
     const expiry = chain.getByLabel('Expiry');
     const list = await expiry.evaluate(measure);
-    expect([list.height, list.font, list.pad, list.corners, list.motion]).toEqual([32, '13px 400', ['8px', '8px'], '4px', true]);
+    expect([list.height, list.font, list.pad, list.corners, list.motion]).toEqual([32, `${roles.body} 400`, ['8px', '8px'], '4px', true]);
     whole(list.box, 'expiry');
     const roomOf = () =>
       expiry.evaluate((select) => {
@@ -65,6 +66,6 @@ for (const { width, height } of [
 
     await contract.scrollIntoViewIfNeeded();
     const key = await ask.evaluate(measure);
-    expect([key.height, key.font, key.pad, key.corners]).toEqual([32, '13px 700', ['8px', '8px'], '4px']);
+    expect([key.height, key.font, key.pad, key.corners]).toEqual([32, `${roles.body} ${roles.strong}`, ['8px', '8px'], '4px']);
     whole(key.box, 'ask');
   });

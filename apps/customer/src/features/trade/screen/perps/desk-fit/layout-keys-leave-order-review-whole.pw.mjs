@@ -81,5 +81,5 @@ test('desk at 1440x900: Alt with →, ←, 1 or N during an order review keeps t
   await expect(page.locator('dialog:modal')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Open long' })).toHaveCount(0);
   await page.keyboard.press('Alt+Digit1');
-  expect(await shown()).toBe('Trade');
+  expect(await shown()).toBe(OWN_DESK);
 });

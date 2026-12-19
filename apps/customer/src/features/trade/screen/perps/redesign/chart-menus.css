@@ -30,7 +30,7 @@
   margin: 0;
   color: var(--lo-text, var(--lit-text-1));
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 :where(.rd) .lo-fly-icon {
   margin-inline-start: auto;

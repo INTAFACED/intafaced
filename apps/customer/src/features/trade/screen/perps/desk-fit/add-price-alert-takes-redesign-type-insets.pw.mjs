@@ -1,4 +1,4 @@
-import { boxOf, openDesk, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { boxOf, deskRoles, openDesk, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -9,6 +9,7 @@ for (const [width, height] of [
 ]) {
   test(`desk at ${width}x${height}: Add price alert takes the redesign's type and insets (S12)`, async ({ page }) => {
     await openDesk(page, width, height);
+    const roles = await deskRoles(page);
     await page.getByTestId('perps-alerts-bell').click();
     await page.getByTestId('perps-alerts-new').click();
     const modal = page.getByTestId('perps-alert-dialog');
@@ -16,7 +17,7 @@ for (const [width, height] of [
     const dialog = await boxOf(modal);
 
     const title = modal.locator('.lo-alert-title');
-    expect(await sized(title, 'font-size', 'font-weight')).toEqual({ 'font-size': '13px', 'font-weight': '700' });
+    expect(await sized(title, 'font-size', 'font-weight')).toEqual({ 'font-size': roles.body, 'font-weight': roles.strong });
     expect((await boxOf(title)).left - dialog.left).toBeCloseTo(16, 0);
     const close = await boxOf(modal.locator('.lo-alert-head .lo-close'));
     expect(dialog.right - (close.left + close.width / 2)).toBeCloseTo(24, 0);
@@ -24,12 +25,12 @@ for (const [width, height] of [
     const field = modal.locator('.pda-form > .lt-field').first();
     const words = await boxOf(field.locator(':scope > span').first());
     expect(words.left - dialog.left).toBeCloseTo(16, 0);
-    expect((await sized(field, 'font-size'))['font-size']).toBe('13px');
-    expect((await sized(modal.locator('.pda-price'), 'font-size'))['font-size']).toBe('13px');
+    expect((await sized(field, 'font-size'))['font-size']).toBe(roles.body);
+    expect((await sized(modal.locator('.pda-price'), 'font-size'))['font-size']).toBe(roles.body);
     const control = await boxOf(modal.locator('.pda-price [data-part="box"]'));
     expect(control.left - dialog.left).toBeCloseTo(176, 0);
     expect(control.left + control.width).toBeCloseTo(dialog.left + 400 - 16, 0);
-    expect((await sized(modal.locator('.lo-alert-note'), 'font-size'))['font-size']).toBe('13px');
+    expect((await sized(modal.locator('.lo-alert-note'), 'font-size'))['font-size']).toBe(roles.body);
 
     const foot = await boxOf(modal.locator('.lo-alert-foot'));
     const save = page.getByTestId('perps-alert-save');
@@ -38,6 +39,6 @@ for (const [width, height] of [
     expect(dialog.bottom - saveBox.bottom).toBeCloseTo(12, 0);
     expect(dialog.right - saveBox.right).toBeCloseTo(16, 0);
     for (const key of [save, modal.locator('.lo-alert-cancel')])
-      expect(await sized(key, 'font-size', 'font-weight')).toEqual({ 'font-size': '13px', 'font-weight': '700' });
+      expect(await sized(key, 'font-size', 'font-weight')).toEqual({ 'font-size': roles.body, 'font-weight': roles.strong });
   });
 }

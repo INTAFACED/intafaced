@@ -315,7 +315,7 @@
   padding: 0 0.1875rem 0 0.625rem;
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 68%, var(--lit-solid-bg));
   color: var(--text);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 :where(.rd) .tab-main {
   display: flex;
@@ -325,7 +325,7 @@
   padding: 0 0.25rem 0 0;
   color: var(--text);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 :where(.rd) .tab-main .icon {
   color: var(--text);
@@ -368,7 +368,7 @@
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 43%, var(--lit-solid-bg));
   color: var(--text);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   white-space: nowrap;
 }
 :where(.rd) .market-closed .icon {
@@ -387,7 +387,7 @@
   border-radius: 0.5rem;
   color: var(--text);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   white-space: nowrap;
 }
 :where(.rd) .topbar-icon {
@@ -522,7 +522,7 @@
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 43%, var(--lit-solid-bg));
   color: var(--text);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 /* S01 sets the equity straight under the title (their letters' tops 25.5 apart) and the change 36.5 under the equity. */
 :where(.rd) .account-balance {
@@ -582,7 +582,7 @@
   margin: 0.375rem 0 0.25rem;
   color: var(--text);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 :where(.rd) .overview-row {
   display: flex;
@@ -618,7 +618,7 @@
   border-radius: 0.3125rem;
   color: var(--muted);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   letter-spacing: 0.00625rem;
 }
 :where(.rd) .tf.is-active {
@@ -751,7 +751,7 @@
 :where(.rd) .chart-symbol {
   color: var(--text);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   letter-spacing: 0.00625rem;
 }
 :where(.rd) .chart-price {
@@ -917,7 +917,7 @@
   margin-inline-end: auto;
   color: var(--muted);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 :where(.rd) .interval-btn {
   display: flex;
@@ -927,7 +927,7 @@
   padding: 0 0.1875rem;
   color: var(--text);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 :where(.rd) .interval-btn .icon {
   color: var(--muted);
@@ -942,7 +942,7 @@
   height: 1.375rem;
   color: var(--text);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   white-space: nowrap;
 }
 :where(.rd) .autoscale .icon {

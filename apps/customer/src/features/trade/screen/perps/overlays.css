@@ -158,7 +158,7 @@
   margin-inline: 0;
   color: var(--lo-text);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   line-height: 1.5rem;
 }
 :where(.pd) .lo-nav-group:first-child .lo-nav-head {
@@ -225,7 +225,7 @@
   margin: 0.875rem 0 0.5rem;
   color: var(--lo-text);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   line-height: 1.3;
 }
 :where(.pd) .lo-divider {
@@ -249,7 +249,7 @@
   color: var(--lo-text);
   font: inherit;
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   cursor: pointer;
 }
 :where(.pd) .lo-reset-row {
@@ -470,7 +470,7 @@
   margin-inline: 1rem;
   color: var(--lo-text);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   line-height: 1.2;
 }
 :where(.pd) .lo-preset-art {
@@ -518,7 +518,7 @@
   margin-block-end: 0.5rem;
   margin-inline: 1rem;
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   line-height: 1.2;
 }
 :where(.pd) .lo-thumb {
@@ -551,7 +551,7 @@
 }
 :where(.pd) .lo-alerts-title {
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 :where(.pd) .lo-alerts-new {
   display: inline-flex;
@@ -563,7 +563,7 @@
   color: color-mix(in srgb, var(--lit-text-1) 88%, var(--lit-text-2));
   font: inherit;
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   line-height: 1rem;
   cursor: pointer;
 }
@@ -686,7 +686,7 @@
   margin: 0 0 0.3125rem;
   color: var(--lo-text);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   line-height: 1.3;
 }
 :where(.pd) .lo-kb-row {
@@ -746,7 +746,7 @@
   margin: 0;
   color: var(--lo-text, var(--lit-text-1));
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 :where(.pd) .lo-alert-head .lo-close {
   margin-inline-start: auto;
@@ -767,7 +767,7 @@
   height: 1.875rem;
   padding: 0 0.75rem;
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   border: 0;
   border-radius: 0.375rem;
   background: color-mix(in srgb, var(--lit-text-1) 10%, var(--lit-solid-bg-raised));
@@ -777,7 +777,7 @@
   height: 1.875rem;
   padding: 0 0.75rem;
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   border: 0;
   border-radius: 0.375rem;
   background: color-mix(in srgb, var(--lit-text-1) 90%, var(--lit-solid-bg-raised));
@@ -934,9 +934,10 @@
 .pd .lo-preset-card {
   inline-size: auto;
 }
+/* Its key stands near the bar's end, so it opens toward the start and stays whole in the window. */
 .pd .lo-widgets {
   inset-block-start: calc(100% + 0.25rem);
-  inset-inline-start: 0;
+  inset-inline: auto 0;
 }
 .pd .lo-thumb svg {
   inline-size: 100%;
@@ -981,7 +982,7 @@
     justify-content: center;
     margin: 0;
     color: var(--lit-text-1);
-    font-weight: 700;
+    font-weight: var(--ds-w-strong, 700);
     opacity: 0;
   }
   .pd .lo-widget-card:disabled:hover > .lo-menu-sub {
@@ -1121,7 +1122,7 @@
 }
 .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) .lt-sheet-title {
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-body {
   margin: 0;
@@ -1244,7 +1245,7 @@
 /* A switch's words in the settings head what it turns, as the sections' headings do; tick boxes under a heading sit at its edge. */
 .pd .lo-settings-content .lo-switch-row > .lo-row-label {
   color: var(--lo-text);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 .pd .lo-settings-content .lo-field > .lo-subchecks {
   padding-inline-start: 0;

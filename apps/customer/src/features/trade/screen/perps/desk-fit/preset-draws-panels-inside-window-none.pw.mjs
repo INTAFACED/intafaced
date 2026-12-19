@@ -5,6 +5,7 @@ import { DEMO_NOW } from '../../../../../../tests/demo-world/index.mjs';
 
 useDemoNode();
 
+const DESK_FOOT = 22;
 const PRESETS = [
   { tab: 'Trade', panels: ['perps-chart', 'perps-depth', 'perps-ticket', 'perps-blotter'] },
   { tab: 'Chart focus', panels: ['perps-chart', 'perps-blotter', 'perps-ticket'] },
@@ -126,7 +127,7 @@ test('desk at 1440x900: each preset draws its panels inside the window, none on 
       expect(box, id).not.toBeNull();
       expect(box.width, id).toBeGreaterThan(100);
       expect(box.height, id).toBeGreaterThan(100);
-      if (preset.below?.includes(id)) expect(box.y, id).toBeGreaterThanOrEqual(900 - 0.5);
+      if (preset.below?.includes(id)) expect(box.y, id).toBeGreaterThanOrEqual(900 - DESK_FOOT - 0.5);
       else expect(box.y + box.height, id).toBeLessThanOrEqual(900 + 0.5);
       expect(box.x + box.width, id).toBeLessThanOrEqual(1440 + 0.5);
       boxes.push({ id, ...box });

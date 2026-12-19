@@ -1,4 +1,4 @@
-import { boxOf, cutIn, openDesk, routeDeskSettings, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { boxOf, cutIn, deskRoles, openDesk, routeDeskSettings, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -11,6 +11,7 @@ for (const [width, height] of [
     page,
   }) => {
     await openDesk(page, width, height, () => routeDeskSettings(page));
+    const roles = await deskRoles(page);
     const key = page.getByTestId('perps-settings-key');
     await key.click();
     const menu = page.locator('.lt-menu').filter({ has: page.getByTestId('perps-menu-settings') });
@@ -39,8 +40,8 @@ for (const [width, height] of [
     });
     expect((await boxOf(dialog.locator('.lt-sheet-head'))).height).toBeCloseTo(36, 0);
     expect(await sized(dialog.locator('.lt-sheet-title'), 'font-size', 'font-weight')).toEqual({
-      'font-size': '13px',
-      'font-weight': '700',
+      'font-size': roles.body,
+      'font-weight': roles.strong,
     });
     const nav = dialog.locator('.lo-settings-nav');
     expect((await boxOf(nav)).width).toBeCloseTo(144, 0);
@@ -90,7 +91,7 @@ for (const [width, height] of [
     const kbd = row.locator('kbd').first();
     expect((await boxOf(kbd)).height).toBeCloseTo(28, 0);
     expect(await sized(kbd, 'font-size', 'border-bottom-width', 'background-color')).toEqual({
-      'font-size': '13px',
+      'font-size': roles.body,
       'border-bottom-width': '3px',
       'background-color': 'rgba(0, 0, 0, 0)',
     });

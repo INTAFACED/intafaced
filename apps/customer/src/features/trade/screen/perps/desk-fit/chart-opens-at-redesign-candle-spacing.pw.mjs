@@ -22,5 +22,5 @@ for (const { width, height } of [
     expect(spacing, said).toBeGreaterThanOrEqual(6.9);
     expect(spacing, said).toBeLessThanOrEqual(7.5);
     expect(seen.to, said).toBeGreaterThanOrEqual(seen.bars - 1);
-    expect(seen.from, said).toBeGreaterThan(0);
+    expect(seen.to - seen.bars, said).toBeLessThanOrEqual(8);
   });

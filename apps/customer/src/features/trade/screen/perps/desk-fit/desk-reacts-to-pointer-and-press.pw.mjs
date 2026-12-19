@@ -119,7 +119,7 @@ test('desk at 1440x900: a top-bar icon, a positions row, a menu item and a ticke
   const tb = await tick.boundingBox();
   await page.mouse.move(2, 2);
   const ground = await pixelAt(page, tb.x - 3, tb.y + tb.height / 2);
-  const boxSeen = await reactionOf(page, tick, (b) => [b.x + 2, b.y + b.height / 2]);
+  const boxSeen = await reactionOf(page, tick, (b) => [b.x + b.width / 2, b.y + 1.5]);
   near(boxSeen.rest.ground, text1, 'ticked box at rest');
   near(boxSeen.over.ground, laid(ground, text1, 0.68), 'ticked box under the pointer');
   near(boxSeen.pressed.ground, laid(ground, text1, 0.56), 'ticked box pressed');

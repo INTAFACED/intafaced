@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -43,6 +43,7 @@ for (const { width, height } of [
     page,
   }) => {
     await openDesk(page, width, height);
+    const roles = await deskRoles(page);
     await page.getByTestId('perps-layout-add').first().click();
     await page.getByTestId('perps-preset-options').first().click();
     const chart = page.getByTestId('perps-chart');
@@ -56,11 +57,10 @@ for (const { width, height } of [
     expect(market.cut, at).toEqual([]);
     expect(market.offLine, at).toEqual([]);
     if (width === 1710) {
-      expect(market.font, at).toBe('13px 700');
+      expect(market.font, at).toBe(`${roles.label} ${roles.key}`);
       expect(market.markMiddle - market.wordEnd, at).toBeGreaterThanOrEqual(15.5);
       expect(market.markMiddle - market.wordEnd, at).toBeLessThanOrEqual(18);
-      expect(market.lockMiddle - market.markMiddle, at).toBeGreaterThanOrEqual(42.5);
-      expect(market.lockMiddle - market.markMiddle, at).toBeLessThanOrEqual(45.5);
+      expect(market.lockMiddle - market.markMiddle, at).toBeGreaterThanOrEqual(roles.control);
     }
     await foot.getByTestId('perps-chart-of-menu').click();
     await expect(page.getByTestId('perps-chart-of-option')).toBeDisabled();

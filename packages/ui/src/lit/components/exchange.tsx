@@ -81,7 +81,7 @@ export function BookLadder({
     onPickLast ? (
       <button
         type="button"
-        className="lt-book-last-price"
+        className="lt-book-last-price lt-last-pick"
         aria-label={labels.pickLast?.(formatPrice(price))}
         onClick={() => onPickLast(price)}
         {...lastMarks}

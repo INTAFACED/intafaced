@@ -1,4 +1,4 @@
-import { openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -16,13 +16,15 @@ const look = (locator) =>
     };
   });
 
-test('desk at 1710x985: a column heading is a 40px drag area that moves its column (issue 13829)', async ({ page }) => {
+// Catches: a heading whose drag area is smaller or larger than the heading itself, or a drag that no longer moves the column
+test('desk at 1710x985: a column heading is a drag area as large as itself, and moves its column', async ({ page }) => {
   await openOwnDesk(page, 1710, 985);
   const table = orders(page);
   await expect(table).toBeVisible();
   const drag = (key) => table.locator(`th[data-col-key="${key}"] > .lt-col-drag`);
   await expect(table.locator('th[data-col-key="market"] > .lt-col-drag')).toHaveCount(0);
   const area = drag('status');
+  const roles = await deskRoles(page);
   expect(
     await area.evaluate((el) => {
       const r = el.getBoundingClientRect();
@@ -36,7 +38,7 @@ test('desk at 1710x985: a column heading is a 40px drag area that moves its colu
         motion: s.transitionDuration.split(',').some((d) => Number.parseFloat(d) > 0) ? 'moves' : 'still',
       };
     }),
-  ).toEqual({ height: 40, fills: true, font: '13px 700', corners: '0px', motion: 'still' });
+  ).toEqual({ height: roles.columns, fills: true, font: `${roles.micro} 400`, corners: '0px', motion: 'still' });
 
   await page.mouse.move(1, 1);
   const rest = await look(area);

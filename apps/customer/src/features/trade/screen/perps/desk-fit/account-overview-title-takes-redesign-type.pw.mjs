@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -7,7 +7,10 @@ for (const { width, height } of [
   { width: 1710, height: 985 },
   { width: 1440, height: 900 },
 ])
-  test(`desk at ${width}x${height}: the account tile's Overview is 13px bold in the main text, as written`, async ({ page }) => {
+  // Catches: the account's Overview title in another size than the desk's labels, shouted in capitals or off its rows
+  test(`desk at ${width}x${height}: the account's Overview title is a label in the main text, as written, level with its rows`, async ({
+    page,
+  }) => {
     await openDesk(page, width, height);
     await page.getByTestId('perps-layout-add').first().click();
     await page.getByTestId('perps-preset-options').first().click();
@@ -27,11 +30,12 @@ for (const { width, height } of [
         startsWithRows: value ? Math.abs(el.getBoundingClientRect().left - value.getBoundingClientRect().left) <= 0.5 : true,
       };
     });
+    const roles = await deskRoles(page);
     expect(drawn).toEqual({
       words: 'Overview',
       transform: 'none',
-      fontSize: 13,
-      fontWeight: 700,
+      fontSize: Number.parseFloat(roles.label),
+      fontWeight: Number(roles.strong),
       spacing: 'normal',
       mainColour: true,
       startsWithRows: true,

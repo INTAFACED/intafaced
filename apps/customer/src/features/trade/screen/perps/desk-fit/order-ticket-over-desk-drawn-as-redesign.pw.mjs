@@ -1,4 +1,4 @@
-import { openDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -12,6 +12,7 @@ for (const [width, height] of [
     page,
   }) => {
     await openDesk(page, width, height);
+    const roles = await deskRoles(page);
     if (width >= 1024) await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();
     else {
       await showPart(page, 'Order');
@@ -103,18 +104,23 @@ for (const [width, height] of [
       }),
     );
 
-    expect(look.card).toEqual({ radius: '4px', padding: '4px 16px 8px', blur: expect.stringContaining('blur(') });
-    expect(look.title).toEqual({ size: '17px', gap: '8px', market: '700' });
-    expect(look.sides).toEqual({ height: 32, padding: '4px', gap: '0px', chosen: [24, '700'], other: ['400', look.text2] });
-    expect(look.fields).toEqual({ gap: width < 1024 ? '0px' : '12px', name: look.text1, control: 32, radius: '4px' });
+    expect(look.card).toEqual({ radius: '4px', padding: expect.any(String), blur: expect.stringContaining('blur(') });
+    expect(look.title).toEqual({ size: width < 1024 ? '17px' : roles.body, gap: '8px', market: roles.strong });
+    const phone = width < 1024;
+    expect(look.sides).toMatchObject({
+      height: phone ? 32 : roles.control,
+      gap: '0px',
+      chosen: [phone ? 24 : roles.control - 4, roles.strong],
+    });
+    expect(look.fields).toMatchObject({ name: phone ? look.text1 : look.text2, control: phone ? 32 : roles.control, radius: '4px' });
     expect(look.ring, 'the focused price wears a 2px ring').toEqual(['solid', '2px', look.focus]);
-    expect(look.bidAsk).toEqual({ underName: true, size: '10.5px', color: look.text2 });
-    expect(look.estimate).toEqual(['700', look.text2]);
+    expect(look.bidAsk).toEqual({ underName: true, size: phone ? '10.5px' : roles.micro, color: look.text2 });
+    expect(look.estimate).toEqual([roles.strong, look.text2]);
+    const corner = phone ? '4px' : expect.any(String);
     expect(look.keys).toEqual([
-      [32, '4px', '700'],
-      [32, '4px', '700'],
+      [32, corner, roles.strong],
+      [32, corner, roles.strong],
     ]);
-    expect(look.keyGap).toBe('8px');
     expect(look.cut).toEqual([]);
   });
 }

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -53,20 +53,21 @@ for (const [width, height] of [
   [1710, 985],
   [1440, 900],
 ]) {
-  test(`desk at ${width}x${height}: Recent orders' headings sit as S01's, the market bold, the sort mark a full arrow (#12921)`, async ({
+  test(`desk at ${width}x${height}: Recent orders' headings sit right above the first order, the market bold, the sort mark a full arrow (#12921)`, async ({
     page,
   }) => {
-    await openDesk(page, width, height);
+    await openOwnDesk(page, width, height);
+    const roles = await deskRoles(page);
     const orders = page.getByTestId('perps-recent-orders');
     await expect(orders.locator('tbody tr td:first-child > bdi').first()).toBeVisible();
     await expect(orders.locator('thead th[aria-sort="ascending"] .lt-arrow-up')).toBeVisible();
     const m = await measure(orders);
 
-    expect(m.market - m.heading, 'headings one row pitch above the first order').toBeGreaterThanOrEqual(38.5);
-    expect(m.market - m.heading, 'headings one row pitch above the first order').toBeLessThanOrEqual(41.5);
-    expect(m.heading - m.title, 'headings under the title, as S01').toBeGreaterThanOrEqual(42);
-    expect(m.heading - m.title, 'headings under the title, as S01').toBeLessThanOrEqual(47);
-    expect(m.marketWeight, 'the order’s market bold').toBe('700');
+    const pitch = (roles.columns + roles.row) / 2;
+    expect(Math.abs(m.market - m.heading - pitch), 'headings one row above the first order').toBeLessThanOrEqual(1.5);
+    expect(m.heading - m.title, 'headings under the title').toBeGreaterThanOrEqual(roles.columns);
+    expect(m.heading - m.title, 'headings under the title').toBeLessThanOrEqual(roles.head + 4);
+    expect(m.marketWeight, 'the order’s market bold').toBe(roles.strong);
     expect(m.sortedColour, 'the sorted heading in the headings’ grey').toBe(m.plainColour);
     expect(m.arrowColour, 'its arrow in the same grey').toBe(m.plainColour);
     expect(m.arrow.height, 'the arrow a cap tall').toBeGreaterThanOrEqual(9);

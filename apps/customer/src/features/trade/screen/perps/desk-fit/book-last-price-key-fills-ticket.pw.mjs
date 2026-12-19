@@ -1,4 +1,4 @@
-import { openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -11,6 +11,7 @@ test('desk at 1710x985: the book last price is a 24px round key that puts the pr
     if (r.method() !== 'GET' && SENDS.test(new URL(r.url()).pathname)) sent.push(`${r.method()} ${r.url()}`);
   });
   await openOwnDesk(page, 1710, 985);
+  const roles = await deskRoles(page);
   const column = page.getByTestId('perps-chart').getByTestId('venue-book-tape');
   const key = column.getByTestId('perps-book-last');
   await expect(key).toBeVisible();
@@ -37,7 +38,7 @@ test('desk at 1710x985: the book last price is a 24px round key that puts the pr
     });
   await page.mouse.move(1, 1);
   const rest = await look();
-  expect(rest).toMatchObject({ tag: 'BUTTON', height: 24, round: true, ends: [16, 16], type: '13px 700', fade: true });
+  expect(rest).toMatchObject({ tag: 'BUTTON', height: 24, round: true, ends: [16, 16], type: `${roles.body} ${roles.strong}`, fade: true });
   await key.hover();
   const over = await look();
   await page.mouse.down();

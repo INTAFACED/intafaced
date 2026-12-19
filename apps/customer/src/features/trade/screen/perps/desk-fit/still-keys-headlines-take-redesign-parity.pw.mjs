@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { boxOf, openDesk, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openOwnDesk, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -36,7 +36,7 @@ async function reactions(page, control) {
 const still = { over: [], held: [] };
 
 test('desk at 1710x985: the still keys change nothing under the pointer or pressed, as the redesign (issue 14433)', async ({ page }) => {
-  await openDesk(page, 1710, 985);
+  await openOwnDesk(page, 1710, 985);
   const shown = (selector) => page.locator(selector).locator('visible=true').first();
 
   for (const selector of [
@@ -50,14 +50,15 @@ test('desk at 1710x985: the still keys change nothing under the pointer or press
     await expect(shown(selector), selector).toBeVisible();
     expect(await reactions(page, shown(selector)), selector).toEqual(still);
   }
+  const { control } = await deskRoles(page);
   const now = shown('.chart-footer .interval-now');
   expect(
     await now.evaluate((e) => {
       const r = e.getBoundingClientRect();
       const s = getComputedStyle(e);
-      return { height: Math.round(r.height), wide: r.width >= 31.5, ends: s.paddingLeft, corners: s.borderTopLeftRadius };
+      return { height: Math.round(r.height), wide: r.width >= 23.5, ends: s.paddingLeft, corners: s.borderTopLeftRadius };
     }),
-  ).toEqual({ height: 32, wide: true, ends: '4px', corners: '4px' });
+  ).toEqual({ height: control, wide: true, ends: '4px', corners: '4px' });
   expect(await reactions(page, shown('[data-testid=perps-chart-interval]'))).toEqual({ over: ['fill'], held: ['fill'] });
   expect(await reactions(page, shown('[data-testid=perps-book-head-flatten]'))).toEqual({ over: [], held: ['edge'] });
 
@@ -94,6 +95,6 @@ test('desk at 1710x985: the still keys change nothing under the pointer or press
   const link = page.getByTestId('perps-asset-headlines').locator('.news-link').first();
   await expect(link).toBeVisible();
   expect(await reactions(page, link.locator('.news-title'))).toEqual(still);
-  expect(Math.round((await boxOf(link)).height)).toBe(64);
-  expect(await sized(link, 'font-size', 'font-weight')).toEqual({ 'font-size': '15px', 'font-weight': '400' });
+  const { body } = await deskRoles(page);
+  expect(await sized(link, 'font-size', 'font-weight')).toEqual({ 'font-size': body, 'font-weight': '400' });
 });

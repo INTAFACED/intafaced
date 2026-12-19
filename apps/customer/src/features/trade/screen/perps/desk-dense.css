@@ -185,7 +185,7 @@
   gap: var(--ds-gap-tight);
   block-size: var(--lit-control-h);
   padding: 0;
-  border-radius: var(--ds-r-bar);
+  border-radius: var(--lit-radius-chip);
   background: none;
   color: var(--lit-text-2);
   font-size: var(--lit-type-label-size);
@@ -233,7 +233,7 @@
   padding-inline: var(--lit-pad-panel) var(--ds-gap-tight);
   border-radius: var(--ds-r-bar);
   background-color: var(--ds-lift-search);
-  color: var(--lit-text-2);
+  color: var(--lit-text-1);
   text-align: start;
 }
 .dz-search > svg {
@@ -258,7 +258,7 @@
   padding-inline: var(--ds-gap-chips);
   border-radius: var(--lit-radius-chip);
   background: var(--ds-lift-key);
-  color: var(--lit-text-2);
+  color: var(--lit-text-1);
   font: inherit;
   font-size: var(--lit-type-micro-size);
 }
@@ -396,8 +396,9 @@
   margin: 0;
   overflow: hidden;
 }
+/* The light is brightest up here, so the names take the second tone: the quiet one falls under 4.5 on it. */
 .dz-figures dt {
-  color: var(--lit-text-3);
+  color: var(--lit-text-2);
   font-size: var(--lit-type-micro-size);
 }
 .dz-figures dd {
@@ -734,6 +735,13 @@
   min-block-size: var(--lit-control-h);
   padding-inline: var(--lit-pad-panel);
 }
+.pd .rd[data-lit-density='desk'] .pd-panel .pdm-head {
+  padding-inline: 0;
+}
+.pd .rd[data-lit-density='desk'] .pd-panel :is(.account-head > h2, .watchlist-title > span) {
+  font-size: var(--lit-type-label-size);
+  font-weight: var(--ds-w-label);
+}
 .pd .rd[data-lit-density='desk'] .pdm .watchlist-title,
 .pd .rd[data-lit-density='desk'] .pdm-foot-add {
   block-size: var(--lit-control-h);
@@ -753,6 +761,10 @@
   font-size: var(--lit-type-micro-size);
   font-weight: var(--lit-type-body-weight);
 }
+/* The rank's heading is said, not drawn. */
+.pd .rd[data-lit-density='desk'] .pdm-table .lt-table[data-view] > thead > tr > th:first-child {
+  font-size: 0;
+}
 .pd .rd[data-lit-density='desk'] .pdm-table .lt-table tbody tr {
   block-size: var(--lit-row-h);
 }
@@ -765,6 +777,15 @@
 }
 .pd .rd[data-lit-density='desk'] .pdm-table .lt-table-dense th:nth-child(2) {
   min-inline-size: 26.3cqi; /* look-drift-allow: a column's share of its list, not a size */
+}
+/* In a narrow column the rank and the market's name take their words' width, so the two changes give a little. */
+@container markets (max-width: 26rem) {
+  .pd .rd[data-lit-density='desk'] .pdm-table .lt-table-dense th:is(:nth-child(3), :nth-child(4)) {
+    min-inline-size: 15.4cqi; /* look-drift-allow: a column's share of its list, not a size */
+  }
+  .pd .rd[data-lit-density='desk'] .pdm-table .lt-table-dense :is(th, td):not(:first-child, :last-child) {
+    padding-inline: var(--ds-gap-hair);
+  }
 }
 .pd .rd[data-lit-density='desk'] .pdm-table .lt-market-pick {
   min-block-size: 0;
@@ -998,7 +1019,26 @@
   background: var(--lit-warn-text);
 }
 
-/* Every docked panel: a 28 px head with the panel's name on it, then its content to the panel's edges. */
+/* Every docked panel: a 28 px head with the panel's name on it, then its content to the panel's edges. Its words start
+   one inset in, the same in every panel. */
+.pd .rd[data-lit-density='desk'] .pd-panel {
+  --pd-inset: var(--lit-pad-panel);
+}
+.pd .rd[data-lit-density='desk'] [data-type='account'] > .pd-panel-body {
+  padding-inline: 0;
+}
+.pd
+  .rd[data-lit-density='desk']
+  .pd-panel
+  :is(.account-head, .account-balance, .account-change, .account-timeframes, .account-overview, .account-note, .scan-body) {
+  padding-inline: var(--pd-inset);
+}
+.pd .rd[data-lit-density='desk'] .pd-panel .scan-tabs {
+  margin-inline: calc(-1 * var(--pd-inset));
+}
+.pd .rd[data-lit-density='desk'] .pd-panel :is(.account-head, .pdm-head) {
+  margin-block-start: 0;
+}
 .pd .rd[data-lit-density='desk'] .pd-panel {
   border-radius: 0;
   box-shadow: var(--ds-edge);
@@ -1006,17 +1046,17 @@
 .pd .rd[data-lit-density='desk'] .pd-panel:focus-within {
   outline: none;
 }
-/* A panel's size comes from the grid, never from what it holds, so a price that changes in the book lays out only the
-   book. The chart stays out of this: its menus open over the whole desk from inside it. */
-.pd .rd[data-lit-density='desk'] .pd-box > .pd-panel:not(.chart-panel) {
+/* A docked panel's size comes from the grid, never from what it holds, so a price that changes in the book lays out only
+   the book. The chart stays out of this, since its menus open over the whole desk from inside it, and so does the ticket
+   over the desk, which is as tall as its order. */
+.pd .rd[data-lit-density='desk'] .pd-box:not(.lo-ticket *) > .pd-panel:not(.chart-panel) {
   contain: size layout;
 }
 .pd .rd[data-lit-density='desk'] :is([data-type='depth'], [data-type='tape']) {
   background: var(--lit-solid-bg-sunken);
   box-shadow: var(--ds-well-edge);
 }
-.pd .rd[data-lit-density='desk'] :is([data-type='depth'], [data-type='tape']) .lt-table th,
-.pd .rd[data-lit-density='desk'] .pdc-book-foot {
+.pd .rd[data-lit-density='desk'] :is([data-type='depth'], [data-type='tape']) :is(.lt-table th, .pdc-book-foot) {
   background: var(--lit-solid-bg-sunken);
 }
 .pd .rd[data-lit-density='desk'] .pd-panel-head {
@@ -1050,6 +1090,10 @@
 }
 .pd .rd[data-lit-density='desk'] .pd-panel-head:not(.chart-header) > .pd-head-search {
   order: 2;
+  flex: none;
+}
+.pd .rd[data-lit-density='desk'] .chart-header > .pd-head-search {
+  margin-inline-start: 0;
 }
 .pd .rd[data-lit-density='desk'] .pd-panel-head:not(.chart-header) > .chrome-actions {
   order: 3;
@@ -1058,10 +1102,11 @@
 .pd .rd[data-lit-density='desk'] .pd-panel-head:not(.chart-header, :has(> .pd-head-link)) > .chrome-actions {
   margin-inline-start: auto;
 }
-.pd .rd[data-lit-density='desk'] .pd-link-key {
+.pd .rd.rd[data-lit-density='desk'] .pd-panel-head .pd-link-key {
   justify-content: center;
-  inline-size: var(--ds-h-columns);
-  block-size: var(--ds-h-columns);
+  inline-size: var(--lit-control-h);
+  min-inline-size: 0;
+  block-size: var(--lit-control-h);
   padding: 0;
 }
 .pd .rd[data-lit-density='desk'] .color-chip {
@@ -1086,11 +1131,24 @@
   --market-vol-down: color-mix(in srgb, var(--market-down) var(--ds-bar-volume), transparent);
 }
 .pd .rd[data-lit-density='desk'] .chart-panel > .chart-header {
+  gap: var(--ds-gap-chips);
   padding-inline-start: var(--lit-pad-panel);
 }
-.pd .rd[data-lit-density='desk'] .chart-panel :is(.chart-price, .chart-change, .chart-symbol, .tf, .interval, .interval-btn, .autoscale) {
+.pd
+  .rd[data-lit-density='desk']
+  .chart-panel
+  :is(.chart-price, .chart-change, .chart-symbol, .tf, .interval, .interval-btn, .autoscale, .autoscale-name) {
   font-size: var(--lit-type-label-size);
   font-weight: var(--ds-w-label);
+}
+.pd .rd[data-lit-density='desk'] .chart-panel > .chart-header :is(.chart-symbol, .chart-search) {
+  block-size: var(--lit-control-h);
+}
+.pd .rd[data-lit-density='desk'] .chart-panel > .chart-header .chart-symbol {
+  padding-inline: var(--ds-gap-chips);
+}
+.pd .rd[data-lit-density='desk'] .chart-panel .chart-footer :is(.tf, .interval-btn, .interval-now, .autoscale) {
+  block-size: var(--lit-control-h);
 }
 .pd .rd[data-lit-density='desk'] .chart-panel .chart-footer {
   flex-basis: var(--lit-control-h);
@@ -1177,7 +1235,7 @@
 .pd .rd[data-lit-density='desk'] .pdc-book[data-docked] .lt-book-pick {
   line-height: inherit;
 }
-.pd .rd[data-lit-density='desk'] .pdc-book[data-docked] button.lt-book-last-price {
+.pd .rd[data-lit-density='desk'] .pdc-book[data-docked] button.lt-last-pick {
   block-size: auto;
   padding: 0;
   border-radius: var(--lit-radius-mark);
@@ -1198,11 +1256,18 @@
   font-size: var(--lit-type-micro-size);
   line-height: var(--lit-type-micro-line);
 }
-.pd .rd[data-lit-density='desk'] .pdc-book[data-docked] .pdc-head-flatten {
-  inline-size: var(--ds-h-columns);
-  block-size: var(--ds-h-columns);
+.pd .rd[data-lit-density='desk'] .pdc-book .pdc-head-flatten {
+  inline-size: var(--lit-control-h);
+  block-size: var(--lit-control-h);
   padding: var(--ds-runway-bar);
   background: var(--ds-lift-control);
+}
+/* The − and + stand clear of Long and Short, so a press has 24 px round each. */
+.pd .rd[data-lit-density='desk'] .pdc-sides {
+  column-gap: var(--ds-gap-chips);
+}
+.pd .rd[data-lit-density='desk'] .pdc-size[data-lit-keys='stepper'] input {
+  block-size: var(--lit-control-h);
 }
 .pd .rd[data-lit-density='desk'] .pdc-book[data-docked] .pdc-sides {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
@@ -1249,10 +1314,11 @@
 .pdc-balance dd {
   margin: 0;
 }
-/* On a laptop the levels take that room: the market strip and the positions already show the result. */
+/* On a laptop the levels take that room. Trade's book, which carries the trades on its second tab, leaves the result to
+   the market strip and the positions as well; a book a person adds beside it keeps its own. */
 @media (width < 2200px) {
   .pdc-balance,
-  .pd .rd.rd[data-lit-density='desk'] .pdc-book[data-docked] .pdc-pnl {
+  .pd .rd.rd[data-lit-density='desk'] .pdc-book[data-docked='with-tape'] .pdc-pnl {
     display: none;
   }
 }
@@ -1265,6 +1331,10 @@
 }
 
 /* The ticket: each field one lifted 24 px row, its name at the start, its value at the end. */
+/* The ticket over the desk is as dense as the docked one. */
+.pd .rd[data-lit-density='desk'] .lo-panel.lo-ticket {
+  --lit-control-h: inherit;
+}
 .pd .rd[data-lit-density='desk'] [data-testid='perps-ticket'] {
   --pdt-control-h: var(--lit-control-h);
   --pdt-control-w: 60%;
@@ -1358,26 +1428,48 @@
 
 /* The ticket and the positions fill their panels by the panels' own height. Measured by a size container they were styled
    again on every price. */
-.pd .rd[data-lit-density='desk'] .pd-box > [data-type='order-entry'] > .pd-panel-body {
+.pd .rd[data-lit-density='desk'] .pd-box:not(.lo-ticket *) > [data-type='order-entry'] > .pd-panel-body {
   container-type: inline-size;
 }
-.pd .rd[data-lit-density='desk'] .pd-box > [data-type='order-entry'] > .pd-panel-body > .lt-stack {
+/* A column too narrow for a name beside its value stacks them, name, value, then hint, so no name runs out of the panel. */
+@container pdt-column (max-width: 14rem) {
+  .pd .rd.rd[data-lit-density='desk'] [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pd
+    .rd.rd.rd[data-lit-density='desk']
+    [data-testid='perps-ticket']
+    .lt-field:has(> small:not([role='alert']))
+    > :is(.lt-field-row, input, select) {
+    grid-row: 2;
+    align-self: stretch;
+  }
+  .pd .rd.rd.rd[data-lit-density='desk'] [data-testid='perps-ticket'] .lt-field > small:not([role='alert']) {
+    grid-area: 3 / 1;
+  }
+}
+.pd .rd[data-lit-density='desk'] .pd-box:not(.lo-ticket *) > [data-type='order-entry'] > .pd-panel-body > .lt-stack {
   flex: none;
   block-size: 100%;
 }
-.pd .rd[data-lit-density='desk'] .pd-box > [data-type='order-entry'] > .pd-panel-body > .lt-stack > * {
+.pd .rd[data-lit-density='desk'] .pd-box:not(.lo-ticket *) > [data-type='order-entry'] > .pd-panel-body > .lt-stack > * {
   flex: none;
 }
-.pd .rd[data-lit-density='desk'] .pd-box > [data-type='order-entry'] [data-testid='venue-ticket'] {
+.pd .rd[data-lit-density='desk'] .pd-box:not(.lo-ticket *) > [data-type='order-entry'] [data-testid='venue-ticket'] {
   min-block-size: 100%;
 }
 /* In a tall wide window the order needs less than its panel: the wallet, the session and the balances follow at once. */
 @media (width >= 2200px) and (height >= 1200px) {
-  .pd .rd[data-lit-density='desk'] .pd-box > [data-type='order-entry'] [data-testid='venue-ticket'] {
+  .pd .rd[data-lit-density='desk'] .pd-box:not(.lo-ticket *) > [data-type='order-entry'] [data-testid='venue-ticket'] {
     min-block-size: 0;
   }
 }
-.pd .rd[data-lit-density='desk'] .pd-box > [data-type='positions'] > .pd-panel-body {
+/* History alone measures the panel's height, since its closed positions leave room there for the fills that closed them. */
+.pd
+  .rd[data-lit-density='desk']
+  .pd-box
+  > [data-type='positions']
+  > .pd-panel-body:not(:has(> .lt-stack > .pd-blotter > [data-testid='venue-history'])) {
   container-type: inline-size;
 }
 .pd .rd[data-lit-density='desk'] .pd-box > [data-type='positions'] .pd-blotter {
@@ -1427,8 +1519,15 @@
   }
 }
 
+/* Its tabs name the panel on screen; the heading stays for a screen reader's list of headings. */
 .pd .rd[data-lit-density='desk'] [data-type='positions'] .pd-blotter > .widget-title {
-  display: none;
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .pd .rd[data-lit-density='desk'] :is([data-type='positions'] .pd-blotter, .pd-deck-orders) > [role='group'] {
   margin: 0;
@@ -1546,6 +1645,20 @@
   align-items: center;
   gap: var(--ds-gap-tight);
   font-size: var(--lit-type-micro-size);
+  white-space: nowrap;
+}
+/* In a narrow column the result's name is said, not drawn: its sign and figure, and the keys beside it, stay whole. */
+@container deck (width < 28rem) {
+  .pd .rd[data-lit-density='desk'] .pd-panel-head > .chrome-actions > span:has(> .pd-deck-head) {
+    gap: var(--ds-gap-chips);
+  }
+  .pd-deck-head > .pd-part {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 .pd .rd .pd-deck-head button {
   block-size: var(--ds-h-row-key);
@@ -1574,6 +1687,26 @@
     td:is([data-cell='keys'], [data-cell='actions']) {
     order: 2;
   }
+  /* A row is as tall as the lines it holds: held to one line, its keys lay over the next position's. */
+  .pd .rd[data-lit-density='desk'] .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody tr {
+    grid-auto-rows: minmax(var(--ds-h-columns), auto);
+    row-gap: 0;
+    block-size: auto;
+    padding-block-end: 0;
+  }
+  .pd .rd[data-lit-density='desk'] .pd-blotter [data-testid='venue-positions'] .wg-runway {
+    display: none;
+  }
+}
+@container blotter (max-width: 56.875rem) {
+  .pd .rd[data-lit-density='desk'] .pd-blotter [data-testid='venue-fills'] .lt-table-scroll .lt-table tbody tr {
+    block-size: auto;
+  }
+  /* A fill's two lines stand close, so the fills that closed a position show under it in a short panel. */
+  .pd .rd[data-lit-density='desk'] .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table :is(thead, tbody) tr {
+    row-gap: 0;
+    padding-block: var(--ds-gap-hair);
+  }
 }
 .pd .rd[data-lit-density='desk'] .pd-blotter td[data-cell='status'] > bdi {
   padding: 0;
@@ -1588,4 +1721,9 @@
 .pd .rd[data-lit-density='desk'] .pd-empty-text {
   max-inline-size: none;
   font-size: var(--lit-type-label-size);
+}
+
+/* The options chain's figures start at the panel's inset, as every panel's words do. */
+.pd .rd[data-lit-density='desk'] .pd-panel-head .pdo-views.chain-header {
+  padding-inline-start: 0;
 }

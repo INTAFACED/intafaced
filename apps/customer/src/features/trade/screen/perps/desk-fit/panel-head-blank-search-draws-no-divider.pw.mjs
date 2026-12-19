@@ -1,4 +1,4 @@
-import { node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
+import { OWN_DESK, connectDeskWallet, keepOwnDesk, node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 
@@ -26,32 +26,35 @@ for (const [width, height] of [
   [1710, 985],
   [1440, 900],
 ]) {
-  test(`desk at ${width}x${height}: a head's search cell is closed by a divider only when it shows a market (#12921)`, async ({ page }) => {
+  test(`desk at ${width}x${height}: no panel head draws a divider, and a list narrowed to one market says so in its head (#12921)`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height });
     await prepareDemoPage(page, {
       signedIn: true,
       node: node.url,
       refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
     });
+    await keepOwnDesk(page);
     await page.goto('/trade/perps');
     await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     const layouts = page.getByRole('navigation', { name: 'Layouts' });
     const seen = new Set();
-    for (const tab of ['Trade', 'Options', 'Scanner']) {
+    for (const tab of [OWN_DESK, 'Options', 'Scanner']) {
       await layouts.getByRole('button', { name: tab, exact: true }).click();
       await expect(layouts.getByRole('button', { name: tab, exact: true })).toHaveAttribute('aria-current', 'true');
       await expect(page.getByTestId('perps-chart').locator('.pd-head-search')).toBeVisible();
       for (const c of await cells(page)) {
         seen.add(`${showsMarket(c) ? 'market' : 'blank'}:${c.type}`);
-        expect(c.divider, `${tab}: ${JSON.stringify(c)}`).toBe(showsMarket(c));
+        expect(c.divider, `${tab}: ${JSON.stringify(c)}`).toBe(false);
       }
     }
     expect([...seen], 'the layouts hold both kinds of head').toEqual(
       expect.arrayContaining(['market:chart', 'blank:orders', 'blank:positions']),
     );
 
-    await layouts.getByRole('button', { name: 'Trade', exact: true }).click();
+    await layouts.getByRole('button', { name: OWN_DESK, exact: true }).click();
     const positions = page.locator('.pd-panel[data-type="positions"]').first();
     const field = positions.locator('.pd-head-search input');
     await positions.locator('.pd-head-search [data-testid="perps-market-search-open"]').click();
@@ -60,7 +63,7 @@ for (const [width, height] of [
     await expect(positions.locator('.pd-narrowed')).toBeVisible();
     const after = (await cells(page)).filter((c) => c.type === 'positions');
     expect(
-      after.some((c) => c.narrowed !== null && c.divider),
+      after.some((c) => c.narrowed !== null),
       JSON.stringify(after),
     ).toBe(true);
   });

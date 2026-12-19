@@ -1,4 +1,4 @@
-import { boxOf, cutIn, openDesk, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { boxOf, cutIn, deskRoles, openDesk, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -11,13 +11,14 @@ for (const [width, height] of [
     page,
   }) => {
     await openDesk(page, width, height);
+    const roles = await deskRoles(page);
     const add = page.getByTestId('perps-panel-add');
     await add.click();
     const gallery = page.getByTestId('perps-gallery');
     await expect(gallery).toBeVisible();
     const [addBox, galleryBox] = [await boxOf(add), await boxOf(gallery)];
     expect(galleryBox.top - addBox.bottom).toBeCloseTo(4, 0);
-    expect(galleryBox.left).toBeCloseTo(addBox.left, 0);
+    expect(Math.abs(galleryBox.right - addBox.right)).toBeLessThanOrEqual(6);
     const card = gallery.locator('.lo-widget-card:enabled').first();
     expect(await sized(card, 'border-top-left-radius', 'padding-left', 'padding-right')).toEqual({
       'border-top-left-radius': '0px',
@@ -32,8 +33,8 @@ for (const [width, height] of [
     });
     expect((await boxOf(card.locator('.lo-widget-title'))).left - (await boxOf(card)).left).toBeCloseTo(17, 0);
     expect(await sized(card.locator('.lo-widget-title'), 'font-size', 'font-weight')).toEqual({
-      'font-size': '13px',
-      'font-weight': '700',
+      'font-size': roles.body,
+      'font-weight': roles.strong,
     });
     expect(await cutIn(gallery)).toEqual([]);
     await add.click();
@@ -63,8 +64,8 @@ for (const [width, height] of [
     expect([Math.round(alertsBox.width), Math.round(alertsBox.height)]).toEqual([336, 521]);
     expect((await boxOf(alerts.locator('.lo-alerts-head'))).height).toBeCloseTo(40, 0);
     expect(await sized(alerts.locator('.lo-alerts-title'), 'font-size', 'font-weight')).toEqual({
-      'font-size': '13px',
-      'font-weight': '700',
+      'font-size': roles.body,
+      'font-weight': roles.strong,
     });
     expect((await sized(alerts, 'border-top-color'))['border-top-color']).toBe('rgba(0, 0, 0, 0)');
     const addNew = page.getByTestId('perps-alerts-new');
@@ -119,11 +120,11 @@ for (const [width, height] of [
     expect([Math.round(studiesBox.width), Math.round(studiesBox.height)]).toEqual([352, 400]);
     expect((await boxOf(studies.locator('.lo-fly-head'))).height).toBeCloseTo(47, 0);
     expect(await sized(studies.locator('.lo-fly-title'), 'font-size', 'font-weight')).toEqual({
-      'font-size': '13px',
-      'font-weight': '700',
+      'font-size': roles.body,
+      'font-weight': roles.strong,
     });
     for (const row of [studies.locator('.lo-fly-row').first(), studies.locator('[data-action="add-indicator"]')]) {
-      expect(await sized(row, 'font-size', 'font-weight')).toEqual({ 'font-size': '14px', 'font-weight': '400' });
+      expect(await sized(row, 'font-size', 'font-weight')).toEqual({ 'font-size': roles.body, 'font-weight': '400' });
       expect((await boxOf(row)).height).toBeCloseTo(40, 0);
     }
     expect(await cutIn(studies)).toEqual([]);
@@ -139,7 +140,7 @@ for (const [width, height] of [
     });
     const option = intervals.locator('.cc-interval-option').first();
     expect((await boxOf(option)).height).toBeCloseTo(32, 0);
-    expect((await sized(option, 'font-size'))['font-size']).toBe('13px');
+    expect((await sized(option, 'font-size'))['font-size']).toBe(roles.body);
     expect(await cutIn(intervals)).toEqual([]);
   });
 }

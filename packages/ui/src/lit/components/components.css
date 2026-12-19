@@ -492,7 +492,7 @@
   text-underline-offset: 2px;
 }
 .lit-legal[data-bold] {
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 .lit-legal[data-bold] .lit-legal__more {
   font-weight: 400;
@@ -2672,7 +2672,7 @@ a.lit-button {
   font-family: var(--lit-font-figure);
   font-size: clamp(2.40625rem, 5.4vw, 7.4375rem);
   line-height: 0.95;
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   letter-spacing: -0.035em;
   color: var(--lit-text-1);
 }
@@ -2996,7 +2996,7 @@ a.lit-button {
   font-weight: var(--lit-type-figure-weight);
 }
 /* Where a press hands the last price to the ticket (onPickLast), the same pill is a key. */
-button.lt-book-last-price {
+button.lt-last-pick {
   border: 0;
   font-family: inherit;
   font-size: inherit;
@@ -3234,7 +3234,7 @@ button.lt-book-last-price {
 }
 [data-lit-keys='small'] :is(.lit-button[data-size='sm'], .lit-chips button) {
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 [data-lit-keys='small'] .lit-chips {
   gap: 4px;
@@ -3254,7 +3254,7 @@ button.lt-book-last-price {
 [data-lit-keys='tight'] > .lit-button {
   padding-inline: 12px;
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   transition: none;
 }
 /* A stepper's − and + beside its size box (issue 13770): 24px icon keys with no side padding and no fade. */
@@ -3271,7 +3271,7 @@ button.lt-book-last-price {
   min-block-size: 32px;
   padding-inline: 0.21875rem;
   border-radius: 4px;
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 [data-lit-keys='ladder'] > .lit-button[data-tone='up']:not(:disabled) {
   background: var(--lit-solid-bg-raised);
@@ -3497,7 +3497,7 @@ button.lt-book-last-price {
   box-shadow: none;
   color: var(--lit-text-2);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   letter-spacing: 0.1px;
   transition: none;
 }
@@ -3577,7 +3577,7 @@ button.lt-book-last-price {
   box-shadow: none;
 }
 [data-lit-ticket='dense'] .lit-segmented[data-lit-part='sides'] button[aria-pressed='true'] {
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 [data-lit-ticket='dense'] .lit-segmented[data-lit-part='sides'] button:first-child[aria-pressed='true'] {
   background: var(--lit-up);
@@ -3613,7 +3613,7 @@ button.lt-book-last-price {
   justify-self: end;
 }
 [data-lit-ticket='dense'] [data-lit-part='go'] .lit-button.lit-button[data-tone] {
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 
 /* A room that reacts with one layer (data-lit-react='layer' on its wrapper, the perp desk): the room lays a see-through

@@ -17,10 +17,8 @@ const fillsOf = (page) =>
       return `rgb(${r}, ${g}, ${b})`;
     };
     const panels = [...document.querySelectorAll('.pd-panel')].filter((el) => el.getClientRects().length);
-    const other = panels.find((el) => !el.classList.contains('chart-panel'));
     const charts = panels.filter((el) => el.classList.contains('chart-panel'));
     return {
-      panel: fill(other),
       charts: charts.map((chart) => ({
         panel: fill(chart),
         body: fill(chart.querySelector('.chart-body')),
@@ -35,7 +33,8 @@ for (const { width, height } of [
   { width: 1440, height: 900 },
 ])
   for (const preset of ['trade', 'options', 'scanner'])
-    test(`desk at ${width}x${height}: the ${preset} layout's chart is filled as its other panels are, as S01, S02 and S03 fill it (#12921)`, async ({
+    // Catches: a chart's body, foot or plot drawn on another plane than the panel that holds it, so its edges show inside it
+    test(`desk at ${width}x${height}: the ${preset} layout's chart is one plane: its panel, body, foot and plot share one fill`, async ({
       page,
     }) => {
       await openDesk(page, width, height);
@@ -46,12 +45,11 @@ for (const { width, height } of [
       await expect(page.locator('.pd-panel.chart-panel .tv-lightweight-charts canvas').first()).toBeVisible();
       const fills = await fillsOf(page);
       const at = JSON.stringify(fills);
-      expect(fills.panel, at).not.toBe('rgba(0, 0, 0, 0)');
       expect(fills.charts.length, at).toBeGreaterThan(0);
       for (const chart of fills.charts) {
-        expect(chart.panel, at).toBe(fills.panel);
-        expect(chart.body, at).toBe(fills.panel);
-        if (chart.foot) expect(chart.foot, at).toBe(fills.panel);
-        expect(chart.plot, at).toBe(fills.panel);
+        expect(chart.panel, at).not.toBe('rgba(0, 0, 0, 0)');
+        expect(chart.body, at).toBe(chart.panel);
+        if (chart.foot) expect(chart.foot, at).toBe(chart.panel);
+        expect(chart.plot, at).toBe(chart.panel);
       }
     });

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -11,13 +11,14 @@ for (const { width, height } of [
     page,
   }) => {
     await openOwnDesk(page, width, height);
+    const { control, head } = await deskRoles(page);
     for (const type of ['orders', 'positions']) {
       const panel = page.locator(`section.pd-panel[data-type="${type}"]`).first();
       await expect(panel.locator('table[data-view]').first()).toBeVisible();
-      const head = panel.locator(':scope > .pd-panel-head');
-      const key = head.getByRole('button', { name: 'Customise view' });
+      const bar = panel.locator(':scope > .pd-panel-head');
+      const key = bar.getByRole('button', { name: 'Customise view' });
       await expect(key).toHaveCount(1);
-      const drawn = await head.evaluate((h) => {
+      const drawn = await bar.evaluate((h) => {
         const key = h.querySelector('.lt-table-key');
         const menu = h.querySelector('.chrome-actions > .chrome-btn:last-child');
         const mark = key.querySelector('svg').getBoundingClientRect();
@@ -32,11 +33,11 @@ for (const { width, height } of [
           grey: getComputedStyle(key).color === getComputedStyle(menu).color,
         };
       });
-      expect({ type, ...drawn }).toEqual({ type, beforeMenu: true, gap: 28, level: true, mark: 16, grey: true });
+      expect({ type, ...drawn }).toEqual({ type, beforeMenu: true, gap: control, level: true, mark: 14, grey: true });
       await expect(panel.locator('.pd-panel-body .lt-table-key')).toHaveCount(0);
     }
 
-    // Catches: Recent orders' heading row drifting down from its title (S01: the heads' middle 42.5 under the title's
+    // Catches: Recent orders' heading row drifting down from its title, or its count laid over the headings
     const orders = page.locator('section.pd-panel[data-type="orders"]').first();
     const gap = await orders.evaluate((p) => {
       const title = p.querySelector(':scope > .widget-title');
@@ -50,7 +51,8 @@ for (const { width, height } of [
         markClear: !mark || mark.bottom <= head.top,
       };
     });
-    expect(gap).toEqual({ gap: 43.5, markClear: true });
+    expect(gap.markClear).toBe(true);
+    expect(gap.gap).toBeLessThanOrEqual(head + 2);
 
     const positions = page.locator('section.pd-panel[data-type="positions"]').first();
     const heads = () => positions.locator('table[data-view] > thead > tr > th').evaluateAll((ths) => ths.map((th) => th.dataset.colKey));

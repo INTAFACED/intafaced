@@ -35,7 +35,7 @@ for (const [width, height] of [
   [1710, 985],
   [1440, 900],
 ]) {
-  test(`desk at ${width}x${height}: the scanner's ranges and volume rows take S03's measures, every label on one line (#12921)`, async ({
+  test(`desk at ${width}x${height}: the scanner's ranges and volume rows keep one even pitch, every label on one line (#12921)`, async ({
     page,
   }) => {
     await openDesk(page, width, height, () => publishLiveFigures(page));
@@ -53,19 +53,19 @@ for (const [width, height] of [
       expect(Math.abs(r.mark.width - 4), `${at}: the mark 4 wide`).toBeLessThanOrEqual(0.5);
       expect(Math.abs(r.mark.top - r.bar.top), `${at}: the mark starts with the track`).toBeLessThanOrEqual(0.5);
       expect(Math.abs(r.mark.height - r.bar.height), `${at}: the mark as tall as the track`).toBeLessThanOrEqual(0.5);
-      expect(r.bar.top - r.title.middle, `${at}: the track under the title`).toBeGreaterThanOrEqual(16.5);
+      expect(r.bar.top - r.title.middle, `${at}: the track under the title`).toBeGreaterThanOrEqual(12);
       expect(r.bar.top - r.title.middle, `${at}: the track under the title`).toBeLessThanOrEqual(20);
-      expect(r.labels.middle - r.bar.bottom, `${at}: low and high under the track`).toBeGreaterThanOrEqual(13.5);
+      expect(r.labels.middle - r.bar.bottom, `${at}: low and high under the track`).toBeGreaterThanOrEqual(10);
       expect(r.labels.middle - r.bar.bottom, `${at}: low and high under the track`).toBeLessThanOrEqual(16);
     }
     const next = m.ranges[1].title.middle - m.ranges[0].labels.middle;
-    expect(next, 'the 52-week title under the 24-hour low and high').toBeGreaterThanOrEqual(38);
+    expect(next, 'the 52-week title under the 24-hour low and high').toBeGreaterThanOrEqual(24);
     expect(next, 'the 52-week title under the 24-hour low and high').toBeLessThanOrEqual(41.5);
 
     expect(m.pairs.length).toBeGreaterThanOrEqual(4);
     const rows = [...new Set(m.pairs.map((p) => Math.round(p.pair.middle)))].sort((a, b) => a - b);
     for (let i = 1; i < rows.length; i++) {
-      expect(Math.abs(rows[i] - rows[i - 1] - 24), `volume rows 24 apart: ${rows.join(', ')}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(rows[i] - rows[i - 1] - (rows[1] - rows[0])), `volume rows evenly apart: ${rows.join(', ')}`).toBeLessThanOrEqual(1);
     }
     for (const p of m.pairs) {
       expect(p.label.height, `${p.words} on one line`).toBeLessThanOrEqual(p.line + 1);

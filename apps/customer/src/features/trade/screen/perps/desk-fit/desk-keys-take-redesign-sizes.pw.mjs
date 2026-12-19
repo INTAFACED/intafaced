@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -8,7 +8,7 @@ const SIZE = [1710, 985];
 test('desk at 1710x985: every table key in a panel head looks and reacts the same, at rest, under the pointer and pressed', async ({
   page,
 }) => {
-  await openDesk(page, ...SIZE);
+  await openOwnDesk(page, ...SIZE);
   await expect(page.locator('.pd .pd-panel-body .lt-table-key')).toHaveCount(0);
   const keys = page.locator('.pd .pd-panel-head .lt-table-key');
   await expect(keys).toHaveCount(3);
@@ -29,8 +29,9 @@ test('desk at 1710x985: every table key in a panel head looks and reacts the sam
   for (const look of looks.slice(1)) expect(look).toEqual(looks[0]);
 });
 
-test('desk at 1710x985: every sortable header key is its whole header cell, 30px high', async ({ page }) => {
-  await openDesk(page, ...SIZE);
+// Catches: a heading whose sort key covers only part of it, so a press beside the word does nothing
+test('desk at 1710x985: every sortable header key is its whole header cell, one column-name row high', async ({ page }) => {
+  await openOwnDesk(page, ...SIZE);
   await expect(page.locator('.pdm .lt-sort').first()).toBeVisible();
   const keys = await page.locator('.pd .lt-sort').evaluateAll((all) =>
     all
@@ -44,12 +45,15 @@ test('desk at 1710x985: every sortable header key is its whole header cell, 30px
       }),
   );
   expect(keys.length).toBeGreaterThan(3);
-  expect(keys.filter((k) => k.height !== 30 || !k.fills)).toEqual([]);
+  const { columns } = await deskRoles(page);
+  expect(keys.filter((k) => k.height !== columns || !k.fills)).toEqual([]);
 });
 
-test("desk at 1710x985: the watchlist's title switch is 28px high", async ({ page }) => {
-  await openDesk(page, ...SIZE);
+// Catches: the watchlist's title switch drawn smaller or larger than every other key of the desk
+test("desk at 1710x985: the watchlist's title switch is one control high", async ({ page }) => {
+  await openOwnDesk(page, ...SIZE);
   const title = page.locator('.pdm .watchlist-title').first();
   await expect(title).toBeVisible();
-  expect(await title.evaluate((e) => Math.round(e.getBoundingClientRect().height))).toBe(28);
+  const { control } = await deskRoles(page);
+  expect(await title.evaluate((e) => Math.round(e.getBoundingClientRect().height))).toBe(control);
 });

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, publishLiveFigures, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openDesk, publishLiveFigures, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -11,6 +11,7 @@ for (const { width, height } of [
     page,
   }) => {
     await openDesk(page, width, height, () => publishLiveFigures(page));
+    const roles = await deskRoles(page);
     await page.getByTestId('perps-layout-add').first().click();
     await page.getByTestId('perps-preset-options').first().click();
     if (width < 1024) await showPart(page, 'Options');
@@ -36,7 +37,7 @@ for (const { width, height } of [
     expect([look.height, look.round, look.font, look.pad, look.still, look.cut]).toEqual([
       32,
       true,
-      '13px 700',
+      `${roles.body} ${roles.strong}`,
       ['12px', '12px'],
       true,
       false,

@@ -161,6 +161,13 @@
   padding-inline: var(--lit-pad-panel);
   border-block-end: 0;
 }
+/* What moves a column is its whole heading, no taller than the heading's row. */
+[data-lit-density='desk'] .lt-table th > .lt-col-drag.lt-col-drag {
+  min-inline-size: 0;
+  min-block-size: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
 [data-lit-density='desk'] .lt-kv > :is(div, section) {
   border-block-end: 0;
 }
@@ -223,7 +230,7 @@
   font-size: var(--lit-type-micro-size);
 }
 
-/* A ladder's keys and its size: 24 px, flat. Its − and + are icons, so they take none of a key's own padding. */
+/* A ladder's keys and its size, beside a chart too: 24 px, flat. Its − and + are icons, so they take none of a key's own padding. */
 [data-lit-density='desk'] [data-lit-keys='track'] {
   grid-template-columns: 20px minmax(0, 1fr) 20px;
   gap: 0;
@@ -242,10 +249,16 @@
 [data-lit-density='desk'] [data-lit-keys='track'] > input {
   font-size: var(--lit-type-label-size);
 }
-[data-lit-density='desk'] [data-lit-keys='ladder'] > .lit-button[data-tone]:not(:disabled) {
+[data-lit-density='desk'] :is([data-lit-keys='ladder'], [data-lit-keys='tight']) > .lit-button[data-tone]:not(:disabled) {
   background: var(--ds-lift-control);
 }
-[data-lit-density='desk'] [data-lit-keys='joined'] > .lit-button.lit-button[data-size] {
+[data-lit-density='desk'] [data-lit-keys='tight'] > .lit-button[data-tone='up']:not(:disabled) {
+  color: var(--lit-up-text);
+}
+[data-lit-density='desk'] [data-lit-keys='tight'] > .lit-button[data-tone='down']:not(:disabled) {
+  color: var(--lit-down-text);
+}
+[data-lit-density='desk'] :is([data-lit-keys='joined'], [data-lit-keys='stepper']) > .lit-button.lit-button[data-size] {
   inline-size: 20px;
   min-inline-size: 20px;
   block-size: 20px;

@@ -111,10 +111,10 @@
 }
 
 .pda-form {
-  /* The kit's own fields (the price) take the same column, the same 12 to their control and the same 13px words. */
+  /* The kit's own fields (the price) take the same column, the same 12 to their control and the same words. */
   --fields-words: 9.25rem;
   --fields-gap: 0.75rem;
-  --fields-size: 0.8125rem;
+  --fields-size: var(--lit-type-body-size);
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -173,8 +173,6 @@
   grid-column: 2;
   grid-row: 1;
   padding-inline-end: 1.53125rem;
-  /* Kept at 12.25px, not the words' 13: the longest trigger already overruns the select at this size, and 13 would cut
-     it further. */
   font-size: var(--lit-type-body-size);
 }
 .pda-form .lt-field::after {

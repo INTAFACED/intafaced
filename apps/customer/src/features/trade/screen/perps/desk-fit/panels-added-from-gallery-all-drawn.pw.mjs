@@ -4,6 +4,8 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
+const DESK_FOOT = 22;
+
 test('desk at 1440x900: panels added from the gallery are all drawn, and one dragged by its row docks where it is dropped', async ({
   page,
 }) => {
@@ -31,7 +33,7 @@ test('desk at 1440x900: panels added from the gallery are all drawn, and one dra
       );
     for (const a of all) {
       expect(a.x + a.width, a.id).toBeLessThanOrEqual(1440 + 0.5);
-      if (a.id !== 'perps-ticket' || a.y < 900 - 0.5) expect(a.y + a.height, a.id).toBeLessThanOrEqual(900 + 0.5);
+      if (a.id !== 'perps-ticket' || a.y < 900 - DESK_FOOT - 0.5) expect(a.y + a.height, a.id).toBeLessThanOrEqual(900 - DESK_FOOT + 0.5);
       expect(Math.min(a.width, a.height), a.id).toBeGreaterThan(60);
       for (const b of all) {
         if (a === b) continue;

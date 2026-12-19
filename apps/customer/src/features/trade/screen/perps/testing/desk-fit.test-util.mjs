@@ -159,8 +159,8 @@ export async function keepOwnDesk(page) {
 }
 
 const ROLES = {
-  size: { body: '--lit-type-body-size', label: '--lit-type-label-size', micro: '--lit-type-micro-size' },
-  weight: { figure: '--ds-w-figure', key: '--ds-w-label', strong: '--ds-w-strong' },
+  size: { body: '--lit-type-body-size', label: '--lit-type-label-size', micro: '--lit-type-micro-size', pane: '--lit-type-pane-size' },
+  weight: { figure: '--ds-w-figure, 400', key: '--ds-w-label, 500', strong: '--ds-w-strong, 700' },
   px: {
     bar: '--lit-topbar-h',
     control: '--lit-control-h',

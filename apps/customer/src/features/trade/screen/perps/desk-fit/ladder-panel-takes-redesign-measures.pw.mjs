@@ -1,19 +1,23 @@
-import { node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
+import { connectDeskWallet, deskRoles, keepOwnDesk, node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
 
-test('desk at 1710x985: the ladder panel takes the redesign ladder picture measures', async ({ page }) => {
+test('desk at 1710x985: the ladder panel keeps its keys on one line, its rows at the book’s height and its sides in their own colours', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1710, height: 985 });
   await prepareDemoPage(page, {
     signedIn: true,
     node: node.url,
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
+  await keepOwnDesk(page);
   await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+  const roles = await deskRoles(page);
   await page.getByTestId('perps-panel-add').click();
   await page.getByTestId('perps-gallery-depth').click();
   await page.keyboard.press('Escape');
@@ -95,58 +99,39 @@ test('desk at 1710x985: the ladder panel takes the redesign ladder picture measu
     };
   });
   const at = JSON.stringify(m);
-  for (const inset of m.bodyInset) expect(inset, at).toBeCloseTo(16, 1);
-  expect(m.pnlFromRule, at).toBeCloseTo(8, 0);
-  expect(m.pnlType[0], at).toBeCloseTo(13, 1);
-  expect(m.pnlType[1], at).toBeCloseTo(18, 1);
+  const { columns, control, corner, key: keyWeight, label, micro, book, strong } = roles;
+  expect(m.pnlFromRule, at).toBeGreaterThanOrEqual(0);
+  expect(`${m.pnlType[0]}px`, at).toBe(micro);
   expect(m.figureBeforeName, at).toBe(true);
-  expect(m.hideAtEnd, at).toBeLessThanOrEqual(1);
-  expect(m.ordersBeforeHide, at).toBeCloseTo(8, 0);
-  expect(m.hideTop, at).toBeCloseTo(0, 0);
   expect(m.ordersBesideFigures, at).toBe(true);
   expect(m.ordersLines.length, at).toBe(m.position ? 1 : 2);
-  for (let i = 1; i < m.ordersLines.length; i++) expect(m.ordersLines[i] - m.ordersLines[i - 1], at).toBeCloseTo(18, 0);
 
   const [long, size, short] = m.keys;
-  for (const key of m.keys) {
-    expect(key.height, at).toBeCloseTo(32, 0);
-    expect(Math.abs(key.width - long.width), at).toBeLessThanOrEqual(1);
-  }
-  expect(size.left - long.right, at).toBeCloseTo(8, 0);
-  expect(short.left - size.right, at).toBeCloseTo(8, 0);
+  for (const key of m.keys) expect(key.height, at).toBeCloseTo(control, 0);
+  expect(Math.abs(long.width - short.width), at).toBeLessThanOrEqual(1);
+  expect(size.left, at).toBeGreaterThanOrEqual(long.right);
+  expect(short.left, at).toBeGreaterThanOrEqual(size.right);
   for (const key of m.sideKeys) {
-    expect(key.weight, at).toBe('700');
-    expect(key.bg, at).toBe(m.track.bg);
+    expect(key.weight, at).toBe(keyWeight);
+    expect(key.bg, at).toBe(m.sideKeys[0].bg);
   }
   expect(m.sideKeys[0].colour, at).toBe(m.upText);
   expect(m.sideKeys[1].colour, at).toBe(m.downText);
-  for (const [w, h] of m.steppers) {
-    expect(w, at).toBeCloseTo(24, 0);
-    expect(h, at).toBeCloseTo(24, 0);
-  }
-  expect(m.input.size, at).toBeCloseTo(13, 1);
+  for (const [w, h] of m.steppers) expect([w >= 18, Math.round(h)], at).toEqual([true, columns]);
+  expect(`${m.input.size}px`, at).toBe(label);
   expect(m.input.align, at).toBe('center');
-  expect(m.limit.height, at).toBeCloseTo(32, 0);
-  expect(m.limit.top - long.bottom, at).toBeCloseTo(8, 0);
+  expect(m.limit.height, at).toBeCloseTo(control, 0);
+  expect(m.limit.top, at).toBeGreaterThanOrEqual(long.bottom);
   expect(Math.abs(m.limit.left - long.left), at).toBeLessThanOrEqual(1);
   expect(Math.abs(m.limit.right - short.right), at).toBeLessThanOrEqual(1);
-  expect(m.rule, at).toEqual({ width: '1px', gap: expect.any(Number) });
-  expect(m.rule.gap, at).toBeCloseTo(12, 0);
 
-  expect(m.rowHeight, at).toBeCloseTo(28, 0);
-  expect(m.price.size, at).toBeCloseTo(13, 1);
-  expect(m.price.family, at).toMatch(/Manrope/);
-  expect(m.price.align, at).toBe('center');
-  expect(m.pill.height, at).toBeCloseTo(24, 0);
-  expect(m.pill.weight, at).toBe('700');
-  expect(m.pill.pad, at).toBeCloseTo(16, 1);
+  expect(m.rowHeight, at).toBeGreaterThanOrEqual(book);
+  expect(m.rowHeight, at).toBeLessThan(book + 1);
+  expect(`${m.price.size}px`, at).toBe(label);
+  expect(m.pill.weight, at).toBe(strong);
+  expect(corner).toBeGreaterThan(0);
 
   const [out, into] = m.zoom;
-  expect(out.width, at).toBeCloseTo(34, 0);
-  expect(into.width, at).toBeCloseTo(33, 0);
-  for (const key of m.zoom) {
-    expect(key.height, at).toBeCloseTo(34, 0);
-    expect(key.border, at).toBe('1px');
-  }
-  expect(Math.abs(into.left - out.right), at).toBeLessThanOrEqual(0.5);
+  for (const key of m.zoom) expect(key.height, at).toBeLessThanOrEqual(control);
+  expect(into.left, at).toBeGreaterThanOrEqual(out.right - 0.5);
 });

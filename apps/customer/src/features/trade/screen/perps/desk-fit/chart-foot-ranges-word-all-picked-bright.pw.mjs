@@ -1,4 +1,4 @@
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -25,10 +25,10 @@ const textColour = (page) =>
     return colour;
   });
 
-test('desk at 1710x985: the chart foot writes All as S01 does, and a picked range is bright where the rest stay muted (#12921)', async ({
-  page,
-}) => {
+// Catches: the chart foot's ranges in another type than the desk's labels, or a picked range no brighter than the rest
+test('desk at 1710x985: the chart foot writes All, and a picked range is bright where the rest stay muted', async ({ page }) => {
   await openDesk(page, 1710, 985);
+  const roles = await deskRoles(page);
   const chart = page.getByTestId('perps-chart');
   const bright = await textColour(page);
 
@@ -38,7 +38,7 @@ test('desk at 1710x985: the chart foot writes All as S01 does, and a picked rang
     first.map((r) => r.word),
     at,
   ).toEqual(['1D', '1W', '1M', '3M', 'YTD', '1Y', '5Y', 'All']);
-  for (const r of first) expect(r.font, at).toBe('13px 700');
+  for (const r of first) expect(r.font, at).toBe(`${roles.label} ${roles.key}`);
   expect(new Set(first.map((r) => r.colour)).size, at).toBe(1);
   expect(first[0].colour, at).not.toBe(bright);
 
@@ -47,6 +47,6 @@ test('desk at 1710x985: the chart foot writes All as S01 does, and a picked rang
   const picked = await rangesOf(chart);
   const then = JSON.stringify({ bright, picked });
   expect(picked[0].colour, then).toBe(bright);
-  expect(picked[0].font, then).toBe('13px 700');
+  expect(picked[0].font, then).toBe(`${roles.label} ${roles.key}`);
   for (const r of picked.slice(1)) expect(r.colour, then).toBe(first[1].colour);
 });

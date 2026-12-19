@@ -1,4 +1,4 @@
-import { boxOf, cutIn, openDesk, routeDeskSettings, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { boxOf, cutIn, deskRoles, openDesk, routeDeskSettings, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -11,6 +11,7 @@ for (const [width, height] of [
     page,
   }) => {
     await openDesk(page, width, height, () => routeDeskSettings(page));
+    const roles = await deskRoles(page);
     await page.getByTestId('perps-settings-key').click();
     await page.getByTestId('perps-menu-settings').click();
     const dialog = page.getByTestId('perps-settings');
@@ -20,7 +21,7 @@ for (const [width, height] of [
     const main = (await sized(dialog.locator('.lt-sheet-title'), 'color')).color;
     const rule = (await boxOf(dialog.locator('.lt-sheet-head'))).bottom;
     const title = display.locator('.lo-section-title').first();
-    expect(await sized(title, 'font-size', 'font-weight')).toEqual({ 'font-size': '13px', 'font-weight': '700' });
+    expect(await sized(title, 'font-size', 'font-weight')).toEqual({ 'font-size': roles.body, 'font-weight': roles.strong });
     expect((await boxOf(title)).top - rule).toBeCloseTo(24, 0);
 
     const ticks = display.locator('.lo-check-row');
@@ -37,7 +38,7 @@ for (const [width, height] of [
     const resetBox = await boxOf(reset);
     expect(resetBox.top - footRule.bottom).toBeCloseTo(24, 0);
     expect(resetBox.height).toBeCloseTo(32, 0);
-    expect((await sized(reset, 'font-weight'))['font-weight']).toBe('700');
+    expect((await sized(reset, 'font-weight'))['font-weight']).toBe(roles.strong);
     expect(Math.abs((await boxOf(dialog)).bottom - resetBox.bottom - 24)).toBeLessThanOrEqual(1.5);
 
     await page.getByTestId('perps-settings-tab-chart-display').click();
@@ -50,7 +51,7 @@ for (const [width, height] of [
       .locator('.lo-section-title:not(.lit-sr)')
       .evaluateAll((all) => all.map((one) => getComputedStyle(one).fontWeight));
     expect(weights.length).toBeGreaterThan(0);
-    expect(new Set(weights)).toEqual(new Set(['700']));
+    expect(new Set(weights)).toEqual(new Set([roles.strong]));
 
     for (const tab of ['display', 'chart-display', 'chart-price', 'chart-data', 'chart-trading', 'orders', 'daily-loss']) {
       await page.getByTestId(`perps-settings-tab-${tab}`).click();

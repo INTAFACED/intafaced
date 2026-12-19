@@ -56,7 +56,7 @@
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 43%, var(--lit-solid-bg));
   color: var(--text);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   transition: none;
 }
 :where(.rd) .tab-pill:not(.tab-pill--active) {

@@ -35,7 +35,7 @@ for (const { name, width, height, strip, deck, columns } of SIZES) {
   // book level, trade, position or key at another height, or type under 11 px. No other test reads the whole desk at once.
   test(`${name}, ${width}x${height}: the desk's panels, rows and keys are drawn as approved`, async ({ page }) => {
     await openDesk(page, width, height);
-    await expect(page.getByTestId('perps-book-row').first()).toBeVisible();
+    await expect(panelOf(page, 'depth').getByTestId('perps-book-row').first()).toBeVisible();
     await expect(page.getByTestId('venue-positions').locator('tbody tr').first()).toBeVisible();
 
     const core = width > CORE ? { left: (width - CORE) / 2, right: (width + CORE) / 2 } : { left: 0, right: width };
@@ -64,8 +64,8 @@ for (const { name, width, height, strip, deck, columns } of SIZES) {
     near(chart.left, core.left, 'where the chart starts');
     near(chart.right, end, 'where the chart ends');
 
-    expect((await boxOf(page.getByTestId('perps-book-row').first())).height).toBeCloseTo(16, 0);
-    if (columns.tape) expect((await boxOf(page.getByTestId('perps-tape-row').first())).height).toBeCloseTo(14, 0);
+    expect((await boxOf(panelOf(page, 'depth').getByTestId('perps-book-row').first())).height).toBeCloseTo(16, 0);
+    if (columns.tape) expect((await boxOf(panelOf(page, 'tape').getByTestId('perps-tape-row').first())).height).toBeCloseTo(14, 0);
     expect((await boxOf(page.getByTestId('venue-positions').locator('tbody tr').first())).height).toBeCloseTo(22, 0);
     const review = page.getByTestId('perps-ticket').getByRole('button', { name: 'Review long', exact: true });
     expect((await boxOf(review)).height).toBeCloseTo(32, 0);

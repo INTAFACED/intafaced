@@ -12,7 +12,7 @@ const keysOf = (chart) =>
       probe.style.color = `var(${name})`;
       return getComputedStyle(probe).color;
     };
-    const tokens = { up: token('--lit-up'), muted: token('--lit-text-3') };
+    const tokens = { up: token('--lit-up-text'), down: token('--lit-down-text') };
     probe.remove();
     const look = (id) => {
       const s = getComputedStyle(root.querySelector(`[data-testid="${id}"]`));
@@ -21,21 +21,20 @@ const keysOf = (chart) =>
     return { long: look('perps-chart-long'), short: look('perps-chart-short'), tokens };
   });
 
-const expectRedesignKeys = (keys) => {
+const expectFlatKeys = (keys) => {
   const at = JSON.stringify(keys);
   expect(keys.long.fill, at).toBe(keys.short.fill);
   expect(keys.long.fill, at).not.toBe('rgba(0, 0, 0, 0)');
   expect(keys.long.word, at).toBe(keys.tokens.up);
-  expect(keys.short.word, at).toBe(keys.tokens.muted);
+  expect(keys.short.word, at).toBe(keys.tokens.down);
 };
 
-test('desk at 1710x985: the chart strip draws Long and Short as one grey key each, told apart by their words, as S01 and S03 do (#12921)', async ({
-  page,
-}) => {
+// Catches: the chart's Long or Short filled in a market colour, or its word out of its side's colour
+test('desk at 1710x985: the chart strip draws Long and Short as one grey key each, told apart by their words', async ({ page }) => {
   await openDesk(page, 1710, 985);
   const chart = page.getByTestId('perps-chart');
   await expect(chart.getByTestId('perps-chart-long')).toBeVisible();
-  expectRedesignKeys(await keysOf(chart));
+  expectFlatKeys(await keysOf(chart));
 });
 
 for (const [where, path, words] of [
@@ -57,5 +56,5 @@ for (const [where, path, words] of [
     const chart = page.getByTestId('perps-chart');
     await expect(chart.getByTestId('perps-chart-long')).toHaveText(words[0]);
     await expect(chart.getByTestId('perps-chart-short')).toHaveText(words[1]);
-    expectRedesignKeys(await keysOf(chart));
+    expectFlatKeys(await keysOf(chart));
   });

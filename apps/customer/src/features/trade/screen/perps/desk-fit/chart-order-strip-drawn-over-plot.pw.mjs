@@ -1,10 +1,11 @@
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
 test('desk at 1710x985: the chart order strip is drawn over the plot as the redesign workspace picture measures it', async ({ page }) => {
   await openDesk(page, 1710, 985);
+  const roles = await deskRoles(page);
   const chart = page.getByTestId('perps-chart');
   await expect(chart.getByTestId('pc-host')).toBeVisible();
   await expect(chart.getByTestId('perps-chart-volume')).toBeVisible();
@@ -53,8 +54,8 @@ test('desk at 1710x985: the chart order strip is drawn over the plot as the rede
     expect(key.top, at).toBeCloseTo(8, 0);
     expect(key.height, at).toBeCloseTo(24, 0);
     expect(key.width, at).toBeCloseTo(66, 0);
-    expect(key.size, at).toBeCloseTo(13, 1);
-    expect(key.weight, at).toBe('700');
+    expect(`${key.size}px`, at).toBe(roles.label);
+    expect(key.weight, at).toBe(roles.strong);
   }
   expect(Math.abs(m.inset - 9.5), at).toBeLessThanOrEqual(1);
   expect(short.left - long.right, at).toBeCloseTo(4, 0);
@@ -62,7 +63,7 @@ test('desk at 1710x985: the chart order strip is drawn over the plot as the rede
   expect(m.mark.width, at).toBeCloseTo(24, 0);
   expect(m.mark.height, at).toBeCloseTo(24, 0);
   expect(Math.abs(m.readout.left - (m.mark.left + m.mark.width) - 16.5), at).toBeLessThanOrEqual(1);
-  expect(m.readout.size, at).toBeCloseTo(13, 1);
+  expect(`${m.readout.size}px`, at).toBe(roles.micro);
   expect(Math.abs(m.plotFromRule), at).toBeLessThanOrEqual(1);
   expect(m.stripOverPlot, at).toBe(true);
   expect(m.readoutLetsPointerThrough, at).toBe(true);

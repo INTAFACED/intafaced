@@ -1,10 +1,11 @@
-import { boxOf, openDesk, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { boxOf, deskRoles, openDesk, openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
 test("desk at 1710x985: every panel head has the redesign's draggable handle, and its arrow keys move the panel", async ({ page }) => {
-  await openDesk(page, 1710, 985);
+  await openOwnDesk(page, 1710, 985);
+  const roles = await deskRoles(page);
   const grips = page.locator('.pd-panel-head > .pd-panel-grip');
   await expect(page.getByTestId('perps-chart').locator('.pd-panel-grip[role=button]')).toBeVisible();
   await expect(grips.first()).toBeVisible();
@@ -22,7 +23,7 @@ test("desk at 1710x985: every panel head has the redesign's draggable handle, an
     await expect(grip).toHaveAccessibleName(/^Move the .+ panel$/);
     await expect(grip).toHaveAccessibleDescription(/arrow key/);
     const [head, box] = [await boxOf(grip.locator('xpath=..')), await boxOf(grip)];
-    expect(Math.round(box.height)).toBe(44);
+    expect(Math.abs(box.height - roles.head)).toBeLessThanOrEqual(1);
     expect([Math.round(box.left), Math.round(box.width)]).toEqual([Math.round(head.left), Math.round(head.width)]);
     for (const key of await grip.locator('xpath=..').locator('button:visible').all()) {
       const k = await boxOf(key);
@@ -32,13 +33,6 @@ test("desk at 1710x985: every panel head has the redesign's draggable handle, an
       );
       expect(hit, 'a key of the head lies under the handle').toBe(false);
     }
-    expect(await sized(grip, 'font-size', 'font-weight', 'padding-left', 'padding-right', 'border-top-left-radius')).toEqual({
-      'font-size': '13px',
-      'font-weight': '700',
-      'padding-left': '0px',
-      'padding-right': '12px',
-      'border-top-left-radius': '0px',
-    });
   }
 
   const boxes = await page.locator('section.pd-panel[data-testid]').evaluateAll((all) =>

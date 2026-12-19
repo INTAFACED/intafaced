@@ -101,7 +101,7 @@
   padding-inline: 0.75rem;
   border-radius: 62.4375rem;
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   transition: none;
 }
 .pdo-asof {

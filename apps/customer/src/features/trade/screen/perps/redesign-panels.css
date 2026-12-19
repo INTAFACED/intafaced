@@ -41,7 +41,7 @@
 :where(.rd) .chain-tab.is-active {
   background: var(--lit-solid-bg-raised);
   color: var(--text);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 :where(.rd) .chain-header .chart-change + .chain-tab {
   margin-inline-start: 1rem;
@@ -68,7 +68,7 @@
   border-block-end: 1px solid var(--border);
   color: var(--lit-text-2);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 :where(.rd) .chain-head .chain-cell {
   line-height: 2.5rem;
@@ -86,7 +86,7 @@
   font-size: var(--lit-type-body-size);
 }
 :where(.rd) .chain-strike {
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 :where(.rd) .chain-expand {
   display: flex;
@@ -105,7 +105,7 @@
   border-radius: 0.25rem;
   background: var(--lit-solid-bg-raised);
   color: var(--green);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 :where(.rd) .chain-atm {
   position: relative;
@@ -136,7 +136,7 @@
   background: var(--lit-solid-bg-raised);
   color: var(--text);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 :where(.rd) .scan-body {
   flex: 1;
@@ -177,7 +177,7 @@
   height: 1.5rem;
   border-radius: 0.375rem;
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 :where(.rd) .scan-trade-buy {
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 43%, var(--lit-solid-bg));
@@ -230,7 +230,7 @@
   font-size: var(--lit-type-body-size);
   /* Every tab is 700, the chosen one and the others alike, as the reference draws them; the chosen one
      differs by its colour and its ground. */
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   border-inline-start: 1px solid var(--border);
 }
 :where(.rd) .scan-tab:first-child {
@@ -394,7 +394,7 @@
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   white-space: nowrap;
 }
 :where(.rd) .scan-chip.scan-add {
@@ -578,7 +578,7 @@
 :where(.rd) .lo-chain-seg-btn.is-active {
   background: color-mix(in srgb, var(--lit-text-1) 14%, var(--lit-solid-bg-raised));
   color: var(--lit-text-1);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 :where(.rd) .chain-expand .icon {
   transform: rotate(-90deg);

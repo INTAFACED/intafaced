@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -14,10 +14,10 @@ for (const [width, height] of [
   [1710, 985],
   [1440, 900],
 ])
-  test(`desk at ${width}x${height}: every Trade panel's title sits 16 px under its head, in the pane's type, and the secondary keys are filled`, async ({
+  test(`desk at ${width}x${height}: every Trade panel's title is in the desk's one title type, the positions' tabs on one line, and the secondary keys have no edge`, async ({
     page,
   }) => {
-    await openDesk(page, width, height);
+    await openOwnDesk(page, width, height);
     await expect(page.locator('[data-panel="positions"] [data-testid="venue-blotter"]')).toBeVisible();
     await expect(page.getByRole('button', { name: /^Close \d+%$/ }).first()).toBeVisible();
     const seen = await page.evaluate((titles) => {
@@ -32,14 +32,12 @@ for (const [width, height] of [
         }
         const cs = getComputedStyle(title);
         out[id] = {
-          offset: Math.round(title.getBoundingClientRect().top - head.getBoundingClientRect().bottom),
-          type: `${cs.fontSize}/${cs.fontWeight}/${cs.lineHeight}`,
+          type: `${cs.fontSize}/${cs.fontWeight}`,
+          inPanel: title.getBoundingClientRect().top >= head.getBoundingClientRect().top - 0.5,
         };
       }
       const blotter = document.querySelector('[data-panel="positions"] .pd-blotter');
-      const title = blotter?.querySelector(':scope > h2');
       const tabs = blotter?.querySelector(':scope > .lit-segmented');
-      out.tabsUnderTitle = !!title && !!tabs && tabs.getBoundingClientRect().top >= title.getBoundingClientRect().bottom - 0.5;
       out.tabsOneLine =
         !!tabs &&
         new Set([...tabs.children].map((tab) => Math.round(tab.getBoundingClientRect().top))).size === 1 &&
@@ -60,8 +58,9 @@ for (const [width, height] of [
       return out;
     }, TITLES);
     const why = JSON.stringify(seen);
-    for (const id of Object.keys(TITLES)) expect(seen[id], `${id}: ${why}`).toEqual({ offset: 16, type: '21px/400/27px' });
-    expect(seen.tabsUnderTitle, why).toBe(true);
+    const { label, key } = await deskRoles(page);
+    for (const id of ['account', 'markets', 'orders'])
+      expect(seen[id], `${id}: ${why}`).toEqual({ type: `${label}/${key}`, inPanel: true });
     expect(seen.tabsOneLine, why).toBe(true);
-    for (const key of ['deposit', 'close']) expect(seen[key], `${key}: ${why}`).toEqual({ edge: '0px none', filled: true });
+    for (const one of ['deposit', 'close']) expect(seen[one].edge, `${one}: ${why}`).toBe('0px none');
   });

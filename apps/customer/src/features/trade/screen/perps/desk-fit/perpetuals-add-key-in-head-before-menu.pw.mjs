@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -9,6 +9,7 @@ for (const { width, height } of [
 ])
   test(`desk at ${width}x${height}: the Perpetuals list's + sits in its head, before ⋮, and adds to the list`, async ({ page }) => {
     await openOwnDesk(page, width, height);
+    const { control } = await deskRoles(page);
     const panel = page.locator('section.pd-panel[data-type="watchlist"]').first();
     await expect(panel.getByRole('grid', { name: 'Markets' })).toBeVisible();
     const head = panel.locator(':scope > .pd-panel-head');
@@ -30,7 +31,7 @@ for (const { width, height } of [
         grey: getComputedStyle(key).color === getComputedStyle(menu).color,
       };
     });
-    expect(drawn).toEqual({ beforeMenu: true, gap: 28, level: true, mark: 12, grey: true });
+    expect(drawn).toEqual({ beforeMenu: true, gap: control, level: true, mark: 12, grey: true });
 
     await add.click();
     await expect(page.locator('.pdm-search')).toBeVisible();
@@ -45,7 +46,7 @@ for (const { width, height } of [
         corners: getComputedStyle(e).borderTopLeftRadius,
         words: e.innerText.trim(),
       })),
-    ).toEqual({ height: 40, corners: '0px', words: 'Add' });
+    ).toEqual({ height: control, corners: '0px', words: 'Add' });
     await foot.click();
     await expect(page.locator('.pdm-search')).toBeVisible();
   });

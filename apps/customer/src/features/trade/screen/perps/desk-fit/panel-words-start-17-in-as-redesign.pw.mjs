@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -21,15 +21,16 @@ for (const [width, height] of [
   [1710, 985],
   [1440, 900],
 ]) {
-  test(`desk at ${width}x${height}: every panel's words start 17 in from its tile's edge, as the redesign's (#12921)`, async ({ page }) => {
-    await openDesk(page, width, height);
+  // Catches: one panel's title or figures starting nearer its edge than the next panel's, so the desk's words don't line up
+  test(`desk at ${width}x${height}: every panel's words start one inset in from its edge, the design system's`, async ({ page }) => {
+    await openOwnDesk(page, width, height);
     await expect(page.getByTestId('perps-recent-orders')).toBeVisible();
     await expect(page.locator('.pd-panel[data-type="account"] .account-balance')).toBeVisible();
+    const { pad } = await deskRoles(page);
     const m = await insets(page);
-
-    for (const type of ['account', 'watchlist', 'orders', 'positions', 'order-entry']) {
-      expect(m.titles[type], `${type}'s title 17 in: ${JSON.stringify(m)}`).toBeCloseTo(17, 0);
+    for (const type of ['account', 'watchlist', 'orders', 'order-entry']) {
+      expect(Math.abs(m.titles[type] - pad), `${type}'s title ${pad} in: ${JSON.stringify(m)}`).toBeLessThanOrEqual(1.5);
     }
-    expect(m.balance, `the account's figure 17 in, under its title: ${JSON.stringify(m)}`).toBeCloseTo(17, 0);
+    expect(Math.abs(m.balance - pad), `the account's figure ${pad} in, under its title: ${JSON.stringify(m)}`).toBeLessThanOrEqual(1.5);
   });
 }

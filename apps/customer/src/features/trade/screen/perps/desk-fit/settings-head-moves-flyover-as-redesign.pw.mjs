@@ -1,4 +1,4 @@
-import { boxOf, openDesk, routeDeskSettings, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { boxOf, deskRoles, openDesk, routeDeskSettings, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -11,6 +11,7 @@ for (const [width, height, phone] of [
     page,
   }) => {
     await openDesk(page, width, height, () => routeDeskSettings(page));
+    const roles = await deskRoles(page);
     const open = async () => {
       if (!(await page.getByTestId('perps-settings-key').isVisible())) await page.getByTestId('perps-bar-more').click();
       await page.getByTestId('perps-settings-key').click();
@@ -27,8 +28,8 @@ for (const [width, height, phone] of [
     expect(grip0.top).toBeGreaterThanOrEqual(head.top);
     expect(grip0.bottom).toBeLessThanOrEqual(head.bottom);
     expect(await sized(dialog.locator('.lt-sheet-title'), 'font-size', 'font-weight')).toEqual({
-      'font-size': '13px',
-      'font-weight': '700',
+      'font-size': roles.body,
+      'font-weight': roles.strong,
     });
     if (phone) {
       expect(Math.round(head.height)).toBe(44);

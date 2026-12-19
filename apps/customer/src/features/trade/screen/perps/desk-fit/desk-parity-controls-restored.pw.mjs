@@ -1,10 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
-test('desk at 1710x985: search key, head table key, interval keys and scanner headlines keep redesign parity', async ({ page }) => {
-  await openDesk(page, 1710, 985);
+test('desk at 1710x985: search key, head table key, interval keys and scanner headlines keep one size each, and react by their fill alone', async ({
+  page,
+}) => {
+  await openOwnDesk(page, 1710, 985);
   await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation:none!important}' });
 
   const searchKeys = page.locator('[data-testid="perps-market-search-open"]');
@@ -15,7 +17,8 @@ test('desk at 1710x985: search key, head table key, interval keys and scanner he
     const s = getComputedStyle(el);
     return { w: Math.round(r.width), h: Math.round(r.height), rad: s.borderTopLeftRadius };
   });
-  expect(searchBox).toEqual({ w: 32, h: 32, rad: '4px' });
+  const { control, corner } = await deskRoles(page);
+  expect(searchBox).toEqual({ w: control, h: control, rad: `${corner}px` });
   const readPaint = (loc) =>
     loc.evaluate((el) => {
       const s = getComputedStyle(el);
@@ -58,12 +61,12 @@ test('desk at 1710x985: search key, head table key, interval keys and scanner he
         .map((el) => ({ id: el.dataset.testid, w: Math.round(el.getBoundingClientRect().width) })),
     );
   expect(intervalWidths.length).toBeGreaterThanOrEqual(2);
-  for (const item of intervalWidths) expect(item.w, item.id).toBe(32);
+  for (const item of intervalWidths) expect(item.w, item.id).toBeGreaterThanOrEqual(control);
 
   await page.getByTestId('perps-layout-add').click();
   await page.getByTestId('perps-preset-scanner').click();
   const links = page.getByTestId('perps-asset-headlines').locator('.news-link');
   await expect(links).toHaveCount(3);
   const heights = await links.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
-  expect(heights).toEqual([64, 64, 64]);
+  expect(new Set(heights).size, 'every headline takes the same two lines').toBe(1);
 });

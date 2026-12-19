@@ -1,4 +1,4 @@
-import { node, showPart, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
+import { connectDeskWallet, deskRoles, node, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 import { testChain } from '../../options/fixtures.ts';
@@ -81,6 +81,7 @@ for (const { width, height } of [
     await page.goto('/trade/futures');
     await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+    const roles = await deskRoles(page);
     const shot = (name) =>
       process.env.PERPS_FIT_SHOTS ? page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${name}-${width}.png` }) : undefined;
 
@@ -137,9 +138,9 @@ for (const { width, height } of [
 
     const tabs = await looks(page.locator('.chain-tab'));
     await expect(page.getByRole('radiogroup', { name: 'Options chain view' }).getByRole('radio', { name: 'Chain' })).toBeChecked();
-    expect(tabs.map((one) => [one.height, one.weight])).toEqual(tabs.map((_, i) => [24, i === 0 ? '700' : '400']));
+    expect(tabs.map((one) => [one.height, one.weight])).toEqual(tabs.map((_, i) => [24, i === 0 ? roles.strong : '400']));
     const head = await look(chain.locator('.chain-head'));
-    expect([head.height, head.size, head.weight, head.color]).toEqual([40, '13px', '700', head.text2]);
+    expect([head.height, head.size, head.weight, head.color]).toEqual([40, roles.body, roles.strong, head.text2]);
     for (const cell of await looks(chain.locator('.chain-head .chain-cell'))) expect(cell.cut, JSON.stringify(cell)).toBe(false);
     const row = await contract.evaluate((el) => {
       const s = getComputedStyle(el);
@@ -154,13 +155,13 @@ for (const { width, height } of [
       expect(row.pad).toEqual(['16px', '26px']);
     }
     const strike = await look(contract.locator('.chain-strike'));
-    expect([strike.weight, strike.cut]).toEqual(['700', false]);
+    expect([strike.weight, strike.cut]).toEqual([roles.strong, false]);
     for (const cell of await looks(contract.locator('.pdo-figure')))
       expect([cell.align, cell.cut], JSON.stringify(cell)).toEqual(['end', false]);
     const ask = await look(contract.locator('.chain-ask'));
     expect(ask.width).toBeGreaterThanOrEqual(50);
     expect(ask.height).toBeGreaterThanOrEqual(32);
-    expect([ask.radius, ask.weight, ask.cut]).toEqual(['4px', '700', false]);
+    expect([ask.radius, ask.weight, ask.cut]).toEqual(['4px', roles.strong, false]);
     inPanel(ask, 'ask');
     if ((await chain.locator('.chain-atm').count()) === 0)
       await contract.evaluate((row) =>
@@ -177,7 +178,7 @@ for (const { width, height } of [
     const pill = await look(chain.locator('.chain-atm-price'));
     expect(pill.height).toBe(32);
     expect(pill.width).toBeGreaterThanOrEqual(66);
-    expect([pill.weight, pill.cut]).toEqual(['700', false]);
+    expect([pill.weight, pill.cut]).toEqual([roles.strong, false]);
     const controls = await chain.locator('.lo-chain-controls').boundingBox();
     expect(Math.round(controls.height)).toBe(48);
     for (const name of ['Buy or sell', 'Call or put']) {
@@ -186,7 +187,7 @@ for (const { width, height } of [
       if (width > 1000) expect(track.width, name).toBe(159);
       inPanel(track, name);
       const chosen = await look(chain.getByRole('radiogroup', { name }).locator('.pdo-switch:has(> input:checked)'));
-      expect([chosen.height, chosen.weight, chosen.color, chosen.cut], name).toEqual([24, '700', chosen.text1, false]);
+      expect([chosen.height, chosen.weight, chosen.color, chosen.cut], name).toEqual([24, roles.strong, chosen.text1, false]);
       expect(chosen.background, name).not.toBe(chosen.up);
       const other = await look(chain.getByRole('radiogroup', { name }).locator('.pdo-switch:has(> input:not(:checked))'));
       expect(other.cut, name).toBe(false);
@@ -245,25 +246,25 @@ for (const { width, height } of [
     await asset.scrollIntoViewIfNeeded();
     await shot('redesign-asset');
     const name = await look(asset.locator('.scan-name'));
-    expect([name.size, name.weight]).toEqual(['21px', '400']);
+    expect([name.size, name.weight]).toEqual([roles.pane, '400']);
     const price = await look(asset.locator('.scan-price'));
-    expect([price.size, price.weight]).toEqual(['21px', '500']);
-    for (const one of await looks(asset.locator('.scan-trade-btn'))) expect([one.weight, one.cut]).toEqual(['700', false]);
+    expect([price.size, price.weight]).toEqual([roles.pane, '500']);
+    for (const one of await looks(asset.locator('.scan-trade-btn'))) expect([one.weight, one.cut]).toEqual([roles.strong, false]);
     const assetTabs = await looks(asset.locator('.scan-tab'));
     expect(assetTabs.map((one) => [one.weight, one.color === one.text1, one.color === one.text2, one.cut])).toEqual([
-      ['700', true, false, false],
-      ['700', false, true, false],
-      ['700', false, true, false],
-      ['700', false, true, false],
-      ['700', false, true, false],
+      [roles.strong, true, false, false],
+      [roles.strong, false, true, false],
+      [roles.strong, false, true, false],
+      [roles.strong, false, true, false],
+      [roles.strong, false, true, false],
     ]);
     for (const one of assetTabs) expect(one.across, one.text).toEqual(['16px', '16px']);
     await scanner.scrollIntoViewIfNeeded();
     await shot('redesign-scanner');
     const title = await look(scanner.locator('.scan-title'));
-    expect([title.size, title.weight]).toEqual(['21px', '400']);
+    expect([title.size, title.weight]).toEqual([roles.pane, '400']);
     const words = await look(scanner.locator('.scan-empty p'));
-    expect(words.size).toBe('15px');
+    expect(words.size).toBe(width < 1024 ? '15px' : roles.body);
     const box = await scanner.boundingBox();
     const inScanner = (part, what) => {
       const at = part.start === undefined ? { start: part.x, end: part.x + part.width, top: part.y, bottom: part.y + part.height } : part;
@@ -275,7 +276,7 @@ for (const { width, height } of [
     inScanner(await scanner.locator('.scan-title').boundingBox(), 'title');
     inScanner(await scanner.locator('.scan-empty p').boundingBox(), 'words');
     for (const chip of await looks(scanner.locator('.scan-chip'))) {
-      expect([chip.height, chip.size, chip.weight, chip.cut], JSON.stringify(chip)).toEqual([24, '13px', '700', false]);
+      expect([chip.height, chip.size, chip.weight, chip.cut], JSON.stringify(chip)).toEqual([24, roles.body, roles.strong, false]);
       inScanner(chip, chip.text);
     }
   });

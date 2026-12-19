@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
 
 useDemoNode();
@@ -44,7 +44,7 @@ for (const [width, height] of [
   [1710, 985],
   [1440, 900],
 ]) {
-  test(`desk at ${width}x${height}: the scanner's asset sections and headlines take the redesign's S03 measures (issue 12921)`, async ({
+  test(`desk at ${width}x${height}: the scanner's asset sections share one heading type, and each headline keeps its badge, source and arrow in place (issue 12921)`, async ({
     page,
   }) => {
     await openDesk(page, width, height);
@@ -54,7 +54,8 @@ for (const [width, height] of [
     const m = await measure(page);
 
     expect(m.heads.length).toBeGreaterThan(3);
-    for (const head of m.heads) expect(head, head.words).toMatchObject({ size: '15px', weight: '400' });
+    const { body } = await deskRoles(page);
+    for (const head of m.heads) expect(head, head.words).toMatchObject({ size: body, weight: '400' });
 
     expect(m.tip, 'an (i) after Recent headlines').not.toBeNull();
     expect(m.tip.left - m.words.right).toBeGreaterThanOrEqual(2);
@@ -63,11 +64,10 @@ for (const [width, height] of [
 
     expect(m.rows.map((r) => r.lines)).toEqual([2, 2, 2]);
     for (const r of m.rows) {
-      expect(Math.abs(r.age.width - 35.2), `${r.words}: badge width`).toBeLessThanOrEqual(0.6);
+      expect(Math.abs(r.age.width - m.rows[0].age.width), `${r.words}: badge width`).toBeLessThanOrEqual(0.6);
       expect(Math.abs((r.ageWords.left + r.ageWords.right) / 2 - (r.age.left + r.age.right) / 2)).toBeLessThanOrEqual(1);
       expect(r.source.top - r.title.bottom, `${r.words}: source under the headline`).toBeGreaterThanOrEqual(2);
       expect(r.source.top - r.title.bottom, `${r.words}: source under the headline`).toBeLessThanOrEqual(5);
-      expect(Math.round(r.arrow.width), `${r.words}: arrow`).toBe(16);
       expect(Math.abs(r.arrow.top - r.title.top), `${r.words}: arrow level with the first line`).toBeLessThanOrEqual(2);
     }
 

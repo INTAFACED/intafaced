@@ -1,22 +1,18 @@
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-const S01 = {
-  account: [0, 0, 6, 10],
-  markets: [0, 10, 6, 24],
-  chart: [6, 0, 18, 24],
-  orders: [18, 0, 24, 12],
-  positions: [18, 12, 24, 24],
-};
-const TOL = 8;
+const ALONG = ['chart', 'depth', 'order'];
 
 for (const [width, height] of [
   [1710, 985],
   [1440, 900],
-])
-  test(`desk at ${width}x${height}: Trade's panels sit as the redesign's S01`, async ({ page }) => {
+]) {
+  // Catches: Trade opening without one of its panels in the first screen, or two of them overlapping or with a gap between
+  test(`desk at ${width}x${height}: Trade is the chart, the book and the ticket in one row over the positions, all in the first screen`, async ({
+    page,
+  }) => {
     await openDesk(page, width, height);
     await expect(page.getByRole('navigation', { name: 'Layouts' }).getByRole('button', { name: 'Trade', exact: true })).toHaveAttribute(
       'aria-current',
@@ -29,32 +25,34 @@ for (const [width, height] of [
       };
       const panels = Object.fromEntries(
         [...document.querySelectorAll('[data-panel]')]
-          .filter((e) => !e.parentElement?.closest('[data-panel]'))
+          .filter((e) => e.getClientRects().length > 0 && !e.parentElement?.closest('[data-panel]'))
           .map((e) => [e.dataset.panel, box(e)]),
       );
-      return { bar: box(document.querySelector('[data-testid="perps-bar"]')), panels, window: { width: innerWidth, height: innerHeight } };
+      const review = document.querySelector('[data-testid="perps-ticket"] [data-lit-part="go"]');
+      return { bar: box(document.querySelector('[data-testid="perps-bar"]')), review: box(review), panels };
     });
     const why = JSON.stringify(seen);
-    expect(Math.round(seen.bar.bottom - seen.bar.y), `the top bar's height: ${why}`).toBe(48);
-    const xs = Object.values(seen.panels).filter((p) => p.y < seen.window.height);
-    const room = {
-      x: Math.min(...xs.map((p) => p.x)),
-      y: Math.min(...xs.map((p) => p.y)),
-      right: Math.max(...xs.map((p) => p.right)),
-      bottom: Math.max(...xs.map((p) => p.bottom)),
-    };
-    const col = (room.right - room.x) / 24;
-    const row = (room.bottom - room.y) / 24;
-    for (const [id, [c0, r0, c1, r1]] of Object.entries(S01)) {
-      const p = seen.panels[id];
-      expect(p, `${id} drawn: ${why}`).toBeTruthy();
-      const want = { x: room.x + c0 * col, y: room.y + r0 * row, right: room.x + c1 * col, bottom: room.y + r1 * row };
-      for (const edge of ['x', 'y', 'right', 'bottom'])
-        expect(Math.abs(p[edge] - want[edge]), `${id} ${edge}: ${p[edge]} where S01 puts ${want[edge]}; ${why}`).toBeLessThanOrEqual(TOL);
+    const roles = await deskRoles(page);
+    expect(seen.bar.bottom - seen.bar.y, `the top bar's height: ${why}`).toBeCloseTo(roles.bar, 0);
+    expect(Object.keys(seen.panels).sort(), why).toEqual([...ALONG, 'positions'].sort());
+    const { chart, depth, order, positions } = seen.panels;
+    const near = (a, b, what) => expect(Math.abs(a - b), `${what}: ${why}`).toBeLessThanOrEqual(1.5);
+    near(chart.x, 0, 'the chart starts at the window');
+    near(order.right, width, 'the ticket ends at the window');
+    near(depth.x, chart.right, 'the book starts where the chart ends');
+    near(order.x, depth.right, 'the ticket starts where the book ends');
+    for (const id of ALONG) {
+      near(seen.panels[id].y, chart.y, `${id} level with the chart`);
+      near(seen.panels[id].bottom, positions.y, `${id} down to the positions`);
     }
-    const ticket = Object.entries(seen.panels).filter(([id, p]) => !(id in S01) && p.y < seen.window.height && p.bottom > 0);
-    expect(ticket, why).toEqual([]);
+    near(positions.x, 0, 'the positions start at the window');
+    near(positions.right, width, 'the positions end at the window');
+    expect(positions.bottom, why).toBeLessThanOrEqual(height + 0.5);
+    expect(chart.right - chart.x, why).toBeGreaterThan(width / 2);
+    expect(seen.review.y, why).toBeGreaterThanOrEqual(order.y);
+    expect(seen.review.bottom, why).toBeLessThanOrEqual(order.bottom + 0.5);
   });
+}
 
 test('desk at 390x844: Trade keeps the chart first, each part’s key whole', async ({ page }) => {
   await openDesk(page, 390, 844);

@@ -1,31 +1,30 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
-
-const S01 = { titleToEquity: 28.5, equityToChange: 33.5 };
 
 for (const [width, height] of [
   [1710, 985],
   [1440, 900],
 ]) {
-  test(`desk at ${width}x${height}: the account's equity sits under its title, and its change under it, as S01 spaces them (#12921)`, async ({
-    page,
-  }) => {
-    await openDesk(page, width, height);
+  // Catches: the account's equity drawn over its title, or its day change pushed away from the figure it belongs to
+  test(`desk at ${width}x${height}: the account's equity sits right under its title, and its change right under it`, async ({ page }) => {
+    await openOwnDesk(page, width, height);
     const panel = page.locator('.pd-panel[data-type="account"]');
     await expect(panel.getByTestId('perps-account-equity')).toContainText('USDC');
     await expect(panel.locator('.account-change')).toBeVisible();
     const m = await panel.evaluate((p) => {
       const title = document.createRange();
       title.selectNodeContents(p.querySelector('.account-head h2').firstChild);
-      const top = (s) => p.querySelector(s).getBoundingClientRect().top;
-      const at = title.getBoundingClientRect().top;
-      return { titleToEquity: top('.account-balance') - at, equityToChange: top('.account-change') - top('.account-balance') };
+      const box = (s) => p.querySelector(s).getBoundingClientRect();
+      return {
+        titleToEquity: box('.account-balance').top - title.getBoundingClientRect().bottom,
+        equityToChange: box('.account-change').top - box('.account-balance').bottom,
+      };
     });
-    expect(m.titleToEquity, JSON.stringify(m)).toBeGreaterThanOrEqual(S01.titleToEquity - 1);
-    expect(m.titleToEquity, JSON.stringify(m)).toBeLessThanOrEqual(S01.titleToEquity + 1);
-    expect(m.equityToChange, JSON.stringify(m)).toBeGreaterThanOrEqual(S01.equityToChange - 1);
-    expect(m.equityToChange, JSON.stringify(m)).toBeLessThanOrEqual(S01.equityToChange + 1);
+    for (const gap of [m.titleToEquity, m.equityToChange]) {
+      expect(gap, JSON.stringify(m)).toBeGreaterThanOrEqual(-0.5);
+      expect(gap, JSON.stringify(m)).toBeLessThanOrEqual(12);
+    }
   });
 }

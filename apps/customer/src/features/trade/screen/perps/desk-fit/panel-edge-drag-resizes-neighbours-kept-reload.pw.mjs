@@ -16,10 +16,12 @@ const panelsOf = (frame) =>
     ),
   );
 
+const DESK_FOOT = 22;
+
 function tiled(panels, windowHeight) {
   const boxes = Object.entries(panels)
     .map(([id, [x, y, width, height]]) => ({ id, x, y, width, height }))
-    .filter((b) => b.y < windowHeight);
+    .filter((b) => b.y < windowHeight - DESK_FOOT);
   const overlaps = [];
   for (const a of boxes)
     for (const b of boxes) {
@@ -33,7 +35,7 @@ function tiled(panels, windowHeight) {
   const right = Math.max(...boxes.map((b) => b.x + b.width));
   const bottom = Math.max(...boxes.map((b) => b.y + b.height));
   const gaps = [];
-  for (let y = top + 0.5; y < bottom; y += 4)
+  for (let y = top + 0.5; y < Math.min(bottom, windowHeight - DESK_FOOT); y += 4)
     for (let x = left + 0.5; x < right; x += 4) {
       const inside = boxes.some((b) => x >= b.x - 1.5 && x <= b.x + b.width + 1.5 && y >= b.y - 1.5 && y <= b.y + b.height + 1.5);
       if (!inside && gaps.length < 5) gaps.push(`${Math.round(x)},${Math.round(y)}`);
@@ -56,7 +58,7 @@ test('desk at 1440x900: dragging the order column’s edge resizes the panels ei
   const border = frame.getByRole('separator', { name: 'Resize the order column' });
   const edge = await border.boundingBox();
   expect(edge, 'the order column’s edge is drawn').toBeTruthy();
-  const at = { x: edge.x + edge.width / 2, y: edge.y + edge.height / 2 };
+  const at = { x: edge.x + edge.width / 2, y: edge.y + edge.height / 4 };
   const valueBefore = Number(await border.getAttribute('aria-valuenow'));
   await page.mouse.move(at.x, at.y);
   await page.mouse.down();

@@ -12,7 +12,7 @@
   border-block-end: 0;
   color: var(--lit-text-2);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   white-space: nowrap;
 }
 .pd-blotter .lt-table tbody td {
@@ -314,7 +314,7 @@
   }
   /* A recent order's market in the first text colour at 700, as S01's "AAOI". */
   .pd-blotter[data-testid='perps-recent-orders'] .lt-table tbody td:first-child {
-    font-weight: 700;
+    font-weight: var(--ds-w-strong, 700);
   }
   .pd-blotter .lt-table-scroll {
     margin-inline: calc(-1 * var(--pd-inset));

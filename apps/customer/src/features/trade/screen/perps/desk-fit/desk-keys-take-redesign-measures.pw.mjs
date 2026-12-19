@@ -1,4 +1,4 @@
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -18,22 +18,32 @@ const measure = (locator) =>
     };
   });
 
-test('desk at 1710x985: the chart and account keys take the redesign size, type, corners and motion (issue 13769)', async ({ page }) => {
-  await openDesk(page, 1710, 985);
+test('desk at 1710x985: the chart and account keys take the desk’s size, type, corners and motion (issue 13769)', async ({ page }) => {
+  await openOwnDesk(page, 1710, 985);
+  const roles = await deskRoles(page);
   const chart = page.getByTestId('perps-chart');
-  const key24 = { height: 24, font: '13px 700', padding: '8px 8px', corners: '4px' };
+  const { control, corner, pad } = roles;
+  const key = { height: control, font: `${roles.label} ${roles.strong}`, padding: '8px 8px', corners: `${corner}px` };
 
-  expect(await measure(page.locator('.account-head .deposit'))).toMatchObject({ ...key24, motion: 'still' });
-  expect(await measure(chart.locator('.chart-header .chart-symbol'))).toMatchObject({ height: 43, padding: '8px 12px', corners: '4px' });
-  expect(await measure(chart.getByTestId('perps-chart-long'))).toMatchObject(key24);
-  expect(await measure(chart.getByTestId('perps-chart-short'))).toMatchObject(key24);
+  expect(await measure(page.locator('.account-head .deposit'))).toMatchObject({
+    ...key,
+    font: `${roles.label} ${roles.key}`,
+    padding: `${pad}px ${pad}px`,
+    motion: 'still',
+  });
+  expect(await measure(chart.locator('.chart-header .chart-symbol'))).toMatchObject({ height: control, corners: `${corner}px` });
+  expect(await measure(chart.getByTestId('perps-chart-long'))).toMatchObject(key);
+  expect(await measure(chart.getByTestId('perps-chart-short'))).toMatchObject(key);
   for (const id of ['perps-chart-position', 'perps-chart-workbench', 'perps-chart-volume-fold'])
     expect(await measure(chart.getByTestId(id)), id).toMatchObject({ corners: '4px' });
 
-  expect(await measure(chart.locator('.chart-footer .tf').first())).toMatchObject({ height: 32, padding: '4px 4px', corners: '4px' });
+  expect(await measure(chart.locator('.chart-footer .tf').first())).toMatchObject({
+    height: control,
+    padding: '4px 4px',
+    corners: `${corner}px`,
+  });
   expect(await measure(chart.getByTestId('perps-chart-interval'))).toMatchObject({
-    height: 32,
-    width: 32,
+    height: control,
     padding: '4px 4px',
     corners: '4px',
   });
@@ -45,7 +55,7 @@ test('desk at 1710x985: the chart and account keys take the redesign size, type,
   const ranges = page.locator('.account-timeframes button');
   await expect(ranges.first()).toBeVisible();
   for (const range of await ranges.all())
-    expect(await measure(range)).toMatchObject({ font: '13px 700', padding: '8px 8px', corners: '4px', motion: 'still' });
+    expect(await measure(range)).toMatchObject({ font: `${roles.label} ${roles.key}`, padding: '8px 8px', motion: 'still' });
   const looks = await ranges.evaluateAll((all) =>
     all.map((el) => ({
       on: el.getAttribute('aria-pressed') === 'true',
@@ -55,6 +65,6 @@ test('desk at 1710x985: the chart and account keys take the redesign size, type,
   );
   const [on, off] = [looks.find((l) => l.on), looks.find((l) => !l.on)];
   expect(on && off, JSON.stringify(looks)).toBeTruthy();
-  expect(on.text).toBe(off.text);
+  expect(on.text, 'the range in use is the brighter one').not.toBe(off.text);
   expect(on.fill).not.toBe(off.fill);
 });

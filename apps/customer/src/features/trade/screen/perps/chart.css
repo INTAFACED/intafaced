@@ -238,7 +238,7 @@
   padding-inline: 0.5rem;
   border-radius: var(--lit-radius-chip);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 /* The two keys are one grey, as the redesign's workspace and scanner pictures (S01, S03) draw them; only the words tell
    them apart: Long (Buy) in the up colour, Short (Sell) in the muted grey of the position mark beside them. */
@@ -289,7 +289,7 @@
   margin-inline-start: -0.3125rem;
   color: var(--text);
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -345,7 +345,7 @@
 .pdc-main .chart-footer > .range-menu .interval-btn {
   padding-inline: 0.75rem;
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 
 /* Our chart fills the redesign's chart body. */
@@ -407,7 +407,7 @@
   gap: 0.25rem;
   color: var(--text);
   font-size: var(--lit-type-micro-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   pointer-events: none;
 }
 /* Beside the word, the focused candle's volume, as S01 writes "Volume 12.70 K": regular weight, in the candle's direction
@@ -482,7 +482,7 @@
     block-size: 1.5rem;
     padding-inline: 0.5rem;
     font-size: var(--lit-type-body-size);
-    font-weight: 700;
+    font-weight: var(--ds-w-strong, 700);
   }
   .order-bar > .position-pill {
     inline-size: 1.5rem;
@@ -929,12 +929,12 @@
   block-size: 1.3125rem;
   padding-inline: 0.5rem;
   border-radius: 0.25rem;
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 /* The desk book's last price is the redesign ladder's last-price key (issue 13829): a round pill 24 tall, its figure 13px
    bold with 16px ends, its fill alone changing under the pointer and while pressed, at once. A press puts the price on
    the ticket. The order book panel's ladder draws the same key. */
-.pdc-book button.lt-book-last-price {
+.pdc-book button.lt-last-pick {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -943,7 +943,7 @@
   padding-inline: 1rem;
   border-radius: 874.125rem;
   font-size: var(--lit-type-body-size);
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
   line-height: 1;
   transition: none;
 }

@@ -29,7 +29,7 @@
   font-size: var(--lit-type-heading-size);
 }
 .pd [data-testid='perps-floating-ticket'] > .lo-ticket-title > .lo-ticket-sym {
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 .pd [data-testid='perps-floating-ticket'] > .lo-ticket-title > .lt-num {
   font-weight: 400;
@@ -362,7 +362,7 @@
   font-size: var(--lit-type-body-size);
 }
 .pd .pdt-estimate > .lt-row > .lt-strong {
-  font-weight: 700;
+  font-weight: var(--ds-w-strong, 700);
 }
 .pd .pdt-estimate > .lt-note {
   margin: 0;

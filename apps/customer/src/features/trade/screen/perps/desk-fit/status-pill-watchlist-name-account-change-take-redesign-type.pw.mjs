@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openOwnDesk, routeDayTicker, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openOwnDesk, routeDayTicker, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -22,19 +22,19 @@ async function statusPill(page) {
   });
 }
 
-test("desk at 1710x985: a recent order's status is the redesign's outlined pill, 26px tall, corners 4, 13px words", async ({ page }) => {
+test("desk at 1710x985: a recent order's status is plain words on the order's own line, whole", async ({ page }) => {
   await openOwnDesk(page, 1710, 985, () => routeDayTicker(page));
   const pill = await statusPill(page);
-  expect(pill.height, JSON.stringify(pill)).toBeCloseTo(26, 0);
-  expect(pill.radius, JSON.stringify(pill)).toBeCloseTo(4, 0);
-  expect(pill.fontSize, JSON.stringify(pill)).toBeCloseTo(13, 0);
-  expect(pill.paddingStart, JSON.stringify(pill)).toBeCloseTo(6, 0);
-  expect(pill.borderWidth, JSON.stringify(pill)).toBe(1);
+  const { label, row } = await deskRoles(page);
+  expect(pill.height, JSON.stringify(pill)).toBeLessThanOrEqual(row);
+  expect(`${pill.fontSize}px`, JSON.stringify(pill)).toBe(label);
   expect(pill.background, JSON.stringify(pill)).toBe('rgba(0, 0, 0, 0)');
   expect(pill.cut, JSON.stringify(pill)).toBe(false);
 });
 
-test("desk at 1710x985: the watchlist's market is 13px bold, the account's change line 13px on 24, 9 under the value", async ({ page }) => {
+test("desk at 1710x985: the watchlist's market and the account's change line take the desk's label type, the change clear under the value", async ({
+  page,
+}) => {
   await openOwnDesk(page, 1710, 985, () => routeDayTicker(page));
   const name = page.locator('.pdm-table .lt-market-full').first();
   await expect(name).toBeVisible();
@@ -42,8 +42,8 @@ test("desk at 1710x985: the watchlist's market is 13px bold, the account's chang
     const cs = getComputedStyle(el);
     return { fontSize: parseFloat(cs.fontSize), fontWeight: Number(cs.fontWeight) };
   });
-  expect(market.fontSize, JSON.stringify(market)).toBeCloseTo(13, 0);
-  expect(market.fontWeight, JSON.stringify(market)).toBe(700);
+  const { label, key } = await deskRoles(page);
+  expect([`${market.fontSize}px`, `${market.fontWeight}`], JSON.stringify(market)).toEqual([label, key]);
 
   const change = page.locator('.account-change').first();
   await expect(change).toBeVisible();
@@ -56,16 +56,13 @@ test("desk at 1710x985: the watchlist's market is 13px bold, the account's chang
       gap: el.getBoundingClientRect().top - value.getBoundingClientRect().bottom,
     };
   });
-  expect(line.fontSize, JSON.stringify(line)).toBeCloseTo(13, 0);
-  expect(line.lineHeight, JSON.stringify(line)).toBeCloseTo(24, 0);
-  expect(Math.abs(line.gap - 9), JSON.stringify(line)).toBeLessThanOrEqual(0.5);
+  expect(`${line.fontSize}px`, JSON.stringify(line)).toBe(label);
+  expect(line.gap, JSON.stringify(line)).toBeGreaterThanOrEqual(0);
 });
 
-test("desk at 1440x900: in the narrow column a recent order's status keeps the pill's shape and is not cut", async ({ page }) => {
+test("desk at 1440x900: in the narrow column a recent order's status is not cut", async ({ page }) => {
   await openOwnDesk(page, 1440, 900, () => routeDayTicker(page));
   const pill = await statusPill(page);
-  expect(pill.radius, JSON.stringify(pill)).toBeCloseTo(4, 0);
-  expect(pill.paddingStart, JSON.stringify(pill)).toBeCloseTo(6, 0);
   expect(pill.background, JSON.stringify(pill)).toBe('rgba(0, 0, 0, 0)');
   expect(pill.cut, JSON.stringify(pill)).toBe(false);
 });

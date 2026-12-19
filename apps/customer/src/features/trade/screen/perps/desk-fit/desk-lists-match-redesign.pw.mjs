@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
-import { connectDeskWallet, node, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { connectDeskWallet, deskRoles, keepOwnDesk, node, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 const REFUSAL = { code: 'desk_lists_fit.no_answer', message: 'The demo world has no answer for this call.' };
 const COMPUTERS = [
@@ -13,6 +13,7 @@ useDemoNode();
 async function openDesk(page, width, height, { wallet = true } = {}) {
   await page.setViewportSize({ width, height });
   await prepareDemoPage(page, { signedIn: true, ...(wallet ? { node: node.url } : {}), refusal: REFUSAL });
+  if (width >= 1024) await keepOwnDesk(page);
   await page.goto('/trade/futures');
   if (wallet) await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
@@ -56,10 +57,11 @@ for (const [width, height] of COMPUTERS) {
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/lists-${width}.png` });
   });
 
-  test(`desk at ${width}x${height}: the watchlist starts 16px in, the chosen market tinted 13% in its panel's link colour, its rank 13px and quiet`, async ({
+  test(`desk at ${width}x${height}: the watchlist starts at the panel's inset, the chosen market tinted 13% in its panel's link colour, its rank small and quiet`, async ({
     page,
   }) => {
     await openDesk(page, width, height);
+    const { micro, pad } = await deskRoles(page);
     const list = page.getByTestId('venue-contract-list');
     const chosen = list.locator('tbody tr[data-selected]');
     await expect(chosen).toHaveCount(1);
@@ -75,17 +77,19 @@ for (const [width, height] of COMPUTERS) {
       return {
         inset: range.getBoundingClientRect().left - panel.getBoundingClientRect().left - panel.clientLeft,
         group,
-        fills: [...new Set([row, ...row.querySelectorAll('td')].map((el) => getComputedStyle(el).backgroundColor))],
+        fills: [...new Set([row, ...row.querySelectorAll('td')].map((el) => getComputedStyle(el).backgroundColor))].filter(
+          (fill) => fill !== 'rgba(0, 0, 0, 0)',
+        ),
         tint: drawn(row, `color-mix(in srgb, var(${link}) 13%, var(--lit-solid-bg))`, 'background-color'),
         rankSize: parseFloat(getComputedStyle(rank).fontSize),
         rankColour: getComputedStyle(rank).color,
         quiet: drawn(rank, 'var(--lit-text-3)'),
       };
     }, drawn.toString());
-    expect(seen.inset, JSON.stringify(seen)).toBeCloseTo(16, 0);
+    expect(seen.inset, JSON.stringify(seen)).toBeCloseTo(pad, 0);
     expect(seen.group, JSON.stringify(seen)).not.toBe('none');
     expect(seen.fills, JSON.stringify(seen)).toEqual([seen.tint]);
-    expect(seen.rankSize).toBeCloseTo(13, 1);
+    expect(`${seen.rankSize}px`).toBe(micro);
     expect(seen.rankColour).toBe(seen.quiet);
   });
 
@@ -93,6 +97,7 @@ for (const [width, height] of COMPUTERS) {
     page,
   }) => {
     await openDesk(page, width, height);
+    const roles = await deskRoles(page);
     await page.getByTestId('perps-watchlist-add').click();
     const search = page.getByRole('dialog', { name: 'Search markets' });
     await expect(search.locator('.pdm-hit').first()).toBeVisible();
@@ -140,10 +145,10 @@ for (const [width, height] of COMPUTERS) {
     expect(seen.fieldKeys).toEqual(['Close']);
     for (const chip of seen.chips) {
       expect(chip.h, all).toBeCloseTo(24, 0);
-      expect([chip.size, chip.weight, chip.cut], all).toEqual([13, '700', false]);
+      expect([chip.size, chip.weight, chip.cut], all).toEqual([Number.parseFloat(roles.body), roles.strong, false]);
     }
     for (const gap of seen.chipGaps) expect(gap, all).toBeCloseTo(4, 0);
-    expect(seen.title, all).toEqual({ size: 13, weight: '700', colour: seen.first });
+    expect(seen.title, all).toEqual({ size: Number.parseFloat(roles.body), weight: roles.strong, colour: seen.first });
     expect(seen.kind, all).toBe(seen.second);
     expect(seen.symbolWeight, all).toBe('400');
     expect(seen.kindWeight, all).toBe('400');
@@ -163,6 +168,7 @@ for (const [width, height] of COMPUTERS) {
 for (const [width, height] of [...COMPUTERS, [390, 844]]) {
   test(`desk at ${width}x${height} with no position: the empty list's 16x20 icon and its 24px bold key, whole`, async ({ page }) => {
     await openDesk(page, width, height, { wallet: false });
+    const roles = await deskRoles(page);
     if (width < 1024) await showPart(page, 'Positions');
     const empty = page.getByTestId('perps-empty-positions');
     await expect(empty).toBeVisible();
@@ -187,7 +193,12 @@ for (const [width, height] of [...COMPUTERS, [390, 844]]) {
     expect(seen.icon[0], all).toBeCloseTo(16, 0);
     expect(seen.icon[1], all).toBeCloseTo(20, 0);
     expect(seen.key.h, all).toBeCloseTo(24, 0);
-    expect([seen.key.size, seen.key.weight, seen.key.inWindow, seen.words.cut], all).toEqual([13, '700', true, false]);
+    expect([seen.key.size, seen.key.weight, seen.key.inWindow, seen.words.cut], all).toEqual([
+      Number.parseFloat(roles.body),
+      width < 1024 ? roles.strong : roles.key,
+      true,
+      false,
+    ]);
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/empty-${width}.png` });
   });
 }

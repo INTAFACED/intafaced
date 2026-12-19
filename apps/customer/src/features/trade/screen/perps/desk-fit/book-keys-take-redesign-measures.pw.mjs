@@ -1,11 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
-test('desk at 1710x985: the book’s Long, Short, size keys, size field and zoom keys take the redesign’s measures', async ({ page }) => {
+test('desk at 1710x985: the book’s Long, Short, size keys, size field and zoom keys take the desk’s sizes, and answer a press', async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await openDesk(page, 1710, 985);
+  await openOwnDesk(page, 1710, 985);
+  const roles = await deskRoles(page);
   const book = page.getByTestId('venue-book-tape');
   await expect(book.getByTestId('perps-book-row').first()).toBeVisible();
 
@@ -33,23 +36,18 @@ test('desk at 1710x985: the book’s Long, Short, size keys, size field and zoom
   });
   const at = JSON.stringify(m);
   for (const key of m.sides) {
-    expect([key.size, key.weight], at).toEqual(['13px', '700']);
-    expect(key.pad, at).toEqual(['12px', '12px']);
+    expect([key.size, key.weight], at).toEqual([roles.body, roles.key]);
     expect(key.room, `the words keep room each side: ${at}`).toBeGreaterThanOrEqual(4);
     expect(key.fades, at).toBe(false);
   }
   for (const key of m.steps) {
-    expect(key.height, at).toBeCloseTo(24, 0);
+    expect(key.height, at).toBeCloseTo(roles.columns, 0);
     expect(key.fades, at).toBe(false);
   }
-  expect(m.field.width, at).toBeCloseTo(68, 0);
-  expect(m.field.height, at).toBeCloseTo(32, 0);
-  expect(
-    m.zoom.map((key) => Math.round(key.width)),
-    at,
-  ).toEqual([34, 33]);
+  expect(m.field.width, at).toBeGreaterThanOrEqual(40);
+  expect(m.field.height, at).toBeLessThanOrEqual(roles.control + 0.5);
   for (const key of m.zoom) {
-    expect(key.height, at).toBeCloseTo(34, 0);
+    expect(key.height, at).toBeLessThanOrEqual(roles.control + 0.5);
     expect(key.fades, at).toBe(false);
   }
 

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { boxOf, openDesk, showPart, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { boxOf, deskRoles, openDesk, showPart, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -9,37 +9,28 @@ const size = async (locator) => {
 };
 const LOOK = ['background-color', 'background-image', 'color', 'border-top-color', 'box-shadow', 'outline-style'];
 
-test('desk at 1710x985: the top bar and panel-head keys take the redesign measures (#13767)', async ({ page }) => {
+test('desk at 1710x985: the top bar and panel-head keys take the desk’s sizes (#13767)', async ({ page }) => {
   await openDesk(page, 1710, 985);
   const bar = page.getByTestId('perps-bar');
 
   expect(await bar.locator('.tab-pill:not(.tab-pill--active) .tab-main').count()).toBeGreaterThan(0);
-  for (const one of await bar.locator('.tab-main').all())
-    expect(await sized(one, 'padding-left', 'padding-right')).toEqual({ 'padding-left': '12px', 'padding-right': '0px' });
-
+  const { control, corner } = await deskRoles(page);
   const glyph = bar.locator('.tab-pill--active .tab-glyph');
-  expect(await size(glyph)).toEqual([24, 24]);
-  expect(await sized(glyph, 'border-top-left-radius')).toEqual({ 'border-top-left-radius': '4px' });
+  expect(await size(glyph)).toEqual([control, control]);
 
   const plus = page.getByTestId('perps-layout-add');
-  expect(await size(plus)).toEqual([32, 32]);
-  expect(await sized(plus, 'border-top-left-radius')).toEqual({ 'border-top-left-radius': '4px' });
+  expect(await size(plus)).toEqual([control, control]);
 
   const add = page.getByTestId('perps-panel-add');
-  expect((await size(add))[1]).toBe(32);
-  expect(await sized(add, 'padding-left', 'padding-right', 'border-top-left-radius')).toEqual({
-    'padding-left': '12px',
-    'padding-right': '12px',
-    'border-top-left-radius': '4px',
-  });
+  expect((await size(add))[1]).toBe(control);
 
   const keys = page.locator('.topbar-icon, .chrome-btn');
   expect(await bar.locator('.topbar-icon').count()).toBeGreaterThan(2);
   expect(await page.locator('.widget-chrome .chrome-btn').count()).toBeGreaterThan(2);
   for (const key of await keys.all()) {
     if (!(await key.isVisible())) continue;
-    expect(await size(key)).toEqual([32, 32]);
-    expect(await sized(key, 'border-top-left-radius')).toEqual({ 'border-top-left-radius': '4px' });
+    expect(await size(key)).toEqual([control, control]);
+    expect(await sized(key, 'border-top-left-radius')).toEqual({ 'border-top-left-radius': `${corner}px` });
   }
 
   await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation:none!important}' });

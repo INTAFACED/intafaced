@@ -23,7 +23,7 @@ test('desk at 1440x900: a narrow chart panel keeps the market name clear of the 
 
   await expect(chart.getByTestId('venue-test')).toHaveCount(0);
 
-  const widths = [354, 474];
+  const widths = [258, 354];
   for (let width = 258; width <= 720; width += 6) widths.push(width);
   const seen = await chart.evaluate((panel, all) => {
     const part = (selector) => {
