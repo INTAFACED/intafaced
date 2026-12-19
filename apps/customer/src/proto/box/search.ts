@@ -49,17 +49,25 @@ const VERBS: Record<string, string> = {
   swap: 'convert',
 };
 
+function commasRead(body: string): string | null {
+  if (!body.includes(',')) return body;
+  const [whole = '', fraction, ...more] = body.split('.');
+  if (more.length) return null;
+  const groups = whole.split(',');
+  const [head = '', ...tail] = groups;
+  const thousands = /^\d{1,3}$/.test(head) && !/^0+$/.test(head) && tail.every((g) => /^\d{3}$/.test(g));
+  if (thousands) return `${groups.join('')}${fraction === undefined ? '' : `.${fraction}`}`;
+  if (fraction === undefined && tail.length === 1 && /^\d*$/.test(head) && /^\d+$/.test(tail[0]!)) return `${head}.${tail[0]}`;
+  return null;
+}
+
 export function normalizeAmountToken(raw: string): string | null {
   const trimmed = raw.trim().replace(/^\$/, '');
   const k = /k$/i.test(trimmed);
   const body = k ? trimmed.slice(0, -1) : trimmed;
   if (!body) return null;
-  let normalized = body;
-  if (/^\d{1,3}(\.\d{3})+,\d+$/.test(body)) normalized = body.replace(/\./g, '').replace(',', '.');
-  else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(body)) normalized = body.replace(/,/g, '');
-  else if (/^\d+,\d+$/.test(body)) normalized = body.replace(',', '.');
-  else if (/^,\d+$/.test(body)) normalized = `0.${body.slice(1)}`;
-  else normalized = body.replace(/,/g, '');
+  let normalized = /^\d{1,3}(\.\d{3})+,\d+$/.test(body) ? body.replace(/\./g, '').replace(',', '.') : commasRead(body);
+  if (normalized === null) return null;
   if (normalized.startsWith('.')) normalized = `0${normalized}`;
   if (normalized.endsWith('.')) normalized = normalized.slice(0, -1);
   if (!/^\d+(\.\d+)?$/.test(normalized)) return null;
@@ -77,8 +85,9 @@ function read(query: string): Asked {
     .replace(/^(\$?\d[\d.,]*)([a-z]{3,})/, '$1 $2')
     .split(/\s+/)
     .filter(Boolean);
+  const numbers = parts.filter((part) => AMOUNT.test(part)).length;
   for (const part of parts) {
-    if (out.amount === null && AMOUNT.test(part)) {
+    if (numbers === 1 && AMOUNT.test(part)) {
       const parsed = normalizeAmountToken(part);
       if (parsed !== null) {
         if (part.startsWith('$')) out.usdc = true;
@@ -360,6 +369,7 @@ function futuresRows(query: string, here: string | null): Result[] | null {
   const side = m[1] === 'long' ? 'buy' : 'sell';
   const tokens = (m[2] ?? '').split(/\s+/).filter(Boolean);
   let size = '';
+  let sizes = 0;
   let leverage: string | null = null;
   let price: string | undefined;
   let reduceOnly = false;
@@ -371,9 +381,12 @@ function futuresRows(query: string, here: string | null): Result[] | null {
       price = tokens[i + 1] ?? '';
       i += 1;
     } else if (t === 'reduce' || t === 'reduce-only') reduceOnly = true;
-    else if (/^[$\d.,]/.test(t)) size = t;
-    else words.push(t);
+    else if (/^[$\d.,]/.test(t)) {
+      size = t;
+      sizes += 1;
+    } else words.push(t);
   }
+  if (sizes > 1 || (size && normalizeAmountToken(size) === null)) return [];
   const w = getWorld();
   const named = words.join(' ');
   const perps = w.coins.filter((c) => c.perp);
@@ -435,9 +448,10 @@ function everyOther(raw: string, here: string | null): Result[] {
         query.trim().toLowerCase(),
       );
   const DOLLARS = /^(usdc|usd|dollars?)$/;
-  if (swap) {
-    const [, number = '', unit = '', target = ''] = swap;
-    const amount = normalizeAmountToken(number) ?? '0';
+  const swapAmount = swap ? normalizeAmountToken(swap[1] ?? '') : null;
+  if (swap && swapAmount !== null) {
+    const [, , unit = '', target = ''] = swap;
+    const amount = swapAmount;
     const matches = (q: string) => (q ? meantForMoney(findCoins(q, w.coins)).map((x) => x.c) : w.coins);
     const from = w.coins.find((c) => c.coin.toLowerCase() === unit);
     if (DOLLARS.test(unit) && (query.trim().toLowerCase().startsWith('convert') || query.trim().toLowerCase().startsWith('swap'))) {

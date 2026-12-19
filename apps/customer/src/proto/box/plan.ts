@@ -20,6 +20,7 @@ export type Plan = {
   problem: string | null;
   fix?: { label: string; spec: FormSpec };
   done: { title: string; sub: string };
+  about?: string;
   commit: (key?: string) => void | readonly Outcome[];
 };
 
@@ -136,6 +137,7 @@ export function planOf(spec: FormSpec): Plan | null {
         title: `Closed ${half ? 'half' : 'all'} of your ${name} ${p.side}`,
         sub: half ? `You still hold ${coins(size - cut, p.coin)}` : `Result about ${num.moneyChange(str(result))}`,
       },
+      about: `${positionId(p)}:${p.side}:${p.size}`,
       commit: () => apply.close(spec.symbol, spec.part, freed, fee ?? 0n),
     };
   }
@@ -181,6 +183,7 @@ export function planOf(spec: FormSpec): Plan | null {
         title: `Protected ${name} ${p.side}`,
         sub: [hasTp ? `TP ${num.price(str(tp))}` : null, hasSl ? `SL ${num.price(str(sl))}` : null].filter(Boolean).join(', '),
       },
+      about: `${positionId(p)}:${p.side}:${p.size}`,
       commit: () => apply.protect(p.symbol, hasTp ? str(tp) : null, hasSl ? str(sl) : null),
     };
   }
@@ -217,6 +220,7 @@ export function planOf(spec: FormSpec): Plan | null {
         title: `Reversed ${name} to ${nextSide}`,
         sub: `Now ${coins(size, p.coin)} ${nextSide} at ${num.price(p.markPrice)}`,
       },
+      about: `${positionId(p)}:${p.side}:${p.size}`,
       commit: () => apply.reverse(p.symbol, fee ?? 0n),
     };
   }
@@ -394,6 +398,7 @@ export function planOf(spec: FormSpec): Plan | null {
     danger: true,
     problem: null,
     done: { title: 'Order cancelled', sub: `${o.side === 'buy' ? 'Buy' : 'Sell'} ${coins(n(o.amount), o.coin)} at ${num.price(o.price)}` },
+    about: o.id,
     commit: () => apply.cancel(o.id),
   };
 }
@@ -440,6 +445,8 @@ const demoClose: Closer = (symbol, part, freed, fee) => {
   if (answer === 'unknown') throw new UnknownOutcome('The demo venue gave no answer.');
   apply.close(symbol, part, freed, fee);
 };
+
+const aboutOf = (shown: readonly { id: string; side: string; size: string }[]) => shown.map((x) => `${x.id}:${x.side}:${x.size}`).join(',');
 
 type Shown = { id: string; symbol: string; side: 'long' | 'short'; size: string; label: string; key: string };
 
@@ -518,6 +525,7 @@ export function flattenPlan(positions: readonly Position[], close: Closer = demo
     danger: true,
     problem: shown.length ? null : 'Every open position has an unknown result. Nothing is sent again.',
     done: { title: `Closed all ${count}`, sub: `About ${usdc(freed - fees)} freed in Futures, ${ESTIMATE}` },
+    about: aboutOf(shown),
     commit: () => sendCloses(close, shown),
   };
 }
@@ -639,6 +647,7 @@ function perpPlan(spec: PerpSpec, close: Closer = demoClose): Plan | null {
       title: `Closed ${part} of your ${name} ${p?.side ?? 'position'}`,
       sub: `Result about ${num.moneyChange(str(result))}, ${ESTIMATE}`,
     },
+    about: aboutOf(target),
     commit: () => sendCloses(close, target),
   };
 }

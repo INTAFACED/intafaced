@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Box } from './Box';
+import { perpDraft } from './actions';
 import { installDemoHooks, type DemoHooks } from './demo-hooks';
 import { apply, getWorld } from './store';
 import { closeBox, getUi, KEEP_SEARCH_MS, openBox, openForm, push, setQuery, setUi } from './ui';
@@ -200,5 +201,53 @@ describe('the flatten review on screen', () => {
       host.remove();
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('a review whose position changes after it opened', () => {
+  let host: HTMLDivElement;
+  let root: Root;
+  const demo: { __demoWorld?: boolean; __demo?: DemoHooks } = { __demoWorld: true };
+  installDemoHooks(demo);
+  beforeEach(() => {
+    vi.stubGlobal('fetch', () => new Promise(() => undefined));
+    seed();
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    act(() => root.render(<Box />));
+  });
+  afterEach(() => {
+    act(() => closeBox(false));
+    act(() => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  });
+  const review = () => host.ownerDocument.querySelector('.bx-review')!;
+  const confirm = () => host.ownerDocument.querySelector<HTMLButtonElement>('.bx-foot [data-bx="next"]')!;
+  const changed = /A position changed after this review opened, so nothing will be sent/;
+
+  // Catches: a futures close review drawn for one position quietly following its replacement, so ⌘↵ closes a position never shown
+  it('stops a futures close when its position is replaced, and sends nothing', () => {
+    act(() => openBox());
+    act(() => push({ v: 'review', spec: perpDraft('sell', 'BTC', '0.25') }, false));
+    expect(review().textContent).not.toMatch(changed);
+    expect(confirm().disabled).toBe(false);
+    act(() => void demo.__demo!.replacePosition('BTC-PERP'));
+    expect(review().querySelector('[role="alert"]')?.textContent).toMatch(changed);
+    expect(confirm().disabled).toBe(true);
+    act(() => confirm().click());
+    expect(getWorld().positions.map((p) => p.size)).toEqual(['0.5']);
+  });
+
+  // Catches: a close, protect or reverse review acting on a resized or replaced position it never showed
+  it('stops a close review when its position is resized after it opened', () => {
+    act(() => openBox());
+    act(() => push({ v: 'review', spec: { form: 'close', symbol: 'BTC-PERP', part: 'all' } }, false));
+    expect(confirm().disabled).toBe(false);
+    act(() => void demo.__demo!.resizePosition('BTC-PERP', '0.1'));
+    expect(review().querySelector('[role="alert"]')?.textContent).toMatch(changed);
+    expect(confirm().disabled).toBe(true);
+    expect(getWorld().positions.map((p) => p.size)).toEqual(['0.1']);
   });
 });

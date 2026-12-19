@@ -1167,6 +1167,8 @@ function Choice<T extends string>({
 
 type EditableFormSpec = Extract<FormSpec, { form: 'trade' | 'move' | 'deposit' | 'withdraw' | 'convert' | 'alert' }>;
 
+const typingComma = (raw: string) => raw.replace(/^(\d*),$/, '$1.');
+
 function AmountForm({ spec }: { spec: EditableFormSpec }) {
   const w = useWorld();
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -1265,7 +1267,7 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
             value={amount}
             onChange={(e) => {
               const raw = e.target.value;
-              const value = raw.replace(/,/g, '');
+              const value = typingComma(raw);
               if (/^\d*\.?\d{0,18}$/.test(value)) editForm({ ...spec, amount: value } as FormSpec);
               else {
                 const normalized = normalizeAmountToken(raw);
@@ -1379,8 +1381,12 @@ function ProtectForm({ spec }: { spec: Extract<FormSpec, { form: 'protect' }> })
   };
   const errorText = host.error || plan.problem || (tried && plan.problem === '' ? 'Type a take profit or stop loss price first.' : '');
   const update = (field: 'takeProfit' | 'stopLoss', raw: string) => {
-    const value = raw.replace(/,/g, '');
+    const value = typingComma(raw);
     if (/^\d*\.?\d{0,18}$/.test(value)) editForm({ ...spec, [field]: value });
+    else {
+      const normalized = normalizeAmountToken(raw);
+      if (normalized !== null) editForm({ ...spec, [field]: normalized });
+    }
   };
   return (
     <div className="bx-review" onKeyDown={guardFormBackspace}>
@@ -1449,10 +1455,14 @@ function ProtectForm({ spec }: { spec: Extract<FormSpec, { form: 'protect' }> })
   );
 }
 
+const CHANGED_SINCE_SHOWN = 'A position changed after this review opened, so nothing will be sent. Close it and look again.';
+
 function Review({ spec }: { spec: FormSpec }) {
   useWorld();
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const plan = planOf(spec);
+  const live = planOf(spec);
+  const shownAbout = useRef(live?.about);
+  const plan = live && live.about !== shownAbout.current ? { ...live, problem: CHANGED_SINCE_SHOWN } : live;
   const { menu, host } = useUi();
   const about = useMemo(() => thingOfSpec(spec), [spec]);
   useMenuKey(about);
