@@ -1449,10 +1449,14 @@ function ProtectForm({ spec }: { spec: Extract<FormSpec, { form: 'protect' }> })
   );
 }
 
+const CHANGED_SINCE_SHOWN = 'A position changed after this review opened, so nothing will be sent. Close it and look again.';
+
 function Review({ spec }: { spec: FormSpec }) {
   useWorld();
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const plan = planOf(spec);
+  const live = planOf(spec);
+  const shownAbout = useRef(live?.about);
+  const plan = live && live.about !== shownAbout.current ? { ...live, problem: CHANGED_SINCE_SHOWN } : live;
   const { menu, host } = useUi();
   const about = useMemo(() => thingOfSpec(spec), [spec]);
   useMenuKey(about);
