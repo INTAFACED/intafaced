@@ -3,6 +3,7 @@ import { Bell } from 'lucide-react';
 import '@intafaced/ui/app/parts-shared.css';
 import '@intafaced/ui/app/parts-account.css';
 import './notifications.css';
+import type { BarParts } from '../../../shared/bar-slots';
 import { useWhenSet } from '../../../shared/outside';
 import { Fail, Icon, Key, Note, Skel } from '@intafaced/ui/app';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger, navigate } from './deps';
@@ -18,9 +19,11 @@ let lastPath: string | undefined;
 export function BellPopover({
   path,
   icon = <Bell size={18} aria-hidden="true" />,
+  parts = 'tb',
   openAtStart = false,
 }: {
   path?: string;
+  parts?: BarParts;
   icon?: ReactNode;
   openAtStart?: boolean;
 }) {
@@ -39,11 +42,11 @@ export function BellPopover({
       <PopoverTrigger
         render={<button type="button" />}
         data-testid="tb-bell"
-        className="tb-icon-button tb-bell"
+        className={`${parts}-icon-button ${parts}-bell`}
         aria-label={unread ? copy.t('Notifications, {count} unread', { count: shown ?? 0 }) : copy.t('Notifications')}
       >
         {icon}
-        {unread ? <span data-testid="tb-badge" className="tb-badge" aria-hidden="true" /> : null}
+        {unread ? <span data-testid="tb-badge" className={`${parts}-badge`} aria-hidden="true" /> : null}
       </PopoverTrigger>
       <PopoverContent
         side="bottom"

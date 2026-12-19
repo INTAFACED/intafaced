@@ -1,28 +1,20 @@
 import { Suspense, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { ChevronDown } from 'lucide-react';
-import { BrandMark, Button } from '@intafaced/ui/lit';
+import { Button } from '@intafaced/ui/lit';
 import { IDENTITY_ME } from '@intafaced/contracts/identity-handles';
 import { handleNamed } from '../data/identity';
 import { useSession } from '../features/session/session';
 import { useResource } from '../shared/resource';
-import { useBarSlots } from '../shared/bar-slots';
+import type { BarParts } from '../shared/bar-slots';
 import { useEventListener } from '../shared/outside';
-import { useBannerOffset } from '../shared/banner-offset';
-import { currentReturnLocation } from './location';
-import { safeReturnTo, type Door } from './navigation';
 import { ShellIcon } from './icons';
 import { shellCopy } from './shell-copy';
 import { AccountMenuBody } from './AccountMenu';
-import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { lazyRoom } from '../shared/lazy-room';
-import { APP_LINKS } from './app-links';
-import { LazyBell } from './LazyBell';
 
 export const preloadMerchantChrome = () => import('../features/pay/portal/chrome/Chrome').then((m) => ({ default: m.MerchantTopBar }));
 const MerchantTopBar = lazyRoom(preloadMerchantChrome);
 
-function usePopup() {
+export function usePopup() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEventListener<PointerEvent>(open ? document : null, 'pointerdown', (event) => {
@@ -38,14 +30,14 @@ function Initials() {
   return handle ? <span aria-hidden="true">{handle.slice(0, 2).toUpperCase()}</span> : <ShellIcon name="user" size={18} />;
 }
 
-export function AccountButton({ avatar = false, onSignOut }: { avatar?: boolean; onSignOut: () => void }) {
+export function AccountButton({ avatar = false, parts = 'tb', onSignOut }: { avatar?: boolean; parts?: BarParts; onSignOut: () => void }) {
   const { t } = shellCopy.useCopy();
   const { open, setOpen, ref } = usePopup();
   const button = useRef<HTMLButtonElement>(null);
   const id = useId();
   return (
     <div
-      className="tb-account"
+      className={`${parts}-account`}
       ref={ref}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && open) {
@@ -60,7 +52,7 @@ export function AccountButton({ avatar = false, onSignOut }: { avatar?: boolean;
       <Button
         tone="bare"
         ref={button}
-        className={avatar ? 'app-avatar' : 'tb-icon-button'}
+        className={!avatar ? `${parts}-icon-button` : parts === 'ds' ? 'ds-avatar' : 'app-avatar'}
         aria-label={t('Account menu')}
         aria-haspopup="true"
         aria-expanded={open}
@@ -70,119 +62,18 @@ export function AccountButton({ avatar = false, onSignOut }: { avatar?: boolean;
         {avatar ? <Initials /> : <ShellIcon name="user" size={18} />}
       </Button>
       {open && (
-        <div className="tb-popover tb-account-menu" id={id}>
-          <AccountMenuBody close={() => setOpen(false)} onSignOut={onSignOut} />
+        <div className={`${parts}-popover ${parts}-account-menu`} id={id}>
+          <AccountMenuBody parts={parts} close={() => setOpen(false)} onSignOut={onSignOut} />
         </div>
       )}
     </div>
   );
 }
 
-function DeskMenu({ onSignOut }: { onSignOut: () => void }) {
-  const { t } = shellCopy.useCopy();
-  const { session } = useSession();
-  const { open, setOpen, ref } = usePopup();
-  const key = useRef<HTMLButtonElement>(null);
-  const id = useId();
-  const rows: readonly { href: string; label: string }[] = session
-    ? [
-        { href: APP_LINKS.home, label: t('Home') },
-        { href: APP_LINKS.trade, label: t('Markets') },
-        { href: APP_LINKS.money, label: t('Money') },
-        { href: APP_LINKS.account, label: t('Account') },
-        { href: '/help', label: t('Help') },
-      ]
-    : [
-        { href: APP_LINKS.trade, label: t('Markets') },
-        { href: '/help', label: t('Help') },
-      ];
+export function MerchantBar({ path, onSignOut }: { path: string; onSignOut: () => void }) {
   return (
-    <div
-      className="tb-account"
-      ref={ref}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape' || !open) return;
-        setOpen(false);
-        key.current?.focus();
-      }}
-    >
-      <Button
-        tone="bare"
-        ref={key}
-        className="tb-links-key"
-        aria-label={t('Main navigation')}
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        onClick={() => setOpen(!open)}
-      >
-        <BrandMark size={22} title="" />
-        <ChevronDown size={12} aria-hidden="true" />
-      </Button>
-      {open ? (
-        <div className="tb-popover tb-account-menu tb-links" id={id}>
-          <nav aria-label={t('Main navigation')}>
-            <ul>
-              {rows.map((row) => (
-                <li key={row.href}>
-                  <a className="tb-account-item" href={row.href} onClick={() => setOpen(false)}>
-                    {row.label}
-                  </a>
-                </li>
-              ))}
-              {session ? (
-                <li>
-                  <Button
-                    tone="bare"
-                    className="tb-account-item"
-                    onClick={() => {
-                      setOpen(false);
-                      onSignOut();
-                    }}
-                  >
-                    {t('Sign out')}
-                  </Button>
-                </li>
-              ) : null}
-            </ul>
-          </nav>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-export function TopBar({ path, onSignOut }: { door?: Door; path: string; onSignOut: () => void }) {
-  const { t } = shellCopy.useCopy();
-  const { session, restoring } = useSession();
-  useBannerOffset();
-  const slots = useBarSlots();
-  const signIn = `/login?redirect=${encodeURIComponent(safeReturnTo(currentReturnLocation()))}`;
-  if (isMerchantArea(path))
-    return (
-      <Suspense fallback={null}>
-        <MerchantTopBar path={path} account={<AccountButton onSignOut={onSignOut} />} />
-      </Suspense>
-    );
-  if (!slots) return null;
-  return (
-    <>
-      {createPortal(<DeskMenu onSignOut={onSignOut} />, slots.links)}
-      {createPortal(session ? <LazyBell path={path} /> : null, slots.notices)}
-      {createPortal(
-        session ? (
-          <AccountButton avatar onSignOut={onSignOut} />
-        ) : restoring ? null : (
-          <>
-            <a className="app-topbar__link" href={signIn}>
-              {t('Sign in')}
-            </a>
-            <a className="app-topbar__link" href="/register">
-              {t('Sign up')}
-            </a>
-          </>
-        ),
-        slots.account,
-      )}
-    </>
+    <Suspense fallback={null}>
+      <MerchantTopBar path={path} account={<AccountButton onSignOut={onSignOut} />} />
+    </Suspense>
   );
 }
