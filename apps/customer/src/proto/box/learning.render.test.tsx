@@ -237,6 +237,45 @@ describe('short words, earlier searches and learning', () => {
     expect(usesOf('coin:BTC')).toBe(1);
   });
 
+  // Catches: a row opened long ago staying above its equals for ever, or an opening a month ago weighing as much as one today
+  it('lets old use fade away until the usual order decides again', () => {
+    expect(ids('coin')[0]).toBe('coin:BTC');
+    for (let i = 0; i < 3; i += 1) openWith('doge', 'coin:DOGE');
+    expect(ids('coin')[0]).toBe('coin:DOGE');
+    now += 30 * DAY;
+    expect(ids('coin')[0]).toBe('coin:DOGE');
+    now += 70 * DAY;
+    expect(usesOf('coin:DOGE')).toBe(usesOf('coin:BTC'));
+    expect(ids('coin')[0]).toBe('coin:BTC');
+
+    used('coin:BTC');
+    now += 30 * DAY;
+    used('coin:DOGE');
+    expect(usesOf('coin:DOGE')).toBeGreaterThan(usesOf('coin:BTC'));
+    expect(ids('coin')[0]).toBe('coin:DOGE');
+  });
+
+  // Catches: use counts saved at one per opening being lost, or growing a hundredfold again each time the page opens
+  it('raises use saved on the old scale once, however often the page opens', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now });
+    const key = 'intafaced.trial.box.v1';
+    const fresh = async () => {
+      vi.resetModules();
+      const next = await import('./mine');
+      next.setClock(() => now);
+      return next;
+    };
+    localStorage.setItem(key, JSON.stringify({ uses: { 'coin:BTC': { points: 3, at: now, texts: ['bit'] }, 'coin:ETH': 2 } }));
+    for (let opened = 0; opened < 3; opened += 1) {
+      const next = await fresh();
+      expect(next.usesOf('coin:BTC')).toBe(300);
+      expect(next.learnedTexts('coin:BTC')).toEqual(['bit']);
+      expect(next.getMine().uses['coin:ETH']!.points).toBe(200);
+      next.setMine({});
+    }
+    vi.useRealTimers();
+  });
+
   // Catches: a habit turning 10 USDC of Bitcoin into 10 whole bitcoin, or a move from Spot into one from Futures, under the same key
   it('never lets learning change the order of the readings of one amount', () => {
     getWorld().cash = { spot: '900000', futures: '400000' };
@@ -288,7 +327,7 @@ describe('short words, earlier searches and learning', () => {
     expect(here()).not.toContain('g:convert');
     for (let i = 0; i < 3; i += 1) openWith('convert', 'form:convert:BTC:ETH');
     expect(here()[0]).toBe('g:convert');
-    const times = (row: string) => usesOf(`${areaOf(location.pathname)}/${row}`);
+    const times = (row: string) => Math.floor(usesOf(`${areaOf(location.pathname)}/${row}`) / 100);
     act(() => openBox());
     act(() => doAction('alert', BTC));
     act(() => closeBox(false));
