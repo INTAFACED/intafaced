@@ -345,7 +345,7 @@ describe('short words, earlier searches and learning', () => {
   });
 
   // Catches: learning sending a money row by itself, or lifting one that can't be afforded
-  // Enter on a row still missing a field puts the cursor in that field (batch-3 fields, project-state#5004)
+  // Enter on a row still missing a field puts the cursor in that field; it opens no form and no review
   it('lets a money row rise by learning, but Enter on it only asks for its first missing field', () => {
     expect(ids('buy')[0]).toBe('buy|coin:BTC');
     openWith('buy', 'buy|coin:DOGE');
