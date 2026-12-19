@@ -1432,6 +1432,7 @@ const FieldError = ({ id, children }: { id: string; children: ReactNode }) => (
 );
 
 function FormHelp({ fix }: { fix?: Plan['fix'] }) {
+  const { hideBalances } = usePreferences();
   const { host } = useUi();
   if (!host.error && !fix) return null;
   return (
@@ -1448,7 +1449,7 @@ function FormHelp({ fix }: { fix?: Plan['fix'] }) {
         ) : null}
         {fix ? (
           <Key variant="quiet" onClick={() => openForm(fix.spec)}>
-            {fix.label} <K>{RANK_SIGNS[2]}</K>
+            {hideBalances ? fix.hidden : fix.label} <K>{RANK_SIGNS[2]}</K>
           </Key>
         ) : null}
       </div>

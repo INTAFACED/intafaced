@@ -20,7 +20,7 @@ export type Plan = {
   problem: string | null;
   beside?: { text: string; hidden: string };
   wrong?: { takeProfit?: string; stopLoss?: string };
-  fix?: { label: string; spec: FormSpec };
+  fix?: { label: string; hidden: string; spec: FormSpec };
   done: { title: string; sub: string };
   about?: string;
   commit: (key?: string) => void | readonly Outcome[];
@@ -41,6 +41,11 @@ export type Closer = (symbol: string, part: 'half' | 'all', freed: Scaled, fee: 
 const usdc = (v: Scaled) => `${num.cents(str(v))} USDC`;
 const coins = (v: Scaled, coin: string) => `${num.coin(str(v))} ${coin}`;
 
+const fromFutures = (missing: Scaled): NonNullable<Plan['fix']> => ({
+  label: `Move ${usdc(missing)} from Futures first`,
+  hidden: 'Move the rest from Futures first',
+  spec: { form: 'move', from: 'futures', amount: str(missing) },
+});
 type Limit = { problem: string; beside: NonNullable<Plan['beside']> };
 const tooMuch = (place: 'Spot' | 'Futures' | 'You', figure: string): Limit =>
   place === 'You'
@@ -104,10 +109,7 @@ export function planOf(spec: FormSpec): Plan | null {
       ],
       cta: `${buying ? 'Buy' : 'Sell'} ${c.name}`,
       ...refusal,
-      fix:
-        short && missing <= n(w.cash.futures)
-          ? { label: `Move ${usdc(missing)} from Futures first`, spec: { form: 'move', from: 'futures', amount: str(missing) } }
-          : undefined,
+      fix: short && missing <= n(w.cash.futures) ? fromFutures(missing) : undefined,
       done: buying
         ? { title: `Bought ${coins(get, spec.coin)}`, sub: `Paid ${usdc(cost)}, fee included` }
         : { title: `Sold ${coins(get, spec.coin)}`, sub: `You got ${usdc(pay - (fee ?? 0n))}` },
@@ -304,10 +306,7 @@ export function planOf(spec: FormSpec): Plan | null {
         amount <= 0n ? '' : amount < n('10') ? 'The least you can withdraw is 10 USDC.' : null,
         short && tooMuch('Spot', usdc(spot)),
       ),
-      fix:
-        short && missing <= n(w.cash.futures)
-          ? { label: `Move ${usdc(missing)} from Futures first`, spec: { form: 'move', from: 'futures', amount: str(missing) } }
-          : undefined,
+      fix: short && missing <= n(w.cash.futures) ? fromFutures(missing) : undefined,
       done: { title: `Withdrew ${num.coin(str(amount))} USDC`, sub: `Cash left in Spot: ${usdc(sub(spot, amount))}` },
       commit: () => apply.withdraw(amount),
     };
