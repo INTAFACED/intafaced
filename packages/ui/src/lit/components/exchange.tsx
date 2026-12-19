@@ -1,7 +1,8 @@
 import * as React from 'react';
 import { clsx } from 'clsx';
+import { UNKNOWN } from './b2-values';
 
-export type BookLevel = { readonly price: string; readonly amount: string; readonly depth?: string };
+export type BookLevel = { readonly price: string; readonly amount: string; readonly depth?: string; readonly total?: string };
 export type BookSide = 'bid' | 'ask';
 type Marks = Record<`data-${string}`, string | undefined>;
 
@@ -10,10 +11,12 @@ export type BookLadderProps = {
   bids: readonly BookLevel[];
   formatPrice: (value: string) => string;
   formatAmount: (value: string) => string;
+  formatTotal?: (value: string) => string;
   labels: {
     caption: string;
     price: string;
     amount: string;
+    total?: string;
     spread: string;
     last?: string;
     pick?: (price: string, side: BookSide, level: BookLevel) => string;
@@ -35,6 +38,7 @@ export function BookLadder({
   bids,
   formatPrice,
   formatAmount,
+  formatTotal,
   labels,
   spread,
   last,
@@ -67,16 +71,42 @@ export function BookLadder({
         <td className="lt-book-amount lt-num" {...amountMarks}>
           {formatAmount(level.amount)}
         </td>
+        {labels.total ? (
+          <td className="lt-book-total lt-num">{level.total ? (formatTotal ?? formatAmount)(level.total) : UNKNOWN}</td>
+        ) : null}
       </tr>
     );
   };
+  const lastPrice = (price: string) =>
+    onPickLast ? (
+      <button
+        type="button"
+        className="lt-book-last-price"
+        aria-label={labels.pickLast?.(formatPrice(price))}
+        onClick={() => onPickLast(price)}
+        {...lastMarks}
+      >
+        {formatPrice(price)}
+      </button>
+    ) : (
+      <span className="lt-book-last-price" {...lastMarks}>
+        {formatPrice(price)}
+      </span>
+    );
+  const apart = spread ?? UNKNOWN;
+  const spreadCell = (
+    <td className="lt-book-spread lt-num" colSpan={2}>
+      {labels.spread} {apart}
+    </td>
+  );
   return (
-    <table className={clsx('lt-book', className)}>
+    <table className={clsx('lt-book', className)} data-columns={labels.total ? 3 : undefined}>
       <caption className="lit-sr">{labels.caption}</caption>
       <thead>
         <tr>
           <th scope="col">{labels.price}</th>
           <th scope="col">{labels.amount}</th>
+          {labels.total ? <th scope="col">{labels.total}</th> : null}
         </tr>
       </thead>
       <tbody className="lt-book-asks">{[...asks].reverse().map((l) => row(l, 'ask'))}</tbody>
@@ -84,29 +114,20 @@ export function BookLadder({
         {last !== undefined ? (
           <tr className="lt-book-last">
             <td className="lt-book-price lt-num">
-              {onPickLast ? (
-                <button
-                  type="button"
-                  className="lt-book-last-price"
-                  aria-label={labels.pickLast?.(formatPrice(last))}
-                  onClick={() => onPickLast(last)}
-                  {...lastMarks}
-                >
-                  {formatPrice(last)}
-                </button>
-              ) : (
-                <span className="lt-book-last-price" {...lastMarks}>
-                  {formatPrice(last)}
-                </span>
-              )}
+              {labels.total && labels.last ? <span className="lit-sr">{labels.last} </span> : null}
+              {lastPrice(last)}
             </td>
-            <td className="lt-book-last-label">{labels.last}</td>
+            {labels.total ? spreadCell : <td className="lt-book-last-label">{labels.last}</td>}
           </tr>
         ) : null}
-        <tr>
-          <th scope="row">{labels.spread}</th>
-          <td className="lt-num">{spread ?? '—'}</td>
-        </tr>
+        {labels.total && last !== undefined ? null : (
+          <tr>
+            <th scope="row">{labels.spread}</th>
+            <td className="lt-num" colSpan={labels.total ? 2 : undefined}>
+              {apart}
+            </td>
+          </tr>
+        )}
       </tbody>
       <tbody className="lt-book-bids">{bids.map((l) => row(l, 'bid'))}</tbody>
     </table>

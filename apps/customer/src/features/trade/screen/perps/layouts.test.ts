@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DESK_GRID_COLUMNS, DESK_PERP_PRESETS, type DeskLinkContext } from '@intafaced/contracts/desk-layouts-preferences';
+import {
+  DESK_GRID_COLUMNS,
+  DESK_PERP_PRESETS,
+  DESK_SPOT_PRESETS,
+  type DeskLinkContext,
+} from '@intafaced/contracts/desk-layouts-preferences';
 import {
   activeLayout,
   addPanel,
@@ -41,6 +46,8 @@ const BTC = ctx('BTC-PERP');
 const ETH = ctx('ETH-PERP');
 const SOL = ctx('SOL-PERP');
 const MARKETS = { desk: BTC, other: ETH };
+const PURR: DeskLinkContext = { symbol: 'PURR-USDC', venue: 'hyperliquid', kind: 'spot' };
+const SPOT = { desk: PURR, other: PURR };
 const NAMES = {
   trade: 'Trade',
   'chart-focus': 'Chart focus',
@@ -61,9 +68,13 @@ const panel = (desk: (typeof DESK_PERP_PRESETS)['trade'], id: string) => desk.pa
 
 describe("the perp desk's presets as docked columns", () => {
   it('each preset is a tree of borders that run the whole length of what they divide', () => {
-    expect(shape(treeOf(DESK_PERP_PRESETS.trade))).toBe('cols@18(cols@6(rows@10(account,markets),chart),rows@12(orders,positions))');
-    for (const id of ['trade', 'scanner', 'options'] as const) expect(belowOf(DESK_PERP_PRESETS[id])?.id).toBe('order');
-    for (const id of ['chart-focus', 'two-charts', 'pnl'] as const) expect(belowOf(DESK_PERP_PRESETS[id])).toBeNull();
+    expect(shape(treeOf(DESK_PERP_PRESETS.trade))).toBe(
+      'rows@17(cols@20(cols@16(cols@12(chart,depth),order),tape),cols@13(positions,orders))',
+    );
+    expect(shape(treeOf(DESK_SPOT_PRESETS.trade))).toBe('cols@18(cols@6(rows@10(account,markets),chart),rows@12(orders,positions))');
+    expect(belowOf(DESK_SPOT_PRESETS.trade)?.id).toBe('order');
+    for (const id of ['scanner', 'options'] as const) expect(belowOf(DESK_PERP_PRESETS[id])?.id).toBe('order');
+    for (const id of ['trade', 'chart-focus', 'two-charts', 'pnl'] as const) expect(belowOf(DESK_PERP_PRESETS[id])).toBeNull();
     expect(shape(treeOf(DESK_PERP_PRESETS['chart-focus']))).toBe('cols@19(rows@19(chart,positions),order)');
     expect(shape(treeOf(DESK_PERP_PRESETS['two-charts']))).toBe('cols@19(rows@18(cols@10(chart,chart-2),positions),order)');
     expect(shape(treeOf(DESK_PERP_PRESETS.scanner))).toBe('cols@14(cols@6(asset,scanner),chart)');
@@ -77,21 +88,22 @@ describe("the perp desk's presets as docked columns", () => {
   it("maps the desk's docked columns onto the 24-column grid without loss: each split's shares are whole grid cells that sum to its part", () => {
     const tree = treeOf(DESK_PERP_PRESETS.trade)!;
     if (tree.kind !== 'split' || tree.a.kind !== 'split' || tree.b.kind !== 'split') throw new Error('shape');
-    if (tree.a.a.kind !== 'split') throw new Error('shape');
-    expect(sharesOf(tree)).toEqual([18, 6]);
-    expect(sharesOf(tree.a)).toEqual([6, 12]);
-    expect(sharesOf(tree.a.a)).toEqual([10, 14]);
-    expect(sharesOf(tree.b)).toEqual([12, 12]);
-    expect(panel(DESK_PERP_PRESETS.trade, 'chart').grid).toEqual({ x: 6, y: 0, w: 12, h: 24 });
-    expect(panel(DESK_PERP_PRESETS.trade, 'orders').grid).toEqual({ x: 18, y: 0, w: 6, h: 12 });
-    expect(panel(DESK_PERP_PRESETS.trade, 'positions').grid).toEqual({ x: 18, y: 12, w: 6, h: 12 });
-    expect(panel(DESK_PERP_PRESETS.trade, 'order').grid).toEqual({ x: 18, y: 24, w: 6, h: 24 });
-    expect(sharesOf(tree)[0] + sharesOf(tree)[1]).toBe(DESK_GRID_COLUMNS);
+    if (tree.a.a.kind !== 'split' || tree.a.a.a.kind !== 'split') throw new Error('shape');
+    expect(sharesOf(tree)).toEqual([17, 7]);
+    expect(sharesOf(tree.a)).toEqual([20, 4]);
+    expect(sharesOf(tree.a.a)).toEqual([16, 4]);
+    expect(sharesOf(tree.a.a.a)).toEqual([12, 4]);
+    expect(sharesOf(tree.b)).toEqual([13, 11]);
+    expect(panel(DESK_PERP_PRESETS.trade, 'chart').grid).toEqual({ x: 0, y: 0, w: 12, h: 17 });
+    expect(panel(DESK_PERP_PRESETS.trade, 'orders').grid).toEqual({ x: 13, y: 17, w: 11, h: 7 });
+    expect(panel(DESK_PERP_PRESETS.trade, 'positions').grid).toEqual({ x: 0, y: 17, w: 13, h: 7 });
+    expect(panel(DESK_PERP_PRESETS.trade, 'order').grid).toEqual({ x: 16, y: 0, w: 4, h: 17 });
+    expect(sharesOf(tree.b)[0] + sharesOf(tree.b)[1]).toBe(DESK_GRID_COLUMNS);
   });
 });
 
 describe('borders', () => {
-  const trade = DESK_PERP_PRESETS.trade;
+  const trade = startFrom('trade', SPOT);
 
   it('move in whole grid steps: the panels ending on the border grow, the ones starting on it move with it, nothing else', () => {
     const moved = moveBorder(trade, '', 17);
@@ -131,7 +143,7 @@ describe('borders', () => {
     const moved = moveBorder(moveBorder(trade, '', 15), 'a', 7);
     expect(panel(resetBorder(moved, ''), 'orders').grid.x).toBe(18);
     expect(panel(resetBorder(moved, ''), 'markets').grid.w).toBe(7);
-    expect(resetLayout(moved, BTC).panels).toEqual(trade.panels);
+    expect(resetLayout(moved, PURR).panels).toEqual(trade.panels);
   });
 
   it('Reset layout puts a preset back after a panel was added, one removed, one moved and a border dragged (#13358)', () => {
@@ -202,7 +214,7 @@ describe("the person's own layouts", () => {
       order: { x: 18, y: 24, w: 6, h: 24 },
     };
     const state = first();
-    const old = chooseIn(state.layouts[0]!.desk, 'chart', SOL, BTC).desk;
+    const old = chooseIn(DESK_SPOT_PRESETS.trade, 'chart', SOL, BTC).desk;
     const kept = {
       ...old,
       panels: old.panels.map((p) => ({ ...p, grid: BEFORE[p.id]!, settings: p.id === 'chart' ? { interval: '4h' } : p.settings })),
@@ -211,9 +223,11 @@ describe("the person's own layouts", () => {
     const read = readLayouts(JSON.stringify(stored), first) as PerpLayouts;
     const trade = read.layouts[0]!.desk;
     for (const one of trade.panels) expect(one.grid, one.id).toEqual(panel(DESK_PERP_PRESETS.trade, one.id).grid);
-    expect(belowOf(trade)?.id).toBe('order');
+    expect(trade.panels.map((one) => one.id).sort()).toEqual(DESK_PERP_PRESETS.trade.panels.map((one) => one.id).sort());
+    expect(belowOf(trade)).toBeNull();
     expect(panel(trade, 'chart').settings).toEqual({ interval: '4h' });
-    expect(trade.links).toEqual(kept.links);
+    expect(trade.links?.groups).toEqual(kept.links?.groups);
+    expect(trade.links?.members).toEqual({ ...kept.links?.members, depth: 'green', tape: 'green' });
     expect(trade.links?.groups.green?.symbol).toBe('SOL-PERP');
     expect(read.layouts.slice(1)).toEqual(state.layouts.slice(1));
     const arranged = { ...kept, panels: kept.panels.map((p) => (p.id === 'chart' ? { ...p, grid: { ...p.grid, w: 11 } } : p)) };
@@ -237,7 +251,7 @@ describe("the person's own layouts", () => {
       orders: { x: 18, y: 18, w: 6, h: 6 },
     };
     const state = first();
-    const old = chooseIn(state.layouts[0]!.desk, 'chart', SOL, BTC).desk;
+    const old = chooseIn(DESK_SPOT_PRESETS.trade, 'chart', SOL, BTC).desk;
     const kept = { ...old, panels: old.panels.map((p) => ({ ...p, grid: SHIPPED[p.id]! })) };
     expect(drawable(kept)).toBe(true);
     const read = readLayouts(JSON.stringify({ ...state, layouts: [{ ...state.layouts[0]!, desk: kept }] }), first) as PerpLayouts;
@@ -255,10 +269,8 @@ describe("the person's own layouts", () => {
 });
 
 describe('panels added, removed and moved', () => {
-  const trade = () => startFrom('trade', MARKETS);
-
   it('a panel docks against a side of another, or the two trade places', () => {
-    const desk = trade();
+    const desk = startFrom('trade', SPOT);
     const swapped = movePanel(desk, 'markets', 'order', 'swap');
     expect(panel(swapped, 'markets').grid).toEqual(panel(desk, 'order').grid);
     expect(panel(swapped, 'order').grid).toEqual(panel(desk, 'markets').grid);
@@ -301,9 +313,6 @@ describe('panels added, removed and moved', () => {
 });
 
 describe('a spot desk (#12915)', () => {
-  const PURR: DeskLinkContext = { symbol: 'PURR-USDC', venue: 'hyperliquid', kind: 'spot' };
-  const SPOT = { desk: PURR, other: PURR };
-
   it('starts on Trade, one chart, and offers Chart focus alone: no Options, Two charts, Scanner or P&L', () => {
     expect(presetIdsOf('spot')).toEqual(['trade', 'chart-focus']);
     const state = firstLayouts(NAMES, SPOT, DESK_SPOT_PRESET_IDS);
@@ -339,7 +348,9 @@ describe('the phone parts', () => {
   it('every preset shows every panel once, and opens on its scanner, else its chart, else its positions, else its first part', () => {
     for (const desk of Object.values(DESK_PERP_PRESETS)) {
       const shown = phoneTabs(desk).flatMap((one) => one.panels);
-      expect(shown.map((one) => one.id).sort()).toEqual(desk.panels.map((one) => one.id).sort());
+      const inChart = desk.preset === 'trade' ? ['depth', 'tape'] : [];
+      const own = desk.panels.map((one) => one.id).filter((id) => !inChart.includes(id));
+      expect(shown.map((one) => one.id).sort()).toEqual(own.sort());
       const opens = firstTab(phoneTabs(desk));
       const tabs = phoneTabs(desk).map((one) => one.tab);
       const scanner = phoneTabs(desk).find((one) => one.panels.some((panel) => panel.type === 'scanner'))?.tab;
@@ -396,10 +407,10 @@ describe('the phone parts', () => {
 describe('the phone stack', () => {
   const ids = (stepFirst: boolean) => stackOf(DESK_PERP_PRESETS.trade, stepFirst).map((one) => one.type);
   it('a trader: the chart, the positions and orders, the ticket, then the account and the markets', () => {
-    expect(ids(false)).toEqual(['chart', 'positions', 'orders', 'order-entry', 'account', 'watchlist']);
+    expect(ids(false)).toEqual(['chart', 'positions', 'orders', 'order-entry', 'depth', 'tape', 'account', 'watchlist']);
   });
   it('a step before trading: the chart, then the account, then the rest in their order', () => {
-    expect(ids(true)).toEqual(['chart', 'account', 'positions', 'orders', 'order-entry', 'watchlist']);
+    expect(ids(true)).toEqual(['chart', 'account', 'positions', 'orders', 'order-entry', 'depth', 'tape', 'watchlist']);
   });
   it('a layout with no chart keeps its order', () => {
     const pnl = DESK_PERP_PRESETS.pnl;

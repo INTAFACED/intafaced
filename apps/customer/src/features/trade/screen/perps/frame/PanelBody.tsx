@@ -15,7 +15,9 @@ import { SocialPanel } from '../DeskSocial';
 import { PaperOptionPositions } from '../PaperOptionPositions';
 import { BookColumn } from '../PerpsChart';
 import { PanelKeysProvider } from '../panel-keys';
-import { withSettings } from '../layouts';
+import { has, withSettings } from '../layouts';
+import { DeckOrders } from './DeckOrders';
+import { foldedInto } from './desk-fold';
 import { isRecent } from './panel-names';
 import { lazyPart } from '../../../../../shared/lazy-room';
 
@@ -39,6 +41,8 @@ export function PanelBody({
   parts,
   options,
   desk,
+  drawn,
+  wide,
   panel,
   shown,
   layer,
@@ -55,6 +59,8 @@ export function PanelBody({
   parts: DeskParts;
   options: DeskOptions;
   desk: DeskWorkspaceV2;
+  drawn: DeskWorkspaceV2;
+  wide: boolean;
   panel: DeskPanel;
   shown: VenueMarket;
   layer: React.RefObject<HTMLDivElement | null>;
@@ -69,6 +75,7 @@ export function PanelBody({
   orderShown: string | null;
 }) {
   const { t } = perpsCopy.useCopy();
+  const noWallet = <p className="lt-note">{t('Orders no wallet')}</p>;
   return panel.type === 'watchlist' ? (
     <PortalContainer container={layer}>
       <DeskMarkets
@@ -139,7 +146,11 @@ export function PanelBody({
     </>
   ) : panel.type === 'orders' ? (
     <>
-      {(isRecent(desk, panel) ? parts.recentOrders : parts.orders) ?? <p className="lt-note">{t('Orders no wallet')}</p>}
+      {wide && deckOrders(drawn, panel) ? (
+        <DeckOrders open={parts.orders ?? noWallet} history={parts.recentOrders ?? noWallet} />
+      ) : (
+        ((isRecent(drawn, panel) ? parts.recentOrders : parts.orders) ?? noWallet)
+      )}
       {totalsHere}
     </>
   ) : panel.type === 'account' ? (
@@ -163,16 +174,23 @@ export function PanelBody({
           venueName={parts.status.venue.displayName}
           layers={layers}
           only={panel.type === 'depth' ? 'book' : 'tape'}
+          docked={wide ? bookDockOf(desk, drawn, panel) : null}
         />
       )}
     </WithLayers>
   ) : (
     <>
+      {wide && !parts.account && !has(drawn, 'account') ? <div className="account-step">{parts.nextStep}</div> : null}
       {parts.ticket}
       {totalsHere}
     </>
   );
 }
+
+export const bookDockOf = (saved: DeskWorkspaceV2, drawn: DeskWorkspaceV2, panel: DeskPanel): 'alone' | 'with-tape' =>
+  panel.type === 'depth' && foldedInto(saved, drawn, panel)?.type === 'tape' ? 'with-tape' : 'alone';
+
+export const deckOrders = (drawn: DeskWorkspaceV2, panel: DeskPanel) => isRecent(drawn, panel) && panel.settings.foldsInto === 'positions';
 
 export const totalsHost = (desk: DeskWorkspaceV2) =>
   ['account', 'positions', 'order-entry', 'orders'].flatMap((type) => desk.panels.filter((panel) => panel.type === type))[0];

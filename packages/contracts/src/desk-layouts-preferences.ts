@@ -266,6 +266,7 @@ export function legacyDeskOf(desk: DeskWorkspace): DeskWorkspaceV1 | null {
 }
 
 export const DESK_PERP_ROWS = 24;
+export const DESK_PARKED_ROW = 2 * DESK_PERP_ROWS;
 const perpGroup = (symbol: string): DeskLinkContext => ({ symbol, venue: 'venue', kind: 'perpetual' });
 export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
   trade: {
@@ -273,15 +274,26 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
     columns: DESK_GRID_COLUMNS,
     preset: 'trade',
     panels: [
-      { id: 'account', type: 'account', settings: {}, grid: { x: 0, y: 0, w: 6, h: 10 } },
-      { id: 'markets', type: 'watchlist', settings: {}, grid: { x: 0, y: 10, w: 6, h: 14 } },
-      { id: 'chart', type: 'chart', settings: {}, grid: { x: 6, y: 0, w: 12, h: DESK_PERP_ROWS } },
-      { id: 'orders', type: 'orders', settings: {}, grid: { x: 18, y: 0, w: 6, h: 12 } },
-      { id: 'positions', type: 'positions', settings: {}, grid: { x: 18, y: 12, w: 6, h: 12 } },
-      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 18, y: DESK_PERP_ROWS, w: 6, h: DESK_PERP_ROWS } },
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 0, y: 0, w: 12, h: 17 } },
+      { id: 'depth', type: 'depth', settings: {}, grid: { x: 12, y: 0, w: 4, h: 17 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 16, y: 0, w: 4, h: 17 } },
+      { id: 'tape', type: 'tape', settings: { foldsInto: 'depth' }, grid: { x: 20, y: 0, w: 4, h: 17 } },
+      { id: 'positions', type: 'positions', settings: {}, grid: { x: 0, y: 17, w: 13, h: 7 } },
+      { id: 'orders', type: 'orders', settings: { foldsInto: 'positions' }, grid: { x: 13, y: 17, w: 11, h: 7 } },
+      { id: 'markets', type: 'watchlist', settings: {}, grid: { x: 0, y: DESK_PARKED_ROW, w: 12, h: DESK_PERP_ROWS } },
+      { id: 'account', type: 'account', settings: {}, grid: { x: 12, y: DESK_PARKED_ROW, w: 12, h: DESK_PERP_ROWS } },
     ],
     links: {
-      members: { account: 'green', markets: 'green', chart: 'green', orders: 'green', positions: 'green', order: 'green' },
+      members: {
+        chart: 'green',
+        depth: 'green',
+        order: 'green',
+        tape: 'green',
+        positions: 'green',
+        orders: 'green',
+        markets: 'green',
+        account: 'green',
+      },
       groups: { green: perpGroup('BTC-PERP') },
     },
   },
@@ -361,6 +373,54 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
   },
 };
 
+const ACCOUNT_BESIDE_CHART: DeskWorkspaceV2 = {
+  v: 2,
+  columns: DESK_GRID_COLUMNS,
+  preset: 'trade',
+  panels: [
+    { id: 'account', type: 'account', settings: {}, grid: { x: 0, y: 0, w: 6, h: 10 } },
+    { id: 'markets', type: 'watchlist', settings: {}, grid: { x: 0, y: 10, w: 6, h: 14 } },
+    { id: 'chart', type: 'chart', settings: {}, grid: { x: 6, y: 0, w: 12, h: DESK_PERP_ROWS } },
+    { id: 'orders', type: 'orders', settings: {}, grid: { x: 18, y: 0, w: 6, h: 12 } },
+    { id: 'positions', type: 'positions', settings: {}, grid: { x: 18, y: 12, w: 6, h: 12 } },
+    { id: 'order', type: 'order-entry', settings: {}, grid: { x: 18, y: DESK_PERP_ROWS, w: 6, h: DESK_PERP_ROWS } },
+  ],
+  links: {
+    members: { account: 'green', markets: 'green', chart: 'green', orders: 'green', positions: 'green', order: 'green' },
+    groups: { green: perpGroup('BTC-PERP') },
+  },
+};
+
+export type DeskListKind = DeskLinkContext['kind'];
+export const DESK_SPOT_PRESETS: Record<DeskSpotPresetId, DeskWorkspaceV2> = {
+  trade: ACCOUNT_BESIDE_CHART,
+  'chart-focus': DESK_PERP_PRESETS['chart-focus'],
+};
+const SPOT_PRESET_OF: Partial<Record<DeskPerpPresetId, DeskWorkspaceV2>> = DESK_SPOT_PRESETS;
+export const deskPresetOf = (preset: DeskPerpPresetId, kind: DeskListKind): DeskWorkspaceV2 =>
+  (kind === 'spot' ? SPOT_PRESET_OF[preset] : undefined) ?? DESK_PERP_PRESETS[preset];
+
+const moved = (desk: DeskWorkspaceV2, grids: Record<string, DeskPanel['grid']>): DeskWorkspaceV2 => ({
+  ...desk,
+  panels: desk.panels.map((panel) => ({ ...panel, grid: grids[panel.id] ?? panel.grid })),
+});
+const TALL_POSITIONS = moved(ACCOUNT_BESIDE_CHART, {
+  orders: { x: 18, y: 0, w: 6, h: 11 },
+  positions: { x: 18, y: 11, w: 6, h: 13 },
+});
+const POSITIONS_UNDER_CHART = moved(ACCOUNT_BESIDE_CHART, {
+  chart: { x: 6, y: 0, w: 12, h: 14 },
+  positions: { x: 6, y: 14, w: 12, h: 10 },
+  order: { x: 18, y: 0, w: 6, h: 18 },
+  orders: { x: 18, y: 18, w: 6, h: 6 },
+});
+const RETIRED_TRADE: Record<DeskListKind, readonly DeskWorkspaceV2[]> = {
+  perpetual: [ACCOUNT_BESIDE_CHART, TALL_POSITIONS, POSITIONS_UNDER_CHART],
+  spot: [TALL_POSITIONS, POSITIONS_UNDER_CHART],
+};
+export const retiredPresetsOf = (preset: DeskPerpPresetId, kind: DeskListKind): readonly DeskWorkspaceV2[] =>
+  preset === 'trade' ? RETIRED_TRADE[kind] : [];
+
 export const deskLayoutSchema = z
   .object({
     id,
@@ -404,16 +464,22 @@ const canonical = (value: unknown): string =>
 const arrangementOf = (desk: DeskWorkspaceV2) =>
   canonical([desk.panels.map((panel) => [panel.id, panel.type, panel.grid, panel.settings.tables ?? null]), desk.links?.members ?? null]);
 
-export function shippedPresetOf(desk: DeskWorkspaceV2, presets: readonly DeskPerpPresetId[]): DeskPerpPresetId | null {
+export function shippedPresetOf(
+  desk: DeskWorkspaceV2,
+  presets: readonly DeskPerpPresetId[],
+  kind: DeskListKind = 'perpetual',
+): DeskPerpPresetId | null {
   const preset = presets.find((one) => one === desk.preset);
-  return preset !== undefined && arrangementOf(desk) === arrangementOf(DESK_PERP_PRESETS[preset]) ? preset : null;
+  if (preset === undefined) return null;
+  const held = arrangementOf(desk);
+  return [deskPresetOf(preset, kind), ...retiredPresetsOf(preset, kind)].some((one) => arrangementOf(one) === held) ? preset : null;
 }
 
-const madeOn = (list: DeskPerpsValue | undefined, presets: readonly DeskPerpPresetId[]): number => {
+const madeOn = (list: DeskPerpsValue | undefined, presets: readonly DeskPerpPresetId[], kind: DeskListKind): number => {
   const shipped = new Set<DeskPerpPresetId>();
   let made = 0;
   for (const layout of list?.layouts ?? []) {
-    const preset = shippedPresetOf(layout.desk, presets);
+    const preset = shippedPresetOf(layout.desk, presets, kind);
     if (preset !== null && !shipped.has(preset)) shipped.add(preset);
     else made += 1;
   }
@@ -421,7 +487,7 @@ const madeOn = (list: DeskPerpsValue | undefined, presets: readonly DeskPerpPres
 };
 
 export const deskLayoutCount = (value: DeskLayoutsValue): number =>
-  value.layouts.length + madeOn(value.perps, DESK_PERP_PRESET_IDS) + madeOn(value.spot, DESK_SPOT_PRESET_IDS);
+  value.layouts.length + madeOn(value.perps, DESK_PERP_PRESET_IDS, 'perpetual') + madeOn(value.spot, DESK_SPOT_PRESET_IDS, 'spot');
 
 export const deskLayoutsValueSchema = z
   .object({

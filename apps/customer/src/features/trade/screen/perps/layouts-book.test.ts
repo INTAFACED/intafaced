@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  DESK_PERP_PRESETS,
   DESK_SPOT_PRESET_IDS,
+  DESK_SPOT_PRESETS,
   deskLayoutCount,
   deskLayoutsValueSchema,
   EMPTY_DESK_LAYOUTS,
@@ -328,6 +330,7 @@ describe('a table arranged in a layout’s panel', () => {
 });
 
 type Grids = Record<string, { x: number; y: number; w: number; h: number }>;
+const OLD_TRADE = DESK_SPOT_PRESETS.trade;
 const KEPT_TRADES: [string, Grids][] = [
   [
     'before issue 13097',
@@ -351,6 +354,7 @@ const KEPT_TRADES: [string, Grids][] = [
       orders: { x: 18, y: 18, w: 6, h: 6 },
     },
   ],
+  ['with the account and the markets beside the chart', Object.fromEntries(OLD_TRADE.panels.map((p) => [p.id, p.grid]))],
 ];
 
 describe.each(KEPT_TRADES)('a Trade the account kept %s', (_when, BEFORE) => {
@@ -360,14 +364,15 @@ describe.each(KEPT_TRADES)('a Trade the account kept %s', (_when, BEFORE) => {
       id,
       name,
       savedAt,
-      desk: id === 'trade' ? { ...desk, panels: desk.panels.map((p) => ({ ...p, grid: BEFORE[p.id]! })) } : desk,
+      desk: id === 'trade' ? { ...OLD_TRADE, panels: OLD_TRADE.panels.map((p) => ({ ...p, grid: BEFORE[p.id]! })) } : desk,
     }));
     const theirs = { ...shipped[0]!, id: 'mine', name: 'Mine', desk: moveBorder(shipped[0]!.desk, '', 17) };
     const a = account(deskLayoutsValueSchema.parse({ ...EMPTY_DESK_LAYOUTS, perps: { layouts: [...shipped, theirs], active: 'trade' } }));
     const book = await device().open('a', a.io);
     const trade = named(book, 'Trade').desk;
     for (const one of trade.panels) expect(one.grid, one.id).toEqual(first().layouts[0]!.desk.panels.find((p) => p.id === one.id)!.grid);
-    expect(trade.panels.find((p) => p.id === 'chart')!.grid).toEqual({ x: 6, y: 0, w: 12, h: 24 });
+    expect(trade.panels.map((p) => p.id).sort()).toEqual(DESK_PERP_PRESETS.trade.panels.map((p) => p.id).sort());
+    expect(trade.panels.find((p) => p.id === 'chart')!.grid).toEqual({ x: 0, y: 0, w: 12, h: 17 });
     expect(named(book, 'Mine').desk).toEqual(theirs.desk);
     expect(named(book, 'Mine').desk.panels.find((p) => p.id === 'orders')!.grid).toMatchObject({ x: 17, y: BEFORE.orders!.y });
     expect(a.held.writes).toBe(0);
@@ -402,10 +407,8 @@ describe("a layout the account keeps that this desk can't draw (#12925)", () => 
 });
 
 describe("the venue Spot desk's layouts: a list of their own (#12916)", () => {
-  const spotFirst = (): PerpLayouts => {
-    const all = first();
-    return { layouts: all.layouts.filter((one) => DESK_SPOT_PRESET_IDS.some((id) => id === one.desk.preset)), active: all.active };
-  };
+  const PURR: DeskLinkContext = { ...on('PURR-USDC'), kind: 'spot' };
+  const spotFirst = () => firstLayouts(NAMES, { desk: PURR, other: PURR }, DESK_SPOT_PRESET_IDS);
   const SPOT_PRESETS = spotFirst().layouts.map((one) => one.name);
   const changeSpot = async (book: LayoutsBook, update: (held: PerpLayouts) => PerpLayouts) => {
     book.change(update, book.firstOf(spotFirst()));

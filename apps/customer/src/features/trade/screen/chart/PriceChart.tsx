@@ -165,6 +165,12 @@ function clearTopOf(el: HTMLElement | null): number {
   return parseFloat(value) * parseFloat(getComputedStyle(el.ownerDocument.documentElement).getPropertyValue('font-size'));
 }
 
+export const PINNED_ROOM = { above: 'data-pinned-above', below: 'data-pinned-below' } as const;
+const pinnedRoomOf = (el: HTMLElement | null) => ({
+  above: parseFloat(el?.getAttribute(PINNED_ROOM.above) ?? '0'),
+  below: parseFloat(el?.getAttribute(PINNED_ROOM.below) ?? '0'),
+});
+
 interface Zone {
   language: string;
   timeZone: string | undefined;
@@ -334,6 +340,7 @@ export function PriceChart({
         AXIS_TYPE,
         format.formatter,
         (tickmarksFormatter) => own?.applyOptions({ priceFormat: { ...format, tickmarksFormatter } }),
+        () => pinnedRoomOf(host.current),
       );
       const clearOfTags = { ...format, tickmarksFormatter: clearance.formatter };
       own = main.current = api.addSeries(lib[SERIES_KIND[mode]], {

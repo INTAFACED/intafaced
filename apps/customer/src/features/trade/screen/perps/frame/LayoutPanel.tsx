@@ -45,9 +45,10 @@ import {
 } from '../layouts';
 import { dropAt, type Drag } from './panel-drag';
 import { usePanelName, wordsOf } from './panel-names';
-import { ContractChart, PanelBody, totalsHost } from './PanelBody';
+import { bookDockOf, ContractChart, deckOrders, PanelBody, totalsHost } from './PanelBody';
 import { WhenNear } from './WhenNear';
 import { newChartId, type ChartOwn } from '../desk-chart-record';
+import { perpsChartCopy } from '../chart-copy';
 import type { SyncChartHost } from '../../../../../shared/chart-sync';
 import { SocialInfo } from '../DeskSocial';
 
@@ -55,6 +56,7 @@ export type PanelProps = {
   parts: DeskParts;
   options: DeskOptions;
   desk: DeskWorkspaceV2;
+  drawn: DeskWorkspaceV2;
   deskMarket: DeskLinkContext;
   layer: React.RefObject<HTMLDivElement | null>;
   setDesk: (next: DeskWorkspaceV2) => void;
@@ -79,6 +81,7 @@ export function LayoutPanel({
   parts,
   options,
   desk,
+  drawn,
   deskMarket,
   layer,
   setDesk,
@@ -96,6 +99,7 @@ export function LayoutPanel({
   panel,
 }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
+  const { t: c } = perpsChartCopy.useCopy();
   const tables = panel.settings.tables;
   const views: TableViews = {
     of: (table) => readTableView(tables, table),
@@ -132,7 +136,7 @@ export function LayoutPanel({
   };
   const [bar, setBar] = useState<HTMLElement | null>(null);
   const [keys, setKeys] = useState<HTMLElement | null>(null);
-  const placeName = usePanelName(desk, panel);
+  const placeName = usePanelName(drawn, panel);
   const ordersHere = panel.type === 'orders' && ordersAt !== null;
   const name = ordersHere ? t('Orders panel') : placeName;
   const shownContext = marketOf(desk, panel, deskMarket);
@@ -142,7 +146,7 @@ export function LayoutPanel({
   const wide = useMediaQuery(WIDE);
   const roomForBook = useMediaQuery(`(min-width: ${Math.ceil((BOOK_BESIDE * DESK_GRID_COLUMNS) / panel.grid.w)}px)`);
   const visitor = usePublicStep() === 'sign-in' && wide;
-  const same = desk.panels.filter((one) => one.type === panel.type);
+  const same = drawn.panels.filter((one) => one.type === panel.type);
   const testId = same[0] !== panel ? `perps-${panel.id}` : wordsOf(panel).testId;
   const bookId = useId();
   const linkItems = DESK_LINK_COLOURS.map((each) => ({
@@ -185,7 +189,7 @@ export function LayoutPanel({
       }))
     : [];
   const moveItems = SIDES.flatMap(([side, word]) => {
-    const next = neighbour(desk, panel.id, side);
+    const next = neighbour(drawn, panel.id, side);
     return next
       ? [
           {
@@ -220,7 +224,7 @@ export function LayoutPanel({
     linkItems: onAccount(panel) ? [] : [...linkItems, ...unlinkItem].map((item) => ({ ...item, testId: `${item.testId}-square` })),
     moves: Object.fromEntries(
       SIDES.flatMap(([side]) => {
-        const next = neighbour(desk, panel.id, side);
+        const next = neighbour(drawn, panel.id, side);
         return next ? [[side, () => settle(movePanel(desk, panel.id, next.id, 'swap'))]] : [];
       }),
     ),
@@ -241,7 +245,8 @@ export function LayoutPanel({
       onPointerCancel: () => setDrag(null),
     },
   };
-  const hostsTotals = panel === totalsHost(desk);
+  const tabbed = wide && (bookDockOf(desk, drawn, panel) === 'with-tape' || deckOrders(drawn, panel));
+  const hostsTotals = panel === totalsHost(drawn);
   const totals = hostsTotals ? <div data-testid="perps-totals">{parts.totals}</div> : null;
   const totalsHere = hostsTotals && parts.account && panel.type !== 'account' ? parts.account(totals) : totals;
   if (isChart && drawsContract(options) && holdsOptions(desk) && same[0] === panel)
@@ -294,7 +299,7 @@ export function LayoutPanel({
       type={panel.type}
       views={views}
       account={onAccount(panel)}
-      title={TITLED.includes(panel.type) ? name : undefined}
+      title={tabbed ? undefined : panel.type === 'depth' && wide ? c('Order book') : TITLED.includes(panel.type) ? name : undefined}
       mark={panel.type === 'social' ? <SocialInfo /> : undefined}
       figures={panel.type === 'option-chain' ? <span ref={setBar} /> : undefined}
       tools={
@@ -306,11 +311,13 @@ export function LayoutPanel({
       }
       strip={wide && panel.type === 'positions' ? parts.ticker : undefined}
     >
-      <WhenNear always={panel.type === 'order-entry' || ordersHere || panel === totalsHost(desk)}>
+      <WhenNear always={panel.type === 'order-entry' || ordersHere || panel === totalsHost(drawn)}>
         <PanelBody
           parts={parts}
           options={options}
           desk={desk}
+          drawn={drawn}
+          wide={wide}
           panel={panel}
           shown={shown}
           layer={layer}

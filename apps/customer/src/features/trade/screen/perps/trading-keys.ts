@@ -29,6 +29,14 @@ const deskKeysOnNow = (e: KeyEvent) => !keysBlocked({ ...e, ctrlKey: false, meta
 const isSearchChord = (e: KeyEvent & Pick<KeyboardEvent, 'key'>) =>
   (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k';
 
+export function focusSearch(room: HTMLElement | null): boolean {
+  const shown = (selector: string) =>
+    [...(room?.querySelectorAll<HTMLInputElement>(selector) ?? [])].find((el) => el.getClientRects().length > 0);
+  const field = shown('input.chart-symbol') ?? shown('.pd-panel-search input');
+  field?.focus();
+  return field !== undefined;
+}
+
 export function useSearchKey(room: RefObject<HTMLElement | null>): void {
   useEventListener<KeyboardEvent>(
     typeof window === 'undefined' ? null : window,
@@ -36,12 +44,7 @@ export function useSearchKey(room: RefObject<HTMLElement | null>): void {
     (e) => {
       const chord = isSearchChord(e);
       if (chord ? e.repeat || !deskKeysOnNow(e) : e.key !== '/' || e.repeat || e.altKey || keysBlocked(e, document)) return;
-      const shown = (selector: string) =>
-        [...(room.current?.querySelectorAll<HTMLInputElement>(selector) ?? [])].find((el) => el.getClientRects().length > 0);
-      const field = shown('input.chart-symbol') ?? shown('.pd-panel-search input');
-      if (!field) return;
-      e.preventDefault();
-      field.focus();
+      if (focusSearch(room.current)) e.preventDefault();
     },
     true,
   );

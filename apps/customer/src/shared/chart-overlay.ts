@@ -146,7 +146,12 @@ export function useChartPriceLines(
   );
 }
 
-export function useChartPricesInView(host: OverlayHost | null, prices: readonly ChartValue[], key: string): void {
+export interface LevelInView {
+  price: ChartValue;
+  candlesKeep: number;
+}
+
+export function useChartPricesInView(host: OverlayHost | null, prices: readonly (ChartValue | LevelInView)[], key: string): void {
   const latest = useRef(prices);
   latest.current = prices;
   useEffect(() => {
@@ -165,12 +170,31 @@ interface Autoscale {
 }
 type Provider = (original: () => Autoscale | null) => Autoscale | null;
 
-export function takingIn(prices: readonly number[], under?: Provider): (original: () => Autoscale | null) => Autoscale {
+const HEADROOM = 1.12;
+
+function rangeWith(bars: { minValue: number; maxValue: number }, levels: readonly LevelInView[]): { minValue: number; maxValue: number } {
+  const beyond = (price: number) => Math.max(price - bars.maxValue, bars.minValue - price);
+  const height = bars.maxValue - bars.minValue;
+  let { minValue, maxValue } = bars;
+  for (const { price, candlesKeep } of [...levels].sort((a, b) => a.candlesKeep - b.candlesKeep || beyond(a.price) - beyond(b.price))) {
+    const low = Math.min(minValue, price);
+    const high = Math.max(maxValue, price);
+    if (height > 0 && height / ((high - low) * HEADROOM) < candlesKeep && high - low > maxValue - minValue) continue;
+    minValue = low;
+    maxValue = high;
+  }
+  return { minValue, maxValue };
+}
+
+export function takingIn(prices: readonly (number | LevelInView)[], under?: Provider): (original: () => Autoscale | null) => Autoscale {
+  const always = prices.filter((one) => typeof one === 'number');
+  const levels = prices.filter((one) => typeof one !== 'number');
   return (original) => {
     const base = under ? under(original) : original();
-    const low = Math.min(...prices, base?.priceRange?.minValue ?? Infinity);
-    const high = Math.max(...prices, base?.priceRange?.maxValue ?? -Infinity);
-    return { ...base, priceRange: { minValue: low, maxValue: high } };
+    const low = Math.min(...always, base?.priceRange?.minValue ?? Infinity);
+    const high = Math.max(...always, base?.priceRange?.maxValue ?? -Infinity);
+    if (low > high) return takingIn(levels.map((level) => level.price))(() => base);
+    return { ...base, priceRange: rangeWith({ minValue: low, maxValue: high }, levels) };
   };
 }
 

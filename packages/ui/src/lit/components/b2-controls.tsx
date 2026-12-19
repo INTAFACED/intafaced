@@ -115,12 +115,13 @@ export function ChartMark({ kind, y, x, as = 'div', disabled, className, ref, ..
 const SPLIT_BORDER = '8px';
 
 export type SplitGridProps = Omit<React.HTMLAttributes<HTMLDivElement>, 'style'> & {
-  cols: readonly number[];
-  rows: readonly number[];
+  cols: readonly (number | string)[];
+  rows: readonly (number | string)[];
   hairline?: boolean;
 };
 
-const tracks = (shares: readonly number[], border: string) => (shares.length > 1 ? shares.map((s) => `${s}fr`).join(` ${border} `) : '1fr');
+const tracks = (shares: readonly (number | string)[], border: string) =>
+  shares.length > 1 ? shares.map((s) => (typeof s === 'number' ? `${s}fr` : s)).join(` ${border} `) : '1fr';
 
 export const SplitGrid = React.forwardRef<HTMLDivElement, SplitGridProps>(function SplitGrid(
   { cols, rows, hairline = false, className, ...props },

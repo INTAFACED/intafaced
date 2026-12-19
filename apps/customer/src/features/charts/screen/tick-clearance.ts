@@ -10,6 +10,12 @@ export function ticksUnderTags(ticks: readonly (number | null)[], tags: readonly
 
 export type TaggedSeries = Pick<ChartSeries, 'options' | 'priceToCoordinate' | 'priceLines' | 'lastValueData' | 'getPane'>;
 
+export interface PinnedRoom {
+  above: number;
+  below: number;
+}
+const NOTHING_PINNED: PinnedRoom = { above: 0, below: 0 };
+
 function tagRows(main: TaggedSeries, fontSize: number): number[] {
   const options = main.options();
   const labels: StackedLabel[] = [];
@@ -33,12 +39,16 @@ export function tickClearance(
   fontSize: number,
   format: (price: number) => string,
   rewrite: (formatter: (prices: number[]) => string[]) => void,
+  pinned: () => PinnedRoom = () => NOTHING_PINNED,
 ) {
   let written: { prices: readonly number[]; covered: string } | null = null;
   let pending = false;
   const covered = (series: TaggedSeries, prices: readonly number[]) => {
     const rows = prices.map((price) => series.priceToCoordinate(price));
-    return ticksUnderTags(rows, tagRows(series, fontSize), fontSize);
+    const { above, below } = pinned();
+    const height = series.getPane().getHeight();
+    const beyond = (row: number | null) => row !== null && ((above > 0 && row < above) || (below > 0 && row > height - below));
+    return ticksUnderTags(rows, tagRows(series, fontSize), fontSize).map((under, i) => under || beyond(rows[i] ?? null));
   };
   const formatter = (prices: number[]): string[] => {
     const labels = prices.map(format);

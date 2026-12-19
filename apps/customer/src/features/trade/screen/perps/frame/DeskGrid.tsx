@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { SplitCell, SplitGrid } from '@intafaced/ui/lit';
 import type { DeskPanel, DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
-import { sharesOf, type Tree } from '../layouts';
+import type { Tree } from '../layouts';
 import { Border } from './Border';
+import type { DeskMode } from './desk-fold';
+import { tracksOf } from './desk-tracks';
 import type { Drag } from './panel-drag';
 
 export function usePanelBoxes() {
@@ -67,6 +69,7 @@ export function Node({
   box,
   drag,
   desk,
+  mode,
   setDesk,
   settle,
 }: {
@@ -76,10 +79,11 @@ export function Node({
   box: (panel: DeskPanel) => HTMLDivElement;
   drag: Drag | null;
   desk: DeskWorkspaceV2;
+  mode: DeskMode;
   setDesk: (next: DeskWorkspaceV2) => void;
   settle: (next: DeskWorkspaceV2) => void;
 }) {
-  const part = (inner: Tree) => <Node tree={inner} box={box} drag={drag} desk={desk} setDesk={setDesk} settle={settle} />;
+  const part = (inner: Tree) => <Node tree={inner} box={box} drag={drag} desk={desk} mode={mode} setDesk={setDesk} settle={settle} />;
   if (below && !(tree.kind === 'split' && tree.axis === 'cols'))
     return (
       <div className={root ? 'pd-column pd-frame' : 'pd-column'} data-testid={root ? 'perps-frame' : undefined} ref={restWhole}>
@@ -101,7 +105,7 @@ export function Node({
       />
     );
   }
-  const shares = sharesOf(tree);
+  const shares = tracksOf(tree, desk);
   const cols = tree.axis === 'cols';
   return (
     <SplitGrid
@@ -115,9 +119,9 @@ export function Node({
       <SplitCell col={0} row={0}>
         {part(tree.a)}
       </SplitCell>
-      <Border split={tree} desk={desk} setDesk={setDesk} settle={settle} />
+      <Border split={tree} desk={desk} mode={mode} setDesk={setDesk} settle={settle} />
       <SplitCell col={cols ? 1 : 0} row={cols ? 0 : 1}>
-        <Node tree={tree.b} below={below} box={box} drag={drag} desk={desk} setDesk={setDesk} settle={settle} />
+        <Node tree={tree.b} below={below} box={box} drag={drag} desk={desk} mode={mode} setDesk={setDesk} settle={settle} />
       </SplitCell>
     </SplitGrid>
   );

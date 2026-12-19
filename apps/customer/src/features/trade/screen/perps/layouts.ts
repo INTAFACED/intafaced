@@ -4,12 +4,14 @@ import {
   DESK_LAYOUTS_HARD_MAX,
   DESK_LINK_COLOURS,
   DESK_PANELS_HARD_MAX,
-  DESK_PERP_PRESETS,
+  DESK_PARKED_ROW,
   DESK_PERP_PRESET_IDS,
   DESK_PERP_ROWS,
+  deskPresetOf,
   deskWorkspaceSchema,
   deskWorkspaceV2Schema,
   readDeskWorkspace,
+  retiredPresetsOf,
   type DeskLinkColour,
   type DeskLinkContext,
   type DeskPanel,
@@ -113,7 +115,7 @@ const storedSchema = z
 const copy = (desk: DeskWorkspaceV2): DeskWorkspaceV2 => JSON.parse(JSON.stringify(desk)) as DeskWorkspaceV2;
 
 export function startFrom(from: DeskPerpPresetId | 'scratch', markets: Markets): DeskWorkspaceV2 {
-  const desk = copy(from === 'scratch' ? SCRATCH : DESK_PERP_PRESETS[from]);
+  const desk = copy(from === 'scratch' ? SCRATCH : deskPresetOf(from, markets.desk.kind));
   const order = orderColour(desk);
   const groups: DeskLinks['groups'] = {};
   for (const colour of DESK_LINK_COLOURS) {
@@ -134,43 +136,28 @@ export function firstLayouts(
   };
 }
 
-const RETIRED: Partial<Record<DeskPerpPresetId, readonly Record<string, { type: string; grid: DeskPanel['grid'] }>[]>> = {
-  trade: [
-    {
-      account: { type: 'account', grid: { x: 0, y: 0, w: 6, h: 10 } },
-      markets: { type: 'watchlist', grid: { x: 0, y: 10, w: 6, h: 14 } },
-      chart: { type: 'chart', grid: { x: 6, y: 0, w: 12, h: 24 } },
-      orders: { type: 'orders', grid: { x: 18, y: 0, w: 6, h: 11 } },
-      positions: { type: 'positions', grid: { x: 18, y: 11, w: 6, h: 13 } },
-      order: { type: 'order-entry', grid: { x: 18, y: 24, w: 6, h: 24 } },
-    },
-    {
-      account: { type: 'account', grid: { x: 0, y: 0, w: 6, h: 10 } },
-      markets: { type: 'watchlist', grid: { x: 0, y: 10, w: 6, h: 14 } },
-      chart: { type: 'chart', grid: { x: 6, y: 0, w: 12, h: 14 } },
-      positions: { type: 'positions', grid: { x: 6, y: 14, w: 12, h: 10 } },
-      order: { type: 'order-entry', grid: { x: 18, y: 0, w: 6, h: 18 } },
-      orders: { type: 'orders', grid: { x: 18, y: 18, w: 6, h: 6 } },
-    },
-  ],
-};
+export const kindOf = (desk: DeskWorkspaceV2): DeskKind =>
+  Object.values(desk.links?.groups ?? {}).some((group) => group?.kind === 'spot') ? 'spot' : 'perpetual';
+
+const samePlaces = (a: DeskWorkspaceV2, b: DeskWorkspaceV2): boolean =>
+  a.panels.length === b.panels.length &&
+  b.panels.every((one) => a.panels.some((panel) => panel.id === one.id && panel.type === one.type && sameGrid(panel.grid, one.grid)));
 
 export function withCurrentPreset(desk: DeskWorkspaceV2): DeskWorkspaceV2 {
-  const preset = DESK_PERP_PRESET_IDS.find((one) => one === desk.preset);
-  if (!preset) return desk;
-  const current = DESK_PERP_PRESETS[preset];
-  const retired = RETIRED[preset]?.find(
-    (old) =>
-      desk.panels.length === Object.keys(old).length &&
-      desk.panels.every((panel) => {
-        const was = old[panel.id];
-        return was !== undefined && was.type === panel.type && sameGrid(was.grid, panel.grid);
-      }),
-  );
-  if (!retired) return desk;
-  const grids = new Map(current.panels.map((panel) => [panel.id, panel]));
-  if (!desk.panels.every((panel) => grids.get(panel.id)?.type === panel.type)) return desk;
-  return { ...desk, panels: desk.panels.map((panel) => ({ ...panel, grid: { ...grids.get(panel.id)!.grid } })) };
+  const preset = presetOf(desk);
+  if (!preset || !retiredPresetsOf(preset, kindOf(desk)).some((old) => samePlaces(desk, old))) return desk;
+  const current = deskPresetOf(preset, kindOf(desk));
+  const held = (one: DeskPanel) => desk.panels.find((panel) => panel.id === one.id && panel.type === one.type);
+  if (!desk.panels.every((panel) => current.panels.some((one) => one.id === panel.id && one.type === panel.type))) return desk;
+  const colour = orderColour(desk);
+  const added = current.panels.filter((one) => !held(one));
+  return {
+    ...desk,
+    panels: current.panels.map((one) => ({ ...one, settings: { ...held(one)?.settings, ...one.settings }, grid: { ...one.grid } })),
+    ...(desk.links && colour
+      ? { links: { ...desk.links, members: { ...desk.links.members, ...Object.fromEntries(added.map((one) => [one.id, colour])) } } }
+      : {}),
+  };
 }
 
 export function readLayouts<T>(raw: string | null, first: () => T): PerpLayouts | T {
@@ -200,17 +187,24 @@ export function drawable(desk: DeskWorkspaceV2): boolean {
   if (desk.panels.filter((panel) => panel.type === 'order-entry').length > 1) return false;
   if (!has(desk, 'order-entry') && !has(desk, 'positions')) return false;
   const below = belowOf(desk);
-  const docked = desk.panels.filter((panel) => panel !== below);
+  const parked = desk.panels.filter(isParked);
+  if (!parked.every((panel) => PARKABLE.includes(panel.type))) return false;
+  const docked = desk.panels.filter((panel) => panel !== below && !parked.includes(panel));
   if (below && below.grid.h !== DESK_PERP_ROWS) return false;
   if (!docked.every((panel) => panel.grid.y + panel.grid.h <= DESK_PERP_ROWS)) return false;
   const area = docked.reduce((sum, panel) => sum + panel.grid.w * panel.grid.h, 0);
   return area === DESK_GRID_COLUMNS * DESK_PERP_ROWS && treeOf(desk) !== null;
 }
 
-const isBelow = (panel: DeskPanel) => panel.grid.y >= DESK_PERP_ROWS;
+const PARKABLE: readonly string[] = ['watchlist', 'account'];
+export const isParked = (panel: DeskPanel) => panel.grid.y >= DESK_PARKED_ROW;
+const isBelow = (panel: DeskPanel) => panel.grid.y >= DESK_PERP_ROWS && !isParked(panel);
+const isDocked = (panel: DeskPanel) => panel.grid.y < DESK_PERP_ROWS;
+export const coreOf = (desk: DeskWorkspaceV2): DeskWorkspaceV2 =>
+  desk.panels.some(isParked) ? { ...desk, panels: desk.panels.filter((panel) => !isParked(panel)) } : desk;
 export const belowOf = (desk: DeskWorkspaceV2): DeskPanel | null => desk.panels.find(isBelow) ?? null;
 
-const STACKED_AFTER = ['orders', 'order-entry', 'account', 'watchlist'];
+const STACKED_AFTER = ['orders', 'order-entry', 'depth', 'tape', 'account', 'watchlist'];
 
 export function stackOf(desk: DeskWorkspaceV2, stepFirst = false): DeskPanel[] {
   const chart = desk.panels.find((panel) => panel.type === 'chart');
@@ -244,8 +238,12 @@ const tabOfType = (type: string): PhoneTab => (TAB_OF as Partial<Record<string, 
 const POSITIONS_LEAD: readonly string[] = ['positions', 'orders'];
 const leadsPositions = (panel: DeskPanel) => (POSITIONS_LEAD.includes(panel.type) ? 0 : 1);
 
+const BOOK_IN_CHART: readonly string[] = ['depth', 'tape'];
+const keepsBookInChart = (desk: DeskWorkspaceV2) => presetOf(desk) === 'trade' && resetStateOf(desk) === 'at-preset';
+
 export function phoneTabs(desk: DeskWorkspaceV2, stepFirst = false): { tab: PhoneTab; panels: DeskPanel[] }[] {
-  const stack = stackOf(desk, stepFirst);
+  const inChart = keepsBookInChart(desk);
+  const stack = stackOf(desk, stepFirst).filter((panel) => !inChart || !BOOK_IN_CHART.includes(panel.type));
   const chart = stack.find((panel) => panel.type === 'chart');
   const tabOf = (panel: DeskPanel): PhoneTab => (stepFirst && chart && panel.type === 'account' ? 'chart' : tabOfType(panel.type));
   return PHONE_TABS.map((tab) => {
@@ -307,7 +305,7 @@ export function unshownChart(desk: DeskWorkspaceV2, chart: PhoneChart | null, de
   return removed.panels.some((panel) => panel.id === chart.added) ? chart.saved : removed;
 }
 
-const has = (desk: DeskWorkspaceV2, type: string) => desk.panels.some((panel) => panel.type === type);
+export const has = (desk: DeskWorkspaceV2, type: string) => desk.panels.some((panel) => panel.type === type);
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 export const activeLayout = (state: PerpLayouts): PerpLayout => state.layouts.find((one) => one.id === state.active) ?? state.layouts[0]!;
@@ -374,19 +372,14 @@ export function withDesk(state: PerpLayouts, desk: DeskWorkspaceV2): PerpLayouts
 }
 
 type Region = { x: number; y: number; w: number; h: number };
-export type Tree =
-  | { kind: 'panel'; panel: DeskPanel }
-  | { kind: 'split'; axis: 'cols' | 'rows'; region: Region; at: number; a: Tree; b: Tree; path: string };
+export type Split = { kind: 'split'; axis: 'cols' | 'rows'; region: Region; at: number; a: Tree; b: Tree; path: string };
+export type Tree = { kind: 'panel'; panel: DeskPanel } | Split;
 
 const inside = (panel: DeskPanel, r: Region) =>
   panel.grid.x >= r.x && panel.grid.y >= r.y && panel.grid.x + panel.grid.w <= r.x + r.w && panel.grid.y + panel.grid.h <= r.y + r.h;
 
 export function treeOf(desk: DeskWorkspaceV2): Tree | null {
-  return build(
-    desk.panels.filter((panel) => !isBelow(panel)),
-    { x: 0, y: 0, w: DESK_GRID_COLUMNS, h: DESK_PERP_ROWS },
-    '',
-  );
+  return build(desk.panels.filter(isDocked), { x: 0, y: 0, w: DESK_GRID_COLUMNS, h: DESK_PERP_ROWS }, '');
 }
 
 function build(panels: readonly DeskPanel[], r: Region, path: string): Tree | null {
@@ -420,13 +413,13 @@ function build(panels: readonly DeskPanel[], r: Region, path: string): Tree | nu
   return null;
 }
 
-export function sharesOf(split: Extract<Tree, { kind: 'split' }>): [number, number] {
+export function sharesOf(split: Split): [number, number] {
   const from = split.axis === 'cols' ? split.region.x : split.region.y;
   const size = split.axis === 'cols' ? split.region.w : split.region.h;
   return [split.at - from, from + size - split.at];
 }
 
-function findSplit(tree: Tree | null, path: string): Extract<Tree, { kind: 'split' }> | null {
+function findSplit(tree: Tree | null, path: string): Split | null {
   if (!tree || tree.kind !== 'split') return null;
   if (tree.path === path) return tree;
   return findSplit(path.startsWith(`${tree.path}a`) ? tree.a : tree.b, path);
@@ -434,12 +427,17 @@ function findSplit(tree: Tree | null, path: string): Extract<Tree, { kind: 'spli
 
 const LEAST_PANEL_PROPERTY: Partial<Record<string, string>> = { chart: '--pd-least-chart' };
 
-export function leastCellsAt(cellPx: number, leastPx: (property: string) => number): (panel: DeskPanel) => number {
+export function leastCellsAt(
+  cellPx: number,
+  leastPx: (property: string) => number,
+  widthOf: (panel: DeskPanel) => number | null = () => null,
+): (panel: DeskPanel) => number {
   return (panel) => {
     const property = LEAST_PANEL_PROPERTY[panel.type];
     const px = property ? leastPx(property) : 0;
     if (!(px > 0) || !(cellPx > 0)) return MIN_CELLS;
-    return Math.max(MIN_CELLS, Math.ceil(px / cellPx));
+    const width = widthOf(panel);
+    return Math.max(MIN_CELLS, width === null ? Math.ceil(px / cellPx) : panel.grid.w - Math.floor((width - px) / cellPx));
   };
 }
 
@@ -450,7 +448,16 @@ export function moveBorder(
   least: (panel: DeskPanel) => number = () => MIN_CELLS,
 ): DeskWorkspaceV2 {
   const split = findSplit(treeOf(desk), path);
-  if (!split || !Number.isFinite(to)) return desk;
+  return split ? moveSplit(desk, split, to, least) : desk;
+}
+
+export function moveSplit(
+  desk: DeskWorkspaceV2,
+  split: Split,
+  to: number,
+  least: (panel: DeskPanel) => number = () => MIN_CELLS,
+): DeskWorkspaceV2 {
+  if (!Number.isFinite(to)) return desk;
   const cols = split.axis === 'cols';
   const start = (p: DeskPanel) => (cols ? p.grid.x : p.grid.y);
   const size = (p: DeskPanel) => (cols ? p.grid.w : p.grid.h);
@@ -472,13 +479,15 @@ export function moveBorder(
   return { ...desk, panels };
 }
 
-function baseOf(desk: DeskWorkspaceV2): DeskWorkspaceV2 {
-  return desk.preset && desk.preset in DESK_PERP_PRESETS ? DESK_PERP_PRESETS[desk.preset as DeskPerpPresetId] : SCRATCH;
+export function baseOf(desk: DeskWorkspaceV2): DeskWorkspaceV2 {
+  const preset = presetOf(desk);
+  return preset ? deskPresetOf(preset, kindOf(desk)) : SCRATCH;
 }
 
-export function resetBorder(desk: DeskWorkspaceV2, path: string): DeskWorkspaceV2 {
-  const base = findSplit(treeOf(baseOf(desk)), path);
-  return base ? moveBorder(desk, path, base.at) : desk;
+export function resetBorder(desk: DeskWorkspaceV2, path: string, drawn = (one: DeskWorkspaceV2) => one): DeskWorkspaceV2 {
+  const base = findSplit(treeOf(drawn(baseOf(desk))), path);
+  const split = findSplit(treeOf(drawn(desk)), path);
+  return base && split ? moveSplit(desk, split, base.at) : desk;
 }
 
 export type ResetState = 'can' | 'at-preset' | 'scratch';
@@ -488,18 +497,14 @@ const presetOf = (desk: DeskWorkspaceV2): DeskPerpPresetId | undefined => DESK_P
 export function resetStateOf(desk: DeskWorkspaceV2): ResetState {
   const preset = presetOf(desk);
   if (!preset) return 'scratch';
-  const base = DESK_PERP_PRESETS[preset];
-  const same =
-    desk.panels.length === base.panels.length &&
-    base.panels.every((b) => desk.panels.some((p) => p.id === b.id && p.type === b.type && sameGrid(p.grid, b.grid)));
-  return same ? 'at-preset' : 'can';
+  return samePlaces(desk, deskPresetOf(preset, kindOf(desk))) ? 'at-preset' : 'can';
 }
 
 export function resetLayout(desk: DeskWorkspaceV2, deskMarket: DeskLinkContext): DeskWorkspaceV2 {
   if (resetStateOf(desk) !== 'can') return desk;
-  const base = DESK_PERP_PRESETS[presetOf(desk)!];
+  const base = baseOf(desk);
   const kept = (b: DeskPanel) => desk.panels.find((p) => p.id === b.id && p.type === b.type);
-  const panels = base.panels.map((b) => ({ ...b, settings: { ...(kept(b)?.settings ?? b.settings) }, grid: { ...b.grid } }));
+  const panels = base.panels.map((b) => ({ ...b, settings: { ...kept(b)?.settings, ...b.settings }, grid: { ...b.grid } }));
   let links = desk.links ? linksOn(desk, deskMarket) : undefined;
   for (const gone of desk.panels.filter((p) => !panels.some((b) => b.id === p.id && b.type === p.type)))
     if (links) links = leaveGroup(links, gone.id);
@@ -516,7 +521,7 @@ export function resetLayout(desk: DeskWorkspaceV2, deskMarket: DeskLinkContext):
 
 export const onAccount = (panel: DeskPanel) => ACCOUNT_SET.includes(panel.type);
 export const holdsOptions = (desk: DeskWorkspaceV2): boolean => has(desk, 'option-chain');
-export const leavesBookShut = (desk: DeskWorkspaceV2): boolean => has(desk, 'option-chain') || has(desk, 'scanner');
+export const leavesBookShut = (desk: DeskWorkspaceV2): boolean => has(desk, 'option-chain') || has(desk, 'scanner') || has(desk, 'depth');
 
 const isOrderSet = (panel: DeskPanel) => ORDER_SET.includes(panel.type);
 const orderPanel = (desk: DeskWorkspaceV2) =>
@@ -685,7 +690,7 @@ function cut(grid: Grid, side: Exclude<Place, 'swap'>, share = 0.5): { added: Gr
 const sameGrid = (a: Grid, b: Grid) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
 function homeOf(desk: DeskWorkspaceV2, type: string): { grid: Grid; panels: DeskPanel[] } | null {
-  const base = baseOf(desk);
+  const base = coreOf(baseOf(desk));
   const gone = base.panels.find((p) => p.type === type && !desk.panels.some((one) => one.id === p.id));
   if (!gone) return null;
   const left = without(base, gone.id);
@@ -731,31 +736,36 @@ function place(desk: DeskWorkspaceV2, type: string): { grid: Grid; panels: DeskP
 }
 
 export function addRefusal(desk: DeskWorkspaceV2, type: PerpPanelType, oneChart = false): 'there' | 'full' | null {
-  if (ORDER_SET.includes(type) && has(desk, type)) return 'there';
+  const core = coreOf(desk);
+  if (ORDER_SET.includes(type) && has(core, type)) return 'there';
   if (oneChart && type === 'chart' && has(desk, 'chart')) return 'there';
-  return desk.panels.length >= DESK_PANELS_HARD_MAX || place(desk, type) === null ? 'full' : null;
+  return desk.panels.length >= DESK_PANELS_HARD_MAX || place(core, type) === null ? 'full' : null;
 }
 
 export function addPanel(desk: DeskWorkspaceV2, type: PerpPanelType, deskMarket: DeskLinkContext, oneChart = false): DeskWorkspaceV2 {
-  const room = addRefusal(desk, type, oneChart) ? null : place(desk, type);
+  const room = addRefusal(desk, type, oneChart) ? null : place(coreOf(desk), type);
   if (!room) return desk;
+  const parked = desk.panels.filter(isParked);
+  const waiting = parked.find((panel) => panel.type === type);
+  if (waiting)
+    return { ...desk, panels: [...room.panels, { ...waiting, grid: room.grid }, ...parked.filter((panel) => panel !== waiting)] };
   const base = PANEL_ID[type] ?? type;
   let panelId = base;
   for (let n = 2; desk.panels.some((p) => p.id === panelId); n += 1) panelId = `${base}-${n}`;
-  const panels = [...room.panels, { id: panelId, type, settings: {}, grid: room.grid }];
+  const panels = [...room.panels, { id: panelId, type, settings: {}, grid: room.grid }, ...parked];
   const colour = orderColour(desk);
   return { ...desk, panels, ...(colour ? { links: joinGroup(linksOn(desk, deskMarket), panelId, colour, deskMarket) } : {}) };
 }
 
-function without(desk: DeskWorkspaceV2, panelId: PanelId): DeskPanel[] {
-  const parent = (tree: Tree | null): Extract<Tree, { kind: 'split' }> | null => {
+export function without(desk: DeskWorkspaceV2, panelId: PanelId): DeskPanel[] {
+  const parent = (tree: Tree | null): Split | null => {
     if (!tree || tree.kind === 'panel') return null;
     const mine = (part: Tree) => part.kind === 'panel' && part.panel.id === panelId;
     return mine(tree.a) || mine(tree.b) ? tree : (parent(tree.a) ?? parent(tree.b));
   };
   const split = parent(treeOf(desk));
   const gone = desk.panels.find((p) => p.id === panelId);
-  if (gone && isBelow(gone)) return desk.panels.filter((p) => p !== gone);
+  if (gone && !isDocked(gone)) return desk.panels.filter((p) => p !== gone);
   if (!split || !gone) return desk.panels;
   const first = split.a.kind === 'panel' && split.a.panel.id === panelId;
   const cols = split.axis === 'cols';
@@ -773,7 +783,7 @@ function without(desk: DeskWorkspaceV2, panelId: PanelId): DeskPanel[] {
 
 export const canRemove = (desk: DeskWorkspaceV2, panelId: PanelId) =>
   (has(desk, 'order-entry') || orderPanel(desk).id !== panelId) &&
-  (desk.panels.some((p) => !isBelow(p) && p.id !== panelId) || (orderPanel(desk).id === panelId && !has(desk, 'positions')));
+  (desk.panels.some((p) => isDocked(p) && p.id !== panelId) || (orderPanel(desk).id === panelId && !has(desk, 'positions')));
 
 export function removePanel(desk: DeskWorkspaceV2, panelId: PanelId, deskMarket: DeskLinkContext): DeskWorkspaceV2 {
   const gone = desk.panels.find((p) => p.id === panelId);
@@ -787,13 +797,16 @@ export function removePanel(desk: DeskWorkspaceV2, panelId: PanelId, deskMarket:
       ...(colour ? { links: leaveGroup(joinGroup(linksOn(desk, deskMarket), held.id, colour, deskMarket), panelId) } : {}),
     };
   }
-  return { ...desk, panels: without(desk, panelId), ...(desk.links ? { links: leaveGroup(desk.links, panelId) } : {}) };
+  const left = without(desk, panelId);
+  const parks = isParked(gone) ? undefined : baseOf(desk).panels.find((p) => isParked(p) && p.id === gone.id && p.type === gone.type);
+  if (parks) return { ...desk, panels: [...left, { ...gone, grid: { ...parks.grid } }] };
+  return { ...desk, panels: left, ...(desk.links ? { links: leaveGroup(desk.links, panelId) } : {}) };
 }
 
 export function movePanel(desk: DeskWorkspaceV2, panelId: PanelId, targetId: PanelId, to: Place): DeskWorkspaceV2 {
   const moved = desk.panels.find((p) => p.id === panelId);
   const target = desk.panels.find((p) => p.id === targetId);
-  if (!moved || !target || moved === target) return desk;
+  if (!moved || !target || moved === target || isParked(moved) !== isParked(target)) return desk;
   if (to !== 'swap' && !isBelow(target)) {
     const rest = without(desk, panelId);
     const parts = cut(rest.find((p) => p.id === targetId)!.grid, to);
@@ -824,6 +837,7 @@ export function neighbour(desk: DeskWorkspaceV2, panelId: PanelId, side: Exclude
     if (side === 'top') return g.y + g.h === own.y ? across : 0;
     return own.y + own.h === g.y ? across : 0;
   };
-  const [next] = desk.panels.filter((p) => shared(p) > 0).sort((a, b) => shared(b) - shared(a));
+  const beside = desk.panels.filter((p) => isParked(p) === own.y >= DESK_PARKED_ROW);
+  const [next] = beside.filter((p) => shared(p) > 0).sort((a, b) => shared(b) - shared(a));
   return next ?? null;
 }

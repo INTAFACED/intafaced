@@ -36,6 +36,7 @@
     },
     "./lit/lit.css": "./src/lit/lit.css",
     "./lit/components.css": "./src/lit/components/components.css",
+    "./lit/desk-density.css": "./src/lit/components/desk-density.css",
     "./lit/fonts.css": "./src/lit/fonts.css",
     "./lit/templates": {
       "types": "./dist/lit/templates/index.d.ts",

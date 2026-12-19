@@ -8,7 +8,7 @@ import { useRunning } from '../../../../shared/running';
 import { useSyncedCharts, type SyncChartHost } from '../../../../shared/chart-sync';
 import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { navigate, useLocation } from '../../../../app/location';
-import { useEventListener, useMediaQuery, useWhenSet } from '../../../../shared/outside';
+import { useEventListener, useWhenSet } from '../../../../shared/outside';
 import { useVenueOrdersTitle } from '../../orders/venue-orders-address';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import type { ChartInterval } from '../chart/candles';
@@ -48,6 +48,7 @@ import {
   treeOf,
   withDesk,
   withSettings,
+  coreOf,
   holdsOptions,
   marketOf,
   type DeskPerpPresetId,
@@ -58,13 +59,21 @@ import {
   type PhoneTab,
 } from './layouts';
 import { Node, usePanelBoxes } from './frame/DeskGrid';
-import { WIDE, fitToWindow, noticesBelowHead } from './frame/frame-fit';
+import { fitToWindow, noticesBelowHead } from './frame/frame-fit';
+import { deskAsDrawn, useDeskMode } from './frame/desk-fold';
+import { useWings, wingOf } from './frame/desk-wings';
+import { DeskFoot } from './frame/DeskFoot';
+import { DeskGlow } from './frame/DeskGlow';
+import { DeskZones } from './frame/DeskZones';
+import { MarketStrip } from './frame/MarketStrip';
+import { usePricesLate } from './frame/prices-late';
 import { layoutKey, panelKey, type Keyed } from './frame/frame-keys';
 import { LayoutPanel } from './frame/LayoutPanel';
 import { LayoutTabs } from './frame/LayoutTabs';
 import { PerpStrip } from './PerpStrip';
 import type { Drag } from './frame/panel-drag';
 import { TopBar } from './frame/TopBar';
+import './desk-dense.css';
 
 function liveChartIds(state: PerpLayouts): ReadonlySet<string> {
   const ids = new Set<string>();
@@ -102,8 +111,13 @@ export function PerpsFrame(parts: DeskParts) {
   );
   const layout = activeLayout(state);
   const address = useLocation();
+  const mode = useDeskMode();
+  const wide = mode !== 'phone';
+  const late = usePricesLate(parts.market.symbol);
+  const hasWings = wide && parts.kind === 'perpetual';
   const accountAsked = accountSheetAsked(address);
-  const shown = accountAsked ? withAccountPanel(layout.desk, deskMarket) : layout.desk;
+  const wings = useWings(mode, accountAsked && hasWings);
+  const shown = accountAsked && !hasWings ? withAccountPanel(layout.desk, deskMarket) : layout.desk;
   const place = useDeskPlace();
   const path = useLocation();
   const ordersPlace = ordersPlaceOf(path);
@@ -122,9 +136,9 @@ export function PerpsFrame(parts: DeskParts) {
   const [positionsAsked] = useState(() => place === 'positions');
   const withPositions =
     positionsAsked && !shown.panels.some((panel) => panel.type === 'positions') ? addPanel(shown, 'positions', deskMarket) : shown;
-  const wide = useMediaQuery(WIDE);
   const phoneChart = !wide && parts.kind === 'perpetual' && place === null && !ordersPlace ? phoneChartOf(withPositions, deskMarket) : null;
   const desk = phoneChart?.desk ?? withPositions;
+  const drawn = wide ? deskAsDrawn(desk, mode) : desk;
   useWhenSet<PerpPanelType>(place === 'journal' || place === 'whos-trading' || place === 'scanner' ? PLACE_PANEL[place] : null, (wanted) =>
     showHolding(
       wanted,
@@ -197,10 +211,10 @@ export function PerpsFrame(parts: DeskParts) {
   const boxKey = (panel: DeskPanel) => (panel.type === 'order-entry' ? panel.type : `${drawnAs[layout.id] ?? layout.id}:${panel.id}`);
   const layer = useRef<HTMLDivElement | null>(null);
   const bell = useRef<HTMLButtonElement | null>(null);
-  const order = desk.panels.find((panel) => panel.type === 'order-entry');
+  const order = drawn.panels.find((panel) => panel.type === 'order-entry');
   const ticket = useFloatingTicket(layer, order?.id);
   const stepFirst = useUnverified() || !parts.owner;
-  const tree = treeOf(desk);
+  const tree = treeOf(drawn);
   const phoneStrip =
     parts.ticker ??
     (parts.kind === 'perpetual' ? <PerpStrip market={parts.market} perps={parts.perps} choose={parts.choose} layer={layer} /> : null);
@@ -208,6 +222,7 @@ export function PerpsFrame(parts: DeskParts) {
   const [pickedIn, setPickedIn] = useState<PickedPart | null>(null);
   const setPicked = (next: PhoneTab) => setPickedIn({ layout: layout.id, tab: next });
   const tab = shownTab(pickedIn, layout.id, tabs, desk);
+  const placed = wide ? drawn.panels : tabs.flatMap((one) => one.panels);
   const showTab = (next: PhoneTab) => {
     if (next === tab) return;
     setPicked(next);
@@ -264,12 +279,12 @@ export function PerpsFrame(parts: DeskParts) {
   const [inUse, setInUse] = useState<string | null>(null);
   const markInUse = (e: Event) => {
     const box = e.target instanceof Element ? e.target.closest<HTMLElement>('.pd-box[data-box]') : null;
-    const panel = box ? desk.panels.find((one) => boxKey(one) === box.dataset.box) : undefined;
+    const panel = box ? drawn.panels.find((one) => boxKey(one) === box.dataset.box) : undefined;
     if (panel && KEY_PANELS.includes(panel.type)) setInUse(boxKey(panel));
   };
   useEventListener(typeof window === 'undefined' ? null : window, 'pointerover', markInUse);
   useEventListener(typeof window === 'undefined' ? null : window, 'focusin', markInUse);
-  const inUsePanel = desk.panels.find((one) => boxKey(one) === inUse && KEY_PANELS.includes(one.type));
+  const inUsePanel = drawn.panels.find((one) => boxKey(one) === inUse && KEY_PANELS.includes(one.type));
   const keyMarket = inUsePanel
     ? (parts.perps.find((m) => m.symbol === marketOf(desk, inUsePanel, deskMarket).symbol) ?? parts.market)
     : parts.market;
@@ -289,6 +304,7 @@ export function PerpsFrame(parts: DeskParts) {
     parts,
     options,
     desk,
+    drawn,
     deskMarket,
     layer,
     setDesk,
@@ -305,7 +321,7 @@ export function PerpsFrame(parts: DeskParts) {
     unsavedChart: phoneChart?.added ?? null,
   };
   useSyncedCharts(
-    desk.panels
+    drawn.panels
       .filter((panel) => panel.type === 'chart')
       .map((panel) => {
         const sync = chartSyncOf(panel);
@@ -324,12 +340,16 @@ export function PerpsFrame(parts: DeskParts) {
       state={{ kind: 'ready' }}
     >
       <ToastProvider stack closeLabel={t('Dismiss notice')}>
-        <div className="pd-room rd" data-desk={parts.kind} ref={fit}>
-          <div className="pd-aura" aria-hidden="true">
-            <div className="pd-aura-in">
-              <div className="pd-aura-glow" />
+        <div className="pd-room rd" data-desk={parts.kind} data-lit-density={wide ? 'desk' : undefined} ref={fit}>
+          {wide ? (
+            <DeskGlow owner={parts.owner} late={late} />
+          ) : (
+            <div className="pd-aura" aria-hidden="true">
+              <div className="pd-aura-in">
+                <div className="pd-aura-glow" />
+              </div>
             </div>
-          </div>
+          )}
           <div className="pd-head" data-obscures={wide ? undefined : 'top'} ref={wide ? undefined : noticesBelowHead}>
             <TopBar
               parts={parts}
@@ -354,7 +374,7 @@ export function PerpsFrame(parts: DeskParts) {
               }
               gallery={
                 <PanelGallery
-                  desk={desk}
+                  desk={wide ? coreOf(desk) : desk}
                   open={gallery}
                   setOpen={setGallery}
                   types={panelTypesOf(parts.kind)}
@@ -368,6 +388,9 @@ export function PerpsFrame(parts: DeskParts) {
               }
               layer={layer}
               keyMarket={keyMarket.symbol}
+              mode={mode}
+              late={late}
+              wings={hasWings ? wings : null}
             />
             {!wide && tree ? (
               <div className="pd-phone-tabs" data-lit-segmented="tabs">
@@ -446,6 +469,7 @@ export function PerpsFrame(parts: DeskParts) {
                       box={placeOf}
                       drag={drag}
                       desk={desk}
+                      mode={mode}
                       setDesk={setDesk}
                       settle={settle}
                     />
@@ -454,13 +478,46 @@ export function PerpsFrame(parts: DeskParts) {
               ))}
             </div>
           ) : tree ? (
-            <Node tree={tree} root below={belowOf(desk)} box={placeOf} drag={drag} desk={desk} setDesk={setDesk} settle={settle} />
+            <DeskZones
+              mode={mode}
+              strip={
+                hasWings ? (
+                  <MarketStrip market={parts.market} perps={parts.perps} owner={parts.owner} choose={parts.choose} layer={layer} />
+                ) : null
+              }
+              wing={wings.open}
+              close={wings.close}
+              wings={
+                hasWings
+                  ? wingOf({
+                      parts,
+                      layer,
+                      openAlert: (symbol) => setAlertDialog({ mode: 'create', symbol }),
+                      markets: desk.panels.find((panel) => panel.type === 'watchlist'),
+                      keepList: (panelId, list) => updateDesk((now) => withSettings(now, panelId, { list })),
+                    })
+                  : null
+              }
+            >
+              <Node
+                tree={tree}
+                root
+                below={belowOf(drawn)}
+                box={placeOf}
+                drag={drag}
+                desk={desk}
+                mode={mode}
+                setDesk={setDesk}
+                settle={settle}
+              />
+            </DeskZones>
           ) : (
             <p role="alert">{t('Layout not drawable')}</p>
           )}
           {tree
-            ? desk.panels.map((panel) => createPortal(<LayoutPanel {...panelProps} panel={panel} />, boxOf(boxKey(panel)), boxKey(panel)))
+            ? placed.map((panel) => createPortal(<LayoutPanel {...panelProps} panel={panel} />, boxOf(boxKey(panel)), boxKey(panel)))
             : null}
+          {wide ? <DeskFoot status={parts.status} late={late} /> : null}
           {footPair ? (
             <div className="pd-foot-pair" role="group" aria-label={t('Ticket')} data-testid="venue-phone-bar" data-obscures="bottom">
               <Button tone="up" onClick={() => parts.toTicketOn(parts.market)('buy')}>

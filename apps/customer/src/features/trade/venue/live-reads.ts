@@ -76,9 +76,12 @@ export function useVenueBest(symbol: string, everyMs: number = VENUE_POLL_MS) {
   return useVenueRead((signal) => venue.bestPrices(symbol, signal), `best:${symbol}`, everyMs, liveBest(symbol));
 }
 
+const FIRST_READ_DEPTH = 10;
+const FIRST_READ_PRINTS = 30;
 export function useVenueBook(symbol: string, depth: number) {
   const venue = useVenueApi();
-  return useVenueRead((signal) => venue.book(symbol, depth, signal), `venue-book:${symbol}`, VENUE_POLL_MS, liveBook(symbol, depth));
+  const key = depth === FIRST_READ_DEPTH ? `venue-book:${symbol}` : `venue-book:${symbol}:${depth}`;
+  return useVenueRead((signal) => venue.book(symbol, depth, signal), key, VENUE_POLL_MS, liveBook(symbol, depth));
 }
 
 export function mergePrints(rows: readonly VenuePrint[], live: readonly LivePrint[], symbol: string, limit: number): VenuePrint[] {
@@ -111,7 +114,7 @@ export function useVenueTape(symbol: string, limit: number, enabled = true) {
   const venue = useVenueApi();
   return useVenueRead(
     (signal) => venue.trades(symbol, limit, signal),
-    enabled ? `venue-tape:${symbol}` : null,
+    enabled ? (limit === FIRST_READ_PRINTS ? `venue-tape:${symbol}` : `venue-tape:${symbol}:${limit}`) : null,
     VENUE_POLL_MS,
     liveTape(symbol, limit),
   );

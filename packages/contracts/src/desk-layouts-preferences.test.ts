@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   DESK_GRID_COLUMNS,
+  DESK_PARKED_ROW,
   DESK_PERP_PRESET_IDS,
   DESK_PERP_PRESETS,
   DESK_PERP_ROWS,
   DESK_SPOT_PRESET_IDS,
   deskLayoutCount,
+  deskPresetOf,
+  retiredPresetsOf,
+  shippedPresetOf,
   deskLayoutSchema,
   deskWorkspaceV1Schema,
   DESK_PANELS_HARD_MAX,
@@ -61,7 +65,9 @@ const V1_ADVANCED_MOVED: DeskWorkspaceV1 = {
 const perpLayout = (id: string, desk: DeskWorkspaceV2, name = id) => ({ id, name, desk, savedAt: SAVED_AT });
 const listOf = (presets: readonly DeskPerpPresetId[], made: number) => ({
   layouts: [
-    ...presets.map((preset) => perpLayout(`preset-${preset}`, structuredClone(DESK_PERP_PRESETS[preset]))),
+    ...presets.map((preset) =>
+      perpLayout(`preset-${preset}`, structuredClone(deskPresetOf(preset, presets === DESK_SPOT_PRESET_IDS ? 'spot' : 'perpetual'))),
+    ),
     ...Array.from({ length: made }, (_, i) => perpLayout(`own-${i}`, TEN_PANELS)),
   ],
   active: null,
@@ -244,7 +250,7 @@ describe("today's layouts", () => {
   });
 });
 
-const BELOW: Record<string, number> = { trade: 6, scanner: 10, options: 6 };
+const BELOW: Record<string, number> = { trade: DESK_GRID_COLUMNS, scanner: 10, options: 6 };
 
 describe("the perp desk's presets", () => {
   it('each round-trips through a saved layout and JSON unchanged, read as v2 as it is, with no v1 form', () => {
@@ -277,13 +283,28 @@ describe("the perp desk's presets", () => {
       ).toHaveLength(1);
     }
     expect(Object.fromEntries(DESK_PERP_PRESETS.trade.panels.map((p) => [p.id, p.grid]))).toEqual({
-      account: { x: 0, y: 0, w: 6, h: 10 },
-      markets: { x: 0, y: 10, w: 6, h: 14 },
-      chart: { x: 6, y: 0, w: 12, h: 24 },
-      orders: { x: 18, y: 0, w: 6, h: 12 },
-      positions: { x: 18, y: 12, w: 6, h: 12 },
-      order: { x: 18, y: 24, w: 6, h: 24 },
+      chart: { x: 0, y: 0, w: 12, h: 17 },
+      depth: { x: 12, y: 0, w: 4, h: 17 },
+      order: { x: 16, y: 0, w: 4, h: 17 },
+      tape: { x: 20, y: 0, w: 4, h: 17 },
+      positions: { x: 0, y: 17, w: 13, h: 7 },
+      orders: { x: 13, y: 17, w: 11, h: 7 },
+      markets: { x: 0, y: DESK_PARKED_ROW, w: 12, h: 24 },
+      account: { x: 12, y: DESK_PARKED_ROW, w: 12, h: 24 },
     });
+  });
+
+  // Catches: a person's untouched old Trade counted as a layout they made, which spends their limit on a desk the app itself shipped.
+  it('an untouched Trade counts as shipped in the form each desk opens on and in every form shipped before it', () => {
+    for (const kind of ['perpetual', 'spot'] as const) {
+      const forms = [deskPresetOf('trade', kind), ...retiredPresetsOf('trade', kind)];
+      expect(forms.map((desk) => shippedPresetOf(desk, ['trade'], kind))).toEqual(forms.map(() => 'trade'));
+    }
+    expect(shippedPresetOf(DESK_PERP_PRESETS.trade, ['trade'], 'spot')).toBeNull();
+    const [first, ...rest] = DESK_PERP_PRESETS.trade.panels;
+    expect(
+      shippedPresetOf({ ...DESK_PERP_PRESETS.trade, panels: [...rest, { ...first!, grid: { ...first!.grid, w: 11 } }] }, ['trade']),
+    ).toBeNull();
   });
 
   it("a v1 desk may still name only the spot desk's two presets", () => {

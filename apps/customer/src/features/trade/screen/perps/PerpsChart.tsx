@@ -40,6 +40,8 @@ import { PriceChart } from '../chart/PriceChart';
 import { priceFormat, stepOf } from '../chart/chart-data';
 import {
   BOOK_DEPTH,
+  DESK_BOOK_DEPTH,
+  DESK_TAPE_ROWS,
   CANDLE_LIMIT,
   TAPE_ROWS,
   columnFormat,
@@ -49,14 +51,16 @@ import {
   withDepth,
 } from '../desk/VenueMarketData';
 import { zoneName } from '../desk/time';
-import { direction, fmtPct, useVenueTickers, venuePrices } from '../../../../data';
+import { direction, fmtAmount, fmtPct, useVenueTickers, venuePrices } from '../../../../data';
 import type { ChartLayers, SpotChart } from '../futures/VenueFuturesDesk';
 import { useDeskView } from '../futures/desk-view';
 import { engineProtectionLines } from '../futures/chart-lines';
 import { smallestSize } from '../futures/value-size';
 import { futuresVenueCopy } from '../futures/venue-copy';
-import { BOOK_ZOOM, BOOK_ZOOM_OPEN, CHART_RANGES, rangeRead, type ChartRange } from './chart-ranges';
+import { BOOK_ZOOM, BOOK_ZOOM_OPEN, CHART_RANGES, DOCKED_BOOK_ZOOM, rangeRead, type ChartRange } from './chart-ranges';
 import { perpsChartCopy } from './chart-copy';
+import { BookBalance } from './BookBalance';
+import { useLevelsThatFit } from './ladder-fit';
 import { ChartOf } from './ChartOf';
 import type { DeskOptions } from './options-state';
 import { perpsCopy } from './copy';
@@ -88,6 +92,7 @@ import { clockTime, stamp } from '../../../../shared/time';
 
 const NO_MARKETS: readonly DeskMarket[] = [];
 const NO_BARS: readonly never[] = [];
+const COMPACT_FROM = parseAmount('10000');
 
 function useKeptCandles<B extends readonly unknown[]>(
   read: B | null,
@@ -907,6 +912,7 @@ export function BookColumn({
   layers,
   hidden = false,
   only,
+  docked = null,
   spot,
 }: {
   id: string;
@@ -915,12 +921,14 @@ export function BookColumn({
   layers: ChartLayers;
   hidden?: boolean;
   only?: 'book' | 'tape';
+  docked?: 'alone' | 'with-tape' | null;
   spot?: Pick<SpotChart, 'onPickPrice'>;
 }) {
   const { t } = perpsChartCopy.useCopy();
   const { timeZone } = usePreferences();
   const [tab, setTab] = useState<'book' | 'tape'>(only ?? 'book');
-  const [zoom, setZoom] = useState<number>(spot ? BOOK_ZOOM.length - 1 : BOOK_ZOOM_OPEN);
+  const zooms = docked ? DOCKED_BOOK_ZOOM : BOOK_ZOOM;
+  const [zoom, setZoom] = useState<number>(spot || docked ? zooms.length - 1 : BOOK_ZOOM_OPEN);
   const symbol = market.symbol;
   const [ownSize, setSize] = useState<string | null>(null);
   const [sizeFor, setSizeFor] = useState(symbol);
@@ -928,7 +936,7 @@ export function BookColumn({
     setSizeFor(symbol);
     setSize(null);
   }
-  const book = useVenueBook(symbol, BOOK_DEPTH);
+  const book = useVenueBook(symbol, docked ? DESK_BOOK_DEPTH : BOOK_DEPTH);
   const smallestAt = (price: string | null) => smallestSize(price, market.lotSize, market.minOrderNotional ?? null);
   const size = ownSize ?? smallestAt(book.data?.value.bids[0]?.price ?? (market.mark.known ? market.mark.value : null));
   const lot = parseAmount(market.lotSize);
@@ -945,9 +953,10 @@ export function BookColumn({
   const lastSide = (): 'ask' | 'bid' => ((layers.ticketSide ?? 'buy') === 'buy' ? 'ask' : 'bid');
   const pickLast = (price: string) => pick(price, lastSide());
   const unverified = useUnverified();
-  const tape = useVenueTape(symbol, TAPE_ROWS);
+  const tape = useVenueTape(symbol, docked ? DESK_TAPE_ROWS : TAPE_ROWS);
   const bookAt = useFreshAsOf(book.data);
-  const levels = BOOK_ZOOM[zoom]!;
+  const { fit, room: ladderRoom } = useLevelsThatFit();
+  const levels = Math.min(zooms[zoom] ?? DESK_BOOK_DEPTH, (docked ? fit : null) ?? DESK_BOOK_DEPTH);
   const asks = book.data?.value.asks.slice(0, levels) ?? [];
   const postOnly = layers.limitTif === 'ALO';
   const limitAt = (postOnly ? book.data?.value.bids[0]?.price : book.data?.value.asks[0]?.price) ?? null;
@@ -963,18 +972,21 @@ export function BookColumn({
   );
   const printTime = (iso: string) => clockTime(iso, timeZone, { seconds: true });
   const asOf = (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : stamp(iso, timeZone));
-  const ladder = book.data ? (
+  const spread = spreadText(bids[0]?.price, asks[0]?.price, t);
+  const levelsTable = (
     <BookLadder
       {...withDepth(asks, bids)}
       formatPrice={onTick}
       formatAmount={onLot}
-      spread={spreadText(bids[0]?.price, asks[0]?.price, t)}
+      formatTotal={docked ? (total) => fmtAmount(total, { places: 2, compact: parseAmount(total) >= COMPACT_FROM }) : undefined}
+      spread={spread}
       last={tape.data?.value[0]?.price}
       lastMarks={{ 'data-testid': 'perps-book-last' }}
       labels={{
         caption: t('Order book'),
-        price: t('Price col', { quote: market.quoteAsset }),
-        amount: t('Size col', { base: market.baseAsset }),
+        price: docked ? t('Price') : t('Price col', { quote: market.quoteAsset }),
+        amount: docked ? t('Size') : t('Size col', { base: market.baseAsset }),
+        total: docked ? t('Total') : undefined,
         spread: t('Spread'),
         last: t('Last trade'),
         pick: spot
@@ -993,10 +1005,18 @@ export function BookColumn({
       priceMarks={{ 'data-testid': spot ? 'venue-book-price' : 'perps-book-price' }}
       amountMarks={{ 'data-testid': spot ? 'venue-book-amount' : 'perps-book-amount' }}
     />
-  ) : (
+  );
+  const ladder = !book.data ? (
     <p className="lt-note" role="status">
       {t('Reading the venue')}
     </p>
+  ) : docked ? (
+    <div className="pdc-ladder" ref={ladderRoom}>
+      {levelsTable}
+      <BookBalance bids={bids} asks={asks} spread={spread ?? null} />
+    </div>
+  ) : (
+    levelsTable
   );
   const prints =
     tape.data && tape.data.value.length === 0 ? (
@@ -1015,8 +1035,8 @@ export function BookColumn({
         labels={{
           caption: t('Last trades'),
           time: t('Time'),
-          price: t('Price col', { quote: market.quoteAsset }),
-          amount: t('Size col', { base: market.baseAsset }),
+          price: docked ? t('Price') : t('Price col', { quote: market.quoteAsset }),
+          amount: docked ? t('Size') : t('Size col', { base: market.baseAsset }),
           side: (side) => (side === 'buy' ? t('Taker buy') : side === 'sell' ? t('Taker sell') : t('Side not published')),
         }}
         onPick={spot?.onPickPrice}
@@ -1033,6 +1053,76 @@ export function BookColumn({
         {unverified && tape.failure ? tape.failure.message : t('Reading the venue')}
       </p>
     );
+  const alone = only !== undefined && docked !== 'with-tape';
+  const orderKeys =
+    only === 'tape' ? null : (
+      <>
+        {spot ? null : <PnlHead market={market} layers={layers} />}
+        <div
+          className="pdc-sides"
+          role="group"
+          aria-label={t('Book and trades')}
+          data-testid="perps-book-sides"
+          data-lit-keys={only ? 'ladder' : 'tight'}
+        >
+          <Button
+            tone="up"
+            size="sm"
+            aria-label={t(spot ? 'Ticket buy' : 'Ticket long', { symbol })}
+            data-testid="perps-book-long"
+            onClick={() => layers.toTicket('buy', { size })}
+          >
+            {t(spot ? 'Buy' : 'Long')}
+          </Button>
+          <span className="pdc-size" data-testid="perps-book-size" data-lit-keys={only ? 'track' : 'stepper'}>
+            <Button
+              tone="quiet"
+              size="sm"
+              aria-label={t('Less size', { base: market.baseAsset })}
+              disabled={atSmallest}
+              onClick={() => stepSize(-1)}
+            >
+              <Minus aria-hidden="true" />
+            </Button>
+            <DecimalInput
+              aria-label={t('Ladder size', { base: market.baseAsset })}
+              value={size}
+              onValueChange={setSize}
+              precision={decimalsOf(market.lotSize)}
+              tick={market.lotSize}
+              min={market.lotSize}
+            />
+            <Button tone="quiet" size="sm" aria-label={t('More size', { base: market.baseAsset })} onClick={() => stepSize(1)}>
+              <Plus aria-hidden="true" />
+            </Button>
+          </span>
+          <Button
+            tone="down"
+            size="sm"
+            aria-label={t(spot ? 'Ticket sell' : 'Ticket short', { symbol })}
+            data-testid="perps-book-short"
+            onClick={() => layers.toTicket('sell', { size })}
+          >
+            {t(spot ? 'Sell' : 'Short')}
+          </Button>
+          <Button
+            tone="up"
+            size="sm"
+            className="pdc-limit"
+            data-testid="perps-book-long-limit"
+            aria-label={limitAt ? t(spot ? 'Ticket buy limit' : 'Ticket long limit', { symbol, price: onTick(limitAt) }) : undefined}
+            title={limitAt ? undefined : t('Long limit unread')}
+            disabled={!limitAt}
+            onClick={() => limitAt && layers.toTicket('buy', { price: limitAt, size })}
+          >
+            {t(spot ? 'Buy limit' : 'Long limit')}
+            <span className="pdc-limit-price" data-testid="perps-book-long-limit-price">
+              {limitAt ? onTick(limitAt) : '—'}
+            </span>
+          </Button>
+        </div>
+      </>
+    );
   return (
     <aside
       className="pdc-book"
@@ -1040,77 +1130,11 @@ export function BookColumn({
       aria-label={t('Book and trades')}
       data-testid={only ? `perps-${only}-alone` : 'venue-book-tape'}
       data-only={only}
+      data-docked={docked ?? undefined}
       hidden={hidden}
     >
-      {only === 'tape' ? null : (
-        <>
-          {spot ? null : <PnlHead market={market} layers={layers} />}
-          <div
-            className="pdc-sides"
-            role="group"
-            aria-label={t('Book and trades')}
-            data-testid="perps-book-sides"
-            data-lit-keys={only ? 'ladder' : 'tight'}
-          >
-            <Button
-              tone="up"
-              size="sm"
-              aria-label={t(spot ? 'Ticket buy' : 'Ticket long', { symbol })}
-              data-testid="perps-book-long"
-              onClick={() => layers.toTicket('buy', { size })}
-            >
-              {t(spot ? 'Buy' : 'Long')}
-            </Button>
-            <span className="pdc-size" data-testid="perps-book-size" data-lit-keys={only ? 'track' : 'stepper'}>
-              <Button
-                tone="quiet"
-                size="sm"
-                aria-label={t('Less size', { base: market.baseAsset })}
-                disabled={atSmallest}
-                onClick={() => stepSize(-1)}
-              >
-                <Minus aria-hidden="true" />
-              </Button>
-              <DecimalInput
-                aria-label={t('Ladder size', { base: market.baseAsset })}
-                value={size}
-                onValueChange={setSize}
-                precision={decimalsOf(market.lotSize)}
-                tick={market.lotSize}
-                min={market.lotSize}
-              />
-              <Button tone="quiet" size="sm" aria-label={t('More size', { base: market.baseAsset })} onClick={() => stepSize(1)}>
-                <Plus aria-hidden="true" />
-              </Button>
-            </span>
-            <Button
-              tone="down"
-              size="sm"
-              aria-label={t(spot ? 'Ticket sell' : 'Ticket short', { symbol })}
-              data-testid="perps-book-short"
-              onClick={() => layers.toTicket('sell', { size })}
-            >
-              {t(spot ? 'Sell' : 'Short')}
-            </Button>
-            <Button
-              tone="up"
-              size="sm"
-              className="pdc-limit"
-              data-testid="perps-book-long-limit"
-              aria-label={limitAt ? t(spot ? 'Ticket buy limit' : 'Ticket long limit', { symbol, price: onTick(limitAt) }) : undefined}
-              title={limitAt ? undefined : t('Long limit unread')}
-              disabled={!limitAt}
-              onClick={() => limitAt && layers.toTicket('buy', { price: limitAt, size })}
-            >
-              {t(spot ? 'Buy limit' : 'Long limit')}
-              <span className="pdc-limit-price" data-testid="perps-book-long-limit-price">
-                {limitAt ? onTick(limitAt) : '—'}
-              </span>
-            </Button>
-          </div>
-        </>
-      )}
-      {only ? null : (
+      {docked ? null : orderKeys}
+      {alone ? null : (
         <Tabs
           id={`${id}-tabs`}
           items={[
@@ -1122,7 +1146,7 @@ export function BookColumn({
         />
       )}
       <ReadProblem failure={book.failure ?? (unverified ? null : tape.failure)} venueName={venueName} />
-      {only ? (
+      {alone ? (
         tab === 'book' ? (
           ladder
         ) : (
@@ -1138,6 +1162,7 @@ export function BookColumn({
           </TabPanel>
         </>
       )}
+      {docked && tab === 'book' ? orderKeys : null}
       {only === 'tape' ? null : (
         <div className="pdc-book-foot">
           <span className="lt-note pdc-book-at" data-testid="perps-book-as-of">
@@ -1150,9 +1175,9 @@ export function BookColumn({
               size="sm"
               aria-label={t('Zoom out')}
               title={t('Zoom out')}
-              disabled={tab !== 'book' || zoom === BOOK_ZOOM.length - 1}
+              disabled={tab !== 'book' || zoom === zooms.length - 1}
               data-testid="perps-book-zoom-out"
-              onClick={() => setZoom((z) => Math.min(BOOK_ZOOM.length - 1, z + 1))}
+              onClick={() => setZoom((z) => Math.min(zooms.length - 1, z + 1))}
             >
               <ZoomOut aria-hidden="true" />
             </Button>

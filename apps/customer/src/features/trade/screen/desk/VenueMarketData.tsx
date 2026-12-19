@@ -21,7 +21,9 @@ import { clockTime, stamp } from '../../../../shared/time';
 
 const NO_LINES: readonly ChartOrderLine[] = [];
 export const BOOK_DEPTH = 10;
+export const DESK_BOOK_DEPTH = 20;
 export const TAPE_ROWS = 30;
+export const DESK_TAPE_ROWS = 100;
 export const CANDLE_LIMIT = 240;
 
 export const intervalLabel = (interval: ChartInterval) => (interval === '1d' ? '1D' : interval === '1w' ? '1W' : interval);
@@ -65,7 +67,7 @@ export function withDepth(asks: readonly VenueLevel[], bids: readonly VenueLevel
     return levels.map((l) => {
       running += parseAmount(l.amount);
       const milli = whole > 0n ? (running * 1000n) / whole : 0n;
-      return { ...l, depth: formatAmount(milli * (parseAmount('1') / 1000n)) };
+      return { ...l, depth: formatAmount(milli * (parseAmount('1') / 1000n)), total: formatAmount(running) };
     });
   };
   return { asks: side(asks), bids: side(bids) };
