@@ -37,7 +37,7 @@
   inset: 0;
   display: grid;
   grid-template-columns: 60px minmax(0, 1fr);
-  grid-template-rows: 44px minmax(0, 1fr) 22px;
+  grid-template-rows: 40px minmax(0, 1fr) 22px;
   grid-template-areas: 'rail top' 'rail main' 'rail keys';
   color: var(--ink);
   font: 400 12.5px/1.4 var(--evo-num);
@@ -240,10 +240,11 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-inline-size: 0;
+  min-inline-size: max-content;
 }
 .evo-top__right {
   flex: 1 1 0;
+  min-inline-size: max-content;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -714,7 +715,7 @@
   color: var(--down);
 }
 .evo-pct {
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.85;
   margin-inline-start: 4px;
 }
@@ -775,7 +776,7 @@
   block-size: 22px;
 }
 .evo-side-tag {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   padding: 1px 5px;
   border-radius: 4px;
@@ -821,7 +822,8 @@
   text-align: start;
 }
 .evo-table td {
-  block-size: 26px;
+  block-size: 25px;
+  padding-block: 0;
   padding-inline: 6px;
   font-size: 12px;
   text-align: end;
@@ -850,6 +852,10 @@
 }
 td.evo-actions {
   display: table-cell;
+  line-height: 0;
+}
+.evo-table td > :is(button, .evo-chip, .evo-more) {
+  vertical-align: middle;
 }
 td.evo-actions > * + * {
   margin-inline-start: 4px;
@@ -1202,7 +1208,7 @@ td.evo-actions > * + * {
   gap: 0;
 }
 .evo-strip__facts dt {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--ink-3);
   line-height: 1.2;
 }
@@ -1953,7 +1959,7 @@ td.evo-actions > * + * {
 }
 @media (min-height: 860px) {
   .evo-home {
-    grid-template-rows: 70px 300px minmax(0, 1fr);
+    grid-template-rows: 64px 240px minmax(0, 1fr);
   }
 }
 .evo-expo {
