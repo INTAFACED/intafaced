@@ -155,10 +155,24 @@ describe('finding rows from typed text', () => {
       expect(JSON.stringify(search(typed, null))).not.toContain('SXOL');
   });
 
+  // Catches: balances, actions or app rooms being listed in their own order or their own block instead of by how well the text finds them
+  it('lists equals on screen as Raycast does', () => {
+    const labels = (typed: string) => search(typed, null).map((r) => r.label);
+    const before = (typed: string, first: string, second: string) => {
+      expect(labels(typed)).toEqual(expect.arrayContaining([first, second]));
+      expect(labels(typed).indexOf(first)).toBeLessThan(labels(typed).indexOf(second));
+    };
+    before('se', 'Buy or sell', 'Ready to use');
+    before('with', 'Shared with me', 'Withdraw');
+    before('cash', 'Cash in Futures', 'Cash in Spot');
+    expect(labels('set')[0]).toBe('Account');
+    expect(labels('trade').slice(0, 2)).toEqual(['Activity', 'Pro Desk']);
+  });
+
   // Catches: the lift for a whole word inside a name putting another coin first on a money row, where one press opens its form
   it('puts a begun name first after a trade word, and a whole word first when only finding', () => {
     getWorld().coins = [coin('PUN', 'Punana Chain'), coin('LINK', 'Chainlink'), ...COINS];
-    expect(ids('chain')[0]).toBe('coin:PUN');
+    expect(ids('chain').filter((id) => id.startsWith('coin:'))).toEqual(['coin:PUN', 'coin:LINK']);
     expect(ids('buy chain')[0]).toBe('buy|coin:LINK');
     expect(ids('long chain 1')[0]).toBe('perp:buy:LINK');
     expect(ids('convert 10 usdc to chain')).toEqual(['form:convert:USDC:LINK']);

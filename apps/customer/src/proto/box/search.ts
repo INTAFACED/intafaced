@@ -113,6 +113,7 @@ const meantForMoney = <T extends Found>(found: T[]): T[] => {
   const named = found.some((x) => x.match.how <= BEGUN);
   return found.filter((x) => !(named ? isGapped(x.match) : isScattered(x.match))).sort((a, b) => a.match.how - b.match.how);
 };
+const ROOMS_MAX = 4;
 const uses = (id: string) => getMine().uses[id] ?? 0;
 
 const money = (value: Scaled) => {
@@ -603,27 +604,21 @@ function everyOther(raw: string, here: string | null): Result[] {
         if (match && !isGapped(match) && !coins.some((x) => !isGapped(x.match)))
           ranked.push({ r, match, uses: uses(r.id), kind: 3, at: 1 });
       }
+    const listable = (list: ReturnType<typeof searchRooms>) =>
+      long ? list.filter((room) => !PAGES.some((p) => p.path === room.path) && !room.path.includes(':')) : [];
+    const roomRow = (room: { path: string; title: string }) => page(`room:${room.path}`, room.title, 'compass', room.path);
+    const titled = listable(searchRooms('', 'Personal'))
+      .map((room) => ({ room, match: findMatch(q, room.title) }))
+      .filter((x): x is { room: typeof x.room; match: Match } => x.match !== null)
+      .sort((a, b) => b.match.points - a.match.points);
+    const together = titled.filter((x) => !isGapped(x.match)).slice(0, ROOMS_MAX);
+    for (const { room, match } of together) ranked.push({ r: roomRow(room), match, uses: uses(`room:${room.path}`), kind: 4, at: 0 });
     const byLabel = (a: Ranked, b: Ranked) => (a.kind > 0 ? a.r.label.localeCompare(b.r.label) : 0);
     ranked.sort((a, b) => b.match.points - a.match.points || b.uses - a.uses || a.kind - b.kind || a.at - b.at || byLabel(a, b));
-    const roomRows = (list: ReturnType<typeof searchRooms>) =>
-      list
-        .filter((room) => !PAGES.some((p) => p.path === room.path) && !room.path.includes(':'))
-        .map((room) => page(`room:${room.path}`, room.title, 'compass', room.path));
-    const firm = ranked.filter((x) => !isGapped(x.match));
-    const rooms = long && out.length + firm.length < 8 ? roomRows(searchRooms(q, 'Personal').slice(0, 4)) : [];
-    out.push(...(rooms.length ? [...firm, ...ranked.filter((x) => isGapped(x.match))] : ranked).map((x) => x.r));
-    if (rooms.length) out.splice(out.length - (ranked.length - firm.length), 0, ...rooms);
-    if (long && out.length < 8)
-      out.push(
-        ...roomRows(
-          searchRooms('', 'Personal')
-            .map((room) => ({ room, points: findMatch(q, room.title)?.points ?? 0 }))
-            .filter((x) => x.points > 0)
-            .sort((a, b) => b.points - a.points)
-            .slice(0, 4)
-            .map((x) => x.room),
-        ),
-      );
+    out.push(...ranked.map((x) => x.r));
+    const described = listable(searchRooms(q, 'Personal')).slice(0, ROOMS_MAX);
+    const loose = titled.filter((x) => isGapped(x.match)).slice(0, ROOMS_MAX);
+    out.push(...[...described, ...loose.map((x) => x.room)].map(roomRow));
   }
   const seen = new Set<string>();
   return shown(out.filter((r) => !seen.has(r.id) && seen.add(r.id)).slice(0, 8));
