@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Fail, Icon, Key, Panel, Row, Rows, StatusWord, Tag, Tags, type IconName } from '@intafaced/ui/app';
+import { Fail, Icon, Key, Panel, Row, Rows, StatusWord, Tag, Tags, type IconName, OnlyOn } from '@intafaced/ui/app';
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 import { IDENTITY_LIST_SESSIONS } from '@intafaced/contracts/identity-list-sessions-procedures';
 import { IDENTITY_WEBAUTHN_LIST } from '@intafaced/contracts/identity-webauthn-procedures';
@@ -171,7 +171,11 @@ export function SecurityPanel() {
       href: '/uc/safe',
       icon: 'lock',
       name: t('Freeze everything'),
-      value: <span className="app-row__end app-label app-t2 app-only-l">{t('Freeze words')}</span>,
+      value: (
+        <OnlyOn on="desktop">
+          <span className="app-row__end app-label app-t2">{t('Freeze words')}</span>
+        </OnlyOn>
+      ),
     },
   ];
   return (

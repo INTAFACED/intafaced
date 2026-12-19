@@ -500,129 +500,135 @@ function OpenCard({
       action={
         <span className="app-pnl-headend">
           {unrealised !== null ? (
-            <span className="app-label app-t2 app-only-l">
-              {t('Unrealised')}{' '}
-              <span className={`app-num${trendOf(unrealised, hidden)}`}>
-                <Amount value={num.moneyChange(unrealised)} hidden={hidden} />
+            <OnlyOn on="desktop">
+              <span className="app-label app-t2">
+                {t('Unrealised')}{' '}
+                <span className={`app-num${trendOf(unrealised, hidden)}`}>
+                  <Amount value={num.moneyChange(unrealised)} hidden={hidden} />
+                </span>
               </span>
-            </span>
+            </OnlyOn>
           ) : null}
           <Door href="/trade">{t('Open on the desk')}</Door>
         </span>
       }
     >
       <OnlyOn on="phone">
-        <OpenRows assets={assets} perps={perps} hidden={hidden} copy={copy} />
+        <div>
+          <OpenRows assets={assets} perps={perps} hidden={hidden} copy={copy} />
+        </div>
       </OnlyOn>
-      <OnlyOn on="laptop">
-        <TableBox label={t('Open positions')}>
-          <table data-testid="money-table" className="app-table">
-            <thead>
-              <tr>
-                <th scope="col">{t('Coin')}</th>
-                <th scope="col" data-align="end">
-                  {t('Bought quantity')}
-                </th>
-                <th scope="col" data-align="end">
-                  {t('Average price')}
-                </th>
-                <th scope="col" data-align="end">
-                  {t('Cost')}
-                </th>
-                <th scope="col" data-align="end">
-                  {t('Worth now')}
-                </th>
-                <th scope="col" data-align="end">
-                  {t('Unrealised')}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {perps.map((p) => (
-                <tr key={p.symbol} data-perp={p.symbol} data-side={p.side}>
-                  <th scope="row">
-                    <a className="app-pnl-desk" href={deskHref(p.symbol)}>
-                      {marketName(p.symbol)}
-                    </a>{' '}
-                    <span className="app-pnl-side">
-                      {venueNote(p.symbol, sharedNames(perps.map((each) => each.symbol)))}
-                      {perpSide(p, copy)}
-                    </span>
+      <OnlyOn on="desktop">
+        <div>
+          <TableBox label={t('Open positions')}>
+            <table data-testid="money-table" className="app-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t('Coin')}</th>
+                  <th scope="col" data-align="end">
+                    {t('Bought quantity')}
                   </th>
-                  <td data-label={t('Bought quantity')} data-align="end">
-                    <Amount value={num.coin(p.size)} hidden={hidden} />
-                  </td>
-                  <td data-label={t('Average price')} data-align="end">
-                    <Amount value={num.priceUsd(p.entryPrice)} hidden={hidden} />
-                  </td>
-                  <td data-label={t('Cost')} data-align="end">
-                    <Amount value={usd(p.costUsd, copy)} hidden={hidden} />
-                  </td>
-                  <td data-label={t('Worth now')} data-align="end">
-                    <Amount value={usd(p.worthUsd, copy)} hidden={hidden} />
-                  </td>
-                  <td data-label={t('Unrealised')} data-align="end" className={`app-num${trendOf(p.unrealisedUsd, hidden)}`}>
-                    <Amount
-                      value={`${num.moneyChange(p.unrealisedUsd)}${p.ratio !== null ? ` (${num.percent(p.ratio)})` : ''}`}
-                      hidden={hidden}
-                    />
-                  </td>
+                  <th scope="col" data-align="end">
+                    {t('Average price')}
+                  </th>
+                  <th scope="col" data-align="end">
+                    {t('Cost')}
+                  </th>
+                  <th scope="col" data-align="end">
+                    {t('Worth now')}
+                  </th>
+                  <th scope="col" data-align="end">
+                    {t('Unrealised')}
+                  </th>
                 </tr>
-              ))}
-              {assets.map((a) => (
-                <tr key={`${a.venueAccount ?? 'main'}:${a.asset}`} data-asset={a.asset} data-venue={a.venueAccount}>
-                  <th scope="row">
-                    {a.asset}
-                    {a.venueAccount !== undefined ? (
-                      <span data-testid="money-note" className="app-t2" data-label="venue">
-                        {' '}
-                        {t('In your venue account')}
+              </thead>
+              <tbody>
+                {perps.map((p) => (
+                  <tr key={p.symbol} data-perp={p.symbol} data-side={p.side}>
+                    <th scope="row">
+                      <a className="app-pnl-desk" href={deskHref(p.symbol)}>
+                        {marketName(p.symbol)}
+                      </a>{' '}
+                      <span className="app-pnl-side">
+                        {venueNote(p.symbol, sharedNames(perps.map((each) => each.symbol)))}
+                        {perpSide(p, copy)}
                       </span>
-                    ) : null}
-                    {a.otherQty !== '0' ? (
-                      <span data-testid="money-note" className="app-t2">
-                        {' '}
-                        {t('Other quantity', { qty: hidden ? '••••' : num.coin(a.otherQty), asset: a.asset })}
-                      </span>
-                    ) : null}
-                    {a.uncountedQty !== '0' ? (
-                      <span data-testid="money-note" className="app-t2" data-label="not-counted">
-                        {' '}
-                        {t('Uncounted quantity', { qty: hidden ? '••••' : num.coin(a.uncountedQty), asset: a.asset })}
-                      </span>
-                    ) : null}
-                  </th>
-                  <td data-label={t('Bought quantity')} data-align="end">
-                    <Amount value={num.coin(a.knownQty)} hidden={hidden} />
-                  </td>
-                  <td data-label={t('Average price')} data-align="end" data-col="average">
-                    {a.reason === 'not_counted' ? (
-                      t('Not counted')
-                    ) : (
-                      <Amount value={a.avgPriceUsd === null ? t('Not known') : num.priceUsd(a.avgPriceUsd)} hidden={hidden} />
-                    )}
-                  </td>
-                  <td data-label={t('Cost')} data-align="end" data-col="cost">
-                    {a.reason === 'not_counted' ? t('Not counted') : <Amount value={usd(a.costUsd, copy)} hidden={hidden} />}
-                  </td>
-                  <td data-label={t('Worth now')} data-align="end">
-                    <Amount value={usd(a.valueUsd, copy)} hidden={hidden} />
-                  </td>
-                  <td data-label={t('Unrealised')} data-align="end" data-col="unrealised">
-                    {a.unrealisedUsd === null ? (
-                      <span>{t(REASON_COPY[a.reason ?? 'cost_unknown'])}</span>
-                    ) : (
+                    </th>
+                    <td data-label={t('Bought quantity')} data-align="end">
+                      <Amount value={num.coin(p.size)} hidden={hidden} />
+                    </td>
+                    <td data-label={t('Average price')} data-align="end">
+                      <Amount value={num.priceUsd(p.entryPrice)} hidden={hidden} />
+                    </td>
+                    <td data-label={t('Cost')} data-align="end">
+                      <Amount value={usd(p.costUsd, copy)} hidden={hidden} />
+                    </td>
+                    <td data-label={t('Worth now')} data-align="end">
+                      <Amount value={usd(p.worthUsd, copy)} hidden={hidden} />
+                    </td>
+                    <td data-label={t('Unrealised')} data-align="end" className={`app-num${trendOf(p.unrealisedUsd, hidden)}`}>
                       <Amount
-                        value={`${usd(a.unrealisedUsd, copy, true)}${a.unrealisedRatio !== null ? ` (${num.percent(a.unrealisedRatio)})` : ''}`}
+                        value={`${num.moneyChange(p.unrealisedUsd)}${p.ratio !== null ? ` (${num.percent(p.ratio)})` : ''}`}
                         hidden={hidden}
                       />
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableBox>
+                    </td>
+                  </tr>
+                ))}
+                {assets.map((a) => (
+                  <tr key={`${a.venueAccount ?? 'main'}:${a.asset}`} data-asset={a.asset} data-venue={a.venueAccount}>
+                    <th scope="row">
+                      {a.asset}
+                      {a.venueAccount !== undefined ? (
+                        <span data-testid="money-note" className="app-t2" data-label="venue">
+                          {' '}
+                          {t('In your venue account')}
+                        </span>
+                      ) : null}
+                      {a.otherQty !== '0' ? (
+                        <span data-testid="money-note" className="app-t2">
+                          {' '}
+                          {t('Other quantity', { qty: hidden ? '••••' : num.coin(a.otherQty), asset: a.asset })}
+                        </span>
+                      ) : null}
+                      {a.uncountedQty !== '0' ? (
+                        <span data-testid="money-note" className="app-t2" data-label="not-counted">
+                          {' '}
+                          {t('Uncounted quantity', { qty: hidden ? '••••' : num.coin(a.uncountedQty), asset: a.asset })}
+                        </span>
+                      ) : null}
+                    </th>
+                    <td data-label={t('Bought quantity')} data-align="end">
+                      <Amount value={num.coin(a.knownQty)} hidden={hidden} />
+                    </td>
+                    <td data-label={t('Average price')} data-align="end" data-col="average">
+                      {a.reason === 'not_counted' ? (
+                        t('Not counted')
+                      ) : (
+                        <Amount value={a.avgPriceUsd === null ? t('Not known') : num.priceUsd(a.avgPriceUsd)} hidden={hidden} />
+                      )}
+                    </td>
+                    <td data-label={t('Cost')} data-align="end" data-col="cost">
+                      {a.reason === 'not_counted' ? t('Not counted') : <Amount value={usd(a.costUsd, copy)} hidden={hidden} />}
+                    </td>
+                    <td data-label={t('Worth now')} data-align="end">
+                      <Amount value={usd(a.valueUsd, copy)} hidden={hidden} />
+                    </td>
+                    <td data-label={t('Unrealised')} data-align="end" data-col="unrealised">
+                      {a.unrealisedUsd === null ? (
+                        <span>{t(REASON_COPY[a.reason ?? 'cost_unknown'])}</span>
+                      ) : (
+                        <Amount
+                          value={`${usd(a.unrealisedUsd, copy, true)}${a.unrealisedRatio !== null ? ` (${num.percent(a.unrealisedRatio)})` : ''}`}
+                          hidden={hidden}
+                        />
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableBox>
+        </div>
       </OnlyOn>
     </Card>
   );
@@ -767,11 +773,13 @@ function EmptyPage({ copy, side }: { copy: Copy; side: ReactNode }) {
         <Card label={t('Open')}>
           <EmptyPreview preview={<GhostRows rows={3} />} words={t('Open ghost')} />
         </Card>
-        <div className="app-only-l">
-          <Card label={t('Closed')}>
-            <EmptyPreview preview={<GhostRows rows={3} />} words={t('Closed ghost')} />
-          </Card>
-        </div>
+        <OnlyOn on="desktop">
+          <div>
+            <Card label={t('Closed')}>
+              <EmptyPreview preview={<GhostRows rows={3} />} words={t('Closed ghost')} />
+            </Card>
+          </div>
+        </OnlyOn>
       </Col>
       <Col span={4} stack="col">
         <Card label={t('How it is measured')}>

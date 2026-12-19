@@ -1,5 +1,5 @@
 import { useId, useRef, type ReactNode } from 'react';
-import { Fail, IconKey, Key, Note, Skel } from '@intafaced/ui/app';
+import { Fail, IconKey, Key, Note, Skel, SheetGrab } from '@intafaced/ui/app';
 import { isVerifyFirst, type ApiResult } from '../../../shared/api';
 import { useFailureWords } from '../../../shared/failure-words';
 import type { Resource } from '../../../shared/resource';
@@ -158,7 +158,7 @@ export function AgentSheet({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="app-sheet__grab" aria-hidden="true" />
+      <SheetGrab />
       <div className="app-sheet__head">
         <h2 className="app-head" id={titleId}>
           {title}

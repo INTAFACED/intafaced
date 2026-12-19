@@ -46,6 +46,10 @@
       "types": "./dist/app/index.d.ts",
       "default": "./dist/app/index.js"
     },
+    "./product": {
+      "types": "./dist/product.d.ts",
+      "default": "./dist/product.js"
+    },
     "./app/app.css": "./src/app/app.css",
     "./app/parts.css": "./src/app/components/parts.css",
     "./app/parts-shared.css": "./src/app/components/parts-shared.css",

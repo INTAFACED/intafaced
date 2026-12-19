@@ -182,15 +182,17 @@ export function AgentPage({ id, onPage }: { id: string; onPage: (page: AgentSett
           <section className="app-panel app-agenthero app-agenthero--agent" aria-label={t('heroLabel', { name })}>
             <div className="app-balance">
               <OnlyOn on="phone">
-                <Ident
-                  icon="agent"
-                  name={
-                    <>
-                      {name} <StatusWord tone={ran && !paused && !off ? 'live' : 'waiting'}>{stateWord}</StatusWord>
-                    </>
-                  }
-                  sub={subLine}
-                />
+                <div>
+                  <Ident
+                    icon="agent"
+                    name={
+                      <>
+                        {name} <StatusWord tone={ran && !paused && !off ? 'live' : 'waiting'}>{stateWord}</StatusWord>
+                      </>
+                    }
+                    sub={subLine}
+                  />
+                </div>
               </OnlyOn>
               <MadeHero made={made} ran={ran} hide={hideBalances} t={t} />
               {ran && results.resource.status === 'failed' ? <AppFailure result={results.resource.failure} retry={results.reload} /> : null}
@@ -483,46 +485,50 @@ function OrdersList({ orders, t }: { orders: readonly Order[]; t: T }) {
   return (
     <>
       <OnlyOn on="phone">
-        <Rows>
-          {newest.slice(0, 4).map((o) => (
-            <li key={o.orderId}>
-              <Row
-                lead={<Coin asset={baseOf(marketName(o.symbol))} />}
-                name={t('orderLine', {
-                  side: o.side === 'buy' ? t('buy') : t('sell'),
-                  size: num.exactPrice(o.size),
-                  base: baseOf(o.symbol),
-                })}
-                sub={t('orderAt', { time: stamp(o.placedAt, timeZone), price: num.exactPrice(o.price) })}
-                value={<span className="app-firstcap">{statusOf(o)}</span>}
-              />
-            </li>
-          ))}
-        </Rows>
+        <div>
+          <Rows>
+            {newest.slice(0, 4).map((o) => (
+              <li key={o.orderId}>
+                <Row
+                  lead={<Coin asset={baseOf(marketName(o.symbol))} />}
+                  name={t('orderLine', {
+                    side: o.side === 'buy' ? t('buy') : t('sell'),
+                    size: num.exactPrice(o.size),
+                    base: baseOf(o.symbol),
+                  })}
+                  sub={t('orderAt', { time: stamp(o.placedAt, timeZone), price: num.exactPrice(o.price) })}
+                  value={<span className="app-firstcap">{statusOf(o)}</span>}
+                />
+              </li>
+            ))}
+          </Rows>
+        </div>
       </OnlyOn>
-      <OnlyOn on="laptop">
-        <Table
-          label={t('ordersTitle')}
-          columns={[
-            { id: 'time', label: t('colTime'), start: true },
-            { id: 'market', label: t('colMarket'), start: true },
-            { id: 'side', label: t('colSide'), start: true },
-            { id: 'size', label: t('colSize') },
-            { id: 'price', label: t('colPrice') },
-            { id: 'status', label: t('colStatus') },
-          ]}
-          rows={newest.slice(0, 6).map((o) => ({
-            id: o.orderId,
-            cells: {
-              time: <span className="app-t2">{stamp(o.placedAt, timeZone)}</span>,
-              market: <TableMark mark={<Coin asset={baseOf(marketName(o.symbol))} />}>{marketName(o.symbol)}</TableMark>,
-              side: o.side === 'buy' ? t('buy') : t('sell'),
-              size: num.exactPrice(o.size),
-              price: num.exactPrice(o.price),
-              status: <span className="app-t2 app-firstcap">{statusOf(o)}</span>,
-            },
-          }))}
-        />
+      <OnlyOn on="desktop">
+        <div>
+          <Table
+            label={t('ordersTitle')}
+            columns={[
+              { id: 'time', label: t('colTime'), start: true },
+              { id: 'market', label: t('colMarket'), start: true },
+              { id: 'side', label: t('colSide'), start: true },
+              { id: 'size', label: t('colSize') },
+              { id: 'price', label: t('colPrice') },
+              { id: 'status', label: t('colStatus') },
+            ]}
+            rows={newest.slice(0, 6).map((o) => ({
+              id: o.orderId,
+              cells: {
+                time: <span className="app-t2">{stamp(o.placedAt, timeZone)}</span>,
+                market: <TableMark mark={<Coin asset={baseOf(marketName(o.symbol))} />}>{marketName(o.symbol)}</TableMark>,
+                side: o.side === 'buy' ? t('buy') : t('sell'),
+                size: num.exactPrice(o.size),
+                price: num.exactPrice(o.price),
+                status: <span className="app-t2 app-firstcap">{statusOf(o)}</span>,
+              },
+            }))}
+          />
+        </div>
       </OnlyOn>
     </>
   );
@@ -538,46 +544,50 @@ function RunsList({ rows, t }: { rows: readonly OwnAgentRunRow[]; t: T }) {
   return (
     <>
       <OnlyOn on="phone">
-        <Rows>
-          {newest.slice(0, 4).map((r, i) => (
-            <li key={`${r.sessionId}:${r.sequence ?? r.requestId}:${i}`}>
-              <Row
-                lead={
-                  <Icon
-                    name={r.status === 'refused' ? 'ban' : r.status === 'waiting' ? 'clock' : r.status === 'failed' ? 'alert' : 'check'}
-                    small
-                  />
-                }
-                name={[nameOf(r), r.task].filter(Boolean).join(' · ')}
-                sub={`${stamp(r.occurredAt, timeZone)} · ${result(r)}`}
-                value={num.exactPrice(r.cost)}
-                note={r.assetId}
-              />
-            </li>
-          ))}
-        </Rows>
+        <div>
+          <Rows>
+            {newest.slice(0, 4).map((r, i) => (
+              <li key={`${r.sessionId}:${r.sequence ?? r.requestId}:${i}`}>
+                <Row
+                  lead={
+                    <Icon
+                      name={r.status === 'refused' ? 'ban' : r.status === 'waiting' ? 'clock' : r.status === 'failed' ? 'alert' : 'check'}
+                      small
+                    />
+                  }
+                  name={[nameOf(r), r.task].filter(Boolean).join(' · ')}
+                  sub={`${stamp(r.occurredAt, timeZone)} · ${result(r)}`}
+                  value={num.exactPrice(r.cost)}
+                  note={r.assetId}
+                />
+              </li>
+            ))}
+          </Rows>
+        </div>
       </OnlyOn>
-      <OnlyOn on="laptop">
-        <Table
-          label={t('runsTitle')}
-          columns={[
-            { id: 'run', label: t('colRun'), start: true },
-            { id: 'started', label: t('colStarted'), start: true },
-            { id: 'result', label: t('colResult'), start: true },
-            { id: 'task', label: t('colTask'), start: true },
-            { id: 'cost', label: t('colCost', { asset }) },
-          ]}
-          rows={newest.slice(0, 5).map((r, i) => ({
-            id: `${r.sessionId}:${r.sequence ?? r.requestId}:${i}`,
-            cells: {
-              run: nameOf(r),
-              started: <span className="app-t2">{stamp(r.occurredAt, timeZone)}</span>,
-              result: result(r),
-              task: <span className="app-t2">{r.task ?? ''}</span>,
-              cost: num.exactPrice(r.cost),
-            },
-          }))}
-        />
+      <OnlyOn on="desktop">
+        <div>
+          <Table
+            label={t('runsTitle')}
+            columns={[
+              { id: 'run', label: t('colRun'), start: true },
+              { id: 'started', label: t('colStarted'), start: true },
+              { id: 'result', label: t('colResult'), start: true },
+              { id: 'task', label: t('colTask'), start: true },
+              { id: 'cost', label: t('colCost', { asset }) },
+            ]}
+            rows={newest.slice(0, 5).map((r, i) => ({
+              id: `${r.sessionId}:${r.sequence ?? r.requestId}:${i}`,
+              cells: {
+                run: nameOf(r),
+                started: <span className="app-t2">{stamp(r.occurredAt, timeZone)}</span>,
+                result: result(r),
+                task: <span className="app-t2">{r.task ?? ''}</span>,
+                cost: num.exactPrice(r.cost),
+              },
+            }))}
+          />
+        </div>
       </OnlyOn>
     </>
   );

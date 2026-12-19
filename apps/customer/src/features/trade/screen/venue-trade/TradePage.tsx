@@ -133,28 +133,34 @@ export function TradePage({
           </Listed>
           {cancel.said ? <PLine>{cancel.said}</PLine> : null}
         </Panel>
-        <OnlyOn on="laptop">
-          <Prices pairs={pairs} balances={account.balances.data?.value ?? null} onOpen={onOpen} />
+        <OnlyOn on="desktop">
+          <div>
+            <Prices pairs={pairs} balances={account.balances.data?.value ?? null} onOpen={onOpen} />
+          </div>
         </OnlyOn>
       </Col>
       <Col span={4} stack="col">
-        <OnlyOn on="laptop">
-          <Panel label={t('Buy, sell or convert')}>
-            <Row
-              size="card"
-              lead={<DrawnIcon name="swap" />}
-              name={t('Buy, sell or convert')}
-              sub={t('One sheet', { asset: PAY })}
-              trailing={
-                <Key variant="grey" data-testid="trade-open-card" onClick={() => onOpen()}>
-                  {t('Open')}
-                </Key>
-              }
-            />
-          </Panel>
+        <OnlyOn on="desktop">
+          <div>
+            <Panel label={t('Buy, sell or convert')}>
+              <Row
+                size="card"
+                lead={<DrawnIcon name="swap" />}
+                name={t('Buy, sell or convert')}
+                sub={t('One sheet', { asset: PAY })}
+                trailing={
+                  <Key variant="grey" data-testid="trade-open-card" onClick={() => onOpen()}>
+                    {t('Open')}
+                  </Key>
+                }
+              />
+            </Panel>
+          </div>
         </OnlyOn>
-        <OnlyOn on="laptop">
-          <TradingAccount owner={owner} account={account} />
+        <OnlyOn on="desktop">
+          <div>
+            <TradingAccount owner={owner} account={account} />
+          </div>
         </OnlyOn>
         <Conversions read={history} rows={conversions} />
         <Waiting rows={conversions} open={open} pairs={pairs} cancel={cancel} />
@@ -286,52 +292,56 @@ function Orders({ rows, cancel }: { rows: readonly Placed[]; cancel: Cancel }) {
   return (
     <>
       <OnlyOn on="phone">
-        <Rows label={t('Your orders')}>
-          {rows.map(({ order: o, placedAt }) => {
-            const press = key(o);
-            return (
-              <li key={idOf(o)}>
-                <Row
-                  lead={<Icon name={o.side === 'buy' ? 'deposit' : 'withdraw'} />}
-                  name={`${side(o)} ${amountWords(o, t)}`}
-                  sub={placedAt ? `${pairName(o.symbol)} · ${time(placedAt)}` : pairName(o.symbol)}
-                  note={press ? undefined : <Grey>{word(v, 'status', o.status)}</Grey>}
-                  trailing={press ?? undefined}
-                />
-              </li>
-            );
-          })}
-        </Rows>
+        <div>
+          <Rows label={t('Your orders')}>
+            {rows.map(({ order: o, placedAt }) => {
+              const press = key(o);
+              return (
+                <li key={idOf(o)}>
+                  <Row
+                    lead={<Icon name={o.side === 'buy' ? 'deposit' : 'withdraw'} />}
+                    name={`${side(o)} ${amountWords(o, t)}`}
+                    sub={placedAt ? `${pairName(o.symbol)} · ${time(placedAt)}` : pairName(o.symbol)}
+                    note={press ? undefined : <Grey>{word(v, 'status', o.status)}</Grey>}
+                    trailing={press ?? undefined}
+                  />
+                </li>
+              );
+            })}
+          </Rows>
+        </div>
       </OnlyOn>
-      <OnlyOn on="laptop">
-        <Table
-          label={t('Your orders')}
-          columns={[
-            { id: 'time', label: t('Time'), start: true },
-            { id: 'market', label: t('Market'), start: true },
-            { id: 'side', label: t('Side'), start: true },
-            { id: 'amount', label: t('Amount') },
-            { id: 'filled', label: t('Filled') },
-            { id: 'status', label: t('Status') },
-            { id: 'cancel', label: '' },
-          ]}
-          rows={rows.map(({ order: o, placedAt }) => ({
-            id: idOf(o),
-            cells: {
-              time: placedAt ? <span className="app-t2">{time(placedAt)}</span> : '—',
-              market: <TableMark mark={<Coin asset={o.symbol.split('-')[0] ?? o.symbol} />}>{pairName(o.symbol)}</TableMark>,
-              side: side(o),
-              amount: <span className="app-num">{amountWords(o, t)}</span>,
-              filled: <span className="app-num">{num.exact(o.filled)}</span>,
-              status: isOpen(o) ? (
-                <StatusWord tone="live">{word(v, 'status', o.status)}</StatusWord>
-              ) : (
-                <span className="app-t2">{word(v, 'status', o.status)}</span>
-              ),
-              cancel: key(o),
-            },
-          }))}
-        />
+      <OnlyOn on="desktop">
+        <div>
+          <Table
+            label={t('Your orders')}
+            columns={[
+              { id: 'time', label: t('Time'), start: true },
+              { id: 'market', label: t('Market'), start: true },
+              { id: 'side', label: t('Side'), start: true },
+              { id: 'amount', label: t('Amount') },
+              { id: 'filled', label: t('Filled') },
+              { id: 'status', label: t('Status') },
+              { id: 'cancel', label: '' },
+            ]}
+            rows={rows.map(({ order: o, placedAt }) => ({
+              id: idOf(o),
+              cells: {
+                time: placedAt ? <span className="app-t2">{time(placedAt)}</span> : '—',
+                market: <TableMark mark={<Coin asset={o.symbol.split('-')[0] ?? o.symbol} />}>{pairName(o.symbol)}</TableMark>,
+                side: side(o),
+                amount: <span className="app-num">{amountWords(o, t)}</span>,
+                filled: <span className="app-num">{num.exact(o.filled)}</span>,
+                status: isOpen(o) ? (
+                  <StatusWord tone="live">{word(v, 'status', o.status)}</StatusWord>
+                ) : (
+                  <span className="app-t2">{word(v, 'status', o.status)}</span>
+                ),
+                cancel: key(o),
+              },
+            }))}
+          />
+        </div>
       </OnlyOn>
     </>
   );
