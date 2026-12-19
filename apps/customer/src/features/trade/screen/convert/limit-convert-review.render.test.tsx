@@ -107,7 +107,7 @@ async function openReview() {
   await pass(800);
 }
 
-describe('A limit convert of money held here opens a review before anything is set aside', () => {
+describe('A limit convert of money held here opens a review before anything is set aside (project-state decision PR #5078)', () => {
   // Catches: the key on the form sets money aside at once; types and lint cannot see
   // which press reaches the service.
   it('shows what will be set aside and sends nothing, and Cancel sends nothing', async () => {

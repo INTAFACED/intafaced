@@ -494,7 +494,7 @@ describe('Flatten everything (J-derivatives-33)', () => {
   });
 });
 
-describe('one review before a flatten sends', () => {
+describe('one review before a flatten sends (project-state decision PR #5078)', () => {
   const closes = (run: ReturnType<typeof vi.fn<RunAction>>) => run.mock.calls.map((c) => c[0]).filter((i) => i.kind === 'place_order');
   const line = (symbol: string, name: string) =>
     review()?.querySelector(`[data-review-close="${symbol}"] [data-line="${name}"]`)?.getAttribute('data-value');

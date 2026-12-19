@@ -243,7 +243,7 @@ async function openReview() {
   await pass(800);
 }
 
-describe('A limit convert on the venue opens a review before anything is sent', () => {
+describe('A limit convert on the venue opens a review before anything is sent (project-state decision PR #5078)', () => {
   // Catches: the key on the form sends the order at once; types and lint cannot see
   // which press reaches the venue.
   it('shows the order and sends nothing, and Back sends nothing', async () => {

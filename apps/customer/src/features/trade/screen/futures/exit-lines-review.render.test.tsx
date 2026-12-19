@@ -150,7 +150,7 @@ async function confirm(name: 'Confirm move' | 'Confirm stop') {
   });
 }
 
-describe('one review before a dragged exit line sends', () => {
+describe('one review before a dragged exit line sends (project-state decision PR #5078)', () => {
   // Catches: letting go of a dragged line sending the new stop; nothing but a test sees that the send waits for a press.
   it('letting go sends nothing: the line stays a draft at the new price under a review, and Cancel puts it back', async () => {
     render([exit('stop_loss', '2900'), exit('take_profit', '3300')]);
