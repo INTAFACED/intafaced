@@ -879,7 +879,18 @@ function ActionMenu({ menu }: { menu: Menu }) {
     return item.words ? Math.min(4, subsequenceScore(plainLetters(item.words), typed) + 1) : 4;
   };
   const shown = typed && !menu.action ? items.filter((a) => score(a) < 4).sort((a, b) => score(a) - score(b)) : items;
-  const at = Math.min(menu.at, Math.max(0, shown.length - 1));
+  const follow = useRef<{ at: number; typed: string; id?: string }>({ at: menu.at, typed: menu.typed });
+  let at = Math.min(menu.at, Math.max(0, shown.length - 1));
+  const was = follow.current;
+  if (menu.at === was.at && menu.typed === was.typed && was.id !== undefined && shown[at]?.id !== was.id) {
+    const again = shown.findIndex((x) => x.id === was.id);
+    if (again >= 0) at = again;
+  }
+  follow.current = { at, typed: menu.typed, id: shown[at]?.id };
+  useWhenSet(at === menu.at ? null : at, (i) => {
+    const open = getUi().menu;
+    if (open) setUi({ menu: { ...open, at: i } });
+  });
   const chosen = menu.action ? all.find((a) => a.id === menu.action) : undefined;
 
   const attachInput = useCallback((el: HTMLInputElement | null) => {

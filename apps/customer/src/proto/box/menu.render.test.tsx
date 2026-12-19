@@ -176,6 +176,25 @@ describe('the action menu', () => {
     act(() => navigate(page));
   });
 
+  // Catches: the menu keeping its selection by place, so when a row above leaves, the next action slides under it
+  it('keeps the selected action itself when a row above it leaves the menu', () => {
+    const page = location.pathname;
+    act(() => openBox());
+    act(() => openMenu(BTC));
+    expect(names()[0]).toBe('Open Bitcoin');
+    press('ArrowDown');
+    const picked = names()[getUi().menu!.at];
+    act(() => navigate('/coin/BTC'));
+    act(() => setUi({ menu: { ...getUi().menu! } }));
+    expect(names()).not.toContain('Open Bitcoin');
+    const selected = rows()
+      .find((r) => r.getAttribute('aria-selected') === 'true')
+      ?.querySelector('b')?.textContent;
+    expect(selected).toBe(picked);
+    expect(names()[getUi().menu!.at]).toBe(picked);
+    act(() => navigate(page));
+  });
+
   // Catches: Tab leaving the menu
   it('keeps Tab inside the menu', () => {
     act(() => openBox());
