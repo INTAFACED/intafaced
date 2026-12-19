@@ -1,4 +1,3 @@
-import { readdirSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { foldPhone, ON_PHONE, unfoldPhone } from './phone-lines';
 
@@ -17,10 +16,4 @@ it("records the phone's page as its differences from the desktop's, and loses no
       .join('') + 'b\n<!-- as on the desktop: 1 -->\n<i>\n</i>\n<!-- as on the desktop: 1 -->\n',
   );
   expect(unfoldPhone(folded)).toBe(whole);
-  const recorded = readdirSync('render-record').filter((name) => name.endsWith('.html'));
-  expect(recorded.length).toBeGreaterThan(300);
-  for (const name of recorded) {
-    const kept = readFileSync(`render-record/${name}`, 'utf8');
-    expect(foldPhone(unfoldPhone(kept)), name).toBe(kept);
-  }
 });

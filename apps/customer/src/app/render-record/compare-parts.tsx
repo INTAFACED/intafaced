@@ -4,7 +4,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { rawCustomerText } from './customer-words';
 import { FROZEN, renderPart, type Part } from './harness';
 import { fileOf, STATES } from './parts';
-import { foldPhone } from './phone-lines';
+import { foldPhone, unfoldPhone } from './phone-lines';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.useFakeTimers({ toFake: ['Date'], now: FROZEN });
@@ -56,6 +56,7 @@ export function compareParts(k: number) {
       const drawn = `${lines(await renderPart(part as Part))}\n`;
       expect(rawCustomerText((part as Part).name, drawn), `${(part as Part).name} shows text no customer should read`).toEqual([]);
       const now = foldPhone(drawn);
+      expect(unfoldPhone(now) === drawn, `${(part as Part).name}: the phone's page can't be rebuilt from its recording`).toBe(true);
       const path = `${DIR}/${fileOf((part as Part).name)}`;
       if (RECORD && now.startsWith('<!-- never settled -->'))
         throw new Error(
