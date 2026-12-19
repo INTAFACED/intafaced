@@ -167,6 +167,21 @@ describe('the price card', () => {
     expect(find('.bx-chart-none')?.textContent).toBe('No chart for this range');
   });
 
+  // Catches: a grid line missing beside a price, or a fade that starts away from the line's highest point
+  it('draws one grid line for each price at its side, and starts the fade at the top of the line', async () => {
+    await show('bitcoin');
+    const heights = (selector: string) =>
+      [...document.querySelectorAll<HTMLElement>(`.bx ${selector}`)].map((x) => x.style.insetBlockStart);
+    expect(heights('.bx-chart-back i').length).toBeGreaterThan(1);
+    expect(heights('.bx-chart-back i')).toEqual(heights('.bx-chart-prices span'));
+    const tops = find('.bx-chart-line')!
+      .getAttribute('d')!
+      .slice(1)
+      .split('L')
+      .map((at) => Number(at.split(' ')[1]));
+    expect(find('.bx-chart-fade')!.style.getPropertyValue('--bx-peak')).toBe(`${Math.min(...tops)}%`);
+  });
+
   // Catches: a pointer that shows no price, shows it beside the times, or loads something
   it('puts a line, a point and the nearest price with its time under the pointer, and the times back after it', async () => {
     await show('bitcoin');

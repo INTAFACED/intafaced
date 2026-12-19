@@ -18,6 +18,7 @@ export type Plan = {
   cta: string;
   danger?: boolean;
   problem: string | null;
+  beside?: { text: string; hidden: string };
   wrong?: { takeProfit?: string; stopLoss?: string };
   fix?: { label: string; spec: FormSpec };
   done: { title: string; sub: string };
@@ -39,6 +40,21 @@ export type Closer = (symbol: string, part: 'half' | 'all', freed: Scaled, fee: 
 
 const usdc = (v: Scaled) => `${num.cents(str(v))} USDC`;
 const coins = (v: Scaled, coin: string) => `${num.coin(str(v))} ${coin}`;
+
+type Limit = { problem: string; beside: NonNullable<Plan['beside']> };
+const tooMuch = (place: 'Spot' | 'Futures' | 'You', figure: string): Limit =>
+  place === 'You'
+    ? { problem: `That is more than you have: ${figure}.`, beside: { text: `You have ${figure}`, hidden: 'More than you have' } }
+    : {
+        problem: `That is more than your ${place} account has: ${figure}.`,
+        beside: { text: `${place} has ${figure}`, hidden: `More than ${place} has` },
+      };
+const TOO_LITTLE_TO_CONVERT: Limit = {
+  problem: 'The least you can convert is 10 USDC worth.',
+  beside: { text: 'At least 10 USDC worth', hidden: 'At least 10 USDC worth' },
+};
+const orLimit = (problem: string | null, limit: Limit | null | false): Pick<Plan, 'problem' | 'beside'> =>
+  problem === null && limit ? limit : { problem };
 const NO_FEE: Line = { label: 'Fee, at most', value: 'shown here, the demo has none for this', tone: 'warn' };
 
 const unitPrice = (asset: string): Scaled | null => {
@@ -66,16 +82,10 @@ export function planOf(spec: FormSpec): Plan | null {
     const cost = pay + (fee ?? 0n);
     const short = buying && cost > spot;
     const missing = cost - spot;
-    const problem =
-      typed <= 0n
-        ? ''
-        : pay < n('10')
-          ? 'The least you can trade is 10 USDC.'
-          : short
-            ? `That is more than your Spot account has: ${usdc(spot)}.`
-            : !buying && get > held
-              ? `That is more than you have: ${coins(held, spec.coin)}.`
-              : null;
+    const refusal = orLimit(
+      typed <= 0n ? '' : pay < n('10') ? 'The least you can trade is 10 USDC.' : null,
+      short ? tooMuch('Spot', usdc(spot)) : !buying && get > held && tooMuch('You', coins(held, spec.coin)),
+    );
     const after = buying ? spot - cost : spot + pay - (fee ?? 0n);
     return {
       title: `${buying ? 'Buy' : 'Sell'} ${c.name}`,
@@ -93,7 +103,7 @@ export function planOf(spec: FormSpec): Plan | null {
         },
       ],
       cta: `${buying ? 'Buy' : 'Sell'} ${c.name}`,
-      problem,
+      ...refusal,
       fix:
         short && missing <= n(w.cash.futures)
           ? { label: `Move ${usdc(missing)} from Futures first`, spec: { form: 'move', from: 'futures', amount: str(missing) } }
@@ -245,7 +255,7 @@ export function planOf(spec: FormSpec): Plan | null {
       ],
       changes: [],
       cta: `Move ${num.coin(str(amount))} USDC`,
-      problem: amount <= 0n ? '' : amount > a ? `${name[spec.from]} has ${usdc(a)} free.` : null,
+      ...orLimit(amount <= 0n ? '' : null, amount > a && tooMuch(spec.from === 'spot' ? 'Spot' : 'Futures', usdc(a))),
       done: { title: `Moved ${num.coin(str(amount))} USDC to ${name[to]}`, sub: `You can use ${usdc(b + amount)} there` },
       commit: () => apply.move(spec.from, amount),
     };
@@ -290,14 +300,10 @@ export function planOf(spec: FormSpec): Plan | null {
       ],
       cta: `Withdraw ${num.coin(str(amount))} USDC`,
       danger: true,
-      problem:
-        amount <= 0n
-          ? ''
-          : amount < n('10')
-            ? 'The least you can withdraw is 10 USDC.'
-            : short
-              ? `That is more than your Spot account has: ${usdc(spot)}.`
-              : null,
+      ...orLimit(
+        amount <= 0n ? '' : amount < n('10') ? 'The least you can withdraw is 10 USDC.' : null,
+        short && tooMuch('Spot', usdc(spot)),
+      ),
       fix:
         short && missing <= n(w.cash.futures)
           ? { label: `Move ${usdc(missing)} from Futures first`, spec: { form: 'move', from: 'futures', amount: str(missing) } }
@@ -319,15 +325,8 @@ export function planOf(spec: FormSpec): Plan | null {
     const destNow = spec.to === 'USDC' ? n(w.cash.spot) : n(w.held[spec.to]);
     const short = give > avail;
     const same = spec.from === spec.to;
-    const problem = same
-      ? 'Pick two different assets.'
-      : give <= 0n
-        ? ''
-        : valueUsdc < n('10')
-          ? 'The least you can convert is 10 USDC worth.'
-          : short
-            ? `You have ${coins(avail, spec.from)} in Spot.`
-            : null;
+    const problem = same ? 'Pick two different assets.' : give <= 0n ? '' : null;
+    const little = valueUsdc < n('10');
     const rate = ratio(fromPrice, toPrice) ?? 0n;
     return {
       title: `Convert ${spec.from} to ${spec.to}`,
@@ -348,7 +347,7 @@ export function planOf(spec: FormSpec): Plan | null {
         { label: `${spec.to} in Spot`, before: coins(destNow, spec.to), after: coins(add(destNow, receive), spec.to) },
       ],
       cta: `Convert to ${spec.to}`,
-      problem,
+      ...orLimit(problem, little ? TOO_LITTLE_TO_CONVERT : short && tooMuch('You', coins(avail, spec.from))),
       done: {
         title: `Converted ${coins(give, spec.from)} to ${coins(receive, spec.to)}`,
         sub: `Fee included`,

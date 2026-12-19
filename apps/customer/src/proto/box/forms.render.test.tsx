@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FormSpec } from './actions';
 import { Box } from './Box';
 import { setMine } from './mine';
+import { planOf } from './plan';
+import { savePreferences } from '../../shared/preferences';
 import { getWorld } from './store';
 import { closeBox, editForm, getReviewPaintedAt, getUi, openBox, openForm, openMenu, setQuery, setUi } from './ui';
 
@@ -270,9 +272,7 @@ describe('forms and reviews in the box', () => {
   // Catches: an error standing under the form, or both protection errors at one field
   it('puts each error beside its own field', () => {
     show({ form: 'withdraw', amount: '99999999', method: 'bank' });
-    expect($('#bx-amount')!.closest('.bx-at')!.querySelector('[role="alert"]')!.textContent).toMatch(
-      /^That is more than your Spot account has: 2,500\.00 USDC\./,
-    );
+    expect($('#bx-amount')!.closest('.bx-at')!.querySelector('[role="alert"]')!.textContent).toBe('Spot has 2,500.00 USDC');
     act(() => closeBox(false));
     show({ form: 'protect', symbol: 'BTC-PERP', takeProfit: '70000', stopLoss: '65000' });
     const beside = (id: string) => $(id)!.closest('.bx-at')!.querySelector('[role="alert"]')!.textContent;
@@ -292,6 +292,32 @@ describe('forms and reviews in the box', () => {
     show({ form: 'convert', from: 'BTC', to: 'BTC', amount: '1' });
     expect($('#bx-to [role="alert"]')!.textContent).toBe('Pick two different assets.');
     expect($('#bx-amount')!.closest('.bx-at')!.querySelector('[role="alert"]')!.textContent).toBe('');
+  });
+
+  // Catches: a balance shown beside the field while balances are hidden, or the short text drifting from the card's full sentence
+  it('says the limit in short beside the field, in full on the card, and hides the figure with the balances', () => {
+    const cases: [FormSpec, string, string][] = [
+      [{ form: 'withdraw', amount: '9999', method: 'bank' }, 'Spot has 2,500.00 USDC', 'More than Spot has'],
+      [{ form: 'trade', side: 'buy', coin: 'BTC', amount: '9999' }, 'Spot has 2,500.00 USDC', 'More than Spot has'],
+      [{ form: 'trade', side: 'sell', coin: 'BTC', amount: '5' }, 'You have 0.2 BTC', 'More than you have'],
+      [{ form: 'move', from: 'futures', amount: '9999' }, 'Futures has 1,500.00 USDC', 'More than Futures has'],
+      [{ form: 'convert', from: 'BTC', to: 'USDC', amount: '5' }, 'You have 0.2 BTC', 'More than you have'],
+    ];
+    const said = () => $('#bx-form-error')!.textContent;
+    try {
+      for (const [spec, short, hidden] of cases) {
+        act(() => void savePreferences({ hideBalances: false }));
+        show(spec);
+        expect(said()).toBe(short);
+        const figure = short.split(/ ha(?:s|ve) /)[1]!;
+        expect(planOf(spec)!.problem).toMatch(new RegExp(`^That is more than .*: ${figure.replaceAll('.', '\\.')}\\.$`));
+        act(() => void savePreferences({ hideBalances: true }));
+        expect(said()).toBe(hidden);
+        act(() => closeBox(false));
+      }
+    } finally {
+      act(() => void savePreferences({ hideBalances: false }));
+    }
   });
 
   // Catches: ⌘↵ with something wrong passing in silence, shaking on every repeat, or going on

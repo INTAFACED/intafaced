@@ -1,4 +1,4 @@
-import { useId, useState, type PointerEvent } from 'react';
+import { useState, type CSSProperties, type PointerEvent } from 'react';
 import { Coin, Key } from '@intafaced/ui/app';
 import { num } from '../../data/figures';
 import { ratio, str, sub, type Scaled } from '../../data/decimal';
@@ -143,11 +143,13 @@ const decimalOrNull = (value: Scaled | null) => (value === null ? null : str(val
 
 function Chart({ line, range, name, tone }: { line: PriceLine; range: Range; name: string; tone: string }) {
   usePreferences();
-  const fill = useId();
   const [x, setX] = useState<number | null>(null);
   const { points, close } = line;
   const scale = scaleOf([...points.map((p) => p.price), ...(close === null ? [] : [close])]);
-  const path = points.map((p, i) => `${i ? 'L' : 'M'}${Math.round(placeOf(points, i) * 100) / 100} ${heightOf(scale, p.price)}`).join('');
+  const spots = points.map((p, i) => ({ across: Math.round(placeOf(points, i) * 100) / 100, down: heightOf(scale, p.price) }));
+  const path = `M${spots.map((s) => `${s.across} ${s.down}`).join('L')}`;
+  const outline = spots.map((s) => `${s.across}% ${s.down}%`).join();
+  const peak = Math.min(...spots.map((s) => s.down));
   const under = x === null ? null : nearestTo(points, x);
   const at = under === null ? 0 : placeOf(points, under);
   const closeAt = close === null ? 0 : heightOf(scale, close);
@@ -167,17 +169,16 @@ function Chart({ line, range, name, tone }: { line: PriceLine; range: Range; nam
         ))}
       </div>
       <div className="bx-plot" onPointerMove={follow} onPointerLeave={() => setX(null)}>
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          <defs>
-            <linearGradient id={fill} x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0" stopColor="currentColor" stopOpacity="0.22" />
-              <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-            </linearGradient>
-          </defs>
+        <div className="bx-chart-back" aria-hidden="true">
           {scale.ticks.map((t) => (
-            <line key={String(t)} className="bx-chart-grid" x1="0" x2="100" y1={heightOf(scale, t)} y2={heightOf(scale, t)} />
+            <i key={String(t)} style={{ insetBlockStart: `${heightOf(scale, t)}%` }} />
           ))}
-          <path d={`${path}L100 100L0 100Z`} fill={`url(#${fill})`} />
+          <div
+            className="bx-chart-fade"
+            style={{ clipPath: `polygon(${outline},100% 100%,0% 100%)`, '--bx-peak': `${peak}%` } as CSSProperties}
+          />
+        </div>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           {close !== null ? <line className="bx-chart-close" strokeDasharray="4 3" x1="0" x2="100" y1={closeAt} y2={closeAt} /> : null}
           <path className="bx-chart-line" d={path} />
           {under !== null ? <line className="bx-chart-rule" x1={at} x2={at} y1="0" y2="100" /> : null}
