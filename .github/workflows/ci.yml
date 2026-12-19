@@ -2327,7 +2327,7 @@ jobs:
   # Not on a pull request into a Volt layer branch (`volt/<template>`): no seal guards those; CI's own jobs do.
   seal-start:
     name: Start the seal
-    # No F2 survivors job: the tests-of-the-tests judge stopped with the proof bookkeeping (Nino, 19 Dec 2026, decision project-state#5117).
+    # No F2 survivors job: the tests-of-the-tests judge stopped with the proof bookkeeping (Nino, 19 Dec 2026, project-state decision PR #5117).
     # prettier-ignore
     needs: [changes, gates, tooling-tests, tooling-tests-main, tooling-targeted, rules, build, build-targeted, wire, test-full, test-targeted, rust-parts, rust-check, rust, rust-p99, phone-cold, ci-time, look, bug-test, merged, merge-seal]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !startsWith(github.base_ref, 'volt/') }}
