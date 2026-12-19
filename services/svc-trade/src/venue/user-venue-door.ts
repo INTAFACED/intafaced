@@ -2618,7 +2618,8 @@ export class UserVenueDoor {
     for (const holder of await this.deps.store.marketHolders(claim.holds.map((h) => h.market))) {
       if (!thisDraft(holder) && !(await this.settled(holder))) live.push(holder);
     }
-    const blocker = blockingHolder(claim, live, at);
+    if (live.length === 0) return null;
+    const blocker = blockingHolder(await this.pastOthers(venue, account, claim), live, at);
     const holder = blocker ?? live[0];
     const row = holder && (await this.deps.store.find(holder.userId, holder.businessKey));
     if (!holder || !row) return null;
