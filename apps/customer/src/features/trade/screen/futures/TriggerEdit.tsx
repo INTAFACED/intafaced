@@ -56,11 +56,13 @@ export function TriggerEdit({
           ? { tone: 'good', text: t(isStop ? 'Stop moved' : 'Target moved', { price: displayAmount(to) }), code: null }
           : moved.by === 'unfinished'
             ? { tone: 'bad', text: t('No answer'), code: null }
-            : {
-                tone: 'bad',
-                text: t(moved.by === 'door' ? 'Not moved' : 'Venue refused move', { detail: moved.message }),
-                code: moved.code,
-              },
+            : moved.by === 'unknown'
+              ? { tone: 'bad', text: t('Move unknown', { kind, price: displayAmount(moved.at) }), code: null }
+              : {
+                  tone: 'bad',
+                  text: t(moved.by === 'door' ? 'Not moved' : 'Venue refused move', { detail: moved.message }),
+                  code: moved.code,
+                },
       );
     } catch {
       setNote({ tone: 'bad', text: t('No answer'), code: null });

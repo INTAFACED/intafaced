@@ -30,6 +30,17 @@ describe('the trading keys act on the market of the chart, ladder or asset panel
     expect(panelMarket('perps-chart')).toBe('BTC-PERP');
     act(() => host.querySelector('[data-testid="perps-chart-2"]')!.dispatchEvent(new Event('pointerover', { bubbles: true })));
   }
+  async function confirmTheReview() {
+    await act(async () => void (await vi.advanceTimersByTimeAsync(4_000)));
+    const confirm = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Confirm flatten');
+    expect(confirm, 'the hold opened the review').toBeDefined();
+    expect(signed, 'the hold and its review send nothing').not.toHaveBeenCalled();
+    expect(legs()).toEqual([]);
+    await act(async () => {
+      confirm!.click();
+      await vi.advanceTimersByTimeAsync(100);
+    });
+  }
   async function holdF() {
     vi.useFakeTimers();
     try {
@@ -41,6 +52,7 @@ describe('the trading keys act on the market of the chart, ladder or asset panel
         window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF', key: 'f', bubbles: true }));
         await vi.advanceTimersByTimeAsync(0);
       });
+      await confirmTheReview();
     } finally {
       vi.useRealTimers();
     }
@@ -50,7 +62,7 @@ describe('the trading keys act on the market of the chart, ladder or asset panel
       (li) => `${li.getAttribute('data-leg')} ${li.getAttribute('data-symbol')}`,
     );
 
-  it('holding F over the ETH chart cancels and closes ETH alone; the BTC position and order are not touched', async () => {
+  it('holding F over the ETH chart, then confirming, cancels and closes ETH alone; the BTC position and order are not touched', async () => {
     signed.mockResolvedValue({ kind: 'rejected', reason: 'TEST: not sent on' });
     ethChartInUse();
     await holdF();
@@ -73,7 +85,7 @@ describe('the trading keys act on the market of the chart, ladder or asset panel
     ).toBe(true);
   });
 
-  it('holding the ETH ladder’s Flatten cancels and closes ETH alone, as F over it does; let go early, nothing is sent (#12900)', async () => {
+  it('holding the ETH ladder’s Flatten, then confirming, cancels and closes ETH alone, as F over it does; let go early, nothing is sent (#12900)', async () => {
     signed.mockResolvedValue({ kind: 'rejected', reason: 'TEST: not sent on' });
     mockState.positions = [mockState.positions[0]!, ethLong()];
     mockState.orders = [mockState.orders[0]!, ethOrder()];
@@ -87,7 +99,7 @@ describe('the trading keys act on the market of the chart, ladder or asset panel
     act(() => search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     act(() => search.blur());
     const flatten = () => host.querySelector<HTMLButtonElement>('[data-testid="perps-depth"] [data-testid="perps-book-flatten"]')!;
-    expect(flatten().getAttribute('aria-label')).toBe('Hold to close and cancel open on ETH-PERP');
+    expect(flatten().getAttribute('aria-label')).toBe('Hold to review closing everything on ETH-PERP');
     vi.useFakeTimers();
     try {
       await act(async () => {
@@ -106,6 +118,7 @@ describe('the trading keys act on the market of the chart, ladder or asset panel
         flatten().dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
         await vi.advanceTimersByTimeAsync(0);
       });
+      await confirmTheReview();
     } finally {
       vi.useRealTimers();
     }
@@ -120,7 +133,7 @@ describe('the trading keys act on the market of the chart, ladder or asset panel
     key({ key: '/', code: 'Slash', ctrlKey: true });
     press(document.querySelector('[data-testid="perps-shortcuts-tab-trading"]'));
     const line = [...document.querySelectorAll('[data-testid="perps-shortcuts"] .lo-kb-label')].map((el) => el.textContent);
-    expect(line).toContain('Hold to close and cancel open on ETH-PERP');
+    expect(line).toContain('Hold to review closing everything on ETH-PERP');
   });
 
   it('B over the ETH chart brings the ticket up on ETH, moving the desk there, and fills a market buy there', () => {

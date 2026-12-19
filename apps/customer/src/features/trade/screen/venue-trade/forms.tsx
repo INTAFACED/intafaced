@@ -121,6 +121,11 @@ function Notices({ trade, t, onDesk }: { trade: Trade; t: TradeCopy; onDesk: () 
           {conversion.message}
         </SheetNotice>
       ) : null}
+      {trade.limitReview.problem ? (
+        <SheetNotice role="alert" testId="cvt-limit-unread">
+          {trade.limitReview.problem}
+        </SheetNotice>
+      ) : null}
       {trade.move?.message ? (
         <SheetNotice role="status" testId="move-message">
           {trade.move.message}
@@ -381,6 +386,7 @@ export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => vo
   const quoteAsset = pair?.quote ?? PAY;
   const coin = marketName(pair?.base ?? to);
   const asking = conversion.quote.state === 'asking';
+  const pricing = trade.limitReview.stage === 'reading';
   const entry = useEntry({
     trade,
     label: t('Amount to convert'),
@@ -540,8 +546,8 @@ export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => vo
       action={
         trade.resting ? (
           trade.canRest ? (
-            <Key variant="lime" disabled={conversion.busy} aria-busy={conversion.busy || undefined} onClick={() => void trade.rest()}>
-              {conversion.busy ? vt('Placing') : vt('Place limit convert')}
+            <Key variant="lime" disabled={pricing} aria-busy={pricing || undefined} onClick={() => void trade.reviewLimit()}>
+              {pricing ? t('Getting a price') : vt('Review limit convert')}
             </Key>
           ) : null
         ) : trade.ready ? (
