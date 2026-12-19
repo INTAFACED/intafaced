@@ -25,6 +25,7 @@ import {
   type Thing,
 } from './actions';
 import { LOST, selectedIndex, type Held } from './selection';
+import { installDemoHooks } from './demo-hooks';
 import { actResult, normalizeAmountToken, often, search, takers, thingResult, type Result } from './search';
 import { n, startWorld, useWorld, type World } from './store';
 import { getMine, keepWord, setMine, useMine, wordFor, wordProblem } from './mine';
@@ -36,6 +37,7 @@ import {
   closeBox,
   closePageMenu,
   dismissHostError,
+  KEEP_SEARCH_MS,
   doAction,
   dropToast,
   editForm,
@@ -335,6 +337,11 @@ function List({ active }: { active: boolean }) {
     [query, widgets, groups],
   );
   const held = useRef<Held | null>(null);
+  if (!ui.open) {
+    if (held.current && held.current.closedAt === undefined) held.current = { ...held.current, closedAt: performance.now() };
+  } else if (held.current?.closedAt !== undefined) {
+    held.current = performance.now() - held.current.closedAt < KEEP_SEARCH_MS ? { ...held.current, closedAt: undefined } : null;
+  }
   const at = none ? -1 : selectedIndex(listed, ui.at, first, ui.open ? held.current : null);
   const lost = at === LOST;
   const targetAt = (i: number) => {
@@ -342,7 +349,7 @@ function List({ active }: { active: boolean }) {
     return t?.kind === 'coin' || t?.kind === 'position' || t?.kind === 'order';
   };
   held.current = !ui.open
-    ? null
+    ? held.current
     : lost
       ? { ...listed, key: held.current?.key ?? null, at: ui.at, targeted: true }
       : at >= 0
@@ -1703,6 +1710,7 @@ export function Box() {
     const end = beginWait();
     void startWorld()
       .then(() => {
+        installDemoHooks(window as Parameters<typeof installDemoHooks>[0]);
         warmBox();
       })
       .finally(end);

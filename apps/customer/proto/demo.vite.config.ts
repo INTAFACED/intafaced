@@ -63,6 +63,7 @@ function demo(): Plugin {
     transformIndexHtml: () => [
       { tag: 'script', children: `(${wallet.toString()})(${DEMO_NOW}, ${JSON.stringify(DEMO_WALLET)})`, injectTo: 'head-prepend' },
       { tag: 'script', children: `(${keepKeys.toString()})()`, injectTo: 'head-prepend' },
+      { tag: 'script', children: 'window.__demoWorld = true', injectTo: 'head-prepend' },
     ],
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {

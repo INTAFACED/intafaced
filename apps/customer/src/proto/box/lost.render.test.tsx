@@ -3,8 +3,9 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Box } from './Box';
+import { installDemoHooks, type DemoHooks } from './demo-hooks';
 import { apply, getWorld } from './store';
-import { closeBox, getUi, openBox, push, setQuery, setUi } from './ui';
+import { closeBox, getUi, KEEP_SEARCH_MS, openBox, push, setQuery, setUi } from './ui';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -47,6 +48,7 @@ describe('a selected market, position or order row that vanishes', () => {
     act(() => root.unmount());
     host.remove();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   // Catches: a neighbour inheriting the selection of a position row that closed, so Enter acts on something never chosen
@@ -82,5 +84,82 @@ describe('a selected market, position or order row that vanishes', () => {
     const review = host.ownerDocument.querySelector('.bx-review');
     expect(review?.querySelector('[role="alert"]')?.textContent).toBe('This position is no longer open. Nothing was sent.');
     expect(review?.querySelector('button')).toBeNull();
+  });
+
+  const options = () => [...host.ownerDocument.querySelectorAll<HTMLElement>('.bx [role="option"]')];
+  const selected = () => options().find((o) => o.getAttribute('aria-selected') === 'true')?.textContent ?? null;
+  const press = (key: KeyboardEventInit) =>
+    act(() => {
+      host.ownerDocument
+        .querySelector<HTMLInputElement>('.bx input')!
+        .dispatchEvent(new KeyboardEvent('keydown', { ...key, bubbles: true, cancelable: true }));
+    });
+
+  // Catches: the kept selection coming back as a position, so the row that took a closed position's place is selected on reopen
+  it('loses a position closed while the box was shut, on reopen within the keep time', () => {
+    act(() => openBox());
+    act(() => setQuery('btc'));
+    const position = options().findIndex((o) => /long/i.test(o.textContent ?? ''));
+    act(() => setUi({ at: position }));
+    expect(selected()).toMatch(/long/i);
+    act(() => closeBox(false));
+    act(() => apply.close('BTC-PERP', 'all', 0n, 0n));
+    act(() => openBox());
+    expect(getUi().query).toBe('btc');
+    expect(selected()).toBeNull();
+    for (const key of [{ key: 'Enter' }, { key: 'Enter', ctrlKey: true }, { key: 'k', ctrlKey: true }]) press(key);
+    expect(getUi().stack).toEqual([{ v: 'list' }]);
+    expect(getUi().menu).toBeNull();
+  });
+
+  // Catches: a kept selection landing on a new row that took its place, instead of staying on its own item
+  it('keeps the selected item itself across close and reopen, not its place in the list', () => {
+    getWorld().orders = [{ id: 'ord-1', symbol: 'BTC-PERP', coin: 'BTC', side: 'sell', price: '65000', amount: '0.1' }];
+    act(() => openBox());
+    act(() => setQuery('btc'));
+    const order = options().findIndex((o) => /waiting at/i.test(o.textContent ?? ''));
+    expect(order).toBeGreaterThan(-1);
+    act(() => setUi({ at: order }));
+    const was = selected();
+    act(() => closeBox(false));
+    act(() => apply.trade('buy', 'BTC', 1n, 1n, 0n));
+    getWorld().orders = [
+      { id: 'ord-0', symbol: 'BTC-PERP', coin: 'BTC', side: 'buy', price: '55000', amount: '0.2' },
+      ...getWorld().orders,
+    ];
+    act(() => openBox());
+    expect(selected()).toBe(was);
+  });
+
+  // Catches: a kept selection outliving the keep time
+  it('forgets the kept selection after the keep time', () => {
+    vi.useFakeTimers();
+    act(() => openBox());
+    act(() => setQuery('btc'));
+    act(() => setUi({ at: 1 }));
+    act(() => closeBox(false));
+    vi.advanceTimersByTime(KEEP_SEARCH_MS + 1_000);
+    act(() => openBox());
+    expect(getUi().query).toBe('');
+    expect(getUi().at).toBeNull();
+    vi.useRealTimers();
+  });
+});
+
+describe('the demo-only hooks for changes made elsewhere', () => {
+  // Catches: the hooks appearing outside the demo, or not changing the demo world
+  it('exist only when the demo page asks for them, and close a position or cancel an order', () => {
+    seed();
+    getWorld().orders = [{ id: 'ord-1', symbol: 'BTC-PERP', coin: 'BTC', side: 'sell', price: '65000', amount: '0.1' }];
+    const plain: { __demo?: DemoHooks } = {};
+    expect(installDemoHooks(plain)).toBe(false);
+    expect(plain.__demo).toBeUndefined();
+    const demo: { __demoWorld?: boolean; __demo?: DemoHooks } = { __demoWorld: true };
+    expect(installDemoHooks(demo)).toBe(true);
+    expect(demo.__demo!.closePosition('ETH-PERP')).toBeNull();
+    expect(demo.__demo!.closePosition()).toBe('BTC-PERP');
+    expect(getWorld().positions).toEqual([]);
+    expect(demo.__demo!.cancelOrder()).toBe('ord-1');
+    expect(getWorld().orders).toEqual([]);
   });
 });
