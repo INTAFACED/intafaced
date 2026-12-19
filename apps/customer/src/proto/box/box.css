@@ -5,6 +5,7 @@
   --bx-edge: color-mix(in srgb, var(--bx-text) var(--bx-share-edge), transparent);
   --bx-edge-on: color-mix(in srgb, var(--bx-text) var(--bx-share-edge-on), transparent);
   --bx-quiet: color-mix(in srgb, var(--bx-text) var(--bx-share-quiet), transparent);
+  --bx-hint: color-mix(in srgb, var(--bx-text) 40%, transparent);
   --bx-wrong: color-mix(in srgb, var(--bx-red) 60%, transparent);
   --bx-lift:
     inset 0 0 0 var(--app-hairline) var(--bx-hair), 0 var(--app-sp-5) var(--app-sp-7) color-mix(in srgb, var(--bx-shade) 30%, transparent);
@@ -235,8 +236,8 @@
   color: var(--app-text-1);
   outline: none;
 }
-.bx input::placeholder {
-  color: var(--app-text-3);
+.bx :is(input, textarea)::placeholder {
+  color: var(--bx-hint);
   font-weight: inherit;
   opacity: 1;
 }
@@ -678,6 +679,9 @@
   letter-spacing: var(--bx-track-result);
   color: var(--app-text-1);
   white-space: nowrap;
+}
+.bx-answer > svg {
+  color: var(--bx-hint);
 }
 .bx-answer :is(.bx-q, p:not(.bx-warn)) {
   color: var(--app-text-1);
