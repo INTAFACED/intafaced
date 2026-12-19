@@ -26,6 +26,8 @@ import { coolDownRouter } from './venue/cool-down-router.js';
 import type { VenueTradeLimits } from './venue/trade-limit.js';
 import { tradeLimitRouter } from './venue/trade-limit-router.js';
 import { venueOrderLabelsRouter } from './venue/order-labels-router.js';
+import { venueConvertRouter } from './venue/venue-convert-router.js';
+import type { VenueConverts } from './venue/venue-convert.js';
 import { entryExitsRouter } from './venue/entry-exits-router.js';
 import type { VenueEntryExits } from './venue/entry-exits.js';
 import type { UserVenueDoor } from './venue/user-venue-door.js';
@@ -922,7 +924,7 @@ export function createTradeRouter(
   riskAlerts?: VenueRiskAlerts | null,
   journal?: TradeJournalDeps | null,
   dailyLoss?: VenueDailyLossLimits | null,
-  venueDoor?: Pick<UserVenueDoor, 'orderLabelsOf'> | null,
+  venueDoor?: Pick<UserVenueDoor, 'orderLabelsOf' | 'withdrawUnsent' | 'orderByKey'> | null,
   profitLocks?: VenueProfitLocks | null,
   marginUse?: MarginUseWatch | null,
   entryExits?: VenueEntryExits | null,
@@ -930,6 +932,7 @@ export function createTradeRouter(
   coolDowns?: VenueCoolDowns | null,
   tradeLimits?: VenueTradeLimits | null,
   ownAgents?: OwnAgentsDoor | null,
+  venueConverts?: VenueConverts | null,
 ) {
   const placeAttempts = new PlaceAttemptBook();
   const lead = async <T>(fn: (desk: LeadDesk) => Promise<T>): Promise<T> => {
@@ -1010,6 +1013,7 @@ export function createTradeRouter(
     tradeLimit: tradeLimitRouter(tradeLimits),
     ownAgents: ownAgentsRouter(ownAgents),
     venueOrderLabels: venueOrderLabelsRouter(venueDoor),
+    venueConvert: venueConvertRouter(venueDoor, venueConverts),
     entryExits: entryExitsRouter(entryExits),
     health: publicProcedure.output(inlineSchema2).query(() => ({ ok: true, service: 'svc-trade' as const })),
 

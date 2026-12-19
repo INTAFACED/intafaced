@@ -270,6 +270,7 @@ function Failed({
   order,
   bound,
   balance,
+  cashStep,
 }: {
   testId: string;
   marks?: Record<`data-${string}`, string>;
@@ -278,6 +279,7 @@ function Failed({
   order: string | null;
   bound: { side: 'buy' | 'sell'; price: string; coin: string } | null;
   balance: string | null;
+  cashStep: string | null;
 }) {
   const { t } = venueTradeCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -288,7 +290,7 @@ function Failed({
         title={t('Order not filled')}
         state={at ? <StatusWord>{t('Not filled, {time}', { time: clockTime(Date.parse(at), timeZone) })}</StatusWord> : null}
       >
-        {t('Nothing changed')}
+        {cashStep ?? t('Nothing changed')}
       </Outcome>
       <div className="app-box">
         <SheetLines
@@ -316,6 +318,7 @@ export function useNotFilledStep(trade: Trade): StepParts {
   const refused = trade.conversion.notFilled;
   if (!refused) return { body: null, foot: null };
   const q = refused.quote;
+  const { sent } = refused;
   const free = q && !q.cashLeg ? freeOf(trade.balances, q.from) : null;
   return {
     body: (
@@ -323,9 +326,10 @@ export function useNotFilledStep(trade: Trade): StepParts {
         testId="cvt-message"
         at={refused.at}
         why={refused.detail}
-        order={q ? orderWords(q.side, q.from, q.to, q.spend, t) : null}
+        order={q ? orderWords(q.side, q.from, q.to, q.spend, t) : sent ? orderWords(sent.side, sent.from, sent.to, sent.amount, t) : null}
         bound={q ? { side: q.side, price: q.limitPrice, coin: marketName(q.side === 'buy' ? q.to : q.from) } : null}
         balance={q && free !== null ? inUnit(free, q.from) : null}
+        cashStep={refused.coinKept ? t('Coin kept', { coin: marketName(refused.coinKept) }) : null}
       />
     ),
     foot: foot(t('Try again'), trade.restart),
@@ -362,6 +366,8 @@ export function useReceiptStep(trade: Trade, owner: string, onDone: () => void):
   if (c.fills === 0) {
     const asked = trade.conversion.priced;
     const free = c.legs ? null : freeOf(trade.balances, c.from);
+    const cashLeg = c.legs?.cash;
+    const cashStep = !cashLeg ? null : 'coin' in cashLeg ? t('Coin kept', { coin: marketName(cashLeg.coin) }) : vt('Leg cash unread');
     return {
       body: (
         <Failed
@@ -372,6 +378,7 @@ export function useReceiptStep(trade: Trade, owner: string, onDone: () => void):
           order={asked ? orderWords(c.side, c.from, c.to, asked.spend, t) : null}
           bound={{ side: c.side, price: c.limitPrice, coin }}
           balance={free === null ? null : inUnit(free, c.from)}
+          cashStep={cashStep}
         />
       ),
       foot: foot(t('Try again'), trade.restart),

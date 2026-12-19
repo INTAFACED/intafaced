@@ -7,6 +7,7 @@ import {
   venueConvertQuoteSchema,
   venueConvertRouteSchema,
 } from '@intafaced/contracts/trade-venue-door';
+import { VENUE_CONVERT_SETTLE_UNANSWERED } from '@intafaced/contracts/trade-venue-convert-procedures';
 import type { ApiClient } from '../../shared/api';
 import { preparedAnswerSchema, submitAnswerSchema, type KeptSignature } from './venue-api';
 import type { DeskSigner } from './venue/session-signer';
@@ -33,6 +34,7 @@ export function venueConvertApi(api: ApiClient) {
     limit: (body: { owner: string; from: string; to: string; amount: string; price: string; limitKey: string; signer?: DeskSigner }) =>
       post('/limit', preparedAnswerSchema, body),
     submit: (actionKey: string, signature: KeptSignature) => post('/submit', submitAnswerSchema, { actionKey, signature }),
+    settleUnanswered: (actionKey: string) => api.call(VENUE_CONVERT_SETTLE_UNANSWERED, { actionKey }),
     history: (owner: string, signal?: AbortSignal) =>
       api.rest('/venue/convert/history', venueConvertHistorySchema, {
         query: { owner },

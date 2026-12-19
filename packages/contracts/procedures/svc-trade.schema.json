@@ -30175,6 +30175,70 @@
         }
       ]
     },
+    "trade.venueConvert.settleUnanswered": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "venueConvert.settleUnanswered",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:write",
+        "check": "venueTradeClear"
+      },
+      "refusals": {
+        "trade.user_venue_off": "SERVICE_UNAVAILABLE",
+        "trade.venue_request_invalid": "BAD_REQUEST",
+        "trade.venue_action_unknown": "NOT_FOUND"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "actionKey": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": ["actionKey"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": ["accepted", "waiting", "refused", "never_arrived"]
+          },
+          "detail": {
+            "type": ["string", "null"]
+          },
+          "coinKept": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["state", "detail", "coinKept"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "actionKey": "convert:0x1111111111111111111111111111111111111111:cq-test-0001"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "actionKey": 7
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {}
+        }
+      ]
+    },
     "trade.venueOrderLabels.list": {
       "service": "svc-trade",
       "module": "trade",

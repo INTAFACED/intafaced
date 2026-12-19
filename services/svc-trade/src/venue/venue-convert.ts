@@ -14,6 +14,7 @@ import {
 import { isCashCurrency } from '../convert/pairs.js';
 import { NO_CASH_LEG, type CashLegOffer, type CashLegPort } from '../convert/cash-leg-client.js';
 import type { BankCashLeg } from '@intafaced/contracts/bank-cash-leg-procedures';
+import type { venueConvertSettledSchema } from '@intafaced/contracts/trade-venue-convert-procedures';
 import { requireMarketSlippageCapBps } from '../spot/risk.js';
 import type { StoredVenueAction } from './prepared-action-store.js';
 import {
@@ -323,6 +324,8 @@ export interface Conversion {
   readonly venueLeg?: { readonly state: ConversionState; readonly paid: VenueAssetAmount; readonly received: VenueAssetAmount } | null;
 }
 
+export type VenueConvertSettled = z.infer<typeof venueConvertSettledSchema>;
+
 export interface VenueConvertDeps {
   readonly store: ConvertQuoteStore;
   readonly now: () => Date;
@@ -620,6 +623,28 @@ export class VenueConverts {
       if (parts.quoteId) this.assertFresh(await this.quoteOf(principal, parts.quoteId));
     }
     return door.submit(principal, key, signature, { convert: true });
+  }
+
+  async settleUnanswered(
+    door: Pick<UserVenueDoor, 'withdrawUnsent' | 'orderByKey'>,
+    principal: Principal,
+    actionKey: string,
+  ): Promise<VenueConvertSettled> {
+    const key = actionKey.trim();
+    const parts = partsOf(key);
+    if (!parts) return bad('actionKey must be the key a convert accept or limit convert answered');
+    const unsent = await door.withdrawUnsent(principal, key);
+    if (unsent === 'absent') return refuse(`no convert order under ${JSON.stringify(key)}`, 'trade.venue_action_unknown', 404);
+    const neverArrived = async (): Promise<VenueConvertSettled> => {
+      const quote = parts.quoteId ? await this.deps.store.get(principal.userId, parts.quoteId) : null;
+      return { state: 'never_arrived', detail: null, coinKept: quote?.cashLeg?.acceptedAt ? quote.cashLeg.coin : null };
+    };
+    if (unsent === 'withdrawn' || unsent === 'refused') return neverArrived();
+    const read = await door.orderByKey(principal, key);
+    if (read.state === 'accepted') return { state: 'accepted', detail: null, coinKept: null };
+    if (read.state !== 'refused') return { state: 'waiting', detail: null, coinKept: null };
+    const never = await neverArrived();
+    return read.refusal?.code === 'nonce_rejected' ? never : { ...never, state: 'refused', detail: read.refusal?.detail ?? null };
   }
 
   async history(door: UserVenueDoor, principal: Principal, owner: string): Promise<{ conversions: Conversion[]; asOf: Date | null }> {

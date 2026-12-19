@@ -69,6 +69,7 @@ const messages = {
   'Check again': 'Check again',
   Checking: 'Checking…',
   'Not on venue': 'The venue has no order with this id now. Nothing was sent again.',
+  'Never arrived': 'This order never reached the trading venue, and it can’t arrive any more',
   'Check failed': 'Couldn’t read the venue: {detail}. Nothing was sent again.',
   'New balances': 'Your trading account now',
   'Paused title': 'Instant buy is paused',
