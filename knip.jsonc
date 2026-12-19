@@ -31,6 +31,8 @@
         // Started by path: the codemods' oxlint plugins (jsPlugins) and the setup script runtime-safety.test.mjs runs.
         "tooling/lint/*-codemod-plugin.js",
         "tooling/scripts/setup-github.mjs",
+        // Started by hand: the trial box's copy check, which finds code shared with the reference app.
+        "tooling/scripts/copy-check.mjs",
         "*.{mjs,js,cjs,ts}",
       ],
       "project": ["tooling/**/*.{mjs,cjs,js,ts}", "*.{mjs,js,cjs,ts}", "!tooling/pay-sim/**"],
