@@ -12,8 +12,16 @@ test('a pull request runs only the critical flows it reaches; main runs the rest
     'J-cex-spot-01.pw.mjs',
     'J-cex-spot-01-hl-venue.pw.mjs',
   ]);
-  assert.deepEqual(prPick(['apps/customer/tests/real-app/J-bank-13.pw.mjs'], files('J-bank-13.pw.mjs')).files, ['J-bank-13.pw.mjs'], 'a journey file the change edits still runs');
-  assert.deepEqual(prPick(product, files('J-bank-13.pw.mjs'), { named: { files: ['J-bank-13.pw.mjs'] } }).files, ['J-bank-13.pw.mjs'], 'a journey its title names still runs');
+  assert.deepEqual(
+    prPick(['apps/customer/tests/real-app/J-bank-13.pw.mjs'], files('J-bank-13.pw.mjs')).files,
+    ['J-bank-13.pw.mjs'],
+    'a journey file the change edits still runs',
+  );
+  assert.deepEqual(
+    prPick(product, files('J-bank-13.pw.mjs'), { named: { files: ['J-bank-13.pw.mjs'] } }).files,
+    ['J-bank-13.pw.mjs'],
+    'a journey its title names still runs',
+  );
   assert.deepEqual(prPick(product, { mode: 'none', full: [], files: [] }).mode, 'none');
 });
 
@@ -29,10 +37,12 @@ test('PR_JOURNEYS=all brings every reached journey back on pull requests', () =>
 
 test('the critical list names twelve journeys, each id read from its file names', () => {
   assert.equal(CRITICAL.size, 12);
-  assert.deepEqual(['J-cex-spot-01-hl-venue.pw.mjs', 'J-home-ia-01.pw.mjs', 'apps/customer/tests/real-app/J-wallet-26.pw.mjs'].map(journeyOf), [
-    'J-cex-spot-01',
-    'J-home-ia-01',
-    'J-wallet-26',
-  ]);
-  assert.ok(CANARY.some((f) => CRITICAL.has(journeyOf(f))), 'the canary keeps a critical flow');
+  assert.deepEqual(
+    ['J-cex-spot-01-hl-venue.pw.mjs', 'J-home-ia-01.pw.mjs', 'apps/customer/tests/real-app/J-wallet-26.pw.mjs'].map(journeyOf),
+    ['J-cex-spot-01', 'J-home-ia-01', 'J-wallet-26'],
+  );
+  assert.ok(
+    CANARY.some((f) => CRITICAL.has(journeyOf(f))),
+    'the canary keeps a critical flow',
+  );
 });
