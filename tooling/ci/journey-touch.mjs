@@ -447,9 +447,6 @@ export function pullPick(paths, touch, opts = {}) {
   return { ...pick, files: files.length ? files : CANARY.filter((f) => opts.reach.journeyFiles.has(f)) };
 }
 
-// A pull request runs browser journeys only for the critical flows it reaches; main runs every launch journey after the merge
-// and reverts what breaks one (Nino, 19 Dec 2026, project-state#5091). Sign-in, deposit, withdraw, placing, cancelling and
-// flattening an order, balances. The journey files a change edits, and those its title names, still run.
 export const CRITICAL = new Set([
   'J-identity-01',
   'J-identity-02',
@@ -467,7 +464,7 @@ export const CRITICAL = new Set([
 export const journeyOf = (file) => /^(J-[a-z][\w-]*?-\d+)(?![\d])/.exec(String(file).split('/').pop())?.[1] ?? null;
 export function prPick(paths, touch, opts = {}) {
   const pick = pullPick(paths, touch, opts);
-  if (pick.mode !== 'files') return pick;
+  if (pick.mode !== 'files' || process.env.PR_JOURNEYS === 'all') return pick;
   const own = new Set([...(paths ?? [])].map(pathKind).flatMap((k) => (k.kind === 'file' ? [k.file] : [])));
   const named = new Set(opts.named?.files ?? []);
   const files = pick.files.filter((f) => CRITICAL.has(journeyOf(f)) || own.has(f) || named.has(f));

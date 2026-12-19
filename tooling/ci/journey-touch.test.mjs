@@ -6,8 +6,6 @@ import { dirname, join, normalize, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   CANARY,
-  CRITICAL,
-  journeyOf,
   DOCS_READ,
   FACTORY_SCRIPTS,
   HELPER,
@@ -48,7 +46,7 @@ import {
 import { mapChosenAt } from './journey-seal.mjs';
 import { JOURNEYS_WORKFLOW, JOURNEY_TEST, isSharedSetup, judgeTouchedRun, sealPull } from './journey-seal.mjs';
 import { headWanted, importTargets, isTest, reachSelect } from './journey-reach-map.mjs';
-const LATER = 'project-state#5091: a pull request runs only the critical flows it reaches; this journey runs on main after the merge';
+process.env.PR_JOURNEYS = 'all';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const REPO = 'INTAFACED/intafaced';
@@ -745,7 +743,8 @@ test('planted 4 (theo-01 part 2): a named stack-file pull request seals on the l
   assert.equal(good.ok, true, good.lines.join('\n'));
   assert.match(good.lines.join('\n'), /journey file\(s\) using them/);
   const short = await seal({ ...opts, reports: { 1: { states, ran: ran.slice(0, 2) } }, verdict: async () => clean });
-  assert.equal(short.ok, true, LATER);
+  assert.equal(short.ok, false, 'a run without the importer is held');
+  assert.match(short.lines.join('\n'), /ran J-wallet-05\.pw\.mjs/);
   const broke = await seal({ ...opts, reports: { 1: { states, ran } }, verdict: async () => red('J-wallet-05#1') });
   assert.equal(broke.ok, false, 'the stack change breaking an importer holds it');
   const blind = await seal({
@@ -785,7 +784,7 @@ test('planted 4 (theo-01 part 2): a named stack-file pull request seals on the l
       reports: { 1: { states: {}, ran: r } },
       verdict: async () => clean,
     });
-  assert.equal((await asRevert(ran.slice(0, 2))).ok, true, LATER);
+  assert.equal((await asRevert(ran.slice(0, 2))).ok, false, 'a revert of shared setup is held to what its run was given');
   assert.equal((await asRevert(ran)).ok, true, 'and seals once it ran');
 });
 
@@ -879,7 +878,7 @@ test('planted 6: a named helper or stack change seals on its list, and is held w
   const good = await seal({ ...helper, reports: { 1: { states, ran } }, verdict: partial });
   assert.equal(good.ok, true, good.lines.join('\n'));
   const short = await seal({ ...helper, reports: { 1: { states, ran: ran.slice(0, 2) } }, verdict: async () => clean });
-  assert.equal(short.ok, true, LATER);
+  assert.equal(short.ok, false, 'a run without an importer is held');
   const broke = await seal({ ...helper, reports: { 1: { states, ran } }, verdict: async () => red('J-cex-spot-03#1') });
   assert.equal(broke.ok, false, 'breaking an importer holds it');
   const stack = { title, files: [...product, STACK_CANARY], runs: [run(1)], io };
@@ -957,7 +956,8 @@ test('planted 5: a named build changing a root deploy file seals on its list, an
   const good = await seal({ ...opts, reports: { 1: { states, ran } }, verdict: async () => clean });
   assert.equal(good.ok, true, good.lines.join('\n'));
   const short = await seal({ ...opts, reports: { 1: { states, ran: ran.slice(0, 2) } }, verdict: async () => clean });
-  assert.equal(short.ok, true, LATER);
+  assert.equal(short.ok, false, 'a run without the journey reading the compose file is held');
+  assert.match(short.lines.join('\n'), /ran J-home-ia-11\.pw\.mjs/);
   const broke = await seal({ ...opts, reports: { 1: { states, ran } }, verdict: async () => red('J-home-ia-11#1') });
   assert.equal(broke.ok, false, 'breaking the journey that reads it holds it');
   const short4 = async () => ({ ...clean, missing: ['J-bank-14.pw.mjs'] });
@@ -1038,8 +1038,8 @@ test('--json --files-from: a pull request file list, judged against this checkou
   const product = run(['services/svc-bank/src/a.ts']);
   assert.deepEqual(
     [product.mode, product.files],
-    ['files', CANARY.filter((f) => CRITICAL.has(journeyOf(f))).sort()],
-    'product code, no map: the critical flows of its bounded set (project-state#5091), never the full suite',
+    ['files', [...CANARY].sort()],
+    'product code, no map: its bounded set, never the full suite',
   );
   assert.match(product.bounded, /main's full run after the merge judges the rest/);
   const files = run(['.github/workflows/ci.yml', 'apps/customer/tests/real-app/J-bank-13.pw.mjs']);

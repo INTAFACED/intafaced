@@ -54,7 +54,7 @@ import {
   sealLines,
 } from './journey-seal.mjs';
 import { redRunOf } from './journeys-revert.mjs';
-const LATER = 'project-state#5091: a pull request runs only the critical flows it reaches; this journey runs on main after the merge';
+process.env.PR_JOURNEYS = 'all';
 
 const REPO = 'INTAFACED/intafaced';
 const HEAD = 'a'.repeat(40);
@@ -873,7 +873,9 @@ test('sealPull holds a pull request to every reached journey without stripping b
     belowBrowser: new Set(['J-charts-desk-06']),
   });
   const missingBelow = await sealPull({ repo: REPO, number: 8, sha: HEAD, io: reachedIo([...CANARY]) });
-  assert.equal(missingBelow.ok, true, LATER);
+  assert.equal(missingBelow.ok, false, 'a reached belowBrowser journey omitted from the run must fail the seal');
+  assert.match(missingBelow.lines.join('\n'), /J-charts-desk-06\.pw\.mjs/);
+  assert.doesNotMatch(missingBelow.lines.join('\n'), /J-wallet-01\.pw\.mjs/);
   const ranBelow = await sealPull({ repo: REPO, number: 8, sha: HEAD, io: reachedIo(['J-charts-desk-06.pw.mjs', ...CANARY]) });
   assert.equal(ranBelow.ok, true, ranBelow.lines.join('\n'));
 });
