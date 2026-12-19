@@ -1074,8 +1074,9 @@ select.app-field__in {
 
 /* ══ phone ══ */
 @media (max-width: 1023.98px) {
+  /* a closed phone tab: the column rules of other sheets (parts-money.css) would draw it again */
   .app-stack[hidden] {
-    display: none;
+    display: none !important;
   }
   .app-link {
     min-block-size: var(--app-hit);
