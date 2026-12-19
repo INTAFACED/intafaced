@@ -390,6 +390,7 @@ function useNumberSigns(held: boolean): boolean {
 const FIVE = 5;
 function List({ active }: { active: boolean }) {
   const ui = useUi();
+  const path = useLocation();
   const w = useWorld();
   const { hideBalances } = usePreferences();
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -497,6 +498,23 @@ function List({ active }: { active: boolean }) {
   }, [groups, first]);
 
   const grow = () => setUi({ grown: true, at: null });
+  const choose = (i: number, more: { grown?: boolean } = {}) => {
+    const t = thingAt(i);
+    held.current = { ...listed, key: listed.keys[i] ?? null, at: i, targeted: targetAt(i), thing: t ? thingId(t) : null };
+    setUi({ at: i, ...more });
+  };
+  const growToFirst = () => {
+    held.current = null;
+    setUi({ grown: true, at: first });
+  };
+  const chooseAndGrow = (i: number) => {
+    if (!small) return choose(i);
+    if (at < first) return growToFirst();
+    const full = groupsOf(query, ui.context, left, path).flatMap((g) => g.rows);
+    const same = full.findIndex((r) => r.id === rows[i - first]?.id);
+    held.current = null;
+    setUi({ grown: true, at: first + Math.max(0, same) });
+  };
   const go = () => {
     if (lost) return;
     if (none) grow();
@@ -562,12 +580,11 @@ function List({ active }: { active: boolean }) {
       if (!groupStarts.length) return;
       if (e.key === 'ArrowDown') {
         const nextGroup = groupStarts.find((start) => start > at);
-        if (nextGroup !== undefined) setUi({ at: nextGroup, ...(small ? { grown: true } : {}) });
-        else setUi({ at: count - 1, ...(small ? { grown: true } : {}) });
+        chooseAndGrow(nextGroup ?? count - 1);
       } else {
         const prevGroup = [...groupStarts].reverse().find((start) => start < at);
-        if (prevGroup !== undefined) setUi({ at: prevGroup });
-        else if (first > 0) setUi({ at: 0 });
+        if (prevGroup !== undefined) choose(prevGroup);
+        else if (first > 0) choose(0);
       }
       return;
     }
@@ -575,8 +592,8 @@ function List({ active }: { active: boolean }) {
     if (e.altKey && !mod && !e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault();
       if (lost || count <= first) return;
-      if (e.key === 'ArrowDown') setUi({ at: Math.min(count - 1, (at < first ? first - 1 : at) + FIVE) });
-      else if (at >= first) setUi({ at: Math.max(first, at - FIVE) });
+      if (e.key === 'ArrowDown') choose(Math.min(count - 1, (at < first ? first - 1 : at) + FIVE));
+      else if (at >= first) choose(Math.max(first, at - FIVE));
       return;
     }
 
@@ -605,8 +622,8 @@ function List({ active }: { active: boolean }) {
     const move = (to: number, expand = false) => {
       e.preventDefault();
       if (!count) return;
-      const clamped = Math.max(0, Math.min(count - 1, to));
-      setUi({ at: clamped, ...(expand && small ? { grown: true } : {}) });
+      if (expand && small) growToFirst();
+      else choose(Math.max(0, Math.min(count - 1, to)));
     };
 
     const atTop = none || (!lost && at <= first);
@@ -624,7 +641,7 @@ function List({ active }: { active: boolean }) {
       else if (at + 1 < count) move(at + 1);
       else if (small) {
         e.preventDefault();
-        setUi({ grown: true, at: first });
+        growToFirst();
       } else e.preventDefault();
     } else if (e.key === 'ArrowUp') {
       if (none || lost) move(0);
@@ -704,7 +721,7 @@ function List({ active }: { active: boolean }) {
                 onClick={() => pick(thingResult(t))}
                 onContextMenu={(e) => {
                   e.preventDefault();
-                  setUi({ at: i });
+                  choose(i);
                   openMenu(t);
                 }}
               >
@@ -740,7 +757,7 @@ function List({ active }: { active: boolean }) {
                 'aria-selected': at === i,
                 'aria-posinset': i + 1,
                 'aria-setsize': count,
-                onClick: () => (isPhone ? pick(r) : setUi({ at: i })),
+                onClick: () => (isPhone ? pick(r) : choose(i)),
                 onDoubleClick: () => (at === i && fields.count ? fields.run() : pick(r)),
               } as const;
               if (r.card && gi === 0 && ri === 0) {
@@ -772,7 +789,7 @@ function List({ active }: { active: boolean }) {
                     onContextMenu={(e) => {
                       e.preventDefault();
                       if (!t) return;
-                      setUi({ at: i });
+                      choose(i);
                       openMenu(t);
                     }}
                   >
@@ -788,7 +805,7 @@ function List({ active }: { active: boolean }) {
                   onContextMenu={(e) => {
                     e.preventDefault();
                     if (!t) return;
-                    setUi({ at: i });
+                    choose(i);
                     openMenu(t, r.kind === 'act' ? r.action : undefined);
                   }}
                 >
@@ -808,7 +825,7 @@ function List({ active }: { active: boolean }) {
                       aria-label={`What you can do with ${nameOf(t)}`}
                       onClick={(e) => {
                         e.stopPropagation();
-                        setUi({ at: i, grown: ui.query === '' });
+                        choose(i, { grown: ui.query === '' });
                         openMenu(t, r.kind === 'act' ? r.action : undefined);
                       }}
                     >
