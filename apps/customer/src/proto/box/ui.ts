@@ -285,12 +285,18 @@ export function openBox(typed = '', view?: View) {
   }
 }
 
+export const LEFT_OPEN_MS = 10 * 60_000;
+let leftAt = 0;
+export const leftOpen = (): FormSpec | null => (ui.left && performance.now() - leftAt < LEFT_OPEN_MS ? ui.left : null);
+
 export function closeBox(restore = true) {
   navToken += 1;
   resetReviewPaint();
   if (ui.open) keptSearch = { query: ui.query, at: ui.at, grown: ui.grown, closedAt: performance.now() };
   const now = top();
-  const left = (now.v === 'form' || now.v === 'review') && needsAmount(now.spec) && hasDraftInput(now.spec) ? now.spec : ui.left;
+  const leaving = (now.v === 'form' || now.v === 'review') && needsAmount(now.spec) && hasDraftInput(now.spec);
+  if (leaving) leftAt = performance.now();
+  const left = leaving ? now.spec : leftOpen();
   if (portalEl) {
     delete portalEl.dataset.open;
     portalEl.inert = true;

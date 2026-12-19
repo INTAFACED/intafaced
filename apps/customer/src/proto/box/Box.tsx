@@ -56,6 +56,7 @@ import {
   runInlineAction,
   say,
   setQuery,
+  leftOpen,
   listenForKeys,
   restPointer,
   isRecalling,
@@ -344,7 +345,8 @@ function List({ active }: { active: boolean }) {
   const small = ui.query === '' && !ui.grown && !ui.menu;
   const phone = useMediaQuery('(max-width: 767px)');
   const widgets = useWidgets(empty);
-  const groups = useGroups(query, ui.context, ui.left, small, widgets);
+  const left = leftOpen();
+  const groups = useGroups(query, ui.context, left, small, widgets);
   const rows = groups.flatMap((g) => g.rows);
   const first = widgets.length;
   const count = first + rows.length;
@@ -523,7 +525,7 @@ function List({ active }: { active: boolean }) {
     }
   };
 
-  const plan = ui.left && planOf(ui.left);
+  const plan = left && planOf(left);
   let index = first;
   return (
     <>
