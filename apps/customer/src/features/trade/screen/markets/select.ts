@@ -1,12 +1,10 @@
-import { SCALE } from '@intafaced/money-math';
-import { fmtAmount, fmtPct, fmtPrice, num, type Decimal, type MarketRow as MarketData, type TickerRow } from '../../../../data';
+import { fmtAmount, fmtPct, marketName, num, type Decimal, type MarketRow as MarketData, type TickerRow } from '../../../../data';
 import { add, compareDecimal, dec, ratio, signOf, str, sub } from '../../../../data/decimal';
 import { normalizePair } from '../../../../app/navigation';
 
 export type TickerMap = Record<string, TickerRow> | undefined;
 
-export type MarketColumn = 'name' | 'price' | 'change' | 'spark' | 'range' | 'volume' | 'action';
-export const ALL_COLUMNS: readonly MarketColumn[] = ['name', 'price', 'change', 'spark', 'range', 'volume', 'action'];
+export type FavoriteControl = { on: boolean; onToggle: () => void } | { signInHref: string };
 
 export type Mode = 'simple' | 'pro';
 export type Tab = 'favorites' | 'all' | 'spot' | 'perps';
@@ -26,13 +24,6 @@ function byDecimal(a: Decimal | null | undefined, b: Decimal | null | undefined,
   return dir === 'asc' ? order : -order;
 }
 
-export function nextSort(current: Sort | null, key: SortKey): Sort | null {
-  const first: SortDir = key === 'name' ? 'asc' : 'desc';
-  const second: SortDir = first === 'asc' ? 'desc' : 'asc';
-  if (!current || current.key !== key) return { key, dir: first };
-  return current.dir === first ? { key, dir: second } : null;
-}
-
 export interface FilterState {
   tab: Tab;
   chip: Chip;
@@ -46,6 +37,7 @@ export interface Entry {
   market: MarketData;
   ticker: TickerRow | undefined;
   perp?: PerpFacts;
+  readsLikeAnother?: boolean;
 }
 
 export interface PerpFacts {
@@ -78,7 +70,8 @@ export function interestText(market: MarketData, perp: PerpFacts | undefined): s
   return num.volume(value, market.quote);
 }
 
-export const displayName = (entry: Entry) => (entry.perp ? `${entry.market.base}-PERP` : `${entry.market.base}/${entry.market.quote}`);
+export const baseName = (entry: Entry) => (entry.readsLikeAnother ? entry.market.base : marketName(entry.market.base));
+export const displayName = (entry: Entry) => `${baseName(entry)}${entry.perp ? '-PERP' : `/${entry.market.quote}`}`;
 
 export function byVolume(entries: readonly Entry[]): Entry[] {
   const sorted = [...entries].sort((a, b) => byDecimal(a.ticker?.quoteVolume24h, b.ticker?.quoteVolume24h, 'desc'));
@@ -184,8 +177,10 @@ export interface Card {
 
 export function marketTarget(market: MarketData, mode: Mode, isHidden: (path: string) => boolean, signedIn = true): string | null {
   const desk = `/trade/spot/${normalizePair(market.symbol)}`;
-  if (market.venue) return isHidden(desk) ? null : desk;
-  if (mode === 'simple' && signedIn && !isHidden('/coin/:asset')) return `/coin/${encodeURIComponent(market.base)}`;
+  const simpleBuys = !market.venue || (market.quote === 'USDC' && !market.limitOnly);
+  if (!simpleBuys) return isHidden(desk) ? null : desk;
+  const coin = `/coin/${encodeURIComponent(market.base)}${market.venue ? `?quote=${encodeURIComponent(market.quote)}` : ''}`;
+  if (mode === 'simple' && signedIn && !isHidden('/coin/:asset')) return coin;
   if (mode === 'simple' && !isHidden('/trade/buy')) return `/trade/buy?asset=${encodeURIComponent(market.base)}`;
   return isHidden(desk) ? null : desk;
 }
@@ -195,38 +190,10 @@ export function entryTarget(entry: Entry, mode: Mode, isHidden: (path: string) =
   return isHidden('/trade/futures') ? null : `/trade/futures/${encodeURIComponent(entry.market.symbol)}`;
 }
 
-function displayTick(tickSize: Decimal | null | undefined, value: Decimal | null | undefined): Decimal | null | undefined {
-  const tickPlaces = tickSize?.includes('.') ? tickSize.split('.')[1]!.replace(/0+$/, '').length : 0;
-  const text = value?.replace(/^-/, '') ?? '';
-  if (!/^\d+(\.\d+)?$/.test(text)) return tickSize;
-  const [whole = '0', fraction = ''] = text.split('.');
-  const wholeDigits = whole.replace(/^0+/, '').length;
-  const sig = wholeDigits > 0 ? Math.max(2, 6 - wholeDigits) : (fraction.match(/^0*/)?.[0].length ?? 0) + 4;
-  const places = tickSize ? Math.min(tickPlaces, sig) : sig;
-  return places === 0 ? '1' : `0.${'0'.repeat(places - 1)}1`;
-}
-
-export function priceText(market: MarketData, value: Decimal | null | undefined): string {
-  const price = fmtPrice(value, displayTick(market.tickSize, value));
-  if (price === '—') return price;
-  return market.quote === 'USD' ? `$${price}` : `${price} ${market.quote}`;
-}
-
 export function volumeText(market: MarketData, ticker: TickerRow | undefined): string {
   const value = ticker?.quoteVolume24h ?? null;
   if (dec(value) === null) return '—';
   return num.volume(value, market.quote);
-}
-
-export function rangePosition(ticker: TickerRow | undefined): number | null {
-  const low = dec(ticker?.low24h);
-  const high = dec(ticker?.high24h);
-  const last = dec(ticker?.last);
-  if (low === null || high === null || last === null || high <= low) return null;
-  const clamped = last < low ? low : last > high ? high : last;
-  const share = ratio(clamped - low, high - low);
-  if (share === null) return null;
-  return Number((share * 10000n) / SCALE) / 100;
 }
 
 export function spreadRatio(ticker: TickerRow | undefined): Decimal | null {

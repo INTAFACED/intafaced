@@ -12,7 +12,7 @@ import type { StrategyDraft } from './repository.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SERVICE = join(HERE, '../..');
-const SCHEMA = `qbe_${process.pid}_${Date.now().toString(36)}`;
+const SCHEMA = `qbe_${process.pid}_${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
 
 const ACCOUNT_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const ACCOUNT_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';

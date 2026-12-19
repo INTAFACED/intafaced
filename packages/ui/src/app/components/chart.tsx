@@ -1,4 +1,4 @@
-import { useId, useState, type PointerEvent, type ReactNode } from 'react';
+import { useId, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { amountText } from '../amount.js';
 import { walk } from '../walk.js';
 
@@ -38,18 +38,23 @@ export function Chart({
   decimals = 2,
   label,
   side,
+  inspect,
   onScrub,
 }: {
   data: ChartData;
   decimals?: number;
   label: string;
   side?: (value: string) => ReactNode;
+  inspect?: (value: string) => string;
   onScrub?: (point: ChartPoint | null) => void;
 }) {
   const gid = useId();
-  const [at, setAt] = useState<number | null>(null);
+  const [index, setAt] = useState<number | null>(null);
   const { points, ys, quiet } = plotted(data, decimals);
-  if (points.length < 2) return <div className="app-chart app-chart--quiet" role="img" aria-label={label} />;
+  const end = points.length - 1;
+  const at = index === null ? null : Math.min(end, index);
+  const current = points[at ?? end];
+  if (!current || points.length < 2) return <div className="app-chart app-chart--quiet" role="img" aria-label={label} />;
   const lo = Math.min(...ys);
   const hi = Math.max(...ys);
   const y = (v: number) => (hi === lo ? H / 2 : PAD + (1 - (v - lo) / (hi - lo)) * (H - PAD * 2));
@@ -57,7 +62,7 @@ export function Chart({
   const d = ys.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
   const first = ys[0] ?? 0;
   const last = ys[ys.length - 1] ?? 0;
-  const trend = quiet ? 'app-chart--quiet' : last >= first ? 'app-chart--gain' : 'app-chart--loss';
+  const trend = quiet ? 'app-chart--quiet' : last === first ? 'app-chart--flat' : last > first ? 'app-chart--gain' : 'app-chart--loss';
 
   const move = (e: PointerEvent<HTMLDivElement>) => {
     if (quiet) return;
@@ -73,12 +78,50 @@ export function Chart({
   const marks = side ? roundValues(lo, hi) : [];
   const shown = at === null ? null : points[at];
   const left = at === null ? 0 : (at / (points.length - 1)) * 100;
+  const traceStyle: (CSSProperties & { '--cursor': string }) | undefined = inspect && shown ? { '--cursor': left + '%' } : undefined;
   const top = at === null ? 0 : y(ys[at] ?? 0);
 
   return (
     <div
       className={`app-chart ${trend}`}
-      role="img"
+      role={inspect ? 'slider' : 'img'}
+      tabIndex={inspect ? 0 : undefined}
+      aria-valuemin={inspect ? 0 : undefined}
+      aria-valuemax={inspect ? end : undefined}
+      aria-valuenow={inspect ? (at ?? end) : undefined}
+      aria-valuetext={inspect ? inspect(current.value) + ' ' + current.at : undefined}
+      onKeyDown={
+        inspect
+          ? (event) => {
+              const cursor = at ?? end;
+              const target: Record<string, number> = {
+                Home: 0,
+                End: end,
+                ArrowLeft: cursor - 1,
+                ArrowRight: cursor + 1,
+                ArrowUp: cursor + 1,
+                ArrowDown: cursor - 1,
+              };
+              if (event.key === 'Escape') return leave();
+              const next = target[event.key];
+              if (typeof next !== 'number') return;
+              event.preventDefault();
+              const i = Math.max(0, Math.min(end, next));
+              setAt(i);
+              onScrub?.(points[i] ?? null);
+            }
+          : undefined
+      }
+      onBlur={inspect ? leave : undefined}
+      onPointerDown={inspect ? move : undefined}
+      onPointerCancel={inspect ? leave : undefined}
+      onPointerUp={
+        inspect
+          ? (event) => {
+              if (event.pointerType !== 'mouse') leave();
+            }
+          : undefined
+      }
       aria-label={label}
       data-chart=""
       data-scrubbing={at !== null}
@@ -88,7 +131,7 @@ export function Chart({
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
         <defs>
           <linearGradient id={gid} x1="0" x2="0" y1="0" y2="1">
-            <stop className="app-chart__fill" offset="0" stopOpacity="0.16" />
+            <stop className="app-chart__fill" offset="0" stopOpacity={inspect ? 0.17 : 0.16} />
             <stop className="app-chart__fill" offset="1" stopOpacity="0" />
           </linearGradient>
         </defs>
@@ -96,8 +139,10 @@ export function Chart({
           <line key={v} className="app-chart__grid" x1="0" x2={W} y1={y(v)} y2={y(v)} />
         ))}
         <line className="app-chart__base" x1="0" x2={W} y1={y(first)} y2={y(first)} />
-        <path fill={`url(#${CSS.escape(gid)})`} d={`${d} L${W} ${H} L0 ${H}Z`} />
-        <path className="app-chart__line" d={d} data-line="" />
+        <g className="app-chart__trace" style={traceStyle}>
+          <path fill={`url(#${CSS.escape(gid)})`} d={`${d} L${W} ${H} L0 ${H}Z`} />
+          <path className="app-chart__line" d={d} data-line="" />
+        </g>
         {at === null ? (
           <path className="app-chart__endpoint" d={`M${W} ${y(last).toFixed(1)}h.01`} />
         ) : (
@@ -113,13 +158,23 @@ export function Chart({
           ))}
         </div>
       )}
+      {inspect && shown && <span className="app-lens" aria-hidden="true" style={{ left: left + '%', top: top + '%' }} />}
       {shown && (
         <div
           className="app-chart__pill"
           role="status"
-          style={{ insetInlineStart: `${Math.max(4, Math.min(96, left))}%`, insetBlockStart: `${top}%` }}
+          style={
+            inspect
+              ? {
+                  left: left + '%',
+                  top: top + '%',
+                  transform: `translate(-${left}%,${top > 45 ? 'calc(-100% - var(--app-sp-3))' : 'var(--app-sp-3)'})`,
+                }
+              : { insetInlineStart: `${Math.max(4, Math.min(96, left))}%`, insetBlockStart: `${top}%` }
+          }
         >
-          <span className="app-num">{amountText(shown.value, decimals)}</span> <span className="app-t3">{shown.at}</span>
+          <span className="app-num">{inspect ? inspect(shown.value) : amountText(shown.value, decimals)}</span>{' '}
+          <span className="app-t3">{shown.at}</span>
         </div>
       )}
     </div>

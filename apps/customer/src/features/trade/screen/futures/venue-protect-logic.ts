@@ -3,6 +3,7 @@ import type { ProtectionKind, ProtectionSource } from '../../venue-api';
 
 export const PROTECTION_FIELDS: Readonly<Record<ProtectionKind, readonly ('triggerPrice' | 'limitPrice' | 'trailingDistance')[]>> = {
   take_profit: ['triggerPrice'],
+  take_profit_limit: ['triggerPrice', 'limitPrice'],
   stop_loss: ['triggerPrice'],
   stop_market: ['triggerPrice'],
   stop_limit: ['triggerPrice', 'limitPrice'],

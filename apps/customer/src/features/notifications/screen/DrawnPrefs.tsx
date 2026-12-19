@@ -151,7 +151,7 @@ export function WaysPanel({
   const copy = centreCopy.useCopy();
   const { load, reload } = centre;
   return (
-    <Panel title={copy.t('waysTitle')}>
+    <Panel surface="ledger" title={copy.t('waysTitle')}>
       {load.status === 'loading' ? (
         <Skel rows={4} label={copy.t('waysTitle')} />
       ) : load.status === 'failed' ? (
@@ -219,7 +219,7 @@ export function CategoryPanel({ centre }: { centre: Centre }) {
   const { load, reload, set } = useCategoryPrefs();
   const [notice, setNotice] = useState<CategoryWrite | null>(null);
   return (
-    <Panel title={copy.t('catTitle')}>
+    <Panel surface="ledger" title={copy.t('catTitle')}>
       {load.status === 'loading' ? (
         <Skel rows={6} label={copy.t('catTitle')} />
       ) : load.status === 'failed' ? (

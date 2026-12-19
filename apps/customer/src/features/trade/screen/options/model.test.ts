@@ -13,6 +13,7 @@ import {
   UNLIMITED,
   type BlockInput,
   type Leg,
+  paperUse,
 } from './model';
 
 const leg = (side: Leg['side'], right: Leg['right'], strike: string, premium: string, qty = '1'): Leg => ({
@@ -245,5 +246,22 @@ describe('chart geometry', () => {
 
   it('is null with fewer than two points', () => {
     expect(chartGeometry([])).toBeNull();
+  });
+});
+
+describe('paperUse: a paper order against the paper options balance', () => {
+  const base = { buyingPower: '800', side: 'buy' as const, price: '500', size: '16', contractSize: '0.1' };
+  // Catches: the ticket refusing a buy svc-trade would take, or offering one it refuses: the contract size dropped from the cost, a buy at exactly the buying power called short, or a closing sell charged. Types cannot see the arithmetic.
+  it('a buy at exactly the buying power fits, one above it is short, and a sell uses none', () => {
+    expect(paperUse(base)).toEqual({ buyingPower: '800', use: '800', after: '0', total: '800', short: false });
+    expect(paperUse({ ...base, size: '17' })?.short).toBe(true);
+    expect(paperUse({ ...base, side: 'sell', buyingPower: '0' })).toEqual({
+      buyingPower: '0',
+      use: '0',
+      after: '0',
+      total: '800',
+      short: false,
+    });
+    expect(paperUse({ ...base, size: '' })).toBeNull();
   });
 });

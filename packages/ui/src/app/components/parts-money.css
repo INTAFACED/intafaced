@@ -64,10 +64,6 @@
   background: var(--app-e0);
   box-shadow: var(--app-e-field);
 }
-.app-search--w220 {
-  flex: none;
-  inline-size: 220px;
-}
 
 /* ── a day's or a group's label inside a list ── */
 .app-daylabel {
@@ -137,7 +133,7 @@
   inline-size: var(--app-left, 60%);
   background: var(--app-text-2);
   border-radius: inherit;
-  transition: inline-size var(--app-m-held) linear;
+  transition: inline-size var(--app-m-held) var(--app-ease-clock);
 }
 .app-heldrow {
   display: flex;
@@ -164,11 +160,6 @@
   box-shadow: var(--app-e2-depth);
   color: var(--app-text-1);
 }
-.app-unit {
-  display: flex;
-  justify-content: center;
-  gap: var(--app-sp-2);
-}
 
 /* the amount's message under it: a plain line, never red; red is a loss */
 .app-entry__warn {
@@ -181,7 +172,8 @@
   line-height: var(--app-lh-hero);
 }
 .app-metal .app-hero__cents {
-  font-size: var(--app-cents);
+  font: inherit;
+  letter-spacing: inherit;
 }
 .app-metal__addr {
   display: inline-flex;
@@ -245,11 +237,6 @@
 .app-methods .app-chip {
   flex: 1 0 auto;
 }
-.app-panel > .app-label--pad {
-  display: block;
-  padding: 0 var(--app-pad) var(--app-sp-3);
-  margin: 0;
-}
 .app-panel > .app-lines {
   border-block-start: var(--app-hairline) solid var(--app-line);
 }
@@ -264,9 +251,6 @@
 }
 
 /* a small figure at a row's end */
-.app-row__value--sm {
-  font-size: var(--app-t-label);
-}
 
 /* a text door in a row or a table: the open order's cancel */
 .app-row .app-door,
@@ -282,9 +266,6 @@
 }
 .app-receipt .app-title.app-num {
   font-weight: var(--app-w-figure);
-}
-.app-hero__sign {
-  margin-inline-end: 0.04em;
 }
 .app-row .app-avatar {
   flex: none;
@@ -330,31 +311,11 @@
   stroke-linecap: round;
   vector-effect: non-scaling-stroke;
 }
-.app-pnlchart__grid {
-  stroke: var(--app-grid-line);
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
-}
 .app-pnlchart__x {
   stroke: var(--app-text-3);
   stroke-width: 1;
   opacity: 0;
   vector-effect: non-scaling-stroke;
-}
-.app-pnlchart__dot {
-  fill: var(--app-text-1);
-  stroke: var(--app-page);
-  stroke-width: 2;
-  opacity: 0;
-}
-.app-pnlchart__endpoint {
-  fill: var(--app-down);
-}
-.app-pnlchart--gain .app-pnlchart__endpoint {
-  fill: var(--app-gain);
-}
-.app-pnlchart--flat .app-pnlchart__endpoint {
-  fill: var(--app-line-2);
 }
 .app-pnlchart__pill {
   position: absolute;
@@ -371,7 +332,6 @@
   pointer-events: none;
 }
 .app-pnlchart--scrubbing .app-pnlchart__x,
-.app-pnlchart--scrubbing .app-pnlchart__dot,
 .app-pnlchart--scrubbing .app-pnlchart__pill {
   opacity: 1;
 }
@@ -550,18 +510,47 @@
   margin-block-start: var(--app-sp-1);
 }
 .app-pnl-scroll {
+  background:
+    linear-gradient(to right, var(--app-e1) 50%, transparent) left center / var(--app-sp-6) 100% local,
+    linear-gradient(to left, var(--app-e1) 50%, transparent) right center / var(--app-sp-6) 100% local,
+    linear-gradient(to right, var(--app-line-2), transparent) left center / var(--app-sp-3) 100% scroll,
+    linear-gradient(to left, var(--app-line-2), transparent) right center / var(--app-sp-3) 100% scroll;
+  background-repeat: no-repeat;
   overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
   padding-block-end: var(--app-sp-2);
+}
+.app-pnl-scroll:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: calc(-1 * var(--app-focus-gap));
 }
 .app-pnl-scroll .app-table tbody tr {
   cursor: default;
+}
+.app-pnl-scroll .app-table thead th {
+  white-space: normal;
+  padding-block: var(--app-sp-2);
 }
 .app-pnl-scroll .app-table th[scope='row'] {
   text-align: start;
   font-size: var(--app-t-body);
   color: var(--app-text-1);
+  padding-block: var(--app-sp-2);
   padding-inline-start: var(--app-pad);
   border-block-start: var(--app-hairline) solid var(--app-line);
+  white-space: normal;
+}
+.app-pnl-scroll .app-table th[scope='row'] .app-t2 {
+  display: block;
+}
+.app-pnl-scroll .app-table td {
+  padding-block: var(--app-sp-2);
+}
+.app-pnl-scroll .app-table td[data-col='account'],
+.app-pnl-scroll .app-table td[data-col='arrival'],
+.app-pnl-scroll .app-table td[data-col='method'] {
+  white-space: normal;
 }
 .app-pnl-scroll .app-table .app-t2 {
   font-size: var(--app-t-label);
@@ -579,6 +568,15 @@
 .app-pnlhero .app-balance .app-hero {
   margin: 0;
 }
+.app-pnlhero__reason {
+  margin: 0;
+  font-size: var(--app-t-head);
+  line-height: var(--app-lh-head);
+  font-weight: var(--app-w-head);
+  color: var(--app-text-1);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .app-pnlhero__notes {
   grid-column: 1 / -1;
   display: grid;
@@ -588,14 +586,13 @@
   align-items: center;
   gap: var(--app-sp-1);
 }
-.app-pnlhero .app-figs dt .app-key {
-  min-block-size: 0;
-  block-size: auto;
-  padding: 0;
-  color: var(--app-text-3);
+.app-pnlhero .app-figs dt .app-key--info {
+  flex: none;
+  z-index: 1;
 }
 /* a chart drawn inside a panel: the line inside its padding, its ends and range under it */
 .app-pnl-plot {
+  min-inline-size: 0;
   padding: var(--app-sp-4) var(--app-pad) var(--app-sp-2);
   margin: 0;
 }
@@ -613,6 +610,7 @@
   display: none;
 }
 .app-pnl-plot figcaption {
+  overflow-wrap: anywhere;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -621,6 +619,15 @@
   font-size: var(--app-t-label);
   line-height: var(--app-lh-label);
   color: var(--app-text-3);
+}
+.app-pnl-bounds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-sp-1) var(--app-sp-3);
+  min-inline-size: 0;
+}
+.app-pnl-bounds .app-num {
+  white-space: normal;
 }
 .app-pnl-plot > .app-pline {
   padding: var(--app-sp-3) 0;
@@ -990,6 +997,7 @@
 }
 .app-actsearch input {
   flex: 1;
+  min-block-size: var(--app-hit);
   min-inline-size: 0;
   padding: 0;
   border: 0;
@@ -1512,7 +1520,7 @@ dialog.app-sheet::backdrop {
   min-block-size: 0;
   box-shadow: none;
   field-sizing: content;
-  min-inline-size: 1ch;
+  min-inline-size: max(1ch, var(--app-hit));
   max-inline-size: 100%;
   padding: 0;
   border: 0;
@@ -1601,9 +1609,6 @@ dialog.app-sheet::backdrop {
 .app-tradesheet__out[data-loading] .app-field__in {
   color: var(--app-text-3);
 }
-.app-tradesheet__route .app-row__end {
-  max-inline-size: 50%;
-}
 
 /* a message in the sheet: its words on the sunk box and at most a few keys */
 .app-tradenote {
@@ -1641,10 +1646,13 @@ dialog.app-sheet::backdrop {
 }
 .app-tradesheet__entry .app-chips--quick {
   flex-wrap: wrap;
+  row-gap: var(--app-sp-4);
 }
 /* the limit's words open the quote desk and the questions: words first, so they keep the line's own look */
 .app-textkey {
   position: relative;
+  min-block-size: var(--app-hit);
+  min-inline-size: var(--app-hit);
   padding: 0;
   border: 0;
   background: transparent;
@@ -1709,7 +1717,7 @@ dialog.app-sheet::backdrop {
 }
 .app-swapkey > .app-key {
   background: var(--app-e2);
-  box-shadow: var(--app-e2-depth);
+  box-shadow: var(--app-hair-inset-edge), var(--app-e2-depth);
   color: var(--app-text-1);
 }
 
@@ -1754,6 +1762,15 @@ dialog.app-sheet::backdrop {
     block-size: var(--app-row-1);
   }
 }
+@media (max-width: 1023.98px) {
+  .app-tradetab .app-gridtable tr[data-row]:first-child {
+    border-block-start: 0;
+    padding-block-start: 0;
+  }
+  .app-tradetab .app-gridtable td[data-phone='bottom'] {
+    text-align: end;
+  }
+}
 
 /* Money (/money): the proportion bar, the total's panel, the three places, each source's table */
 .app-split {
@@ -1767,7 +1784,7 @@ dialog.app-sheet::backdrop {
   block-size: var(--app-bar-split);
 }
 .app-split__bar i {
-  flex: 0 0 var(--app-share);
+  flex: 0 1 var(--app-share);
   border-radius: var(--app-r-mark);
   background: var(--app-text-1);
 }
@@ -1812,31 +1829,6 @@ dialog.app-sheet::backdrop {
 }
 .app-moneyhero > * {
   min-inline-size: 0;
-}
-.app-moneyhero__keys {
-  display: flex;
-  gap: var(--app-sp-2);
-}
-.app-moneyhero__keys > .app-key {
-  flex: 1;
-}
-.app-moneyhero .app-actions {
-  box-shadow: none;
-  background: transparent;
-}
-.app-moneypair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--app-gap-panel);
-  align-items: start;
-}
-.app-moneypair--one {
-  grid-template-columns: minmax(0, 1fr);
-}
-@media (max-width: 1023.98px) {
-  .app-moneypair {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 .app-moneyacct {
   padding-block-end: var(--app-sp-3);
@@ -1935,26 +1927,6 @@ dialog.app-sheet::backdrop {
     content: none;
   }
 }
-/* the withdrawable, locked and moving tiles: their sentences wrap in their column; one tile a line on a phone */
-.app-moneytiles {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.app-moneytiles dd.app-pline {
-  padding: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-@media (max-width: 1023.98px) {
-  .app-moneytiles {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .app-moneytiles > div + div::before {
-    inset-block: 0 auto;
-    inset-inline: var(--app-pad);
-    inline-size: auto;
-    block-size: var(--app-hairline);
-  }
-}
 /* a name said, not shown: a table's hidden columns, a figure's spoken label */
 .app-sr {
   position: absolute;
@@ -1962,6 +1934,10 @@ dialog.app-sheet::backdrop {
   block-size: var(--app-hairline);
   overflow: hidden;
   clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.app-scope #valuation td[data-col='price'] {
   white-space: nowrap;
 }
 

@@ -5,7 +5,7 @@ import { test, expect } from './journey.mjs';
 import { api, journeyState, restartWithSetting } from './stack.mjs';
 import { TEST_MEMBERSHIP_TIERS } from '../../../../tooling/scripts/local-stack-services/identity.mjs';
 import { confirm, signIn, signUp, verify } from './desk.mjs';
-import { CHAIN_ID, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
+import { CHAIN_ID, connectWhenAsked, fundOnTestChain, testChain, openMoneyBreakdown } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { fundAtPartner, holdAtPartner, setPartner } from './partner.mjs';
 import {
@@ -146,7 +146,8 @@ async function openAssets(page, { via = null, fresh = true } = {}) {
   await page.mouse.move(0, 600);
   const sources = page.getByTestId('assets-by-source');
   await expect(sources).toBeVisible({ timeout: 30_000 });
-  await connectWhenAsked(page, page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`));
+  await openMoneyBreakdown(page);
+  await expect(page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`)).toBeVisible();
   return { sources, owner };
 }
 
@@ -288,7 +289,7 @@ test(`${J} #1 opens Assets: the wallet's assets read from the chain and the venu
   // resting order, and Can withdraw is the venue's free figure.
   const venueSection = page.getByTestId('source-venue');
   await expect(venueSection).toHaveAttribute('data-source', 'venue');
-  await expect(venueSection.getByTestId('source-venue-test')).toHaveText('TEST');
+  await expect(venueSection.getByTestId('source-venue-test')).toHaveCount(0);
   const { row, venue } = await venueRowAgrees(page, owner, 'USDC');
   // The as-of shown is the venue's own stamp on a read the page made: after the venue's clock before Assets opened, and
   // no later than the venue's clock now.
@@ -530,7 +531,7 @@ test(`${J} #3 buys with a card and with a bank pull through the partner, then op
   }
 });
 
-test(`${J} #4 looks at an asset with no published price: it reads "No price published", never a zero value, and nothing is totalled`, async ({
+test(`${J} #4 looks at an asset with no published price: it reads "No price published", never a zero value, and is left out of the total`, async ({
   page,
 }) => {
   await openAssets(page);
@@ -538,10 +539,11 @@ test(`${J} #4 looks at an asset with no published price: it reads "No price publ
   const usd = wallet.locator('tr[data-asset="TESTUSD"]');
   await expect(usd.locator('[data-cell="amount"]')).toHaveText('100');
   await expect(usd.locator('[data-cell="value"]')).toHaveText('No price published');
+  // USDC needs no price list: dollar coins count as 1 USD (intafaced#16140), so it is valued at 1.00 and nothing else is.
   const usdc = page.getByTestId('source-venue').locator('tr[data-asset="USDC"]');
-  await expect(usdc.locator('[data-cell="value"]')).toHaveText('No price published');
+  await expect(usdc.locator('[data-cell="price"]')).toHaveText('$1.00');
   await expect(page.getByTestId('assets-no-price-note')).toHaveText(
-    'No price is published for these assets here, so none is valued and nothing is totalled.',
+    'No price is published for these assets here, so they are left out of the total.',
   );
   const sources = page.getByTestId('assets-by-source');
   await expect(sources).not.toContainText(/\$\s?0(\.0+)?\b|\b0(\.0+)? USD\b/);

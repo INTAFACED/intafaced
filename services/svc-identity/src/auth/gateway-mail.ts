@@ -57,6 +57,7 @@ const SUBJECTS: Readonly<Record<string, string>> = {
   'withdraw-address-approval': 'Approve a new INTAFACED withdrawal address',
   'factor-changed': 'A sign-in method on your INTAFACED account changed',
   'appeal-decided': 'Your INTAFACED appeal was decided',
+  'self-freeze-lift-asked': 'Someone asked to reactivate your frozen INTAFACED account',
 };
 
 const LABELS: Readonly<Record<string, string>> = {
@@ -69,6 +70,11 @@ const LABELS: Readonly<Record<string, string>> = {
   anti_phishing: 'Your anti-phishing code',
 };
 
+const LIFT_ASKED_LABELS: Readonly<Record<string, string>> = {
+  freeze: 'This was not me — cancel the request and keep my account frozen',
+  until: 'Can be reactivated from',
+};
+
 const WORDS_FIELDS: ReadonlySet<string> = new Set(['change', 'detail', 'part', 'outcome', 'notice']);
 
 type Message = Parameters<PasswordResetMail['send']>[0];
@@ -79,16 +85,20 @@ export function gatewayMailContent(
 ): { subject: string; text: string } {
   const purpose = message.purpose ?? 'password-reset';
   const subject = SUBJECTS[purpose] ?? 'A message about your INTAFACED account';
+  const labels = purpose === 'self-freeze-lift-asked' ? { ...LABELS, ...LIFT_ASKED_LABELS } : LABELS;
+  const ending = message.freezeToken
+    ? 'If this was you, you can ignore this mail. If it was not, open the link above.'
+    : 'If you did not ask for this, you can ignore this mail.';
   const lines = mailFields(message).map(([name, value]) => {
     if (name === 'link' || name === 'freeze') {
       const base = purpose === 'staff-invite' && name === 'link' ? links.console : links.app;
       if (!base) throw new MailTransportRefused('IDENTITY_MAIL_CONSOLE_LINK_BASE', 'must be set to send a staff invite');
-      return `${LABELS[name]}: ${new URL(value, base.href.endsWith('/') ? base : `${base.href}/`).href}`;
+      return `${labels[name]}: ${new URL(value, base.href.endsWith('/') ? base : `${base.href}/`).href}`;
     }
     const shown = WORDS_FIELDS.has(name) ? value.replace(/_/g, ' ') : value;
-    return `${LABELS[name] ?? name.replace(/_/g, ' ')}: ${shown}`;
+    return `${labels[name] ?? name.replace(/_/g, ' ')}: ${shown}`;
   });
-  return { subject, text: `${lines.join('\n')}\n\nIf you did not ask for this, you can ignore this mail.\n` };
+  return { subject, text: `${lines.join('\n')}\n\n${ending}\n` };
 }
 
 export function openGatewayMail(

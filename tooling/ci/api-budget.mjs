@@ -4,6 +4,8 @@ import { countCall } from './api-count.mjs';
 export const BUDGET_MARK = "judge down: GitHub's hourly API budget is spent";
 export const BUDGET_TITLE = 'judge down: GitHub API budget';
 
+const toStderr = (line) => console.error(line);
+
 const hhmm = (sec) => (Number.isFinite(sec) && sec > 0 ? new Date(sec * 1000).toISOString().slice(11, 16) : null);
 
 export function budgetLine(resetSec) {
@@ -48,7 +50,7 @@ export const waitLine = (ms, resetSec) => {
 export async function afterReset(
   res,
   again,
-  { sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, log = console.log } = {},
+  { sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, log = toStderr } = {},
 ) {
   if (!isBudgetResponse(res)) return res;
   const reset = res.headers.get('x-ratelimit-reset');
@@ -78,7 +80,7 @@ export function ghResetWait(stderr, { readReset = ghReset, ...opts } = {}) {
 
 export const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-export function budgetRetry(call, { wait = pause, waitFor = ghResetWait, log = console.log } = {}) {
+export function budgetRetry(call, { wait = pause, waitFor = ghResetWait, log = toStderr } = {}) {
   try {
     return call();
   } catch (e) {
@@ -90,11 +92,46 @@ export function budgetRetry(call, { wait = pause, waitFor = ghResetWait, log = c
   }
 }
 
-export function runGh(args, { exec = execFileSync, retry, log = console.log, ...opts } = {}) {
+export function isTransientServerText(text) {
+  const s = String(text ?? '');
+  return /\bHTTP 5(?:00|02|03|04)\b/i.test(s) || /\b(?:ECONNRESET|ETIMEDOUT|TLS handshake timeout|unexpected EOF)\b/i.test(s);
+}
+
+export function isReadOnlyGhArgs(args) {
+  const list = Array.isArray(args) ? args.map(String) : [];
+  if (list[0] !== 'api' || list.includes('graphql')) return false;
+  for (let i = 1; i < list.length; i += 1) {
+    const a = list[i];
+    if (a === '-f' || a === '-F' || a === '--field' || a === '--raw-field' || a === '--input') return false;
+    if (/^(?:--field=|--raw-field=|--input=)/.test(a)) return false;
+    if (a === '-X' || a === '--method') {
+      if (String(list[i + 1] ?? '').toUpperCase() !== 'GET') return false;
+      i += 1;
+      continue;
+    }
+    if (a.startsWith('--method=') && a.slice('--method='.length).toUpperCase() !== 'GET') return false;
+  }
+  return true;
+}
+
+const TRANSIENT_WAITS_MS = [1_000, 2_000, 4_000];
+
+export function runGh(args, { exec = execFileSync, retry, transientWait = pause, maxTransient = 3, log = toStderr, ...opts } = {}) {
+  const canRetry5xx = isReadOnlyGhArgs(args);
   try {
     return budgetRetry(() => {
-      countCall();
-      return exec('gh', args, { encoding: 'utf8', maxBuffer: 2 ** 28, stdio: ['ignore', 'pipe', 'pipe'], ...opts });
+      for (let attempt = 0; ; attempt += 1) {
+        countCall();
+        try {
+          return exec('gh', args, { encoding: 'utf8', maxBuffer: 2 ** 28, stdio: ['ignore', 'pipe', 'pipe'], ...opts });
+        } catch (e) {
+          const text = `${e?.stderr ?? ''}\n${e?.message ?? ''}`;
+          if (!canRetry5xx || attempt >= maxTransient || !isTransientServerText(text)) throw e;
+          const ms = TRANSIENT_WAITS_MS[attempt] ?? TRANSIENT_WAITS_MS.at(-1);
+          log(`::warning::transient GitHub server error on gh api (attempt ${attempt + 1}/${maxTransient}); retrying in ${ms}ms`);
+          transientWait(ms);
+        }
+      }
     }, retry);
   } catch (e) {
     if (isBudgetText(`${e?.stderr ?? ''}\n${e?.message ?? ''}`)) log(`::warning title=${BUDGET_TITLE}::${budgetLine()}`);
@@ -102,7 +139,7 @@ export function runGh(args, { exec = execFileSync, retry, log = console.log, ...
   }
 }
 
-export function reportBudget(e, { readReset = ghReset, log = console.log } = {}) {
+export function reportBudget(e, { readReset = ghReset, log = toStderr } = {}) {
   if (!isBudgetText(`${e?.stderr ?? ''}\n${e?.message ?? ''}`)) return false;
   let reset;
   try {

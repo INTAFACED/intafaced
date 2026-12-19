@@ -102,7 +102,7 @@ describe.skipIf(!available)('a reward withheld at payout keeps the hold it has n
       }),
     };
 
-    const t0 = Date.now();
+    const t0 = Date.parse('2040-01-01T00:00:00.000Z');
     let clock = t0;
     const now = () => new Date(clock);
     const campaigns = new CampaignService({ sql: db!.sql, timeZone: () => 'UTC', participants, now });

@@ -2,7 +2,7 @@ import { defineCopy } from '../../../shared/i18n';
 
 export const copiedFeesCopy = defineCopy('money.copied-fees', {
   Title: 'Copied trades',
-  Lede: 'Each fill a copy made on your venue account, with each fee named by who charged it. The leader’s share comes out of our builder fee: INTAFACED pays it, and you are not charged for it.',
+  Lede: 'Each fill copied onto your venue account, and who charged each fee. INTAFACED pays the leader’s share from our builder fee, not you.',
   Reading: 'Reading your copied trades…',
   Unread: 'Your copied trades couldn’t be read right now.',
   Trade: 'Trade',
@@ -25,5 +25,4 @@ export const copiedFeesCopy = defineCopy('money.copied-fees', {
   'No builder fee on this fill, so nothing is shared': 'No builder fee on this fill, so nothing is shared',
   'Nothing owed: the leader’s cap per follower is reached': 'Nothing owed: the leader’s cap per follower is reached',
   'Nothing owed: the share rounds to nothing': 'Nothing owed: the share rounds to nothing',
-  TEST: 'TEST',
 });

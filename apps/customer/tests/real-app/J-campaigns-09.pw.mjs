@@ -9,7 +9,7 @@ import { reviewSheet, signIn, signUp, verify } from './desk.mjs';
 import { TEST_WALLET, installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { CHAIN_ID, TOKEN_USD, connectWhenAsked } from './dex.mjs';
 import { chainReceipt, payFault, rewardFunds, usdTransfers } from './reward-funds.mjs';
-import { rebateAccrualProgress } from './rebate-coupon.mjs';
+import { claimVoucher, rebateAccrualProgress } from './rebate-coupon.mjs';
 import { ageRecord } from './test-age.mjs';
 import {
   continueInWallet,
@@ -399,7 +399,7 @@ test(`${J} #1 opens /campaigns/mine: the coupon, its kind and what it will do`, 
   await form.getByRole('button', { name: /Check this code/i }).click();
   await expect(page.getByTestId('voucher-validation')).toContainText('a fee-saver coupon');
   await expect(page.getByTestId('voucher-validation')).toContainText('50% off our builder fee on 2 venue orders');
-  await form.getByRole('button', { name: /Claim this voucher/i }).click();
+  await claimVoucher(page, form);
   const coupon = await couponOf(account, code);
   expect(coupon).toMatchObject({
     kind: 'fee_saver',
@@ -622,7 +622,7 @@ test(`${J} #5 trades with a rebate coupon: each eligible fill accrues; redeliver
   await expect(page.getByTestId('voucher-validation')).toContainText(
     `a fee rebate coupon from TEST fee rebate ${tag}: 50% of our builder fee back on each venue fill, paid 2 hours after it, up to ${REBATE.face} USDC`,
   );
-  await form.getByRole('button', { name: 'Claim this voucher', exact: true }).click();
+  await claimVoucher(page, form);
   await expect.poll(async () => (await couponOf(account, rebateCode))?.state, { timeout: 15_000 }).toBe('claimed');
   const claimed = await rebateCoupon(account, rebateCode);
   expect(claimed).toMatchObject({

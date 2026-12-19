@@ -64,8 +64,9 @@ describe('chargeback outcomes book the ledger', { timeout: 30_000 }, () => {
     );
     ledger = new MemoryLedger();
     store = new PostgresDisputeCaseStore(sql);
-    card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
+    card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300, now: () => new Date('2026-06-01T00:00:00.000Z') });
     pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([card]), {
+      now: () => new Date('2026-06-01T00:00:00.000Z'),
       payoutDestinations: memoryPayoutDestinations(),
       linkDefaultTtlDays: 30,
       linkMaxTtlDays: 365,
@@ -82,7 +83,7 @@ describe('chargeback outcomes book the ledger', { timeout: 30_000 }, () => {
 
   function signed(payload: Record<string, unknown>) {
     const body = JSON.stringify(payload);
-    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const timestamp = Math.floor(Date.parse('2026-06-01T00:00:00.000Z') / 1000).toString();
     return {
       headers: { 'x-sandbox-signature': signPayload(SECRET, timestamp, body), 'x-sandbox-timestamp': timestamp },
       body,

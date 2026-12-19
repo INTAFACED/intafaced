@@ -322,7 +322,7 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(run).not.toHaveBeenCalled();
   });
 
-  it("the book's Long limit key follows the time in force chosen on the ticket: Post only at the bid, Good til cancelled at the ask", async () => {
+  it("the book's Long limit key follows the time in force chosen on the ticket: Post only at the bid, Good till cancelled at the ask", async () => {
     mockState.markets = [{ ...BTC, timeInForce: ['GTC', 'IOC', 'ALO'] }];
     render(undefined, { timeInForce: 'GTC' });
     const shown = () => host.querySelector('[data-testid="perps-book-long-limit-price"]')!.textContent;
@@ -422,7 +422,7 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(run).not.toHaveBeenCalled();
   });
 
-  it('Good til cancelled by default on a market that offers Post only: Shift+B and Shift+S keep the ask and the bid', async () => {
+  it('Good till cancelled by default on a market that offers Post only: Shift+B and Shift+S keep the ask and the bid', async () => {
     mockState.markets = [{ ...BTC, timeInForce: ['GTC', 'IOC', 'ALO'] }];
     render(undefined, { timeInForce: 'GTC' });
     await type('0.002');
@@ -623,7 +623,7 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(preview).not.toHaveBeenCalled();
   });
 
-  it('holding F past 0.65 s (including key repeats) runs the flatten hold', async () => {
+  it('holding F past 0.65 s (including key repeats) opens the flatten review, which sends only once it is confirmed', async () => {
     held.positions = [LONG];
     run.mockResolvedValue({ kind: 'rejected', reason: 'TEST: not sent on' });
     render();
@@ -638,6 +638,12 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
         await vi.advanceTimersByTimeAsync(700);
       });
       await key('KeyF', { up: true });
+      await act(async () => void (await vi.advanceTimersByTimeAsync(4_000)));
+      expect(run).not.toHaveBeenCalled();
+      await act(async () => {
+        [...document.querySelectorAll('button')].find((b) => b.textContent === 'Confirm flatten')!.click();
+        await vi.advanceTimersByTimeAsync(100);
+      });
     } finally {
       vi.useRealTimers();
     }

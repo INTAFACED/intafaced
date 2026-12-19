@@ -4,7 +4,6 @@ export {
   marketName,
   sharedNames,
   venueNote,
-  fmtUsd,
   classifyRefusal,
   refusalCopy,
   useActivity,
@@ -15,7 +14,7 @@ export {
 export type { ActivityFeed, ActivityItem, Decimal, Loadable, MarketRow, TickerRow } from '../../../data';
 export { moneyUnitOf, useDisplayRate, useHomePortfolio } from '../../money';
 export { DerivedTotalTag } from '../../money';
-export { groupActivity } from '../../money';
+export { groupActivity, RecentSourceActivity } from '../../money';
 export { detailHref } from '../../money';
 export type { HomeHolding, HomePortfolio } from '../../money';
 export { dec, decOrNull, ratio, str } from '../../../data/decimal';

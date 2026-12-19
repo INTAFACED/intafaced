@@ -36,6 +36,8 @@ export const accountStatusCopy = defineCopy('account.status', {
   delegated: 'Your account status is read from the main account. Sign in to it to see it.',
   seeStatus: 'See your account status',
   liftWait: 'You can lift it yourself from {time}, with a fresh confirmation.',
+  liftAsk: 'You can ask to lift it. Every contact on your account is told, a waiting time passes, and you set a new password.',
+  liftAsked: 'You asked to lift it. You can finish from {time}, once you have set a new password.',
   liftWaitUnset: 'No waiting time is published for lifting it, so a lift is refused.',
   liftUnlockAsked: 'It ends {time}.',
   liftUnlockNotAsked: 'It holds until you ask to unlock it in Security.',

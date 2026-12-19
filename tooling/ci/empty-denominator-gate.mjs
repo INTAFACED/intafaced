@@ -120,13 +120,6 @@ export const ENFORCED = {
     must: /service-tracing: found no service commands in the compose files; refusing to pass over nothing/,
     note: "its denominator is the compose files' service commands. With none it refuses by name.",
   },
-  'secret-rotation-readiness': {
-    kind: 'guard',
-    must: /SECRET ROTATION READINESS FAILED/,
-    note:
-      'D26-P3-05: denominator is the tip runbook. With the tree gone the file is missing and the scan refuses by name ' +
-      'rather than printing clean over an absent inventory.',
-  },
   'cross-package-reads': {
     kind: 'guard',
     must: /scope is EMPTY/,
@@ -136,6 +129,11 @@ export const ENFORCED = {
     kind: 'guard',
     must: /suites-wired: 0 Playwright suites, 0 workflow runs of one: nothing was checked, refused\./,
     note: 'with no suite or no workflow run to read it refuses by name instead of reporting every suite wired.',
+  },
+  'no-visible-test-ui': {
+    kind: 'guard',
+    must: /NO VISIBLE TEST UI FAILED — 0 customer UI files were scanned\. NOTHING WAS SCANNED\./,
+    note: 'with no customer UI files to read it refuses by name instead of reporting zero visible TEST strings over nothing.',
   },
   'app-values': {
     kind: 'guard',

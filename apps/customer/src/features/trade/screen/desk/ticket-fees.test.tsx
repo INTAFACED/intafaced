@@ -37,9 +37,17 @@ const venue = new Proxy({} as Record<string, unknown>, {
   get: (_, name) => (name === 'publicFees' ? publicFees : typeof name === 'string' && name !== 'then' ? refused : undefined),
 });
 
-vi.mock('../../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
-
+import { setDefaultPoller, type Poller } from '../../../../data/poll';
 import { venueStatusSchema, type VenueMarket, type VenueUp } from '../../venue-api';
+
+const LOADING = { status: 'loading' as const };
+const testPoller: Poller = {
+  source: (() => ({ subscribe: () => () => undefined, getSnapshot: () => LOADING })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
 import type { VenueAccount } from '../../venue/VenueKit';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { VenueSideForm } from './VenueSideForm';
@@ -87,6 +95,7 @@ const STATUS = venueStatusSchema.parse({
 let host: HTMLDivElement;
 let root: Root | null = null;
 beforeEach(() => {
+  setDefaultPoller(testPoller);
   sessionStorage.clear();
   host = document.createElement('div');
   document.body.append(host);
@@ -94,6 +103,7 @@ beforeEach(() => {
   publishedTaker = { known: true, value: '7' };
 });
 afterEach(() => {
+  setDefaultPoller(null);
   act(() => root?.unmount());
   root = null;
   host.remove();

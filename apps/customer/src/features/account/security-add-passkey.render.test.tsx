@@ -286,3 +286,25 @@ describe('Security: setup sheet survives same-actor token refresh (#13868, #1350
     expect(host.querySelector('dialog'), 'userId switch must close the sheet').toBeNull();
   });
 });
+
+describe('Security: authenticator setup draws a QR code to scan (#15929)', () => {
+  // Catches: the setup offering only a typed key and a text URI, so nobody can scan it (J-identity-04 #5).
+  it('draws the setup URI as a QR code before the key is shown', async () => {
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: { request: async (_name: string, _options: unknown, callback: (lock: object) => unknown) => callback({}) },
+    });
+    const uri = 'otpauth://totp/INTAFACED:TEST?secret=JBSWY3DPEHPK3PXP&issuer=INTAFACED';
+    api.setMutate(() => Promise.resolve({ ok: true, data: { secret: 'JBSWY3DPEHPK3PXP', uri, recoveryCodes: ['1111-2222'] } }));
+    await act(async () => button(host, 'Set up')!.click());
+    await act(async () => button(host.querySelector('dialog')!, 'Start authenticator setup')!.click());
+    await settle();
+    const qr = host.querySelector('[data-testid="security__setup-qr"]');
+    expect(qr, 'the setup shows a QR code').not.toBeNull();
+    expect(qr!.getAttribute('data-value')).toBe(uri);
+    expect(qr!.querySelector('svg[role="img"]')?.getAttribute('aria-label')).toBe('QR code for your authenticator app');
+    expect(qr!.querySelectorAll('rect').length, 'the code is drawn, not left blank').toBeGreaterThan(100);
+    expect(qr!.closest('[data-security-sensitive="true"]')).not.toBeNull();
+    expect(button(host, 'Show setup key')).not.toBeNull();
+  });
+});

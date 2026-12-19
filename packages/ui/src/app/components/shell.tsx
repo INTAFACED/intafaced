@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { createContext, useContext, useMemo, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { Icon, type IconName } from './icon.js';
 import { Key } from './key.js';
 import { PhoneBack, PhoneTitle, type PhoneBar } from './layout.js';
@@ -14,16 +14,6 @@ const TABS: readonly { id: AppTab; label: string; icon: IconName }[] = [
   { id: 'money', label: 'Money', icon: 'money' },
   { id: 'account', label: 'Account', icon: 'account' },
 ];
-
-export function TestBar({ words = 'Test prices, test USDC, not real money' }: { words?: string }) {
-  return (
-    <div className="app-testbar" role="note">
-      <span className="app-testbar__dot" aria-hidden="true" />
-      <b>TEST network</b>
-      <span className="app-testbar__words">{words}</span>
-    </div>
-  );
-}
 
 export function SearchKey({
   words,
@@ -104,189 +94,232 @@ export function TabBar({ tab, links, label = 'Main' }: { tab?: AppTab; links: Sh
   );
 }
 
-export function Shell({
+const PhoneBarNow = createContext<{ title?: ReactNode; back?: PhoneBar['back']; backBeside: boolean }>({ backBeside: false });
+
+export function PhoneBarScope({ children }: { children: ReactNode }) {
+  const [room, setRoom] = useState<PhoneBar>();
+  const [backBeside, setBackBeside] = useState(false);
+  const now = useMemo(() => ({ ...room, backBeside }), [room, backBeside]);
+  return (
+    <PhoneTitle value={setRoom}>
+      <PhoneBack value={setBackBeside}>
+        <PhoneBarNow value={now}>{children}</PhoneBarNow>
+      </PhoneBack>
+    </PhoneTitle>
+  );
+}
+
+type BarLabels = { nav?: string; tabs?: string; signIn?: string; signUp?: string; desk?: string };
+
+function GuestKeys({ guest, labels, phone = false }: { guest: GuestLinks; labels: BarLabels; phone?: boolean }) {
+  return (
+    <>
+      <a className="app-topbar__link" href={guest.signIn}>
+        {labels.signIn ?? 'Sign in'}
+      </a>
+      {guest.signUp !== undefined && (
+        <a className="app-topbar__link" href={guest.signUp}>
+          {labels.signUp ?? 'Sign up'}
+        </a>
+      )}
+      <Key variant="lime" href={guest.desk}>
+        <Icon name="trade" small />
+        <span className={phone ? 'app-key__name--phone' : undefined}>{labels.desk ?? 'Open the desk'}</span>
+      </Key>
+    </>
+  );
+}
+
+const Brand = ({ href, label }: { href: string; label: string }) => (
+  <a className="app-topbar-l__brand" href={href} aria-label={label}>
+    INTAFACED
+  </a>
+);
+
+export function DesktopBar({
   tab,
+  brand,
+  links,
+  widgets,
+  search,
+  bell,
+  account,
+  guest,
+  labels = {},
+  workspace = false,
+}: {
+  tab?: AppTab;
+  brand?: ReactNode;
+  links: ShellLinks;
+  widgets?: () => void;
+  search: ReactNode;
+  bell: ReactNode;
+  account: ReactNode;
+  guest?: GuestLinks;
+  labels?: BarLabels;
+  workspace?: boolean;
+}) {
+  return (
+    <header data-system={workspace ? 'app' : undefined} className="app-topbar-l" data-obscures="top">
+      {brand ?? <Brand href={guest ? guest.desk : links.home} label={guest ? 'INTAFACED' : 'INTAFACED, Home'} />}
+      {!guest && (
+        <nav aria-label={labels.nav ?? 'App'}>
+          {TABS.map((t) => (
+            <a key={t.id} href={links[t.id]} aria-current={t.id === tab ? 'page' : undefined}>
+              {t.label}
+            </a>
+          ))}
+          {widgets && (
+            <button type="button" className="app-widget-key" onClick={widgets} aria-haspopup="dialog">
+              Widgets
+            </button>
+          )}
+        </nav>
+      )}
+      <span className="app-topbar-l__space" />
+      {search}
+      {guest ? (
+        <GuestKeys guest={guest} labels={labels} />
+      ) : (
+        <>
+          {bell}
+          {account}
+        </>
+      )}
+    </header>
+  );
+}
+
+export function PhoneTopBar({
   title: ownTitle,
   fallbackTitle,
   back: ownBack,
   brand,
+  search,
+  bell,
+  account,
+  guest,
+  labels = {},
+  workspace = false,
+}: {
+  title?: string;
+  fallbackTitle?: string;
+  back?: { href: string; label: string };
+  brand?: ReactNode;
+  search: ReactNode | ((titled: boolean) => ReactNode);
+  bell: ReactNode;
+  account: ReactNode;
+  guest?: GuestLinks;
+  labels?: BarLabels;
+  workspace?: boolean;
+}) {
+  const room = useContext(PhoneBarNow);
+  const title = ownTitle ?? room.title ?? fallbackTitle;
+  const back = room.back ?? ownBack;
+  return (
+    <header data-system={workspace ? 'app' : undefined} className="app-topbar-p" data-obscures="top">
+      {guest ? (
+        (brand ?? <Brand href={guest.desk} label="INTAFACED" />)
+      ) : (title || room.backBeside) && back ? (
+        <a className="app-iconkey" href={back.href} aria-label={back.label}>
+          <Icon name="back" />
+        </a>
+      ) : (
+        account
+      )}
+      {title && <h1 className="app-title">{title}</h1>}
+      {typeof search === 'function' ? search(Boolean(title)) : search}
+      {guest ? <GuestKeys guest={guest} labels={labels} phone /> : bell}
+    </header>
+  );
+}
+
+export function Shell({
+  tab,
+  title,
   links,
   palette = [],
   initials = '',
   news = 0,
   sheetOpen = false,
   sheet,
-  search,
-  phoneSearch = search,
-  bell,
-  phoneBell = bell,
-  account,
-  phoneAccount = account,
-  guest,
-  labels = {},
-  testBar = true,
-  bare = false,
-  host = false,
   children,
 }: {
   tab?: AppTab;
   title?: string;
-  fallbackTitle?: string;
-  back?: { href: string; label: string };
-  brand?: ReactNode;
   links: ShellLinks;
   palette?: readonly PaletteItem[];
   initials?: string;
   news?: number;
   sheetOpen?: boolean;
   sheet?: ReactNode;
-  search?: ReactNode;
-  phoneSearch?: ReactNode;
-  bell?: ReactNode;
-  phoneBell?: ReactNode;
-  account?: ReactNode;
-  phoneAccount?: ReactNode;
-  guest?: GuestLinks;
-  labels?: { nav?: string; tabs?: string; signIn?: string; signUp?: string; desk?: string };
-  testBar?: boolean;
-  bare?: boolean;
-  host?: boolean;
   children: ReactNode;
 }) {
   const [searching, setSearching] = useState(false);
-  const [roomBar, setRoomBar] = useState<PhoneBar>();
-  const [backBeside, setBackBeside] = useState(false);
-  const title = ownTitle ?? roomBar?.title ?? fallbackTitle;
-  const back = roomBar?.back ?? ownBack;
-  const ownSearch = search !== undefined || phoneSearch !== undefined;
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (ownSearch) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       setSearching((s) => !s);
     }
     if (e.key === 'Escape') setSearching(false);
   };
-  const ownBell = (
+  const bell = (
     <button type="button" className="app-iconkey" aria-label={news ? `Notifications, ${news} new` : 'Notifications'}>
       <Icon name="bell" />
       {news > 0 && <span className="app-iconkey__news" aria-hidden="true" />}
     </button>
   );
-  const ownAvatar = (
+  const avatar = (
     <a className="app-avatar" href={links.account} aria-label="Account">
       {initials}
     </a>
   );
-  const bellKey = bell !== undefined ? bell : ownBell;
-  const phoneBellKey = phoneBell !== undefined ? phoneBell : ownBell;
-  const avatar = account !== undefined ? account : ownAvatar;
-  const phoneAvatar = phoneAccount !== undefined ? phoneAccount : ownAvatar;
-  const guestKeys = (phone: boolean) =>
-    guest && (
-      <>
-        <a className="app-topbar__link" href={guest.signIn}>
-          {labels.signIn ?? 'Sign in'}
-        </a>
-        {guest.signUp !== undefined && (
-          <a className="app-topbar__link" href={guest.signUp}>
-            {labels.signUp ?? 'Sign up'}
-          </a>
-        )}
-        <Key variant="lime" href={guest.desk}>
-          <Icon name="trade" small />
-          <span className={phone ? 'app-key__name--phone' : undefined}>{labels.desk ?? 'Open the desk'}</span>
-        </Key>
-      </>
-    );
   return (
-    <div
-      data-system="app"
-      className={bare ? 'app-bare' : sheetOpen ? 'app-shell app-shell--sheet-open' : 'app-shell'}
-      onKeyDown={onKey}
-      tabIndex={-1}
-    >
-      {!bare && testBar && <TestBar />}
-      {!bare && (
-        <header className="app-topbar-l" data-obscures="top">
-          {brand ?? (
-            <a className="app-topbar-l__brand" href={guest ? guest.desk : links.home} aria-label={guest ? 'INTAFACED' : 'INTAFACED, Home'}>
-              INTAFACED
-            </a>
-          )}
-          {!guest && (
-            <nav aria-label={labels.nav ?? 'App'}>
-              {TABS.filter((t) => t.id !== 'trade').map((t) => (
-                <a key={t.id} href={links[t.id]} aria-current={t.id === tab ? 'page' : undefined}>
-                  {t.label}
-                </a>
-              ))}
-            </nav>
-          )}
-          <span className="app-topbar-l__space" />
-          {search !== undefined ? (
-            search
-          ) : (
+    <PhoneBarScope>
+      <div
+        data-system="app"
+        className={sheetOpen ? 'app-shell app-shell--sheet-open app-canvas' : 'app-shell app-canvas'}
+        data-palette="titanium"
+        onKeyDown={onKey}
+        tabIndex={-1}
+      >
+        <DesktopBar
+          tab={tab}
+          links={links}
+          search={
             <button type="button" className="app-search" onClick={() => setSearching(true)}>
               <Icon name="search" small />
               Search markets and screens
               <kbd>Ctrl K</kbd>
             </button>
-          )}
-          {guest ? (
-            guestKeys(false)
-          ) : (
-            <>
-              {bellKey}
-              <Key variant="lime" href={links.trade}>
-                <Icon name="trade" small />
-                Trade
-              </Key>
-              {avatar}
-            </>
-          )}
-        </header>
-      )}
-      {!bare && (
-        <header className="app-topbar-p" data-obscures="top">
-          {guest ? (
-            (brand ?? (
-              <a className="app-topbar-l__brand" href={guest.desk} aria-label="INTAFACED">
-                INTAFACED
-              </a>
-            ))
-          ) : (title || backBeside) && back ? (
-            <a className="app-iconkey" href={back.href} aria-label={back.label}>
-              <Icon name="back" />
-            </a>
-          ) : (
-            phoneAvatar
-          )}
-          {title && <h1 className="app-title">{title}</h1>}
-          {phoneSearch !== undefined ? (
-            phoneSearch
-          ) : title ? null : (
-            <button type="button" className="app-search" onClick={() => setSearching(true)}>
-              <Icon name="search" small />
-              Search
-            </button>
-          )}
-          {title && !ownSearch && (
-            <button type="button" className="app-iconkey" aria-label="Search" onClick={() => setSearching(true)}>
-              <Icon name="search" />
-            </button>
-          )}
-          {guest ? guestKeys(true) : phoneBellKey}
-        </header>
-      )}
-      <main id="main" tabIndex={-1} className={bare ? undefined : host ? 'app-main app-main--host' : 'app-main'}>
-        <PhoneTitle value={setRoomBar}>
-          <PhoneBack value={setBackBeside}>{children}</PhoneBack>
-        </PhoneTitle>
-      </main>
-      {!guest && <TabBar tab={tab} links={links} label={labels.tabs} />}
-      {sheet}
-      {searching && !ownSearch && <Palette items={palette} onClose={() => setSearching(false)} />}
-    </div>
+          }
+          bell={bell}
+          account={avatar}
+        />
+        <PhoneTopBar
+          title={title}
+          search={(titled) =>
+            titled ? (
+              <button type="button" className="app-iconkey" aria-label="Search" onClick={() => setSearching(true)}>
+                <Icon name="search" />
+              </button>
+            ) : (
+              <button type="button" className="app-search" onClick={() => setSearching(true)}>
+                <Icon name="search" small />
+                Search
+              </button>
+            )
+          }
+          bell={bell}
+          account={avatar}
+        />
+        <main id="main" tabIndex={-1} className="app-main">
+          {children}
+        </main>
+        <TabBar tab={tab} links={links} />
+        {sheet}
+        {searching && <Palette items={palette} onClose={() => setSearching(false)} />}
+      </div>
+    </PhoneBarScope>
   );
 }

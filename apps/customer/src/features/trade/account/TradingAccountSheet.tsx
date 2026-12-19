@@ -9,7 +9,6 @@ import { usePolled } from '../../protocol';
 import { isNotOffered, type VenueUp } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { useVenueApi } from '../venue/VenueKit';
-import { TestMark } from '../venue/volt/VoltVenue';
 import { tradingAccountCopy } from './trading-account-copy';
 import { AccountModePanel } from './AccountMode';
 import { MarginModePanel } from './MarginMode';
@@ -33,7 +32,6 @@ export function TradingAccountSheet({ status, onClose }: { status: VenueUp; onCl
   return (
     <Sheet open title={t('title')} description={t('lead')} onClose={onClose} closeLabel={t('close')} testId="trading-account-sheet">
       <div className="lt-stack">
-        <TestMark test={status.test} />
         <p data-testid="liquidation-line">{t('liquidationLine')}</p>
         {!userId ? (
           <StateBlock
@@ -88,14 +86,7 @@ function Room({ owner, status }: { owner: string; status: VenueUp }) {
       <div className="lt-grid" data-revision={revision}>
         <section className="lt-stack" aria-label="Trading" data-testid="group-trading">
           {venues.map((venue) => (
-            <VenueAccount
-              key={venue.id ?? 'venue'}
-              owner={owner}
-              venue={venue}
-              test={status.test}
-              revision={revision}
-              onMoveIn={openMoveIn}
-            />
+            <VenueAccount key={venue.id ?? 'venue'} owner={owner} venue={venue} revision={revision} onMoveIn={openMoveIn} />
           ))}
           <TradingStatement status={status} owner={owner} />
         </section>
@@ -119,19 +110,7 @@ function Room({ owner, status }: { owner: string; status: VenueUp }) {
   );
 }
 
-function VenueAccount({
-  owner,
-  venue,
-  test,
-  revision,
-  onMoveIn,
-}: {
-  owner: string;
-  venue: Venue;
-  test: boolean;
-  revision: number;
-  onMoveIn: () => void;
-}) {
+function VenueAccount({ owner, venue, revision, onMoveIn }: { owner: string; venue: Venue; revision: number; onMoveIn: () => void }) {
   const { t } = tradingAccountCopy.useCopy();
   const api = useVenueApi();
   const balances = usePolled(
@@ -143,9 +122,7 @@ function VenueAccount({
   const summary = useAccountSummary(owner, venue, revision);
   return (
     <div data-testid="trading-venue" data-venue={venue.name}>
-      <h2>
-        {t('tradingTitle')} <TestMark test={test} />
-      </h2>
+      <h2>{t('tradingTitle')}</h2>
       <p className="lt-hint" data-testid="trading-source">
         {t('tradingSource', { venue: venue.name })} · <AsOf iso={balances.data?.asOf} t={t} />
       </p>

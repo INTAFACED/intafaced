@@ -139,11 +139,14 @@ test('desk at 1440x900: F let go before the hold ends sends nothing', async ({ p
   await page.keyboard.up('f');
   await expect(flatten, 'letting go of F ends it').not.toHaveAttribute('data-holding');
   await holdFor(page, FULL_HOLD_MS);
+  await expect(page.getByTestId('venue-flatten-review')).toHaveCount(0);
   await expect(page.getByTestId('venue-flatten-legs')).toHaveCount(0);
   expect(asked.sent).toEqual([]);
 });
 
-test('desk at 1440x900: F held for the whole hold sends the flatten once, for the desk’s market alone', async ({ page }) => {
+test('desk at 1440x900: F held for the whole hold opens a review that sends nothing, and confirming it sends the flatten once, for the desk’s market alone', async ({
+  page,
+}) => {
   expect(HELD, `the demo world holds a position on ${MARKET}`).toBeTruthy();
   expect(OTHERS_HELD.length, 'the demo world holds a position on another market too').toBeGreaterThan(0);
   const { asked, flatten } = await open(page);
@@ -152,7 +155,13 @@ test('desk at 1440x900: F held for the whole hold sends the flatten once, for th
   await page.keyboard.down('f');
   await expect(flatten).toHaveAttribute('data-holding', 'true');
   await holdFor(page, FULL_HOLD_MS);
+  const review = page.getByTestId('venue-flatten-review');
+  await expect(review.locator(`[data-review-close="${MARKET}"]`), 'the hold opens the review').toBeVisible();
+  await expect(review.locator('[data-review-close]')).toHaveCount(1);
   await page.keyboard.up('f');
+  await holdFor(page, FULL_HOLD_MS);
+  expect(asked.sent, 'the review sends nothing').toEqual([]);
+  await review.getByRole('button', { name: 'Confirm flatten', exact: true }).click();
   await expect(page.getByTestId('venue-flatten-verdict'), 'the flatten runs and settles').toBeVisible();
   await holdFor(page, FULL_HOLD_MS);
 

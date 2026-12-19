@@ -196,7 +196,7 @@ test('the report names every Customer page still off the kit', () => {
 // Catches: APP runtime enforcement missing off-scale font/type/radius inside .app-panel, raw controls inside APP
 // layout containers, sub-44px phone tap targets, or packages/ui/src/app/ changes in policy.verdict (project-state decision PR #4930, project-state decision PR #4936).
 test(
-  'APP-scale enforcement catches off-scale values, raw controls in .app-panel, sub-44px phone tap targets, and passes clean APP rooms and .app-bare desk (project-state decision PR #4930, project-state decision PR #4936)',
+  'APP-scale enforcement catches off-scale values, raw controls in .app-panel, sub-44px phone tap targets, and passes clean APP rooms and the desk (project-state decision PR #4930, project-state decision PR #4936)',
   { skip },
   async () => {
     const appCss = `[data-system="app"] {
@@ -208,7 +208,7 @@ test(
       font-family: var(--app-font-ui);
       font-size: var(--app-t-body);
     }
-    .app-key { font-family: var(--app-font-ui); font-size: var(--app-t-body); min-width: 44px; min-height: 44px; border-radius: var(--app-r-panel); }
+    .app-key, .app-pill, .ti-btn { font-family: var(--app-font-ui); font-size: var(--app-t-body); min-width: 44px; min-height: 44px; border-radius: var(--app-r-panel); }
     .app-chip { position: relative; font-family: var(--app-font-ui); font-size: var(--app-t-body); width: 44px; height: 28px; }
     .app-chip::after { content: ''; position: absolute; width: 44px; height: 44px; }`;
     const planted = `<div data-system="app" class="app-shell"><section class="app-panel">
@@ -232,10 +232,12 @@ test(
       <p style="font-size: var(--app-t-body)">Clean copy</p>
       <button class="app-key">Send</button>
       <button class="app-chip">1D</button>
+      <button class="app-pill">Glass pill</button>
+      <button class="ti-btn">Titanium</button>
     </section></div>`;
     assert.deepEqual((await kitOn(clean, appCss)).findings, {});
 
-    const deskBare = `<div data-system="app" class="app-bare"><button class="lt-button" style="width: 30px; height: 28px">Desk</button></div>`;
+    const deskBare = `<div class="ds"><button class="lt-button" style="width: 30px; height: 28px">Desk</button><nav data-system="app"><button class="lt-button" style="width: 30px; height: 28px">Tab</button></nav></div>`;
     assert.deepEqual((await kitOn(deskBare, appCss)).findings, {});
 
     assert.equal(

@@ -1,3 +1,4 @@
+// tooling-tests: first. Takes ~37 s on CI (run 49468002666).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -5,6 +6,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { removedAtExit } from '../scripts/temp-dir.test-util.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const script = join(root, 'tooling/ci/app-values.mjs');
@@ -19,7 +21,7 @@ const check = (cwd, args = ['--base', 'HEAD']) => {
 };
 
 function tree(files) {
-  const dir = mkdtempSync(join(tmpdir(), 'app-values-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'app-values-')));
   const all = { [TOKENS]: PLANTED_TOKENS, ...files };
   for (const [p, text] of Object.entries(all)) {
     mkdirSync(dirname(join(dir, p)), { recursive: true });
@@ -174,6 +176,28 @@ test('the backlog may fall: one fewer than main passes; with no main to read it 
   const none = check(dir, []);
   assert.equal(none.status, 1, none.out);
   assert.match(none.out, /no main to hold the backlog to/);
+});
+
+// Catches: one product's backlog growing under cover of the other's falling (both counted as one), or the desk held to the
+// app's parts: a desk sheet on its own roles passes, an old token in it is the desk's, and the same sheet one folder out
+// is the app's.
+test("the desk's backlog is counted apart from the app's", () => {
+  const sheet = '.ds-link { color: var(--lit-text-2); padding: var(--if-space-2); }\n';
+  const dir = tree(MAIN);
+  put(dir, {
+    'apps/customer/src/app/products/desk/desk.css': sheet.replace('--if-space-2', '--ds-gap'),
+    'apps/customer/src/app/products/desk/desk-frame.tsx': "import './desk.css';\n",
+  });
+  assert.equal(check(dir).status, 0, check(dir).out);
+  put(dir, { 'apps/customer/src/app/products/desk/desk.css': sheet });
+  assert.match(
+    check(dir).out,
+    /the desk: old token read \(--if-\*, --color-\*\): 0 on main, 1 here: apps\/customer\/src\/app\/products\/desk/,
+  );
+  put(dir, { 'apps/customer/src/app/products/core.css': sheet, 'apps/customer/src/app/products/Frame.tsx': "import './core.css';\n" });
+  const { status, out } = check(dir);
+  assert.equal(status, 1, out);
+  assert.match(out, /falls: old token read \(--if-\*, --color-\*\): 0 on main, 1 here: apps\/customer\/src\/app\/products\/core\.css/);
 });
 
 // Catches: --app-e3-depth (which carries the V2 Bioluminescent emerald specular top hairline) either being rejected on

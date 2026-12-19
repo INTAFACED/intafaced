@@ -12,17 +12,21 @@ describe('Home keeps its panels to their content, its columns balanced and Spend
     const kit = read('../../../../../../packages/ui/src/app/components/parts.css');
     expect(kit).toMatch(/\n\.app-chart\s*\{[^}]*block-size:\s*var\(--app-chart-h\)/);
     const tokens = read('../../../../../../packages/ui/src/app/app.css');
-    expect([...tokens.matchAll(/--app-chart-h:\s*([^;]+);/g)].map((m) => m[1])).toEqual([expect.stringMatching(/^\d+px$/)]);
+    const onePerProduct = ['desk', 'desktop', 'phone'].map(() => expect.stringMatching(/^\d+px$/));
+    expect([...tokens.matchAll(/--app-chart-h:\s*([^;]+);/g)].map((m) => m[1])).toEqual(onePerProduct);
   });
 
-  it('each column stacks by itself: the balance then Positions, beside the actions, markets and Recent activity (#15317)', () => {
+  // Catches: moving actions away from the balance or duplicating the first panel for a new account.
+  it('each column stacks by itself: balance and actions above Positions, beside markets and Recent activity (#15317)', () => {
     const screen = read('./index.tsx');
-    const main = screen.slice(screen.indexOf('<Col span={8} stack="col">'));
+    const hero = screen.slice(screen.indexOf('<HeroBalance '), screen.indexOf('</HeroBalance>'));
+    expect(hero).toMatch(/stepsInHero \? first : null\}[\s\S]*<HomeActions /);
+    const main = screen.slice(screen.indexOf('<Col span={7} stack="col">'));
     expect(main.slice(0, main.indexOf('</Col>'))).toMatch(/\{hero\}[\s\S]*<OpenPositions/);
-    const side = main.slice(main.indexOf('<Col span={4} stack="col">'));
-    expect(side).toContain('{actions}');
+    const side = main.slice(main.indexOf('<Col span={5} stack="col">'));
+    expect(side).not.toContain('<HomeActions ');
     expect(orderedPanels(null)).toEqual(['work', 'markets', 'activity']);
-    expect(side).toMatch(/first\}\s+\{second\}\s+\{third\}\s+<\/Col>/);
+    expect(side).toMatch(/stepsInHero \? null : first\}\s+\{second\}\s+\{third\}\s+<\/Col>/);
     const css = read('./command.css');
     expect(css).not.toMatch(/--if-(?!space-|dur-|ease)/);
   });

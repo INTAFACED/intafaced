@@ -10,7 +10,7 @@ import { useVenueLoading } from '../venue-loading';
 import { draftId, keys, type VenueUp, type VenueVault, type VenueVaultHoldings } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { WalletBar, useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
-import { TestMark, VenueFrame } from '../venue/volt/VoltVenue';
+import { VenueFrame } from '../venue/volt/VoltVenue';
 import { vaultsCopy } from './vaults-copy';
 import { usePreferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
@@ -46,7 +46,6 @@ export function VaultsRoom() {
         figures={[]}
         actions={
           <div className="lt-stack">
-            <TestMark test={status.test} />
             <WalletBar />
           </div>
         }
@@ -100,9 +99,7 @@ function Room({ status }: { status: VenueUp }) {
   return (
     <>
       <section className="lt-stack" data-testid="vaults-list" aria-label={t('listTitle', { venue })}>
-        <h2>
-          {t('listTitle', { venue })} <TestMark test={status.test} />
-        </h2>
+        <h2>{t('listTitle', { venue })}</h2>
         <p className="lt-hint" data-testid="vaults-source">
           {t('source', { venue })} · <AsOf iso={list.data?.asOf} t={t} />
         </p>

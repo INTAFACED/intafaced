@@ -27,15 +27,6 @@ vi.mock('@intafaced/events', async (original) => {
   };
 });
 
-vi.mock('./affiliate-accrue.js', async (original) => {
-  const real = await original<typeof import('./affiliate-accrue.js')>();
-  return { ...real, createAffiliateAccrueClient: vi.fn(real.createAffiliateAccrueClient) };
-});
-vi.mock('./affiliate-payout.js', async (original) => {
-  const real = await original<typeof import('./affiliate-payout.js')>();
-  return { ...real, createAffiliatePayoutClient: vi.fn(real.createAffiliatePayoutClient) };
-});
-
 async function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const probe = createServer();

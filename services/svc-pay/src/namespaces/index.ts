@@ -84,6 +84,7 @@ export function createPayNamespaces(deps: {
   webhookRetry?: WebhookRetryLimit;
   webhookSettings?: WebhookSettings;
   webhookResolver?: WebhookResolver | undefined;
+  webhookSecretKey?: Buffer | null;
   teamEmailInvite?: TeamEmailInviteLimit;
   payHalts?: PayHaltsDeps;
   treasury?: FounderTreasuryDeps;
@@ -105,6 +106,7 @@ export function createPayNamespaces(deps: {
     webhookRetry: deps.webhookRetry,
     webhookSettings: deps.webhookSettings,
     webhookResolver: deps.webhookResolver,
+    webhookSecretKey: deps.webhookSecretKey,
     teamEmailInvite: deps.teamEmailInvite,
     evidence: deps.evidence,
     invoiceLinks: deps.invoiceLinks,

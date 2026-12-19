@@ -62,8 +62,8 @@ function render(market: VenueMarket) {
     mounted.render(
       <TestSessionProvider value={{ api: sessionApi }}>
         <>
-          <ContractStrip market={market} test />
-          <MarketRules market={market} venueName="TEST Venue" test />
+          <ContractStrip market={market} />
+          <MarketRules market={market} venueName="TEST Venue" />
         </>
       </TestSessionProvider>,
     ),

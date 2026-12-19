@@ -6,8 +6,9 @@ import { expect } from './journey.mjs';
 import { api, fromUnits, ORIGIN, restartWithSetting, stackUrl, toUnits } from './stack.mjs';
 import { signIn } from './desk.mjs';
 import { installTestWallet } from './test-wallet.mjs';
-import { connectWhenAsked } from './dex.mjs';
+import { connectWhenAsked, openMoneyBreakdown } from './dex.mjs';
 import { shownStamp } from './clock.mjs';
+import { confirmWithin, deskPace, WEIGHT_WINDOW_MS, weightWaitMs } from './venue-minute.mjs';
 import { HL_TRADER_KEY_ENV, HyperliquidFileError, hlLiveKey, hyperliquidFileRun } from './hl-file-run.mjs';
 
 // What the venue journeys (J-derivatives-01-venue; J-cex-spot-01 had one until its own file covered its venue steps) share: svc-trade's user-venue door switched on
@@ -181,13 +182,7 @@ const JOURNEY_LANE = { 'x-venue-lane': 'person' };
  * budget.ts) and says how long until it is not. The journey's own read is not the step under test, so it waits that long, as a
  * person waits on the desk, and asks once more; at most `WEIGHT_RETRIES` times, never past one weight window each.
  */
-const WEIGHT_SPENT = /venue weight is spent for (\d+) s more/;
 const WEIGHT_RETRIES = 3;
-function weightWaitMs(status, body) {
-  if (status !== 422 || body?.refusal?.code !== 'venue_down') return null;
-  const m = WEIGHT_SPENT.exec(String(body.refusal.detail ?? ''));
-  return m && Number(m[1]) <= 61 ? (Number(m[1]) + 1) * 1_000 : null;
-}
 
 /** One call to either TEST venue by its base URL. */
 export async function testVenueAt(base, path, body) {
@@ -372,7 +367,17 @@ export function recordPerpDesk(test, venue, run, path) {
 export async function venueMinutePassed(sinceMs) {
   await expect
     .poll(() => Date.now(), { timeout: 75_000, intervals: [1_000], message: "the box's venue weight window has passed" })
-    .toBeGreaterThan(sinceMs + 61_000);
+    .toBeGreaterThan(sinceMs + WEIGHT_WINDOW_MS);
+}
+
+/**
+ * For a file that opens the desk more than once: `ready()` before each open waits out the weight the last step's desk
+ * spent, and `within(ms)` is how long to poll the venue's own record (both live only; venue-minute.mjs).
+ */
+export function venuePace(test, venue) {
+  const pace = deskPace(venue.kind, { now: () => Date.now(), windowPassed: venueMinutePassed });
+  test.afterEach(() => pace.closed());
+  return { ready: pace.ready, within: (ms) => confirmWithin(venue.kind, ms) };
 }
 
 /**
@@ -407,6 +412,7 @@ export async function openVenuePage(page, who, path, privateKey) {
   const wallet = await installTestWallet(page, { chainId, privateKey });
   await signIn(page, who);
   await page.goto(path);
+  if (path === '/money') await openMoneyBreakdown(page);
   const address = page.getByTestId('venue-wallet-address');
   await connectWhenAsked(page, address);
   await expect(address).toHaveText(wallet.address.toLowerCase());

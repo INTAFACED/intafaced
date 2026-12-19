@@ -21,7 +21,7 @@ import { createPostgresStrategyRepository } from '../studio/postgres-repository.
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SERVICE = join(HERE, '../..');
-const SCHEMA = `qdepth_${process.pid}_${Date.now().toString(36)}`;
+const SCHEMA = `qdepth_${process.pid}_${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
 const SECRET = 'a-quant-depth-test-edge-secret-long-enough';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-quant' });
 const ACCOUNT_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -346,7 +346,6 @@ describe('quant run records, detail, clone, claim, and the operator list', () =>
       repo.begin({ userId: ACCOUNT_A, idempotencyKey: key, kind: 'backtest', strategyId: 'strategy-h', strategyVersion: 2 });
     const older = await begin('algo:bt:history:1');
     await repo.finish({ id: older.id, userId: ACCOUNT_A, outcome: 'ok', stored: { detail: null, response: { n: 1 } } });
-    await new Promise((resolve) => setTimeout(resolve, 5));
     const newer = await begin('algo:bt:history:2');
     const fills = await begin('backtest.run:history');
     const page = await repo.history({ userId: ACCOUNT_A, kind: 'backtest', keyPrefix: 'algo:bt:', limit: 50, cursor: null });

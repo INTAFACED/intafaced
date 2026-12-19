@@ -96,7 +96,7 @@ export function RequestDetails({
     { label: copy.t('started'), value: <span lang="zxx">{whenWords(ticket.createdAt, timeZone)}</span> },
   ];
   return (
-    <Panel title={copy.t('detailsHeading')} testId="support-detail-head">
+    <Panel surface="ledger" title={copy.t('detailsHeading')} testId="support-detail-head">
       <Lines lines={lines} />
       {open && (
         <AboutRequest
@@ -194,6 +194,7 @@ export function MyRequestsPanel({ mine, canStart = true }: { mine: MyRequests; c
   const { timeZone } = usePreferences();
   return (
     <Panel
+      surface="ledger"
       title={copy.t('pageMyRequests')}
       action={
         canStart && (
@@ -262,7 +263,7 @@ export function AnsweredPanel() {
   const copy = deskCopy.useCopy();
   const articles = useArticles();
   return (
-    <Panel title={copy.t('answeredHeading')}>
+    <Panel surface="ledger" title={copy.t('answeredHeading')}>
       <AppRead resource={articles.resource} retry={articles.reload}>
         {(rows) => {
           const at = (id: string) => (ANSWERED.includes(id) ? ANSWERED.indexOf(id) : ANSWERED.length);

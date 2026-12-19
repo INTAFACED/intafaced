@@ -1,7 +1,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { format, resolveConfig } from 'prettier';
-import { renderAppCss, renderLegacyCss, renderLitCss, renderTokensCss, syncConsoleTokensCss } from './index.js';
+import { productNames, renderAppCss, renderLegacyCss, renderLitCss, renderTokensCss, syncConsoleTokensCss, type Product } from './index.js';
+import { renderReference } from './reference.js';
 
 function writeConsoleCss(): void {
   const target = fileURLToPath(new URL('../tokens.css', import.meta.url));
@@ -34,9 +35,24 @@ export async function writeAppCss(): Promise<void> {
   process.stdout.write(`wrote ${target}\n`);
 }
 
+export async function referencePage(product: Product): Promise<{ target: string; page: string }> {
+  const target = fileURLToPath(new URL(`./products/${product}.md`, import.meta.url));
+  const options = (await resolveConfig(target)) ?? {};
+  return { target, page: await format(renderReference(product), { ...options, filepath: target }) };
+}
+
+async function writeReferencePages(): Promise<void> {
+  for (const product of productNames) {
+    const { target, page } = await referencePage(product);
+    writeFileSync(target, page);
+    process.stdout.write(`wrote ${target}\n`);
+  }
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   writeConsoleCss();
   writeThemeCss();
   await writeLitCss();
   await writeAppCss();
+  await writeReferencePages();
 }

@@ -3,14 +3,15 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MarketRow, TickerRow } from './deps';
 
+import { currentPreferences, savePreferences } from '../../../shared/preferences';
 import { TestSessionProvider } from '../../session';
 import { TestResourceProvider } from '../../../shared/resource';
 
-const shown = vi.hoisted(() => ({ catalogue: {} as unknown }));
+const shown = vi.hoisted(() => ({ catalogue: {} as unknown, empty: false, funded: false, refused: null as string | null }));
 vi.mock('./deps', async (original) => ({
   ...(await original<typeof import('./deps')>()),
   useMarketCatalogue: () => shown.catalogue,
-  useHomePortfolio: () => ({ status: 'loading' }),
+  useHomePortfolio: () => (shown.refused ? { status: 'refused', code: shown.refused } : { status: shown.empty ? 'empty' : 'loading' }),
   useActivity: () => ({ status: 'loading' }),
   useSparklines: () => ({ status: 'empty' }),
   useVenueSparklines: () => ({ status: 'empty' }),
@@ -48,9 +49,25 @@ const ticker = (symbol: string, quoteVolume24h: string, changePct24h: string): T
   source: 'server',
 });
 const ready = <T,>(data: T) => ({ status: 'ready' as const, asOf: 1, data });
+const FUNDED: Record<string, unknown> = {
+  'started-passkeys': [{ id: 'k1' }],
+  'started-alerts': { items: [] },
+  'started-trade': { found: false },
+  'started-venue': {
+    accounts: { state: 'read', accounts: [{ balances: [{ total: '25' }] }] },
+    trades: { state: 'read', accounts: [false] },
+  },
+};
+const fundedSteps = (_load: unknown, key: string) => {
+  const data = FUNDED[key.split(':')[0]!];
+  return {
+    resource: data === undefined ? { status: 'loading' as const } : { status: 'ready' as const, data: data as never },
+    reload: () => undefined,
+  };
+};
 const renderHome = () =>
   renderToString(
-    <TestResourceProvider>
+    <TestResourceProvider value={shown.funded ? fundedSteps : undefined}>
       <TestSessionProvider value={{ userId: 'user-a', session: null, api: {} }}>
         <Home />
       </TestSessionProvider>
@@ -83,6 +100,27 @@ describe("Home's What's moving, the drawn list in place of Popular, with the ven
     vi.useRealTimers();
   });
 
+  // Catches: an empty balance still identifiable from the onboarding layout while masked.
+  it('keeps empty-account instructions and layout out of masked Home and restores them on reveal', () => {
+    const { hideBalances } = currentPreferences();
+    shown.empty = true;
+    try {
+      savePreferences({ hideBalances: true });
+      const masked = renderHome();
+      expect(masked).toContain('data-hidden="true"');
+      expect(masked).not.toMatch(/data-new=|Nothing here yet|Shows here after your first trade/);
+      expect(masked).toContain('data-testid="home-actions" data-count="4"');
+      savePreferences({ hideBalances: false });
+      const visible = renderHome();
+      expect(visible).toContain('data-new="true"');
+      expect(visible).toContain('Nothing here yet');
+      expect(visible).toContain('data-testid="home-actions" data-count="2"');
+    } finally {
+      shown.empty = false;
+      savePreferences({ hideBalances });
+    }
+  });
+
   // Catches: Home listing a faller among Gainers, or a coin twice because its spot market and perpetual share a name. Every row is a valid market, so types and lint miss it.
   it('lists the risers, perpetuals included, each once and opening where it trades, and no market that fell', () => {
     expect(tradeLinks()).toEqual(['/trade/futures/BTC-PERP', '/coin/PURR']);
@@ -92,6 +130,65 @@ describe("Home's What's moving, the drawn list in place of Popular, with the ven
     const { tickers } = shown.catalogue as { tickers: { data: Record<string, TickerRow> } };
     for (const row of Object.values(tickers.data)) row.changePct24h = '0';
     expect(tradeLinks()).toEqual(['/trade/futures/BTC-PERP', '/trade/futures/ETH-PERP', '/coin/PURR']);
+  });
+});
+
+describe("Home's first-trade step", () => {
+  // Catches: the venue's own prefix read out to a new customer, or two listings that then read the same. Both are plain strings, so types miss it.
+  it('names the market that moved most without the venue’s prefix, and keeps it where two listings would read the same', () => {
+    const { hideBalances } = currentPreferences();
+    const draw = (...symbols: string[]) => {
+      shown.catalogue = {
+        source: 'venue',
+        markets: ready([market('PURR-USDC')]),
+        perpetuals: ready(symbols.map((symbol) => market(symbol))),
+        tickers: ready(Object.fromEntries(symbols.map((symbol, at) => [symbol, ticker(symbol, '5', at === 0 ? '-0.15' : '0.01')]))),
+      };
+      return renderHome().replace(/<[^>]*>/g, '');
+    };
+    shown.empty = true;
+    shown.funded = true;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-12T00:00:00.000Z'));
+    try {
+      savePreferences({ hideBalances: false });
+      const alone = draw('xyz:TSLA-PERP', 'BTC-PERP');
+      expect(alone).toContain('TSLA-PERP is moving most today');
+      expect(alone).not.toContain('xyz:');
+      expect(draw('xyz:GOLD-PERP', 'GOLD-PERP')).toContain('xyz:GOLD-PERP is moving most today');
+    } finally {
+      vi.useRealTimers();
+      shown.empty = false;
+      shown.funded = false;
+      savePreferences({ hideBalances });
+    }
+  });
+});
+
+describe('Home before verification', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-12T00:00:00.000Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Catches: the general "Verify your identity first. You need a verified account to do this." under the balance, though
+  // the customer did nothing, beside a Deposit key larger and brighter than its small Verify now. Both are plain markup, so types miss it.
+  it('asks in Home’s own words, with Verify now as the main key and no Deposit key', () => {
+    shown.refused = 'bank.capability_required';
+    try {
+      const html = renderHome();
+      const text = html.replace(/<[^>]*>/g, '');
+      expect(text).toContain('Verify to see your balance and add money.');
+      expect(text).not.toContain('Verify your identity first');
+      expect(text).not.toContain('You need a verified account to do this.');
+      expect(html).toMatch(/<a class="app-key app-key--lime" href="\/verification"[^>]*>Verify now<\/a>/);
+      expect(html).not.toContain('data-testid="home-actions"');
+    } finally {
+      shown.refused = null;
+    }
   });
 });
 
@@ -113,7 +210,7 @@ describe("Home's boot frame (intafaced issue 12858)", () => {
       const columns = (html: string) => [...html.matchAll(/class="(app-c\d+[^"]*)"/g)].map((match) => match[1]);
       expect(home).toMatch(scope);
       expect(frame).toMatch(scope);
-      expect(columns(home)).toContain('app-c8 app-stack app-stack--col');
+      expect(columns(home)).toEqual(['app-c12 app-stack', 'app-c7 app-stack app-stack--col', 'app-c5 app-stack app-stack--col']);
       expect(columns(frame)).toEqual(columns(home));
     } finally {
       vi.useRealTimers();

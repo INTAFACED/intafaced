@@ -160,7 +160,7 @@ test('loaded, 1440x900: the drawn page: the hero with its keys, the day and the 
 
   await expect(page.getByTestId('buy-button')).toHaveText('Buy or sell');
   await expect(page.getByTestId('buy-button')).toHaveAttribute('href', '/trade/buy?asset=BTC');
-  await expect(page.getByTestId('trade-button')).toHaveText('Trade on the desk');
+  await expect(page.getByTestId('trade-button')).toHaveText('Pro Desk');
   await expect(page.getByTestId('trade-button')).toHaveAttribute('href', '/trade/spot/BTC-USDT');
 
   const strip = page.getByTestId('coin-price-card').getByTestId('coin-stats');
@@ -395,7 +395,7 @@ test('the keys are the drawn keys, the desk follows the quote, and the day comes
   await open(page);
   await ready(page);
   expect(await page.getByTestId('buy-card').count()).toBe(0);
-  const desk = page.getByTestId('coin-price-card').getByRole('link', { name: 'Trade on the desk', exact: true });
+  const desk = page.getByTestId('coin-price-card').getByRole('link', { name: 'Pro Desk', exact: true });
   await expect(desk).toHaveAttribute('href', '/trade/spot/BTC-USDT');
   expect(Math.round((await box(desk)).height)).toBe(Math.round(await tokenPx(page, '--app-key-h')));
   await pickQuote(page, 'USDC');
@@ -645,8 +645,9 @@ for (const [asset, symbol, price] of [
     await expect(page.getByTestId('stat-high')).toHaveText(/^[\d,]+\.\d{2}$/);
     await expect(page.getByTestId('stat-low')).toHaveText(/^[\d,]+\.\d{2}$/);
     expect(api.seen('venueChartCandles').some((call) => call.timeframe === '5m' && call.limit === 288)).toBe(true);
+    await expect(page.getByTestId('buy-button')).toHaveCount(0);
     const trade = page.getByTestId('trade-button');
-    await expect(trade).toHaveText('Trade on the desk');
+    await expect(trade).toHaveText('Pro Desk');
     await expect(trade).toHaveAttribute('href', `/trade/futures/${symbol}`);
     const sparkRead = (call) => call.timeframe === '1h' && call.limit === 24 && call.symbol !== symbol;
     expect(

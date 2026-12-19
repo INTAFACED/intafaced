@@ -4,24 +4,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { NO_FILTERS } from './activity-filter';
 
 import { TestResourceProvider } from '../../../shared/resource';
+import { TestPolledProvider, TestWalletProvider } from '../../protocol';
 import { TestSessionProvider } from '../../session';
 
 type VenueRead = (signal: AbortSignal) => Promise<{ ok: boolean; data?: unknown } | null>;
 const state = vi.hoisted(() => ({ venue: null as unknown, load: null as VenueRead | null, api: {} as Record<string, () => unknown> }));
 
-vi.mock('../../protocol', async (original) => {
-  const real = await original<typeof import('../../protocol')>();
-  return {
-    ...real,
-    WalletProvider: ({ children }: { children: unknown }) => children,
-    createVenueAccountApi: () => state.api,
-    usePolled: (load: VenueRead, key: string) => {
-      const venue = key.startsWith('activity:venue:');
-      if (venue) state.load = load;
-      return { data: venue ? state.venue : null, failure: null, reload: () => undefined };
-    },
-  };
-});
 vi.mock('../../trade', async (original) => {
   const real = await original<typeof import('../../trade')>();
   return {
@@ -34,13 +22,16 @@ vi.mock('../../trade', async (original) => {
   };
 });
 
-import { SourceActivity } from './SourceActivity';
+import { RecentSourceActivity, SourceActivity, SourceNote } from './SourceActivity';
 
 const STATUS = { available: true, test: true, chainId: 421614, venue: { id: 'test-venue', displayName: 'TEST venue' } } as never;
 const HASH = '0x' + 'ab'.repeat(32);
 const DEST = '0x00000000000000000000000000000000000000aa';
 
-function render(venue: unknown) {
+function render(
+  venue: unknown,
+  page = <SourceActivity status={STATUS} filters={NO_FILTERS} asset={null} hidden={false} source="venue" includeOrders={false} />,
+) {
   state.venue = venue;
   const win = new Window({ url: 'https://example.test/money/activity' });
   const prevLocation = globalThis.location;
@@ -48,9 +39,31 @@ function render(venue: unknown) {
   try {
     win.document.body.innerHTML = renderToString(
       <TestResourceProvider>
-        <TestSessionProvider value={{ api: {}, userId: 'TEST-user' }}>
-          <SourceActivity status={STATUS} filters={NO_FILTERS} asset={null} hidden={false} source="venue" includeOrders={false} />
-        </TestSessionProvider>
+        <TestWalletProvider value={{ status: 'connected', address: DEST }}>
+          <TestPolledProvider
+            value={(load, key) => {
+              const venue = key.startsWith('activity:venue:');
+              if (venue) state.load = load as VenueRead;
+              return { data: (venue ? state.venue : null) as never, failure: null, reload: () => undefined };
+            }}
+          >
+            <TestSessionProvider
+              value={{
+                api: {
+                  rest: (path: string) => {
+                    if (path.includes('/deposits')) return state.api.deposits?.();
+                    if (path.includes('/arrivals')) return state.api.arrivals?.();
+                    if (path.includes('/withdrawals')) return state.api.withdrawals?.();
+                    return Promise.resolve({ ok: true, data: { value: [], asOf: '2026-12-12T00:00:00.000Z' } });
+                  },
+                },
+                userId: 'TEST-user',
+              }}
+            >
+              {page}
+            </TestSessionProvider>
+          </TestPolledProvider>
+        </TestWalletProvider>
       </TestResourceProvider>,
     );
   } finally {
@@ -209,5 +222,26 @@ describe('Activity: venue withdrawals (#13167)', () => {
     const note = render(read({})).querySelector('[data-testid="money-source-note"][data-source="venue"]');
     expect(note?.textContent).not.toContain('publishes no list');
     expect(note?.textContent).not.toContain('couldn’t be read');
+  });
+});
+
+describe('Activity for someone with no partner account', () => {
+  // Catches: a sentence about a partner account the customer was never told of. It is only copy, so nothing else fails.
+  it('says nothing of a partner account in the empty pages or in the note under an unverified customer’s list', () => {
+    expect(render(read({})).body.textContent).not.toMatch(/partner account/i);
+    const recent = render(null, <RecentSourceActivity status={STATUS} hidden={false} count={5} />).body.textContent;
+    expect(recent).not.toMatch(/partner account/i);
+    const note = (code: string) =>
+      render(
+        null,
+        <SourceNote
+          kind="partner"
+          part={{ state: 'refused', code }}
+          words={{ reading: '', unread: '', off: null }}
+          onRetry={() => undefined}
+        />,
+      ).body.textContent;
+    expect(note('bank.capability_required')).toBe('');
+    expect(note('bank.capability_inactive')).toContain('Your partner account’s movements aren’t shown');
   });
 });

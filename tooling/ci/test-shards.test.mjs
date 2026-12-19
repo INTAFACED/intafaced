@@ -8,8 +8,11 @@ import { join } from 'node:path';
 import { readFileWeights } from '../vitest/timed-shard.mjs';
 import {
   EVM_PACKAGES,
+  JAVA_MIN_SECONDS,
   JAVA_PACKAGES,
+  NO_SERVICES,
   PIECE_SECONDS,
+  SERVICE_PIECE_SECONDS,
   SPLIT,
   WHOLE_SHARD_SECONDS,
   coverage,
@@ -104,11 +107,14 @@ test('the real workspace: shards are disjoint and together equal the set `pnpm t
       realShards.some((s) => s.names.includes(name) && needsEvm(s)),
       `${name} gets EVM`,
     );
-  for (const name of JAVA_PACKAGES)
+  for (const name of JAVA_PACKAGES) {
     assert.ok(
       realShards.some((s) => s.names.includes(name) && needsJava(s)),
       `${name} gets Java`,
     );
+    const pkg = real.find((p) => p.name === name);
+    assert.ok(pkg && pkg.weight >= JAVA_MIN_SECONDS, `${name} carries its Java/Maven weight floor (${JAVA_MIN_SECONDS} s)`);
+  }
   assert.ok(
     realShards.some((s) => !needsEvm(s)),
     'non-EVM shards skip Anvil',
@@ -121,6 +127,10 @@ test('the real workspace: shards are disjoint and together equal the set `pnpm t
 
 test('splitOf: a package slower than the limit runs in as many pieces as bring each under it', () => {
   assert.deepEqual(splitOf({ a: 150, b: 151, c: 664, d: 10 }, 150), { b: 2, c: 5 });
+  assert.deepEqual(splitOf({ '@intafaced/customer': 210, '@intafaced/svc-identity': 210, '@intafaced/svc-notify': 69 }, 70, 45), {
+    '@intafaced/customer': 3,
+    '@intafaced/svc-identity': 5,
+  });
 });
 
 test('testPackages: weighed by measured seconds, an unmeasured package by its files at the measured rate', () => {
@@ -147,7 +157,10 @@ test('the real measured seconds: every entry is a package with a test script, ev
       real.some((p) => p.name === name),
       `${name} is in test-seconds.json but has no test script; run node tooling/ci/test-seconds.mjs --write`,
     );
-  for (const [name, pieces] of Object.entries(SPLIT)) assert.ok(seconds[name] / pieces <= PIECE_SECONDS, `${name}'s pieces fit`);
+  for (const [name, pieces] of Object.entries(SPLIT)) {
+    const cap = NO_SERVICES.has(name) ? PIECE_SECONDS : SERVICE_PIECE_SECONDS;
+    assert.ok(seconds[name] / pieces <= cap, `${name}'s pieces fit ${cap} s`);
+  }
   const pieces = Object.values(SPLIT).reduce((a, b) => a + b, 0);
   assert.ok(SHARD_COUNT > pieces, `SHARD_COUNT ${SHARD_COUNT} leaves shards for the whole packages beside ${pieces} pieces`);
 });

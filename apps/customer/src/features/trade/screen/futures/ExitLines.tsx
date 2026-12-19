@@ -1,29 +1,32 @@
 import { useContext, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, ChartMark, ChartOverlay } from '@intafaced/ui/lit';
-import { displayAmount, displayCents, parseAmount } from '../../../../shared/money';
+import { displayAmount, parseAmount } from '../../../../shared/money';
 import { useChartOverlay, useChartPricesInView } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
-import { observeResize, useContainerQueryWidth } from '../../../../shared/outside';
+import { observeResize, useContainerQueryWidth, useWhenSet } from '../../../../shared/outside';
 import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
-import { outcomeText, useVenueApi, useWhenConnected } from '../../venue/VenueKit';
+import { useSendReview, type ReviewCheck, type ReviewRead } from '../../venue/use-send-review';
+import { useVenueApi } from '../../venue/VenueKit';
+import { ExitLineReview, type ExitReview, type LineKind } from './ExitLineReview';
 import { useMoveTrigger } from './use-move-trigger';
-import { venueCopy } from '../../venue/venue-copy';
+import { useNewStop } from './use-new-stop';
 import type { ChartOrderHost } from '../../../charts';
 import { snapToTick } from '../../../charts';
 import { pricePane } from '../../../charts';
 import { BreakevenAnswer } from './BreakevenAnswer';
 import type { BreakevenNote } from './use-breakeven';
 import { exitOf, netAt, openingStop, rAt, samePrice, type FeeBasis } from './exit-figures';
+import { resultWords, rWords } from './exit-line-words';
 import { exitLinesCopy } from './exit-lines-copy';
 import { useDeskView } from './desk-view';
 import { ChartLookContext, drawsOrderKind, orderKindOf } from '../../../charts';
 import { chartOwnLabel, LABEL_START_PX, placeKey, placeLabel, type PlacedLabel } from './label-rows';
-import { refusalOf, useExitSigner, useSignPrepared, type Refusal } from './VenueProtect';
+import { useExitSigner } from './VenueProtect';
 import { closingSide, protectionClientId } from './venue-protect-logic';
 
-type T = ReturnType<typeof exitLinesCopy.useCopy>['t'];
-type LineKind = 'stop' | 'target' | 'entry';
+type Draft = { symbol: string; kind: LineKind; to: string; venueClientOrderId: string | null };
+type Waiting = { symbol: string; kind: LineKind; to: string };
 type Drag = { kind: LineKind; y: number; from: number };
 type Note = { tone: 'good' | 'bad'; text: string; code?: string | null };
 
@@ -31,6 +34,8 @@ const DRAG_MIN_PX = 4;
 const TOUCH_APART_PX = 46;
 const TOUCH_CSS_PRESS_BOX_ROOM_MAX_PX = 1023;
 const VOLUME_LEGEND_PARTS = '[data-testid="perps-chart-volume"] > *';
+const SENT_WORDS = { stop: 'Stop moved', target: 'Target moved', entry: 'Stop placed' } as const;
+const KIND_WORDS = { stop: 'kind_stop_loss', target: 'kind_take_profit' } as const;
 const NOTE_CLASS = { good: 'lt-note lt-note-good', bad: 'lt-note lt-note-bad' } as const;
 
 const deviceStore = (): Storage | null => {
@@ -40,11 +45,6 @@ const deviceStore = (): Storage | null => {
     return null;
   }
 };
-
-function money(t: T, value: string | null, quote: string): string {
-  if (value === null) return t('Not known');
-  return `${value.startsWith('-') ? '' : '+'}${displayCents(value)} ${quote}`;
-}
 
 export interface ExitLinesProps {
   host: ChartOrderHost | null;
@@ -72,19 +72,17 @@ export function ExitLines({
   onChanged,
 }: ExitLinesProps) {
   const { t } = exitLinesCopy.useCopy();
-  const v = venueCopy.useCopy().t;
   const { hideBalances } = useDeskView();
   const roomWidth = useContainerQueryWidth(host?.element.parentElement ?? null, 'room');
   const pressBoxes = roomWidth === null || roomWidth <= TOUCH_CSS_PRESS_BOX_ROOM_MAX_PX;
   const venue = useVenueApi();
-  const sign = useSignPrepared(owner);
-  const connected = useWhenConnected(owner);
   const exitSigner = useExitSigner(owner);
   const moveTrigger = useMoveTrigger(owner);
+  const placeStop = useNewStop(owner);
   const [drag, setDrag] = useState<Drag | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [waiting, setWaiting] = useState<Waiting | null>(null);
   const [note, setNote] = useState<Note | null>(null);
-  const [busy, setBusy] = useState(false);
-  const working = useRef(false);
   const counter = useRef(0);
   const [sizes, setSizes] = useState<Partial<Record<'stop' | 'target' | 'entry' | 'actions', { w: number; h: number }>>>({});
   const measure = (key: 'stop' | 'target' | 'entry' | 'actions') => (el: HTMLElement | null) => {
@@ -106,11 +104,91 @@ export function ExitLines({
   const shownStop = drawn(stop);
   const shownTarget = drawn(target);
   const opened = position ? openingStop(owner, position, stop?.trigger?.price ?? null, deviceStore()) : null;
-  const riskNet = position && opened ? netAt(position, opened, basis ?? { ok: false, missing: 'fees' }) : null;
-  const figures = (price: string) => {
-    const net = position && basis ? netAt(position, price, basis) : null;
-    return { net, r: rAt(net, riskNet) };
+  const figures = (price: string, of: VenuePosition | null = position) => {
+    if (!of || !basis) return { net: null, r: null };
+    const net = netAt(of, price, basis);
+    return { net, r: rAt(net, opened ? netAt(of, opened, basis) : null) };
   };
+
+  async function readReview(ask: Draft): Promise<ReviewRead<ExitReview>> {
+    const [p, o] = await Promise.all([venue.positions(owner), venue.openOrders(owner)]);
+    if (!p.ok || !o.ok) return { ok: false, why: t('Line not read') };
+    const { symbol } = ask;
+    const held = p.data.value.find((x) => x.symbol === symbol && parseAmount(x.size) > 0n);
+    if (!held) return { ok: false, why: t('Line position gone', { symbol }) };
+    const facts = { kind: ask.kind, to: ask.to, position: held, readAt: o.data.asOf };
+    if (ask.kind === 'entry') {
+      const resting = exitOf(held, o.data.value, 'stop_loss')?.trigger;
+      if (resting) return { ok: false, why: t('Line stop exists', { symbol, price: displayAmount(resting.price) }) };
+      return { ok: true, value: { ...facts, order: null, clientOrderId: protectionClientId(Date.now(), counter.current++) } };
+    }
+    const order = o.data.value.find((x) => x.venueClientOrderId === ask.venueClientOrderId && x.trigger?.state === 'waiting');
+    if (!order) return { ok: false, why: t('Line order gone') };
+    return { ok: true, value: { ...facts, order, clientOrderId: null } };
+  }
+
+  async function checkReview(reviewed: ExitReview): Promise<ReviewCheck> {
+    const { kind, to, position: was, order: wasOrder } = reviewed;
+    const now = await readReview({ symbol: was.symbol, kind, to, venueClientOrderId: wasOrder?.venueClientOrderId ?? null });
+    if (!now.ok) return { why: now.why };
+    if (!now.value) return 'changed';
+    const { position: is, order: isOrder } = now.value;
+    const same =
+      was.side === is.side &&
+      samePrice(was.size, is.size) &&
+      samePrice(was.entryPrice, is.entryPrice) &&
+      (wasOrder === null || (samePrice(wasOrder.trigger?.price, isOrder?.trigger?.price) && wasOrder.remaining === isOrder?.remaining));
+    return same ? 'same' : 'changed';
+  }
+
+  async function sendReviewed({ kind, to, order, position: held, clientOrderId }: ExitReview): Promise<void> {
+    const bad = (text: string, code: string | null = null) => setNote({ tone: 'bad', text, code });
+    setWaiting(null);
+    try {
+      const chosen = exitSigner();
+      if ('refusal' in chosen) return bad(chosen.refusal.message, chosen.refusal.code);
+      const request = { owner, symbol: held.symbol, triggerPrice: to, signer: chosen.signer };
+      const answer = order
+        ? await moveTrigger({ ...request, venueClientOrderId: order.venueClientOrderId! })
+        : await placeStop({
+            ...request,
+            kind: 'stop_loss',
+            side: closingSide(held.side),
+            quantity: held.size,
+            triggerSource: 'mark',
+            clientOrderId: clientOrderId!,
+          });
+      if (answer.ok) return setNote({ tone: 'good', text: t(SENT_WORDS[kind], { price: displayAmount(to) }) });
+      if (answer.by === 'unfinished') return bad(t('No answer'));
+      if (answer.by === 'earlier') return bad(t('Stop earlier', { price: displayAmount(answer.at) }));
+      if (answer.by === 'unknown') {
+        setWaiting({ symbol: held.symbol, kind, to: answer.at });
+        const price = displayAmount(answer.at);
+        return bad(kind === 'entry' ? t('Stop unknown', { price }) : t('Move unknown', { kind: t(KIND_WORDS[kind]), price }));
+      }
+      bad(t(answer.by === 'venue' && order ? 'Venue refused move' : 'Not moved', { detail: answer.message }), answer.code);
+    } catch {
+      bad(t('No answer'));
+    } finally {
+      onChanged();
+    }
+  }
+
+  const review = useSendReview<Draft, ExitReview>({
+    scope: `${owner}:${market.symbol}`,
+    read: readReview,
+    check: checkReview,
+    send: sendReviewed,
+    noAnswer: t('Line not read'),
+  });
+  const busy = review.stage !== 'idle';
+  const kept = (busy || review.shown) && draft?.symbol === market.symbol ? draft : null;
+  const asked = waiting?.symbol === market.symbol ? waiting : null;
+  const heldNow = asked && (asked.kind === 'target' ? target : stop)?.trigger?.price;
+  useWhenSet(asked && heldNow && samePrice(heldNow, asked.to) ? asked : null, ({ kind, to }) => {
+    setWaiting(null);
+    setNote({ tone: 'good', text: t(SENT_WORDS[kind], { price: displayAmount(to) }) });
+  });
 
   const liquidation = position?.liquidationPrice.known ? position.liquidationPrice.value : null;
   const inView: string[] = [];
@@ -119,7 +197,10 @@ export function ExitLines({
   }
   useChartPricesInView(host, inView.map(chartValue), inView.join(','));
 
-  if (!host || !position || hideBalances) return null;
+  const sheet = review.shown ? (
+    <ExitLineReview review={review} shown={review.shown} market={market} figures={figures(review.shown.to, review.shown.position)} />
+  ) : null;
+  if (!host || !position || hideBalances) return sheet;
   const pane = pricePane(host);
   const stage = host.element.parentElement;
   const yOf = (price: string | null | undefined) => {
@@ -131,77 +212,12 @@ export function ExitLines({
     return at === null ? null : snapToTick(at, market.tickSize);
   };
 
-  const work = async (fn: () => Promise<void>) => {
-    if (working.current) return;
-    working.current = true;
-    setBusy(true);
-    try {
-      await fn();
-    } catch {
-      setNote({ tone: 'bad', text: t('No answer'), code: null });
-    } finally {
-      working.current = false;
-      setBusy(false);
-      onChanged();
-    }
-  };
-
-  const answered = (refusal: Refusal | null, good: string) =>
-    setNote(refusal ? { tone: 'bad', text: refusal.message, code: refusal.code } : { tone: 'good', text: good });
-
-  const move = (order: VenueOrder, kind: 'stop' | 'target', to: string) =>
-    void work(async () => {
-      const chosen = exitSigner();
-      if ('refusal' in chosen) return setNote({ tone: 'bad', text: chosen.refusal.message, code: chosen.refusal.code });
-      const moved = await moveTrigger({
-        owner,
-        symbol: market.symbol,
-        venueClientOrderId: order.venueClientOrderId!,
-        triggerPrice: to,
-        signer: chosen.signer,
-      });
-      if (moved.ok) return answered(null, t(kind === 'stop' ? 'Stop moved' : 'Target moved', { price: displayAmount(to) }));
-      if (moved.by === 'unfinished') return setNote({ tone: 'bad', text: t('No answer'), code: null });
-      setNote({
-        tone: 'bad',
-        text: t(moved.by === 'door' ? 'Not moved' : 'Venue refused move', { detail: moved.message }),
-        code: moved.code,
-      });
-    });
-
-  const newStop = (at: string) =>
-    void work(async () => {
-      const chosen = exitSigner();
-      if ('refusal' in chosen) return setNote({ tone: 'bad', text: chosen.refusal.message, code: chosen.refusal.code });
-      const clientOrderId = protectionClientId(Date.now(), counter.current++);
-      const created = await connected(() =>
-        venue.createProtection({
-          owner,
-          symbol: market.symbol,
-          kind: 'stop_loss',
-          side: closingSide(position.side),
-          quantity: position.size,
-          triggerPrice: at,
-          triggerSource: 'mark',
-          clientOrderId,
-          signer: chosen.signer,
-        }),
-      );
-      if (!created.ok) return setNote({ tone: 'bad', text: t('Not moved', { detail: created.message }), code: created.code ?? null });
-      if (created.data.restsOn !== 'venue') return setNote({ tone: 'bad', text: t('Stop not on venue') });
-      const result = await sign(created.data);
-      answered(
-        refusalOf(result, (r) => outcomeText(v, r)),
-        t('Stop placed', { price: displayAmount(at) }),
-      );
-    });
-
   const onDown = (event: ReactPointerEvent<HTMLElement>, kind: LineKind) => {
     if (busy) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     const y = event.clientY - host.element.getBoundingClientRect().top;
-    setNote(null);
+    if (!asked) setNote(null);
     setDrag({ kind, y, from: y });
   };
   const onMove = (event: ReactPointerEvent<HTMLElement>) => {
@@ -215,14 +231,18 @@ export function ExitLines({
     setDrag(null);
     if (Math.abs(y - from) < DRAG_MIN_PX) return;
     const to = priceAt(y);
-    if (!to) return;
-    if (kind === 'stop' && stop && !samePrice(to, stop.trigger?.price)) move(stop, 'stop', to);
-    if (kind === 'target' && target && !samePrice(to, target.trigger?.price)) move(target, 'target', to);
-    if (kind === 'entry' && !stop) newStop(to);
+    const order = kind === 'stop' ? stop : kind === 'target' ? target : null;
+    if (!to || (kind === 'entry' ? stop : !order || samePrice(to, order.trigger?.price))) return;
+    const next = { symbol: market.symbol, kind, to, venueClientOrderId: order?.venueClientOrderId ?? null };
+    setDraft(next);
+    void review.open(next);
   };
   const onCancel = () => setDrag(null);
 
   const dragged = drag ? priceAt(drag.y) : null;
+  const pulled = (kind: LineKind): { y: number | null; price: string | null } | null =>
+    drag?.kind === kind ? { y: drag.y, price: dragged } : kept?.kind === kind ? { y: yOf(kept.to), price: kept.to } : null;
+  const draftWords = review.stage === 'sending' ? t('Sending') : t('Not sent');
   const handlers = (kind: LineKind) => ({
     onPointerDown: (event: ReactPointerEvent<HTMLElement>) => onDown(event, kind),
     onPointerMove: onMove,
@@ -234,15 +254,15 @@ export function ExitLines({
   const exitLine = (kind: 'stop' | 'target', order: VenueOrder | null, x: number) => {
     const held = order?.trigger?.price ?? null;
     if (!held) return null;
-    const moving = drag?.kind === kind;
-    const at = moving && dragged ? dragged : held;
-    const y = moving ? drag.y : yOf(held);
+    const pull = pulled(kind);
+    const at = pull?.price ?? held;
+    const y = pull ? pull.y : yOf(held);
     if (y === null) return null;
     const f = figures(at);
     const words = t(kind === 'stop' ? 'Stop line' : 'Target line', {
       price: displayAmount(at),
-      result: money(t, f.net, market.quoteAsset),
-      r: f.r === null ? t('R not known') : t('R value', { r: f.r }),
+      result: resultWords(t, f.net, market.quoteAsset),
+      r: rWords(t, f.r),
     });
     return (
       <ChartMark
@@ -258,23 +278,26 @@ export function ExitLines({
         data-price={at}
         data-net={f.net ?? ''}
         data-r={f.r ?? ''}
-        data-dragging={moving ? 'true' : 'false'}
+        data-dragging={drag?.kind === kind ? 'true' : 'false'}
+        data-draft={pull ? 'true' : undefined}
         disabled={busy}
         aria-label={t(kind === 'stop' ? 'Stop handle' : 'Target handle', { symbol: market.symbol, price: displayAmount(held) })}
         {...handlers(kind)}
       >
         {words}
-        {moving ? ` · ${t('Not sent')}` : ''}
+        {pull ? ` · ${draftWords}` : ''}
       </ChartMark>
     );
   };
 
-  const entryY = drag?.kind === 'entry' ? drag.y : yOf(position.entryPrice);
-  const entryFigures = drag?.kind === 'entry' && dragged ? figures(dragged) : null;
+  const entryPull = pulled('entry');
+  const entryY = entryPull ? entryPull.y : yOf(position.entryPrice);
+  const entryFigures = entryPull?.price ? figures(entryPull.price) : null;
   const lineY = (kind: 'stop' | 'target', order: VenueOrder | null) => {
     const held = order?.trigger?.price ?? null;
     if (!held) return null;
-    return drag?.kind === kind ? drag.y : yOf(held);
+    const pull = pulled(kind);
+    return pull ? pull.y : yOf(held);
   };
   const logoBox = host.element.querySelector('#tv-attr-logo')?.getBoundingClientRect();
   const chartBox = host.element.getBoundingClientRect();
@@ -329,9 +352,10 @@ export function ExitLines({
                 x={entryX}
                 ref={measure('entry')}
                 data-testid="exit-line-entry"
-                data-price={drag?.kind === 'entry' && dragged ? dragged : position.entryPrice}
+                data-price={entryPull?.price ?? position.entryPrice}
                 data-net={entryFigures?.net ?? ''}
                 data-dragging={drag?.kind === 'entry' ? 'true' : 'false'}
+                data-draft={entryPull ? 'true' : undefined}
                 disabled={busy || !!stop}
                 aria-label={t(stop ? 'Entry handle' : 'Entry handle drag', {
                   symbol: market.symbol,
@@ -339,12 +363,12 @@ export function ExitLines({
                 })}
                 {...(stop ? {} : handlers('entry'))}
               >
-                {drag?.kind === 'entry' && dragged
-                  ? `${t('New stop line', { price: displayAmount(dragged), result: money(t, entryFigures?.net ?? null, market.quoteAsset) })} · ${t('Not sent')}`
+                {entryPull?.price
+                  ? `${t('New stop line', { price: displayAmount(entryPull.price), result: resultWords(t, entryFigures?.net ?? null, market.quoteAsset) })} · ${draftWords}`
                   : t('Entry line', { price: displayAmount(position.entryPrice) })}
               </ChartMark>
             )}
-            {entryY !== null && look.openPositions && drag === null && (
+            {entryY !== null && look.openPositions && drag === null && kept === null && (
               <ChartMark
                 kind="menu"
                 y={actionsAt.y - actions.h / 2}
@@ -355,7 +379,7 @@ export function ExitLines({
                 <Button
                   tone="quiet"
                   size="sm"
-                  disabled={busy || breakevenBusy}
+                  disabled={busy || breakevenBusy || (asked !== null && asked.kind !== 'target')}
                   aria-label={t('Breakeven on chart', { symbol: market.symbol })}
                   onClick={() => breakeven(market.symbol)}
                 >
@@ -371,6 +395,12 @@ export function ExitLines({
   return (
     <div className="lt-stack-tight lt-tight" data-testid="exit-lines">
       {overlay}
+      {sheet}
+      {review.problem && !review.shown ? (
+        <p className={NOTE_CLASS.bad} role="alert" data-testid="exit-lines-problem">
+          {review.problem}
+        </p>
+      ) : null}
       <BreakevenAnswer note={breakevenNote} />
       {note && (
         <p

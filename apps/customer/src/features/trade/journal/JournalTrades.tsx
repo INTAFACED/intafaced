@@ -3,7 +3,6 @@ import { ButtonLink } from '@intafaced/ui/lit';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
 import { dates } from '../../../data';
-import { TestMark } from '../venue/volt/VoltVenue';
 import { journalCopy } from './journal-copy';
 import { tradePrice } from './journal-model';
 import { journalTradesCopy } from './journal-trades-copy';
@@ -41,7 +40,6 @@ function Summary({ journal, t }: { journal: TradeJournal; t: T }) {
     <p data-testid="journal-summary" className="lt-muted">
       {t('Journal summary', { count: String(totals.count), net: displayAmount(totals.netPnl, 2) })}
       {totals.netUnknown > 0 ? ` ${t('Journal summary unknown', { count: String(totals.netUnknown) })}` : ''}{' '}
-      <TestMark test={journal.venue.test} />
     </p>
   );
 }
@@ -160,7 +158,6 @@ function TradeDetail({ trade, journal, t }: { trade: JournalTrade; journal: Trad
           side: trade.side === 'long' ? t('Journal long') : t('Journal short'),
           symbol: trade.symbol,
         })}{' '}
-        <TestMark test={journal.venue.test} />
       </h3>
       <div className="lt-row">
         <ButtonLink size="sm" href={`/trade/journal?replay=${encodeURIComponent(trade.tradeId)}`} data-testid="journal-replay">

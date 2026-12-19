@@ -20,33 +20,6 @@ export const V2_PALETTE = {
   headerTint: '#0A1612',
 } as const;
 
-export const surfaceRoles = {
-  app: {
-    fontUi: "'Geist Variable', Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",
-    fontMono: "'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace",
-    weights: {
-      hero: '400',
-      title: '400',
-      figure: '400',
-      body: '500',
-      label: '400',
-      head: '600',
-      strong: '600',
-    },
-    blur: 'none',
-    cents: { size: '1em', shift: '0', tone: 'currentColor' },
-    specularRim: 'color-mix(in srgb, var(--app-key) 22%, transparent)',
-    actionRadius: '6px',
-    ctlEdge: 'color-mix(in srgb, var(--app-text-1) 44%, var(--app-page))',
-  },
-  desk: {
-    fontUi: "'Manrope Variable', Manrope, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",
-    fontMono: "'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace",
-    blur: 'blur(20px) saturate(120%)',
-    cents: { size: '0.6em', shift: '0', tone: 'var(--lit-text-3)' },
-  },
-} as const;
-
 export const SHARED_ACCENTS = {
   white: '#FFFFFF',
   black: '#000000',

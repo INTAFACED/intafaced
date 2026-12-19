@@ -1,19 +1,20 @@
 export { renderAppCss, APP_SCOPE } from './tokens.js';
 export { BrandBar, BrandIris, BrandLockup, BrandMark, BrandWordmark } from '../brand/brand.js';
-export { HIDDEN_MASK } from '../lit/components/hero-figure.js';
-export { encodeQr } from '../lit/components/qr-encode.js';
-export { DateOrInput } from '../lit/components/date-input.js';
-export type { Refusal, RefusalVariant } from '../lit/contracts.js';
-export type { NotConnectedCode } from '../lit/templates/service-off.js';
+export { HIDDEN_MASK, type Refusal, type RefusalVariant, type NotConnectedCode } from '../contracts.js';
+export { encodeQr } from '../qr-encode.js';
 export { scaled, grouped, amountText, typeKey, type PadKey } from './amount.js';
+export { freshnessOf, asOfIso, formatAsOf, heldStateOf, totalFreshness, type HeldState } from '../components/freshness.js';
+export { useFreshnessClock } from '../components/use-freshness-clock.js';
 export { walk } from './walk.js';
 export { Icon, type IconName } from './components/icon.js';
 export { PersonMark } from './components/person-mark.js';
 export { FileChip, FileKey, SheetWord } from './components/file-parts.js';
 export {
   Shell,
+  DesktopBar,
+  PhoneTopBar,
+  PhoneBarScope,
   TabBar,
-  TestBar,
   Palette,
   SearchKey,
   type AppTab,
@@ -21,17 +22,29 @@ export {
   type PaletteItem,
   type GuestLinks,
 } from './components/shell.js';
+export { HeroBalance, Ledger, AccountCard, WidgetCard, CommandBar, Plane, LedgerLine } from './components/collection.js';
 export { Panel } from './components/panel.js';
 export { Row, Rows, Sparkline, type Trend } from './components/row.js';
 export { AreaKey, Key, type KeyProps } from './components/key.js';
 export { Door } from './components/door.js';
 export { ChipGroup } from './components/chip-group.js';
-export { QuickActions, type QuickAction } from './components/quick-actions.js';
+export { ActionBar, type QuickAction } from './components/quick-actions.js';
 export { Figures } from './components/figures.js';
 export { Amount } from './components/figure.js';
 export { BalanceHero, IconKey } from './components/balance-hero.js';
 export { Chart, type ChartData, type ChartPoint } from './components/chart.js';
-export { Sheet, MoveMoney, Receipt, RouteBox, Lines, type Place, type Line, type MoveKind } from './components/sheet.js';
+export {
+  Sheet,
+  MoveMoney,
+  MoveMoneyForm,
+  moveCanGo,
+  Receipt,
+  RouteBox,
+  Lines,
+  type Place,
+  type Line,
+  type MoveKind,
+} from './components/sheet.js';
 export { ArrivalCard, type ArrivalStage } from './components/arrival-card.js';
 export { MetalCard } from './components/metal-card.js';
 export { StudioHero, type StudioArtId } from './components/studio-hero.js';
@@ -57,7 +70,9 @@ export {
   PnlChart,
   type PnlPoint,
 } from './components/money-parts.js';
-export { SearchBox, DayField, KeyedField, SmallIconKey, RowName, LinkKey } from './components/activity-parts.js';
+export { SearchInput, SearchBox, DayField, KeyedField, SmallIconKey, RowName, LinkKey } from './components/activity-parts.js';
+export { GridTable, type GridColumn, type GridTableProps } from './components/grid-table.js';
+export { sortRows, type SortState } from '../components/table-logic.js';
 export { Table, TableMark, type TableColumn, type TableRow } from './components/table.js';
 export { DeadEnd, CardNote, ShortAddress, DoneSoFar, HelpSearch } from './components/wayin.js';
 export { Split, type SplitPart } from './components/split.js';
@@ -87,3 +102,5 @@ export {
   type ContentsGroup,
   type CostLine,
 } from './components/tools.js';
+export { ScaleChart, type ScaleProps } from './components/scale.js';
+export type { ScaleKind, ScalePoint } from './components/scale-model.js';

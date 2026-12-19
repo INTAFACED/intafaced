@@ -4,6 +4,8 @@ export type FreezeReason = (typeof FREEZE_REASONS)[number];
 export const LIFT_REFUSAL_KEYS: Readonly<Record<string, string>> = {
   'identity.self_freeze_lift_wait_unset': 'liftWaitUnset',
   'identity.second_factor_required': 'liftNeedsFactor',
+  'identity.self_freeze_lift_not_asked': 'liftNotAsked',
+  'identity.self_freeze_lift_new_password': 'liftNewPassword',
 };
 
 export function liftWaitWords(seconds: number): {

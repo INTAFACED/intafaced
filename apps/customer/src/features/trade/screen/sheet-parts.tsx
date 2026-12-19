@@ -225,7 +225,7 @@ export function SheetDialog({
   return (
     <dialog
       ref={ref}
-      className="app-sheet app-tradesheet--dialog"
+      className="app-sheet app-tradesheet--dialog app-plane--glass"
       role={alert ? 'alertdialog' : undefined}
       data-testid={testId}
       aria-labelledby={titleId}

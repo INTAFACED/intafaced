@@ -213,9 +213,6 @@ jobs:
       # a scan once sat wired to nothing for weeks. Individual scans keep
       # their `pnpm scan:*` scripts for running one at a time.
       #
-      # It also de-duplicates: six of these scans used to run twice per CI run,
-      # once here and again inside dod-gate.mjs.
-      #
       # Still first, still its own job: a branding leak or a custody violation
       # is not something to discover after a ten-minute test run. The runner
       # does not stop at the first failure, so every broken gate shows up in one
@@ -339,7 +336,7 @@ jobs:
         env:
           TOOLING_FILES: ${{ needs.changes.outputs.tooling_files }}
         run: |
-          mapfile -t files < <(node -e 'for (const f of JSON.parse(process.env.TOOLING_FILES || "[]")) console.log(f)')
+          files=() && while IFS= read -r f; do files+=("$f"); done < <(node -e 'for (const f of JSON.parse(process.env.TOOLING_FILES || "[]")) console.log(f)')
           node tooling/scripts/tooling-tests.mjs --files "${files[@]}"
 
   # The guards that judge a pull request by main's rules, in a job of their own that never runs the pull request's code
@@ -440,8 +437,8 @@ jobs:
           [ -f "$GITHUB_WORKSPACE/$guard" ] || { echo "main has no $guard yet: nothing to judge by"; exit 0; }
           node "$GITHUB_WORKSPACE/$guard" guard
 
-      # The ceilings (tooling/ci/ceilings.mjs, project-state#4696): each number a run won (comment lines, suppressions,
-      # product lines, markdown lines) stays under its ceiling in main's tooling/ci/ceilings.json, and the change raises or drops none.
+      # The ceilings (tooling/ci/ceilings.mjs, project-state#4696): each number a run won (suppressions here,
+      # the measured ones in their own jobs) stays under its ceiling in main's tooling/ci/ceilings.json, and the change raises or drops none.
       # Main holds no copy only until the pull request adding it merges.
       - name: Ceilings (rules from main)
         if: github.event_name == 'pull_request' && !cancelled() && steps.pr.outcome == 'success'
@@ -631,6 +628,62 @@ jobs:
           cat "$d/log"
           cat "$d/out" >> "$GITHUB_OUTPUT"
           exit "$(cat "$d/exit")"
+      # Keep main's Customer look-dist-before cache warm even when main reuses the PR's CI build (project-state#4566):
+      # verifies the reused PR merge commit has the exact same Customer build inputs as main HEAD before copying its
+      # 6 MB look-dist-after artifact into main's cache scope, turning every subsequent PR's Look / Build (before) into
+      # a ~12 s cache hit instead of a 54 s cold build. Best effort: never fails main.
+      - name: Key for main's Customer look-dist-before warm
+        id: look-warm-key
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.reuse.outputs.reused != ''
+        continue-on-error: true
+        run: |
+          inputs=$(git ls-tree -r HEAD -- apps/customer packages package.json pnpm-lock.yaml tsconfig.base.json turbo.json tooling/ci/test-env.sh | grep -Ev $'\t(apps/customer/(tests|look-baselines)/|.*\\.(test|spec|compare)\\.[cm]?[jt]sx?$|.*\\.pw\\.mjs$)' | sha256sum | cut -c1-24)
+          { echo "inputs=$inputs"; echo "key=look-dist-before-$RUNNER_OS-$inputs"; } >> "$GITHUB_OUTPUT"
+      - name: Check main's Customer look-dist-before cache
+        id: look-warm-check
+        if: steps.look-warm-key.outputs.key != ''
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/customer/dist
+          key: ${{ steps.look-warm-key.outputs.key }}
+          lookup-only: true
+      - name: Copy verified look-dist-after from reused PR run
+        id: look-warm-fetch
+        if: steps.look-warm-key.outputs.key != '' && steps.look-warm-check.outputs.cache-hit != 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REUSED: ${{ steps.reuse.outputs.reused }}
+          INPUTS: ${{ steps.look-warm-key.outputs.inputs }}
+        run: |
+          set -euo pipefail
+          pr_sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSED" --jq '.head_sha // ""')
+          [ -n "$pr_sha" ] || exit 0
+          git fetch --no-tags --quiet --depth=1 --filter=blob:none origin "$pr_sha"
+          pr_inputs=$(git ls-tree -r FETCH_HEAD -- apps/customer packages package.json pnpm-lock.yaml tsconfig.base.json turbo.json tooling/ci/test-env.sh | grep -Ev $'\t(apps/customer/(tests|look-baselines)/|.*\\.(test|spec|compare)\\.[cm]?[jt]sx?$|.*\\.pw\\.mjs$)' | sha256sum | cut -c1-24)
+          if [ "$pr_inputs" != "$INPUTS" ]; then
+            echo "reused run $REUSED inputs ($pr_inputs) differ from main ($INPUTS); skipping look-dist-before warm"
+            exit 0
+          fi
+          art_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSED/artifacts?name=look-dist-after&per_page=5" --jq '.artifacts[] | select(.expired == false) | .id' | head -n 1)
+          [ -n "$art_id" ] || exit 0
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$art_id/zip" > "$RUNNER_TEMP/look-dist-after.zip"
+          rm -rf apps/customer/dist && mkdir -p apps/customer/dist
+          unzip -q -o "$RUNNER_TEMP/look-dist-after.zip" -d apps/customer/dist
+          rm -f "$RUNNER_TEMP/look-dist-after.zip"
+          [ -f apps/customer/dist/index.html ] || exit 0
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Warm main's Customer look-dist-before cache
+        if: steps.look-warm-fetch.outputs.ready == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/customer/dist
+          key: ${{ steps.look-warm-key.outputs.key }}
+      - name: Clean warmed Customer look-dist-before staging
+        if: steps.look-warm-fetch.outputs.ready == 'true'
+        run: rm -rf apps/customer/dist
       - name: The working tree is filled in
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && ((steps.reuse.outputs.tests_mode != 'reuse' && steps.reuse.outputs.tests_mode != 'none' && steps.reuse.outputs.tests_mode != 'targeted') || ((steps.reuse.outputs.tooling_mode == 'targeted' || (steps.reuse.outputs.tests_mode == 'targeted' && steps.reuse.outputs.targeted_bare == 'true' && steps.reuse.outputs.targeted_split != 'true')) && (steps.reuse.outputs.reused != '' || steps.reuse.outputs.build_mode == 'reuse' || steps.reuse.outputs.build_mode == 'none') && (steps.reuse.outputs.tests_mode != 'targeted' || (steps.reuse.outputs.targeted_bare == 'true' && steps.reuse.outputs.targeted_split != 'true')) && steps.reuse.outputs.tooling_mode != 'full'))
         run: |
@@ -692,7 +745,7 @@ jobs:
         run: |
           d="$RUNNER_TEMP/targeted" && mkdir -p "$d"
           if [ "$TOOLING" = true ]; then
-            mapfile -t files < <(node -e 'for (const f of JSON.parse(process.env.TOOLING_FILES || "[]")) console.log(f)')
+            files=() && while IFS= read -r f; do files+=("$f"); done < <(node -e 'for (const f of JSON.parse(process.env.TOOLING_FILES || "[]")) console.log(f)')
             node tooling/scripts/tooling-tests.mjs --files "${files[@]}" > "$d/tooling.log" 2>&1 &
             tooling=$!
           fi
@@ -794,6 +847,9 @@ jobs:
         run: pnpm install --frozen-lockfile
       - if: steps.bug.outputs.issue != ''
         uses: ./.github/actions/test-infra
+        with:
+          evm: ${{ steps.bug.outputs.evm != 'false' }}
+          java: ${{ steps.bug.outputs.java != 'false' }}
       - name: Restore main's turbo cache
         if: steps.bug.outputs.issue != ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1068,7 +1124,7 @@ jobs:
         run: '[ "$PARTS" = success ] && [ "$CHECK" = success ] || { echo "::error::Rust finished parts=$PARTS check=$CHECK"; exit 1; }'
 
   # Rust p99 (tooling/ci/rust-p99.mjs, project-state#4696): the svc-dex this pull request builds, timed by main's bench
-  # (the request mix and native client of dex-shadow.yml, the median of five rounds), keeps its whole-mix p99 under its ceiling in
+  # (tooling/bench/shadow's request mix and native client, the median of five rounds), keeps its whole-mix p99 under its ceiling in
   # main's tooling/ci/ceilings.json. Only when the change reaches svc-dex (rust-scope.mjs); main's guard judges, the
   # pull request's own only while main has none.
   rust-p99:
@@ -1091,7 +1147,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
-          fetch-depth: 0
+          fetch-depth: ${{ startsWith(github.event.pull_request.head.ref, 'revert/auto-') && 0 || 1 }}
           filter: blob:none
           persist-credentials: false
       - name: Whether the change reaches svc-dex
@@ -1099,7 +1155,11 @@ jobs:
         env:
           RUST_CRATES: ${{ needs.changes.outputs.rust_crates }}
         run: |
-          git fetch --no-tags --quiet origin "$MERGE_SHA" "$PR_HEAD_SHA"
+          if [[ "$PR_HEAD_REF" == revert/auto-* ]]; then
+            git fetch --no-tags --quiet origin "$MERGE_SHA" "$PR_HEAD_SHA"
+          else
+            git fetch --no-tags --quiet --depth=1 origin "$MERGE_SHA"
+          fi
           git worktree add --detach -q "$RUNNER_TEMP/pr" "$MERGE_SHA"
           scope=$(cd "$RUNNER_TEMP/pr" && rustup toolchain install > /dev/null && node tooling/ci/rust-scope.mjs $RUST_CRATES)
           echo "the change builds: $scope"
@@ -1111,22 +1171,62 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
+      - name: Restore main's turbo cache
+        if: steps.reach.outputs.reach == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
+      - name: Restore main's Rust release deps cache
+        if: steps.reach.outputs.reach == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ${{ runner.temp }}/stack-state/cargo-target/release/deps
+            ${{ runner.temp }}/stack-state/cargo-target/release/build
+            ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
+          key: stack-rust-release-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: stack-rust-release-${{ runner.os }}-
+      - name: Cache shadow-drive binary
+        if: steps.reach.outputs.reach == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tooling/bench/shadow/drive-rs/target/release/shadow-drive
+          key: rust-drive-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'tooling/bench/shadow/drive-rs/Cargo.lock', 'tooling/bench/shadow/drive-rs/Cargo.toml', 'tooling/bench/shadow/drive-rs/src/main.rs') }}
       - name: Build main's bench and the pull request's svc-dex
         if: steps.reach.outputs.reach == 'true'
         run: |
           set -euo pipefail
           if [ ! -f tooling/ci/rust-p99.mjs ]; then echo "main has no tooling/ci/rust-p99.mjs yet: the pull request's own bench judges"; git checkout -q "$MERGE_SHA"; fi
-          pnpm install --frozen-lockfile
-          pnpm exec turbo run build --filter=@intafaced/svc-indexer...
-          rustup toolchain install
-          cargo build --release --manifest-path tooling/bench/shadow/drive-rs/Cargo.toml
-          (cd "$RUNNER_TEMP/pr" && rustup toolchain install && cargo build --release --locked -p svc-dex)
+          if ! cmp -s rust-toolchain.toml "$RUNNER_TEMP/pr/rust-toolchain.toml"; then rustup toolchain install; fi
+          (
+            pnpm install --frozen-lockfile
+            . tooling/ci/test-env.sh
+            pnpm exec turbo run build --filter=@intafaced/svc-indexer...
+          ) &
+          ts_pid=$!
+          (
+            if [ ! -x tooling/bench/shadow/drive-rs/target/release/shadow-drive ]; then
+              CARGO_INCREMENTAL=0 cargo build --release --manifest-path tooling/bench/shadow/drive-rs/Cargo.toml
+            fi
+            cd "$RUNNER_TEMP/pr"
+            CARGO_TARGET_DIR="$RUNNER_TEMP/stack-state/cargo-target" CARGO_INCREMENTAL=0 cargo build --release --locked -p svc-dex
+          ) &
+          rs_pid=$!
+          rc=0
+          wait "$ts_pid" || rc=$?
+          wait "$rs_pid" || rc=$?
+          exit "$rc"
       - name: Rust p99 ceiling (rules from main)
         if: steps.reach.outputs.reach == 'true'
         run: |
           guard=tooling/ci/rust-p99.mjs
           . tooling/bench/shadow/dex-env.sh
-          node "$guard" --dex "$RUNNER_TEMP/pr/target/release/svc-dex" \
+          node "$guard" --dex "$RUNNER_TEMP/stack-state/cargo-target/release/svc-dex" \
             --drive tooling/bench/shadow/drive-rs/target/release/shadow-drive --ceilings tooling/ci/ceilings.json
 
   # F2 survivors (tooling/ci/f2-survivors.mjs, project-state#4696): a pull request that changes the test of a step F2
@@ -1206,7 +1306,7 @@ jobs:
           node "$GITHUB_WORKSPACE/$guard" --ceilings "$GITHUB_WORKSPACE/tooling/ci/ceilings.json"
 
   # Phone desk cold (tooling/ci/phone-cold.mjs, project-state#4696): the desk this pull request's stack serves, opened
-  # cold at phone size by main's bench (desk-bench.yml's desk-phone-bench.mjs: Lighthouse's mobile throttling, over
+  # cold at phone size by main's bench (tooling/bench/desk-phone-bench.mjs: Lighthouse's mobile throttling, over
   # HTTP/2, five opens), keeps its usable median under its ceiling in main's tooling/ci/ceilings.json. Only when the
   # change builds the Customer app, as Wire bytes; main's guard judges, the pull request's own only while main has none.
   # A fork's pull request gets no repository secret, so its stack would refuse every money read; it does not run.
@@ -1226,7 +1326,7 @@ jobs:
       PR_COMMITS: ${{ github.event.pull_request.commits }}
       PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       MERGE_SHA: ${{ github.sha }}
-      # The owner's labelled TEST screening placeholder and the beta's stack settings, as desk-bench.yml starts its stack.
+      # The owner's labelled TEST screening placeholder and the beta's stack settings.
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
       LOCAL_STACK_CUSTODY_LAYER: 'off'
@@ -1295,20 +1395,56 @@ jobs:
             crates/*/dist
           key: ${{ steps.bins-key.outputs.key }}
           restore-keys: ${{ steps.bins-key.outputs.prefix }}
+      - name: The Customer build's key
+        id: customer-key
+        run: |
+          inputs=$(git ls-tree -r HEAD -- apps/customer packages package.json pnpm-lock.yaml tsconfig.base.json turbo.json tooling/ci/test-env.sh | grep -Ev $'\t(apps/customer/(tests|look-baselines)/|.*\\.(test|spec|compare)\\.[cm]?[jt]sx?$|.*\\.pw\\.mjs$)' | sha256sum | cut -c1-24)
+          echo "key=phone-cold-dist-$RUNNER_OS-$inputs" >> "$GITHUB_OUTPUT"
+      - name: Restore the cached Customer build
+        id: customer-dist
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/customer/dist
+          key: ${{ steps.customer-key.outputs.key }}
+      # Overlap building/starting the stack with Install the browser (~11 s off the critical path, project-state#4859).
+      - name: Start the pull request's stack (TEST funds only)
+        env:
+          CUSTOMER_DIST_HIT: ${{ steps.customer-dist.outputs.cache-hit }}
+        run: |
+          d="$RUNNER_TEMP/phone-stack" && mkdir -p "$d"
+          (
+            set +e
+            (
+              set -euo pipefail
+              if [ "$CUSTOMER_DIST_HIT" = true ] && [ -f apps/customer/dist/index.html ]; then
+                (
+                  while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
+                  pnpm turbo run build --filter=@intafaced/svc-edge... --filter=@intafaced/svc-identity... --filter=@intafaced/svc-trade... --filter=@intafaced/svc-ws...
+                )
+              else
+                (
+                  while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
+                  pnpm turbo run build --filter=@intafaced/customer^... --filter=@intafaced/svc-edge... --filter=@intafaced/svc-identity... --filter=@intafaced/svc-trade... --filter=@intafaced/svc-ws...
+                )
+                VITE_TEAM_URL="https://127.0.0.1:3101" pnpm --filter @intafaced/customer exec vite build
+              fi
+              rm -rf "$RUNNER_TEMP/customer-dist"
+              cp -a apps/customer/dist "$RUNNER_TEMP/customer-dist"
+              LOCAL_STACK_CUSTOMER_DIST="$RUNNER_TEMP/customer-dist" LOCAL_STACK_BACKEND_PREBUILT=1 node tooling/scripts/local-test-stack.mjs start --no-admin
+            ) > "$d/log" 2>&1
+            echo $? > "$d/exit.tmp"
+            mv "$d/exit.tmp" "$d/exit"
+          ) < /dev/null > /dev/null 2>&1 &
+          echo $! > "$d/pid"
       - name: Install the browser
         timeout-minutes: 15
         uses: ./.github/actions/browser
-      - name: Start the pull request's stack (TEST funds only)
+      - name: The pull request's stack is ready
         run: |
-          set -euo pipefail
-          (
-            while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
-            pnpm turbo run build --filter=@intafaced/customer^... --filter=@intafaced/svc-edge... --filter=@intafaced/svc-identity... --filter=@intafaced/svc-trade... --filter=@intafaced/svc-ws...
-          )
-          VITE_TEAM_URL="https://127.0.0.1:3101" pnpm --filter @intafaced/customer exec vite build
-          rm -rf "$RUNNER_TEMP/customer-dist"
-          mv apps/customer/dist "$RUNNER_TEMP/customer-dist"
-          LOCAL_STACK_CUSTOMER_DIST="$RUNNER_TEMP/customer-dist" LOCAL_STACK_BACKEND_PREBUILT=1 node tooling/scripts/local-test-stack.mjs start --no-admin
+          d="$RUNNER_TEMP/phone-stack"
+          while [ ! -f "$d/exit" ]; do sleep 0.2; done
+          cat "$d/log"
+          exit "$(cat "$d/exit")"
       - name: Phone desk cold ceiling (rules from main)
         run: |
           guard=tooling/ci/phone-cold.mjs
@@ -1318,9 +1454,20 @@ jobs:
             echo "main has no $guard yet: the pull request's own bench judges"
             node "$GITHUB_WORKSPACE/$guard" --app "$GITHUB_WORKSPACE" --ceilings "$GITHUB_WORKSPACE/tooling/ci/ceilings.json"
           fi
+      - name: Save the cached Customer build
+        if: success() && steps.customer-dist.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/customer/dist
+          key: ${{ steps.customer-key.outputs.key }}
       - name: Stop the stack
         if: always()
-        run: node tooling/scripts/local-test-stack.mjs stop || true
+        run: |
+          if [ -f "$RUNNER_TEMP/phone-stack/pid" ] && [ ! -f "$RUNNER_TEMP/phone-stack/exit" ]; then
+            kill "$(cat "$RUNNER_TEMP/phone-stack/pid")" 2>/dev/null || true
+          fi
+          node tooling/scripts/local-test-stack.mjs stop || true
 
   build:
     name: Typecheck & build
@@ -1399,10 +1546,22 @@ jobs:
             if [ "${build_filters[*]}" = "${tc_filters[*]}" ]; then
               pnpm turbo run build typecheck "${tc_filters[@]}"
             else
+              changed_dirs=""
+              if [ -n "$MAIN_BASE" ]; then
+                changed_dirs=$'\n'$(git diff --name-only "$MAIN_BASE" HEAD 2>/dev/null | awk -F/ 'NF>=2 {print $1"/"$2}' | sort -u)$'\n'
+              fi
               extra=()
               for bf in "${build_filters[@]}"; do
+                case "$bf" in
+                  --filter=./apps/*) continue ;;
+                esac
                 seen=false
                 for tf in "${tc_filters[@]}"; do [ "$bf" = "$tf" ] && seen=true && break; done
+                if [ "$seen" = false ] && [ -n "$changed_dirs" ]; then
+                  case "$changed_dirs" in
+                    *$'\n'"${bf#--filter=./}"$'\n'*) seen=true ;;
+                  esac
+                fi
                 [ "$seen" = false ] && extra+=("$bf")
               done
               [ ${#extra[@]} -gt 0 ] && pnpm turbo run build "${extra[@]}"
@@ -1740,6 +1899,11 @@ jobs:
       - name: Deploy the smart-account suite and cross-check CREATE2
         if: steps.pick.outputs.protocol == 'true'
         run: pnpm --filter @intafaced/svc-protocol chain:deploy
+
+      # Compiles every contract again and compares the whole committed file, bytecode included (about 25 s).
+      - name: Compiled contracts match a fresh compile
+        if: steps.pick.outputs.protocol == 'true'
+        run: pnpm --filter @intafaced/svc-protocol --filter @intafaced/svc-indexer contracts:build --check
 
       # S-A8 — forge fuzz + gas ceilings. Does not compile committed artefacts
       # (solc-js still owns contracts/out/). Uses the same foundry image as anvil.

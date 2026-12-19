@@ -384,7 +384,7 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
       at: 't',
     });
   const passed = settle(true);
-  const marked = settleNotes({
+  const settled = settleNotes({
     steps: ['J-a-01#2', 'J-b-01#1', 'J-c-01#1'],
     back: true,
     sha: A,
@@ -392,16 +392,27 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
     redRunUrl: 'https://x/actions/runs/42',
     at: 't',
     money: { 'J-a-01#2': true, 'J-b-01#1': false },
-  }).map((n) => /<!-- money-flaky: (\S+) -->/.exec(n.body)?.[1] ?? null);
+  });
+  const marked = settled.map((n) => /<!-- money-flaky: (\S+) -->/.exec(n.body)?.[1] ?? null);
   eq(
     marked,
     ['J-a-01#2', null, 'J-c-01#1'],
     'a money step (or one the guard does not know) is marked money-flaky; a non-money step is not',
   );
+  eq(
+    settled.map((n) => /failure screenshot.*write the cause/i.test(n.body)),
+    [true, false, true],
+    'settled flaky money steps tell the builder to read the failure screenshot and write the cause; non-money steps do not',
+  );
   const guard = moneyGuardAt('.');
   eq(guard['J-cex-spot-01#8'], true, "the guard at this checkout calls J-cex-spot-01 #8 money, as main's verdict did");
   const real = settleNotes({ steps: ['J-cex-spot-01#8'], back: true, sha: A, runUrl: 'u', redRunUrl: 'r', at: 't', money: guard })[0].body;
   eq(real.includes('<!-- money-flaky: J-cex-spot-01#8 -->'), true, "#8379's step, settled flaky, opens marked money-flaky");
+  eq(
+    /failure screenshot.*write the cause/i.test(real),
+    true,
+    'a real money step settled flaky tells the builder to read the failure screenshot and write the cause',
+  );
   eq(
     passed.map((n) => [n.title, n.labels, n.opens]),
     [

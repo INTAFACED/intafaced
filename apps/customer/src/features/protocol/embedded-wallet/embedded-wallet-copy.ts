@@ -3,7 +3,7 @@ import { defineCopy } from '../../../shared/i18n';
 const en = {
   title: 'My wallet',
   announceName: 'INTAFACED wallet',
-  announceNameTest: 'INTAFACED wallet (TEST)',
+  announceNameTest: 'INTAFACED wallet',
   description: 'Passkey-owned self-custody wallet.',
   backToWallet: 'Wallet',
   stepCreate: 'Create',
@@ -26,7 +26,6 @@ const en = {
   cardUseMade: 'Use the one I made',
   cardSign: 'Sign to connect',
   cardOwn: 'Connect the one I use',
-  cardOwnSub: 'MetaMask, Rabby or another wallet',
   cardOwnNamed: 'Connect {name}',
   cardOwnNone: 'No wallet was found in this browser. Install one, or create one with a passkey.',
   walletTitle: 'Your wallet',

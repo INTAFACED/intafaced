@@ -92,7 +92,6 @@ export function SpotTables({
         <OrdersTable
           orders={account.openOrders.data}
           read={{ failure: account.openOrders.failure, venueName: status.venue.displayName }}
-          test={status.test}
           onCancel={(o) => void cancel(o)}
           isPerpetual={perpetualIn(markets)}
           tagOf={tagOf}
@@ -138,8 +137,8 @@ export function SpotTables({
         ) : null}
       </TabPanel>
       <TabPanel id="venue-bottom" value="history" current={tab}>
-        <FillsTable fills={account.fills.data} test={status.test} symbol={market.symbol} tagOf={tagOf} />
-        <OrdersTable orders={null} test={status.test} onCancel={(o) => void cancel(o)} finished={finished} tagOf={tagOf} />
+        <FillsTable fills={account.fills.data} symbol={market.symbol} tagOf={tagOf} />
+        <OrdersTable orders={null} onCancel={(o) => void cancel(o)} finished={finished} tagOf={tagOf} />
       </TabPanel>
       <TabPanel id="venue-bottom" value="positions" current={tab}>
         <p data-testid="venue-positions-na">{t('Positions not applicable')}</p>
@@ -280,7 +279,6 @@ export function SpotDeskFrame({
       <OrdersTable
         orders={orders.account.openOrders.data}
         read={{ failure: orders.account.openOrders.failure, venueName: status.venue.displayName }}
-        test={status.test}
         onCancel={(o) => void orders.cancel(o)}
         isPerpetual={perpetualIn(markets)}
         tagOf={orders.tagOf}
@@ -290,7 +288,6 @@ export function SpotDeskFrame({
       <RecentOrders
         owner={owner}
         fills={orders.account.fills.data?.value ?? null}
-        test={status.test}
         panel={{ venueName: status.venue.displayName, asset: market.baseAsset, onTrade: () => toTicket(ticketKeys.side) }}
       />
     ) : null,

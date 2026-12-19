@@ -213,7 +213,9 @@ function Page({
         <div className="cw-head-actions">
           <MarketSelect label={t('Choose a market')} value={market.symbol} markets={markets} onChoose={chooseMarket} />
           <TradeLink symbol={market.symbol} />
-          {FEATURES.templates ? <TemplatesMenu current={currentChart} onApply={applyTemplate} /> : null}
+          {FEATURES.templates ? (
+            <TemplatesMenu symbol={market.symbol} limits={limits} current={currentChart} onApply={applyTemplate} />
+          ) : null}
           <NewsWidget key={market.symbol} symbol={market.symbol} />
         </div>
       </header>

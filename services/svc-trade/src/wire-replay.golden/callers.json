@@ -287,5 +287,6 @@
   { "path": "tradeLimit.set", "type": "mutation", "caller": "scope" },
   { "path": "venue.deskSnapshot", "type": "mutation", "caller": "service" },
   { "path": "venue.ownActivity", "type": "mutation", "caller": "service" },
+  { "path": "venueConvert.resolveUnanswered", "type": "mutation", "caller": "scope" },
   { "path": "venueOrderLabels.list", "type": "query", "caller": "scope" }
 ]

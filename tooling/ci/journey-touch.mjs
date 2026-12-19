@@ -27,6 +27,7 @@ import {
 import { runGh } from './api-budget.mjs';
 import { reachesLook } from './look-paths.mjs';
 import { carriedHeads, supersededRuns } from './journey-carry.mjs';
+import { changesHiding } from './night-tests.mjs';
 
 export const RUN_FILE = /^apps\/customer\/tests\/real-app\/([A-Za-z0-9._-]+\.pw\.mjs)$/;
 export const HL_RECORDING = /^packages\/venue-hyperliquid\/recordings\/(J-[A-Za-z0-9._-]+-venue)\.json$/;
@@ -47,6 +48,7 @@ export const JOURNEY_CI = [
   'tooling/ci/proven-steps.json',
   'tooling/ci/proven-steps.mjs',
   'tooling/ci/beta-hides.mjs',
+  'tooling/ci/night-tests.mjs',
   'tooling/ci/beta-proof-held.json',
   'tooling/ci/shard-download.mjs',
   'tooling/ci/stack-log-window.mjs',
@@ -87,6 +89,7 @@ export const JUDGE_ONLY = [
   'tooling/ci/proven-steps.json',
   'tooling/ci/proven-steps.mjs',
   'tooling/ci/beta-hides.mjs',
+  'tooling/ci/night-tests.mjs',
   'tooling/ci/beta-proof-held.json',
   'tooling/ci/tooling-reach.mjs',
   'tooling/ci/post-merge-trust.mjs',
@@ -128,9 +131,6 @@ export const DOCS_READ = [
 
 export const FACTORY_SCRIPTS = [
   'tooling/scripts/agent-models.test.mjs',
-  'tooling/scripts/agent-pr.mjs',
-  'tooling/scripts/ci-checks.mjs',
-  'tooling/scripts/ci-checks.test.mjs',
   'tooling/scripts/fleet-tip-image.mjs',
   'tooling/scripts/journey-baseline-guard.test.mjs',
   'tooling/scripts/journey-fail-fast-retries.test.mjs',
@@ -141,9 +141,6 @@ export const FACTORY_SCRIPTS = [
   'tooling/scripts/local-founder-seed.test.mjs',
   'tooling/scripts/local-jobs.test.mjs',
   'tooling/scripts/local-tester-seed.test.mjs',
-  'tooling/scripts/main-journeys-time.mjs',
-  'tooling/scripts/main-journeys-time.test.mjs',
-  'tooling/scripts/matching-ledger-load-test.mjs',
   'tooling/scripts/mvn-run.test.mjs',
   'tooling/scripts/order-path-cx8-boot.test.mjs',
   'tooling/scripts/owner-settings.test.mjs',
@@ -157,12 +154,9 @@ export const FACTORY_SCRIPTS = [
   'tooling/scripts/pre-push-hook.test.mjs',
   'tooling/scripts/pre-push-wire-replay.mjs',
   'tooling/scripts/pre-push-wire-replay.test.mjs',
-  'tooling/scripts/purge-charting-library-history.sh',
   'tooling/scripts/real-app-navigation.test.mjs',
   'tooling/scripts/real-app-services.test.mjs',
   'tooling/scripts/real-app-tool-error.test.mjs',
-  'tooling/scripts/redesign-shots.mjs',
-  'tooling/scripts/redesign-shots.test.mjs',
   'tooling/scripts/review-before-push.mjs',
   'tooling/scripts/review-before-push.test.mjs',
   'tooling/scripts/roadmap.test.mjs',
@@ -443,7 +437,27 @@ export function journeyTouch(paths, atHead = () => true, reach = null, named = n
 
 export const PR_MAX_FILES = 100;
 
-export function pullPick(paths, touch, { atHead = () => true, reach = null, named = null } = {}) {
+export function pullPick(paths, touch, opts = {}) {
+  const night = nightOnly(paths, opts);
+  if (!night.size) return dayPick(paths, touch, opts);
+  const day = (files) => files.filter((f) => !night.has(f));
+  const pick = dayPick(paths, touch.mode === 'files' ? { ...touch, files: day(touch.files) } : touch, opts);
+  if (pick.mode !== 'files') return pick;
+  const files = day(pick.files);
+  return { ...pick, files: files.length ? files : CANARY.filter((f) => opts.reach.journeyFiles.has(f)) };
+}
+
+export function nightOnly(paths, { reach = null, named = null } = {}) {
+  const all = [...new Set(paths ?? [])];
+  const waits = reach?.map?.night;
+  if (!Array.isArray(waits) || !(reach.journeyFiles instanceof Set) || changesHiding(all)) return new Set();
+  if (mapProblem(reach.map, reach.behind, reach.mode ?? REACH_MAP_MODE)) return new Set();
+  const own = all.map(pathKind).flatMap((k) => (k.kind === 'file' ? [k.file] : []));
+  const runs = new Set(withSiblings([...own, ...(named?.files ?? [])], reach.journeyFiles));
+  return new Set(waits.filter((f) => !runs.has(f)));
+}
+
+function dayPick(paths, touch, { atHead = () => true, reach = null, named = null } = {}) {
   const over = touch.mode === 'files' && touch.files.length > PR_MAX_FILES;
   if (touch.mode !== 'full' && !over) return touch;
   const journeyFiles = named?.journeyFiles ?? reach?.journeyFiles ?? null;

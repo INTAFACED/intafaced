@@ -8,10 +8,11 @@ import { Sheet } from '@intafaced/ui/lit/templates';
 import { deadManChoices, otherSeconds } from './dead-man';
 import { clockSeconds } from './time';
 import { spotVenueCopy } from './venue-copy';
+import { SessionStartHere } from '../../venue/VenueSession';
 import { useAsk } from './VenueOrderChanges';
 
 type T = ReturnType<typeof spotVenueCopy.useCopy>['t'];
-type Note = { tone: 'good' | 'bad'; text: string } | null;
+type Note = { tone: 'good' | 'bad'; text: string; code?: string } | null;
 
 const NOTE_CLASS = { good: 'lt-note lt-note-good', bad: 'lt-note lt-note-bad' } as const;
 
@@ -77,7 +78,7 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
             ? t('Dead man armed', { time: clockSeconds(Date.parse(at), timeZone) })
             : t('Dead man unknown answer');
       setNote({ tone: timeoutSec === 0 || at ? 'good' : 'bad', text });
-    } else setNote({ tone: 'bad', text });
+    } else setNote({ tone: 'bad', text, code: answer.kind === 'refused' ? answer.code : undefined });
     sending.current = false;
     setBusy(false);
   }
@@ -173,6 +174,7 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
               {shown.text}
             </p>
           ) : null}
+          <SessionStartHere code={shown?.code} />
         </Sheet>
       ) : null}
     </>

@@ -16,6 +16,19 @@ description: >-
 runs:
   using: composite
   steps:
+    - name: Read Playwright and runner image version
+      id: pw
+      shell: bash
+      run: |
+        ver=$(node -e 'try { console.log(require("./node_modules/@playwright/test/package.json").version); } catch { process.exit(1); }' 2>/dev/null) || ver=$(sha256sum pnpm-lock.yaml | cut -c1-24)
+        {
+          echo "ver=$ver"
+          echo "browser_key=ms-playwright-$RUNNER_OS-$RUNNER_ARCH-$ver"
+          echo "browser_prefix=ms-playwright-$RUNNER_OS-$RUNNER_ARCH-"
+          echo "debs_key=playwright-debs-$RUNNER_OS-$RUNNER_ARCH-${ImageVersion:-unknown}-$ver"
+          echo "debs_prefix=playwright-debs-$RUNNER_OS-$RUNNER_ARCH-"
+        } >> "$GITHUB_OUTPUT"
+
     - name: Restore the browser
       id: browser-cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -23,7 +36,8 @@ runs:
         SEGMENT_DOWNLOAD_TIMEOUT_MINS: '3'
       with:
         path: ~/.cache/ms-playwright
-        key: ms-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+        key: ${{ steps.pw.outputs.browser_key }}
+        restore-keys: ${{ steps.pw.outputs.browser_prefix }}
 
     # A no-op when the cache held this revision. Otherwise a download from Playwright's own host, two tries of 4 minutes.
     - name: Install the browser
@@ -48,17 +62,7 @@ runs:
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright
-        key: ms-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-
-    - name: Read runner image version
-      id: img
-      shell: bash
-      run: |
-        lock=$(sha256sum pnpm-lock.yaml | cut -c1-24)
-        {
-          echo "key=playwright-debs-$RUNNER_OS-$RUNNER_ARCH-${ImageVersion:-unknown}-$lock"
-          echo "prefix=playwright-debs-$RUNNER_OS-$RUNNER_ARCH-"
-        } >> "$GITHUB_OUTPUT"
+        key: ${{ steps.pw.outputs.browser_key }}
 
     - name: Restore those packages
       id: debs-cache
@@ -67,8 +71,8 @@ runs:
         SEGMENT_DOWNLOAD_TIMEOUT_MINS: '2'
       with:
         path: ${{ runner.temp }}/playwright-debs
-        key: ${{ steps.img.outputs.key }}
-        restore-keys: ${{ steps.img.outputs.prefix }}
+        key: ${{ steps.pw.outputs.debs_key }}
+        restore-keys: ${{ steps.pw.outputs.debs_prefix }}
 
     # Fast path when this exact runner image (ImageVersion) and lockfile already cached its missing-package list and .debs,
     # skipping the 5 s `playwright install-deps --dry-run` simulation on every browser job. Falls through on any mismatch.
@@ -133,7 +137,7 @@ runs:
         # The cache key cannot name the image when falling back via restore-keys, so check list.txt before installing.
         if [ -f "$dir/list.txt" ] && [ "$(cat "$dir/list.txt" 2>/dev/null)" = "$LIST" ] && ls "$dir"/*.deb > /dev/null 2>&1 && sudo dpkg -i "$dir"/*.deb; then
           echo "installed=true" >> "$GITHUB_OUTPUT"
-          if [ -n "${ImageVersion:-}" ] && [ "$(cat "$dir/image.txt" 2>/dev/null)" != "$ImageVersion" ]; then
+          if [ -n "${ImageVersion:-}" ] && { [ "$(cat "$dir/image.txt" 2>/dev/null)" != "$ImageVersion" ] || [ "$HIT" != true ]; }; then
             printf '%s\n' "$ImageVersion" > "$dir/image.txt"
             echo "fetched=true" >> "$GITHUB_OUTPUT"
           fi
@@ -174,7 +178,7 @@ runs:
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/playwright-debs
-        key: ${{ steps.img.outputs.key }}
+        key: ${{ steps.pw.outputs.debs_key }}
 
     # Every package present: done. Otherwise the browser's own binaries decide: a shared library they need that is not
     # found fails the job here, by name. When they find every library, what is missing is only Playwright's extra fonts

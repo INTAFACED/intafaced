@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Coin, DayLabel, Icon, Row, Rows, Tag, TextField } from '@intafaced/ui/app';
+import { Coin, DayLabel, Icon, Row, Rows, TextField } from '@intafaced/ui/app';
 import { marketName, num } from '../../../../data';
 import { isHiddenPath } from '../../../../app/feature-registry';
 import { readWalletFunds, useOwnerReader, usePolled } from '../../../protocol';
@@ -109,9 +109,9 @@ export function Picker({
               <Row
                 lead={<Icon name="trade" />}
                 name={t('{asset} balance', { asset: PAY })}
-                sub={status.test ? t('Trading account test') : t('Trading account')}
+                sub={t('Trading account')}
                 value={cents(freeOf(balances, PAY))}
-                note={<Grey>{t('Available')}</Grey>}
+                note={<Grey>{t('Spot available')}</Grey>}
                 trailing={<Chosen />}
                 onPress={onPicked}
               />
@@ -148,7 +148,7 @@ export function Picker({
                       <span data-testid="picker__ticker">{marketName(asset)}</span>
                     </>
                   }
-                  sub={kind === 'coin' ? (status.test ? t('Spot test') : t('Spot')) : limitOf(asset)}
+                  sub={kind === 'coin' ? t('Spot') : limitOf(asset)}
                   value={value}
                   note={
                     kind === 'to' && asset === PAY ? undefined : (
@@ -212,14 +212,7 @@ function MoneyIn({ owner, status, onDeposit }: { owner: string; status: VenueUp;
         </li>
         {door(
           '/bank/ramps/new',
-          <Row
-            lead={<Icon name="bank" />}
-            name={t('Card or bank')}
-            sub={t('Through the partner')}
-            trailing={status.test ? <Tag>{t('TEST partner')}</Tag> : undefined}
-            href="/bank/ramps/new"
-            chevron
-          />,
+          <Row lead={<Icon name="bank" />} name={t('Card or bank')} sub={t('Through the partner')} href="/bank/ramps/new" chevron />,
         )}
         {door(
           '/wallet/receive',

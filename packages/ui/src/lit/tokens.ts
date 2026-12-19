@@ -1,1 +1,1 @@
-export { flat, flatTypeMap, limeA, lit, litLight, litType, pro, renderLitCss, solid } from '../tokens/index.js';
+export { flat, flatTypeMap, litLight, productNames, products, renderLitCss, solid, type Product } from '../tokens/index.js';

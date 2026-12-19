@@ -587,7 +587,7 @@ test(`${J} #7 converts while instant buys are paused: "Use Spot" with the reason
   }
 });
 
-test(`${J} #8 sets a limit convert at a target rate: a resting venue order at that price, filled once when the price is reached`, async ({
+test(`${J} #8 sets a limit convert at a target rate and confirms its review: nothing is sent before that; a resting venue order at that price, filled once when the price is reached`, async ({
   page,
 }) => {
   test.setTimeout(240_000);
@@ -598,7 +598,21 @@ test(`${J} #8 sets a limit convert at a target rate: a resting venue order at th
   await card(page).getByRole('button', { name: 'Limit', exact: true }).click();
   await amountBox(page).fill('20');
   await card(page).getByRole('textbox', { name: 'Target rate' }).fill('9.5');
-  await card(page).getByRole('button', { name: 'Place limit convert' }).click();
+  const sent = convertCalls(page);
+  await card(page).getByRole('button', { name: 'Review limit convert', exact: true }).click();
+  // The review names what it pays, the rate and the price now, and has sent nothing.
+  const review = card(page).getByTestId('cvt-limit-review');
+  await expect(review.locator('[data-line="spend"]')).toContainText('20.00 USDC', { timeout: 30_000 });
+  await expect(review.locator('[data-line="target"]')).toContainText(`1 ${B.base} = 9.5 USDC`);
+  await expect(review.locator('[data-line="price-now"]')).toContainText(`1 ${B.base} = 10 USDC`);
+  await expect(line(review, 'builder-fee')).toHaveText('None on a buy');
+  await expect(line(review, 'venue-fee')).toContainText(new RegExp(`^[\\d.,]+ ${B.base}$`));
+  const venueFee = amountOf(await line(review, 'venue-fee').innerText(), B.base);
+  const place = card(page).getByRole('button', { name: 'Place limit convert', exact: true });
+  await expect(place).toBeEnabled();
+  expect(sent, 'the review sends nothing').toEqual([]);
+  expect(signatures(wallet)).toBe(0);
+  await place.click();
   await continueInWallet(page);
   const result = card(page).getByTestId('cvt-limit-result');
   await expect(result).toBeVisible({ timeout: 30_000 });
@@ -622,6 +636,10 @@ test(`${J} #8 sets a limit convert at a target rate: a resting venue order at th
   expect(sameDecimal(fromFills(fills, 'buy', B.base, 'USDC').size, size)).toBe(true);
   for (const f of fills) expect(sameDecimal(f.price, '9.5')).toBe(true);
   expect(new Set(fills.map((f) => f.fillId)).size).toBe(fills.length);
+  // The venue took exactly the fee the review named, in the coin bought, and none of it is ours.
+  expect(toUnits(venueFee)).toBeGreaterThan(0n);
+  expect(fromUnits(fills.reduce((sum, f) => sum + toUnits(f.venueFee), 0n))).toBe(fromUnits(toUnits(venueFee)));
+  for (const f of fills) expect([f.feeAsset, toUnits(f.builderFee)]).toEqual([B.base, 0n]);
   expect(await orders(s.owner, cloid)).toHaveLength(1);
   expect(await openOn(s.owner, B.symbol)).toEqual([]);
   expect(await (await api(s.account)).balances()).toEqual(s.ledgerStart);

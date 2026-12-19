@@ -7,6 +7,7 @@ import { EMBEDDED_WALLET_RDNS, usePolled, useWallet } from '../../../protocol';
 import type { VenueUp } from '../../venue-api';
 import type { CashOffer, ConvertPair } from '../../venue-convert-api';
 import { useVenueApi } from '../../venue/VenueKit';
+import { useLimitReview } from './limit-review';
 import { useVenueConversion } from '../convert/venue-conversion';
 import type { TradeCopy } from './copy';
 import {
@@ -50,6 +51,7 @@ export function useTrade({
   paused,
   tab,
   asked,
+  onAssetChange,
   t,
 }: {
   owner: string;
@@ -59,15 +61,17 @@ export function useTrade({
   paused: boolean;
   tab: TradeTab;
   asked: Asked;
+  onAssetChange: (asset: string) => void;
   t: TradeCopy;
 }) {
   const conversion = useVenueConversion(owner, status);
+  const limitReview = useLimitReview(owner, conversion);
   const connectMade = useMadeWalletConnect();
   const venue = useVenueApi();
   const tickers = useVenueTickers();
   const coins = useMemo(() => inOrder([...new Set(pairs.filter((p) => p.quote === PAY).map((p) => p.base))]), [pairs]);
   const first = coins[0] ?? null;
-  const [coin, setCoin] = useState<string | null>(asked.asset && coins.includes(asked.asset) ? asked.asset : null);
+  const [coin, setCoin] = useState<string | null>(asked.asset);
   const [chosen, setChosen] = useState<{ from: string; to: string } | null>(
     asked.from && asked.to
       ? { from: asked.from, to: asked.to }
@@ -136,13 +140,19 @@ export function useTrade({
   const getPlaces = side === 'buy' ? placesOf(pair?.lotSize) : 2;
   const getAbout = net ?? (guess === null ? null : cutTo(formatAmount(guess), getPlaces));
 
+  const reset = () => {
+    limitReview.close();
+    conversion.reset();
+  };
+  const canRest = resting && ready && targetUnits !== null && targetUnits > 0n && partner === null;
+
   const restart = () => {
     setAmount('');
-    conversion.reset();
+    reset();
   };
   const type = (next: string) => {
     if (next === amount) return;
-    conversion.reset();
+    reset();
     setAmount(next);
   };
   const shareOf = (parts: bigint) => {
@@ -154,6 +164,7 @@ export function useTrade({
 
   return {
     conversion,
+    limitReview,
     tab,
     pairs,
     cash,
@@ -162,6 +173,7 @@ export function useTrade({
     from,
     to,
     base: pair?.base ?? base,
+    selectedAsset: coin ?? undefined,
     pair,
     side,
     partner,
@@ -187,12 +199,12 @@ export function useTrade({
     byCoin,
     resting,
     target,
-    canRest: resting && ready && targetUnits !== null && targetUnits > 0n && partner === null,
+    canRest,
     type,
     shareOf,
     restart,
     setTarget: (next: string) => {
-      conversion.reset();
+      reset();
       setTarget(next);
     },
     setInCoin: (next: boolean) => {
@@ -201,9 +213,10 @@ export function useTrade({
     },
     setLimit: (next: boolean) => {
       setLimit(next);
-      conversion.reset();
+      reset();
     },
     pickCoin: (next: string) => {
+      onAssetChange(next);
       setCoin(next);
       restart();
     },
@@ -234,10 +247,10 @@ export function useTrade({
     reprice: async () => {
       if (spend !== null) await conversion.getPrice({ from, to, amount: spend });
     },
-    rest: async () => {
-      if (spend === null || targetUnits === null) return;
+    reviewLimit: async () => {
+      if (!canRest || spend === null || targetUnits === null || pair === null) return;
       await connectMade();
-      await conversion.placeLimit({ from, to, amount: spend, price: targetUnits });
+      await limitReview.open({ from, to, side, amount: formatAmount(spend), price: formatAmount(targetUnits), pair });
     },
     moveIn: async (value: string) => {
       await connectMade();

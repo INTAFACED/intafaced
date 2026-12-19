@@ -231,7 +231,11 @@ test('J-p2p-02 #2 the seller opens the order: the buyer by handle, the exact qua
 test('J-p2p-02 #2 the buyer reminds the seller, and the reminder shows on the seller’s order', async ({ page }) => {
   const state = journey();
   const b = p2p(await api(state.buyer));
-  const reminded = await b.raw.mutate('trades.remind', { tradeId: state.tradeId });
+  // A reminder asked for before the order's wait has passed is refused and sends nothing, so it is asked for again.
+  let reminded;
+  await expect
+    .poll(async () => refusalCode((reminded = await b.raw.mutate('trades.remind', { tradeId: state.tradeId }))), { timeout: 15_000 })
+    .not.toBe('p2p.remind_too_early');
   expect(reminded.status, 'svc-p2p has no seller reminder yet (P-trade-orders-15)').toBe(200);
   await signIn(page, state.seller);
   await page.goto(`/uc/order?tradeId=${state.tradeId}`);

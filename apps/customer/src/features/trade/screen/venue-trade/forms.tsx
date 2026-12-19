@@ -45,13 +45,18 @@ function useEntry({ trade, label, unit, note, t }: { trade: Trade; label: string
     const next = typedDecimal(raw, trade.places);
     if (next !== null) trade.type(next);
   };
-  const nothing = trade.empty && !trade.partner;
-  const warn =
-    trade.short || nothing
-      ? t('Not enough', { asset: trade.from, value: shownAmount(trade.free, trade.from) })
-      : trade.tooSmall
-        ? t('Too small', { min: inUnit(trade.min ?? '0', trade.pair?.quote ?? PAY) })
-        : null;
+  const warn = trade.short
+    ? t('Not enough', { asset: trade.from, value: shownAmount(trade.free, trade.from) })
+    : trade.tooSmall
+      ? t('Too small', { min: inUnit(trade.min ?? '0', trade.pair?.quote ?? PAY) })
+      : null;
+  const { move } = trade;
+  const futures = trade.from === PAY && !trade.partner && trade.empty && move?.pending === null && (units(move.free) ?? 0n) > 0n;
+  const elsewhere = futures ? (
+    <span data-testid="cvt-in-futures">
+      {t(trade.tab === 'convert' ? 'Futures holds it convert' : 'Futures holds it', { amount: `${cents(move.free)} ${PAY}` })}
+    </span>
+  ) : null;
   return {
     type,
     field: (
@@ -66,9 +71,9 @@ function useEntry({ trade, label, unit, note, t }: { trade: Trade; label: string
             if (trade.amount.endsWith('.')) trade.type(trade.amount.slice(0, -1));
           }}
           invalid={trade.short || trade.tooSmall}
-          hint={warn ? <span data-testid={trade.short || nothing ? 'cvt-short' : 'cvt-too-small'}>{warn}</span> : undefined}
+          hint={warn ? <span data-testid={trade.short ? 'cvt-short' : 'cvt-too-small'}>{warn}</span> : undefined}
           hintRole={trade.short || trade.tooSmall ? 'alert' : undefined}
-          note={warn ? undefined : note}
+          note={warn ? undefined : (elsewhere ?? note)}
         />
       </div>
     ),
@@ -116,6 +121,11 @@ function Notices({ trade, t, onDesk }: { trade: Trade; t: TradeCopy; onDesk: () 
           {conversion.message}
         </SheetNotice>
       ) : null}
+      {trade.limitReview.problem ? (
+        <SheetNotice role="alert" testId="cvt-limit-unread">
+          {trade.limitReview.problem}
+        </SheetNotice>
+      ) : null}
       {trade.move?.message ? (
         <SheetNotice role="status" testId="move-message">
           {trade.move.message}
@@ -127,18 +137,15 @@ function Notices({ trade, t, onDesk }: { trade: Trade; t: TradeCopy; onDesk: () 
 
 function feeWords(trade: Trade, t: TradeCopy): string {
   const { quote, side } = trade;
-  const nothing = `0.00 ${PAY}`;
-  const typed = trade.typed !== null && trade.typed > 0n;
-  const fee = quote ? (quote.venueFee.known ? inUnit(quote.venueFee.amount, quote.venueFee.asset) : t('Not known')) : typed ? '—' : nothing;
+  if (!quote) return t('Fee pending');
+  const fee = quote.venueFee.known ? inUnit(quote.venueFee.amount, quote.venueFee.asset) : t('Not known');
   if (side === 'buy') return t('Fee none', { fee });
   const ours =
-    quote?.builderFee.kind === 'quote_asset'
-      ? quote.builderFee.amount.known
+    quote.builderFee.kind === 'none'
+      ? t('None')
+      : quote.builderFee.amount.known
         ? inUnit(quote.builderFee.amount.value, quote.to)
-        : t('Not known')
-      : typed
-        ? '—'
-        : nothing;
+        : t('Not known');
   return t('Fee ours', { fee, ours });
 }
 
@@ -305,7 +312,7 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
               sub={buying ? t('Pay with') : t('Receive in')}
               name={t('{asset} balance', { asset: PAY })}
               value={cents(usdc)}
-              note={<Grey>{t('Available')}</Grey>}
+              note={<Grey>{t('Spot available')}</Grey>}
               testId="pay-row"
               onPress={() => open('pay')}
               chevron
@@ -349,7 +356,7 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
       trade={trade}
       t={t}
       onDeposit={onDeposit}
-      label={buying ? t('What this will cost') : t('You get about')}
+      label={buying ? t('Order amount') : t('You get about')}
       value={
         buying
           ? trade.byCoin && trade.spend !== null
@@ -379,6 +386,7 @@ export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => vo
   const quoteAsset = pair?.quote ?? PAY;
   const coin = marketName(pair?.base ?? to);
   const asking = conversion.quote.state === 'asking';
+  const pricing = trade.limitReview.stage === 'reading';
   const entry = useEntry({
     trade,
     label: t('Amount to convert'),
@@ -538,8 +546,8 @@ export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => vo
       action={
         trade.resting ? (
           trade.canRest ? (
-            <Key variant="lime" disabled={conversion.busy} aria-busy={conversion.busy || undefined} onClick={() => void trade.rest()}>
-              {conversion.busy ? vt('Placing') : vt('Place limit convert')}
+            <Key variant="lime" disabled={pricing} aria-busy={pricing || undefined} onClick={() => void trade.reviewLimit()}>
+              {pricing ? t('Getting a price') : vt('Review limit convert')}
             </Key>
           ) : null
         ) : trade.ready ? (

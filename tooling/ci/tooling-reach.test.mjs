@@ -35,7 +35,7 @@ test('the scan finds what the journeys run and the unit-test jobs are known to u
   for (const f of [
     'tooling/design/RECIPE.md',
     'tooling/design/volt-recipe.mjs',
-    'tooling/codemod/call-records/index.mjs',
+    'tooling/codemod/tsc-entry/rewrite.mjs',
     'tooling/beta/beta-host.mjs',
     'tooling/t3/setup-worktree.mjs',
   ])
@@ -49,8 +49,8 @@ test('the scan finds what the journeys run and the unit-test jobs are known to u
     'tooling/ci/test-read-edges.json',
     'tooling/ci/test-typecheck.mjs',
     'tooling/scripts/tooling-tests.mjs',
-    'tooling/preview/outreach/fixture.test.mjs',
-    'tooling/preview/outreach/fixture.mjs',
+    'tooling/lint/deep-entries.test.mjs',
+    'tooling/lint/deep-entries.mjs',
     'tooling/pay-sim/src/cli.ts',
   ])
     assert.ok(covers(tests, f), `the unit-test jobs run or read ${f}`);
@@ -252,7 +252,7 @@ test('#9552 and the factory pull requests: tooling that reaches no journey runs 
       'tooling/design/volt-keep-ids.mjs',
       'tooling/design/volt-keep-ids.test.mjs',
     ],
-    ['tooling/codemod/call-records/report.mjs'],
+    ['tooling/codemod/tsc-entry/rewrite.mjs'],
     ['tooling/beta/beta-host.mjs', 'tooling/beta/beta-host.test.mjs'],
     ['tooling/ci/ci-review.mjs', 'tooling/ci/ci-review.test.mjs', '.github/workflows/ci-review.yml', 'AGENTS.md'],
   ]) {

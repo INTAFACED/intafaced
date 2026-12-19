@@ -74,6 +74,8 @@ describe("a perpetual's day from the venue's own hourly candles (#12317)", () =>
     if (snap.status !== 'ready') throw new Error(`not ready: ${snap.status}`);
     const btc = snap.data['BTC-PERP']!;
     expect(btc.closes).toHaveLength(24);
+    expect(btc.candles).toEqual(day('BTC-PERP', 59_700).value);
+    expect(btc.opensAt).toEqual(day('BTC-PERP', 59_700).value.map((row) => row.openAt));
     expect(btc.closes[0]).toBe('59701');
     expect(btc.closes[23]).toBe('59724');
     expect(btc.high).toBe('59732');

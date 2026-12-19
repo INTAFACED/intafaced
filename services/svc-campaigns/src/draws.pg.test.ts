@@ -31,7 +31,6 @@ const A = 'operator-a';
 const B = 'operator-b';
 const ANN = '00000000-0000-4000-8000-0000000000a1';
 const BEN = '00000000-0000-4000-8000-0000000000b2';
-const HOUR = 3_600_000;
 
 let tiers: Map<string, CampaignParticipant['kycTier'] | 'unread'>;
 const participants = {
@@ -60,8 +59,8 @@ const definition = (over: Partial<CampaignDefinitionInput> = {}): CampaignDefini
   name: `TEST draw ${(names += 1)}`,
   type: 'draw',
   rules: 'TEST rules: trade on the venue through INTAFACED to earn chances.',
-  startsAt: new Date(Date.now() - HOUR).toISOString(),
-  endsAt: new Date(Date.now() + 24 * HOUR).toISOString(),
+  startsAt: '2020-01-01T00:00:00.000Z',
+  endsAt: '2099-01-01T00:00:00.000Z',
   participation: { exclusions: [], regionScope: 'platform', restrictedRegions: null },
   budget: { asset: 'USDC', limit: '10' },
   limits: { perCustomer: { count: 1, periodSeconds: 86_400 }, totalRedemptions: null },
@@ -81,7 +80,7 @@ const fill = (fillId: string, over: Partial<CompetitionFill> = {}): CompetitionF
   quoteAsset: 'USDC',
   notional: '100',
   builderFee: '0.03',
-  filledAt: new Date(Date.now() - 1_000).toISOString(),
+  filledAt: '2020-06-01T00:01:00.000Z',
   ...over,
 });
 
@@ -100,7 +99,7 @@ beforeEach(async () => {
         const list = fills.get(userId) ?? [];
         return list === 'unread'
           ? { unread: 'trade.venue.venue_down' }
-          : { venueId: 'test-venue', asOf: new Date().toISOString(), fills: list };
+          : { venueId: 'test-venue', asOf: '2020-06-01T00:01:00.000Z', fills: list };
       },
     },
   });
@@ -116,7 +115,7 @@ async function live(over: Partial<CampaignDefinitionInput> = {}) {
 
 async function enter(campaignId: string, accountId: string) {
   await campaigns.join({ campaignId, accountId });
-  await db!.sql`UPDATE campaigns.participations SET created_at = created_at - interval '1 minute'
+  await db!.sql`UPDATE campaigns.participations SET created_at = '2020-06-01T00:00:00.000Z'::timestamptz
     WHERE campaign_id = ${campaignId} AND account_id = ${accountId}`;
 }
 
@@ -184,12 +183,7 @@ describe.skipIf(!available)('draws (J-campaigns-12)', () => {
     expect(before.commitment).toBe(createHash('sha256').update(seed!.seed).digest('hex'));
     expect(JSON.stringify(before)).not.toContain(seed!.seed);
 
-    fills.set(ANN, [
-      fill('f1'),
-      fill('f2'),
-      fill('f0', { builderFee: '0' }),
-      fill('old', { filledAt: new Date(Date.now() - HOUR / 2).toISOString() }),
-    ]);
+    fills.set(ANN, [fill('f1'), fill('f2'), fill('f0', { builderFee: '0' }), fill('old', { filledAt: '2020-05-31T23:30:00.000Z' })]);
     expect((await draws.board({ campaignId: c.id, accountId: ANN })).mine).toMatchObject({ chances: 4, fills: 2, capped: false });
     expect((await draws.board({ campaignId: c.id, accountId: ANN })).mine).toMatchObject({ chances: 4, fills: 2 });
     fills.set(ANN, [fill('f1'), fill('f2'), fill('f3'), fill('f4')]);

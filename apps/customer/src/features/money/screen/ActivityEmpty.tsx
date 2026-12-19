@@ -138,7 +138,7 @@ export function ActivityEmpty({
             <ConnectNote />
           </Panel>
         ) : null}
-        <Panel title={t('All activity')} label={t('All activity')}>
+        <Panel surface="ledger" title={t('All activity')} label={t('All activity')}>
           <EmptyPreview
             words={t('Preview words')}
             preview={
@@ -160,7 +160,7 @@ export function ActivityEmpty({
       </Col>
       <Col span={4} stack="col">
         <div className="app-actone">
-          <Panel title={t('Next')} count={t('{count} steps', { count: '3' })}>
+          <Panel surface="ledger" title={t('Next')} count={t('{count} steps', { count: '3' })}>
             <Rows>
               <li>
                 <Row
@@ -188,7 +188,7 @@ export function ActivityEmpty({
             </Rows>
           </Panel>
         </div>
-        <Panel title={t('What shows here')}>
+        <Panel surface="ledger" title={t('What shows here')}>
           <Rows>
             {shows.map(([icon, name, words]) => (
               <li key={icon}>
@@ -219,7 +219,7 @@ function FirstEntry({ arriving, hidden }: { arriving: Arriving; hidden: boolean 
       : t('Confirming {count} of {required}', { count: String(arriving.confirmations), required: String(arriving.confirmationsRequired) });
   return (
     <Col on="laptop">
-      <Panel title={t('First entry')} action={<Tag>{t('Confirming')}</Tag>}>
+      <Panel surface="ledger" title={t('First entry')} action={<Tag>{t('Confirming')}</Tag>}>
         <div className="app-actfirst">
           <Figures
             label={t('First entry')}

@@ -12,7 +12,7 @@ export type PartnerSettings = {
   readonly terms: string | null;
 };
 
-export function mergePartnerSettings(
+function mergePartnerSettings(
   read: { ok: true; joinUrl: string | null; partnerTerms: string | null; revision: number } | { ok: false },
   build: string | undefined,
 ): PartnerSettings {

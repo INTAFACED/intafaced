@@ -1,5 +1,6 @@
 import { useId, useMemo, type ReactNode } from 'react';
 import { Fail, Key, Panel, PLine, Skel } from '@intafaced/ui/app';
+import { spotMenuHref } from '../../app/navigation';
 import { useDataEnv, useSource } from '../../data/hooks';
 import { refusalCopy } from '../../data';
 import type { Loadable } from '../../data/types';
@@ -98,7 +99,7 @@ function Tier({ tier }: { tier: FeeTier }) {
             <li>{copy.t('firstPointVip')}</li>
           </ul>
           <div className="app-panelkeys">
-            <Key variant="grey" href="/trade/spot/BTC-USDT">
+            <Key variant="grey" href={spotMenuHref}>
               {copy.t('firstAction')}
             </Key>
           </div>

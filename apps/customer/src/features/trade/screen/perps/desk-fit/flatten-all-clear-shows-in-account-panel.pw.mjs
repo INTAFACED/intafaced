@@ -33,8 +33,11 @@ test('desk at 1440x900: after a flatten the all-clear line and its time show in 
   const button = panel.getByRole('button', { name: 'Flatten everything', exact: true });
   await button.hover();
   await page.mouse.down();
-  await expect(legs).toBeVisible();
+  const confirm = page.getByTestId('venue-flatten-review').getByRole('button', { name: 'Confirm flatten', exact: true });
+  await expect(confirm).toBeVisible();
   await page.mouse.up();
+  await confirm.click();
+  await expect(legs).toBeVisible();
   const verdict = panel.getByTestId('venue-flatten-verdict');
   await expect(verdict).toHaveAttribute('data-verdict', 'clear');
   await expect(legs.locator('li[data-state="done"]')).toHaveCount(8);

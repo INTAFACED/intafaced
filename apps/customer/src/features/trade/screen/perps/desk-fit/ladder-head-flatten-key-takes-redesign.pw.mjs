@@ -40,7 +40,7 @@ test('desk at 1710x985: the book and the ladder panel each have the redesign’s
   await expect(column.getByTestId('perps-book-orders')).toContainText('2 open orders');
   if (process.env.PERPS_FIT_SHOTS) await column.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/book-head-flatten-1710.png` });
   await expect(key).toBeEnabled();
-  await expect(key).toHaveAccessibleName(/^Hold to close and cancel open on \S+$/);
+  await expect(key).toHaveAccessibleName(/^Hold to review closing everything on \S+$/);
   await page.mouse.move(1, 1);
   const rest = await look(key);
   expect(rest).toEqual(SQUARE);

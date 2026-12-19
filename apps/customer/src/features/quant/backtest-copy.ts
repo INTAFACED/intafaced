@@ -85,7 +85,7 @@ const en = {
   venueRulesIntro:
     'The venue’s published margin rules for {market}, read only. You pick the leverage, up to the venue’s maximum; the venue closes the position at its maintenance level.',
   venueRulesNoMarket: 'The venue lists no perpetual on this asset, so there are no margin rules to follow; a margin run is refused.',
-  venueRulesTest: 'TEST venue: these margin rules are the test venue’s, not a live market’s.',
+  venueRulesTest: 'Sandbox venue: these margin rules are the sandbox venue’s, not a live market’s.',
   notPublished: 'not published by the venue',
   rule_maxLeverage: 'Venue maximum leverage',
   rule_marginCallPercent: 'Our margin-call warning at margin level (%), ours, not the venue’s',

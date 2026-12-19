@@ -76,7 +76,7 @@ export function fmtPrice(value: Maybe, tickSize: Maybe, options: LocaleOption = 
   const { negative, abs } = split(parsed);
   const places = fractionDigits(tickSize) ?? Math.min(8, fractionDigits(value) ?? 2);
   const rounded = roundScaled(abs, places);
-  const sign = negative && rounded !== 0n ? MINUS : '';
+  const sign = negative ? MINUS : '';
   if (rounded === 0n && abs !== 0n)
     return `${sign}${formatNumber(toFixedString(abs, 18).replace(/0+$/, ''), locale, { maxFractionDigits: 18 })}`;
   return `${sign}${formatNumber(toFixedString(rounded, places), locale, { minFractionDigits: places, maxFractionDigits: places })}`;

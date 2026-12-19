@@ -39,12 +39,7 @@ const sessionApi = {
   call: async (record: { name: string }, input: never) =>
     known[record.name] ? { ok: true, data: known[record.name]!(input) } : { ok: false, reason: 'error', message: `unread ${record.name}` },
 };
-vi.mock('../../protocol', async (original) => ({
-  ...(await original<object>()),
-  useWallet: () => ({ sign: vi.fn() }),
-  usePolled: () => ({ data: PAY_YOURSELF, failure: null, reload: () => undefined }),
-}));
-
+import { TestPolledProvider, TestWalletProvider } from '../../protocol';
 import { TestSessionProvider } from '../../session';
 import { MoveOut } from './MoveOut';
 import { TestVenueProvider } from '../venue/venue.testkit';
@@ -93,11 +88,15 @@ it('a first move out with no second factor adds a passkey there, then goes on wi
   const venue = { id: 'test-venue', name: 'TEST venue', withdrawalChainId: 84532 };
   await act(async () =>
     root.render(
-      <TestSessionProvider value={{ session: null, userId: USER, api: sessionApi }}>
-        <TestVenueProvider actions={{ run }}>
-          <MoveOut owner={OWNER} venue={venue} summary={summary as never} partner="TEST partner" onMoved={() => undefined} />
-        </TestVenueProvider>
-      </TestSessionProvider>,
+      <TestWalletProvider value={{ sign: vi.fn() }}>
+        <TestPolledProvider value={() => ({ data: PAY_YOURSELF as never, failure: null, reload: () => undefined })}>
+          <TestSessionProvider value={{ session: null, userId: USER, api: sessionApi }}>
+            <TestVenueProvider actions={{ run }}>
+              <MoveOut owner={OWNER} venue={venue} summary={summary as never} partner="TEST partner" onMoved={() => undefined} />
+            </TestVenueProvider>
+          </TestSessionProvider>
+        </TestPolledProvider>
+      </TestWalletProvider>,
     ),
   );
   const input = document.querySelector('input[name="move-out-amount"]') as HTMLInputElement;

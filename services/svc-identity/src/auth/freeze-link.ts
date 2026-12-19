@@ -11,6 +11,7 @@ const FREEZE_LINK_PURPOSES: ReadonlySet<MailPurpose> = new Set<MailPurpose>([
   'mfa-reset-cancelled',
   'mfa-reset-completed',
   'support-recovery-used',
+  'self-freeze-lift-asked',
 ]);
 
 export const FREEZE_LINK_INVALID = 'identity.freeze_link_invalid';
@@ -26,16 +27,39 @@ export class FreezeLinkError extends Error {
 
 export type SelfFreezeRow = { id: string; reason: 'compromise' | 'temporary' | 'personal'; since: Date; changed: boolean };
 
+export async function endAllAccess(tx: Queryable, userId: string): Promise<{ sessions: number; keys: number }> {
+  const sessions = await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false RETURNING id`;
+  const keys = await tx`
+    UPDATE api_keys SET revoked = true, revoked_at = now(), revoked_cause = 'account_freeze'
+    WHERE user_id = ${userId} AND revoked = false RETURNING id`;
+  await tx`UPDATE oauth_tokens SET revoked_at = now() WHERE user_id = ${userId} AND revoked_at IS NULL`;
+  return { sessions: sessions.length, keys: keys.length };
+}
+
+export async function compromiseFreezeHolds(tx: Queryable, userId: string): Promise<boolean> {
+  const rows = await tx`
+    SELECT 1 FROM account_self_freezes WHERE user_id = ${userId} AND state = 'frozen' AND reason = 'compromise'`;
+  return rows.length > 0;
+}
+
+export async function recordPasswordRenewedByMail(tx: Queryable, userId: string): Promise<void> {
+  await tx`UPDATE account_self_freezes SET password_renewed_at = now() WHERE user_id = ${userId} AND state = 'frozen'`;
+}
+
 export async function applySelfFreeze(tx: Queryable, userId: string, reason: SelfFreezeRow['reason']): Promise<SelfFreezeRow> {
   await tx`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
   const open = await tx<Array<{ id: string; reason: SelfFreezeRow['reason']; since: Date }>>`
     SELECT id, reason, since FROM account_self_freezes WHERE user_id = ${userId} AND state = 'frozen'`;
-  if (open[0]) return { ...open[0], changed: false };
+  if (open[0]) {
+    if (reason !== 'compromise' || open[0].reason === 'compromise') return { ...open[0], changed: false };
+    await tx`
+      UPDATE account_self_freezes SET reason = 'compromise', lift_asked_at = NULL, password_renewed_at = NULL WHERE id = ${open[0].id}`;
+    await endAllAccess(tx, userId);
+    return { id: open[0].id, reason, since: open[0].since, changed: true };
+  }
   const made = await tx<Array<{ id: string; since: Date }>>`
     INSERT INTO account_self_freezes (user_id, reason) VALUES (${userId}, ${reason}) RETURNING id, since`;
-  await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false`;
-  await tx`UPDATE api_keys SET revoked = true, revoked_at = now(), revoked_cause = 'account_freeze' WHERE user_id = ${userId} AND revoked = false`;
-  await tx`UPDATE oauth_tokens SET revoked_at = now() WHERE user_id = ${userId} AND revoked_at IS NULL`;
+  await endAllAccess(tx, userId);
   return { id: made[0]!.id, reason, since: made[0]!.since, changed: true };
 }
 
@@ -125,11 +149,9 @@ export async function redeemFreezeLink(sql: Sql, input: { token: string }): Prom
     const freeze = await applySelfFreeze(tx, link.user_id, FREEZE_LINK_REASON);
     let changed = freeze.changed;
     if (!changed) {
-      const sessions = await tx`UPDATE sessions SET revoked = true WHERE user_id = ${link.user_id} AND revoked = false RETURNING id`;
-      const keys = await tx`
-        UPDATE api_keys SET revoked = true, revoked_at = now(), revoked_cause = 'account_freeze'
-        WHERE user_id = ${link.user_id} AND revoked = false RETURNING id`;
-      changed = sessions.length + keys.length > 0;
+      await tx`UPDATE account_self_freezes SET lift_asked_at = NULL, password_renewed_at = NULL WHERE id = ${freeze.id}`;
+      const ended = await endAllAccess(tx, link.user_id);
+      changed = ended.sessions + ended.keys > 0;
     }
     await tx`
       UPDATE self_freeze_links SET used_at = now(), freeze_id = ${freeze.id}, frozen_since = ${freeze.since}

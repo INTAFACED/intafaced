@@ -62,6 +62,7 @@
       "sample": "{\"beneficiaryId\":\"22222222-2222-4222-8222-222222222222\"}",
       "sample-nulls": "{\"beneficiaryId\":null}"
     },
+    "affiliates.unpaidCommissions": { "sample": "{\"limit\":1}", "sample-nulls": "{\"limit\":null}" },
     "affiliates.withdrawRebind": {
       "sample": "{\"requestId\":\"22222222-2222-4222-8222-222222222222\"}",
       "sample-nulls": "{\"requestId\":null}"
@@ -261,6 +262,14 @@
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"beneficiaryId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"affiliates.unfreeze\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"approvalId and operationId are required; a typed-in second name is not approval [action_approval.missing]\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"stack\":\"<stack>\",\"path\":\"affiliates.unfreeze\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"action_approval.missing\"}}}}",
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"beneficiaryId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"affiliates.unfreeze\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"affiliates.unpaidCommissions\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"Scope \\\"admin:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"affiliates.unpaidCommissions\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"affiliates.unpaidCommissions\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"affiliates.unpaidCommissions\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"affiliates.unpaidCommissions\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"number\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"limit\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected number, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"affiliates.unpaidCommissions\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"Something went wrong. Try again.\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"stack\":\"<stack>\",\"path\":\"affiliates.unpaidCommissions\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"number\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"limit\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected number, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"affiliates.unpaidCommissions\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"affiliates.withdrawRebind\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"Scope \\\"identity:write\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"affiliates.withdrawRebind\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"affiliates.withdrawRebind\",\"requestId\":\"replay-request\"}}}",
@@ -1181,7 +1190,7 @@
       "sample-nulls all": [400, 192],
       "sample-nulls all-US": [400, 192]
     },
-    "affiliates.withdrawRebind": {
+    "affiliates.unpaidCommissions": {
       "absent anon": [401, 193],
       "absent no-scope": [403, 194],
       "absent all": [400, 195],
@@ -1206,6 +1215,32 @@
       "sample-nulls no-scope": [403, 194],
       "sample-nulls all": [400, 200],
       "sample-nulls all-US": [400, 200]
+    },
+    "affiliates.withdrawRebind": {
+      "absent anon": [401, 201],
+      "absent no-scope": [403, 202],
+      "absent all": [400, 203],
+      "absent all-US": [400, 203],
+      "null anon": [401, 201],
+      "null no-scope": [403, 202],
+      "null all": [400, 204],
+      "null all-US": [400, 204],
+      "wrong-type anon": [401, 201],
+      "wrong-type no-scope": [403, 202],
+      "wrong-type all": [400, 205],
+      "wrong-type all-US": [400, 205],
+      "empty anon": [401, 201],
+      "empty no-scope": [403, 202],
+      "empty all": [400, 206],
+      "empty all-US": [400, 206],
+      "sample anon": [401, 201],
+      "sample no-scope": [403, 202],
+      "sample all": [500, 207],
+      "sample all-US": [500, 207],
+      "sample-nulls anon": [401, 201],
+      "sample-nulls no-scope": [403, 202],
+      "sample-nulls all": [400, 208],
+      "sample-nulls all-US": [400, 208]
     }
   }
 }

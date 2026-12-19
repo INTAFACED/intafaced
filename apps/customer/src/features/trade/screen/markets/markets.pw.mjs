@@ -299,17 +299,17 @@ test('favourites saved by the old screen show up, and the tab can be opened from
   expect(await rowSymbols(page)).toEqual(['SOL/USDT']);
 });
 
-test('signed out: the star leads to sign-in and comes back; Favorites says to log in', async ({ page }) => {
+test('signed out: the star leads to sign-in and comes back; Favorites says to sign in', async ({ page }) => {
   await mock(page);
   await open(page, '?signedout=1');
   await ready(page);
-  const star = page.getByRole('link', { name: 'Log in to star BTC' }).first();
+  const star = page.getByRole('link', { name: 'Sign in to star BTC' }).first();
   await expect(star).toHaveAttribute('href', '/login?redirect=%2Ftrade%3Fsignedout%3D1');
   await expect(page.locator('[data-symbol="BTC/USDT"] [data-row-link]')).toHaveAttribute('href', '/trade/buy?asset=BTC');
   expect(await page.getByTestId('if-markets').locator('a[href^="/coin/"]').count()).toBe(0);
   await page.getByRole('tab', { name: 'Favorites' }).click();
-  await expect(page.getByTestId('mkt-empty')).toContainText('Log in to keep your favorites here.');
-  await expect(page.getByTestId('mkt-empty').locator('a')).toHaveText('Log in');
+  await expect(page.getByTestId('mkt-empty')).toContainText('Sign in to keep your favorites here.');
+  await expect(page.getByTestId('mkt-empty').locator('a')).toHaveText('Sign in');
 });
 
 test('loading shows final-size skeleton rows and cards, and nothing moves when data arrives', async ({ page }) => {
@@ -378,11 +378,24 @@ test('a refused markets call shows plain words and a short reference, never the 
     markets: { status: 403, json: { error: { message: 'denied', data: { intafacedCode: 'denied.screening_fixture' } } } },
   });
   await open(page);
-  const block = page.locator('[data-slot="state-block"]');
+  const block = page.locator('[data-kind="refused"][data-refusal="refused"]');
   await expect(block).toContainText('Paused for account checks');
   await expect(block).toContainText('Ref SCR-1');
   await expect(block).not.toContainText('denied.screening_fixture');
   await page.screenshot({ path: join(shots, 'markets-state-refused.png') });
+});
+
+// Catches: refused tickers printing the raw refusal code inside mkt-notice instead of the short reference while rows stay listed.
+test('a refused tickers call shows plain words and a short reference while keeping market rows', async ({ page }) => {
+  await mock(page, {
+    tickers: { status: 403, json: { error: { message: 'denied', data: { intafacedCode: 'denied.screening_fixture' } } } },
+  });
+  await open(page);
+  const notice = page.getByTestId('mkt-notice');
+  await expect(notice).toContainText('Paused for account checks');
+  await expect(notice).toContainText('Ref SCR-1');
+  await expect(notice).not.toContainText('denied.screening_fixture');
+  await expect(page.locator('[data-testid="mkt-row"][data-symbol]')).toHaveCount(DEFAULT_ORDER.length);
 });
 
 test('failed prices: the list stays, prices show a dash, and a notice offers "Try again"', async ({ page }) => {

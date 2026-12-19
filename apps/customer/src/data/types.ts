@@ -22,6 +22,7 @@ export interface MarketRow {
   delistsAt?: string | null;
   assetClass?: 'crypto' | 'equity' | null;
   venue?: true;
+  limitOnly?: true;
 }
 
 export type ListingState = 'open' | 'upcoming' | 'delisting' | 'delisted' | 'halted';

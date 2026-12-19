@@ -1,5 +1,6 @@
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
+import { EDGE_PRINCIPAL_REFUSE_CODE, EdgePostureError } from '@intafaced/config';
 import {
   createEdgeContext,
   encodePrincipal,
@@ -557,6 +558,71 @@ describe('edge principal — only svc-edge can sign (Ed25519)', () => {
     expect(
       ctx({ headers: { [EDGE_PRINCIPAL_HEADER]: modern.raw, [EDGE_SIGNATURE_HEADER]: modern.sig, 'x-intafaced-region': 'DE' } }).principal,
     ).not.toBeNull();
+  });
+
+  // Catches: a receiver with the edge public key still accepting a forged shared-secret principal with no issue time; both forms are strings, no type tells them apart
+  it('refuses a bare-hex HMAC principal with no iat in production posture even when secret is passed alongside the public key', () => {
+    const forged = forward(founder, SECRET, 'DE');
+    expect(JSON.parse(forged.raw)).not.toHaveProperty('iat');
+    const modern = signed(principal({ scopes: ['trade:read'] }));
+
+    const strictCtx = createEdgeContext({
+      secret: SECRET,
+      edgePublicKey: edge.publicKey,
+      principalLimits: LIMITS,
+      allowLegacyHmac: false,
+      serviceName: 'svc-test',
+    });
+    expect(
+      strictCtx({ headers: { [EDGE_PRINCIPAL_HEADER]: forged.raw, [EDGE_SIGNATURE_HEADER]: forged.sig, 'x-intafaced-region': 'DE' } })
+        .principal,
+    ).toBeNull();
+    expect(
+      strictCtx({ headers: { [EDGE_PRINCIPAL_HEADER]: modern.raw, [EDGE_SIGNATURE_HEADER]: modern.sig, 'x-intafaced-region': 'DE' } })
+        .principal?.scopes,
+    ).toEqual(['trade:read']);
+
+    const prevAppEnv = process.env.APP_ENV;
+    for (const appEnv of ['prod', 'staging']) {
+      process.env.APP_ENV = appEnv;
+      try {
+        const prodCtx = createEdgeContext({
+          secret: SECRET,
+          edgePublicKey: edge.publicKey,
+          principalLimits: LIMITS,
+          serviceName: 'svc-test',
+        });
+        expect(
+          prodCtx({ headers: { [EDGE_PRINCIPAL_HEADER]: forged.raw, [EDGE_SIGNATURE_HEADER]: forged.sig, 'x-intafaced-region': 'DE' } })
+            .principal,
+        ).toBeNull();
+        expect(
+          prodCtx({ headers: { [EDGE_PRINCIPAL_HEADER]: modern.raw, [EDGE_SIGNATURE_HEADER]: modern.sig, 'x-intafaced-region': 'DE' } })
+            .principal?.scopes,
+        ).toEqual(['trade:read']);
+      } finally {
+        if (prevAppEnv === undefined) delete process.env.APP_ENV;
+        else process.env.APP_ENV = prevAppEnv;
+      }
+    }
+  });
+
+  // Catches: a prod or staging receiver mounting /trpc on the shared-secret user signature alone; the refusal reads the environment at boot
+  it('refuses to boot a prod or staging receiver that would verify with the shared secret alone', () => {
+    const prevAppEnv = process.env.APP_ENV;
+    try {
+      for (const appEnv of ['prod', 'staging']) {
+        process.env.APP_ENV = appEnv;
+        expect(() => createEdgeContext({ secret: SECRET, serviceName: 'svc-test' })).toThrow(EdgePostureError);
+        expect(() => createEdgeContext({ secret: SECRET, serviceName: 'svc-test' })).toThrow(EDGE_PRINCIPAL_REFUSE_CODE);
+        expect(() => createEdgeContext({ edgePublicKey: edge.publicKey, principalLimits: LIMITS, serviceName: 'svc-test' })).not.toThrow();
+      }
+      process.env.APP_ENV = 'test';
+      expect(() => createEdgeContext({ secret: SECRET, serviceName: 'svc-test' })).not.toThrow();
+    } finally {
+      if (prevAppEnv === undefined) delete process.env.APP_ENV;
+      else process.env.APP_ENV = prevAppEnv;
+    }
   });
 
   it('a legacy principal that carries an issue-time field still verifies, with that field dropped from the claims', () => {

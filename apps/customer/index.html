@@ -69,6 +69,9 @@
         background: var(--app-e3);
         box-shadow: var(--app-e3-depth);
       }
+      #boot-frame .app-balance {
+        padding: 0;
+      }
       #boot-frame .app-hero {
         position: relative;
       }
@@ -80,9 +83,6 @@
         inline-size: 45%;
         border-radius: var(--app-r-tile);
         background: var(--app-e2);
-      }
-      #boot-frame .app-balance__label {
-        block-size: var(--app-mark-s);
       }
       #boot-frame .app-chip {
         background: var(--app-e2);
@@ -96,14 +96,9 @@
         background: var(--app-e2);
         background-clip: content-box;
       }
-      #boot-frame .app-act .bf-line {
-        inline-size: 60%;
-        block-size: var(--app-lh-label);
-        padding-block: var(--app-sp-1);
-      }
-      #boot-frame .app-balance__label .bf-line {
-        inline-size: 6.9286rem;
-        block-size: var(--app-lh-label);
+      #boot-frame :is(.app-actionbar, .app-balance__label) .bf-line {
+        inline-size: min(60%, 6.9286rem);
+        block-size: var(--app-lh-body);
         padding-block: var(--app-sp-1);
       }
       #boot-frame .app-panel__head .bf-line {
@@ -120,15 +115,11 @@
         #boot-frame .app-shell.app-scope {
           padding-block-start: 0;
         }
-        #boot-frame .app-grid .app-stack--col {
-          display: contents;
-        }
       }
       @media (min-width: 1024px) {
         #boot-frame .bf-top {
-          block-size: var(--app-topbar-laptop);
+          block-size: calc(var(--app-sp-7) + var(--app-sp-5));
           padding-inline: var(--app-margin-laptop);
-          border-block-end: var(--app-hairline) solid var(--app-grid-line);
         }
         #boot-frame .bf-brand {
           display: block;
@@ -143,8 +134,10 @@
         #boot-frame .bf-doors {
           display: none;
         }
-        #boot-frame .app-chart {
-          block-size: var(--app-chart-h-home);
+        #boot-frame .app-shell.app-scope {
+          --app-gap-panel: var(--app-sp-5);
+          max-inline-size: var(--app-canvas-width);
+          box-sizing: border-box;
         }
       }
     </style>
@@ -157,8 +150,8 @@
       <div data-system="app" class="app-shell app-scope">
         <div class="app-grid">
           <div class="app-c12 app-stack"></div>
-          <div class="app-c8 app-stack app-stack--col">
-            <div class="app-panel app-heropanel app-heropanel--open">
+          <div class="app-c7 app-stack app-stack--col">
+            <div class="app-amount app-wealth">
               <div class="app-balance">
                 <div class="app-balance__label"><span class="bf-line"></span></div>
                 <div class="app-hero"><span data-slot="hero-number">&nbsp;</span></div>
@@ -166,10 +159,16 @@
               <div class="app-chips">
                 <i class="app-chip"></i><i class="app-chip"></i><i class="app-chip"></i><i class="app-chip"></i><i class="app-chip"></i>
               </div>
-              <div class="app-chartwrap app-bleed"><div class="app-chart"></div></div>
+              <div class="app-history"><div class="app-chart"></div></div>
+              <div class="app-plane app-plane--glass app-actionbar">
+                <button type="button" disabled><i class="app-ic"></i><span class="bf-line"></span></button
+                ><button type="button" disabled><i class="app-ic"></i><span class="bf-line"></span></button
+                ><button type="button" disabled><i class="app-ic"></i><span class="bf-line"></span></button
+                ><button type="button" disabled><i class="app-ic"></i><span class="bf-line"></span></button>
+              </div>
             </div>
-            <div class="app-panel bf-open bf-late">
-              <div class="app-panel__head"><span class="bf-line"></span></div>
+            <div class="app-ledger-list bf-open bf-late">
+              <div class="app-panel__head"><span class="bf-line"></span><span class="app-door"></span></div>
               <ul class="app-skel">
                 <li>
                   <span class="app-skel__lead"></span
@@ -189,13 +188,7 @@
               </ul>
             </div>
           </div>
-          <div class="app-c4 app-stack app-stack--col">
-            <div class="app-actions app-actions--bare">
-              <span class="app-act"><i class="app-act__disc"></i><span class="bf-line"></span></span
-              ><span class="app-act"><i class="app-act__disc"></i><span class="bf-line"></span></span>
-              <span class="app-act"><i class="app-act__disc"></i><span class="bf-line"></span></span
-              ><span class="app-act"><i class="app-act__disc"></i><span class="bf-line"></span></span>
-            </div>
+          <div class="app-c5 app-stack app-stack--col">
             <div class="app-panel bf-next">
               <ul class="app-skel">
                 <li>
@@ -205,8 +198,8 @@
                 </li>
               </ul>
             </div>
-            <div class="app-panel bf-markets bf-late">
-              <div class="app-panel__head"><span class="bf-line"></span></div>
+            <div class="app-ledger-list bf-markets bf-late">
+              <div class="app-panel__head"><span class="bf-line"></span><span class="app-link">&nbsp;</span></div>
               <div class="app-panel__tools">
                 <div class="app-chips"><i class="app-chip"></i><i class="app-chip"></i><i class="app-chip"></i></div>
               </div>
@@ -238,7 +231,7 @@
                 </li>
               </ul>
             </div>
-            <div class="app-panel bf-activity bf-late">
+            <div class="app-ledger-list bf-activity bf-late">
               <div class="app-panel__head"><span class="bf-line"></span></div>
               <ul class="app-skel">
                 <li>

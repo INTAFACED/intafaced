@@ -1,3 +1,5 @@
-# Look
+# The customer app's look
 
-`apps/customer` & `packages/ui/src/lit`: kit tokens+logical sides (`tooling/ci/look-drift.mjs`, `look-drift-allow:`), `data-look="lit"` (`/kit`), dark beta; legal/risk slots wait launch prep.
+- **No look is locked.** The desk, the desktop app and the phone each get their own design system when the owner locks that product. What he decided, rejected and left open is in `design/new-look/README.md` in the private project-state. The redesign's lead chat builds the new looks; everyone else fixes faults with the parts already here.
+- **Every colour, size, radius and shadow comes from the design system of the product you are in,** by its role names. Use logical sides (start and end), never left and right. `tooling/ci/look-drift.mjs` names each line that breaks this. A raw value that must stay, such as another company's exact brand colour, ends its line with `look-drift-allow: <reason>`.
+- **A room never draws its own refusal or warning.** Today they come from the slots in `packages/ui/src/lit/templates/`. The slots for legal text and risk warnings wait for launch prep. The beta is dark only.

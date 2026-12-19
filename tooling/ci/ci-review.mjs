@@ -25,9 +25,10 @@ import { gateFilesTouched } from '../scripts/gate-files.mjs';
 import { drawsRoom } from './review-marker.mjs';
 import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH } from './journey-seal.mjs';
 import { exactReverse, revertTreeMatches } from './exact-revert.mjs';
-import { isBudgetResponse, budgetLine, runGh, titleFor } from './api-budget.mjs';
+import { isBudgetResponse, budgetLine, titleFor } from './api-budget.mjs';
 import { fetchFailure } from './api-count.mjs';
 import { githubFetch } from './github-fetch.mjs';
+import { compareFilesOf, everyFileIndexed, verifyCleanDisjointMerge } from './carry-merge.mjs';
 
 export const MAX_DIFF_BYTES = 400_000;
 export const FOLD_MIN_BYTES = 20_000;
@@ -392,7 +393,7 @@ export const VENUE_RECORDING = /^packages\/venue-hyperliquid\/recordings\/[A-Za-
 
 export const RECORDING_ANSWER_SHOWN = 1_000;
 
-const CALL_KEYS = 'answer,path,request,source,status';
+const CALL_KEYS = new Set(['answer,path,request,source,status', 'answer,journey,path,request,source,status']);
 
 const recordingForm = (text) => {
   let j;
@@ -405,7 +406,8 @@ const recordingForm = (text) => {
   if (j.label !== 'TEST' || typeof j.note !== 'string' || !Array.isArray(j.calls)) return undefined;
   const call = (c) =>
     isMap(c) &&
-    Object.keys(c).sort().join(',') === CALL_KEYS &&
+    CALL_KEYS.has(Object.keys(c).sort().join(',')) &&
+    (!('journey' in c) || c.journey === true) &&
     (c.path === '/info' || c.path === '/exchange') &&
     Number.isInteger(c.status) &&
     (c.source === 'testnet' || c.source === 'documented-shape');
@@ -431,7 +433,7 @@ const callLine = (c) => {
     c.path === '/exchange' || bytes <= RECORDING_ANSWER_SHOWN
       ? a
       : `<${bytes} bytes of JSON, sha256 ${createHash('sha256').update(a).digest('hex').slice(0, 16)}, ${shapeOf(c.answer)}>`;
-  return `${c.path} ${c.status} ${c.source} ${show(c.request)} -> ${answer}`;
+  return `${c.path} ${c.status} ${c.source}${c.journey ? ' journey' : ''} ${show(c.request)} -> ${answer}`;
 };
 
 const SECRET_KEY = /(^|_)(sig|signature|private_?key|privkey|secret|mnemonic|seed|password|api_?key|key)$/i;
@@ -536,7 +538,7 @@ export function summarizeRecordings(diff, readBlob = null) {
     const text = [
       `diff --git a/${sides.oldPath} b/${sides.newPath}`,
       ...sides.head,
-      `[Hyperliquid venue recording (TEST answers; packages/venue-hyperliquid/src/recorded.ts), ${Buffer.byteLength(s)} bytes of diff; summarised by the CI review job from its whole old and new text, each the blob its index line names (the whitespace between JSON tokens is not compared): ${was ? was.calls.length : 0} calls before and ${now ? now.calls.length : 0} after; its label, note and trader changes (~ + -); # lines are facts and ! lines what a recording should never hold, read from the new side's whole text, every answer included; then each call as one line "<path> <status> <source> <request> -> <answer>", an /exchange answer and an /info answer of at most ${RECORDING_ANSWER_SHOWN} bytes whole and a larger one by its size, sha256 and shape, the two sides' calls compared in order (= calls the same on both, - old only, + new only); ${lines.length} lines, under ${runs.count} @@ line(s)]`,
+      `[Hyperliquid venue recording (TEST answers; packages/venue-hyperliquid/src/recorded.ts), ${Buffer.byteLength(s)} bytes of diff; summarised by the CI review job from its whole old and new text, each the blob its index line names (the whitespace between JSON tokens is not compared): ${was ? was.calls.length : 0} calls before and ${now ? now.calls.length : 0} after; its label, note and trader changes (~ + -); # lines are facts and ! lines what a recording should never hold, read from the new side's whole text, every answer included; then each call as one line "<path> <status> <source> <request> -> <answer>", "journey" after the source when the journey itself asked (venue.mjs JOURNEY_READS), an /exchange answer and an /info answer of at most ${RECORDING_ANSWER_SHOWN} bytes whole and a larger one by its size, sha256 and shape, the two sides' calls compared in order (= calls the same on both, - old only, + new only); ${lines.length} lines, under ${runs.count} @@ line(s)]`,
       ...runs.lines,
       '',
     ].join('\n');
@@ -712,7 +714,6 @@ export function partNote(parts, k, bytes) {
   ].join('\n');
 }
 
-export const REVERT_BRANCH_PREFIX = 'revert/auto-';
 export { AUTO_REVERT_AUTHOR as REVERT_AUTHOR };
 const REVERTS_COMMIT = /^This reverts commit ([0-9a-f]{40})\.$/m;
 
@@ -1190,11 +1191,7 @@ export const CARRY_HEADS = 5;
 
 export const CARRY_BRIEFS = ['tooling/ci/ci-review/REVIEW.md', OWNER_DECISIONS_PATH, 'tooling/ci/test-judge/JUDGE.md'];
 
-export const everyFileIndexed = (diff) =>
-  String(diff)
-    .split(/^diff --git /m)
-    .slice(1)
-    .every((sec) => /^index [0-9a-f]+\.\.[0-9a-f]+/m.test(sec));
+export { everyFileIndexed };
 
 async function reviewedHeads({ pull, runs, attempts, baseAtOf, briefsAt }) {
   const { ciReviewVerdict, REVIEW_CHECK, JUDGE_CHECK, REVIEW_WORKFLOW, REVIEW_BASE } = await import('./review-marker.mjs');
@@ -1254,7 +1251,19 @@ async function stillStands({ sha, h, briefsDate, baseAtOf }) {
 const CARRY_LINE = /^the (?:CI review|test part) FAILed on [0-9a-f]{40}, whose diff against main is byte for byte/;
 const judgedCode = (f) => !CARRY_LINE.test(f) && findingClass(f) !== 'unreviewable';
 
-export async function carriedVerdict({ pull, diff, runs, attempts, diffOf, baseAtOf, briefsAt, failRead }) {
+export async function carriedVerdict({
+  pull,
+  diff,
+  runs,
+  attempts,
+  diffOf,
+  baseAtOf,
+  briefsAt,
+  failRead,
+  headParents,
+  isAncestor,
+  mainFilesBetween,
+}) {
   if (!everyFileIndexed(diff)) return null;
   const read = await reviewedHeads({ pull, runs, attempts, baseAtOf, briefsAt });
   if (!read) return null;
@@ -1286,17 +1295,60 @@ export async function carriedVerdict({ pull, diff, runs, attempts, diffOf, baseA
   if (matched.length === 0) return null;
   const failed = (part) => matched.find((m) => m[part] === 'FAIL');
   if (failed('review') && citedRows(diff).some((r) => r.startsWith('#'))) return null;
-  const { from, findings } = failed('review') ?? failed('tests') ?? matched[0];
-  return {
-    from,
-    review: failed('review') ? 'FAIL' : 'PASS',
-    tests: failed('tests') ? 'FAIL' : 'PASS',
-    ...(findings.length ? { findings } : {}),
-  };
+  if (failed('review') || failed('tests')) {
+    const { from, findings } = failed('review') ?? failed('tests');
+    return {
+      from,
+      review: failed('review') ? 'FAIL' : 'PASS',
+      tests: failed('tests') ? 'FAIL' : 'PASS',
+      ...(findings.length ? { findings } : {}),
+    };
+  }
+  const prFiles = [...new Set(parseDiff(diff).flatMap((f) => [f.path, f.oldPath, f.newPath].filter(Boolean)))];
+  for (const candidate of matched) {
+    const clean = await verifyCleanDisjointMerge({
+      head: pull.head,
+      base: pull.base,
+      candidate: candidate.from,
+      prFiles,
+      headParents,
+      isAncestor,
+      mainFilesBetween,
+    });
+    if (clean.ok) return { from: clean.p1, review: 'PASS', tests: 'PASS' };
+  }
+  return null;
 }
 
 export const NARROW_MIN_BYTES = 8_000;
 export const NARROW_MAX_SHARE = 0.5;
+
+const CODE_FILE = /\.(?:[cm]?[jt]sx?|sol|rs|py|sh|sql|css|html)$/;
+const DEFINES =
+  /^\+\s*(?:(?:export|default|declare|abstract|async|pub)\s+)*(?:function\*?|class|contract|library|interface|modifier|error|event|struct|enum|type|fn|def)\s+([A-Za-z_$][\w$]{3,})|^\+\s*export\s+(?:const|let|var)\s+([A-Za-z_$][\w$]{3,})/gm;
+
+const nameInCode = (path) => {
+  const [base, folder] = path.split('/').reverse();
+  if (!CODE_FILE.test(base)) return base;
+  const stem = base.replace(/(?!^)\..*$/, '');
+  return stem === 'index' && folder ? folder : stem;
+};
+
+export function patchesNamedBy(changed, same) {
+  const text = changed
+    .map((sec) => {
+      const hunks = sec.search(/^@@ /m);
+      return `${nameInCode(sectionPath(sec))}\n${hunks < 0 ? '' : sec.slice(hunks)}`;
+    })
+    .join('\n');
+  const words = new Set(text.match(/[\w$]+/g) ?? []);
+  const names = (name) => {
+    if (/^[\w$]+$/.test(name)) return words.has(name);
+    const literal = name.replace(/[^\w]/g, '\\$&');
+    return new RegExp(`(?<![\\w$])${literal}(?![\\w$])`).test(text);
+  };
+  return same.filter((sec) => names(nameInCode(sectionPath(sec))) || [...sec.matchAll(DEFINES)].some((m) => words.has(m[1] ?? m[2])));
+}
 
 export async function narrowedReview({ pull, diff, runs, attempts, diffOf, baseAtOf, briefsAt }) {
   const total = Buffer.byteLength(String(diff));
@@ -1314,11 +1366,13 @@ export async function narrowedReview({ pull, diff, runs, attempts, diffOf, baseA
     const was = new Map(diffSections(before).map((sec) => [sectionPath(sec), sec]));
     const now = diffSections(diff);
     const changed = now.filter((sec) => was.get(sectionPath(sec)) !== sec);
-    const carried = now.filter((sec) => was.get(sectionPath(sec)) === sec).map(sectionPath);
+    const same = now.filter((sec) => was.get(sectionPath(sec)) === sec);
+    const leaned = new Set(patchesNamedBy(changed, same));
+    const carried = same.filter((sec) => !leaned.has(sec)).map(sectionPath);
     const paths = new Set(now.map(sectionPath));
     const dropped = [...was.keys()].filter((p) => !paths.has(p));
     if (carried.length === 0 || changed.length === 0 || dropped.length > 0) return null;
-    const narrowed = changed.join('');
+    const narrowed = now.filter((sec) => leaned.has(sec) || !same.includes(sec)).join('');
     if (Buffer.byteLength(narrowed) > NARROW_MAX_SHARE * total) return null;
     return { from: sha, diff: narrowed, carried, dropped };
   }
@@ -1345,8 +1399,8 @@ export async function narrowedTests({ pull, diff, runs, attempts, diffOf, baseAt
 
 export function narrowNote({ from, carried }, bytes) {
   return [
-    `This head's diff against main is ${bytes} bytes. ${carried.length} of its files have a patch byte for byte the same as at head ${from}, which this review and its test part PASSed; the job's code leaves those out (ci-review.mjs narrowedReview). The diff below holds every file whose patch changed since, whole: judge their change against the brief as part of the whole pull request, and never fail it for a file left out. The files left out, as the diff names them (untrusted):`,
-    carried.join(', '),
+    `This head's diff against main is ${bytes} bytes. ${carried.length} of its files have a patch byte for byte the same as at head ${from}, which this review and its test part PASSed; the job's code leaves those out (ci-review.mjs narrowedReview). The diff below holds every file whose patch changed since, whole, and the unchanged patches they name: judge their change against the brief as part of the whole pull request, and never fail it for a file left out. Your checkout is main's, without this pull request, so a left-out file you Read there lacks what this pull request adds to it: what you find missing or different in one is never proof of a fault. The files left out, each one changed by this pull request, as the diff names them (untrusted):`,
+    ...carried,
   ].join('\n');
 }
 
@@ -1361,7 +1415,7 @@ export function writeCarried(dir, { head, carried }) {
   const { from, review, tests, findings = [] } = carried;
   const said = (part, v) =>
     v === 'PASS'
-      ? `note: carried: ${from}, whose diff against main is byte for byte this head's, passed the ${part}; the same patch is not reviewed again (ci-review.mjs carriedVerdict)`
+      ? `note: carried: ${from}, whose diff against main is byte for byte this head's across a clean disjoint merge of main (zero overlapping or high-risk main changes), passed the ${part}; the same patch is not reviewed again (ci-review.mjs carriedVerdict)`
       : `the ${part} FAILed on ${from}, whose diff against main is byte for byte this head's; a FAIL stands for the same patch, so push a fix that changes it`;
   const t = join(dir, TESTS_DIR);
   mkdirSync(t, { recursive: true });
@@ -1372,7 +1426,8 @@ export function writeCarried(dir, { head, carried }) {
   const why = review === 'FAIL' ? findings : [];
   writeFileSync(join(dir, 'verdict.json'), JSON.stringify({ head, verdict: review, findings: [said('CI review', review), ...why] }));
   writeFileSync(join(dir, 'skip-reviewer'), '1');
-  return `carried from ${from}: review ${review}, test part ${tests}, without asking the reviewer`;
+  const clean = review === 'PASS' && tests === 'PASS' ? ' (clean disjoint merge of main, zero overlap)' : '';
+  return `carried from ${from}: review ${review}, test part ${tests}${clean}, without asking the reviewer`;
 }
 
 async function readCarry({ repo, pull, diff, get = getText }) {
@@ -1394,10 +1449,35 @@ async function readCarry({ repo, pull, diff, get = getText }) {
     const r = await get(`/repos/${repo}/compare/${pull.base}...${sha}`, 'application/vnd.github.v3.diff');
     return r.status === 200 ? r.text : null;
   };
-  const baseAtOf = async (sha) => {
-    const c = await json(`/repos/${repo}/compare/${pull.base}...${sha}?per_page=1`);
-    return Date.parse(c?.merge_base_commit?.commit?.committer?.date ?? '');
+  const once = (f) => {
+    const seen = new Map();
+    return (k) => (seen.has(k) ? seen.get(k) : (seen.set(k, f(k)), seen.get(k)));
   };
+  const once2 = (f) => {
+    const seen = new Map();
+    return (a, b) => {
+      const k = `${a}:${b}`;
+      return seen.has(k) ? seen.get(k) : (seen.set(k, f(a, b)), seen.get(k));
+    };
+  };
+  const compareMeta = once(async (sha) => json(`/repos/${repo}/compare/${pull.base}...${sha}?per_page=1`));
+  const baseAtOf = async (sha) => Date.parse((await compareMeta(sha))?.merge_base_commit?.commit?.committer?.date ?? '');
+  const headParents = once(async (sha) => {
+    const c = await json(`/repos/${repo}/commits/${sha}`);
+    return Array.isArray(c?.parents) ? c.parents.map((p) => p?.sha) : null;
+  });
+  const isAncestor = once2(async (anc, desc) => {
+    if (String(anc).toLowerCase() === String(desc).toLowerCase()) return true;
+    const c = await json(`/repos/${repo}/compare/${anc}...${desc}?per_page=1`);
+    return c?.behind_by === 0 && ['ahead', 'identical'].includes(c?.status);
+  });
+  const mainFilesBetween = once2(async (p1, base) => {
+    const oldBase = String((await compareMeta(p1))?.merge_base_commit?.sha ?? '').toLowerCase();
+    if (!SHA40.test(oldBase)) return null;
+    if (oldBase === String(base).toLowerCase()) return [];
+    const cmp = await json(`/repos/${repo}/compare/${oldBase}...${base}?per_page=1`);
+    return compareFilesOf(cmp);
+  });
   const briefsAt = async () => {
     let at = -Infinity;
     for (const path of CARRY_BRIEFS) {
@@ -1405,10 +1485,6 @@ async function readCarry({ repo, pull, diff, get = getText }) {
       at = Math.max(at, Date.parse(c?.commit?.committer?.date ?? ''));
     }
     return at;
-  };
-  const once = (f) => {
-    const seen = new Map();
-    return (k) => (seen.has(k) ? seen.get(k) : (seen.set(k, f(k)), seen.get(k)));
   };
   const failRead = async (sha, h) => {
     const failedIn = (job) =>
@@ -1432,6 +1508,9 @@ async function readCarry({ repo, pull, diff, get = getText }) {
     baseAtOf: once(baseAtOf),
     briefsAt: once(briefsAt),
     failRead,
+    headParents,
+    isAncestor,
+    mainFilesBetween,
   };
   const carried = await carriedVerdict(io);
   if (carried) return { carried, narrowed: null, tests: null };
@@ -1611,23 +1690,84 @@ async function sourcesAsText(diff, pull, repo) {
   }
 }
 
+export function prepareReviewDiff(diff, { readBlob = null, readFile } = {}) {
+  return summarizeDeleted(foldRepeatedRecordings(summarizeGenerated(diff, { readBlob })), readFile);
+}
+
+export async function readCompareDiff({
+  repo,
+  pull,
+  ws = process.env.GITHUB_WORKSPACE ?? '.',
+  get = getText,
+  git = (args) =>
+    execFileSync('git', ['-C', ws, ...args], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: 256 * 1024 * 1024,
+    }),
+  log = console.log,
+}) {
+  const r = await get(`/repos/${repo}/compare/${pull.base}...${pull.head}`, 'application/vnd.github.v3.diff');
+  if (r.status === 200) return { text: r.text, source: 'compare-api', mergeBase: null };
+  if (r.status !== 406 && r.status !== 422)
+    throw new Error(`could not read the diff ${pull.base.slice(0, 7)}...${pull.head.slice(0, 7)}: HTTP ${r.status}`);
+  log(`compare API returned HTTP ${r.status} for ${pull.base.slice(0, 7)}...${pull.head.slice(0, 7)}; reading diff with local git`);
+  let mergeBase = '';
+  try {
+    const c = await get(`/repos/${repo}/compare/${pull.base}...${pull.head}?per_page=1`, 'application/vnd.github+json');
+    if (c.status === 200) mergeBase = String(JSON.parse(c.text)?.merge_base_commit?.sha ?? '');
+  } catch (e) {
+    if (/GitHub (403|429)/.test(String(e?.message ?? ''))) throw e;
+    log(`compare JSON merge-base unavailable (${String(e?.message ?? e).split('\n')[0]}); computing merge-base locally`);
+  }
+  if (SHA40.test(mergeBase)) {
+    git(['fetch', '--no-tags', '--quiet', '--depth=1', 'origin', mergeBase, pull.head]);
+  } else {
+    git(['fetch', '--no-tags', '--quiet', '--depth=1', 'origin', pull.base, pull.head]);
+    const findBase = () => {
+      try {
+        const s = String(git(['merge-base', pull.base, pull.head]) ?? '').trim();
+        return SHA40.test(s) ? s : '';
+      } catch {
+        return '';
+      }
+    };
+    mergeBase = findBase();
+    for (const deepen of ['--deepen=200', '--deepen=1000', '--unshallow']) {
+      if (mergeBase) break;
+      try {
+        git(['fetch', '--no-tags', '--quiet', deepen, 'origin', pull.base, pull.head]);
+      } catch {
+        continue;
+      }
+      mergeBase = findBase();
+    }
+    if (!SHA40.test(mergeBase))
+      throw new Error(
+        `could not read the diff ${pull.base.slice(0, 7)}...${pull.head.slice(0, 7)}: HTTP ${r.status} and local merge-base failed`,
+      );
+  }
+  const text = git(['diff', '--no-color', '--no-ext-diff', mergeBase, pull.head]);
+  return { text, source: 'git-diff', mergeBase };
+}
+
 async function cmdDiff(dir) {
   const { GITHUB_REPOSITORY: repo, GITHUB_EVENT_PATH: path } = process.env;
   const pull = await reviewPull(JSON.parse(readFileSync(path, 'utf8')), repo);
   if (!pull) throw new Error('not a pull_request_target event with a base and head sha');
   console.log(`base: ${pull.baseRef} at ${pull.base}${pull.base === pull.eventBase ? '' : ` (the event recorded ${pull.eventBase})`}`);
   if (!pull.inRepo) throw new Error('a pull request from a fork gets no CI review (the job never spends the review key on one)');
-  const r = await getText(`/repos/${repo}/compare/${pull.base}...${pull.head}`, 'application/vnd.github.v3.diff');
-  if (r.status !== 200) throw new Error(`could not read the diff ${pull.base.slice(0, 7)}...${pull.head.slice(0, 7)}: HTTP ${r.status}`);
-  console.log(diffReadLine(r.text));
-  readableDiff(r.text, pull);
-  const diff = await sourcesAsText(r.text, pull, repo);
+  const ws = process.env.GITHUB_WORKSPACE ?? '.';
+  const fetched = await readCompareDiff({ repo, pull, ws });
+  console.log(diffReadLine(fetched.text));
+  readableDiff(fetched.text, pull);
+  const diff = await sourcesAsText(fetched.text, pull, repo);
   const { carried, narrowed, tests } = await readCarry({ repo, pull, diff }).catch((e) => {
     console.log(`carry: none (${String(e.message).split('\n')[0]})`);
     return { carried: null, narrowed: null, tests: null };
   });
   if (carried) return console.log(writeCarried(dir, { head: pull.head, carried }));
-  let comparison = null;
+  let comparison = fetched.mergeBase ? { status: 200, text: JSON.stringify({ merge_base_commit: { sha: fetched.mergeBase } }) } : null;
   const compare = async () => {
     if (comparison) return comparison;
     const c = await getText(`/repos/${repo}/compare/${pull.base}...${pull.head}?per_page=1`, 'application/vnd.github+json');
@@ -1636,7 +1776,6 @@ async function cmdDiff(dir) {
   };
   let readBlob = null;
   if (exportBlobsNeeded(diff)) {
-    const ws = process.env.GITHUB_WORKSPACE ?? '.';
     try {
       const c = await compare();
       const mergeBase = c.status === 200 ? String(JSON.parse(c.text)?.merge_base_commit?.sha ?? '') : '';
@@ -1655,8 +1794,12 @@ async function cmdDiff(dir) {
       );
     return t;
   };
+  const reviewDiff = prepareReviewDiff(narrowed?.diff ?? diff, {
+    readBlob,
+    readFile: (p) => readFileSync(join(ws, p), 'utf8'),
+  });
   let images = [];
-  if (Buffer.byteLength(diff) <= MAX_DIFF_BYTES) {
+  if (Buffer.byteLength(reviewDiff) <= MAX_DIFF_BYTES) {
     const dir2 = join(process.env.RUNNER_TEMP ?? dir, 'look-pictures');
     const look = reachesLook(diffPaths(diff))
       ? await waitForLook({
@@ -1681,9 +1824,7 @@ async function cmdDiff(dir) {
   const loadWords = async () => readWordsApi(psToken('the step words'));
   console.log(
     await writeReviewInputs(dir, {
-      diff: summarizeDeleted(foldRepeatedRecordings(summarizeGenerated(narrowed?.diff ?? diff, { readBlob })), (p) =>
-        readFileSync(join(process.env.GITHUB_WORKSPACE ?? '.', p), 'utf8'),
-      ),
+      diff: reviewDiff,
       fullDiff: diff,
       base: pull.base,
       head: pull.head,
@@ -1936,40 +2077,13 @@ async function cmdJudge(dir) {
   }
 }
 
-async function cmdPremise(number, head) {
-  const repo = process.env.GITHUB_REPOSITORY ?? 'INTAFACED/intafaced';
-  const get = async (path, accept) => {
-    try {
-      return {
-        status: 200,
-        text: runGh(['api', path.slice(1), '-H', `accept: ${accept}`, '--allow-escape-sequences']),
-      };
-    } catch (e) {
-      return { status: Number(/HTTP (\d{3})/.exec(String(e.stderr))?.[1] ?? 0), text: '' };
-    }
-  };
-  const r = await get(`/repos/${repo}/pulls/${number}`, 'application/vnd.github+json');
-  if (r.status !== 200) throw new Error(`could not read pull request ${number}: HTTP ${r.status}`);
-  const pr = JSON.parse(r.text);
-  const at = (head ?? pr.head.sha).toLowerCase();
-  const streak = await readStreak({ repo, number: pr.number, ref: pr.head.ref, since: pr.created_at, head: at, get });
-  const lines = premiseLines(streak);
-  console.log(
-    streak.length
-      ? `${streak.length} FAIL(s) in a row at ${at}${lines.length ? '' : ': nothing new printed'}`
-      : `no CI review FAIL at ${at}: nothing new printed`,
-  );
-  if (lines.length) console.log(lines.join('\n'));
-}
-
 async function main() {
   const [cmd, dir] = process.argv.slice(2);
   if (cmd === 'index') return indexHead(dir);
   if (cmd === 'diff') return cmdDiff(dir);
   if (cmd === 'read') return cmdRead(dir);
   if (cmd === 'judge') return cmdJudge(dir);
-  if (cmd === 'premise') return cmdPremise(dir, process.argv[4]);
-  console.error('usage: ci-review.mjs index|diff|read|judge <dir> | premise <pr> [head]');
+  console.error('usage: ci-review.mjs index|diff|read|judge <dir>');
   process.exit(2);
 }
 

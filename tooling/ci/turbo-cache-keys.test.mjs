@@ -4,9 +4,8 @@ import { test } from 'node:test';
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const CI = read('.github/workflows/ci.yml');
-const JUDGES = read('.github/workflows/bug-test-merged.yml');
 const AHEAD = read('.github/workflows/year-ahead.yml');
-const MERGED = `${JUDGES}\n${AHEAD}`;
+const MERGED = AHEAD;
 
 export function turboCacheSteps(text) {
   const out = [];
@@ -77,5 +76,5 @@ test('fails (planted): one shared prefix, a test job on its own branch, main bui
   assert.notEqual(cacheFault(CI, MERGED.replaceAll('turbo-main-', 'turbo-pr-')), '');
   const oldAhead = AHEAD.replaceAll('turbo-main-', 'turbo-build-');
   assert.notEqual(oldAhead, AHEAD);
-  assert.notEqual(cacheFault(CI, `${JUDGES}\n${oldAhead}`), '');
+  assert.notEqual(cacheFault(CI, oldAhead), '');
 });

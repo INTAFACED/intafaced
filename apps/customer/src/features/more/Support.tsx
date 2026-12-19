@@ -217,9 +217,17 @@ export function Support({ path }: { path: string }) {
     description: copyText('moreroutes.help.requests.and.your.conversation.with.the'),
     state: { kind: 'ready' as const },
   };
-  if (route.view === 'requests') return <RecordListTemplate {...frame} list={body} />;
-  if (route.view === 'new') return <FlowTemplate {...frame} step={body} />;
-  return <ReadingTemplate {...frame} body={body} />;
+  return (
+    <div className="support-room">
+      {route.view === 'requests' ? (
+        <RecordListTemplate {...frame} list={body} />
+      ) : route.view === 'new' ? (
+        <FlowTemplate {...frame} step={body} />
+      ) : (
+        <ReadingTemplate {...frame} body={body} />
+      )}
+    </div>
+  );
 }
 
 function RequestList({ rows, ratedIds, onOpen }: { rows: Ticket[]; ratedIds: ReadonlySet<string> | null; onOpen: (id: string) => void }) {

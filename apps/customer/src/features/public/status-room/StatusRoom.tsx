@@ -170,7 +170,7 @@ function MarketModes({ load }: { load: Loadable<MarketMode[]> }) {
       action={
         shown ? (
           <span className="app-label app-t3" data-testid="status-modes-asof">
-            {at ? `${copy.t('modesAsOf')} ${whenUtc(at)}` : copy.t('modesAsOfNone')}
+            {at ? <time dateTime={at}>{`${copy.t('modesAsOf')} ${whenUtc(at)}`}</time> : copy.t('modesAsOfNone')}
           </span>
         ) : undefined
       }
@@ -244,7 +244,7 @@ function Maintenance({ maintenance }: { maintenance: Loadable<MaintenanceWindow[
   const copy = statusCopy.useCopy();
   const now = Date.now();
   return (
-    <Panel title={copy.t('maintenanceTitle')} headingId="status-maintenance">
+    <Panel surface="ledger" title={copy.t('maintenanceTitle')} headingId="status-maintenance">
       {maintenance.status === 'loading' ? <Skel rows={1} label={copy.t('maintenanceLoading')} /> : null}
       {maintenance.status === 'refused' ? <Fail name={refusalCopy(maintenance.code).title || copy.t('refused')} /> : null}
       {maintenance.status === 'error' ? (
@@ -301,6 +301,7 @@ function Notices({ notices }: { notices: Loadable<Notice[]> }) {
   const copy = statusCopy.useCopy();
   return (
     <Panel
+      surface="ledger"
       title={copy.t('noticesTitle')}
       headingId="status-notices-latest"
       id="notices"

@@ -45,7 +45,7 @@
   .pd .workspace-tabs {
     block-size: var(--pd-touch);
   }
-  .pd .topbar :is(.tab-glyph, .plus-btn, .topbar-icon, .tb-links-key, .tb-bell) {
+  .pd .topbar :is(.tab-glyph, .plus-btn, .topbar-icon, .ds-links-key, .ds-bell) {
     justify-content: center;
     inline-size: var(--pd-touch);
     block-size: var(--pd-touch);
@@ -54,7 +54,7 @@
     margin-inline: calc((var(--pd-touch) - 2rem) / 2);
   }
   .pd .topbar .topbar-icon.has-dot::after,
-  .pd .topbar .tb-badge {
+  .pd .topbar .ds-badge {
     inset-inline-end: 0.8125rem;
     inset-block-end: 0.75rem;
   }
@@ -122,8 +122,8 @@
   .pd [data-testid='perps-ticket'] [data-testid='venue-ticket-leverage'] {
     margin-block-end: 0.4375rem;
   }
-  /* The leverage setting under it ends on its sign key, whose own unseen box reaches down as far as theirs reach up
-     (issue 15813): the gap holds both. */
+  /* The leverage setting, under Reduce-only and the time in force (issue 15964), ends on its sign key, whose own unseen
+     box reaches down as far as More order options' reaches up (issue 15813): the gap holds both. */
   .pd [data-testid='perps-ticket'] [data-testid='venue-margin'] {
     margin-block-end: calc(var(--pd-touch) - var(--pdt-control-h) + 0.125rem);
   }

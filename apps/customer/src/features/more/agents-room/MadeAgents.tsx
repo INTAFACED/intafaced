@@ -99,7 +99,7 @@ export function MadeAgents() {
   }
   const count = mine.resource.status === 'ready' && mine.resource.data.length > 0 ? mine.resource.data.length : undefined;
   return (
-    <Panel title={t('madeTitle')} count={count}>
+    <Panel surface="ledger" title={t('madeTitle')} count={count}>
       <AppRead resource={mine.resource} retry={mine.reload} empty={t('madeEmpty')}>
         {(rows) => (
           <WordTable stack label={t('madeTitle')} headers={[t('madeName'), t('madeVersion'), t('madeStatus'), t('madeActions')]}>

@@ -1126,6 +1126,7 @@ describe('svc-p2p payment instruments', () => {
         'rfq.get': { quoteId: crypto.randomUUID() },
         'rfq.allocate': { quoteId: crypto.randomUUID(), allocations: [{ receivingAccount: 'probe' }] },
         'rfq.giveUp': { quoteId: crypto.randomUUID(), receivingAccount: 'probe' },
+        'disputes.contractRuling': { tradeId: trade.id },
         'disputes.escalate': { disputeId: crypto.randomUUID(), reason: 'probe', clientRequestId: 'probe-escalate' },
         'ops.offers': { status: 'active', limit: 1 },
         'ops.trades': { status: 'escrowed', limit: 1 },

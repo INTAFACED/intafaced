@@ -1,14 +1,13 @@
 import { useState } from 'react';
-import { Col, EmptyPreview, Grid, Note, OnlyOn, PageHead, Panel, Seg, Skel, Tag } from '@intafaced/ui/app';
+import { Col, EmptyPreview, Grid, Note, OnlyOn, PageHead, Panel, Seg, Skel } from '@intafaced/ui/app';
 import { AppScope } from '../../../shared/app-system';
 import { useResource } from '../../../shared/resource';
-import { isTestBuild } from '../../../shared/test-build';
 import { payCopy } from '../copy';
 import type { PersonalPayApi } from '../pay-api';
 import { BOARD_PAGE } from '../P2POffers';
 import { ExportOrders } from '../personal/OrderHistory';
 import { HowOrders } from '../p2p-app/HowOrders';
-import { Verification } from '../p2p-app/Verification';
+import { useVerification } from '../p2p-app/Verification';
 import { boardCopy } from './board-copy';
 import { MyOrders } from './MyOrders';
 import { BoardOffers, readArrival } from './Offers';
@@ -33,26 +32,18 @@ export function P2PBoard({ pay, userId }: { pay: PersonalPayApi; userId: string 
       <HowOrders pay={pay} />
     </OnlyOn>
   );
-  const verification = (
-    <Verification
-      pay={pay}
-      userId={userId}
-      openOffer={(next) => {
-        setArrival({ ...arrival, offerId: next });
-        setVisit(visit + 1);
-      }}
-    />
-  );
+  const verification = useVerification({
+    pay,
+    userId,
+    openOffer: (next) => {
+      setArrival({ ...arrival, offerId: next });
+      setVisit(visit + 1);
+    },
+  });
   return (
     <AppScope>
       <Grid>
-        <PageHead
-          title={payCopy.t('personToPerson')}
-          phoneTitle={t('phoneTitle')}
-          words={t('words')}
-          lede={t('words')}
-          tag={isTestBuild() ? <Tag test>TEST</Tag> : undefined}
-        />
+        <PageHead title={payCopy.t('personToPerson')} phoneTitle={t('phoneTitle')} words={t('words')} lede={t('words')} />
         {empty ? (
           <>
             <Col span={8} stack="col">
@@ -66,27 +57,29 @@ export function P2PBoard({ pay, userId }: { pay: PersonalPayApi; userId: string 
             </Col>
             <Col span={4} stack="col">
               <MyOrders pay={pay} userId={userId} />
-              {verification}
+              {verification.row}
             </Col>
           </>
         ) : (
           <>
             <Col span={12} on="phone">
-              <Seg
-                inPage
-                label={`${payCopy.t('offers')} · ${payCopy.t('yourOrders')}`}
-                options={[
-                  { id: 'offers', label: payCopy.t('offers') },
-                  { id: 'orders', label: payCopy.t('yourOrders') },
-                ]}
-                chosen={shown}
-                onChoose={setShown}
-              />
+              <div data-testid="p2p-phone-tabs">
+                <Seg
+                  inPage
+                  label={`${payCopy.t('offers')} · ${payCopy.t('yourOrders')}`}
+                  options={[
+                    { id: 'offers', label: payCopy.t('offers') },
+                    { id: 'orders', label: payCopy.t('yourOrders') },
+                  ]}
+                  chosen={shown}
+                  onChoose={setShown}
+                />
+              </div>
             </Col>
             <Col span={8} stack="col" on={shown === 'offers' ? undefined : 'laptop'}>
               <BoardOffers key={visit} pay={pay} userId={userId} arrival={arrival} first={first.resource} retry={first.reload} />
               {how}
-              {verification}
+              {verification.row}
             </Col>
             <Col span={4} stack="col" on={shown === 'orders' ? undefined : 'laptop'}>
               <MyOrders pay={pay} userId={userId} />
@@ -95,6 +88,7 @@ export function P2PBoard({ pay, userId }: { pay: PersonalPayApi; userId: string 
           </>
         )}
       </Grid>
+      {verification.sheet}
     </AppScope>
   );
 }

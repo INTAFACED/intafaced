@@ -50,7 +50,7 @@ export const MARKET_RULE_WORDS = {
   event_halt_open: 'No new open on {symbol} until the venue resumes it.',
   event_halt_reopened: 'The venue resumed {symbol} at {reopened}.',
   event_split:
-    '{venue} reports a TEST {ratio} for 1 split on {symbol} at {at}: every order on it was cancelled and every position settled at the mark price {price}. The venue reopened it at {reopened}.',
+    '{venue} reports a {ratio} for 1 split on {symbol} at {at}: every order on it was cancelled and every position settled at the mark price {price}. The venue reopened it at {reopened}.',
 } as const;
 
 export const futuresVenueCopy = defineCopy('trade.futures.venue', {
@@ -115,14 +115,37 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   Flattening: 'Flattening…',
   'Flatten open orders': { one: '{count} open order', other: '{count} open orders' },
   'Flatten positions': { one: '{count} position', other: '{count} positions' },
-  'Flatten how': 'Hold 0.65 s: cancels your {orders} and closes your {positions} reduce-only at market, within {pct}% of the mark.',
-  'Flatten how orders': 'Hold 0.65 s: cancels your {orders}. You hold no position to close.',
+  'Flatten how':
+    'Hold 0.65 s to review it: cancels your {orders} and closes your {positions} reduce-only at market, within {pct}% of the mark. Nothing is sent until you confirm.',
+  'Flatten how orders':
+    'Hold 0.65 s to review it: cancels your {orders}. You hold no position to close. Nothing is sent until you confirm.',
   'Flatten how positions':
-    'Hold 0.65 s: closes your {positions} reduce-only at market, within {pct}% of the mark. You have no open order to cancel.',
+    'Hold 0.65 s to review it: closes your {positions} reduce-only at market, within {pct}% of the mark. You have no open order to cancel. Nothing is sent until you confirm.',
   'Flatten how nothing': 'Nothing to cancel or close.',
   'Flatten unread': 'Your positions could not be read from the venue, so Flatten waits: it never counts positions it has not read.',
   'Flatten session signs': 'Your trading session signs each one: no wallet prompt.',
   'Flatten wallet signs': 'Your wallet asks you to sign each one.',
+  'Flatten reading': 'Reading your account for the review. Nothing is sent until you confirm.',
+  'Flatten no answer': 'Your account could not be read, so there is nothing to review and nothing was sent. Hold again to retry.',
+  'Flatten review title': 'Review flatten everything',
+  'Flatten review title on': 'Review flatten {symbol}',
+  'Flatten review close': 'Close {symbol} {side}',
+  'Flatten review checking':
+    'This close was already sent and the venue has not said what became of it. Confirming asks again for that same close; it never sends a second one.',
+  'Flatten review refuses': 'The venue says it would refuse this close now: {detail}',
+  'Flatten review legs': 'What it closes and cancels',
+  'Flatten review cancel': 'Cancel {symbol} · {side} {amount} {base} at {price} {quote}',
+  'Flatten review worst': 'Price no worse than {price} {asset}',
+  'Flatten review venue fee': 'venue’s fee {fee}',
+  'Flatten review our fee': 'ours {fee}',
+  'Flatten review nothing new': 'Nothing new is sent until you confirm.',
+  'Flatten review how': 'Each close is reduce-only, at the market.',
+  'Flatten review stays': {
+    one: '{count} open order stays: {venue} names it without an id it can be cancelled by here.',
+    other: '{count} open orders stay: {venue} names them without an id they can be cancelled by here.',
+  },
+  'Flatten review last figures': 'Your account could not be read again just now, so this review is from the last figures the desk read.',
+  'Flatten confirm': 'Confirm flatten',
   'Flatten legs': 'What flatten sent',
   'Flatten cancel line': 'Cancel {symbol} {side} {amount} at {price}',
   'Flatten close line': 'Close {symbol} {side} {size}, reduce-only at market, no worse than {worst} ({pct}% from the mark {mark})',
@@ -132,6 +155,8 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Flatten state done': '· done',
   'Flatten state failed': '· failed',
   'Flatten state unknown': '· answer not known',
+  'Flatten state kept': '· kept',
+  'Flatten kept': 'it still guards the position flatten could not close, so it stays on the venue until that close is done',
   'Flatten reason': ': {reason}',
   'Flatten retry': 'Retry {symbol}',
   'Flatten not filled': 'the venue did not fill all of it ({status})',
@@ -265,7 +290,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   Ticket: 'Order ticket',
   'Time in force': 'Time in force',
   'Ticket time in force default': 'For this order only. Your default is set in the desk’s settings, under Orders.',
-  tif_GTC: 'Good til cancelled',
+  tif_GTC: 'Good till cancelled',
   tif_IOC: 'Immediate or cancel',
   tif_ALO: 'Post only',
   Long: 'Long',
@@ -356,6 +381,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Close review last figures':
     'The venue’s request limit still holds its reads, so this review is from the last figures, read at the time below, and its fees are not known.',
   'Closed positions': 'Closed positions',
+  'Trade history link': 'Every fill, with its fee and realised result, is in Trade history, which exports a CSV file.',
   'No recent orders': 'No orders.',
   'Recent orders': 'Recent orders',
   'Avg fill price': 'Avg fill price',

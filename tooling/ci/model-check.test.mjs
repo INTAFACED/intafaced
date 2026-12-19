@@ -170,11 +170,14 @@ test('the command line writes the matrix for the workflow', () => {
   }
 });
 
-test('the workflow plans every pull request and needs a broken version failing in each model run', () => {
+test('the workflow filters pull requests to modelled paths and needs a broken version failing in each model run', () => {
   const yml = readFileSync(join(ROOT, '.github/workflows/model-check.yml'), 'utf8');
   const on = yml.slice(yml.indexOf('\non:\n'), yml.indexOf('\npermissions:'));
-  assert.match(on, /\n {2}pull_request:\n {2}push:/, 'pull_request has no path filter: the plan decides');
-  for (const p of ['services/**', 'crates/**', 'packages/**', ...SELF]) assert.ok(on.includes(`- ${p}\n`), `push to main watches ${p}`);
+  const pathBlocks = [...on.matchAll(/\n {4}paths:\n((?: {6}- [^\n]+\n)+)/g)].map((m) => m[1]);
+  assert.equal(pathBlocks.length, 2, 'pull_request and push both declare paths');
+  assert.equal(pathBlocks[0], pathBlocks[1], 'pull_request and push watch the same modelled paths');
+  for (const p of ['services/**', 'crates/**', 'packages/**', "'**/*.tla'", ...SELF])
+    assert.ok(pathBlocks[0].includes(`- ${p}\n`), `pull_request and push watch ${p}`);
   assert.match(yml, /node tooling\/ci\/model-check\.mjs plan/);
   assert.match(yml, /matrix:\n\s+model: \$\{\{ fromJSON\(needs\.plan\.outputs\.models\) \}\}/);
   assert.match(yml, /violated as it should be/);

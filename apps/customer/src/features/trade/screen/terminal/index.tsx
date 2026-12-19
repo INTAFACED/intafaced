@@ -2,7 +2,7 @@ import { useId, useMemo, useState } from 'react';
 import type { ScreenProps } from '../../../../app/screen-types';
 import { useSession } from '../rooms/ui';
 import { StateBlock, Tag } from '@intafaced/ui/lit';
-import { FirstState, Table, TabPanel, Tabs, TestTag, type Column } from '@intafaced/ui/lit/templates';
+import { FirstState, Table, TabPanel, Tabs, type Column } from '@intafaced/ui/lit/templates';
 import { RoomFrame } from '../rooms/RoomFrame';
 import { useRoomApi } from '../rooms/read';
 import { useRoomWriter } from '../rooms/write';
@@ -244,7 +244,8 @@ function DomTab() {
       </div>
       <div className="flex items-center gap-2">
         <p className="m-0 text-sm font-medium">{t('Preview · sample data')}</p>
-        <TestTag />
+        {/* literal-text-ok: illustrative data badge paired with SAMPLE_LEVELS */}
+        <Tag tone="neutral">DEMO</Tag>
       </div>
       <Table caption={t('Preview · sample data')} dense columns={columns} rows={SAMPLE_LEVELS} rowKey={(r) => r.id} />
     </section>

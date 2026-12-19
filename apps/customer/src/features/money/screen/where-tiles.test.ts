@@ -48,6 +48,25 @@ describe('Assets tiles: withdrawable, locked and moving, only from what the page
     expect(tiles.moving).toEqual({ known: true, valueUsd: '0', unpriced: [], any: false });
   });
 
+  // Catches: a lock the customer's own open orders explain drawn as one nobody can explain, or a real remainder hidden.
+  it('gives a lock to the open orders that hold it, and keeps only the rest as not explained', () => {
+    const order = (locked: string) => ({ id: locked, symbol: 'BTC-PERP', side: 'buy' as const, locked });
+    const parts = (locked: string, ...orders: string[]) =>
+      tilesOf({
+        venue: [{ ...row('USDC-PERP', '24', locked), orders: orders.map(order) }],
+        wallet: [],
+        partner: 'none',
+        moving: [],
+        priceOf,
+      }).lockedParts;
+    expect(parts('1', '1')).toEqual([{ asset: 'USDC-PERP', amount: '1', kind: 'in-orders', orders: 1 }]);
+    expect(parts('0.333334', '0.333333333333333334')).toEqual([{ asset: 'USDC-PERP', amount: '0.333334', kind: 'in-orders', orders: 1 }]);
+    expect(parts('5', '1', '1.5')).toEqual([
+      { asset: 'USDC-PERP', amount: '2.5', kind: 'in-orders', orders: 2 },
+      { asset: 'USDC-PERP', amount: '2.5', kind: 'locked' },
+    ]);
+  });
+
   it('says a tile is not known when no source was read, never zero, and leaves it out of the bar', () => {
     const tiles = tilesOf({ venue: null, wallet: null, partner: 'none', moving: null, priceOf });
     expect(tiles.withdrawable).toEqual({ known: false, valueUsd: null, unpriced: [], any: false, missing: [] });

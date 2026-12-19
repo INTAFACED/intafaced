@@ -3,7 +3,13 @@ import { customerStepUpPayloadHash } from '@intafaced/contracts/customer-step-up
 import type { Sql } from 'postgres';
 import { ActionApprovalError } from '../auth/action-approval-service.js';
 import { userCopy } from '../user-copy.js';
-import type { ClosureBalance, ClosureBlocker, ClosureCheckResult } from './closure-client.js';
+import {
+  checkClosureDoors,
+  type ClosureBalance,
+  type ClosureBlocker,
+  type ClosureCheckResult,
+  type ClosureDoors,
+} from './closure-client.js';
 
 const CLOSE_SCOPE = 'identity.step_up.close_account';
 const CLOSE_LIMIT_MAX = 200;
@@ -52,10 +58,6 @@ export type ClosureView = {
   blockers: ClosureBlocker[];
 };
 
-export type ClosureChecker = {
-  check(input: { userId: string; subAccountIds: readonly string[] }): Promise<ClosureCheckResult>;
-};
-
 export type ApprovalConsumer = {
   consume(callerService: string, input: ActionApprovalConsumeInput): Promise<unknown>;
 };
@@ -77,9 +79,7 @@ export type ClosureDeps = {
   enabled: boolean;
   coolingOffDays: number | undefined;
   founderUserIds: readonly string[];
-  bank: ClosureChecker;
-  trade: ClosureChecker;
-  p2p: ClosureChecker;
+  doors: ClosureDoors;
   now: () => Date;
 };
 
@@ -207,7 +207,7 @@ export class AccountClosureService {
     await this.assertAccountMayClose(input.userId);
     const checks = await this.checksFor(input.userId);
     if (!checks.ok) throw new ClosureError('identity.close_check_unavailable');
-    return { blockers: checks.blockers, balances: checks.balances };
+    return { blockers: [...checks.blockers], balances: [...checks.balances] };
   }
 
   async status(userId: string): Promise<ClosureView | null> {
@@ -272,10 +272,7 @@ export class AccountClosureService {
       const subs = await tx<Array<{ id: string }>>`
         SELECT id::text AS id FROM sub_accounts WHERE parent_user_id = ${row.user_id}
       `;
-      const checks = await this.runChecks(
-        row.user_id,
-        subs.map((item) => item.id),
-      );
+      const checks = await checkClosureDoors(this.deps.doors, { userId: row.user_id, subAccountIds: subs.map((item) => item.id) });
       if (!checks.ok || checks.blockers.length > 0) {
         await tx`
           UPDATE account_closures
@@ -382,24 +379,10 @@ export class AccountClosureService {
     }
   }
 
-  private async checksFor(userId: string): Promise<{ ok: true; blockers: ClosureBlocker[]; balances: ClosureBalance[] } | { ok: false }> {
+  private async checksFor(userId: string): Promise<ClosureCheckResult> {
     const subs = await this.deps.sql<Array<{ id: string }>>`
       SELECT id::text AS id FROM sub_accounts WHERE parent_user_id = ${userId}
     `;
-    return this.runChecks(
-      userId,
-      subs.map((row) => row.id),
-    );
-  }
-
-  private async runChecks(
-    userId: string,
-    subAccountIds: string[],
-  ): Promise<{ ok: true; blockers: ClosureBlocker[]; balances: ClosureBalance[] } | { ok: false }> {
-    const input = { userId, subAccountIds };
-    const [bank, trade, p2p] = await Promise.all([this.deps.bank.check(input), this.deps.trade.check(input), this.deps.p2p.check(input)]);
-    if (!bank.ok || !trade.ok || !p2p.ok) return { ok: false };
-    const blockers = [...bank.blockers, ...trade.blockers, ...p2p.blockers];
-    return { ok: true, blockers: [...blockers], balances: [...bank.balances] };
+    return checkClosureDoors(this.deps.doors, { userId, subAccountIds: subs.map((row) => row.id) });
   }
 }

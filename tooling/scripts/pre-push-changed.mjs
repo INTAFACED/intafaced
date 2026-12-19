@@ -26,7 +26,8 @@ const VITEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const DATABASE_TEST = /\.(?:pg|db|sql)\.(?:test|spec)\./;
 const GENERIC_STEM = /^(?:index|types|constants|utils|helpers)$/;
 const MAX_RELATED_TESTS = 32;
-const MAX_TOOLING_TESTS = 20;
+const MAX_TOOLING_TESTS = 36;
+const WORKFLOW_READER = /\b(?:readFileSync|readWorkflow|WORKFLOWS)\b|\bread\s*\(/;
 const WORKFLOW_GUARD_TESTS = [
   'tooling/ci/rules-from-main.test.mjs',
   'tooling/ci/setup-node-cache.test.mjs',
@@ -36,6 +37,10 @@ const WORKFLOW_GUARD_TESTS = [
   'tooling/ci/workflow-writes.test.mjs',
 ];
 const SHARED_RENDER_SOURCES = /^(?:apps\/customer\/src\/(?:app|shared|styles|theme)\/|packages\/ui\/src\/)/;
+const VOLT_KEEP_ID_INPUT =
+  /^(?:(?:apps|packages)\/[^/]+\/src\/(?!.*\.(?:test|spec)\.).+\.(?:tsx?|jsx?|mjs)$|apps\/customer\/tests\/real-app\/.+\.mjs$|tooling\/design\/volt-keep-ids\.(?:json|mjs|test\.mjs)$)/;
+export const needsToolingTestWalk = (changed) =>
+  changed.some((f) => /^tooling\/.*\.mjs$|^\.github\/(?:workflows\/[^/]+\.ya?ml|actions\/)/.test(f));
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\/#-]/g, '\\$&');
 
 function sharedPrefixSegments(a, b) {
@@ -195,7 +200,7 @@ export function plan({
   if (
     has('tooling/ci/ceilings.mjs') &&
     has('tooling/ci/ceilings.json') &&
-    (under(present, /\.(?:[cm]?[jt]sx?|rs|md)$/) || changed.includes('tooling/ci/ceilings.json'))
+    (under(present, /\.(?:[cm]?[jt]sx?|rs)$/) || changed.includes('tooling/ci/ceilings.json'))
   )
     checks.push({
       id: 'ceilings',
@@ -405,6 +410,18 @@ export function plan({
       });
   }
   const tooling = toolingTestsOf(changed, has, needsBuild, { toolingTests, readSource }).filter((f) => !runsAlone(f));
+  if (
+    has('tooling/design/volt-keep-ids.test.mjs') &&
+    has('tooling/design/volt-keep-ids.mjs') &&
+    has('tooling/design/volt-keep-ids.json') &&
+    under(changed, VOLT_KEEP_ID_INPUT) &&
+    !tooling.includes('tooling/design/volt-keep-ids.test.mjs')
+  )
+    checks.push({
+      id: 'volt keep ids',
+      cmd: ['node', '--test', 'tooling/design/volt-keep-ids.test.mjs'],
+      fix: 'restore any removed data-testid/data-cell/data-col used by a journey test, or run node tooling/design/volt-keep-ids.mjs --write if an allowlisted id is now held or unused; check again: node --test tooling/design/volt-keep-ids.test.mjs',
+    });
   if (tooling.length) {
     const concurrency = tooling.length > 1 && jobs ? Math.min(Math.max(jobs, 1), 4) : 1;
     checks.push({
@@ -419,10 +436,21 @@ export function plan({
 export function toolingTestsOf(changed, has, needsBuild = {}, { toolingTests = [], readSource = () => '' } = {}) {
   const out = new Set();
   const stems = [];
-  if (changed.some((f) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f))) {
+  const workflowStems = [];
+  if (changed.some((f) => /^\.github\/(?:workflows\/[^/]+\.ya?ml|actions\/)/.test(f))) {
     for (const t of WORKFLOW_GUARD_TESTS) if (has(t) && !(t in needsBuild)) out.add(t);
   }
   for (const f of changed) {
+    const wf = /^\.github\/workflows\/([^/]+\.ya?ml)$/.exec(f);
+    if (wf) {
+      workflowStems.push(new RegExp(`['"][^'"\\n]*${escapeRe(wf[1])}['"]`));
+      continue;
+    }
+    const act = /^\.github\/actions\/([^/]+)\//.exec(f);
+    if (act) {
+      workflowStems.push(new RegExp(`['"][^'"\\n]*\\.github\\/actions\\/${escapeRe(act[1])}(?:['"/])`));
+      continue;
+    }
     if (!/^tooling\/.*\.mjs$/.test(f) || /(?:^|\/)(?:node_modules|dist|\.turbo)\//.test(f)) continue;
     const own = f.endsWith('.test.mjs') ? [f] : [f.replace(/\.mjs$/, '.test.mjs'), `${dirname(f)}.test.mjs`];
     for (const t of own) if (has(t) && !(t in needsBuild)) out.add(t);
@@ -434,12 +462,16 @@ export function toolingTestsOf(changed, has, needsBuild = {}, { toolingTests = [
       stems.push(new RegExp(`['"][^'"\\n]*\\/${escapeRe(token)}['"]`));
     }
   }
-  if (stems.length && toolingTests.length) {
+  if ((stems.length || workflowStems.length) && toolingTests.length) {
     for (const t of toolingTests) {
       if (out.size >= MAX_TOOLING_TESTS) break;
       if (out.has(t) || !has(t) || t in needsBuild) continue;
       const src = readSource(t);
-      if (stems.some((re) => re.test(src))) out.add(t);
+      if (
+        stems.some((re) => re.test(src)) ||
+        (workflowStems.length && WORKFLOW_READER.test(src) && workflowStems.some((re) => re.test(src)))
+      )
+        out.add(t);
     }
   }
   return [...out].sort();
@@ -842,9 +874,7 @@ async function main() {
       }
     },
     packageTestsOf: (dir) => walkTests(join(ROOT, dir), dir, (p) => VITEST_FILE.test(p) && !DATABASE_TEST.test(p)),
-    toolingTests: changed.some((f) => /^tooling\/.*\.mjs$/.test(f))
-      ? walkTests(join(ROOT, 'tooling'), 'tooling', (p) => p.endsWith('.test.mjs'))
-      : [],
+    toolingTests: needsToolingTestWalk(changed) ? walkTests(join(ROOT, 'tooling'), 'tooling', (p) => p.endsWith('.test.mjs')) : [],
     readSource: (f) => {
       try {
         return readFileSync(join(ROOT, f), 'utf8');

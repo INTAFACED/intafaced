@@ -34,6 +34,8 @@ import {
 //       closed in two parts as it rose;
 //   C, a long that one sell turned short, the short then bought back;
 //   D, a long left open for #6 to close on the desk.
+// A funding period ends while A is open and another while C's short is open (the TEST venue ending a period now on its
+// own clock): the long pays, the short receives, so the net result carries funding both ways.
 // Each trade starts in a minute of its own, so a 1-minute candle holds one trade's prints only. The person writes
 // nothing in the journal. #7 takes the venue's fills and candles of the market away and puts them back after the file.
 const J = 'J-portfolio-18';
@@ -257,6 +259,18 @@ async function tradeAFromVenue(s) {
   return { A, candles, stop, bOpen: of('B1').filledAt };
 }
 
+/**
+ * The TEST venue ends a funding period of XJRL-PERP now, on its own clock (TEST switch), and books its payments on every
+ * open position: longs pay shorts on its positive rate (mark = index, the interest component). Returns the period's time.
+ */
+async function fundingNow() {
+  const { status, body } = await testVenue('/test/settle-funding', { symbol: SYMBOL, endsNow: true });
+  expect(status, JSON.stringify(body).slice(0, 300)).toBe(200);
+  expect(body.rate, 'the TEST venue publishes a funding rate').not.toBeNull();
+  expect(body.payments, 'the period books payments').toBeGreaterThan(0);
+  return body.periodAt;
+}
+
 /** TEST setup, not a step (the Starts line). */
 async function startsLine(browser) {
   const page = await browser.newPage();
@@ -311,6 +325,7 @@ async function startsLine(browser) {
     );
     await ladder('98');
     await act('A2', order(tag, 'a2', 'buy', '0.1', '98.1'));
+    const aPeriod = await fundingNow();
     await ladder('103');
     await act('A3', order(tag, 'a3', 'sell', '0.1', '102.9', { reduceOnly: true }));
     await ladder('104');
@@ -321,6 +336,7 @@ async function startsLine(browser) {
     await ladder('100');
     await act('C1', order(tag, 'c1', 'buy', '0.1', '100.1'));
     await act('C2', order(tag, 'c2', 'sell', '0.3', '99.9'));
+    const cPeriod = await fundingNow();
     await act('C3', order(tag, 'c3', 'buy', '0.2', '100.1', { reduceOnly: true }));
 
     // D: a long left open, for #6 to close on the desk.
@@ -362,6 +378,13 @@ async function startsLine(browser) {
     const CL = expected(of('C1').fillId, 'long', [[of('C1'), '0.1']], [[of('C2'), '0.1']], '0.1');
     const CS = expected(of('C2').fillId, 'short', [[of('C2'), '0.2']], [[of('C3'), '0.2']], '0.2');
     for (const t of [B, A, CL, CS]) withNet(t, fundingOn(t, funding));
+    // The venue booked A's period on the long and C's on the short: A paid, C's short received, B and C's long saw none.
+    const sidesAt = (at) => funding.filter((p) => Date.parse(p.periodAt) === Date.parse(at)).map((p) => p.side);
+    expect(sidesAt(aPeriod)).toEqual(['long']);
+    expect(sidesAt(cPeriod)).toEqual(['short']);
+    expect(toUnits(A.funding) < 0n, `A paid funding: ${A.funding}`).toBe(true);
+    expect(toUnits(CS.funding) > 0n, `C's short received funding: ${CS.funding}`).toBe(true);
+    for (const t of [B, CL]) expect(toUnits(t.funding), `${t.id} saw no funding period`).toBe(0n);
     // Each trade's candles from the venue, read before #7 takes them away: B's minute is gone; the others are whole.
     expect(candles.some((c) => Date.parse(c.openAt) === minuteOf(B.openedAt))).toBe(false);
     run.reset({
@@ -452,7 +475,11 @@ async function checkExcursion(detail, want) {
         .poll(async () => sameDecimal(await line.getAttribute(attr), want[part][k]), { message: `${part} ${k}: ${want[part][k]}` })
         .toBe(true);
     }
-    await expect(line).toContainText(`${want[part].pct}%`);
+    const text = (await line.locator('dd').innerText()).trim();
+    const shown = /^at (\S+): (\S+) a unit, (\S+) USDC, (\S+)%$/.exec(text);
+    expect(shown, `${part} reads its price, its move a unit, in dollars and in percent: ${text}`).not.toBeNull();
+    for (const [i, k] of ['price', 'perUnit', 'usd', 'pct'].entries())
+      expect(sameDecimal(shown[i + 1], want[part][k]), `${part} ${k} on the screen: ${shown[i + 1]} for ${want[part][k]}`).toBe(true);
   }
 }
 
@@ -471,6 +498,8 @@ test(`${J} #1 opens Journal: every closed perp trade, one row per round trip fro
   test.setTimeout(600_000);
   await startsLine(browser);
   const s = state();
+  // Four rows outgrow the Closed trades panel at 1440x900 (its body scrolls), so the person's screen here is a larger one.
+  await page.setViewportSize({ width: 2560, height: 1440 });
   await openJournal(page, s);
   const room = page.getByTestId('journal-trades');
   const { B, A, CL, CS } = s.trades;
@@ -487,8 +516,13 @@ test(`${J} #1 opens Journal: every closed perp trade, one row per round trip fro
   const storedAt = await rowOf(page, A).getAttribute('data-stored-at');
   expect(Date.parse(storedAt)).toBeGreaterThan(Date.parse(A.closedAt));
   for (const t of [B, A, CL, CS]) await expect(rowOf(page, t)).toHaveAttribute('data-source', 'venue');
-  await expect(room.getByTestId('venue-test').first()).toHaveText('TEST');
+  await expect(room.getByTestId('venue-test')).toHaveCount(0);
   run.write({ storedAt });
+  // They see every row whole: each trade's row in view, its net result among them.
+  for (const t of [B, A, CL, CS]) {
+    await expect(rowOf(page, t)).toBeInViewport({ ratio: 0.99 });
+    await expect(rowOf(page, t).locator('[data-cell="net"]')).toBeInViewport();
+  }
   await stepPicture();
 });
 
@@ -554,7 +588,10 @@ test(`${J} #3 reads its MAE and MFE: how far the price went against and for the 
   for (const part of ['mae', 'mfe']) await expect(missing.locator(`[data-part="${part}"] dd`)).toHaveText('incomplete');
   const detail = await openTrade(page, A);
   await checkExcursion(detail, want);
-  await expect(detail.getByTestId('journal-excursion')).toContainText('1-minute candles');
+  const box = detail.getByTestId('journal-excursion');
+  await expect(box).toContainText('1-minute candles');
+  await box.scrollIntoViewIfNeeded();
+  for (const part of ['mae', 'mfe']) await expect(box.locator(`[data-part="${part}"]`)).toBeInViewport({ ratio: 0.99 });
   await stepPicture();
 });
 

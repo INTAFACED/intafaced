@@ -12,7 +12,7 @@ import { useFreshAsOf, useFreshStep, useVenueRead } from '../../venue/shared-rea
 import { liveCandles, useVenueBook, useVenueTape } from '../../venue/live-reads';
 import { useDeviceSetting } from '../../hooks';
 import { useEventListener } from '../../../../shared/outside';
-import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
+import { ReadProblem, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
 import { SymbolNews } from '../../news/SymbolNews';
 import type { VenueMarket } from '../../venue-api';
 import type { ChartHost } from '../../../charts';
@@ -76,7 +76,7 @@ import { DeskGoToDate } from './DeskGoToDate';
 import { DeskBarReplay, useDeskReplay } from './DeskBarReplay';
 import { BASIS_UNPUBLISHED, PRICE_BASES, useDeskPriceSource } from './desk-price-source';
 import { ChartSession } from './ChartSession';
-import { useOptionOrderLines } from './option-lines';
+import { useOptionOrderLines, useOptionPositionLines } from './option-lines';
 import { deskFeed, useDeskDataStatus, useSeenAt } from './desk-data-status';
 import { useNow } from '../../../../shared/use-now';
 import { chartsCopy } from '../../../charts';
@@ -339,8 +339,9 @@ export function PerpsChart({
   const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? null, layers.position, look, ft);
   const { hideBalances } = useDeskView();
   const optionLines = useOptionOrderLines(market.baseAsset, look.optionOrders);
+  const optionHeld = useOptionPositionLines(market.baseAsset, look.openPositions && look.optionPositions);
   const ownLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
-  const accountLines = hideBalances ? [] : [...ownLines, ...optionLines];
+  const accountLines = hideBalances ? [] : [...ownLines, ...optionLines, ...optionHeld];
   const chartLines = [...accountLines, ...extremeLines];
   const last = tape.data?.value[0];
   const tickerRead = useVenueTickers();
@@ -425,7 +426,7 @@ export function PerpsChart({
           ) : null}
           <StatusChip status={data.status} />
         </span>
-        <TestMark test={test} />
+
         <span className="pd-panel-name chart-grip" data-grip={head.grip ? '' : undefined} {...head.grip}>
           <span className="sr-only">{name ?? p('Chart')}</span>
         </span>
@@ -656,6 +657,15 @@ export function PerpsChart({
                   {optionLines.map((line, n) => (
                     <li key={n} data-testid="chart-option-line" data-price={line.price}>
                       {t('Option order line', { contract: line.title ?? '', price: displayAmount(line.price) })}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {hideBalances || optionHeld.length === 0 ? null : (
+                <ul className="sr-only" aria-label={t('Option position lines')} data-testid="chart-option-positions">
+                  {optionHeld.map((line, n) => (
+                    <li key={n} data-testid="chart-option-position" data-price={line.price}>
+                      {t('Option position line', { contract: line.title ?? '', price: displayAmount(line.price) })}
                     </li>
                   ))}
                 </ul>
@@ -929,9 +939,11 @@ export function BookColumn({
     const next = now + BigInt(direction) * lot;
     setSize(formatAmount(next < lot ? lot : next));
   };
+  const pickSize = (price: string | null, side: 'ask' | 'bid') => (side === 'ask' ? size : (ownSize ?? smallestAt(price)));
   const pick = (price: string, side: 'ask' | 'bid') =>
-    side === 'ask' ? layers.toTicket('buy', { price, size }) : layers.toTicket('sell', { price, size: ownSize ?? smallestAt(price) });
-  const pickLast = (price: string) => pick(price, (layers.ticketSide ?? 'buy') === 'buy' ? 'ask' : 'bid');
+    layers.toTicket(side === 'ask' ? 'buy' : 'sell', { price, size: pickSize(price, side) });
+  const lastSide = (): 'ask' | 'bid' => ((layers.ticketSide ?? 'buy') === 'buy' ? 'ask' : 'bid');
+  const pickLast = (price: string) => pick(price, lastSide());
   const unverified = useUnverified();
   const tape = useVenueTape(symbol, TAPE_ROWS);
   const bookAt = useFreshAsOf(book.data);
@@ -965,8 +977,15 @@ export function BookColumn({
         amount: t('Size col', { base: market.baseAsset }),
         spread: t('Spread'),
         last: t('Last trade'),
-        pick: (price) => t('Pick price', { price }),
-        pickLast: (price) => t('Pick last price', { price }),
+        pick: spot
+          ? (price) => t('Pick price', { price })
+          : (price, side, level) =>
+              t(side === 'ask' ? 'Pick ask' : 'Pick bid', { price, size: pickSize(level.price, side), base: market.baseAsset }),
+        pickLast: (price) => {
+          const side = lastSide();
+          const raw = tape.data?.value[0]?.price ?? null;
+          return t(side === 'ask' ? 'Pick last long' : 'Pick last short', { price, size: pickSize(raw, side), base: market.baseAsset });
+        },
       }}
       onPick={spot ? spot.onPickPrice : pick}
       onPickLast={spot ? undefined : pickLast}

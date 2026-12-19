@@ -320,6 +320,23 @@ test('judgeFile: rule 6, a room never reads an old token name, and is told the r
   assert.equal(eq.count, old.length * 2 + 1 + stays.length + 6, 'every case ran');
 });
 
+// Catches: the desk built from the app's parts and values again, or the app reading the desk's, so a change to one
+// product's look redraws the other; types and the sheets' own names do not stop either.
+test('the desk never draws with the app, nor the app with the desk (project-state decision PR #5070)', () => {
+  const rules = (path, text) => judgeFile(path, text).findings.map((x) => x.rule);
+  const other = ["another product's look"];
+  const desk = 'apps/customer/src/app/products/desk/';
+  const perps = 'apps/customer/src/features/trade/screen/perps/';
+  assert.deepEqual(rules(`${desk}desk.css`, '.ds-link {\n  gap: var(--ds-gap);\n  color: var(--lit-text-2);\n}'), []);
+  assert.deepEqual(rules(`${perps}ticket.css`, '.pd {\n  gap: var(--app-sp-2);\n}'), other);
+  assert.deepEqual(rules(`${desk}Bar.tsx`, "import { Key } from '@intafaced/ui/app';"), other);
+  assert.deepEqual(rules(`${perps}Ticket.tsx`, '<button className="pd-key app-key">'), other);
+  assert.deepEqual(rules(`${perps}Ticket.tsx`, "import { Button } from '@intafaced/ui/lit';"), []);
+  assert.deepEqual(rules('apps/customer/src/features/home/screen/home.css', '.home {\n  gap: var(--ds-gap);\n}'), other);
+  assert.deepEqual(rules('apps/customer/src/features/home/screen/home.css', '.home .ds-link {\n  gap: 0;\n}'), other);
+  assert.deepEqual(rules('apps/customer/src/features/home/screen/home.css', '.home {\n  gap: var(--app-sp-2);\n}'), []);
+});
+
 // Catches: room CSS restyling .app-* kit classes or leaving dead unimported .css files under apps/customer/src
 // (project-state decision PR #4930, project-state decision PR #4936).
 test('bans .app-* kit overrides in apps/customer and flags unimported apps/customer/src CSS files (project-state decision PR #4930, project-state decision PR #4936)', () => {

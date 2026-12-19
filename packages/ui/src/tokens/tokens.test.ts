@@ -74,29 +74,29 @@ describe('canonical 4->1 token compiler and design-system audit invariants (proj
       topGlow: '#0F2A1F',
       headerTint: '#0A1612',
     });
-    expect(canonical.surfaceRoles.app.fontUi.startsWith("'Geist Variable'")).toBe(true);
-    expect(canonical.surfaceRoles.app.fontMono.startsWith("'Geist Mono Variable'")).toBe(true);
-    expect(canonical.surfaceRoles.app.blur).toBe('none');
-    expect(canonical.surfaceRoles.app.cents).toEqual({ size: '1em', shift: '0', tone: 'currentColor' });
-    expect(canonical.surfaceRoles.app.actionRadius).toBe('6px');
-    expect(canonical.surfaceRoles.desk.fontUi.startsWith("'Manrope Variable'")).toBe(true);
-    expect(canonical.surfaceRoles.desk.blur).toBe('blur(20px) saturate(120%)');
+    const inApp = (product: canonical.Product) => new Map(canonical.products[product].parts.map(([name, value]) => [name, value]));
+    for (const product of canonical.productNames) {
+      expect(inApp(product).get('font-ui')?.startsWith("'Geist Variable'"), product).toBe(true);
+      expect(inApp(product).get('font-mono')?.startsWith("'Geist Mono Variable'"), product).toBe(true);
+      expect(inApp(product).get('r-action'), product).toBe('6px');
+      expect(inApp(product).get('cents-tone'), product).toBe('currentColor');
+      expect(canonical.products[product].root['font-ui'].startsWith("'Manrope Variable'"), product).toBe(true);
+      expect(canonical.products[product].root['glass-blur'], product).toBe('blur(20px) saturate(120%)');
+    }
 
     expect(legacyFacade.color).toBe(canonical.color);
     expect(legacyFacade.CSS_VARS).toBe(canonical.CSS_VARS);
     expect(themeFacade.colors).toBe(canonical.colors);
     expect(themeFacade.renderTokensCss).toBe(canonical.renderTokensCss);
-    expect(litFacade.lit).toBe(canonical.lit);
-    expect(litFacade.limeA).toBe(canonical.limeA);
+    expect(litFacade.products).toBe(canonical.products);
     expect(litFacade.renderLitCss).toBe(canonical.renderLitCss);
-    expect(appFacade.roles).toBe(canonical.appRoles);
-    expect(appFacade.tokens).toBe(canonical.appTokens);
+    expect(appFacade.products).toBe(canonical.products);
     expect(appFacade.renderAppCss).toBe(canonical.renderAppCss);
   });
 
   // Catches: WCAG 1.4.11 resting control border token missing or falling below 3.0:1 against #0B0F10 panel or #111819 raised.
   it('defines --app-ctl-edge meeting >= 3.0:1 WCAG 1.4.11 contrast on #0B0F10 panel and #111819 raised (project-state decision PR #4930, project-state decision PR #4936)', () => {
-    const roleMap = new Map(appFacade.roles.map(([name, value]) => [name, value]));
+    const roleMap = new Map(canonical.products.desktop.parts.map(([name, value]) => [name, value]));
     expect(roleMap.has('ctl-edge')).toBe(true);
     expect(appCss).toContain('--app-ctl-edge:');
     expect(appCss).toContain('--app-r-action: 6px;');

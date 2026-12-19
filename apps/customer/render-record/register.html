@@ -1,7 +1,7 @@
-<div aria-hidden="true">
+<div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell" tabindex="-1">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/trade/futures" aria-label="INTAFACED">
 <span data-slot="brand-bar" class="brand-bar">
@@ -25,14 +25,14 @@
 <kbd aria-hidden="true">Ctrl K</kbd>
 </button>
 </div>
-<a class="app-topbar__link" href="/login?redirect=%2Ftrade%2Ffutures">Sign in</a>
+<a class="app-topbar__link" href="/login?redirect=%2Fhome">Sign in</a>
 <a class="app-topbar__link" href="/register">Sign up</a>
 <a class="app-key app-key--lime" href="/trade/futures">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>
-<span>Open the desk</span>
+<span>Pro Desk</span>
 </a>
 </header>
 <header class="app-topbar-p" data-obscures="top">
@@ -46,206 +46,22 @@
 </svg>
 </span>
 </a>
-<a class="app-topbar__link" href="/login?redirect=%2Ftrade%2Ffutures">Sign in</a>
+<a class="app-topbar__link" href="/login?redirect=%2Fhome">Sign in</a>
 <a class="app-topbar__link" href="/register">Sign up</a>
 <a class="app-key app-key--lime" href="/trade/futures">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>
-<span class="app-key__name--phone">Open the desk</span>
+<span class="app-key__name--phone">Pro Desk</span>
 </a>
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
-<div data-screen="futures">
-<div class="lt-room" data-template="desk" data-state="ready" data-mode="pro">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Futures desk</h1>
-</div>
-</header>
-<div class="lt-room-section">
-<nav class="lt-tabs" aria-label="Trading rooms" data-region="section-tabs">
-<a href="/trade/spot/BTC-USDT" class="lt-tab">Spot</a>
-<a href="/trade/margin" class="lt-tab">Margin</a>
-<a href="/trade/futures" class="lt-tab" aria-current="page">Futures</a>
-<a href="/trade/options" class="lt-tab">Options</a>
-<a href="/trade/copy" class="lt-tab">Copy</a>
-<a href="/trade/bots" class="lt-tab">Bots</a>
-<a href="/trade/convert" class="lt-tab">Convert</a>
-<a href="/execution" class="lt-tab">Execution</a>
-<a href="/otc" class="lt-tab">Quote desk</a>
-</nav>
-</div>
-<div class="lt-notices" data-region="notices">
-<div class="lt-refusal" data-refusal="refused">
-<p class="lt-refusal-title">Sign in to trade futures</p>
-<p class="lt-refusal-body">Positions, margin and orders belong to your account.</p>
-<a class="lt-button lt-button-secondary" href="/login?redirect=%2Ftrade%2Ffutures">Sign in</a>
-</div>
-</div>
-<div class="lt-body">
-<div class="lt-desk" data-desk="pro">
-<section class="lt-region" data-region="instrument" aria-label="Price">
-<section data-testid="futures-empty-desk" aria-label="Contract" class="lt-row">
-<div class="lt-select">
-<button type="button" role="combobox" class="lt-select-button" aria-label="Choose a contract" aria-haspopup="listbox" aria-expanded="false" aria-controls="_r_1_-list" disabled="">
-<span>No contract</span>
-<span class="lt-select-mark" aria-hidden="true">
-</span>
-</button>
-</div>
-<span class="lt-note">No futures contract is listed</span>
-</section>
-</section>
-<section class="lt-region" data-region="chart" aria-label="Chart">
-<section aria-label="Chart" class="lt-panel">
-<p class="lt-strong">Chart</p>
-<p class="lt-note">No futures contract is listed</p>
-</section>
-</section>
-<section class="lt-region" data-region="book" aria-label="Order book">
-<section aria-label="Order book" class="lt-panel">
-<h2 class="lt-panel-title">Order book</h2>
-<div class="lt-stack-tight lt-tight lt-note">
-<span class="lt-cols-2">
-<span>Price</span>
-<span class="lt-end">Size</span>
-</span>
-<span class="lt-cols-2" aria-hidden="true">
-<span>—</span>
-<span class="lt-end">—</span>
-</span>
-<span class="lt-cols-2" aria-hidden="true">
-<span>—</span>
-<span class="lt-end">—</span>
-</span>
-<span class="lt-cols-2" aria-hidden="true">
-<span>—</span>
-<span class="lt-end">—</span>
-</span>
-<span class="lt-cols-2" aria-hidden="true">
-<span>—</span>
-<span class="lt-end">—</span>
-</span>
-<span class="lt-cols-2" aria-hidden="true">
-<span>—</span>
-<span class="lt-end">—</span>
-</span>
-<span class="lt-cols-2" aria-hidden="true">
-<span>—</span>
-<span class="lt-end">—</span>
-</span>
-</div>
-<p class="lt-note">No futures contract is listed</p>
-</section>
-</section>
-<section class="lt-region" data-region="ticket" aria-label="Order">
-<aside aria-label="Ticket" class="lt-panel">
-<div class="lt-cols-2">
-<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Long</button>
-<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Short</button>
-</div>
-<div class="lt-field">
-<label for="_r_2_">Size</label>
-<div class="lt-field-row lt-field-row-decimal">
-<input disabled="" id="_r_2_" dir="ltr" aria-describedby="_r_2_-hint" data-slot="input" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
-</div>
-<small id="_r_2_-hint">No futures contract is listed</small>
-</div>
-<div class="lt-field" data-unit="">
-<label for="_r_3_">Leverage</label>
-<div class="lt-field-row lt-field-row-decimal">
-<input disabled="" id="_r_3_" dir="ltr" aria-describedby="_r_3_-hint" data-slot="input" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
-<span class="lt-field-unit">x</span>
-</div>
-<small id="_r_3_-hint">No futures contract is listed</small>
-</div>
-<div class="lt-field">
-<label for="_r_4_">Take profit</label>
-<div class="lt-field-row lt-field-row-decimal">
-<input disabled="" id="_r_4_" dir="ltr" aria-describedby="_r_4_-hint" data-slot="input" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
-</div>
-<small id="_r_4_-hint">No futures contract is listed</small>
-</div>
-<div class="lt-field">
-<label for="_r_5_">Stop loss</label>
-<div class="lt-field-row lt-field-row-decimal">
-<input disabled="" id="_r_5_" dir="ltr" aria-describedby="_r_5_-hint" data-slot="input" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
-</div>
-<small id="_r_5_-hint">No futures contract is listed</small>
-</div>
-<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Open position</button>
-<p class="lt-note">No futures contract is listed</p>
-</aside>
-</section>
-<section class="lt-region" data-region="orders" aria-label="Orders and positions">
-<div class="lt-stack">
-<div class="lt-tabs" role="tablist" aria-label="Positions, orders, history, funding and risk events">
-<button type="button" role="tab" id="futures-desk-tab-positions" aria-controls="futures-desk-panel-positions" aria-selected="true" tabindex="0" class="lt-tab">Positions</button>
-<button type="button" role="tab" id="futures-desk-tab-orders" aria-controls="futures-desk-panel-orders" aria-selected="false" tabindex="-1" class="lt-tab">Orders</button>
-<button type="button" role="tab" id="futures-desk-tab-history" aria-controls="futures-desk-panel-history" aria-selected="false" tabindex="-1" class="lt-tab">History</button>
-<button type="button" role="tab" id="futures-desk-tab-funding" aria-controls="futures-desk-panel-funding" aria-selected="false" tabindex="-1" class="lt-tab">Funding</button>
-<button type="button" role="tab" id="futures-desk-tab-adl" aria-controls="futures-desk-panel-adl" aria-selected="false" tabindex="-1" class="lt-tab">ADL and liquidations</button>
-<button type="button" role="tab" id="futures-desk-tab-calls" aria-controls="futures-desk-panel-calls" aria-selected="false" tabindex="-1" class="lt-tab">Margin calls</button>
-<button type="button" role="tab" id="futures-desk-tab-tiers" aria-controls="futures-desk-panel-tiers" aria-selected="false" tabindex="-1" class="lt-tab">Margin tiers</button>
-<button type="button" role="tab" id="futures-desk-tab-calculator" aria-controls="futures-desk-panel-calculator" aria-selected="false" tabindex="-1" class="lt-tab">Calculator</button>
-<button type="button" role="tab" id="futures-desk-tab-collateral" aria-controls="futures-desk-panel-collateral" aria-selected="false" tabindex="-1" class="lt-tab">Collateral</button>
-</div>
-<div class="lt-tab-panel" role="tabpanel" id="futures-desk-panel-positions" aria-labelledby="futures-desk-tab-positions">
-<section aria-label="Open futures positions" class="lt-stack">
-<div class="lt-row lt-row-between">
-<span class="lt-chip" role="status" data-freshness="refused">
-<span class="lt-chip-mark" aria-hidden="true">
-</span>
-<span>
-<span data-part="word">Refused</span>
-</span>
-</span>
-<div class="lt-row">
-<span class="lt-note">Close all is off: No position to close.</span>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Refresh</button>
-<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="down" data-tone="down" data-size="sm">Close all</button>
-</div>
-</div>
-<table class="lt-table lt-table-dense" data-mode="pro" role="grid">
-<caption class="lt-sr">Open futures positions</caption>
-<thead>
-<tr>
-<th scope="col" data-align="start">Contract</th>
-<th scope="col" data-align="end">Size</th>
-<th scope="col" data-align="end">Entry</th>
-<th scope="col" data-align="end">Mark</th>
-<th scope="col" data-align="end">Unrealised PnL</th>
-<th scope="col" data-align="end">Margin</th>
-<th scope="col" data-align="end">Margin ratio</th>
-<th scope="col" data-align="end">Liquidation price</th>
-<th scope="col" data-align="start">State</th>
-<th scope="col" data-align="start">Actions</th>
-</tr>
-</thead>
-<tbody>
-<tr data-empty="">
-<td colspan="10">
-<div role="status" data-variant="refused">
-<div data-slot="state-block" data-kind="refused" class="lt-state">
-<p class="lt-state-title">Sign in to see your positions</p>
-<p class="lt-state-body">Your positions are private to your account.</p>
-<a class="lit-button" data-tone="secondary" data-size="md" role="link" href="/login?redirect=%2Ftrade%2Ffutures">Sign in</a>
-</div>
-</div>
-</td>
-</tr>
-</tbody>
-</table>
-</section>
-</div>
-</div>
-</section>
-</div>
-</div>
-</div>
+<div class="lt-empty">
+<h3 class="lt-empty-title">We could not check your sign-in</h3>
+<p class="lt-empty-body">The account service did not answer. Your sign-in is not lost; try again.</p>
+<button type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Retry</button>
 </div>
 </div>
 </main>
@@ -253,114 +69,4 @@
 </div>
 <div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>
-</div>
-<div>
-<dialog data-system="app" data-room="way-in" data-testid="way-in" class="app-shell app-sheet app-wi" aria-labelledby="_r_6_" open="">
-<div class="app-sheet__grab" aria-hidden="true">
-</div>
-<div class="app-sheet__head">
-<h2 class="app-head" id="_r_6_">Sign in or create your account</h2>
-<button aria-label="Close" type="button" class="app-key app-key--quiet">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m6.5 6.5 11 11M17.5 6.5l-11 11">
-</path>
-</svg>
-</button>
-</div>
-<div class="app-wi__cards" aria-hidden="true" data-card="1">
-<i data-state="now">
-</i>
-<i data-state="next">
-</i>
-<i data-state="next">
-</i>
-<i data-state="next">
-</i>
-</div>
-<div class="app-sheet__body">
-<form method="post" class="app-wi__form" aria-label="Sign in or create your account">
-<p class="app-wi__lede">New or returning, it starts with your email.</p>
-<div class="app-field">
-<label class="app-field__k" for="_r_7_">Email or phone number</label>
-<input autocomplete="username" maxlength="320" required="" id="_r_7_" class="app-field__in" name="identifier">
-</div>
-<div class="app-sheet__foot app-sheet__foot--end app-wi__foot">
-<span class="app-label">Card 1 of 4</span>
-<button type="submit" class="app-key app-key--lime">Continue</button>
-</div>
-<div class="app-box">
-<ul class="app-rows" aria-label="Other ways in">
-<li>
-<div class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M8.5 11a3.5 3.5 0 1 1 7 0c0 3.2-.6 5.8-2 8.5M12 11v2.5c0 2.4-.7 4.6-2 6.5M5.5 9.5A6.7 6.7 0 0 1 18.4 9M5 13.5c.2 2.4-.3 4.3-1.2 6">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<button type="button" class="app-row__name app-row__press" aria-describedby="_r_8_">Use a passkey</button>
-<span class="app-row__sub" id="_r_8_">Face, fingerprint or screen lock</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3M6.5 8H18a2.5 2.5 0 0 1 2.5 2.5V17a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 1 4 17v-6.5A2.5 2.5 0 0 1 6.5 8zM16 13.8h1.5">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<button type="button" class="app-row__name app-row__press" aria-describedby="_r_9_">Connect a wallet</button>
-<span class="app-row__sub" id="_r_9_">Sign in with the wallet you use</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<button type="button" class="app-row__name app-row__press" aria-describedby="_r_10_">Use a password</button>
-<span class="app-row__sub" id="_r_10_">If your account has one</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</div>
-</li>
-</ul>
-</div>
-<div class="app-box">
-<dl class="app-lines">
-<div>
-<dt>Your money</dt>
-<dd>In a wallet only you control</dd>
-</div>
-</dl>
-</div>
-</form>
-</div>
-</dialog>
 </div>

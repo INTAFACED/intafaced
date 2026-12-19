@@ -30,6 +30,8 @@ import {
 import { mnemonicToAccount } from 'viem/accounts';
 
 const PUBLIC_ANVIL_DEV_MNEMONIC = 'test test test test test test test test test test test junk';
+// LOCAL TEST the two support judges: anvil's public dev accounts 1 and 2.
+const TEST_ESCROW_JUDGES = [1, 2].map((addressIndex) => mnemonicToAccount(PUBLIC_ANVIL_DEV_MNEMONIC, { addressIndex }).address);
 
 export const TEST_TOKENS = {
   A: { address: '0x00000000000000000000000000000000000a11ce', name: 'TEST Token A', symbol: 'TESTA', decimals: 6 },
@@ -41,6 +43,7 @@ export const TEST_TOKENS = {
   C: { address: '0x00000000000000000000000000000000000c0c00', name: 'TEST Token C', symbol: 'TESTC', decimals: 18 },
   WETH: { address: '0x0000000000000000000000000000000000e7e700', name: 'TEST Wrapped ETH', symbol: 'TESTWETH', decimals: 18 },
   RESET: { address: '0x0000000000000000000000000000000000007e57', name: 'TEST Reset', symbol: 'TESTRST', decimals: 6 },
+  USDC: { address: '0x0000000000000000000000000000000000005dc0', name: 'TEST USDC', symbol: 'USDC', decimals: 6 },
 } as const;
 export const TEST_FEE_RELAYER: Address = '0x0000000000000000000000000000000000fee5e1';
 export const TEST_ORACLE_REPORTERS: readonly [Address, Address] = [
@@ -175,6 +178,8 @@ async function seed(out: string) {
       if (lending) console.log(`lending market: ${lending}`);
       const reset = await ensureResetTokenParts(clients(), out, record.factory);
       if (reset) console.log(`reset token: ${reset.resetToken}, pool ${reset.resetPool}`);
+      const usdc = await ensureDollarCoinParts(clients(), out, record.factory);
+      if (usdc) console.log(`TEST USDC: ${usdc.usdcToken}, pool ${usdc.usdcPool}`);
       const swapPaymaster = await ensureSwapPaymasterParts(clients(), out);
       if (swapPaymaster) console.log(`swap paymaster: ${swapPaymaster}`);
       const current = JSON.parse(readFileSync(out, 'utf8')) as { routerV2?: Address };
@@ -202,7 +207,9 @@ async function seed(out: string) {
   };
 
   const token = artifact('TestToken');
-  for (const t of Object.values(TEST_TOKENS).filter((entry) => !['TESTDROP', 'TESTC', 'TESTWETH', 'TESTRST'].includes(entry.symbol))) {
+  for (const t of Object.values(TEST_TOKENS).filter(
+    (entry) => !['TESTDROP', 'TESTC', 'TESTWETH', 'TESTRST', 'USDC'].includes(entry.symbol),
+  )) {
     const deployed = await deploy('TestToken', [t.name, t.symbol, t.decimals]);
     const code = await publicClient.getCode({ address: deployed });
     await publicClient.request({ method: 'anvil_setCode', params: [t.address, code] } as never);
@@ -328,6 +335,7 @@ async function seed(out: string) {
   await ensureLendingParts(all, out);
   await ensureP2pEscrow(all, out);
   await ensureResetTokenParts(all, out, factory);
+  await ensureDollarCoinParts(all, out, factory);
   await ensureSwapPaymasterParts(all, out);
   await ensurePqFactory(all, out);
   await mineOnInterval(publicClient);
@@ -357,17 +365,22 @@ async function ensureAccountParts(
 }
 
 async function ensureP2pEscrow({ publicClient, walletClient }: Clients, out: string): Promise<Address | null> {
-  const record = JSON.parse(readFileSync(out, 'utf8')) as { p2pEscrow?: Address };
-  if (record.p2pEscrow) {
-    const code = await publicClient.getCode({ address: record.p2pEscrow });
-    if (code && code !== '0x') return null;
-  }
-  const a = artifact('SovereignEscrow');
-  const hash = await walletClient.deployContract({ abi: a.abi, bytecode: a.bytecode, args: [] });
-  const receipt = await publicClient.waitForTransactionReceipt({ hash });
-  if (receipt.status !== 'success' || !receipt.contractAddress) throw new Error(`P2P escrow deploy failed: ${hash}`);
-  writeFileSync(out, `${JSON.stringify({ ...JSON.parse(readFileSync(out, 'utf8')), p2pEscrow: receipt.contractAddress }, null, 2)}\n`);
-  return receipt.contractAddress;
+  const escrowArtifact = artifact('SovereignEscrow');
+  const record = JSON.parse(readFileSync(out, 'utf8')) as { p2pEscrow?: Address; p2pEscrowJudge?: Address };
+  const coded = async (address: Address | undefined) => (address ? ((await publicClient.getCode({ address })) ?? '0x') : '0x');
+  if ((await coded(record.p2pEscrow)) === escrowArtifact.deployedBytecode && (await coded(record.p2pEscrowJudge)) !== '0x') return null;
+  const deployed = async (a: Artifact, args: unknown[]) => {
+    const hash = await walletClient.deployContract({ abi: a.abi, bytecode: a.bytecode, args });
+    const receipt = await publicClient.waitForTransactionReceipt({ hash });
+    if (receipt.status !== 'success' || !receipt.contractAddress) throw new Error(`P2P escrow deploy failed: ${hash}`);
+    return receipt.contractAddress;
+  };
+  const p2pEscrow = await deployed(escrowArtifact, []);
+  const p2pEscrowJudge = await deployed(artifact('EscrowJudge'), [p2pEscrow, TEST_ESCROW_JUDGES]);
+  for (const judge of TEST_ESCROW_JUDGES)
+    await publicClient.request({ method: 'anvil_setBalance', params: [judge, toHex(parseUnits('10', 18))] } as never);
+  writeFileSync(out, `${JSON.stringify({ ...JSON.parse(readFileSync(out, 'utf8')), p2pEscrow, p2pEscrowJudge }, null, 2)}\n`);
+  return p2pEscrow;
 }
 
 export const CORE_WRITER = '0x3333333333333333333333333333333333333333' as Address;
@@ -818,6 +831,97 @@ async function ensureResetTokenParts(
   return { resetToken: reset.address, resetPool };
 }
 
+async function ensureDollarCoinParts(
+  { publicClient, walletClient }: Clients,
+  out: string,
+  factory: Address,
+): Promise<{ usdcToken: Address; usdcPool: Address } | null> {
+  const record = JSON.parse(readFileSync(out, 'utf8')) as { usdcToken?: Address; usdcPool?: Address };
+  if (record.usdcToken && record.usdcPool) {
+    const code = await publicClient.getCode({ address: record.usdcToken });
+    if (code && code !== '0x') return null;
+  }
+  const send = async (hash: Hex) => {
+    const receipt = await publicClient.waitForTransactionReceipt({ hash });
+    if (receipt.status !== 'success') throw new Error(`transaction failed: ${hash}`);
+    return receipt;
+  };
+  const usdc = TEST_TOKENS.USDC;
+  const usd = TEST_TOKENS.USD;
+  const tokenAbi = artifact('TestToken').abi;
+  const token = artifact('TestToken');
+  const deployed = (
+    await send(
+      await walletClient.deployContract({ abi: token.abi, bytecode: token.bytecode, args: [usdc.name, usdc.symbol, usdc.decimals] }),
+    )
+  ).contractAddress as Address;
+  const code = await publicClient.getCode({ address: deployed });
+  await publicClient.request({ method: 'anvil_setCode', params: [usdc.address, code] } as never);
+  const factoryAbi = artifact('LiquidityFactory').abi;
+  const poolAbi = artifact('LiquidityPool').abi;
+  const account = walletClient.account!;
+  await send(
+    await walletClient.writeContract({
+      address: factory,
+      abi: factoryAbi,
+      functionName: 'createPool',
+      args: [usdc.address, usd.address, 30],
+    }),
+  );
+  const usdcPool = (await publicClient.readContract({
+    address: factory,
+    abi: factoryAbi,
+    functionName: 'getPool',
+    args: [usdc.address, usd.address, 30],
+  })) as Address;
+  const units = {
+    [getAddress(usdc.address)]: parseUnits('100000', usdc.decimals),
+    [getAddress(usd.address)]: parseUnits('100000', usd.decimals),
+  };
+  for (const [address, amount] of Object.entries(units)) {
+    await send(
+      await walletClient.writeContract({
+        address: address as Address,
+        abi: tokenAbi,
+        functionName: 'mint',
+        args: [account.address, amount],
+      }),
+    );
+    await send(
+      await walletClient.writeContract({ address: address as Address, abi: tokenAbi, functionName: 'approve', args: [usdcPool, amount] }),
+    );
+  }
+  const token0 = getAddress((await publicClient.readContract({ address: usdcPool, abi: poolAbi, functionName: 'token0' })) as Address);
+  const token1 = token0 === getAddress(usdc.address) ? getAddress(usd.address) : getAddress(usdc.address);
+  await send(
+    await walletClient.writeContract({
+      address: usdcPool,
+      abi: poolAbi,
+      functionName: 'mint',
+      args: [account.address, units[token0], units[token1]],
+    }),
+  );
+  writeFileSync(
+    out,
+    `${JSON.stringify({ ...JSON.parse(readFileSync(out, 'utf8')), tokens: TEST_TOKENS, usdcToken: usdc.address, usdcPool }, null, 2)}\n`,
+  );
+  return { usdcToken: usdc.address, usdcPool };
+}
+
+const USDC_FUNDING = '25';
+async function fundUsdc(address: Address) {
+  const { publicClient, walletClient } = clients();
+  await assertStandIn(publicClient);
+  const hash = await walletClient.writeContract({
+    address: TEST_TOKENS.USDC.address,
+    abi: artifact('TestToken').abi,
+    functionName: 'mint',
+    args: [address, parseUnits(USDC_FUNDING, TEST_TOKENS.USDC.decimals)],
+  });
+  await publicClient.waitForTransactionReceipt({ hash });
+  console.log(`funded ${address}: ${USDC_FUNDING} ${TEST_TOKENS.USDC.name}`);
+}
+
 async function ensureSwapPaymasterParts({ publicClient, walletClient }: Clients, out: string): Promise<Address | null> {
   const record = JSON.parse(readFileSync(out, 'utf8')) as { swapPaymaster?: Address };
   if (record.swapPaymaster) {
@@ -860,9 +964,10 @@ else if (command === 'fund' && arg && kind === 'spam') await fundSpam(getAddress
 else if (command === 'fund' && arg && kind === 'venue') await fundVenue(getAddress(arg));
 else if (command === 'fund' && arg && kind === 'plain') await fundPlain(getAddress(arg));
 else if (command === 'fund' && arg && kind === 'reset') await fundReset(getAddress(arg));
+else if (command === 'fund' && arg && kind === 'usdc') await fundUsdc(getAddress(arg));
 else if (command === 'fund' && arg && kind === 'positions' && recordPath) await fundPositions(getAddress(arg), recordPath);
 else if (command === 'fund' && arg && kind === undefined) await fund(getAddress(arg));
 else
   throw new Error(
-    'usage: seed-test-chain.ts seed <record.json> | fund <address> [stable|spam|venue|plain|reset] | fund <address> positions <record.json>',
+    'usage: seed-test-chain.ts seed <record.json> | fund <address> [stable|spam|venue|plain|reset|usdc] | fund <address> positions <record.json>',
   );

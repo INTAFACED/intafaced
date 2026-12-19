@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DESK_HOME } from './look-drift.mjs';
 
 export const APP_ROOTS = ['packages/ui/src/app/', 'packages/ui/app-screens/'];
 const NOT_JUDGED = /(?:^|\/)(?:tokens\.ts|app\.css|generate\.ts|format\.ts)$|\.test\.|\.spec\.|\.pw\.|playwright\.config\.|vite\.config\./;
@@ -292,7 +293,8 @@ export function appGraph(texts) {
 export function backlog(texts, lime = new Set()) {
   const out = {};
   const add = (kind, file, n = 1) => {
-    if (n) (out[kind] ??= {})[file] = ((out[kind] ??= {})[file] ?? 0) + n;
+    const held = DESK_HOME.test(file) ? `the desk: ${kind}` : kind;
+    if (n) (out[held] ??= {})[file] = ((out[held] ??= {})[file] ?? 0) + n;
   };
   const files = Object.keys(texts).filter((f) => !NOT_COUNTED.test(f));
   const nonComment = (f) =>
@@ -344,9 +346,10 @@ export function backlog(texts, lime = new Set()) {
   for (const f of own) add('raw value in the APP system', f, judgeMore(f, texts[f]).length);
   for (const f of appGraph(texts))
     if (!own.has(f)) {
-      add('raw value in the APP system', f, judge(f, texts[f], lime, { inAppGraph: true }).length + judgeMore(f, texts[f]).length);
-      if (/^apps\/customer\/.+\.tsx?$/.test(f) && !f.includes('/perps/') && IMPORTS_LIT.test(texts[f]))
-        add('lit import in APP screen graph', f);
+      const desk = DESK_HOME.test(f);
+      const raw = judge(f, texts[f], desk ? new Set() : lime, { inAppGraph: true });
+      add(desk ? 'raw value' : 'raw value in the APP system', f, raw.length + judgeMore(f, texts[f]).length);
+      if (!desk && /^apps\/customer\/.+\.tsx?$/.test(f) && IMPORTS_LIT.test(texts[f])) add('lit import in APP screen graph', f);
     }
   return out;
 }

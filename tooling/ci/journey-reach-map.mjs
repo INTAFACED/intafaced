@@ -669,6 +669,7 @@ export function buildMap({
     subscribers: [...subs].sort(),
     money: [...new Set([...(money ?? []), ...MONEY_SERVICES])].sort(),
     ...(busLogged ? { busLogged: true } : {}),
+    ...(whole[0].night?.length ? { night: [...whole[0].night].sort() } : {}),
     ...(importers
       ? {
           importers: sorted(Object.fromEntries(Object.entries(importers).filter(([f]) => !Object.hasOwn(customer, f)))),
@@ -966,7 +967,11 @@ function downloadReport(id) {
   const dir = mkdtempSync(join(tmpdir(), 'reach-map-'));
   try {
     gh(['run', 'download', String(id), '-R', REPO, '-n', 'real-app-journeys', '-D', dir]);
-    return JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8'));
+    const night = join(dir, 'night.json');
+    return {
+      report: JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')),
+      night: existsSync(night) ? Object.keys(JSON.parse(readFileSync(night, 'utf8')).files) : [],
+    };
   } catch {
     return null;
   } finally {
@@ -1003,12 +1008,12 @@ function buildFromMain({ ids, until, root = ROOT } = {}) {
       console.error(`run ${r.id}: its head ${r.head_sha} isn't fetched here; passed over`);
       continue;
     }
-    const report = downloadReport(r.id);
+    const { report, night } = downloadReport(r.id) ?? {};
     if (!report) {
       console.error(`run ${r.id}: its report couldn't be downloaded; passed over`);
       continue;
     }
-    runs.push({ id: r.id, head: r.head_sha, created: r.created_at, report, files });
+    runs.push({ id: r.id, head: r.head_sha, created: r.created_at, report, files, night });
     const records = reportRecords(report).length;
     if (records === 0) break;
     const ran = reportFiles(report);

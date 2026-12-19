@@ -199,19 +199,23 @@ export function setAsideIssueActions(rows, issues) {
 }
 export const flakyIssueTitle = (row) => `Flaky step on main: ${row.step.replace('#', ' #')}`;
 const oldFlakyIssueTitle = (row) => `Flaky money step on main: ${row.step.replace('#', ' #')}`;
+export const MONEY_FLAKY_CAUSE_NOTE =
+  'Money step (project-state decision PR #5008): never set aside while unexplained. Read the failure screenshot from the run first, check for a wrong amount, missing or double payment, duplicate order, or action on the wrong item, and write the cause in this issue before treating it as a test race.';
 
 export function flakyIssueBody(row, runUrl, sha) {
+  const money = row.money !== false;
   return [
     `\`${row.step.replace('#', ' #')}\` failed, then passed on its retry, on main in [this run](${runUrl}) (tooling/ci/journey-verdict.mjs).`,
     '',
     `- Owner: ${row.owner ?? 'no area named: its journey names no module in docs/roadmap/journeys.json'}.`,
     "- It is a pass: it doesn't turn main red (the lead's decision of 12 Nov 2026 under OWNER 296 and 297), but it never counts as proven from that run.",
     '- Failing on every try on main still bisects and reverts the commit that broke it.',
+    ...(money ? [`- ${MONEY_FLAKY_CAUSE_NOTE}`] : []),
     `- Fix the race in the test or the code it checks, never by weakening the test${row.file ? `: apps/customer/tests/real-app/${row.file}` : ''}. A rare real bug can look like this.`,
     '',
     `<!-- flaky-step: ${row.step} -->`,
     ...(sha ? [`<!-- flaky-since: ${sha} -->`] : []),
-    ...(row.money !== false ? [`<!-- money-flaky: ${row.step} -->`] : []),
+    ...(money ? [`<!-- money-flaky: ${row.step} -->`] : []),
     '_Opened by tooling/ci/post-merge-trust.mjs._',
   ].join('\n');
 }

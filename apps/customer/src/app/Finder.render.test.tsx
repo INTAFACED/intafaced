@@ -4,11 +4,13 @@ import { resolve } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Storage } from 'happy-dom';
+import { Permissions, Storage } from 'happy-dom';
 import { TestSessionProvider } from '../features/session';
 import { createApiClient } from '../shared/api';
 import { createPoller, setDefaultPoller } from '../data/poll';
+import { currentPreferences, savePreferences } from '../shared/preferences';
 import { Shell } from './Shell';
+import { CommandSource, useCommandValue } from '../shared/command-values';
 import { TopSearch, useHeldSearch } from './TopSearch';
 
 const FIXED_NOW = 1_797_206_400_000;
@@ -132,6 +134,21 @@ function SearchHarness() {
   return <TopSearch held={useHeldSearch()} helpCap={4} />;
 }
 
+function Reading() {
+  useCommandValue('portfolio', '44041.70');
+  useCommandValue('pnl', '443.42');
+  useCommandValue('wallet', '0x' + 'ab'.repeat(20));
+  return null;
+}
+function Screen({ mounted }: { mounted: boolean }) {
+  const held = useHeldSearch();
+  return (
+    <CommandSource.Provider value={held.setValues}>
+      {mounted && <Reading />}
+      <TopSearch held={held} helpCap={4} />
+    </CommandSource.Provider>
+  );
+}
 function liveApi(token?: string) {
   return createApiClient({ token: () => token, canWrite: () => false });
 }
@@ -168,6 +185,7 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', (query: string) => Object.assign(new EventTarget(), { matches: query === '(min-width: 1024px)' }));
   history.replaceState(null, '', '/home');
   setDefaultPoller(createPoller({ now: () => FIXED_NOW, elapsed: () => 0 }));
+  fetcher.mockClear();
   installVenueWorld();
   host = document.createElement('div');
   document.body.append(host);
@@ -184,7 +202,7 @@ afterEach(async () => {
 
 describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state decision PR #4930, project-state decision PR #4936)', () => {
   // Catches: Finder nesting the dialog inside the sticky top bar or inside a faded scrim, causing page text to bleed through (Audit Finding #2); types, lint and TopSearch tests do not check portal ancestry or sibling scrim isolation.
-  it('portals the ⌘K overlay onto document.body as opaque siblings with V2 solid tokens so page text never bleeds through (project-state decision PR #4930, project-state decision PR #4936)', async () => {
+  it('portals the ⌘K overlay onto document.body as isolated siblings with a solid fallback so page text never bleeds through (project-state decision PR #4930, project-state decision PR #4936)', async () => {
     await act(async () => {
       root.render(
         <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
@@ -235,8 +253,15 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     const option = document.body.querySelector<HTMLElement>('[role="option"][aria-label="GOLD-PERP"]')!;
     expect(option.querySelector('.app-row__note')?.textContent).toBe('▼ 0.84%');
     expect(dialog()!.textContent).toContain('285 mn USDC');
+    expect(dialog()?.querySelector('details')?.textContent).toMatch(/Funding, 1 h.*Open interest/);
     expect(dialog()!.textContent).not.toContain('xyz:');
     expect(dialog()!.textContent).not.toMatch(/\bTEST\b/);
+
+    await typeInFinder('AVAX');
+    await vi.waitFor(() => expect(dialog()?.querySelector('details')?.textContent).toContain('AVAX-USDC'));
+    const spot = dialog()?.querySelector('details')?.textContent;
+    expect(spot).toContain('KindSpot');
+    expect(spot).not.toMatch(/Funding|Open interest/);
 
     await typeInFinder('Bitcoin');
     await vi.waitFor(() => {
@@ -257,24 +282,14 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     await openViaKey({ key: 'k', metaKey: true });
 
     await vi.waitFor(() => {
-      expect(document.body.querySelector('[data-testid="finder-widget-watchlist"]')?.textContent).toContain('BTC-PERP');
+      const btc = widgets()?.querySelector('a[href="/trade/futures/BTC-PERP"]');
+      expect(btc?.textContent).toContain('BTC-PERP');
+      expect(btc?.textContent).toContain('94,218.50 USDC');
+      expect(btc?.textContent).toContain('4.13%');
+      expect(btc?.querySelector('.app-spark path')).toBeTruthy();
     });
-    expect(widgets()).not.toBeNull();
-
-    const gauges = document.body.querySelector('[data-testid="finder-widget-gauges"]')!;
-    expect(gauges.textContent).toContain('Margin');
-    expect(gauges.textContent).toContain('Equity');
-    expect(gauges.textContent).toContain('—');
-    expect(gauges.textContent).not.toContain('$52');
-    expect(gauges.textContent).not.toContain('14%');
-    expect(gauges.querySelectorAll('svg circle').length).toBeGreaterThanOrEqual(4);
-
-    await vi.waitFor(() => {
-      expect(document.body.querySelector('[data-testid="finder-widget-sparkline"] svg path')).not.toBeNull();
-    });
-    const sparkTile = document.body.querySelector('[data-testid="finder-widget-sparkline"]')!;
-    expect(sparkTile.textContent).toContain('BTC-PERP');
-    expect(sparkTile.textContent).toContain('94,218.50 USDC');
+    expect(widgets()?.querySelector('a[href="/money"]')).toBeNull();
+    expect(widgets()?.textContent).not.toMatch(/Margin|Equity|\$52|14%/);
 
     await typeInFinder('btc');
     expect(widgets()).toBeNull();
@@ -284,8 +299,8 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(widgets()).not.toBeNull();
   });
 
-  // Catches: signed-in radial gauges failing to compute scaled-bigint Margin/Equity from live balances or drawing a fake sparkline when candles are unavailable; types allow stale or fabricated fallback series.
-  it('shows live Margin and Equity values on Dual Radial Gauges when signed in and clean empty sparkline when candles are unavailable (project-state decision PR #4930, project-state decision PR #4936)', async () => {
+  // Catches: presenting order holds as margin or a partial balance as total equity, or fabricating price history.
+  it('opens the canonical Money view without requesting a second balance or inventing a series', async () => {
     installVenueWorld({ withCandles: false, withPortfolio: true });
     await act(async () => {
       root.render(
@@ -296,14 +311,15 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     });
     await openViaKey({ key: 'k', metaKey: true });
 
-    await vi.waitFor(() => {
-      const gauges = document.body.querySelector('[data-testid="finder-widget-gauges"]');
-      expect(gauges?.textContent).toContain('$25,000.00');
-      expect(gauges?.textContent).toContain('16.00%');
-    });
-
-    const sparkTile = document.body.querySelector('[data-testid="finder-widget-sparkline"]')!;
-    expect(sparkTile.querySelector('svg path')).toBeNull();
+    await vi.waitFor(() => expect(widgets()?.textContent).toContain('94,218.50 USDC'));
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes('/account/balance'))).toBe(false);
+    expect(widgets()?.textContent).not.toMatch(/Margin|Equity|25,000|16\.00%/);
+    expect(widgets()?.querySelector('.app-spark')).toBeNull();
+    const money = widgets()?.querySelector<HTMLAnchorElement>('a[href="/money"]');
+    expect(money?.textContent).toContain('Open Money');
+    await act(async () => money!.click());
+    expect(window.location.pathname).toBe('/money');
+    expect(dialog()).toBeNull();
   });
 
   // Catches: watchlist pagination breaking on ⋮ button click or ⌘⇧↑↓ shortcuts, leaving pages stuck or skipping markets; types do not verify modular page wrapping or keyboard chord handling.
@@ -319,31 +335,34 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
 
     const watchlist = () => document.body.querySelector('[data-testid="finder-widget-watchlist"]')!;
     const pager = () => document.body.querySelector<HTMLButtonElement>('[data-testid="finder-watchlist-pager"]')!;
-    await vi.waitFor(() => expect(watchlist().textContent).toContain('BTC-PERP'));
+    await vi.waitFor(() => expect(watchlist().textContent).toContain('BTC'));
 
-    expect(watchlist().textContent).toContain('ETH-PERP');
-    expect(watchlist().textContent).toContain('SOL-PERP');
-    expect(watchlist().textContent).not.toContain('HYPE-PERP');
+    expect(watchlist().textContent).toContain('ETH');
+    expect(watchlist().textContent).toContain('SOL');
+    expect(Array.from(watchlist().querySelectorAll('a[href]')).find((a) => a.textContent?.includes('BTC-PERP')) ?? null).not.toBeNull();
+    expect(watchlist().textContent).not.toContain('HYPE');
 
     await act(async () => pager().click());
-    expect(watchlist().textContent).toContain('HYPE-PERP');
-    expect(watchlist().textContent).toContain('GOLD-PERP');
-    expect(watchlist().textContent).not.toContain('BTC-PERP');
+    expect(watchlist().textContent).toContain('HYPE');
+    expect(watchlist().textContent).toContain('GOLD');
+    expect(Array.from(watchlist().querySelectorAll('a[href]')).find((a) => a.textContent?.includes('GOLD-PERP')) ?? null).not.toBeNull();
+    expect(watchlist().textContent).not.toContain('BTC');
 
     await act(async () => {
       searchInput().dispatchEvent(
         new KeyboardEvent('keydown', { key: 'ArrowDown', metaKey: true, shiftKey: true, bubbles: true, cancelable: true }),
       );
     });
-    expect(watchlist().textContent).toContain('AVAX-USDC');
-    expect(watchlist().textContent).not.toContain('HYPE-PERP');
+    expect(watchlist().textContent).toContain('AVAX');
+    expect(Array.from(watchlist().querySelectorAll('a[href]')).find((a) => a.textContent?.includes('AVAX-USDC')) ?? null).not.toBeNull();
+    expect(watchlist().textContent).not.toContain('HYPE');
 
     await act(async () => {
       searchInput().dispatchEvent(
         new KeyboardEvent('keydown', { key: 'ArrowUp', metaKey: true, shiftKey: true, bubbles: true, cancelable: true }),
       );
     });
-    expect(watchlist().textContent).toContain('HYPE-PERP');
+    expect(watchlist().textContent).toContain('HYPE');
   });
 
   // Catches: ⌘1-4 quick jumps, / slash quick-execute actions, or Esc focus restoration silently failing after portaling to document.body; types and lint do not check keyboard routing or focus handback.
@@ -396,6 +415,135 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(document.activeElement).toBe(trigger());
   });
 
+  // Catches: the command bar repeating an old account's figures after its screen has gone away.
+  it('drops the mounted balance and P&L on navigation without a second balance fetch', async () => {
+    const session = { session: { userId: 'u-1' }, userId: 'u-1', restoring: false, api: liveApi('tok-1') };
+    const draw = async (mounted: boolean) =>
+      act(async () => {
+        root.render(
+          <TestSessionProvider value={session}>
+            <Screen mounted={mounted} />
+          </TestSessionProvider>,
+        );
+      });
+    await draw(true);
+    await openViaKey();
+    await vi.waitFor(() => expect(widgets()?.textContent).toContain('$44,041.70'));
+    expect(widgets()?.textContent).toContain('$443.42');
+    await draw(false);
+    expect(widgets()?.textContent).toContain('Open Money');
+    expect(widgets()?.textContent).not.toMatch(/44,041|443\.42/);
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes('/account/balance'))).toBe(false);
+  });
+  // Catches: copying a stale address, reporting success after a rejected write, or exposing balances on a partial command.
+  it('acts in place and forgets the address when the screen leaves', async () => {
+    const permissions: unknown = navigator.permissions;
+    if (!(permissions instanceof Permissions)) throw new Error('Expected the in-memory browser');
+    const permission = await permissions.query({ name: 'clipboard-write' });
+    const original = permission.state;
+    const prior = await navigator.clipboard.readText();
+    const press = () =>
+      act(async () => {
+        searchInput().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      });
+    const render = (mounted: boolean) =>
+      act(async () => {
+        root.render(
+          <TestSessionProvider value={{ session: { userId: 'u-1' }, userId: 'u-1', restoring: false, api: liveApi('tok-1') }}>
+            <Screen mounted={mounted} />
+          </TestSessionProvider>,
+        );
+      });
+    try {
+      await render(true);
+      await openViaKey();
+      await typeInFinder('/copy');
+      expect(dialog()?.textContent).toContain('0xabab…abab');
+      await press();
+      expect(await navigator.clipboard.readText()).toBe('0x' + 'ab'.repeat(20));
+      expect(dialog()?.textContent).toContain('Wallet address copied');
+      await navigator.clipboard.writeText('untouched');
+      permission.state = 'denied';
+      await press();
+      expect(dialog()?.textContent).toContain('Couldn’t copy');
+      expect(await navigator.clipboard.readText()).toBe('untouched');
+      permission.state = 'granted';
+      await typeInFinder('/hide');
+      await press();
+      expect(currentPreferences().hideBalances).toBe(true);
+      expect(dialog()).toBeNull();
+      await openViaKey();
+      await typeInFinder('/copy');
+      expect(dialog()?.textContent).not.toContain('0xabab');
+      await press();
+      expect(await navigator.clipboard.readText()).toBe('untouched');
+      await typeInFinder('/sh');
+      await press();
+      expect(currentPreferences().hideBalances).toBe(true);
+      await press();
+      expect(currentPreferences().hideBalances).toBe(false);
+      await render(false);
+      await openViaKey();
+      await typeInFinder('/copy');
+      await press();
+      expect(await navigator.clipboard.readText()).toBe('untouched');
+      expect(window.location.pathname).toBe('/home');
+    } finally {
+      permission.state = original;
+      await navigator.clipboard.writeText(prior);
+      await act(async () => {
+        savePreferences({ hideBalances: false });
+      });
+    }
+  });
+  // Catches: opening a second modal over a payment sheet or trapping keyboard users in the search box.
+  it('respects the open sheet and leaves Tab navigation available on screen results', async () => {
+    const view = (sheet: boolean) => (
+      <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
+        <SearchHarness />
+        {sheet && <section role="dialog" aria-modal="true" aria-label="Deposit" />}
+      </TestSessionProvider>
+    );
+    await act(async () => root.render(view(true)));
+    const slash = new KeyboardEvent('keydown', { key: '/', cancelable: true });
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, cancelable: true }));
+      window.dispatchEvent(slash);
+    });
+    expect(slash.defaultPrevented).toBe(false);
+    expect(portal()).toBeNull();
+    await act(async () => root.render(view(false)));
+    await openViaKey();
+    expect(searchInput().value).toBe('');
+    await typeInFinder('fees');
+    for (const shiftKey of [false, true]) {
+      const key = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
+      await act(async () => {
+        searchInput().dispatchEvent(key);
+      });
+      expect(key.defaultPrevented).toBe(false);
+    }
+  });
+
+  // Catches: the opening slash being selected and lost on the next key, and incidental keyword matches outranking a command prefix.
+  it('opens directly in command mode and completes the leading verb with Tab', async () => {
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
+          <SearchHarness />
+        </TestSessionProvider>,
+      );
+    });
+    await openViaKey({ key: '/' });
+    expect(searchInput().value).toBe('/');
+    expect(searchInput().selectionStart).toBe(1);
+    await typeInFinder('/tr');
+    await act(async () => {
+      searchInput().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    });
+    expect(searchInput().value).toBe('/trade');
+  });
+
   // Catches: opening ⌘K on /trade mutating or unmounting underlying desk panes instead of floating cleanly as a Tier 2 portal on document.body; no existing desk test checks DOM invariance across Finder open/close.
   it('overlays /trade as a Tier 2 portal on document.body with zero mutation to underlying /trade desk panes (project-state decision PR #4930, project-state decision PR #4936)', async () => {
     history.replaceState(null, '', '/trade');
@@ -435,5 +583,50 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     });
     expect(dialog()).toBeNull();
     expect(desk.outerHTML).toBe(beforeHtml);
+  });
+
+  // Catches: losing units, links or keyboard access when the market strip changes.
+  it('makes each priced market reachable from search and returns focus on ArrowDown', async () => {
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
+          <SearchHarness />
+        </TestSessionProvider>,
+      );
+    });
+    await openViaKey({ key: 'k', metaKey: true });
+
+    const watchlist = () => document.body.querySelector<HTMLElement>('[data-testid="finder-widget-watchlist"]')!;
+    await vi.waitFor(() => expect(watchlist().querySelectorAll('a[href]')).toHaveLength(3));
+    const links = Array.from(watchlist().querySelectorAll('a[href]'));
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['BTC', 'ETH', 'SOL'].map((coin) => '/trade/futures/' + coin + '-PERP'));
+    expect(watchlist().querySelectorAll('.app-coin')).toHaveLength(3);
+    for (const [i, price] of ['94,218.50', '3,412.20', '218.42'].entries()) expect(links[i]?.textContent).toContain(price + ' USDC');
+    const press = async (key: string) =>
+      act(async () => {
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      });
+    await press('ArrowUp');
+    expect(document.activeElement).toBe(links[0]);
+    await press('ArrowRight');
+    expect(document.activeElement).toBe(links[1]);
+    await press('ArrowLeft');
+    expect(document.activeElement).toBe(links[0]);
+    await press('ArrowDown');
+    expect(document.activeElement).toBe(searchInput());
+
+    const foot = document.body.querySelector<HTMLElement>('.finder-foot')!;
+    expect(foot.textContent).not.toContain('Hidden screens are never results');
+    expect(foot.textContent).toContain('Jump');
+    expect(foot.textContent).toContain('Actions');
+    expect(foot.textContent).toContain('Watchlist');
+    expect(foot.textContent).toContain('Close');
+
+    const footItemBlock = /\.finder-foot__item\s*\{([^}]*)\}/.exec(finderCss)?.[1] ?? '';
+    expect(footItemBlock).toContain('white-space: nowrap');
+    expect(footItemBlock).toContain('flex-shrink: 0');
+
+    const footBlocks = [...finderCss.matchAll(/\.finder-foot\s*\{([^}]*)\}/g)].map((m) => m[1] ?? '');
+    expect(footBlocks.at(-1)).toContain('flex-wrap: nowrap');
   });
 });

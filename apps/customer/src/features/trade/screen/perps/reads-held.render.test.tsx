@@ -96,7 +96,6 @@ const render = () =>
             <RecentOrders
               owner={RECORDED_OWNER}
               fills={null}
-              test
               panel={{ venueName: 'TEST venue (testnet)', asset: 'BTC', onTrade: () => undefined }}
             />
           </section>

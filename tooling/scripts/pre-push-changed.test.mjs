@@ -10,6 +10,7 @@ import { NEEDS_BUILD } from './tooling-tests.mjs';
 import {
   bugTestRefusal,
   formatExtensions,
+  needsToolingTestWalk,
   partOfFile,
   pickRecordings,
   piecesOfRecording,
@@ -91,6 +92,7 @@ test('the test checks run only on the changes they read, and none without the in
     'recorded calls',
     'ui tokens',
     'render record',
+    'volt keep ids',
   ]);
   assert.deepEqual(ids(['services/svc-quant/src/routes/health.ts']), [
     'format',
@@ -120,7 +122,14 @@ test('the test checks run only on the changes they read, and none without the in
     'published routes',
   ]);
   assert.deepEqual(ids(['crates/svc-ledger/src/lib.rs']), ['test keep bar', 'ceilings', 'conflict keys']);
-  assert.deepEqual(ids(['apps/customer/tests/real-app/J-pay-01.pw.mjs']), ['format', 'secrets', 'dead-code', 'ceilings', 'look drift']);
+  assert.deepEqual(ids(['apps/customer/tests/real-app/J-pay-01.pw.mjs']), [
+    'format',
+    'secrets',
+    'dead-code',
+    'ceilings',
+    'look drift',
+    'volt keep ids',
+  ]);
   assert.deepEqual(ids(['apps/customer/tests/real-app/helpers.mjs']), [
     'format',
     'secrets',
@@ -129,11 +138,12 @@ test('the test checks run only on the changes they read, and none without the in
     'look drift',
     'recorded calls',
     'render record',
+    'volt keep ids',
   ]);
   assert.deepEqual(ids(['apps/customer/render-record/root.html']), ['recorded calls', 'render record']);
   assert.deepEqual(
     ids(['apps/customer/src/features/pay/screen/index.tsx'], (f) => !f.startsWith('node_modules/')),
-    ['secrets', 'ceilings', 'brand', 'look drift', 'app values'],
+    ['secrets', 'ceilings', 'brand', 'look drift', 'app values', 'volt keep ids'],
   );
   const wfSecret = plan({
     changed: ['.github/workflows/ci.yml'],
@@ -456,7 +466,7 @@ test("a fix that only regenerates the journey list is not refused; with any othe
   for (const other of [
     { status: 'M', path: 'services/svc-pay/src/a.ts' },
     { status: 'M', path: 'tooling/scripts/roadmap.mjs' },
-    { status: 'M', path: 'docs/roadmap/lane-overrides.json' },
+    { status: 'M', path: 'docs/roadmap/launch-steps.json' },
   ])
     assert.match(judge([...list, other]), /this fix for #7 adds or changes no test file/, other.path);
 });
@@ -986,6 +996,38 @@ test('workflow edits run workflow-guard tooling tests with bounded concurrency w
   ];
   const has = (p) => guards.includes(p);
   assert.deepEqual(toolingTestsOf(['.github/workflows/ci.yml'], has), guards);
+  const dynamicTests = [
+    ...guards,
+    'tooling/ci/journey-touch.test.mjs',
+    'tooling/ci/mention-only.test.mjs',
+    'tooling/ci/browser-action.test.mjs',
+  ];
+  const sources = {
+    'tooling/ci/journey-touch.test.mjs': "const wf = readFileSync('.github/workflows/real-app-journeys.yml', 'utf8');",
+    'tooling/ci/mention-only.test.mjs': "const name = 'real-app-journeys.yml';",
+    'tooling/ci/browser-action.test.mjs': "const a = readFileSync('.github/actions/browser/action.yml', 'utf8');",
+  };
+  const dynamicPicked = toolingTestsOf(
+    ['.github/workflows/real-app-journeys.yml'],
+    (p) => dynamicTests.includes(p),
+    {},
+    {
+      toolingTests: dynamicTests,
+      readSource: (p) => sources[p] ?? '',
+    },
+  );
+  assert.ok(dynamicPicked.includes('tooling/ci/journey-touch.test.mjs'), 'discovers workflow reader test (e.g. #15997)');
+  assert.ok(!dynamicPicked.includes('tooling/ci/mention-only.test.mjs'), 'ignores non-reader string mention');
+  const actionPicked = toolingTestsOf(
+    ['.github/actions/browser/action.yml'],
+    (p) => dynamicTests.includes(p),
+    {},
+    {
+      toolingTests: dynamicTests,
+      readSource: (p) => sources[p] ?? '',
+    },
+  );
+  assert.ok(actionPicked.includes('tooling/ci/browser-action.test.mjs'), 'discovers composite action reader test');
   const [check] = plan({
     changed: ['.github/workflows/ci.yml'],
     present: ['.github/workflows/ci.yml'],
@@ -1070,4 +1112,46 @@ test('besideTests allocates related tests round-robin per source and directory p
   const cssIds = ids(['packages/ui/src/lit/lit.css']);
   assert.ok(cssIds.includes('kit vars'), 'expected kit vars check on UI stylesheet edit');
   assert.ok(!ids(['packages/ui/src/theme/t.ts']).includes('kit vars'), 'kit vars must not run on non-CSS edit');
+});
+
+// Catches: workflow-only pushes skipping workflow-reading tooling/ci/*.test.mjs in main() because toolingTests was only walked for tooling/*.mjs edits, and UI/journey pushes skipping the fast volt-keep-ids guard.
+test('workflow-only pushes walk and execute workflow-reading tooling tests end-to-end, and volt keep ids runs without duplicating tooling tests', () => {
+  assert.equal(needsToolingTestWalk(['.github/workflows/ci-review.yml']), true);
+  assert.equal(needsToolingTestWalk(['.github/actions/browser/action.yml']), true);
+  assert.equal(needsToolingTestWalk(['tooling/ci/x.mjs']), true);
+  assert.equal(needsToolingTestWalk(['docs/readme.md']), false);
+
+  assert.ok(ids(['packages/ui/src/Button.tsx']).includes('volt keep ids'));
+  assert.ok(ids(['tooling/design/volt-keep-ids.json']).includes('volt keep ids'));
+  assert.ok(!ids(['apps/customer/src/app/Foo.test.tsx']).includes('volt keep ids'), 'unit test edit does not run volt keep ids');
+  const ownTool = ids(['tooling/design/volt-keep-ids.mjs']);
+  assert.ok(
+    ownTool.includes('tooling tests') && !ownTool.includes('volt keep ids'),
+    'no duplicate volt-keep-ids run when tooling tests already runs it',
+  );
+
+  const planted = plant('exit 0', {
+    base: {
+      '.github/workflows/ci-review.yml': 'name: CI review\n',
+      'tooling/ci/ci-review-wf-guard.test.mjs': [
+        "import test from 'node:test';",
+        "import assert from 'node:assert/strict';",
+        "import { readFileSync } from 'node:fs';",
+        "test('reads ci-review.yml', () => {",
+        "  const wf = readFileSync('.github/workflows/ci-review.yml', 'utf8');",
+        '  assert.match(wf, /keep-me/);',
+        '});',
+        '',
+      ].join('\n'),
+    },
+    change: { '.github/workflows/ci-review.yml': 'name: CI review\n# broken\n' },
+  });
+  try {
+    const r = planted.push();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /✖ tooling tests failed — push refused/);
+    assert.match(r.out, /ci-review-wf-guard\.test\.mjs/);
+  } finally {
+    planted.done();
+  }
 });

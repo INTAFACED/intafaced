@@ -413,19 +413,50 @@ test("the front names when the viewer's account changed, and an open tab reloads
     front.close();
   }
 
-  const run = (answers) => {
+  const run = (answers, edits = []) => {
     let reloads = 0;
     let tick = null;
     let i = 0;
     const sandbox = {
+      document: { querySelectorAll: () => edits },
+      addEventListener: (type, fn) => {
+        if (type === 'input') for (const target of edits) fn({ target });
+      },
       fetch: async () => ({ json: async () => answers[Math.min(i++, answers.length - 1)] }),
-      setInterval: (fn) => ((tick = fn), 1),
+      setInterval: (fn, ms) => {
+        if (ms === 15000) tick = fn;
+        return ms;
+      },
       clearInterval: () => (tick = null),
       location: { reload: () => reloads++ },
     };
     vm.runInNewContext(WATCH_SCRIPT, sandbox);
     return { tick: async () => tick?.(), reloads: () => reloads, settle: () => new Promise((r) => setImmediate(r)) };
   };
+  const asked = [];
+  const on = {};
+  let look = null;
+  vm.runInNewContext(WATCH_SCRIPT, {
+    document: { querySelectorAll: () => [] },
+    addEventListener: (type, fn) => (on[type] ??= []).push(fn),
+    fetch: async (url) => (asked.push(url), { json: async () => ({ hold: null, changed: null }) }),
+    setInterval: (fn, ms) => (ms === 15000 && (look = fn), ms),
+    clearInterval: () => {},
+    location: { reload: () => {} },
+  });
+  await look();
+  for (const type of ['pointerdown', 'keydown', 'wheel']) {
+    for (const fn of on[type]) fn({ target: {} });
+    await look();
+    await look();
+  }
+  const idle = '/__beta/state';
+  const touched = `${idle}?used=1`;
+  assert.deepEqual(
+    asked,
+    [idle, idle, touched, idle, touched, idle, touched, idle],
+    'a tap, key or scroll is told once, with the next look',
+  );
   const quiet = run([{ hold: null, changed: null }]);
   for (let n = 0; n < 3; n++) await quiet.tick();
   await quiet.settle();
@@ -445,6 +476,30 @@ test("the front names when the viewer's account changed, and an open tab reloads
   await approved.tick();
   await approved.settle();
   assert.equal(approved.reloads(), 1, 'and only one');
+  const fields = [{ value: 'unsaved note' }];
+  const editing = run(
+    [
+      { hold: null, changed: null },
+      { hold: null, changed: 'funded' },
+    ],
+    fields,
+  );
+  await editing.settle();
+  await editing.tick();
+  assert.equal(editing.reloads(), 0, 'a routine funding update must not destroy a draft');
+  fields.length = 0;
+  await editing.tick();
+  assert.equal(editing.reloads(), 1, 'leaving the editor lets the pending update through');
+  const held = run(
+    [
+      { hold: null, changed: null },
+      { hold: 'updating', changed: null },
+    ],
+    [{ value: 'draft' }],
+  );
+  await held.settle();
+  await held.tick();
+  assert.equal(held.reloads(), 1, 'a mandatory hold takes precedence over edits');
   const loadedAfter = run([{ hold: null, changed: '2026-11-28T01:00:00.000Z' }]);
   await loadedAfter.settle();
   await loadedAfter.tick();
@@ -621,7 +676,7 @@ test("every address-taking identity call is refused at the front for any address
   }
 });
 
-test('#12399: failed identity calls, signed out included, and app crashes are logged by viewer at the front; any request marks the viewer seen', async () => {
+test('#12399: failed identity calls, signed out included, and app crashes are logged by viewer at the front; only a touched page marks the viewer seen', async () => {
   const fs = await import('node:fs');
   const os = await import('node:os');
   const path = await import('node:path');
@@ -720,9 +775,12 @@ test('#12399: failed identity calls, signed out included, and app crashes are lo
     assert.ok(events.every((e) => Number.isFinite(e.time)));
     assert.ok(!fs.readFileSync(eventsFile, 'utf8').includes('alice@gmail.com'), 'never an address in the log');
     assert.equal(fs.statSync(eventsFile).mode & 0o777, 0o600);
+    await send('GET', '/__beta/state');
+    assert.equal(fs.existsSync(seenFile), false, 'a tab nobody touches asks every 15 s, and marks nobody');
+    await send('GET', '/__beta/state?used=1');
     assert.ok(
       Date.parse(JSON.parse(fs.readFileSync(seenFile, 'utf8')).tokens[token]) > Date.now() - 60_000,
-      'any request marks the viewer seen',
+      'a touch marks the viewer seen',
     );
   } finally {
     front.close();
@@ -1501,4 +1559,136 @@ test('while the beta updates, a page load gets the drawn hold page, read from th
   } finally {
     front.close();
   }
+});
+
+// Catches: ifc_rt and ifc_dk proxied to https://beta.intafaced.com without Secure because upstream sees loopback Host (#4973); preserves all cookie attributes, multiple Set-Cookie headers, logout clears, and loopback HTTP behavior.
+test('public HTTPS beta responses mark upstream Set-Cookie headers Secure while preserving attributes, multiple headers, logout clear, and loopback HTTP (#4973)', async () => {
+  const http = await import('node:http');
+  const { frontApp } = await import('./beta-front.mjs');
+  const loginCookies = [
+    'ifc_rt=SecureTok; HttpOnly; SameSite=Strict; Path=/api/identity/trpc/auth.refresh; Max-Age=2592000',
+    'ifc_rt=SecureTok; HttpOnly; SameSite=Strict; Path=/api/identity/trpc/auth.logout; Max-Age=2592000',
+    'ifc_dk=dev-key-1; HttpOnly; SameSite=Strict; Path=/api/identity/trpc; Max-Age=34560000',
+    'ifc_already=ok; HttpOnly; Secure; SameSite=Strict; Path=/api/identity/trpc; Max-Age=60',
+  ];
+  const logoutCookies = [
+    'ifc_rt=; HttpOnly; SameSite=Strict; Path=/api/identity/trpc/auth.refresh; Max-Age=0',
+    'ifc_rt=; HttpOnly; SameSite=Strict; Path=/api/identity/trpc/auth.logout; Max-Age=0',
+  ];
+  const upstream = http.createServer((req, res) => {
+    const cookies = req.url?.includes('auth.logout') ? logoutCookies : loginCookies;
+    res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': cookies });
+    res.end('{"result":{"data":{"ok":true}}}');
+  });
+  const upstreamPort = await new Promise((resolve) => upstream.listen(0, '127.0.0.1', () => resolve(upstream.address().port)));
+  const front = frontApp({ upstream: upstreamPort, dir: ownBetaDir(), statusFile: '/nonexistent/status.json' });
+  const port = await new Promise((resolve) => front.listen(0, '127.0.0.1', () => resolve(front.address().port)));
+  const ask = (reqPath, host) =>
+    new Promise((resolve, reject) => {
+      const r = http.request(
+        { host: '127.0.0.1', port, method: 'POST', path: reqPath, headers: { host, 'content-type': 'application/json' } },
+        (res) => {
+          res.resume();
+          res.on('end', () => resolve({ status: res.statusCode, setCookie: res.headers['set-cookie'] }));
+        },
+      );
+      r.on('error', reject);
+      r.end('{}');
+    });
+  try {
+    const login = await ask('/api/identity/trpc/auth.refresh', 'beta.intafaced.com');
+    assert.equal(login.status, 200);
+    assert.deepEqual(login.setCookie, [
+      'ifc_rt=SecureTok; HttpOnly; SameSite=Strict; Path=/api/identity/trpc/auth.refresh; Max-Age=2592000; Secure',
+      'ifc_rt=SecureTok; HttpOnly; SameSite=Strict; Path=/api/identity/trpc/auth.logout; Max-Age=2592000; Secure',
+      'ifc_dk=dev-key-1; HttpOnly; SameSite=Strict; Path=/api/identity/trpc; Max-Age=34560000; Secure',
+      'ifc_already=ok; HttpOnly; Secure; SameSite=Strict; Path=/api/identity/trpc; Max-Age=60',
+    ]);
+    for (const line of login.setCookie) assert.doesNotMatch(line, /;\s*Domain=/i, 'host-only ownership preserved');
+
+    const logout = await ask('/api/identity/trpc/auth.logout', 'beta.intafaced.com');
+    assert.equal(logout.status, 200);
+    assert.deepEqual(logout.setCookie, [
+      'ifc_rt=; HttpOnly; SameSite=Strict; Path=/api/identity/trpc/auth.refresh; Max-Age=0; Secure',
+      'ifc_rt=; HttpOnly; SameSite=Strict; Path=/api/identity/trpc/auth.logout; Max-Age=0; Secure',
+    ]);
+
+    const loopback = await ask('/api/identity/trpc/auth.refresh', '127.0.0.1:6211');
+    assert.equal(loopback.status, 200);
+    assert.deepEqual(loopback.setCookie, loginCookies, 'loopback HTTP keeps upstream Set-Cookie attributes unchanged');
+  } finally {
+    front.close();
+    upstream.close();
+  }
+});
+
+// Catches: the beta's own update going live (status "updating") stops the app, an open tab's auth.refresh then
+// finds nothing on the upstream port, and the front filed that declared hold as a tester's identity failure (#16069).
+test('an identity call the app drops while a hold is declared is not a tester failure; outside a hold it still is (#16069)', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const http = await import('node:http');
+  const { frontApp, FRONT_EVENT } = await import('./beta-front.mjs');
+  const { readFrontEvents } = await import('./beta-testers.mjs');
+  const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
+  const gone = http.createServer();
+  const deadPort = await listen(gone);
+  await new Promise((resolve) => gone.close(resolve));
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const refreshOn = async (state) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-hold-'));
+    const eventsFile = path.join(dir, 'front-events.log');
+    const statusFile = path.join(dir, 'status.json');
+    fs.writeFileSync(statusFile, JSON.stringify(state));
+    const front = frontApp({ upstream: deadPort, dir, statusFile, cacheMs: 0, eventsFile, seenFile: path.join(dir, 'seen.json') });
+    const port = await listen(front);
+    try {
+      const status = await new Promise((resolve, reject) => {
+        const r = http.request(
+          {
+            host: '127.0.0.1',
+            port,
+            method: 'POST',
+            path: '/api/identity/trpc/auth.refresh',
+            headers: {
+              host: 'beta.intafaced.com',
+              'content-type': 'application/json',
+              'content-length': 2,
+              cookie: `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}`,
+            },
+          },
+          (res) => {
+            res.resume();
+            res.on('end', () => resolve(res.statusCode));
+          },
+        );
+        r.on('error', reject);
+        r.end('{}');
+      });
+      return { status, events: fs.existsSync(eventsFile) ? readFrontEvents(eventsFile) : [] };
+    } finally {
+      front.close();
+    }
+  };
+  const updating = await refreshOn({ state: 'updating', phase: 'going-live', since: '2026-12-17T20:12:12Z' });
+  assert.equal(updating.status, 502);
+  assert.deepEqual(updating.events, [], 'the update going live is the hold, not a tester failure');
+  const down = await refreshOn({ state: 'down', at: '2026-12-17T20:12:12Z' });
+  assert.deepEqual(down.events, [], 'the beta down is the hold, not a tester failure');
+  const up = await refreshOn({ state: 'up' });
+  assert.equal(up.status, 502);
+  assert.deepEqual(
+    up.events.map(({ time: _t, ...e }) => e),
+    [
+      {
+        msg: FRONT_EVENT.identity,
+        viewer: viewerToken('alice@gmail.com'),
+        call: 'auth.refresh',
+        status: 502,
+        code: 'beta.app_unreachable',
+      },
+    ],
+    'an app unreachable while the beta says it is up is still a tester failure',
+  );
 });

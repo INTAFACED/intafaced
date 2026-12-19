@@ -137,6 +137,10 @@ function restart(entry: Entry) {
   start(entry);
 }
 
+export function reloadAllVenueReads() {
+  for (const entry of entries.values()) restart(entry);
+}
+
 export function reloadVenueReads(...keys: string[]) {
   for (const key of keys) {
     const entry = entries.get(key);

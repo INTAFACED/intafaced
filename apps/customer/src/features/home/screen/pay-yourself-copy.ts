@@ -11,6 +11,8 @@ export const payYourselfCopy = defineCopy('home.payYourself', {
   partNotCounted: 'Couldn’t be read right now, so not counted.',
   spendableNote:
     'Only money that is yours to spend today: your partner balance, what the venue lets you withdraw, and stablecoins in your wallet.',
+  spendableValuationUnavailable:
+    'Portfolio valuation prices are unavailable. These cash totals are reported directly by each source (USD and stablecoins at 1:1 par), independent of portfolio prices.',
   partPartner: 'At {name}',
   partPartnerUnnamed: 'your partner account',
   partVenue: 'Withdrawable on {name}',
@@ -134,5 +136,4 @@ export const payYourselfCopy = defineCopy('home.payYourself', {
   fromWalletPartnerFee: 'Partner fee',
   fromWalletSend: 'Send from your wallet',
   fromWalletNone: 'Nothing has arrived at this address yet.',
-  TEST: 'TEST',
 });

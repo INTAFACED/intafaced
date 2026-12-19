@@ -1,0 +1,74 @@
+import type { KeyboardEvent, ReactNode } from 'react';
+import { Button } from '@intafaced/ui/lit';
+import { Sheet } from '@intafaced/ui/lit/templates';
+import type { SendReview } from './use-send-review';
+import { AsOfLine } from './VenueKit';
+import { venueCopy } from './venue-copy';
+
+const aHeldKeyPressesNothing = (e: KeyboardEvent) => {
+  if (e.repeat) e.preventDefault();
+};
+
+export function SendReviewSheet<A, T>({
+  review,
+  testId,
+  title,
+  confirmLabel,
+  asOf,
+  note,
+  children,
+}: {
+  review: SendReview<A, T>;
+  testId: string;
+  title: string;
+  confirmLabel: string;
+  asOf: string | null;
+  note?: string;
+  children: ReactNode;
+}) {
+  const { t } = venueCopy.useCopy();
+  const checking = review.stage === 'checking';
+  return (
+    <Sheet
+      open
+      title={title}
+      onClose={review.close}
+      closeButton={false}
+      testId={testId}
+      footer={
+        <>
+          <Button tone="secondary" data-autofocus="" onKeyDown={aHeldKeyPressesNothing} onClick={review.close}>
+            {t('Cancel')}
+          </Button>
+          <Button
+            tone="primary"
+            busy={checking}
+            disabled={!review.armed}
+            onKeyDown={aHeldKeyPressesNothing}
+            onClick={() => void review.confirm()}
+          >
+            {confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      <div className="lt-stack">
+        {review.changed ? (
+          <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-changed">
+            {t('Review changed')}
+          </p>
+        ) : null}
+        {review.problem ? (
+          <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-problem">
+            {review.problem}
+          </p>
+        ) : null}
+        {children}
+        <div className="lt-stack-tight">
+          <p className="lt-hint">{note ?? t('Review sends nothing')}</p>
+          <AsOfLine asOf={asOf} />
+        </div>
+      </div>
+    </Sheet>
+  );
+}

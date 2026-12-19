@@ -21,7 +21,7 @@ import { createTradeApi, isTerminalOrder, ORDER_TRADES_LIMIT, type Order, type O
 import { orderReason } from './order-reason';
 import { fillsAverage, orderTrigger, type Slippage } from './order-trigger';
 import { ordersCopy, type OrdersT } from './orders-copy';
-import { OrderPageFrame, SignedOut, WaitingRows } from './orders-parts';
+import { EmptyFills, OrderPageFrame, SignedOut, WaitingRows } from './orders-parts';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Read<T> = { status: 'loading' } | { status: 'failed'; failure: Refusal } | { status: 'ready'; data: T };
@@ -376,7 +376,7 @@ export function OrderDetailRoom({ orderId }: { orderId: string }) {
           {fills.status === 'failed' ? <p role="alert">{t('fillsFailed')}</p> : null}
           {fills.status === 'ready' ? (
             fills.data.length === 0 ? (
-              <p>{t('fillsNone')}</p>
+              <EmptyFills filled={o.filled} />
             ) : (
               <>
                 <ul className="lt-disclosure">

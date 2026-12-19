@@ -27,6 +27,8 @@ import {
   sameFailure,
   kindOfLine,
   mainsOwn,
+  failsAtRandom,
+  asideOfArtifact,
   trackingIssue,
   redKinds,
   kindTitle,
@@ -1862,7 +1864,7 @@ test('recheckTargets: only pull requests with auto-merge armed are re-sealed; ar
 
 test('merge-seal.yml: arming runs the seal afresh, in a group of its own, so one armed after its inputs finished is sealed', () => {
   const text = readFileSync('.github/workflows/merge-seal.yml', 'utf8');
-  assert.match(text, /\n    types: \[opened, synchronize, reopened, edited, auto_merge_enabled\]\n/);
+  assert.match(text, /\n    types: \[opened, synchronize, reopened, ready_for_review, edited, auto_merge_enabled\]\n/);
   assert.match(
     text,
     /\(github\.event\.action != 'edited' && github\.event\.action != 'auto_merge_enabled'\) \|\| github\.event\.changes\.base/,
@@ -1960,7 +1962,7 @@ function sealJobSkipProblems(text) {
 
 test('review 7552-R1: merge-seal.yml seals a pull request retargeted to main (edited, base change only)', () => {
   const text = readFileSync(new URL('../../.github/workflows/merge-seal.yml', import.meta.url), 'utf8');
-  assert.match(text, /types: \[opened, synchronize, reopened, edited, auto_merge_enabled\]/);
+  assert.match(text, /types: \[opened, synchronize, reopened, ready_for_review, edited, auto_merge_enabled\]/);
   assert.deepEqual(sealJobSkipProblems(text), []);
   assert.match(
     sealJobSkipProblems(text.replace(/name: \$\{\{ \(github\.run_attempt[^\n]*\n/, 'name: CI merge seal\n')).join(),
@@ -2149,6 +2151,22 @@ test('#4332 sealNow: a draft with no verdict on its head waits with no job while
   );
   assert.match(sealNow({ files, headCi, going: [], appOnly: true, draft: true }).why, /gh pr ready/);
   assert.equal(sealNow({ files, headCi, going: ['CI run 1 (in_progress)'], appOnly: true, draft: true }).now, false);
+  assert.equal(
+    sealNow({ files, headCi, going: ['CI run 1 (in_progress)'], appOnly: true, draft: true }).open,
+    false,
+    'waiting draft opens no App check',
+  );
+  assert.equal(sealNow({ files, headCi, going: ['CI run 1 (in_progress)'], appOnly: true, draft: false }).now, false);
+  assert.equal(
+    sealNow({ files, headCi, going: ['CI run 1 (in_progress)'], appOnly: true, draft: false }).open,
+    true,
+    'waiting ready PR opens pending App check',
+  );
+  assert.equal(
+    sealNow({ files, headCi, going: [], red: ['CI run 1: failure'], appOnly: true, draft: false }).open,
+    false,
+    'already-red PR opens no pending check',
+  );
   assert.equal(sealNow({ files, headCi, going: [], appOnly: true, draft: true, verdict: true }).now, true, 'a verdict to re-judge');
   assert.equal(sealNow({ files, headCi, going: [], appOnly: true, draft: false }).now, true, 'ready');
   assert.equal(sealNow({ files, headCi, going: [], appOnly: false, draft: true }).now, true, 'not the App alone');
@@ -3602,6 +3620,89 @@ test("main's own sealPull planted: main's newest run outside the head's history 
   assert.equal(broken.ok, false, 'unreadable issues fail closed');
 });
 
+const aside = (over = {}) => [
+  { step: 'J-wallet-05#3', since: 41, until: '2026-12-25T00:00:00.000Z', active: true, state: 'passed', ...over },
+];
+
+// Catches: a step that fails at random stopping a pull request that has nothing to do with it, or a real break, a money step or an old entry let through as random.
+test('a step main set aside for failing at random stops no pull request outside its journey, for as long as main sets it aside', () => {
+  const now = Date.parse('2026-12-20T00:00:00Z');
+  const away = { ...area([], ['services/svc-bank/src/main.ts']), shared: false };
+  const go = (over = {}) =>
+    failsAtRandom({ blocking: redW, latest: { ...mainRef({ red: new Map() }), aside: aside() }, touches: away, now, ...over });
+  const ok = go();
+  assert.deepEqual(ok.blocking, []);
+  assert.match(ok.passed[0].why, /fails at random on main too: set aside there since run 41, until 2026-12-25T00:00:00.000Z/);
+  assert.deepEqual(
+    go({ blocking: [{ ...redW[0], own: true, kind: 'failed' }] }).blocking,
+    [],
+    "a proven step in the pull request's own run",
+  );
+  const held = {
+    'a money step': { blocking: [{ ...redW[0], money: true }] },
+    'a step with no money mark read': { blocking: [{ step: redW[0].step, why: redW[0].why }] },
+    'a step that never ran': { blocking: [{ ...redW[0], own: true, kind: 'missing' }] },
+    'past its 7 days': { now: Date.parse('2026-12-25T00:00:01Z') },
+    'no longer active on main': { latest: { ...mainRef(), aside: aside({ active: false }) } },
+    'no end date': { latest: { ...mainRef(), aside: aside({ until: undefined }) } },
+    'another step set aside': { latest: { ...mainRef(), aside: aside({ step: 'J-wallet-05#4' }) } },
+    'no main run': { latest: null },
+    'a main run with unreadable inputs': { latest: { ...mainRef({ problems: ['x'] }), aside: aside() } },
+    'the pull request touches its journey': { touches: { ...area(['J-wallet-05'], []), shared: false } },
+    'a test file the shards read': { touches: { ...area([], ['apps/customer/tests/real-app/helpers/login.mjs']), shared: false } },
+    'shared setup': { touches: { ...away, shared: true } },
+  };
+  for (const [why, over] of Object.entries(held)) assert.equal(go(over).blocking.length, 1, why);
+});
+
+// Catches: a list a pull request wrote itself, or one main could not finish, excusing a failure.
+test("the set-aside list is read only from a finished run on main's own branch", () => {
+  const read = (list) => asideOfArtifact('z', () => JSON.stringify(list));
+  const main = { ref: 'refs/heads/main', steps: aside() };
+  assert.deepEqual(read(main), aside());
+  for (const bad of [{ ...main, ref: 'refs/pull/7/merge' }, { ...main, incomplete: true }, { ...main, steps: null }, null])
+    assert.deepEqual(read(bad), []);
+  assert.deepEqual(
+    asideOfArtifact('z', () => {
+      throw new Error('unzip: 11');
+    }),
+    [],
+  );
+});
+
+// Catches: the seal reading the set-aside list from the pull request's own run, or never reading main's.
+test("sealPull planted: a random failure main set aside lets an unrelated pull request merge; the pull request's own list never does", async () => {
+  const until = '2126-01-01T00:00:00.000Z';
+  const seal = ({ files = ['services/svc-bank/src/main.ts'], onMain = aside({ until }), own = [], newest = { ...clean, lastPass: {} } }) =>
+    sealPull({
+      repo: REPO,
+      number: 7,
+      sha: HEAD,
+      io: {
+        pull: async () => ({ state: 'open', head: { sha: HEAD }, base: { sha: MAIN_SHA }, title: 'svc-bank: a fix', body: '' }),
+        runs: async () => [run(1)],
+        reportOf: reports({
+          1: { ...fullRep, ran: ['J-bank-13.pw.mjs', 'J-wallet-05.pw.mjs', ...CANARY], aside: own },
+          50: { ...fullRep, aside: [] },
+          60: { ...fullRep, aside: onMain },
+        }),
+        files: async () => files,
+        text: async () => 'test(`${J} #1 opens`, async () => {}); test(`${J} #3 sends`, async () => {});',
+        verdictOf: async (_rep, r) => (r.id === 60 ? newest : r.id === 50 ? { ...clean, lastPass: {} } : dirty),
+        mainRuns: async () => [mainRun(50), mainRun(60, { head_sha: NEW_MAIN, created_at: '2026-11-12T10:00:00Z' })],
+        contains: async (sha, head) => sha === MAIN_SHA && head === HEAD,
+        mergeBase: async () => MAIN_SHA,
+        rangeOf: async () => ({ files: [], commits: 0, short: false }),
+      },
+    });
+  const ok = await seal({});
+  assert.equal(ok.ok, true, ok.lines.join('\n'));
+  assert.match(ok.lines.join('\n'), /J-wallet-05#3 is red on this head and inherited: it fails at random on main too/);
+  assert.equal((await seal({ onMain: [] })).ok, false, 'not set aside on main');
+  assert.equal((await seal({ onMain: [], own: aside({ until }) })).ok, false, "the pull request's own run says so, main doesn't");
+  assert.equal((await seal({ files: ['apps/customer/tests/real-app/J-wallet-05.pw.mjs'] })).ok, false, 'its own test changed');
+});
+
 test("sealPull judges tooling by the head's tree, as the run's planner picks: unreached runs none; reached, unscanned or a failed scan keep the bounded set", async () => {
   const seen = [];
   const io = (toolingReach) => ({
@@ -3765,6 +3866,7 @@ test("moneyAt reads the money rule a checkout holds, as rootInputs does (the sea
   const text = async (p) => readFileSync(at(p), 'utf8');
   const here = rootInputs(root).money;
   assert.deepEqual(await moneyAt({ list, blobs, text }), here);
+  const withoutMarks = async (p) => JSON.stringify(JSON.parse(await text(p)), (k, v) => (k === 'money' ? undefined : v));
   const admin = (has) => async (paths) => {
     const m = await blobs(paths);
     const pkg = JSON.parse(m.get('apps/admin/package.json'));
@@ -3774,8 +3876,8 @@ test("moneyAt reads the money rule a checkout holds, as rootInputs does (the sea
     m.set('apps/admin/package.json', JSON.stringify(pkg));
     return m;
   };
-  const withIt = await moneyAt({ list, blobs: admin(true), text });
-  const without = await moneyAt({ list, blobs: admin(false), text });
+  const withIt = await moneyAt({ list, blobs: admin(true), text: withoutMarks });
+  const without = await moneyAt({ list, blobs: admin(false), text: withoutMarks });
   const moved = Object.keys(withIt).filter((k) => withIt[k] !== without[k]);
   assert.ok(moved.length > 0 && moved.every((k) => withIt[k] && !without[k]), 'the admin manifest is read');
   await assert.rejects(moneyAt({ list, blobs, text: async () => null }), /journeys\.json could not be read/);
@@ -4276,6 +4378,102 @@ test('earlierReports: an earlier attempt whose artifact holds no report.json rep
   }
 });
 
+const emptyAttemptRun = () => {
+  const run = { id: 50376672919, run_attempt: 3, run_started_at: '2026-12-18T20:22:28Z' };
+  const starts = { 1: '2026-12-18T19:56:50Z', 2: '2026-12-18T19:59:09Z' };
+  const left = { id: 17265371763, name: 'real-app-journeys', created_at: '2026-12-18T20:35:57Z', expired: false };
+  const job = (name, conclusion, started_at, steps = []) => ({ name, status: 'completed', conclusion, started_at, steps });
+  const keep = [
+    { name: 'The run decided what it runs', conclusion: 'failure' },
+    { name: 'Red when a shard was red or sent no report', conclusion: 'failure' },
+    { name: 'Keep the report', conclusion: 'success' },
+  ];
+  const answer = (jobs) => async (url) => {
+    const u = String(url);
+    const k = u.match(/\/attempts\/(\d+)(\/jobs)?/);
+    if (k && !k[2]) return Response.json({ run_started_at: starts[k[1]] });
+    if (k) return Response.json({ total_count: jobs[k[1]].length, jobs: jobs[k[1]] });
+    if (u.includes('/artifacts?')) return Response.json({ total_count: 1, artifacts: [left] });
+    return new Response('{"message":"Not Found"}', { status: 404 });
+  };
+  const withFetch = async (jobs, fn) => {
+    const real = globalThis.fetch;
+    globalThis.fetch = answer(jobs);
+    try {
+      return await fn();
+    } finally {
+      globalThis.fetch = real;
+    }
+  };
+  return { run, starts, job, keep, withFetch };
+};
+
+// Catches: the seal failing closed on a passing head because an earlier attempt died before any shard ran (run 50376672919's attempts 1 and 2 failed at checkout in a GitHub outage, yet its report job kept a report); only the attempt's job shape tells this apart, which no type or lint sees.
+test('earlierReports: an earlier attempt that ran no journeys shard holds no report, so it cannot fail the seal (run 50376672919)', async () => {
+  const { makeIo, keptReport } = await import('./journey-seal.mjs');
+  const { run, starts, job, keep, withFetch } = emptyAttemptRun();
+  const deadAttempt = (t0, t1) => [
+    job("Stop this pull request's superseded runs", 'failure', t0),
+    job('What this run runs', 'failure', t0),
+    job('Real-app journeys', 'failure', t1, keep),
+    job('Build the stack once', 'skipped', t1),
+    job('Journeys (shard ${{ matrix.shard }} of ${{ strategy.job-total }})', 'skipped', t1),
+    job('Drop the seeded stack', 'skipped', t1),
+  ];
+  const dead = {
+    1: deadAttempt('2026-12-18T19:56:52Z', '2026-12-18T19:57:51Z'),
+    2: deadAttempt('2026-12-18T19:59:14Z', '2026-12-18T20:00:07Z'),
+  };
+  assert.deepEqual(
+    await withFetch(dead, () => makeIo(REPO, 'x').earlierReports(run)),
+    [],
+    'attempts that ran no shard hold no report to lose',
+  );
+  const from = starts[1];
+  const report = job('Real-app journeys', 'failure', '2026-12-18T19:57:51Z', keep);
+  assert.equal(keptReport([job('What this run runs', 'failure', from), report], from), false, 'touch failed and no shard is listed');
+  assert.equal(
+    keptReport([job('What this run runs', 'success', from), job('Journeys (shard 1 of 4)', 'skipped', from), report], from),
+    false,
+    'every shard skipped',
+  );
+});
+
+// Catches: a loosened empty-attempt rule letting an attempt whose shards ran, and whose report a later attempt replaced, pass the seal unread, so a red journey there would be hidden.
+test('earlierReports: an earlier attempt whose shards ran and whose report artifact is gone still fails closed (run 50376672919)', async () => {
+  const { makeIo, keptReport } = await import('./journey-seal.mjs');
+  const { run, starts, job, keep, withFetch } = emptyAttemptRun();
+  const ranAttempt = (t0, t1, shard) => [
+    job('What this run runs', 'success', t0),
+    job('Build the stack once', 'success', t0),
+    job('Journeys (shard 1 of 4)', shard, t0),
+    job('Journeys (shard 2 of 4)', 'success', t0),
+    job('Real-app journeys', 'failure', t1, keep),
+  ];
+  const ran = {
+    1: ranAttempt('2026-12-18T19:56:52Z', '2026-12-18T19:58:30Z', 'failure'),
+    2: ranAttempt('2026-12-18T19:59:14Z', '2026-12-18T20:20:00Z', 'success'),
+  };
+  const got = await withFetch(ran, () => makeIo(REPO, 'x').earlierReports(run));
+  assert.deepEqual(
+    got.map((e) => e.attempt),
+    [1, 2],
+  );
+  for (const e of got) assert.match(e.error, /kept a report, but no real-app-journeys artifact of it is left/);
+  const from = starts[1];
+  const report = job('Real-app journeys', 'failure', '2026-12-18T19:57:51Z', keep);
+  assert.equal(
+    keptReport(
+      [job('What this run runs', 'failure', from), job('Journeys (shard 1 of 4)', 'success', '2026-12-18T19:00:00Z'), report],
+      from,
+    ),
+    true,
+    'a shard carried over from an earlier attempt still ran, so a lost report fails closed',
+  );
+  assert.equal(keptReport([job('What this run runs', null, from), report], from), true, 'a touch job not yet ended proves nothing');
+  assert.equal(keptReport([report], from), true, 'no touch or shard job listed still fails closed');
+});
+
 test('waitInputs: a poll GitHub could not answer counts as waiting; a refusal stops at once (#12878)', async () => {
   const { waitInputs, httpError, unanswered, getTried, WAIT_POLLS } = await import('./journey-seal.mjs');
   const SHA = 'a'.repeat(40);
@@ -4764,13 +4962,13 @@ test('sealPull blocks stale-main crossing PRs (#4834 #15134->#15315, #15322->#15
   };
 
   assert.ok(
-    staleCrossing(['apps/customer/render-record/agents__new.html'], ['apps/customer/src/app/Shell.tsx'], map).some((r) =>
+    staleCrossing(['apps/customer/render-record/agents__new.html'], ['apps/customer/src/app/Shell.tsx']).some((r) =>
       r.includes('shell-vs-render-record'),
     ),
     '#4834 #15134 -> #15315: shared shell change on main crosses even a brand-new render-record file',
   );
   assert.ok(
-    staleCrossing(['packages/ui/src/Button.tsx'], ['apps/customer/render-record/agents.html'], map).some((r) =>
+    staleCrossing(['packages/ui/src/Button.tsx'], ['apps/customer/render-record/agents.html']).some((r) =>
       r.includes('shell-vs-render-record'),
     ),
     '#4834 reverse order: PR shell/kit change crosses intervening render-record on main',
@@ -4779,7 +4977,6 @@ test('sealPull blocks stale-main crossing PRs (#4834 #15134->#15315, #15322->#15
     staleCrossing(
       ['apps/customer/render-record/money__move.html', 'apps/customer/src/features/money/screen/MoneyRoom.tsx'],
       ['apps/customer/src/features/money/screen/MoneyRoom.tsx'],
-      map,
     ).some((r) => r.includes('same-file')),
     '#4834 #15322 -> #15318: same file and domain caught',
   );
@@ -4787,31 +4984,67 @@ test('sealPull blocks stale-main crossing PRs (#4834 #15134->#15315, #15322->#15
     staleCrossing(
       ['apps/customer/src/features/trade/screen/futures/VenueBlotter.tsx'],
       ['apps/customer/src/features/trade/screen/perps/DeskMarkets.tsx'],
-      map,
     ).some((r) => r.includes('same-domain')),
     'CI auto-revert #15180: same feature domain on stale main caught',
   );
   assert.ok(
-    staleCrossing(['services/svc-wallet/src/send.ts'], ['crates/svc-wallet/src/lib.rs'], map).some((r) =>
+    staleCrossing(['services/svc-wallet/src/send.ts'], ['crates/svc-wallet/src/lib.rs']).some((r) =>
       r.includes('same-domain(services/svc-wallet)'),
     ),
     'crates/svc-* normalizes to services/svc-*',
   );
   assert.ok(
-    staleCrossing(['apps/customer/src/screens/trade/perps/DeskChartSettings.tsx'], ['packages/contracts/src/index.ts'], map).length === 0,
+    staleCrossing(['apps/customer/src/screens/trade/perps/DeskChartSettings.tsx'], ['packages/contracts/src/index.ts']).length === 0,
     'unrelated unmapped screen and package stay disjoint when map has no overlap',
   );
   assert.deepEqual(
     staleCrossing(
       ['apps/customer/src/features/coin/CoinPage.tsx', 'apps/customer/render-record/coin.html'],
       ['apps/customer/src/features/status/StatusPage.tsx', 'apps/customer/render-record/status.html'],
-      map,
     ),
     [],
     'disjoint feature screens with their own recordings do not cross',
   );
   assert.deepEqual(
-    staleCrossing(['services/svc-wallet/src/send.ts'], ['README.md', 'tooling/ci/journey-seal.mjs', '.github/workflows/ci.yml'], map),
+    staleCrossing(
+      ['services/svc-identity/src/index.ts', 'services/svc-identity/drizzle/1_x.sql'],
+      ['services/svc-pay/src/index.ts', 'services/svc-pay/src/rails/evm-chain.ts', 'services/svc-pay/drizzle/2_y.sql'],
+    ),
+    [],
+    'two services that every journey starts do not cross by that alone',
+  );
+  for (const [code, under] of [
+    ['services/svc-pay/src/index.ts', 'packages/contracts/src/identity.ts'],
+    ['services/svc-pay/src/index.ts', 'packages/ledger-client/src/index.ts'],
+    ['crates/svc-bank/src/lib.rs', 'packages/ledger-client/src/index.ts'],
+    ['services/svc-pay/src/index.ts', 'crates/svc-ledger/src/lib.rs'],
+    ['crates/svc-bank/src/lib.rs', 'crates/service-kit/src/lib.rs'],
+    ['services/svc-pay/src/index.ts', 'packages/market-data/src/index.ts'],
+  ])
+    for (const [pr, main] of [
+      [code, under],
+      [under, code],
+    ])
+      assert.match(
+        staleCrossing([pr], [main]).join(),
+        /^depends\(/,
+        `${code} was proven on the old ${under}, so it is proven again once that changes, whichever side changed it`,
+      );
+  assert.deepEqual(
+    staleCrossing(['services/svc-support/src/index.ts'], ['crates/svc-ledger/src/lib.rs']),
+    [],
+    'a service that never reaches the ledger does not cross it',
+  );
+  assert.match(
+    staleCrossing(
+      ['services/svc-identity/src/index.ts', 'packages/contracts/src/identity.ts'],
+      ['services/svc-pay/src/index.ts', 'packages/contracts/src/pay.ts'],
+    ).join(),
+    /same-domain\(packages\/contracts\)/,
+    'two changes to the shared contracts still cross',
+  );
+  assert.deepEqual(
+    staleCrossing(['services/svc-wallet/src/send.ts'], ['README.md', 'tooling/ci/journey-seal.mjs', '.github/workflows/ci.yml']),
     [],
     'docs and CI changes on main never cross runtime PRs',
   );

@@ -36,7 +36,7 @@ import { readKernelStart } from '../scripts/local-test-state.mjs';
 const OLD = 'a'.repeat(40);
 const CEILING = 400;
 const settingsFor = (ceiling) =>
-  `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_DESK_OUTSIDE_SOURCES=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_CUSTODY_LAYER=off LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600 LOCAL_STACK_WS_MAX_CONNECTIONS=1000 LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS=1000 LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS=86400 LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS=test`;
+  `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_DESK_OUTSIDE_SOURCES=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_HOSTS=off LOCAL_STACK_SUPPORT_OFFICIAL_CHANNELS=off LOCAL_STACK_SUPPORT_MULE_POLICY=off LOCAL_STACK_TRADE_DEVELOPER_HOSTS=off LOCAL_STACK_TRADE_DEVELOPER_REGIONAL_RULE=off LOCAL_STACK_TRADE_DEVELOPER_DATA_TERMS=off LOCAL_STACK_TRADE_DEVELOPER_BOT_POLICY=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_CUSTODY_LAYER=off LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600 LOCAL_STACK_WS_MAX_CONNECTIONS=1000 LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS=1000 LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS=86400 LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS=test`;
 const SETTINGS = settingsFor(CEILING);
 const NEW = 'b'.repeat(40);
 const THIRD = 'c'.repeat(40);
@@ -645,6 +645,19 @@ test('#14660: run 21298 over a build whose money steps passed is refused, naming
   assert.equal(gateOver(SHA_21298).gate.ok, true, 'the build served itself');
 });
 
+// Catches: the first run on main that leaves hidden screens' tests for the night refuses every new build, so the beta stops
+// updating (run 29514, 312 steps, 18 Dec 2026); a step the run did run and lose must still hold it.
+test('#16127: a money step whose test waits for the night run is not lost, one that ran and failed is', () => {
+  const over = (leftForNight) => {
+    const target = history([[RUN_21298, ['J-agents-21#2']]]);
+    target.runs[RUN_21298.id].leftForNight = leftForNight;
+    const served = history([[RUN_PASSED, ['J-agents-21#2', 'J-agents-21#3']]]);
+    return gateOver(SHA_PASSED, { histories: { [RUN_21298.id]: target, [RUN_PASSED.id]: served } }).gate;
+  };
+  assert.equal(over(['J-agents-21#3']).ok, true, over(['J-agents-21#3']).why);
+  assert.deepEqual(over(['J-agents-21#1']).lost, ['J-agents-21#3']);
+});
+
 test('#14660: a target nothing judged is refused; a served build with no run at all is no reason to stay; unread passes refuse', () => {
   assert.match(
     gateOver(SHA_PASSED, { runsBySha: { [SHA_PASSED]: RUN_PASSED } }).gate.why,
@@ -716,8 +729,10 @@ test('#14660: `back` and `keep` to a commit that loses a money step are refused:
   assert.match(fs.readFileSync(other.log, 'utf8'), /keep to ccccccccc is refused/);
 });
 
-const invite = (paths) =>
+const invite = (paths, used = '2026-11-23T08:30:00Z') => {
   fs.writeFileSync(paths.invited, JSON.stringify({ kind: 'intafaced-beta-invited', tokens: { tester1: '2026-11-22T10:00:00Z' } }));
+  fs.writeFileSync(paths.seen, JSON.stringify({ tokens: { tester1: used } }));
+};
 const steps = (seen) => seen.map((s) => s.step);
 
 test('moveDue: nobody invited follows main; with testers, main moves once a day at the slot, or when asked', () => {
@@ -729,10 +744,10 @@ test('moveDue: nobody invited follows main; with testers, main moves once a day 
   assert.match(moveDue({ testers: 0, now, updatedAt: '2026-11-23T08:59:00Z' }).why, /nobody is invited/);
   const held = moveDue({ testers: 2, now, updatedAt: '2026-11-23T06:00:00Z' });
   assert.equal(held.due, false);
-  assert.match(held.why, /2 invited testers seen in the last 24 hours: main waits for the daily slot at 20:00 UTC/);
+  assert.match(held.why, /2 invited testers used the app in the last hour: main waits for the daily slot at 20:00 UTC/);
   const stale = moveDue({ testers: 0, invited: 1, now, updatedAt: '2026-11-23T08:59:00Z' });
-  assert.equal(stale.due, true, 'invited, but nobody seen in the last 24 hours (#11046)');
-  assert.match(stale.why, /with each merge: 1 invited, none seen in the last 24 hours/);
+  assert.equal(stale.due, true, 'invited, but nobody used the app in the last hour (#11046)');
+  assert.match(stale.why, /with each merge: 1 invited, none used the app in the last hour/);
   assert.equal(moveDue({ testers: 2, now, updatedAt: '2026-11-22T19:59:00Z' }).due, true, 'not moved since the last slot');
   assert.match(moveDue({ testers: 2, now, updatedAt: '2026-11-22T19:59:00Z' }).why, /the daily slot/);
   assert.equal(moveDue({ testers: 2, now, updatedAt: '2026-11-23T06:00:00Z', asked: true }).due, true);
@@ -759,22 +774,22 @@ test('with testers on, a merge between slots does not reach them: the stack stay
   assert.equal(end.sha, OLD);
   assert.equal(end.mainAt, NEW);
   assert.equal(end.upSince, '2026-11-23T06:05:00Z', 'no restart, so no tab reloads');
-  assert.match(end.why, /1 invited tester seen in the last 24 hours: main waits for the daily slot at 20:00 UTC/);
+  assert.match(end.why, /1 invited tester used the app in the last hour: main waits for the daily slot at 20:00 UTC/);
   assert.match(
     statusLine(readStatus(paths)),
-    /^up: serves aaaaaaaaa; main is at bbbbbbbbb; 1 invited tester seen in the last 24 hours: main waits/,
+    /^up: serves aaaaaaaaa; main is at bbbbbbbbb; 1 invited tester used the app in the last hour: main waits/,
   );
 });
 
-test('a viewer last seen 25 hours ago holds nothing: the beta moves with the merge (#11046)', async () => {
+test('a tester who last used the app two hours ago holds nothing: the beta moves with the merge (#11046)', async () => {
   const paths = home();
-  fs.writeFileSync(paths.invited, JSON.stringify({ kind: 'intafaced-beta-invited', tokens: { tester1: '2026-11-22T08:00:00Z' } }));
+  invite(paths, '2026-11-23T07:00:00Z');
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
   const { io, seen } = fakes(paths);
   const end = await round(paths, io);
   assert.ok(steps(seen).includes('checkout'), 'the checkout moves to main');
   assert.equal(end.sha, NEW);
-  assert.match(end.why, /moved to main bbbbbbbbb with each merge: 1 invited, none seen in the last 24 hours/);
+  assert.match(end.why, /moved to main bbbbbbbbb with each merge: 1 invited, none used the app in the last hour/);
 });
 
 test('with testers on, the first round after the daily slot moves to main', async () => {

@@ -57,7 +57,7 @@ export function VerificationLadder({
     );
   if (resource.status === 'failed')
     return (
-      <Panel title={t('title')} headingId="verification-ladder-title">
+      <Panel surface="ledger" title={t('title')} headingId="verification-ladder-title">
         <PLine>
           <Copy k="failedTitle" />
         </PLine>
@@ -110,7 +110,7 @@ export function VerificationLadder({
     hours === null ? page.t('notStated') : hours === 1 ? page.t('hourOne') : page.t('hours', { hours: String(hours) });
   const next = ladder.levels.find((rung) => rank(rung.level) > rank(ladder.held));
   return (
-    <Panel title={t('title')} headingId="verification-ladder-title">
+    <Panel surface="ledger" title={t('title')} headingId="verification-ladder-title">
       <ul className="app-rows app-ladder">
         {ladder.levels.map((rung, i) => {
           const held = rank(rung.level) <= rank(ladder.held);

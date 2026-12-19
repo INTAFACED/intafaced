@@ -37,7 +37,12 @@ const readJsonOr = (file, fallback) => {
 };
 export const stackRecordsFile = (state) => path.join(state, 'run', 'processes.json');
 export const MAKER_RECORD = 'market-maker';
-export const STACK_START_SETTINGS = new Set(['LOCAL_STACK_CUSTODY_LAYER', 'LOCAL_STACK_TEST_MARKETS', 'LOCAL_STACK_VENUE_SIM_STRICT']);
+export const STACK_START_SETTINGS = new Set([
+  'LOCAL_STACK_CUSTODY_LAYER',
+  'LOCAL_STACK_TEST_MARKETS',
+  'LOCAL_STACK_VENUE_SIM_STRICT',
+  'LOCAL_STACK_CODE_REACH',
+]);
 const legacyMarketFile = (state) => path.join(state, 'run', 'market.json');
 
 export function stackRecords(state) {
@@ -253,8 +258,8 @@ export const HOME_SENDER_AMOUNT = '20';
 export const HOME_TRANSFER_AMOUNT = '5';
 export const HOME_VENUE_ASSET = 'USDC';
 export const HOME_VENUE_AMOUNT = '500';
-export const HOME_NOTICE_TITLE = 'TEST · This is a test build';
-export const HOME_NOTICE_BODY = 'TEST notice from the tester seed. Balances here are TEST funds, not real money.';
+export const HOME_NOTICE_TITLE = 'Practice build';
+export const HOME_NOTICE_BODY = 'A notice from the build seed. Balances here are practice funds, not real money.';
 export const HOME_NOTICE_DAYS = 30;
 
 /** LOCAL TEST sanctioned destination, not a real list (J-wallet-05 #2; local-stack-services/bank.mjs). */

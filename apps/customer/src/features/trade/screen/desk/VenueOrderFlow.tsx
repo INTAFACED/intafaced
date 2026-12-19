@@ -5,7 +5,7 @@ import type { ApiResult } from '../../../../shared/api';
 import type { Preferences } from '../../../../shared/preferences';
 import { useFreshAsOf, useVenueRead } from '../../venue/shared-read';
 import type { VenueMarket, VenueOrder } from '../../venue-api';
-import { TestMark, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
+import { VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
 import { ownerValue, useChartOwnerCounts } from '../../../charts';
 import { fmtAmount, fmtPct, fmtPrice } from './deps';
 import { flowCopy } from './order-flow-copy';
@@ -41,7 +41,6 @@ const working = (o: VenueOrder) => o.status === 'open' || o.status === 'partiall
 
 interface Props {
   market: VenueMarket;
-  test: boolean;
   openOrders: readonly VenueOrder[] | null;
   zone: Preferences['timeZone'];
   setting: DomSetting;
@@ -52,11 +51,11 @@ interface Props {
   oneClick: ReactNode;
   cancelOne: (order: VenueOrder) => Promise<CancelOutcome>;
   onCancelled: () => void;
+  reveal?: boolean;
 }
 
 export function VenueOrderFlow({
   market,
-  test,
   openOrders,
   zone,
   setting,
@@ -67,6 +66,7 @@ export function VenueOrderFlow({
   oneClick,
   cancelOne,
   onCancelled,
+  reveal = false,
 }: Props) {
   const venue = useVenueApi();
   const flow = useMemo(() => flowMarketOf(market), [market]);
@@ -117,7 +117,7 @@ export function VenueOrderFlow({
       onClose={onClose}
       instant={instant}
       oneClick={oneClick}
-      badge={<TestMark test={test} />}
+      reveal={reveal}
     />
   );
 }

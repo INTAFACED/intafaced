@@ -16,7 +16,7 @@ export type BookLadderProps = {
     amount: string;
     spread: string;
     last?: string;
-    pick?: (price: string) => string;
+    pick?: (price: string, side: BookSide, level: BookLevel) => string;
     pickLast?: (price: string) => string;
   };
   last?: string;
@@ -56,7 +56,7 @@ export function BookLadder({
               type="button"
               className="lt-book-pick"
               onClick={() => onPick(level.price, side)}
-              aria-label={labels.pick?.(formatPrice(level.price))}
+              aria-label={labels.pick?.(formatPrice(level.price), side, level)}
             >
               {formatPrice(level.price)}
             </button>
