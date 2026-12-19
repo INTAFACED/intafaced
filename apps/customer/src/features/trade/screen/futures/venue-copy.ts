@@ -358,6 +358,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Close review last figures':
     'The venue’s request limit still holds its reads, so this review is from the last figures, read at the time below, and its fees are not known.',
   'Closed positions': 'Closed positions',
+  'Trade history link': 'Every fill, with its fee and realised result, is in Trade history, which exports a CSV file.',
   'No recent orders': 'No orders.',
   'Recent orders': 'Recent orders',
   'Avg fill price': 'Avg fill price',

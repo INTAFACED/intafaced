@@ -1762,6 +1762,15 @@ dialog.app-sheet::backdrop {
     block-size: var(--app-row-1);
   }
 }
+@media (max-width: 1023.98px) {
+  .app-tradetab .app-gridtable tr[data-row]:first-child {
+    border-block-start: 0;
+    padding-block-start: 0;
+  }
+  .app-tradetab .app-gridtable td[data-phone='bottom'] {
+    text-align: end;
+  }
+}
 
 /* Money (/money): the proportion bar, the total's panel, the three places, each source's table */
 .app-split {

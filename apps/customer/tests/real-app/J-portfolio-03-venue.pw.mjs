@@ -1167,7 +1167,7 @@ test(`${J} #5 opens Trades on the launch model: one row per trade with price, to
   await connectWhenAsked(page, screen.locator(`[data-testid="money-act"][data-order="${multiOrder}"]`));
   await expect(page.getByRole('button', { name: 'Trades', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(activityRows(page)).toHaveCount(new Set(fills.map((f) => f.venueClientOrderId)).size, { timeout: 30_000 });
-  // One tap inside, "Every trade, fill by fill".
+  // One tap inside, "Trade history".
   await openTradeLines(page, '/money/activity?tab=trades');
   const section = page.getByTestId('money-venue-trades');
   await expect(section).toBeVisible({ timeout: 30_000 });

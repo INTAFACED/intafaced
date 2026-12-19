@@ -42,7 +42,7 @@ export async function openAccountLines(page, { connect = true } = {}) {
 export async function openTradeLines(page, href) {
   await page.goto(href);
   const sheet = await openActivityFilters(page);
-  await sheet.getByRole('link', { name: /^Every trade, fill by fill/ }).click();
+  await sheet.getByRole('link', { name: /^Trade history/ }).click();
   await expect(page).toHaveURL(/[?&]view=trades/);
 }
 

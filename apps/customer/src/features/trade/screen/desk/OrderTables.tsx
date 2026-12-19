@@ -442,10 +442,13 @@ export function FillsTable({
         data-part={of ? 'fill' : undefined}
         aria-current={isCurrent(fill.id) ? 'true' : undefined}
         ref={isCurrent(fill.id) ? currentRow : undefined}
+        data-row={activity ? '' : undefined}
       >
-        <td data-label={label?.time}>{dayTime(fill.timestamp, timeZone)}</td>
+        <td data-label={label?.time} data-phone={activity ? 'bottom' : undefined}>
+          {dayTime(fill.timestamp, timeZone)}
+        </td>
         {activity ? (
-          <td data-label={label?.trade}>
+          <td data-label={label?.trade} data-align="start" data-phone={activity ? 'name' : undefined}>
             <span className="lt-lines">
               <span data-testid="dk-trade-what" data-side={fill.side}>
                 {t(fill.side === 'buy' ? 'Bought {amount} {asset}' : 'Sold {amount} {asset}', { amount, asset: baseOf(fill.symbol) })}
@@ -465,7 +468,7 @@ export function FillsTable({
           {fmtPrice(fill.price, precision.tickOf(fill.symbol))}
         </td>
         {activity ? null : <td data-align="end">{amount}</td>}
-        <td data-align="end" data-label={label?.total}>
+        <td data-align="end" data-label={label?.total} data-phone={activity ? 'top' : undefined}>
           <span>
             {fmtAmount(fill.cost, { places: quotePlaces(quote), fixed: true })} <span className="lt-hint">{quote}</span>
           </span>
@@ -494,12 +497,17 @@ export function FillsTable({
     );
   };
   return (
-    <table data-testid="dk-table" className="lt-table" data-layout={layout}>
+    <table
+      data-testid="dk-table"
+      className={activity ? 'app-table app-gridtable' : 'lt-table'}
+      data-phone={activity ? 'line' : undefined}
+      data-layout={layout}
+    >
       <thead>
         <tr>
           <th>{t('Time')}</th>
           {activity ? (
-            <th>{t('Trade')}</th>
+            <th data-align="start">{t('Trade')}</th>
           ) : (
             <>
               <th>{t('Pair')}</th>
@@ -523,9 +531,11 @@ export function FillsTable({
               if (group.fills.length === 1) return [fillRow(first, null, typeWord)];
               const quote = quoteOf(first.symbol);
               const head = (
-                <tr key={`order:${group.order}`} data-part="order" data-order={group.order ?? undefined}>
-                  <td data-label={label?.time}>{dayTime(first.timestamp, timeZone)}</td>
-                  <td data-label={label?.trade}>
+                <tr key={`order:${group.order}`} data-part="order" data-order={group.order ?? undefined} data-row="">
+                  <td data-label={label?.time} data-phone="bottom">
+                    {dayTime(first.timestamp, timeZone)}
+                  </td>
+                  <td data-label={label?.trade} data-align="start" data-phone="name">
                     <span className="lt-stack">
                       <span data-testid="dk-trade-what" data-side={first.side}>
                         {t(first.side === 'buy' ? 'Bought {amount} {asset}' : 'Sold {amount} {asset}', {
@@ -544,7 +554,7 @@ export function FillsTable({
                   <td data-align="end" title={t('Average price')} data-label={label?.price}>
                     {group.average ? fmtPrice(group.average, precision.tickOf(first.symbol)) : '—'}
                   </td>
-                  <td data-align="end" data-label={label?.total}>
+                  <td data-align="end" data-label={label?.total} data-phone="top">
                     <span>
                       {fmtAmount(group.cost, { places: quotePlaces(quote), fixed: true })} <span className="lt-hint">{quote}</span>
                     </span>

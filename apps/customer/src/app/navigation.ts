@@ -116,7 +116,7 @@ export function searchRooms(query: string, mode: 'Personal' | 'Business', locale
   const found = rooms.filter(
     (room) =>
       !room.hidden &&
-      !room.alias &&
+      (!room.alias || room.searchable === true) &&
       room.area !== 'team' &&
       (room.area !== 'public' || publicSearchable.has(room.path)) &&
       !isHiddenPath(room.path) &&

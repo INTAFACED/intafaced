@@ -20,6 +20,7 @@ import { JOURNAL_POLL_MS } from '../../venue/poll';
 import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
 import { displayAmount } from '../../../../shared/money';
 import { clockTime, stamp } from '../../../../shared/time';
+import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import { useBalance, useDeskView } from '../futures/desk-view';
 import {
   NOT_OFFERED,
@@ -243,6 +244,11 @@ function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; 
             rowMarks={(r) => ({ 'data-testid': 'perps-closed-trade', 'data-trade': r.tradeId })}
             empty={t('Trades none')}
           />
+          <p className="pdl-note">
+            <a className="lt-link" data-testid="trade-history-link" href={TRADE_HISTORY_HREF}>
+              {t('Trade history link')}
+            </a>
+          </p>
           {rules ? (
             <p className="pdl-note" data-testid="perps-rules-line">
               {words('endMade', { amount: `${shown(displayAmount(rules.made, 2))} ${journal.trades[0]!.feeAsset}` })} ·{' '}
