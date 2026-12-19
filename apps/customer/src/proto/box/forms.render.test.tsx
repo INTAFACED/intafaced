@@ -320,6 +320,42 @@ describe('forms and reviews in the box', () => {
     }
   });
 
+  // Catches: a form's facts showing a balance while balances are hidden, or the review losing the lines a money decision needs
+  it('hides balances in the facts of a form with the balances, and keeps every line of the review', () => {
+    const cases: [FormSpec, string[]][] = [
+      [{ form: 'trade', side: 'buy', coin: 'BTC', amount: '50' }, ['2,500.00 USDC']],
+      [{ form: 'trade', side: 'sell', coin: 'BTC', amount: '0.1' }, ['0.2 BTC']],
+      [{ form: 'move', from: 'spot', amount: '50' }, ['2,500.00 USDC', '1,500.00 USDC']],
+      [{ form: 'deposit', amount: '50', method: 'bank' }, ['2,500.00 USDC']],
+      [{ form: 'withdraw', amount: '50', method: 'bank' }, ['2,500.00 USDC']],
+      [{ form: 'convert', from: 'USDC', to: 'BTC', amount: '50' }, ['2,500.00 USDC']],
+      [{ form: 'convert', from: 'BTC', to: 'USDC', amount: '0.1' }, ['0.2 BTC']],
+    ];
+    const facts = () => [...doc().querySelectorAll('.bx-fact')].map((x) => x.textContent!);
+    const read = (hideBalances: boolean, spec: FormSpec) => {
+      act(() => void savePreferences({ hideBalances }));
+      show(spec);
+      const inForm = facts();
+      press('Enter', { metaKey: true });
+      expect(top().v).toBe('review');
+      const review = [$('.bx-swap')!.textContent, $('.bx-kvs')!.textContent];
+      act(() => closeBox(false));
+      return { inForm, review };
+    };
+    try {
+      for (const [spec, balances] of cases) {
+        const open = read(false, spec);
+        const hidden = read(true, spec);
+        for (const figure of balances) expect(open.inForm).toContain(figure);
+        expect(hidden.inForm).toEqual(open.inForm.map((x) => (balances.includes(x) ? '••••' : x)));
+        expect(hidden.review).toEqual(open.review);
+      }
+      expect(read(true, { form: 'withdraw', amount: '50', method: 'bank' }).review.join()).toContain('2,500.00');
+    } finally {
+      act(() => void savePreferences({ hideBalances: false }));
+    }
+  });
+
   // Catches: ⌘↵ with something wrong passing in silence, shaking on every repeat, or going on
   it('shakes the window once when something is wrong, and stays in the form at the wrong field', () => {
     show({ form: 'alert', coin: 'BTC' });
