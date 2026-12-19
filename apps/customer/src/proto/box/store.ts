@@ -103,6 +103,18 @@ const read = async (path: string): Promise<Read['json'] | null> => {
   }
 };
 
+export const READ_AGAIN_MS: readonly number[] = [1_000, 2_000, 4_000];
+const rest = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+async function readAgain(path: string, missed: () => void = () => undefined): Promise<Read['json'] | null> {
+  for (const ms of READ_AGAIN_MS) {
+    missed();
+    await rest(ms);
+    const answer = await read(path);
+    if (answer) return answer;
+  }
+  return null;
+}
+
 type RawMarket = { symbol: string; kind: string; baseAsset: string };
 type RawTicker = { last: string; changePct?: string; quoteVolume?: string | null };
 
@@ -136,7 +148,7 @@ let reading: Promise<void> | null = null;
 export function readPrices(): Promise<void> {
   reading ??= (async () => {
     set({ refreshing: true });
-    const tickers = await read('tickers');
+    const tickers = (await read('tickers')) ?? (await readAgain('tickers', () => world.coins.length > 0 && set({ refreshFailed: true })));
     const got = tickers?.value ? toCoins(tickers.value as Record<string, RawTicker>) : [];
     const nextCoins = got.length > 0 ? [...got, ...extraCoins] : got;
     if (nextCoins.length > 0) set({ coins: nextCoins, readAt: performance.now(), refreshing: false, refreshFailed: false });
@@ -166,43 +178,78 @@ export async function startWorld() {
   overlayFetch();
   if (started) return;
   started = true;
-  const [markets, tickers, positions, orders, balances, tier, status] = await Promise.all(
-    ['markets', 'tickers', 'positions', 'orders/open', 'balances', 'fee-tier', 'status'].map(read),
-  );
-  rawMarkets = (markets?.value as RawMarket[]) ?? [];
-  const rows = (balances?.value as { asset: string; free: string }[]) ?? [];
-  const free = (asset: string) => rows.find((row) => row.asset === asset)?.free ?? '0';
-  type Known = { known: boolean; value?: string };
-  const account = (tier?.value as { account?: Record<'spot' | 'perpetual', { takerFeeBps: Known }> } | undefined)?.account;
-  const own = (status?.builder as { feeBps?: string } | undefined)?.feeBps ?? '0';
-  const fee = (kind: 'spot' | 'perpetual') => {
-    const taker = account?.[kind]?.takerFeeBps;
-    return taker?.known && taker.value ? str(add(n(taker.value), n(own))) : null;
-  };
-  set({
-    ready: true,
-    coins: toCoins((tickers?.value as Record<string, RawTicker>) ?? {}),
-    readAt: performance.now(),
-    positions: ((positions?.value as Position[]) ?? []).map((p) => ({ ...p, coin: baseOf(p.symbol), id: `${p.symbol}#1` })),
-    orders: ((orders?.value as (Order & { venueOrderId: string; remaining: string })[]) ?? []).map((o) => ({
+  const paths = ['markets', 'tickers', 'positions', 'orders/open', 'balances', 'fee-tier', 'status'] as const;
+  const got = Object.fromEntries(await Promise.all(paths.map(async (path) => [path, await read(path)] as const))) as Record<
+    (typeof paths)[number],
+    Read['json'] | null
+  >;
+  rawMarkets = (got.markets?.value as RawMarket[]) ?? [];
+  const positionsNow = () =>
+    ((got.positions?.value as Position[]) ?? []).map((p) => ({ ...p, coin: baseOf(p.symbol), id: `${p.symbol}#1` }));
+  const ordersNow = () =>
+    ((got['orders/open']?.value as (Order & { venueOrderId: string; remaining: string })[]) ?? []).map((o) => ({
       id: o.venueOrderId,
       symbol: o.symbol,
       coin: baseOf(o.symbol),
       side: o.side,
       price: o.price,
       amount: o.remaining,
-    })),
-    cash: { spot: free('USDC'), futures: free('USDC-PERP') },
-    held: Object.fromEntries(rows.filter((row) => !row.asset.startsWith('USDC') && n(row.free) > 0n).map((row) => [row.asset, row.free])),
-    feeBps: { spot: fee('spot'), perp: fee('perpetual') },
+    }));
+  const moneyNow = () => {
+    const rows = (got.balances?.value as { asset: string; free: string }[]) ?? [];
+    const free = (asset: string) => rows.find((row) => row.asset === asset)?.free ?? '0';
+    return {
+      cash: { spot: free('USDC'), futures: free('USDC-PERP') },
+      held: Object.fromEntries(rows.filter((row) => !row.asset.startsWith('USDC') && n(row.free) > 0n).map((row) => [row.asset, row.free])),
+    };
+  };
+  const feesNow = () => {
+    type Known = { known: boolean; value?: string };
+    const account = (got['fee-tier']?.value as { account?: Record<'spot' | 'perpetual', { takerFeeBps: Known }> } | undefined)?.account;
+    const own = (got.status?.builder as { feeBps?: string } | undefined)?.feeBps ?? '0';
+    const fee = (kind: 'spot' | 'perpetual') => {
+      const taker = account?.[kind]?.takerFeeBps;
+      return taker?.known && taker.value ? str(add(n(taker.value), n(own))) : null;
+    };
+    return { feeBps: { spot: fee('spot'), perp: fee('perpetual') } };
+  };
+  set({
+    ready: true,
+    coins: toCoins((got.tickers?.value as Record<string, RawTicker>) ?? {}),
+    readAt: performance.now(),
+    positions: positionsNow(),
+    orders: ordersNow(),
+    ...moneyNow(),
+    ...feesNow(),
   });
-  const real = world.coins;
   if (typeof location !== 'undefined' && rowsWanted(location.search)) {
-    const full = fullRows(real.map((c) => c.coin));
+    const full = fullRows(world.coins.map((c) => c.coin));
     extraCoins = full.coins;
-    set({ coins: [...real, ...full.coins], orders: [...world.orders, ...full.orders] });
+    set({ coins: [...world.coins, ...full.coins], orders: [...world.orders, ...full.orders] });
   }
-  for (const coin of real) {
+  const untouched = world.version;
+  const late = async (path: (typeof paths)[number]) => {
+    if (got[path]) return;
+    if (path === 'tickers') return void (await readPrices());
+    got[path] = await readAgain(path);
+    if (!got[path]) return;
+    if (path === 'markets') {
+      rawMarkets = got.markets?.value as RawMarket[];
+      await readPrices();
+      await drawLines();
+    } else if (path === 'fee-tier' || path === 'status') set(feesNow());
+    else if (world.version !== untouched) return;
+    else if (path === 'positions') set({ positions: positionsNow() });
+    else if (path === 'orders/open') set({ orders: [...ordersNow(), ...world.orders] });
+    else set(moneyNow());
+  };
+  void Promise.all(paths.map(late)).catch(() => undefined);
+  await drawLines();
+}
+
+async function drawLines() {
+  for (const coin of world.coins.filter((c) => !extraCoins.includes(c))) {
+    if (world.lines[coin.coin]) continue;
     const candles = await read(`candles?interval=1h&limit=240&symbol=${coin.perp ?? coin.spot}`);
     const closes = ((candles?.value as { closePrice: string }[]) ?? [])
       .slice(-24)
