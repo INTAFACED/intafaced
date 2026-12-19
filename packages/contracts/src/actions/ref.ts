@@ -1,8 +1,5 @@
 import { z } from 'zod';
 
-declare const REF: unique symbol;
-export type Ref = string & { readonly [REF]: true };
-
 export const accountRefSchema = z
   .string()
   .regex(/^acc-[0-9a-f]{32}$/u, 'an account is named by its own id, never by a wallet address or a label')
@@ -87,12 +84,15 @@ export function parseRef(text: string): Thing | null {
   return thing && written(thing) === text ? thing : null;
 }
 
-const isRef = (text: unknown): text is Ref => typeof text === 'string' && parseRef(text) !== null;
-
-export const refSchema = z.custom<Ref>(isRef, 'not an address');
+export const refSchema = z
+  .string()
+  .refine((text) => parseRef(text) !== null, 'not an address')
+  .brand<'Ref'>();
+export type Ref = z.infer<typeof refSchema>;
 
 export function makeRef(thing: Thing): Ref {
   const text = written(thing);
-  if (!isRef(text)) throw new RangeError(`a ${thing.kind} can't be addressed as ${JSON.stringify(text)}`);
-  return text;
+  const read = refSchema.safeParse(text);
+  if (!read.success) throw new RangeError(`a ${thing.kind} can't be addressed as ${JSON.stringify(text)}`);
+  return read.data;
 }

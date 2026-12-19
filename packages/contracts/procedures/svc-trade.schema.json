@@ -30325,6 +30325,1093 @@
         }
       ]
     },
+    "trade.venueReview.positions": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "venueReview.positions",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:read",
+        "check": "venueTradeClear"
+      },
+      "refusals": {
+        "trade.user_venue_off": "SERVICE_UNAVAILABLE",
+        "trade.venue_review_off": "SERVICE_UNAVAILABLE",
+        "trade.venue_unknown": "NOT_FOUND",
+        "trade.venue_request_invalid": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "venueId": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "required": ["owner"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "const": "ready"
+              },
+              "account": {
+                "type": "string",
+                "pattern": "^acc-[0-9a-f]{32}$"
+              },
+              "asOf": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "positions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "ref": {
+                      "type": "string"
+                    },
+                    "symbol": {
+                      "type": "string"
+                    },
+                    "side": {
+                      "type": "string",
+                      "enum": ["long", "short"]
+                    },
+                    "size": {
+                      "type": "string",
+                      "pattern": "^\\d+(\\.\\d{1,18})?$"
+                    }
+                  },
+                  "required": ["ref", "symbol", "side", "size"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["state", "account", "asOf", "positions"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "const": "refused"
+              },
+              "code": {
+                "type": "string",
+                "minLength": 1
+              },
+              "message": {
+                "type": "string"
+              },
+              "retryAfterSeconds": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": ["state", "code", "message", "retryAfterSeconds"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "outputChecks": {
+        "position_addressed": {
+          "at": ["output|0.positions[].ref"],
+          "says": "an address this app writes: its kind, then its parts, each percent-encoded"
+        },
+        "size_positive": {
+          "at": ["output|0.positions[].size"],
+          "says": "an exact decimal above zero"
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "owner": "0x1111111111111111111111111111111111111111"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "owner": 7
+          }
+        }
+      ]
+    },
+    "trade.venueReview.quote": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "venueReview.quote",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:write",
+        "check": "venueTradeClear"
+      },
+      "refusals": {
+        "trade.user_venue_off": "SERVICE_UNAVAILABLE",
+        "trade.venue_review_off": "SERVICE_UNAVAILABLE",
+        "trade.venue_unknown": "NOT_FOUND",
+        "trade.venue_request_invalid": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "target": {
+            "type": "string"
+          },
+          "order": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "place_order"
+              },
+              "symbol": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "side": {
+                "type": "string",
+                "enum": ["buy", "sell"]
+              },
+              "type": {
+                "type": "string",
+                "enum": ["market", "limit"]
+              },
+              "amount": {
+                "type": "string",
+                "pattern": "^\\d+(\\.\\d{1,18})?$"
+              },
+              "price": {
+                "type": "string",
+                "pattern": "^\\d+(\\.\\d{1,18})?$"
+              },
+              "timeInForce": {
+                "type": "string",
+                "enum": ["GTC", "IOC", "ALO"]
+              },
+              "reduceOnly": {
+                "type": "boolean"
+              },
+              "clientOrderKey": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "builderFee": {
+                "type": "null"
+              },
+              "label": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 36
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": ["kind", "symbol", "side", "type", "amount", "price", "timeInForce", "reduceOnly", "clientOrderKey", "builderFee"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["owner", "target", "order"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "const": "ready"
+              },
+              "order": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "place_order"
+                  },
+                  "symbol": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "side": {
+                    "type": "string",
+                    "enum": ["buy", "sell"]
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": ["market", "limit"]
+                  },
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^\\d+(\\.\\d{1,18})?$"
+                  },
+                  "price": {
+                    "type": "string",
+                    "pattern": "^\\d+(\\.\\d{1,18})?$"
+                  },
+                  "timeInForce": {
+                    "type": "string",
+                    "enum": ["GTC", "IOC", "ALO"]
+                  },
+                  "reduceOnly": {
+                    "type": "boolean"
+                  },
+                  "clientOrderKey": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "builderFee": {
+                    "type": "null"
+                  },
+                  "label": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 36
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "symbol",
+                  "side",
+                  "type",
+                  "amount",
+                  "price",
+                  "timeInForce",
+                  "reduceOnly",
+                  "clientOrderKey",
+                  "builderFee"
+                ],
+                "additionalProperties": false
+              },
+              "guard": {
+                "type": "object",
+                "properties": {
+                  "account": {
+                    "type": "string",
+                    "pattern": "^acc-[0-9a-f]{32}$"
+                  },
+                  "target": {
+                    "type": "object",
+                    "properties": {
+                      "ref": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    },
+                    "required": ["ref", "version"],
+                    "additionalProperties": false
+                  },
+                  "side": {
+                    "type": "string",
+                    "enum": ["buy", "sell"]
+                  },
+                  "size": {
+                    "type": "string",
+                    "pattern": "^\\d+(\\.\\d{1,18})?$"
+                  },
+                  "reduceOnly": {
+                    "type": "boolean"
+                  },
+                  "worstPrice": {
+                    "type": "string",
+                    "pattern": "^\\d+(\\.\\d{1,18})?$"
+                  },
+                  "maxFee": {
+                    "type": "string",
+                    "pattern": "^\\d+(\\.\\d{1,18})?$"
+                  },
+                  "quotedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                  },
+                  "maxAgeMs": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 60000
+                  },
+                  "deadline": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                  }
+                },
+                "required": ["account", "target", "side", "size", "reduceOnly", "worstPrice", "maxFee", "quotedAt", "maxAgeMs", "deadline"],
+                "additionalProperties": false
+              },
+              "preview": {
+                "type": "object",
+                "properties": {
+                  "venueId": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "object",
+                    "properties": {
+                      "symbol": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": ["spot", "perpetual"]
+                      },
+                      "lock": {
+                        "type": "object",
+                        "properties": {
+                          "asset": {
+                            "type": "string"
+                          },
+                          "amount": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["asset", "amount"],
+                        "additionalProperties": false
+                      },
+                      "role": {
+                        "type": "string",
+                        "enum": ["maker", "taker"]
+                      },
+                      "venueFee": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "known": {
+                                "type": "boolean",
+                                "const": true
+                              },
+                              "value": {
+                                "type": "object",
+                                "properties": {
+                                  "asset": {
+                                    "type": "string"
+                                  },
+                                  "amount": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["asset", "amount"],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": ["known", "value"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "known": {
+                                "type": "boolean",
+                                "const": false
+                              }
+                            },
+                            "required": ["known"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "builderFee": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "known": {
+                                "type": "boolean",
+                                "const": true
+                              },
+                              "value": {
+                                "type": "object",
+                                "properties": {
+                                  "asset": {
+                                    "type": "string"
+                                  },
+                                  "amount": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["asset", "amount"],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": ["known", "value"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "known": {
+                                "type": "boolean",
+                                "const": false
+                              }
+                            },
+                            "required": ["known"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "builderFeeBps": {
+                        "type": ["string", "null"]
+                      },
+                      "rates": {
+                        "type": "object",
+                        "properties": {
+                          "makerFeeBps": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "known": {
+                                    "type": "boolean",
+                                    "const": true
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["known", "value"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "known": {
+                                    "type": "boolean",
+                                    "const": false
+                                  }
+                                },
+                                "required": ["known"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "takerFeeBps": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "known": {
+                                    "type": "boolean",
+                                    "const": true
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["known", "value"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "known": {
+                                    "type": "boolean",
+                                    "const": false
+                                  }
+                                },
+                                "required": ["known"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "required": ["makerFeeBps", "takerFeeBps"],
+                        "additionalProperties": false
+                      },
+                      "feeDiscount": {
+                        "anyOf": [
+                          {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "source": {
+                                    "type": "string",
+                                    "const": "coupon"
+                                  },
+                                  "bps": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "code": {
+                                    "type": "string"
+                                  },
+                                  "voucherId": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["source", "bps", "code", "voucherId"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "source": {
+                                    "type": "string",
+                                    "const": "rank"
+                                  },
+                                  "bps": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": ["source", "bps"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "fill": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "known": {
+                                "type": "boolean",
+                                "const": true
+                              },
+                              "value": {
+                                "type": "object",
+                                "properties": {
+                                  "amount": {
+                                    "type": "string"
+                                  },
+                                  "averagePrice": {
+                                    "type": ["string", "null"]
+                                  }
+                                },
+                                "required": ["amount", "averagePrice"],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": ["known", "value"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "known": {
+                                "type": "boolean",
+                                "const": false
+                              }
+                            },
+                            "required": ["known"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "perpetual": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "leverageBps": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "marginMode": {
+                                "type": "string",
+                                "enum": ["cross", "isolated"]
+                              },
+                              "initialMargin": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "known": {
+                                        "type": "boolean",
+                                        "const": true
+                                      },
+                                      "value": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": ["known", "value"],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "known": {
+                                        "type": "boolean",
+                                        "const": false
+                                      }
+                                    },
+                                    "required": ["known"],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              },
+                              "liquidationPrice": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "known": {
+                                        "type": "boolean",
+                                        "const": true
+                                      },
+                                      "value": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": ["known", "value"],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "known": {
+                                        "type": "boolean",
+                                        "const": false
+                                      },
+                                      "none": {
+                                        "type": "boolean",
+                                        "const": true
+                                      }
+                                    },
+                                    "required": ["known"],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              },
+                              "riskTier": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "current": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "exclusiveMinimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "projected": {
+                                        "type": "integer",
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "maxLeverageBps": {
+                                        "type": "integer",
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "maintenanceRate": {
+                                        "type": "string"
+                                      },
+                                      "confirmRequired": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": ["current", "projected", "maxLeverageBps", "maintenanceRate", "confirmRequired"],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": ["leverageBps", "marginMode", "initialMargin", "liquidationPrice"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": ["symbol", "kind", "lock", "role", "venueFee", "builderFee", "perpetual"],
+                    "additionalProperties": false
+                  },
+                  "asOf": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  }
+                },
+                "required": ["venueId", "value", "asOf"],
+                "additionalProperties": false
+              },
+              "price": {
+                "type": "object",
+                "properties": {
+                  "best": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d+(\\.\\d{1,18})?$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "asOf": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  }
+                },
+                "required": ["best", "asOf"],
+                "additionalProperties": false
+              },
+              "position": {
+                "type": "object",
+                "properties": {
+                  "before": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "side": {
+                            "type": "string",
+                            "enum": ["long", "short"]
+                          },
+                          "size": {
+                            "type": "string",
+                            "pattern": "^\\d+(\\.\\d{1,18})?$"
+                          }
+                        },
+                        "required": ["side", "size"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "after": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "side": {
+                            "type": "string",
+                            "enum": ["long", "short"]
+                          },
+                          "size": {
+                            "type": "string",
+                            "pattern": "^\\d+(\\.\\d{1,18})?$"
+                          }
+                        },
+                        "required": ["side", "size"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["before", "after"],
+                "additionalProperties": false
+              },
+              "pending": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "side": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": ["buy", "sell"]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "size": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^\\d+(\\.\\d{1,18})?$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "startedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                      },
+                      "resolvesBy": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "blocks": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": ["side", "size", "startedAt", "resolvesBy", "blocks"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": ["state", "order", "guard", "preview", "price", "position", "pending"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "const": "refused"
+              },
+              "code": {
+                "type": "string",
+                "minLength": 1
+              },
+              "message": {
+                "type": "string"
+              },
+              "retryAfterSeconds": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": ["state", "code", "message", "retryAfterSeconds"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "checks": {
+        "target_addressed": {
+          "at": "input.target",
+          "says": "an address this app writes: its kind, then its parts, each percent-encoded"
+        },
+        "order_positive": {
+          "at": ["input.order.amount", "input.order.price"],
+          "says": "an exact decimal above zero"
+        }
+      },
+      "outputChecks": {
+        "guard_holds": {
+          "at": ["output|0.guard"],
+          "says": "the target is on the same account, and the deadline is after the quote"
+        },
+        "target_addressed": {
+          "at": ["output|0.guard.target.ref"],
+          "says": "an address this app writes: its kind, then its parts, each percent-encoded"
+        },
+        "amounts_positive": {
+          "at": [
+            "output|0.order.amount",
+            "output|0.order.price",
+            "output|0.guard.size",
+            "output|0.guard.worstPrice",
+            "output|0.price.best",
+            "output|0.position.before.size",
+            "output|0.position.after.size",
+            "output|0.pending.size"
+          ],
+          "says": "an exact decimal above zero"
+        },
+        "amounts_exact": {
+          "at": [
+            "output|0.preview.value.lock.amount",
+            "output|0.preview.value.venueFee|0.value.amount",
+            "output|0.preview.value.builderFee|0.value.amount",
+            "output|0.preview.value.builderFeeBps",
+            "output|0.preview.value.rates.makerFeeBps|0.value",
+            "output|0.preview.value.rates.takerFeeBps|0.value",
+            "output|0.preview.value.fill|0.value.amount",
+            "output|0.preview.value.fill|0.value.averagePrice",
+            "output|0.preview.value.perpetual.initialMargin|0.value",
+            "output|0.preview.value.perpetual.liquidationPrice|0.value",
+            "output|0.preview.value.perpetual.riskTier.maintenanceRate"
+          ],
+          "says": "an exact decimal, never below zero"
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "owner": "0x1111111111111111111111111111111111111111",
+            "target": "mkt:test-venue-sim:ETH-PERP",
+            "order": {
+              "kind": "place_order",
+              "symbol": "ETH-PERP",
+              "side": "buy",
+              "type": "limit",
+              "amount": "0.1",
+              "price": "2000",
+              "timeInForce": "GTC",
+              "reduceOnly": false,
+              "clientOrderKey": "order:0x1111111111111111111111111111111111111111:ETH-PERP:1",
+              "builderFee": null
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "by": "target_addressed",
+          "input": {
+            "owner": "0x1111111111111111111111111111111111111111",
+            "target": "ETH-PERP",
+            "order": {
+              "kind": "place_order",
+              "symbol": "ETH-PERP",
+              "side": "buy",
+              "type": "limit",
+              "amount": "0.1",
+              "price": "2000",
+              "timeInForce": "GTC",
+              "reduceOnly": false,
+              "clientOrderKey": "order:0x1111111111111111111111111111111111111111:ETH-PERP:1",
+              "builderFee": null
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "by": "order_positive",
+          "input": {
+            "owner": "0x1111111111111111111111111111111111111111",
+            "target": "mkt:test-venue-sim:ETH-PERP",
+            "order": {
+              "kind": "place_order",
+              "symbol": "ETH-PERP",
+              "side": "buy",
+              "type": "limit",
+              "amount": "0",
+              "price": "2000",
+              "timeInForce": "GTC",
+              "reduceOnly": false,
+              "clientOrderKey": "order:0x1111111111111111111111111111111111111111:ETH-PERP:1",
+              "builderFee": null
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "owner": "0x1111111111111111111111111111111111111111",
+            "target": "mkt:test-venue-sim:ETH-PERP",
+            "order": {
+              "kind": "place_order",
+              "symbol": "ETH-PERP",
+              "side": "buy",
+              "type": "limit",
+              "amount": 0.1,
+              "price": "2000",
+              "timeInForce": "GTC",
+              "reduceOnly": false,
+              "clientOrderKey": "order:0x1111111111111111111111111111111111111111:ETH-PERP:1",
+              "builderFee": null
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "owner": "0x1111111111111111111111111111111111111111",
+            "target": "mkt:test-venue-sim:ETH-PERP",
+            "order": {
+              "kind": "place_order",
+              "symbol": "ETH-PERP",
+              "side": "buy",
+              "type": "limit",
+              "amount": "0.1",
+              "price": "2000",
+              "timeInForce": "GTC",
+              "reduceOnly": false,
+              "clientOrderKey": "order:0x1111111111111111111111111111111111111111:ETH-PERP:1",
+              "builderFee": null,
+              "trigger": null
+            }
+          }
+        }
+      ]
+    },
     "trade.workItems.list": {
       "service": "svc-trade",
       "module": "trade",

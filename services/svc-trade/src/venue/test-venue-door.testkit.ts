@@ -18,6 +18,8 @@ import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
+import { ActionGuards } from './action-guard.js';
+import { InMemoryPositionOpenings } from './position-openings.js';
 import { UserVenueDoor, type BuilderFeeValue, type DoorCaller, type UserVenueDoorDeps } from './user-venue-door.js';
 
 const a = parseAmount;
@@ -36,6 +38,12 @@ const principal: Principal = {
 };
 
 type Wire = 'through' | 'answer lost' | 'never arrives';
+
+interface AskedOfTheDoor {
+  readonly as?: PrivateKeyAccount;
+  readonly guard?: unknown;
+  readonly acceptedRiskTier?: number | null;
+}
 
 const lost: VenueSubmitOutcome = { definite: false, reason: 'timeout' };
 
@@ -61,6 +69,7 @@ export class TestVenueDoor {
   readonly agent = privateKeyToAccount(keccak256(toHex('intafaced TEST agent venue door')));
   readonly owner = this.wallet.address.toLowerCase();
   readonly store = new InMemoryPreparedActionStore();
+  readonly guards = new ActionGuards({ seed: 'TEST seed for account addresses', openings: new InMemoryPositionOpenings() });
   wire: Wire = 'through';
   sends = 0;
   clock = START;
@@ -117,6 +126,7 @@ export class TestVenueDoor {
       listings: new StoreVenueRoutingGate(listedTestStore(['ETH-PERP', 'BTC-USDC'])),
       slippageCapBps: 50,
       closeSlippageBps: 1000,
+      guards: this.guards,
       ...over,
     });
   }
@@ -138,6 +148,17 @@ export class TestVenueDoor {
     });
   }
 
+  async connectWith({ riskTier }: { readonly riskTier: number }): Promise<UserVenue> {
+    const venue = await this.connect();
+    const preview: UserVenue['preview'] = async (account, order) => {
+      const read = await venue.preview(account, order);
+      const { perpetual } = read.value;
+      const tier = { current: 1, projected: riskTier, maxLeverageBps: 50_000, maintenanceRate: a('0.05'), confirmRequired: true };
+      return { ...read, value: { ...read.value, perpetual: perpetual && { ...perpetual, riskTier: tier } } };
+    };
+    return new Proxy(venue, { get: (target, prop) => (prop === 'preview' ? preview : Reflect.get(target, prop)) });
+  }
+
   async sign(prepared: PreparedVenueAction, as: PrivateKeyAccount = this.agent): Promise<VenueSignature> {
     if (!isHex(prepared.digest)) throw new Error(`no digest to sign: ${prepared.digest}`);
     const signature = await as.sign({ hash: prepared.digest });
@@ -153,10 +174,10 @@ export class TestVenueDoor {
   prepare(
     door: UserVenueDoor,
     intent: VenueIntent,
-    { as = this.agent, requestDeadline, ...caller }: DoorCaller & { readonly as?: PrivateKeyAccount } = {},
+    { as = this.agent, requestDeadline, guard, acceptedRiskTier, ...caller }: DoorCaller & AskedOfTheDoor = {},
   ) {
     const signer = { role: as === this.agent ? 'agent' : 'owner', address: as.address.toLowerCase() } as const;
-    return door.prepare(principal, { owner: this.owner, signer, intent, requestDeadline }, caller);
+    return door.prepare(principal, { owner: this.owner, signer, intent, requestDeadline, guard, acceptedRiskTier }, caller);
   }
 
   async send(door: UserVenueDoor, intent: VenueIntent, caller: DoorCaller = {}): Promise<VenueSubmitOutcome> {

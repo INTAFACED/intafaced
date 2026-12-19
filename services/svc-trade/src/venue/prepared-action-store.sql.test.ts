@@ -96,7 +96,8 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     const store = new SqlPreparedActionStore(db!.sql);
     const key = `order:${USER}:sql:fee-bases`;
     const bases = { [`order:${USER}:sql:1`]: parseAmount('0.5') };
-    const stored = await store.insertOnce(USER, key, prepared('250', '61500'), new Date('2026-06-01T00:00:00.000Z'), bases);
+    const at = new Date('2026-06-01T00:00:00.000Z');
+    const stored = await store.insertOnce(USER, key, prepared('250', '61500'), at, { builderFeeBases: bases });
     expect(stored.builderFeeBases).toEqual(bases);
     expect((await store.find(USER, key))?.builderFeeBases).toEqual(bases);
     await expect(

@@ -411,6 +411,7 @@ import * as m_trade_staff_access_procedures from './trade-staff-access-procedure
 import * as m_trade_venue_convert_procedures from './trade-venue-convert-procedures.js';
 import * as m_trade_venue_demo_procedures from './trade-venue-demo-procedures.js';
 import * as m_trade_venue_order_labels_procedures from './trade-venue-order-labels-procedures.js';
+import * as m_trade_venue_review_procedures from './trade-venue-review-procedures.js';
 import * as m_ws_procedures from './ws-procedures.js';
 
 import type { ProcedureRecord } from './procedure.js';
@@ -3797,6 +3798,11 @@ const part_trade_venue_order_labels_procedures: readonly ProcedureRecord[] = [
   m_trade_venue_order_labels_procedures.VENUE_ORDER_LABELS_LIST,
 ];
 
+const part_trade_venue_review_procedures: readonly ProcedureRecord[] = [
+  m_trade_venue_review_procedures.VENUE_REVIEW_POSITIONS,
+  m_trade_venue_review_procedures.VENUE_REVIEW_QUOTE,
+];
+
 const part_ws_procedures: readonly ProcedureRecord[] = [m_ws_procedures.WS_SBE_CONSUMERS];
 
 /** Every call recorded in this package. `procedures/<service>.schema.json` is written from this list. */
@@ -4213,5 +4219,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_venue_convert_procedures,
   ...part_trade_venue_demo_procedures,
   ...part_trade_venue_order_labels_procedures,
+  ...part_trade_venue_review_procedures,
   ...part_ws_procedures,
 ];
