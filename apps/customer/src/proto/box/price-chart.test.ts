@@ -48,7 +48,7 @@ describe('the price chart', () => {
     ]) {
       const scale = scaleOf(values.map(n));
       expect(scale.ticks.length).toBeGreaterThan(1);
-      expect(scale.ticks.length).toBeLessThan(6);
+      expect(scale.ticks.length).toBeLessThan(7);
       for (const v of [...scale.ticks, ...values.map(n)]) {
         expect(heightOf(scale, v)).toBeGreaterThanOrEqual(0);
         expect(heightOf(scale, v)).toBeLessThanOrEqual(100);

@@ -11,6 +11,7 @@ import { closeBox, getUi, openBox, setQuery } from './ui';
 
 const NOW = Date.parse('2026-11-25T04:35:00Z');
 const HOUR = 3_600_000;
+const SEEDED_AT = 100;
 const STEP: Record<string, number> = { '1h': HOUR, '4h': 4 * HOUR, '1d': 24 * HOUR };
 const barsFrom = (step: number, count: number, close: (i: number) => number) =>
   Array.from({ length: count }, (_, i) => ({
@@ -30,7 +31,7 @@ const coin = (c: string, name: string) => ({
 const day = (close: (i: number) => number) => ({
   bars: barsFrom(HOUR, 25, close),
   asOf: new Date(NOW).toISOString(),
-  readAt: performance.now(),
+  readAt: SEEDED_AT,
   test: true,
 });
 
@@ -75,7 +76,7 @@ describe('the price card', () => {
       orders: [],
       held: {},
       days: { BTC: day((i) => 100 + i), ETH: day((i) => (i < 20 ? 200 : 300)) },
-      readAt: performance.now(),
+      readAt: SEEDED_AT,
     });
     forgetCharts();
     asked = [];
@@ -101,6 +102,7 @@ describe('the price card', () => {
   const show = async (text: string) => {
     act(() => openBox());
     act(() => setQuery(text));
+    document.querySelector<HTMLInputElement>('.bx input')!.setSelectionRange(text.length, text.length);
     await act(() => vi.advanceTimersByTimeAsync(50));
   };
   const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -218,13 +220,17 @@ describe('the price card', () => {
 
   // Catches: Enter copying, ⌘C doing nothing, or a "copied" that never reached the clipboard
   it('copies the plain price with ⌘C and says so, and says when it could not', async () => {
-    const writeText = vi.fn((_: string) => Promise.resolve());
+    const writeText = vi.fn<(text: string) => Promise<void>>(() => Promise.resolve());
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     await show('bitcoin');
     await press({ key: 'c', metaKey: true });
     expect(writeText).toHaveBeenCalledWith('60000');
     expect(getUi().toasts.at(-1)?.title).toBe('Copied 60000');
-    expect(getUi().open).toBe(true);
+    expect(getUi().toasts).toHaveLength(1);
+    expect(getUi().open).toBe(false);
+    act(() => openBox());
+    expect(getUi().query).toBe('bitcoin');
+    document.querySelector<HTMLInputElement>('.bx input')!.setSelectionRange(7, 7);
     writeText.mockImplementation(() => Promise.reject(new Error('refused')));
     await press({ key: 'c', metaKey: true });
     expect(getUi().toasts.at(-1)).toMatchObject({ title: 'Nothing was copied', tone: 'error' });

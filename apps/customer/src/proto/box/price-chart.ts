@@ -130,7 +130,7 @@ export function scaleOf(values: readonly Scaled[]): Scale {
   const edge = span / 12n;
   low -= edge;
   high += edge;
-  const rough = (high - low) / 3n || 1n;
+  const rough = (high - low) / 5n || 1n;
   const power = 10n ** BigInt(rough.toString().length - 1);
   const step = power * STEPS.find((s) => s * power >= rough)!;
   const ticks: Scaled[] = [];

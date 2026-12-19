@@ -458,7 +458,7 @@ function List({ active }: { active: boolean }) {
     if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'c' && !marked && thing) {
       if (!actionsFor(thing).some((a) => a.id === 'copy-price')) return;
       e.preventDefault();
-      if (!e.repeat) runInlineAction('copy-price', thing);
+      if (!e.repeat) doAction('copy-price', thing);
       return;
     }
 

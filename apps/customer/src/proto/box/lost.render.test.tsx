@@ -31,6 +31,7 @@ function seed() {
   w.cash = { spot: '2500', futures: '1500' };
   w.held = { BTC: '0.2' };
   w.feeBps = { spot: '10', perp: '5' };
+  w.readAt = Number.MAX_SAFE_INTEGER;
 }
 
 describe('a selected market, position or order row that vanishes', () => {
