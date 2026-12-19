@@ -1178,6 +1178,8 @@
   gap: var(--app-sp-1);
 }
 .bx .bx-ranges button {
+  block-size: auto;
+  padding-block: var(--app-sp-1);
   padding-inline: var(--app-sp-2);
   border-radius: var(--app-r-chip);
   color: var(--app-text-3);
@@ -1285,6 +1287,9 @@
   pointer-events: none;
 }
 .bx-chart-close-label {
+  padding-inline-end: var(--app-sp-1);
+  border-radius: var(--app-r-chip);
+  background: color-mix(in srgb, var(--app-raised) 72%, transparent);
   position: absolute;
   inset-inline-start: 0;
   white-space: nowrap;

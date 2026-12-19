@@ -1,13 +1,12 @@
 import { useId, useState, type PointerEvent } from 'react';
-import { Coin as CoinMark, Key } from '@intafaced/ui/app';
-import { formatNumber, displayLocale } from '@intafaced/i18n';
+import { Coin, Key } from '@intafaced/ui/app';
 import { num } from '../../data/figures';
-import { ratio, str, sub, toFixedString, type Scaled } from '../../data/decimal';
+import { ratio, str, sub, type Scaled } from '../../data/decimal';
 import { clockTime, dayDate, monthShort, weekdayShort } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { useEventListener, useWhenSet } from '../../shared/outside';
 import { isShown } from './shown';
-import type { Coin } from './store';
+import type { Coin as MarketCoin } from './store';
 import {
   heightOf,
   loadChart,
@@ -46,8 +45,7 @@ const pointTime = (at: number, range: Range) =>
         ? `${dayDate(at, undefined, at)} ${clockTime(at)}`
         : dayDate(at, undefined, at, { year: true });
 
-const tickText = (value: Scaled, places: number) =>
-  formatNumber(toFixedString(value, places), displayLocale(), { minFractionDigits: places, maxFractionDigits: places });
+const tickText = (value: Scaled, places: number) => (places === 0 ? num.coin(str(value)) : num.exactPrice(str(value)));
 
 function stepOf(e: KeyboardEvent): 1 | -1 | null {
   if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return null;
@@ -92,7 +90,7 @@ export function RangeTabs({ listen, menu }: { listen: boolean; menu: boolean }) 
   );
 }
 
-export function PriceCard({ coin, trend }: { coin: Coin; trend: (value: string | null | undefined) => string }) {
+export function PriceCard({ coin, trend }: { coin: MarketCoin; trend: (value: string | null | undefined) => string }) {
   const range = useRange();
   const entry = usePriceLine(coin.coin, range);
   const age = usePriceAge();
@@ -111,7 +109,7 @@ export function PriceCard({ coin, trend }: { coin: Coin; trend: (value: string |
     <>
       <div className="bx-price">
         <span className="bx-price-name">
-          <CoinMark asset={coin.coin} />
+          <Coin asset={coin.coin} />
           <b>{coin.name}</b>
           <span className="bx-q">{coin.coin}</span>
         </span>
@@ -192,7 +190,7 @@ function Chart({ line, range, name, tone }: { line: PriceLine; range: Range; nam
         ) : null}
         {close !== null ? (
           <span className="bx-chart-close-label bx-q" data-above={closeAt > 75 || undefined} style={{ insetBlockStart: `${closeAt}%` }}>
-            Last close {num.price(str(close))}, 00:00 UTC
+            Last UTC close {num.price(str(close))}
           </span>
         ) : null}
       </div>
