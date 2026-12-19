@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { BUILT_IN, contrast, glassOver, linkOf, jsonOf, parseTheme, readLook, readableOnTag, styleOf, themeInUse, upDownOf } from './theme';
+import {
+  BUILT_IN,
+  contrast,
+  glassOver,
+  hexFrom,
+  hslFrom,
+  HUE_SPANS,
+  HUES,
+  hueWithin,
+  linkOf,
+  jsonOf,
+  parseTheme,
+  readLook,
+  readableOnTag,
+  styleOf,
+  themeInUse,
+  upDownOf,
+} from './theme';
 
 const dark = BUILT_IN[0]!;
 const light = BUILT_IN[1]!;
@@ -7,10 +24,12 @@ const apart = (a: string, b: string) =>
   Math.max(...[1, 3, 5].map((i) => Math.abs(parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16))));
 
 const CORRECTED = [
+  ['dark', '#ff6363', '#ff6363'],
   ['dark', '#c00000', '#dd0000'],
   ['dark', '#800000', '#d50001'],
   ['dark', '#400000', '#cf0001'],
   ['dark', '#000000', '#636363'],
+  ['light', '#b12424', '#b12424'],
   ['light', '#ff6363', '#f90200'],
   ['light', '#ffa0a0', '#ff2525'],
   ['light', '#ffe0e0', '#ff4242'],
@@ -27,16 +46,23 @@ const GLASS = [
 ] as const;
 
 describe('the theme', () => {
+  // Catches: the extra contrast for a person's own theme changing a colour of the two built-in ones
+  it.each([dark, light])('$name: text, up and down are drawn exactly as the theme sets them', (t) => {
+    const { up, down } = t.semantic;
+    expect(styleOf(t, 'green-up')).toMatchObject({ '--bx-text': t.color.text, '--bx-up': up, '--bx-down': down });
+    expect(styleOf(t, 'red-up')).toMatchObject({ '--bx-up': down, '--bx-down': up });
+    for (const hue of HUES) expect(styleOf(t, 'green-up')[`--bx-${hue}`]).toBe(t.color[hue]);
+  });
+
   // Catches: a weak colour corrected to another colour than the one measured
   it.each(CORRECTED)('in a %s theme %s is written as %s, within 2 of 255', (appearance, set, shown) => {
-    const { background } = (appearance === 'dark' ? dark : light).color;
-    expect(apart(readableOnTag(set, background, appearance), shown)).toBeLessThanOrEqual(2);
+    expect(apart(readableOnTag(set, appearance === 'dark' ? dark : light), shown)).toBeLessThanOrEqual(2);
   });
 
   // Catches: the correction changing a colour that could already be read
   it('keeps a readable colour as it was set', () => {
-    expect(readableOnTag(dark.color.red, dark.color.background, 'dark')).toBe(dark.color.red);
-    expect(readableOnTag(light.color.red, light.color.background, 'light')).toBe(light.color.red);
+    expect(readableOnTag(dark.color.red, dark)).toBe(dark.color.red);
+    expect(readableOnTag(light.color.red, light)).toBe(light.color.red);
   });
 
   // Catches: the window, a chosen row, the menu or the bar drawn in another shade than measured
@@ -61,11 +87,41 @@ describe('the theme', () => {
     ['light', { background: '#1a0b2e' }],
     ['dark', { background: '#ffffff' }],
     ['dark', { text: '#111111' }],
+    ['dark', { background: '#000000', backgroundSecondary: '#4b0082' }],
+    ['light', { background: '#ffffff', backgroundSecondary: '#8899aa' }],
   ] as const)('a %s theme with %o still shows readable text, prices and warnings', (appearance, change) => {
     const t = appearance === 'dark' ? dark : light;
-    const style = styleOf({ ...t, color: { ...t.color, ...change } }, 'green-up');
-    for (const name of ['--bx-text', '--bx-up', '--bx-down', '--bx-warn'] as const)
-      expect(contrast(style[name]!, style['--bx-plate']!), name).toBeGreaterThanOrEqual(4.4);
+    const changed = { ...t.color, ...change };
+    const own = {
+      ...t,
+      color: { ...changed, backgroundSecondary: 'backgroundSecondary' in change ? change.backgroundSecondary : changed.background },
+    };
+    const style = styleOf(own, 'green-up');
+    const { background, backgroundSecondary } = own.color;
+    for (const end of [background, backgroundSecondary]) {
+      const { plain } = glassOver({ ...own, color: { ...own.color, background: end, backgroundSecondary: end } }, '#808080');
+      for (const name of ['--bx-text', '--bx-up', '--bx-down'] as const)
+        expect(contrast(style[name]!, plain), `${name} on ${end}`).toBeGreaterThanOrEqual(4.4);
+      expect(contrast(style['--bx-warn']!, plain), `warning on ${end}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  // Catches: the second colour of a gradient left out, or a plain theme drawn as a gradient
+  it('draws a gradient only when the two background colours differ', () => {
+    expect(styleOf(dark, 'green-up')['--bx-glass']).not.toContain('gradient');
+    const two = { ...dark, color: { ...dark.color, backgroundSecondary: '#4b0082' } };
+    expect(styleOf(two, 'green-up')['--bx-glass']).toContain('linear-gradient');
+  });
+
+  // Catches: a slider that changes a colour by only being read, or red jumping to the far end of its hues
+  it('reads a colour as hue, saturation and lightness and back, and keeps a hue near its colour', () => {
+    for (const hex of [...Object.values(dark.color), ...Object.values(light.color)]) expect(hexFrom(hslFrom(hex))).toBe(hex);
+    expect(hexFrom({ h: -10, s: 100, l: 50 })).toBe(hexFrom({ h: 350, s: 100, l: 50 }));
+    const red = HUE_SPANS.red!;
+    expect([350, 10, 100, 300].map((h) => hueWithin(h, red))).toEqual([-10, 10, 25, 25]);
+    for (const t of [dark, light])
+      for (const hue of HUES)
+        expect((hueWithin(hslFrom(t.color[hue]).h, HUE_SPANS[hue]!) + 360) % 360, hue).toBeCloseTo(hslFrom(t.color[hue]).h);
   });
 
   // Catches: a theme changed by sending it to someone, or a link that points anywhere but this app

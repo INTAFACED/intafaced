@@ -4,7 +4,7 @@ import { TRIAL } from './trial';
 import source from '@intafaced/ui/theme/box.json';
 
 const SCHEMA = 'intafaced.theme/1';
-export const SLOTS = [
+const SLOTS = [
   'background',
   'backgroundSecondary',
   'text',
@@ -28,15 +28,18 @@ export type Theme = {
   name: string;
   appearance: Appearance;
   color: Record<Slot, string>;
+  derived: (typeof source.builtIn)[0]['derived'];
   semantic: Pair & { colorblind: Pair };
-  font: { family: string; numbers: string };
+  font: { family: string; features: string[]; numbers: string };
   scale: string;
   box: { glass: string };
   desk?: Record<string, unknown>;
 };
 export type Installed = Theme & { id: string; builtIn?: true };
+type Draft = { now: Installed; first: Installed };
 export type Look = {
   themes: Installed[];
+  drafts: Draft[];
   dark: string;
   light: string;
   appearance: 'system' | Appearance;
@@ -84,32 +87,54 @@ function ofHsl(h: number, s: number, l: number): Rgb {
   });
 }
 
-const MIDDLE = 0.18;
-function lifted(color: Rgb, ground: Rgb, least: number): string {
-  if (contrastOf(color, ground) >= least) return hexOf(color);
+const BLACK: Rgb = [0, 0, 0];
+const WHITE: Rgb = [255, 255, 255];
+function lifted(color: Rgb, grounds: readonly Rgb[], least: number): string {
+  const weakest = (c: Rgb) => Math.min(...grounds.map((ground) => contrastOf(c, ground)));
+  if (weakest(color) >= least) return hexOf(color);
   const [h, s, l] = hslOf(color);
   let weak = l;
-  let strong = luminance(ground) < MIDDLE ? 1 : 0;
+  let strong = weakest(WHITE) > weakest(BLACK) ? 1 : 0;
   for (let i = 0; i < 20; i += 1) {
     const half = (weak + strong) / 2;
-    if (contrastOf(ofHsl(h, s, half), ground) >= least) strong = half;
+    if (weakest(ofHsl(h, s, half)) >= least) strong = half;
     else weak = half;
   }
   return hexOf(ofHsl(h, s, strong));
 }
 
+export type Hsl = { h: number; s: number; l: number };
+export function hslFrom(hex: string): Hsl {
+  const [h, s, l] = hslOf(rgbOf(hex));
+  return { h: h * 60, s: s * 100, l: l * 100 };
+}
+export const hexFrom = ({ h, s, l }: Hsl) => hexOf(ofHsl((((h % 360) + 360) % 360) / 60, s / 100, l / 100));
+export type Span = readonly [number, number];
+const spanOf = (pair: readonly number[]): Span => [pair[0] ?? 0, pair[1] ?? 360];
+export const HUE_SPANS: Partial<Record<Slot, Span>> = Object.fromEntries(HUES.map((h) => [h, spanOf(source.hues[h])]));
+export const hueWithin = (h: number, [from, to]: Span) => {
+  const near = h > to && h - 360 >= from ? h - 360 : h;
+  return Math.min(to, Math.max(from, near));
+};
+
 const TAG = { dark: { tint: 0.26, least: 3.56 }, light: { tint: 0.2, least: 3.32 } } as const;
-export function readableOnTag(hex: string, background: string, appearance: Appearance): string {
+export function readableOnTag(hex: string, { color: { background, backgroundSecondary }, appearance }: Theme): string {
   const { tint, least } = TAG[appearance];
-  return lifted(rgbOf(hex), mix(rgbOf(background), rgbOf(hex), tint), least);
+  const grounds = [background, backgroundSecondary].map((c) => mix(rgbOf(c), rgbOf(hex), tint));
+  return lifted(rgbOf(hex), grounds, least);
 }
 
 const GLASS_LEAST = 4.5;
 const GREY: Rgb = [128, 128, 128];
 const layersOf = (t: Theme) => {
-  const layer = (g: Glass) => ({ color: mix(rgbOf(t.color[g.from as Slot]), rgbOf(g.toward), g.by), strength: g.strength });
+  const start = rgbOf(t.color.background);
+  const end = rgbOf(t.color.backgroundSecondary);
+  const layer = (g: Glass, background: Rgb) => ({
+    color: mix(g.from === 'background' ? background : rgbOf(t.color[g.from as Slot]), rgbOf(g.toward), g.by),
+    strength: g.strength,
+  });
   const { window, menu, bar } = GLASS[t.appearance];
-  return { window: layer(window), menu: layer(menu), bar: layer(bar) };
+  return { window: layer(window, start), windowEnd: layer(window, end), menu: layer(menu, mix(start, end, 0.5)), bar: layer(bar, end) };
 };
 export function glassOver(t: Theme, behind: string) {
   const { window, menu, bar } = layersOf(t);
@@ -128,11 +153,13 @@ export function upDownOf(t: Theme, scheme: Scheme): Pair {
 }
 
 export function styleOf(t: Theme, scheme: Scheme): Record<`--${string}`, string> {
-  const { window, menu, bar } = layersOf(t);
-  const plate = mix(GREY, window.color, window.strength);
+  const { window, windowEnd, menu, bar } = layersOf(t);
+  const plates = [window, windowEnd].map((l) => mix(GREY, l.color, l.strength));
+  const share = (n: number) => `${n * 100}%`;
   const paint = (l: { color: Rgb; strength: number }) => `color-mix(in srgb, ${hexOf(l.color)} ${l.strength * 100}%, transparent)`;
   const { up, down } = upDownOf(t, scheme);
-  const onGlass = (hex: string) => lifted(rgbOf(hex), plate, GLASS_LEAST);
+  const onGlass = (hex: string) => lifted(rgbOf(hex), plates, GLASS_LEAST);
+  const [top, foot] = [paint(window), paint(windowEnd)];
   return {
     '--bx-scheme': t.appearance,
     '--bx-background': t.color.background,
@@ -143,15 +170,21 @@ export function styleOf(t: Theme, scheme: Scheme): Record<`--${string}`, string>
     ...Object.fromEntries(
       HUES.flatMap((h) => [
         [`--bx-${h}`, t.color[h]],
-        [`--bx-${h}-text`, readableOnTag(t.color[h], t.color.background, t.appearance)],
+        [`--bx-${h}-text`, readableOnTag(t.color[h], t)],
       ]),
     ),
     '--bx-up': onGlass(up),
     '--bx-down': onGlass(down),
-    '--bx-warn': onGlass(t.color.yellow),
+    '--bx-warn': readableOnTag(t.color.yellow, t),
     '--bx-shade': source.shade,
-    '--bx-plate': hexOf(plate),
-    '--bx-glass': paint(window),
+    '--bx-plate': hexOf(mix(plates[0]!, plates[1]!, 0.5)),
+    '--bx-glass': top === foot ? top : `linear-gradient(${top}, ${foot})`,
+    '--bx-share-quiet': share(t.derived.textSecondary),
+    '--bx-share-wash': share(t.derived.rowSelected),
+    '--bx-share-hover': share(t.derived.rowHover),
+    '--bx-share-hair': share(t.derived.separator),
+    '--bx-share-edge': share(t.derived.border),
+    '--bx-share-edge-on': share(t.derived.borderFocused),
     '--bx-glass-menu': paint(menu),
     '--bx-glass-bar': paint(bar),
   };
@@ -187,6 +220,7 @@ function readTheme(raw: unknown): Theme | null {
       down: own(semantic.down, String(color.red).toLowerCase()),
       colorblind: { up: own(blind.up, base.semantic.colorblind.up), down: own(blind.down, base.semantic.colorblind.down) },
     },
+    derived: base.derived,
     font: base.font,
     scale: base.scale,
     box: base.box,
@@ -200,8 +234,8 @@ const decode = (code: string) =>
   new TextDecoder().decode(Uint8Array.from(atob(code.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)));
 
 export function jsonOf(t: Theme): string {
-  const { schema, name, appearance, color, semantic, font, scale, box, desk } = t;
-  return JSON.stringify({ schema, name, appearance, color, semantic, font, scale, box, ...(desk ? { desk } : {}) }, null, 2);
+  const { schema, name, appearance, color, derived, semantic, font, scale, box, desk } = t;
+  return JSON.stringify({ schema, name, appearance, color, derived, semantic, font, scale, box, ...(desk ? { desk } : {}) }, null, 2);
 }
 export const linkOf = (t: Theme, origin: string) => `${origin}/home#${LINK}${encode(JSON.stringify(JSON.parse(jsonOf(t))))}`;
 export function parseTheme(text: string): Theme | null {
@@ -216,21 +250,35 @@ export function parseTheme(text: string): Theme | null {
 }
 
 const KEY = 'intafaced.trial.theme.v1';
-const FIRST: Look = { themes: [], dark: 'dark', light: 'light', appearance: 'system', scheme: 'green-up' };
+const FIRST: Look = { themes: [], drafts: [], dark: 'dark', light: 'light', appearance: 'system', scheme: 'green-up' };
 const allOf = (l: Look): readonly Installed[] => [...BUILT_IN, ...l.themes];
+const draftOf = (l: Look, id: string) => l.drafts.find((d) => d.now.id === id);
+const isKept = (l: Look, id: string) => allOf(l).some((t) => t.id === id);
+export const isChanged = (l: Look, id: string) => {
+  const draft = draftOf(l, id);
+  return draft !== undefined && jsonOf(draft.now) !== jsonOf(draft.first);
+};
+export const isUnsaved = (l: Look, id: string) => !isKept(l, id) || isChanged(l, id);
 
 export function readLook(text: string | null): Look {
   try {
     const raw = fieldsOf(JSON.parse(text ?? '{}'));
-    const themes = (Array.isArray(raw.themes) ? raw.themes : []).flatMap((t: unknown) => {
+    const own = (t: unknown): Installed[] => {
       const theme = readTheme(t);
       const { id } = fieldsOf(t);
       return theme && typeof id === 'string' && /^own-\d+$/.test(id) ? [{ ...theme, id }] : [];
+    };
+    const listed = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+    const themes = listed(raw.themes).flatMap(own);
+    const drafts = listed(raw.drafts).flatMap((d) => {
+      const [now, first] = [...own(fieldsOf(d).now), ...own(fieldsOf(d).first)];
+      return now && first && now.id === first.id ? [{ now, first }] : [];
     });
     const known = (id: unknown, appearance: Appearance) =>
       allOf({ ...FIRST, themes }).some((t) => t.id === id && t.appearance === appearance) ? String(id) : appearance;
     return {
       themes,
+      drafts,
       dark: known(raw.dark, 'dark'),
       light: known(raw.light, 'light'),
       appearance: raw.appearance === 'dark' || raw.appearance === 'light' ? raw.appearance : 'system',
@@ -260,7 +308,11 @@ export const useLook = () =>
     getLook,
     getLook,
   );
-export const installed = (l: Look = look) => allOf(l);
+export const shownThemes = (l: Look): readonly Installed[] => [
+  ...allOf(l).map((t) => draftOf(l, t.id)?.now ?? t),
+  ...l.drafts.filter((d) => !isKept(l, d.now.id)).map((d) => d.now),
+];
+export const installed = (l: Look) => allOf(l);
 export const DARK_QUERY = '(prefers-color-scheme: dark)';
 const systemIsDark = () => typeof window === 'undefined' || !window.matchMedia || window.matchMedia(DARK_QUERY).matches;
 
@@ -284,21 +336,22 @@ export function setLook(next: Partial<Look>) {
 }
 
 function nameFree(wanted: string): string {
-  const taken = new Set(allOf(look).map((t) => t.name));
+  const taken = new Set(shownThemes(look).map((t) => t.name));
   const base = wanted.slice(0, NAME_MAX - 4);
   if (!taken.has(base)) return base;
   let n = 2;
   while (taken.has(`${base} ${n}`)) n += 1;
   return `${base} ${n}`;
 }
-export function addTheme(t: Theme): Installed {
-  const last = Math.max(0, ...look.themes.map((x) => Number(x.id.slice(4))));
-  const { schema, appearance, color, semantic, font, scale, box, desk } = t;
-  const own: Installed = {
+function named(t: Theme): Installed {
+  const last = Math.max(0, ...[...look.themes, ...look.drafts.map((d) => d.now)].map((x) => Number(x.id.slice(4))));
+  const { schema, appearance, color, derived, semantic, font, scale, box, desk } = t;
+  return {
     schema,
     name: nameFree(t.name),
     appearance,
     color,
+    derived,
     semantic,
     font,
     scale,
@@ -306,18 +359,40 @@ export function addTheme(t: Theme): Installed {
     ...(desk ? { desk } : {}),
     id: `own-${last + 1}`,
   };
+}
+export function addTheme(t: Theme): Installed {
+  const own = named(t);
   setLook({ themes: [...look.themes, own] });
   return own;
 }
-export const duplicate = (t: Installed) => addTheme({ ...t, name: `${t.name} copy` });
-export const editTheme = (id: string, next: Partial<Pick<Theme, 'name' | 'color' | 'semantic'>>) =>
-  setLook({ themes: look.themes.map((t) => (t.id === id ? { ...t, ...next } : t)) });
-export const removeTheme = (id: string) =>
+export function duplicate(t: Installed): Installed {
+  const now = named({ ...t, name: `${t.name} copy` });
+  setLook({ drafts: [...look.drafts, { now, first: now }] });
+  return now;
+}
+const others = (id: string) => look.drafts.filter((d) => d.now.id !== id);
+export function editTheme(id: string, next: Partial<Pick<Theme, 'name' | 'appearance' | 'color' | 'semantic'>>) {
+  const first = draftOf(look, id)?.first ?? look.themes.find((t) => t.id === id);
+  if (!first) return;
+  setLook({ drafts: [...others(id), { first, now: { ...(draftOf(look, id)?.now ?? first), ...next } }] });
+}
+export function revertTheme(id: string) {
+  const draft = draftOf(look, id);
+  if (draft) setLook({ drafts: isKept(look, id) ? others(id) : [...others(id), { ...draft, now: draft.first }] });
+}
+const released = (id: string, from: readonly Appearance[]): Partial<Look> =>
+  Object.fromEntries(from.filter((a) => look[a] === id).map((a) => [a, a]));
+export function saveTheme(id: string) {
+  const now = draftOf(look, id)?.now;
+  if (!now) return;
   setLook({
-    themes: look.themes.filter((t) => t.id !== id),
-    dark: look.dark === id ? 'dark' : look.dark,
-    light: look.light === id ? 'light' : look.light,
+    themes: isKept(look, id) ? look.themes.map((t) => (t.id === id ? now : t)) : [...look.themes, now],
+    drafts: others(id),
+    ...released(id, [now.appearance === 'dark' ? 'light' : 'dark']),
   });
+}
+export const removeTheme = (id: string) =>
+  setLook({ themes: look.themes.filter((t) => t.id !== id), drafts: others(id), ...released(id, ['dark', 'light']) });
 
 if (TRIAL && typeof window !== 'undefined') {
   paint();
