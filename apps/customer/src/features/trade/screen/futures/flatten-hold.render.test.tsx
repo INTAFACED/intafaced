@@ -50,7 +50,8 @@ const position = (symbol: string, side: 'long' | 'short', size: string) =>
   ({ symbol, side, size, entryPrice: '59000', markPrice: '60000', unrealisedPnl: '10' }) as VenuePosition;
 const order = (symbol: string, id: string) =>
   ({ symbol, venueClientOrderId: id, side: 'buy', price: '50000', amount: '0.1', remaining: '0.1', status: 'open' }) as VenueOrder;
-const OWNER = '0x1111111111111111111111111111111111111111';
+let turn = 0;
+let owner = '';
 const symbolOf = (intent: VenueIntent) => ('symbol' in intent ? intent.symbol : null);
 const keyOf = (intent: VenueIntent) => (intent.kind === 'place_order' ? intent.clientOrderKey : null);
 const filled: ActionResult = {
@@ -82,6 +83,8 @@ const refused = (detail: string): ActionResult => ({
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  turn += 1;
+  owner = `0x${String(turn).padStart(40, '1')}`;
   vi.useFakeTimers();
   host = document.createElement('div');
   document.body.append(host);
@@ -146,7 +149,7 @@ function render(
           positions={positions}
           orders={orders}
           markets={[market('BTC-PERP'), market('ETH-PERP'), market('SOL-PERP')]}
-          owner={OWNER}
+          owner={owner}
           run={run}
           closeSlippageBps={1000}
           closeWorst={closeWorstPrice}
@@ -374,7 +377,7 @@ describe('Flatten everything (J-derivatives-33)', () => {
       status: 'armed',
       venueClientOrderId: id,
       clientOrderId: `c${id.slice(2)}`,
-      actionKey: `protection:${OWNER}:${kind}:c${id.slice(2)}`,
+      actionKey: `protection:${owner}:${kind}:c${id.slice(2)}`,
     });
     venueReads.protections = [exit('stop_loss', '0xe1'), exit('take_profit', '0xe2')];
     const run = vi.fn<RunAction>(async (intent) => {
@@ -390,8 +393,8 @@ describe('Flatten everything (J-derivatives-33)', () => {
     render(run, [position('ETH-PERP', 'long', '1')], [order('ETH-PERP', '0xe1'), order('ETH-PERP', '0xe2')], vi.fn(), null);
     await flatten();
     expect(run.mock.calls.map((c) => c[0])).toMatchObject([
-      { kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: `protection:${OWNER}:stop_loss:ce1` },
-      { kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: `protection:${OWNER}:take_profit:ce2` },
+      { kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: `protection:${owner}:stop_loss:ce1` },
+      { kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: `protection:${owner}:take_profit:ce2` },
       { kind: 'place_order', symbol: 'ETH-PERP', side: 'sell', reduceOnly: true },
     ]);
     expect(lines().map((l) => l.getAttribute('data-state'))).toEqual(['done', 'done', 'done']);
@@ -413,7 +416,7 @@ describe('Flatten everything (J-derivatives-33)', () => {
   });
 
   it('#2 cancels an order whose cancel elsewhere got no definite answer: Flatten sends its own, never reads back that one (#12586)', async () => {
-    const held = `order:${OWNER}:purr-usdc:d1`;
+    const held = `order:${owner}:purr-usdc:d1`;
     const desk = `cancel:${held}`;
     venueReads.orders = [order('PURR-USDC', '0xb1')];
     const unknown: ActionResult = { kind: 'unknown', clientOrderId: null, nonce: '1' };
@@ -621,6 +624,43 @@ describe('one review before a flatten sends', () => {
     expect(review()?.querySelector('[data-review-close="BTC-PERP"]')?.getAttribute('data-checking')).toBeNull();
     await confirm();
     expect(keyOf(run.mock.calls[1]![0])).not.toBe(keyOf(run.mock.calls[0]![0]));
+  });
+
+  // Catches: a review made for one wallet confirmed under the next one, with the first wallet's sizes.
+  it('a review closes when another wallet takes over the desk, and nothing of it can be sent', async () => {
+    const run = vi.fn<RunAction>().mockResolvedValue(filled);
+    render(run, [position('BTC-PERP', 'long', '0.5')]);
+    await hold();
+    await pass(700);
+    owner = owner.replace('0x1', '0x2');
+    render(run, [position('BTC-PERP', 'long', '0.5')]);
+    await pass(10);
+    expect(review()).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+    await hold();
+    expect(review()).not.toBeNull();
+  });
+
+  // Catches: an unanswered close forgotten when the desk is left, so a second one is signed, or asked again for another wallet that holds the same market.
+  it('an unanswered close outlives leaving the desk, and belongs to its own wallet only', async () => {
+    const run = vi.fn<RunAction>().mockResolvedValue({ kind: 'unknown', clientOrderId: '0xc', nonce: null });
+    const checking = () => review()?.querySelector('[data-review-close="BTC-PERP"]')?.getAttribute('data-checking');
+    const first = owner;
+    render(run, [position('BTC-PERP', 'long', '0.5')]);
+    await flatten();
+    owner = owner.replace('0x1', '0x3');
+    render(run, [position('BTC-PERP', 'long', '7')]);
+    await hold();
+    expect([checking(), line('BTC-PERP', 'close-size')]).toEqual([null, '7']);
+    act(() => keyNamed('Cancel')!.click());
+    act(() => root.unmount());
+    root = createRoot(host);
+    owner = first;
+    render(run, [position('BTC-PERP', 'long', '0.5')]);
+    await hold();
+    expect(checking()).toBe('true');
+    await confirm();
+    expect(run.mock.calls[1]![0]).toEqual(run.mock.calls[0]![0]);
   });
 
   // Catches: Retry reading a failed account read as "no position left": it marked the close done and would cancel the stop that still guards it.

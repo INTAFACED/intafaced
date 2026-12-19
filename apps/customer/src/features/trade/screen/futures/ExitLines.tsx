@@ -175,6 +175,7 @@ export function ExitLines({
   }
 
   const review = useSendReview<Draft, ExitReview>({
+    scope: `${owner}:${market.symbol}`,
     read: readReview,
     check: checkReview,
     send: sendReviewed,

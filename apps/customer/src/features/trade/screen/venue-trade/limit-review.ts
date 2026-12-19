@@ -91,5 +91,5 @@ export function useLimitReview(owner: string, conversion: VenueConversion): Send
     return now.value && termsOf(now.value) === termsOf(reviewed) ? 'same' : 'changed';
   }
 
-  return useSendReview({ read, check, send: ({ ask }) => conversion.placeLimit(ask), noAnswer: t('Limit no answer') });
+  return useSendReview({ scope: owner, read, check, send: ({ ask }) => conversion.placeLimit(ask), noAnswer: t('Limit no answer') });
 }

@@ -173,6 +173,7 @@
     },
     { "kind": "role", "role": "button", "name": "${Side}", "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"] },
     { "kind": "role", "role": "button", "name": "${button}", "from": ["apps/customer/tests/real-app/venue-wallet-room.mjs"] },
+    { "kind": "role", "role": "button", "name": "${confirm}", "from": ["apps/customer/tests/real-app/J-derivatives-32.pw.mjs"] },
     {
       "kind": "role",
       "role": "button",
@@ -503,6 +504,7 @@
         "apps/customer/tests/real-app/J-portfolio-18.pw.mjs"
       ]
     },
+    { "kind": "role", "role": "button", "name": "Confirm flatten", "from": ["apps/customer/tests/real-app/J-derivatives-33.pw.mjs"] },
     {
       "kind": "role",
       "role": "button",
@@ -2004,6 +2006,7 @@
     { "kind": "testid", "name": "equity-point-why", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
     { "kind": "testid", "name": "exit-line-${kind}", "from": ["apps/customer/tests/real-app/J-derivatives-32.pw.mjs"] },
     { "kind": "testid", "name": "exit-line-entry-actions", "from": ["apps/customer/tests/real-app/J-derivatives-32.pw.mjs"] },
+    { "kind": "testid", "name": "exit-line-review", "from": ["apps/customer/tests/real-app/J-derivatives-32.pw.mjs"] },
     { "kind": "testid", "name": "exit-lines", "from": ["apps/customer/tests/real-app/J-derivatives-32.pw.mjs"] },
     { "kind": "testid", "name": "exit-lines-note", "from": ["apps/customer/tests/real-app/J-derivatives-32.pw.mjs"] },
     { "kind": "testid", "name": "exit-lines-overlay", "from": ["apps/customer/tests/real-app/J-derivatives-32.pw.mjs"] },
@@ -2551,6 +2554,7 @@
       "name": "venue-flatten-legs",
       "from": ["apps/customer/tests/real-app/J-derivatives-33.pw.mjs", "project-state:tooling/beta/tester.mjs"]
     },
+    { "kind": "testid", "name": "venue-flatten-review", "from": ["apps/customer/tests/real-app/J-derivatives-33.pw.mjs"] },
     { "kind": "testid", "name": "venue-flatten-verdict", "from": ["apps/customer/tests/real-app/J-derivatives-33.pw.mjs"] },
     {
       "kind": "testid",

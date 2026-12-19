@@ -169,6 +169,7 @@ describe('one review before a dragged exit line sends', () => {
     expect([moves, signed]).toEqual([[], []]);
   });
 
+  // Catches: a double press signing the same move twice; no type or lint sees how often a key is pressed.
   it('Confirm sends that move once, however often it is pressed', async () => {
     render([exit('stop_loss', '2900'), exit('take_profit', '3300')]);
     await drag('target', 3300, 3400);
@@ -212,6 +213,7 @@ describe('one review before a dragged exit line sends', () => {
     expect(moves).toHaveLength(1);
   });
 
+  // Catches: a confirm that asks the venue to move an order it no longer holds, worded as sent.
   it('an order gone from the venue since the drag is refused in the review, with nothing sent', async () => {
     render([exit('stop_loss', '2900')]);
     await drag('stop', 2900, 2950);
@@ -240,6 +242,7 @@ describe('one review before a dragged exit line sends', () => {
     expect(note()?.textContent).toBe('The venue holds your stop at 2,990.');
   });
 
+  // Catches: an unanswered move that did land staying "unknown" for good, which locks that line.
   it('once the venue’s open orders show the unanswered move, the line says it is held there', async () => {
     answers = ['unknown'];
     render([exit('stop_loss', '2900')]);
@@ -250,6 +253,19 @@ describe('one review before a dragged exit line sends', () => {
     expect(note()?.textContent).toBe('The venue holds your stop at 2,950.');
   });
 
+  // Catches: a review of one market's stop staying open, and confirmable, over the next market the desk shows.
+  it('the review closes when the desk shows another market, and nothing is sent', async () => {
+    render([exit('stop_loss', '2900')]);
+    await drag('stop', 2900, 2950);
+    await pass(700);
+    market = { ...market, symbol: 'OTHER-PERP' };
+    render([exit('stop_loss', '2900')]);
+    await pass(10);
+    expect(review()).toBeNull();
+    expect([moves, signed]).toEqual([[], []]);
+  });
+
+  // Catches: the new stop from the entry line keeping its own path that sends on letting go.
   it('a stop dragged out from the entry is a draft too, and is placed once, after its review', async () => {
     render([]);
     await drag('entry', 3000, 2900);

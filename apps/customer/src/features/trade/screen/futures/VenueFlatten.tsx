@@ -32,6 +32,9 @@ import {
 const FLATTEN_HOLD_MS = 650;
 const FLATTEN_QUOTE_MAX_MS = 3_000;
 
+type Unanswered = { readonly owner: string; readonly leg: CloseLeg; readonly clientOrderId: string | null };
+const unanswered = new Map<string, Unanswered>();
+
 const orNull = <T,>(answer: Promise<T>, ms: number): Promise<T | null> =>
   Promise.race([answer.catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
 
@@ -83,11 +86,12 @@ export function FlattenHold({
   const [legs, setLegs] = useState<readonly FlattenLeg[]>([]);
   const [verdict, setVerdict] = useState<FlattenVerdict | null>(null);
   const live = useRef<FlattenLeg[]>([]);
-  const unanswered = useRef(new Map<string, { leg: CloseLeg; clientOrderId: string | null }>());
   const exitDoorKeys = useRef(new Map<string, string>());
   const flatDraft = useRef('');
   const onlyMarket = useRef<string | null>(null);
   const [scoped, setScoped] = useState<string | null>(null);
+
+  const askedId = (legId: string) => `${owner}:${legId}`.toLowerCase();
 
   const unread = positions === null;
   const anything = unread || positions.length > 0 || orders.length > 0;
@@ -151,13 +155,13 @@ export function FlattenHold({
     const answer = await run(closeIntent(leg), leg.retryRefused ? { retryRefused: true, onSigned } : { onSigned });
     const { state, reason, refused } = legAnswer(leg, answer, words);
     if (state !== 'unknown') {
-      unanswered.current.delete(leg.id);
+      unanswered.delete(askedId(leg.id));
       return update(leg.id, { state, reason, refused });
     }
     const clientOrderId = answer.kind === 'unknown' ? answer.clientOrderId : null;
     const settled = await settledClose(clientOrderId);
-    if (settled) unanswered.current.delete(leg.id);
-    else unanswered.current.set(leg.id, { leg, clientOrderId });
+    if (settled) unanswered.delete(askedId(leg.id));
+    else unanswered.set(askedId(leg.id), { owner, leg, clientOrderId });
     return update(leg.id, {
       state: settled?.status === 'filled' ? 'done' : settled ? 'failed' : 'unknown',
       reason: settled?.status === 'filled' ? null : settled ? t('Flatten not filled', { status: settled.status }) : t('Flatten unknown'),
@@ -196,8 +200,8 @@ export function FlattenHold({
     const [read, exits] = await Promise.all([
       readAccount(),
       venue.protections(owner).catch(() => null),
-      ...[...unanswered.current].map(async ([id, { clientOrderId }]) => {
-        if (await settledClose(clientOrderId)) unanswered.current.delete(id);
+      ...[...unanswered].map(async ([id, asked]) => {
+        if (asked.owner === owner && (await settledClose(asked.clientOrderId))) unanswered.delete(id);
       }),
     ]);
     if (exits?.ok) exitDoorKeys.current = exitDoorKeysOf(exits.data.protections);
@@ -207,7 +211,7 @@ export function FlattenHold({
     if (now === null || ('failed' in read && !heldStill)) return { ok: false, why: t('Flatten no answer') };
     const draft = draftId();
     const closeTerms = (position: VenuePosition): CloseTerms => {
-      const asked = unanswered.current.get(closeIdOf(position))?.leg;
+      const asked = unanswered.get(askedId(closeIdOf(position)))?.leg;
       if (asked) return { ...asked, checking: true };
       return {
         position,
@@ -280,6 +284,7 @@ export function FlattenHold({
     });
 
   const review = useSendReview<FlattenAsk, FlattenReview>({
+    scope: owner,
     read: readReview,
     check: checkReview,
     send: sendReviewed,

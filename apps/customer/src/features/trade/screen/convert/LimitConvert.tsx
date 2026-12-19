@@ -79,6 +79,7 @@ export function LimitConvert({
     return `${copy.title}. ${copy.body}${shownCode(code) ? ` (Ref ${code})` : ''}`;
   };
   const review = useSendReview<LimitAsk, LimitReview>({
+    scope: `${userId}:${market.symbol}:${side}`,
     noAnswer: t('Limit no price', { symbol: market.symbol }),
     read: async (ask) =>
       price === null

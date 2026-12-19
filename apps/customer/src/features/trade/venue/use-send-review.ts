@@ -1,13 +1,14 @@
 import { useRef, useState } from 'react';
-import { useTimeout } from '../../../shared/outside';
+import { useTimeout, useWhenSet } from '../../../shared/outside';
 
-export const REVIEW_MAX_AGE_MS = 30_000;
+const REVIEW_MAX_AGE_MS = 30_000;
 const REVIEW_SETTLE_MS = 700;
 
 export type ReviewRead<T> = { readonly ok: true; readonly value: T | null } | { readonly ok: false; readonly why: string };
 export type ReviewCheck = 'same' | 'changed' | { readonly why: string };
 
 export interface ReviewDoor<A, T> {
+  readonly scope: string;
   readonly read: (ask: A) => Promise<ReviewRead<T>>;
   readonly check: (reviewed: T) => Promise<ReviewCheck>;
   readonly send: (reviewed: T) => Promise<void>;
@@ -29,8 +30,10 @@ export interface SendReview<A, T> {
   readonly close: () => void;
 }
 
-export function useSendReview<A, T>({ read, check, send, noAnswer }: ReviewDoor<A, T>): SendReview<A, T> {
-  const [shown, setShown] = useState<Shown<A, T> | null>(null);
+export function useSendReview<A, T>({ scope, read, check, send, noAnswer }: ReviewDoor<A, T>): SendReview<A, T> {
+  const [openedIn, setOpenedIn] = useState<string | null>(null);
+  const [held, setShown] = useState<Shown<A, T> | null>(null);
+  const shown = openedIn === scope ? held : null;
   const [armedFor, setArmedFor] = useState<Shown<A, T> | null>(null);
   const [leaving, setLeaving] = useState<T | null>(null);
   const [stage, setStage] = useState<Stage>('idle');
@@ -61,6 +64,7 @@ export function useSendReview<A, T>({ read, check, send, noAnswer }: ReviewDoor<
   async function open(ask: A) {
     if (stageNow.current !== 'idle' || shownNow.current) return;
     turn.current += 1;
+    setOpenedIn(scope);
     to('reading');
     setProblem(null);
     await readFor(ask, false);
@@ -68,7 +72,7 @@ export function useSendReview<A, T>({ read, check, send, noAnswer }: ReviewDoor<
 
   async function confirm() {
     const review = shownNow.current;
-    if (!review || armedFor !== review || stageNow.current !== 'idle') return;
+    if (!review || openedIn !== scope || armedFor !== review || stageNow.current !== 'idle') return;
     const tooOld = () => Date.now() - review.readAt > REVIEW_MAX_AGE_MS;
     const mine = turn.current;
     to('checking');
@@ -94,10 +98,13 @@ export function useSendReview<A, T>({ read, check, send, noAnswer }: ReviewDoor<
   function close() {
     if (stageNow.current === 'sending') return;
     turn.current += 1;
+    setOpenedIn(null);
     to('idle');
     put(null);
     setProblem(null);
   }
+
+  useWhenSet(openedIn !== scope ? openedIn : null, close);
 
   return {
     shown: shown?.value ?? null,

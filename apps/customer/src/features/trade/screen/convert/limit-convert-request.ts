@@ -14,13 +14,13 @@ const LEDGER_POST_IN_FLIGHT_MS = 7 * 60_000;
 const unansweredOf = new Map<string, Unanswered>();
 
 export function useUnanswered(userId: string): [Unanswered | null, (next: Unanswered | null) => void] {
-  const [held, setHeld] = useState(() => unansweredOf.get(userId) ?? null);
+  const [, redraw] = useState(0);
   return [
-    held,
+    unansweredOf.get(userId) ?? null,
     (next) => {
       if (next) unansweredOf.set(userId, next);
       else unansweredOf.delete(userId);
-      setHeld(next);
+      redraw((n) => n + 1);
     },
   ];
 }
