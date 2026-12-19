@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { setDefaultPoller, type Poller } from '../../../../data/poll';
 import { TestWalletProvider } from '../../../protocol';
 
@@ -308,6 +308,11 @@ describe('a recurring buy', () => {
 describe('a weekly recurring buy, managed from the coin page (#15209)', () => {
   // Catches: the coin page's recurring buy losing its next date, its source, its cap or its Pause/Resume, so a beta tester cannot see or stop what it will buy; the list page holding them is off the beta.
   it('lists it with its next buy, and its Manage shows the source, the cap and a Pause that becomes Resume', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-12T00:00:00.000Z'));
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     world.connected = true;
     world.rule = { ...RULE, status: 'active', frequency: 'weekly', maxInvestment: '100', nextRunAt: '2026-12-19T00:00:00.000Z' };
     await act(async () =>
