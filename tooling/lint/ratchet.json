@@ -12,6 +12,7 @@
     "garden/no-hand-post-outcome",
     "garden/no-unlocked-read-modify-write",
     "garden/no-cross-feature-import",
+    "garden/no-adapter-import",
     "garden/entry-only-reexports",
     "garden/no-raw-stream",
     "garden/no-bank-list",
