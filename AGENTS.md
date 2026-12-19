@@ -31,7 +31,20 @@ Within the floor, these win over what an agent or a reviewer would prefer.
 - **One pull request may carry one whole journey** across services, money and security code included, when it can be reviewed and undone safely.
 - **The front end is React** (held by `tooling/ci/boundary-scan.mjs`).
 - **Nothing is hidden.** A room that isn't ready is visible, with its real blocker named and its full layout, and it refuses honestly. Never write "coming soon" (held by `garden/no-promise-copy`). Never call Base "INTACHAIN mainnet" and never set `audited: true`, because the audit is done outside (held by `garden/no-unsealed-claim`).
-- **The look:** the owner sets the direction. After that the design kit and its checks decide. The beta is dark only.
+
+## What INTAFACED must always be
+
+Each line is what the owner wants (project-state decision PR #5070). An old page or look that stands in the way of one is out of date.
+
+- **Three products, one core.** The trading desk, the desktop app and the phone each have their own design system and layout. They share only the actions, the money paths, addresses, data and the ⌘K box.
+- **Desktop is dense and deep:** small controls and much more on each screen. It never looks like an enlarged phone.
+- **Keyboard first on desktop.** Every action works from the keyboard and from ⌘K, through the same code as its button.
+- **One review before money moves,** the same one from every entry point.
+- **Nothing is said by colour alone.** A sign, word or shape says it too.
+- **Honest numbers** (floor 8). A value we don't know says so. It is never shown as zero.
+- **Built for millions of people:** fast, readable with a screen reader and by colour-blind people, calm when reduced motion is on, and whole with long text and huge numbers.
+- **Taste is the owner's.** What he decided, rejected and left open is in project-state's `design/new-look/README.md`. He locks each product's look himself; until then nothing old is "the look".
+- **What competitors do comes from the private INTAFACED/knowledge library,** one entry per screen. Nothing from it is copied into this repository.
 
 ## How a change goes in
 
