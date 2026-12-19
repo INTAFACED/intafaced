@@ -557,6 +557,12 @@ export const actionsFor = (t: Thing): Action[] => {
   return [...list.filter((a) => !a.danger), ...list.filter((a) => a.danger)];
 };
 
+export const rankedActions = (t: Thing, action?: string): Action[] => {
+  const all = actionsFor(t);
+  const first = all.find((a) => a.id === action) ?? all.find((a) => 'go' in a && a.go && a.go(t) === openOf(t));
+  return first ? [first, ...all.filter((a) => a !== first)] : all;
+};
+
 export const keyOf = (a: Action): string | undefined => getMine().keys[a.id] ?? a.key;
 
 export function keyProblem(key: string, a: Action): string | null {

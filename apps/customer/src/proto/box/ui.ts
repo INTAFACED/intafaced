@@ -8,6 +8,7 @@ import {
   keyOf,
   nameOf,
   openOf,
+  rankedActions,
   thingId,
   thingOf,
   thingOfSpec,
@@ -22,6 +23,7 @@ import { TRIAL } from './trial';
 import { getMine, keepSearch, setMine, suggestWord, used, pinOf } from './mine';
 import { ACTION_KEYS, createMessages, type MessageAction, type Note, type Toast } from './messages';
 import { getWorld, readPrices, type Word } from './store';
+import { charOf, digitOf } from './keyboard';
 import { needsAmount, planOf, type Outcome, type Plan } from './plan';
 
 export type View = { v: 'list' } | { v: 'form'; spec: FormSpec } | { v: 'review'; spec: FormSpec };
@@ -865,10 +867,9 @@ export function leaveMenu() {
 }
 
 export function openMenu(t: Thing, action?: string) {
-  const all = actionsFor(t);
-  if (!all.length) return;
-  const first = all.find((a) => a.id === action) ?? all.find((a) => 'go' in a && a.go && a.go(t) === openOf(t));
-  flushSync(() => setUi({ menu: { thing: t, typed: '', at: 0, first: first?.id } }));
+  const [first] = rankedActions(t, action);
+  if (!first) return;
+  flushSync(() => setUi({ menu: { thing: t, typed: '', at: 0, first: first.id } }));
   menuInputEl?.focus({ preventScroll: true });
 }
 
@@ -965,6 +966,10 @@ function messageKey(e: KeyboardEvent) {
 export const cutOff = () =>
   [...document.querySelectorAll<HTMLElement>('.bx-told [data-words] > *')].some((el) => el.scrollWidth > el.clientWidth);
 const hasNote = (t: Toast) => Boolean(t.actions?.length || t.sticky) || cutOff();
+let shortcut: (e: KeyboardEvent) => boolean = () => false;
+export const registerShortcuts = (next: typeof shortcut) => {
+  shortcut = next;
+};
 
 let listening = false;
 export function listenForKeys() {
@@ -995,7 +1000,7 @@ export function listenForKeys() {
   window.addEventListener(
     'keydown',
     (e) => {
-      const chord = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k';
+      const chord = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && charOf(e) === 'k';
       const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
       const stop = () => {
         e.preventDefault();
@@ -1030,6 +1035,7 @@ export function listenForKeys() {
           );
         return;
       }
+      if (!otherDialog() && shortcut(e)) return stop();
       if (ui.open) {
         if (!document.activeElement?.closest('.bx'))
           (document.querySelector<HTMLElement>('.bx-act [data-main]') ?? document.querySelector<HTMLElement>('.bx [data-main]'))?.focus();
@@ -1038,10 +1044,11 @@ export function listenForKeys() {
           if (!e.repeat) {
             askMenu();
           }
-        } else if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && /^[1-4]$/.test(e.key)) {
-          if (document.querySelector(`.bx-gl > :nth-child(${e.key})`) && !ui.menu) {
+        } else if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && digitOf(e)) {
+          const card = document.querySelector<HTMLElement>(`.bx-gl > :nth-child(${digitOf(e)})`);
+          if (card && !ui.menu && top().v === 'list') {
             stop();
-            if (!e.repeat) document.querySelector<HTMLElement>(`.bx-gl > :nth-child(${e.key})`)!.click();
+            if (!e.repeat) card.click();
           }
         }
         const held = e.key === 'Meta' || e.key === 'Control';
