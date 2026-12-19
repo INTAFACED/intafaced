@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { appProductNow } from '@intafaced/ui/product';
 import { useLocation } from '../../../../app/location';
 import { useWhenSet } from '../../../../shared/outside';
 import type { ChartInterval } from '../chart/candles';
@@ -27,7 +28,7 @@ export const PLACE_PANEL = { journal: 'closed-trades', 'whos-trading': 'asset', 
 export function useScrolledTo<T extends HTMLElement>(on: boolean) {
   const ref = useRef<T | null>(null);
   useWhenSet(on ? true : null, () => {
-    if (typeof matchMedia === 'function' && matchMedia('(min-width: 1024px)').matches) return;
+    if (appProductNow() === 'desktop') return;
     ref.current?.scrollIntoView?.({ block: 'start' });
   });
   return ref;

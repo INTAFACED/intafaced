@@ -48,14 +48,11 @@
 </button>
 </div>
 </header>
-<header class="app-topbar-p" data-obscures="top">
-<h1 class="app-title">Markets</h1>
-</header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
 <div data-system="app" class="app-shell app-scope">
 <div data-testid="if-markets" class="app-marketpage">
-<div class="app-c12 app-pagehead app-only-l">
+<div class="app-c12 app-pagehead">
 <h1 class="app-title">Markets</h1>
 <span class="app-label app-t2">7 markets. Open any row to trade.</span>
 <span class="app-label app-t3">
@@ -74,20 +71,6 @@
 </svg>Pro Desk</a>
 </span>
 </span>
-</div>
-<div class="app-only-p">
-<nav class="app-marketkeys" aria-label="More for trading">
-<a class="app-key app-key--grey" href="/money/activity?view=trades">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6 3.5h12v17l-2.2-1.4-2 1.4-1.8-1.4-1.8 1.4-2-1.4L6 20.5zM9 8.5h6M9 12h6">
-</path>
-</svg>Trade history</a>
-<a class="app-key app-key--grey" href="/trade/futures">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM3.5 9h17M9.5 9v10.5">
-</path>
-</svg>Pro Desk</a>
-</nav>
 </div>
 <div data-testid="trade-access" data-state="verified" data-level="basic" class="app-gridpair app-label">
 <strong>Verified to trade</strong>
@@ -880,6 +863,40 @@
 </div>
 </div>
 </main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 20 -->
+<header class="app-topbar-p" data-obscures="top">
+<div class="tb-account">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
+<span aria-hidden="true">TE</span>
+</button>
+</div>
+<h1 class="app-title">Markets</h1>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
+<span class="app-search__words">Search</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_5_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 7 -->
+<div>
+<nav class="app-marketkeys" aria-label="More for trading">
+<!-- as on the desktop: 10 -->
+<!-- not on the phone: 2 -->
+</nav>
+<!-- as on the desktop: 792 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -902,8 +919,4 @@
 </path>
 </svg>Account</a>
 </nav>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
+<!-- as on the desktop: 5 -->

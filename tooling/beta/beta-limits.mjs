@@ -287,6 +287,6 @@ export async function readLimits(
     funderLimit({ funder, free, error }),
     venueLimit({ minutes: log == null ? null : venueMinutes(log), now }),
     seatsLimit({ seen: Object.keys(readJson(paths.invited)?.tokens ?? {}).length, limit: seats || null }),
-    ...(paths.backupRecord ? [backupLimit(readJson(paths.backupRecord), now)] : []),
+    ...(paths.backupRecord ? [backupLimit(readJson(paths.backupRecord), now, readJson(paths.backupOffBox))] : []),
   ];
 }

@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { BackBesideSearch, Col, Grid, Icon, Key, Skel } from '@intafaced/ui/app';
+import { BackBesideSearch, Col, Grid, Icon, Key, Skel, useAppProduct } from '@intafaced/ui/app';
 import { AppScope } from '../../../shared/app-system';
-import { useMediaQuery, useWhenSet } from '../../../shared/outside';
+import { useWhenSet } from '../../../shared/outside';
 import type { ScreenProps } from '../../../app/screen-types';
 import { AboutSection } from './AboutSection';
 import { AlsoMoving } from './AlsoMoving';
@@ -130,7 +130,7 @@ function CoinPage({
   const name = coinName(asset, copy);
   const account = useCoinAccount(asset);
   const [details, setDetails] = useState(() => new URLSearchParams(window.location.search).get('open') === 'repeat-buy');
-  const wide = useMediaQuery('(min-width: 1024px)');
+  const wide = useAppProduct() === 'desktop';
 
   const spot = useMemo(() => (catalogue.markets.status === 'ready' ? catalogue.markets.data : []), [catalogue.markets]);
   const perpetuals = useMemo(() => (catalogue.perpetuals.status === 'ready' ? catalogue.perpetuals.data : []), [catalogue.perpetuals]);

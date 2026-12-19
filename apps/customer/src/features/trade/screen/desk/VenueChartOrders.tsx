@@ -15,10 +15,12 @@ import {
   type VenuePreview,
 } from '../../venue-api';
 import { useVenueApi, type ActionResult, type RunAction } from '../../venue/VenueKit';
+import { venuePriceAt } from '../futures/chart-price';
 import { useDeskView } from '../futures/desk-view';
+import { priceStepOf } from '../perps/price-step';
 import type { ChartOrderHost } from '../../../charts';
 import { OWNER_VALUE_UNSET, ownerValue, useChartOwnerCounts } from '../../../charts';
-import { protectionCheck, samePrice, snapToTick } from '../../../charts';
+import { protectionCheck, samePrice } from '../../../charts';
 import { pricePane } from '../../../charts';
 import { chartOrdersCopy } from './venue-chart-orders-copy';
 import { Button, ChartMark, ChartOverlay, Field, Select } from '@intafaced/ui/lit';
@@ -121,8 +123,7 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
       if (!host || !param.point) return;
       const pane = pricePane(host);
       if (param.paneIndex !== undefined && param.paneIndex !== pane.index) return setCursor(null);
-      const at = host.main.coordinateToPrice(param.point.y);
-      const snapped = at === null ? null : snapToTick(at, host.tickSize);
+      const snapped = venuePriceAt(host.main.coordinateToPrice(param.point.y), market);
       setCursor(snapped ? { y: pane.top + param.point.y, price: snapped } : null);
     },
     onContextMenu: (event) => {
@@ -131,13 +132,12 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
       const y = event.clientY - box.top;
       const pane = pricePane(host);
       if (y < pane.top || y > pane.top + pane.height) return setMenu(null);
-      const at = host.main.coordinateToPrice(y - pane.top);
-      const snapped = at === null ? null : snapToTick(at, host.tickSize);
+      const snapped = venuePriceAt(host.main.coordinateToPrice(y - pane.top), market);
       if (snapped) setMenu({ x: event.clientX - box.left, y, price: snapped });
     },
   });
 
-  const projected = open && !locked && !hideBalances && onStep(price.trim(), market.tickSize) ? price.trim() : null;
+  const projected = open && !locked && !hideBalances && onStep(price.trim(), priceStepOf(market, price)) ? price.trim() : null;
 
   const token = (s: Side) => (s === 'buy' ? '--market-up' : '--market-down');
   useChartPriceLines(
@@ -195,8 +195,9 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
       setNote(null);
       const p = price.trim();
       const a = amount.trim();
-      if (!onStep(p, market.tickSize) || !onStep(a, market.lotSize))
-        return setNote({ tone: 'bad', text: t('Invalid', { tick: market.tickSize, lot: market.lotSize }) });
+      const tick = priceStepOf(market, p);
+      if (!onStep(p, tick) || !onStep(a, market.lotSize))
+        return setNote({ tone: 'bad', text: t('Invalid', { tick, lot: market.lotSize }) });
       const fields = `${side}:${canonicalDecimal(p)}:${canonicalDecimal(a)}`;
       if (placeDraft.current?.fields !== fields) placeDraft.current = { fields, id: draftId() };
       const intent: OrderIntent = {
@@ -284,8 +285,7 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
     void work(async () => {
       setNote(null);
       if (!host || locked) return;
-      const at = host.main.coordinateToPrice(y - pricePane(host).top);
-      const to = at === null ? null : snapToTick(at, market.tickSize);
+      const to = venuePriceAt(host.main.coordinateToPrice(y - pricePane(host).top), market);
       if (!to || samePrice(to, order.price)) return;
       const tape = await venue.trades(market.symbol, 1);
       const last = tape.ok ? (tape.data.value[0]?.price ?? null) : null;

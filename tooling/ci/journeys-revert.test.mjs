@@ -987,3 +987,26 @@ test("journeys-revert: a pass ahead of the baseline's stricter test starts no fi
     'planted fault: without it, the pass from before the stricter test starts finds for the unbuilt steps',
   );
 });
+
+// Catches: main's re-run judged on its older report: GitHub lists a run's artifacts by id, highest first, 100 to a page, so a
+// newest result with a low id is on the second page (run 50377920155 has 111, and three shards only there).
+test("journeys-revert: a run's newest report is read from every page of its artifacts", async () => {
+  const art = (id, name, at) => ({ id, name, created_at: `2026-12-18T${at}:00Z` });
+  const all = [
+    art(999, 'real-app-journeys', '20:27'),
+    ...Array.from({ length: 99 }, (_, i) => art(900 - i, `real-app-journeys-shard-${i + 1}`, '20:20')),
+    art(5, 'real-app-journeys', '20:49'),
+  ];
+  const asked = [];
+  const gh = async (_method, path) => {
+    const page = Number(new URL(path, 'https://x').searchParams.get('page') ?? 1);
+    asked.push(page);
+    return { status: 200, json: { total_count: all.length, artifacts: all.slice((page - 1) * 100, page * 100) } };
+  };
+  const live = await revert.runArtifacts(gh, 'o/r', 1);
+  assert.equal(live.find((a) => a.name === 'real-app-journeys').id, 5);
+  assert.equal(live.length, 100);
+  assert.deepEqual(asked, [1, 2]);
+  const cut = async (method, path) => (path.endsWith('page=2') ? { status: 500, json: null } : gh(method, path));
+  assert.deepEqual(await revert.runArtifacts(cut, 'o/r', 1), [], 'half a list is no list: an older report is never read for it');
+});

@@ -48,15 +48,6 @@
 </button>
 </div>
 </header>
-<header class="app-topbar-p" data-obscures="top">
-<a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m14.5 6-6 6 6 6">
-</path>
-</svg>
-</a>
-<h1 class="app-title">Developers</h1>
-</header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
 <div class="public-shell">
@@ -64,13 +55,13 @@
 <div data-system="app" class="app-shell app-scope" aria-label="Developers">
 <div data-testid="developers-home" data-room="developers">
 <div class="app-tools" aria-label="Developers">
-<div class="app-c12 app-pagehead app-only-l">
+<div class="app-c12 app-pagehead">
 <h1 class="app-title">Developers</h1>
 <span class="app-label app-t2">Trade from your own code. Public market data needs no key; a key never withdraws.</span>
 <span class="app-label app-t3">API version 2026-11-20</span>
 </div>
 <div class="app-tools__col" data-span="3">
-<div class="app-only-l">
+<div>
 <nav class="app-panel app-contents app-contents--rail" aria-label="Contents">
 <div>
 <div class="app-contents__group">Start</div>
@@ -245,20 +236,6 @@
 </a>
 </li>
 </ul>
-<div class="app-only-p">
-<div class="app-panelkeys">
-<a class="app-key app-key--lime" href="/uc/safe/api-keys/new">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 5v14M5 12h14">
-</path>
-</svg>Create an API key</a>
-<a class="app-key app-key--grey" href="/developers/reference">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
-</path>
-</svg>API reference</a>
-</div>
-</div>
 </section>
 <section class="app-panel" aria-labelledby="dev-sample">
 <div class="app-panel__head">
@@ -420,59 +397,7 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 <h2 class="app-head" id="dev-home-hosts">Base addresses</h2>
 <a class="app-link" href="/developers/hosts">By protocol and environment</a>
 </div>
-<div class="app-only-p">
-<ul class="app-rows">
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__main">
-<span class="app-row__name">REST · Production</span>
-<span class="app-row__sub">
-<span class="app-mono">api.local-test.test</span>
-</span>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__main">
-<span class="app-row__name">REST · Sandbox</span>
-<span class="app-row__sub">
-<span class="app-mono">api.sandbox.local-test.test</span>
-</span>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__main">
-<span class="app-row__name">WebSocket · Production</span>
-<span class="app-row__sub">
-<span class="app-mono">ws.local-test.test</span>
-</span>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__main">
-<span class="app-row__name">WebSocket · Sandbox</span>
-<span class="app-row__sub">
-<span class="app-mono">ws.sandbox.local-test.test</span>
-</span>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__main">
-<span class="app-row__name">FIX · Production</span>
-<span class="app-row__sub">host not set</span>
-</span>
-</div>
-</li>
-</ul>
-</div>
-<div class="app-only-l">
+<div>
 <div class="app-devhosts">
 <table class="app-table" aria-label="Base addresses">
 <thead>
@@ -580,7 +505,7 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 <section class="app-ledger-list" aria-labelledby="dev-home-changelog">
 <div class="app-panel__head">
 <h2 class="app-head" id="dev-home-changelog">Changelog<span class="app-panel__count">
-<a class="app-only-l" href="/developers/changelog/upcoming">1 upcoming breaking change</a>
+<a href="/developers/changelog/upcoming">1 upcoming breaking change</a>
 </span>
 </h2>
 <a class="app-link" href="/notice">Notices</a>
@@ -748,7 +673,7 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </a>
 </li>
 </ul>
-<div class="app-only-l">
+<div>
 <div class="app-panelkeys">
 <a class="app-key app-key--grey" href="/uc/safe/api-keys/new">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -921,6 +846,121 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </div>
 </div>
 </main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 7 -->
+<header class="app-topbar-p" data-obscures="top">
+<a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 9 -->
+<h1 class="app-title">Developers</h1>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
+<span class="app-search__words">Search</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 8 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 15 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 82 -->
+<!-- as on the desktop: 77 -->
+<div>
+<div class="app-panelkeys">
+<a class="app-key app-key--lime" href="/uc/safe/api-keys/new">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 5v14M5 12h14">
+</path>
+</svg>Create an API key</a>
+<a class="app-key app-key--grey" href="/developers/reference">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
+</path>
+</svg>API reference</a>
+</div>
+</div>
+<!-- as on the desktop: 162 -->
+<!-- not on the phone: 18 -->
+<ul class="app-rows">
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__main">
+<span class="app-row__name">REST · Production</span>
+<span class="app-row__sub">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 9 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 8 -->
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__main">
+<span class="app-row__name">REST · Sandbox</span>
+<span class="app-row__sub">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 9 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 8 -->
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__main">
+<span class="app-row__name">WebSocket · Production</span>
+<span class="app-row__sub">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 9 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 8 -->
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__main">
+<span class="app-row__name">WebSocket · Sandbox</span>
+<span class="app-row__sub">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 9 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 15 -->
+</span>
+<!-- as on the desktop: 1 -->
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__main">
+<span class="app-row__name">FIX · Production</span>
+<span class="app-row__sub">host not set</span>
+</span>
+<!-- as on the desktop: 1 -->
+</li>
+</ul>
+</div>
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 167 -->
+<!-- not on the phone: 9 -->
+<!-- as on the desktop: 164 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -943,8 +983,4 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </path>
 </svg>Account</a>
 </nav>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
+<!-- as on the desktop: 5 -->

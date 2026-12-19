@@ -18,7 +18,8 @@ import {
   writeReads,
 } from './step-read.mjs';
 import * as stepPictures from './step-pictures.mjs';
-import { STEP_PICTURE, attach, fetchRun, listArtifacts, picturesIn, waitOver } from './step-pictures.mjs';
+import { listArtifacts, takeNewest } from './shard-download.mjs';
+import { STEP_PICTURE, attach, fetchRun, picturesIn, waitOver } from './step-pictures.mjs';
 
 const HEAD = 'a'.repeat(40);
 const BASE = 'b'.repeat(40);
@@ -584,6 +585,56 @@ test('a shard download that fails once with a 503 is tried again and the run sti
   assert.deepEqual(waits, [10_000]);
   assert.ok(existsSync(join(pic, '44-1', '.done')));
   assert.ok(existsSync(join(pic, '44-1', 'real-app-journeys-shard-2', 'report.json')));
+});
+
+// Catches: a re-run that passed is judged on the failure it repeated: GitHub gave the newer artifact the lower id, and
+// download-artifact keeps the highest (run 50500309039, shard 17).
+test("a re-run's newest result is the one read, whichever id GitHub gave it", () => {
+  const shard = (id, n, at) => ({ id, name: `real-app-journeys-shard-${n}`, created_at: `2026-12-19T${at}Z` });
+  const arts = [
+    shard(17315616276, 17, '15:01:38'),
+    shard(17315499771, 17, '15:24:24'),
+    shard(17315400000, 18, '15:01:40'),
+    shard(17315500000, 18, '15:24:30'),
+    shard(17315300000, 19, '15:01:41'),
+    { ...shard(17315200000, 19, '15:24:31'), expired: true },
+    { id: 1, name: 'real-app-journeys', created_at: '2026-12-19T15:30:00Z' },
+  ];
+  const write = (_repo, a, dir) => writeFileSync(join(dir, 'report.json'), String(a.id));
+  const read = (dir, n) => readFileSync(join(dir, `real-app-journeys-shard-${n}`, 'report.json'), 'utf8');
+
+  const dir = tmp();
+  for (const [n, id] of [
+    [17, 17315616276],
+    [18, 17315500000],
+    [19, 17315300000],
+  ]) {
+    mkdirSync(join(dir, `real-app-journeys-shard-${n}`));
+    write(null, { id }, join(dir, `real-app-journeys-shard-${n}`));
+  }
+  writeFileSync(join(dir, 'real-app-journeys-shard-17', 'old.png'), '');
+  const taken = takeNewest('o/r', { id: 1 }, dir, { ...quiet, list: () => arts, get: write });
+  assert.deepEqual(taken, ['real-app-journeys-shard-17']);
+  assert.deepEqual(
+    [17, 18, 19].map((n) => read(dir, n)),
+    ['17315499771', '17315500000', '17315300000'],
+  );
+  assert.ok(!existsSync(join(dir, 'real-app-journeys-shard-17', 'old.png')), "nothing of the older result's stays");
+  assert.throws(
+    () =>
+      takeNewest('o/r', { id: 1 }, dir, {
+        ...quiet,
+        list: () => arts,
+        get: () => {
+          throw failing(403);
+        },
+      }),
+    /Command failed/,
+  );
+
+  const pic = tmp();
+  assert.equal(fetchRun('o/r', { id: 2, run_attempt: 2 }, pic, { ...quiet, list: () => arts, get: write, wait: () => {} }), 3);
+  assert.equal(read(join(pic, '2-2'), 17), '17315499771');
 });
 
 test('a shard that keeps failing, or is refused, still ends the fetch, and no .done is written', () => {

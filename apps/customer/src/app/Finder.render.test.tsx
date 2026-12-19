@@ -415,6 +415,33 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(document.activeElement).toBe(trigger());
   });
 
+  // Catches: Search staying open when Escape is pressed while the focus is outside its box, on the key that opened it or on the page after a press on plain text; the Esc case above only presses it in the box.
+  it('closes on Escape wherever the focus is, and before what lies under it', async () => {
+    const under = vi.fn();
+    document.addEventListener('keydown', under);
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
+          <SearchHarness />
+        </TestSessionProvider>,
+      );
+    });
+    for (const focused of [trigger, () => document.body]) {
+      await act(async () => trigger().focus());
+      await act(async () => trigger().click());
+      await vi.waitFor(() => expect(dialog()).not.toBeNull());
+      await act(async () => {
+        searchInput().blur();
+        focused().focus();
+        focused().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      });
+      expect(dialog()).toBeNull();
+      expect(document.activeElement).toBe(trigger());
+    }
+    expect(under).not.toHaveBeenCalled();
+    document.removeEventListener('keydown', under);
+  });
+
   // Catches: the command bar repeating an old account's figures after its screen has gone away.
   it('drops the mounted balance and P&L on navigation without a second balance fetch', async () => {
     const session = { session: { userId: 'u-1' }, userId: 'u-1', restoring: false, api: liveApi('tok-1') };
@@ -519,9 +546,11 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     for (const shiftKey of [false, true]) {
       const key = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
       await act(async () => {
+        searchInput().focus();
         searchInput().dispatchEvent(key);
       });
-      expect(key.defaultPrevented).toBe(false);
+      expect(key.defaultPrevented, 'going back from the first stop goes round to the last').toBe(shiftKey);
+      expect(document.activeElement === searchInput()).toBe(!shiftKey);
     }
   });
 

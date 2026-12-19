@@ -218,7 +218,7 @@ function FirstEntry({ arriving, hidden }: { arriving: Arriving; hidden: boolean 
       ? String(arriving.confirmations)
       : t('Confirming {count} of {required}', { count: String(arriving.confirmations), required: String(arriving.confirmationsRequired) });
   return (
-    <Col on="laptop">
+    <Col on="desktop">
       <Panel surface="ledger" title={t('First entry')} action={<Tag>{t('Confirming')}</Tag>}>
         <div className="app-actfirst">
           <Figures
