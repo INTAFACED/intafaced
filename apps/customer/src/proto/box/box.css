@@ -1417,11 +1417,21 @@
   gap: var(--app-sp-1);
 }
 .bx .bx-ranges button {
+  position: relative;
   block-size: auto;
-  padding-block: var(--app-sp-1);
+  min-block-size: 0;
+  padding-block: calc(var(--app-sp-1) / 2);
   padding-inline: var(--app-sp-2);
   border-radius: var(--app-r-chip);
   color: var(--app-text-3);
+  line-height: var(--app-lh-label);
+}
+.bx .bx-ranges button::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: calc(var(--app-sp-1) * -1);
+  block-size: var(--bx-section-h);
 }
 :root[data-bx-pointer] .bx .bx-ranges button:hover {
   color: var(--app-text-1);
@@ -1583,6 +1593,9 @@
   font-weight: var(--app-w-body);
 }
 @media (max-width: 767px) {
+  .bx .bx-ranges button::after {
+    block-size: var(--app-hit);
+  }
   .bx-pricecard {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--app-sp-3);
