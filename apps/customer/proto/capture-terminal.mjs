@@ -146,21 +146,24 @@ async function measureBar(browser, width, height) {
     };
   });
 
-  // Measure ⌘K open latency (5 samples using real keyboard input)
+  // Measure ⌘K open latency (5 samples: in-page keydown -> DOM open, and keydown -> rAF paint)
+  const cmdkDomLatencies = [];
   const cmdkLatencies = [];
   for (let i = 0; i < 5; i++) {
-    await page.evaluate(() => {
-      window.__cmdkT0 = performance.now();
-    });
-    await page.keyboard.press('Control+k');
-    const t = await page.evaluate(async () => {
+    const sample = await page.evaluate(async () => {
+      const t0 = performance.now();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
+      const domMs = performance.now() - t0;
       await new Promise((r) => requestAnimationFrame(() => r()));
-      return Number((performance.now() - window.__cmdkT0).toFixed(2));
+      const paintMs = performance.now() - t0;
+      return { domMs: Number(domMs.toFixed(2)), paintMs: Number(paintMs.toFixed(2)) };
     });
-    cmdkLatencies.push(t);
+    cmdkDomLatencies.push(sample.domMs);
+    cmdkLatencies.push(sample.paintMs);
     await page.keyboard.press('Escape');
     await page.waitForTimeout(100);
   }
+  cmdkDomLatencies.sort((a, b) => a - b);
   cmdkLatencies.sort((a, b) => a - b);
 
   // Test Peek/Replace + Escape state machine + F flatten review
@@ -224,6 +227,8 @@ async function measureBar(browser, width, height) {
   await ctx.close();
   return {
     desk,
+    cmdkDomMedianMs: cmdkDomLatencies[Math.floor(cmdkDomLatencies.length / 2)],
+    cmdkDomSamplesMs: cmdkDomLatencies,
     cmdkMedianMs: cmdkLatencies[Math.floor(cmdkLatencies.length / 2)],
     cmdkSamplesMs: cmdkLatencies,
     interactions: { peekActive, draftStillBtc, draftSizeKept, peekCleared, draftKeptAfterEsc, fOpenedReview },
@@ -449,6 +454,7 @@ async function main() {
   } finally {
     server.kill('SIGTERM');
   }
+  process.exit(0);
 }
 
 main().catch((err) => {

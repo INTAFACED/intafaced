@@ -707,10 +707,14 @@
   }
 }
 
+.term-blotter-pane .term-tab {
+  padding: 0 5px;
+}
+
 .term-health-strip {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   font-family: var(--t-font-mono);
   font-size: 11px;
   color: var(--t-text-2);
@@ -1418,7 +1422,7 @@
 
 @media (min-height: 820px) {
   .term-home-mid {
-    height: 268px;
+    height: 232px;
   }
 }
 

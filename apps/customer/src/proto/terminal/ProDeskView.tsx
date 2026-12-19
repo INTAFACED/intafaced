@@ -719,7 +719,7 @@ export function ProDeskView({
                     Eq <strong>{hide(num.money(toFixedString(perpEquity, 2)))}</strong>
                   </span>
                   <span>
-                    Avail <strong>{hide(num.money(futuresFree))}</strong>
+                    Free <strong>{hide(num.money(futuresFree))}</strong>
                   </span>
                   <span>
                     Mgn <strong>{marginRatioPct.toFixed(1)}%</strong>
