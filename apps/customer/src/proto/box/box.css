@@ -370,7 +370,8 @@
   padding-inline: var(--app-sp-4);
   color: var(--app-text-1);
 }
-.bx-box[data-full] .bx-body {
+.bx-box[data-full] .bx-body,
+.bx-box:has(.bx-foot) .bx-body {
   padding-block-end: var(--app-row-1);
 }
 .bx-foot {
@@ -1031,7 +1032,8 @@
   .bx-foot > div:last-child {
     flex: 1;
   }
-  .bx-box[data-full] .bx-body {
+  .bx-box[data-full] .bx-body,
+  .bx-box:has(.bx-foot) .bx-body {
     padding-block-end: var(--app-sp-5);
   }
   .bx-box[data-full]:has(.bx-foot[data-main-button]) .bx-body {

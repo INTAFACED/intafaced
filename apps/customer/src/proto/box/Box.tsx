@@ -235,20 +235,35 @@ function groupsOf(query: string, context: Thing | null, left: FormSpec | null, p
   return groups;
 }
 
+function startersOf(path: string, w: World, carded: readonly Thing[]): Group[] {
+  const phone = typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
+  const most = phone ? 4 : 6;
+  const recent: Result[] = getMine()
+    .recent.slice(0, phone ? 2 : 3)
+    .map((q) => ({ id: `recent:${q}`, kind: 'type', text: q, label: q, right: 'Search', icon: 'clock' }));
+  const positions = w.positions
+    .filter((p) => !carded.some((t) => t.kind === 'position' && t.symbol === p.symbol))
+    .slice(0, 2)
+    .map((p) => thingResult({ kind: 'position', symbol: p.symbol }));
+  const groups: Group[] = [];
+  if (recent.length) groups.push({ title: 'Recent', rows: recent });
+  groups.push({ title: 'Suggestions', rows: [...positions, ...often(path)].slice(0, most - recent.length) });
+  return groups;
+}
+
 const EMPTY_GROUPS: Group[] = [];
-function useGroups(query: string, context: Thing | null, left: FormSpec | null, skip: boolean): Group[] {
+function useGroups(query: string, context: Thing | null, left: FormSpec | null, small: boolean, carded: readonly Thing[]): Group[] {
   const w = useWorld();
   const mine = useMine();
   const path = useLocation();
   const prevRef = useRef<readonly Group[]>(EMPTY_GROUPS);
   return useMemo(() => {
-    if (skip) return EMPTY_GROUPS;
     void mine;
-    const next = groupsOf(query, context, left, path);
+    const next = small ? startersOf(path, w, carded) : groupsOf(query, context, left, path);
     const kept = stableRows(next, prevRef.current, !w.ready || w.refreshing);
     if (next.length > 0) prevRef.current = next;
     return kept as Group[];
-  }, [query, context, left, skip, w, mine, path]);
+  }, [query, context, left, small, w, mine, path, carded]);
 }
 
 const thingIn = (r: Result | undefined): Thing | null =>
@@ -326,11 +341,11 @@ function List({ active }: { active: boolean }) {
   const empty = !query.trim();
   const small = ui.query === '' && !ui.grown && !ui.menu;
   const widgets = useWidgets(empty);
-  const groups = useGroups(query, ui.context, ui.left, small);
+  const groups = useGroups(query, ui.context, ui.left, small, widgets);
   const rows = groups.flatMap((g) => g.rows);
   const first = widgets.length;
   const count = first + rows.length;
-  const none = small && ui.at === null;
+  const none = small && ui.at === null && rows.length === 0;
   const listed = useMemo(
     () => ({
       query,
@@ -552,86 +567,84 @@ function List({ active }: { active: boolean }) {
             ))}
           </div>
         ) : null}
-        {small
-          ? null
-          : groups.map((g, gi) => (
-              <div key={g.title ?? 'all'} className="bx-group" role="group" aria-label={g.title ?? undefined}>
-                {g.title ? <div className="bx-grp">{g.title}</div> : null}
-                {g.rows.map((r, ri) => {
-                  const i = index++;
-                  const t = thingIn(r);
-                  const isPhone = typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
-                  const open = {
-                    ref: at === i ? scrollSelected : undefined,
-                    id: `bx-o-${i}`,
-                    role: 'option',
-                    'aria-selected': at === i,
-                    'aria-posinset': i + 1,
-                    'aria-setsize': count,
-                    onClick: () => (isPhone ? pick(r) : setUi({ at: i })),
-                    onDoubleClick: () => pick(r),
-                  } as const;
-                  if (r.card && gi === 0 && ri === 0)
-                    return (
-                      <div key={r.id} {...open} className="bx-answer">
-                        <div>
-                          <span className="bx-q">{r.card.giveLabel}</span>
-                          <strong>{r.card.give}</strong>
-                        </div>
-                        <Icon name="arrow" />
-                        <div>
-                          <span className="bx-q">{r.card.getLabel}</span>
-                          <strong>{r.card.get}</strong>
-                        </div>
-                        <p>
-                          {hideBalances && /you have \d/.test(r.card.note) ? 'more than you have' : r.card.note}
-                          {r.sub ? ` · ${r.sub}` : ''}
-                        </p>
-                      </div>
-                    );
-                  return (
-                    <div
-                      key={r.id}
-                      {...open}
-                      aria-disabled={r.off || undefined}
-                      className="bx-row"
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        if (!t) return;
-                        setUi({ at: i });
+        {groups.map((g, gi) => (
+          <div key={g.title ?? 'all'} className="bx-group" role="group" aria-label={g.title ?? undefined}>
+            {g.title ? <div className="bx-grp">{g.title}</div> : null}
+            {g.rows.map((r, ri) => {
+              const i = index++;
+              const t = thingIn(r);
+              const isPhone = typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
+              const open = {
+                ref: at === i ? scrollSelected : undefined,
+                id: `bx-o-${i}`,
+                role: 'option',
+                'aria-selected': at === i,
+                'aria-posinset': i + 1,
+                'aria-setsize': count,
+                onClick: () => (isPhone ? pick(r) : setUi({ at: i })),
+                onDoubleClick: () => pick(r),
+              } as const;
+              if (r.card && gi === 0 && ri === 0)
+                return (
+                  <div key={r.id} {...open} className="bx-answer">
+                    <div>
+                      <span className="bx-q">{r.card.giveLabel}</span>
+                      <strong>{r.card.give}</strong>
+                    </div>
+                    <Icon name="arrow" />
+                    <div>
+                      <span className="bx-q">{r.card.getLabel}</span>
+                      <strong>{r.card.get}</strong>
+                    </div>
+                    <p>
+                      {hideBalances && /you have \d/.test(r.card.note) ? 'more than you have' : r.card.note}
+                      {r.sub ? ` · ${r.sub}` : ''}
+                    </p>
+                  </div>
+                );
+              return (
+                <div
+                  key={r.id}
+                  {...open}
+                  aria-disabled={r.off || undefined}
+                  className="bx-row"
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    if (!t) return;
+                    setUi({ at: i });
+                    openMenu(t, r.kind === 'act' ? r.action : undefined);
+                  }}
+                >
+                  <Mark coin={r.coin} icon={r.icon} />
+                  <span className="bx-nm">
+                    <b>{r.label}</b>
+                    {r.sub ? (
+                      <span className="bx-q">{hideBalances && r.kind === 'thing' && r.thing.kind === 'position' ? '••••' : r.sub}</span>
+                    ) : null}
+                  </span>
+                  <span className="bx-r">{rightOf(r, w, hideBalances)}</span>
+                  {t ? (
+                    <Key
+                      variant="quiet"
+                      tabIndex={-1}
+                      data-bx="dots"
+                      aria-label={`What you can do with ${nameOf(t)}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setUi({ at: i, grown: ui.query === '' });
                         openMenu(t, r.kind === 'act' ? r.action : undefined);
                       }}
                     >
-                      <Mark coin={r.coin} icon={r.icon} />
-                      <span className="bx-nm">
-                        <b>{r.label}</b>
-                        {r.sub ? (
-                          <span className="bx-q">{hideBalances && r.kind === 'thing' && r.thing.kind === 'position' ? '••••' : r.sub}</span>
-                        ) : null}
-                      </span>
-                      <span className="bx-r">{rightOf(r, w, hideBalances)}</span>
-                      {t ? (
-                        <Key
-                          variant="quiet"
-                          tabIndex={-1}
-                          data-bx="dots"
-                          aria-label={`What you can do with ${nameOf(t)}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setUi({ at: i, grown: ui.query === '' });
-                            openMenu(t, r.kind === 'act' ? r.action : undefined);
-                          }}
-                        >
-                          ⋯
-                        </Key>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
+                      ⋯
+                    </Key>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        ))}
       </div>
-      {small || ui.menu ? null : (
+      {ui.menu || (small && none) ? null : (
         <Foot
           where={
             <>
