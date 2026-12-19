@@ -239,10 +239,16 @@ const remember = () => {
     returnTo = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
 };
 
-export function openBox(query = '', view?: View) {
+export const KEEP_SEARCH_MS = 90_000;
+let keptSearch: { query: string; at: number | null; grown: boolean; closedAt: number } | null = null;
+
+export function openBox(typed = '', view?: View) {
   navToken += 1;
   resetReviewPaint();
   remember();
+  const kept = !typed && !view && keptSearch && performance.now() - keptSearch.closedAt < KEEP_SEARCH_MS ? keptSearch : null;
+  keptSearch = null;
+  const query = kept ? kept.query : typed;
   const context = ui.open ? ui.context : thingOnPage();
   if (performance.now() - getWorld().readAt > 25_000) void refreshPrices();
   if (portalEl) {
@@ -256,10 +262,10 @@ export function openBox(query = '', view?: View) {
       open: true,
       stack: [nextView],
       query,
-      at: null,
+      at: kept ? kept.at : null,
       menu: null,
       page: null,
-      grown: false,
+      grown: kept ? kept.grown : false,
       mod: false,
       context,
       host: ui.host.phase === 'unknown' ? ui.host : IDLE_HOST,
@@ -275,6 +281,7 @@ export function openBox(query = '', view?: View) {
 export function closeBox(restore = true) {
   navToken += 1;
   resetReviewPaint();
+  if (ui.open) keptSearch = { query: ui.query, at: ui.at, grown: ui.grown, closedAt: performance.now() };
   const now = top();
   const left = (now.v === 'form' || now.v === 'review') && needsAmount(now.spec) && hasDraftInput(now.spec) ? now.spec : ui.left;
   if (portalEl) {

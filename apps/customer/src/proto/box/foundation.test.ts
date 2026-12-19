@@ -19,12 +19,14 @@ import {
   getReviewPaintedAt,
   getUi,
   isBoxWarmed,
+  KEEP_SEARCH_MS,
   nextPanelHeight,
   openBox,
   openForm,
   push,
   registerReviewHost,
   sanitizeDraft,
+  setQuery,
   setUi,
   stableRows,
   submitReview,
@@ -554,6 +556,46 @@ describe('foundation', () => {
       expect(rows[0]?.sub).toBe(made.coin);
     } finally {
       w.coins = real;
+    }
+  });
+
+  // Catches: the box forgetting its search text and selected row when closed and reopened within the reset time
+  it('keeps the search text and selected row for the reset time, then opens empty', () => {
+    expect(KEEP_SEARCH_MS).toBe(90_000);
+    openBox();
+    setQuery('eth');
+    setUi({ at: 2 });
+    closeBox(false);
+    vi.advanceTimersByTime(89_000);
+    openBox();
+    expect(getUi().query).toBe('eth');
+    expect(getUi().at).toBe(2);
+    closeBox(false);
+    vi.advanceTimersByTime(91_000);
+    openBox();
+    expect(getUi().query).toBe('');
+    expect(getUi().at).toBeNull();
+    setQuery('sol');
+    closeBox(false);
+    openBox('b');
+    expect(getUi().query).toBe('b');
+  });
+
+  // Catches: a closed order review or money form coming back when the box is reopened
+  it('never restores an order review or a money form after close, only the search', () => {
+    const spec: FormSpec = { form: 'trade', side: 'buy', coin: 'BTC', amount: '50', unit: 'usdc' };
+    for (const v of ['review', 'form'] as const) {
+      openBox();
+      setQuery('buy btc');
+      push({ v, spec }, false);
+      expect(getUi().stack.at(-1)?.v).toBe(v);
+      closeBox(false);
+      vi.advanceTimersByTime(1_000);
+      openBox();
+      expect(getUi().stack).toEqual([{ v: 'list' }]);
+      expect(getUi().query).toBe('buy btc');
+      closeBox(false);
+      vi.advanceTimersByTime(KEEP_SEARCH_MS + 1);
     }
   });
 });
