@@ -1,5 +1,18 @@
+.bx {
+  --bx-m-at-once: 0ms;
+  --bx-m-card: 100ms;
+  --bx-m-button: 150ms;
+  --bx-m-sign: 150ms;
+  --bx-m-sign-wait: 400ms;
+  --bx-m-bar-out: 300ms;
+  --bx-m-bar-widen: 180ms;
+  --bx-m-bar-narrow-wait: 2000ms;
+  --bx-m-hint-in: 100ms;
+  --bx-m-hint-out: 250ms;
+  --bx-m-hint-out-wait: 60ms;
+}
 .bx .bx-gl .bx-w {
-  transition: background-color 0.1s ease-out;
+  transition: background-color var(--bx-m-card) ease-out;
 }
 :root[data-bx-pointer] .bx .bx-gl .bx-w:hover {
   transition: none;
@@ -9,7 +22,7 @@
 }
 
 .bx .bx-num {
-  animation: bx-num-in 0.15s 0.4s ease-out both !important;
+  animation: bx-num-in var(--bx-m-sign) var(--bx-m-sign-wait) ease-out both !important;
 }
 @keyframes bx-num-in {
   from {
@@ -20,11 +33,11 @@
 
 .bx button:not([data-bx='row'], [role='switch'], .bx-foot button) {
   transition:
-    background-color 0.15s ease-out,
-    opacity 0.15s ease-out;
+    background-color var(--bx-m-button) ease-out,
+    opacity var(--bx-m-button) ease-out;
 }
 .bx button:not([data-bx='row'], [role='switch'], .bx-foot button):is(:hover, :active) {
-  transition-duration: 0s;
+  transition-duration: var(--bx-m-at-once);
 }
 .bx
   button:not(
@@ -51,8 +64,8 @@
   background: color-mix(in srgb, var(--app-text-1) 30%, transparent);
   touch-action: none;
   transition:
-    opacity 0.3s ease-out,
-    inline-size 0.18s 2s ease-out;
+    opacity var(--bx-m-bar-out) ease-out,
+    inline-size var(--bx-m-bar-widen) var(--bx-m-bar-narrow-wait) ease-out;
 }
 .bx-bar[data-state='hidden'] {
   opacity: 0;
@@ -60,14 +73,14 @@
 }
 .bx-bar[data-state='visible'] {
   transition:
-    opacity 0s,
-    inline-size 0.18s 2s ease-out;
+    opacity var(--bx-m-at-once),
+    inline-size var(--bx-m-bar-widen) var(--bx-m-bar-narrow-wait) ease-out;
 }
 .bx-bar[data-state='visible']:is(:hover, :active) {
   inline-size: 11px; /* look-drift-allow: measured, 19 Dec */
   transition:
-    opacity 0s,
-    inline-size 0.18s ease-out;
+    opacity var(--bx-m-at-once),
+    inline-size var(--bx-m-bar-widen) ease-out;
 }
 
 .bx-hints {
@@ -87,11 +100,11 @@
   background: var(--app-raised);
   color: var(--app-text-1);
   box-shadow: var(--app-hair-inset-2);
-  animation: bx-tip-in 0.1s ease-out;
+  animation: bx-tip-in var(--bx-m-hint-in) ease-out;
 }
 .bx-tip[data-leaving] {
   opacity: 0;
-  transition: opacity 0.25s 0.06s ease-out;
+  transition: opacity var(--bx-m-hint-out) var(--bx-m-hint-out-wait) ease-out;
 }
 @keyframes bx-tip-in {
   from {

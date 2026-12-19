@@ -170,16 +170,19 @@ describe('button hints and the scroll bar', () => {
       .replace(/\/\*.*?\*\//g, '')
       .replace(/\s+/g, ' ');
     for (const part of [
-      '.bx .bx-gl .bx-w { transition: background-color 0.1s ease-out; }',
-      'background-color 0.15s ease-out, opacity 0.15s ease-out;',
-      ':is(:hover, :active) { transition-duration: 0s; }',
+      '--bx-m-card: 100ms; --bx-m-button: 150ms; --bx-m-sign: 150ms; --bx-m-sign-wait: 400ms;',
+      '--bx-m-bar-out: 300ms; --bx-m-bar-widen: 180ms; --bx-m-bar-narrow-wait: 2000ms;',
+      '--bx-m-hint-in: 100ms; --bx-m-hint-out: 250ms; --bx-m-hint-out-wait: 60ms;',
+      '.bx .bx-gl .bx-w { transition: background-color var(--bx-m-card) ease-out; }',
+      'background-color var(--bx-m-button) ease-out, opacity var(--bx-m-button) ease-out;',
+      ':is(:hover, :active) { transition-duration: var(--bx-m-at-once); }',
       ':active { opacity: 0.8; transform: none; }',
-      'animation: bx-num-in 0.15s 0.4s ease-out both !important;',
+      'animation: bx-num-in var(--bx-m-sign) var(--bx-m-sign-wait) ease-out both !important;',
       'inline-size: 6px;',
       'inline-size: 11px;',
-      'opacity 0.3s ease-out, inline-size 0.18s 2s ease-out;',
-      'animation: bx-tip-in 0.1s ease-out;',
-      'transition: opacity 0.25s 0.06s ease-out;',
+      'opacity var(--bx-m-bar-out) ease-out, inline-size var(--bx-m-bar-widen) var(--bx-m-bar-narrow-wait) ease-out;',
+      'animation: bx-tip-in var(--bx-m-hint-in) ease-out;',
+      'transition: opacity var(--bx-m-hint-out) var(--bx-m-hint-out-wait) ease-out;',
     ])
       expect(css).toContain(part);
   });
