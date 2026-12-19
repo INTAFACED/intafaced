@@ -19,6 +19,7 @@ import {
   openOf,
   setStars,
   thingId,
+  thingOf,
   thingOfSpec,
   type Action,
   type FormSpec,
@@ -59,11 +60,13 @@ import {
   leftOpen,
   listenForKeys,
   isRecalling,
+  justTookAway,
   recall,
   setUi,
   stableRows,
   submitReview,
   thingOnPage,
+  tookAway,
   useUi,
   warmBox,
   type Menu,
@@ -373,10 +376,13 @@ function List({ active }: { active: boolean }) {
   } else if (held.current?.closedAt !== undefined) {
     held.current = performance.now() - held.current.closedAt < KEEP_SEARCH_MS ? { ...held.current, closedAt: undefined } : null;
   }
-  const at = none ? -1 : selectedIndex(listed, ui.at, first, ui.open ? held.current : null);
+  const before = ui.open ? held.current : null;
+  const ourDoing = Boolean(before?.thing && justTookAway(before.thing) && thingOf(before.thing) && exists(thingOf(before.thing)!));
+  const at = none ? -1 : selectedIndex(listed, ui.at, first, before && ourDoing ? { ...before, targeted: false } : before);
   const lost = at === LOST;
+  const thingAt = (i: number) => (i < first ? widgets[i] : thingIn(rows[i - first]));
   const targetAt = (i: number) => {
-    const t = i < first ? widgets[i] : thingIn(rows[i - first]);
+    const t = thingAt(i);
     return t?.kind === 'coin' || t?.kind === 'position' || t?.kind === 'order';
   };
   held.current = !ui.open
@@ -384,7 +390,7 @@ function List({ active }: { active: boolean }) {
     : lost
       ? { ...listed, key: held.current?.key ?? null, at: ui.at, targeted: true }
       : at >= 0
-        ? { ...listed, key: listed.keys[at] ?? null, at: ui.at, targeted: targetAt(at) }
+        ? { ...listed, key: listed.keys[at] ?? null, at: ui.at, targeted: targetAt(at), thing: thingAt(at) ? thingId(thingAt(at)!) : null }
         : null;
   if (at >= 0 && at < first) lastCard.current = at;
   lastRow.current = `bx-o-${count - 1}`;
@@ -923,8 +929,10 @@ function ActionMenu({ menu }: { menu: Menu }) {
   };
   const remove = () => {
     if (!chosen || !now) return;
-    if (set === 'word') keepWord(null, chosen.id, id);
-    else {
+    if (set === 'word') {
+      tookAway(id);
+      keepWord(null, chosen.id, id);
+    } else {
       const { [chosen.id]: _, ...keys } = mine.keys;
       setMine({ keys });
     }

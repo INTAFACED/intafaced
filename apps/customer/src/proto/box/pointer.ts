@@ -29,12 +29,11 @@ export function restPointer() {
 }
 
 function placesBetween(from: Place, to: Place): Place[] {
-  const far = Math.hypot(to.x - from.x, to.y - from.y);
-  const count = Math.min(MOST_PLACES, Math.ceil(far / STEP));
-  return Array.from({ length: Math.max(0, count - 1) }, (_, k) => {
-    const part = (k + 1) / count;
-    return { x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part };
-  });
+  const [across, down] = [to.x - from.x, to.y - from.y];
+  const steps = Math.min(MOST_PLACES, Math.ceil(Math.hypot(across, down) / STEP));
+  const places: Place[] = [];
+  for (let step = 1; step < steps; step += 1) places.push({ x: from.x + (across / steps) * step, y: from.y + (down / steps) * step });
+  return places;
 }
 
 function onMove(e: PointerEvent) {

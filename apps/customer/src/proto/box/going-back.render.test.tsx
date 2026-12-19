@@ -132,60 +132,84 @@ describe('going back, Tab and the unusable card', () => {
     expect(getUi().query).toBe('');
   });
 
-  // Catches: the search text an action ran from outliving 15 seconds, or the clearing hitting newer text, a form or a review
-  it('clears the search text 15 seconds after an action ran, and never an open form, review or newer text', () => {
+  // Catches: the search text outliving 15 seconds when an action ran just before closing, or the rule clearing an open box, a form or a review
+  it('an action run just before closing keeps the search for 15 seconds only; an open box, form or review is never touched', () => {
     let now = 1_000_000;
-    let due: (() => void)[] = [];
     boxClock.now = () => now;
-    boxClock.later = (run, ms) => {
-      expect(ms).toBe(CLEAR_AFTER_ACTION_MS);
-      due.push(run);
-    };
-    const pass = (ms: number) =>
-      act(() => {
-        now += ms;
-        for (const run of due) run();
-      });
-    const run = (query: string) => {
-      due = [];
-      act(() => openBox(query));
+    const reopened = (ranBefore: number, closedFor: number) => {
+      act(() => openBox('btc'));
       act(() => runInlineAction('watch', BTC));
-      expect(due).toHaveLength(1);
-      expect(getUi()).toMatchObject({ open: true, query });
+      expect(getUi()).toMatchObject({ open: true, query: 'btc' });
+      now += ranBefore;
+      act(() => closeBox(false));
+      now += closedFor;
+      act(() => openBox());
+      expect(getUi().stack).toEqual([{ v: 'list' }]);
+      const { query } = getUi();
+      act(() => backToRoot());
+      act(() => closeBox(false));
+      now += KEEP_SEARCH_MS;
+      return query;
     };
     expect(CLEAR_AFTER_ACTION_MS).toBe(15_000);
-
-    run('btc');
-    pass(14_999);
-    expect(getUi().query).toBe('btc');
-    pass(1);
-    expect(getUi().query).toBe('');
-    expect(getMine().recent[0]).toBe('btc');
-
-    run('btc');
-    act(() => closeBox(false));
-    now += 15_000;
-    act(() => openBox());
-    expect(getUi().query).toBe('');
-
-    run('btc');
-    act(() => setQuery('eth'));
-    pass(15_000);
-    expect(getUi().query).toBe('eth');
+    expect(reopened(1_999, 14_999)).toBe('btc');
+    expect(reopened(1_999, 15_000)).toBe('');
+    expect(reopened(2_000, 15_000)).toBe('btc');
+    expect(reopened(2_000, KEEP_SEARCH_MS)).toBe('');
 
     for (const v of ['form', 'review'] as const) {
-      run('btc');
+      act(() => openBox('btc'));
+      act(() => runInlineAction('watch', BTC));
       act(() => push({ v, spec: DEPOSIT }));
       const before = getUi();
-      pass(15_000);
+      now += 60_000;
       expect(getUi()).toBe(before);
       act(() => backToRoot());
     }
+  });
 
-    due = [];
-    act(() => openBox('deposit 50'));
-    act(() => openForm(DEPOSIT));
-    expect(due).toEqual([]);
+  // Catches: the search text coming back after a row opened its page, or after a sent review
+  it('opening a page or sending a review clears the search; an action that keeps the box open keeps it', async () => {
+    act(() => openBox('btc'));
+    act(() => runInlineAction('watch', BTC));
+    expect(getUi()).toMatchObject({ open: true, query: 'btc' });
+    const home = location.pathname;
+    press('Enter', {}, main());
+    await act(() => new Promise((done) => setTimeout(done, 200)));
+    expect(getUi().open).toBe(false);
+    expect(location.pathname).not.toBe(home);
+    act(() => openBox());
+    expect(getUi()).toMatchObject({ query: '', stack: [{ v: 'list' }] });
+    expect(getMine().recent[0]).toBe('btc');
+    history.replaceState(null, '', home);
+  });
+
+  // Catches: removing the selected short word leaving no row selected, or a row that went by itself passing its place on
+  it('when an action takes the selected row away, the row that moves into its place is selected', () => {
+    for (const [word, action] of [
+      ['aa', 'buy'],
+      ['bb', 'sell'],
+      ['cc', 'alert'],
+    ] as const)
+      keepWord(word, action, 'coin:BTC');
+    const chosen = () => find('#bx-list [aria-selected="true"]')?.textContent ?? null;
+    act(() => openBox('words'));
+    act(() => setUi({ at: 1 }));
+    const names = [...document.querySelectorAll('#bx-list .bx-row b')].map((b) => b.textContent!);
+    expect(chosen()).toContain(names[1]);
+    act(() => setUi({ menu: { thing: BTC, typed: '', at: 0, set: 'word', action: 'sell' } }));
+    press('Backspace', {}, menuInput());
+    act(() => setUi({ menu: null }));
+    expect(chosen()).toContain(names[2]);
+    expect(getUi().stack).toEqual([{ v: 'list' }]);
+
+    act(() => backToRoot());
+    act(() => setQuery('words'));
+    act(() => setUi({ at: 0 }));
+    const late = boxClock.now() + 10_000;
+    boxClock.now = () => late;
+    act(() => setMine({ words: getMine().words.slice(1) }));
+    expect(chosen()).toBeNull();
   });
 
   // Catches: a held Backspace running on after the field is empty and closing the menu

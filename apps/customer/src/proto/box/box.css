@@ -302,7 +302,7 @@
   background: var(--bx-pointed);
 }
 .bx-row[data-pointed='left']:not([aria-selected='true']) {
-  animation: bx-pointer-left 70ms linear;
+  animation: bx-pointer-left var(--app-m-leave) linear;
 }
 @keyframes bx-pointer-left {
   from {

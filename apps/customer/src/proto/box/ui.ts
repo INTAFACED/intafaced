@@ -249,41 +249,23 @@ const remember = () => {
 
 export const KEEP_SEARCH_MS = 90_000;
 export const CLEAR_AFTER_ACTION_MS = 15_000;
-export const boxClock = {
-  now: () => performance.now(),
-  later: (run: () => void, ms: number): void => void setTimeout(run, ms),
+export const boxClock = { now: () => performance.now() };
+const JUST_RAN_MS = 2_000;
+let keptSearch: { query: string; at: number | null; grown: boolean; until: number } | null = null;
+
+let ranAt = -Infinity;
+let ranOn: string | null = null;
+export const tookAway = (thing: string) => {
+  ranAt = boxClock.now();
+  ranOn = thing;
 };
-let keptSearch: { query: string; at: number | null; grown: boolean; closedAt: number } | null = null;
-
-let actedOn: { text: string; at: number } | null = null;
-
-function noteAction() {
-  if (!ui.open || !ui.query.trim()) return;
-  actedOn = { text: ui.query, at: boxClock.now() };
-  boxClock.later(clearActedOn, CLEAR_AFTER_ACTION_MS);
-}
-
-function clearActedOn() {
-  if (!actedOn || boxClock.now() - actedOn.at < CLEAR_AFTER_ACTION_MS) return;
-  const { text } = actedOn;
-  actedOn = null;
-  if (!ui.open) {
-    if (keptSearch?.query !== text) return;
-    keptSearch = null;
-  } else {
-    if (top().v !== 'list' || ui.query !== text) return;
-    recalling = null;
-    setUi({ query: '', at: null, grown: false });
-  }
-  keepSearch(text);
-}
+export const justTookAway = (thing: string) => ranOn === thing && boxClock.now() - ranAt < JUST_RAN_MS;
 
 export function openBox(typed = '', view?: View) {
   navToken += 1;
   resetReviewPaint();
   remember();
-  clearActedOn();
-  const kept = !typed && keptSearch && boxClock.now() - keptSearch.closedAt < KEEP_SEARCH_MS ? keptSearch : null;
+  const kept = !typed && keptSearch && boxClock.now() < keptSearch.until ? keptSearch : null;
   keptSearch = null;
   const query = kept ? kept.query : typed;
   const context = ui.open ? ui.context : thingOnPage();
@@ -319,10 +301,15 @@ export const LEFT_OPEN_MS = 10 * 60_000;
 let leftAt = 0;
 export const leftOpen = (): FormSpec | null => (ui.left && performance.now() - leftAt < LEFT_OPEN_MS ? ui.left : null);
 
-export function closeBox(restore = true) {
+export function closeBox(restore = true, clear = false) {
   navToken += 1;
   resetReviewPaint();
-  if (ui.open) keptSearch = { query: ui.query, at: ui.at, grown: ui.grown, closedAt: boxClock.now() };
+  if (ui.open) {
+    const now = boxClock.now();
+    const keepFor = now - ranAt < JUST_RAN_MS ? CLEAR_AFTER_ACTION_MS : KEEP_SEARCH_MS;
+    if (clear) keepSearch(ui.query);
+    keptSearch = clear ? null : { query: ui.query, at: ui.at, grown: ui.grown, until: now + keepFor };
+  }
   const now = top();
   const leaving = (now.v === 'form' || now.v === 'review') && needsAmount(now.spec) && hasDraftInput(now.spec);
   if (leaving) leftAt = performance.now();
@@ -573,10 +560,9 @@ function settleOutcomes(spec: FormSpec, shownPlan: Plan, key: string, outcomes: 
 }
 
 function finished(spec: FormSpec) {
-  noteAction();
   drafts.delete(draftKey(spec));
   ui = { ...ui, left: null, stack: [{ v: 'list' }], host: IDLE_HOST };
-  closeBox();
+  closeBox(true, true);
 }
 
 let toastId = 0;
@@ -614,7 +600,7 @@ function tellDemoOrder(key: string, spec: FormSpec) {
 export const dropToast = (id: number) => setUi({ toasts: ui.toasts.filter((x) => x.id !== id) });
 
 function didIt(action: string, thing: string) {
-  noteAction();
+  if (ui.open) tookAway(thing);
   const id = `${action}|${thing}`;
   const mine = getMine();
   const times = (mine.done[id] ?? 0) + 1;
@@ -730,7 +716,7 @@ function navigateAndClose(href: string) {
   const finish = () => {
     if (navToken !== token) return;
     navToken += 1;
-    if (ui.open) closeBox(false);
+    if (ui.open) closeBox(false, true);
   };
   const fallback = setTimeout(finish, 120);
   const done = () => {
@@ -798,12 +784,11 @@ export function pick(r: Result) {
   }
   if (r.kind === 'type') return setUi({ query: r.text, at: null });
   if (r.kind === 'keys') {
-    noteAction();
+    tookAway(r.id);
     return togglePageKeys();
   }
   if (r.kind === 'form') return openForm(r.spec);
   if (r.kind === 'act') return doAction(r.action, r.thing);
-  noteAction();
   navigateAndClose(r.kind === 'go' ? r.href : openOf(r.thing));
 }
 
