@@ -207,5 +207,6 @@
   "services/svc-ws/src/index-wiring.test.ts": 10,
   "services/svc-ws/src/l3-native-project.test.ts": 8,
   "services/svc-ws/src/mux/session.test.ts": 1,
-  "services/svc-ws/src/private/inbound-order.test.ts": 2
+  "services/svc-ws/src/private/inbound-order.test.ts": 2,
+  "tooling/pay-sim/src/database.test.ts": 1
 }
