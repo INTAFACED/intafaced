@@ -352,6 +352,36 @@ describe('the shortcuts', () => {
     expect(sends()).toEqual([]);
   });
 
+  // Catches: Command Enter on a position opening the coin's Buy form, through "Add to position", instead of its own Close half
+  it.each([
+    ['long', '/home'],
+    ['short', '/home'],
+    ['long', '/coin/BTC'],
+    ['long', '/trade/futures'],
+  ] as const)(
+    'on a selected %s at %s, Command Enter reviews Close half and Option Enter opens Protect, and neither sends',
+    (side, path) => {
+      getWorld().positions = [{ ...LONG, side }];
+      history.replaceState(null, '', path);
+      for (const [key, spec] of [
+        [{ metaKey: true }, { form: 'close', symbol: 'BTC-PERP', part: 'half' }],
+        [{ altKey: true }, { form: 'protect', symbol: 'BTC-PERP' }],
+      ] as const) {
+        act(() => openBox());
+        act(() => setQuery('btc'));
+        for (let i = 0; i < 12 && !selectedText().includes(`Your Bitcoin ${side}`); i += 1) press('ArrowDown', {}, input());
+        expect(selectedText()).toContain(`Your Bitcoin ${side}`);
+        press('Enter', key, input());
+        expect(top()).toMatchObject({ v: spec.form === 'close' ? 'review' : 'form', spec });
+        press('Enter', { ...key, repeat: true });
+        expect(top()).toMatchObject({ spec });
+        act(() => closeBox(false));
+        act(() => setQuery(''));
+      }
+      expect(sends()).toEqual([]);
+    },
+  );
+
   // Catches: any of these keys sending a review, or moving on from a form to its review
   it('none of the keys sends from a review or opens one from a form', () => {
     const spec = { form: 'trade', side: 'buy', coin: 'BTC', amount: '10', unit: 'usdc' } as const;
