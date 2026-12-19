@@ -178,20 +178,26 @@ test('the backlog may fall: one fewer than main passes; with no main to read it 
   assert.match(none.out, /no main to hold the backlog to/);
 });
 
-// Catches: the app's own rules holding the desk, a separate product, to the app's parts and tokens:
-// its sheet reads the role tokens, and the same sheet one folder out still counts.
-test("the desk's folder is no part of the app's backlog, and a file beside it is", () => {
+// Catches: one product's backlog growing under cover of the other's falling (both counted as one), or the desk held to the
+// app's parts: a desk sheet on its own roles passes, an old token in it is the desk's, and the same sheet one folder out
+// is the app's.
+test("the desk's backlog is counted apart from the app's", () => {
   const sheet = '.ds-link { color: var(--lit-text-2); padding: var(--if-space-2); }\n';
   const dir = tree(MAIN);
   put(dir, {
-    'apps/customer/src/app/products/desk/desk.css': sheet,
+    'apps/customer/src/app/products/desk/desk.css': sheet.replace('--if-space-2', '--ds-gap'),
     'apps/customer/src/app/products/desk/desk-frame.tsx': "import './desk.css';\n",
   });
   assert.equal(check(dir).status, 0, check(dir).out);
+  put(dir, { 'apps/customer/src/app/products/desk/desk.css': sheet });
+  assert.match(
+    check(dir).out,
+    /the desk: old token read \(--if-\*, --color-\*\): 0 on main, 1 here: apps\/customer\/src\/app\/products\/desk/,
+  );
   put(dir, { 'apps/customer/src/app/products/core.css': sheet, 'apps/customer/src/app/products/Frame.tsx': "import './core.css';\n" });
   const { status, out } = check(dir);
   assert.equal(status, 1, out);
-  assert.match(out, /old token read \(--if-\*, --color-\*\): 0 on main, 1 here: apps\/customer\/src\/app\/products\/core\.css/);
+  assert.match(out, /falls: old token read \(--if-\*, --color-\*\): 0 on main, 1 here: apps\/customer\/src\/app\/products\/core\.css/);
 });
 
 // Catches: --app-e3-depth (which carries the V2 Bioluminescent emerald specular top hairline) either being rejected on

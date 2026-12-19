@@ -2,10 +2,12 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { formattedAppCss } from './format.js';
-import { laptop, parts, roles, still, tokens } from './tokens.js';
+import { productNames, products, still, type Product } from './tokens.js';
 
 const target = fileURLToPath(new URL('./app.css', import.meta.url));
 const css = readFileSync(target, 'utf8');
+
+const everyPart = productNames.flatMap((p) => [...products[p].parts, ...(products[p].widths ?? []).flatMap((w) => w.parts ?? [])]);
 
 describe('the APP tokens', () => {
   // Catches: app.css edited by hand or left stale after tokens.ts changes; nothing else compares the generated file to its source.
@@ -15,7 +17,7 @@ describe('the APP tokens', () => {
 
   // Catches: a raw colour written into a token; app-values.mjs does not judge tokens.ts or app.css, and types allow any string.
   it('sets no colour of its own: every colour is a lit role or a mix of lit roles', () => {
-    const literal = [...roles, ...tokens, ...parts, ...laptop, ...still].filter(([, v]) =>
+    const literal = [...everyPart, ...still].filter(([, v]) =>
       /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklch|color)\(|(?<![\w-])(?:black|white)(?![\w-])/i.test(
         v.replace(/color-mix\(in (?:srgb|oklab)/g, ''),
       ),
@@ -31,36 +33,40 @@ describe('the APP tokens', () => {
   // not 6.86px). Every APP token is written in px, as the drawings are, so no root size can move it.
   it('writes no size in rem: the drawings are in px', () => {
     const remIn = (v: string) => /(?<![\w-])\d*\.?\d+rem\b/.test(v);
-    const tokenRems = [...roles, ...tokens, ...parts, ...laptop, ...still].filter(([, v]) => remIn(v)).map(([n, v]) => `${n}: ${v}`);
+    const tokenRems = [...everyPart, ...still].filter(([, v]) => remIn(v)).map(([n, v]) => `${n}: ${v}`);
     expect(tokenRems).toEqual([]);
   });
 });
 
-const all = new Map([...roles, ...tokens, ...parts, ...laptop, ...still].map(([n, v]) => [n, v]));
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
-const darkLit = css.split("[data-system='app']:not(.app-workspace) {")[1]?.split('}')[0] ?? '';
-const litHex = (role: string): string => {
-  const m = new RegExp(`--lit-${role}:\\s*(#[0-9a-f]{6})\\b`, 'i').exec(darkLit);
-  if (!m?.[1]) throw new Error(`no dark hex for --lit-${role}`);
-  return m[1];
+const setOf = (product: Product) => {
+  const { parts, frame, root } = products[product];
+  const all = new Map(parts.map(([name, value]) => [name, value]));
+  const litHex = (role: string): string => {
+    const value = new Map(Object.entries({ ...root, ...frame })).get(role) ?? '';
+    if (!/^#[0-9a-f]{6}$/i.test(value)) throw new Error(`no dark hex for --lit-${role}`);
+    return value;
+  };
+  const darkRgb = (name: string): number[] => {
+    const v = all.get(name);
+    if (v === undefined) throw new Error(`no --app-${name}`);
+    const role = /^var\(--lit-([\w-]+)\)$/.exec(v);
+    if (role?.[1]) {
+      const h = litHex(role[1]);
+      return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    }
+    const mix = /^color-mix\(in srgb, var\(--app-([\w-]+)\) ([\d.]+)%, var\(--app-([\w-]+)\)\)$/.exec(v);
+    if (mix?.[1] && mix[2] && mix[3]) {
+      const p = Number(mix[2]) / 100;
+      const a = darkRgb(mix[1]);
+      const b = darkRgb(mix[3]);
+      return a.map((c, i) => c * p + (b[i] ?? 0) * (1 - p));
+    }
+    throw new Error(`--app-${name} is not opaque: ${v}`);
+  };
+  return { all, darkRgb };
 };
-const darkRgb = (name: string): number[] => {
-  const v = all.get(name);
-  if (v === undefined) throw new Error(`no --app-${name}`);
-  const role = /^var\(--lit-([\w-]+)\)$/.exec(v);
-  if (role?.[1]) {
-    const h = litHex(role[1]);
-    return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-  }
-  const mix = /^color-mix\(in srgb, var\(--app-([\w-]+)\) ([\d.]+)%, var\(--app-([\w-]+)\)\)$/.exec(v);
-  if (mix?.[1] && mix[2] && mix[3]) {
-    const p = Number(mix[2]) / 100;
-    const a = darkRgb(mix[1]);
-    const b = darkRgb(mix[3]);
-    return a.map((c, i) => c * p + (b[i] ?? 0) * (1 - p));
-  }
-  throw new Error(`--app-${name} is not opaque: ${v}`);
-};
+const { all } = setOf('desktop');
 const lum = (c: number[]) =>
   c
     .map((x) => x / 255)
@@ -80,7 +86,8 @@ const appReadsDeep = (v: string, seen = new Set<string>()): Set<string> => {
   return seen;
 };
 
-describe('consumer ink', () => {
+describe.each(productNames)('%s: consumer ink', (product) => {
+  const { darkRgb } = setOf(product);
   it('reserves chroma for changes in value and safety, with readable text on every solid layer', () => {
     for (const role of ['key', 'page', 'panel', 'raised', 'text-1', 'text-2', 'text-3', 'line', 'line-2', 'focus']) {
       const channels = darkRgb(role);
@@ -94,7 +101,8 @@ describe('consumer ink', () => {
   });
 });
 
-describe('the 3:1 control edge (issue 15637)', () => {
+describe.each(productNames)('%s: the 3:1 control edge (issue 15637)', (product) => {
+  const { all, darkRgb } = setOf(product);
   // Catches: the edge token dimmed below 3:1, or made see-through so the field's fill changes it.
   // Catches: the chosen chip's selection edge dimmed back under 3:1 (28% read 2.3 to 2.4 over its wash).
   it("--app-chosen-rim's selection edge is 3:1 or more over its wash on the page, a panel and raised", () => {

@@ -6,6 +6,8 @@ const FRAME_CAP_MS = 8000;
 
 export const BOOT_SCRIPT = `(function () {
   var html = document.documentElement;
+  // the product whose colours and sizes the frame is drawn in, until the app follows it (shared/product.ts)
+  html.setAttribute('data-product', matchMedia('(min-width: 1024px)').matches ? 'desktop' : 'phone');
   // the frame leaves the page once it is done (or at once where it never shows), so nothing outside #root matches a
   // page's own selectors (issue 13567); the script runs in the head, before the frame is parsed
   var drop = function () {

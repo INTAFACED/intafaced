@@ -6,9 +6,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { Bars } from '../components/b2-charts.js';
 import { Disclosure } from '../components/b2-basics.js';
-import { lit } from '../tokens.js';
+import { products } from '../tokens.js';
 import { contrastRatio, deltaE2000, toHex } from '../colour.js';
 
+const lit = products.desktop.root;
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 
 describe('bars', () => {

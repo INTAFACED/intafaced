@@ -1,13 +1,11 @@
-export { V2_PALETTE, surfaceRoles } from './palette.js';
+export { V2_PALETTE } from './palette.js';
+export { productNames, products, type Product } from './products/index.js';
+export type { AppToken, ProductSet } from './products/shape.js';
 export {
   APP_SCOPE,
   CSS_VARS,
   aliases,
-  appLaptop,
-  appParts,
-  appRoles,
   appStill,
-  appTokens,
   blur,
   border,
   color,
@@ -21,13 +19,9 @@ export {
   font,
   fonts,
   legacyVars,
-  limeA,
-  lit,
   litLight,
-  litType,
   looks,
   motion,
-  pro,
   radii,
   radius,
   redUpOverrides,
@@ -45,7 +39,6 @@ export {
   tightTextTokens,
   tokens,
   zIndex,
-  type AppToken,
   type ColorToken,
   type LookId,
   type TextToken,

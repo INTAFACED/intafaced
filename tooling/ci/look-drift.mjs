@@ -9,6 +9,11 @@ const PX_ALLOWED = /^packages\/ui\/src\/lit\/(?!templates\/)/;
 const NOT_JUDGED =
   /^packages\/ui\/src\/(?:theme\/|tokens\.|lit\/tokens\.ts$|lit\/lit\.css$)|\.generated\.|(?:\.|\/)(?:test|spec|fixtures?|pw|stories)\.|\/__tests__\/|\/__gallery__\/|\/tests\/|(?:^|[./])playwright\.config\.|(?:^|[./])vitest[\w.]*\.config\.|(?:^|[./])vite\.config\.|\.d\.ts$/;
 const ALLOW = /look-drift-allow:\s*\S.{3,}/;
+export const DESK_HOME = /^apps\/customer\/src\/(?:app\/products\/desk|features\/trade\/screen\/(?:perps|desk))\//;
+const OTHER_LOOK = {
+  desk: /(?<![\w-])--app-[a-z]|\.app-[a-z]|['"`\s]app-[a-z][\w-]*(?=['"`\s])|@intafaced\/ui\/app\b/,
+  app: /(?<![\w-])--ds-[a-z]|\.ds-[a-z]/,
+};
 
 const NAMED =
   'white|black|red|green|blue|gray|grey|orange|yellow|purple|pink|silver|gold|navy|teal|cyan|magenta|lime|maroon|olive|aqua|fuchsia|brown|indigo|violet';
@@ -212,7 +217,7 @@ export function oldTokens(code) {
   return out;
 }
 
-export function judgeLine(line, kind, state = { query: 0 }, { newLook = false, room = false } = {}) {
+export function judgeLine(line, kind, state = { query: 0 }, { newLook = false, room = false, product = null } = {}) {
   if (ALLOW.test(line)) return [];
   const code =
     kind === 'css'
@@ -225,6 +230,7 @@ export function judgeLine(line, kind, state = { query: 0 }, { newLook = false, r
             .replace(/(?<![\w-])(?:min|max)-\[\d*\.?\d+px\]:/g, '')
             .replace(/\((?:min-|max-)?(?:width|height)\s*:\s*\d*\.?\d+px\)/g, '()');
   const found = new Set();
+  if (product && OTHER_LOOK[product].test(code)) found.add("another product's look");
   if (kind === 'css') {
     const query = /@(?:media|container)\b/.test(code) || state.query > 0;
     const decl = cssDeclarations(code);
@@ -308,7 +314,8 @@ function litRooms() {
 export function judgeFile(path, text, only = null, rooms = new Set()) {
   if (!SCOPE.test(path) || NOT_JUDGED.test(path)) return { findings: [], allowed: [] };
   const kind = path.endsWith('.css') ? 'css' : 'ts';
-  const look = { newLook: blockSides(path, rooms), room: path.startsWith('apps/customer/') };
+  const room = path.startsWith('apps/customer/');
+  const look = { newLook: blockSides(path, rooms), room, product: room ? (DESK_HOME.test(path) ? 'desk' : 'app') : null };
   const findings = [];
   const allowed = [];
   const state = { query: 0 };
@@ -499,6 +506,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       "\n  kit part restyled: a room's CSS never names a kit class (.lit-* or .app-*). Set the kit's tokens on the room's own wrapper" +
         ' (--lit-radius / --app-*) or a kit density attribute on it (data-lit-keys, data-lit-fields,' +
         ' data-lit-segmented, data-lit-down), or add a variant to the kit part in packages/ui/src/lit/ or packages/ui/src/app/.',
+    );
+  if (findings.some((x) => x.rule === "another product's look"))
+    console.error(
+      "\n  another product's look: the desk and the app are separate products (project-state decision PR #5070). The desk draws with" +
+        ' --lit-* roles and its own --ds-* names (packages/ui/src/tokens/products/desk.ts), never with --app-* or an app part;' +
+        ' nothing outside the desk reads --ds-* or a .ds- class.',
     );
   if (findings.some((x) => x.rule === 'unimported stylesheet'))
     console.error(

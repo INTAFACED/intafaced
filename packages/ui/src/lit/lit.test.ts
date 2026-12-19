@@ -6,9 +6,11 @@ import { describe, expect, it } from 'vitest';
 import { roleNames, roleVar, templateSlots, templates, typeRoles, type Role } from './contracts.js';
 import { formattedLitCss } from './format.js';
 import { looks } from '../theme/tokens.js';
-import { flat, flatTypeMap, limeA, lit, litLight, litType, pro, solid } from './tokens.js';
+import { flat, flatTypeMap, litLight, productNames, products, solid } from './tokens.js';
 import { contrastRatio, deltaE2000, hue, parseColour, toHex } from './colour.js';
 
+const { root: lit, type: litType, dense: pro } = products.desktop;
+const limeA = products.desk.workspace ?? {};
 const here = fileURLToPath(new URL('.', import.meta.url));
 const require = createRequire(import.meta.url);
 const css = readFileSync(join(here, 'lit.css'), 'utf8');
@@ -65,7 +67,7 @@ describe('lit tokens: lit.ts and lit.css cannot drift', () => {
 
   it.each(roleNames)('role %s has a flat and a lit value and is emitted', (r) => {
     expect(flat[r]).toBeTruthy();
-    expect(lit[r]).toBeTruthy();
+    for (const p of productNames) expect(products[p].root[r], p).toBeTruthy();
     expect(css).toContain(`${roleVar(r)}:`);
   });
 
@@ -95,11 +97,7 @@ describe('lit tokens: lit.ts and lit.css cannot drift', () => {
     const isImage = (x: string) => /gradient\(/.test(x);
     for (const r of roleNames) {
       if (imageRoles.has(r)) continue;
-      for (const [skin, m] of [
-        ['flat', flat],
-        ['lit', lit],
-        ['light', litLight],
-      ] as const) {
+      for (const [skin, m] of [['flat', flat], ...productNames.map((p) => [p, products[p].root] as const), ['light', litLight]] as const) {
         const val = (m as Record<string, string | undefined>)[r];
         if (val) expect(isImage(val), `${skin}.${r}`).toBe(false);
       }
@@ -129,7 +127,8 @@ describe('lit tokens: lit.ts and lit.css cannot drift', () => {
   });
 });
 
-describe('lit tokens: contrast at the worst point (text sits on opaque surfaces)', () => {
+describe.each(productNames)('%s: contrast at the worst point (text sits on opaque surfaces)', (product) => {
+  const lit = products[product].root;
   const darkSurfaces = ['solid-bg', 'solid-bg-raised', 'solid-bg-sunken', 'page', 'refusal-bg'] as const;
   const lightSurfaces = ['solid-bg', 'solid-bg-raised', 'solid-bg-sunken', 'page', 'refusal-bg'] as const;
   const textRoles = [
@@ -412,8 +411,11 @@ describe("the look's material: the owner's faces and cents, on the desk redesign
     expect(lit['solid-rim']).toBe(lit['solid-rim-dim']);
   });
   it("takes the redesign's measures: 32px keys (44px on a phone), 12px panels, 13px words, 17px titles, a 28px total", () => {
-    expect(lit['control-h']).toBe('44px');
-    expect(css).toMatch(/@media \(min-width: 48rem\) \{\n {2}:root:where\(\[data-look='lit'\]\) \{\n {4}--lit-control-h: 32px;/);
+    expect([lit['control-h'], products.desk.root['control-h'], products.phone.root['control-h']]).toEqual(['32px', '32px', '44px']);
+    const block = (media: string, product: string) =>
+      `@media ${media} {\n  :root:where([data-look='lit'][data-product='${product}']) {\n    --lit-control-h: `;
+    expect(css).toContain(`${block('(min-width: 48rem)', 'phone')}32px;`);
+    expect(css).toContain(`${block('(width < 48rem)', 'desk')}44px;`);
     expect([lit['radius-panel'], lit['radius-control'], lit['pad-panel'], lit['row-h']]).toEqual(['12px', '6px', '14px', '41px']);
     expect([litType.body.size, litType.heading.size, litType.hero.size]).toEqual(['13px', '17px', '28px']);
     expect(css).toContain('--if-text-base: 13px;');
@@ -435,7 +437,7 @@ describe("the look's material: the owner's faces and cents, on the desk redesign
   });
   it('draws flat tiles in Pro and on a board that asks for them', () => {
     const css = readFileSync(join(here, 'lit.css'), 'utf8');
-    expect(css).toMatch(/\[data-panels='tiles'\] \{\n {2}--lit-radius-panel: 6px;/i);
+    expect(css).toMatch(/\[data-panels='tiles'\] \{[^}]*--lit-radius-panel: 6px;/i);
     expect(pro['radius-panel']).toBe('6px');
     expect(pro['solid-rim']).toMatch(/,\s*0\)$/);
   });
@@ -516,7 +518,7 @@ describe("Lime A: the app's palette, kept by the perp desk in its own scope (int
       const value = limeA[role];
       if (value) expect(scope, role).toContain(`${roleVar(role)}: ${value.toLowerCase()};`);
     }
-    expect(css).toMatch(/:root:where\(\[data-look='lit'\]\) \{\n {2}--lit-page: #050708;/);
+    expect(css).toMatch(/:root:where\(\[data-look='lit'\]\[data-product='desk'\]\) \{\n {2}--lit-page: #050708;/);
     for (const role of roleNames)
       if (limeA[role] && role !== 'top-glow' && role !== 'header-tint') expect(lit[role], role).toBe(limeA[role]);
   });

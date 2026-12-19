@@ -8,3 +8,6 @@ import './shell.css';
 import './volt.css';
 import './products/desk/desk.css';
 import './market-pair.css';
+import { keepProductOnRoot } from '../shared/product';
+
+keepProductOnRoot();
