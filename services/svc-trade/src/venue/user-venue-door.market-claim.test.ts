@@ -54,11 +54,13 @@ describe('one action at a time may change a position on a market', () => {
   // Catches: two tabs, or a phone and a desk, that both send a close of the same position.
   it('sends one close when two tabs press at once', async () => {
     const presses = await Promise.allSettled([
-      kit.send(tab, close('close:claim:tab-1', '1')),
-      kit.send(otherTab, close('close:claim:tab-2', '1')),
+      kit.prepare(tab, close('close:claim:tab-1', '1')),
+      kit.prepare(otherTab, close('close:claim:tab-2', '1')),
     ]);
-    expect(presses.filter((p) => p.status === 'fulfilled')).toHaveLength(1);
-    expect(presses.find((p) => p.status === 'rejected')).toMatchObject({ reason: BUSY });
+    expect(presses.filter((p) => p.status === 'rejected')).toMatchObject([{ reason: BUSY }]);
+    for (const p of presses) {
+      if (p.status === 'fulfilled') await tab.submit(kit.principal, p.value.actionKey, await kit.sign(p.value.prepared));
+    }
     expect(kit.sends).toBe(1);
     expect(await kit.positions()).toEqual([]);
   });
@@ -89,6 +91,27 @@ describe('one action at a time may change a position on a market', () => {
     await expect(kit.prepare(otherTab, close('close:claim:again', '1'))).rejects.toMatchObject(BUSY);
     expect((await kit.sim.submit(whole.prepared, whole.signature)).definite).toBe(true);
     expect(await kit.positions()).toEqual([]);
+  });
+
+  // Catches: a close that waits for an account read while the venue answers none, so a person can't get out just when the venue is overloaded.
+  it('closes a position while the venue answers no account read', async () => {
+    const unread = () => Promise.reject(new Error('TEST: the venue answers no account read'));
+    const connect = async (): Promise<UserVenue> =>
+      new Proxy(await kit.connect(), {
+        get: (target, prop) => (prop === 'positions' || prop === 'openOrders' ? unread : Reflect.get(target, prop)),
+      });
+    const overloaded = kit.door({ connect });
+    await unanswered(close('close:claim:part', '0.4'), 'answer lost');
+    expect(await kit.send(overloaded, close('close:claim:rest', '0.6'))).toMatchObject({ accepted: true });
+    expect(await kit.positions()).toEqual([]);
+  });
+
+  // Catches: a part close with no answer that locks a person in, or a full close that slips past another one.
+  it('lets a full close go past an unanswered part close, and only one of them', async () => {
+    await unanswered(close('close:claim:part', '0.4'));
+    await expect(kit.prepare(otherTab, close('close:claim:part-2', '0.4'))).rejects.toMatchObject(BUSY);
+    await unanswered(close('close:claim:whole', '1'));
+    await expect(kit.prepare(otherTab, close('close:claim:again', '1'))).rejects.toMatchObject(BUSY);
   });
 
   // Catches: the full close let through on a venue that has not said it holds an order to reduce-only.

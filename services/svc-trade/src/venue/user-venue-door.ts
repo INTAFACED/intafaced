@@ -130,9 +130,10 @@ import {
   blockingHolder,
   claimedOrders,
   claimedSymbols,
+  fullClosesPass,
   MarketHeld,
   marketHolds,
-  mayCloseWhole,
+  mayBeFullClose,
   type MarketClaim,
   type MarketHolder,
 } from './market-claim.js';
@@ -2706,26 +2707,41 @@ export class UserVenueDoor {
     const symbols = claimedSymbols(intent);
     const kinds = await Promise.all(symbols.map((symbol) => this.marketKind(venue, symbol)));
     const perpetuals = new Set(symbols.filter((_, i) => kinds[i] === 'perpetual'));
-    const closes = venue.venue.reduceOnly !== undefined && claimedOrders(intent).some((o) => mayCloseWhole(o) && perpetuals.has(o.symbol));
-    const positions = closes ? (await venue.positions(account)).value : [];
-    const holds = marketHolds({ account, intent, perpetuals, positions, exitOf: caller?.protectionEngine ? businessKey : null });
+    const holds = marketHolds({ account, intent, perpetuals, exitOf: caller?.protectionEngine ? businessKey : null });
     return holds.length > 0 ? { userId, businessKey, holds } : null;
+  }
+
+  private async pastOthers(venue: UserVenue, account: UserVenueAccount, claim: MarketClaim): Promise<MarketClaim> {
+    if (venue.venue.reduceOnly === undefined || !mayBeFullClose(claim)) return claim;
+    const positions = await venue.positions(account).catch(() => null);
+    return positions ? fullClosesPass(claim, account, positions.value) : claim;
   }
 
   private async holdMarkets(venue: UserVenue, action: ClaimedAction, caller: DoorCaller): Promise<void> {
     const claim = await this.marketClaim(venue, action, caller);
     if (!claim) return;
     const at = this.deps.now();
-    await this.pastSettled(() => this.deps.store.claimMarkets(claim, at, new Date(at.getTime() + UNSIGNED_HOLD_MS)));
+    const until = new Date(at.getTime() + UNSIGNED_HOLD_MS);
+    await this.onMarkets({ venue, account: action.prepared.account, claim }, (held) => this.deps.store.claimMarkets(held, at, until));
   }
 
-  private async pastSettled<T>(take: () => Promise<T>): Promise<T> {
+  private async onMarkets<T>(
+    of: { readonly venue: UserVenue; readonly account: UserVenueAccount; readonly claim: MarketClaim },
+    take: (claim: MarketClaim) => Promise<T>,
+  ): Promise<T> {
     const settled = new Set<string>();
+    let claim = of.claim;
+    let asked = false;
     for (;;) {
       try {
-        return await take();
+        return await take(claim);
       } catch (error) {
         if (!(error instanceof MarketHeld)) throw error;
+        if (!asked) {
+          asked = true;
+          claim = await this.pastOthers(of.venue, of.account, of.claim);
+          if (claim !== of.claim) continue;
+        }
         const { holder } = error;
         const id = `${holder.userId} ${holder.businessKey}`;
         if (settled.has(id) || !(await this.settled(holder))) {
@@ -3103,7 +3119,9 @@ export class UserVenueDoor {
         assertSignatureMatches(row.prepared, signature);
         await assertSignatureRecovers(row.prepared, signature, this.deps.recoverSigner ?? recoverInThread);
         const claim = await this.marketClaim(venue, row, caller);
-        signed = await this.pastSettled(() => this.deps.store.signOnce(principal.userId, key, signature, this.deps.now(), claim, admitted));
+        const sign = (held: MarketClaim | null) =>
+          this.deps.store.signOnce(principal.userId, key, signature, this.deps.now(), held, admitted);
+        signed = claim ? await this.onMarkets({ venue, account: row.prepared.account, claim }, sign) : await sign(null);
       } catch (error) {
         throw markedBeforeSending(error);
       }
