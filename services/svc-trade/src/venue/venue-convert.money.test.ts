@@ -138,8 +138,8 @@ describe('venue Convert: accepting signs one swap', () => {
 describe('venue Convert: an order whose answer was lost', () => {
   const limitAsk = (limitKey: string) => ({ owner, from: 'USDC', to: 'BTC', amount: a('100'), price: a('30000'), limitKey });
 
-  // Catches: an order that never reached us is called lost while its late request can still send it, so the person buys twice
-  // (#16191); types cannot see that the old bytes stay sendable.
+  // Catches: an order that never reached us is called lost while its late request can still send it, so the person buys twice;
+  // types cannot see that the old bytes stay sendable.
   it('voids an order that never reached us, so a late request with its signature sends nothing', async () => {
     const { door, converts } = desk();
     const limit = await converts.limit(door, principal, limitAsk(nextKey()));
@@ -151,7 +151,7 @@ describe('venue Convert: an order whose answer was lost', () => {
   });
 
   // Catches: a signed order the venue does not show yet is called lost before its signing window closes, and a second one
-  // is offered beside it (#16191); or it waits for good once the window has closed.
+  // is offered beside it; or it waits for good once the window has closed.
   it('keeps a signed order waiting until its signing window has closed, then says it never arrived', async () => {
     let at = TEST_NOW_MS;
     const { door, converts, actions } = desk({ now: () => new Date(at) });
@@ -164,7 +164,7 @@ describe('venue Convert: an order whose answer was lost', () => {
     expect(await converts.settleUnanswered(door, principal, limit.actionKey)).toMatchObject({ state: 'never_arrived' });
   });
 
-  // Catches: a resting order is voided or called lost, and another person's order is settled by its key (#16191).
+  // Catches: a resting order is voided or called lost, and another person's order is settled by its key.
   it('says accepted for an order the venue holds, and knows no order of another person', async () => {
     const { door, converts } = desk();
     const limit = await converts.limit(door, principal, limitAsk(nextKey()));
