@@ -196,7 +196,11 @@
       "kind": "role",
       "role": "button",
       "name": "${name}",
-      "from": ["apps/customer/tests/real-app/J-derivatives-34.pw.mjs", "project-state:tooling/beta/tester.mjs"]
+      "from": [
+        "apps/customer/tests/real-app/J-derivatives-34.pw.mjs",
+        "apps/customer/tests/real-app/venue.mjs",
+        "project-state:tooling/beta/tester.mjs"
+      ]
     },
     { "kind": "role", "role": "button", "name": "${source}", "from": ["apps/customer/tests/real-app/J-derivatives-03.pw.mjs"] },
     { "kind": "role", "role": "button", "name": "/ · /", "from": ["apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs"] },
@@ -213,12 +217,6 @@
       "name": "/^(Turn on|Refresh now|Turn off)$/",
       "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"]
     },
-    {
-      "kind": "role",
-      "role": "button",
-      "name": "/^BTC-PERP/",
-      "from": ["apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs"]
-    },
     { "kind": "role", "role": "button", "name": "/^Close/", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     { "kind": "role", "role": "button", "name": "/^Retry /", "from": ["apps/customer/tests/real-app/J-derivatives-33.pw.mjs"] },
     {
@@ -228,8 +226,6 @@
       "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"]
     },
     { "kind": "role", "role": "button", "name": "/^Withdraw/", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
-    { "kind": "role", "role": "button", "name": "/^XSTD-PERP · /", "from": ["apps/customer/tests/real-app/J-derivatives-27.pw.mjs"] },
-    { "kind": "role", "role": "button", "name": "/^XSTK-PERP · /", "from": ["apps/customer/tests/real-app/J-derivatives-27.pw.mjs"] },
     { "kind": "role", "role": "button", "name": "/^sign in$/i", "from": ["apps/customer/tests/real-app/J-wallet-26.pw.mjs"] },
     {
       "kind": "role",
@@ -306,8 +302,7 @@
       "name": "BTC-PERP · ${displayName}",
       "from": [
         "apps/customer/tests/real-app/J-derivatives-01-hl-venue.pw.mjs",
-        "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
-        "apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs"
+        "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs"
       ]
     },
     {
@@ -981,30 +976,6 @@
       "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"]
     },
     { "kind": "role", "role": "button", "name": "Warn me", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
-    {
-      "kind": "role",
-      "role": "button",
-      "name": "XAU-PERP · ${displayName}",
-      "from": ["apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs"]
-    },
-    {
-      "kind": "role",
-      "role": "button",
-      "name": "XEXB-PERP · ${displayName}",
-      "from": ["apps/customer/tests/real-app/J-derivatives-32.pw.mjs"]
-    },
-    {
-      "kind": "role",
-      "role": "button",
-      "name": "XFND-PERP · ${venue.name}",
-      "from": ["apps/customer/tests/real-app/J-derivatives-08.pw.mjs"]
-    },
-    {
-      "kind": "role",
-      "role": "button",
-      "name": "XSTK-PERP · ${displayName}",
-      "from": ["apps/customer/tests/real-app/J-derivatives-27.pw.mjs"]
-    },
     { "kind": "role", "role": "cell", "from": ["apps/customer/tests/real-app/J-derivatives-01-custodial.pw.mjs"] },
     {
       "kind": "role",
@@ -2215,6 +2186,8 @@
     { "kind": "testid", "name": "perps-blotter-venues", "from": ["apps/customer/tests/real-app/J-derivatives-05.pw.mjs"] },
     { "kind": "testid", "name": "perps-chart", "from": ["apps/customer/tests/real-app/J-charts-desk-20.pw.mjs"] },
     { "kind": "testid", "name": "perps-chart-interval", "from": ["apps/customer/tests/real-app/J-charts-desk-20.pw.mjs"] },
+    { "kind": "testid", "name": "perps-drawer-key-start", "from": ["apps/customer/tests/real-app/venue.mjs"] },
+    { "kind": "testid", "name": "perps-drawer-start", "from": ["apps/customer/tests/real-app/venue.mjs"] },
     { "kind": "testid", "name": "perps-layouts", "from": ["apps/customer/tests/real-app/J-charts-desk-20.pw.mjs"] },
     { "kind": "testid", "name": "perps-phone-tabs", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     { "kind": "testid", "name": "pm-figures", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
@@ -2493,16 +2466,7 @@
     {
       "kind": "testid",
       "name": "venue-contract-list",
-      "from": [
-        "apps/customer/tests/real-app/J-derivatives-01-hl-venue.pw.mjs",
-        "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
-        "apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs",
-        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
-        "apps/customer/tests/real-app/J-derivatives-08.pw.mjs",
-        "apps/customer/tests/real-app/J-derivatives-27.pw.mjs",
-        "apps/customer/tests/real-app/J-derivatives-32.pw.mjs",
-        "apps/customer/tests/real-app/venue.mjs"
-      ]
+      "from": ["apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs", "apps/customer/tests/real-app/venue.mjs"]
     },
     {
       "kind": "testid",
