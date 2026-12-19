@@ -115,7 +115,7 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     const claimOf = (n: number, market = 'ETH-PERP'): MarketClaim => ({
       userId: USER,
       businessKey: `order:${USER}:claim:${n}`,
-      holds: [{ market: `test-venue-sim|${OWNER}||${market}`, slot: 'any' }],
+      holds: [{ market: `test-venue-sim|${OWNER}||${market}`, slot: 'any', alone: true }],
     });
     const tabs = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => claimOf(n));
     const sign = (claim: MarketClaim, at: Date) =>
@@ -145,6 +145,26 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     await store.claimMarkets(loser, later(18_000), later(33_000));
     await store.abandonMarkets(loser);
     await store.claimMarkets(claimOf(10), later(18_000), later(33_000));
+  });
+
+  // Catches: a plain order and a close of another size that reach an empty market in the same moment and both get it, because no row is there yet to lock.
+  it('gives an empty market to one of several different actions that arrive together', async () => {
+    const store = new SqlPreparedActionStore(db!.sql);
+    const start = new Date('2026-06-02T00:00:00.000Z');
+    const slots = ['any', 'close:long:100', 'close:long:60', 'close:short:100'] as const;
+    for (let round = 0; round < 10; round += 1) {
+      const claims = await Promise.allSettled(
+        slots.map((slot) => {
+          const holds = [{ market: `test-venue-sim|${OWNER}||RACE-${round}`, slot, alone: true }];
+          return store.claimMarkets(
+            { userId: USER, businessKey: `order:race:${round}:${slot}`, holds },
+            start,
+            new Date(start.getTime() + 15_000),
+          );
+        }),
+      );
+      expect(claims.filter((c) => c.status === 'fulfilled')).toHaveLength(1);
+    }
   });
 
   it('J-developer-05: one request holds the send of a key at a time, and the signed orders of a person page oldest first, each once', async () => {
