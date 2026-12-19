@@ -1203,6 +1203,7 @@
   inset-block-start: 0;
   inset-inline: 0;
   z-index: 2;
+  gap: 0;
   background: var(--lit-solid-bg-sunken);
 }
 .pd .rd.rd[data-lit-density='desk'] .pd-box > [data-type='depth'] .pdc-book > [role='tablist'] {

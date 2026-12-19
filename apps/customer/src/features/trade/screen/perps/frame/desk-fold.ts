@@ -1,14 +1,14 @@
+import { useAppProduct } from '@intafaced/ui/product';
 import { useMediaQuery } from '../../../../../shared/outside';
 import type { DeskPanel, DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
 import { coreOf, without } from '../layouts';
-import { WIDE } from './frame-fit';
 
 export type DeskMode = 'phone' | 'laptop' | 'half' | 'full';
 const HALF = '(min-width: 2200px)';
 const FULL = '(min-width: 3600px)';
 
 export function useDeskMode(): DeskMode {
-  const wide = useMediaQuery(WIDE);
+  const wide = useAppProduct() === 'desktop';
   const half = useMediaQuery(HALF);
   const full = useMediaQuery(FULL);
   return full ? 'full' : half ? 'half' : wide ? 'laptop' : 'phone';

@@ -17,7 +17,7 @@ function watchProduct(changed: () => void): () => void {
 
 export const useProduct = (): Product => useSyncExternalStore(watchProduct, productNow, productNow);
 
-const wornNow = (): Product => (desktop().matches ? productNow() : 'phone');
+const wornNow = (): Product => (appProductNow() === 'phone' ? 'phone' : productNow());
 
 export function keepProductOnRoot(): () => void {
   const mark = () => document.documentElement.setAttribute('data-product', wornNow());
