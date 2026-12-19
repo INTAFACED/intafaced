@@ -1,23 +1,21 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { useEventListener, useWhenSet } from '../../shared/outside';
 import { Icon, type IconName } from '@intafaced/ui/app';
 import { navigate, useLocation } from '../../app/location';
 import { getUi, openBox, say } from '../box/ui';
-import { getWorld } from '../box/store';
 import { Desk, endPeek, estimate } from './Desk';
 import { CoinPage, Home, Markets } from './screens';
 import { GROUNDS, STRENGTH_CAP, groundSrc, setLook, takePhoto, useLook } from './look';
-import { startFrameProbe, startLive } from './live';
+import { startWorkspaceClock } from './live';
 import { Kbd } from './parts';
 import { openFlatten, openPerpReview, reviewOpen } from './review';
 import { dropSpace, editDraft, getWs, keepSpace, setWs, useWs, type Preset, type Space } from './ws';
 import './b.css';
 
-/** Which paths direction B draws as workspaces. Everything else keeps today's shell. */
-export const isWorkspacePath = (path: string) =>
+const isWorkspacePath = (path: string) =>
   path === '/home' || path === '/trade' || path === '/trade/futures' || /^\/coin\/[A-Za-z0-9]+$/.test(path);
 
 const wide = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1100px)').matches;
-/** On a desktop-sized window only: the phone layout stays as it is. */
 export function useWorkspaceOn(path: string) {
   const isWide = useSyncExternalStore((l) => {
     const m = window.matchMedia('(min-width: 1100px)');
@@ -30,7 +28,6 @@ export function useWorkspaceOn(path: string) {
 
 const ICON: Record<Space['icon'], IconName> = { home: 'home', desk: 'desk', list: 'chart', coin: 'star' };
 
-/** A modal that is really showing: the box stays in the page, inert, while it is shut. */
 const openModal = () =>
   [...document.querySelectorAll<HTMLElement>('[aria-modal="true"]')].some((d) => !d.closest('[inert]') && d.checkVisibility());
 
@@ -39,67 +36,63 @@ const typing = (el: EventTarget | null) =>
   (el.isContentEditable || Boolean(el.closest('input, textarea, select, [role="textbox"], [role="combobox"], [role="slider"]')));
 
 function useKeys(path: string) {
-  useEffect(() => {
-    let layerAbove = false;
-    const before = (e: KeyboardEvent) => {
+  const layerAbove = useRef(false);
+  useEventListener(
+    window,
+    'keydown',
+    () => {
       const ui = getUi();
-      layerAbove = ui.open || Boolean(ui.page) || reviewOpen();
-      void e;
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (layerAbove || e.defaultPrevented) return;
-      const ws = getWs();
-      if (e.altKey && !e.metaKey && !e.ctrlKey) {
-        const n = /^Digit([1-9])$/.exec(e.code)?.[1];
-        const spaces = ws.spaces;
-        const at = spaces.findIndex((s) => s.path === location.pathname + location.search || s.path === location.pathname);
-        let to: Space | undefined;
-        if (n) to = spaces[Number(n) - 1];
-        else if (e.key === 'ArrowRight') to = spaces[(at + 1) % spaces.length];
-        else if (e.key === 'ArrowLeft') to = spaces[(at - 1 + spaces.length) % spaces.length];
-        if (to) {
-          e.preventDefault();
-          navigate(to.path);
-        }
+      layerAbove.current = ui.open || Boolean(ui.page) || reviewOpen();
+    },
+    true,
+  );
+  useEventListener<KeyboardEvent>(window, 'keydown', (e) => {
+    if (layerAbove.current || e.defaultPrevented) return;
+    const ws = getWs();
+    if (e.altKey && !e.metaKey && !e.ctrlKey) {
+      const n = /^Digit([1-9])$/.exec(e.code)?.[1];
+      const spaces = ws.spaces;
+      const at = spaces.findIndex((s) => s.path === location.pathname + location.search || s.path === location.pathname);
+      let to: Space | undefined;
+      if (n) to = spaces[Number(n) - 1];
+      else if (e.key === 'ArrowRight') to = spaces[(at + 1) % spaces.length];
+      else if (e.key === 'ArrowLeft') to = spaces[(at - 1 + spaces.length) % spaces.length];
+      if (to) {
+        e.preventDefault();
+        navigate(to.path);
+      }
+      return;
+    }
+    if (e.key === 'Escape') {
+      if (reviewOpen()) return;
+      if (ws.appearance || ws.layouts) {
+        setWs({ appearance: false, layouts: false });
         return;
       }
-      if (e.key === 'Escape') {
-        if (reviewOpen()) return;
-        if (ws.appearance || ws.layouts) {
-          setWs({ appearance: false, layouts: false });
-          return;
-        }
-        if (typing(e.target)) {
-          (e.target as HTMLElement).blur();
-          return;
-        }
-        if (endPeek()) e.preventDefault();
+      if (typing(e.target)) {
+        (e.target as HTMLElement).blur();
         return;
       }
-      if (!path.startsWith('/trade/futures') || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
-      if (typing(e.target) || reviewOpen() || openModal()) return;
-      const k = e.key;
-      const side = k === 'b' || k === 'B' ? 'long' : k === 's' || k === 'S' ? 'short' : null;
-      if (side) {
-        e.preventDefault();
-        editDraft({ side, type: k === 'B' || k === 'S' ? 'limit' : getWs().draft.type });
-        if (!estimate(getWs().linked, getWs().draft).problem) openPerpReview(getWs().linked);
-        else document.querySelector<HTMLInputElement>('#wb-size')?.focus();
-      } else if (k === 'f' || k === 'F') {
-        e.preventDefault();
-        openFlatten();
-      } else if (k === 'Q' && e.shiftKey) {
-        e.preventDefault();
-        document.querySelector<HTMLInputElement>('#wb-size')?.focus();
-      }
-    };
-    window.addEventListener('keydown', before, true);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', before, true);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [path]);
+      if (endPeek()) e.preventDefault();
+      return;
+    }
+    if (!path.startsWith('/trade/futures') || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+    if (typing(e.target) || reviewOpen() || openModal()) return;
+    const k = e.key;
+    const side = k === 'b' || k === 'B' ? 'long' : k === 's' || k === 'S' ? 'short' : null;
+    if (side) {
+      e.preventDefault();
+      editDraft({ side, type: k === 'B' || k === 'S' ? 'limit' : getWs().draft.type });
+      if (!estimate(getWs().linked, getWs().draft).problem) openPerpReview(getWs().linked);
+      else document.querySelector<HTMLInputElement>('#wb-size')?.focus();
+    } else if (k === 'f' || k === 'F') {
+      e.preventDefault();
+      openFlatten();
+    } else if (k === 'Q' && e.shiftKey) {
+      e.preventDefault();
+      document.querySelector<HTMLInputElement>('#wb-size')?.focus();
+    }
+  });
 }
 
 function Appearance() {
@@ -210,7 +203,7 @@ function Layouts() {
           role="menuitemradio"
           aria-checked={preset === p.id}
           disabled={!p.ready}
-          title={p.ready ? undefined : 'Kept on today’s desk; this trial doesn’t draw it'}
+          data-tip={p.ready ? undefined : 'Kept on today’s desk; this trial doesn’t draw it'}
           onClick={() => setWs({ preset: p.id as Preset, layouts: false })}
         >
           {p.name}
@@ -218,7 +211,7 @@ function Layouts() {
         </button>
       ))}
       <hr />
-      <button type="button" role="menuitem" disabled title="Kept on today’s desk; this trial doesn’t draw the panel gallery">
+      <button type="button" role="menuitem" disabled data-tip="Kept on today’s desk; this trial doesn’t draw the panel gallery">
         Add panel… <small>today’s desk</small>
       </button>
     </div>
@@ -256,7 +249,7 @@ function Top({ path }: { path: string }) {
           type="button"
           className="wb-space wb-space--add"
           disabled={!canKeep}
-          title={canKeep ? 'Keep this page as a workspace' : 'This page is already a workspace'}
+          data-tip={canKeep ? 'Keep this page as a workspace' : 'This page is already a workspace'}
           onClick={() => {
             const name = path.startsWith('/coin/')
               ? path.slice(6)
@@ -291,10 +284,10 @@ function Top({ path }: { path: string }) {
             {layouts && <Layouts />}
           </div>
         )}
-        <span className="wb-net" title="Demo data on Hyperliquid's test network. Nothing is signed or sent.">
+        <span className="wb-net" data-tip="Demo data on Hyperliquid's test network. Nothing is signed or sent.">
           <i aria-hidden="true" /> Hyperliquid testnet · demo
         </span>
-        <span className="wb-fresh" title={peek ? `Peeking ${peek}; the ticket stays on ${linked}` : 'Prices live'}>
+        <span className="wb-fresh" data-tip={peek ? `Peeking ${peek}; the ticket stays on ${linked}` : 'Prices live'}>
           live
         </span>
         <button type="button" className="wb-icon" aria-label="Notifications" onClick={() => say('No new notifications')}>
@@ -415,10 +408,7 @@ export function Workspace() {
   const look = useLook();
   const { appearance } = useWs();
   useKeys(path);
-  useEffect(() => {
-    startLive();
-    startFrameProbe();
-  }, []);
+  useWhenSet(true, startWorkspaceClock);
   const src = groundSrc(look);
   const style = {
     '--wb-photo': src ? `url(${src})` : 'none',
@@ -426,7 +416,7 @@ export function Workspace() {
   } as CSSProperties;
   const coin = /^\/coin\/([A-Za-z0-9]+)/.exec(path)?.[1]?.toUpperCase();
   return (
-    <div className="wb" data-ground={src ? 'photo' : 'titanium'} style={style}>
+    <div className="wb" data-system="app" data-palette="titanium" data-ground={src ? 'photo' : 'titanium'} style={style}>
       <div className="wb-ground" aria-hidden="true" />
       <Rail />
       <Top path={path} />

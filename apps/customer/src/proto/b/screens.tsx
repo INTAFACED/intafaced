@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
+import { marketName } from '../../data/market-name';
+import { useWhenSet } from '../../shared/outside';
+import { useFetched } from './fetched';
 import { navigate, useLocation } from '../../app/location';
 import { coinName, getWorld } from '../box/store';
 import { pin, useMine } from '../box/mine';
@@ -6,18 +9,16 @@ import { thingOf, nameOf, exists, isStarred } from '../box/actions';
 import { doAction, openBox } from '../box/ui';
 import { Chart, type Span } from './Chart';
 import { account, livePositions, markOf, useLive } from './data';
-import { sparkOf } from './Desk';
-import { compact, pct, price, size, usd } from './fmt';
+import { FILLS, fillsOf, sparkOf } from './Desk';
+import { compact, pct, price, size, usd, UNKNOWN } from './fmt';
 import { liveOf, num } from './live';
-import { CoinMark, Dots, Kbd, Panel, Seg, Signed, Spark, Tab, Tick } from './parts';
+import { CoinBadge, Dots, Kbd, Panel, Seg, Signed, Spark, Tab, Tick } from './parts';
 
 const changeOf = (coin: string) => {
   const l = liveOf(coin);
   if (l) return (l.last - l.open) / l.open;
   return num(getWorld().coins.find((c) => c.coin === coin)?.change);
 };
-
-/* ───────────── Morning check (Home) ───────────── */
 
 type Point = { at: string; valueUsd: string };
 const RANGES = { '1D': 1, '1W': 7, '1M': 30, '3M': 90 } as const;
@@ -30,17 +31,23 @@ function ValueLine({ points }: { points: number[] }) {
   const lo = Math.min(...points);
   const hi = Math.max(...points);
   const xy = points.map((v, i) => [(i / (points.length - 1)) * w, 4 + (h - 8) * (1 - (v - lo) / (hi - lo || 1))] as const);
-  const d = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('');
+  const d = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${Math.round(x * 10) / 10},${Math.round(y * 10) / 10}`).join('');
   return (
-    <svg className="wb-valueline" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-label="Total balance over time" role="img">
+    <svg
+      className={`wb-valueline${points[points.length - 1]! >= points[0]! ? ' wb-valueline--gain' : ''}`}
+      viewBox={`0 0 ${w} ${h}`}
+      preserveAspectRatio="none"
+      aria-label="Total balance over time"
+      role="img"
+    >
       <defs>
         <linearGradient id="wb-vl" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="var(--wb-up)" stopOpacity="0.22" />
-          <stop offset="1" stopColor="var(--wb-up)" stopOpacity="0" />
+          <stop offset="0" stopOpacity="0.22" />
+          <stop offset="1" stopOpacity="0" />
         </linearGradient>
       </defs>
-      <path d={`${d}L${w},${h}L0,${h}Z`} fill="url(#wb-vl)" />
-      <path d={d} fill="none" stroke="var(--wb-up)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+      <path className="wb-valueline__area" d={`${d}L${w},${h}L0,${h}Z`} fill="url(#wb-vl)" />
+      <path d={d} fill="none" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
@@ -48,17 +55,13 @@ function ValueLine({ points }: { points: number[] }) {
 function Balance() {
   useLive();
   const [range, setRange] = useState<Range>('1D');
-  const [pts, setPts] = useState<number[]>([]);
-  useEffect(() => {
-    const from = new Date(Date.now() - RANGES[range] * 86_400_000).toISOString();
-    void fetch(`/api/bank/trpc/portfolio.valueOverTime?input=${encodeURIComponent(JSON.stringify({ from }))}`)
-      .then((r) => r.json())
-      .then((j: { result?: { data?: { points?: Point[] } } }) => setPts((j.result?.data?.points ?? []).map((p) => num(p.valueUsd))))
-      .catch(() => setPts([]));
-  }, [range]);
+  const from = new Date(Date.now() - RANGES[range] * 86_400_000).toISOString();
+  const history = useFetched(`/api/bank/trpc/portfolio.valueOverTime?input=${encodeURIComponent(JSON.stringify({ from }))}`, (json) =>
+    (json as { result?: { data?: { points?: Point[] } } }).result?.data?.points?.map((p) => num(p.valueUsd)),
+  );
+  const pts = history.status === 'ready' ? history.data : [];
   const a = account();
   const total = a.total;
-  // The demo's history ends at its own total; scale its shape so it ends at today's live total.
   const k = pts.length ? total / pts[pts.length - 1]! : 1;
   const line = pts.map((v) => v * k);
   const first = line[0] ?? total;
@@ -138,7 +141,7 @@ function MoneySummary() {
             <div>Spending · card</div>
             <div className="wb-dim">Waits for the card partner</div>
           </div>
-          <div className="wb-num wb-dim">—</div>
+          <div className="wb-num wb-dim">{UNKNOWN}</div>
           <span />
         </div>
       </div>
@@ -187,7 +190,7 @@ function HomePositions() {
             <tr key={p.symbol} data-thing={`position:${p.symbol}`} onClick={() => navigate(`/trade/futures?symbol=${p.symbol}`)}>
               <td>
                 <span className="wb-mkt">
-                  <CoinMark coin={p.coin} />
+                  <CoinBadge coin={p.coin} />
                   {p.coin}
                   <span className={`wb-sidetag wb-sidetag--${p.side}`}>
                     {p.side === 'long' ? 'Long' : 'Short'} {p.lev}×
@@ -245,7 +248,7 @@ function Balances() {
           <tr key={thing} data-thing={thing}>
             <td>
               <span className="wb-mkt">
-                <CoinMark coin={coin} />
+                <CoinBadge coin={coin} />
                 {coin} <span className="wb-dim">{name}</span>
               </span>
             </td>
@@ -268,7 +271,7 @@ function Moving({ limit = 6 }: { limit?: number }) {
     <Panel label="What's moving" className="wb-moving" tabs={<span className="wb-label">What's moving · 24h</span>} flush>
       {coins.map((c) => (
         <button key={c.coin} type="button" className="wb-wrow" data-thing={`coin:${c.coin}`} onClick={() => navigate(`/coin/${c.coin}`)}>
-          <CoinMark coin={c.coin} />
+          <CoinBadge coin={c.coin} />
           <span>
             {c.coin} <span className="wb-dim">{coinName(c.coin)}</span>
           </span>
@@ -281,15 +284,9 @@ function Moving({ limit = 6 }: { limit?: number }) {
   );
 }
 
-type Fill = { fillId: string; symbol: string; side: string; price: string; amount: string; venueFee: string; filledAt: string };
 function Activity({ coin, limit = 4 }: { coin?: string; limit?: number }) {
-  const [rows, setRows] = useState<Fill[]>([]);
-  useEffect(() => {
-    void fetch('/api/v1/venue/fills')
-      .then((r) => r.json())
-      .then((j: { value?: Fill[] }) => setRows(j.value ?? []))
-      .catch(() => {});
-  }, []);
+  const got = useFetched(FILLS, fillsOf);
+  const rows = got.status === 'ready' ? got.data : [];
   const shown = rows.filter((f) => !coin || f.symbol.startsWith(`${coin}-`)).slice(0, limit);
   return (
     <Panel
@@ -298,7 +295,8 @@ function Activity({ coin, limit = 4 }: { coin?: string; limit?: number }) {
       tabs={<span className="wb-label">{coin ? `Your ${coin} activity` : 'Recent activity'}</span>}
       flush
     >
-      {shown.length === 0 && <p className="wb-empty">No activity in {coin ?? 'your accounts'} yet.</p>}
+      {got.status === 'failed' && <p className="wb-empty">Your activity could not load.</p>}
+      {got.status === 'ready' && shown.length === 0 && <p className="wb-empty">No activity in {coin ?? 'your accounts'} yet.</p>}
       {shown.map((f) => (
         <div key={f.fillId} className="wb-arow">
           <span>
@@ -323,7 +321,7 @@ function KeptTile({ id, big }: { id: string; big: boolean }) {
     body = (
       <>
         <div className="wb-kept__head">
-          <CoinMark coin={t.coin} />
+          <CoinBadge coin={t.coin} />
           <span>{coinName(t.coin)}</span>
           <span className="wb-dim">{t.coin}</span>
         </div>
@@ -346,7 +344,7 @@ function KeptTile({ id, big }: { id: string; big: boolean }) {
     body = (
       <>
         <div className="wb-kept__head">
-          <CoinMark coin={p.coin} />
+          <CoinBadge coin={p.coin} />
           <span>
             {p.coin} {p.side}
           </span>
@@ -402,8 +400,7 @@ const SEEDED = 'intafaced.proto.b.seeded.v1';
 function Kept() {
   const { pins } = useMine();
   const ready = useLive().ready;
-  useEffect(() => {
-    if (!ready) return;
+  useWhenSet(ready || null, () => {
     try {
       if (localStorage.getItem(SEEDED)) return;
       localStorage.setItem(SEEDED, '1');
@@ -413,7 +410,7 @@ function Kept() {
     if (getWorld().positions.length === 0) return;
     for (const id of ['coin:BTC', 'position:ETH-PERP', 'coin:SOL', 'balance:futures']) if (!pins.some((p) => p.thing === id)) pin.add(id);
     pin.resize('coin:BTC', 2);
-  }, [pins, ready]);
+  });
   return (
     <Panel
       label="Kept"
@@ -451,8 +448,6 @@ export function Home() {
   );
 }
 
-/* ───────────── Markets ───────────── */
-
 type Row = { symbol: string; coin: string; kind: 'Perp' | 'Spot' };
 const TABS = ['Favourites', 'All', 'Perps', 'Spot', 'Gainers', 'Losers'] as const;
 type MTab = (typeof TABS)[number];
@@ -464,15 +459,10 @@ export function Markets() {
   const tab = (TABS.find((t) => t.toLowerCase() === params.get('tab')) ?? 'All') as MTab;
   const [q, setQ] = useState('');
   useMine();
-  const all: Row[] = useMemo(
-    () =>
-      getWorld().coins.flatMap((c): Row[] => [
-        ...(c.perp ? [{ symbol: c.perp, coin: c.coin, kind: 'Perp' as const }] : []),
-        ...(c.spot ? [{ symbol: c.spot, coin: c.coin, kind: 'Spot' as const }] : []),
-      ]),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [getWorld().coins.length],
-  );
+  const all: Row[] = getWorld().coins.flatMap((c): Row[] => [
+    ...(c.perp ? [{ symbol: c.perp, coin: c.coin, kind: 'Perp' as const }] : []),
+    ...(c.spot ? [{ symbol: c.spot, coin: c.coin, kind: 'Spot' as const }] : []),
+  ]);
   const counts = Object.fromEntries(TABS.map((t) => [t, filterRows(all, t, '').length])) as Record<MTab, number>;
   const rows = filterRows(all, tab, q);
   const [sel, setSel] = useState<string>('BTC-PERP');
@@ -531,11 +521,11 @@ export function Markets() {
               const c = getWorld().coins.find((x) => x.coin === r.coin);
               return (
                 <tr
-                  key={r.symbol}
+                  key={marketName(r.symbol)}
                   data-thing={`coin:${r.coin}`}
                   aria-selected={chosen?.symbol === r.symbol}
                   onMouseEnter={() => setSel(r.symbol)}
-                  onClick={() => navigate(r.kind === 'Perp' ? `/trade/futures?symbol=${r.symbol}` : `/coin/${r.coin}`)}
+                  onClick={() => navigate(r.kind === 'Perp' ? `/trade/futures?symbol=${marketName(r.symbol)}` : `/coin/${r.coin}`)}
                 >
                   <td>
                     <button
@@ -553,8 +543,8 @@ export function Markets() {
                   </td>
                   <td>
                     <span className="wb-mkt">
-                      <CoinMark coin={r.coin} />
-                      {r.symbol}
+                      <CoinBadge coin={r.coin} />
+                      {marketName(r.symbol)}
                       <span className="wb-dim">{coinName(r.coin)}</span>
                     </span>
                   </td>
@@ -576,7 +566,7 @@ export function Markets() {
                       Buy
                     </button>
                     {r.kind === 'Perp' && (
-                      <button type="button" className="wb-mini" onClick={() => navigate(`/trade/futures?symbol=${r.symbol}`)}>
+                      <button type="button" className="wb-mini" onClick={() => navigate(`/trade/futures?symbol=${marketName(r.symbol)}`)}>
                         Pro Desk
                       </button>
                     )}
@@ -634,7 +624,7 @@ function Selected({ row }: { row: Row }) {
     <Panel
       label={`${row.symbol} at a glance`}
       className="wb-selected"
-      tabs={<span className="wb-label">{row.symbol}</span>}
+      tabs={<span className="wb-label">{marketName(row.symbol)}</span>}
       tools={<Dots thing={`coin:${row.coin}`} />}
     >
       <dl className="wb-kv">
@@ -697,8 +687,8 @@ function MarketPreview({ row }: { row: Row }) {
       className="wb-preview"
       tabs={
         <span className="wb-mkt">
-          <CoinMark coin={row.coin} />
-          <strong>{row.symbol}</strong>
+          <CoinBadge coin={row.coin} />
+          <strong>{marketName(row.symbol)}</strong>
           <Tick coin={row.coin}>{price(markOf(row.coin))}</Tick>
           <Signed v={ch}>{pct(ch)}</Signed>
         </span>
@@ -724,8 +714,6 @@ function MarketPreview({ row }: { row: Row }) {
   );
 }
 
-/* ───────────── A coin's page ───────────── */
-
 export function CoinPage({ coin }: { coin: string }) {
   useLive();
   const [span, setSpan] = useState<Span>('1W');
@@ -743,7 +731,7 @@ export function CoinPage({ coin }: { coin: string }) {
         className="wb-coinpage__chart"
         tabs={
           <div className="wb-coinhead" data-thing={`coin:${coin}`}>
-            <CoinMark coin={coin} />
+            <CoinBadge coin={coin} />
             <span className="wb-coinhead__name">{coinName(coin)}</span>
             <span className="wb-dim">{coin} · USDC</span>
             <span className="wb-coinhead__price">
@@ -810,7 +798,7 @@ export function CoinPage({ coin }: { coin: string }) {
               type="button"
               className="wb-btn wb-btn--short"
               disabled={!(held > 0)}
-              title={held > 0 ? undefined : `You don't hold ${coin} in Spot`}
+              data-tip={held > 0 ? undefined : `You don't hold ${coin} in Spot`}
               onClick={() => doAction('sell', { kind: 'coin', coin })}
             >
               Sell

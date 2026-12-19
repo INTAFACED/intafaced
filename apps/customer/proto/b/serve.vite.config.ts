@@ -1,6 +1,5 @@
 import { defineConfig } from 'vite';
 
-/** The demo world reads its recording and help topics from the repository; in the built folder it lies beside serve.mjs. */
 const filesBeside = {
   name: 'files-beside',
   enforce: 'pre' as const,

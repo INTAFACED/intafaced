@@ -2,7 +2,6 @@ import type { Plugin } from 'vite';
 import demo from './demo.vite.config';
 import { morePositions } from './b-more';
 
-/** Direction B, "One Workspace": the demo world on its own port, so it can run beside the other directions. */
 const more: Plugin = {
   name: 'direction-b-more',
   enforce: 'pre',

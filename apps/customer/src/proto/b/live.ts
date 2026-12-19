@@ -1,8 +1,3 @@
-/**
- * Direction B's live feel, demo only: a seeded price walk, a book and a tape drawn around it.
- * Ticks are gathered and handed to the world once per animation frame, so React draws at most once a frame.
- * Nothing here reaches a venue. Figures are display figures; every money step goes through the review host.
- */
 import { useSyncExternalStore } from 'react';
 import { getWorld, type Coin } from '../box/store';
 
@@ -42,8 +37,8 @@ export const liveOf = (coin: string) => live.get(coin);
 const rnd = seeded(20261219);
 const VOL: Record<string, number> = { BTC: 0.00016, ETH: 0.00022, SOL: 0.0004, HYPE: 0.0005 };
 const decimals = (price: number) => (price >= 1000 ? 1 : price >= 100 ? 2 : price >= 1 ? 3 : 5);
-export const stepOf = (price: number) => (price >= 10000 ? 1 : price >= 1000 ? 0.1 : price >= 100 ? 0.01 : price >= 1 ? 0.001 : 0.00001);
-const round = (p: number) => Number(p.toFixed(decimals(p)));
+const stepOf = (price: number) => (price >= 10000 ? 1 : price >= 1000 ? 0.1 : price >= 100 ? 0.01 : price >= 1 ? 0.001 : 0.00001);
+const round = (p: number) => Math.round(p * 10 ** decimals(p)) / 10 ** decimals(p);
 
 let pending: Record<string, { last: string; changePct: string }> = {};
 let frame = 0;
@@ -85,12 +80,12 @@ function step(c: Coin) {
   }
   s.tape.length = Math.min(s.tape.length, 60);
   const sym = c.perp ?? c.spot ?? '';
-  pending[sym] = { last: String(next), changePct: ((next - s.open) / s.open).toFixed(6) };
+  pending[sym] = { last: String(next), changePct: String(Math.round(((next - s.open) / s.open) * 1e6) / 1e6) };
 }
 
 const dayRange: Record<string, { high: number; low: number }> = {};
 let started = false;
-export function startLive() {
+function startLive() {
   if (started || typeof window === 'undefined') return;
   if (!(window as { __demoWorld?: boolean }).__demoWorld) return;
   started = true;
@@ -117,7 +112,6 @@ export function startLive() {
   setInterval(run, 240);
 }
 
-/** A demo book drawn around the live price: sizes drift with a seed, never claimed as a venue's book. */
 export function bookOf(coin: string, levels: number) {
   const s = live.get(coin);
   const c = getWorld().coins.find((x) => x.coin === coin);
@@ -140,8 +134,7 @@ export function bookOf(coin: string, levels: number) {
   return { mid, step, spread: bestAsk - bestBid, bids: side(bestBid, -1), asks: side(bestAsk, 1) };
 }
 
-/** Frame timing while the page runs: a probe for the recording, read through window.__frames. */
-export function startFrameProbe() {
+function startFrameProbe() {
   const times: number[] = [];
   let last = 0;
   const loop = (t: number) => {
@@ -159,11 +152,16 @@ export function startFrameProbe() {
       const budget = s.length ? s[Math.floor(s.length / 2)]! : 16.7;
       return {
         frames: s.length,
-        median: +p(0.5).toFixed(2),
-        p95: +p(0.95).toFixed(2),
-        p99: +p(0.99).toFixed(2),
+        median: Math.round(p(0.5) * 100) / 100,
+        p95: Math.round(p(0.95) * 100) / 100,
+        p99: Math.round(p(0.99) * 100) / 100,
         dropped: times.filter((x) => x > budget * 1.5).length,
       };
     },
   };
+}
+
+export function startWorkspaceClock() {
+  startLive();
+  startFrameProbe();
 }

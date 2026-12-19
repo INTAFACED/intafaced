@@ -1,32 +1,27 @@
-/** Display formatting for direction B. Figures shown only; money steps go through the review host in decimals. */
-const cache = new Map<string, Intl.NumberFormat>();
-const nf = (min: number, max: number, sign = false) => {
-  const k = `${min}:${max}:${sign}`;
-  let f = cache.get(k);
-  if (!f) {
-    f = new Intl.NumberFormat('en-US', {
-      minimumFractionDigits: min,
-      maximumFractionDigits: max,
-      signDisplay: sign ? 'exceptZero' : 'auto',
-    });
-    cache.set(k, f);
-  }
-  return f;
+import { num as figure } from '../../data/figures';
+import { PLUS, UNKNOWN } from '../../data/format';
+
+const decimalOf = (v: number, places: number) => {
+  const all = String(Math.round(Math.abs(v) * 10 ** places)).padStart(places + 1, '0');
+  const whole = all.slice(0, all.length - places);
+  return `${v < 0 ? '-' : ''}${whole}${places > 0 ? `.${all.slice(-places)}` : ''}`;
 };
+const fixed = (v: number, places: number) => figure.asSent(decimalOf(v, places));
+const round = (v: number, places: number) => String(Math.round(v * 10 ** places) / 10 ** places);
 const places = (p: number) => {
   const a = Math.abs(p);
-  return a >= 10000 ? 1 : a >= 1000 ? 1 : a >= 100 ? 2 : a >= 1 ? 3 : 5;
+  return a >= 1000 ? 1 : a >= 100 ? 2 : a >= 1 ? 3 : 5;
 };
-export const price = (p: number) => (Number.isFinite(p) ? nf(places(p), places(p)).format(p) : '—');
-export const usd = (v: number, sign = false) => (Number.isFinite(v) ? nf(2, 2, sign).format(v) : '—');
-export const usd0 = (v: number) => (Number.isFinite(v) ? nf(0, 0).format(v) : '—');
-export const pct = (v: number, sign = true) => (Number.isFinite(v) ? `${nf(2, 2, sign).format(v * 100)}%` : '—');
-export const size = (v: number, coin?: string) => {
-  if (!Number.isFinite(v)) return '—';
-  const d = Math.abs(v) >= 1000 ? 0 : Math.abs(v) >= 10 ? 2 : Math.abs(v) >= 1 ? 3 : 4;
-  return `${nf(d, d).format(v)}${coin ? ` ${coin}` : ''}`;
-};
-export const compact = (v: number) =>
-  Number.isFinite(v) ? new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(v) : '—';
-/** A sign that never relies on colour alone: + and − are always written. */
-export const tone = (v: number) => (!Number.isFinite(v) || v === 0 ? 'flat' : v > 0 ? 'up' : 'down');
+const shown = (v: number, show: (v: number) => string) => (Number.isFinite(v) ? show(v) : UNKNOWN);
+
+export const price = (p: number) => shown(p, (v) => fixed(v, places(v)));
+export const usd = (v: number, sign = false) => shown(v, (x) => `${sign && x > 0 ? PLUS : ''}${figure.cents(round(x, 2))}`);
+export const pct = (v: number, sign = true) => shown(v, (x) => (sign ? figure.percent(round(x, 6)) : figure.share(round(x, 6))));
+export const size = (v: number, coin?: string) =>
+  shown(v, (x) => {
+    const a = Math.abs(x);
+    return `${fixed(x, a >= 1000 ? 0 : a >= 10 ? 2 : a >= 1 ? 3 : 4)}${coin ? ` ${coin}` : ''}`;
+  });
+export const compact = (v: number) => shown(v, (x) => figure.volume(round(x, 0), '').trim());
+export const tone = (v: number) => (!Number.isFinite(v) || v === 0 ? 'flat' : v > 0 ? 'gain' : 'down');
+export { UNKNOWN };

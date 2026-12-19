@@ -1,4 +1,3 @@
-/** Live figures for direction B's panels, worked out from the demo world and the demo price walk. */
 import { getWorld, useWorld, type Position } from '../box/store';
 import { liveOf, num, useTick } from './live';
 
@@ -28,7 +27,8 @@ export function livePositions(): LivePosition[] {
     const sign = p.side === 'long' ? 1 : -1;
     const pnl = (mark - entry) * qty * sign;
     const marginNum = num(p.margin);
-    const liqRaw = (p as unknown as { liquidationPrice?: { known: boolean; value?: string } }).liquidationPrice;
+    const liqRaw: { known: boolean; value?: string } | undefined =
+      'liquidationPrice' in p ? (p.liquidationPrice as { known: boolean; value?: string }) : undefined;
     return {
       ...p,
       mark,
@@ -59,7 +59,6 @@ export function account() {
   return { equity, free, used, upnl, maintenance, ratio, spot, held, total: equity + spot + held };
 }
 
-/** Subscribes a panel to the world and to the price walk together. */
 export function useLive() {
   useTick();
   return useWorld();

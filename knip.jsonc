@@ -106,6 +106,8 @@
         // Run by hand against a dev server (P2P_COPY_BASE_URL): a money test of the pay checkout and P2P offer pages'
         // not-found copy and that Try again sends no payment mutation; kept under the test rule (project-state d76).
         "tests/p2p-checkout-copy.node-browser.mjs",
+        // proto/b/serve.vite.config.ts builds it by path: direction B's offline demo server.
+        "proto/b/serve.ts",
       ],
       "project": ["**/*.{ts,tsx,mjs,js,cjs}"],
     },

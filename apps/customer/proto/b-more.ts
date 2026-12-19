@@ -1,9 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-/**
- * Direction B's demo account holds five positions, so the desk shows what five rows look like.
- * It edits the demo world's answers on their way out; nothing here reaches a venue.
- */
 const MORE = [
   {
     symbol: 'SOL-PERP',

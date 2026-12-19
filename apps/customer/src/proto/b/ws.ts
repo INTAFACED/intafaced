@@ -1,4 +1,3 @@
-/** Direction B's workspaces: each screen is a saved place of live panels, switched by ⌥ and a number. */
 import { useSyncExternalStore } from 'react';
 
 export type Space = { id: string; name: string; path: string; icon: 'home' | 'desk' | 'list' | 'coin' };
@@ -16,14 +15,14 @@ export type Draft = {
   at: number;
 };
 
-export const DEFAULT_SPACES: Space[] = [
+const DEFAULT_SPACES: Space[] = [
   { id: 'morning', name: 'Morning check', path: '/home', icon: 'home' },
   { id: 'trade', name: 'Trade', path: '/trade/futures', icon: 'desk' },
   { id: 'markets', name: 'Markets', path: '/trade', icon: 'list' },
   { id: 'btc', name: 'Bitcoin', path: '/coin/BTC', icon: 'coin' },
 ];
 
-export const EMPTY_DRAFT: Draft = {
+const EMPTY_DRAFT: Draft = {
   side: 'long',
   type: 'market',
   size: '',
@@ -35,15 +34,12 @@ export const EMPTY_DRAFT: Draft = {
   sl: '',
   at: 0,
 };
-/** A draft is only a draft: it empties after five minutes and is never brought back as a review. */
-export const DRAFT_MS = 5 * 60_000;
+const DRAFT_MS = 5 * 60_000;
 
 type State = {
   spaces: Space[];
   preset: Preset;
-  /** The market the order ticket is linked to. */
   linked: string;
-  /** A market shown on the chart for a look while an order is being written; never linked to the ticket. */
   peek: string | null;
   draft: Draft;
   appearance: boolean;
@@ -91,10 +87,6 @@ export function setWs(next: Partial<State>) {
 export const draftLive = (d: Draft) => d.at > 0 && performance.now() - d.at < DRAFT_MS && (d.size !== '' || d.price !== '');
 export function editDraft(next: Partial<Draft>) {
   setWs({ draft: { ...state.draft, ...next, at: performance.now() } });
-}
-
-export function spaceOf(path: string): Space | undefined {
-  return state.spaces.find((s) => s.path === path) ?? state.spaces.find((s) => path.startsWith(s.path) && s.path !== '/trade');
 }
 
 export function keepSpace(name: string, path: string) {

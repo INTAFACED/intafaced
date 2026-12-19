@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Coin } from '@intafaced/ui/app';
 import { More } from '../box/Rows';
 import { liveOf } from './live';
@@ -64,23 +64,10 @@ export function Seg<T extends string>({
   );
 }
 
-/** A figure that tints for a moment when the price moves: only its colour changes, never its size or place. */
 export function Tick({ coin, children }: { coin: string; children: ReactNode }) {
-  const dir = liveOf(coin)?.dir ?? 0;
-  const last = liveOf(coin)?.last;
-  const [flash, setFlash] = useState<0 | 1 | -1>(0);
-  const prev = useRef(last);
-  useEffect(() => {
-    if (prev.current !== undefined && last !== undefined && last !== prev.current) {
-      setFlash(dir);
-      const id = setTimeout(() => setFlash(0), 520);
-      prev.current = last;
-      return () => clearTimeout(id);
-    }
-    prev.current = last;
-  }, [last, dir]);
+  const l = liveOf(coin);
   return (
-    <span className="wb-tick" data-flash={flash === 1 ? 'up' : flash === -1 ? 'down' : undefined}>
+    <span key={l?.last} className="wb-tick" data-flash={l?.dir === 1 ? 'gain' : l?.dir === -1 ? 'down' : undefined}>
       {children}
     </span>
   );
@@ -88,7 +75,7 @@ export function Tick({ coin, children }: { coin: string; children: ReactNode }) 
 
 export const Signed = ({ v, children }: { v: number; children: ReactNode }) => <span className={`wb-${tone(v)}`}>{children}</span>;
 
-export const CoinMark = ({ coin }: { coin: string }) => (
+export const CoinBadge = ({ coin }: { coin: string }) => (
   <span className="wb-coin">
     <Coin asset={coin} />
   </span>
@@ -109,11 +96,12 @@ export function Spark({ values, w = 64, h = 18 }: { values: number[]; w?: number
   const lo = Math.min(...values);
   const hi = Math.max(...values);
   const pts = values.map(
-    (v, i) => `${((i / (values.length - 1)) * w).toFixed(1)},${(h - 1 - ((v - lo) / (hi - lo || 1)) * (h - 2)).toFixed(1)}`,
+    (v, i) =>
+      `${Math.round((i / (values.length - 1)) * w * 10) / 10},${Math.round((h - 1 - ((v - lo) / (hi - lo || 1)) * (h - 2)) * 10) / 10}`,
   );
   const up = values[values.length - 1]! >= values[0]!;
   return (
-    <svg className={`wb-spark wb-${up ? 'up' : 'down'}`} width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
+    <svg className={`wb-spark wb-${up ? 'gain' : 'down'}`} width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
       <polyline points={pts.join(' ')} fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
     </svg>
   );

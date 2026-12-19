@@ -1,25 +1,30 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { marketCoin, marketName } from '../../data/market-name';
+import { useInterval, useResizeObserver, useWhenSet } from '../../shared/outside';
+import { useFetched } from './fetched';
 import { navigate, useLocation } from '../../app/location';
 import { str } from '../../data/decimal';
 import { apply, coinName, getWorld } from '../box/store';
 import { doAction, openBox, say } from '../box/ui';
 import { Chart, type Level, type Span } from './Chart';
 import { account, livePositions, markOf, useLive } from './data';
-import { compact, pct, price, size, usd } from './fmt';
+import { compact, pct, price, size, usd, UNKNOWN } from './fmt';
 import { bookOf, liveOf, num } from './live';
-import { CoinMark, Dots, Kbd, Panel, Seg, Signed, Spark, Tab, Tick } from './parts';
+import { CoinBadge, Dots, Kbd, Panel, Seg, Signed, Spark, Tab, Tick } from './parts';
 import { draftLive, editDraft, getWs, setWs, useWs, type Draft } from './ws';
 import { openFlatten, openPerpReview } from './review';
 
-const symbolCoin = (search: string) => new URLSearchParams(search).get('symbol')?.split('-')[0]?.toUpperCase() ?? null;
+const symbolCoin = (search: string) => {
+  const s = new URLSearchParams(search).get('symbol');
+  return s ? marketCoin(s).toLocaleUpperCase('en') : null;
+};
 
-/** Which market the desk shows: the linked one, or a peek while an order is being written. */
-export function useDeskCoin() {
+function useDeskCoin() {
   const at = useLocation();
   const ws = useWs();
   const asked = symbolCoin(at.split('?')[1] ?? '');
-  useLayoutEffect(() => {
-    if (!asked || !getWorld().coins.some((c) => c.coin === asked)) return;
+  useWhenSet(asked || null, (asked) => {
+    if (!getWorld().coins.some((c) => c.coin === asked)) return;
     const s = getWs();
     if (asked === s.linked) {
       if (s.peek) setWs({ peek: null });
@@ -28,7 +33,7 @@ export function useDeskCoin() {
     if (draftLive(s.draft)) {
       if (s.peek !== asked) setWs({ peek: asked });
     } else setWs({ linked: asked, peek: null });
-  }, [asked]);
+  });
   return { linked: ws.linked, shown: ws.peek ?? ws.linked, peek: ws.peek };
 }
 
@@ -47,16 +52,13 @@ function MarketHeader({ coin, peek }: { coin: string; peek: boolean }) {
   const mark = markOf(coin);
   const change = l ? (l.last - l.open) / l.open : num(c?.change);
   const [left, setLeft] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => setLeft((x) => x + 1), 1000);
-    return () => clearInterval(id);
-  }, []);
+  useInterval(() => setLeft((x) => x + 1), 1000);
   const secs = 3600 - ((Math.floor(performance.now() / 1000) + 1458) % 3600);
   void left;
   return (
     <div className="wb-mh" data-peek={peek || undefined}>
       <button type="button" className="wb-mh__sym" data-thing={`coin:${coin}`} onClick={() => openBox()}>
-        <CoinMark coin={coin} />
+        <CoinBadge coin={coin} />
         <span className="wb-mh__name">{coin}-PERP</span>
         <span className="wb-mh__caret" aria-hidden="true">
           ⌄
@@ -78,7 +80,7 @@ function MarketHeader({ coin, peek }: { coin: string; peek: boolean }) {
         </div>
         <div>
           <dt>Oracle</dt>
-          <dd title="The demo data has no oracle price">—</dd>
+          <dd data-tip="The demo data has no oracle price">{UNKNOWN}</dd>
         </div>
         <div>
           <dt>24h high / low</dt>
@@ -92,13 +94,14 @@ function MarketHeader({ coin, peek }: { coin: string; peek: boolean }) {
         </div>
         <div>
           <dt>Funding</dt>
-          <dd title="The demo data has no funding rate; the countdown is to the next hourly payment">
-            — <span className="wb-dim">{`${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`}</span>
+          <dd data-tip="The demo data has no funding rate; the countdown is to the next hourly payment">
+            {UNKNOWN}{' '}
+            <span className="wb-dim">{`${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`}</span>
           </dd>
         </div>
         <div>
           <dt>Open interest</dt>
-          <dd title="The demo data has no open interest">—</dd>
+          <dd data-tip="The demo data has no open interest">{UNKNOWN}</dd>
         </div>
       </dl>
     </div>
@@ -140,7 +143,7 @@ function ChartPanel({ coin, linked, peek, second }: { coin: string; linked: stri
               Peeking {coin} · not linked to your {linked} ticket <Kbd>esc</Kbd> back
             </span>
           ) : (
-            <span className="wb-link" title={`Linked to the order ticket: ${linked}`}>
+            <span className="wb-link" data-tip={`Linked to the order ticket: ${linked}`}>
               <i aria-hidden="true" />
               {second ? `${coin}` : `Linked · ${coin}`}
             </span>
@@ -171,7 +174,7 @@ function ChartPanel({ coin, linked, peek, second }: { coin: string; linked: stri
           <button
             type="button"
             className="wb-ghost"
-            title="Indicators, drawings, alerts on the chart and chart settings stay as on today's desk; this trial doesn't draw them"
+            data-tip="Indicators, drawings, alerts on the chart and chart settings stay as on today's desk; this trial doesn't draw them"
           >
             Indicators
           </button>
@@ -209,13 +212,10 @@ function Book({ coin }: { coin: string }) {
   const [tab, setTab] = useState<'book' | 'trades'>('book');
   const body = useRef<HTMLDivElement>(null);
   const [levels, setLevels] = useState(10);
-  useLayoutEffect(() => {
+  useResizeObserver(body, () => {
     const el = body.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setLevels(Math.max(4, Math.floor((el.clientHeight - 20 - 26) / 2 / 18))));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+    if (el) setLevels(Math.max(4, Math.floor((el.clientHeight - 20 - 26) / 2 / 18)));
+  });
   const b = bookOf(coin, levels);
   const max = b ? Math.max(b.asks.at(-1)!.total, b.bids.at(-1)!.total) : 1;
   const tape = liveOf(coin)?.tape ?? [];
@@ -237,7 +237,7 @@ function Book({ coin }: { coin: string }) {
         </>
       }
       tools={
-        <span className="wb-dim" title="Drawn around the demo price; not a venue's book">
+        <span className="wb-dim" data-tip="Drawn around the demo price; not a venue's book">
           demo
         </span>
       }
@@ -270,7 +270,7 @@ function Book({ coin }: { coin: string }) {
                 ))}
             </div>
             <div className="wb-book__mid">
-              <span className={`wb-book__last wb-${(liveOf(coin)?.dir ?? 0) >= 0 ? 'up' : 'down'}`}>
+              <span className={`wb-book__last wb-${(liveOf(coin)?.dir ?? 0) >= 0 ? 'gain' : 'down'}`}>
                 {(liveOf(coin)?.dir ?? 0) >= 0 ? '↑' : '↓'} {price(b?.mid ?? NaN)}
               </span>
               <span className="wb-dim">Spread {price(b?.spread ?? NaN)}</span>
@@ -350,12 +350,12 @@ function Ticket({ coin }: { coin: string }) {
   });
   const pctOf = (f: number) => {
     const max = (acct.free * e.lev) / (d.type === 'market' ? e.mark : e.at || e.mark);
-    editDraft({ unit: 'coin', size: String(Number((max * f).toFixed(4))) });
+    editDraft({ unit: 'coin', size: String(Math.round(max * f * 1e4) / 1e4) });
   };
   return (
     <Panel label={`Order ticket, ${coin}`} className="wb-ticket" data-linked={peek ? 'held' : undefined}>
       <div className="wb-ticket__top">
-        <span className="wb-link" title="This ticket is linked to the desk's market">
+        <span className="wb-link" data-tip="This ticket is linked to the desk's market">
           <i aria-hidden="true" />
           {coin}-PERP
         </span>
@@ -382,7 +382,7 @@ function Ticket({ coin }: { coin: string }) {
             ] as const
           }
         />
-        <button type="button" className="wb-ghost" title="Stop limit, trailing stop and TWAP stay as on today's desk">
+        <button type="button" className="wb-ghost" data-tip="Stop limit, trailing stop and TWAP stay as on today's desk">
           More ⌄
         </button>
       </div>
@@ -401,7 +401,7 @@ function Ticket({ coin }: { coin: string }) {
         <button
           type="button"
           className="wb-unit"
-          title="Switch the unit"
+          data-tip="Switch the unit"
           onClick={() => editDraft({ unit: d.unit === 'coin' ? 'usdc' : 'coin', size: '' })}
         >
           {d.unit === 'coin' ? coin : 'USDC'} ⇅
@@ -438,20 +438,20 @@ function Ticket({ coin }: { coin: string }) {
       <dl className="wb-est">
         <div>
           <dt>Order value</dt>
-          <dd>{Number.isFinite(e.value) && e.value > 0 ? `${usd(e.value)} USDC` : '—'}</dd>
+          <dd>{Number.isFinite(e.value) && e.value > 0 ? `${usd(e.value)} USDC` : UNKNOWN}</dd>
         </div>
         <div>
           <dt>Margin required</dt>
-          <dd>{Number.isFinite(e.margin) && e.margin > 0 ? `${usd(e.margin)} USDC` : '—'}</dd>
+          <dd>{Number.isFinite(e.margin) && e.margin > 0 ? `${usd(e.margin)} USDC` : UNKNOWN}</dd>
         </div>
         <div>
           <dt>Est. liquidation</dt>
-          <dd className="wb-down-soft">{e.qty > 0 ? price(e.liq) : '—'}</dd>
+          <dd className="wb-down-soft">{e.qty > 0 ? price(e.liq) : UNKNOWN}</dd>
         </div>
         <div>
           <dt>Fee, at most</dt>
           <dd>
-            {Number.isFinite(e.fee) && e.value > 0 ? `${usd(Math.max(0.01, e.fee))} USDC` : Number.isFinite(e.fee) ? '—' : 'not known'}
+            {Number.isFinite(e.fee) && e.value > 0 ? `${usd(Math.max(0.01, e.fee))} USDC` : Number.isFinite(e.fee) ? UNKNOWN : 'not known'}
           </dd>
         </div>
         <div>
@@ -464,7 +464,7 @@ function Ticket({ coin }: { coin: string }) {
         className="wb-review"
         data-side={d.side}
         disabled={Boolean(e.problem)}
-        title={e.problem ?? undefined}
+        data-tip={e.problem ?? undefined}
         onClick={() => openPerpReview(coin)}
       >
         {e.problem ?? `Review ${d.side} ${size(e.qty)} ${coin}`}
@@ -483,7 +483,7 @@ function Health() {
   useLive();
   const a = account();
   const r = a.ratio;
-  const label = !Number.isFinite(r) ? '—' : r < 0.2 ? 'Healthy' : r < 0.5 ? 'Watch' : 'At risk';
+  const label = !Number.isFinite(r) ? UNKNOWN : r < 0.2 ? 'Healthy' : r < 0.5 ? 'Watch' : 'At risk';
   return (
     <section className="wb-panel wb-health" aria-label="Account margin health" data-thing="balance:futures">
       <div className="wb-health__row">
@@ -527,11 +527,11 @@ function Health() {
       <dl className="wb-est wb-health__what">
         <div>
           <dt>If every stop hits</dt>
-          <dd title="No stops are set on your positions">no stops set</dd>
+          <dd data-tip="No stops are set on your positions">no stops set</dd>
         </div>
         <div>
           <dt>If every target hits</dt>
-          <dd title="No targets are set on your positions">no targets set</dd>
+          <dd data-tip="No targets are set on your positions">no targets set</dd>
         </div>
         <div>
           <dt>Fees to close everything</dt>
@@ -549,7 +549,7 @@ function Health() {
         <button type="button" className="wb-btn" onClick={() => doAction('move', { kind: 'balance', account: 'futures' })}>
           Move
         </button>
-        <button type="button" className="wb-btn wb-btn--danger" onClick={openFlatten} title="Opens the flatten review">
+        <button type="button" className="wb-btn wb-btn--danger" onClick={openFlatten} data-tip="Opens the flatten review">
           Flatten <Kbd>F</Kbd>
         </button>
       </div>
@@ -567,20 +567,13 @@ type Fill = {
   filledAt: string;
   realisedPnl: string | null;
 };
-let fills: Promise<Fill[]> | null = null;
+export const FILLS = '/api/v1/venue/fills';
+export const fillsOf = (json: unknown): Fill[] => (json as { value?: Fill[] }).value ?? [];
 
 function Positions({ onPick }: { onPick: (coin: string) => void }) {
   const w = useLive();
   const [tab, setTab] = useState<'positions' | 'orders' | 'history' | 'funding' | 'calc'>('positions');
-  const [hist, setHist] = useState<Fill[]>([]);
-  useEffect(() => {
-    if (tab !== 'history') return;
-    fills ??= fetch('/api/v1/venue/fills')
-      .then((r) => r.json())
-      .then((j: { value?: Fill[] }) => j.value ?? [])
-      .catch(() => []);
-    void fills.then(setHist);
-  }, [tab]);
+  const got = useFetched(tab === 'history' ? FILLS : null, fillsOf);
   const ps = livePositions();
   return (
     <Panel
@@ -634,7 +627,7 @@ function Positions({ onPick }: { onPick: (coin: string) => void }) {
               <tr key={p.symbol} data-thing={`position:${p.symbol}`} onClick={() => onPick(p.coin)}>
                 <td>
                   <span className="wb-mkt">
-                    <CoinMark coin={p.coin} />
+                    <CoinBadge coin={p.coin} />
                     {p.coin}
                     <span className={`wb-sidetag wb-sidetag--${p.side}`}>
                       {p.side === 'long' ? 'Long' : 'Short'} {p.lev}×
@@ -689,7 +682,7 @@ function Positions({ onPick }: { onPick: (coin: string) => void }) {
                 <tr key={o.id} data-thing={`order:${o.id}`}>
                   <td>
                     <span className="wb-mkt">
-                      <CoinMark coin={o.coin} />
+                      <CoinBadge coin={o.coin} />
                       {o.coin}
                     </span>
                   </td>
@@ -732,10 +725,17 @@ function Positions({ onPick }: { onPick: (coin: string) => void }) {
             </tr>
           </thead>
           <tbody>
-            {hist.map((f) => (
+            {got.status === 'failed' && (
+              <tr>
+                <td colSpan={6} className="wb-dim">
+                  Your history could not load.
+                </td>
+              </tr>
+            )}
+            {(got.status === 'ready' ? got.data : []).map((f) => (
               <tr key={f.fillId}>
                 <td className="wb-dim">{f.filledAt.slice(5, 16).replace('T', ' ')} UTC</td>
-                <td>{f.symbol}</td>
+                <td>{marketName(f.symbol)}</td>
                 <td className={f.side === 'buy' ? 'wb-up' : 'wb-down'}>{f.side === 'buy' ? 'Buy' : 'Sell'}</td>
                 <td>{price(num(f.price))}</td>
                 <td>{size(num(f.amount))}</td>
@@ -771,7 +771,7 @@ function Watch() {
             data-thing={`coin:${c.coin}`}
             onClick={() => navigate(`/trade/futures?symbol=${c.perp}`)}
           >
-            <CoinMark coin={c.coin} />
+            <CoinBadge coin={c.coin} />
             <span>{c.coin}</span>
             <Tick coin={c.coin}>{price(markOf(c.coin))}</Tick>
             <Signed v={ch}>{pct(ch)}</Signed>
@@ -815,4 +815,3 @@ export function Desk() {
 }
 
 export const sparkOf = (coin: string) => (getWorld().lines[coin] ?? []).map((v) => Number(str(v)));
-export { Spark, coinName };

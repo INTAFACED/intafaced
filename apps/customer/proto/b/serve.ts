@@ -7,10 +7,6 @@ import { DEMO_NOW, demoAnswer, demoPreferences } from '../../tests/demo-world/in
 import { walletAnswer, walletPath } from '../../tests/demo-world/wallet.mjs';
 import { morePositions } from '../b-more';
 
-/**
- * Direction B as one folder that runs on a Mac without the repository: `node serve.mjs [port]`.
- * It answers /api from the demo world, as the dev server does, and serves the built site. Only this computer can reach it.
- */
 const site = fileURLToPath(new URL('./site', import.meta.url));
 const port = Number(process.argv[2] ?? 47312);
 const CHAIN = demoAnswer('http://x/api/v1/venue/status', 'GET', null, { signedIn: true })?.json?.chainId ?? null;
