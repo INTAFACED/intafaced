@@ -1,0 +1,277 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ProtectionRequest, TriggerMoveRequest, VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
+import { ChartLookContext, DEFAULT_CHART_LOOK } from '../../../charts';
+import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
+import { DeskViewProvider } from './desk-view';
+import { ExitLines } from './ExitLines';
+import { fakeHost } from './exit-lines-host.test-util';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+type Answer = 'accepted' | 'unknown' | 'refused';
+const signed: string[] = [];
+let answers: Answer[] = [];
+vi.mock('./VenueProtect', async (original) => {
+  const real = await original<typeof import('./VenueProtect')>();
+  return {
+    ...real,
+    useExitSigner: () => () => ({ signer: { role: 'owner', address: owner } }),
+    useSignPrepared: () => (prepared: { actionKey: string }) => {
+      signed.push(prepared.actionKey);
+      const answer = answers.shift() ?? 'accepted';
+      const base = { reused: false, clientOrderId: '0xnew', nonce: '1' };
+      if (answer === 'unknown') return Promise.resolve({ kind: 'unknown', ...base });
+      return Promise.resolve({
+        kind: 'outcome',
+        ...base,
+        outcome:
+          answer === 'accepted'
+            ? { definite: true, accepted: true, venueRef: null, order: null, asOf: new Date() }
+            : { definite: true, accepted: false, refusal: { venueId: 'v', code: 'venue_rejected', detail: 'TEST no' }, asOf: new Date() },
+      });
+    },
+  };
+});
+
+const market = { symbol: 'BTC-PERP', baseAsset: 'BTC', quoteAsset: 'USDC', tickSize: '1' } as VenueMarket;
+const position = {
+  symbol: 'BTC-PERP',
+  side: 'long',
+  size: '0.5',
+  entryPrice: '3000',
+  markPrice: '3100',
+  liquidationPrice: { known: false },
+} as VenuePosition;
+const exit = (role: 'stop_loss' | 'take_profit', price: string, id = `0x${role}`) =>
+  ({
+    symbol: 'BTC-PERP',
+    side: 'sell',
+    type: 'market',
+    reduceOnly: true,
+    status: 'open',
+    amount: '0.5',
+    remaining: '0.5',
+    venueClientOrderId: id,
+    trigger: { price, role, source: 'mark', state: 'waiting' },
+  }) as VenueOrder;
+
+let turn = 0;
+let owner = '';
+let held: { orders: VenueOrder[]; positions: VenuePosition[] };
+const moves: TriggerMoveRequest[] = [];
+const stops: ProtectionRequest[] = [];
+const asOf = '2026-12-19T10:00:00.000Z';
+const api = {
+  positions: () => Promise.resolve({ ok: true, data: { asOf, value: held.positions } }),
+  openOrders: () => Promise.resolve({ ok: true, data: { asOf, value: held.orders } }),
+  orderByClientId: () => Promise.resolve({ ok: true, data: { asOf, value: null } }),
+  moveTrigger: (input: TriggerMoveRequest) => {
+    moves.push(input);
+    return Promise.resolve({ ok: true, data: { actionKey: `move:${input.venueClientOrderId}:${input.triggerPrice}`, next: 'done' } });
+  },
+  createProtection: (input: ProtectionRequest) => {
+    stops.push(input);
+    return Promise.resolve({
+      ok: true,
+      data: { actionKey: `stop:${input.clientOrderId}`, restsOn: 'venue', prepared: { venueClientOrderId: `0x${input.clientOrderId}` } },
+    });
+  },
+};
+
+let host: HTMLDivElement;
+let root: Root;
+let chart = fakeHost();
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date(asOf) });
+  turn += 1;
+  owner = `0x${String(turn).padStart(40, '1')}`;
+  signed.length = 0;
+  moves.length = 0;
+  stops.length = 0;
+  answers = [];
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  chart = fakeHost();
+});
+afterEach(() => {
+  act(() => root.unmount());
+  document.body.innerHTML = '';
+  vi.useRealTimers();
+});
+
+const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+function render(orders: VenueOrder[], at: VenuePosition | null = position) {
+  held = { orders, positions: at ? [at] : [] };
+  act(() =>
+    root.render(
+      <TestSessionProvider value={{ userId: 'u-1', api: {} }}>
+        <TestVenueProvider wallet={{}} api={api}>
+          <ChartLookContext.Provider value={{ ...DEFAULT_CHART_LOOK, openPositions: true }}>
+            <DeskViewProvider value={{ hideBalances: false }}>
+              <ExitLines
+                host={chart}
+                market={market}
+                owner={owner}
+                position={at}
+                openOrders={orders}
+                basis={{ ok: true, openingFees: 0n, closeFeeBps: 0n }}
+                breakeven={vi.fn()}
+                breakevenBusy={false}
+                breakevenNote={null}
+                onChanged={vi.fn()}
+              />
+            </DeskViewProvider>
+          </ChartLookContext.Provider>
+        </TestVenueProvider>
+      </TestSessionProvider>,
+    ),
+  );
+}
+const line = (kind: 'stop' | 'target' | 'entry') => document.querySelector<HTMLButtonElement>(`[data-testid="exit-line-${kind}"]`)!;
+const review = () => document.querySelector<HTMLElement>('[data-testid="exit-line-review"]');
+const note = () => document.querySelector<HTMLElement>('[data-testid="exit-lines-note"]');
+const value = (name: string) => review()?.querySelector(`[data-line="${name}"]`)?.getAttribute('data-value');
+const keyNamed = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === name);
+async function drag(kind: 'stop' | 'target' | 'entry', from: number, to: number) {
+  const at = (price: number) => ({ bubbles: true, pointerId: 1, clientY: 4000 - price });
+  const el = line(kind);
+  el.setPointerCapture = () => undefined;
+  act(() => void el.dispatchEvent(new PointerEvent('pointerdown', at(from))));
+  act(() => void el.dispatchEvent(new PointerEvent('pointermove', at(to))));
+  act(() => void el.dispatchEvent(new PointerEvent('pointerup', at(to))));
+  await wait(10);
+}
+async function confirm(name: 'Confirm move' | 'Confirm stop') {
+  await wait(700);
+  await act(async () => {
+    keyNamed(name)!.click();
+    await vi.advanceTimersByTimeAsync(10);
+  });
+}
+
+describe('one review before a dragged exit line sends (project-state#5067)', () => {
+  // Catches: letting go of a dragged line sending the new stop; nothing but a test sees that the send waits for a press.
+  it('letting go sends nothing: the line stays a draft at the new price under a review, and Cancel puts it back', async () => {
+    render([exit('stop_loss', '2900'), exit('take_profit', '3300')]);
+    await drag('stop', 2900, 2950);
+    await wait(5_000);
+    expect(moves).toEqual([]);
+    expect(line('stop').dataset.price).toBe('2950');
+    expect(line('stop').textContent).toContain('not sent');
+    expect([value('from'), value('to'), value('size')]).toEqual(['2900', '2950', '0.5']);
+    expect(review()?.textContent).toContain('reduce-only');
+    act(() => keyNamed('Cancel')!.click());
+    await wait(5_000);
+    expect(review()).toBeNull();
+    expect(line('stop').dataset.price).toBe('2900');
+    expect(line('stop').textContent).not.toContain('not sent');
+    expect([moves, signed]).toEqual([[], []]);
+  });
+
+  it('Confirm sends that move once, however often it is pressed', async () => {
+    render([exit('stop_loss', '2900'), exit('take_profit', '3300')]);
+    await drag('target', 3300, 3400);
+    await wait(700);
+    const confirmKey = keyNamed('Confirm move')!;
+    await act(async () => {
+      confirmKey.click();
+      confirmKey.click();
+      await vi.advanceTimersByTimeAsync(10);
+      confirmKey.click();
+    });
+    await wait(1_000);
+    expect(moves).toEqual([
+      { owner, symbol: 'BTC-PERP', venueClientOrderId: '0xtake_profit', triggerPrice: '3400', signer: { role: 'owner', address: owner } },
+    ]);
+    expect(note()?.textContent).toBe('The venue holds your target at 3,400.');
+  });
+
+  // Catches: a confirm that moves an order the person never reviewed: its price, its size or the position changed meanwhile.
+  it('an order or position that changed since, or a review older than 30 seconds, refuses until the new figures are confirmed', async () => {
+    render([exit('stop_loss', '2900')]);
+    await drag('stop', 2900, 2950);
+    held.orders = [exit('stop_loss', '2800')];
+    await confirm('Confirm move');
+    expect(moves).toEqual([]);
+    expect(value('from')).toBe('2800');
+    expect(document.querySelector('[data-testid="send-review-changed"]')).not.toBeNull();
+    held.positions = [{ ...position, size: '0.2' }];
+    await confirm('Confirm move');
+    expect(moves).toEqual([]);
+    await wait(30_000);
+    await confirm('Confirm move');
+    expect(moves).toEqual([]);
+    await confirm('Confirm move');
+    expect(moves).toHaveLength(1);
+  });
+
+  it('an order gone from the venue since the drag is refused in the review, with nothing sent', async () => {
+    render([exit('stop_loss', '2900')]);
+    await drag('stop', 2900, 2950);
+    held.orders = [];
+    await confirm('Confirm move');
+    expect([moves, signed]).toEqual([[], []]);
+    expect(document.querySelector('[data-testid="send-review-problem"]')?.textContent).toContain('nothing was sent');
+  });
+
+  // Catches: an unanswered move worded as refused ("your order stays where it was"), and a second move signed at another price while it can still land.
+  it('a move with no answer is said to be unknown, and no other move of that order is signed until it is answered', async () => {
+    answers = ['unknown', 'unknown', 'accepted', 'accepted'];
+    render([exit('stop_loss', '2900')]);
+    await drag('stop', 2900, 2950);
+    await confirm('Confirm move');
+    expect(note()?.dataset.tone).toBe('bad');
+    expect(note()?.textContent).toContain('has not said whether your stop loss moved to 2,950');
+    expect(note()?.textContent).not.toContain('refused');
+    await drag('stop', 2900, 2990);
+    await confirm('Confirm move');
+    expect(moves.map((m) => m.triggerPrice)).toEqual(['2950', '2950']);
+    expect(note()?.textContent).toContain('moved to 2,950');
+    await drag('stop', 2900, 2990);
+    await confirm('Confirm move');
+    expect(moves.map((m) => m.triggerPrice)).toEqual(['2950', '2950', '2950', '2990']);
+    expect(note()?.textContent).toBe('The venue holds your stop at 2,990.');
+  });
+
+  it('once the venue’s open orders show the unanswered move, the line says it is held there', async () => {
+    answers = ['unknown'];
+    render([exit('stop_loss', '2900')]);
+    await drag('stop', 2900, 2950);
+    await confirm('Confirm move');
+    render([exit('stop_loss', '2950')]);
+    await wait(10);
+    expect(note()?.textContent).toBe('The venue holds your stop at 2,950.');
+  });
+
+  it('a stop dragged out from the entry is a draft too, and is placed once, after its review', async () => {
+    render([]);
+    await drag('entry', 3000, 2900);
+    await wait(5_000);
+    expect(stops).toEqual([]);
+    expect(line('entry').dataset.price).toBe('2900');
+    expect([value('to'), value('size')]).toEqual(['2900', '0.5']);
+    await confirm('Confirm stop');
+    expect(stops).toEqual([expect.objectContaining({ kind: 'stop_loss', side: 'sell', quantity: '0.5', triggerPrice: '2900' })]);
+    expect(note()?.textContent).toContain('Your stop rests on the venue at 2,900');
+  });
+
+  // Catches: a second drag placing a second stop, under a new client id, while the first may still land.
+  it('a new stop with no answer is held as unknown: the next drag asks for that same stop and never places a second', async () => {
+    answers = ['unknown', 'accepted'];
+    render([]);
+    await drag('entry', 3000, 2900);
+    await confirm('Confirm stop');
+    expect(note()?.textContent).toContain('has not said whether your new stop at 2,900 rests');
+    await drag('entry', 3000, 2800);
+    await confirm('Confirm stop');
+    expect(stops.map((s) => s.triggerPrice)).toEqual(['2900', '2900']);
+    expect(new Set(stops.map((s) => s.clientOrderId)).size).toBe(1);
+    expect(note()?.textContent).toContain('2,900');
+    expect(note()?.textContent).toContain('nothing new was sent');
+  });
+});

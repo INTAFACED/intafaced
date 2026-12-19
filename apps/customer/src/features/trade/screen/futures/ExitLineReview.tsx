@@ -1,0 +1,92 @@
+import { displayAmount } from '../../../../shared/money';
+import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
+import { SendReviewSheet } from '../../venue/SendReviewSheet';
+import type { SendReview } from '../../venue/use-send-review';
+import { word } from '../../venue/VenueKit';
+import { venueCopy } from '../../venue/venue-copy';
+import { resultWords, rWords } from './exit-line-words';
+import { exitLinesCopy } from './exit-lines-copy';
+import { closingSide } from './venue-protect-logic';
+
+export type LineKind = 'stop' | 'target' | 'entry';
+export interface ExitReview {
+  readonly kind: LineKind;
+  readonly to: string;
+  readonly position: VenuePosition;
+  readonly order: VenueOrder | null;
+  readonly clientOrderId: string | null;
+  readonly readAt: string;
+}
+
+export function ExitLineReview<A>({
+  review,
+  shown,
+  market,
+  figures,
+}: {
+  review: SendReview<A, ExitReview>;
+  shown: ExitReview;
+  market: VenueMarket;
+  figures: { net: string | null; r: string | null };
+}) {
+  const { t } = exitLinesCopy.useCopy();
+  const v = venueCopy.useCopy().t;
+  const { kind, to, position, order, readAt } = shown;
+  const from = order?.trigger?.price ?? null;
+  const size = order?.remaining ?? position.size;
+  const side = closingSide(position.side);
+  return (
+    <SendReviewSheet
+      review={review}
+      testId="exit-line-review"
+      title={t(`Exit review ${kind}`, { symbol: market.symbol })}
+      confirmLabel={t(order ? 'Confirm move' : 'Confirm stop')}
+      asOf={readAt}
+    >
+      <dl className="lt-kv">
+        {from !== null ? (
+          <div>
+            <dt>{t('Exit review from')}</dt>
+            <dd className="lt-num" data-line="from" data-value={from}>
+              {displayAmount(from)} {market.quoteAsset}
+            </dd>
+          </div>
+        ) : null}
+        <div>
+          <dt>{t('Exit review to')}</dt>
+          <dd className="lt-num" data-line="to" data-value={to}>
+            {displayAmount(to)} {market.quoteAsset}
+          </dd>
+        </div>
+        <div>
+          <dt>{t('Exit review size')}</dt>
+          <dd className="lt-num" data-line="size" data-value={size}>
+            {displayAmount(size)} {market.baseAsset}
+          </dd>
+        </div>
+        <div>
+          <dt>{t('Exit review side')}</dt>
+          <dd data-line="side" data-value={side}>
+            {t('Exit review side value', { side: word(v, 'side', side) })}
+          </dd>
+        </div>
+        <div>
+          <dt>{t('Exit review judged')}</dt>
+          <dd data-line="judged">{word(t, 'judged', order?.trigger?.source ?? 'mark')}</dd>
+        </div>
+        <div>
+          <dt>{t('Exit review mark')}</dt>
+          <dd className="lt-num" data-line="mark" data-value={position.markPrice}>
+            {displayAmount(position.markPrice)} {market.quoteAsset}
+          </dd>
+        </div>
+        <div>
+          <dt>{t('Exit review result')}</dt>
+          <dd className="lt-num" data-line="result" data-value={figures.net ?? ''}>
+            {resultWords(t, figures.net, market.quoteAsset)} · {rWords(t, figures.r)}
+          </dd>
+        </div>
+      </dl>
+    </SendReviewSheet>
+  );
+}
