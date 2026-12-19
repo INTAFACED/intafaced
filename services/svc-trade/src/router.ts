@@ -41,6 +41,7 @@ import type { AgentDesk } from './venue/agent-desk.js';
 import { z } from 'zod';
 import { gridRouter } from './grid/router.js';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
+import { venueReviewRouter, type VenueDoors } from './venue/venue-review-router.js';
 import { tradeRefusal } from './record-refusal.js';
 import { COPY_MY_COPY_FEES } from '@intafaced/contracts/trade-copy-procedures';
 import type { GridService } from './grid/grid-service.js';
@@ -933,6 +934,7 @@ export function createTradeRouter(
   tradeLimits?: VenueTradeLimits | null,
   ownAgents?: OwnAgentsDoor | null,
   venueConverts?: VenueConverts | null,
+  venues?: VenueDoors | null,
 ) {
   const placeAttempts = new PlaceAttemptBook();
   const lead = async <T>(fn: (desk: LeadDesk) => Promise<T>): Promise<T> => {
@@ -1014,6 +1016,7 @@ export function createTradeRouter(
     ownAgents: ownAgentsRouter(ownAgents),
     venueOrderLabels: venueOrderLabelsRouter(venueDoor),
     venueConvert: venueConvertRouter(venueDoor, venueConverts),
+    venueReview: venueReviewRouter(venues),
     entryExits: entryExitsRouter(entryExits),
     health: publicProcedure.output(inlineSchema2).query(() => ({ ok: true, service: 'svc-trade' as const })),
 

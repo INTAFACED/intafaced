@@ -48,6 +48,8 @@ import {
   TestListingSeed,
 } from './venue-listing.js';
 import { UserVenueRouter, parseUserVenueUrls } from './venue-router.js';
+import { ActionGuards } from './action-guard.js';
+import { SqlPositionOpenings } from './position-openings.js';
 import { parseVenueEligibilityLevel } from './venue-eligibility.js';
 import { signerRecoveryThreads } from './signer-recovery.js';
 import { SqlVenueSellQuoteStore, VenueSellQuotes } from './venue-sell-quotes.js';
@@ -164,6 +166,7 @@ export function wireUserVenue(deps: {
         ...(protocolUrl ? { paidSignatures: createPaidSignatureGate(protocolUrl, env.INTERNAL_SERVICE_SECRET, { s2s: outS2s }) } : {}),
         ...(walletConnection ? { walletConnection } : {}),
         ...(pqAccounts ? { pqAccounts } : {}),
+        guards: new ActionGuards({ seed: env.TRADE_AGENT_KEY_SEED, openings: new SqlPositionOpenings(sql) }),
         appEnv: process.env.APP_ENV,
         betaPosture: process.env.INTAFACED_BETA_POSTURE,
         agentKeySeed: env.TRADE_AGENT_KEY_SEED,

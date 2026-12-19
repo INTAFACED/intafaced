@@ -53,6 +53,7 @@ import {
   type UserVenueMarket,
   type VenueBestPrices,
   type VenuePerpetualPrice,
+  type VenueFeeRates,
   type VenueIntent,
   type VenueRefusal,
   type VenueBook,
@@ -100,7 +101,32 @@ import {
 } from './trading-restriction.js';
 import type { LiveSignInsRead } from './live-sign-ins.js';
 import { KycGatesUnavailable, type KycGatesRead } from './kyc-gates.js';
+import type { Guard } from '@intafaced/contracts/actions/guard';
+import type { Ref } from '@intafaced/contracts/actions/ref';
 import {
+  assertFee,
+  assertFresh,
+  assertGuardsOrder,
+  assertRiskTier,
+  assertUnchanged,
+  guardOf,
+  heldAfter,
+  highestFee,
+  highestPrice,
+  positionRefs,
+  readGuard,
+  ReviewRefused,
+  reviewedOrder,
+  reviewTarget,
+  sameGuard,
+  targetNow,
+  type ActionGuards,
+  type Held,
+  type ReviewCode,
+  type TargetNow,
+} from './action-guard.js';
+import {
+  blockingHolder,
   claimedOrders,
   claimedSymbols,
   fullClosesPass,
@@ -301,6 +327,7 @@ export type UserVenueDoorCode =
   | 'trade.venue_order_is_trigger'
   | 'trade.venue_whole_close_taken'
   | 'trade.venue_market_busy'
+  | ReviewCode
   | 'trade.venue_stop_left_open'
   | 'trade.equity_licence_unset'
   | 'trade.venue_account_mode_unknown'
@@ -456,6 +483,15 @@ const ORDER_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set([
 ]);
 const UNSIGNED_HOLD_MS = 15_000;
 
+const UNKNOWN_RATES: VenueFeeRates = { makerFeeBps: { known: false }, takerFeeBps: { known: false } };
+
+const earliest = (a: number | null, b: number | null): number | null => (a !== null && b !== null ? Math.min(a, b) : (a ?? b));
+
+const lapsesAt = ({ expiresAtMs, signedExpiryMs }: PreparedVenueAction): number | undefined => {
+  if (typeof expiresAtMs !== 'number' || !Number.isFinite(expiresAtMs)) return undefined;
+  return signedExpiryMs === undefined ? expiresAtMs + NONCE_WINDOW_MARGIN_MS : signedExpiryMs + SIGNED_EXPIRY_MARGIN_MS;
+};
+
 const expired = ({ signedExpiryMs }: PreparedVenueAction, at: number): boolean => signedExpiryMs !== undefined && at >= signedExpiryMs;
 
 const withdrawnOutcome = (row: StoredVenueAction): VenueSubmitOutcome | null =>
@@ -601,6 +637,7 @@ export interface UserVenueDoorDeps {
   readonly paidSignatures?: PaidSignatureGate;
   readonly walletConnection?: VenueWalletConnectionGate;
   readonly pqAccounts?: Pick<VenueWalletConnectionGate, 'ownPqAccount'>;
+  readonly guards?: ActionGuards;
 }
 
 export interface BuilderFeeDiscounts {
@@ -667,6 +704,34 @@ export interface PrepareRequest {
   readonly instant?: boolean | null;
   readonly instantMaxQuote?: string | null;
   readonly slippageBps?: number | null;
+  readonly guard?: unknown;
+  readonly acceptedRiskTier?: number | null;
+}
+
+interface Confirmed {
+  readonly guard: Guard;
+  readonly venue: UserVenue;
+  readonly userId: string;
+  readonly account: UserVenueAccount;
+  readonly order: PlaceUserOrderIntent;
+  readonly acceptedRiskTier: number | null;
+}
+
+export interface PendingAction {
+  readonly side: 'buy' | 'sell' | null;
+  readonly size: Amount | null;
+  readonly startedAt: Date;
+  readonly resolvesBy: Date | null;
+  readonly blocks: boolean;
+}
+
+export interface ReviewedAction {
+  readonly order: PlaceUserOrderIntent;
+  readonly guard: Guard;
+  readonly preview: Awaited<ReturnType<UserVenueDoor['preview']>>;
+  readonly price: { readonly best: Amount | null; readonly asOf: Date };
+  readonly position: { readonly before: Held | null; readonly after: Held | null };
+  readonly pending: PendingAction | null;
 }
 
 export interface PreparedAnswer {
@@ -2271,15 +2336,19 @@ export class UserVenueDoor {
     if (intent.kind === 'amend_order' || intent.kind === 'replace_order') assertChangeIntent(intent);
     if (intent.kind === 'cancel_orders') assertCancelsIntent(intent);
     if (intent.kind === 'move_trigger') assertMoveTriggerIntent(intent);
+    const guard = await this.reviewed(() => readGuard(req.guard));
+    if (guard && intent.kind !== 'place_order') invalid('a review confirms one order (kind place_order)');
     const key =
-      req.retryRefused === true && intent.kind === 'place_order'
-        ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), refusedOrder)
-        : (intent.kind === 'cancel_order' || intent.kind === 'cancel_orders') && personPresses(caller)
-          ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), cancelNotTaken)
-          : intent.kind === 'move_trigger' && personPresses(caller)
-            ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), moveAnswered)
-            : this.businessKey(intent, req.actionKey);
-    const deadlineAt = parseRequestDeadline(req.requestDeadline);
+      guard && intent.kind === 'place_order'
+        ? await this.reviewedOrderKey(principal, this.businessKey(intent, req.actionKey), guard)
+        : req.retryRefused === true && intent.kind === 'place_order'
+          ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), refusedOrder)
+          : (intent.kind === 'cancel_order' || intent.kind === 'cancel_orders') && personPresses(caller)
+            ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), cancelNotTaken)
+            : intent.kind === 'move_trigger' && personPresses(caller)
+              ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), moveAnswered)
+              : this.businessKey(intent, req.actionKey);
+    const deadlineAt = earliest(parseRequestDeadline(req.requestDeadline), parseRequestDeadline(guard?.deadline));
     if (deadlineAt !== null && deadlineAt <= this.deps.now().getTime()) {
       const existing = await this.deps.store.find(principal.userId, key);
       if (!existing) {
@@ -2404,6 +2473,10 @@ export class UserVenueDoor {
       if (intent.builder.toLowerCase() !== builder) invalid(`the builder to approve is ours, ${builder}`);
     }
 
+    const confirmed = (order: VenueIntent): Confirmed | null =>
+      guard && order.kind === 'place_order'
+        ? { guard, venue, userId: principal.userId, account, order, acceptedRiskTier: req.acceptedRiskTier ?? null }
+        : null;
     const existing = await this.deps.store.find(principal.userId, key);
     if (!existing?.signature && req.removesStop !== true && !opts.agentAccount && !isApiKeyPrincipal(principal))
       await this.assertStopKept(venue, account, { userId: principal.userId, intent: finalIntent });
@@ -2417,7 +2490,10 @@ export class UserVenueDoor {
       const again = this.reuse(existing, account, signer, finalIntent);
       if (existing.signature !== null) return again;
       const { warnings: warned } = await this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts });
-      if (existing.lastOutcome?.definite !== true) await this.holdMarkets(venue, existing, caller);
+      if (existing.lastOutcome?.definite !== true) {
+        await this.holdMarkets(venue, existing, caller);
+        await this.assertConfirmed(confirmed(finalIntent), key);
+      }
       return warned.length > 0 ? { ...again, warnings: warned } : again;
     }
     if (finalIntent.kind === 'sub_account_transfer' && (key.startsWith(OWN_MOVE_PREFIX) || key.startsWith(LIVE_FUND_KEY_PREFIX))) {
@@ -2443,6 +2519,7 @@ export class UserVenueDoor {
         async (order) =>
           (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'take', identityGates?.rankFeeDiscountBps)).intent,
       );
+      await this.assertConfirmed(confirmed(finalIntent), key);
       const landBy = await this.landBy(venue, { intent: finalIntent, signer, caller, deadlineAt });
       if (signer.role === 'owner') await this.deps.paidSignatures?.spend(principal, signer.address, key);
       prepared = await venue.prepare(account, signer, finalIntent, landBy);
@@ -2450,7 +2527,7 @@ export class UserVenueDoor {
       await this.abandon(principal, key);
       throw error;
     }
-    const stored = await this.deps.store.insertOnce(principal.userId, key, prepared, this.deps.now(), feeBases);
+    const stored = await this.deps.store.insertOnce(principal.userId, key, prepared, this.deps.now(), { builderFeeBases: feeBases, guard });
     if (stored.prepared.digest !== prepared.digest) return this.reuse(stored, account, signer, finalIntent);
     return {
       actionKey: key,
@@ -2460,6 +2537,169 @@ export class UserVenueDoor {
       lastOutcome: null,
       ...(warnings.length > 0 ? { warnings } : {}),
     };
+  }
+
+  private async reviewed<T>(check: () => Promise<T> | T): Promise<T> {
+    try {
+      return await check();
+    } catch (error) {
+      if (error instanceof ReviewRefused) throw new UserVenueDoorError(error.message, error.code, error.status);
+      throw error;
+    }
+  }
+
+  private get guards(): ActionGuards {
+    if (!this.deps.guards) throw new ReviewRefused('trade.venue_review_off', 'orders cannot be reviewed on this deployment yet');
+    return this.deps.guards;
+  }
+
+  private async positionsOf(userId: string, venue: UserVenue, account: UserVenueAccount) {
+    return this.guards.positions(userId, account, await venue.positions(account));
+  }
+
+  async positionRefs(principal: Principal, owner: string) {
+    return this.reviewed(async () => {
+      const held = await this.positionsOf(principal.userId, await this.venue(), await this.account(owner));
+      return { account: held.account, asOf: held.read.asOf, positions: positionRefs(held) };
+    });
+  }
+
+  async review(principal: Principal, asked: { owner: string; target: Ref; order: PlaceUserOrderIntent }): Promise<ReviewedAction> {
+    return this.reviewed(async () => {
+      const at = this.deps.now();
+      const venue = await this.venue();
+      const account = await this.account(asked.owner);
+      const target = reviewTarget(asked.target);
+      if (target.venue !== venue.venue.id || (await this.marketKind(venue, asked.order.symbol)) !== 'perpetual')
+        throw new ReviewRefused('trade.venue_review_invalid', `only a perpetual order on ${venue.venue.displayName} is reviewed here`);
+      const positions = await this.positionsOf(principal.userId, venue, account);
+      if (target.kind === 'position' && target.account !== positions.account)
+        throw new ReviewRefused('trade.venue_review_invalid', 'this position is on another account');
+      const now = targetNow(target, positions);
+      if (now === null) throw new ReviewRefused('trade.venue_target_gone', 'this position is closed');
+      const order = reviewedOrder(asked.order, target, now);
+      const preview = await this.preview(principal, asked.owner, order);
+      if (preview.value.refusal) throw new VenueRefusalError(preview.value.refusal);
+      const price = await this.bestPrice(venue, order);
+      const maxFee = highestFee({
+        order,
+        rates: preview.value.rates ?? UNKNOWN_RATES,
+        builderFeeBps: preview.value.builderFeeBps ?? ZERO,
+        highestPrice: highestPrice(order, price.best),
+      });
+      const before = now.held[0] ?? null;
+      return {
+        order,
+        guard: guardOf({ account: positions.account, target: asked.target, version: now.version, order, maxFee, at }),
+        preview,
+        price,
+        position: { before, after: heldAfter(order, before) },
+        pending: await this.pendingOn(venue, { userId: principal.userId, account, order }),
+      };
+    });
+  }
+
+  private async bestPrice(venue: UserVenue, order: PlaceUserOrderIntent): Promise<ReviewedAction['price']> {
+    const read = venue.bestPrices ? await venue.bestPrices(order.symbol) : null;
+    return { best: (order.side === 'buy' ? read?.value.ask : read?.value.bid) ?? null, asOf: read?.asOf ?? this.deps.now() };
+  }
+
+  private async pendingOn(
+    venue: UserVenue,
+    { userId, account, order }: { userId: string; account: UserVenueAccount; order: PlaceUserOrderIntent },
+  ): Promise<PendingAction | null> {
+    const key = order.clientOrderKey;
+    const claim = await this.marketClaim(venue, { userId, businessKey: key, prepared: { account, intent: order } }, undefined);
+    if (!claim) return null;
+    const at = this.deps.now();
+    const thisDraft = (h: MarketHolder) =>
+      h.until !== null && (h.until <= at || h.businessKey === key || h.businessKey.startsWith(`${key}${ORDER_RETRY_INFIX}`));
+    const live: MarketHolder[] = [];
+    for (const holder of await this.deps.store.marketHolders(claim.holds.map((h) => h.market))) {
+      if (!thisDraft(holder) && !(await this.settled(holder))) live.push(holder);
+    }
+    if (live.length === 0) return null;
+    const blocker = blockingHolder(await this.pastOthers(venue, account, claim), live, at);
+    const holder = blocker ?? live[0];
+    const row = holder && (await this.deps.store.find(holder.userId, holder.businessKey));
+    if (!holder || !row) return null;
+    const { intent } = row.prepared;
+    const placed = intent.kind === 'place_order' ? intent : null;
+    const resolves = row.signature ? lapsesAt(row.prepared) : holder.until?.getTime();
+    return {
+      side: placed?.side ?? null,
+      size: placed?.amount ?? null,
+      startedAt: row.createdAt,
+      resolvesBy: resolves === undefined ? null : new Date(resolves),
+      blocks: blocker !== null,
+    };
+  }
+
+  private async reviewedOrderKey(principal: Principal, base: string, guard: Guard): Promise<string> {
+    const key = await this.retryOrderKey(principal, base, refusedOrder);
+    const earlier = await this.deps.store.find(principal.userId, key);
+    if (!earlier || earlier.signature !== null || sameGuard(earlier.guard ?? null, guard)) return key;
+    if ((await this.withdrawUnsent(principal, key)) === 'busy') {
+      throw new UserVenueDoorError(
+        `another request with the key ${key} is being sent to the venue now; retry once it has answered`,
+        'idempotency.in_progress',
+        409,
+      );
+    }
+    return this.retryOrderKey(principal, base, refusedOrder);
+  }
+
+  private async assertStands(guard: Guard, venue: UserVenue, of: { userId: string; account: UserVenueAccount }): Promise<TargetNow> {
+    assertFresh(guard, this.deps.now());
+    return assertUnchanged(guard, targetNow(reviewTarget(guard.target.ref), await this.positionsOf(of.userId, venue, of.account)));
+  }
+
+  private async assertConfirmed(confirmed: Confirmed | null, businessKey: string): Promise<void> {
+    if (!confirmed) return;
+    const { guard, venue, userId, account, order, acceptedRiskTier } = confirmed;
+    try {
+      await this.reviewed(async () => {
+        assertGuardsOrder(guard, this.guards.accountRef(userId, account), order);
+        const now = await this.assertStands(guard, venue, { userId, account });
+        if (reviewedOrder(order, reviewTarget(guard.target.ref), now).amount !== order.amount)
+          throw new ReviewRefused('trade.venue_review_invalid', 'a close is never larger than its position');
+        const [preview, price] = await Promise.all([venue.preview(account, order), this.bestPrice(venue, order)]);
+        const top = order.side === 'sell' && price.best !== null && price.best > order.price ? price.best : order.price;
+        assertFee(guard, {
+          order,
+          rates: preview.value.rates ?? UNKNOWN_RATES,
+          builderFeeBps: order.builderFee?.feeBps ?? ZERO,
+          highestPrice: top,
+        });
+        assertRiskTier(preview.value, acceptedRiskTier);
+      });
+    } catch (error) {
+      await this.deps.store.abandonMarkets({ userId, businessKey });
+      throw error;
+    }
+  }
+
+  private async assertStandsBeforeSending(row: StoredVenueAction): Promise<void> {
+    const { guard } = row;
+    if (!guard) return;
+    try {
+      await this.reviewed(async () => this.assertStands(guard, await this.venue(), { userId: row.userId, account: row.prepared.account }));
+    } catch (error) {
+      await this.refuseUnsent(row, error instanceof UserVenueDoorError ? error.message : 'it could not be checked again: nothing was sent');
+      throw markedBeforeSending(error);
+    }
+  }
+
+  private async stillStands(row: StoredVenueAction): Promise<boolean> {
+    const { guard } = row;
+    if (!guard) return true;
+    try {
+      await this.assertStands(guard, await this.venue(), { userId: row.userId, account: row.prepared.account });
+      return true;
+    } catch (error) {
+      if (error instanceof ReviewRefused || error instanceof VenueRefusalError) return false;
+      throw error;
+    }
   }
 
   private async marketClaim(venue: UserVenue, action: ClaimedAction, caller: DoorCaller | undefined): Promise<MarketClaim | null> {
@@ -2886,6 +3126,7 @@ export class UserVenueDoor {
       } catch (error) {
         throw markedBeforeSending(error);
       }
+      await this.assertStandsBeforeSending(signed);
     }
     const p = signed.prepared;
     const readBackOf = (o: VenueSubmitOutcome): SubmitAnswer['readBack'] =>
@@ -2907,7 +3148,7 @@ export class UserVenueDoor {
         if (settled?.definite) return { actionKey: key, outcome: settled, readBack: null };
       }
     }
-    if (row.signature && expired(p, this.deps.now().getTime())) {
+    if (row.signature && (expired(p, this.deps.now().getTime()) || !(await this.stillStands(signed)))) {
       const outcome = (await this.deps.store.find(principal.userId, key))?.lastOutcome ?? { definite: false, reason: 'connection_lost' };
       return { actionKey: key, outcome, readBack: readBackOf(outcome) };
     }
@@ -3164,11 +3405,10 @@ export class UserVenueDoor {
     }
   }
 
-  private async cannotLand({ expiresAtMs, signedExpiryMs, account }: PreparedVenueAction, at: Date): Promise<boolean> {
-    if (typeof expiresAtMs !== 'number' || !Number.isFinite(expiresAtMs)) return false;
-    const lapsesAt = signedExpiryMs === undefined ? expiresAtMs + NONCE_WINDOW_MARGIN_MS : signedExpiryMs + SIGNED_EXPIRY_MARGIN_MS;
-    if (at.getTime() < lapsesAt) return false;
-    return signedExpiryMs === undefined || (await this.venueClock(account)) >= lapsesAt;
+  private async cannotLand(prepared: PreparedVenueAction, at: Date): Promise<boolean> {
+    const lapses = lapsesAt(prepared);
+    if (lapses === undefined || at.getTime() < lapses) return false;
+    return prepared.signedExpiryMs === undefined || (await this.venueClock(prepared.account)) >= lapses;
   }
 
   private async lapsedUnanswered(
