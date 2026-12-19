@@ -1448,7 +1448,7 @@ function FormHelp({ fix }: { fix?: Plan['fix'] }) {
         ) : null}
         {fix ? (
           <Key variant="quiet" onClick={() => openForm(fix.spec)}>
-            {fix.label} <K>{isMac ? '⌥' : 'Alt '}↵</K>
+            {fix.label} <K>{RANK_SIGNS[2]}</K>
           </Key>
         ) : null}
       </div>
