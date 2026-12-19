@@ -13,7 +13,7 @@
   --wb-hair-2: color-mix(in srgb, var(--app-text-1) 10%, transparent);
   --wb-text-1: var(--app-text-1);
   --wb-text-2: color-mix(in srgb, var(--app-text-2) 50%, var(--app-text-3));
-  --wb-text-3: color-mix(in srgb, var(--app-text-3) 75%, var(--app-page));
+  --wb-text-3: color-mix(in srgb, var(--app-text-3) 84%, var(--app-page));
   --wb-down: var(--app-down);
   --wb-warn: var(--app-warn);
   --wb-focus: var(--app-focus);
@@ -476,7 +476,7 @@
 .wb-count {
   font-family: var(--wb-mono);
   font-size: var(--lit-type-micro-size);
-  color: var(--wb-text-3);
+  color: var(--wb-text-2);
   padding-inline: var(--app-sp-1);
   border-radius: var(--lit-radius-chip);
   background: color-mix(in srgb, var(--app-text-1) 6%, transparent);
@@ -947,7 +947,6 @@
   }
 }
 .wb-est__note {
-  padding-block-start: calc(var(--app-sp-1) * 1.5);
   font-size: var(--lit-type-micro-size);
   color: var(--wb-text-3);
 }
@@ -1101,7 +1100,7 @@
 .wb-ticket .wb-panel__body {
   display: flex;
   flex-direction: column;
-  gap: var(--app-sp-2);
+  gap: calc(var(--app-sp-1) * 1.5);
   padding: calc(var(--app-sp-1) * 2.5);
 }
 .wb-ticket[data-linked='held'] {
@@ -1139,7 +1138,8 @@
   color: var(--wb-text-3);
 }
 .wb-side .wb-kbd {
-  opacity: 0.7;
+  color: inherit;
+  background: color-mix(in srgb, currentColor 7%, transparent);
 }
 .wb-side [data-side='long'][aria-pressed='true'] {
   color: var(--app-page);
@@ -1281,7 +1281,7 @@
   display: flex;
   flex-direction: column;
   gap: calc(var(--app-sp-1) * 0.75);
-  padding-block: calc(var(--app-sp-1) * 1.5) calc(var(--app-sp-1) * 0.5);
+  padding-block: var(--app-sp-1) calc(var(--app-sp-1) * 0.5);
   border-block-start: 1px solid var(--wb-hair);
 }
 .wb-est div {
@@ -1328,7 +1328,7 @@
 .wb-health {
   flex: none;
   padding: calc(var(--app-sp-1) * 2.5);
-  gap: var(--app-sp-2);
+  gap: calc(var(--app-sp-1) * 1.5);
 }
 .wb-health__row {
   display: flex;
