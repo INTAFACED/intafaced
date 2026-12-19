@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PAGES } from './actions';
 import { findMatch, isGapped, pageMatch } from './find';
+import appPages from './finding-pages.json';
 import table from './finding-table.json';
 import { FULL_MARKETS, fullRows } from './fullrows';
 import { setClock, setMine } from './mine';
@@ -168,8 +169,58 @@ describe('finding rows from typed text', () => {
     before('se', 'Buy or sell', 'Ready to use');
     before('with', 'Shared with me', 'Withdraw');
     before('cash', 'Cash in Futures', 'Cash in Spot');
-    expect(labels('set')[0]).toBe('Account');
-    expect(labels('trade').slice(0, 2)).toEqual(['Activity', 'Pro Desk']);
+    before('set', 'Security', 'Account');
+    before('trade', 'Tier and perks', 'Activity');
+    expect(labels('con').filter((x) => x === 'Convert')).toHaveLength(1);
+  });
+
+  // Catches: a row whose name starts with a word the box also reads as a command, such as move or close, going missing as its name is typed
+  it('finds every row by its whole name and by any begun part of it', () => {
+    getWorld().coins = [...COINS, coin('ALLO', 'Allora'), coin('STOP', 'Stop Token')];
+    getWorld().positions = [position('BTC')];
+    getWorld().orders = [{ id: 'o1', symbol: 'BTC-USDC', coin: 'BTC', side: 'sell', price: '70000', amount: '0.1' }];
+    const rows = {
+      'g:trade': 'Buy or sell',
+      'g:move': 'Move between your accounts',
+      'g:deposit': 'Deposit',
+      'g:withdraw': 'Withdraw',
+      'g:convert': 'Convert',
+      'g:alert': 'Tell me at a price',
+      'g:words': 'Your short words',
+      'g:keys': 'Letter keys on pages',
+      ...Object.fromEntries(PAGES.map((p) => [`page:${p.path}`, p.title])),
+      'coin:ALLO': 'Allora',
+      'coin:STOP': 'Stop Token',
+      'position:BTC-PERP': 'Your Bitcoin long',
+      'order:o1': 'Your order to sell 0.1 BTC',
+      'close-half|position:BTC-PERP': 'Close half of your Bitcoin long',
+      'close-all|position:BTC-PERP': 'Close all of your Bitcoin long',
+      'protect|position:BTC-PERP': 'Protect your Bitcoin long',
+      'reverse|position:BTC-PERP': 'Reverse your Bitcoin long',
+      'alert|coin:SOL': 'Tell me when Solana reaches…',
+    };
+    const missing: string[] = [];
+    for (const [id, name] of Object.entries(rows))
+      for (const typed of [name, name.slice(0, -1), name.slice(0, Math.ceil(name.length / 2)), name.split(' ')[0]!.slice(0, 5)])
+        if (id !== 'alert|coin:SOL' || typed.includes('So')) if (!ids(typed).includes(id)) missing.push(`${typed} -> ${id}`);
+    expect(missing).toEqual([]);
+    expect(ids('move b')).toContain('g:move');
+    expect(ids('move between')[0]).toBe('g:move');
+    expect(ids('convert')[0]).toBe('g:convert');
+    expect(ids('convert')).toContain('form:convert:BTC:ETH');
+  });
+
+  // Catches: app pages found by scattered letters kept below weaker matches, or cut off, where the lab ranks every page by its points
+  it.each(Object.entries(appPages.answers as Record<string, string[]>))('ranks our app pages as the lab does for "%s"', (typed, wanted) => {
+    getWorld().coins = appPages.coins.map(([name, ticker]) => coin(ticker!, name!));
+    const coins = new Set(appPages.coins.map(([name]) => name));
+    const listedAsFees = 'Trading fees';
+    const lab = wanted.filter((x) => !coins.has(x) && x !== listedAsFees);
+    const all = search(typed, null).map((r) => r.label);
+    const found = all.filter((x) => lab.includes(x));
+    expect(found).toEqual(lab.slice(0, found.length));
+    expect(all.length === 8 || found.length === lab.length).toBe(true);
+    expect(found.length).toBeGreaterThan(Math.min(lab.length, 8) / 2);
   });
 
   // Catches: the lift for a whole word inside a name putting another coin first on a money row, where one press opens its form
@@ -201,7 +252,7 @@ describe('finding rows from typed text', () => {
         .slice(0, 3)
         .every((id) => id.startsWith('balance:')),
     ).toBe(true);
-    expect(ids('convert')[0]).toBe('form:convert:BTC:ETH');
+    expect(ids('convert').slice(0, 2)).toEqual(['g:convert', 'form:convert:BTC:ETH']);
   });
 
   // Catches: looser matching opening a form while the person is still typing
