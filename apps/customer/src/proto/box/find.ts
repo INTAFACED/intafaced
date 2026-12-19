@@ -1,15 +1,14 @@
 export const EXACT = 0;
-export const PREFIX = 1;
-const FIRM = 2;
-export const SECOND_WORD = 3;
+export const BEGUN = 1;
+export const INSIDE = 2;
+const SECOND_WORD = 3;
 const GAPPED_FROM_START = 4;
-const TWO_LETTERS_INSIDE = 5;
-const GAPPED = 6;
-const GAPPED_SECOND_WORD = 7;
+const GAPPED = 5;
 
-export const isGapped = (tier: number) => tier === GAPPED_FROM_START || tier >= GAPPED;
-export const isScattered = (tier: number) => tier >= GAPPED;
-export const isFirm = (tier: number) => tier <= SECOND_WORD;
+export type Match = { points: number; how: number };
+
+export const isGapped = ({ how }: Match) => how >= GAPPED_FROM_START;
+export const isScattered = ({ how }: Match) => how === GAPPED;
 
 const strip = (text: string) =>
   text
@@ -30,27 +29,17 @@ export function plain(text: string): string {
   return out;
 }
 
-function inOrder(hay: string, typed: string, oneWord: boolean, fromStart = false): boolean {
-  const text = typed.trimEnd();
-  const needsPair = oneWord && text !== typed && text.length > 1;
-  const tried = new Set<string>();
-  const step = (ti: number, last: number, anchored: boolean, pair: boolean): boolean => {
-    if (ti === text.length) return anchored && (pair || !needsPair);
-    const key = `${ti},${last},${anchored},${pair}`;
-    if (tried.has(key)) return false;
-    tried.add(key);
-    if (oneWord && text[ti] === ' ' && step(ti + 1, last, anchored, pair)) return true;
-    for (let i = hay.indexOf(text[ti]!, last + 1); i >= 0; i = hay.indexOf(text[ti]!, i + 1)) {
-      if (fromStart && ti === 0 && i > 0) break;
-      const next = ti > 0 && i === last + 1;
-      const start = i === 0 || hay[i - 1] === ' ';
-      if (ti > 0 && !next && !start && hay.slice(last + 1, i).split(' ').length > 2) break;
-      if (step(ti + 1, i, anchored || next || start, pair || next)) return true;
-    }
-    return false;
-  };
-  return step(0, -1, false, false);
-}
+const NAME_START = 4;
+const WORD_START = 3;
+const MID_WORD = 2;
+const JOINED = 2;
+const AFTER_GAP = 1;
+const WHOLE_WORD = 0.5;
+const WHOLE_NAME = 0.25;
+const PER_LETTER = 1.5;
+const lettersIn = (text: string) => text.replaceAll(' ', '').length;
+const enough = (text: string) => PER_LETTER * (lettersIn(text) - 2) + 4;
+const joined = (letters: number) => NAME_START + JOINED * (letters - 1);
 
 function hasLetters(hay: string, typed: string): boolean {
   let at = -1;
@@ -62,33 +51,65 @@ function hasLetters(hay: string, typed: string): boolean {
   return true;
 }
 
-export function findTier(typed: string, name: string, second?: string): number | null {
+function pointsIn(hay: string, typed: string, { fromStart = false, spaceCost = 0 } = {}): number {
+  if (!hasLetters(hay, typed)) return 0;
+  const text = typed.trimEnd();
+  const ended = text !== typed;
+  const lastSpace = hay.lastIndexOf(' ');
+  const known = new Map<number, number>();
+  const best = (ti: number, last: number): number => {
+    if (ti === text.length) return ended && lastSpace > last ? (hay[last + 1] === ' ' ? JOINED : AFTER_GAP) - spaceCost : 0;
+    const key = ti * (hay.length + 1) + last + 1;
+    const before = known.get(key);
+    if (before !== undefined) return before;
+    let points = -Infinity;
+    if (text[ti] === ' ' && lastSpace <= last) points = best(ti + 1, last);
+    else
+      for (let i = hay.indexOf(text[ti]!, last + 1); i >= 0; i = hay.indexOf(text[ti]!, i + 1)) {
+        if (fromStart && ti === 0 && i > 0) break;
+        const begins = i === 0 || hay[i - 1] === ' ';
+        const first = i === 0 ? NAME_START : begins ? WORD_START : MID_WORD;
+        const later = i === last + 1 || begins ? JOINED : AFTER_GAP;
+        const lostToSpace = ended && ti === text.length - 1 && lastSpace <= i;
+        points = Math.max(points, (lostToSpace ? 0 : ti === 0 ? first : later) - (text[ti] === ' ' ? spaceCost : 0) + best(ti + 1, i));
+      }
+    known.set(key, points);
+    return points;
+  };
+  const points = Math.max(0, best(0, -1));
+  const letters = lettersIn(text);
+  const whole = points > 0 && letters > 2 && ` ${hay} `.includes(` ${text} `);
+  return whole ? Math.max(points, joined(letters) + WHOLE_WORD) : points;
+}
+
+const reaches = (hay: string, text: string, fromStart = false) => pointsIn(hay, text, { fromStart, spaceCost: PER_LETTER }) >= enough(text);
+
+export function findMatch(typed: string, name: string, second?: string): Match | null {
   const text = plain(typed);
   const tight = text.replaceAll(' ', '');
   if (!tight) return null;
   const first = plain(name);
   const other = second === undefined ? '' : plain(second);
-  const whole = other ? [`${first} ${other}`, `${other} ${first}`] : [first];
-  const oneWord = !first.includes(' ');
-  if (!whole.some((hay) => hasLetters(hay, text) && inOrder(hay, text, oneWord))) return null;
-  const names = [...(other ? [first, other] : []), ...whole];
-  const words = oneWord ? tight : text.trimEnd();
+  const names = other && other !== first ? [first, other, `${first} ${other}`, `${other} ${first}`] : [first];
+  if (!names.some((hay) => reaches(hay, text))) return null;
+  const points = Math.max(pointsIn(first, text), other ? pointsIn(other, text) : 0);
+  const words = first.includes(' ') ? text.trimEnd() : tight;
   const begins = words.includes(' ') ? names : names.map((x) => x.replaceAll(' ', ''));
-  if (begins.includes(words)) return EXACT;
-  if (begins.some((x) => x.startsWith(words))) return PREFIX;
-  if (whole.some((hay) => hay.includes(words))) return words.length === 2 ? TWO_LETTERS_INSIDE : FIRM;
-  return whole.some((hay) => inOrder(hay, text, oneWord, true)) ? GAPPED_FROM_START : GAPPED;
+  if (begins.includes(words)) return { points: points + WHOLE_NAME, how: EXACT };
+  if (begins.some((x) => x.startsWith(words))) return { points, how: BEGUN };
+  if (names.some((hay) => hay.includes(words))) return { points, how: INSIDE };
+  return { points, how: names.some((hay) => reaches(hay, text, true)) ? GAPPED_FROM_START : GAPPED };
 }
 
-export const bestTier = (typed: string, ...names: string[]): number | null =>
-  names.reduce<number | null>((best, name) => {
-    const tier = findTier(typed, name);
-    return tier === null ? best : best === null ? tier : Math.min(best, tier);
+export const bestMatch = (typed: string, ...names: string[]): Match | null =>
+  names.reduce<Match | null>((best, name) => {
+    const match = findMatch(typed, name);
+    return match && (!best || match.points > best.points) ? match : best;
   }, null);
 
-export function pageTier(typed: string, title: string, also: string): number | null {
-  const byTitle = findTier(typed, title);
-  if (byTitle !== null) return byTitle;
-  const byWord = bestTier(typed, ...also.split(' '));
-  return byWord === null ? null : byWord <= PREFIX ? SECOND_WORD : GAPPED_SECOND_WORD;
+export function pageMatch(typed: string, title: string, also: string): Match | null {
+  const byTitle = findMatch(typed, title);
+  if (byTitle) return byTitle;
+  const byWord = bestMatch(typed, ...also.split(' '));
+  return byWord && { points: pointsIn(plain(title), plain(typed)), how: byWord.how <= BEGUN ? SECOND_WORD : GAPPED };
 }

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PAGES } from './actions';
-import { findTier, isGapped, pageTier } from './find';
+import { findMatch, isGapped, pageMatch } from './find';
 import table from './finding-table.json';
 import { FULL_MARKETS, fullRows } from './fullrows';
 import { setMine } from './mine';
@@ -34,8 +34,8 @@ const ids = (typed: string) => search(typed, null).map((r) => r.id);
 
 type Row = { title: string; subtitle?: string; keywords?: string[] };
 const kindOf = (r: Row) => (r.subtitle ? 'coin' : r.keywords ? 'page' : 'action');
-const tierOfRow = (typed: string, r: Row) =>
-  r.keywords ? pageTier(typed, r.title, r.keywords.join(' ')) : findTier(typed, r.title, r.subtitle);
+const matchOfRow = (typed: string, r: Row) =>
+  r.keywords ? pageMatch(typed, r.title, r.keywords.join(' ')) : findMatch(typed, r.title, r.subtitle);
 
 describe('finding rows from typed text', () => {
   beforeEach(() => {
@@ -55,34 +55,27 @@ describe('finding rows from typed text', () => {
     expect(PAGES.map((p) => ({ title: p.title, keywords: p.also.split(' ') }))).toEqual((table.rows as Row[]).filter((r) => r.keywords));
   });
 
-  // Catches: finding drifting looser or stricter than the recorded Medium level for any of the 134 recorded texts
+  // Catches: finding drifting looser or stricter than the recorded Medium level for any of the 157 recorded texts
   it.each(Object.entries(table.answers as Record<string, string[]>))('finds the rows the lab table lists for "%s"', (typed, wanted) => {
-    const found = (table.rows as Row[]).filter((r) => tierOfRow(typed, r) !== null).map((r) => r.title);
+    const found = (table.rows as Row[]).filter((r) => matchOfRow(typed, r) !== null).map((r) => r.title);
     expect(found.sort()).toEqual([...wanted].sort());
   });
 
   // Catches: a change of rank that reorders rows of one kind away from the recorded order without anyone noticing
-  it('orders rows of one kind as the lab table does, apart from the listed differences', () => {
+  it('orders rows of one kind as the lab table does', () => {
     const differ: Record<string, string[]> = {};
     for (const [typed, wanted] of Object.entries(table.answers as Record<string, string[]>))
       for (const kind of ['coin', 'page', 'action']) {
         const ours = (table.rows as Row[])
           .filter((r) => kindOf(r) === kind)
-          .map((r) => ({ title: r.title, tier: tierOfRow(typed, r) }))
-          .filter((x): x is { title: string; tier: number } => x.tier !== null)
-          .sort((a, b) => a.tier - b.tier || a.title.localeCompare(b.title))
+          .map((r) => ({ title: r.title, points: matchOfRow(typed, r)?.points ?? -1 }))
+          .filter((x) => x.points >= 0)
+          .sort((a, b) => b.points - a.points || a.title.localeCompare(b.title))
           .map((x) => x.title);
         const theirs = wanted.filter((title) => ours.includes(title));
         if (ours.join() !== theirs.join()) differ[`${typed} (${kind})`] = ours;
       }
-    const begunBeforeGapped = {
-      'ch (page)': ['Pro Desk', 'Money'],
-      'li (page)': ['Markets', 'Home'],
-      'pr (page)': ['Pro Desk', 'Account', 'Fees', 'Markets', 'Home'],
-      'your (action)': ['Your short words', 'Move between your accounts'],
-    };
-    const unexplained = { 'a (page)': ['Account', 'Activity', 'Money', 'Wallet'] };
-    expect(differ).toEqual({ ...begunBeforeGapped, ...unexplained });
+    expect(differ).toEqual({});
   });
 
   // Catches: a return to whole-piece matching, where one missed letter finds nothing
@@ -117,7 +110,7 @@ describe('finding rows from typed text', () => {
   // Catches: a typed space hiding a one-word name, or being skipped in a name that has its own
   it('skips a typed space when the name has none', () => {
     expect(ids('bit coin')[0]).toBe('coin:BTC');
-    expect(findTier('pr o', 'Pro Desk')).toBeNull();
+    expect(findMatch('pr o', 'Pro Desk')).toBeNull();
   });
 
   // Catches: a space typed last hiding the row it was found by
@@ -147,7 +140,7 @@ describe('finding rows from typed text', () => {
       expect(ids(c.coin)[0]).toBe(`coin:${c.coin}`);
       const first = search(c.name.slice(0, 3), null)[0]!;
       const named = getWorld().coins.find((x) => `coin:${x.coin}` === first.id);
-      if (named) expect(isGapped(findTier(c.name.slice(0, 3), named.name, named.coin)!)).toBe(false);
+      if (named) expect(isGapped(findMatch(c.name.slice(0, 3), named.name, named.coin)!)).toBe(false);
     }
   });
 
@@ -160,6 +153,15 @@ describe('finding rows from typed text', () => {
     expect(ids('close sol')).toEqual(['close-half|position:SOL-PERP', 'close-all|position:SOL-PERP']);
     for (const typed of ['sell sol', 'sell 1 sol', 'buy 100 sol', 'long sol 1', 'convert sol', '10 usdc in sol', 'alert sol'])
       expect(JSON.stringify(search(typed, null))).not.toContain('SXOL');
+  });
+
+  // Catches: the lift for a whole word inside a name putting another coin first on a money row, where one press opens its form
+  it('puts a begun name first after a trade word, and a whole word first when only finding', () => {
+    getWorld().coins = [coin('PUN', 'Punana Chain'), coin('LINK', 'Chainlink'), ...COINS];
+    expect(ids('chain')[0]).toBe('coin:PUN');
+    expect(ids('buy chain')[0]).toBe('buy|coin:LINK');
+    expect(ids('long chain 1')[0]).toBe('perp:buy:LINK');
+    expect(ids('convert 10 usdc to chain')).toEqual(['form:convert:USDC:LINK']);
   });
 
   // Catches: scattered letters such as short l bringing up a close of an open position
