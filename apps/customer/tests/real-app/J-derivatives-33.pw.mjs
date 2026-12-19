@@ -320,6 +320,13 @@ test(`${J} #2 holds "Flatten everything" for 0.65 seconds, then confirms: a revi
     await twoPolls(page);
     expect(sent, 'the review sends nothing').toEqual([]);
     expect(await positionsOf(owner)).toHaveLength(LEGS.length);
+    // Cancel sends nothing either; the next hold opens a fresh review.
+    await review.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(review).toHaveCount(0);
+    await twoPolls(page);
+    expect(sent, 'Cancel sends nothing').toEqual([]);
+    await expect(page.getByTestId('venue-flatten-legs')).toHaveCount(0);
+    await holdToReview(page, button);
     await confirmFlatten(page, flatten);
     await settled(flatten);
   } finally {

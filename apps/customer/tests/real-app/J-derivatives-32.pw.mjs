@@ -271,7 +271,12 @@ async function letGoAndConfirm(letGo, kind, to, confirm = 'Confirm move') {
   await letGo();
   const review = page.getByTestId('exit-line-review');
   await expect(review).toBeVisible({ timeout: 20_000 });
+  const said = (name) => review.locator(`[data-line="${name}"]`).getAttribute('data-value');
   await expect(review.locator('[data-line="to"]')).toHaveAttribute('data-value', to);
+  if (kind !== 'entry')
+    expect(sameDecimal(await said('from'), await line(kind).getAttribute('data-held')), 'the price it triggers at now').toBe(true);
+  expect(toUnits(await said('size')) > 0n, 'the size').toBe(true);
+  expect(await said('result'), 'the result the line shows at that price').toBe(await line(kind).getAttribute('data-net'));
   await expect(line(kind)).toHaveAttribute('data-price', to);
   await expect(line(kind)).toContainText('not sent');
   const key = review.getByRole('button', { name: confirm, exact: true });

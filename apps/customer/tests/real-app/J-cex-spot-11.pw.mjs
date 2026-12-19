@@ -605,6 +605,8 @@ test(`${J} #8 sets a limit convert at a target rate and confirms its review: not
   await expect(review.locator('[data-line="spend"]')).toContainText('20.00 USDC', { timeout: 30_000 });
   await expect(review.locator('[data-line="target"]')).toContainText(`1 ${B.base} = 9.5 USDC`);
   await expect(review.locator('[data-line="price-now"]')).toContainText(`1 ${B.base} = 10 USDC`);
+  await expect(review.locator('[data-line="venue-fee"]')).toContainText(/\d/);
+  await expect(review.locator('[data-line="builder-fee"]')).toBeVisible();
   const place = card(page).getByRole('button', { name: 'Place limit convert', exact: true });
   await expect(place).toBeEnabled();
   expect(sent, 'the review sends nothing').toEqual([]);
