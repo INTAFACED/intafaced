@@ -368,7 +368,7 @@ describe('TEST venue simulator: J-agents-21 sub-accounts', () => {
     const mine = await w.openSub();
     const p = await w.sim.prepare(w.main, w.wallet.signer, w.move(mine, 'into_sub_account', '10', 'agent:move:j21-h'));
     const intent = { ...(p.intent as Extract<VenueIntent, { kind: 'sub_account_transfer' }>), subAccount: theirs };
-    const td = buildTypedData(w.sim.venue.id, w.main, w.wallet.signer, intent, p.nonce);
+    const td = buildTypedData({ ...p, intent });
     const forged = { ...p, intent, typedData: td, digest: digestOf(td) };
     expect(refusedCode(await w.sim.submit(forged, await w.wallet.sign(forged)))).toBe('unknown_sub_account');
     expect(total(await w.usdc(w.main))).toBe(a('1000'));

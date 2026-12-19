@@ -312,6 +312,7 @@ export abstract class HyperliquidCore {
       figureStaleAfterMs: 60_000,
       // External: An order, cancel or leverage change is an L1 action whose EIP-712 domain names chain 1337, which no wallet signs on.
       tradesSignedBy: 'session_key',
+      signsExpiry: true,
       // External: Hyperliquid's "Nonces and API wallets": a master account keeps one unnamed agent and up to three named ones; a fourth name is refused.
       namedAgentsOnMain: 3,
       agentValidityMaxMs: AGENT_EXPIRY_MAX_MS,

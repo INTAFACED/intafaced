@@ -642,6 +642,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       sequencedDepth: true,
       proofLevel: 'simulator',
       figureStaleAfterMs: TEST_VENUE_FIGURE_STALE_AFTER_MS,
+      signsExpiry: true,
       agentValidityMaxMs: TEST_VENUE_AGENT_VALIDITY_MAX_MS,
       namedAgentsOnMain: MAX_NAMED_AGENTS_MAIN,
       agentPermissionReach: 'own_account_only',
@@ -1014,7 +1015,10 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     return this.asOf([...this.account(account).departures]);
   }
 
-  bookDeficit(account: UserVenueAccount, asset: string, amount: Amount, lossRef: string): boolean {
+  bookDeficit(
+    account: UserVenueAccount,
+    { asset, amount, lossRef }: { readonly asset: string; readonly amount: Amount; readonly lossRef: string },
+  ): boolean {
     if (compare(amount, ZERO) <= 0) refuse(this.venue.id, 'venue_rejected', 'a deficit must be positive');
     const state = this.account(account);
     if (state.deposits.has(`deficit:${lossRef}`)) return false;
@@ -1687,16 +1691,18 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     });
   }
 
-  async prepare(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent): Promise<PreparedVenueAction> {
-    return this.prepareAction({ account, signer, intent }, 'signed');
+  async prepare(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent, landBy?: Date): Promise<PreparedVenueAction> {
+    return this.prepareAction({ account, signer, intent, landBy }, 'signed');
   }
 
   private prepareAction(
-    action: { readonly account: UserVenueAccount; readonly signer: VenueSigner; readonly intent: VenueIntent },
+    action: { readonly account: UserVenueAccount; readonly signer: VenueSigner; readonly intent: VenueIntent; readonly landBy?: Date },
     to: 'signed' | 'unsigned',
   ): PreparedVenueAction {
-    const { account, signer, intent } = action;
+    const { account, signer, intent, landBy } = action;
     this.up();
+    if (landBy && !(landBy.getTime() > this.clock().getTime()))
+      refuse(this.venue.id, 'venue_rejected', 'an action must expire after it is prepared');
     this.validate(account, signer, intent);
     const cloid =
       intent.kind === 'place_order' || intent.kind === 'cancel_order'
@@ -1713,7 +1719,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
     this.lastNonce = Math.max(this.lastNonce + 1, this.clock().getTime() * 1000);
     const nonce = String(this.lastNonce);
-    const typedData = buildTypedData(this.venue.id, account, signer, intent, nonce, this.chainId);
+    const signedExpiryMs = landBy?.getTime();
+    const typedData = buildTypedData({ venueId: this.venue.id, account, signer, intent, nonce, signedExpiryMs }, this.chainId);
     return {
       venueId: this.venue.id,
       account,
@@ -1725,7 +1732,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       digest: to === 'signed' ? digestOf(typedData) : `unsigned:${nonce}`,
       builderFee,
       preparedAt: this.clock(),
-      expiresAtMs: nonceExpiresAtMs(nonce),
+      expiresAtMs: signedExpiryMs ?? nonceExpiresAtMs(nonce),
+      ...(signedExpiryMs === undefined ? {} : { signedExpiryMs }),
     };
   }
 
@@ -2177,7 +2185,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   async submit(prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome> {
     this.up();
     assertSignatureMatches(prepared, signature);
-    const typedData = buildTypedData(this.venue.id, prepared.account, prepared.signer, prepared.intent, prepared.nonce, this.chainId);
+    const typedData = buildTypedData({ ...prepared, venueId: this.venue.id }, this.chainId);
     const digest = digestOf(typedData);
     if (digest.toLowerCase() !== prepared.digest.toLowerCase()) {
       refuse(this.venue.id, 'signature_mismatch', 'the prepared action does not match its own digest');
@@ -2217,6 +2225,14 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         definite: true,
         accepted: false,
         refusal: { venueId: this.venue.id, code: 'nonce_rejected', detail: "the nonce is outside the venue's window" },
+        asOf: this.clock(),
+      };
+    }
+    if (prepared.signedExpiryMs !== undefined && this.clock().getTime() >= prepared.signedExpiryMs) {
+      return {
+        definite: true,
+        accepted: false,
+        refusal: { venueId: this.venue.id, code: 'venue_rejected', detail: 'the action arrived after its signed expiry' },
         asOf: this.clock(),
       };
     }
