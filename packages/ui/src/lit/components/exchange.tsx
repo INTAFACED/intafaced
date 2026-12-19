@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { clsx } from 'clsx';
-import { UNKNOWN } from './b2-values';
+import { UNKNOWN } from './b2-values.js';
 
 export type BookLevel = { readonly price: string; readonly amount: string; readonly depth?: string; readonly total?: string };
 export type BookSide = 'bid' | 'ask';

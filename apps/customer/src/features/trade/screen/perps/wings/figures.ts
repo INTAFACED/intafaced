@@ -44,7 +44,7 @@ export function exposureByCoin(positions: readonly VenuePosition[]): CoinExposur
     .sort(byLargest((one) => one.value));
 }
 
-function awayOf(price: string | null, mark: string | null): string | null {
+export function awayOf(price: string | null, mark: string | null): string | null {
   const at = dec(price);
   const now = dec(mark);
   if (at === null || now === null) return null;
@@ -122,6 +122,20 @@ export const sumOf = (values: readonly string[]): string => str(values.reduce((s
 
 const ARMED = 'armed';
 const exitPrice = (one: ProtectionView): string | null => one.currentTrigger ?? one.triggerPrice;
+
+export type ProtectionRead = readonly ProtectionView[] | null;
+export function exitPricesOf(
+  position: VenuePosition,
+  protections: readonly ProtectionView[],
+): { target: string | null; stop: string | null } {
+  const mark = dec(position.markPrice) ?? ZERO;
+  const nearest = (role: ProtectionView['role']) =>
+    protections
+      .filter((one) => one.symbol === position.symbol && one.role === role && one.status === ARMED)
+      .flatMap((one) => exitPrice(one) ?? [])
+      .sort(byNearest((price) => sub(dec(price) ?? ZERO, mark)))[0] ?? null;
+  return { target: nearest('take_profit'), stop: nearest('stop_loss') };
+}
 
 export interface ExitsHit {
   result: string;

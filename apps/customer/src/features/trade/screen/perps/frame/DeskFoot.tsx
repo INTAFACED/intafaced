@@ -13,7 +13,6 @@ export function DeskFoot({ status, late }: { status: VenueUp; late: boolean }) {
         {late ? t('Status late') : t(asOf === null ? 'Status reading' : 'Status live')}
       </span>
       <span>{status.venue.displayName}</span>
-      {status.test ? <span>{t('Test money')}</span> : null}
       <span className="dz-foot-end">
         {asOf === null ? null : t('Status read', { time: clockTime(asOf, undefined, { seconds: true }) })}
       </span>

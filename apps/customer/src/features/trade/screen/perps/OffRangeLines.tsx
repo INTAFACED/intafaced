@@ -5,7 +5,8 @@ import { chartValue } from '../../../../shared/chart-value';
 import { displayAmount } from '../../../../shared/money';
 import type { ChartSeries } from '../../../charts';
 import { pricePane, type PricePaneHost } from '../../../charts';
-import { PINNED_ROOM, type ChartOrderLine } from '../chart/PriceChart';
+import type { ChartOrderLine } from '../chart/PriceChart';
+import { PINNED_ROOM } from '../chart/pinned-room';
 import { perpsChartCopy } from './chart-copy';
 import './off-range-lines.css';
 

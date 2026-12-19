@@ -915,7 +915,7 @@
   block-size: 100%;
   background: var(--lit-text-2);
 }
-.wg-away[data-near] .wg-runway > i {
+.wg-runway[data-near] > i {
   background: var(--lit-warn-text);
 }
 
@@ -1215,6 +1215,80 @@
 }
 .pd .rd[data-lit-density='desk'] .pd-blotter .lt-table-scroll .lt-table tbody td {
   font-size: var(--lit-type-label-size);
+}
+/* A position is one 22 px line: its figures, then its keys as plain words, the last of them pinned at the end edge. */
+.pd .rd[data-lit-density='desk'] .pd-blotter .pd-part {
+  color: var(--lit-text-3);
+}
+.pd .rd[data-lit-density='desk'] .pd-blotter .wg-coin > span {
+  font-size: var(--lit-type-micro-size);
+}
+.pd .rd[data-lit-density='desk'] .pd-blotter .wg-runway {
+  margin-inline-start: var(--ds-gap-tight);
+  vertical-align: middle;
+}
+.pd .rd.rd[data-lit-density='desk'] .pd-blotter [data-testid='venue-positions'] td:is([data-cell='actions'], [data-cell='keys']) button {
+  block-size: var(--ds-h-row-key);
+  min-block-size: 0;
+  padding: 0 var(--ds-gap-tight);
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+  font-weight: var(--ds-w-label);
+}
+.pd
+  .rd.rd[data-lit-density='desk']
+  .pd-blotter
+  [data-testid='venue-positions']
+  td:is([data-cell='actions'], [data-cell='keys'])
+  button:hover {
+  background: var(--ds-lift-chosen);
+  color: var(--lit-text-1);
+}
+.pd .rd.rd[data-lit-density='desk'] .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] input {
+  block-size: var(--ds-h-row-key);
+  min-block-size: 0;
+  padding: 0 var(--ds-gap-chips);
+  font-size: var(--lit-type-label-size);
+}
+.pd-quick-close {
+  display: inline-flex;
+}
+.pd-deck-head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-gap-tight);
+  font-size: var(--lit-type-micro-size);
+}
+.pd .rd .pd-deck-head button {
+  block-size: var(--ds-h-row-key);
+  min-block-size: 0;
+  padding: 0 var(--ds-gap-tight);
+  border: 0;
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-micro-size);
+}
+/* A panel too narrow for one line keeps the result and the liquidation price beside the market, its keys under them. */
+@container blotter (width < 81.375rem) {
+  .pd .rd[data-lit-density='desk'] .pd-blotter [data-testid='venue-positions'] .lt-table tr > :is(:nth-child(6), :nth-child(7)) {
+    order: 0;
+  }
+  .pd .rd[data-lit-density='desk'] .pd-blotter [data-testid='venue-positions'] .lt-table tr > :is(:nth-child(8), :nth-child(9)) {
+    order: 1;
+  }
+  .pd
+    .rd.rd[data-lit-density='desk']
+    .pd-blotter
+    [data-testid='venue-positions']
+    .lt-table
+    tbody
+    td:is([data-cell='keys'], [data-cell='actions']) {
+    order: 2;
+  }
 }
 .pd .rd[data-lit-density='desk'] .pd-blotter td[data-cell='status'] > bdi {
   padding: 0;

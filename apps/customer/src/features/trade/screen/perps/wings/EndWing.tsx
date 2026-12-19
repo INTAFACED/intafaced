@@ -18,7 +18,7 @@ import { useBalance } from '../../futures/desk-view';
 import { accountSheetHref } from '../account-sheet-address';
 import { AccountDailyLoss, AccountPrivacy, dayPnl, useAccountHistory, useAccountSummary, NOT_OFFERED } from '../DeskAccount';
 import { ClosedTrades } from '../DeskPnl';
-import { cutShort, collateralOf, lastDays, resultsOver, type DayResult } from '../day-results';
+import { collateralOf, cutShort, lastDays, resultsOver, type DayResult } from '../day-results';
 import { conditionOf, useDeskAlerts } from '../desk-alerts-read';
 import {
   exposureByCoin,
@@ -30,10 +30,9 @@ import {
   nextFundingOf,
   resultByMarket,
   sumOf,
-  percentOfWhole,
   type ExitsHit,
 } from './figures';
-import { CoinName, ExposureRows, Money, Result, Signed, SignedBars } from './parts';
+import { CoinName, ExposureRows, isNearLiquidation, Money, Result, Runway, Signed, SignedBars } from './parts';
 import { Figure, WingEmpty, WingSection } from './WingSection';
 import { Held, TakerSide } from './StartWing';
 import { wingsCopy } from './wings-copy';
@@ -45,7 +44,6 @@ const SLOW_MS = 60_000;
 const NEAR = 8;
 const COINS = 7;
 const MARKETS = 6;
-const WARN_AWAY = '0.12';
 const NO_POSITIONS: readonly VenuePosition[] = [];
 const NO_ORDERS: readonly VenueOrder[] = [];
 const NO_FILLS: readonly VenueFill[] = [];
@@ -335,8 +333,6 @@ function ToLiquidation({ positions, perps }: { positions: readonly VenuePosition
   const { t } = wingsCopy.useCopy();
   const shown = useBalance();
   const near = nearestToLiquidation(positions);
-  const warn = dec(WARN_AWAY) ?? ZERO;
-  const isNear = (away: string) => (dec(away) ?? ZERO) < warn;
   return (
     <WingSection title={t('To liquidation')} note={t('Nearest first')}>
       <Table
@@ -365,7 +361,7 @@ function ToLiquidation({ positions, perps }: { positions: readonly VenuePosition
             label: t('Away'),
             align: 'end',
             cell: (row) => (
-              <span className="wg-away" data-near={isNear(row.away) ? '' : undefined}>
+              <span className="wg-away" data-near={isNearLiquidation(row.away) ? '' : undefined}>
                 {shown(fmtPct(row.away, { places: 1, signed: false }))}
                 <Runway away={row.away} />
               </span>
@@ -375,15 +371,6 @@ function ToLiquidation({ positions, perps }: { positions: readonly VenuePosition
       />
       {near.length > NEAR ? <p className="wg-more">{t('And more', { count: near.length - NEAR })}</p> : null}
     </WingSection>
-  );
-}
-
-const FULL_RUNWAY = '0.4';
-function Runway({ away }: { away: string }) {
-  return (
-    <span className="wg-runway" aria-hidden="true">
-      <i style={{ inlineSize: percentOfWhole(dec(away) ?? ZERO, dec(FULL_RUNWAY) ?? ZERO) }} />
-    </span>
   );
 }
 

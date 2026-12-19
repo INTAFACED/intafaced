@@ -31,6 +31,7 @@ import {
   type Marker,
 } from './chart-data';
 import { boxColours } from '../../../../shared/box-colours';
+import { pinnedRoomOf } from './pinned-room';
 import { tickClearance } from '../../../charts';
 import { viewKeys } from '../../../charts';
 import { clockTime, dayDate, monthShort, stamp, yearOf, type Zone as ShownZone } from '../../../../shared/time';
@@ -164,12 +165,6 @@ function clearTopOf(el: HTMLElement | null): number {
   if (!value.endsWith('rem')) return 0;
   return parseFloat(value) * parseFloat(getComputedStyle(el.ownerDocument.documentElement).getPropertyValue('font-size'));
 }
-
-export const PINNED_ROOM = { above: 'data-pinned-above', below: 'data-pinned-below' } as const;
-const pinnedRoomOf = (el: HTMLElement | null) => ({
-  above: parseFloat(el?.getAttribute(PINNED_ROOM.above) ?? '0'),
-  below: parseFloat(el?.getAttribute(PINNED_ROOM.below) ?? '0'),
-});
 
 interface Zone {
   language: string;

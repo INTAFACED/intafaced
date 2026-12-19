@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ProtectionView } from '@intafaced/contracts/trade-venue-door';
 import { dec, str } from '../../../../../data/decimal';
 import type { VenueOrder, VenuePosition } from '../../../venue-api';
-import { depthWithin, ifExitsHit, ifMarketsMove, nearestToFill, nearestToLiquidation, percentOfWhole } from './figures';
+import { depthWithin, exitPricesOf, ifExitsHit, ifMarketsMove, nearestToFill, nearestToLiquidation, percentOfWhole } from './figures';
 
 const position = (over: Partial<VenuePosition>): VenuePosition => ({
   symbol: 'BTC',
@@ -83,6 +83,18 @@ describe('what the account wing works out', () => {
   // Catches: a stop that was cancelled, or a target, counted as a stop that still protects.
   it('counts only armed exits of the kind asked for, and has no figure when there are none', () => {
     expect(ifExitsHit([position({})], [exit({ status: 'cancelled' }), exit({ role: 'take_profit' })], 'stop_loss')).toBeNull();
+  });
+
+  // Catches: a position row naming a cancelled stop, or a further exit while a nearer one fires first.
+  it('names the nearest armed target and stop of a position, and none where there is none', () => {
+    const exits = [
+      exit({ id: '1', triggerPrice: '90' }),
+      exit({ id: '2', triggerPrice: '108' }),
+      exit({ id: '3', triggerPrice: '109', status: 'cancelled' }),
+      exit({ id: '4', role: 'take_profit', triggerPrice: '150' }),
+    ];
+    expect(exitPricesOf(position({}), exits)).toEqual({ target: '150', stop: '108' });
+    expect(exitPricesOf(short, exits)).toEqual({ target: null, stop: null });
   });
 
   // Catches: the position closest to liquidation hidden under a safer one, or an unknown price shown as close.

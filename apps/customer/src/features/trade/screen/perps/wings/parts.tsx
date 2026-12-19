@@ -3,7 +3,7 @@ import { AssetIcon, Button } from '@intafaced/ui/lit';
 import { DIRECTION_GLYPH, direction, fmtAmount, fmtPct, UNKNOWN } from '../../../../../data';
 import { useBalance, useDeskView } from '../../futures/desk-view';
 import { largestOf, percentOfWhole } from './figures';
-import { ZERO, type Scaled } from '../../../../../data/decimal';
+import { dec, SCALE, ZERO, type Scaled } from '../../../../../data/decimal';
 import { wingsCopy } from './wings-copy';
 
 export function Signed({ value, children }: { value: string | null; children: ReactNode }) {
@@ -60,6 +60,18 @@ export function Balance({ long, short }: { long: Scaled; short: Scaled }) {
     <span className="wg-balance" aria-hidden="true" style={shareStyle(percentOfWhole(long, long + short))}>
       <i />
       <i />
+    </span>
+  );
+}
+
+const FULL_RUNWAY = '0.4';
+const WARN_AWAY = (12n * SCALE) / 100n;
+export const isNearLiquidation = (away: string) => (dec(away) ?? ZERO) < WARN_AWAY;
+export function Runway({ away }: { away: string }) {
+  const left = dec(away) ?? ZERO;
+  return (
+    <span className="wg-runway" aria-hidden="true" data-near={isNearLiquidation(away) ? '' : undefined}>
+      <i style={{ inlineSize: percentOfWhole(left, dec(FULL_RUNWAY) ?? ZERO) }} />
     </span>
   );
 }

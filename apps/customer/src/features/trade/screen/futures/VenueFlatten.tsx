@@ -10,6 +10,7 @@ import { venueCopy } from '../../venue/venue-copy';
 import { SETTLED_STATUSES } from '../../venue/venue-words';
 import { futuresVenueCopy } from './venue-copy';
 import { flattenHowWords } from './flatten-words';
+import { HoldKey } from './HoldKey';
 import { FlattenReviewSheet, type CloseQuote, type FlattenAsk, type FlattenReview } from './FlattenReviewSheet';
 import {
   cancelsGoneAreDone,
@@ -315,26 +316,15 @@ export function FlattenHold({
 
   return (
     <div className="xd-flatten" data-testid="venue-flatten">
-      <Button
-        tone="secondary"
-        className="xd-hold"
-        data-holding={holding || undefined}
+      <HoldKey
+        holding={holding}
         aria-disabled={busy || !anything || unread || undefined}
         aria-describedby="venue-flatten-how"
-        onPointerDown={() => start()}
-        onPointerUp={stop}
-        onPointerLeave={stop}
-        onPointerCancel={stop}
-        onKeyDown={(e) => {
-          if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
-            e.preventDefault();
-            start();
-          }
-        }}
-        onKeyUp={stop}
+        onHold={() => start()}
+        onLetGo={stop}
       >
         {busy ? t('Flattening') : t('Flatten')}
-      </Button>
+      </HoldKey>
       {review.shown ? (
         <FlattenReviewSheet review={review} shown={review.shown} markets={markets} sessionSigns={sessionSigns} venueName={venueName} />
       ) : null}

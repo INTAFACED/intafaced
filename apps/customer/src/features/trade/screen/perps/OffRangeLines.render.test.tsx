@@ -2,7 +2,8 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { PINNED_ROOM, type ChartOrderLine } from '../chart/PriceChart';
+import type { ChartOrderLine } from '../chart/PriceChart';
+import { PINNED_ROOM } from '../chart/pinned-room';
 import { edgeOf, OffRangeLines, tagPlaces, type OffRangeHost } from './OffRangeLines';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

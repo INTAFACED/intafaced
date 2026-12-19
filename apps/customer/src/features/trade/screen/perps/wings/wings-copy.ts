@@ -133,5 +133,4 @@ export const wingsCopy = defineCopy('trade.perps.wings', {
   'Status late': 'Prices are late',
   'Status reading': 'Reading prices',
   'Status read': 'as of {time}',
-  'Test money': 'TEST money',
 });
