@@ -27,7 +27,10 @@ import {
 import { LOST, selectedIndex, type Held } from './selection';
 import { installDemoHooks } from './demo-hooks';
 import { actResult, normalizeAmountToken, often, search, takers, thingResult, type Result } from './search';
-import { n, startWorld, useWorld, type World } from './store';
+import { PriceCard, RangeTabs } from './PriceCard';
+import { ageWords, usePriceAge } from './price-chart';
+import { isShown } from './shown';
+import { getWorld, n, startWorld, useWorld, type World } from './store';
 import { getMine, keepWord, setMine, useMine, wordFor, wordProblem } from './mine';
 import { goneOf, needsAmount, planOf, type Plan } from './plan';
 import {
@@ -271,11 +274,21 @@ function useGroups(query: string, context: Thing | null, left: FormSpec | null, 
 const thingIn = (r: Result | undefined): Thing | null =>
   r?.kind === 'thing' || r?.kind === 'act' ? r.thing : r?.kind === 'form' ? thingOfSpec(r.spec) : null;
 
+function PriceAge() {
+  const age = usePriceAge();
+  return age ? (
+    <span className="bx-q" data-bx="age">
+      {age}
+    </span>
+  ) : null;
+}
+
 function rightOf(r: Result, w: World, hidden: boolean): ReactNode {
   if (r.kind === 'thing' && r.thing.kind === 'coin') {
     const c = w.coins.find((x) => x.coin === coinOfThing(r.thing));
     return c ? (
       <>
+        <PriceAge />
         <Line points={w.lines[c.coin]} up={n(c.change) >= 0n} />
         <span>{num.price(c.last)}</span>
         <span className={`bx-chg ${trend(c.change)}`}>{num.percent(c.change)}</span>
@@ -441,6 +454,14 @@ function List({ active }: { active: boolean }) {
       return;
     }
 
+    const marked = e.currentTarget.selectionStart !== e.currentTarget.selectionEnd || !window.getSelection()?.isCollapsed;
+    if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'c' && !marked && thing) {
+      if (!actionsFor(thing).some((a) => a.id === 'copy-price')) return;
+      e.preventDefault();
+      if (!e.repeat) runInlineAction('copy-price', thing);
+      return;
+    }
+
     if (((mod && e.shiftKey) || (e.altKey && !mod)) && e.key.length === 1 && thing) {
       const action = actionsFor(thing).find((a) => keyOf(a) === e.key.toUpperCase());
       if (action) {
@@ -525,6 +546,8 @@ function List({ active }: { active: boolean }) {
     }
   };
 
+  const top = empty ? undefined : groups[0]?.rows[0];
+  const priced = top?.kind === 'thing' && top.thing.kind === 'coin' ? w.coins.find((c) => c.coin === coinOfThing(top.thing)) : undefined;
   const plan = left && planOf(left);
   let index = first;
   return (
@@ -593,6 +616,11 @@ function List({ active }: { active: boolean }) {
         {groups.map((g, gi) => (
           <div key={g.title ?? 'all'} className="bx-group" role="group" aria-label={g.title ?? undefined}>
             {g.title ? <div className="bx-grp">{g.title}</div> : null}
+            {priced && gi === 0 ? (
+              <div className="bx-grp bx-grp-price">
+                Price <RangeTabs listen={active && at === first} menu={Boolean(ui.menu)} />
+              </div>
+            ) : null}
             {g.rows.map((r, ri) => {
               const i = index++;
               const t = thingIn(r);
@@ -623,6 +651,22 @@ function List({ active }: { active: boolean }) {
                       {hideBalances && /you have \d/.test(r.card.note) ? 'more than you have' : r.card.note}
                       {r.sub ? ` · ${r.sub}` : ''}
                     </p>
+                  </div>
+                );
+              if (priced && gi === 0 && ri === 0)
+                return (
+                  <div
+                    key={r.id}
+                    {...open}
+                    className="bx-pricecard"
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      if (!t) return;
+                      setUi({ at: i });
+                      openMenu(t);
+                    }}
+                  >
+                    <PriceCard coin={priced} trend={trend} />
                   </div>
                 );
               return (
@@ -807,7 +851,14 @@ function ActionMenu({ menu }: { menu: Menu }) {
         hint: set ? undefined : a.hint,
         danger: !set && a.danger,
         icon: a.icon,
-        right: key ? <K>{key}</K> : null,
+        right: key ? (
+          <K>{key}</K>
+        ) : !set && a.chord ? (
+          <K>
+            {MOD}
+            {a.chord}
+          </K>
+        ) : null,
         does,
         run: () => (set ? step({ action: a.id }) : doAction(a.id, thing)),
       };
@@ -1068,7 +1119,7 @@ function StaleAge() {
   const age = useAge();
   return (
     <span className="bx-q" data-stale="true">
-      {age < 2 ? ' · last prices just now' : ` · prices ${age}s old`}
+      {age < 2 ? ' · last prices just now' : age < 60 ? ` · prices ${age}s old` : ` · prices read ${ageWords(age * 1_000)}`}
     </span>
   );
 }
@@ -1732,10 +1783,14 @@ const WARM_ICONS: readonly IconName[] = [
   'layers',
 ];
 
+const RENEW_MS = 10_000;
 function Dialog({ open }: { open: boolean }) {
   const ui = useUi();
   const view = ui.stack.at(-1)!;
-  useInterval(() => void refreshPrices(), open ? 10_000 : null);
+  useInterval(() => void refreshPrices(), open ? RENEW_MS : null);
+  useEventListener(open ? document : null, 'visibilitychange', () => {
+    if (isShown() && performance.now() - getWorld().readAt >= RENEW_MS) void refreshPrices();
+  });
   return (
     <div
       ref={registerPortal}

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { add, dec, ratio, str, sub, times, SCALE, type Scaled } from '../../data/decimal';
+import { whenShown } from './shown';
 import { fullRows, rowsWanted } from './fullrows';
 
 export type Coin = {
@@ -30,6 +31,8 @@ export type PinSize = 1 | 2;
 export type Pin = { thing: string; size: PinSize };
 export type Word = { word: string; action: string; thing: string };
 
+export type DayBars = { bars: { openAt: string; closePrice: string }[]; asOf?: string; readAt: number; test: boolean };
+
 export type World = {
   ready: boolean;
   coins: Coin[];
@@ -41,6 +44,7 @@ export type World = {
   feeBps: { spot: string | null; perp: string | null };
   alerts: Alert[];
   lines: Record<string, Scaled[]>;
+  days: Record<string, DayBars>;
   readAt: number;
   version: number;
   refreshing: boolean;
@@ -70,6 +74,7 @@ let world: World = {
   feeBps: { spot: null, perp: null },
   alerts: [],
   lines: {},
+  days: {},
   readAt: 0,
   version: 0,
   refreshing: false,
@@ -94,7 +99,7 @@ export const coinOf = (coin: string) => world.coins.find((c) => c.coin === coin)
 export const baseOf = (symbol: string) => symbol.replace(/-PERP$/, '').split('-')[0]!;
 
 type Read = { json: { value?: unknown } & Record<string, unknown> };
-const read = async (path: string): Promise<Read['json'] | null> => {
+export const readVenue = async (path: string): Promise<Read['json'] | null> => {
   try {
     const answer = await plainFetch(`/api/v1/venue/${path}`, { referrer: `${location.origin}/home` });
     return answer.ok ? ((await answer.json()) as Read['json']) : null;
@@ -136,7 +141,7 @@ let reading: Promise<void> | null = null;
 export function readPrices(): Promise<void> {
   reading ??= (async () => {
     set({ refreshing: true });
-    const tickers = await read('tickers');
+    const tickers = await readVenue('tickers');
     const got = tickers?.value ? toCoins(tickers.value as Record<string, RawTicker>) : [];
     const nextCoins = got.length > 0 ? [...got, ...extraCoins] : got;
     if (nextCoins.length > 0) set({ coins: nextCoins, readAt: performance.now(), refreshing: false, refreshFailed: false });
@@ -167,7 +172,7 @@ export async function startWorld() {
   if (started) return;
   started = true;
   const [markets, tickers, positions, orders, balances, tier, status] = await Promise.all(
-    ['markets', 'tickers', 'positions', 'orders/open', 'balances', 'fee-tier', 'status'].map(read),
+    ['markets', 'tickers', 'positions', 'orders/open', 'balances', 'fee-tier', 'status'].map(readVenue),
   );
   rawMarkets = (markets?.value as RawMarket[]) ?? [];
   const rows = (balances?.value as { asset: string; free: string }[]) ?? [];
@@ -203,12 +208,26 @@ export async function startWorld() {
     set({ coins: [...real, ...full.coins], orders: [...world.orders, ...full.orders] });
   }
   for (const coin of real) {
-    const candles = await read(`candles?interval=1h&limit=240&symbol=${coin.perp ?? coin.spot}`);
-    const closes = ((candles?.value as { closePrice: string }[]) ?? [])
+    await whenShown();
+    const candles = await readVenue(`candles?interval=1h&limit=240&symbol=${coin.perp ?? coin.spot}`);
+    const bars = ((candles?.value as DayBars['bars']) ?? []).slice(-25);
+    const closes = bars
       .slice(-24)
       .map((c) => dec(c.closePrice))
       .filter((v): v is Scaled => v !== null);
-    if (closes.length > 1) set({ lines: { ...world.lines, [coin.coin]: closes } });
+    if (closes.length > 1)
+      set({
+        lines: { ...world.lines, [coin.coin]: closes },
+        days: {
+          ...world.days,
+          [coin.coin]: {
+            bars,
+            asOf: typeof candles?.asOf === 'string' ? candles.asOf : undefined,
+            readAt: performance.now(),
+            test: candles?.test === true,
+          },
+        },
+      });
   }
 }
 

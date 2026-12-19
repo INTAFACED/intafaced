@@ -18,6 +18,7 @@ import {
 import { areaOf, search, type Result } from './search';
 import { TRIAL } from './trial';
 import { getMine, keepSearch, setMine, suggestWord, used, pinOf } from './mine';
+import { isShown } from './shown';
 import { getWorld, readPrices } from './store';
 import { needsAmount, planOf, type Outcome, type Plan } from './plan';
 
@@ -246,6 +247,7 @@ const remember = () => {
     returnTo = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
 };
 
+const STALE_ON_OPEN_MS = 25_000;
 export const KEEP_SEARCH_MS = 90_000;
 let keptSearch: { query: string; at: number | null; grown: boolean; closedAt: number } | null = null;
 
@@ -257,7 +259,7 @@ export function openBox(typed = '', view?: View) {
   keptSearch = null;
   const query = kept ? kept.query : typed;
   const context = ui.open ? ui.context : thingOnPage();
-  if (performance.now() - getWorld().readAt > 25_000) void refreshPrices();
+  if (performance.now() - getWorld().readAt > STALE_ON_OPEN_MS) void refreshPrices();
   if (portalEl) {
     portalEl.dataset.open = 'true';
     portalEl.inert = false;
@@ -628,6 +630,7 @@ export function beginWait(): () => void {
 }
 
 export function refreshPrices(): Promise<void> {
+  if (!isShown()) return Promise.resolve();
   const end = beginWait();
   return readPrices().finally(end);
 }
@@ -707,6 +710,15 @@ function navigateAndClose(href: string) {
   }
 }
 
+function told(said: string | null | Promise<string>): string | null {
+  if (!(said instanceof Promise)) return said;
+  void said.then(
+    (text) => say(text),
+    () => sayError('Nothing was copied', 'This browser refused the clipboard.'),
+  );
+  return null;
+}
+
 export function doAction(action: string, t: Thing) {
   const a = actionById(action);
   if (!a) return;
@@ -717,7 +729,7 @@ export function doAction(action: string, t: Thing) {
     return;
   }
   if ('run' in a && a.run) {
-    const said = a.run(t);
+    const said = told(a.run(t));
     if (!ui.open) {
       if (said && !(action === 'pin' && location.pathname === '/home')) say(said);
     } else {
@@ -739,7 +751,7 @@ export function runInlineAction(action: string, t: Thing) {
     return;
   }
   if ('run' in a && a.run) {
-    const said = a.run(t);
+    const said = told(a.run(t));
     if (ui.menu) setUi({ menu: null });
     if (said && !(action === 'pin' && location.pathname === '/home')) say(said);
   }

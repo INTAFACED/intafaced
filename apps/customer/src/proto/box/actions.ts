@@ -126,6 +126,7 @@ type Base = {
   room?: string;
   name: (t: Thing) => string;
   hint?: string;
+  chord?: string;
   when: (t: Thing) => boolean;
 };
 
@@ -142,7 +143,7 @@ export type PlainAction = Base & {
   touches: 'nothing';
 } & (
     | { go: (t: Thing) => string; run?: never; form?: never }
-    | { run: (t: Thing) => string | null; go?: never; form?: never }
+    | { run: (t: Thing) => string | null | Promise<string>; go?: never; form?: never }
     | { form: (t: Thing) => Extract<FormSpec, { form: 'alert' }>; run?: never; go?: never }
   );
 
@@ -157,6 +158,11 @@ const deskOf = (t: Thing): string | null => {
 const defaultConvertTarget = (from: string): string => {
   if (from === 'USDC') return getWorld().coins[0]?.coin ?? 'BTC';
   return 'USDC';
+};
+
+const priceToCopy = (t: Thing): string | null => {
+  const coin = coinOfThing(t);
+  return getWorld().coins.find((c) => c.coin === coin)?.last ?? (t.kind === 'position' ? (positionFor(t)?.markPrice ?? null) : null);
 };
 
 let star: ((coin: string) => void) | null = null;
@@ -329,6 +335,23 @@ export const ACTIONS: readonly Action[] = [
     name: () => (location.pathname.startsWith(DESK_PATH) ? 'Show it on this chart' : 'Open on Pro Desk'),
     when: (t) => deskOf(t) !== null,
     go: (t) => deskOf(t)!,
+  },
+  {
+    id: 'copy-price',
+    title: 'Copy price',
+    on: ['coin', 'position'],
+    words: 'copy price clipboard number',
+    icon: 'layers',
+    chord: 'C',
+    movesMoney: false,
+    touches: 'nothing',
+    name: () => 'Copy price',
+    when: (t) => priceToCopy(t) !== null,
+    run: async (t) => {
+      const price = priceToCopy(t)!;
+      await navigator.clipboard.writeText(price);
+      return `Copied ${price}`;
+    },
   },
   {
     id: 'watch',
