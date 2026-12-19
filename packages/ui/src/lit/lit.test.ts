@@ -349,6 +349,7 @@ describe('lit fonts are self-hosted and named as the roles name them', () => {
       }
     }
   });
+  // Catches: the desk's font file lost or trimmed, so every price falls back to the system's face without an error anywhere.
   it('draws the desk in the whole of Inter, with the small marks Inter lacks, and its charts in a copy of the same face', () => {
     const faces = [...fonts.matchAll(/@font-face\s*{([^}]*)}/g)].map((m) => m[1] ?? '');
     const of = (family: string) => faces.filter((f) => f.includes(`font-family: '${family}'`));

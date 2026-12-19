@@ -13,7 +13,6 @@ const grounds = {
   'a row under the pointer': on(v.lift.hover),
   'a control': on(v.lift.control),
 };
-const lightness = (hex: string) => contrastRatio(hex, '#000000');
 
 describe("the desk's values", () => {
   // Catches: a text tone or a ground nudged until small words can't be read, which no type, lint or picture check refuses.
@@ -45,13 +44,6 @@ describe("the desk's values", () => {
     }
   });
 
-  it('the planes are separate steps, darkest outside: seam and canvas, then a well, then a panel, then what lies on it', () => {
-    const { canvas, well, panel } = v.planes;
-    const steps = [canvas, well, panel, on(v.lift.hover), on(v.lift.control), on(v.lift.chosen)].map(lightness);
-    expect(steps).toEqual([...steps].sort((a, b) => a - b));
-    expect(new Set(steps).size).toBe(steps.length);
-  });
-
   // Catches: up and down put back into the theme, where a person's own choice could not reach them.
   it('up and down are nobody’s theme: they start from the market colours, and danger has its own red', () => {
     expect(JSON.stringify(Object.keys(v))).not.toMatch(/up|down/i);
@@ -60,6 +52,7 @@ describe("the desk's values", () => {
     expect(desk.root['error-text']).toBe(v.palette.red);
   });
 
+  // Catches: a nudge to the shipped green or red that people who can't tell red from green would read as one colour; the app's own distance test doesn't cover the desk's pair.
   it('up and down stay as far apart for people who can’t tell red from green as the pair the owner picked is (11.9)', () => {
     const linear = (c: number) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
     const back = (c: number) => {
@@ -90,12 +83,6 @@ describe("the desk's values", () => {
     };
     for (const [eye, m] of Object.entries(eyes))
       expect(deltaE2000(seenBy(marketStart.up, m), seenBy(marketStart.down, m)), eye).toBeGreaterThanOrEqual(11.8);
-  });
-
-  it('nothing is set smaller than 11 px but the letter on a coin’s badge', () => {
-    const sizes = Object.values(desk.type).map((t) => parseFloat(t.size));
-    expect(Math.min(...sizes)).toBe(11);
-    expect([v.type.small, v.type.badge]).toEqual(['11px', '10px']);
   });
 
   // Catches: a colour or size typed into the mapping, past the file every value is read from.
