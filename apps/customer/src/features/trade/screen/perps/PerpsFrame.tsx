@@ -1,5 +1,6 @@
 import { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
+import { useAppProduct } from '@intafaced/ui/app/product';
 import { Button, Segmented, ToastProvider } from '@intafaced/ui/lit';
 import { RoomFrame } from '@intafaced/ui/lit/templates';
 import type { DeskLinkContext, DeskPanel, DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
@@ -8,7 +9,7 @@ import { useRunning } from '../../../../shared/running';
 import { useSyncedCharts, type SyncChartHost } from '../../../../shared/chart-sync';
 import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { navigate, useLocation } from '../../../../app/location';
-import { useEventListener, useMediaQuery, useWhenSet } from '../../../../shared/outside';
+import { useEventListener, useWhenSet } from '../../../../shared/outside';
 import { useVenueOrdersTitle } from '../../orders/venue-orders-address';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import type { ChartInterval } from '../chart/candles';
@@ -58,7 +59,7 @@ import {
   type PhoneTab,
 } from './layouts';
 import { Node, usePanelBoxes } from './frame/DeskGrid';
-import { WIDE, fitToWindow, noticesBelowHead } from './frame/frame-fit';
+import { fitToWindow, noticesBelowHead } from './frame/frame-fit';
 import { layoutKey, panelKey, type Keyed } from './frame/frame-keys';
 import { LayoutPanel } from './frame/LayoutPanel';
 import { LayoutTabs } from './frame/LayoutTabs';
@@ -122,7 +123,7 @@ export function PerpsFrame(parts: DeskParts) {
   const [positionsAsked] = useState(() => place === 'positions');
   const withPositions =
     positionsAsked && !shown.panels.some((panel) => panel.type === 'positions') ? addPanel(shown, 'positions', deskMarket) : shown;
-  const wide = useMediaQuery(WIDE);
+  const wide = useAppProduct() === 'desktop';
   const phoneChart = !wide && parts.kind === 'perpetual' && place === null && !ordersPlace ? phoneChartOf(withPositions, deskMarket) : null;
   const desk = phoneChart?.desk ?? withPositions;
   useWhenSet<PerpPanelType>(place === 'journal' || place === 'whos-trading' || place === 'scanner' ? PLACE_PANEL[place] : null, (wanted) =>

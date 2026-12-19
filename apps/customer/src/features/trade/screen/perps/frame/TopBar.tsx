@@ -1,8 +1,8 @@
 import { useCallback, useState, useSyncExternalStore } from 'react';
+import { useAppProduct } from '@intafaced/ui/app/product';
 import { Minimize } from 'lucide-react';
 import { Button } from '@intafaced/ui/lit';
 import { barSlot } from '../../../../../shared/bar-slots';
-import { useMediaQuery } from '../../../../../shared/outside';
 import type { DeskParts } from '../../futures/VenueFuturesDesk';
 import { perpsCopy } from '../copy';
 import { DeskSettingsKey } from '../DeskSettings';
@@ -10,7 +10,6 @@ import { DeskNews } from '../DeskNews';
 import { useNewsUnseen } from '../desk-news';
 import { DeskIcon } from '../desk-icons';
 import { usePopover } from '../popover';
-import { WIDE } from './frame-fit';
 
 export function TopBar({
   parts,
@@ -34,7 +33,7 @@ export function TopBar({
   layer: React.RefObject<HTMLDivElement | null>;
 }) {
   const { t } = perpsCopy.useCopy();
-  const wide = useMediaQuery(WIDE);
+  const wide = useAppProduct() === 'desktop';
   const [more, setMore] = useState(false);
   const [newsOpen, setNewsOpen] = useState(false);
   const newsUnseen = useNewsUnseen();

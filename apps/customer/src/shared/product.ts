@@ -1,23 +1,21 @@
 import { useSyncExternalStore } from 'react';
+import { appProductNow, watchAppProduct, type AppProduct } from '@intafaced/ui/app/product';
 import { barSlotsNow, watchBarSlots } from './bar-slots';
 
-export type Product = 'desk' | 'desktop' | 'phone';
+export type Product = 'desk' | AppProduct;
 
-const desktop = () => window.matchMedia('(min-width: 1024px)');
-
-const productNow = (): Product => (barSlotsNow() ? 'desk' : desktop().matches ? 'desktop' : 'phone');
+const productNow = (): Product => (barSlotsNow() ? 'desk' : appProductNow());
 
 function watchProduct(changed: () => void): () => void {
-  const width = desktop();
-  width.addEventListener('change', changed);
+  const stopApp = watchAppProduct(changed);
   const stopSlots = watchBarSlots(changed);
   return () => {
-    width.removeEventListener('change', changed);
+    stopApp();
     stopSlots();
   };
 }
 
-export const useProduct = (): Product => useSyncExternalStore(watchProduct, productNow, () => 'phone');
+export const useProduct = (): Product => useSyncExternalStore(watchProduct, productNow, () => 'desktop');
 
 export function keepProductOnRoot(): () => void {
   const mark = () => document.documentElement.setAttribute('data-product', productNow());

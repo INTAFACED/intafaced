@@ -1,6 +1,7 @@
 import { useBalance, useDeskView } from './desk-view';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useAppProduct } from '@intafaced/ui/app/product';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { Sheet, Table, TextField, type Column, type SortState } from '@intafaced/ui/lit/templates';
 import { fmtAmount, fmtPct, fmtPrice } from '../../../../data';
@@ -71,8 +72,6 @@ import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
 import { useDeskPlace } from '../perps/places';
 import { usePanelKeys } from '../perps/panel-keys';
 import { usePanelMarket } from '../perps/panel-market';
-import { WIDE } from '../perps/frame/frame-fit';
-import { useMediaQuery } from '../../../../shared/outside';
 import type { TicketFill } from './VenueTicket';
 import { isVenueOrderStatus, VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
 
@@ -188,7 +187,7 @@ export function Blotter({
   const shownOrders = onMarket(account.openOrders.data, narrowed?.symbol);
   const v = venueCopy.useCopy().t;
   const headKeys = usePanelKeys();
-  const docked = useMediaQuery(WIDE);
+  const docked = useAppProduct() === 'desktop';
   const venuesKey = desk.allVenues ? (
     <Button
       tone="bare"

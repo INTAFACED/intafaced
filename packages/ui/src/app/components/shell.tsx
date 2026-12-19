@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { Icon, type IconName } from './icon.js';
 import { Key } from './key.js';
+import { useAppProduct } from '../product.js';
 import { PhoneBack, PhoneTitle, type PhoneBar } from './layout.js';
 
 export type AppTab = 'home' | 'trade' | 'money' | 'account';
@@ -255,6 +256,7 @@ export function Shell({
   sheet?: ReactNode;
   children: ReactNode;
 }) {
+  const product = useAppProduct();
   const [searching, setSearching] = useState(false);
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -283,40 +285,43 @@ export function Shell({
         onKeyDown={onKey}
         tabIndex={-1}
       >
-        <DesktopBar
-          tab={tab}
-          links={links}
-          search={
-            <button type="button" className="app-search" onClick={() => setSearching(true)}>
-              <Icon name="search" small />
-              Search markets and screens
-              <kbd>Ctrl K</kbd>
-            </button>
-          }
-          bell={bell}
-          account={avatar}
-        />
-        <PhoneTopBar
-          title={title}
-          search={(titled) =>
-            titled ? (
-              <button type="button" className="app-iconkey" aria-label="Search" onClick={() => setSearching(true)}>
-                <Icon name="search" />
-              </button>
-            ) : (
+        {product === 'desktop' ? (
+          <DesktopBar
+            tab={tab}
+            links={links}
+            search={
               <button type="button" className="app-search" onClick={() => setSearching(true)}>
                 <Icon name="search" small />
-                Search
+                Search markets and screens
+                <kbd>Ctrl K</kbd>
               </button>
-            )
-          }
-          bell={bell}
-          account={avatar}
-        />
+            }
+            bell={bell}
+            account={avatar}
+          />
+        ) : (
+          <PhoneTopBar
+            title={title}
+            search={(titled) =>
+              titled ? (
+                <button type="button" className="app-iconkey" aria-label="Search" onClick={() => setSearching(true)}>
+                  <Icon name="search" />
+                </button>
+              ) : (
+                <button type="button" className="app-search" onClick={() => setSearching(true)}>
+                  <Icon name="search" small />
+                  Search
+                </button>
+              )
+            }
+            bell={bell}
+            account={avatar}
+          />
+        )}{' '}
         <main id="main" tabIndex={-1} className="app-main">
           {children}
         </main>
-        <TabBar tab={tab} links={links} />
+        {product === 'phone' && <TabBar tab={tab} links={links} />}
         {sheet}
         {searching && <Palette items={palette} onClose={() => setSearching(false)} />}
       </div>

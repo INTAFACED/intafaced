@@ -1,6 +1,6 @@
 import type { VenueFill } from '@intafaced/contracts/trade-venue-door';
 import type { Trade } from '@intafaced/exchange-contract/schemas';
-import { Fail, Icon, Note, Row, Rows, Skel } from '@intafaced/ui/app';
+import { Fail, Icon, Note, Row, Rows, Skel, OnlyOn } from '@intafaced/ui/app';
 import { coinCopy } from './copy';
 import type { CoinAccount } from './coin-account';
 import { add, Amount, dec, FILLS_PAGE, marketName, Money, num, PAR_ASSETS, str, useFills, usePreferences } from './deps';
@@ -101,9 +101,9 @@ function FillRow({ fill, asset }: { fill: VenueFill; asset: string }) {
       sub={
         <>
           {dayAndTime(Date.parse(fill.filledAt), timeZone)}
-          <span className="app-only-l">
-            {t(', {amount} {asset} at {price}', { amount: num.coin(fill.amount), asset, price: num.price(fill.price) })}
-          </span>
+          <OnlyOn on="desktop">
+            <span>{t(', {amount} {asset} at {price}', { amount: num.coin(fill.amount), asset, price: num.price(fill.price) })}</span>
+          </OnlyOn>
         </>
       }
       value={

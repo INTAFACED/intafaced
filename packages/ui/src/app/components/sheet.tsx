@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { OnlyOn } from '../product.js';
 import { amountText, scaled, typeKey, type PadKey } from '../amount.js';
 import { ChipGroup } from './chip-group.js';
 import { Seg } from './controls.js';
@@ -217,7 +218,9 @@ export function MoveMoneyForm({
       <div className="app-entry" data-over={over || undefined}>
         <div className="app-entry__amount app-num" aria-label="Amount" aria-live="polite">
           <span data-typed="">{typed}</span>
-          <span className="app-entry__caret app-only-laptop" aria-hidden="true" />
+          <OnlyOn on="desktop">
+            <span className="app-entry__caret" aria-hidden="true" />
+          </OnlyOn>
           <span className="app-entry__cur">{currency}</span>
         </div>
         {from.available !== undefined && (

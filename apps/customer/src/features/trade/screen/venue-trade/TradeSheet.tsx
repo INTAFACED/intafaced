@@ -1,4 +1,5 @@
 import { useId, useRef, type ReactNode } from 'react';
+import { appProductNow } from '@intafaced/ui/app/product';
 import { Icon, Key } from '@intafaced/ui/app';
 import { useModalDialog } from '../../../../shared/modal-dialog';
 import { useWhenSet } from '../../../../shared/outside';
@@ -36,7 +37,7 @@ export function TradeSheet({
   useWhenSet(step, () => {
     const sheet = ref.current;
     if (!sheet) return;
-    const typed = step === 'form' && window.matchMedia('(min-width: 1024px)').matches ? sheet.querySelector('input') : null;
+    const typed = step === 'form' && appProductNow() === 'desktop' ? sheet.querySelector('input') : null;
     const named = focusId ? document.getElementById(focusId) : null;
     (named ?? typed ?? document.getElementById(titleId))?.focus();
   });

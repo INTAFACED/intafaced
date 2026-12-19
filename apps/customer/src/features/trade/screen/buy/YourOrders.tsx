@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { Icon, Key, Rows, StatusWord, Table, Tag, type TableColumn } from '@intafaced/ui/app';
+import { Icon, Key, Rows, StatusWord, Table, Tag, type TableColumn, OnlyOn } from '@intafaced/ui/app';
 import { ORDERS_HREF } from './BuyCard';
 import { buyCopy } from './copy';
 import { defaultPoller, refusalCopy, type Loadable, num, marketName } from '../../../../data';
@@ -278,47 +278,51 @@ function OrdersPanel() {
         <SheetState kind="empty" title={t('Orders empty title')} body={t('Orders empty body')} />
       ) : (
         <>
-          <div className="app-only-p">
-            <Rows label={t('Your orders')}>
-              {rows.map((order) => (
-                <li key={order.id}>
-                  <div className="app-row">
-                    <span className="app-row__lead">
-                      <Icon name={order.side === 'sell' ? 'withdraw' : 'deposit'} />
-                    </span>
-                    <a className="app-row__main" href={ORDERS_HREF}>
-                      <span className="app-row__name">
-                        {sideWord(order)} {num.exact(order.amount)} {baseOf(order.symbol)}
+          <OnlyOn on="phone">
+            <div>
+              <Rows label={t('Your orders')}>
+                {rows.map((order) => (
+                  <li key={order.id}>
+                    <div className="app-row">
+                      <span className="app-row__lead">
+                        <Icon name={order.side === 'sell' ? 'withdraw' : 'deposit'} />
                       </span>
-                      <span className="app-row__sub">
-                        {marketName(order.symbol)} · {stamp(order.timestamp, timeZone)}
-                      </span>
-                    </a>
-                    <span className="app-row__end">{cancelKey(order) ?? stateWord(order)}</span>
-                  </div>
-                </li>
-              ))}
-            </Rows>
-          </div>
-          <div className="app-only-l">
-            <Table
-              label={t('Your orders')}
-              columns={columns}
-              rows={rows.map((order) => ({
-                id: order.id,
-                onPress: () => navigate(ORDERS_HREF),
-                cells: {
-                  time: <span className="app-t2">{stamp(order.timestamp, timeZone)}</span>,
-                  market: marketName(order.symbol),
-                  side: <Tag>{sideWord(order)}</Tag>,
-                  amount: `${num.exact(order.amount)} ${baseOf(order.symbol)}`,
-                  filled: num.exact(order.filled),
-                  status: stateWord(order),
-                  action: cancelKey(order) ?? '—',
-                },
-              }))}
-            />
-          </div>
+                      <a className="app-row__main" href={ORDERS_HREF}>
+                        <span className="app-row__name">
+                          {sideWord(order)} {num.exact(order.amount)} {baseOf(order.symbol)}
+                        </span>
+                        <span className="app-row__sub">
+                          {marketName(order.symbol)} · {stamp(order.timestamp, timeZone)}
+                        </span>
+                      </a>
+                      <span className="app-row__end">{cancelKey(order) ?? stateWord(order)}</span>
+                    </div>
+                  </li>
+                ))}
+              </Rows>
+            </div>
+          </OnlyOn>
+          <OnlyOn on="desktop">
+            <div>
+              <Table
+                label={t('Your orders')}
+                columns={columns}
+                rows={rows.map((order) => ({
+                  id: order.id,
+                  onPress: () => navigate(ORDERS_HREF),
+                  cells: {
+                    time: <span className="app-t2">{stamp(order.timestamp, timeZone)}</span>,
+                    market: marketName(order.symbol),
+                    side: <Tag>{sideWord(order)}</Tag>,
+                    amount: `${num.exact(order.amount)} ${baseOf(order.symbol)}`,
+                    filled: num.exact(order.filled),
+                    status: stateWord(order),
+                    action: cancelKey(order) ?? '—',
+                  },
+                }))}
+              />
+            </div>
+          </OnlyOn>
         </>
       )}
       {checking.length > 0 ? (

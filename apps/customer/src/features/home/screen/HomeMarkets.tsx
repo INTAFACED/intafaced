@@ -1,6 +1,6 @@
 import { drawsSpark, MarketSpark } from '../../../shared/MarketSpark';
 import { useState } from 'react';
-import { ChipGroup, Coin, Note, Row, Rows, Skel } from '@intafaced/ui/app';
+import { ChipGroup, Coin, Note, Row, Rows, Skel, useAppProduct } from '@intafaced/ui/app';
 import { assetName, homeCopy } from './copy';
 import { commandCopy } from './command-copy';
 import {
@@ -48,7 +48,8 @@ export function HomeMarkets({
   const home = homeCopy.useCopy();
   const [chosen, setChosen] = useState<View | null>(null);
   const view: View = chosen ?? (moving.gainers.length > 0 ? 'gainers' : 'volume');
-  const rows = moving[view].slice(0, tall ? ROWS + 3 : ROWS);
+  const desktop = useAppProduct() === 'desktop';
+  const rows = moving[view].slice(0, tall && desktop ? ROWS + 3 : ROWS);
   const main = useLaunchVenue()?.venue.displayName ?? '';
   const shared = sharedNames(rows.map((item) => item.symbol));
   const symbols = rows.map((item) => item.symbol);
@@ -89,13 +90,13 @@ export function HomeMarkets({
         <Note name={view === 'gainers' ? t('No gainers') : view === 'losers' ? t('No losers') : t('No markets yet')} />
       ) : (
         <Rows label={t('What’s moving')}>
-          {rows.map((item, index) => {
+          {rows.map((item) => {
             const ticker = tickers.status === 'ready' ? tickers.data[item.symbol] : undefined;
             const trend = trendOf(ticker?.changePct24h);
             const venueRow = venue.status === 'ready' ? venue.data[item.symbol] : undefined;
             const line = source === 'venue' ? venueRow?.closes : points[item.symbol];
             return (
-              <li key={item.symbol} className={index < ROWS ? undefined : 'app-only-l'} data-market={item.symbol}>
+              <li key={item.symbol} data-market={item.symbol}>
                 <Row
                   href={item.perp ? `/trade/futures/${encodeURIComponent(item.symbol)}` : coinHref(item.base)}
                   lead={<Coin asset={item.base} />}

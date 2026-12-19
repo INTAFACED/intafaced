@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { SUPPORT_KB_SEARCH_CLICK } from '@intafaced/contracts/support-customer-procedures';
-import { BentoGrid, BentoTile, ChipGroup, DeadEnd, HelpSearch, Icon, Key, Panel, PhoneHead, Row, Rows } from '@intafaced/ui/app';
+import { BentoGrid, BentoTile, ChipGroup, DeadEnd, HelpSearch, Icon, Key, Panel, PhoneHead, Row, Rows, OnlyOn } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
@@ -160,27 +160,37 @@ function TopicTile({ topic, answers }: { topic: Topic; answers: readonly Answer[
             {topic.name}
           </span>
           {line && (
-            <span className="app-topic__sub app-only-p" lang={lineLanguage}>
-              {line}
-            </span>
+            <OnlyOn on="phone">
+              <span className="app-topic__sub" lang={lineLanguage}>
+                {line}
+              </span>
+            </OnlyOn>
           )}
         </span>
-        <span className="app-topic__n app-only-l">
-          {count}
-          {line && <span lang={lineLanguage}> · {line}</span>}
-        </span>
-        <span className="app-topic__n app-only-p">{answers.length}</span>
-        <span className="app-row__chev app-only-p">
-          <Icon name="chev" small />
-        </span>
-        {answers.length > 0 && (
-          <span className="app-topic__tops app-only-l">
-            {answers.slice(0, TOPIC_ANSWERS_SHOWN).map((answer) => (
-              <span key={answer.article.id} lang={answer.language}>
-                {answer.title ?? t('answerUntitled')}
-              </span>
-            ))}
+        <OnlyOn on="desktop">
+          <span className="app-topic__n">
+            {count}
+            {line && <span lang={lineLanguage}> · {line}</span>}
           </span>
+        </OnlyOn>
+        <OnlyOn on="phone">
+          <span className="app-topic__n">{answers.length}</span>
+        </OnlyOn>
+        <OnlyOn on="phone">
+          <span className="app-row__chev">
+            <Icon name="chev" small />
+          </span>
+        </OnlyOn>
+        {answers.length > 0 && (
+          <OnlyOn on="desktop">
+            <span className="app-topic__tops">
+              {answers.slice(0, TOPIC_ANSWERS_SHOWN).map((answer) => (
+                <span key={answer.article.id} lang={answer.language}>
+                  {answer.title ?? t('answerUntitled')}
+                </span>
+              ))}
+            </span>
+          </OnlyOn>
         )}
       </a>
     </li>
@@ -316,7 +326,9 @@ export function HelpBrowse({ topic }: { topic?: (reads: HelpReads) => ReactNode 
         />
       )}
       {!off && <AskAPerson query={query} found={!missed} />}
-      <div className="app-helphead__figs app-only-l">{figures}</div>
+      <OnlyOn on="desktop">
+        <div className="app-helphead__figs">{figures}</div>
+      </OnlyOn>
       {!off && (
         <div className="app-helphead__chips">
           <ChipGroup

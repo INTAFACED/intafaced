@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
+import { useAppProduct } from '../product.js';
 
-export type TableColumn<C extends string> = { id: C; label: ReactNode; start?: boolean; laptopOnly?: boolean };
+export type TableColumn<C extends string> = { id: C; label: ReactNode; start?: boolean; desktopOnly?: boolean };
 
-const columnClass = (c: { start?: boolean; laptopOnly?: boolean }) =>
-  [c.start ? 'app-table__l' : '', c.laptopOnly ? 'app-hide-p' : ''].filter(Boolean).join(' ') || undefined;
+const columnClass = (c: { start?: boolean }) => (c.start ? 'app-table__l' : undefined);
 export type TableRow<C extends string> = { id: string; cells: Record<C, ReactNode>; onPress?: () => void; chosen?: boolean };
 
 export function Table<C extends string>({
-  columns,
+  columns: every,
   rows,
   label,
 }: {
@@ -15,6 +15,8 @@ export function Table<C extends string>({
   rows: readonly TableRow<C>[];
   label: string;
 }) {
+  const product = useAppProduct();
+  const columns = every.filter((c) => !c.desktopOnly || product === 'desktop');
   return (
     <table className="app-table" aria-label={label}>
       <thead>

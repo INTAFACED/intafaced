@@ -1,4 +1,5 @@
 import { createContext, useContext, useLayoutEffect, type ReactNode } from 'react';
+import { OnlyOn, useAppProduct, type AppProduct } from '../product.js';
 
 type Back = { href: string; label: string };
 export type PhoneBar = { title: ReactNode; back?: Back };
@@ -15,7 +16,6 @@ export function BackBesideSearch() {
 }
 
 export type Span = 3 | 4 | 5 | 6 | 7 | 8 | 12;
-const only = (on: 'phone' | 'laptop' | undefined) => (on === 'phone' ? ' app-only-p' : on === 'laptop' ? ' app-only-l' : '');
 
 export function Grid({ children, label }: { children: ReactNode; label?: string }) {
   return (
@@ -34,9 +34,11 @@ export function Col({
   span?: Span;
   stack?: boolean | 'col';
   children: ReactNode;
-  on?: 'phone' | 'laptop';
+  on?: AppProduct;
 }) {
-  const cls = `app-c${span}${stack ? ' app-stack' : ''}${stack === 'col' ? ' app-stack--col' : ''}${only(on)}`;
+  const product = useAppProduct();
+  if (on !== undefined && on !== product) return null;
+  const cls = `app-c${span}${stack ? ' app-stack' : ''}${stack === 'col' ? ' app-stack--col' : ''}`;
   return <div className={cls}>{children}</div>;
 }
 
@@ -69,21 +71,23 @@ export function PageHead({
   return (
     <>
       <PhoneHead title={phoneTitle} />
-      <div className="app-c12 app-pagehead app-only-l">
-        <h1 className="app-title">{title}</h1>
-        {words !== undefined && <span className="app-label app-t2">{words}</span>}
-        {aside !== undefined && <span className="app-label app-t3">{aside}</span>}
-        {tag}
-      </div>
+      <OnlyOn on="desktop">
+        <div className="app-c12 app-pagehead">
+          <h1 className="app-title">{title}</h1>
+          {words !== undefined && <span className="app-label app-t2">{words}</span>}
+          {aside !== undefined && <span className="app-label app-t3">{aside}</span>}
+          {tag}
+        </div>
+      </OnlyOn>
       {lede !== undefined && <Lede>{lede}</Lede>}
     </>
   );
 }
 
 export function Lede({ children }: { children: ReactNode }) {
-  return <p className="app-lede app-only-p">{children}</p>;
-}
-
-export function OnlyOn({ on, children }: { on: 'phone' | 'laptop'; children: ReactNode }) {
-  return <div className={only(on).trim()}>{children}</div>;
+  return (
+    <OnlyOn on="phone">
+      <p className="app-lede">{children}</p>
+    </OnlyOn>
+  );
 }

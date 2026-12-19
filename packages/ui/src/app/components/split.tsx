@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { OnlyOn } from '../product.js';
 
 export type SplitPart = { id: string; name: ReactNode; share: number; figure?: ReactNode; shareText: string };
 
@@ -15,7 +16,11 @@ export function Split({ parts, label }: { parts: readonly SplitPart[]; label: st
           <li key={p.id} data-split={p.id} data-group={p.id}>
             <i aria-hidden="true" />
             {p.name}
-            {p.figure !== undefined && <b className="app-num app-mask app-only-l">{p.figure}</b>}
+            {p.figure !== undefined && (
+              <OnlyOn on="desktop">
+                <b className="app-num app-mask">{p.figure}</b>
+              </OnlyOn>
+            )}
             <span className="app-num">{p.shareText}</span>
           </li>
         ))}

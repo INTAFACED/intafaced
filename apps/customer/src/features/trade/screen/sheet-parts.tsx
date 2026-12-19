@@ -1,5 +1,5 @@
 import { useId, useRef, type ReactNode } from 'react';
-import { ChipGroup, Fail, Icon, Key, Note, Row, Seg, Skel, TextField, type IconName } from '@intafaced/ui/app';
+import { ChipGroup, Fail, Icon, Key, Note, Row, Seg, Skel, TextField, type IconName, OnlyOn, useAppProduct } from '@intafaced/ui/app';
 import { navigate } from '../../../app/location';
 import { isHiddenPath } from '../../../app/feature-registry';
 import { useModalDialog } from '../../../shared/modal-dialog';
@@ -172,20 +172,21 @@ export type SheetLine = {
   testId?: string;
   line?: string;
   total?: boolean;
-  laptop?: boolean;
+  desktop?: boolean;
 };
 
 export function SheetLines({ lines, label, marks }: { lines: readonly (SheetLine | null | false)[]; label?: string; marks?: Marks }) {
+  const product = useAppProduct();
   return (
     <dl className="app-lines" aria-label={label} {...marks}>
       {lines
-        .filter((l): l is SheetLine => Boolean(l))
+        .filter((l): l is SheetLine => Boolean(l) && (product === 'desktop' || !(l as SheetLine).desktop))
         .map((l, i) => (
           <div
             key={l.line ?? i}
             data-slot="key-value-row"
             data-total={l.total || undefined}
-            className={[l.total ? 'app-lines__tot' : '', l.laptop ? 'app-only-l' : ''].filter(Boolean).join(' ') || undefined}
+            className={l.total ? 'app-lines__tot' : undefined}
           >
             <dt>{l.label}</dt>
             <dd data-testid={l.testId} data-line={l.line}>
@@ -338,18 +339,20 @@ export function AmountPad({
   deleteLabel: string;
 }) {
   return (
-    <div className="app-pad app-only-p" role="group" aria-label={label}>
-      {PAD.map((k) => (
-        <Key
-          key={k}
-          variant="quiet"
-          aria-label={k === 'back' ? deleteLabel : undefined}
-          onClick={() => onKey((typed) => (k === 'back' ? typed.slice(0, -1) : `${typed === '0' && k !== '.' ? '' : typed}${k}`))}
-        >
-          {k === 'back' ? '⌫' : k}
-        </Key>
-      ))}
-    </div>
+    <OnlyOn on="phone">
+      <div className="app-pad" role="group" aria-label={label}>
+        {PAD.map((k) => (
+          <Key
+            key={k}
+            variant="quiet"
+            aria-label={k === 'back' ? deleteLabel : undefined}
+            onClick={() => onKey((typed) => (k === 'back' ? typed.slice(0, -1) : `${typed === '0' && k !== '.' ? '' : typed}${k}`))}
+          >
+            {k === 'back' ? '⌫' : k}
+          </Key>
+        ))}
+      </div>
+    </OnlyOn>
   );
 }
 

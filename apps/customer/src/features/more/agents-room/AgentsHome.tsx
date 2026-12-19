@@ -167,15 +167,17 @@ function Hero({ fleet: { agents, refusedCalls } }: { fleet: Fleet }) {
           <p className="app-title">{t('emptyTitle')}</p>
           <p className="app-balance__when">{t('emptyBody')}</p>
         </div>
-        <OnlyOn on="laptop">
-          <div className="app-agenthero__words">
-            <Figures
-              items={[
-                { label: t('neverDo'), value: t('neverDoValue') },
-                { label: t('whoSets'), value: t('whoSetsValue') },
-                { label: t('howStop'), value: t('howStopValue') },
-              ]}
-            />
+        <OnlyOn on="desktop">
+          <div>
+            <div className="app-agenthero__words">
+              <Figures
+                items={[
+                  { label: t('neverDo'), value: t('neverDoValue') },
+                  { label: t('whoSets'), value: t('whoSetsValue') },
+                  { label: t('howStop'), value: t('howStopValue') },
+                ]}
+              />
+            </div>
           </div>
         </OnlyOn>
       </>
@@ -307,71 +309,75 @@ function YourAgents({ agents }: { agents: readonly FleetAgent[] }) {
   return (
     <>
       <OnlyOn on="phone">
-        <Rows label={t('heroLabel')}>
-          {agents.map((agent) => (
-            <li key={agent.id}>
-              <Row
-                href={`/agents/${agent.id}`}
-                lead={<Icon name={templateIcon(agent.template)} small />}
-                name={nameOf(agent)}
-                sub={[nameOf({ ...agent, name: '' }), markets(agent)].filter(Boolean).join(' · ')}
-                value={<span className={made(agent, 'today').tone}>{made(agent, 'today').text}</span>}
-                note={status(agent)}
-                chevron
-              />
-            </li>
-          ))}
-        </Rows>
+        <div>
+          <Rows label={t('heroLabel')}>
+            {agents.map((agent) => (
+              <li key={agent.id}>
+                <Row
+                  href={`/agents/${agent.id}`}
+                  lead={<Icon name={templateIcon(agent.template)} small />}
+                  name={nameOf(agent)}
+                  sub={[nameOf({ ...agent, name: '' }), markets(agent)].filter(Boolean).join(' · ')}
+                  value={<span className={made(agent, 'today').tone}>{made(agent, 'today').text}</span>}
+                  note={status(agent)}
+                  chevron
+                />
+              </li>
+            ))}
+          </Rows>
+        </div>
       </OnlyOn>
-      <OnlyOn on="laptop">
-        <div className="app-agenttable">
-          <Table
-            label={t('heroLabel')}
-            columns={[
-              { id: 'agent', label: t('colAgent'), start: true },
-              { id: 'status', label: t('colStatus'), start: true },
-              { id: 'on', label: t('colTradesOn'), start: true },
-              { id: 'allowance', label: asset ? t('allowanceLeftIn', { asset }) : t('allowanceLeft') },
-              { id: 'orders', label: t('ordersToday') },
-              { id: 'today', label: t('colToday') },
-              { id: 'week', label: t('colWeek') },
-              { id: 'go', label: '' },
-            ]}
-            rows={agents.map((agent) => ({
-              id: agent.id,
-              onPress: () => navigate(`/agents/${agent.id}`),
-              cells: {
-                agent: (
-                  <TableMark
-                    mark={
-                      <span className="app-row__lead">
-                        <Icon name={templateIcon(agent.template)} small />
-                      </span>
-                    }
-                  >
-                    <a href={`/agents/${agent.id}`} onClick={(event) => event.stopPropagation()}>
-                      {nameOf(agent)}
-                    </a>
-                  </TableMark>
-                ),
-                status: status(agent),
-                on: (
-                  <span className="app-label app-t2" title={typeof agent.allowance === 'string' ? undefined : agent.allowance.subAccount}>
-                    {[markets(agent), account(agent)].filter(Boolean).join(' · ')}
-                  </span>
-                ),
-                allowance: <AllowanceCell agent={agent} shown={asset} />,
-                orders: typeof agent.result === 'string' ? '—' : num.count(agent.result.today.orders),
-                today: <span className={made(agent, 'today').tone}>{made(agent, 'today').text}</span>,
-                week: <span className={made(agent, 'week').tone}>{made(agent, 'week').text}</span>,
-                go: (
-                  <span className="app-row__chev">
-                    <Icon name="chev" small />
-                  </span>
-                ),
-              },
-            }))}
-          />
+      <OnlyOn on="desktop">
+        <div>
+          <div className="app-agenttable">
+            <Table
+              label={t('heroLabel')}
+              columns={[
+                { id: 'agent', label: t('colAgent'), start: true },
+                { id: 'status', label: t('colStatus'), start: true },
+                { id: 'on', label: t('colTradesOn'), start: true },
+                { id: 'allowance', label: asset ? t('allowanceLeftIn', { asset }) : t('allowanceLeft') },
+                { id: 'orders', label: t('ordersToday') },
+                { id: 'today', label: t('colToday') },
+                { id: 'week', label: t('colWeek') },
+                { id: 'go', label: '' },
+              ]}
+              rows={agents.map((agent) => ({
+                id: agent.id,
+                onPress: () => navigate(`/agents/${agent.id}`),
+                cells: {
+                  agent: (
+                    <TableMark
+                      mark={
+                        <span className="app-row__lead">
+                          <Icon name={templateIcon(agent.template)} small />
+                        </span>
+                      }
+                    >
+                      <a href={`/agents/${agent.id}`} onClick={(event) => event.stopPropagation()}>
+                        {nameOf(agent)}
+                      </a>
+                    </TableMark>
+                  ),
+                  status: status(agent),
+                  on: (
+                    <span className="app-label app-t2" title={typeof agent.allowance === 'string' ? undefined : agent.allowance.subAccount}>
+                      {[markets(agent), account(agent)].filter(Boolean).join(' · ')}
+                    </span>
+                  ),
+                  allowance: <AllowanceCell agent={agent} shown={asset} />,
+                  orders: typeof agent.result === 'string' ? '—' : num.count(agent.result.today.orders),
+                  today: <span className={made(agent, 'today').tone}>{made(agent, 'today').text}</span>,
+                  week: <span className={made(agent, 'week').tone}>{made(agent, 'week').text}</span>,
+                  go: (
+                    <span className="app-row__chev">
+                      <Icon name="chev" small />
+                    </span>
+                  ),
+                },
+              }))}
+            />
+          </div>
         </div>
       </OnlyOn>
     </>
