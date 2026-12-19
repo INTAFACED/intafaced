@@ -5,7 +5,7 @@ import { appendFileSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeF
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { JOURNEYS_ARTIFACT, JOURNEYS_WORKFLOW, MONEY_FLAKY_CAUSE_NOTE, stepStates } from './post-merge-trust.mjs';
+import { JOURNEYS_ARTIFACT, JOURNEYS_WORKFLOW, MONEY_FLAKY_CAUSE_NOTE, newestArtifacts, stepStates } from './post-merge-trust.mjs';
 import { journeyTouch } from './journey-touch.mjs';
 import { SUBSCRIBES, loadMap, runsBehind } from './journey-reach-map.mjs';
 import { gateFilesTouched } from '../scripts/gate-files.mjs';
@@ -225,7 +225,7 @@ export const joinReports = (reports) => ({ suites: reports.flatMap((r) => r?.sui
 
 async function runReport(gh, repo, runId, token, { partial = false, shards = null } = {}) {
   const { json } = await gh('GET', `/repos/${repo}/actions/runs/${runId}/artifacts?per_page=100`);
-  const live = (json?.artifacts ?? []).filter((a) => !a.expired);
+  const live = newestArtifacts(json?.artifacts);
   const artifact = shards ? null : live.find((a) => a.name === JOURNEYS_ARTIFACT);
   if (artifact) return artifactReport(artifact, runId, token);
   if (!partial && !shards) return null;
@@ -238,7 +238,7 @@ async function runReport(gh, repo, runId, token, { partial = false, shards = nul
 
 async function runLeftOut(gh, repo, runId, token) {
   const { json } = await gh('GET', `/repos/${repo}/actions/runs/${runId}/artifacts?per_page=100`);
-  const artifact = (json?.artifacts ?? []).find((a) => !a.expired && a.name === LEAVE_OUT_ARTIFACT);
+  const artifact = newestArtifacts(json?.artifacts).find((a) => a.name === LEAVE_OUT_ARTIFACT);
   if (!artifact) return new Set();
   const res = await githubFetch(artifact.archive_download_url, { headers: token ? { authorization: `Bearer ${token}` } : {} });
   if (res.status === 403 || res.status === 429) throw new Error(refusal(res, `the leave-out list of run ${runId}`));
