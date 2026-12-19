@@ -350,14 +350,14 @@ describe('going back, Tab and the unusable card', () => {
   });
 
   // Catches: a top card that can't be used looking usable, or its Enter reaching a review
-  it('an unusable top card says why, and Enter opens the form with the amount and the same words', () => {
+  it('an unusable top card says why, and Enter opens the form with the amount and the same limit in short', () => {
     const cases = [
-      ['buy 1000000 usdc btc', '1000000', 'That is more than your Spot account has: '],
-      ['buy 3000 usdc btc', '3000', 'That is more than your Spot account has: '],
-      ['sell 5 btc', '5', 'That is more than you have: '],
-      ['buy 5 usdc btc', '5', 'The least you can trade is 10 USDC.'],
+      ['buy 1000000 usdc btc', '1000000', 'That is more than your Spot account has: ', 'Spot has '],
+      ['buy 3000 usdc btc', '3000', 'That is more than your Spot account has: ', 'Spot has '],
+      ['sell 5 btc', '5', 'That is more than you have: ', 'You have '],
+      ['buy 5 usdc btc', '5', 'The least you can trade is 10 USDC.', 'The least you can trade is 10 USDC.'],
     ] as const;
-    for (const [query, amount, why] of cases) {
+    for (const [query, amount, why, short] of cases) {
       act(() => openBox(query));
       const card = find('.bx-answer')!;
       expect(card.getAttribute('aria-selected')).toBe('true');
@@ -366,7 +366,9 @@ describe('going back, Tab and the unusable card', () => {
       press('Enter');
       expect(top()).toMatchObject({ v: 'form', spec: { form: 'trade', amount } });
       expect(find<HTMLInputElement>('#bx-amount')!.value).toBe(amount);
-      expect(find('#bx-form-error')!.textContent).toContain(words);
+      const beside = find('#bx-form-error')!.textContent!;
+      expect(beside.startsWith(short)).toBe(true);
+      expect(words).toContain(`${why}${beside.slice(short.length)}`);
       press('Enter');
       press('Enter', { metaKey: true });
       expect(top().v).toBe('form');

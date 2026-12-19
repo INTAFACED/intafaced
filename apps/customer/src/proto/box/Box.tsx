@@ -1514,6 +1514,7 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
   const plan = planOf(spec);
   const [tried, setTried] = useState(false);
   const { menu } = useUi();
+  const { hideBalances } = usePreferences();
   const about = useMemo(() => thingOfSpec(spec), [spec]);
   useMenuKey(about);
 
@@ -1586,7 +1587,9 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
               ];
 
   const errorText =
-    plan.problem || (tried && plan.problem === '' ? (spec.form === 'alert' ? 'Type a price first.' : 'Type an amount first.') : '');
+    (hideBalances ? plan.beside?.hidden : plan.beside?.text) ||
+    plan.problem ||
+    (tried && plan.problem === '' ? (spec.form === 'alert' ? 'Type a price first.' : 'Type an amount first.') : '');
 
   return (
     <div className="bx-review" onKeyDownCapture={(e) => formKeys(e, next, plan.fix)} onKeyDown={guardFormBackspace}>
