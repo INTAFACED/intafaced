@@ -278,6 +278,8 @@ export function openBox(typed = '', view?: View) {
   remember();
   if (!ui.open) ranAt = -Infinity;
   const kept = !typed && keptSearch && boxClock.now() < keptSearch.until ? keptSearch : null;
+  // A kept search that ran out is cleared from the line but stays in history, so Up brings it back
+  if (keptSearch && boxClock.now() >= keptSearch.until) keepSearch(keptSearch.query);
   keptSearch = null;
   const query = kept ? kept.query : typed;
   const context = ui.open ? ui.context : thingOnPage();

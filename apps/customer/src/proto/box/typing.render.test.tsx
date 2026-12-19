@@ -6,7 +6,7 @@ import { Box } from './Box';
 import { getMine, keepSearch, keepWord, setMine, wordProblem } from './mine';
 import { search } from './search';
 import { getWorld } from './store';
-import { closeBox, getUi, openBox, openForm, openMenu, push, setQuery } from './ui';
+import { boxClock, closeBox, getUi, openBox, openForm, openMenu, push, setQuery } from './ui';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -105,6 +105,28 @@ describe('typing in the box', () => {
     press('Enter');
     expect(['form', 'review']).toContain(getUi().stack.at(-1)?.v);
     expect(sent.filter((u) => u.includes('/__demo/'))).toEqual([]);
+  });
+
+  // Catches: a search left in the box past its 90 s being lost instead of kept for Up, or its recall sending anything
+  it('a search that runs out is cleared but kept: Up brings it back, and it opens nothing by itself', () => {
+    const realNow = boxClock.now;
+    let now = 1_000_000;
+    boxClock.now = () => now;
+    try {
+      act(() => openBox());
+      act(() => setQuery('buy bitcoin'));
+      act(() => closeBox());
+      now += 95_000;
+      act(() => openBox());
+      expect(getUi().query).toBe('');
+      press('ArrowUp');
+      expect(getUi().query).toBe('buy bitcoin');
+      expect(getUi().stack).toHaveLength(1);
+      expect(getUi().stack.map((v) => v.v)).not.toContain('review');
+      expect(sent.filter((u) => u.includes('/__demo/'))).toEqual([]);
+    } finally {
+      boxClock.now = realNow;
+    }
   });
 
   // Catches: searches that led somewhere never being kept, or the list growing without end
