@@ -1,10 +1,21 @@
+.bx {
+  --bx-turn: 14px; /* look-drift-allow: measured, 19 Dec */
+  --bx-m-msg: 200ms;
+  --bx-m-cross-in: 100ms;
+  --bx-m-turn: 800ms;
+  --bx-m-turn-back: 350ms;
+  --bx-m-tone: 2000ms;
+  --bx-m-tone-in: 5000ms;
+  --bx-m-taken: 150ms;
+  --bx-ease-tone: cubic-bezier(0.16, 1, 0.3, 1);
+}
 .bx-toast {
   --bx-tone: transparent;
   position: relative;
   isolation: isolate;
 }
 .bx-toast[data-tone='ok'] {
-  --bx-tone: color-mix(in srgb, var(--bx-green, var(--app-gain)) 10%, transparent);
+  --bx-tone: color-mix(in srgb, var(--bx-green, var(--app-text-1)) 10%, transparent);
 }
 .bx-toast[data-tone='error'] {
   --bx-tone: color-mix(in srgb, var(--bx-red, var(--app-down)) 10%, transparent);
@@ -17,8 +28,8 @@
   border-radius: inherit;
   background-color: var(--bx-tone);
   pointer-events: none;
-  transition: background-color 2s cubic-bezier(0.16, 1, 0.3, 1);
-  animation: bx-tone-in 5s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color var(--bx-m-tone) var(--bx-ease-tone);
+  animation: bx-tone-in var(--bx-m-tone-in) var(--bx-ease-tone);
 }
 @keyframes bx-tone-in {
   from {
@@ -32,17 +43,17 @@
   flex: none;
 }
 .bx-sign > :first-child {
-  transition: opacity 0.2s linear;
+  transition: opacity var(--bx-m-msg) linear;
 }
 .bx-sign > .bx-turning {
-  inline-size: 14px; /* look-drift-allow: measured, 19 Dec */
-  block-size: 14px; /* look-drift-allow: measured, 19 Dec */
+  inline-size: var(--bx-turn);
+  block-size: var(--bx-turn);
   fill: none;
   stroke: currentColor;
   stroke-width: 1.5;
   stroke-linecap: round;
-  animation: bx-turn 0.8s linear infinite;
-  transition-duration: 0.35s;
+  animation: bx-turn var(--bx-m-turn) linear infinite;
+  transition-duration: var(--bx-m-turn-back);
 }
 .bx-turning circle {
   opacity: 0.25;
@@ -57,17 +68,17 @@
   inset: 0;
   margin: auto;
   opacity: 0;
-  transition: opacity 0.2s linear;
+  transition: opacity var(--bx-m-msg) linear;
 }
 .bx-toast:hover .bx-sign > :first-child,
 .bx-sign:has([data-bx='x']:focus-visible) > :first-child {
   opacity: 0;
-  transition-duration: 0.1s;
+  transition-duration: var(--bx-m-cross-in);
 }
 .bx-toast:hover .bx-sign [data-bx='x'],
 .bx .bx-sign [data-bx='x']:focus-visible {
   opacity: 1;
-  transition-duration: 0.1s;
+  transition-duration: var(--bx-m-cross-in);
 }
 @media (hover: none) {
   .bx-toast .bx-sign > :first-child {
@@ -101,7 +112,7 @@
   backdrop-filter: none;
   box-shadow: none;
   border-radius: var(--app-r-round);
-  animation: bx-back 0.2s linear;
+  animation: bx-back var(--bx-m-msg) linear;
 }
 .bx-told [data-words] {
   display: flex;
@@ -125,7 +136,7 @@
   min-inline-size: 0;
 }
 .bx-where[data-back] {
-  animation: bx-back 0.2s linear;
+  animation: bx-back var(--bx-m-msg) linear;
 }
 @keyframes bx-back {
   from {
@@ -169,10 +180,10 @@
 
 .bx-press {
   border-radius: var(--app-r-panel);
-  transition: background-color 0.15s linear;
+  transition: background-color var(--bx-m-taken) linear;
 }
 .bx-press[data-saved] {
-  background-color: color-mix(in srgb, var(--bx-green, var(--app-gain)) 14%, transparent);
+  background-color: color-mix(in srgb, var(--bx-green, var(--app-text-1)) 14%, transparent);
 }
 .bx-press[data-taken] {
   background-color: color-mix(in srgb, var(--bx-red, var(--app-down)) 14%, transparent);

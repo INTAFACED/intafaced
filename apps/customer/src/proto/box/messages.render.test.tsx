@@ -133,6 +133,7 @@ describe('messages, waiting and recording a key', () => {
   });
 
   describe('how long it stands', () => {
+    // Catches: a message standing too long, or a plain one on the page kept as long as one with an action
     it.each([
       ['a success in the bar', true, () => say('Done'), 3_000],
       ['a plain one on the screen', false, () => say('Done'), 1_200],
@@ -169,6 +170,7 @@ describe('messages, waiting and recording a key', () => {
       expect(inBar()?.textContent).toContain('Failed');
     });
 
+    // Catches: a message vanishing under the pointer, or going at once when the pointer leaves
     it.each([true, false])('the pointer stops the clock, then the full time runs again (box open: %s)', async (boxOpen) => {
       if (boxOpen) open();
       act(() => say('Done'));
@@ -212,6 +214,7 @@ describe('messages, waiting and recording a key', () => {
   });
 
   describe('running work', () => {
+    // Catches: work that ends redrawing its message, or a message of running work timing out while the work still runs
     it('has a turning sign and no clock; its words change in place, then the clock runs', async () => {
       open();
       let work!: ReturnType<typeof sayWorking>;
@@ -229,6 +232,7 @@ describe('messages, waiting and recording a key', () => {
       expect(inBar()).toBeNull();
     });
 
+    // Catches: a message the person closed coming back when the work ends
     it('says nothing when its message was closed before it ended', () => {
       open();
       let work!: ReturnType<typeof sayWorking>;
@@ -240,6 +244,7 @@ describe('messages, waiting and recording a key', () => {
   });
 
   describe('its menu and its keys', () => {
+    // Catches: the message timing out while its menu is read, or the cursor lost when the menu closes
     it('⌘T opens and closes the menu, holds the clock, and gives the cursor back to the field', async () => {
       open();
       field().focus();
@@ -256,6 +261,7 @@ describe('messages, waiting and recording a key', () => {
       expect(getUi().toasts).toHaveLength(0);
     });
 
+    // Catches: one Esc on the message's menu also clearing the search or closing the box
     it('Esc closes only the menu', () => {
       open();
       field().focus();
@@ -266,6 +272,7 @@ describe('messages, waiting and recording a key', () => {
       expect(getUi()).toMatchObject({ open: true, query: 'eth' });
     });
 
+    // Catches: an empty menu on a short message, or no way to read one that is cut off
     it('⌘T does nothing on a short message without an action, and opens one that is cut off', () => {
       open();
       field().focus();
@@ -279,6 +286,7 @@ describe('messages, waiting and recording a key', () => {
       expect(note()?.textContent).toContain('with more to say');
     });
 
+    // Catches: an action only the mouse can reach, or its message staying after it ran
     it('its action has a key that works with no menu open, and running it closes the message', () => {
       open();
       field().focus();
@@ -300,6 +308,7 @@ describe('messages, waiting and recording a key', () => {
       expect(getUi().toasts).toHaveLength(1);
     });
 
+    // Catches: the second action of a message with no way to reach it
     it('one action is a button, two are a small menu', () => {
       act(() => say('One', undefined, [WORD]));
       expect(onScreen()[0]!.querySelector('[data-bx="use"]')?.textContent).toBe('Use “be”');
@@ -314,6 +323,7 @@ describe('messages, waiting and recording a key', () => {
       expect(note()).toBeNull();
     });
 
+    // Catches: a browser that keeps ⌘T leaving the action out of reach, or the row gone while the menu is read
     it('the ⌘K menu lists the action too, and keeps the message while it is open', async () => {
       open();
       act(() => say('Offer', undefined, [WORD]));
@@ -330,6 +340,7 @@ describe('messages, waiting and recording a key', () => {
   });
 
   describe('must not', () => {
+    // Catches: a key pressed over a review acting on something other than the review
     it('a message’s key does not run while a review is open', () => {
       open();
       act(review);
@@ -358,6 +369,7 @@ describe('messages, waiting and recording a key', () => {
       expect([getWorld().cash.spot, orders()]).toEqual([cash, []]);
     });
 
+    // Catches: a message action that places an order or changes a balance
     it('no action of a message sends money', async () => {
       const before = JSON.stringify([getWorld().cash, getWorld().held, getWorld().version]);
       for (const action of [WORD, READ]) {
@@ -390,6 +402,7 @@ describe('messages, waiting and recording a key', () => {
       expect(offer()?.sub).toMatch(/You do this often.*type “/);
     });
 
+    // Catches: the pin's own message taking the place of the offer at once
     it('is still there after the third Pin', () => {
       for (let i = 0; i < 3; i += 1) {
         act(() => setMine({ pins: [] }));
@@ -403,6 +416,7 @@ describe('messages, waiting and recording a key', () => {
   describe('waiting for an answer', () => {
     const light = () => document.querySelector('.bx-box [data-busy]');
 
+    // Catches: a sign flashing on a quick answer, or a slow one with no sign
     it('shows nothing for 0.3 s, then the light and no word in the bar', async () => {
       open();
       let end!: () => void;
@@ -416,12 +430,14 @@ describe('messages, waiting and recording a key', () => {
       expect(light()).toBeNull();
     });
 
+    // Catches: the patience of 0.3 s also applied to prices on the start screen
     it('on the start screen, reading the prices shows the light at once', () => {
       open('');
       act(() => void refreshPrices());
       expect(light()).not.toBeNull();
     });
 
+    // Catches: one failed answer leaving old prices, or a failing service asked without end
     it('a failed read is tried again after 1, 2 and 4 s, and no more', async () => {
       const { readPrices } = await import('./store');
       await pass(0);
@@ -478,6 +494,7 @@ describe('messages, waiting and recording a key', () => {
     };
     const example = () => document.querySelector('.bx-eg')?.textContent;
 
+    // Catches: a pressed letter lost because Enter was not pressed as well
     it('keeps a free letter at once, with no Enter, and shows it saved for 0.2 s', async () => {
       record();
       type('z');
@@ -487,6 +504,7 @@ describe('messages, waiting and recording a key', () => {
       expect(document.querySelector('.bx-press')).toBeNull();
     });
 
+    // Catches: two actions on one letter, so a key runs the wrong one
     it('never takes a letter from another action, with or without Enter', () => {
       record();
       type('s');
@@ -497,6 +515,7 @@ describe('messages, waiting and recording a key', () => {
       expect(keyOf(actionById('sell')!)).toBe('S');
     });
 
+    // Catches: the example standing still, or naming a letter that is taken
     it('shows an example letter, another every 1.8 s', async () => {
       record();
       const first = example();
