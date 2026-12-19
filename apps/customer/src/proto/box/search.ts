@@ -435,13 +435,20 @@ function placeOf(r: Result, text: string, own: readonly Result[]): number {
   return PLACE.rest;
 }
 
+const readingOf = (r: Result): string =>
+  r.kind !== 'form' ? r.id : r.spec.form === 'trade' && r.spec.market !== 'perp' ? `trade:${r.spec.side}:${r.spec.coin}` : r.spec.form;
+
 function inOrder(rows: readonly Result[], query: string, own: readonly Result[] = []): Result[] {
   const text = plain(query).trim();
   const seen = new Set<string>();
-  const placed = rows.filter((r) => !seen.has(r.id) && seen.add(r.id)).map((r) => ({ r, place: placeOf(r, text, own) }));
+  const placed = rows
+    .filter((r) => !seen.has(r.id) && seen.add(r.id))
+    .map((r) => ({ r, reading: readingOf(r), place: placeOf(r, text, own) }));
+  const best = new Map<string, number>();
+  for (const { reading, place } of placed) best.set(reading, Math.min(place, best.get(reading) ?? place));
   return shown(
     placed
-      .sort((a, b) => a.place - b.place)
+      .sort((a, b) => best.get(a.reading)! - best.get(b.reading)!)
       .slice(0, 8)
       .map((x) => x.r),
   );

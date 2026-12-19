@@ -237,20 +237,40 @@ describe('short words, earlier searches and learning', () => {
     expect(usesOf('coin:BTC')).toBe(1);
   });
 
-  // Catches: learning sending a money row by itself, or lifting one that can't be afforded to the first place
+  // Catches: a habit turning 10 USDC of Bitcoin into 10 whole bitcoin, or a move from Spot into one from Futures, under the same key
+  it('never lets learning change the order of the readings of one amount', () => {
+    getWorld().cash = { spot: '900000', futures: '400000' };
+    for (const [typed, learned] of [
+      ['buy 10 btc', 'trade:buy:BTC:coin'],
+      ['sell 1 btc', 'trade:sell:BTC:usdc'],
+      ['10 btc', 'trade:buy:BTC:coin'],
+      ['move 100', 'move:futures'],
+    ] as const) {
+      const before = ids(typed);
+      const row = search(typed, null).find((r) => r.id === learned)!;
+      expect(before.indexOf(learned)).toBeGreaterThan(0);
+      if (typed !== 'sell 1 btc') expect(row.off).toBeFalsy();
+      openWith(typed, learned);
+      used(learned, typed);
+      expect(ids(typed)).toEqual(before);
+    }
+  });
+
+  // Catches: learning sending a money row by itself, or lifting one that can't be afforded
   it('lets a money row rise by learning, but Enter on it only opens its form or review', () => {
-    act(() => setQuery('buy 100 btc'));
-    const other = search('buy 100 btc', null).at(-1)!;
-    used('trade:buy:BTC:coin', 'buy 100 btc');
-    expect(ids('buy 100 btc')[0]).toBe('trade:buy:BTC:usdc');
-    expect(other.off).toBe(true);
-    used('trade:buy:BTC:coin', 'buy 10 btc');
-    expect(ids('buy 10 btc')[0]).toBe('trade:buy:BTC:coin');
-    act(() => setQuery('buy 10 btc'));
+    expect(ids('buy')[0]).toBe('buy|coin:BTC');
+    openWith('buy', 'buy|coin:DOGE');
+    act(() => openBox());
+    act(() => setQuery('buy'));
+    expect(ids('buy')[0]).toBe('buy|coin:DOGE');
     expect(getUi().stack).toHaveLength(1);
     press('Enter', main());
     expect(['form', 'review']).toContain(getUi().stack.at(-1)!.v);
     expect(sent.filter((x) => x.includes('/__demo/'))).toEqual([]);
+
+    const dear = search('buy 100000', null).find((r) => r.off)!;
+    used(dear.id, 'buy 100000');
+    expect(ids('buy 100000')[0]).not.toBe(dear.id);
   });
 
   // Catches: Command+K doing nothing on a suggestion that has no coin, position or balance behind it
