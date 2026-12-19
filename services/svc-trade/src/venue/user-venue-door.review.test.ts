@@ -72,7 +72,8 @@ describe('what a person confirmed is checked again before anything is sent', () 
   // Catches: a 1.0 reverse signed while the position shrinks to 0.2 that still sends 2.0.
   it('sends nothing when the position changes while the wallet signs, and frees the market', async () => {
     const reverse = market('order:review:reverse', 'sell', '2');
-    const { actionKey, prepared } = await confirmed(reverse);
+    const { actionKey, prepared, position: shown } = await confirmed(reverse);
+    expect(shown).toMatchObject({ before: { side: 'long', size: a('1') }, after: { side: 'short', size: a('1') } });
     await kit.onVenue(close('close:review:shrink', '0.8'));
     await expect(submit(actionKey, prepared)).rejects.toMatchObject({
       code: 'trade.venue_target_changed',
@@ -100,6 +101,14 @@ describe('what a person confirmed is checked again before anything is sent', () 
     await kit.onVenue(market('order:review:back', 'buy', '0.8'));
     expect((await door.submit(kit.principal, actionKey, signature)).outcome).toMatchObject({ accepted: true });
     expect(await kit.positions()).toEqual([`short ${a('1')}`]);
+  });
+
+  // Catches: a review that opens for an order the venue already says it won't take, so a person confirms and signs for nothing.
+  it('opens no review of an order the venue would refuse', async () => {
+    const refusal = { venueId: kit.sim.venue.id, code: 'venue_rejected', detail: 'TEST: not at this price' } as const;
+    const refusing = kit.door({ connect: () => kit.connectWith({ refusal }) });
+    const asked = { owner: kit.owner, target: ethMarket, order: market('order:review:refused', 'buy', '0.1') };
+    await expect(refusing.review(kit.principal, asked)).rejects.toThrow('TEST: not at this price');
   });
 
   // Catches: a price confirmed a minute ago, or an order signed after its time, still sent.
@@ -178,4 +187,19 @@ describe('what a person confirmed is checked again before anything is sent', () 
     expect(landed).toMatchObject({ pending: null, position: { before: { size: a('1.5') }, after: { size: a('1.6') } } });
     expect(formatAmount(landed.position.before!.size)).toBe('1.5');
   });
+});
+
+// Catches: an account that holds a long and a short side by side, shown a review of an order that cannot say which of the two it means.
+it('refuses a review on an account in hedge mode, in the words of the venue', async () => {
+  const kit = await TestVenueDoor.start({ bothModes: true });
+  try {
+    const target = makeRef({ kind: 'market', venue: kit.sim.venue.id, symbol: 'ETH-PERP' });
+    const order = market('order:review:mode', 'buy', '0.4');
+    const review = () => kit.door().review(kit.principal, { owner: kit.owner, target, order });
+    expect((await review()).position).toEqual({ before: null, after: { side: 'long', size: a('0.4') } });
+    await kit.onVenue({ kind: 'set_position_mode', symbol: 'ETH-PERP', mode: 'hedge', changeKey: 'mode:review:hedge' });
+    await expect(review()).rejects.toThrow('ETH-PERP is in hedge mode on this account');
+  } finally {
+    await kit.stop();
+  }
 });

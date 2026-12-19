@@ -9,7 +9,6 @@ import type {
   UserVenuePosition,
   VenueFeeRates,
   VenueOrderPreview,
-  VenuePositionMode,
 } from '@intafaced/venue-contracts';
 import type { Openings, PositionOpenings } from './position-openings.js';
 
@@ -87,23 +86,13 @@ export function targetNow(target: PerpetualTarget, { read, opened }: AccountPosi
   return { version: formatAmount(position.size), held };
 }
 
-export function heldAfter(order: PlaceUserOrderIntent, held: readonly Held[], mode: VenuePositionMode): Held | null {
+export function heldAfter(order: PlaceUserOrderIntent, before: Held | null): Held | null {
   const closes = sideClosedBy(order);
   const opens = closes === 'long' ? 'short' : 'long';
-  const against = held.find((p) => p.side === closes);
-  const along = held.find((p) => p.side === opens);
-  if (against && (order.reduceOnly || mode === 'one_way')) {
-    const left = sub(against.size, order.amount);
-    if (compare(left, ZERO) > 0) return { side: closes, size: left };
-    return left === ZERO || order.reduceOnly ? null : { side: opens, size: sub(ZERO, left) };
-  }
-  return { side: opens, size: add(along?.size ?? ZERO, order.amount) };
-}
-
-export function heldBefore(order: PlaceUserOrderIntent, held: readonly Held[], mode: VenuePositionMode): Held | null {
-  const closes = sideClosedBy(order);
-  const along = held.find((p) => p.side !== closes) ?? null;
-  return mode === 'hedge' && !order.reduceOnly ? along : (held.find((p) => p.side === closes) ?? along);
+  if (before?.side !== closes) return { side: opens, size: add(before?.size ?? ZERO, order.amount) };
+  const left = sub(before.size, order.amount);
+  if (compare(left, ZERO) > 0) return { side: closes, size: left };
+  return left === ZERO || order.reduceOnly ? null : { side: opens, size: sub(ZERO, left) };
 }
 
 const BPS = parseAmount('10000');
