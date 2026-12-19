@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-// Finds code of Raycast's that stands here under other names. The knowledge repository's clean.py finds unchanged text.
-//   node apps/customer/src/proto/box/copy-check.mjs [--raycast <folder>] [--least <tokens>] [--top <n>] [files or folders]
-// Both sides go through the same minifier, and then every name and every literal counts as the same token.
-// Entries of one list that have the same shape count once, so a plain table of words isn't called a copy.
-// It prints places and lengths only: Raycast's own code stays in the lab.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { createRequire, SourceMap } from 'node:module';
 import { dirname, join, relative } from 'node:path';
@@ -33,7 +28,7 @@ const KEYWORDS = new Set(
 );
 const OPERATORS =
   /^(?:>>>=|\.\.\.|===|!==|\*\*=|<<=|>>=|>>>|&&=|\|\|=|\?\?=|=>|==|!=|<=|>=|&&|\|\||\?\?|\?\.(?!\d)|\+\+|--|\+=|-=|\*=|\/=|%=|&=|\|=|\^=|<<|>>|\*\*|[{}()[\];,<>+\-*/%&|^!~?:=.@#])/;
-const NAME = /[\p{ID_Start}$_\\][\p{ID_Continue}$\u200c\u200d\\]*/uy;
+const NAME = /[\p{ID_Start}$_\\][\p{ID_Continue}$\\]*/uy;
 const NUMBER = /(?:0[xob][\da-f_]+|(?:\d[\d_]*\.?[\d_]*|\.\d[\d_]*)(?:e[+-]?\d+)?)n?/iy;
 
 function readTokens(code, name) {

@@ -486,10 +486,10 @@ function List({ active }: { active: boolean }) {
       return;
     }
 
-    if (e.key === 'Tab' && plain) {
+    if (e.key === 'Tab' && !mod && !e.altKey) {
       e.preventDefault();
       e.stopPropagation();
-      if (!e.repeat) go();
+      if (!e.repeat && !e.shiftKey) go();
       return;
     }
 

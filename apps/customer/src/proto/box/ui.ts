@@ -265,6 +265,7 @@ export function openBox(typed = '', view?: View) {
   navToken += 1;
   resetReviewPaint();
   remember();
+  if (!ui.open) ranAt = -Infinity;
   const kept = !typed && keptSearch && boxClock.now() < keptSearch.until ? keptSearch : null;
   keptSearch = null;
   const query = kept ? kept.query : typed;

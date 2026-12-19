@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Box } from './Box';
 import { getMine, keepSearch, keepWord, setMine } from './mine';
+import { planOf } from './plan';
 import { getWorld } from './store';
 import {
   backToRoot,
@@ -20,6 +21,7 @@ import {
   runInlineAction,
   setQuery,
   setUi,
+  submitReview,
 } from './ui';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -65,6 +67,7 @@ describe('going back, Tab and the unusable card', () => {
     act(() => root.unmount());
     host.remove();
     Object.assign(boxClock, realClock);
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     expect(sent.filter((u) => u.includes('/__demo/'))).toEqual([]);
   });
@@ -152,10 +155,19 @@ describe('going back, Tab and the unusable card', () => {
       return query;
     };
     expect(CLEAR_AFTER_ACTION_MS).toBe(15_000);
+    expect(reopened(1_500, 15_000)).toBe('');
+    expect(reopened(4_000, 15_000)).toBe('btc');
     expect(reopened(1_999, 14_999)).toBe('btc');
     expect(reopened(1_999, 15_000)).toBe('');
     expect(reopened(2_000, 15_000)).toBe('btc');
     expect(reopened(2_000, KEEP_SEARCH_MS)).toBe('');
+
+    act(() => openBox('deposit 50'));
+    act(() => openForm(DEPOSIT));
+    act(() => closeBox(false));
+    now += 15_000;
+    act(() => openBox());
+    expect(getUi()).toMatchObject({ query: 'deposit 50', stack: [{ v: 'list' }] });
 
     for (const v of ['form', 'review'] as const) {
       act(() => openBox('btc'));
@@ -169,19 +181,30 @@ describe('going back, Tab and the unusable card', () => {
   });
 
   // Catches: the search text coming back after a row opened its page, or after a sent review
-  it('opening a page or sending a review clears the search; an action that keeps the box open keeps it', async () => {
+  it('opening a page or sending a review clears the search; an action that keeps the box open keeps it', () => {
+    vi.useFakeTimers();
     act(() => openBox('btc'));
     act(() => runInlineAction('watch', BTC));
     expect(getUi()).toMatchObject({ open: true, query: 'btc' });
     const home = location.pathname;
     press('Enter', {}, main());
-    await act(() => new Promise((done) => setTimeout(done, 200)));
+    act(() => void vi.advanceTimersByTime(200));
     expect(getUi().open).toBe(false);
     expect(location.pathname).not.toBe(home);
     act(() => openBox());
     expect(getUi()).toMatchObject({ query: '', stack: [{ v: 'list' }] });
     expect(getMine().recent[0]).toBe('btc');
     history.replaceState(null, '', home);
+
+    act(() => setQuery('deposit 50'));
+    act(() => push({ v: 'review', spec: DEPOSIT }));
+    act(() => void vi.advanceTimersByTime(100));
+    act(() => void submitReview(DEPOSIT, planOf(DEPOSIT)!, boxClock.now() + 10));
+    expect(getUi().open).toBe(false);
+    expect(sent.filter((u) => u.includes('/__demo/'))).toHaveLength(1);
+    sent.length = 0;
+    act(() => openBox());
+    expect(getUi()).toMatchObject({ query: '', stack: [{ v: 'list' }] });
   });
 
   // Catches: removing the selected short word leaving no row selected, or a row that went by itself passing its place on
@@ -266,6 +289,18 @@ describe('going back, Tab and the unusable card', () => {
       expect(tab).toEqual(after('Enter', query));
       expect(tab.at(-1)?.v).toBe('form');
     }
+  });
+
+  // Catches: Shift+Tab on the list taking the keyboard off the field, or running the row
+  it('Shift+Tab on the list does nothing: the field keeps the keyboard, the row and the text', () => {
+    act(() => openBox('deposit 50'));
+    const more = find<HTMLElement>('.bx-in button')!;
+    Object.defineProperty(more, 'getClientRects', { value: () => [{}] });
+    Object.defineProperty(main(), 'getClientRects', { value: () => [{}] });
+    const before = getUi();
+    press('Tab', { shiftKey: true }, main());
+    expect(document.activeElement).toBe(main());
+    expect(getUi()).toBe(before);
   });
 
   // Catches: Tab no longer moving between the fields of a form
