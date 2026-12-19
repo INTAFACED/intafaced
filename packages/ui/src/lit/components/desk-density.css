@@ -1,0 +1,296 @@
+/*
+ * The trading desk's density. The desk's room sets data-lit-density='desk' on itself at a computer's width, and the kit
+ * draws every part inside it at the desk's own sizes: 24 px controls, 16 px book levels, 22 px table rows, one thin line
+ * of tabs. Every size is a role of the desk's design system (lit.css). Loaded after the kit's other sheets.
+ */
+
+/* Keys: 24 px, flat, their words at the labels' weight. */
+[data-lit-density='desk'] .lit-button,
+[data-lit-density='desk'] .lit-button.lit-button[data-size='sm'] {
+  min-block-size: var(--lit-control-h);
+  min-inline-size: var(--lit-control-h);
+  padding-inline: var(--lit-pad-panel);
+  gap: var(--ds-gap-tight);
+  border-radius: var(--lit-radius-chip);
+  font-size: var(--lit-type-label-size);
+  font-weight: var(--ds-w-label);
+}
+[data-lit-density='desk'] .lit-button[data-tone='secondary']:not(:disabled, [aria-disabled='true']) {
+  background: var(--ds-lift-control);
+  box-shadow: none;
+}
+[data-lit-density='desk'] .lit-button[data-tone='quiet'] {
+  color: var(--lit-text-2);
+}
+[data-lit-density='desk'] :is(.lit-button[data-tone='up'], .lit-button[data-tone='down'], .lit-button[data-tone='primary']) {
+  font-weight: var(--ds-w-strong);
+}
+/* The one key that sends an order on: the tallest on the desk. */
+[data-lit-density='desk'] [data-lit-part='go'] .lit-button.lit-button[data-tone='primary'] {
+  min-block-size: var(--ds-h-review);
+  border-radius: var(--ds-r-review);
+}
+
+/* A market's coin, beside its name in a table. */
+[data-lit-density='desk'] .lt-market-name > .lit-asset {
+  inline-size: var(--ds-coin);
+  block-size: var(--ds-coin);
+}
+
+/* A choice between halves: one 24 px track, the chosen half lifted, never filled in a market colour. */
+[data-lit-density='desk'] .lit-segmented {
+  gap: 0;
+  border-radius: var(--lit-radius-chip);
+  background: var(--ds-lift-control);
+}
+[data-lit-density='desk'] .lit-segmented button {
+  min-block-size: 20px;
+  padding-block: 0;
+  padding-inline: var(--ds-zone-inset);
+  border-radius: var(--ds-r-key);
+  font-size: var(--lit-type-label-size);
+  font-weight: var(--ds-w-label);
+}
+[data-lit-density='desk'] .lit-segmented button[aria-pressed='true'],
+[data-lit-density='desk'] .lit-segmented button[aria-selected='true'] {
+  background: var(--ds-lift-thumb);
+  color: var(--ds-strong);
+}
+
+/* A panel's tabs: words on the panel's head, the chosen one in the first text colour. */
+[data-lit-density='desk'] [data-lit-segmented='tabs-line'] > .lit-segmented {
+  gap: var(--ds-gap-tabs);
+  border: 0;
+  background: none;
+}
+[data-lit-density='desk'] [data-lit-segmented='tabs-line'] > .lit-segmented > button {
+  min-inline-size: 0;
+  min-block-size: var(--ds-h-head);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-label-size);
+  font-weight: var(--ds-w-label);
+}
+[data-lit-density='desk'] [data-lit-segmented='tabs-line'] > .lit-segmented > button[aria-pressed='true'] {
+  background: none;
+  color: var(--lit-text-1);
+}
+
+/* Filter chips and quick amounts: a quiet fill, no edge. */
+[data-lit-density='desk'] .lit-chips {
+  gap: var(--ds-gap-chips);
+}
+[data-lit-density='desk'] .lit-chips button {
+  min-block-size: var(--lit-control-h);
+  padding-inline: var(--ds-zone-inset);
+  background: var(--ds-lift-hover);
+  box-shadow: none;
+  font-size: var(--lit-type-label-size);
+  font-weight: var(--ds-w-label);
+}
+[data-lit-density='desk'] .lit-chips button[aria-pressed='true'] {
+  background: var(--ds-lift-chosen);
+  color: var(--ds-strong);
+}
+
+/* Fields: a 24 px lifted box. */
+[data-lit-density='desk'] .lit-field-control input,
+[data-lit-density='desk'] .lit-field-control [data-part='box'] {
+  border-radius: var(--lit-radius-chip);
+  background: var(--ds-lift-control);
+}
+[data-lit-density='desk'] .lit-field-control [data-part='box'] input {
+  background: none;
+}
+
+/* A switch: a 20 by 12 track in a box as tall as any control, so it is still a full target. */
+[data-lit-density='desk'] .lit-switch {
+  inline-size: var(--ds-switch);
+  block-size: var(--lit-control-h);
+}
+[data-lit-density='desk'] .lit-switch::before {
+  inset-inline: 0;
+  inset-block: 6px;
+  padding: 0;
+  border-radius: 6px;
+  background-color: var(--ds-lift-chosen);
+}
+[data-lit-density='desk'] .lit-switch::after {
+  inset-block-start: 8px;
+  inset-inline-start: 2px;
+  inline-size: 8px;
+  block-size: 8px;
+  background: var(--lit-text-2);
+}
+[data-lit-density='desk'] .lit-switch[aria-checked='true']::before {
+  background-color: var(--lit-text-1);
+}
+[data-lit-density='desk'] .lit-switch[aria-checked='true']::after {
+  transform: translateX(8px);
+  background: var(--lit-page);
+}
+[data-lit-density='desk'] .lit-switch[aria-checked='true']:dir(rtl)::after {
+  transform: translateX(-8px);
+}
+
+/* Menus: rows as tall as a control. */
+[data-lit-density='desk'] .lt-menu {
+  padding-block: var(--ds-gap-chips);
+}
+[data-lit-density='desk'] .lt-menu-item {
+  min-block-size: var(--lit-control-h);
+  padding-block: 2px;
+  padding-inline: var(--lit-pad-panel);
+}
+
+/* Tables: 22 px rows under 20 px column names that stay in view; no rules between the rows. */
+[data-lit-density='desk'] .lt-table th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  padding-inline: var(--lit-pad-panel);
+  border-block-end: 0;
+  background: var(--lit-solid-bg);
+  color: var(--lit-text-3);
+}
+[data-lit-density='desk'] .lt-table td {
+  padding-block: 0;
+  padding-inline: var(--lit-pad-panel);
+  border-block-end: 0;
+}
+[data-lit-density='desk'] .lt-kv > :is(div, section) {
+  border-block-end: 0;
+}
+
+/* The book and the tape in the interface's own face: a level is 16 px, a trade 14, and the book's middle one 26 px line. */
+[data-lit-density='desk'] :is(.lt-book, .lt-tape) {
+  font-family: inherit;
+  line-height: var(--ds-h-book);
+}
+[data-lit-density='desk'] .lt-tape {
+  line-height: var(--ds-h-tape);
+}
+[data-lit-density='desk'] :is(.lt-book, .lt-tape) th {
+  block-size: var(--ds-h-columns);
+  padding-block: 0;
+  font-family: inherit;
+  font-weight: 400;
+}
+[data-lit-density='desk'] :is(.lt-book, .lt-tape) :is(th, td):first-child {
+  padding-inline-start: var(--lit-pad-panel);
+}
+[data-lit-density='desk'] :is(.lt-book, .lt-tape) :is(th, td):last-child {
+  padding-inline-end: var(--lit-pad-panel);
+}
+[data-lit-density='desk'] .lt-book-pick {
+  line-height: inherit;
+}
+[data-lit-density='desk'] .lt-book-row[data-book-side='ask'] {
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--lit-down) var(--ds-bar-level), transparent),
+    color-mix(in srgb, var(--lit-down) var(--ds-bar-level), transparent)
+  );
+}
+[data-lit-density='desk'] .lt-book-row[data-book-side='bid'] {
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--lit-up) var(--ds-bar-level), transparent),
+    color-mix(in srgb, var(--lit-up) var(--ds-bar-level), transparent)
+  );
+}
+[data-lit-density='desk'] .lt-book-total {
+  color: var(--lit-text-2);
+}
+[data-lit-density='desk'] .lt-book-mid :is(th, td) {
+  block-size: var(--ds-h-mid);
+  padding-block: 0;
+  color: var(--lit-text-3);
+  white-space: nowrap;
+}
+[data-lit-density='desk'] .lt-book-mid .lt-book-last td {
+  border-block-end: 1px solid var(--lit-line);
+}
+[data-lit-density='desk'] .lt-book-last-price {
+  padding: 0;
+  background: none;
+  color: var(--lit-text-1);
+  font-size: var(--lit-type-label-size);
+  font-weight: var(--ds-w-strong);
+}
+[data-lit-density='desk'] .lt-book-spread {
+  font-size: var(--lit-type-micro-size);
+}
+
+/* A ladder's keys and its size: 24 px, flat. Its − and + are icons, so they take none of a key's own padding. */
+[data-lit-density='desk'] [data-lit-keys='track'] {
+  grid-template-columns: 20px minmax(0, 1fr) 20px;
+  gap: 0;
+  block-size: var(--lit-control-h);
+  padding-inline: 2px;
+  background: var(--ds-lift-control);
+}
+[data-lit-density='desk'] [data-lit-keys='track'] > .lit-button.lit-button[data-size] {
+  inline-size: 20px;
+  min-inline-size: 20px;
+  block-size: 20px;
+  min-block-size: 20px;
+  padding: 0;
+  background: none;
+}
+[data-lit-density='desk'] [data-lit-keys='track'] > input {
+  font-size: var(--lit-type-label-size);
+}
+[data-lit-density='desk'] [data-lit-keys='ladder'] > .lit-button[data-tone]:not(:disabled) {
+  background: var(--ds-lift-control);
+}
+[data-lit-density='desk'] [data-lit-keys='joined'] > .lit-button.lit-button[data-size] {
+  inline-size: 20px;
+  min-inline-size: 20px;
+  block-size: 20px;
+  min-block-size: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ds-r-key);
+  color: var(--lit-text-2);
+}
+[data-lit-density='desk'] [data-lit-keys='row'] .lit-button.lit-button[data-size] {
+  min-block-size: var(--ds-h-row-key);
+  padding-inline: var(--ds-gap-tight);
+}
+
+/* The ticket: the side's two halves on one track, its keys flat, and one 32 px key for the review. */
+[data-lit-density='desk'] [data-lit-ticket='dense'] .lit-segmented[data-lit-part='sides'] {
+  padding: 2px;
+  border-radius: var(--lit-radius-chip);
+  background: var(--ds-lift-control);
+}
+[data-lit-density='desk'] [data-lit-ticket='dense'] .lit-segmented[data-lit-part='sides'] button {
+  min-block-size: 20px;
+  border-radius: var(--ds-r-key);
+  font-size: var(--lit-type-label-size);
+  line-height: 1;
+  font-weight: var(--ds-w-strong);
+}
+[data-lit-density='desk']
+  [data-lit-ticket='dense']
+  .lit-segmented[data-lit-part='sides']
+  button:is(:first-child, :last-child)[aria-pressed='true'] {
+  background: var(--ds-lift-thumb);
+  color: var(--ds-strong);
+}
+[data-lit-density='desk'] [data-lit-ticket='dense'] .lit-button.lit-button[data-size='md'][data-tone] {
+  min-block-size: var(--lit-control-h);
+  padding-inline: var(--lit-pad-panel);
+  border-radius: var(--lit-radius-chip);
+  font-size: var(--lit-type-label-size);
+}
+[data-lit-density='desk']
+  [data-lit-ticket='dense']
+  [data-lit-part='go']
+  .lit-button.lit-button[data-size='md'][data-tone]:is([data-tone='up'], [data-tone='down'], [data-tone='primary']) {
+  min-block-size: var(--ds-h-review);
+  border-radius: var(--ds-r-review);
+  font-weight: var(--ds-w-strong);
+}

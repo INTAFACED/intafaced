@@ -2,7 +2,7 @@ import { useMemo, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react';
 import { Button, ButtonLink, MarketTable, Menu, Pct, Popover, type MenuItemSpec } from '@intafaced/ui/lit';
-import { TextField } from '@intafaced/ui/lit/templates';
+import { TextField, type Column } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../../app/location';
 import { fmtPct, useDataEnv, useVenueMarketStates, useVenueTickers, venuePrices } from '../../../../data';
 import { useSession } from '../../../session';
@@ -50,6 +50,7 @@ import type { DeskKind } from './layouts';
 import './markets.css';
 
 type Lists = ReturnType<typeof useWatchlists>;
+const NARROW_COLUMNS: readonly string[] = ['dayVolume', 'funding', 'openInterest'];
 
 const NO_TICKERS: Tickers = {};
 function quotesOf(
@@ -77,6 +78,7 @@ export function DeskMarkets({
   kind = 'perpetual',
   list,
   showList: setListId,
+  narrow = false,
 }: {
   status: VenueUp;
   listing: VenueMarket[];
@@ -87,6 +89,7 @@ export function DeskMarkets({
   kind?: DeskKind;
   list?: string;
   showList: (id: string) => void;
+  narrow?: boolean;
 }) {
   const { t } = deskMarketsCopy.useCopy();
   const builtIn = kind === 'spot' ? SPOT_LIST : PERPS_LIST;
@@ -260,6 +263,71 @@ export function DeskMarkets({
       <Plus aria-hidden="true" />
     </Button>
   );
+  const lead: Column<DeskRow>[] = [
+    {
+      key: 'dayChange',
+      label: t('Change'),
+      align: 'end',
+      sortType: 'decimal',
+      sortLabel: t('Sort by', { column: t('Change') }),
+      cell: (r) => <Pct value={signed(r.dayChange)} />,
+    },
+    {
+      key: 'dayChangePct',
+      label: t('Change percent'),
+      align: 'end',
+      sortType: 'decimal',
+      sortLabel: t('Sort by', { column: t('Change percent') }),
+      cell: (r) => <Pct value={r.dayChangePct === null ? null : fmtPct(r.dayChangePct)} />,
+    },
+  ];
+  const columns: Column<DeskRow>[] = [
+    {
+      key: 'dayVolume',
+      label: t('Volume'),
+      align: 'end',
+      sortType: 'decimal',
+      sortLabel: t('Sort by', { column: t('Volume') }),
+      cell: (r) => <span className="lt-num">{shownValue(r.dayVolume)}</span>,
+    },
+    {
+      key: 'averageVolume',
+      label: t('Average volume'),
+      align: 'end',
+      cell: (r) => (r.market ? <DailyFigure symbol={r.id} figure="averageVolume" /> : '—'),
+    },
+    { key: 'bid', label: t('Bid'), align: 'end', cell: (r) => <span className="lt-num">{displayAmount(r.bid)}</span> },
+    { key: 'ask', label: t('Ask'), align: 'end', cell: (r) => <span className="lt-num">{displayAmount(r.ask)}</span> },
+    {
+      key: 'range',
+      label: t('Year range'),
+      align: 'end',
+      cell: (r) => (r.market ? <DailyFigure symbol={r.id} figure="range" /> : '—'),
+    },
+    {
+      key: 'funding',
+      label: t('Funding'),
+      align: 'end',
+      sortType: 'decimal',
+      sortLabel: t('Sort by', { column: t('Funding') }),
+      cell: (r) =>
+        r.fundingPct === null ? (
+          '—'
+        ) : (
+          <span className="lt-num" data-sign={r.fundingPct.startsWith('-') ? 'down' : 'up'}>
+            {t('Funding value', { percent: r.fundingPct })}
+          </span>
+        ),
+    },
+    {
+      key: 'openInterest',
+      label: t('Open interest'),
+      align: 'end',
+      sortType: 'decimal',
+      sortLabel: t('Sort by', { column: t('Open interest') }),
+      cell: (r) => <span className="lt-num">{shownValue(r.openInterest)}</span>,
+    },
+  ];
   const current = shown?.id ?? (movers || noOwnList ? listId : builtIn);
   return (
     <Popover open={searching} onOpenChange={setSearching}>
@@ -324,71 +392,8 @@ export function DeskMarkets({
             rows={rows}
             loadingRows={opening ? 4 : undefined}
             numbered={t('Rank')}
-            lead={[
-              {
-                key: 'dayChange',
-                label: t('Change'),
-                align: 'end',
-                sortType: 'decimal',
-                sortLabel: t('Sort by', { column: t('Change') }),
-                cell: (r) => <Pct value={signed(r.dayChange)} />,
-              },
-              {
-                key: 'dayChangePct',
-                label: t('Change percent'),
-                align: 'end',
-                sortType: 'decimal',
-                sortLabel: t('Sort by', { column: t('Change percent') }),
-                cell: (r) => <Pct value={r.dayChangePct === null ? null : fmtPct(r.dayChangePct)} />,
-              },
-            ]}
-            columns={[
-              {
-                key: 'dayVolume',
-                label: t('Volume'),
-                align: 'end',
-                sortType: 'decimal',
-                sortLabel: t('Sort by', { column: t('Volume') }),
-                cell: (r) => <span className="lt-num">{shownValue(r.dayVolume)}</span>,
-              },
-              {
-                key: 'averageVolume',
-                label: t('Average volume'),
-                align: 'end',
-                cell: (r) => (r.market ? <DailyFigure symbol={r.id} figure="averageVolume" /> : '—'),
-              },
-              { key: 'bid', label: t('Bid'), align: 'end', cell: (r) => <span className="lt-num">{displayAmount(r.bid)}</span> },
-              { key: 'ask', label: t('Ask'), align: 'end', cell: (r) => <span className="lt-num">{displayAmount(r.ask)}</span> },
-              {
-                key: 'range',
-                label: t('Year range'),
-                align: 'end',
-                cell: (r) => (r.market ? <DailyFigure symbol={r.id} figure="range" /> : '—'),
-              },
-              {
-                key: 'funding',
-                label: t('Funding'),
-                align: 'end',
-                sortType: 'decimal',
-                sortLabel: t('Sort by', { column: t('Funding') }),
-                cell: (r) =>
-                  r.fundingPct === null ? (
-                    '—'
-                  ) : (
-                    <span className="lt-num" data-sign={r.fundingPct.startsWith('-') ? 'down' : 'up'}>
-                      {t('Funding value', { percent: r.fundingPct })}
-                    </span>
-                  ),
-              },
-              {
-                key: 'openInterest',
-                label: t('Open interest'),
-                align: 'end',
-                sortType: 'decimal',
-                sortLabel: t('Sort by', { column: t('Open interest') }),
-                cell: (r) => <span className="lt-num">{shownValue(r.openInterest)}</span>,
-              },
-            ]}
+            lead={narrow ? lead.filter((one) => one.key !== 'dayChange') : lead}
+            columns={narrow ? columns.filter((one) => NARROW_COLUMNS.includes(one.key)) : columns}
             view={arranged.tableProps.view}
             action={(r) => (
               <RowKeys

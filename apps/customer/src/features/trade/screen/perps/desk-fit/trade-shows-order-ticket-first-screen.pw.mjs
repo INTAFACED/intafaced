@@ -1,4 +1,4 @@
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { OWN_DESK, openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
 
@@ -14,7 +14,7 @@ for (const [width, height] of [
       test(`desk at ${width}x${height}, ${signer === 'owner_wallet' ? 'orders signed by the wallet' : 'no trading session'}: one press on the chart's ${side === 'long' ? 'Buy' : 'Short'} opens the order ticket over Trade, whole`, async ({
         page,
       }) => {
-        await openDesk(page, width, height, () =>
+        await openOwnDesk(page, width, height, () =>
           signer === 'owner_wallet'
             ? page.route(/\/api\/v1\/venue\/status(\?|$)/, (route) => {
                 const r = route.request();
@@ -25,7 +25,7 @@ for (const [width, height] of [
             : Promise.resolve(),
         );
         const layouts = page.getByRole('navigation', { name: 'Layouts' });
-        await expect(layouts.getByRole('button', { name: 'Trade', exact: true })).toHaveAttribute('aria-current', 'true');
+        await expect(layouts.getByRole('button', { name: OWN_DESK, exact: true })).toHaveAttribute('aria-current', 'true');
         await expect(page.getByTestId('perps-floating-ticket')).toHaveCount(0);
         const key = page.getByTestId(`perps-chart-${side}`);
         await expect(key).toBeInViewport();

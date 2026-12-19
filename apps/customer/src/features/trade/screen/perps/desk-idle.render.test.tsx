@@ -295,31 +295,37 @@ describe('the perp desk at rest', () => {
   });
 });
 
+const chooseLayout = (code: 'Digit1' | 'Digit3') =>
+  act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: '', code, altKey: true, bubbles: true })));
+
 describe('dragging a border', () => {
+  afterEach(() => chooseLayout('Digit1'));
+
   it('draws the panels at their new sizes as the pointer moves, and the desk once, when it is let go', async () => {
     const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ width: 2400, height: 1200 }));
     root = createRoot(host);
     const mounted = root;
     act(() => mounted.render(deskElement()));
     await pass(3_000);
-    const frame = () => host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
-    const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
-    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
+    chooseLayout('Digit3');
+    const border = host.querySelector<HTMLElement>('[data-path="aa"]')!;
+    const frame = () => border.parentElement!;
+    expect(frame().style.gridTemplateColumns).toMatch(/^10fr .* 9fr$/);
     const point = (type: string, clientX: number) =>
       act(() => border.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX, pointerId: 1, button: 0 })));
     const framesBefore = drawn.frame;
 
     point('pointerdown', 2000);
-    for (let i = 1; i <= 10; i += 1) point('pointermove', 2000 - 30 * i);
+    for (let i = 1; i <= 10; i += 1) point('pointermove', 2000 - 76 * i);
     const framesWhileDragging = drawn.frame - framesBefore;
     const drawnWhileDragging = frame().style.gridTemplateColumns;
-    point('pointerup', 1700);
+    point('pointerup', 1240);
 
-    expect(drawnWhileDragging).toMatch(/^15fr .* 9fr$/);
+    expect(drawnWhileDragging).toMatch(/^7fr .* 12fr$/);
     expect(framesWhileDragging).toBe(0);
     expect(drawn.frame - framesBefore).toBe(1);
-    expect(frame().style.gridTemplateColumns).toMatch(/^15fr .* 9fr$/);
-    expect(border.getAttribute('aria-valuenow')).toBe(String(Math.round((15 / 24) * 100)));
+    expect(frame().style.gridTemplateColumns).toMatch(/^7fr .* 12fr$/);
+    expect(border.getAttribute('aria-valuenow')).toBe(String(Math.round((7 / 19) * 100)));
     rect.mockRestore();
   });
 
@@ -329,24 +335,25 @@ describe('dragging a border', () => {
     const mounted = root;
     act(() => mounted.render(deskElement()));
     await pass(3_000);
-    const frame = () => host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
-    const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
+    chooseLayout('Digit3');
+    const border = host.querySelector<HTMLElement>('[data-path="aa"]')!;
+    const frame = () => border.parentElement!;
     const point = (type: string, clientX: number) =>
       act(() => border.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX, pointerId: 1, button: 0 })));
 
     point('pointerdown', 2000);
-    point('pointermove', 1700);
-    expect(frame().style.gridTemplateColumns).toMatch(/^15fr .* 9fr$/);
-    point('pointercancel', 1700);
-    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
+    point('pointermove', 1240);
+    expect(frame().style.gridTemplateColumns).toMatch(/^7fr .* 12fr$/);
+    point('pointercancel', 1240);
+    expect(frame().style.gridTemplateColumns).toMatch(/^10fr .* 9fr$/);
 
     point('pointerdown', 2000);
     frame().removeAttribute('data-split');
-    point('pointermove', 1700);
-    expect(frame().style.gridTemplateColumns).toMatch(/^15fr .* 9fr$/);
-    point('pointercancel', 1700);
-    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
-    expect(border.getAttribute('aria-valuenow')).toBe(String(Math.round((18 / 24) * 100)));
+    point('pointermove', 1240);
+    expect(frame().style.gridTemplateColumns).toMatch(/^7fr .* 12fr$/);
+    point('pointercancel', 1240);
+    expect(frame().style.gridTemplateColumns).toMatch(/^10fr .* 9fr$/);
+    expect(border.getAttribute('aria-valuenow')).toBe(String(Math.round((10 / 19) * 100)));
     rect.mockRestore();
   });
 });

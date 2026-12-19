@@ -1,10 +1,10 @@
-import { node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
+import { OWN_DESK, keepOwnDesk, node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
 
-const PRESETS = ['Trade', 'Options'];
+const LAYOUTS = [OWN_DESK, 'Options'];
 const WINDOWS = [
   { width: 1710, height: 985 },
   { width: 1440, height: 900 },
@@ -20,12 +20,13 @@ for (const size of WINDOWS) {
       node: node.url,
       refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
     });
+    await keepOwnDesk(page);
     await page.goto('/trade/perps');
     await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     const layouts = page.getByRole('navigation', { name: 'Layouts' });
     const found = {};
-    for (const tab of PRESETS) {
+    for (const tab of LAYOUTS) {
       await layouts.getByRole('button', { name: tab, exact: true }).click();
       await expect(layouts.getByRole('button', { name: tab, exact: true })).toHaveAttribute('aria-current', 'true');
       const positions = page.getByTestId('perps-blotter').getByTestId('venue-positions');
@@ -48,6 +49,6 @@ for (const size of WINDOWS) {
       });
     }
     const each = { keys: true, oneLine: true, seen: [], closeUnder: true };
-    expect(found).toEqual(Object.fromEntries(PRESETS.map((tab) => [tab, [each, each]])));
+    expect(found).toEqual(Object.fromEntries(LAYOUTS.map((tab) => [tab, [each, each]])));
   });
 }

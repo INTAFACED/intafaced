@@ -60,7 +60,7 @@ const frames = async (n = 4) => {
   for (let i = 0; i < n; i += 1) await new Promise((done) => requestAnimationFrame(() => done(null)));
 };
 
-async function deskChart() {
+async function deskChart(pinned?: () => { above: number; below: number }) {
   element = document.createElement('div');
   document.body.append(element);
   let series: ReturnType<ReturnType<Lib['createChart']>['addSeries']> | null = null;
@@ -71,6 +71,7 @@ async function deskChart() {
     13,
     FORMAT,
     () => series?.applyOptions({ priceFormat: { ...format, tickmarksFormatter: recording } }),
+    pinned,
   );
   const recording = (prices: number[]) => {
     const labels = formatter(prices);
@@ -115,6 +116,19 @@ describe('the price scale on the real chart', () => {
       const covered = Math.abs(series.priceToCoordinate(prices[i]!)! - lastRow) < tagHeight(13) / 2 + 13 / 2;
       expect(label).toBe(covered ? '' : own[i]);
     });
+  });
+
+  // Catches: axis figures running on behind the levels pinned at the chart's edge, so a pinned stop reads as a price inside the drawn scale.
+  it('ends where the pinned levels start: no label in the room they take at the top or the bottom', async () => {
+    const { series, read } = await deskChart(() => ({ above: 120, below: 90 }));
+    const { prices, labels } = read();
+    const rows = prices.map((price) => series.priceToCoordinate(price)!);
+    const height = series.getPane().getHeight();
+    const pinned = rows.map((row) => row < 120 || row > height - 90);
+    expect(pinned).toContain(true);
+    expect(pinned).toContain(false);
+    labels.forEach((label, i) => pinned[i] && expect(label, String(prices[i])).toBe(''));
+    expect(labels.some((label, i) => !pinned[i] && label !== '')).toBe(true);
   });
 
   it('draws every tick label but the ones a tag covers, each in the series own format', async () => {

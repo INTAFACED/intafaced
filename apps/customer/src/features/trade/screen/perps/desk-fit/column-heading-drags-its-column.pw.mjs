@@ -1,4 +1,4 @@
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -17,7 +17,7 @@ const look = (locator) =>
   });
 
 test('desk at 1710x985: a column heading is a 40px drag area that moves its column (issue 13829)', async ({ page }) => {
-  await openDesk(page, 1710, 985);
+  await openOwnDesk(page, 1710, 985);
   const table = orders(page);
   await expect(table).toBeVisible();
   const drag = (key) => table.locator(`th[data-col-key="${key}"] > .lt-col-drag`);
@@ -77,7 +77,7 @@ test('desk at 1710x985: a column heading is a 40px drag area that moves its colu
 });
 
 test('phone at 390x844: no column heading drag area shows (issue 13829)', async ({ page }) => {
-  await openDesk(page, 390, 844);
+  await openOwnDesk(page, 390, 844);
   const areas = page.locator('.lt-col-drag');
   expect(await areas.count()).toBeGreaterThan(0);
   expect(

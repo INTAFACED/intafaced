@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ChartOrderLine } from '../chart/PriceChart';
+import { PINNED_ROOM } from '../chart/pinned-room';
 import { edgeOf, OffRangeLines, tagPlaces, type OffRangeHost } from './OffRangeLines';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -85,6 +86,17 @@ describe('a line outside the chart’s view is named at its edge (#14551, #14548
     expect(tag.textContent).toContain('Limit buy 0.001 · 20,000');
     expect(tag.textContent).toContain('Limit buy 0.001 at 20,000, below the chart in view');
     expect(tag.style.insetInlineEnd).toBe('64px');
+  });
+
+  // Catches: the room the pinned levels take not told to the price scale, so its figures run on behind them.
+  it('says how much of the chart’s top and bottom its names take, so the price scale ends there', () => {
+    draw([HIGH, LIMIT_LONG]);
+    paint();
+    const room = (edge: 'above' | 'below') => Number(host.element.getAttribute(PINNED_ROOM[edge]));
+    expect([room('above'), room('below')]).toEqual([24, 24]);
+    draw([NEAR]);
+    paint();
+    expect([room('above'), room('below')]).toEqual([0, 0]);
   });
 
   it('switched off (no line handed in), nothing is named: the switch changes what is seen', () => {

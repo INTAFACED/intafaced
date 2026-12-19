@@ -1,8 +1,7 @@
 import { useCallback, useState, useSyncExternalStore } from 'react';
-import { Minimize } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Minimize, Search } from 'lucide-react';
 import { Button } from '@intafaced/ui/lit';
 import { barSlot } from '../../../../../shared/bar-slots';
-import { useMediaQuery } from '../../../../../shared/outside';
 import type { DeskParts } from '../../futures/VenueFuturesDesk';
 import { perpsCopy } from '../copy';
 import { DeskSettingsKey } from '../DeskSettings';
@@ -10,7 +9,12 @@ import { DeskNews } from '../DeskNews';
 import { useNewsUnseen } from '../desk-news';
 import { DeskIcon } from '../desk-icons';
 import { usePopover } from '../popover';
-import { WIDE } from './frame-fit';
+import { focusSearch } from '../trading-keys';
+import { wingsCopy } from '../wings/wings-copy';
+import { BarTicker } from './BarTicker';
+import type { DeskMode } from './desk-fold';
+import type { Wings } from './desk-wings';
+import type { WingSide } from './DeskZones';
 
 export function TopBar({
   parts,
@@ -22,9 +26,15 @@ export function TopBar({
   gallery,
   layer,
   keyMarket,
+  mode,
+  late,
+  wings,
 }: {
   keyMarket: string;
-  parts: Pick<DeskParts, 'status' | 'owner'>;
+  mode: DeskMode;
+  late: boolean;
+  wings: Wings | null;
+  parts: Pick<DeskParts, 'status' | 'owner' | 'perps' | 'choose'>;
   alertsOpen: boolean;
   galleryOpen: boolean;
   toggleAlerts: () => void;
@@ -34,7 +44,9 @@ export function TopBar({
   layer: React.RefObject<HTMLDivElement | null>;
 }) {
   const { t } = perpsCopy.useCopy();
-  const wide = useMediaQuery(WIDE);
+  const w = wingsCopy.useCopy().t;
+  const wide = mode !== 'phone';
+  const drawers = wings !== null && (mode === 'half' || mode === 'laptop') ? wings : null;
   const [more, setMore] = useState(false);
   const [newsOpen, setNewsOpen] = useState(false);
   const newsUnseen = useNewsUnseen();
@@ -51,8 +63,14 @@ export function TopBar({
       <div className="topbar-left">
         <span className="topbar-place" ref={barSlot.links} />
         {tabs}
+        {drawers ? <DrawerKey side="start" wings={drawers} /> : null}
       </div>
-      {wide ? null : (
+      {wide ? (
+        <div className="dz-bar-middle">
+          {drawers ? <BarTicker perps={parts.perps} choose={parts.choose} /> : null}
+          <SearchKey layer={layer} />
+        </div>
+      ) : (
         <Button
           ref={menuKey}
           tone="bare"
@@ -68,11 +86,18 @@ export function TopBar({
         </Button>
       )}
       <div className="topbar-rest" id={menu} hidden={!wide && !more}>
-        <p className="market-closed" role="status" aria-label={t('Market status')} data-testid="perps-market-status">
+        <p
+          className="market-closed"
+          role="status"
+          aria-label={t('Market status')}
+          data-testid="perps-market-status"
+          data-late={late ? '' : undefined}
+        >
           <DeskIcon name="market" />
-          <span>{t('Venue live', { venue: parts.status.venue.displayName })}</span>
+          <span>{wide && late ? w('Status late') : t('Venue live', { venue: parts.status.venue.displayName })}</span>
         </p>
         <div className="topbar-right">
+          {drawers ? <DrawerKey side="end" wings={drawers} /> : null}
           {gallery}
           <Button
             ref={bell}
@@ -108,6 +133,41 @@ export function TopBar({
         </div>
       </div>
     </header>
+  );
+}
+
+const DRAWER_WORD = { start: 'Market wing', end: 'You wing' } as const satisfies Record<WingSide, string>;
+
+function DrawerKey({ side, wings }: { side: WingSide; wings: Wings }) {
+  const { t } = wingsCopy.useCopy();
+  const start = side === 'start';
+  return (
+    <Button
+      ref={wings.keys[side]}
+      tone="bare"
+      className="dz-drawer-key"
+      aria-expanded={wings.open === side}
+      onClick={() => wings.toggle(side)}
+      data-testid={`perps-drawer-key-${side}`}
+    >
+      {start ? <ChevronLeft aria-hidden="true" /> : null}
+      {t(DRAWER_WORD[side])}
+      {start ? null : <ChevronRight aria-hidden="true" />}
+    </Button>
+  );
+}
+
+const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
+
+function SearchKey({ layer }: { layer: React.RefObject<HTMLDivElement | null> }) {
+  const { t } = wingsCopy.useCopy();
+  return (
+    <Button tone="bare" className="dz-search" onClick={() => focusSearch(layer.current)} data-testid="perps-bar-search">
+      <Search aria-hidden="true" />
+      <span>{t('Search key')}</span>
+      <kbd>{isMac ? '⌘' : 'Ctrl'}</kbd>
+      <kbd>K</kbd>
+    </Button>
   );
 }
 

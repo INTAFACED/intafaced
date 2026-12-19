@@ -33,7 +33,7 @@ export function collateralOf(markets: readonly Pick<VenueMarket, 'kind' | 'margi
   return assets.size === 1 ? ([...assets][0] ?? null) : null;
 }
 
-function resultOf(f: VenueFill, asset: string): Amount | null {
+export function resultOf(f: VenueFill, asset: string): Amount | null {
   return fillResultOf(
     {
       symbol: f.symbol,
@@ -47,24 +47,43 @@ function resultOf(f: VenueFill, asset: string): Amount | null {
   );
 }
 
-export function dayResults(fills: readonly VenueFill[], month: string, asset: string, now: number): DayResult[] {
-  const times = fills.map((f) => Date.parse(f.filledAt));
-  const lastPartDay = fills.length >= VENUE_FILLS_KEPT ? utcDay(times.reduce((a, b) => Math.min(a, b))) : null;
+function sumsByDay(fills: readonly VenueFill[], asset: string): Map<string, Amount | null> {
   const sums = new Map<string, Amount | null>();
-  fills.forEach((f, i) => {
-    const day = utcDay(times[i]!);
+  for (const f of fills) {
+    const day = utcDay(Date.parse(f.filledAt));
     const sum = sums.get(day);
     const result = resultOf(f, asset);
     sums.set(day, sum === null || result === null ? null : add(sum ?? ZERO, result));
-  });
+  }
+  return sums;
+}
+
+export const cutShort = (fills: readonly VenueFill[]): boolean => fills.length >= VENUE_FILLS_KEPT;
+
+const lastPartDayOf = (fills: readonly VenueFill[]): string | null =>
+  cutShort(fills) ? utcDay(fills.map((f) => Date.parse(f.filledAt)).reduce((a, b) => Math.min(a, b))) : null;
+
+const stateOf = (day: string, sum: Amount | null | undefined, lastPartDay: string | null): DayResult => {
+  if (sum === null || (lastPartDay !== null && day <= lastPartDay)) return { day, state: 'unknown' };
+  return sum === undefined ? { day, state: 'none' } : { day, state: 'result', result: formatAmount(sum) };
+};
+
+export function dayResults(fills: readonly VenueFill[], month: string, asset: string, now: number): DayResult[] {
+  const lastPartDay = lastPartDayOf(fills);
+  const sums = sumsByDay(fills, asset);
   const today = utcDay(now);
   return weeksOf(month)
     .flat()
     .filter((day) => day !== null)
-    .map((day) => {
-      if (day > today) return { day, state: 'ahead' };
-      const sum = sums.get(day);
-      if (sum === null || (lastPartDay !== null && day <= lastPartDay)) return { day, state: 'unknown' };
-      return sum === undefined ? { day, state: 'none' } : { day, state: 'result', result: formatAmount(sum) };
-    });
+    .map((day) => (day > today ? { day, state: 'ahead' } : stateOf(day, sums.get(day), lastPartDay)));
+}
+
+export function lastDays(now: number, count: number): string[] {
+  return Array.from({ length: count }, (_, i) => utcDay(now - (count - 1 - i) * DAY_MS));
+}
+
+export function resultsOver(fills: readonly VenueFill[], days: readonly string[], asset: string): DayResult[] {
+  const lastPartDay = lastPartDayOf(fills);
+  const sums = sumsByDay(fills, asset);
+  return days.map((day) => stateOf(day, sums.get(day), lastPartDay));
 }

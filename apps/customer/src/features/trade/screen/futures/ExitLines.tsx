@@ -30,9 +30,13 @@ type Waiting = { symbol: string; kind: LineKind; to: string };
 type Drag = { kind: LineKind; y: number; from: number };
 type Note = { tone: 'good' | 'bad'; text: string; code?: string | null };
 
+type Measured = 'stop' | 'target' | 'entry' | 'actions';
+
 const DRAG_MIN_PX = 4;
 const TOUCH_APART_PX = 46;
 const TOUCH_CSS_PRESS_BOX_ROOM_MAX_PX = 1023;
+const ENTRY_LEAVES_CANDLES = 0.5;
+const EXIT_LEAVES_CANDLES = 0.6;
 const VOLUME_LEGEND_PARTS = '[data-testid="perps-chart-volume"] > *';
 const SENT_WORDS = { stop: 'Stop moved', target: 'Target moved', entry: 'Stop placed' } as const;
 const KIND_WORDS = { stop: 'kind_stop_loss', target: 'kind_take_profit' } as const;
@@ -84,17 +88,20 @@ export function ExitLines({
   const [waiting, setWaiting] = useState<Waiting | null>(null);
   const [note, setNote] = useState<Note | null>(null);
   const counter = useRef(0);
-  const [sizes, setSizes] = useState<Partial<Record<'stop' | 'target' | 'entry' | 'actions', { w: number; h: number }>>>({});
-  const measure = (key: 'stop' | 'target' | 'entry' | 'actions') => (el: HTMLElement | null) => {
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const read = () => {
-      const w = el.offsetWidth;
-      const h = el.offsetHeight;
-      setSizes((was) => (was[key]?.w === w && was[key]?.h === h ? was : { ...was, [key]: { w, h } }));
+  const [sizes, setSizes] = useState<Partial<Record<Measured, { w: number; h: number }>>>({});
+  const [measures] = useState(() => {
+    const measure = (key: Measured) => (el: HTMLElement | null) => {
+      if (!el || typeof ResizeObserver === 'undefined') return;
+      const read = () => {
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        setSizes((was) => (was[key]?.w === w && was[key]?.h === h ? was : { ...was, [key]: { w, h } }));
+      };
+      read();
+      return observeResize(el, read);
     };
-    read();
-    return observeResize(el, read);
-  };
+    return { stop: measure('stop'), target: measure('target'), entry: measure('entry'), actions: measure('actions') };
+  });
   useChartOverlay(host, { onCrosshair: () => undefined, onContextMenu: () => undefined });
 
   const stop = position ? exitOf(position, openOrders, 'stop_loss') : null;
@@ -191,11 +198,16 @@ export function ExitLines({
   });
 
   const liquidation = position?.liquidationPrice.known ? position.liquidationPrice.value : null;
-  const inView: string[] = [];
-  for (const price of [look.openPositions ? position?.entryPrice : null, shownStop?.trigger?.price, shownTarget?.trigger?.price]) {
-    if (price && parseAmount(price) > 0n && !hideBalances) inView.push(price);
-  }
-  useChartPricesInView(host, inView.map(chartValue), inView.join(','));
+  const inView = [
+    { price: look.openPositions ? position?.entryPrice : null, candlesKeep: ENTRY_LEAVES_CANDLES },
+    { price: shownStop?.trigger?.price, candlesKeep: EXIT_LEAVES_CANDLES },
+    { price: shownTarget?.trigger?.price, candlesKeep: EXIT_LEAVES_CANDLES },
+  ].flatMap(({ price, candlesKeep }) => (price && parseAmount(price) > 0n && !hideBalances ? [{ price, candlesKeep }] : []));
+  useChartPricesInView(
+    host,
+    inView.map(({ price, candlesKeep }) => ({ price: chartValue(price), candlesKeep })),
+    inView.map(({ price }) => price).join(','),
+  );
 
   const sheet = review.shown ? (
     <ExitLineReview review={review} shown={review.shown} market={market} figures={figures(review.shown.to, review.shown.position)} />
@@ -271,7 +283,7 @@ export function ExitLines({
         kind="line"
         y={y}
         x={x}
-        ref={measure(kind)}
+        ref={measures[kind]}
         data-testid={`exit-line-${kind}`}
         data-side={kind === 'stop' ? 'sell' : 'buy'}
         data-held={held}
@@ -350,7 +362,7 @@ export function ExitLines({
                 kind="line"
                 y={entryY}
                 x={entryX}
-                ref={measure('entry')}
+                ref={measures.entry}
                 data-testid="exit-line-entry"
                 data-price={entryPull?.price ?? position.entryPrice}
                 data-net={entryFigures?.net ?? ''}
@@ -373,7 +385,7 @@ export function ExitLines({
                 kind="menu"
                 y={actionsAt.y - actions.h / 2}
                 x={actionsAt.x}
-                ref={measure('actions')}
+                ref={measures.actions}
                 data-testid="exit-line-entry-actions"
               >
                 <Button

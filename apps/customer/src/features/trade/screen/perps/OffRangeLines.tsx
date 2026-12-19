@@ -6,6 +6,7 @@ import { displayAmount } from '../../../../shared/money';
 import type { ChartSeries } from '../../../charts';
 import { pricePane, type PricePaneHost } from '../../../charts';
 import type { ChartOrderLine } from '../chart/PriceChart';
+import { PINNED_ROOM } from '../chart/pinned-room';
 import { perpsChartCopy } from './chart-copy';
 import './off-range-lines.css';
 
@@ -103,6 +104,11 @@ export function OffRangeLines({ host, lines }: { host: OffRangeHost | null; line
       above: tagPlaces('above', edges.filter((e) => e === 'above').length, band, taken),
       below: tagPlaces('below', edges.filter((e) => e === 'below').length, band, taken),
     };
+    const reach = {
+      above: Math.max(0, ...places.above.flatMap((at) => (at === null ? [] : [at + tag]))),
+      below: Math.max(0, ...places.below.flatMap((at) => (at === null ? [] : [pane.height - at]))),
+    };
+    for (const edge of ['above', 'below'] as const) host.element.setAttribute(PINNED_ROOM[edge], String(Math.round(reach[edge])));
     const next: Record<Edge, number> = { above: 0, below: 0 };
     lines.forEach((_, n) => {
       const el = tags.current[n];

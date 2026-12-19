@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { DEMO_NOW } from '../../../../../../tests/demo-world/index.mjs';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -55,7 +55,7 @@ const OFFERED = [
 test('desk at 1440x900: each Account range that can be picked draws its own values, and a range with no history says so', async ({
   page,
 }) => {
-  await openDesk(page, 1440, 900, () => routeAccountHistory(page));
+  await openOwnDesk(page, 1440, 900, () => routeAccountHistory(page));
   const panel = page.getByTestId('perps-account');
   const ranges = panel.getByRole('group', { name: 'Account value range' });
   await expect(panel.getByTestId('perps-account-equity')).toContainText('USDC');

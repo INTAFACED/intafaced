@@ -1,4 +1,4 @@
-import { node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
+import { keepOwnDesk, node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
@@ -27,6 +27,7 @@ for (const [width, height] of [
         json: { ...answer.json, value: answer.json.value.filter((p) => p.symbol === 'BTC-PERP') },
       });
     });
+    await keepOwnDesk(page);
     await page.goto('/trade/perps');
     await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});

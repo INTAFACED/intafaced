@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -12,7 +12,7 @@ const lines = (el) => {
 
 for (const { width, height } of [{ width: 1710, height: 985 }])
   test(`desk at ${width}x${height}: the book's day P&L label and its as-of time each keep one line, whole`, async ({ page }) => {
-    await openDesk(page, width, height);
+    await openOwnDesk(page, width, height);
     const book = page.locator('.pdc-book:not([data-only]):visible').first();
     const day = book.getByTestId('perps-book-day-pnl');
     await expect(day).toBeVisible();

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mockState, host, render, perps, blotter, tabTo } from '../testing/desk-render.test-util';
+import { mockState, host, render, perps, blotter, tabTo, HALF_WIDE, openRecentOrders, screenWide } from '../testing/desk-render.test-util';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
@@ -64,7 +64,9 @@ describe('Recent orders and History name a stop loss and a take profit by their 
       row({ venueClientOrderId: '0x99', status: 'filled', filled: '0.03', reduceOnly: false }),
     ];
     mockState.orders = [];
+    screenWide(HALF_WIDE);
     render(perps());
+    openRecentOrders();
     const expected = {
       '0x51': 'Stop loss: armed, triggers at 1,455 on the mark price',
       '0x7b': 'Take profit: armed, triggers at 1,679 on the mark price',
@@ -90,7 +92,9 @@ describe('Recent orders and History name a stop loss and a take profit by their 
       }),
     ];
     mockState.orders = [];
+    screenWide(HALF_WIDE);
     render(perps());
+    openRecentOrders();
     act(() => savePreferences({ hideBalances: true }));
     const recent = host.querySelector('[data-testid="perps-recent-orders"]')!;
     expect(typeOf(recent, '0x51')).toBe(`Stop loss: armed, triggers at ${HIDDEN_MASK} on the mark price`);

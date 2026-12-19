@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   DESK_PERP_PRESET_IDS,
-  DESK_PERP_PRESETS,
   DESK_SPOT_PRESET_IDS,
+  deskPresetOf,
   type DeskPerpPresetId,
   type DeskWorkspaceV2,
 } from '@intafaced/contracts/desk-layouts-preferences';
@@ -41,8 +41,8 @@ const freeForm: DeskWorkspaceV2 = {
     { id: 'later', type: 'liquidity-heatmap', settings: { depth: 3 }, grid: { x: 16, y: 0, w: 8, h: 12 } },
   ],
 };
-const presetsAnd = (prefix: string, presets: readonly DeskPerpPresetId[], n: number) => ({
-  layouts: [...presets.map((preset) => DESK_PERP_PRESETS[preset]), ...Array.from({ length: n }, () => freeForm)].map((one, i) => ({
+const presetsAnd = (prefix: string, presets: readonly DeskPerpPresetId[], n: number, kind: 'perpetual' | 'spot' = 'perpetual') => ({
+  layouts: [...presets.map((preset) => deskPresetOf(preset, kind)), ...Array.from({ length: n }, () => freeForm)].map((one, i) => ({
     id: `${prefix}${i}`,
     name: `P${i}`,
     desk: structuredClone(one),
@@ -163,7 +163,7 @@ describe('saved desk layouts: the owner limits', () => {
 
   it("accepts the venue Spot desk's own list beside the perp desk's, and counts both, each desk's presets aside (#12916)", () => {
     const perps = (n: number) => presetsAnd('p', DESK_PERP_PRESET_IDS, n);
-    const spot = (n: number) => presetsAnd('s', DESK_SPOT_PRESET_IDS, n);
+    const spot = (n: number) => presetsAnd('s', DESK_SPOT_PRESET_IDS, n, 'spot');
     const growth = (next: DeskLayoutsValue, stored: DeskLayoutsValue | null, limits: DeskLayoutLimits = LIMITS) =>
       codeOf(() => checkDeskLayoutGrowth(next, stored, limits, NOW));
     const perpsOnly = { layouts: [], active: null, deleted: [], perps: perps(1) };
@@ -183,11 +183,11 @@ describe('saved desk layouts: the owner limits', () => {
   });
 
   it('a layout made in place of a deleted preset counts toward the cap, on both new desks (#13169)', () => {
-    for (const [field, presets] of [
-      ['perps', DESK_PERP_PRESET_IDS],
-      ['spot', DESK_SPOT_PRESET_IDS],
+    for (const [field, presets, kind] of [
+      ['perps', DESK_PERP_PRESET_IDS, 'perpetual'],
+      ['spot', DESK_SPOT_PRESET_IDS, 'spot'],
     ] as const) {
-      const shipped = value({ [field]: presetsAnd('x', presets, 0) });
+      const shipped = value({ [field]: presetsAnd('x', presets, 0, kind) });
       const replaced = value({ [field]: { layouts: presetsAnd('x', [], presets.length).layouts, active: null } });
       expect(codeOf(() => checkDeskLayoutGrowth(replaced, shipped, LIMITS, NOW))).toBe(
         presets.length > LIMITS.layoutCap ? DESK_LAYOUT_CAP_EXCEEDED : null,

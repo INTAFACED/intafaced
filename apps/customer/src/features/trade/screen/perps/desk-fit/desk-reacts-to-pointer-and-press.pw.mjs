@@ -1,6 +1,6 @@
 import { inflateSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
-import { node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { keepOwnDesk, node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
@@ -85,6 +85,7 @@ test('desk at 1440x900: a top-bar icon, a positions row, a menu item and a ticke
     node: node.url,
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
+  await keepOwnDesk(page);
   await page.goto('/trade/futures');
   await connectDemoWallet(page, { signedIn: true });
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});

@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import type { DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
-import { belowOf } from '../layouts';
+import { belowOf, isParked } from '../layouts';
 
 export function ScratchArt() {
   const dots = useId();
@@ -22,7 +22,7 @@ export function PresetArt({ desk }: { desk: DeskWorkspaceV2 }) {
   return (
     <span className="pd-preset-art" aria-hidden="true">
       {desk.panels
-        .filter((panel) => panel !== belowOf(desk))
+        .filter((panel) => panel !== belowOf(desk) && !isParked(panel))
         .map((panel) => (
           <span
             key={panel.id}

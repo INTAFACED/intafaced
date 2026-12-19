@@ -138,41 +138,41 @@ afterEach(() => {
   host.remove();
 });
 
+const desk = () => (
+  <TestVenueProvider
+    owner="0x1111111111111111111111111111111111111111"
+    risk
+    wallet={{}}
+    account={{
+      balances: emptyRead,
+      positions: { data: { asOf: ASOF, value: mockState.positions }, failure: null, reload: vi.fn() },
+      openOrders: emptyRead,
+      fills: emptyRead,
+    }}
+    actions={{ run, resend: vi.fn() }}
+    api={{ preview, bestPrices, createProtection }}
+    read={(_fn: unknown, key: string) => {
+      if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
+      if (key === 'venue-gated-list')
+        return {
+          data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
+          failure: null,
+          reload: vi.fn(),
+        };
+      return { data: null, failure: null, reload: vi.fn() };
+    }}
+  >
+    <TestSessionProvider value={{ api: {}, userId: null }}>
+      <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+    </TestSessionProvider>
+  </TestVenueProvider>
+);
+
 describe('a position row closes on its own contract while the desk shows another', () => {
   it('Close 40% on the ETH-PERP row, with the desk on BTC-PERP, sends 0.021 ETH-PERP and names the close in ETH', async () => {
     root = createRoot(host);
     const mounted = root;
-    act(() =>
-      mounted.render(
-        <TestVenueProvider
-          owner="0x1111111111111111111111111111111111111111"
-          risk
-          wallet={{}}
-          account={{
-            balances: emptyRead,
-            positions: { data: { asOf: ASOF, value: mockState.positions }, failure: null, reload: vi.fn() },
-            openOrders: emptyRead,
-            fills: emptyRead,
-          }}
-          actions={{ run, resend: vi.fn() }}
-          api={{ preview, bestPrices, createProtection }}
-          read={(_fn: unknown, key: string) => {
-            if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
-            if (key === 'venue-gated-list')
-              return {
-                data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
-                failure: null,
-                reload: vi.fn(),
-              };
-            return { data: null, failure: null, reload: vi.fn() };
-          }}
-        >
-          <TestSessionProvider value={{ api: {}, userId: null }}>
-            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
-          </TestSessionProvider>
-        </TestVenueProvider>,
-      ),
-    );
+    act(() => mounted.render(desk()));
     const row = host.querySelector<HTMLElement>('[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"]')!;
     expect(row).not.toBeNull();
     await act(async () => {
@@ -192,6 +192,20 @@ describe('a position row closes on its own contract while the desk shows another
     expect(row.querySelector('[data-testid="venue-close-outcome"]')?.textContent).toContain('Close of 0.021 ETH');
     const sizeHead = [...host.querySelectorAll('[data-testid="venue-positions"] th')].map((th) => th.textContent);
     expect(sizeHead).not.toContain('Size (BTC)');
+  });
+
+  // Catches: a one-press key that closes the percent typed beside it, or that sends without its review.
+  it('Half and Close on a row open the same review for half and for the whole size, and send nothing by themselves', async () => {
+    root = createRoot(host);
+    const mounted = root;
+    act(() => mounted.render(desk()));
+    const row = host.querySelector<HTMLElement>('[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"]')!;
+    const reviewed = () => document.querySelector('[data-line="close-size"]')?.getAttribute('data-value');
+    await act(async () => closeButton(row, 'Half').click());
+    expect(reviewed()).toBe('0.026');
+    await act(async () => closeButton(row, 'Close').click());
+    expect(reviewed()).toBe('0.053');
+    expect(run).not.toHaveBeenCalled();
   });
 });
 

@@ -16,7 +16,9 @@ let host: HTMLDivElement;
 let root: Root;
 const layer = createRef<HTMLDivElement>();
 const record: DeskSettingsRecord = { record: { status: 'ready', value: {} }, change: async () => ({ ok: true }) };
-const parts: Pick<DeskParts, 'status' | 'owner'> = {
+const parts: Pick<DeskParts, 'status' | 'owner' | 'perps' | 'choose'> = {
+  perps: [],
+  choose: () => undefined,
   status: {
     enabled: true,
     available: true,
@@ -56,6 +58,9 @@ beforeEach(() => {
               gallery={null}
               layer={layer}
               keyMarket="BTC-PERP"
+              mode="phone"
+              late={false}
+              wings={null}
             />
           </DeskSettingsProvider>
         </div>

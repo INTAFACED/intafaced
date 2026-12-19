@@ -1474,7 +1474,7 @@ export function Ticket({
           ]}
         />
       </TicketFields>
-      <div className="xd-ticket-go" data-lit-part="go">
+      <div className="xd-ticket-go" data-lit-part="go" data-side={side}>
         <div className="pdt-estimate" data-testid="perps-ticket-estimate">
           <div className="lt-row lt-row-between">
             <span className="lt-strong">{t('Estimated cost')}</span>

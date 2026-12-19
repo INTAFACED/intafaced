@@ -1,4 +1,4 @@
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -6,7 +6,7 @@ useDemoNode();
 test('desk at 1440x900 and 1710x985: the chart fills its panel until the book fits too, and both tables start under their titles', async ({
   page,
 }) => {
-  await openDesk(page, 1440, 900);
+  await openOwnDesk(page, 1440, 900);
   const chart = page.getByTestId('perps-chart');
   const book = chart.getByTestId('venue-book-tape');
   await expect(book).toBeHidden();

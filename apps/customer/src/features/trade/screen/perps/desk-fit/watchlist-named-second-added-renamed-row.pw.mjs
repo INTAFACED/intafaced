@@ -1,4 +1,4 @@
-import { routeDeskSettings, node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
+import { keepOwnDesk, routeDeskSettings, node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 
@@ -20,6 +20,7 @@ for (const [width, height] of [
     await routeDeskSettings(page, 'trade.watchlists', [
       { id: 'majors', name: 'Majors', flag: null, sections: [{ id: 'main', title: 'Main', collapsed: false, symbols: ['ETH-PERP'] }] },
     ]);
+    await keepOwnDesk(page);
     await page.goto('/trade/futures');
     await connectDeskWallet(page);
     const panel = page.getByTestId('perps-watchlist');
@@ -63,6 +64,7 @@ for (const [width, height] of [
       refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
     });
     await routeDeskSettings(page);
+    await keepOwnDesk(page);
     await page.goto('/trade/futures');
     await connectDeskWallet(page);
     const chart = page.getByTestId('perps-chart');

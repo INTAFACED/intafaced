@@ -1,4 +1,4 @@
-import { publishLiveFigures, node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
+import { keepOwnDesk, publishLiveFigures, node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 
@@ -12,6 +12,7 @@ test('desk at 1440x900: the markets column shows Market, 24h chg, 24h %, Mark an
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
   await publishLiveFigures(page);
+  await keepOwnDesk(page);
   await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});

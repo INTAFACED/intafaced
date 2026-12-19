@@ -1,0 +1,1591 @@
+/*
+ * The trading desk at a computer's width: its zones (the core, the two wings, a wing opened as a drawer), its top bar,
+ * market strip and status line, and every docked panel at the desk's own density. The room sets data-lit-density='desk'
+ * on itself from 1024 px up, so a phone's stack takes nothing from here. The kit's parts take their own sizes from the
+ * same attribute (packages/ui/src/lit/components/desk-density.css). Every size and colour is a role of the desk's design
+ * system (lit.css).
+ */
+
+.pd .rd[data-lit-density='desk'] {
+  --bg: var(--lit-page);
+  --pd-inset: var(--lit-pad-panel);
+  background: none;
+  font-feature-settings: var(--ds-features);
+  line-height: 1.25;
+}
+
+/* The light: one glow at the top centre, behind the panels and, screened, over them. Its hue is the day's result; a losing
+   day is neutral, never red, and amber means only that prices are old. */
+.pd .rd[data-lit-density='desk'] > .pd-aura {
+  --dz-light: var(--ds-glow-loss);
+  background:
+    var(--dz-light) 50% 0 / 100% var(--ds-glow-h) no-repeat,
+    var(--bg);
+}
+.pd .rd[data-lit-density='desk'] > .pd-aura[data-day='win'] {
+  --dz-light: var(--ds-glow-win);
+}
+.pd .rd[data-lit-density='desk'] > .pd-aura[data-day='stale'] {
+  --dz-light: var(--ds-glow-stale);
+}
+.pd .rd[data-lit-density='desk'] > .pd-aura-over {
+  --dz-light: var(--ds-glow-loss-over);
+  inset-block-end: auto;
+  block-size: var(--ds-glow-h);
+  z-index: 3;
+  background: var(--dz-light);
+  mix-blend-mode: screen;
+}
+.pd .rd[data-lit-density='desk'] > .pd-aura-over[data-day='win'] {
+  --dz-light: var(--ds-glow-win-over);
+}
+.pd .rd[data-lit-density='desk'] > .pd-aura-over[data-day='stale'] {
+  --dz-light: var(--ds-glow-stale-over);
+}
+
+/* The zones: the core alone, or between the two wings, 12 px apart. */
+.dz {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-block-size: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--lit-gap-section);
+}
+.dz[data-beside] {
+  grid-template-columns: minmax(0, 1fr) var(--ds-zone-core) minmax(0, 1fr);
+}
+.dz-core {
+  min-inline-size: 0;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-seam-w);
+  overflow: hidden;
+  border-radius: var(--lit-radius-panel);
+  background: var(--ds-seam);
+}
+.dz-core .pd-frame.lt-split,
+.dz-core .pd-frame .lt-split {
+  gap: 0;
+}
+.dz-core .pd-frame[data-hairline] > .lt-split-border:not(:hover, :focus-visible),
+.dz-core .pd-frame [data-hairline] > .lt-split-border:not(:hover, :focus-visible) {
+  background: var(--ds-seam);
+}
+.dz-core .pd-column-window + .pd-column-window {
+  margin-block-start: var(--ds-seam-w);
+}
+
+/* The top bar: 32 px, every key flat and 24 high. */
+.pd .rd[data-lit-density='desk'] .topbar {
+  flex-basis: var(--lit-topbar-h);
+  block-size: var(--lit-topbar-h);
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: var(--ds-gap-bar);
+  padding-inline: var(--ds-gap-tabs);
+}
+.pd .rd[data-lit-density='desk'] .topbar:has(.dz-ticker) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.pd .rd[data-lit-density='desk'] .topbar-left {
+  gap: var(--ds-gap-end);
+}
+.pd .rd[data-lit-density='desk'] .topbar-right {
+  gap: var(--ds-gap-hair);
+}
+.pd .rd[data-lit-density='desk'] .topbar .ds-links-key {
+  min-block-size: var(--lit-control-h);
+}
+.pd .rd[data-lit-density='desk'] .topbar .ds-links-key svg:first-child {
+  inline-size: var(--ds-key);
+  block-size: var(--ds-key);
+}
+.pd .rd[data-lit-density='desk'] .workspace-tabs {
+  gap: var(--ds-gap-hair);
+}
+.pd .rd[data-lit-density='desk'] :is(.tab-pill, .tab-main) {
+  block-size: var(--lit-control-h);
+  font-size: var(--lit-type-label-size);
+  font-weight: var(--ds-w-label);
+}
+.pd .rd[data-lit-density='desk'] .tab-pill .tab-main {
+  gap: 0;
+  padding-inline: var(--ds-zone-inset) 0;
+  color: var(--lit-text-2);
+}
+.pd .rd[data-lit-density='desk'] .tab-pill--active .tab-main {
+  color: var(--ds-strong);
+}
+.pd .rd[data-lit-density='desk'] .tab-pill .tab-main .icon,
+.pd .rd[data-lit-density='desk'] .tab-pill .tab-sep {
+  display: none;
+}
+.pd .rd[data-lit-density='desk'] .workspace-tabs > .tab-pill:not(.tab-pill--active) > .tab-main > span {
+  padding-inline-end: var(--ds-zone-inset);
+}
+.pd .rd[data-lit-density='desk'] .workspace-tabs > .tab-pill--active::before {
+  border-radius: var(--lit-radius-chip);
+  background: var(--ds-lift-control);
+}
+.pd .rd[data-lit-density='desk'] .tab-pill .tab-glyph {
+  inline-size: var(--ds-h-columns);
+  block-size: var(--ds-h-columns);
+  margin-inline-end: var(--ds-gap-hair);
+}
+.pd .rd[data-lit-density='desk'] :is(.pd-add .plus-btn, .topbar .topbar-icon, .topbar .ds-icon-button) {
+  inline-size: var(--lit-control-h);
+  block-size: var(--lit-control-h);
+  color: var(--lit-text-2);
+}
+.pd .rd[data-lit-density='desk'] .pd-add .plus-btn {
+  margin-inline-start: 0;
+}
+.pd .rd[data-lit-density='desk'] .topbar :is(.topbar-icon, .ds-icon-button) svg {
+  inline-size: var(--ds-key);
+  block-size: var(--ds-key);
+}
+.pd .rd[data-lit-density='desk'] .topbar .add-widget {
+  block-size: var(--lit-control-h);
+  margin-inline-end: var(--ds-gap-chips);
+  padding-inline: var(--lit-pad-panel);
+  border: 0;
+  border-radius: var(--lit-radius-chip);
+  background: var(--ds-lift-control);
+  font-size: var(--lit-type-label-size);
+  font-weight: var(--ds-w-label);
+}
+.pd .rd[data-lit-density='desk'] .topbar .ds-avatar {
+  inline-size: var(--ds-avatar);
+  block-size: var(--ds-avatar);
+  border-radius: 50%;
+  background: var(--ds-lift-chosen);
+  box-shadow: none;
+  font-size: var(--lit-type-micro-size);
+}
+.pd .rd[data-lit-density='desk'] .topbar-account {
+  margin-inline-start: var(--ds-gap-tight);
+}
+.pd .rd[data-lit-density='desk'] .topbar .ds-link {
+  block-size: var(--lit-control-h);
+  padding-inline: var(--lit-pad-panel);
+}
+.pd .rd[data-lit-density='desk'] .topbar-rest {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ds-gap-end);
+  min-inline-size: 0;
+}
+/* Connected: a small mark and the venue's name; prices that are late say so in words and in the notice's colours. */
+.pd .rd[data-lit-density='desk'] .market-closed {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  gap: var(--ds-gap-tight);
+  block-size: var(--lit-control-h);
+  padding: 0;
+  border-radius: var(--ds-r-bar);
+  background: none;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+  font-weight: var(--lit-type-body-weight);
+}
+.pd .rd[data-lit-density='desk'] .market-closed > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pd .rd[data-lit-density='desk'] .market-closed > svg {
+  display: none;
+}
+.pd .rd[data-lit-density='desk'] .market-closed::before,
+.dz-live::before {
+  content: '';
+  flex: none;
+  inline-size: var(--ds-dot);
+  block-size: var(--ds-dot);
+  border-radius: 50%;
+  background: var(--lit-status-done);
+}
+.pd .rd[data-lit-density='desk'] .market-closed[data-late] {
+  padding-inline: var(--ds-gap-tabs);
+  background: var(--ds-notice-bg);
+  color: var(--ds-notice-fg);
+}
+.pd .rd[data-lit-density='desk'] .market-closed[data-late]::before,
+.dz-live[data-late]::before {
+  background: var(--lit-status-stale);
+}
+
+.dz-bar-middle {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-gap-bar);
+  min-inline-size: 0;
+}
+.pd .rd .dz-search {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-zone-inset);
+  inline-size: var(--ds-search);
+  block-size: var(--lit-control-h);
+  padding-inline: var(--lit-pad-panel) var(--ds-gap-tight);
+  border-radius: var(--ds-r-bar);
+  background-color: var(--ds-lift-search);
+  color: var(--lit-text-2);
+  text-align: start;
+}
+.dz-search > svg {
+  flex: none;
+  inline-size: var(--ds-coin);
+  block-size: var(--ds-coin);
+}
+.dz-search > span {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dz kbd,
+.dz-search > kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: var(--ds-key);
+  block-size: var(--ds-key);
+  padding-inline: var(--ds-gap-chips);
+  border-radius: var(--lit-radius-chip);
+  background: var(--ds-lift-key);
+  color: var(--lit-text-2);
+  font: inherit;
+  font-size: var(--lit-type-micro-size);
+}
+.dz-search > kbd + kbd {
+  margin-inline-start: calc(var(--ds-gap-chips) - var(--ds-zone-inset));
+}
+.pd .rd .dz-drawer-key {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-gap-chips);
+  block-size: var(--lit-control-h);
+  padding-inline: var(--lit-pad-panel);
+  border-radius: var(--ds-r-bar);
+  background-color: var(--ds-lift-control);
+  color: var(--lit-text-1);
+  font-weight: var(--ds-w-label);
+}
+.pd .rd .dz-drawer-key[aria-expanded='true'] {
+  background-color: var(--ds-lift-chosen);
+  color: var(--ds-strong);
+}
+.dz-drawer-key > svg {
+  inline-size: var(--ds-gap-tabs);
+  block-size: var(--ds-gap-tabs);
+}
+/* A market that doesn't fit whole goes to the next line, out of sight, rather than being cut; a keyboard brings it in. */
+.dz-ticker {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--ds-gap-bar);
+  block-size: var(--lit-control-h);
+  padding-inline: var(--lit-pad-panel);
+  overflow: hidden;
+  border-radius: var(--lit-radius-chip);
+  background: var(--lit-solid-bg-sunken);
+}
+.pd .rd .dz-ticker-key {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-gap-tight);
+  block-size: var(--lit-control-h);
+  color: var(--lit-text-2);
+}
+.dz-ticker-key > b {
+  color: var(--lit-text-1);
+  font-weight: var(--ds-w-label);
+}
+@media (width < 2200px) {
+  .dz-ticker-key:nth-child(n + 4) {
+    display: none;
+  }
+}
+
+/* The status line. */
+.dz-foot {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-gap-end);
+  block-size: var(--ds-h-foot);
+  padding-inline: var(--ds-gap-tabs);
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
+  white-space: nowrap;
+}
+.dz-live {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-gap-tight);
+}
+.dz-live[data-late] {
+  color: var(--lit-warn-text);
+}
+.dz-foot-end {
+  margin-inline-start: auto;
+}
+
+/* The market strip: the market, its last price, its figures, and what the person holds in it. */
+.dz-strip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-gap-strip);
+  block-size: var(--ds-track-strip);
+  padding-inline: var(--ds-gap-tabs);
+  overflow: hidden;
+  background: var(--lit-solid-bg);
+  box-shadow: var(--ds-edge);
+  white-space: nowrap;
+}
+.pd .rd .dz-symbol {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-gap-stack);
+  block-size: var(--lit-control-h);
+  padding: 0;
+}
+.dz-symbol strong {
+  color: var(--ds-strong);
+  font-weight: var(--ds-w-strong);
+}
+.dz-symbol > svg {
+  inline-size: var(--ds-gap-tabs);
+  block-size: var(--ds-gap-tabs);
+  color: var(--lit-text-3);
+}
+.dz-tag {
+  padding-inline: var(--ds-bar);
+  border-radius: var(--ds-r-key);
+  background: var(--ds-lift-control);
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-micro-size);
+  line-height: var(--ds-key);
+}
+.dz-last {
+  flex: none;
+  color: var(--ds-strong);
+  font-size: var(--lit-type-figure-size);
+  font-weight: var(--ds-w-label);
+  letter-spacing: var(--lit-type-figure-tracking);
+}
+.dz-figures {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-gap-strip);
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+}
+.dz-figures dt {
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
+}
+.dz-figures dd {
+  margin: 0;
+  color: var(--lit-text-1);
+  font-weight: var(--ds-w-figure);
+}
+.dz-own {
+  display: flex;
+  align-items: center;
+  gap: var(--lit-pad-panel);
+  margin: 0;
+  margin-inline-start: auto;
+  color: var(--lit-text-2);
+}
+.dz-own b {
+  font-weight: var(--ds-w-strong);
+}
+@media (width < 2200px) {
+  .dz-strip,
+  .dz-figures {
+    gap: var(--ds-gap-bar);
+  }
+  .dz-figures > [data-wide] {
+    display: none;
+  }
+}
+
+/* A wing: an upper deck and a lower one that starts level with the core's positions. */
+.dz-wing {
+  min-inline-size: 0;
+  min-block-size: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) var(--ds-track-deck);
+  gap: var(--ds-seam-w);
+  overflow: hidden;
+  border-radius: var(--lit-radius-panel);
+  background: var(--ds-seam);
+}
+.dz-wing[data-side='start'] {
+  grid-template-columns: var(--ds-zone-scanner) minmax(0, 1fr);
+  grid-template-areas: 'scan market' 'movers liquidations';
+}
+.dz-wing[data-side='end'] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: 'account risk' 'fills days';
+}
+.dz-wing > [data-area='scan'] {
+  grid-area: scan;
+}
+.dz-wing > [data-area='market'] {
+  grid-area: market;
+}
+.dz-wing > [data-area='movers'] {
+  grid-area: movers;
+}
+.dz-wing > [data-area='liquidations'] {
+  grid-area: liquidations;
+}
+.dz-wing > [data-area='account'] {
+  grid-area: account;
+}
+.dz-wing > [data-area='risk'] {
+  grid-area: risk;
+}
+.dz-wing > [data-area='fills'] {
+  grid-area: fills;
+}
+.dz-wing > [data-area='days'] {
+  grid-area: days;
+}
+.wg-section,
+.wg-mini {
+  min-inline-size: 0;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--lit-solid-bg);
+  box-shadow: var(--ds-edge);
+}
+.wg-stack {
+  min-inline-size: 0;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-seam-w);
+  overflow: hidden;
+  background: var(--lit-solid-bg);
+}
+.wg-stack > * {
+  flex: 0 1 auto;
+}
+.wg-stack > :not([data-grow]) {
+  flex-shrink: 0;
+}
+.wg-stack > [data-grow] {
+  flex: 1 1 0;
+}
+
+/* A wing opened over the core: the desk's glass, floating 8 px in, its lower deck still level with the core's. */
+.dz-drawer {
+  position: absolute;
+  z-index: 6;
+  inset-block: var(--ds-zone-inset);
+  inline-size: var(--ds-zone-drawer);
+  max-inline-size: calc(100% - var(--ds-zone-inset) - var(--ds-zone-inset));
+  grid-template-rows: minmax(0, 1fr) calc(var(--ds-track-deck) - var(--ds-zone-inset));
+  padding: var(--ds-seam-w);
+  border-radius: var(--ds-r-drawer);
+  background: var(--ds-drawer-bg);
+  backdrop-filter: var(--ds-drawer-blur);
+  box-shadow: var(--ds-drawer-shadow);
+}
+.dz-drawer:focus {
+  outline: none;
+}
+.dz-drawer[data-side='start'] {
+  inset-inline-start: var(--ds-zone-inset);
+}
+.dz-drawer[data-side='end'] {
+  inset-inline-end: var(--ds-zone-inset);
+}
+.dz-drawer :is(.wg-section, .wg-mini) {
+  background: var(--ds-drawer-panel);
+  box-shadow: none;
+}
+.dz-drawer .wg-stack {
+  background: none;
+}
+.pd .rd .dz-drawer .lt-table th {
+  background: var(--ds-drawer-head);
+}
+.pd .rd .dz-drawer-close {
+  position: absolute;
+  inset-block-start: var(--ds-gap-hair);
+  inset-inline-end: var(--ds-zone-inset);
+  display: grid;
+  place-items: center;
+  inline-size: var(--lit-control-h);
+  block-size: var(--lit-control-h);
+  border-radius: var(--lit-radius-chip);
+  color: var(--lit-text-2);
+}
+.dz-drawer-close > svg {
+  inline-size: var(--ds-coin);
+  block-size: var(--ds-coin);
+}
+.dz-drawer > :is([data-area='market'], [data-area='risk']) > :first-child > header,
+.dz-drawer > [data-area='market'] > .wg-minis > :nth-child(2) > header {
+  padding-inline-end: calc(var(--lit-control-h) + var(--ds-gap-end));
+}
+@media (width < 2200px) {
+  .dz-drawer [data-area='next-funding'],
+  .dz-drawer [data-area='market'] > [data-grow] {
+    display: none;
+  }
+}
+
+/* A wing's parts: its heads, figures, rows and small charts. */
+.wg-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-gap-tabs);
+  block-size: var(--ds-h-head);
+  padding-inline: var(--lit-pad-panel);
+  white-space: nowrap;
+}
+.pd .rd .wg-title {
+  margin: 0;
+  color: var(--lit-text-1);
+  font-size: var(--lit-type-label-size);
+  font-weight: var(--ds-w-label);
+  line-height: inherit;
+}
+.wg-count {
+  margin-inline-start: var(--ds-gap-chips);
+  color: var(--lit-text-3);
+  font-weight: var(--lit-type-body-weight);
+}
+.wg-note {
+  min-inline-size: 0;
+  margin-inline-start: auto;
+  overflow: hidden;
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
+  text-overflow: ellipsis;
+}
+.wg-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: var(--lit-pad-panel);
+  color: var(--lit-text-3);
+  text-align: center;
+}
+.wg-quiet,
+.wg-label,
+.wg-more {
+  margin: 0;
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
+}
+.wg-more {
+  padding-inline: var(--lit-pad-panel);
+  line-height: var(--lit-row-h);
+}
+.wg-total {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding-inline: var(--lit-pad-panel);
+  color: var(--lit-text-2);
+  line-height: var(--lit-row-h);
+}
+.wg-pad {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-zone-inset);
+  padding: 0 var(--lit-pad-panel) var(--lit-pad-panel);
+}
+.wg-lead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--lit-pad-panel);
+  margin: 0;
+}
+.wg-lead > strong {
+  color: var(--ds-strong);
+  font-weight: var(--ds-w-strong);
+}
+.wg-end {
+  margin-inline-start: auto;
+}
+.wg-figures {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--ds-zone-inset) var(--ds-gap-tabs);
+  margin: 0;
+}
+.wg-figures[data-columns='3'] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.wg-figure > dt {
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
+}
+.wg-figure > dd {
+  margin: 0;
+  color: var(--lit-text-1);
+  font-weight: var(--ds-w-figure);
+  font-variant-numeric: tabular-nums;
+}
+.wg-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-gap-chips);
+  margin: 0;
+}
+.wg-rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--lit-pad-panel);
+  white-space: nowrap;
+}
+.wg-rows dt {
+  color: var(--lit-text-3);
+}
+.wg-rows dd {
+  margin: 0;
+  font-weight: var(--ds-w-figure);
+}
+.wg-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-gap-tight);
+}
+.wg-empty + .wg-keys {
+  padding: 0 var(--lit-pad-panel) var(--lit-pad-panel);
+}
+.wg-coin {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-gap-tight);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  vertical-align: middle;
+}
+.wg-coin > b {
+  overflow: hidden;
+  color: var(--lit-text-1);
+  font-weight: var(--ds-w-label);
+  text-overflow: ellipsis;
+}
+.wg-held {
+  flex: none;
+  font-size: var(--lit-type-micro-size);
+}
+.pd .rd .wg-market {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  line-height: var(--lit-row-h);
+  text-align: start;
+}
+/* A table takes the rest of its section and scrolls in it, its column names staying in view. */
+.wg-section > :is(.lt-table-view, .lt-table-scroll),
+.wg-section > .lt-table-view > .lt-table-scroll,
+.wg-scroll,
+.wg-scan {
+  flex: 0 1 auto;
+  min-block-size: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.wg-scan {
+  --pd-inset: 0px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+/* Every table in a wing keeps the desk's 22 px rows. */
+.pd .rd .dz-wing .lt-table tbody tr {
+  block-size: var(--lit-row-h);
+}
+.pd .rd .dz-wing .lt-table td {
+  line-height: 1;
+}
+
+/* The markets list at the desk's own density, docked or in the wing: 22 px rows, each market with its coin. */
+.pd .rd[data-lit-density='desk'] .pdm-head {
+  min-block-size: var(--lit-control-h);
+  padding-inline: var(--lit-pad-panel);
+}
+.pd .rd[data-lit-density='desk'] .pdm .watchlist-title,
+.pd .rd[data-lit-density='desk'] .pdm-foot-add {
+  block-size: var(--lit-control-h);
+  min-block-size: 0;
+  font-size: var(--lit-type-label-size);
+  font-weight: var(--ds-w-label);
+}
+.pd .rd[data-lit-density='desk'] .pdm-foot-add {
+  padding-inline: var(--lit-pad-panel);
+  color: var(--lit-text-2);
+}
+.pd .rd[data-lit-density='desk'] .pdm-table {
+  margin-block-start: 0;
+}
+.pd .rd[data-lit-density='desk'] .pdm-table .lt-table thead th {
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
+  font-weight: var(--lit-type-body-weight);
+}
+.pd .rd[data-lit-density='desk'] .pdm-table .lt-table tbody tr {
+  block-size: var(--lit-row-h);
+}
+.pd .rd[data-lit-density='desk'] .pdm-table .lt-table-dense :is(th, td):first-child {
+  padding-inline-start: var(--lit-pad-panel);
+}
+/* The rank gives its room to the coin, so the first six columns still fill the list and no seventh shows half. */
+.pd .rd[data-lit-density='desk'] .pdm-table .lt-table-dense th:nth-child(1) {
+  min-inline-size: 5.5cqi; /* look-drift-allow: a column's share of its list, not a size */
+}
+.pd .rd[data-lit-density='desk'] .pdm-table .lt-table-dense th:nth-child(2) {
+  min-inline-size: 26.3cqi; /* look-drift-allow: a column's share of its list, not a size */
+}
+.pd .rd[data-lit-density='desk'] .pdm-table .lt-market-pick {
+  min-block-size: 0;
+}
+/* The row's own keys show over it on hover; at rest their cell hides no figure, the chosen row's included. */
+.pd .rd.rd[data-lit-density='desk'] .pdm-table .lt-table tbody td:has(.pdm-row-keys) {
+  background: none;
+}
+.pd .rd[data-lit-density='desk'] .pdm-table .lt-market-name > :not(.lt-market-text) {
+  display: inline-flex;
+}
+.pd .rd[data-lit-density='desk'] .pdm-table :is(.lt-market-full, .lt-market-rank) {
+  font-size: var(--lit-type-label-size);
+  font-weight: var(--ds-w-label);
+}
+.pd .rd[data-lit-density='desk'] .pdm-table .lt-market-rank {
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
+  font-weight: var(--lit-type-body-weight);
+}
+/* A drawing's name keeps the room its keys don't need. */
+.pd .rd[data-lit-density='desk'] .lo-drawing-menu .dw-row[data-drawing-id] {
+  column-gap: var(--ds-gap-tight);
+  padding-inline: var(--ds-gap-tight);
+}
+.wg-pair {
+  flex: 1;
+  min-block-size: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--ds-seam-w);
+}
+.wg-pair > * {
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.wg-minis {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--ds-seam-w);
+}
+.wg-mini {
+  padding-block-end: var(--ds-gap-tight);
+}
+.wg-mini > header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-zone-inset);
+  block-size: var(--ds-h-chart-head);
+  padding-inline: var(--lit-pad-panel);
+  white-space: nowrap;
+}
+.wg-mini-end {
+  margin-inline-start: auto;
+}
+.wg-mini > :not(header) {
+  block-size: var(--ds-h-chart);
+}
+.wg-candles {
+  display: block;
+  inline-size: 100%;
+}
+.wg-candles > [data-direction='up'] {
+  fill: var(--lit-up);
+}
+.wg-candles > [data-direction='down'] {
+  fill: var(--lit-down);
+}
+.wg-context {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--ds-gap-bar);
+  padding: 0 var(--lit-pad-panel) var(--lit-pad-panel);
+}
+.wg-context > .wg-figures {
+  align-content: start;
+}
+.wg-context-charts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-zone-inset);
+  min-inline-size: 0;
+}
+.wg-context-charts > .wg-bars {
+  block-size: var(--ds-h-chart-hours);
+}
+.wg-depth {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--ds-seam-w);
+  block-size: var(--ds-h-chart);
+}
+.wg-depth-side {
+  display: flex;
+  align-items: flex-end;
+  min-inline-size: 0;
+  border-block-end: 1px solid var(--lit-line);
+}
+.wg-depth-side > i {
+  flex: 1;
+  border-block-start: 1px solid var(--lit-up);
+  background: color-mix(in srgb, var(--lit-up) var(--ds-bar-level), transparent);
+}
+.wg-depth-side[data-direction='down'] > i {
+  border-block-start-color: var(--lit-down);
+  background: color-mix(in srgb, var(--lit-down) var(--ds-bar-level), transparent);
+}
+.wg-line {
+  block-size: var(--ds-h-chart);
+}
+.wg-line .lt-timeline,
+.wg-line .lt-timeline svg {
+  block-size: 100%;
+}
+.wg-line .lt-timeline-plot {
+  flex: 1 1 0;
+  min-block-size: 0;
+}
+/* Bars above and below a middle line: a result's sign is its side of the line as well as its colour. */
+.wg-bars {
+  display: flex;
+  align-items: stretch;
+  gap: var(--ds-seam-w);
+  block-size: var(--ds-h-chart-funding);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: linear-gradient(var(--lit-line-strong), var(--lit-line-strong)) 0 50% / 100% 1px no-repeat;
+}
+[data-area='days'] .wg-bars {
+  block-size: var(--ds-h-chart-days);
+}
+.wg-bars > li {
+  position: relative;
+  flex: 1;
+  min-inline-size: 0;
+}
+.wg-bars > li::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  block-size: calc(var(--wg-share) / 2);
+}
+.wg-bars > li[data-direction='up']::before {
+  inset-block-end: 50%;
+  background: color-mix(in srgb, var(--lit-up) var(--ds-bar-balance), transparent);
+}
+.wg-bars > li[data-direction='down']::before {
+  inset-block-start: 50%;
+  background: color-mix(in srgb, var(--lit-down) var(--ds-bar-balance), transparent);
+}
+.wg-balance {
+  display: flex;
+  block-size: var(--ds-bar);
+  overflow: hidden;
+  border-radius: var(--ds-r-key);
+}
+.wg-balance > i {
+  inline-size: var(--wg-share);
+  background: color-mix(in srgb, var(--lit-up) var(--ds-bar-balance), transparent);
+}
+.wg-balance > i + i {
+  flex: 1;
+  background: color-mix(in srgb, var(--lit-down) var(--ds-bar-balance), transparent);
+}
+/* Exposure and results: short to the start of the middle, long to its end. */
+.wg-exposure {
+  margin: 0;
+  padding: 0 var(--lit-pad-panel);
+  list-style: none;
+}
+.wg-exposure > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: var(--ds-gap-tight);
+  block-size: var(--lit-row-h);
+  white-space: nowrap;
+}
+.wg-exposure-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wg-exposure > li > i {
+  position: relative;
+  block-size: var(--ds-bar);
+}
+.wg-exposure > li > i::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inline-size: calc(var(--wg-share) / 2);
+  border-radius: var(--ds-gap-hair);
+}
+.wg-exposure > li[data-direction='up'] > i::before {
+  inset-inline-start: 50%;
+  background: color-mix(in srgb, var(--lit-up) var(--ds-bar-exposure), transparent);
+}
+.wg-exposure > li[data-direction='down'] > i::before {
+  inset-inline-end: 50%;
+  background: color-mix(in srgb, var(--lit-down) var(--ds-bar-exposure), transparent);
+}
+.wg-exposure > li > .lt-num {
+  text-align: end;
+}
+.wg-away {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-gap-tight);
+}
+.wg-away[data-near] {
+  color: var(--lit-warn-text);
+}
+.wg-runway {
+  display: inline-block;
+  inline-size: var(--ds-runway);
+  block-size: var(--ds-runway-bar);
+  overflow: hidden;
+  border-radius: var(--ds-gap-hair);
+  background: var(--ds-lift-chosen);
+}
+.wg-runway > i {
+  display: block;
+  block-size: 100%;
+  background: var(--lit-text-2);
+}
+.wg-runway[data-near] > i {
+  background: var(--lit-warn-text);
+}
+
+/* Every docked panel: a 28 px head with the panel's name on it, then its content to the panel's edges. */
+.pd .rd[data-lit-density='desk'] .pd-panel {
+  border-radius: 0;
+  box-shadow: var(--ds-edge);
+}
+.pd .rd[data-lit-density='desk'] .pd-panel:focus-within {
+  outline: none;
+}
+/* A panel's size comes from the grid, never from what it holds, so a price that changes in the book lays out only the
+   book. The chart stays out of this: its menus open over the whole desk from inside it. */
+.pd .rd[data-lit-density='desk'] .pd-box > .pd-panel:not(.chart-panel) {
+  contain: size layout;
+}
+.pd .rd[data-lit-density='desk'] :is([data-type='depth'], [data-type='tape']) {
+  background: var(--lit-solid-bg-sunken);
+  box-shadow: var(--ds-well-edge);
+}
+.pd .rd[data-lit-density='desk'] :is([data-type='depth'], [data-type='tape']) .lt-table th,
+.pd .rd[data-lit-density='desk'] .pdc-book-foot {
+  background: var(--lit-solid-bg-sunken);
+}
+.pd .rd[data-lit-density='desk'] .pd-panel-head {
+  flex: 0 0 var(--ds-h-head);
+  block-size: var(--ds-h-head);
+  gap: var(--ds-gap-tight);
+  padding-inline: var(--lit-pad-panel) var(--ds-gap-tight);
+  border-block-end: 0;
+}
+.pd .rd[data-lit-density='desk'] .pd-panel:not(.chart-panel) {
+  position: relative;
+}
+.pd .rd[data-lit-density='desk'] .pd-panel > .widget-title[data-panel-title] {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: var(--lit-pad-panel);
+  margin: 0;
+  font-size: var(--lit-type-label-size);
+  font-weight: var(--ds-w-label);
+  line-height: var(--ds-h-head);
+  pointer-events: none;
+}
+.pd .rd[data-lit-density='desk'] .pd-panel-head > .pd-head-cell {
+  inline-size: auto;
+  padding: 0;
+  border-inline-end: 0;
+}
+.pd .rd[data-lit-density='desk'] .pd-panel-head:not(.chart-header) > .pd-head-link {
+  order: 1;
+  margin-inline-start: auto;
+}
+.pd .rd[data-lit-density='desk'] .pd-panel-head:not(.chart-header) > .pd-head-search {
+  order: 2;
+}
+.pd .rd[data-lit-density='desk'] .pd-panel-head:not(.chart-header) > .chrome-actions {
+  order: 3;
+  margin-inline-start: 0;
+}
+.pd .rd[data-lit-density='desk'] .pd-panel-head:not(.chart-header, :has(> .pd-head-link)) > .chrome-actions {
+  margin-inline-start: auto;
+}
+.pd .rd[data-lit-density='desk'] .pd-link-key {
+  justify-content: center;
+  inline-size: var(--ds-h-columns);
+  block-size: var(--ds-h-columns);
+  padding: 0;
+}
+.pd .rd[data-lit-density='desk'] .color-chip {
+  inline-size: var(--ds-dot);
+  block-size: var(--ds-dot);
+}
+.pd .rd[data-lit-density='desk'] :is(.pd-head-search-key, .chrome-btn, .chart-tool, .pd-head-table-key .lt-table-key, .pdm-add) {
+  inline-size: var(--ds-h-columns);
+  block-size: var(--ds-h-columns);
+}
+.pd .rd[data-lit-density='desk'] :is(.pd-head-search-key, .chrome-btn, .chart-tool, .pd-head-table-key .lt-table-key) svg {
+  inline-size: var(--ds-coin);
+  block-size: var(--ds-coin);
+}
+.pd .rd[data-lit-density='desk'] .pd-panel-body {
+  gap: 0;
+}
+
+/* The chart fills its panel under one head. */
+.pd .rd[data-lit-density='desk'] .chart-panel {
+  --market-vol-up: color-mix(in srgb, var(--market-up) var(--ds-bar-volume), transparent);
+  --market-vol-down: color-mix(in srgb, var(--market-down) var(--ds-bar-volume), transparent);
+}
+.pd .rd[data-lit-density='desk'] .chart-panel > .chart-header {
+  padding-inline-start: var(--lit-pad-panel);
+}
+.pd .rd[data-lit-density='desk'] .chart-panel :is(.chart-price, .chart-change, .chart-symbol, .tf, .interval, .interval-btn, .autoscale) {
+  font-size: var(--lit-type-label-size);
+  font-weight: var(--ds-w-label);
+}
+.pd .rd[data-lit-density='desk'] .chart-panel .chart-footer {
+  flex-basis: var(--lit-control-h);
+  block-size: var(--lit-control-h);
+  gap: var(--ds-gap-bar);
+  padding-inline: var(--lit-pad-panel);
+}
+.pd .rd[data-lit-density='desk'] .order-bar > :is(.buy-btn, .short-btn) {
+  block-size: var(--lit-control-h);
+  border-radius: var(--lit-radius-chip);
+  background: var(--ds-lift-control);
+  font-size: var(--lit-type-label-size);
+  font-weight: var(--ds-w-strong);
+}
+.pd .rd[data-lit-density='desk'] .order-bar > .buy-btn {
+  color: var(--lit-up-text);
+}
+.pd .rd[data-lit-density='desk'] .order-bar > .short-btn {
+  color: var(--lit-down-text);
+}
+.pd .rd[data-lit-density='desk'] .order-bar > .ohlc {
+  font-size: var(--lit-type-micro-size);
+}
+
+/* The book and the trades, docked: the levels that fit, whole, then the balance, the keys and the foot. */
+.pd .rd[data-lit-density='desk'] :is([data-type='depth'], [data-type='tape']) > .pd-panel-body {
+  padding-inline: 0;
+}
+.pd .rd[data-lit-density='desk'] .pdc-book[data-docked] {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.pd .rd[data-lit-density='desk'] .pdc-book[data-docked] > [role='tabpanel']:not([hidden]) {
+  flex: 1 1 0;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+/* A book that holds the trades too has its two tabs on the panel's head. */
+.pd .rd[data-lit-density='desk'] .pd-box > [data-type='depth']:has(.pdc-book > [role='tablist']) > .pd-panel-head {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 2;
+  background: var(--lit-solid-bg-sunken);
+}
+.pd .rd.rd[data-lit-density='desk'] .pd-box > [data-type='depth'] .pdc-book > [role='tablist'] {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  align-self: start;
+  gap: var(--ds-gap-tabs);
+  inline-size: fit-content;
+  padding-inline-start: var(--lit-pad-panel);
+  border: 0;
+}
+.pd .rd.rd[data-lit-density='desk'] .pdc-book > [role='tablist'] > [role='tab'] {
+  min-block-size: var(--ds-h-head);
+  block-size: var(--ds-h-head);
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-label-size);
+  font-weight: var(--ds-w-label);
+}
+.pd .rd.rd[data-lit-density='desk'] .pdc-book > [role='tablist'] > [role='tab'][aria-selected='true'] {
+  color: var(--lit-text-1);
+}
+.pd .rd[data-lit-density='desk'] .pdc-ladder {
+  flex: 1 1 0;
+  min-block-size: 0;
+  overflow: hidden;
+}
+.pd .rd[data-lit-density='desk'] .pdc-book[data-docked] .lt-book {
+  font-size: var(--lit-type-label-size);
+}
+.pd .rd[data-lit-density='desk'] .pdc-book[data-docked] .lt-book :is(th:first-child, [data-testid='perps-book-price']) {
+  text-align: start;
+}
+.pd .rd[data-lit-density='desk'] .pdc-book[data-docked] .lt-book-pick {
+  line-height: inherit;
+}
+.pd .rd[data-lit-density='desk'] .pdc-book[data-docked] button.lt-book-last-price {
+  block-size: auto;
+  padding: 0;
+  border-radius: var(--lit-radius-mark);
+  font-size: var(--lit-type-label-size);
+  font-weight: var(--ds-w-strong);
+}
+.pd .rd[data-lit-density='desk'] .pdc-book[data-docked] > .lt-tape,
+.pd .rd[data-lit-density='desk'] .pdc-book[data-docked] > :has(> .lt-tape) {
+  min-block-size: 0;
+}
+.pd .rd[data-lit-density='desk'] .pdc-book[data-docked][data-only='tape'] {
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.pd .rd[data-lit-density='desk'] .pdc-book[data-docked] .pdc-pnl {
+  padding: var(--ds-gap-tight) var(--lit-pad-panel);
+  border-block-start: 1px solid var(--lit-line);
+  font-size: var(--lit-type-micro-size);
+  line-height: var(--lit-type-micro-line);
+}
+.pd .rd[data-lit-density='desk'] .pdc-book[data-docked] .pdc-head-flatten {
+  inline-size: var(--ds-h-columns);
+  block-size: var(--ds-h-columns);
+  padding: var(--ds-runway-bar);
+  background: var(--ds-lift-control);
+}
+.pd .rd[data-lit-density='desk'] .pdc-book[data-docked] .pdc-sides {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: var(--ds-gap-chips);
+  margin: 0;
+  padding: 0 var(--lit-pad-panel) var(--ds-gap-tight);
+  border: 0;
+}
+/* Too narrow for Long and Short beside a whole size: the three stack in their own order. */
+@container ladder (inline-size < 15.75rem) {
+  .pd .rd[data-lit-density='desk'] .pdc-book[data-docked] .pdc-sides {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.pd .rd[data-lit-density='desk'] .pdc-book[data-docked] .pdc-book-foot {
+  position: static;
+  min-block-size: var(--lit-control-h);
+  padding: 0 var(--lit-pad-panel);
+  font-size: var(--lit-type-micro-size);
+}
+.pdc-balance {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-gap-tight);
+  padding: var(--lit-pad-panel);
+  border-block-start: 1px solid var(--lit-line);
+  overflow: hidden;
+}
+.pdc-balance > p,
+.pdc-balance > dl > div {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+}
+.pdc-balance > dl {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-gap-chips);
+  margin: 0;
+}
+.pdc-balance dt {
+  color: var(--lit-text-3);
+}
+.pdc-balance dd {
+  margin: 0;
+}
+/* On a laptop the levels take that room: the market strip and the positions already show the result. */
+@media (width < 2200px) {
+  .pdc-balance,
+  .pd .rd.rd[data-lit-density='desk'] .pdc-book[data-docked] .pdc-pnl {
+    display: none;
+  }
+}
+
+.pd .rd[data-lit-density='desk'] .lt-tape-row[data-taker='buy'] > .lt-tape-price::before {
+  content: '▲ ' / '';
+}
+.pd .rd[data-lit-density='desk'] .lt-tape-row[data-taker='sell'] > .lt-tape-price::before {
+  content: '▼ ' / '';
+}
+
+/* The ticket: each field one lifted 24 px row, its name at the start, its value at the end. */
+.pd .rd[data-lit-density='desk'] [data-testid='perps-ticket'] {
+  --pdt-control-h: var(--lit-control-h);
+  --pdt-control-w: 60%;
+  --pdt-row-gap: var(--ds-gap-stack);
+  --pdt-radius: var(--lit-radius-chip);
+}
+.pd .rd[data-lit-density='desk'] [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) {
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, var(--pdt-control-w));
+  column-gap: var(--ds-gap-tight);
+  padding-inline-start: var(--ds-zone-inset);
+  border-radius: var(--lit-radius-chip);
+  background: var(--ds-lift-control);
+}
+.pd
+  .rd[data-lit-density='desk']
+  [data-testid='perps-ticket']
+  .lt-field:not(:has(> input:is([type='checkbox'], [type='radio'])))
+  > :is(label, span) {
+  color: var(--lit-text-2);
+}
+.pd
+  .rd[data-lit-density='desk']
+  [data-testid='perps-ticket']
+  .lt-field
+  :is(input:not([type='checkbox'], [type='radio']), select, .lt-field-row:has(> .lt-field-steps)) {
+  background-color: transparent;
+}
+.pd .rd[data-lit-density='desk'] [data-testid='perps-ticket'] .lt-field input[inputmode] {
+  color: var(--ds-strong);
+  text-align: end;
+}
+/* A field's hint is one quiet line under the whole row. */
+.pd .rd.rd[data-lit-density='desk'] [data-testid='perps-ticket'] .lt-field > small:not([role='alert']) {
+  grid-area: 2 / 1 / auto / -1;
+  contain: inline-size;
+  overflow: hidden;
+  font-size: var(--lit-type-micro-size);
+  line-height: var(--lit-type-micro-line);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pd
+  .rd.rd[data-lit-density='desk']
+  [data-testid='perps-ticket']
+  .lt-field:has(> small:not([role='alert']))
+  > :is(label, span, .lt-field-row, input, select) {
+  grid-row: 1;
+  align-self: center;
+}
+/* Tick boxes and round ones are 14 px on a row as tall as any control. */
+.pd
+  .rd[data-lit-density='desk']
+  :is([data-testid='perps-ticket'], .pd-blotter)
+  .lt-field:has(> input:is([type='checkbox'], [type='radio'])) {
+  min-block-size: var(--lit-control-h);
+}
+.pd .rd[data-lit-density='desk'] .pd-blotter .lt-table .lt-field:has(> input[type='checkbox']) {
+  min-block-size: var(--lit-row-h);
+}
+.pd .rd.rd[data-lit-density='desk'] :is([data-testid='perps-ticket'], .pd-blotter) input:is([type='checkbox'], [type='radio']) {
+  inline-size: var(--ds-coin);
+  block-size: var(--ds-coin);
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+.pd .rd[data-lit-density='desk'] [data-testid='perps-ticket'] .lt-field-steps > button {
+  inline-size: var(--ds-h-columns);
+}
+.pd .rd[data-lit-density='desk'] [data-testid='perps-ticket'] .lt-disclosure-head > button {
+  min-block-size: var(--lit-control-h);
+}
+.pd .rd[data-lit-density='desk'] [data-testid='perps-ticket'] .xd-ticket-go {
+  gap: var(--ds-gap-stack);
+  margin-block-start: 0;
+  padding-block: var(--ds-gap-stack) 0;
+}
+.pd .rd[data-lit-density='desk'] [data-testid='perps-ticket'] .pdt-keys {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--ds-gap-chips);
+}
+.pd .rd[data-lit-density='desk'] [data-testid='perps-ticket'] .pdt-keys > :only-child {
+  grid-column: 1 / -1;
+}
+.pd .rd[data-lit-density='desk'] [data-testid='venue-ticket-summary'] .lt-kv > div {
+  min-block-size: var(--ds-h-check);
+}
+.pd .rd[data-lit-density='desk'] .account-step {
+  margin: 0;
+}
+
+/* The ticket and the positions fill their panels by the panels' own height. Measured by a size container they were styled
+   again on every price. */
+.pd .rd[data-lit-density='desk'] .pd-box > [data-type='order-entry'] > .pd-panel-body {
+  container-type: inline-size;
+}
+.pd .rd[data-lit-density='desk'] .pd-box > [data-type='order-entry'] > .pd-panel-body > .lt-stack {
+  flex: none;
+  block-size: 100%;
+}
+.pd .rd[data-lit-density='desk'] .pd-box > [data-type='order-entry'] > .pd-panel-body > .lt-stack > * {
+  flex: none;
+}
+.pd .rd[data-lit-density='desk'] .pd-box > [data-type='order-entry'] [data-testid='venue-ticket'] {
+  min-block-size: 100%;
+}
+/* In a tall wide window the order needs less than its panel: the wallet, the session and the balances follow at once. */
+@media (width >= 2200px) and (height >= 1200px) {
+  .pd .rd[data-lit-density='desk'] .pd-box > [data-type='order-entry'] [data-testid='venue-ticket'] {
+    min-block-size: 0;
+  }
+}
+.pd .rd[data-lit-density='desk'] .pd-box > [data-type='positions'] > .pd-panel-body {
+  container-type: inline-size;
+}
+.pd .rd[data-lit-density='desk'] .pd-box > [data-type='positions'] .pd-blotter {
+  min-block-size: 100%;
+}
+
+/* Long and Short carry their arrows, so neither is told by colour alone. */
+.pd .rd[data-lit-density='desk'] [data-testid='perps-ticket'] [data-lit-part='sides'] > button::before {
+  content: '▲' / '';
+  margin-inline-end: var(--ds-gap-chips);
+}
+.pd .rd[data-lit-density='desk'] [data-testid='perps-ticket'] [data-lit-part='sides'] > button:last-child::before {
+  content: '▼' / '';
+}
+
+/* The review key wears the side's own colour, as the approved desk's, and names the side in words. */
+.pd .rd[data-lit-density='desk'] [data-testid='perps-ticket'] .xd-ticket-go[data-side] {
+  --lit-primary-bg: var(--lit-up);
+  --lit-primary-fg: var(--lit-on-market);
+  --lit-primary-shadow: none;
+}
+.pd .rd[data-lit-density='desk'] [data-testid='perps-ticket'] .xd-ticket-go[data-side='sell'] {
+  --lit-primary-bg: var(--lit-down);
+}
+
+/* The lower deck: positions, then orders. A panel wide enough for them draws its tabs on its own head, between the name
+   it is dragged by and the head's keys; a narrower one keeps them on a line of their own. Rows are 22 px. */
+.pd .rd[data-lit-density='desk'] .pd-box:has(> :is([data-type='positions'], [data-type='orders'])) {
+  container: deck / inline-size;
+}
+@container deck (width >= 56rem) {
+  .pd .rd[data-lit-density='desk'] .pd-box > [data-type='positions']:has(.pd-blotter > [role='group']) > .pd-panel-head,
+  .pd .rd[data-lit-density='desk'] .pd-box > [data-type='orders']:has(.pd-deck-orders) > .pd-panel-head {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    z-index: 2;
+    background: var(--lit-solid-bg);
+  }
+  .pd .rd[data-lit-density='desk'] .pd-box > [data-type='positions'] .pd-blotter:not(.pd-deck-orders *) > [role='group'],
+  .pd .rd[data-lit-density='desk'] .pd-box > [data-type='orders'] .pd-deck-orders > [role='group'] {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 3;
+    align-self: start;
+    inline-size: fit-content;
+  }
+}
+
+.pd .rd[data-lit-density='desk'] [data-type='positions'] .pd-blotter > .widget-title {
+  display: none;
+}
+.pd .rd[data-lit-density='desk'] :is([data-type='positions'] .pd-blotter, .pd-deck-orders) > [role='group'] {
+  margin: 0;
+}
+.pd .rd[data-lit-density='desk'] .pd-deck-orders .pd-blotter {
+  border: 0;
+}
+.pd .rd[data-lit-density='desk'] .pd-panel-head > .chrome-actions > span:has(> .pd-deck-head) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-gap-tabs);
+}
+.pd .rd[data-lit-density='desk'] .pd-blotter .lt-table thead th {
+  block-size: var(--lit-table-head-h);
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
+  font-weight: var(--lit-type-body-weight);
+}
+.pd .rd.rd[data-lit-density='desk'] .lt-table[data-view][data-view] > thead > tr > th {
+  block-size: var(--lit-table-head-h);
+  padding-block: 0;
+}
+.pd .rd.rd[data-lit-density='desk'] .lt-table-tools[data-corner] {
+  inset-block-start: 0;
+}
+.pd .rd[data-lit-density='desk'] .lt-sort {
+  block-size: var(--lit-table-head-h);
+  min-block-size: 0;
+}
+.pd .rd[data-lit-density='desk'] .pd-blotter .lt-table-scroll .lt-table tbody tr {
+  block-size: var(--lit-row-h);
+}
+.pd .rd[data-lit-density='desk'] .pd-blotter .lt-table-scroll .lt-table tbody td {
+  font-size: var(--lit-type-label-size);
+}
+/* An order is one 22 px line too: its side with an arrow, its keys as plain words, its tick box 14 px. */
+.pd .rd[data-lit-density='desk'] .pd-blotter .lt-table :is(td, span)[data-side='buy']::before {
+  content: '▲ ' / '';
+}
+.pd .rd[data-lit-density='desk'] .pd-blotter .lt-table :is(td, span)[data-side='sell']::before {
+  content: '▼ ' / '';
+}
+.pd .rd[data-lit-density='desk'] .pd-blotter .lt-table .lt-link {
+  min-block-size: 0;
+  color: var(--lit-text-1);
+  font-weight: var(--ds-w-label);
+  text-decoration: none;
+}
+.pd .rd[data-lit-density='desk'] .pd-blotter .lt-table .lt-link:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+.pd .rd.rd[data-lit-density='desk'] .pd-blotter [data-testid='venue-open-orders'] td[data-cell='actions'] button {
+  block-size: var(--ds-h-row-key);
+  min-block-size: 0;
+  min-inline-size: 0;
+  padding: 0 var(--ds-gap-tight);
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+  font-weight: var(--ds-w-label);
+}
+.pd .rd.rd[data-lit-density='desk'] .pd-blotter [data-testid='venue-open-orders'] td[data-cell='actions'] button:hover {
+  background: var(--ds-lift-chosen);
+  color: var(--lit-text-1);
+}
+/* A position is one 22 px line: its figures, then its keys as plain words, the last of them pinned at the end edge. */
+.pd .rd[data-lit-density='desk'] .pd-blotter .pd-part {
+  color: var(--lit-text-3);
+}
+.pd .rd[data-lit-density='desk'] .pd-blotter .wg-coin > span {
+  font-size: var(--lit-type-micro-size);
+}
+.pd .rd[data-lit-density='desk'] .pd-blotter .wg-runway {
+  margin-inline-start: var(--ds-gap-tight);
+  vertical-align: middle;
+}
+.pd .rd.rd[data-lit-density='desk'] .pd-blotter [data-testid='venue-positions'] td:is([data-cell='actions'], [data-cell='keys']) button {
+  block-size: var(--ds-h-row-key);
+  min-block-size: 0;
+  padding: 0 var(--ds-gap-tight);
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+  font-weight: var(--ds-w-label);
+}
+.pd
+  .rd.rd[data-lit-density='desk']
+  .pd-blotter
+  [data-testid='venue-positions']
+  td:is([data-cell='actions'], [data-cell='keys'])
+  button:hover {
+  background: var(--ds-lift-chosen);
+  color: var(--lit-text-1);
+}
+.pd .rd.rd[data-lit-density='desk'] .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] input {
+  block-size: var(--ds-h-row-key);
+  min-block-size: 0;
+  padding: 0 var(--ds-gap-chips);
+  font-size: var(--lit-type-label-size);
+}
+.pd .rd[data-lit-density='desk'] .pd-blotter [data-testid='venue-recent-orders'] .lt-table tbody td[data-cell='again'] {
+  position: sticky;
+  inset-inline-end: 0;
+  background: transparent;
+}
+.pd-quick-close {
+  display: inline-flex;
+}
+.pd-deck-head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-gap-tight);
+  font-size: var(--lit-type-micro-size);
+}
+.pd .rd .pd-deck-head button {
+  block-size: var(--ds-h-row-key);
+  min-block-size: 0;
+  padding: 0 var(--ds-gap-tight);
+  border: 0;
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-micro-size);
+}
+/* A panel too narrow for one line keeps the result and the liquidation price beside the market, its keys under them. */
+@container blotter (width < 81.375rem) {
+  .pd .rd[data-lit-density='desk'] .pd-blotter [data-testid='venue-positions'] .lt-table tr > :is(:nth-child(6), :nth-child(7)) {
+    order: 0;
+  }
+  .pd .rd[data-lit-density='desk'] .pd-blotter [data-testid='venue-positions'] .lt-table tr > :is(:nth-child(8), :nth-child(9)) {
+    order: 1;
+  }
+  .pd
+    .rd.rd[data-lit-density='desk']
+    .pd-blotter
+    [data-testid='venue-positions']
+    .lt-table
+    tbody
+    td:is([data-cell='keys'], [data-cell='actions']) {
+    order: 2;
+  }
+}
+.pd .rd[data-lit-density='desk'] .pd-blotter td[data-cell='status'] > bdi {
+  padding: 0;
+  border: 0;
+  font-size: var(--lit-type-label-size);
+  line-height: inherit;
+}
+.pd .rd[data-lit-density='desk'] .pd-empty {
+  gap: var(--ds-gap-tight);
+  padding: var(--ds-gap-bar);
+}
+.pd .rd[data-lit-density='desk'] .pd-empty-text {
+  max-inline-size: none;
+  font-size: var(--lit-type-label-size);
+}

@@ -6,11 +6,7 @@ import { DEMO_NOW } from '../../../../../../tests/demo-world/index.mjs';
 useDemoNode();
 
 const PRESETS = [
-  {
-    tab: 'Trade',
-    panels: ['perps-account', 'perps-markets', 'perps-chart', 'perps-orders', 'perps-blotter', 'perps-ticket'],
-    below: ['perps-ticket'],
-  },
+  { tab: 'Trade', panels: ['perps-chart', 'perps-depth', 'perps-ticket', 'perps-blotter'] },
   { tab: 'Chart focus', panels: ['perps-chart', 'perps-blotter', 'perps-ticket'] },
   { tab: 'Two charts', panels: ['perps-chart', 'perps-chart-2', 'perps-blotter', 'perps-ticket'] },
   { tab: 'Scanner', panels: ['perps-asset', 'perps-scanner', 'perps-chart', 'perps-ticket'], below: ['perps-ticket'] },

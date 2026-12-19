@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mockState, host, render } from '../testing/desk-render.test-util';
+import { mockState, host, render, openAccount, openMarkets } from '../testing/desk-render.test-util';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../../../data/venue-market-states', async (original) => ({
@@ -47,21 +47,29 @@ describe('/trade/futures signed out, the venue door on', () => {
     mockState.publicStates = publicList();
     signedOut('?symbol=ETH-PERP');
     expect(host.querySelector('[data-testid="venue-market"]')?.getAttribute('data-market')).toBe('ETH-PERP');
-    expect(panel('watchlist')?.textContent).not.toContain('BTC-USDC');
+    openMarkets();
+    const list = host.querySelector('[data-testid="perps-drawer-start"] [data-testid="venue-contract-list"]');
+    expect(list?.textContent).toContain('ETH-PERP');
+    expect(list?.textContent).not.toContain('BTC-USDC');
   });
 
-  it('says on the order and account panels that they need an account, each key "Sign in to trade" opening sign-in', () => {
+  it('says on the order panel and in the account drawer that they need an account, each key "Sign in to trade" opening sign-in', () => {
     mockState.publicStates = publicList();
     signedOut();
-    for (const type of ['order-entry', 'account']) {
-      const step = panel(type)!.querySelector('[data-step="sign-in"]');
+    openAccount();
+    const account = () => host.querySelector('[data-testid="perps-drawer-end"]');
+    for (const [type, place] of [
+      ['order', panel('order-entry')],
+      ['account', account()],
+    ] as const) {
+      const step = place!.querySelector('[data-step="sign-in"]');
       expect(step, type).not.toBeNull();
       const key = step!.querySelector('a');
       expect(key?.textContent).toBe('Sign in to trade');
       expect(key?.getAttribute('href')).toBe('/login');
     }
     expect(panel('order-entry')!.textContent).toContain('Sign in to open a position on BTC-PERP.');
-    expect(panel('account')!.textContent).toContain('Positions, margin and orders belong to your account.');
+    expect(account()!.textContent).toContain('Positions, margin and orders belong to your account.');
     expect(host.querySelector('[data-refusal="verify"]')).toBeNull();
     expect(host.querySelector('a[href="/verification"]')).toBeNull();
   });

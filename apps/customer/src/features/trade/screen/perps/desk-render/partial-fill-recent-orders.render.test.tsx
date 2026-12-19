@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mockState, host, render, perps, blotter, tabTo } from '../testing/desk-render.test-util';
+import { mockState, host, render, perps, blotter, tabTo, HALF_WIDE, openRecentOrders, screenWide } from '../testing/desk-render.test-util';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import type { VenueOrder } from '../../../venue-api';
@@ -21,7 +21,9 @@ describe('An order filled only in part in Recent orders', () => {
       row({ ...part, venueClientOrderId: '0xa3', status: 'filled', filled: '0.001' }),
     ];
     mockState.orders = [];
+    screenWide(HALF_WIDE);
     render(perps());
+    openRecentOrders();
     const panel = host.querySelector('[data-testid="perps-recent-orders"]');
     expect(status(panel, '0xa1')).toBe('Part filled: 0.0003 not filled, cancelled');
     expect(status(panel, '0xa2')).toBe('Part filled: 0.0003 not filled, cancelled');
@@ -33,7 +35,9 @@ describe('An order filled only in part in Recent orders', () => {
 
   it('hides the unfilled size in privacy mode', () => {
     mockState.recent = [row({ ...part, venueClientOrderId: '0xa1', status: 'filled' })];
+    screenWide(HALF_WIDE);
     render(perps());
+    openRecentOrders();
     act(() => savePreferences({ hideBalances: true }));
     const text = status(host.querySelector('[data-testid="perps-recent-orders"]'), '0xa1');
     expect(text).toMatch(/^Part filled: .+ not filled, cancelled$/);

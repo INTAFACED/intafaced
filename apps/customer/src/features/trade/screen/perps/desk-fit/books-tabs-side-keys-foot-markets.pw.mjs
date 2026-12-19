@@ -1,10 +1,10 @@
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
 test('desk at 1440x900: the book’s tabs, side keys and foot, and the markets’ figures, are whole', async ({ page }) => {
-  await openDesk(page, 1440, 900);
+  await openOwnDesk(page, 1440, 900);
   await page.getByTestId('venue-book-tape-toggle').click();
   const column = page.getByTestId('perps-chart').getByTestId('venue-book-tape');
   await expect(column.getByTestId('perps-book-row').first()).toBeVisible();

@@ -33,6 +33,8 @@ export function sortableOf<Row>(keys: DeskColumnKeys<Row>): SortableColumn<Row>[
   return Object.entries(keys).map(([id, k]) => ({ id, sortType: k.type, value: k.value }));
 }
 
+export type TableOpening = SortState & { readonly view?: TableView };
+
 function useTableViewWords(): TableViewWords {
   const { t } = tableViewCopy.useCopy();
   return useMemo(
@@ -78,14 +80,14 @@ export function useDeskTable<Row>(
   rows: readonly Row[],
   keys: DeskColumnKeys<Row>,
   on: boolean,
-  opening: SortState | null = null,
+  opening: TableOpening | null = null,
   fixed: readonly string[] = ['market'],
 ) {
   const views = useContext(TableViewsContext);
   const keyAt = useContext(TableKeyAtContext);
   const words = useTableViewWords();
   const [own, setOwn] = useState<{ table: string; view: TableView } | null>(null);
-  const view: TableView = own?.table === table ? own.view : (views?.of(table) ?? {});
+  const view: TableView = own?.table === table ? own.view : (views?.of(table) ?? opening?.view ?? {});
   const sortable = sortableOf(keys);
   const sorts = sortsOf(view, opening ? [opening] : []);
   const shown = on ? sortRowsBy(filterRows(rows, sortable, view.filter ?? {}), sortable, sorts) : rows;

@@ -5,7 +5,7 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 useDemoNode();
 
 const PRESETS = [
-  { tab: 'Trade', panels: ['perps-account', 'perps-markets', 'perps-chart', 'perps-blotter', 'perps-ticket', 'perps-orders'] },
+  { tab: 'Trade', panels: ['perps-chart', 'perps-depth', 'perps-ticket', 'perps-blotter'] },
   { tab: 'Chart focus', panels: ['perps-chart', 'perps-blotter', 'perps-ticket'] },
   { tab: 'Two charts', panels: ['perps-chart', 'perps-chart-2', 'perps-blotter', 'perps-ticket'] },
   { tab: 'Scanner', panels: ['perps-asset', 'perps-scanner', 'perps-chart', 'perps-ticket'] },

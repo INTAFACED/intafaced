@@ -1,4 +1,5 @@
 import { test } from '@playwright/test';
+import { DESK_PERP_PRESET_IDS, deskPresetOf } from '@intafaced/contracts/desk-layouts-preferences';
 import { connectDemoWallet, LOADING, prepareDemoPage, startDemoNode } from '../../../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
 
@@ -112,6 +113,91 @@ export async function routeDeskSettings(page, namespace = 'trade.desk.settings',
   });
 }
 
+const OWN_PANELS = [
+  ['account', 'account', 0, 0, 6, 10],
+  ['markets', 'watchlist', 0, 10, 6, 14],
+  ['chart', 'chart', 6, 0, 12, 24],
+  ['orders', 'orders', 18, 0, 6, 12],
+  ['positions', 'positions', 18, 12, 6, 12],
+  ['order', 'order-entry', 18, 24, 6, 24],
+];
+export const OWN_DESK = 'My desk';
+const TAB_OF = { 'chart-focus': 'Chart focus', 'two-charts': 'Two charts', scanner: 'Scanner', pnl: 'P&L', options: 'Options' };
+const ownLayouts = () => ({
+  layouts: [],
+  active: null,
+  deleted: [],
+  perps: {
+    active: 'my-desk',
+    layouts: [
+      {
+        id: 'my-desk',
+        name: OWN_DESK,
+        savedAt: new Date(DEMO_NOW).toISOString(),
+        desk: {
+          v: 2,
+          columns: 24,
+          panels: OWN_PANELS.map(([id, type, x, y, w, h]) => ({ id, type, settings: {}, grid: { x, y, w, h } })),
+          links: {
+            members: Object.fromEntries(OWN_PANELS.map(([id]) => [id, 'green'])),
+            groups: { green: { symbol: 'BTC-PERP', venue: 'venue', kind: 'perpetual' } },
+          },
+        },
+      },
+      ...DESK_PERP_PRESET_IDS.filter((id) => TAB_OF[id]).map((id) => ({
+        id,
+        name: TAB_OF[id],
+        savedAt: new Date(DEMO_NOW).toISOString(),
+        desk: deskPresetOf(id, 'perpetual'),
+      })),
+    ],
+  },
+});
+
+export async function keepOwnDesk(page) {
+  await routeDeskSettings(page, 'trade.desk.layouts', ownLayouts());
+}
+
+const ROLES = {
+  size: { body: '--lit-type-body-size', label: '--lit-type-label-size', micro: '--lit-type-micro-size' },
+  weight: { figure: '--ds-w-figure', key: '--ds-w-label', strong: '--ds-w-strong' },
+  px: {
+    bar: '--lit-topbar-h',
+    control: '--lit-control-h',
+    row: '--lit-row-h',
+    head: '--ds-h-head',
+    columns: '--ds-h-columns',
+    book: '--ds-h-book',
+    rowKey: '--ds-h-row-key',
+    review: '--ds-h-review',
+    pad: '--lit-pad-panel',
+    corner: '--lit-radius-chip',
+  },
+};
+
+export const deskRoles = (page) =>
+  page.evaluate((roles) => {
+    const room = document.querySelector('.pd-room');
+    const probe = document.createElement('span');
+    room.append(probe);
+    const read = (property, names) =>
+      Object.fromEntries(
+        Object.entries(names).map(([key, name]) => {
+          probe.style.setProperty(property, `var(${name})`);
+          return [key, getComputedStyle(probe).getPropertyValue(property)];
+        }),
+      );
+    probe.style.position = 'absolute';
+    const lengths = read('width', roles.px);
+    const out = {
+      ...read('font-size', roles.size),
+      ...read('font-weight', roles.weight),
+      ...Object.fromEntries(Object.entries(lengths).map(([key, value]) => [key, Number.parseFloat(value)])),
+    };
+    probe.remove();
+    return out;
+  }, ROLES);
+
 export async function routeChartMarkets(page, { more = false } = {}) {
   await page.route(/\/api\/v1\/venue\/chart-markets(\?|$)/, (route) => {
     const listed = demoAnswer(route.request().url().replace('chart-markets', 'markets'), 'GET', null, { signedIn: true, now: DEMO_NOW });
@@ -155,6 +241,13 @@ export async function openDesk(page, width, height, answers = async () => {}) {
   await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+}
+
+export async function openOwnDesk(page, width, height, answers = async () => {}) {
+  await openDesk(page, width, height, async () => {
+    await keepOwnDesk(page);
+    await answers();
+  });
 }
 
 export async function routeDayTicker(page) {

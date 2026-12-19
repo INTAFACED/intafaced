@@ -384,6 +384,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  if (window.innerWidth !== 1024) screenWide(1024);
   if (root) {
     const mounted = root;
     root = null;
@@ -399,6 +400,17 @@ export function render(node: React.ReactElement) {
   act(() => mounted.render(node));
 }
 
+export const screenWide = (width: number) => {
+  const page = Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number; height: number }): void };
+  page.setViewport({ width, height: 1440 });
+};
+export const HALF_WIDE = 2560;
+export const openMarkets = () => press(host.querySelector('[data-testid="perps-drawer-key-start"]'));
+export const openAccount = () => press(host.querySelector('[data-testid="perps-drawer-key-end"]'));
+export const openRecentOrders = () =>
+  press(
+    [...host.querySelectorAll('[data-testid="perps-deck-orders"] [role="group"] button')].find((b) => b.textContent === 'Recent orders'),
+  );
 export const unframed = () => (
   <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
 );

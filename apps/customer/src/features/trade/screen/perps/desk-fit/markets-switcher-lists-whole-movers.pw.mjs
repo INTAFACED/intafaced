@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, publishLiveFigures, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openOwnDesk, publishLiveFigures, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -10,7 +10,7 @@ for (const [width, height] of [
   test(`desk at ${width}x${height}: the Markets switcher's lists show whole, and Gainers and Losers list the day's movers`, async ({
     page,
   }) => {
-    await openDesk(page, width, height, () => publishLiveFigures(page));
+    await openOwnDesk(page, width, height, () => publishLiveFigures(page));
     if (width < 1024) await showPart(page, 'Markets');
     const panel = page.getByTestId('perps-watchlist');
     const title = panel.getByTestId('perps-watchlist-switch');

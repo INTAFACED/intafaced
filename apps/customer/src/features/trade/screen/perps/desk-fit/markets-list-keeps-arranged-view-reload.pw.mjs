@@ -1,4 +1,4 @@
-import { publishLiveFigures, node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { keepOwnDesk, publishLiveFigures, node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 
@@ -14,6 +14,7 @@ test('desk at 1440x900: the Markets list keeps a hidden column, a moved one, two
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
   await publishLiveFigures(page);
+  await keepOwnDesk(page);
   await page.goto('/trade/futures');
   await connectDemoWallet(page, { signedIn: true });
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});

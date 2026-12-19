@@ -1,4 +1,4 @@
-import { node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { OWN_DESK, keepOwnDesk, node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
@@ -40,6 +40,7 @@ test('desk at 1440x900: Alt with →, ←, 1 or N during an order review keeps t
       },
     });
   });
+  await keepOwnDesk(page);
   await page.goto('/trade/futures');
   await connectDemoWallet(page, { signedIn: true });
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
@@ -49,11 +50,11 @@ test('desk at 1440x900: Alt with →, ←, 1 or N during an order review keeps t
   const ticket = page.getByTestId('perps-ticket');
   const column = async () => Math.round((await ticket.boundingBox()).x);
 
-  await layouts.getByRole('button', { name: 'Trade', exact: true }).click();
-  const onTrade = await column();
+  await layouts.getByRole('button', { name: OWN_DESK, exact: true }).click();
+  const onOwn = await column();
   await layouts.getByRole('button', { name: 'Chart focus', exact: true }).click();
   expect(await shown()).toBe('Chart focus');
-  expect(onTrade, 'Trade puts the Order panel in another column').not.toBe(await column());
+  expect(onOwn, 'their own desk puts the Order panel in another column').not.toBe(await column());
 
   await ticket.getByRole('textbox', { name: /^Size/ }).fill('0.01');
   await ticket.getByRole('button', { name: 'Review long' }).click({ timeout: 5_000 });

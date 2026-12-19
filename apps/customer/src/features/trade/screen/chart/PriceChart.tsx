@@ -31,6 +31,7 @@ import {
   type Marker,
 } from './chart-data';
 import { boxColours } from '../../../../shared/box-colours';
+import { pinnedRoomOf } from './pinned-room';
 import { tickClearance } from '../../../charts';
 import { viewKeys } from '../../../charts';
 import { clockTime, dayDate, monthShort, stamp, yearOf, type Zone as ShownZone } from '../../../../shared/time';
@@ -133,6 +134,7 @@ export interface PriceChartProps {
   volumeAt?: HTMLElement | null;
   showVolume?: boolean;
   bare?: boolean;
+  dense?: boolean;
   opensAt?: number;
   behind?: boolean;
   stopsAtFirst?: boolean;
@@ -154,9 +156,12 @@ const SHOW_ALL: ChartView = { showTime: true, showChange: true, priceScale: true
 
 const MA_PERIODS = [5, 10, 20] as const;
 const VOLUME_OVER = { priceScaleId: 'volume' };
-const VOLUME_FOOT = { scaleMargins: { top: 0.75, bottom: 0 } };
 const RIGHT_OFFSET = 6;
-const AXIS_TYPE = 13;
+const keptClear = (top: number, bottom: number) => ({ top, bottom });
+const DRAWN = {
+  roomy: { type: 13, price: keptClear(0.2, 0.1), volume: keptClear(0.75, 0) },
+  dense: { type: 11, price: keptClear(0.02, 0.15), volume: keptClear(0.87, 0) },
+} as const;
 
 function clearTopOf(el: HTMLElement | null): number {
   if (!el) return 0;
@@ -201,6 +206,7 @@ export function PriceChart({
   volumeAt,
   showVolume = true,
   bare = false,
+  dense = false,
   opensAt,
   behind = false,
   stopsAtFirst = false,
@@ -227,8 +233,9 @@ export function PriceChart({
   const formatTime = (seconds: number) => stamp(seconds * 1000, shownZoneOf(timeZone));
   const zone = useRef({ language, timeZone });
   zone.current = { language, timeZone };
-  const opening = useRef({ bare, opensAt });
-  opening.current = { bare, opensAt };
+  const drawn = DRAWN[dense ? 'dense' : 'roomy'];
+  const opening = useRef({ bare, opensAt, drawn });
+  opening.current = { bare, opensAt, drawn };
 
   const [follow] = useState(() => ({
     move: (param: CrosshairParam) => setHover(param.time ?? null),
@@ -252,12 +259,12 @@ export function PriceChart({
         background: { type: 'solid', color: c.bg },
         textColor: c.text,
         fontFamily: getComputedStyle(element).fontFamily,
-        fontSize: AXIS_TYPE,
+        fontSize: opening.current.drawn.type,
         attributionLogo: true,
         panes: { separatorColor: c.line, separatorHoverColor: c.line, enableResize: false },
       },
       grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
-      rightPriceScale: { borderVisible: false },
+      rightPriceScale: { borderVisible: false, scaleMargins: opening.current.drawn.price },
       localization: { timeFormatter: (seconds: number) => axisTime(seconds, zone.current) },
       timeScale: {
         borderVisible: false,
@@ -280,7 +287,7 @@ export function PriceChart({
       },
       opening.current.bare ? 0 : 1,
     );
-    if (opening.current.bare) volume.current.priceScale().applyOptions?.(VOLUME_FOOT);
+    if (opening.current.bare) volume.current.priceScale().applyOptions?.({ scaleMargins: opening.current.drawn.volume });
     averages.current = (opening.current.bare ? [] : MA_PERIODS).map((_, i) =>
       api!.addSeries(lib.LineSeries, {
         color: c.ma[i],
@@ -331,9 +338,10 @@ export function PriceChart({
       let own: SeriesApi | null = null;
       const clearance = tickClearance(
         () => (own && main.current === own ? own : null),
-        AXIS_TYPE,
+        opening.current.drawn.type,
         format.formatter,
         (tickmarksFormatter) => own?.applyOptions({ priceFormat: { ...format, tickmarksFormatter } }),
+        () => pinnedRoomOf(host.current),
       );
       const clearOfTags = { ...format, tickmarksFormatter: clearance.formatter };
       own = main.current = api.addSeries(lib[SERIES_KIND[mode]], {
@@ -412,7 +420,7 @@ export function PriceChart({
         title: order.title ?? (order.side === 'buy' ? labels.buy : labels.sell),
       }));
     },
-    useRestart([orderLines, ready, labels.buy, labels.sell]),
+    useRestart([JSON.stringify(orderLines), ready, labels.buy, labels.sell]),
   );
 
   useSeriesMarkers(

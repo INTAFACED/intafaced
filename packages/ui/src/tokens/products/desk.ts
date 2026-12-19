@@ -76,6 +76,7 @@ const own: readonly AppToken[] = [
   ['bar-level', v.bars.level, "a book level's bar: this much of the up or down colour"],
   ['bar-balance', v.bars.balance, 'a long and short balance bar'],
   ['bar-exposure', v.bars.exposure, 'an exposure bar'],
+  ['bar-volume', v.bars.volume, "the chart's volume bars: this much of the up or down colour"],
   ['glow-h', v.glow.height, 'how far down the glow falls'],
   ...(['win', 'loss', 'stale'] as const).flatMap((day) => [
     [`glow-${day}`, glow(v.glow[day], v.glow.behind), `behind the panels: ${dayWords[day]}`] as const,

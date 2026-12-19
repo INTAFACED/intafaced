@@ -94,8 +94,24 @@ describe('the perp desk chart’s price scale with a far liquidation price', () 
     expect(scaleWith([])).toEqual({ minValue: 51500, maxValue: 57000 });
   });
 
-  it('takes in a stop and a target outside the bars, so each stays on the chart to drag; never the liquidation price', () => {
-    expect(scaleWith([exit('stop_loss', '50000'), exit('take_profit', '60000')])).toEqual({ minValue: 50000, maxValue: 60000 });
+  it('takes in a stop and a target outside the bars while the candles keep 60% of the height, the nearest first; never the liquidation price', () => {
+    expect(scaleWith([exit('stop_loss', '51000'), exit('take_profit', '58000')])).toEqual({ minValue: 51000, maxValue: 58000 });
+    expect(scaleWith([exit('stop_loss', '50000'), exit('take_profit', '60000')])).toEqual({ minValue: 50000, maxValue: 57000 });
+  });
+
+  // Catches: an entry far from today's candles squeezing them to a strip, or dropped from the chart while there is room for it: no type ties the share to the page's rule.
+  it('takes in the entry before any exit, until the candles would fall under half the height', () => {
+    const entered = (entryPrice: string) => {
+      const held = position;
+      position = { ...held, entryPrice };
+      try {
+        return scaleWith([exit('stop_loss', '51400')]);
+      } finally {
+        position = held;
+      }
+    };
+    expect(entered('48000')).toEqual({ minValue: 48000, maxValue: 57000 });
+    expect(entered('46000')).toEqual({ minValue: 51400, maxValue: 57000 });
   });
 
   it('leaves out a resting order far from the bars, so Auto-scale fits the candles (issue 14401)', () => {

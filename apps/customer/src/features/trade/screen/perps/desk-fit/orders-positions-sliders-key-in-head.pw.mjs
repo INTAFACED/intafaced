@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -10,7 +10,7 @@ for (const { width, height } of [
   test(`desk at ${width}x${height}: Recent orders and Positions carry their table's sliders key in the head, before ⋮`, async ({
     page,
   }) => {
-    await openDesk(page, width, height);
+    await openOwnDesk(page, width, height);
     for (const type of ['orders', 'positions']) {
       const panel = page.locator(`section.pd-panel[data-type="${type}"]`).first();
       await expect(panel.locator('table[data-view]').first()).toBeVisible();

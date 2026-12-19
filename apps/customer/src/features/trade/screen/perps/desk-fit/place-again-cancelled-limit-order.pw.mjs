@@ -1,4 +1,4 @@
-import { node, showPart, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
+import { keepOwnDesk, node, showPart, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
@@ -37,6 +37,7 @@ test('desk at 1440x900: Place again on a cancelled limit order fills the ticket 
     if (/\/api\/v1\/venue\/preview(\?|$)/.test(r.url())) previews.push(r.postDataJSON().intent);
     else sent.push(`${r.method()} ${new URL(r.url()).pathname}`);
   });
+  await keepOwnDesk(page);
   await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
@@ -122,6 +123,7 @@ test('desk at 390x844: a Recent orders card with no Place again draws no empty l
     );
     return route.fulfill({ status: answer.status, json: { ...answer.json, orders } });
   });
+  await keepOwnDesk(page);
   await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});

@@ -26,4 +26,6 @@ export function rangeRead(range: ChartRange, now: number): { interval: ChartInte
 
 export const BOOK_ZOOM = [3, 5, 10] as const;
 
+export const DOCKED_BOOK_ZOOM = [5, 10, 20] as const;
+
 export const BOOK_ZOOM_OPEN = BOOK_ZOOM.length - 2;

@@ -15,15 +15,25 @@ import { useSession } from '../../../session';
 import { rebaseAndWrite, type RecordIo } from '../../../watchlists';
 import { useRunning } from '../../../../shared/running';
 import { DESK_LAYOUTS_RECORD } from '../desk/saved-layouts';
-import { drawable, freeName, leftOn, readLayouts, withCurrentPreset, withSettings, type PerpLayout, type PerpLayouts } from './layouts';
+import {
+  drawable,
+  freeName,
+  leftOn,
+  readLayouts,
+  withCurrentPreset,
+  withSettings,
+  type DeskKind,
+  type PerpLayout,
+  type PerpLayouts,
+} from './layouts';
 
 export const LAYOUTS_KEY = 'intafaced.trade.perps.layouts';
 export const SPOT_LAYOUTS_KEY = 'intafaced.trade.spot.layouts';
 
 const LAYOUT_LISTS = {
-  perps: { field: 'perps', key: LAYOUTS_KEY, presets: DESK_PERP_PRESET_IDS },
-  spot: { field: 'spot', key: SPOT_LAYOUTS_KEY, presets: DESK_SPOT_PRESET_IDS },
-} as const satisfies Record<string, { field: keyof DeskLayoutsValue; key: string; presets: readonly DeskPerpPresetId[] }>;
+  perps: { field: 'perps', key: LAYOUTS_KEY, presets: DESK_PERP_PRESET_IDS, kind: 'perpetual' },
+  spot: { field: 'spot', key: SPOT_LAYOUTS_KEY, presets: DESK_SPOT_PRESET_IDS, kind: 'spot' },
+} as const satisfies Record<string, { field: keyof DeskLayoutsValue; key: string; presets: readonly DeskPerpPresetId[]; kind: DeskKind }>;
 export type LayoutsList = keyof typeof LAYOUT_LISTS;
 const SETTLE_MS = 500;
 export const OPEN_WAIT_MS = 3_000;
@@ -67,8 +77,9 @@ function mergeLayouts(stored: DeskPerpsValue | undefined, copy: DeviceCopy): Des
   return { layouts: kept, active };
 }
 
-function untouched({ name, desk }: PerpLayout, names: Record<DeskPerpPresetId, string>, presets: readonly DeskPerpPresetId[]): boolean {
-  const preset = shippedPresetOf(desk, presets);
+function untouched({ name, desk }: PerpLayout, names: Record<DeskPerpPresetId, string>, list: LayoutsList): boolean {
+  const { presets, kind } = LAYOUT_LISTS[list];
+  const preset = shippedPresetOf(desk, presets, kind);
   return preset !== null && name === names[preset];
 }
 
@@ -111,7 +122,7 @@ export function createLayoutsBook({
 }): LayoutsBook {
   const { field, key: deviceKey, presets } = LAYOUT_LISTS[list];
   const listOf = (value: DeskLayoutsValue): DeskPerpsValue | undefined => value[field];
-  const isUntouched = (one: PerpLayout) => untouched(one, names, presets);
+  const isUntouched = (one: PerpLayout) => untouched(one, names, list);
   const joinedKey = `${deviceKey}.joined`;
   const key = userId ? `${deviceKey}:${userId}` : deviceKey;
   const get = (from: string) => {

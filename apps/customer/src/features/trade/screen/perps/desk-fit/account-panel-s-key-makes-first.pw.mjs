@@ -1,4 +1,4 @@
-import { showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { keepOwnDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
@@ -12,6 +12,7 @@ async function openNewTester(page, width, height, routes = async () => {}) {
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
   await routes();
+  await keepOwnDesk(page);
   await page.goto('/trade/futures');
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 }

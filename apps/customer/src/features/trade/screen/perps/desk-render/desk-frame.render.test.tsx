@@ -12,6 +12,8 @@ import {
   found,
   press,
   setRoot,
+  screenWide,
+  HALF_WIDE,
 } from '../testing/desk-render.test-util';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -22,9 +24,12 @@ import selectors from '../../../../../../scripts/futures-selectors.json';
 
 const entries = (selectors as { entries: Entry[] }).entries.filter((e) => !(e.name ?? '').includes('${'));
 
+const orderColumns = () =>
+  host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!.parentElement!.style.gridTemplateColumns;
+
 describe('/trade/perps, the new perp desk', () => {
-  it('with no wallet, the account panel carries the key that makes one; with a wallet, it is gone (#12856)', () => {
-    const keys = () => [...host.querySelectorAll('[data-testid="perps-account"] :is(a, button)')].map(textOf);
+  it('with no wallet, the order panel carries the key that makes one; with a wallet, it is gone (#12856)', () => {
+    const keys = () => [...host.querySelectorAll('[data-testid="perps-ticket"] :is(a, button)')].map(textOf);
     mockState.owner = null;
     render(perps());
     expect(keys()).toContain('Make a wallet to trade');
@@ -57,42 +62,45 @@ describe('/trade/perps, the new perp desk', () => {
     expect(drawn.length).toBeGreaterThan(40);
   });
 
-  it('docks the account over the markets, the chart, the recent orders over the positions and the ticket below them, with resizable borders', () => {
+  it('docks the chart, the book, the ticket and the tape over the positions and the orders, with resizable borders', () => {
+    screenWide(HALF_WIDE);
     render(perps());
     for (const id of [
-      'perps-account',
-      'perps-markets',
+      'perps-market-strip',
       'perps-chart',
-      'perps-orders',
-      'perps-blotter',
+      'perps-depth',
       'perps-ticket',
+      'perps-tape',
+      'perps-blotter',
+      'perps-orders',
       'perps-totals',
       'perps-bar',
+      'perps-foot',
     ])
       expect(host.querySelector(`[data-testid="${id}"]`), id).not.toBeNull();
-    expect(host.querySelector('[data-testid="perps-markets"] [data-testid="venue-contract-list"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="perps-blotter"] [data-testid="venue-blotter"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="perps-ticket"] [data-testid="venue-ticket"]')).not.toBeNull();
-    expect(host.querySelector('[data-testid="perps-account"] [data-testid="perps-totals"] .xd-risk-row')).not.toBeNull();
+    expect(host.querySelector('[data-testid="perps-blotter"] [data-testid="perps-totals"] .xd-risk-row')).not.toBeNull();
     const borders = [...host.querySelectorAll('[role="separator"]')];
     expect(borders.map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Resize Account and Markets',
-      'Resize the markets column',
+      'Resize Chart and Ladder',
       'Resize the order column',
-      'Resize Recent orders and Positions and orders',
+      'Resize Order and Trades',
+      'Resize Trades and Positions and orders',
+      'Resize Positions and orders and Recent orders',
     ]);
-    const frame = host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
-    const before = frame.style.gridTemplateColumns;
-    act(() => borders[2]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
-    expect(frame.style.gridTemplateColumns).not.toBe(before);
-    act(() => borders[2]!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
-    expect(frame.style.gridTemplateColumns).toBe(before);
+    const border = host.querySelector('[aria-label="Resize the order column"]')!;
+    const before = orderColumns();
+    act(() => border.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
+    expect(orderColumns()).not.toBe(before);
+    act(() => border.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    expect(orderColumns()).toBe(before);
   });
 
   it('heads each panel that follows a market with a search field showing it, and every panel with a ⋮ menu (#12038)', () => {
     render(perps());
     const all = () => [...host.querySelectorAll('[data-testid^="perps-"] > .pd-panel-head')];
-    expect(all()).toHaveLength(6);
+    expect(all()).toHaveLength(4);
     for (const head of all()) expect(head.querySelector('button[aria-label="Panel menu"]')).not.toBeNull();
     const heads = () => all().filter((head) => head.querySelector('.pd-panel-search'));
     expect(heads()).toHaveLength(4);
@@ -121,16 +129,15 @@ describe('/trade/perps, the new perp desk', () => {
     act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     for (const head of heads()) expect(head.querySelector('input')!.value).toBe('ETH-PERP');
-    const frame = host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
-    const start = frame.style.gridTemplateColumns;
+    const start = orderColumns();
     const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
     act(() => border.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
-    expect(frame.style.gridTemplateColumns).not.toBe(start);
+    expect(orderColumns()).not.toBe(start);
     act(() => heads()[0]!.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]:not(.pd-link-key)')!.click());
     const reset = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === 'Reset layout');
     expect(reset?.closest('[data-palette="lime-a"]')).not.toBeNull();
     act(() => reset!.click());
-    expect(frame.style.gridTemplateColumns).toBe(start);
+    expect(orderColumns()).toBe(start);
   });
 
   it('makes the link square of a panel that can change its group a key opening the groups to join (#13829)', () => {
@@ -148,13 +155,17 @@ describe('/trade/perps, the new perp desk', () => {
     const to = join.textContent!.slice(-1);
     act(() => join.click());
     expect(ticket().querySelector('.pd-panel-head .color-chip')!.getAttribute('data-group')).toBe(to);
+    press(host.querySelector('[data-testid="perps-panel-add"]'));
+    press(host.querySelector('[data-testid="perps-gallery-account"]'));
+    expect(host.querySelector('[data-testid="perps-account"] .pd-panel-head')).not.toBeNull();
     expect(host.querySelector('[data-testid="perps-account"] .pd-link-key')).toBeNull();
   });
 
   it('puts the preset back from the menu after a panel was removed and a border moved, not greyed out for good (#13358)', () => {
+    screenWide(HALF_WIDE);
     render(perps());
     const frame = host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
-    const start = frame.style.gridTemplateColumns;
+    const start = orderColumns();
     const panels = () => [...frame.querySelectorAll('section.pd-panel')].map((el) => el.getAttribute('data-testid')).sort();
     const preset = panels();
     const menuOf = (testId: string) => {
@@ -170,7 +181,7 @@ describe('/trade/perps, the new perp desk', () => {
     expect(reset.getAttribute('aria-disabled')).not.toBe('true');
     act(() => reset.click());
     expect(panels()).toEqual(preset);
-    expect(frame.style.gridTemplateColumns).toBe(start);
+    expect(orderColumns()).toBe(start);
   });
 
   it('fits the window: its height leaves out the space the page keeps below the frame, so the page never scrolls', () => {
@@ -180,11 +191,11 @@ describe('/trade/perps, the new perp desk', () => {
       ({ top, bottom, left: 0, right: 1440, width: 1440, height: bottom - top, x: 0, y: top }) as DOMRect;
     const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       if (this.tagName === 'MAIN') return box(0, 900 + GUTTER);
-      if (this.querySelector(':scope > [data-testid="perps-frame"]')) return box(TOP, 900);
+      if (this.matches('.pd-room')) return box(TOP, 900);
       return box(0, 0);
     });
     render(<main>{perps()}</main>);
-    const room = host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!.parentElement!;
+    const room = host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!.closest<HTMLElement>('.pd-room')!;
     expect(room.style.getPropertyValue('--pd-top')).toBe(`${TOP}px`);
     expect(room.style.getPropertyValue('--pd-below')).toBe(`${GUTTER}px`);
     const css = readFileSync(join(process.cwd(), 'src/features/trade/screen/perps/perps.css'), 'utf8');

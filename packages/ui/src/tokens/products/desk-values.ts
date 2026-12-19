@@ -16,7 +16,7 @@ export interface DeskValues {
   readonly tints: Named<'pink' | 'rose', Hex>;
   readonly warn: Hex;
   readonly notice: Named<'fill' | 'ink', Hex>;
-  readonly bars: Named<'level' | 'balance' | 'exposure', Pct>;
+  readonly bars: Named<'level' | 'balance' | 'exposure' | 'volume', Pct>;
   readonly glow: Named<'win' | 'loss' | 'stale', Rgb> & { readonly height: Px; readonly behind: Fall; readonly over: Fall };
   readonly glass: Named<'box' | 'drawer', Glass> & Named<'topEdge' | 'rim' | 'outline' | 'panel' | 'head' | 'scrim', Rgba>;
   readonly type: Named<'body' | 'small' | 'last' | 'badge' | 'sheet' | 'sheetTitle', Px> &
@@ -114,6 +114,7 @@ export const deskValues = {
     level: '11%',
     balance: '70%',
     exposure: '65%',
+    volume: '13%',
   },
   glow: {
     win: 'rgb(64, 150, 128)',
