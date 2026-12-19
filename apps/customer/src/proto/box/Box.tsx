@@ -57,6 +57,7 @@ import {
   say,
   setQuery,
   listenForKeys,
+  restPointer,
   isRecalling,
   recall,
   setUi,
@@ -331,6 +332,7 @@ function secondActionOf(t: Thing | null): Action | null {
   return all[1] ?? all[0] ?? null;
 }
 
+const FIVE = 5;
 function List({ active }: { active: boolean }) {
   const ui = useUi();
   const w = useWorld();
@@ -356,6 +358,8 @@ function List({ active }: { active: boolean }) {
     [query, widgets, groups],
   );
   const held = useRef<Held | null>(null);
+  const lastCard = useRef(0);
+  const lastRow = useRef('');
   if (!ui.open) {
     if (held.current && held.current.closedAt === undefined) held.current = { ...held.current, closedAt: performance.now() };
   } else if (held.current?.closedAt !== undefined) {
@@ -374,6 +378,9 @@ function List({ active }: { active: boolean }) {
       : at >= 0
         ? { ...listed, key: listed.keys[at] ?? null, at: ui.at, targeted: targetAt(at) }
         : null;
+  if (at >= 0 && at < first) lastCard.current = at;
+  lastRow.current = `bx-o-${count - 1}`;
+  useWhenSet(listed.keys.join('|'), restPointer);
   const row = at >= first ? rows[at - first] : undefined;
   const thing = lost ? null : none ? (ui.context ?? widgets[0] ?? null) : at < first ? widgets[at]! : thingIn(row);
   useMenuKey(thing, row?.kind === 'act' ? row.action : undefined, active);
@@ -395,7 +402,9 @@ function List({ active }: { active: boolean }) {
   const scrollSelected = useCallback((el: HTMLDivElement | null) => {
     if (!el || el === lastScrolled.current) return;
     lastScrolled.current = el;
-    el.scrollIntoView({ block: 'nearest' });
+    const scroller = el.closest<HTMLElement>('.bx-body');
+    if (scroller && el.id === lastRow.current) scroller.scrollTop = scroller.scrollHeight;
+    else el.scrollIntoView({ block: 'nearest' });
   }, []);
 
   const groupStarts = useMemo(() => {
@@ -455,6 +464,14 @@ function List({ active }: { active: boolean }) {
       return;
     }
 
+    if (e.altKey && !mod && !e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      if (lost || count <= first) return;
+      if (e.key === 'ArrowDown') setUi({ at: Math.min(count - 1, (at < first ? first - 1 : at) + FIVE) });
+      else if (at >= first) setUi({ at: Math.max(first, at - FIVE) });
+      return;
+    }
+
     if (!plain) {
       if (e.key === 'Enter') e.preventDefault();
       return;
@@ -463,7 +480,7 @@ function List({ active }: { active: boolean }) {
     if (e.key === 'PageDown' || e.key === 'PageUp') {
       e.preventDefault();
       const scroller = document.getElementById('bx-list');
-      if (scroller) scroller.scrollTop += (e.key === 'PageDown' ? 1 : -1) * Math.max(120, scroller.clientHeight - 60);
+      scroller?.scrollBy({ top: (e.key === 'PageDown' ? 1 : -1) * Math.max(120, scroller.clientHeight - 60), behavior: 'smooth' });
       return;
     }
 
@@ -474,7 +491,7 @@ function List({ active }: { active: boolean }) {
       setUi({ at: clamped, ...(expand && small ? { grown: true } : {}) });
     };
 
-    const atTop = none || (!lost && at <= first);
+    const atTop = none || (!lost && (at < first || (at === first && first === 0)));
     if ((e.key === 'ArrowUp' && (isRecalling() || (ui.query === '' && atTop))) || (e.key === 'ArrowDown' && isRecalling())) {
       if (recall(e.key === 'ArrowUp' ? 1 : -1)) return e.preventDefault();
     }
@@ -486,17 +503,20 @@ function List({ active }: { active: boolean }) {
       if (none) move(first > 0 ? 0 : 0, first === 0);
       else if (at < first) move(first < count ? first : at, first < count);
       else if (at + 1 < count) move(at + 1);
-      else e.preventDefault();
+      else if (small) {
+        e.preventDefault();
+        setUi({ grown: true, at: first });
+      } else e.preventDefault();
     } else if (e.key === 'ArrowUp') {
       if (none || lost) move(0);
       else if (at < first) e.preventDefault();
       else if (at === first) {
-        if (first > 0) move(0);
+        if (first > 0) move(Math.min(lastCard.current, first - 1));
         else e.preventDefault();
       } else move(at - 1);
     } else if (none && first && e.key === 'ArrowRight') move(0);
-    else if (!none && at < first && e.key === 'ArrowRight') move((at + 1) % first);
-    else if (!none && at < first && e.key === 'ArrowLeft') move((at - 1 + first) % first);
+    else if (!none && at < first && e.key === 'ArrowRight') move(Math.min(first - 1, at + 1));
+    else if (!none && at < first && e.key === 'ArrowLeft') move(Math.max(0, at - 1));
     else if (e.key === 'ArrowRight' && thing && !none && inputRef.current?.selectionStart === ui.query.length) {
       e.preventDefault();
       openMenu(thing, row?.kind === 'act' ? row.action : undefined);

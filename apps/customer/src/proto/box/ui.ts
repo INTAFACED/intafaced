@@ -832,10 +832,27 @@ const probe: TrialBoxProbe = {
 
 if (typeof window !== 'undefined') (window as { __trialBox?: TrialBoxProbe }).__trialBox = probe;
 
+const POINTER = 'bxPointer';
+export const restPointer = () => {
+  if (typeof document !== 'undefined') delete document.documentElement.dataset[POINTER];
+};
+let pointerAt = '';
+
 let listening = false;
 export function listenForKeys() {
   if (listening || typeof window === 'undefined') return;
   listening = true;
+  window.addEventListener(
+    'pointermove',
+    (e) => {
+      const here = `${e.clientX},${e.clientY}`;
+      if (here === pointerAt) return;
+      pointerAt = here;
+      document.documentElement.dataset[POINTER] = 'moved';
+    },
+    true,
+  );
+  window.addEventListener('keydown', restPointer, true);
 
   window.addEventListener(
     'keydown',
