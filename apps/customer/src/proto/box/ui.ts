@@ -759,7 +759,7 @@ export function isBoxWarmed(): boolean {
 export function warmBox(): boolean {
   if (warmCount > 0) return false;
   warmCount += 1;
-  void search('', null);
+  for (const text of ['', 'bt', 'min']) void search(text, null);
   if (typeof document !== 'undefined' && 'fonts' in document && document.fonts) {
     const fonts = document.fonts;
     if (fonts.status === 'loaded') {
@@ -1072,7 +1072,8 @@ export function listenForKeys() {
           );
         return;
       }
-      if (!otherDialog() && shortcut(e)) return stop();
+      const letter = plain && !e.shiftKey && e.key !== 'Escape';
+      if ((letter || !otherDialog()) && shortcut(e)) return stop();
       if (ui.open) {
         if (!document.activeElement?.closest('.bx'))
           (document.querySelector<HTMLElement>('.bx-act [data-main]') ?? document.querySelector<HTMLElement>('.bx [data-main]'))?.focus();

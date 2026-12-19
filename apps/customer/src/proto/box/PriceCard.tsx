@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type PointerEvent } from 'react';
+import { memo, useState, type CSSProperties, type PointerEvent } from 'react';
 import { Coin, Key } from '@intafaced/ui/app';
 import { num } from '../../data/figures';
 import { ratio, str, sub, type Scaled } from '../../data/decimal';
@@ -90,8 +90,15 @@ export function RangeTabs({ listen, menu }: { listen: boolean; menu: boolean }) 
   );
 }
 
-export function PriceCard({ coin, trend }: { coin: MarketCoin; trend: (value: string | null | undefined) => string }) {
+export const PriceCard = memo(function PriceCard({
+  coin,
+  trend,
+}: {
+  coin: MarketCoin;
+  trend: (value: string | null | undefined) => string;
+}) {
   const range = useRange();
+  usePreferences();
   const entry = usePriceLine(coin.coin, range);
   const age = usePriceAge();
   useWhenSet(`${coin.coin}:${range}`, () => void loadChart(coin.coin, range));
@@ -138,10 +145,10 @@ export function PriceCard({ coin, trend }: { coin: MarketCoin; trend: (value: st
       )}
     </>
   );
-}
+});
 const decimalOrNull = (value: Scaled | null) => (value === null ? null : str(value));
 
-function Chart({ line, range, name, tone }: { line: PriceLine; range: Range; name: string; tone: string }) {
+const Chart = memo(function Chart({ line, range, name, tone }: { line: PriceLine; range: Range; name: string; tone: string }) {
   usePreferences();
   const [x, setX] = useState<number | null>(null);
   const { points, close } = line;
@@ -212,4 +219,4 @@ function Chart({ line, range, name, tone }: { line: PriceLine; range: Range; nam
       )}
     </div>
   );
-}
+});

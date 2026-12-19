@@ -1,7 +1,8 @@
 import type { IconName } from '@intafaced/ui/app';
 import { num } from '../../data/figures';
 import { ratio, str, times, type Scaled } from '../../data/decimal';
-import { searchRooms } from '../../app/navigation';
+import { searchableRooms, searchRooms } from '../../app/navigation';
+import { betaAccess } from '../../app/beta-volt';
 import { coinName, getWorld, n, type Coin } from './store';
 import { getMine, learnedTexts, usesOf as uses } from './mine';
 import { BEGUN, bestMatch, EXACT, findMatch, INSIDE, isGapped, isScattered, pageMatch, plain, type Match } from './find';
@@ -266,6 +267,19 @@ const GENERAL: readonly Result[] = [
   { id: 'g:words', kind: 'type', text: 'words', ...ROWS['g:words']! },
   { id: 'g:keys', kind: 'keys', ...ROWS['g:keys']! },
 ];
+type Rooms = ReturnType<typeof searchableRooms>;
+let known: { access: ReturnType<typeof betaAccess>; rooms: Rooms } | null = null;
+function listedRooms(): Rooms {
+  const access = betaAccess();
+  if (known?.access !== access)
+    known = {
+      access,
+      rooms: searchableRooms('Personal').filter(
+        (room) => !PAGES.some((p) => p.path === room.path) && !GENERAL.some((g) => g.label === room.title) && !room.path.includes(':'),
+      ),
+    };
+  return known.rooms;
+}
 export const rowById = (id: string) => GENERAL.find((g) => g.id === id);
 
 export const searchedRows = (w = getWorld()) =>
@@ -595,12 +609,7 @@ function everyOther(raw: string, here: string | null): Result[] {
 
   const q = plain(query);
   const long = q.trim().length > 2;
-  const listable = (list: ReturnType<typeof searchRooms>) =>
-    long
-      ? list.filter(
-          (room) => !PAGES.some((p) => p.path === room.path) && !GENERAL.some((g) => g.label === room.title) && !room.path.includes(':'),
-        )
-      : [];
+  const rooms = long ? listedRooms() : [];
   if (q && asked.verbs.size === 0 && !asked.amount) {
     type Ranked = { r: Result; match: Match; uses: number; kind: number; at: number };
     const ranked: Ranked[] = [];
@@ -653,14 +662,14 @@ function everyOther(raw: string, here: string | null): Result[] {
         if (match && !isGapped(match) && !coins.some((x) => !isGapped(x.match)))
           ranked.push({ r, match, uses: uses(r.id), kind: 1, at: 1 });
       }
-    const titled = listable(searchRooms('', 'Personal'))
+    const titled = rooms
       .map((room) => ({ room, match: findMatch(q, room.title) }))
       .filter((x): x is { room: typeof x.room; match: Match } => x.match !== null);
     for (const { room, match } of titled) ranked.push({ r: roomRow(room), match, uses: uses(`room:${room.path}`), kind: 1, at: 0 });
     const byLabel = (a: Ranked, b: Ranked) => (a.kind > 0 ? a.r.label.localeCompare(b.r.label) : 0);
     ranked.sort((a, b) => b.match.points - a.match.points || b.uses - a.uses || a.kind - b.kind || a.at - b.at || byLabel(a, b));
     out.push(...ranked.map((x) => x.r));
-    const described = listable(searchRooms(q, 'Personal')).slice(0, ROOMS_MAX);
+    const described = rooms.length ? searchRooms(q, 'Personal', undefined, rooms).slice(0, ROOMS_MAX) : [];
     out.push(...described.map(roomRow));
   } else if (q) {
     const begun = (r: Result) => (findMatch(q, r.label)?.how ?? INSIDE) <= BEGUN;
@@ -675,7 +684,7 @@ function everyOther(raw: string, here: string | null): Result[] {
         ['close-half', 'close-all', 'protect', 'reverse'].map((id) => actOn(id, { kind: 'position', symbol: p.symbol })).filter(begun),
       ),
       ...(has('alert') && asked.rest ? w.coins.map((c) => actOn('alert', { kind: 'coin', coin: c.coin })).filter(begun) : []),
-      ...listable(searchRooms('', 'Personal')).map(roomRow).filter(begun),
+      ...rooms.map(roomRow).filter(begun),
     ].filter((r) => !out.some((x) => x.id === r.id));
     const kept = byName.slice(0, NAMED_MAX);
     out.splice(Math.min(out.length, ROWS_MAX - kept.length), 0, ...kept);
