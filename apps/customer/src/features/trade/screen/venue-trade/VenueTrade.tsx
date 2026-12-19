@@ -305,7 +305,7 @@ function Trading({
     if (trade.limitReview.shown || trade.limitReview.leaving)
       return {
         step: 'limit-review',
-        title: t('Review conversion'),
+        title: vt('Review limit convert'),
         back: { label: t('Back'), onPress: trade.limitReview.close },
         ...limitReview,
       };

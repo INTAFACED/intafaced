@@ -67,7 +67,7 @@ export function ExitLineReview<A>({
         <div>
           <dt>{t('Exit review side')}</dt>
           <dd data-line="side" data-value={side}>
-            {t('Exit review side value', { side: word(v, 'side', side) })}
+            {t(order?.type === 'limit' ? 'Exit review side limit' : 'Exit review side market', { side: word(v, 'side', side) })}
           </dd>
         </div>
         <div>

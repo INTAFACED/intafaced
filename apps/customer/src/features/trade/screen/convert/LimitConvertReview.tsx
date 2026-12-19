@@ -14,7 +14,7 @@ export function LimitConvertReview({ review, market }: { review: SendReview<Limi
   if (!shown) return null;
   const { request, from, to } = shown.ask;
   const least = getsAtLeast(shown.ask);
-  const rate = (price: string) => t('1 {base} ≈ {price}', { base: market.base, price: num.priceIn(price, market.quote) });
+  const rate = (price: string) => ({ base: market.base, price: num.priceIn(price, market.quote) });
   const checking = review.stage === 'checking';
   return (
     <SheetDialog
@@ -50,8 +50,8 @@ export function LimitConvertReview({ review, market }: { review: SendReview<Limi
           lines={[
             { label: t('Set aside now'), value: `${num.exact(request.amount)} ${from}`, line: 'spend' },
             least === null ? null : { label: t('You get at least'), value: `${num.coin(least)} ${to}`, line: 'get-least', total: true },
-            { label: t('Target rate'), value: rate(request.targetRate), line: 'target' },
-            { label: t('Price now'), value: rate(shown.priceNow), line: 'price-now' },
+            { label: t('Target rate'), value: t('1 {base} = {price}', rate(request.targetRate)), line: 'target' },
+            { label: t('Price now'), value: t('1 {base} ≈ {price}', rate(shown.priceNow)), line: 'price-now' },
             { label: t('House spread'), value: t('Included in the rate'), line: 'spread' },
             { label: t('Fee'), value: t('None separate'), line: 'fee' },
             { label: t('Price read'), value: stamp(shown.readAt, timeZone, undefined, true), line: 'read-at' },

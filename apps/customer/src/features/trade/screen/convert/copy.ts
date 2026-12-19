@@ -21,6 +21,7 @@ const messages = {
   'Rate: 1 {base} ≈ {price}': 'Rate: 1 {base} ≈ {price}',
   Rate: 'Rate',
   '1 {base} ≈ {price}': '1 {base} ≈ {price}',
+  '1 {base} = {price}': '1 {base} = {price}',
   'Rate tip': 'The price you get right now. It includes our spread of {spread}.',
   'Rate label': 'About the rate',
   'Price held for {n}s': 'Price held for {n}s',

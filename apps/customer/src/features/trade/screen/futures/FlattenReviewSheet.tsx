@@ -38,11 +38,12 @@ export function FlattenReviewSheet({
   const only = shown.ask.retry?.symbol ?? shown.ask.only;
   const cancels = shown.legs.filter((l) => l.kind === 'cancel');
   const closes = shown.legs.length > cancels.length;
+  const marketOf = (symbol: string) => markets.find((m) => m.symbol === symbol);
   const fee = (value: VenuePreview['venueFee'] | undefined) =>
     value?.known ? `${amount(displayAmount(value.value.amount))} ${value.value.asset}` : v('Not known');
   const close = (leg: CloseLeg) => {
     const intent = closeIntent(leg);
-    const market = markets.find((m) => m.symbol === leg.symbol);
+    const market = marketOf(leg.symbol);
     const quote = shown.quotes.get(leg.id);
     const fees = quote && 'fees' in quote ? quote.fees : null;
     return (
@@ -86,6 +87,7 @@ export function FlattenReviewSheet({
       title={only === null ? t('Flatten review title') : t('Flatten review title on', { symbol: only })}
       confirmLabel={t('Flatten confirm')}
       asOf={shown.readAt}
+      note={shown.legs.some((l) => l.kind === 'close' && l.checking) ? t('Flatten review nothing new') : undefined}
     >
       <ul className="lt-rows" aria-label={t('Flatten review legs')}>
         {shown.legs.map((leg) => (leg.kind === 'close' ? close(leg) : null))}
@@ -96,6 +98,8 @@ export function FlattenReviewSheet({
               side: word(v, 'side', leg.order.side),
               amount: amount(displayAmount(leg.order.remaining)),
               price: displayAmount(orderPrice(leg.order)),
+              base: marketOf(leg.symbol)?.baseAsset ?? '',
+              quote: marketOf(leg.symbol)?.quoteAsset ?? '',
             })}
           </li>
         ))}

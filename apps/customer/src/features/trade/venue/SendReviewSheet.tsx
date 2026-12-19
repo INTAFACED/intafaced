@@ -15,6 +15,7 @@ export function SendReviewSheet<A, T>({
   title,
   confirmLabel,
   asOf,
+  note,
   children,
 }: {
   review: SendReview<A, T>;
@@ -22,6 +23,7 @@ export function SendReviewSheet<A, T>({
   title: string;
   confirmLabel: string;
   asOf: string | null;
+  note?: string;
   children: ReactNode;
 }) {
   const { t } = venueCopy.useCopy();
@@ -63,7 +65,7 @@ export function SendReviewSheet<A, T>({
         ) : null}
         {children}
         <div className="lt-stack-tight">
-          <p className="lt-hint">{t('Review sends nothing')}</p>
+          <p className="lt-hint">{note ?? t('Review sends nothing')}</p>
           <AsOfLine asOf={asOf} />
         </div>
       </div>
