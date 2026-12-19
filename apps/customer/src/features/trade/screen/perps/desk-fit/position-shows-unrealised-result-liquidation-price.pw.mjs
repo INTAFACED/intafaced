@@ -31,8 +31,18 @@ test('desk at 1440x900: each position shows its unrealised result and liquidatio
       const region = list.querySelector('.lt-table-scroll');
       const edge = body.getBoundingClientRect();
       const words = (cell) => {
+        const drawn = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT, (text) =>
+          text.parentElement.closest('.lit-sr, .sr-only') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+        );
         const range = document.createRange();
         range.selectNodeContents(cell);
+        const first = drawn.nextNode();
+        let last = first;
+        for (let text = first; text; text = drawn.nextNode()) last = text;
+        if (first) {
+          range.setStart(first, 0);
+          range.setEnd(last, last.length);
+        }
         const b = range.getBoundingClientRect();
         const clip = cell.querySelector('.lt-sort')?.getBoundingClientRect() ?? b;
         return { left: Math.max(b.left, clip.left), right: Math.min(b.right, clip.right), top: b.top, bottom: b.bottom };
@@ -44,7 +54,7 @@ test('desk at 1440x900: each position shows its unrealised result and liquidatio
           row ? 'td:not([data-cell="actions"])' : 'tbody tr:first-child td:not([data-cell="actions"])',
         ),
       ];
-      const first = ['unrealised', 'unrealised-pct', 'liquidation', 'keys'];
+      const first = ['result', 'unrealised', 'unrealised-pct', 'liquidation', 'keys'];
       const columnOf = (th) => [...th.parentElement.children].indexOf(th);
       const firstColumns = [
         0,
