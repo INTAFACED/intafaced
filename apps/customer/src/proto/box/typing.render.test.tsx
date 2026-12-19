@@ -150,6 +150,7 @@ describe('typing in the box', () => {
     expect(getUi().stack).toEqual([{ v: 'list' }]);
   });
 
+  // Catches: Backspace closing the action menu while it still deletes letters, so a half-typed filter throws the menu away
   it('Backspace with letters in the action menu field keeps the menu open', () => {
     act(() => openBox());
     act(() => openMenu({ kind: 'coin', coin: 'BTC' }));

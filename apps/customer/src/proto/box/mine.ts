@@ -37,10 +37,14 @@ export function setMine(next: Partial<Mine>) {
   for (const listener of listeners) listener();
 }
 export const useMine = () =>
-  useSyncExternalStore((listener) => {
-    listeners.add(listener);
-    return () => void listeners.delete(listener);
-  }, getMine);
+  useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    getMine,
+    getMine,
+  );
 
 export const used = (id: string) => setMine({ uses: { ...mine.uses, [id]: (mine.uses[id] ?? 0) + 1 } });
 

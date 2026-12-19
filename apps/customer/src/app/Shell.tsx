@@ -13,13 +13,18 @@ import type { Door } from './navigation';
 import { findRoom, roomTitle, safeReturnTo } from './navigation';
 import { shellCopy } from './shell-copy';
 import { AccountButton, TopBar } from './TopBar';
-import { TopSearch, useHeldSearch, openTopSearch } from '../proto/box/TopSearch';
+import { TopSearch as AppTopSearch, useHeldSearch, openTopSearch as openAppSearch } from './TopSearch';
+import { TopSearch as BoxTopSearch, openTopSearch as openBoxSearch } from '../proto/box/TopSearch';
+import { TRIAL } from '../proto/box/trial';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { SessionNotice } from './SessionNotice';
 import { currentReturnLocation, navigate } from './location';
 import { DESK_PATH } from './way-in';
 import { APP_LINKS, appTab } from './app-links';
 import { LazyBell } from './LazyBell';
+
+const TopSearch = TRIAL ? BoxTopSearch : AppTopSearch;
+const openTopSearch = TRIAL ? openBoxSearch : openAppSearch;
 
 const AlertPopups = lazy(() => import('../features/notifications/screen/AlertPopups').then((m) => ({ default: m.AlertPopups })));
 

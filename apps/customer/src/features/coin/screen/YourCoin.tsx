@@ -1,6 +1,7 @@
 import type { VenuePosition } from '@intafaced/contracts/trade-venue-door';
 import { Fail, Figures, Note, Skel } from '@intafaced/ui/app';
 import { More } from '../../../proto/box/Rows';
+import { TRIAL } from '../../../proto/box/trial';
 import { coinCopy } from './copy';
 import { positionOf } from './coin-math';
 import type { CoinAccount } from './coin-account';
@@ -22,7 +23,7 @@ export function YourPosition({ asset, account, holding }: { asset: string; accou
       className="app-panel"
       aria-labelledby="coin-yours-title"
       data-testid="your-coin"
-      data-thing={position ? `position:${position.symbol}` : undefined}
+      data-thing={TRIAL && position ? `position:${position.symbol}` : undefined}
     >
       <div className="app-panel__head">
         <h2 className="app-head" id="coin-yours-title" data-testid="coin-h2">

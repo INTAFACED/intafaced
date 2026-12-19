@@ -4,7 +4,11 @@ import { AppScope } from '../shared/app-system';
 import { notFoundCopy } from './not-found-copy';
 import { APP_LINKS } from './app-links';
 import { DESK_PATH } from './way-in';
-import { openTopSearch } from '../proto/box/TopSearch';
+import { openTopSearch as openAppSearch } from './TopSearch';
+import { openTopSearch as openBoxSearch } from '../proto/box/TopSearch';
+import { TRIAL } from '../proto/box/trial';
+
+const openTopSearch = TRIAL ? openBoxSearch : openAppSearch;
 
 const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
 

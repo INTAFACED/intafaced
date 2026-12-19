@@ -1,4 +1,5 @@
 import { More } from '../../../proto/box/Rows';
+import { TRIAL } from '../../../proto/box/trial';
 import { drawsSpark, MarketSpark } from '../../../shared/MarketSpark';
 import { useState } from 'react';
 import { ChipGroup, Coin, Note, Row, Rows, Skel } from '@intafaced/ui/app';
@@ -98,8 +99,8 @@ export function HomeMarkets({
             return (
               <li
                 key={item.symbol}
-                className={index < ROWS ? 'bx-has-more' : 'app-only-l bx-has-more'}
-                data-thing={`coin:${marketName(item.base)}`}
+                className={`${index < ROWS ? '' : 'app-only-l'}${TRIAL ? ' bx-has-more' : ''}`.trim() || undefined}
+                data-thing={TRIAL ? `coin:${marketName(item.base)}` : undefined}
                 data-market={item.symbol}
               >
                 <Row

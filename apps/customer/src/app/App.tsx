@@ -1,4 +1,5 @@
 import { Box } from '../proto/box/Box';
+import { TRIAL } from '../proto/box/trial';
 import { Component, lazy, Suspense, useRef, type MouseEvent, type ReactNode } from 'react';
 import { lazyRoom, retryFailedRooms } from '../shared/lazy-room';
 import { Page, EmptyState, Button } from '../shared/ui';
@@ -211,7 +212,7 @@ export function App() {
     !isQuantPreviewPath(path);
   const guestRequest = (path === '/support/new' || path === '/support/chat') && !session && !restoreFailed;
   const barePublic = (room?.area === 'public' && Boolean(room.publicFrame)) || guestRequest;
-  const frameKey = web3Frame ? 'web3' : barePublic ? 'public' : 'shell';
+  const frameKey = web3Frame ? 'web3' : !TRIAL ? (path === '/' ? '/home' : path) : barePublic ? 'public' : 'shell';
   const willRender = !needsSession || Boolean(session) || restoring;
   useWhenSet(room && willRender ? path : null, () => {
     if (!room) return;
@@ -312,7 +313,7 @@ export function App() {
       <RoomBoundary key={path}>{body}</RoomBoundary>
     </>
   );
-  const content = barePublic ? (
+  const trialContent = barePublic ? (
     path === '/findPwd' || path === '/confirm-email' ? (
       <>
         {ribbon}
@@ -346,6 +347,68 @@ export function App() {
       {shellBody}
     </Shell>
   );
+  const appContent = openingHome ? (
+    framedFallback
+  ) : redirectTo ? null : restoring ? (
+    framedFallback
+  ) : arrival && restoreFailed ? (
+    <Shell door={room?.door} path={path}>
+      <SessionRetryPanel retry={retryRestore} />
+    </Shell>
+  ) : room?.area === 'public' && !room.publicFrame && !guestRequest ? (
+    <Shell door={undefined} path={path}>
+      {ribbon}
+      <RoomBoundary key={path}>
+        <Suspense fallback={fallback}>
+          <PublicRoutes path={path} search={search} SharedResult={SharedResultRoute} framed />
+        </Suspense>
+      </RoomBoundary>
+    </Shell>
+  ) : room?.area === 'public' || guestRequest ? (
+    path === '/findPwd' || path === '/confirm-email' ? (
+      <>
+        {ribbon}
+        <SessionNotice />
+        <Suspense fallback={framedFallback}>
+          <PublicRoutes path={path} search={search} SharedResult={SharedResultRoute} />
+        </Suspense>
+      </>
+    ) : (
+      <div className="legacy-room">
+        {ribbon}
+        <SessionNotice />
+        <Suspense fallback={framedFallback}>
+          <PublicRoutes path={path} search={search} SharedResult={SharedResultRoute} />
+        </Suspense>
+      </div>
+    )
+  ) : room?.area === 'team' ? (
+    <Shell door={undefined} path={path}>
+      {ribbon}
+      <Suspense fallback={fallback}>
+        <TeamDesk href={teamHref} />
+      </Suspense>
+    </Shell>
+  ) : web3Frame ? (
+    <Suspense fallback={framedFallback}>
+      <Web3Shell path={path}>
+        <RoomBoundary key={path}>
+          {ribbon}
+          <Suspense fallback={fallback}>
+            <ProtocolRoutes path={path} />
+          </Suspense>
+        </RoomBoundary>
+      </Web3Shell>
+    </Suspense>
+  ) : (
+    <Shell door={room?.door ?? (room?.area === 'web3' ? 'Money' : undefined)} path={path}>
+      {ribbon}
+      <NotOfferedNote path={path} />
+      {blocked?.waitsFor && <RoomBlocker feature={blocked} waitsFor={blocked.waitsFor} />}
+      <RoomBoundary key={path}>{body}</RoomBoundary>
+    </Shell>
+  );
+  const content = TRIAL ? trialContent : appContent;
   const coveredByModal = wayIn ? true : undefined;
   return (
     <>
@@ -358,7 +421,7 @@ export function App() {
           </Suspense>
         ) : null}
         <RoomBoundary key={`${frameKey}:${visits}`}>{content}</RoomBoundary>
-        <Box />
+        {TRIAL ? <Box /> : null}
       </div>
       {wayIn ? (
         <div onClick={followLink}>

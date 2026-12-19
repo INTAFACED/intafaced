@@ -85,8 +85,9 @@ const set = (next: Partial<World>) => {
   for (const listener of listeners) listener();
 };
 export const getWorld = () => world;
-export const useWorld = () => useSyncExternalStore(subscribe, getWorld);
-export const useWorldVersion = () => useSyncExternalStore(subscribe, () => world.version);
+export const useWorld = () => useSyncExternalStore(subscribe, getWorld, getWorld);
+const getVersion = () => world.version;
+export const useWorldVersion = () => useSyncExternalStore(subscribe, getVersion, getVersion);
 
 export const n = (value: string | null | undefined): Scaled => dec(value) ?? 0n;
 export const coinOf = (coin: string) => world.coins.find((c) => c.coin === coin);
@@ -162,6 +163,7 @@ if (typeof window !== 'undefined') {
 
 let started = false;
 export async function startWorld() {
+  overlayFetch();
   if (started) return;
   started = true;
   const [markets, tickers, positions, orders, balances, tier, status] = await Promise.all(
@@ -288,39 +290,45 @@ export const apply = {
 export const futuresAfterClose = (freed: Scaled, fee: Scaled): Scaled => sub(add(n(world.cash.futures), freed), fee);
 
 type RawRow = Record<string, unknown>;
-const plainFetch: typeof fetch = window.fetch.bind(window);
-window.fetch = async (input, init) => {
-  const answer = await plainFetch(input, init);
-  if (world.version === 0 || !answer.ok) return answer;
-  const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
-  const path = new URL(input instanceof Request ? input.url : String(input), location.href).pathname;
-  const name = /^\/api\/v1\/venue\/(positions|balances|orders\/open)$/.exec(path)?.[1];
-  if (method !== 'GET' || !name) return answer;
-  const body = (await answer.json()) as { value: RawRow[] };
-  const value =
-    name === 'positions'
-      ? body.value.flatMap((row) => {
-          const p = world.positions.find((x) => x.symbol === row.symbol);
-          return p
-            ? [{ ...row, side: p.side, size: p.size, entryPrice: p.entryPrice, unrealisedPnl: p.unrealisedPnl, margin: p.margin }]
-            : [];
-        })
-      : name === 'orders/open'
-        ? body.value.filter((row) => world.orders.some((o) => o.id === row.venueOrderId))
-        : [
-            ...body.value
-              .filter((row) => typeof row.asset === 'string' && row.asset.startsWith('USDC'))
-              .map((row) => {
-                const free = row.asset === 'USDC' ? world.cash.spot : world.cash.futures;
-                const locked =
-                  row.asset === 'USDC'
-                    ? n(typeof row.locked === 'string' ? row.locked : '0')
-                    : world.positions.reduce((sum, p) => add(sum, n(p.margin)), 0n);
-                const out: RawRow = { ...row, free, locked: str(locked), total: str(add(n(free), locked)) };
-                if (row.lockedBy && typeof row.lockedBy === 'object') out.lockedBy = { ...row.lockedBy, margin: str(locked) };
-                return out;
-              }),
-            ...Object.entries(world.held).map(([asset, amount]) => ({ asset, free: amount, locked: '0', total: amount })),
-          ];
-  return new Response(JSON.stringify({ ...body, value }), { status: answer.status, headers: { 'content-type': 'application/json' } });
-};
+let plainFetch: typeof fetch = (input, init) => fetch(input, init);
+let overlaid = false;
+function overlayFetch() {
+  if (overlaid || typeof window === 'undefined') return;
+  overlaid = true;
+  plainFetch = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const answer = await plainFetch(input, init);
+    if (world.version === 0 || !answer.ok) return answer;
+    const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+    const path = new URL(input instanceof Request ? input.url : String(input), location.href).pathname;
+    const name = /^\/api\/v1\/venue\/(positions|balances|orders\/open)$/.exec(path)?.[1];
+    if (method !== 'GET' || !name) return answer;
+    const body = (await answer.json()) as { value: RawRow[] };
+    const value =
+      name === 'positions'
+        ? body.value.flatMap((row) => {
+            const p = world.positions.find((x) => x.symbol === row.symbol);
+            return p
+              ? [{ ...row, side: p.side, size: p.size, entryPrice: p.entryPrice, unrealisedPnl: p.unrealisedPnl, margin: p.margin }]
+              : [];
+          })
+        : name === 'orders/open'
+          ? body.value.filter((row) => world.orders.some((o) => o.id === row.venueOrderId))
+          : [
+              ...body.value
+                .filter((row) => typeof row.asset === 'string' && row.asset.startsWith('USDC'))
+                .map((row) => {
+                  const free = row.asset === 'USDC' ? world.cash.spot : world.cash.futures;
+                  const locked =
+                    row.asset === 'USDC'
+                      ? n(typeof row.locked === 'string' ? row.locked : '0')
+                      : world.positions.reduce((sum, p) => add(sum, n(p.margin)), 0n);
+                  const out: RawRow = { ...row, free, locked: str(locked), total: str(add(n(free), locked)) };
+                  if (row.lockedBy && typeof row.lockedBy === 'object') out.lockedBy = { ...row.lockedBy, margin: str(locked) };
+                  return out;
+                }),
+              ...Object.entries(world.held).map(([asset, amount]) => ({ asset, free: amount, locked: '0', total: amount })),
+            ];
+    return new Response(JSON.stringify({ ...body, value }), { status: answer.status, headers: { 'content-type': 'application/json' } });
+  };
+}

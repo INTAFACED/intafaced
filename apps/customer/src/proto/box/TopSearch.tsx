@@ -2,9 +2,8 @@ import { SearchKey } from '@intafaced/ui/app';
 import { openTopSearch as openAppTopSearch, type Held } from '../../app/TopSearch';
 import { getWorld } from './store';
 import { openBox, useUi } from './ui';
-export { useHeldSearch } from '../../app/TopSearch';
 
-const isMac = /mac|iphone|ipad/i.test(navigator.platform);
+const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
 export const openTopSearch = () => {
   if (getWorld().ready) openBox();
   else openAppTopSearch();

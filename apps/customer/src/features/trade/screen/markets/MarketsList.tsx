@@ -1,4 +1,5 @@
 import { More } from '../../../../proto/box/Rows';
+import { TRIAL } from '../../../../proto/box/trial';
 import { drawsSpark, venueSpark, MarketSpark } from '../../../../shared/MarketSpark';
 import { createContext, useContext, useId, useMemo, useState, type ReactNode } from 'react';
 import { Coin, Icon, Key, GridTable, type GridColumn, sortRows, type SortState } from '@intafaced/ui/app';
@@ -468,7 +469,7 @@ export function MarketsList({
           status,
           action,
         ]
-      : [name, last, change, chart, volume, ...perpColumns, action, moreColumn];
+      : [name, last, change, chart, volume, ...perpColumns, action, ...(TRIAL ? [moreColumn] : [])];
     const PHONE: Record<string, GridColumn<Entry>['phone']> = {
       name: 'name',
       last: 'top',
@@ -476,7 +477,7 @@ export function MarketsList({
       chart: 'hide',
       volume: 'hide',
       action: 'hide',
-      more: 'bottom',
+      ...(TRIAL ? { more: 'bottom' as const } : {}),
     };
     const placed = columns.map((column) => ({ ...column, phone: PHONE[column.key], reveal: column.key === 'action' || undefined }));
     return { columns: placed, sorting };
@@ -508,7 +509,11 @@ export function MarketsList({
           const target = isAnnounced(entry.market) ? null : targetOf(entry);
           if (target !== null) navigate(target);
         }}
-        rowMarks={(entry) => ({ 'data-testid': 'mkt-row', 'data-symbol': entry.market.symbol, 'data-thing': `coin:${entry.market.base}` })}
+        rowMarks={(entry) => ({
+          'data-testid': 'mkt-row',
+          'data-symbol': entry.market.symbol,
+          ...(TRIAL ? { 'data-thing': `coin:${entry.market.base}` } : {}),
+        })}
         headMarks={{ 'data-testid': 'mkt-header' }}
       />
       {anyPausedShown ? (

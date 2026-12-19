@@ -8,8 +8,9 @@ import { coinName, useWorld } from './store';
 import { pin, useMine } from './mine';
 import { doAction, openPageMenu } from './ui';
 import { GlanceBody } from './Box';
+import { TRIAL } from './trial';
 
-export function More({ thing, label }: { thing: string; label?: string }) {
+function MoreInTrial({ thing, label }: { thing: string; label?: string }) {
   useWorld();
   const t = thingOf(thing);
   if (!t || !exists(t)) return null;
@@ -31,7 +32,7 @@ export function More({ thing, label }: { thing: string; label?: string }) {
   );
 }
 
-export function WaitingOrders({ asset }: { asset?: string }) {
+function WaitingOrdersInTrial({ asset }: { asset?: string }) {
   const { orders, coins } = useWorld();
   const { hideBalances } = usePreferences();
   const mine = orders.filter((o) => !asset || o.coin === asset);
@@ -62,7 +63,7 @@ export function WaitingOrders({ asset }: { asset?: string }) {
   );
 }
 
-export function Pins() {
+function PinsInTrial() {
   useWorld();
   const { pins } = useMine();
   const { hideBalances } = usePreferences();
@@ -156,3 +157,7 @@ export function Pins() {
     </div>
   );
 }
+
+export const More = (props: { thing: string; label?: string }) => (TRIAL ? <MoreInTrial {...props} /> : null);
+export const WaitingOrders = (props: { asset?: string }) => (TRIAL ? <WaitingOrdersInTrial {...props} /> : null);
+export const Pins = () => (TRIAL ? <PinsInTrial /> : null);

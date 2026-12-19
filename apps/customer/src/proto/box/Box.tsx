@@ -56,6 +56,7 @@ import {
   runInlineAction,
   say,
   setQuery,
+  listenForKeys,
   isRecalling,
   recall,
   setUi,
@@ -67,7 +68,7 @@ import {
   type Menu,
 } from './ui';
 
-const isMac = /mac|iphone|ipad/i.test(navigator.platform);
+const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
 const MOD = isMac ? '⌘' : 'Ctrl ';
 const K = ({ children }: { children: ReactNode }) => <kbd>{children}</kbd>;
 
@@ -1725,6 +1726,7 @@ export function Box() {
     },
   );
   useWhenSet(true, () => {
+    listenForKeys();
     const end = beginWait();
     void startWorld()
       .then(() => {

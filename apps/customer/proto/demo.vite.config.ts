@@ -126,5 +126,9 @@ function demo(): Plugin {
 
 export default (env: { mode: string; command: 'serve' | 'build' }) => {
   const own = typeof base === 'function' ? base(env as never) : base;
-  return mergeConfig(own as object, { plugins: [demo()], server: { proxy: {}, host: '127.0.0.1', port: 47301, strictPort: true } });
+  return mergeConfig(own as object, {
+    plugins: [demo()],
+    define: { 'import.meta.env.VITE_TRIAL_BOX': JSON.stringify('1') },
+    server: { proxy: {}, host: '127.0.0.1', port: 47301, strictPort: true },
+  });
 };

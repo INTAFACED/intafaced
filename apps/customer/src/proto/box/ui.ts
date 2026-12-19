@@ -16,6 +16,7 @@ import {
   type Thing,
 } from './actions';
 import { areaOf, search, type Result } from './search';
+import { TRIAL } from './trial';
 import { getMine, keepSearch, setMine, suggestWord, used, pinOf } from './mine';
 import { getWorld, readPrices } from './store';
 import { needsAmount, planOf, type Outcome, type Plan } from './plan';
@@ -85,10 +86,14 @@ let ui: Ui = {
 const listeners = new Set<() => void>();
 export const getUi = () => ui;
 export const useUi = () =>
-  useSyncExternalStore((listener) => {
-    listeners.add(listener);
-    return () => void listeners.delete(listener);
-  }, getUi);
+  useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    getUi,
+    getUi,
+  );
 export const setUi = (next: Partial<Ui>) => {
   ui = { ...ui, ...next };
   for (const listener of listeners) listener();
@@ -782,7 +787,10 @@ const typing = (el: EventTarget | null) =>
 const otherDialog = () => [...document.querySelectorAll('dialog[open], [aria-modal="true"]')].some((el) => !el.closest('.bx'));
 
 let mounted = false;
-const head = (window as { __keptKeys?: { typed: string | null; menu: boolean; stop: () => void } }).__keptKeys;
+const head =
+  typeof window === 'undefined'
+    ? undefined
+    : (window as { __keptKeys?: { typed: string | null; menu: boolean; stop: () => void } }).__keptKeys;
 let early: string | null = head?.typed ?? null;
 let earlyMenu = head?.menu ?? false;
 head?.stop();
@@ -822,97 +830,107 @@ const probe: TrialBoxProbe = {
   menu: () => Boolean((ui.open && ui.menu) || ui.page),
 };
 
-if (typeof window !== 'undefined') {
-  (window as { __trialBox?: TrialBoxProbe }).__trialBox = probe;
-}
+if (typeof window !== 'undefined') (window as { __trialBox?: TrialBoxProbe }).__trialBox = probe;
 
-window.addEventListener(
-  'keydown',
-  (e) => {
-    const chord = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k';
-    const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
-    const stop = () => {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-    };
-    if (!mounted) {
-      if (chord) {
-        if (early === '' && !e.repeat) earlyMenu = !earlyMenu;
-        early ??= '';
-        stop();
-      } else if (early !== null && plain && e.key.length === 1) {
-        early += e.key;
-        stop();
+let listening = false;
+export function listenForKeys() {
+  if (listening || typeof window === 'undefined') return;
+  listening = true;
+
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      const chord = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k';
+      const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
+      const stop = () => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      };
+      if (!mounted) {
+        if (chord) {
+          if (early === '' && !e.repeat) earlyMenu = !earlyMenu;
+          early ??= '';
+          stop();
+        } else if (early !== null && plain && e.key.length === 1) {
+          early += e.key;
+          stop();
+        }
+        return;
       }
-      return;
-    }
-    if ((ui.open || ui.page) && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.key === 'n' || e.key === 'p')) {
-      stop();
-      const at = document.activeElement;
-      if (at && at !== document.body)
-        at.dispatchEvent(
-          new KeyboardEvent('keydown', { key: e.key === 'n' ? 'ArrowDown' : 'ArrowUp', bubbles: true, cancelable: true, repeat: e.repeat }),
-        );
-      return;
-    }
-    if (ui.open) {
-      if (!document.activeElement?.closest('.bx'))
-        (document.querySelector<HTMLElement>('.bx-act [data-main]') ?? document.querySelector<HTMLElement>('.bx [data-main]'))?.focus();
-      if (chord) {
+      if ((ui.open || ui.page) && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.key === 'n' || e.key === 'p')) {
         stop();
-        if (!e.repeat) {
-          if (ui.stack.length === 1 && top().v === 'list' && ui.query === '' && !ui.grown && ui.at === null && !ui.menu) {
-            closeBox();
-          } else {
-            askMenu();
+        const at = document.activeElement;
+        if (at && at !== document.body)
+          at.dispatchEvent(
+            new KeyboardEvent('keydown', {
+              key: e.key === 'n' ? 'ArrowDown' : 'ArrowUp',
+              bubbles: true,
+              cancelable: true,
+              repeat: e.repeat,
+            }),
+          );
+        return;
+      }
+      if (ui.open) {
+        if (!document.activeElement?.closest('.bx'))
+          (document.querySelector<HTMLElement>('.bx-act [data-main]') ?? document.querySelector<HTMLElement>('.bx [data-main]'))?.focus();
+        if (chord) {
+          stop();
+          if (!e.repeat) {
+            if (ui.stack.length === 1 && top().v === 'list' && ui.query === '' && !ui.grown && ui.at === null && !ui.menu) {
+              closeBox();
+            } else {
+              askMenu();
+            }
+          }
+        } else if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && /^[1-4]$/.test(e.key)) {
+          if (document.querySelector(`.bx-gl > :nth-child(${e.key})`) && !ui.menu) {
+            stop();
+            if (!e.repeat) document.querySelector<HTMLElement>(`.bx-gl > :nth-child(${e.key})`)!.click();
           }
         }
-      } else if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && /^[1-4]$/.test(e.key)) {
-        if (document.querySelector(`.bx-gl > :nth-child(${e.key})`) && !ui.menu) {
-          stop();
-          if (!e.repeat) document.querySelector<HTMLElement>(`.bx-gl > :nth-child(${e.key})`)!.click();
-        }
+        const held = e.key === 'Meta' || e.key === 'Control';
+        if (ui.open && ui.mod !== held && (held || !e.metaKey)) setUi({ mod: held });
+        return;
       }
-      const held = e.key === 'Meta' || e.key === 'Control';
-      if (ui.open && ui.mod !== held && (held || !e.metaKey)) setUi({ mod: held });
-      return;
-    }
-    if (location.pathname.startsWith('/pay/')) return;
-    if (chord || (e.key === '/' && plain && !typing(e.target))) {
-      if (otherDialog()) return;
+      if (location.pathname.startsWith('/pay/')) return;
+      if (chord || (e.key === '/' && plain && !typing(e.target))) {
+        if (otherDialog()) return;
+        stop();
+        if (!e.repeat) openBox();
+        return;
+      }
+      if (ui.page || !plain || e.repeat || e.defaultPrevented || e.key.length !== 1) return;
+      if (getMine().keysOff || typing(e.target) || otherDialog() || location.pathname.startsWith('/trade/')) return;
+      const t = thingOnPage();
+      const action = t && actionsFor(t).find((a) => keyOf(a) === e.key.toUpperCase());
+      if (!t || !action) return;
       stop();
-      if (!e.repeat) openBox();
-      return;
+      remember();
+      doAction(action.id, t);
+    },
+    true,
+  );
+
+  const letGo = (e: Event) => {
+    if (ui.host.enterHeld && (!('key' in e) || (e as KeyboardEvent).key === 'Enter')) {
+      setUi({ host: { ...ui.host, enterHeld: false } });
     }
-    if (ui.page || !plain || e.repeat || e.defaultPrevented || e.key.length !== 1) return;
-    if (getMine().keysOff || typing(e.target) || otherDialog() || location.pathname.startsWith('/trade/')) return;
-    const t = thingOnPage();
-    const action = t && actionsFor(t).find((a) => keyOf(a) === e.key.toUpperCase());
-    if (!t || !action) return;
-    stop();
-    remember();
-    doAction(action.id, t);
-  },
-  true,
-);
+    if (ui.mod && (!('key' in e) || (e as KeyboardEvent).key === 'Meta' || (e as KeyboardEvent).key === 'Control')) setUi({ mod: false });
+  };
+  window.addEventListener('keyup', letGo, true);
+  window.addEventListener('blur', letGo);
 
-const letGo = (e: Event) => {
-  if (ui.host.enterHeld && (!('key' in e) || (e as KeyboardEvent).key === 'Enter')) {
-    setUi({ host: { ...ui.host, enterHeld: false } });
-  }
-  if (ui.mod && (!('key' in e) || (e as KeyboardEvent).key === 'Meta' || (e as KeyboardEvent).key === 'Control')) setUi({ mod: false });
-};
-window.addEventListener('keyup', letGo, true);
-window.addEventListener('blur', letGo);
+  window.addEventListener('contextmenu', (e) => {
+    const t = e.target instanceof Element && !e.target.closest('.bx, input, textarea') ? thingAt(e.target) : null;
+    if (!t) return;
+    e.preventDefault();
+    const box = (e.target as Element).closest('[data-thing], tr')!.getBoundingClientRect();
+    openPageMenu(t, e.clientX || box.left + 40, e.clientY || box.bottom);
+  });
 
-window.addEventListener('contextmenu', (e) => {
-  const t = e.target instanceof Element && !e.target.closest('.bx, input, textarea') ? thingAt(e.target) : null;
-  if (!t) return;
-  e.preventDefault();
-  const box = (e.target as Element).closest('[data-thing], tr')!.getBoundingClientRect();
-  openPageMenu(t, e.clientX || box.left + 40, e.clientY || box.bottom);
-});
-
-window.addEventListener('popstate', () => {
-  if (ui.page) setUi({ page: null });
-});
+  window.addEventListener('popstate', () => {
+    if (ui.page) setUi({ page: null });
+  });
+}
+if (TRIAL) listenForKeys();

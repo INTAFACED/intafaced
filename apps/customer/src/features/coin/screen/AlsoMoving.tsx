@@ -1,4 +1,5 @@
 import { More } from '../../../proto/box/Rows';
+import { TRIAL } from '../../../proto/box/trial';
 import { drawsSpark, MarketSpark } from '../../../shared/MarketSpark';
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { Coin, Note, Row, Rows, type Trend } from '@intafaced/ui/app';
@@ -102,7 +103,7 @@ export function AlsoMoving({
               const desk = `/trade/futures/${encodeURIComponent(row.symbol)}`;
               const noCoinPage = marketVenue(row.symbol) !== null && !isHiddenPath(desk);
               return (
-                <li key={row.symbol} data-row="mover" className="bx-has-more" data-thing={`coin:${base}`}>
+                <li key={row.symbol} data-row="mover" {...(TRIAL ? { className: 'bx-has-more', 'data-thing': `coin:${base}` } : {})}>
                   <Row
                     href={noCoinPage ? desk : `/coin/${encodeURIComponent(base)}`}
                     lead={<Coin asset={base} />}
