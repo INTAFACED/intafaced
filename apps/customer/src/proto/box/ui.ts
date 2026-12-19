@@ -213,6 +213,7 @@ function resetReviewPaint() {
   reviewPaintedAt = null;
 }
 
+export const REVIEW_ARM_MS = 300;
 export function getReviewPaintedAt(): number | null {
   return reviewPaintedAt;
 }
@@ -536,7 +537,7 @@ const COUNTS: Record<FormSpec['form'], (s: FormSpec) => [string, string] | null>
 export function submitReview(spec: FormSpec, shownPlan: Plan, eventTimeStamp: number): boolean {
   const current = top();
   if (current.v !== 'review') return false;
-  if (!Number.isFinite(eventTimeStamp) || reviewPaintedAt === null || eventTimeStamp <= reviewPaintedAt) return false;
+  if (!Number.isFinite(eventTimeStamp) || reviewPaintedAt === null || eventTimeStamp - reviewPaintedAt < REVIEW_ARM_MS) return false;
   if (ui.host.phase === 'sending' || ui.host.phase === 'unknown' || ui.host.phase === 'done' || ui.host.enterHeld) return false;
   if (JSON.stringify(current.spec) !== JSON.stringify(spec)) return false;
   const fresh = planOf(current.spec);
@@ -1092,7 +1093,8 @@ export function listenForKeys() {
   );
 
   const letGo = (e: Event) => {
-    if (ui.host.enterHeld && (!('key' in e) || (e as KeyboardEvent).key === 'Enter')) {
+    // External: macOS browsers send no keyup for Enter while ⌘ is held, so letting go of ⌘ counts too.
+    if (ui.host.enterHeld && (!('key' in e) || ['Enter', 'Meta', 'Control'].includes((e as KeyboardEvent).key))) {
       setUi({ host: { ...ui.host, enterHeld: false } });
     }
     if (ui.mod && (!('key' in e) || (e as KeyboardEvent).key === 'Meta' || (e as KeyboardEvent).key === 'Control')) setUi({ mod: false });
