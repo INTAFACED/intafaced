@@ -856,6 +856,7 @@ export class LiveRuns {
     try {
       ({ signature } = await s.signer.sign(prepared, this.cap(r)));
     } catch (error) {
+      await this.deps.door.abandon(principal, order.actionKey);
       await this.deps.store.setOrderState(r.userId, r.runId, order.seq, 'refused');
       if (error instanceof VenueRefusalError)
         fail(

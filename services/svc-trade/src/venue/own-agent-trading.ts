@@ -826,6 +826,7 @@ export class OwnAgentTrading {
     try {
       ({ signature } = await signer.sign(prepared, cap));
     } catch (error) {
+      await this.deps.door.abandon(principal, key);
       await this.deps.store.refuse(a.userId, orderId);
       if (error instanceof AgentCapError) capErrorAs(error);
       if (error instanceof VenueRefusalError && error.refusal.code.startsWith('agent_cap')) {

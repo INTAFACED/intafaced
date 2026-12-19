@@ -60,7 +60,7 @@ const AGENT = parseAgentAccountValues({
   TRADE_AGENT_KEY_SEED: 'intafaced unit TEST live run seed',
   TRADE_AGENT_MAX_ORDER_NOTIONAL: '5000',
   TRADE_AGENT_WORST_PRICE_BPS: '200',
-  TRADE_AGENT_MARKETS: 'BTC-PERP',
+  TRADE_AGENT_MARKETS: 'BTC-PERP,ETH-PERP',
 });
 const ON = { TRADE_QUANT_LIVE: 'on', TRADE_QUANT_LIVE_HEARTBEAT_MS: '1000', APP_ENV: 'test' };
 
@@ -177,7 +177,7 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
       store: new InMemoryPreparedActionStore(),
       stepUp: noStepUp,
       builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') },
-      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP'])),
+      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP', 'ETH-PERP'])),
       now,
     });
     store = new InMemoryLiveRunStore();
@@ -225,6 +225,7 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
     });
     await own(sub, { kind: 'approve_builder_fee', builder: '0x00000000000000000000000000000000000000b1', maxFeeBps: a('1') });
     await own(sub, { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 10_000, marginMode: 'isolated' });
+    await own(sub, { kind: 'update_leverage', symbol: 'ETH-PERP', leverageBps: 10_000, marginMode: 'isolated' });
     build();
   });
 
@@ -662,9 +663,8 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
     expect(first.order.state).toBe('unknown');
     expect((await door.stored(person, liveOrderKey(v.runId, 1)))?.signature).not.toBeNull();
 
-    const ctrl = await refused(
-      runs.manualOrder(person, v.runId, { seq: 2, side: 'buy', type: 'limit', symbol: 'BTC-PERP', size: '0.0025', price: '60000' }),
-    );
+    const other = { side: 'buy', type: 'limit', symbol: 'ETH-PERP', size: '0.05', price: '3000' };
+    const ctrl = await refused(runs.manualOrder(person, v.runId, { ...other, seq: 2 }));
     expect([ctrl.code, ctrl.status]).toEqual(['quant.order_rejected', 422]);
     expect(ctrl.detail).toMatchObject({ capCode: 'agent_cap_exceeded' });
 
@@ -679,9 +679,7 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
       now,
     });
 
-    const afterRestart = await refused(
-      restarted.manualOrder(person, v.runId, { seq: 3, side: 'buy', type: 'limit', symbol: 'BTC-PERP', size: '0.0025', price: '60000' }),
-    );
+    const afterRestart = await refused(restarted.manualOrder(person, v.runId, { ...other, seq: 3 }));
     expect([afterRestart.code, afterRestart.status]).toEqual(['quant.order_rejected', 422]);
     expect(afterRestart.detail).toMatchObject({ capCode: 'agent_cap_exceeded' });
     expect((await door.stored(person, liveOrderKey(v.runId, 3)))?.signature).toBeNull();

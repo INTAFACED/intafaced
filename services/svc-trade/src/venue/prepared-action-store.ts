@@ -1,5 +1,6 @@
-import type { Sql } from 'postgres';
+import type { Sql, TransactionSql } from 'postgres';
 import { z } from 'zod';
+import { claimRow } from '@intafaced/db';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import {
   venueClientOrderId,
@@ -10,6 +11,7 @@ import {
   type VenueSignature,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
+import { blockingHolder, holdsMarkets, MarketHeld, type MarketClaim, type MarketHolder } from './market-claim.js';
 
 export interface StoredVenueAction {
   readonly userId: string;
@@ -30,7 +32,16 @@ export interface PreparedActionStore {
     at: Date,
     builderFeeBases?: Readonly<Record<string, Amount>> | null,
   ): Promise<StoredVenueAction>;
-  signOnce(userId: string, businessKey: string, signature: VenueSignature, at: Date): Promise<StoredVenueAction>;
+  signOnce(
+    userId: string,
+    businessKey: string,
+    signature: VenueSignature,
+    at: Date,
+    claim?: MarketClaim | null,
+  ): Promise<StoredVenueAction>;
+  claimMarkets(claim: MarketClaim, at: Date, until: Date): Promise<void>;
+  releaseMarkets(holder: Pick<MarketClaim, 'userId' | 'businessKey'>): Promise<void>;
+  abandonMarkets(holder: Pick<MarketClaim, 'userId' | 'businessKey'>): Promise<void>;
   recordOutcome(userId: string, businessKey: string, outcome: VenueSubmitOutcome, at: Date): Promise<VenueSubmitOutcome>;
   listByPrefix(userId: string, prefix: string): Promise<readonly StoredVenueAction[]>;
   agentApprovals(userId: string, agentAddress: string): Promise<readonly StoredVenueAction[]>;
@@ -254,6 +265,7 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
   private readonly claims = new Map<string, number>();
 
   private readonly signedAt = new Map<string, Date>();
+  private markets: readonly MarketHolder[] = [];
 
   async routedOrders(until: Date, limit: number): Promise<readonly RoutedOrder[]> {
     const out: { at: Date; o: RoutedOrder }[] = [];
@@ -305,11 +317,33 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     return row;
   }
 
-  async signOnce(userId: string, businessKey: string, signature: VenueSignature, at: Date = new Date()) {
+  private holdMarkets(claim: MarketClaim, at: Date, until: Date | null) {
+    const holder = blockingHolder(claim, this.markets, at);
+    if (holder) throw new MarketHeld(holder);
+    const signed = this.markets.some((h) => holdsMarkets(h, claim) && h.until === null);
+    const kept = this.markets.filter((h) => !holdsMarkets(h, claim) && (h.until === null || h.until.getTime() > at.getTime()));
+    const { userId, businessKey, holds } = claim;
+    this.markets = [...kept, ...holds.map((hold) => ({ ...hold, userId, businessKey, until: signed ? null : until }))];
+  }
+
+  async claimMarkets(claim: MarketClaim, at: Date, until: Date) {
+    this.holdMarkets(claim, at, until);
+  }
+
+  async releaseMarkets(holder: Pick<MarketClaim, 'userId' | 'businessKey'>) {
+    this.markets = this.markets.filter((h) => !holdsMarkets(h, holder));
+  }
+
+  async abandonMarkets(holder: Pick<MarketClaim, 'userId' | 'businessKey'>) {
+    this.markets = this.markets.filter((h) => h.until === null || !holdsMarkets(h, holder));
+  }
+
+  async signOnce(userId: string, businessKey: string, signature: VenueSignature, at: Date = new Date(), claim: MarketClaim | null = null) {
     const id = this.id(userId, businessKey);
     const row = this.rows.get(id);
     if (!row) throw new Error(`no prepared venue action under ${businessKey}`);
     if (row.signature) return row;
+    if (claim) this.holdMarkets(claim, at, null);
     this.signedAt.set(id, at);
     const signed = { ...row, signature: wire(signature) };
     this.rows.set(id, signed);
@@ -320,6 +354,7 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     const id = this.id(userId, businessKey);
     const row = this.rows.get(id);
     if (!row) throw new Error(`no prepared venue action under ${businessKey}`);
+    if (outcome.definite) await this.releaseMarkets({ userId, businessKey });
     if (row.lastOutcome?.definite && (!outcome.definite || row.lastOutcome.accepted)) return row.lastOutcome;
     const next = { ...row, lastOutcome: wire(outcome) };
     this.rows.set(id, next);
@@ -513,6 +548,38 @@ const inlineSchema4 = z.object({
   last_outcome: z.unknown(),
 });
 
+const marketHolderRow = z
+  .object({ market: z.string(), slot: z.string(), user_id: z.string(), business_key: z.string(), held_until: z.date().nullable() })
+  .transform((r): MarketHolder => ({ ...r, userId: r.user_id, businessKey: r.business_key, until: r.held_until }));
+
+async function takeMarkets(tx: TransactionSql, { claim, held, at, until }: MarketTaking) {
+  const holder = blockingHolder(claim, held, at);
+  if (holder) throw new MarketHeld(holder);
+  const { userId, businessKey, holds } = claim;
+  await tx`
+    DELETE FROM trade.user_venue_market_claims
+    WHERE market = ANY(${tx.array(holds.map((h) => h.market))}) AND held_until IS NOT NULL
+      AND (held_until <= ${at} OR (user_id = ${userId} AND business_key = ${businessKey}))`;
+  for (const { market, slot } of holds) {
+    const taken = await tx`
+      INSERT INTO trade.user_venue_market_claims AS held (market, slot, user_id, business_key, held_until)
+      VALUES (${market}, ${slot}, ${userId}, ${businessKey}, ${until})
+      ON CONFLICT (market, slot) DO UPDATE SET held_until = CASE WHEN held.held_until IS NULL THEN NULL ELSE EXCLUDED.held_until END
+      WHERE held.user_id = EXCLUDED.user_id AND held.business_key = EXCLUDED.business_key RETURNING 1`;
+    if (taken.length === 0) {
+      const [winner] = await tx`SELECT * FROM trade.user_venue_market_claims WHERE market = ${market} AND slot = ${slot}`;
+      throw new MarketHeld(marketHolderRow.parse(winner));
+    }
+  }
+}
+
+interface MarketTaking {
+  readonly claim: MarketClaim;
+  readonly held: readonly MarketHolder[];
+  readonly at: Date;
+  readonly until: Date | null;
+}
+
 export class SqlPreparedActionStore implements PreparedActionStore {
   constructor(private readonly sql: Sql) {}
 
@@ -562,11 +629,42 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     return stored;
   }
 
-  async signOnce(userId: string, businessKey: string, signature: VenueSignature, at: Date) {
-    const json = encodeVenueWire(signature) as Parameters<Sql['json']>[0];
+  private async onMarkets(
+    { claim, at, until }: Omit<MarketTaking, 'held'>,
+    then: (tx: TransactionSql) => Promise<unknown> = async () => undefined,
+  ) {
+    const markets = claim.holds.map((h) => h.market);
+    await claimRow(this.sql, {
+      lock: (tx) => tx`
+        SELECT * FROM trade.user_venue_market_claims WHERE market = ANY(${tx.array(markets)}) ORDER BY market, slot FOR UPDATE`,
+      decide: async (rows, tx) => {
+        await takeMarkets(tx, { claim, held: marketHolderRow.array().parse(rows), at, until });
+        await then(tx);
+      },
+    });
+  }
+
+  async claimMarkets(claim: MarketClaim, at: Date, until: Date) {
+    await this.onMarkets({ claim, at, until });
+  }
+
+  async releaseMarkets({ userId, businessKey }: Pick<MarketClaim, 'userId' | 'businessKey'>) {
+    await this.sql`DELETE FROM trade.user_venue_market_claims WHERE user_id = ${userId} AND business_key = ${businessKey}`;
+  }
+
+  async abandonMarkets({ userId, businessKey }: Pick<MarketClaim, 'userId' | 'businessKey'>) {
     await this.sql`
+      DELETE FROM trade.user_venue_market_claims
+      WHERE user_id = ${userId} AND business_key = ${businessKey} AND held_until IS NOT NULL`;
+  }
+
+  async signOnce(userId: string, businessKey: string, signature: VenueSignature, at: Date, claim: MarketClaim | null = null) {
+    const json = encodeVenueWire(signature) as Parameters<Sql['json']>[0];
+    const sign = (sql: Sql | TransactionSql) => sql`
       UPDATE trade.user_venue_actions SET signature = ${this.sql.json(json)}::jsonb, signed_at = ${at}
       WHERE user_id = ${userId} AND business_key = ${businessKey} AND signature IS NULL`;
+    if (claim) await this.onMarkets({ claim, at, until: null }, sign);
+    else await sign(this.sql);
     const stored = await this.find(userId, businessKey);
     if (!stored) throw new Error(`no prepared venue action under ${businessKey}`);
     return stored;
@@ -579,6 +677,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
       WHERE user_id = ${userId} AND business_key = ${businessKey}
         AND (last_outcome IS NULL OR last_outcome->>'definite' IS DISTINCT FROM 'true'
           OR (${outcome.definite} AND last_outcome->>'accepted' IS DISTINCT FROM 'true'))`;
+    if (outcome.definite) await this.releaseMarkets({ userId, businessKey });
     const stored = await this.find(userId, businessKey);
     if (!stored?.lastOutcome) throw new Error(`no prepared venue action under ${businessKey}`);
     return stored.lastOutcome;
