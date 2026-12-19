@@ -68,6 +68,7 @@ describe('moving through the box', () => {
     act(() => void input().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more })));
   const options = () => [...doc().querySelectorAll<HTMLElement>('#bx-list [role="option"]')];
   const cards = () => doc().querySelectorAll('.bx-gl > [role="option"]').length;
+  const selected = () => doc().querySelector('#bx-list [role="option"][aria-selected="true"] b')?.textContent ?? null;
   const sends = () => sent.filter((u) => u.includes('/__demo/'));
 
   // Catches: Option+arrows moving one row, wrapping, or acting on what they land on
@@ -165,6 +166,55 @@ describe('moving through the box', () => {
     expect(getUi().grown).toBe(true);
     expect(getUi().at).toBe(first);
     expect(doc().querySelector('#bx-list .bx-row[aria-selected="true"]')).not.toBeNull();
+    expect(getUi().stack).toEqual([{ v: 'list' }]);
+    expect(sends()).toEqual([]);
+  });
+
+  // Catches: an index of the small list used in the grown one, whose rows stand elsewhere
+  it('growing the list lands on the row that was asked for, also when its searches go away', () => {
+    setMine({ recent: ['eth', 'btc'] });
+    act(() => openBox());
+    expect(selected()).toBe('eth');
+    press('ArrowDown', { metaKey: true });
+    expect(getUi().grown).toBe(true);
+    expect(selected()).toBe('Buy or sell');
+    press('ArrowDown');
+    expect(selected()).toBe('Deposit');
+    expect(getUi().stack).toEqual([{ v: 'list' }]);
+    expect(sends()).toEqual([]);
+  });
+
+  // Catches: an arrow or a click doing nothing, or moving two rows, after rows arrived above the selected one
+  it('keeps the selected row when rows arrive above it, and the next arrow or click moves from there', () => {
+    const arrive = () => {
+      act(() => setMine({ recent: [] }));
+      act(() => openBox());
+      press('ArrowDown');
+      expect(selected()).toBe('Deposit');
+      act(() => setMine({ recent: ['eth'] }));
+      expect(selected()).toBe('Deposit');
+    };
+    const leave = () => {
+      act(() => setUi({ at: null }));
+      act(() => closeBox(false));
+    };
+    arrive();
+    press('ArrowUp');
+    expect(selected()).toBe('Buy or sell');
+    press('ArrowDown');
+    expect(selected()).toBe('Deposit');
+    leave();
+    arrive();
+    press('ArrowDown');
+    expect(selected()).toBe('Move between your accounts');
+    leave();
+    arrive();
+    act(() =>
+      options()
+        .find((o) => o.textContent?.startsWith('Buy or sell'))!
+        .click(),
+    );
+    expect(selected()).toBe('Buy or sell');
     expect(getUi().stack).toEqual([{ v: 'list' }]);
     expect(sends()).toEqual([]);
   });
