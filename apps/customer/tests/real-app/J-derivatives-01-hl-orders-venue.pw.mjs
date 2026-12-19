@@ -437,10 +437,7 @@ test(`${J} #8 confirms Open long and signs: the venue opens one position; a doub
   // This run's fills start here; a second under now allows for the clocks of the box and the venue.
   run.write({ openedAt: Date.now() - 1_000 });
   // Two presses in the same moment.
-  await sheet.getByRole('button', { name: 'Open long', exact: true }).evaluate((b) => {
-    b.click();
-    b.click();
-  });
+  await sheet.getByRole('button', { name: 'Open long', exact: true }).dblclick();
   await signed(page);
   await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 30_000 });
   // One order prepared, signed once and sent once (by the wallet on the simulator, by the session key on the venue), and
@@ -536,10 +533,7 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
   expect(writes).toEqual([]);
   page.off('request', onWrite);
   // Confirm pressed twice in the same moment: one close id, one order.
-  await review.getByRole('button', { name: 'Confirm close', exact: true }).evaluate((b) => {
-    b.click();
-    b.click();
-  });
+  await review.getByRole('button', { name: 'Confirm close', exact: true }).dblclick();
   await signed(page);
   await expect(close.getByTestId('venue-close-outcome')).toContainText(`Close of ${part} ${market.baseAsset}: Filled on the venue.`, {
     timeout: 30_000,

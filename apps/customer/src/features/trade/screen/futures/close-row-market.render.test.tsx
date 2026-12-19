@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { confirmReview } from '../../../../actions/review/review.testkit';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
@@ -178,9 +179,7 @@ describe('a position row closes on its own contract while the desk shows another
     await act(async () => {
       closeButton(row, 'Close 40%').click();
     });
-    await act(async () => {
-      confirmButton().click();
-    });
+    await confirmReview(confirmButton());
     expect(run).toHaveBeenCalledTimes(1);
     expect(run.mock.calls[0]![0]).toMatchObject({
       kind: 'place_order',
@@ -250,23 +249,20 @@ describe('a position close is sent only after its review is confirmed', () => {
     expect(line('venue-fee').textContent).toContain('0.018837 USDC');
     expect(line('builder-fee').textContent).toContain('0.006279 USDC');
     const keys = [...(review.closest('dialog') ?? review).querySelectorAll('button')].map((b) => b.textContent?.trim());
-    expect(keys).toEqual(['Cancel', 'Confirm close']);
+    expect(keys).toEqual(['Back', 'Confirm close']);
 
     run.mockResolvedValue({ kind: 'outcome', outcome: { definite: true, accepted: true }, reused: false, clientOrderId: null, nonce: 1 });
     let resolve: (v: unknown) => void = () => {};
     run.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
-    await act(async () => {
-      const confirm = confirmButton();
-      confirm.click();
-      confirm.click();
-    });
+    await confirmReview(confirmButton());
+    await confirmReview(confirmButton());
     expect(run).toHaveBeenCalledTimes(1);
     expect(run.mock.calls[0]![0]).toEqual(sent);
     await act(async () => resolve({ kind: 'refused', code: 'test', message: 'TEST', beforeWallet: true }));
     expect(document.querySelector('[data-testid="venue-close-review"]')).toBeNull();
   });
 
-  it('Cancel on the review sends nothing, and a refused preview names its reason and sends nothing', async () => {
+  it('Back on the review sends nothing, and a refused preview names its reason and sends nothing', async () => {
     root = createRoot(host);
     const mounted = root;
     act(() =>
@@ -304,11 +300,11 @@ describe('a position close is sent only after its review is confirmed', () => {
     await act(async () => {
       closeButton(row, 'Close 40%').click();
     });
-    const cancel = [...document.querySelectorAll<HTMLButtonElement>('[data-testid="venue-close-review"] button')].find(
-      (b) => b.textContent?.trim() === 'Cancel',
+    const back = [...document.querySelectorAll<HTMLButtonElement>('[data-testid="venue-close-review"] button')].find(
+      (b) => b.textContent?.trim() === 'Back',
     )!;
     await act(async () => {
-      cancel.click();
+      back.click();
     });
     expect(document.querySelector('[data-testid="venue-close-review"]')).toBeNull();
     expect(run).not.toHaveBeenCalled();

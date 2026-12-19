@@ -2,7 +2,10 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ApiClient, ApiResult } from '../../../../shared/api';
+import { reviewReady, TEST_ACCOUNT, testPositionRef } from '../../../../actions/review/review.testkit';
+import type { ApiClient } from '../../../../shared/api';
+import type { ReviewedOrder } from '@intafaced/contracts/trade-venue-review-procedures';
+import type { Ref } from '@intafaced/contracts/actions/ref';
 import { venueApi, type VenueMarket, type VenuePosition, type VenueUp } from '../../venue-api';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
@@ -24,7 +27,9 @@ const testPoller: Poller = {
 
 const ASOF = '2026-12-05T04:34:00Z';
 const held = { positions: [] as VenuePosition[] };
-const rest = vi.fn();
+const positions = vi.fn();
+const quote = vi.fn<(asked: { target: Ref; order: ReviewedOrder }) => Promise<unknown>>();
+const run = vi.fn();
 const bestPrices = vi.fn();
 const EMPTY_LIST = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
 
@@ -63,28 +68,33 @@ const ETH: VenueMarket = {
   funding: { known: false },
 };
 
-const HELD: ApiResult<never> = {
-  ok: false,
-  reason: 'uncertain',
-  status: 503,
+const said = <T,>(data: T) => ({ ok: true, data });
+const HELD = said({
+  state: 'refused',
   code: 'trade.venue.venue_down',
   message: "info clearinghouseState not sent: the venue's rate limit holds reads for 9 s more",
   retryAfterSeconds: 9,
-};
+});
 
 const PREVIEW = {
   venueId: 'hyperliquid',
   asOf: ASOF,
   value: {
     symbol: 'ETH-PERP',
-    kind: 'perpetual',
+    kind: 'perpetual' as const,
     lock: { asset: 'USDC', amount: '0' },
-    role: 'taker',
-    venueFee: { known: true, value: { asset: 'USDC', amount: '0.0675' } },
-    builderFee: { known: true, value: { asset: 'USDC', amount: '0' } },
+    role: 'taker' as const,
+    venueFee: { known: true as const, value: { asset: 'USDC', amount: '0.0675' } },
+    builderFee: { known: true as const, value: { asset: 'USDC', amount: '0' } },
     perpetual: null,
   },
 };
+const ADDRESSED = said({
+  state: 'ready',
+  account: TEST_ACCOUNT,
+  asOf: ASOF,
+  positions: [{ ref: testPositionRef('hyperliquid', 'ETH-PERP', 'long'), symbol: 'ETH-PERP', side: 'long', size: '0.05' }],
+});
 
 let host: HTMLDivElement;
 let root: Root | null = null;
@@ -106,7 +116,12 @@ beforeEach(() => {
     ok: true,
     data: { asOf: ASOF, value: { symbol: 'ETH-PERP', bid: '2999.9', ask: '3000' }, slippageCapBps: { known: true, value: '50' } },
   });
-  rest.mockReset();
+  positions.mockReset().mockResolvedValue(ADDRESSED);
+  call.mockImplementation((record: { readonly path: string }, input: { target: Ref; order: ReviewedOrder }) =>
+    record.path === 'venueReview.quote' ? quote(input) : positions(),
+  );
+  quote.mockReset().mockImplementation(async ({ target, order }) => said(reviewReady({ target, order, preview: PREVIEW })));
+  run.mockReset();
 });
 
 afterEach(() => {
@@ -120,7 +135,9 @@ afterEach(() => {
   setDefaultPoller(null);
 });
 
-const previews = () => rest.mock.calls.filter(([path]) => path === '/venue/preview');
+const partial = <T,>(x: Partial<T>): T => x as T;
+const call = vi.fn();
+const reviewOpen = () => document.querySelector<HTMLElement>('[data-testid="venue-close-review"]');
 
 function render() {
   root = createRoot(host);
@@ -132,8 +149,8 @@ function render() {
         wallet={{}}
         risk
         resource
-        actions={{ run: vi.fn(), resend: vi.fn() }}
-        api={{ ...venueApi({ rest: rest as ApiClient['rest'] } as ApiClient), bestPrices }}
+        actions={{ run, resend: vi.fn() }}
+        api={{ ...venueApi(partial<ApiClient>({ call })), bestPrices }}
         account={{
           balances: EMPTY_LIST,
           positions: { data: { asOf: ASOF, value: held.positions }, failure: null, reload: vi.fn() },
@@ -165,116 +182,125 @@ function expectNoRefusalWords() {
   expect(document.querySelector('[data-testid="venue-close-refused"]')).toBeNull();
 }
 
+const pressClose = (close: HTMLButtonElement) =>
+  act(async () => {
+    close.click();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+const later = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+const line = (name: string) => reviewOpen()?.querySelector<HTMLElement>(`[data-line="${name}"]`);
+const confirmClose = () => [...reviewOpen()!.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Confirm close')!;
+
 describe('a close that meets a held account read waits for it and goes on by itself', () => {
+  // Catches: a close refused because the venue holds its reads for a moment, so the trader has to notice and press again.
   it('the account read held for 9 s: Close pressed once shows the wait, and the review opens once it has passed', async () => {
-    rest.mockImplementation(async (path: string) => {
-      if (path !== '/venue/preview') throw new Error(`unexpected call ${path}`);
-      return previews().length === 1 ? HELD : { ok: true, data: PREVIEW };
-    });
+    positions.mockResolvedValueOnce(HELD);
     const { row, close } = render();
-    await act(async () => {
-      close.click();
-      await vi.advanceTimersByTimeAsync(0);
-    });
+    await pressClose(close);
     const waiting = row.querySelector<HTMLElement>('[data-testid="venue-close-waiting"]');
     expect(waiting?.getAttribute('role')).toBe('status');
     expect(waiting?.textContent).toBe(
       'Waiting 9 seconds for the venue’s request limit. The review opens by itself; nothing is sent until you confirm.',
     );
     expect(close.disabled).toBe(true);
-    expect(document.querySelector('[data-testid="venue-close-review"]')).toBeNull();
+    expect(reviewOpen()).toBeNull();
     expectNoRefusalWords();
-    expect(previews()).toHaveLength(1);
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(8_999);
-    });
-    expect(previews()).toHaveLength(1);
-    expect(document.querySelector('[data-testid="venue-close-review"]')).toBeNull();
+    await later(8_999);
+    expect(positions).toHaveBeenCalledTimes(1);
+    expect(reviewOpen()).toBeNull();
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
+    await later(1);
+    expect(positions).toHaveBeenCalledTimes(2);
+    expect(quote.mock.calls[0]![0]).toMatchObject({
+      target: testPositionRef('hyperliquid', 'ETH-PERP', 'long'),
+      order: { kind: 'place_order', symbol: 'ETH-PERP', side: 'sell', amount: '0.02', reduceOnly: true },
     });
-    expect(previews()).toHaveLength(2);
-    const [first, second] = previews().map(([, , opts]) => (opts as { body: { intent: { clientOrderKey: string } } }).body);
-    expect(second).toEqual(first);
-    expect(second!.intent).toMatchObject({ kind: 'place_order', symbol: 'ETH-PERP', side: 'sell', amount: '0.02', reduceOnly: true });
-    const review = document.querySelector<HTMLElement>('[data-testid="venue-close-review"]');
-    expect(review).not.toBeNull();
-    expect(review!.querySelector('[data-line="close-size"]')?.getAttribute('data-value')).toBe('0.02');
+    expect(line('close-size')?.dataset.value).toBe('0.02');
     expect(row.querySelector('[data-testid="venue-close-waiting"]')).toBeNull();
     expect(close.disabled).toBe(false);
     expectNoRefusalWords();
   });
 
-  it("issue 13524: reads held past the close's wait: the review opens from the last figures, marked with their time", async () => {
-    rest.mockResolvedValue(HELD);
+  // Catches: a trader who can't get out of a position because the venue won't let us read it again.
+  it.each([
+    ['the position can’t be read', () => positions.mockResolvedValue(HELD), 0],
+    ['the review can’t be read', () => quote.mockResolvedValue(HELD), 1],
+  ])(
+    'issue 13524: held past the close’s wait, %s: it can be closed from the last figures, marked with their time',
+    async (_, hold, quotes) => {
+      hold();
+      run.mockResolvedValue({ kind: 'refused', code: 'test', message: 'TEST', beforeWallet: true });
+      const { row, close } = render();
+      await pressClose(close);
+      await later(15_000);
+      expect(line('close-size')?.dataset.value).toBe('0.02');
+      expect(line('close-side')?.dataset.value).toBe('sell');
+      expect(line('venue-fee')?.textContent).toBe('not known');
+      expect(reviewOpen()?.querySelector('[data-testid="venue-close-last-figures"]')?.textContent).toBe(
+        'The venue’s request limit still holds its reads, so this review is from the last figures, read at the time below, and its fees are not known. It can only shrink your position.',
+      );
+      const readAt = document.querySelector('[data-testid="venue-positions"] [data-testid="venue-as-of"]')?.textContent;
+      expect(readAt).toBeTruthy();
+      expect(reviewOpen()?.querySelector('[data-testid="venue-as-of"]')?.textContent).toBe(readAt);
+      expect(row.querySelector('[data-testid="venue-close-waiting"]')).toBeNull();
+      expect(close.disabled).toBe(false);
+      expectNoRefusalWords();
+      const asked = positions.mock.calls.length;
+      await later(60_000);
+      expect(positions).toHaveBeenCalledTimes(asked);
+      expect(quote.mock.calls.length > 0).toBe(quotes > 0);
+
+      expect(run).not.toHaveBeenCalled();
+      await act(async () => {
+        confirmClose().click();
+        confirmClose().click();
+      });
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(run.mock.calls[0]![0]).toMatchObject({ side: 'sell', amount: '0.02', reduceOnly: true });
+      expect(reviewOpen()).toBeNull();
+    },
+  );
+
+  // Catches: a position that is already closed offered for closing again from the last figures on the screen.
+  it('a position the venue no longer lists is said to be closed, and opens no window', async () => {
+    positions.mockResolvedValue(said({ ...ADDRESSED.data, positions: [] }));
     const { row, close } = render();
-    await act(async () => {
-      close.click();
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    expect(row.querySelector('[data-testid="venue-close-waiting"]')).not.toBeNull();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(15_000);
-    });
-    const review = document.querySelector<HTMLElement>('[data-testid="venue-close-review"]');
-    expect(review).not.toBeNull();
-    expect(review!.querySelector('[data-line="close-size"]')?.getAttribute('data-value')).toBe('0.02');
-    expect(review!.querySelector('[data-line="close-side"]')?.getAttribute('data-value')).toBe('sell');
-    expect(review!.querySelector('[data-line="venue-fee"]')?.textContent).toBe('not known');
-    expect(review!.querySelector('[data-testid="venue-close-last-figures"]')?.textContent).toBe(
-      'The venue’s request limit still holds its reads, so this review is from the last figures, read at the time below, and its fees are not known.',
-    );
-    expect(review!.querySelector('[data-testid="venue-as-of"]')?.textContent).toBe(
-      document.querySelector('[data-testid="venue-positions"] [data-testid="venue-as-of"]')?.textContent,
-    );
-    expect(review!.querySelector('[data-testid="venue-as-of"]')?.textContent).toBeTruthy();
-    expect(row.querySelector('[data-testid="venue-close-waiting"]')).toBeNull();
-    expect(close.disabled).toBe(false);
-    expectNoRefusalWords();
-    const asked = previews().length;
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(60_000);
-    });
-    expect(previews()).toHaveLength(asked);
+    await pressClose(close);
+    expect(row.querySelector('[data-testid="venue-close-refused"]')?.textContent).toContain('your ETH-PERP position is already closed');
+    expect(reviewOpen()).toBeNull();
   });
 
+  // Catches: a real refusal asked again and again as if it were a wait.
   it('a refusal that is not a hold is shown at once and never asked again', async () => {
-    rest.mockResolvedValue({
-      ok: false,
-      reason: 'error',
-      status: 422,
-      code: 'trade.venue.venue_rejected',
-      message: 'TEST: the venue rejected this size',
-    });
+    positions.mockResolvedValue(
+      said({
+        state: 'refused',
+        code: 'trade.venue.venue_rejected',
+        message: 'TEST: the venue rejected this size',
+        retryAfterSeconds: null,
+      }),
+    );
     const { row, close } = render();
-    await act(async () => {
-      close.click();
-      await vi.advanceTimersByTimeAsync(0);
-    });
+    await pressClose(close);
     expect(row.querySelector('[data-testid="venue-close-refused"]')?.textContent).toBe(
       'The close was not sent: TEST: the venue rejected this size',
     );
     expect(row.querySelector('[data-testid="venue-close-waiting"]')).toBeNull();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(60_000);
-    });
-    expect(previews()).toHaveLength(1);
+    await later(60_000);
+    expect(positions).toHaveBeenCalledTimes(1);
   });
 
+  // Catches: reads that go on after the trader left the desk, spending the request limit others wait for.
   it('a close that leaves the page while it waits asks the venue nothing more', async () => {
-    rest.mockResolvedValue(HELD);
+    positions.mockResolvedValue(HELD);
     const { close } = render();
-    await act(async () => {
-      close.click();
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    expect(previews()).toHaveLength(1);
+    await pressClose(close);
+    expect(positions).toHaveBeenCalledTimes(1);
     const mounted = root!;
     root = null;
     act(() => mounted.unmount());
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(previews()).toHaveLength(1);
+    expect(positions).toHaveBeenCalledTimes(1);
   });
 });

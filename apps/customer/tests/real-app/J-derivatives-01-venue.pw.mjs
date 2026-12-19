@@ -129,12 +129,10 @@ test(`${J} #1 opens /trade/futures: the full desk with the contracts the venue l
     await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill(OPEN.worst);
     // The control's refusal is typed: the door answers the venue's own code, and the desk shows its words.
     const refusal = page.waitForResponse(
-      (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.startsWith('/api/v1/venue/') && r.status() >= 400,
+      (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/trade/trpc/venueReview.quote',
     );
     await ticket.getByRole('button', { name: 'Review long' }).click();
-    const refused = await refusal;
-    expect(refused.status()).toBe(503);
-    expect(await refused.json()).toMatchObject({ code: 'ExchangeNotAvailable', intafacedCode: 'trade.venue.venue_down' });
+    expect((await (await refusal).json()).result.data).toMatchObject({ state: 'refused', code: 'trade.venue.venue_down' });
     await expect(ticket.getByRole('alert')).toContainText('is down (TEST switch)');
     await expect(page.getByTestId('venue-review')).toHaveCount(0);
   } finally {
@@ -517,10 +515,7 @@ test(`${J} #8 confirms Open long and signs: the venue opens one position; a doub
   const submits = [];
   page.on('request', (r) => r.method() === 'POST' && r.url().endsWith('/api/v1/venue/submit') && submits.push(r.url()));
   // Two presses in the same moment.
-  await sheet.getByRole('button', { name: 'Open long' }).evaluate((b) => {
-    b.click();
-    b.click();
-  });
+  await sheet.getByRole('button', { name: 'Open long' }).dblclick();
   await continueInWallet(page);
   await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 15_000 });
   await page.waitForTimeout(1_500);
@@ -604,10 +599,7 @@ async function closeAll(page, { owner, wallet }, afterFirst = async () => {}) {
   expect(wallet.requests.length - signed).toBe(0);
   page.off('request', onWrite);
   // Confirm pressed twice in the same moment: one close id, one signature, one order.
-  await review.getByRole('button', { name: 'Confirm close', exact: true }).evaluate((b) => {
-    b.click();
-    b.click();
-  });
+  await review.getByRole('button', { name: 'Confirm close', exact: true }).dblclick();
   await continueInWallet(page);
   await expect(close.getByTestId('venue-close-outcome')).toContainText('Close of 0.04 BTC: Filled on the venue.', { timeout: 15_000 });
   await page.waitForTimeout(1_500);

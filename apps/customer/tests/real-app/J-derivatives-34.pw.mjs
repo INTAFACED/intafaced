@@ -126,11 +126,11 @@ async function openDesk(page) {
   return wallet;
 }
 
-/** Every preview asked of the venue door from this page from now on. */
+/** Every preview and review asked of the venue door from this page from now on. */
 function previews(page) {
   const seen = [];
   page.on('request', (req) => {
-    if (req.url().includes('/api/v1/venue/preview')) seen.push(req.url());
+    if (/\/api\/(v1\/venue\/preview|trade\/trpc\/venueReview\.quote)/.test(req.url())) seen.push(req.url());
   });
   return seen;
 }

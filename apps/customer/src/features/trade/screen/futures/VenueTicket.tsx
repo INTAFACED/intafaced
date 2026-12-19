@@ -6,6 +6,10 @@ import { useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, 
 import { ticketTimeInForce, useBalance, useDeskView } from './desk-view';
 import { DecimalInput, Disclosure, KeyValue, ListSelect, TextField } from '@intafaced/ui/lit/templates';
 import { Button, ButtonLink, Checkbox, Field, Segmented, Select, Switch, useToastIfAny } from '@intafaced/ui/lit';
+import { makeRef } from '@intafaced/contracts/actions/ref';
+import { useReview } from '../../../../actions/review/host';
+import { ReviewSheet } from '../../../../actions/review/ReviewSheet';
+import { useSend } from '../../../../actions/send';
 import { useLocation } from '../../../../app/location';
 import { accountSheetHref } from '../perps/account-sheet-address';
 import { displayAmount, displayCents, formatAmount, parseAmount } from '../../../../shared/money';
@@ -31,6 +35,7 @@ import {
   type VenueUp,
 } from '../../venue-api';
 import {
+  AsOfLine,
   Known,
   OutcomeLine,
   VENUE_POLL_MS,
@@ -44,7 +49,7 @@ import {
   type RunAction,
   type VenueAccount,
 } from '../../venue/VenueKit';
-import { ReviewDialog } from '../../venue/VenueReview';
+import { builderApproved, ReviewAnswer, ReviewDialog, ReviewRows } from '../../venue/VenueReview';
 import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { slippageLimit, valueOf, valuedAt } from '../desk/venue-desk';
@@ -124,6 +129,15 @@ export function percentOf(fraction: string): string {
   const rest = padded.slice(2).replace(/0+$/, '');
   const out = rest ? `${int}.${rest}` : int;
   return negative && /[1-9]/.test(out) ? `-${out}` : out;
+}
+
+interface ReviewedOrderFacts {
+  readonly intent: OrderIntent;
+  readonly priceCorrected: { readonly asked: string; readonly applied: string } | null;
+  readonly plan: { readonly risk: string; readonly stop: string; readonly loss: string } | null;
+  readonly worth: string | null;
+  readonly exits: ExitLeg[];
+  readonly meets: string | null;
 }
 
 export interface TicketFill {
@@ -237,7 +251,7 @@ export function Ticket({
     count: number;
     legs: Array<{ size: string; price: string; status: string }>;
   } | null>(null);
-  const [tierAccepted, setTierAccepted] = useState(false);
+  const [acceptedTier, setAcceptedTier] = useState<number | null>(null);
   const dailyLossRead = useDailyLoss(owner, { terms: true });
   const dailyLoss = dailyLossRead.status === 'ready' ? counted(dailyLossRead.data) : null;
   const coolDownRead = useCoolDown(owner);
@@ -250,15 +264,10 @@ export function Ticket({
   const [checklist, setChecklist] = useState<Checklist>(() => readChecklist(deviceStore(), owner));
   const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set());
   const [checklistWait, setChecklistWait] = useState<string | null>(null);
-  const [review, setReview] = useState<{
-    intent: OrderIntent;
-    preview: AsOf<VenuePreview>;
-    priceCorrected: { asked: string; applied: string } | null;
-    plan: { risk: string; stop: string; loss: string } | null;
-    worth: string | null;
-    exits: ExitLeg[];
-    meets: string | null;
-  } | null>(null);
+  const [review, setReview] = useState<(ReviewedOrderFacts & { preview: AsOf<VenuePreview> }) | null>(null);
+  const [reviewed, setReviewed] = useState<ReviewedOrderFacts | null>(null);
+  const reviewing = useReview();
+  const send = useSend(owner);
   const [result, setResult] = useState<ActionResult | null>(null);
   const [last, setLast] = useState<ActionResult | null>(null);
   const [ring, setRing] = useState<'buy' | 'sell' | null>(null);
@@ -479,7 +488,7 @@ export function Ticket({
     setPriceCorrected(null);
     setSplitOffer(null);
     setSplitPlaced(null);
-    setTierAccepted(false);
+    setAcceptedTier(null);
   }
 
   useImperativeHandle(handle, () => ({
@@ -561,6 +570,9 @@ export function Ticket({
     setAttached(null);
     setTicked(new Set());
     setChecklistWait(null);
+    setLossAccepted(false);
+    setCoolAccepted(false);
+    setTradesAccepted(false);
     const sizedAtSend = sized !== null && type === 'market' && follows;
     if (sized && !sized.ok && !(sizedAtSend && hangsOnEntry(sized))) {
       setProblemCode(`trade.risk_size.${sized.reason}`);
@@ -718,6 +730,7 @@ export function Ticket({
     if (outsideBand) return;
 
     const trimmedLabel = label.trim();
+    const draft = draftId(Date.now(), counter.current++);
     const intent: OrderIntent = {
       kind: 'place_order',
       symbol: market.symbol,
@@ -727,7 +740,7 @@ export function Ticket({
       price: effectivePrice,
       timeInForce: type === 'market' ? 'IOC' : limitTif,
       reduceOnly,
-      clientOrderKey: keys.order(owner, market.symbol, draftId(Date.now(), counter.current++)),
+      clientOrderKey: keys.order(owner, market.symbol, draft),
       builderFee: null,
       ...(trimmedLabel !== '' ? { label: trimmedLabel } : {}),
     };
@@ -743,28 +756,55 @@ export function Ticket({
       setRouted({ intent, route: route.data, worth, exits: exits.map(([leg, at]): ExitLeg => [leg, at.trim()]) });
       return;
     }
-    const preview = await venue.preview(owner, intent);
-    if (ticketChangedSincePress()) return;
-    if (!preview.ok) {
-      tellRefused(preview.code, preview.message);
-      const fresh = preview.code === 'trade.venue.open_interest_above_cap' ? await venue.markets() : null;
+    const showRefusal = async (refusal: { code?: string; message: string }) => {
+      if (ticketChangedSincePress()) return;
+      tellRefused(refusal.code, refusal.message);
+      const fresh = refusal.code === 'trade.venue.open_interest_above_cap' ? await venue.markets() : null;
       if (ticketChangedSincePress()) return;
       const now = fresh?.ok ? fresh.data.value.find((m) => m.symbol === market.symbol) : undefined;
       const room = now ? roomLeft(now) : null;
-      const refused = v('Outcome refused', { detail: preview.message });
-      setProblemCode(preview.code ?? null);
-      return setProblem(room === null ? refused : `${refused}. ${r('Room left', { room: displayAmount(room), base: market.baseAsset })}`);
-    }
-    setTierAccepted(false);
-    setReview({
+      const refused = v('Outcome refused', { detail: refusal.message });
+      setProblemCode(refusal.code ?? null);
+      setProblem(room === null ? refused : `${refused}. ${r('Room left', { room: displayAmount(room), base: market.baseAsset })}`);
+    };
+    const facts: ReviewedOrderFacts = {
       intent,
-      preview: preview.data,
       priceCorrected: corrected,
       plan: sized?.ok ? { risk: canonicalDecimal(risk), stop: canonicalDecimal(stopLoss), loss: sized.lossAtStop } : null,
       worth,
       exits: exits.map(([leg, at]): ExitLeg => [leg, at.trim()]),
       meets,
-    });
+    };
+    setAcceptedTier(null);
+    const oneOrder = (reduceOnly || exits.length === 0) && (status.builder === null || builderApproved(account, status) === true);
+    if (oneOrder) {
+      const target = makeRef({ kind: 'market', venue: status.venue.id, symbol: market.symbol });
+      const order = { ...intent, clientOrderKey: keys.order(owner, target, draft), builderFee: null };
+      setReviewed(facts);
+      let asked = false;
+      reviewing.open({
+        id: 'order.place',
+        quote: async () => {
+          const heard = await venue.review({ owner, target, order });
+          if (!asked && ticketChangedSincePress()) reviewing.close();
+          asked = true;
+          return heard;
+        },
+        send,
+        refused: (refusal) => void showRefusal(refusal),
+        answered: (answer) => {
+          hold(answer, order);
+          answered(answer);
+          account.reload();
+          setTicked(new Set());
+        },
+      });
+      return;
+    }
+    const preview = await venue.preview(owner, intent);
+    if (ticketChangedSincePress()) return;
+    if (!preview.ok) return showRefusal(preview);
+    setReview({ ...facts, preview: preview.data });
   }
 
   async function openSplitReview() {
@@ -1046,40 +1086,173 @@ export function Ticket({
   }
 
   const asking =
-    approval && (review || routed || splitReview)
+    approval && (review || reviewing.shown || routed || splitReview)
       ? approval(() => {
+          reviewing.close();
           setReview(null);
           setRouted(null);
           setSplitReview(null);
         })
       : null;
-  const perp = review?.preview.value.perpetual ?? null;
-  const reviewOpens: OpeningOrder | null = review
-    ? { reduceOnly: review.intent.reduceOnly, side: review.intent.side, size: review.intent.amount, position: heldPosition }
+  const open = review ?? (reviewing.shown ? reviewed : null);
+  const perp = (review?.preview ?? reviewing.shown?.ready?.preview)?.value.perpetual ?? null;
+  const reviewOpens: OpeningOrder | null = open
+    ? { reduceOnly: open.intent.reduceOnly, side: open.intent.side, size: open.intent.amount, position: heldPosition }
     : null;
   const tierOf = (order: Pick<OrderIntent, 'side' | 'price' | 'reduceOnly'>, size: string) =>
     projectedVenueTier(market, account.positions.data?.value ?? null, order.side, size, order.price, order.reduceOnly);
-  const projected = perp?.riskTier ?? (review ? tierOf(review.intent, review.intent.amount) : null);
+  const projected = perp?.riskTier ?? (open ? tierOf(open.intent, open.intent.amount) : null);
   const tierWaits = projected === 'unread';
   const reviewTier = projected === 'unread' ? null : projected;
   const needsTierConfirm = reviewTier?.confirmRequired === true;
+  const tierAccepted = reviewTier !== null && acceptedTier === reviewTier.projected;
   const routedTier = routed
     ? (routed.route.chosen?.preview.value.perpetual?.riskTier ??
       (routed.route.chosen && routed.route.chosen.venueId !== status.venue.id ? null : tierOf(routed.intent, routed.intent.amount)))
     : null;
   const routedExitsElsewhere =
     routed?.route.chosen && routed.route.chosen.venueId !== status.venue.id ? routed.route.chosen.displayName : null;
-  const needsLossConfirm = review !== null && !review.intent.reduceOnly && advisoryReached(dailyLoss) !== null;
-  const coolWarn = review !== null && !review.intent.reduceOnly ? coolDownWarns(coolDown) : null;
-  const tradesWarn = review !== null && !review.intent.reduceOnly ? tradeLimitWarns(tradeLimit) : null;
-  const showsChecklist = review !== null && holdsOrder(checklist, review.intent);
+  const needsLossConfirm = open !== null && !open.intent.reduceOnly && advisoryReached(dailyLoss) !== null;
+  const coolWarn = open !== null && !open.intent.reduceOnly ? coolDownWarns(coolDown) : null;
+  const tradesWarn = open !== null && !open.intent.reduceOnly ? tradeLimitWarns(tradeLimit) : null;
+  const showsChecklist = open !== null && holdsOrder(checklist, open.intent);
   const feeCame = problemCode === 'trade.risk_size.fee_unread' && feeWait === null;
   const riskRefused = problemCode?.startsWith('trade.risk_size.') === true && !feeCame;
-  const lossRefused = result?.kind === 'refused' ? dailyLossRefusal(result.code) : null;
-  const orderSlippage =
-    review?.intent.type === 'market' && review.intent.price !== undefined
-      ? worstPriceSlippageBps(review.intent.side, review.intent.price, review.meets)
-      : null;
+  const orderSlippage = open?.intent.type === 'market' ? worstPriceSlippageBps(open.intent.side, open.intent.price, open.meets) : null;
+  const stepsWait =
+    tierWaits ||
+    (needsTierConfirm && !tierAccepted) ||
+    (needsLossConfirm && !lossAccepted) ||
+    (coolWarn !== null && !coolAccepted) ||
+    (tradesWarn !== null && !tradesAccepted);
+  const steps = (
+    <>
+      {tierWaits ? <TierWaits venue={status.venue.displayName} /> : null}
+      {needsTierConfirm && reviewTier && perp ? (
+        <VenueTierConfirm
+          symbol={market.symbol}
+          tier={reviewTier}
+          leverageTimes={leverageTimes(perp.leverageBps)}
+          accepted={tierAccepted}
+          onAccept={(on) => setAcceptedTier(on ? reviewTier.projected : null)}
+        />
+      ) : null}
+      {needsLossConfirm && dailyLoss ? <DailyLossConfirm view={dailyLoss} accepted={lossAccepted} onAccept={setLossAccepted} /> : null}
+      {coolWarn ? <CooldownConfirm view={coolWarn} accepted={coolAccepted} onAccept={setCoolAccepted} /> : null}
+      {tradesWarn ? <TradeLimitConfirm view={tradesWarn} accepted={tradesAccepted} onAccept={setTradesAccepted} /> : null}
+      {showsChecklist ? (
+        <ChecklistTicks
+          checklist={checklist}
+          ticked={ticked}
+          waiting={checklistWait}
+          onTick={(i, on) => {
+            const next = new Set(ticked);
+            if (on) next.add(i);
+            else next.delete(i);
+            setTicked(next);
+            setChecklistWait(null);
+          }}
+        />
+      ) : null}
+    </>
+  );
+  const refusedSteps = (answer: ActionResult | null) => {
+    if (answer?.kind !== 'refused') return null;
+    const { code = '' } = answer;
+    const loss = dailyLossRefusal(code);
+    return (
+      <>
+        {loss ? <DailyLossRefused view={dailyLoss} code={loss} /> : null}
+        {coolDownRefusal(code) ? <CooldownRefused view={coolDown} code={code} /> : null}
+        {tradeLimitRefusal(code) ? <TradeLimitRefused view={tradeLimit} code={code} /> : null}
+      </>
+    );
+  };
+  const linesOf = (of: ReviewedOrderFacts, detailed: boolean) => (
+    <>
+      <OrderRows intent={of.intent} exits={of.exits} market={market} />
+      {detailed ? (
+        <>
+          <SizeRows size={of.intent.amount} worth={of.worth} market={market} />
+          {reviewTier ? (
+            <div>
+              <dt>{r('Margin tier')}</dt>
+              <dd data-line="margin-tier">
+                {r('Margin tier value', {
+                  tier: String(reviewTier.projected),
+                  rate: percentOf(reviewTier.maintenanceRate),
+                  maxLeverage: String(reviewTier.maxLeverageBps / 10_000),
+                })}
+              </dd>
+            </div>
+          ) : null}
+          {band ? (
+            <div>
+              <dt>{r('Price band')}</dt>
+              <dd className="lt-num" data-line="price-band">
+                {r('Price band range', {
+                  low: displayAmount(band.bandLow),
+                  high: displayAmount(band.bandHigh),
+                  quote: market.quoteAsset,
+                  width: bpsToPercent(band.widthBps),
+                })}
+                {band.widened
+                  ? ` · ${r('Price band widened', {
+                      width: bpsToPercent(band.widthBps),
+                      usual: bpsToPercent(band.usualWidthBps),
+                      reason: band.reason ?? '',
+                    })}`
+                  : ''}
+              </dd>
+            </div>
+          ) : null}
+          {of.plan ? (
+            <div>
+              <dt>{t('Loss at stop')}</dt>
+              <dd className="lt-num" data-line="risk-loss" data-loss={of.plan.loss}>
+                {t('Loss at stop value', {
+                  loss: displayAmount(lossInCents(of.plan.loss, of.plan.risk)),
+                  risk: displayAmount(of.plan.risk),
+                  stop: displayAmount(of.plan.stop),
+                  asset: market.quoteAsset,
+                })}
+              </dd>
+            </div>
+          ) : null}
+          {of.priceCorrected ? (
+            <div>
+              <dt>{r('Price moved')}</dt>
+              <dd className="lt-num" data-line="price-moved">
+                {r('Price moved value', {
+                  asked: of.priceCorrected.asked,
+                  applied: of.priceCorrected.applied,
+                  quote: market.quoteAsset,
+                })}
+              </dd>
+            </div>
+          ) : null}
+          {of.intent.type === 'market' ? (
+            <div>
+              <dt>{t('Worst price')}</dt>
+              <dd className="lt-num" data-line="worst-price">
+                {t('Worst price value', { price: displayAmount(of.intent.price), quote: market.quoteAsset })}
+              </dd>
+            </div>
+          ) : null}
+          {of.intent.type === 'market' && !of.intent.reduceOnly && orderSlippage !== null ? (
+            <div>
+              <dt>{r('Slippage cap')}</dt>
+              <dd className="lt-num" data-line="slippage-cap" data-bps={orderSlippage}>
+                {slippageCap?.known && widerThanCap(orderSlippage, slippageCap.value)
+                  ? r('Slippage cap wider', { bps: orderSlippage, cap: slippageCap.value })
+                  : r('Slippage cap bps', { bps: orderSlippage })}
+              </dd>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+    </>
+  );
   const riskFields = (
     <>
       <div className="xd-switch-row">
@@ -1593,7 +1766,7 @@ export function Ticket({
           </ul>
         </div>
       ) : null}
-      <OutcomeLine result={review || routed || splitReview ? null : last} owner={owner} />
+      <OutcomeLine result={open || routed || splitReview ? null : last} owner={owner} />
       {asking}
       {splitReview && !asking ? (
         <VenueSplitReview
@@ -1673,46 +1846,8 @@ export function Ticket({
           owner={owner}
           run={run}
           confirmLabel={review.intent.side === 'buy' ? t('Open long') : t('Open short')}
-          confirmDisabled={
-            tierWaits ||
-            (needsTierConfirm && !tierAccepted) ||
-            (needsLossConfirm && !lossAccepted) ||
-            (coolWarn !== null && !coolAccepted) ||
-            (tradesWarn !== null && !tradesAccepted)
-          }
-          beforeConfirm={
-            <>
-              {tierWaits ? <TierWaits venue={status.venue.displayName} /> : null}
-              {needsTierConfirm && reviewTier && perp ? (
-                <VenueTierConfirm
-                  symbol={market.symbol}
-                  tier={reviewTier}
-                  leverageTimes={leverageTimes(perp.leverageBps)}
-                  accepted={tierAccepted}
-                  onAccept={setTierAccepted}
-                />
-              ) : null}
-              {needsLossConfirm && dailyLoss ? (
-                <DailyLossConfirm view={dailyLoss} accepted={lossAccepted} onAccept={setLossAccepted} />
-              ) : null}
-              {coolWarn ? <CooldownConfirm view={coolWarn} accepted={coolAccepted} onAccept={setCoolAccepted} /> : null}
-              {tradesWarn ? <TradeLimitConfirm view={tradesWarn} accepted={tradesAccepted} onAccept={setTradesAccepted} /> : null}
-              {showsChecklist ? (
-                <ChecklistTicks
-                  checklist={checklist}
-                  ticked={ticked}
-                  waiting={checklistWait}
-                  onTick={(i, on) => {
-                    const next = new Set(ticked);
-                    if (on) next.add(i);
-                    else next.delete(i);
-                    setTicked(next);
-                    setChecklistWait(null);
-                  }}
-                />
-              ) : null}
-            </>
-          }
+          confirmDisabled={stepsWait}
+          beforeConfirm={steps}
           result={result}
           ring={ring}
           onRingEnd={() => setRing(null)}
@@ -1722,7 +1857,7 @@ export function Ticket({
             setResult(null);
             setRing(null);
             setAttached(null);
-            setTierAccepted(false);
+            setAcceptedTier(null);
             setLossAccepted(false);
             setCoolAccepted(false);
             setTradesAccepted(false);
@@ -1731,13 +1866,7 @@ export function Ticket({
           }}
           after={
             <>
-              {lossRefused ? <DailyLossRefused view={dailyLoss} code={lossRefused} /> : null}
-              {result?.kind === 'refused' && coolDownRefusal(result.code) ? (
-                <CooldownRefused view={coolDown} code={result.code ?? ''} />
-              ) : null}
-              {result?.kind === 'refused' && tradeLimitRefusal(result.code) ? (
-                <TradeLimitRefused view={tradeLimit} code={result.code ?? ''} />
-              ) : null}
+              {refusedSteps(result)}
               {attached ? <AttachedLine attached={attached} onSetMissing={setMissingExit} /> : null}
               {review.plan && (attached?.state === 'done' || attached?.state === 'linked') && attached.set.includes('stop_loss') ? (
                 <p className="lt-note" data-testid="venue-planned-stop" data-stop={review.plan.stop}>
@@ -1747,89 +1876,45 @@ export function Ticket({
             </>
           }
           figures={perp && reviewOpens ? <PerpCommitRows preview={review.preview.value} opens={reviewOpens} /> : null}
-          extra={
+          extra={linesOf(review, perp !== null)}
+        />
+      ) : null}
+      {reviewing.shown && reviewed && !asking ? (
+        <ReviewSheet
+          review={reviewing}
+          title={t('Review open', { side: reviewed.intent.side === 'buy' ? t('Long').toLowerCase() : t('Short').toLowerCase() })}
+          testId="venue-review"
+          confirmLabel={reviewed.intent.side === 'buy' ? t('Open long') : t('Open short')}
+          assets={{ base: market.baseAsset, quote: market.quoteAsset }}
+          steps={{
+            waits: stepsWait,
+            acceptedRiskTier: acceptedTier,
+            parts: steps,
+            held: () => {
+              const waits = holdsOrder(checklist, reviewed.intent) ? firstUnticked(checklist, ticked) : null;
+              setChecklistWait(waits);
+              return waits !== null;
+            },
+          }}
+          lines={(ready) =>
+            ready ? (
+              <ReviewRows
+                preview={ready.preview.value}
+                intent={ready.order}
+                status={status}
+                approved
+                figures={perp && reviewOpens ? <PerpCommitRows preview={ready.preview.value} opens={reviewOpens} /> : null}
+                extra={linesOf(reviewed, true)}
+              />
+            ) : (
+              linesOf(reviewed, true)
+            )
+          }
+          after={
             <>
-              <OrderRows intent={review.intent} exits={review.exits} market={market} />
-              {perp ? (
-                <>
-                  <SizeRows size={review.intent.amount} worth={review.worth} market={market} />
-                  {reviewTier ? (
-                    <div>
-                      <dt>{r('Margin tier')}</dt>
-                      <dd data-line="margin-tier">
-                        {r('Margin tier value', {
-                          tier: String(reviewTier.projected),
-                          rate: percentOf(reviewTier.maintenanceRate),
-                          maxLeverage: String(reviewTier.maxLeverageBps / 10_000),
-                        })}
-                      </dd>
-                    </div>
-                  ) : null}
-                  {band ? (
-                    <div>
-                      <dt>{r('Price band')}</dt>
-                      <dd className="lt-num" data-line="price-band">
-                        {r('Price band range', {
-                          low: displayAmount(band.bandLow),
-                          high: displayAmount(band.bandHigh),
-                          quote: market.quoteAsset,
-                          width: bpsToPercent(band.widthBps),
-                        })}
-                        {band.widened
-                          ? ` · ${r('Price band widened', {
-                              width: bpsToPercent(band.widthBps),
-                              usual: bpsToPercent(band.usualWidthBps),
-                              reason: band.reason ?? '',
-                            })}`
-                          : ''}
-                      </dd>
-                    </div>
-                  ) : null}
-                  {review.plan ? (
-                    <div>
-                      <dt>{t('Loss at stop')}</dt>
-                      <dd className="lt-num" data-line="risk-loss" data-loss={review.plan.loss}>
-                        {t('Loss at stop value', {
-                          loss: displayAmount(lossInCents(review.plan.loss, review.plan.risk)),
-                          risk: displayAmount(review.plan.risk),
-                          stop: displayAmount(review.plan.stop),
-                          asset: market.quoteAsset,
-                        })}
-                      </dd>
-                    </div>
-                  ) : null}
-                  {review.priceCorrected ? (
-                    <div>
-                      <dt>{r('Price moved')}</dt>
-                      <dd className="lt-num" data-line="price-moved">
-                        {r('Price moved value', {
-                          asked: review.priceCorrected.asked,
-                          applied: review.priceCorrected.applied,
-                          quote: market.quoteAsset,
-                        })}
-                      </dd>
-                    </div>
-                  ) : null}
-                  {review.intent.type === 'market' ? (
-                    <div>
-                      <dt>{t('Worst price')}</dt>
-                      <dd className="lt-num" data-line="worst-price">
-                        {t('Worst price value', { price: displayAmount(review.intent.price), quote: market.quoteAsset })}
-                      </dd>
-                    </div>
-                  ) : null}
-                  {review.intent.type === 'market' && !review.intent.reduceOnly && orderSlippage !== null ? (
-                    <div>
-                      <dt>{r('Slippage cap')}</dt>
-                      <dd className="lt-num" data-line="slippage-cap" data-bps={orderSlippage}>
-                        {slippageCap?.known && widerThanCap(orderSlippage, slippageCap.value)
-                          ? r('Slippage cap wider', { bps: orderSlippage, cap: slippageCap.value })
-                          : r('Slippage cap bps', { bps: orderSlippage })}
-                      </dd>
-                    </div>
-                  ) : null}
-                </>
-              ) : null}
+              <AsOfLine asOf={reviewing.shown.ready?.preview.asOf} />
+              <ReviewAnswer answer={reviewing.shown.answer} owner={owner} />
+              {refusedSteps(reviewing.shown.answer)}
             </>
           }
         />

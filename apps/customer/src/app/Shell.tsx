@@ -4,6 +4,7 @@ import { HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced
 import { BrandBar, DesktopBar, Key, PhoneTopBar, TabBar } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
+import { ReviewHost } from '../actions/review/host';
 import { useSession } from '../features/session/session';
 import { usePreferences } from '../shared/preferences';
 import { useBannerOffset } from '../shared/banner-offset';
@@ -159,29 +160,31 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
     <HideBalancesProvider hidden={hideBalances}>
       <TooltipProvider>
         <ToastProvider closeLabel={t('Dismiss')}>
-          {session ? (
-            <Suspense fallback={null}>
-              <AlertPopups />
-            </Suspense>
-          ) : null}
-          {merchant ? (
-            <div className="if-app pfo-app">
-              <a href="#main" className="skip-link">
-                {t('Skip to content')}
-              </a>
-              <MerchantBar path={path} onSignOut={signOut} />
-              <main id="main" tabIndex={-1}>
+          <ReviewHost>
+            {session ? (
+              <Suspense fallback={null}>
+                <AlertPopups />
+              </Suspense>
+            ) : null}
+            {merchant ? (
+              <div className="if-app pfo-app">
+                <a href="#main" className="skip-link">
+                  {t('Skip to content')}
+                </a>
+                <MerchantBar path={path} onSignOut={signOut} />
+                <main id="main" tabIndex={-1}>
+                  {body}
+                </main>
+              </div>
+            ) : (
+              <ProductFrame
+                skip={t('Skip to content')}
+                parts={desk ? deskFrame({ path, onSignOut: signOut, tabs: wide ? undefined : tabs }) : consumer()}
+              >
                 {body}
-              </main>
-            </div>
-          ) : (
-            <ProductFrame
-              skip={t('Skip to content')}
-              parts={desk ? deskFrame({ path, onSignOut: signOut, tabs: wide ? undefined : tabs }) : consumer()}
-            >
-              {body}
-            </ProductFrame>
-          )}
+              </ProductFrame>
+            )}
+          </ReviewHost>
         </ToastProvider>
       </TooltipProvider>
     </HideBalancesProvider>

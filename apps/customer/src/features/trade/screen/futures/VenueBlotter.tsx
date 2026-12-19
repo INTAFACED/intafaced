@@ -1,5 +1,10 @@
 import { useBalance, useDeskView } from './desk-view';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import type { Ref } from '@intafaced/contracts/actions/ref';
+import type { ReviewedOrder } from '@intafaced/contracts/trade-venue-review-procedures';
+import { useReview } from '../../../../actions/review/host';
+import { ReviewSheet } from '../../../../actions/review/ReviewSheet';
+import { useSend } from '../../../../actions/send';
 import { createPortal } from 'react-dom';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { Sheet, Table, TextField, type Column, type SortState } from '@intafaced/ui/lit/templates';
@@ -21,7 +26,6 @@ import {
   type AsOf,
   type VenueFill,
   type VenueMarket,
-  type OrderIntent,
   type VenueOrder,
   type VenuePosition,
   type VenuePreview,
@@ -72,6 +76,7 @@ import { useDeskPlace } from '../perps/places';
 import { usePanelKeys } from '../perps/panel-keys';
 import { usePanelMarket } from '../perps/panel-market';
 import { WIDE } from '../perps/frame/frame-fit';
+import { useLeave } from '../../../../shared/leave';
 import { useMediaQuery } from '../../../../shared/outside';
 import type { TicketFill } from './VenueTicket';
 import { isVenueOrderStatus, VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
@@ -592,6 +597,54 @@ function closePart(percent: string): number | null {
   return part >= 1 && part <= 100 ? part : null;
 }
 
+interface CloseDraft {
+  readonly target: Ref | null;
+  readonly percent: string;
+  readonly order: ReviewedOrder;
+}
+
+function CloseLines({ order, preview, market }: { order: ReviewedOrder; preview: VenuePreview | undefined; market: VenueMarket }) {
+  const { t } = futuresVenueCopy.useCopy();
+  const shown = useBalance();
+  const v = venueCopy.useCopy().t;
+  const fee = (value: VenuePreview['venueFee'] | undefined) =>
+    value?.known ? `${shown(displayAmount(value.value.amount))} ${value.value.asset}` : v('Not known');
+  return (
+    <>
+      <div>
+        <dt>{t('Close review size')}</dt>
+        <dd className="lt-num" data-line="close-size" data-value={order.amount}>
+          {shown(displayAmount(order.amount))} {market.baseAsset}
+        </dd>
+      </div>
+      <div>
+        <dt>{t('Close review side')}</dt>
+        <dd data-line="close-side" data-value={order.side}>
+          {t('Close review side value', { side: word(v, 'side', order.side) })}
+        </dd>
+      </div>
+      <div>
+        <dt>{t('Close review worst')}</dt>
+        <dd className="lt-num" data-line="worst-price" data-value={order.price}>
+          {displayAmount(order.price)} {market.quoteAsset}
+        </dd>
+      </div>
+      <div>
+        <dt>{v('Venue fee')}</dt>
+        <dd className="lt-num" data-line="venue-fee">
+          {fee(preview?.venueFee)}
+        </dd>
+      </div>
+      <div>
+        <dt>{v('Our builder fee')}</dt>
+        <dd className="lt-num" data-line="builder-fee">
+          {fee(preview?.builderFee)}
+        </dd>
+      </div>
+    </>
+  );
+}
+
 function CloseControl({
   position,
   figuresAsOf,
@@ -613,98 +666,118 @@ function CloseControl({
   const shown = useBalance();
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
+  const review = useReview();
+  const send = useSend(owner);
   const [percent, setPercent] = useState('40');
   const part = closePart(percent);
   const [result, setResult] = useState<{ amount: string; asset: string; result: ActionResult } | null>(null);
-  const [review, setReview] = useState<{
-    intent: OrderIntent;
-    preview: AsOf<VenuePreview> | null;
-    asset: string;
-    quote: string;
-  } | null>(null);
+  const [draft, setDraft] = useState<CloseDraft | null>(null);
+  const [fromLast, setFromLast] = useState(false);
+  const sendingLast = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [waiting, setWaiting] = useState<number | null>(null);
   const [reading, setReading] = useState(false);
   const waitStop = useRef<AbortController | null>(null);
-  const leaves = useCallback((el: HTMLDivElement | null) => {
-    if (el === null) waitStop.current?.abort();
-  }, []);
-  const sending = useRef(false);
-  const draft = useRef<{ percent: string; size: string; id: string; price: Promise<string> } | null>(null);
+  useLeave(() => waitStop.current?.abort());
   const [settledId, setSettledId] = useState<string | null>(null);
   const read = result?.result.kind === 'unknown' ? result.result : null;
   const unknown = read && read.clientOrderId !== settledId ? read : null;
+  const refuse = (detail: string) => setProblem(t('Close refused', { detail }));
 
   async function reviewClose() {
     if (unknown || !market || part === null || reading) return;
     setProblem(null);
     setReading(true);
-    try {
-      await readReview(market, part);
-    } catch (e) {
-      draft.current = null;
-      setProblem(t('Close refused', { detail: e instanceof Error ? e.message : String(e) }));
-    } finally {
-      setReading(false);
-    }
-  }
-
-  async function readReview(market: VenueMarket, part: number) {
-    const type = market.orderTypes.includes('market') ? 'market' : 'limit';
-    if (!draft.current || draft.current.percent !== percent || draft.current.size !== position.size)
-      draft.current = {
-        percent,
-        size: position.size,
-        id: draftId(),
-        price:
-          type === 'market'
-            ? venue.bestPrices(position.symbol, AbortSignal.timeout(CLOSE_BEST_PRICES_MAX_MS)).then(
-                (best) => closeMarketPrice(position, market.tickSize, best.ok ? best.data : null, closeSlippageBps),
-                () => closeMarketPrice(position, market.tickSize, null, closeSlippageBps),
-              )
-            : Promise.resolve(closeWorstPrice(position, market.tickSize, closeSlippageBps)),
-      };
-    const { id, price } = draft.current;
-    const amount = part === 100 ? position.size : partOf(position.size, part, market.lotSize);
-    const intent: OrderIntent = {
-      kind: 'place_order',
-      symbol: position.symbol,
-      side: position.side === 'long' ? 'sell' : 'buy',
-      type,
-      amount,
-      price: await price,
-      timeInForce: 'IOC',
-      reduceOnly: true,
-      clientOrderKey: keys.close(owner, position.symbol, id),
-      builderFee: null,
-    };
     waitStop.current?.abort();
     const stop = new AbortController();
     waitStop.current = stop;
-    const preview = await venue.preview(owner, intent, { onWait: setWaiting, signal: stop.signal, maxMs: CLOSE_HOLD_WAIT_MAX_MS });
-    if (stop.signal.aborted) return;
-    setWaiting(null);
-    const held = !preview.ok && heldReadSeconds(preview) !== null;
-    if (!preview.ok && !held) return setProblem(t('Close refused', { detail: preview.message }));
-    setReview({ intent, preview: preview.ok ? preview.data : null, asset: market.baseAsset, quote: market.quoteAsset });
+    try {
+      const held = await venue.positionRefs(owner, { onWait: setWaiting, signal: stop.signal, maxMs: CLOSE_HOLD_WAIT_MAX_MS });
+      if (stop.signal.aborted) return;
+      if (!held.ok && heldReadSeconds(held) === null) return refuse(held.message);
+      const now = held.ok ? held.data.positions.find((p) => p.symbol === position.symbol && p.side === position.side) : null;
+      if (now === undefined) return refuse(t('Close gone', { symbol: position.symbol }));
+      const next = await draftOf(market, part, now);
+      if (stop.signal.aborted) return;
+      setDraft(next);
+      if (now) openReview(next.order, now.ref, stop.signal);
+      else setFromLast(true);
+    } catch (e) {
+      refuse(e instanceof Error ? e.message : String(e));
+    } finally {
+      setReading(false);
+      setWaiting(null);
+    }
   }
 
-  async function confirm() {
-    if (!review || sending.current) return;
-    sending.current = true;
-    const answer = await run(review.intent);
-    sending.current = false;
-    if (!keepsDraft(answer)) draft.current = null;
-    setReview(null);
-    setResult({ amount: review.intent.amount, asset: review.asset, result: answer });
+  async function draftOf(market: VenueMarket, part: number, now: { readonly ref: Ref; readonly size: string } | null): Promise<CloseDraft> {
+    const target = now?.ref ?? null;
+    const size = now?.size ?? position.size;
+    const amount = part === 100 ? size : partOf(size, part, market.lotSize);
+    if (draft?.target === target && draft.percent === percent && draft.order.amount === amount) return draft;
+    const type = market.orderTypes.includes('market') ? 'market' : 'limit';
+    const best = type === 'market' ? await venue.bestPrices(position.symbol, AbortSignal.timeout(CLOSE_BEST_PRICES_MAX_MS)) : null;
+    const price =
+      type === 'market'
+        ? closeMarketPrice(position, market.tickSize, best?.ok ? best.data : null, closeSlippageBps)
+        : closeWorstPrice(position, market.tickSize, closeSlippageBps);
+    return {
+      target,
+      percent,
+      order: {
+        kind: 'place_order',
+        symbol: position.symbol,
+        side: position.side === 'long' ? 'sell' : 'buy',
+        type,
+        amount,
+        price,
+        timeInForce: 'IOC',
+        reduceOnly: true,
+        clientOrderKey: keys.close(owner, target ?? position.symbol, draftId()),
+        builderFee: null,
+      },
+    };
+  }
+
+  const answered = (answer: ActionResult, sent: ReviewedOrder) => {
+    if (!keepsDraft(answer)) setDraft(null);
+    setResult({ amount: sent.amount, asset: market?.baseAsset ?? '', result: answer });
     onDone();
+  };
+
+  function openReview(order: ReviewedOrder, target: Ref, signal: AbortSignal) {
+    let maxMs: number | undefined = CLOSE_HOLD_WAIT_MAX_MS;
+    review.open({
+      id: 'position.close',
+      quote: () => {
+        const heard = venue.review({ owner, target, order }, { signal, maxMs });
+        maxMs = undefined;
+        return heard;
+      },
+      send,
+      refused: (refusal) => {
+        if (heldReadSeconds(refusal) !== null) return setFromLast(true);
+        setDraft(null);
+        refuse(refusal.message);
+      },
+      answered: (answer, sent) => {
+        answered(answer, sent);
+        if (answer.kind !== 'unknown') review.close();
+      },
+    });
   }
 
-  const fee = (value: AsOf<VenuePreview>['value']['venueFee'] | undefined) =>
-    value?.known ? `${shown(displayAmount(value.value.amount))} ${value.value.asset}` : v('Not known');
+  async function confirmLast({ order }: CloseDraft) {
+    if (sendingLast.current) return;
+    sendingLast.current = true;
+    const answer = await run(order);
+    sendingLast.current = false;
+    setFromLast(false);
+    answered(answer, order);
+  }
 
   return (
-    <div className="lt-stack" data-testid="venue-close" ref={leaves}>
+    <div className="lt-stack" data-testid="venue-close">
       <TextField
         label={t('Close percent', { symbol: position.symbol })}
         inputMode="numeric"
@@ -736,56 +809,49 @@ function CloseControl({
           {problem}
         </p>
       ) : null}
-      {review ? (
-        <Sheet open title={t('Close review title', { symbol: review.intent.symbol })} onClose={() => setReview(null)} closeButton={false}>
-          <div className="lt-stack" data-testid="venue-close-review">
-            <dl className="lt-kv">
-              <div>
-                <dt>{t('Close review size')}</dt>
-                <dd className="lt-num" data-line="close-size" data-value={review.intent.amount}>
-                  {shown(displayAmount(review.intent.amount))} {review.asset}
-                </dd>
-              </div>
-              <div>
-                <dt>{t('Close review side')}</dt>
-                <dd data-line="close-side" data-value={review.intent.side}>
-                  {t('Close review side value', { side: word(v, 'side', review.intent.side) })}
-                </dd>
-              </div>
-              <div>
-                <dt>{t('Close review worst')}</dt>
-                <dd className="lt-num" data-line="worst-price" data-value={review.intent.price}>
-                  {displayAmount(review.intent.price)} {review.quote}
-                </dd>
-              </div>
-              <div>
-                <dt>{v('Venue fee')}</dt>
-                <dd className="lt-num" data-line="venue-fee">
-                  {fee(review.preview?.value.venueFee)}
-                </dd>
-              </div>
-              <div>
-                <dt>{v('Our builder fee')}</dt>
-                <dd className="lt-num" data-line="builder-fee">
-                  {fee(review.preview?.value.builderFee)}
-                </dd>
-              </div>
-            </dl>
-            {review.preview ? null : (
-              <p className="lt-quiet" role="status" data-testid="venue-close-last-figures">
-                {t('Close review last figures')}
-              </p>
-            )}
-            <AsOfLine asOf={review.preview ? review.preview.asOf : figuresAsOf} />
-            <p className="lt-quiet">{t('Close review note')}</p>
-            <div className="lt-actions">
-              <Button tone="secondary" onClick={() => setReview(null)}>
-                {v('Cancel')}
+      {review.shown && draft && market ? (
+        <ReviewSheet
+          review={review}
+          title={t('Close review title', { symbol: position.symbol })}
+          testId="venue-close-review"
+          confirmLabel={t('Close confirm')}
+          assets={{ base: market.baseAsset, quote: market.quoteAsset }}
+          lines={(ready) => <CloseLines order={ready?.order ?? draft.order} preview={ready?.preview.value} market={market} />}
+          after={
+            <>
+              <AsOfLine asOf={review.shown.ready?.preview.asOf} />
+              <p className="lt-quiet">{t('Close review note')}</p>
+            </>
+          }
+        />
+      ) : null}
+      {fromLast && draft && market ? (
+        <Sheet
+          open
+          title={t('Close review title', { symbol: position.symbol })}
+          testId="venue-close-review"
+          onClose={() => setFromLast(false)}
+          closeButton={false}
+          footer={
+            <>
+              <Button tone="secondary" data-autofocus="" onClick={() => setFromLast(false)}>
+                {v('Close review')}
               </Button>
-              <Button tone="primary" onClick={() => void confirm()}>
+              <Button tone="primary" onClick={() => void confirmLast(draft)}>
                 {t('Close confirm')}
               </Button>
-            </div>
+            </>
+          }
+        >
+          <div className="lt-stack">
+            <dl className="lt-kv">
+              <CloseLines order={draft.order} preview={undefined} market={market} />
+            </dl>
+            <p className="lt-quiet" role="status" data-testid="venue-close-last-figures">
+              {t('Close review last figures')}
+            </p>
+            <AsOfLine asOf={figuresAsOf} />
+            <p className="lt-quiet">{t('Close review note')}</p>
           </div>
         </Sheet>
       ) : null}
@@ -805,7 +871,7 @@ function CloseControl({
           clientOrderId={read.clientOrderId}
           onSettled={() => {
             if (settledId === read.clientOrderId) return;
-            draft.current = null;
+            setDraft(null);
             setSettledId(read.clientOrderId);
             onDone();
           }}

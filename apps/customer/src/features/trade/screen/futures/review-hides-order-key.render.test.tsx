@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { confirmReview } from '../../../../actions/review/review.testkit';
 import type { OrderIntent, VenueMarket, VenuePreview, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk, type DeskParts } from './VenueFuturesDesk';
 import { TestSessionProvider } from '../../../session';
@@ -180,7 +181,7 @@ describe('the futures review keeps the order key off the screen', () => {
     const sheet = await openLimitReview(PREVIEW);
     const key = (preview.mock.calls[0]![1] as OrderIntent & { kind: 'place_order' }).clientOrderKey;
     const confirm = [...sheet.querySelectorAll('button')].find((b) => b.textContent === 'Open long')!;
-    await act(async () => confirm.click());
+    await confirmReview(confirm);
     expect(run).toHaveBeenCalled();
     expect((run.mock.calls[0]![0] as { clientOrderKey: string }).clientOrderKey).toBe(key);
   });

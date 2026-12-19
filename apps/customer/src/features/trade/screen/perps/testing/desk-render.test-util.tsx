@@ -8,6 +8,7 @@ import { VenueFuturesDesk } from '../../futures/VenueFuturesDesk';
 import { flatFrame } from './panel-bodies.test-util';
 import { savePreferences } from '../../../../../shared/preferences';
 import PerpsScreen from '..';
+import { ReviewHost } from '../../../../../actions/review/host';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -393,8 +394,13 @@ afterEach(() => {
   history.replaceState(null, '', '/');
 });
 
+const inReviewHost = (made: Root): Root => ({
+  render: (node) => made.render(<ReviewHost>{node}</ReviewHost>),
+  unmount: () => made.unmount(),
+});
+
 export function render(node: React.ReactElement) {
-  root = createRoot(host);
+  root = inReviewHost(createRoot(host));
   const mounted = root;
   act(() => mounted.render(node));
 }
@@ -537,7 +543,7 @@ export const tabTo = (name: string) =>
   act(() => [...blotter().querySelectorAll<HTMLButtonElement>('.lit-segmented > button')].find((b) => b.textContent === name)!.click());
 
 export function setRoot(next: Root | null) {
-  root = next;
+  root = next && inReviewHost(next);
 }
 export const rowOrder = (scope: Element) => [...scope.querySelectorAll('tbody tr[data-symbol]')].map((r) => r.getAttribute('data-symbol'));
 

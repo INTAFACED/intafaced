@@ -680,7 +680,7 @@ test(`${J} #8 uses reduce-only and a linked take profit and stop loss: reduce-on
   page,
 }) => {
   test.setTimeout(300_000);
-  const { owner } = await desk(page);
+  const { owner, wallet } = await desk(page);
   await setMark(MARK);
   await ladderAt(MARK);
   const before = await positionOf(owner);
@@ -735,7 +735,7 @@ test(`${J} #8 uses reduce-only and a linked take profit and stop loss: reduce-on
   // Reduce-only closes what is open: a reduce-only short of the rest fills and the position is gone.
   await setMark(MARK);
   const ticket = page.getByTestId('venue-ticket');
-  const reduce = async (size) => {
+  const reviewReduce = async (size) => {
     await ticket.getByRole('button', { name: 'Short', exact: true }).click();
     await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
     await ticket.getByRole('option', { name: 'Market', exact: true }).click();
@@ -746,21 +746,23 @@ test(`${J} #8 uses reduce-only and a linked take profit and stop loss: reduce-on
     await ticket.getByRole('textbox', { name: 'Stop loss (optional)' }).fill('');
     await ticket.getByRole('checkbox', { name: 'Reduce-only' }).check();
     await ticket.getByRole('button', { name: 'Review short' }).click();
-    const review = page.getByTestId('venue-review');
-    await review.getByRole('button', { name: 'Open short' }).click();
-    await continueInWallet(page);
-    return review;
   };
-  const closed = await reduce(fromUnits(toUnits(left.size)));
+  const closed = page.getByTestId('venue-review');
+  await reviewReduce(fromUnits(toUnits(left.size)));
+  await closed.getByRole('button', { name: 'Open short' }).click();
+  await continueInWallet(page);
   await expect(closed.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 15_000 });
   expect(await positionOf(owner)).toBeNull();
   await closed.getByRole('button', { name: 'Back', exact: true }).click();
 
-  // Reduce-only with no position to reduce: the venue refuses it, naming why, and nothing opens.
-  const refused = await reduce('0.5');
-  await expect(refused.getByTestId('venue-outcome').first()).toContainText('reduce-only order would open or grow a position', {
-    timeout: 15_000,
-  });
+  // Reduce-only with no position to reduce: refused before a review opens, naming why; nothing is signed and nothing opens.
+  const signedBefore = wallet.requests.length;
+  await reviewReduce('0.5');
+  const refused = ticket.getByRole('alert');
+  await expect(refused).toHaveAttribute('data-code', 'trade.venue_reduce_only_flip', { timeout: 15_000 });
+  await expect(refused).toContainText('a reduce-only sell of 0.5 is more than the position it would reduce (flat). Nothing was sent');
+  await expect(closed).toHaveCount(0);
+  expect(wallet.requests).toHaveLength(signedBefore);
   expect(await positionOf(owner)).toBeNull();
 });
 

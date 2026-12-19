@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { DeskOrderDefaults } from '@intafaced/contracts/desk-settings-preferences';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { confirmReview } from '../../../../actions/review/review.testkit';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk, type DeskParts } from '../futures/VenueFuturesDesk';
 import { DeskViewProvider } from '../futures/desk-view';
@@ -222,7 +223,7 @@ describe('the perp ticket’s size typed in the quote currency', () => {
     expect(line('order-size').textContent).toBe('0.011 BTC');
     expect(line('order-value').dataset.value).toBe('990');
     run.mockResolvedValue({ kind: 'rejected', reason: 'TEST: not sent on' });
-    await press(review()!, 'Open long');
+    await confirmReview(button(review()!, 'Open long')!);
     expect(run).toHaveBeenCalledTimes(1);
     expect(run.mock.calls[0]![0]).toMatchObject({ kind: 'place_order', amount: line('order-size').dataset.size });
   });

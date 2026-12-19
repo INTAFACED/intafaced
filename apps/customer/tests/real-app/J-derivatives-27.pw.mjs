@@ -255,10 +255,7 @@ test(`${J} #2 opens a position within the cap while the stock's home market is o
   const signedBefore = wallet.requests.length;
   const submits = submitsOf(page);
   // Two presses in the same moment: one signature, one order sent.
-  await sheet.getByRole('button', { name: 'Open long' }).evaluate((b) => {
-    b.click();
-    b.click();
-  });
+  await sheet.getByRole('button', { name: 'Open long' }).dblclick();
   await continueInWallet(page);
   await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 15_000 });
   await page.waitForTimeout(1_500);
@@ -459,13 +456,7 @@ test(`${J} #6 closes the position: the venue's realised result; the ledger posts
   await close.getByRole('textbox').fill('100');
   await close.getByRole('button', { name: 'Close 100%' }).click();
   // Two presses of the review's Confirm in the same moment: one close id, one signature, one order.
-  await page
-    .getByTestId('venue-close-review')
-    .getByRole('button', { name: 'Confirm close', exact: true })
-    .evaluate((b) => {
-      b.click();
-      b.click();
-    });
+  await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).dblclick();
   await continueInWallet(page);
   await expect(close).toHaveCount(0, { timeout: 15_000 });
   await page.waitForTimeout(1_500);

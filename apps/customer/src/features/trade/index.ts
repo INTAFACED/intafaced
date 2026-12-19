@@ -1,5 +1,6 @@
 export { useVenueMode, type VenueMode } from './use-venue-mode';
 export { VenueReconnecting } from './venue-loading';
+export { useDeskView } from './screen/futures/desk-view';
 export {
   venueApi,
   walletTypedData,
