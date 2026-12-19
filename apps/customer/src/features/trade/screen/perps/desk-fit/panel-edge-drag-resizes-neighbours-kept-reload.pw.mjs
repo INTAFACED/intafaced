@@ -1,4 +1,4 @@
-import { connectDeskWallet, openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { connectDeskWallet, openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING } from '../../../../../../tests/demo-world/page.mjs';
 
@@ -44,7 +44,7 @@ function tiled(panels, windowHeight) {
 test('desk at 1440x900: dragging the order column’s edge resizes the panels either side with no gap or overlap, and a reload keeps the sizes', async ({
   page,
 }) => {
-  await openDesk(page, 1440, 900);
+  await openOwnDesk(page, 1440, 900);
   const frame = page.getByTestId('perps-frame');
   const panels = () => panelsOf(frame);
   const shot = (name) =>

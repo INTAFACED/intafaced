@@ -4,7 +4,7 @@ import { connectDemoWallet, prepareDemoPage, startDemoNode } from '../../tests/d
 
 const REFUSAL = { code: 'idle_rooms.unanswered', message: 'The demo world has no answer for this call.' };
 const ROOMS = {
-  '/trade/futures': '[data-testid="perps-account-equity"]',
+  '/trade/futures': '[data-testid="venue-positions"] tbody td[data-cell="value"]',
   '/trade/positions': '[data-metric="equity"]',
   '/trade/spot/PURR-USDC': '[data-testid="perps-ticket"]',
   '/trade/screener': 'tbody tr',

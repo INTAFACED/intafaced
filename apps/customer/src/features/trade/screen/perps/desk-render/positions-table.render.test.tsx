@@ -1,13 +1,47 @@
 // @vitest-environment happy-dom
-import { mockState, render, perps, blotter, rowOrder, ETH_SHORT } from '../testing/desk-render.test-util';
+import { mockState, render, perps, unframed, blotter, host, rowOrder, screenWide, ETH_SHORT } from '../testing/desk-render.test-util';
 import { describe, expect, it } from 'vitest';
 
 describe('/trade/perps, the positions table', () => {
-  it('shows each position in the redesign’s columns, its figures grouped, opening sorted by market', () => {
+  const columns = (table: Element) => [...table.querySelectorAll('thead th')].map((th) => th.textContent?.replace(/[▲▼]/g, '').trim());
+  const said = (el: Element) => {
+    const copy = el.cloneNode(true) as Element;
+    for (const unseen of copy.querySelectorAll('.lit-sr')) unseen.remove();
+    return copy.textContent?.trim();
+  };
+
+  // Catches: a position that takes the desk's whole width again, with its side, size and result each in a column of its own, so its stop, its target and the keys that close it fall off the panel's end.
+  it('opens on the desk as one short line: what is held, its result, how far liquidation is, its exits and its keys', () => {
     mockState.positions = [ETH_SHORT, ...mockState.positions];
     render(perps());
     const positions = blotter().querySelector('[data-testid="venue-positions"]')!;
-    const heads = [...positions.querySelectorAll('thead th')].map((th) => th.textContent?.replace(/[▲▼]/g, '').trim());
+    expect(columns(positions).slice(0, 9)).toEqual([
+      'Market',
+      'Qty',
+      'Mkt val',
+      'Avg price',
+      'Mark',
+      'Open P&L',
+      'Liquidation price',
+      'Margin',
+      'Take profit / stop',
+    ]);
+    const cell = (symbol: string, name: string) => positions.querySelector(`tr[data-symbol="${symbol}"] td[data-cell="${name}"]`)!;
+    expect(cell('BTC-PERP', 'value').textContent).toBe('30,000.00');
+    expect(cell('BTC-PERP', 'unrealised').textContent).toBe('▲ +500.00 +1.7%');
+    expect(cell('ETH-PERP', 'unrealised').textContent).toBe('▼ −20.00 −0.3%');
+    expect(cell('ETH-PERP', 'unrealised').getAttribute('data-sign')).toBe('down');
+    expect(said(cell('BTC-PERP', 'liquidation'))).toBe('54,000.0');
+    expect(cell('BTC-PERP', 'liquidation').querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('10.0% from the mark');
+    expect(said(cell('ETH-PERP', 'liquidation'))).toBe('not known');
+  });
+
+  it('shows on a phone each position in the redesign’s columns, its figures grouped, opening sorted by market', () => {
+    screenWide(390);
+    mockState.positions = [ETH_SHORT, ...mockState.positions];
+    render(unframed());
+    const positions = host.querySelector('[data-testid="venue-positions"]')!;
+    const heads = columns(positions);
     expect(heads.slice(0, 12)).toEqual([
       'Market',
       'Side',
@@ -58,7 +92,7 @@ describe('/trade/perps, the positions table', () => {
     const positions = blotter().querySelector('[data-testid="venue-positions"]')!;
     const cell = (name: string) => positions.querySelector(`tr[data-symbol="BTC-PERP"] td[data-cell="${name}"]`)!;
     const hover = (name: string) => cell(name).querySelector('[title]')?.getAttribute('title');
-    expect(cell('liquidation').textContent).toBe('42,428.3');
+    expect(said(cell('liquidation'))).toBe('42,428.3');
     expect(hover('liquidation')).toBe('42428.2818565401');
     expect(cell('entry').textContent).toBe('59,000.0');
     expect(hover('entry')).toBe('59000.04');

@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { AssetIcon, Button } from '@intafaced/ui/lit';
+import { AssetIcon, Button, HIDDEN_MASK } from '@intafaced/ui/lit';
 import { DIRECTION_GLYPH, direction, fmtAmount, fmtPct, UNKNOWN } from '../../../../../data';
 import { useBalance, useDeskView } from '../../futures/desk-view';
 import { largestOf, percentOfWhole } from './figures';
@@ -68,7 +68,9 @@ const FULL_RUNWAY = '0.4';
 const WARN_AWAY = (12n * SCALE) / 100n;
 export const isNearLiquidation = (away: string) => (dec(away) ?? ZERO) < WARN_AWAY;
 export function Runway({ away }: { away: string }) {
+  const { hideBalances } = useDeskView();
   const left = dec(away) ?? ZERO;
+  if (hideBalances) return null;
   return (
     <span className="wg-runway" aria-hidden="true" data-near={isNearLiquidation(away) ? '' : undefined}>
       <i style={{ inlineSize: percentOfWhole(left, dec(FULL_RUNWAY) ?? ZERO) }} />
@@ -83,11 +85,14 @@ export function ExposureRows({
   rows: readonly { symbol: string; value: Scaled }[];
   children: (value: Scaled) => ReactNode;
 }) {
+  const { hideBalances } = useDeskView();
   const most = largestOf(rows.map((row) => row.value));
+  const drawn = (value: Scaled) =>
+    hideBalances ? {} : { 'data-direction': value < ZERO ? 'down' : 'up', style: shareStyle(percentOfWhole(value, most)) };
   return (
     <ul className="wg-exposure">
       {rows.map((row) => (
-        <li key={row.symbol} data-direction={row.value < ZERO ? 'down' : 'up'} style={shareStyle(percentOfWhole(row.value, most))}>
+        <li key={row.symbol} {...drawn(row.value)}>
           <span className="wg-exposure-name">{row.symbol}</span>
           <i aria-hidden="true" />
           <span className="lt-num">{children(row.value)}</span>
@@ -96,6 +101,9 @@ export function ExposureRows({
     </ul>
   );
 }
+
+export const OwnBars = (bars: { bars: readonly Bar[]; name: string }) =>
+  useDeskView().hideBalances ? <p className="lt-num">{HIDDEN_MASK}</p> : <SignedBars {...bars} />;
 
 export interface Bar {
   key: string;

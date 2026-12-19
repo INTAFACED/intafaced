@@ -1,4 +1,4 @@
-import { routeDayTicker, across, node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
+import { keepOwnDesk, routeDayTicker, across, node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 
@@ -19,6 +19,7 @@ async function prepareDesk(page, width, height) {
 }
 
 async function deskReady(page) {
+  await keepOwnDesk(page);
   await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});

@@ -1,4 +1,4 @@
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -6,7 +6,7 @@ useDemoNode();
 test('desk at 1440x900: one turn of the wheel over the last column rests on the whole order ticket, and one back on the panels above', async ({
   page,
 }) => {
-  await openDesk(page, 1440, 900);
+  await openOwnDesk(page, 1440, 900);
   await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();
   const ticket = page.getByTestId('perps-ticket');
   const turn = async (over, by) => {

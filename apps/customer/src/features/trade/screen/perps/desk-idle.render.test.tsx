@@ -295,14 +295,19 @@ describe('the perp desk at rest', () => {
   });
 });
 
+const chooseLayout = (code: 'Digit1' | 'Digit3') =>
+  act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: '', code, altKey: true, bubbles: true })));
+
 describe('dragging a border', () => {
+  afterEach(() => chooseLayout('Digit1'));
+
   it('draws the panels at their new sizes as the pointer moves, and the desk once, when it is let go', async () => {
     const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ width: 2400, height: 1200 }));
     root = createRoot(host);
     const mounted = root;
     act(() => mounted.render(deskElement()));
     await pass(3_000);
-    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '£', code: 'Digit3', altKey: true, bubbles: true })));
+    chooseLayout('Digit3');
     const border = host.querySelector<HTMLElement>('[data-path="aa"]')!;
     const frame = () => border.parentElement!;
     expect(frame().style.gridTemplateColumns).toMatch(/^10fr .* 9fr$/);
@@ -330,7 +335,7 @@ describe('dragging a border', () => {
     const mounted = root;
     act(() => mounted.render(deskElement()));
     await pass(3_000);
-    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '£', code: 'Digit3', altKey: true, bubbles: true })));
+    chooseLayout('Digit3');
     const border = host.querySelector<HTMLElement>('[data-path="aa"]')!;
     const frame = () => border.parentElement!;
     const point = (type: string, clientX: number) =>

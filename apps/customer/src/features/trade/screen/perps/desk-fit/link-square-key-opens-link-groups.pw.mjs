@@ -1,4 +1,4 @@
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -25,7 +25,7 @@ const look = (locator) =>
   });
 
 test('desk at 1710x985: the link square is a 44 by 43 key opening the groups to join (issue 13829)', async ({ page }) => {
-  await openDesk(page, 1710, 985);
+  await openOwnDesk(page, 1710, 985);
   const ticket = page.getByTestId('perps-ticket');
   const key = ticket.locator('.pd-panel-head .pd-link-key');
   await expect(key).toHaveCount(1);
@@ -61,7 +61,7 @@ test('desk at 1710x985: the link square is a 44 by 43 key opening the groups to 
 });
 
 test('phone at 390x844: the link square key is whole and big enough for a finger (issue 13829)', async ({ page }) => {
-  await openDesk(page, 390, 844);
+  await openOwnDesk(page, 390, 844);
   const key = page.locator('.pd-panel-head .pd-link-key').first();
   await key.scrollIntoViewIfNeeded();
   await expect(key).toBeVisible();

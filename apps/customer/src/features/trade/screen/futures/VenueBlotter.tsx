@@ -128,9 +128,12 @@ function VenueCalculatorWithFees({
   );
 }
 
+export type PlaceAgain = (order: VenueOrder, fill: TicketFill) => (() => void) | null;
+
 export interface BlotterDesk {
   onTrade: () => void;
   allVenues?: React.ReactNode;
+  placeAgain?: PlaceAgain;
 }
 
 export function Blotter({
@@ -338,7 +341,7 @@ export function Blotter({
       ) : tab === 'funding' || tab === 'calculator' || tab === 'venues' ? null : (
         <>
           <Settlements owner={owner} />
-          <RecentOrders owner={owner} fills={account.fills.data?.value ?? null} />
+          <RecentOrders owner={owner} fills={account.fills.data?.value ?? null} placeAgain={desk.placeAgain} />
           <History fills={account.fills.data} desk={empty('history', v('No fills'))} />
         </>
       )}
@@ -974,14 +977,12 @@ export function RecentOrders({
   owner,
   fills,
   panel,
+  placeAgain = panel?.placeAgain,
 }: {
   owner: string;
   fills: readonly VenueFill[] | null;
-  panel?: BlotterDesk & {
-    venueName: string;
-    asset: string;
-    placeAgain?: (order: VenueOrder, fill: TicketFill) => (() => void) | null;
-  };
+  panel?: BlotterDesk & { venueName: string; asset: string };
+  placeAgain?: PlaceAgain | undefined;
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
@@ -1084,14 +1085,14 @@ export function RecentOrders({
             cellMarks: (r) => ({ 'data-cell': 'realised', ...signOf(recentOrderRealised(r.order, fillsByOrder)) }),
           },
           { key: 'time', label: v('Time'), cell: (r: VenueOrderHistoryEntry) => time(r.placedAt) },
-          ...(panel?.placeAgain
+          ...(placeAgain
             ? [
                 {
                   key: 'again',
                   label: '',
                   cell: (r: VenueOrderHistoryEntry) => {
                     const fill = placeAgainFill(r.order);
-                    const press = fill ? panel.placeAgain!(r.order, fill) : null;
+                    const press = fill ? placeAgain(r.order, fill) : null;
                     if (!press) return null;
                     const words = { side: word(v, 'side', r.order.side), size: displayAmount(r.order.amount), symbol: r.order.symbol };
                     return (

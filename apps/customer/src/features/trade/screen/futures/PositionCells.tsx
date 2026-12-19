@@ -5,7 +5,7 @@ import { word } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import { awayOf, exitPricesOf, sumOf, type ProtectionRead } from '../perps/wings/figures';
 import { CoinName, Result, Runway, Signed } from '../perps/wings/parts';
-import { useBalance } from './desk-view';
+import { useBalance, useDeskView } from './desk-view';
 import { HoldKey } from './HoldKey';
 import { openResultRatio } from './position-figures';
 import { futuresVenueCopy } from './venue-copy';
@@ -23,22 +23,23 @@ export function PositionMarket({ row }: { row: VenuePosition }) {
 }
 
 export function PositionResult({ row }: { row: VenuePosition }) {
-  const shown = useBalance();
+  const { hideBalances } = useDeskView();
+  if (hideBalances) return <Result value={row.unrealisedPnl} />;
   return (
     <>
-      <Result value={row.unrealisedPnl} /> <span className="pd-part">{shown(fmtPct(openResultRatio(row), { places: 1 }))}</span>
+      <Result value={row.unrealisedPnl} /> <span className="pd-part">{fmtPct(openResultRatio(row), { places: 1 })}</span>
     </>
   );
 }
 
 export function LiquidationAway({ row }: { row: VenuePosition }) {
   const { t } = futuresVenueCopy.useCopy();
+  const { hideBalances } = useDeskView();
   const away = awayOf(row.liquidationPrice.known ? row.liquidationPrice.value : null, row.markPrice);
-  return away === null ? null : (
-    <>
+  return away === null || hideBalances ? null : (
+    <span role="img" aria-label={t('Away from mark', { percent: fmtPct(away, { places: 1, signed: false }) })}>
       <Runway away={away} />
-      <span className="lit-sr">{t('Away from mark', { percent: fmtPct(away, { places: 1, signed: false }) })}</span>
-    </>
+    </span>
   );
 }
 

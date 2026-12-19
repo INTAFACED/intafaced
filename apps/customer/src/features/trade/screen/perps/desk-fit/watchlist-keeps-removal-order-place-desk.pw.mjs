@@ -1,4 +1,12 @@
-import { publishLiveFigures, routeDeskSettings, node, showPart, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
+import {
+  keepOwnDesk,
+  publishLiveFigures,
+  routeDeskSettings,
+  node,
+  showPart,
+  useDemoNode,
+  connectDeskWallet,
+} from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 
@@ -22,6 +30,7 @@ for (const { width, height } of [
     await routeDeskSettings(page, 'trade.watchlists', [
       { id: 'majors', name: 'Majors', flag: null, sections: [{ id: 'main', title: 'Main', collapsed: false, symbols }] },
     ]);
+    await keepOwnDesk(page);
     await page.goto('/trade/futures');
     await connectDeskWallet(page);
     if (width < 1024) await showPart(page, 'Markets');

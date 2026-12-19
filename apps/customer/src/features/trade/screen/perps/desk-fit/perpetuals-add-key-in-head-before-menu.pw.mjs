@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -8,7 +8,7 @@ for (const { width, height } of [
   { width: 1440, height: 900 },
 ])
   test(`desk at ${width}x${height}: the Perpetuals list's + sits in its head, before ⋮, and adds to the list`, async ({ page }) => {
-    await openDesk(page, width, height);
+    await openOwnDesk(page, width, height);
     const panel = page.locator('section.pd-panel[data-type="watchlist"]').first();
     await expect(panel.getByRole('grid', { name: 'Markets' })).toBeVisible();
     const head = panel.locator(':scope > .pd-panel-head');

@@ -11,6 +11,11 @@ const venueRow = (cells, column) => ({
   column,
 });
 const deskPosition = (market, column) => ({ within: '[data-testid="venue-positions"]', row: [market], column });
+const deskAccount = (how) => ({
+  press: '[data-testid="perps-drawer-key-end"]',
+  within: '[data-testid="perps-drawer-end"]',
+  ...how,
+});
 const allPositions = (market, column) => ({ within: '[data-testid="positions-all"]', row: [market], column });
 const homePosition = (market, column) => ({ within: '[data-testid="home-open"]', row: [market], column });
 
@@ -20,7 +25,7 @@ const FIGURES = [
     rooms: {
       '/home': { press: '[data-testid="home-spendable"]', within: '[data-testid="home-spendable-sheet"]', css: '[data-locked-amount]' },
       '/money': { label: 'Locked' },
-      '/trade/futures': { label: 'Margin in use' },
+      '/trade/futures': deskAccount({ label: 'Margin used' }),
       '/trade/positions': { css: '[data-metric="used"]' },
     },
   },
@@ -28,7 +33,7 @@ const FIGURES = [
     name: 'free margin on the perp account',
     rooms: {
       '/money': venueRow(['USDC', 'Perp account'], 'Free'),
-      '/trade/futures': { label: 'Free to trade' },
+      '/trade/futures': deskAccount({ label: 'Available' }),
       '/trade/positions': { css: '[data-metric="free"]' },
     },
   },
@@ -36,7 +41,7 @@ const FIGURES = [
     name: 'perp account equity',
     rooms: {
       '/money': venueRow(['USDC', 'Perp account'], 'Total'),
-      '/trade/futures': { css: '[data-testid="perps-account-equity"]' },
+      '/trade/futures': deskAccount({ css: '[data-testid="perps-wing-equity"]' }),
       '/trade/positions': { css: '[data-metric="equity"]' },
     },
   },

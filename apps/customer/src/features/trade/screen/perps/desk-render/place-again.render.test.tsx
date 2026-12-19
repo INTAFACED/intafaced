@@ -1,12 +1,17 @@
 // @vitest-environment happy-dom
-import { mockState, host, render, perps } from '../testing/desk-render.test-util';
+import { mockState, host, render, perps, tabTo, HALF_WIDE, openRecentOrders, screenWide } from '../testing/desk-render.test-util';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import type { VenueOrder } from '../../../venue-api';
 import { savePreferences } from '../../../../../shared/preferences';
 
 describe('Place again in the desk’s Recent orders', () => {
-  const recent = () => host.querySelector<HTMLElement>('[data-testid="perps-recent-orders"]');
+  const recent = () => host.querySelector<HTMLElement>('[data-testid="perps-recent-orders"], [data-testid="venue-recent-orders"]');
+  const open = () => {
+    screenWide(HALF_WIDE);
+    render(perps());
+    openRecentOrders();
+  };
   const again = (id: string) =>
     recent()?.querySelector<HTMLButtonElement>(`tr[data-client-order-id="${id}"] td[data-cell="again"] button`) ?? null;
   const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
@@ -24,7 +29,7 @@ describe('Place again in the desk’s Recent orders', () => {
     mockState.recent = [
       row({ symbol: 'ETH-PERP', venueClientOrderId: '0xc0ffee', side: 'sell', amount: '0.25', price: '3100.5', status: 'canceled' }),
     ];
-    render(perps());
+    open();
     expect(market()).toBe('BTC-PERP');
     const key = again('0xc0ffee')!;
     expect(key.textContent).toBe('Place again');
@@ -50,7 +55,7 @@ describe('Place again in the desk’s Recent orders', () => {
         status: 'filled',
       }),
     ];
-    render(perps());
+    open();
     mockState.venueCalls.length = 0;
     await act(async () => again('0xfeed')!.click());
     expect(market()).toBe('BTC-PERP');
@@ -76,14 +81,16 @@ describe('Place again in the desk’s Recent orders', () => {
       row({ venueClientOrderId: '0x07', status: 'canceled', symbol: 'NOTLISTED-PERP' }),
       row({ venueClientOrderId: '0x08', status: 'expired', origin: 'user' }),
     ];
-    render(perps());
+    open();
     for (const id of ['0x01', '0x02', '0x03', '0x04', '0x05', '0x06', '0x07']) expect(again(id), id).toBeNull();
     expect(again('0x08')).not.toBeNull();
   });
 
-  it('in privacy mode names the row without its size', () => {
+  // Catches: a laptop, where the orders fold into the positions, losing the only key that puts a finished order back.
+  it('on a laptop stands in History, and in privacy mode names the row without its size', () => {
     mockState.recent = [row({ venueClientOrderId: '0xc0ffee', status: 'canceled' })];
     render(perps());
+    tabTo('History');
     act(() => savePreferences({ hideBalances: true }));
     expect(again('0xc0ffee')!.getAttribute('aria-label')).toBe('Place again: Buy BTC-PERP');
   });

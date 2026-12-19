@@ -25,6 +25,17 @@
 [data-lit-density='desk'] :is(.lit-button[data-tone='up'], .lit-button[data-tone='down'], .lit-button[data-tone='primary']) {
   font-weight: var(--ds-w-strong);
 }
+/* The one key that sends an order on: the tallest on the desk. */
+[data-lit-density='desk'] [data-lit-part='go'] .lit-button.lit-button[data-tone='primary'] {
+  min-block-size: var(--ds-h-review);
+  border-radius: var(--ds-r-review);
+}
+
+/* A market's coin, beside its name in a table. */
+[data-lit-density='desk'] .lt-market-name > .lit-asset {
+  inline-size: var(--ds-coin);
+  block-size: var(--ds-coin);
+}
 
 /* A choice between halves: one 24 px track, the chosen half lifted, never filled in a market colour. */
 [data-lit-density='desk'] .lit-segmented {
@@ -212,7 +223,7 @@
   font-size: var(--lit-type-micro-size);
 }
 
-/* A ladder's keys and its size: 24 px, flat. */
+/* A ladder's keys and its size: 24 px, flat. Its − and + are icons, so they take none of a key's own padding. */
 [data-lit-density='desk'] [data-lit-keys='track'] {
   grid-template-columns: 20px minmax(0, 1fr) 20px;
   gap: 0;
@@ -220,7 +231,7 @@
   padding-inline: 2px;
   background: var(--ds-lift-control);
 }
-[data-lit-density='desk'] [data-lit-keys='track'] > .lit-button {
+[data-lit-density='desk'] [data-lit-keys='track'] > .lit-button.lit-button[data-size] {
   inline-size: 20px;
   min-inline-size: 20px;
   block-size: 20px;
@@ -234,8 +245,7 @@
 [data-lit-density='desk'] [data-lit-keys='ladder'] > .lit-button[data-tone]:not(:disabled) {
   background: var(--ds-lift-control);
 }
-[data-lit-density='desk'] [data-lit-keys='joined'] > .lit-button,
-[data-lit-density='desk'] [data-lit-keys='joined'] > .lit-button + .lit-button {
+[data-lit-density='desk'] [data-lit-keys='joined'] > .lit-button.lit-button[data-size] {
   inline-size: 20px;
   min-inline-size: 20px;
   block-size: 20px;
@@ -245,7 +255,7 @@
   border-radius: var(--ds-r-key);
   color: var(--lit-text-2);
 }
-[data-lit-density='desk'] [data-lit-keys='row'] .lit-button {
+[data-lit-density='desk'] [data-lit-keys='row'] .lit-button.lit-button[data-size] {
   min-block-size: var(--ds-h-row-key);
   padding-inline: var(--ds-gap-tight);
 }

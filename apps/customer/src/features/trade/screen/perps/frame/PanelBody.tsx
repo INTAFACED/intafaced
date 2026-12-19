@@ -145,14 +145,14 @@ export function PanelBody({
       {totals}
     </>
   ) : panel.type === 'orders' ? (
-    <>
+    <PanelKeysProvider value={keys}>
       {wide && deckOrders(drawn, panel) ? (
         <DeckOrders open={parts.orders ?? noWallet} history={parts.recentOrders ?? noWallet} />
       ) : (
         ((isRecent(drawn, panel) ? parts.recentOrders : parts.orders) ?? noWallet)
       )}
       {totalsHere}
-    </>
+    </PanelKeysProvider>
   ) : panel.type === 'account' ? (
     parts.account ? (
       parts.account(totals)

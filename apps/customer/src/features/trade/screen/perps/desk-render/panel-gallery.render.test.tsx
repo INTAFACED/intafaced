@@ -1,13 +1,28 @@
 // @vitest-environment happy-dom
-import { host, root, render, perps, press, key, pick, typeInto, tabTo, setRoot } from '../testing/desk-render.test-util';
+import {
+  host,
+  root,
+  render,
+  perps,
+  press,
+  key,
+  pick,
+  typeInto,
+  tabTo,
+  setRoot,
+  screenWide,
+  HALF_WIDE,
+} from '../testing/desk-render.test-util';
 import { act } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 describe("/trade/perps's panel gallery", () => {
+  beforeEach(() => screenWide(HALF_WIDE));
+
   const panels = () =>
     [...host.querySelectorAll('[data-testid="perps-frame"] section.pd-panel')].map((el) => el.getAttribute('data-testid'));
 
-  const TRADE = ['perps-account', 'perps-markets', 'perps-chart', 'perps-orders', 'perps-blotter', 'perps-ticket'];
+  const TRADE = ['perps-chart', 'perps-depth', 'perps-ticket', 'perps-tape', 'perps-blotter', 'perps-orders'];
 
   const card = (type: string) => host.querySelector<HTMLButtonElement>(`[data-testid="perps-gallery-${type}"]`)!;
 
@@ -23,21 +38,21 @@ describe("/trade/perps's panel gallery", () => {
       'input[data-testid="perps-ticket-size"], [data-testid="perps-ticket-size"] input',
     )!;
     typeInto(size, '0.25');
-    remove('perps-markets');
-    expect(panels()).toEqual(['perps-account', 'perps-chart', 'perps-orders', 'perps-blotter', 'perps-ticket']);
+    remove('perps-tape');
+    expect(panels()).toEqual(TRADE.filter((id) => id !== 'perps-tape'));
     openGallery();
     expect(card('order-entry').disabled).toBe(true);
     expect(card('order-entry').textContent).toContain('On the desk');
-    press(card('watchlist'));
-    expect(panels()).toEqual(TRADE);
+    press(card('tape'));
+    expect([...panels()].sort()).toEqual([...TRADE].sort());
     expect(host.querySelector('[data-testid="perps-gallery"]')).toBeNull();
-    for (const type of ['depth', 'tape']) {
+    for (const type of ['account', 'watchlist']) {
       openGallery();
       press(card(type));
     }
     openGallery();
     expect(card('watchlist').disabled).toBe(true);
-    for (const id of ['perps-depth', 'perps-tape']) expect(panels()).toContain(id);
+    for (const id of ['perps-account', 'perps-markets']) expect(panels()).toContain(id);
     expect(host.querySelector('[data-testid="venue-ticket"]')).toBe(ticket);
     expect(size.value).toBe('0.25');
     const gallery = host.querySelector<HTMLElement>('[data-testid="perps-gallery"]')!;

@@ -11,7 +11,7 @@ import { useUnverified } from '../../venue/public-reads';
 import { useFreshAsOf, useFreshStep, useVenueRead } from '../../venue/shared-read';
 import { liveCandles, useVenueBook, useVenueTape } from '../../venue/live-reads';
 import { useDeviceSetting } from '../../hooks';
-import { useEventListener } from '../../../../shared/outside';
+import { useEventListener, useMediaQuery } from '../../../../shared/outside';
 import { ReadProblem, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
 import { SymbolNews } from '../../news/SymbolNews';
 import type { VenueMarket } from '../../venue-api';
@@ -60,6 +60,7 @@ import { futuresVenueCopy } from '../futures/venue-copy';
 import { BOOK_ZOOM, BOOK_ZOOM_OPEN, CHART_RANGES, DOCKED_BOOK_ZOOM, rangeRead, type ChartRange } from './chart-ranges';
 import { perpsChartCopy } from './chart-copy';
 import { BookBalance } from './BookBalance';
+import { WIDE } from './frame/frame-fit';
 import { useLevelsThatFit } from './ladder-fit';
 import { ChartOf } from './ChartOf';
 import type { DeskOptions } from './options-state';
@@ -343,6 +344,7 @@ export function PerpsChart({
   );
   const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? null, layers.position, look, ft);
   const { hideBalances } = useDeskView();
+  const wide = useMediaQuery(WIDE);
   const optionLines = useOptionOrderLines(market.baseAsset, look.optionOrders);
   const optionHeld = useOptionPositionLines(market.baseAsset, look.openPositions && look.optionPositions);
   const ownLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
@@ -593,6 +595,7 @@ export function PerpsChart({
                   volumeAt={volumeValue}
                   showVolume={volume && !onMark}
                   bare
+                  dense={wide}
                   opensAt={range ? undefined : OPENS_AT}
                   behind={behind}
                   stopsAtFirst={!onMark && !replaying && older.state === 'ended'}

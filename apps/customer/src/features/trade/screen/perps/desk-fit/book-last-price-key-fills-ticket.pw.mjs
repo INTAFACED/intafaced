@@ -1,4 +1,4 @@
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openOwnDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -10,7 +10,7 @@ test('desk at 1710x985: the book last price is a 24px round key that puts the pr
   page.on('request', (r) => {
     if (r.method() !== 'GET' && SENDS.test(new URL(r.url()).pathname)) sent.push(`${r.method()} ${r.url()}`);
   });
-  await openDesk(page, 1710, 985);
+  await openOwnDesk(page, 1710, 985);
   const column = page.getByTestId('perps-chart').getByTestId('venue-book-tape');
   const key = column.getByTestId('perps-book-last');
   await expect(key).toBeVisible();
@@ -67,7 +67,7 @@ test('desk at 1710x985: the book last price is a 24px round key that puts the pr
 });
 
 test('desk at 390x844: the book last price key shows whole and takes a finger', async ({ page }) => {
-  await openDesk(page, 390, 844);
+  await openOwnDesk(page, 390, 844);
   await page.getByTestId('venue-book-tape-toggle').click();
   const key = page.getByTestId('perps-chart').getByTestId('perps-book-last');
   await key.scrollIntoViewIfNeeded();

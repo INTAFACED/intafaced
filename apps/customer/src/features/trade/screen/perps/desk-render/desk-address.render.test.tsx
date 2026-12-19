@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mockState, host, root, render, perps, typeInto, setRoot } from '../testing/desk-render.test-util';
+import { mockState, host, root, render, perps, typeInto, setRoot, openMarkets } from '../testing/desk-render.test-util';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
@@ -32,6 +32,7 @@ describe('the perp desk and its addresses', () => {
     const ticketMarket = () => host.querySelector<HTMLInputElement>('[data-testid="perps-ticket"] .pd-panel-search input')?.value;
     render(atAddress());
     expect(ticketMarket()).toBe('ETH-PERP');
+    openMarkets();
     const tile = host.querySelector<HTMLButtonElement>('[data-testid="venue-contract-list"] button[aria-label^="BTC-PERP "]')!;
     act(() => tile.click());
     expect(ticketMarket()).toBe('BTC-PERP');
@@ -50,6 +51,7 @@ describe('the perp desk and its addresses', () => {
     act(() => interval().click());
     act(() => document.querySelector<HTMLElement>('[data-testid="perps-chart-interval-1h"]')!.click());
     expect(interval().textContent).toContain('1h');
+    openMarkets();
     const tile = host.querySelector<HTMLButtonElement>('[data-testid="venue-contract-list"] button[aria-label^="BTC-PERP "]')!;
     mockState.reads.length = 0;
     act(() => tile.click());
@@ -66,6 +68,7 @@ describe('the perp desk and its addresses', () => {
     const chartMarket = () => host.querySelector<HTMLInputElement>('[data-testid="perps-chart"] .pd-panel-search input')?.value;
     render(atAddress());
     expect(ticketMarket()).toBe('BTC-PERP');
+    openMarkets();
     const tile = host.querySelector<HTMLButtonElement>('[data-testid="venue-contract-list"] button[aria-label^="ETH-PERP "]')!;
     act(() => tile.click());
     expect(location.pathname + location.search).toBe('/trade/perps?symbol=ETH-PERP');
@@ -107,6 +110,7 @@ describe('the perp desk and its addresses', () => {
     expect(host.querySelector('[data-testid="venue-market-unlisted-position"]')?.textContent).toBe('Your ETH-PERP position');
     act(() => root!.render(atAddress()));
     expect(notice()?.textContent).toContain('ETH-PERP isn’t listed now.');
+    openMarkets();
     act(() => host.querySelector<HTMLButtonElement>('[data-testid="venue-contract-list"] button[aria-label^="SOL-PERP "]')!.click());
     expect(ticketMarket()).toBe('SOL-PERP');
     expect(notice()).toBeNull();

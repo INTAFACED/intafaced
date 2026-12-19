@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Button, ButtonLink, Segmented } from '@intafaced/ui/lit';
+import { Button, ButtonLink, HIDDEN_MASK, Segmented } from '@intafaced/ui/lit';
 import { Table, TimeLine, type TimePoint } from '@intafaced/ui/lit/templates';
 import type { ProtectionView } from '@intafaced/contracts/trade-venue-door';
 import { direction, fmtAmount, fmtPct, fmtPrice, UNKNOWN } from '../../../../../data';
@@ -14,7 +14,7 @@ import { ReadProblem, VENUE_POLL_MS, useVenueAccount, useVenueApi } from '../../
 import { useVenueRead } from '../../../venue/shared-read';
 import { countdown } from '../../futures/ContractStrip';
 import type { DeskParts } from '../../futures/desk-parts';
-import { useBalance } from '../../futures/desk-view';
+import { useBalance, useDeskView } from '../../futures/desk-view';
 import { accountSheetHref } from '../account-sheet-address';
 import { AccountDailyLoss, AccountPrivacy, dayPnl, useAccountHistory, useAccountSummary, NOT_OFFERED } from '../DeskAccount';
 import { ClosedTrades } from '../DeskPnl';
@@ -32,7 +32,7 @@ import {
   sumOf,
   type ExitsHit,
 } from './figures';
-import { CoinName, ExposureRows, isNearLiquidation, Money, Result, Runway, Signed, SignedBars } from './parts';
+import { CoinName, ExposureRows, isNearLiquidation, Money, OwnBars, Result, Runway, Signed } from './parts';
 import { Figure, WingEmpty, WingSection } from './WingSection';
 import { Held, TakerSide } from './StartWing';
 import { wingsCopy } from './wings-copy';
@@ -60,8 +60,14 @@ export function EndWing({ parts, openAlert }: { parts: DeskParts; openAlert: Ope
   ) : (
     <>
       <WingSection title={t('Equity')} area="account">
-        <WingEmpty>{t('No wallet')}</WingEmpty>
-        <MoveMoney />
+        {parts.account ? (
+          <div className="wg-pad">{parts.account(null)}</div>
+        ) : (
+          <>
+            <WingEmpty>{t('No wallet')}</WingEmpty>
+            <div className="wg-keys">{parts.nextStep}</div>
+          </>
+        )}
       </WingSection>
       <WingSection title={t('To liquidation')} area="risk">
         <WingEmpty>{t('Nothing at risk')}</WingEmpty>
@@ -266,7 +272,7 @@ function FundingPaid({ owner, since }: { owner: string; since: string }) {
         <WingEmpty>{payments === null ? t('Reading') : t('No funding paid')}</WingEmpty>
       ) : (
         <div className="wg-pad">
-          <SignedBars
+          <OwnBars
             name={t('Funding by day')}
             bars={days.map((one) => ({
               key: one.day,
@@ -332,6 +338,7 @@ const PositionName = ({ position }: { position: VenuePosition }) => (
 function ToLiquidation({ positions, perps }: { positions: readonly VenuePosition[]; perps: readonly VenueMarket[] }) {
   const { t } = wingsCopy.useCopy();
   const shown = useBalance();
+  const { hideBalances } = useDeskView();
   const near = nearestToLiquidation(positions);
   return (
     <WingSection title={t('To liquidation')} note={t('Nearest first')}>
@@ -361,7 +368,7 @@ function ToLiquidation({ positions, perps }: { positions: readonly VenuePosition
             label: t('Away'),
             align: 'end',
             cell: (row) => (
-              <span className="wg-away" data-near={isNearLiquidation(row.away) ? '' : undefined}>
+              <span className="wg-away" data-near={!hideBalances && isNearLiquidation(row.away) ? '' : undefined}>
                 {shown(fmtPct(row.away, { places: 1, signed: false }))}
                 <Runway away={row.away} />
               </span>
@@ -377,6 +384,7 @@ function ToLiquidation({ positions, perps }: { positions: readonly VenuePosition
 function WhatIf({ owner, positions }: { owner: string; positions: readonly VenuePosition[] }) {
   const { t } = wingsCopy.useCopy();
   const shown = useBalance();
+  const { hideBalances } = useDeskView();
   const summary = useAccountSummary(owner);
   const account = summary.data?.value ?? null;
   const moves = account && positions.length > 0 ? ifMarketsMove(positions, account.equity, account.usedMargin) : null;
@@ -411,7 +419,13 @@ function WhatIf({ owner, positions }: { owner: string; positions: readonly Venue
                 label: t('Liquidated'),
                 align: 'end',
                 cell: (row) =>
-                  row.liquidated === 0 ? t('None') : <Signed value="-1">{t('Positions count', { count: row.liquidated })}</Signed>,
+                  hideBalances ? (
+                    HIDDEN_MASK
+                  ) : row.liquidated === 0 ? (
+                    t('None')
+                  ) : (
+                    <Signed value="-1">{t('Positions count', { count: row.liquidated })}</Signed>
+                  ),
               },
             ]}
           />
@@ -499,7 +513,7 @@ function Closest({
           },
           { key: 'mark', label: t('Mark'), align: 'end', cell: (row) => fmtPrice(row.mark, tickOf(perps, row.symbol)) },
           { key: 'price', label: t('Price'), align: 'end', cell: (row) => shown(fmtPrice(row.price, tickOf(perps, row.symbol))) },
-          { key: 'away', label: t('Away'), align: 'end', cell: (row) => fmtPct(row.away, { places: 1, signed: false }) },
+          { key: 'away', label: t('Away'), align: 'end', cell: (row) => shown(fmtPct(row.away, { places: 1, signed: false })) },
           { key: 'size', label: t('Size'), align: 'end', cell: (row) => shown(fmtAmount(row.size)) },
         ]}
       />
@@ -617,7 +631,7 @@ function DailyResult({ fills, asset }: { fills: readonly VenueFill[] | null; ass
         <WingEmpty>{fills === null ? t('Reading') : t('No days')}</WingEmpty>
       ) : (
         <div className="wg-pad">
-          <SignedBars
+          <OwnBars
             name={t('Daily result')}
             bars={days.map((day) => ({
               key: day.day,
@@ -633,7 +647,7 @@ function DailyResult({ fills, asset }: { fills: readonly VenueFill[] | null; ass
               <Result value={worst ? str(worst.value) : null} />
             </Figure>
             <Figure name={t('Days up')}>
-              {t('Days of', { up: traded.filter((one) => direction(str(one.value)) === 'up').length, count: traded.length })}
+              {shown(t('Days of', { up: traded.filter((one) => direction(str(one.value)) === 'up').length, count: traded.length }))}
             </Figure>
           </dl>
           <p className="wg-quiet">{t('Result note')}</p>
