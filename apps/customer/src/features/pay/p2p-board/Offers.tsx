@@ -17,11 +17,11 @@ import {
   TableMark,
   Tag,
   TextField,
+  useAppProduct,
 } from '@intafaced/ui/app';
 import { num } from '../../../data';
 import { betaHidden, blockedFeatureFor } from '../../../app/feature-registry';
 import { waitsForCopy } from '../../../app/waits-for-copy';
-import { useMediaQuery } from '../../../shared/outside';
 import { shortReference } from '../../../shared/reference';
 import { useResource, type Resource } from '../../../shared/resource';
 import { isTestBuild } from '../../../shared/test-build';
@@ -42,7 +42,6 @@ import { fiatLimits, initials, methodNames, personName, priceNow, useArrival, us
 
 const CREATE_OFFER = '/uc/ad/create';
 const BOARD_ASSETS = ['USDC', 'USDT'];
-const LAPTOP = '(min-width: 1024px)';
 const BLANK = '–';
 
 export type Arrival = { query: BoardQuery; makerId?: string; offerId: string | null };
@@ -107,7 +106,7 @@ function OffersPanel({ pay, userId, arrival, first }: Props & { first: OfferPage
   const depth = p2pDepth.useCopy();
   const [filter, setFilter] = useState(() => landingQuery(first.offers, arrival));
   const [open, setOpen] = useState<Open | null>(null);
-  const laptop = useMediaQuery(LAPTOP);
+  const laptop = useAppProduct() === 'desktop';
   const { selected, choose, close, current, placeMarketHeading } = useOfferChoice(userId, arrival.offerId);
   const query = { ...filter, ...(arrival.makerId ? { makerId: arrival.makerId } : {}) };
   const list = useResource(

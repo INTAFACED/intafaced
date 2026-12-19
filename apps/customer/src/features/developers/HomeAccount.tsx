@@ -109,13 +109,15 @@ export function KeysPanel({ keys }: { keys: KeysRead }) {
         </Rows>
       )}
       {signedOut ? null : (
-        <OnlyOn on="laptop">
-          <PanelKeys>
-            <Key variant="grey" href="/uc/safe/api-keys/new">
-              <Icon name="plus" small />
-              {t('createOne')}
-            </Key>
-          </PanelKeys>
+        <OnlyOn on="desktop">
+          <div>
+            <PanelKeys>
+              <Key variant="grey" href="/uc/safe/api-keys/new">
+                <Icon name="plus" small />
+                {t('createOne')}
+              </Key>
+            </PanelKeys>
+          </div>
         </OnlyOn>
       )}
     </Panel>

@@ -400,11 +400,15 @@ export function Account() {
             <ProfilePanel handle={identity.status === 'handles' ? identity.handle : null} level={level.resource} retry={level.reload}>
               {refs}
             </ProfilePanel>
-            <OnlyOn on="laptop">
-              <SettingsPanel />
+            <OnlyOn on="desktop">
+              <div>
+                <SettingsPanel />
+              </div>
             </OnlyOn>
-            <OnlyOn on="laptop">
-              <HelpPanel />
+            <OnlyOn on="desktop">
+              <div>
+                <HelpPanel />
+              </div>
             </OnlyOn>
           </Col>
           <Col span={4} stack="col">

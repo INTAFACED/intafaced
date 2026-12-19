@@ -48,15 +48,6 @@
 </button>
 </div>
 </header>
-<header class="app-topbar-p" data-obscures="top">
-<a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m14.5 6-6 6 6 6">
-</path>
-</svg>
-</a>
-<h1 class="app-title">Fees</h1>
-</header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
 <div class="public-shell">
@@ -64,7 +55,7 @@
 <div data-system="app" class="app-shell app-scope" aria-label="Fees">
 <div data-room="fees">
 <div class="app-tools" aria-label="Fees">
-<div class="app-c12 app-pagehead app-only-l">
+<div class="app-c12 app-pagehead">
 <h1 class="app-title">Fees</h1>
 <span class="app-label app-t2">Trading rates and discounts</span>
 <span class="app-label app-t3">Schedule checked 12:00</span>
@@ -116,7 +107,7 @@
 <section class="app-panel" aria-labelledby="fees-cost">
 <div class="app-panel__head">
 <h2 class="app-head" id="fees-cost">Trading costs<span class="app-panel__count">
-<span class="app-only-l">Breakdown</span>
+<span>Breakdown</span>
 </span>
 </h2>
 <div class="app-chips" role="group" aria-label="Product">
@@ -185,7 +176,7 @@
 <section class="app-panel" aria-labelledby="fees-schedule">
 <div class="app-panel__head">
 <h2 class="app-head" id="fees-schedule">Fee schedule<span class="app-panel__count">
-<span class="app-only-l">Venue tiers</span>
+<span>Venue tiers</span>
 </span>
 </h2>
 <button type="button" class="app-link">Learn more<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -194,75 +185,7 @@
 </svg>
 </button>
 </div>
-<div class="app-only-p">
-<ul class="app-rows" aria-label="Fee schedule">
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__main">
-<span class="app-row__name">Tier 0</span>
-<span class="app-row__sub">Under 5,000,000 in 14 days</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num">
-<span data-rate="fee">0.015%</span> · <span data-rate="fee">0.045%</span>
-</span>
-<span class="app-row__note app-num">
-<span class="app-t2">maker · taker</span>
-</span>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__main">
-<span class="app-row__name">Tier 1</span>
-<span class="app-row__sub">From 5,000,000 in 14 days</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num">
-<span data-rate="fee">0.012%</span> · <span data-rate="fee">0.040%</span>
-</span>
-<span class="app-row__note app-num">
-<span class="app-t2">maker · taker</span>
-</span>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__main">
-<span class="app-row__name">Tier 2</span>
-<span class="app-row__sub">From 25,000,000 in 14 days</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num">
-<span data-rate="fee">0.008%</span> · <span data-rate="fee">0.035%</span>
-</span>
-<span class="app-row__note app-num">
-<span class="app-t2">maker · taker</span>
-</span>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__main">
-<span class="app-row__name">Tier 3</span>
-<span class="app-row__sub">From 100,000,000 in 14 days</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num">
-<span data-rate="fee">0.004%</span> · <span data-rate="fee">0.030%</span>
-</span>
-<span class="app-row__note app-num">
-<span class="app-t2">maker · taker</span>
-</span>
-</span>
-</div>
-</li>
-</ul>
-</div>
-<div class="app-only-l">
+<div>
 <div class="app-feetable app-feeladder">
 <table class="app-table" data-fees="venue-tiers" data-product="perpetual" aria-labelledby="fees-schedule">
 <thead>
@@ -437,6 +360,110 @@
 </div>
 </div>
 </main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 7 -->
+<header class="app-topbar-p" data-obscures="top">
+<a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 9 -->
+<h1 class="app-title">Fees</h1>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
+<span class="app-search__words">Search</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 8 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 47 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 68 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 53 -->
+<ul class="app-rows" aria-label="Fee schedule">
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__main">
+<span class="app-row__name">Tier 0</span>
+<span class="app-row__sub">Under 5,000,000 in 14 days</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span data-rate="fee">0.015%</span> · <span data-rate="fee">0.045%</span>
+</span>
+<span class="app-row__note app-num">
+<span class="app-t2">maker · taker</span>
+</span>
+</span>
+<!-- as on the desktop: 1 -->
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__main">
+<span class="app-row__name">Tier 1</span>
+<span class="app-row__sub">From 5,000,000 in 14 days</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span data-rate="fee">0.012%</span> · <span data-rate="fee">0.040%</span>
+</span>
+<span class="app-row__note app-num">
+<span class="app-t2">maker · taker</span>
+</span>
+</span>
+<!-- as on the desktop: 1 -->
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__main">
+<span class="app-row__name">Tier 2</span>
+<span class="app-row__sub">From 25,000,000 in 14 days</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span data-rate="fee">0.008%</span> · <span data-rate="fee">0.035%</span>
+</span>
+<span class="app-row__note app-num">
+<span class="app-t2">maker · taker</span>
+</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__main">
+<span class="app-row__name">Tier 3</span>
+<span class="app-row__sub">From 100,000,000 in 14 days</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">
+<span data-rate="fee">0.004%</span> · <span data-rate="fee">0.030%</span>
+</span>
+<span class="app-row__note app-num">
+<span class="app-t2">maker · taker</span>
+</span>
+</span>
+</div>
+</li>
+</ul>
+</div>
+<!-- as on the desktop: 119 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -459,8 +486,4 @@
 </path>
 </svg>Account</a>
 </nav>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
+<!-- as on the desktop: 5 -->

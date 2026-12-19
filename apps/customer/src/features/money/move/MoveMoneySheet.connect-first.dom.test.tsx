@@ -6,6 +6,8 @@ import { TestSessionProvider } from '../../session';
 import { TestWalletProvider } from '../../protocol';
 import { MoveMoneySheet } from './MoveMoneySheet';
 
+(Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number }): void }).setViewport({ width: 390 });
+
 const OWNER = '0x23f3000000000000000000000000000000011e9a';
 const AT = '2026-12-13T00:00:00.000Z';
 const ROUTE = {

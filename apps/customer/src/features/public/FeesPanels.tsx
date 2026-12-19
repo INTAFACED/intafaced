@@ -278,7 +278,11 @@ export function VenuePanels({ load, tier, onMarkets }: { load: Loadable<VenuePub
       <Panel
         headingId="fees-cost"
         title={t('costTitle')}
-        count={<span className="app-only-l">{t('costCount')}</span>}
+        count={
+          <OnlyOn on="desktop">
+            <span>{t('costCount')}</span>
+          </OnlyOn>
+        }
         action={
           kinds.length > 1 ? (
             <ChipGroup
@@ -306,7 +310,11 @@ export function VenuePanels({ load, tier, onMarkets }: { load: Loadable<VenuePub
       <Panel
         headingId="fees-schedule"
         title={t('scheduleTitle')}
-        count={<span className="app-only-l">{t('scheduleCount')}</span>}
+        count={
+          <OnlyOn on="desktop">
+            <span>{t('scheduleCount')}</span>
+          </OnlyOn>
+        }
         action={onMarkets ? <PanelLink onPress={onMarkets}>{t('learnMore')}</PanelLink> : undefined}
       >
         {loading ? <Skel rows={4} label={t('tierLoading')} /> : null}
@@ -442,60 +450,64 @@ function Ladder({ schedule, account, product, t }: { schedule: VenueFeeTiers; ac
   return (
     <>
       <OnlyOn on="phone">
-        <Rows label={t('scheduleTitle')}>
-          {tiers.map((tier, i) => (
-            <li key={tier.name}>
-              <Row
-                name={named(tier.name)}
-                sub={
-                  first(i)
-                    ? t('underIn', { from: num.asSent(tiers[1]?.fromVolume), days })
-                    : t('fromIn', { from: num.asSent(tier.fromVolume), days })
-                }
-                value={
-                  <>
-                    <RateText rate={tier[product].makerFeeBps} /> · <RateText rate={tier[product].takerFeeBps} />
-                  </>
-                }
-                note={<span className="app-t2">{t('makerTaker')}</span>}
-              />
-            </li>
-          ))}
-        </Rows>
+        <div>
+          <Rows label={t('scheduleTitle')}>
+            {tiers.map((tier, i) => (
+              <li key={tier.name}>
+                <Row
+                  name={named(tier.name)}
+                  sub={
+                    first(i)
+                      ? t('underIn', { from: num.asSent(tiers[1]?.fromVolume), days })
+                      : t('fromIn', { from: num.asSent(tier.fromVolume), days })
+                  }
+                  value={
+                    <>
+                      <RateText rate={tier[product].makerFeeBps} /> · <RateText rate={tier[product].takerFeeBps} />
+                    </>
+                  }
+                  note={<span className="app-t2">{t('makerTaker')}</span>}
+                />
+              </li>
+            ))}
+          </Rows>
+        </div>
       </OnlyOn>
-      <OnlyOn on="laptop">
-        <div className="app-feetable app-feeladder">
-          <table className="app-table" data-fees="venue-tiers" data-product={product} aria-labelledby="fees-schedule">
-            <thead>
-              <tr>
-                <th scope="col">{t('colTier')}</th>
-                <th scope="col">{t('colVolume', { days, asset: schedule.volumeAsset })}</th>
-                <th scope="col">{t('maker')}</th>
-                <th scope="col">{t('taker')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tiers.map((tier, i) => (
-                <tr
-                  key={tier.name}
-                  data-tier={tier.name}
-                  className={mine(tier.name) ? 'app-feeladder__you' : undefined}
-                  aria-current={mine(tier.name) ? 'true' : undefined}
-                >
-                  <th scope="row">{named(tier.name)}</th>
-                  <td data-cell="from" data-value={tier.fromVolume}>
-                    {first(i) ? t('under', { from: num.asSent(tiers[1]?.fromVolume) }) : num.asSent(tier.fromVolume)}
-                  </td>
-                  <td data-cell="maker">
-                    <RateText rate={tier[product].makerFeeBps} />
-                  </td>
-                  <td data-cell="taker">
-                    <RateText rate={tier[product].takerFeeBps} />
-                  </td>
+      <OnlyOn on="desktop">
+        <div>
+          <div className="app-feetable app-feeladder">
+            <table className="app-table" data-fees="venue-tiers" data-product={product} aria-labelledby="fees-schedule">
+              <thead>
+                <tr>
+                  <th scope="col">{t('colTier')}</th>
+                  <th scope="col">{t('colVolume', { days, asset: schedule.volumeAsset })}</th>
+                  <th scope="col">{t('maker')}</th>
+                  <th scope="col">{t('taker')}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {tiers.map((tier, i) => (
+                  <tr
+                    key={tier.name}
+                    data-tier={tier.name}
+                    className={mine(tier.name) ? 'app-feeladder__you' : undefined}
+                    aria-current={mine(tier.name) ? 'true' : undefined}
+                  >
+                    <th scope="row">{named(tier.name)}</th>
+                    <td data-cell="from" data-value={tier.fromVolume}>
+                      {first(i) ? t('under', { from: num.asSent(tiers[1]?.fromVolume) }) : num.asSent(tier.fromVolume)}
+                    </td>
+                    <td data-cell="maker">
+                      <RateText rate={tier[product].makerFeeBps} />
+                    </td>
+                    <td data-cell="taker">
+                      <RateText rate={tier[product].takerFeeBps} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       </OnlyOn>
     </>
@@ -543,59 +555,63 @@ export function Markets({ fees }: { fees: VenuePublicFees }) {
         {t('marketsLead')} {t(byTier ? 'marketsByTier' : 'marketsNew')}
       </PLine>
       <OnlyOn on="phone">
-        <Rows label={t('marketsTitle')}>
-          {shown.map((m) => (
-            <li key={m.symbol}>
-              <Row
-                name={<MarketLabel symbol={m.symbol} all={markets} venue={fees.value.venue.displayName} />}
-                sub={
-                  <>
-                    {t('builderFee')} <BuilderFeeCell market={m} t={words.t} />, {t('capShort', { cap: cap(m) })}
-                  </>
-                }
-                value={
-                  byTier ? (
-                    t('byTier')
-                  ) : (
+        <div>
+          <Rows label={t('marketsTitle')}>
+            {shown.map((m) => (
+              <li key={m.symbol}>
+                <Row
+                  name={<MarketLabel symbol={m.symbol} all={markets} venue={fees.value.venue.displayName} />}
+                  sub={
                     <>
-                      {rate(m.makerFeeBps)} · {rate(m.takerFeeBps)}
+                      {t('builderFee')} <BuilderFeeCell market={m} t={words.t} />, {t('capShort', { cap: cap(m) })}
                     </>
-                  )
-                }
-                note={byTier ? undefined : <span className="app-t2">{t('makerTaker')}</span>}
-              />
-            </li>
-          ))}
-        </Rows>
+                  }
+                  value={
+                    byTier ? (
+                      t('byTier')
+                    ) : (
+                      <>
+                        {rate(m.makerFeeBps)} · {rate(m.takerFeeBps)}
+                      </>
+                    )
+                  }
+                  note={byTier ? undefined : <span className="app-t2">{t('makerTaker')}</span>}
+                />
+              </li>
+            ))}
+          </Rows>
+        </div>
       </OnlyOn>
-      <OnlyOn on="laptop">
-        <div className="app-feetable">
-          <table className="app-table" data-fees="venue-markets" aria-label={t('marketsTitle')}>
-            <thead>
-              <tr>
-                <th scope="col">{words.t('colMarket')}</th>
-                <th scope="col">{words.t('colVenueMaker')}</th>
-                <th scope="col">{words.t('colVenueTaker')}</th>
-                <th scope="col">{words.t('colBuilder')}</th>
-                <th scope="col">{words.t('colCap')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((m) => (
-                <tr key={m.symbol} data-market={m.symbol}>
-                  <th scope="row">
-                    <MarketLabel symbol={m.symbol} all={markets} venue={fees.value.venue.displayName} />
-                  </th>
-                  <td data-cell="venue-maker">{rate(m.makerFeeBps)}</td>
-                  <td data-cell="venue-taker">{rate(m.takerFeeBps)}</td>
-                  <td data-cell="builder-fee">
-                    <BuilderFeeCell market={m} t={words.t} />
-                  </td>
-                  <td data-cell="builder-cap">{cap(m)}</td>
+      <OnlyOn on="desktop">
+        <div>
+          <div className="app-feetable">
+            <table className="app-table" data-fees="venue-markets" aria-label={t('marketsTitle')}>
+              <thead>
+                <tr>
+                  <th scope="col">{words.t('colMarket')}</th>
+                  <th scope="col">{words.t('colVenueMaker')}</th>
+                  <th scope="col">{words.t('colVenueTaker')}</th>
+                  <th scope="col">{words.t('colBuilder')}</th>
+                  <th scope="col">{words.t('colCap')}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {shown.map((m) => (
+                  <tr key={m.symbol} data-market={m.symbol}>
+                    <th scope="row">
+                      <MarketLabel symbol={m.symbol} all={markets} venue={fees.value.venue.displayName} />
+                    </th>
+                    <td data-cell="venue-maker">{rate(m.makerFeeBps)}</td>
+                    <td data-cell="venue-taker">{rate(m.takerFeeBps)}</td>
+                    <td data-cell="builder-fee">
+                      <BuilderFeeCell market={m} t={words.t} />
+                    </td>
+                    <td data-cell="builder-cap">{cap(m)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       </OnlyOn>
       {shown.length < markets.length ? (

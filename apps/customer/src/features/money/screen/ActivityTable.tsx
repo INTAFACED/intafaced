@@ -1,5 +1,5 @@
 import { Fragment, useRef } from 'react';
-import { Icon, RowName } from '@intafaced/ui/app';
+import { Icon, RowName, OnlyOn } from '@intafaced/ui/app';
 import { useWhenSet } from '../../../shared/outside';
 import { AmountText, KindMark } from './activity-app';
 import { placeWord } from './ActivityEntry';
@@ -74,13 +74,15 @@ export function ActivityTable({
           : entries.map((entry, at) => (
               <Fragment key={entry.id}>
                 {days[at] === days[at - 1] ? null : (
-                  <tr className="app-actgroup app-only-p">
-                    <th colSpan={4} scope="rowgroup" className="app-actgroup__h">
-                      <span className="app-daylabel">
-                        <b>{days[at]}</b>
-                      </span>
-                    </th>
-                  </tr>
+                  <OnlyOn on="phone">
+                    <tr className="app-actgroup">
+                      <th colSpan={4} scope="rowgroup" className="app-actgroup__h">
+                        <span className="app-daylabel">
+                          <b>{days[at]}</b>
+                        </span>
+                      </th>
+                    </tr>
+                  </OnlyOn>
                 )}
                 {row(entry)}
               </Fragment>
@@ -140,18 +142,30 @@ function EntryRow({
               <span data-testid="money-act__source" data-source={entry.source} className="app-src">
                 {placeWord(entry.place, t)}
               </span>
-              <span className="app-only-p"> · {when.time}</span>
-              {entry.also ? <span className="app-only-p app-num"> · {hidden ? '••••' : entry.also}</span> : null}
-              {entry.detail ? <span className="app-only-l"> · {hidden ? '••••' : entry.detail}</span> : null}
+              <OnlyOn on="phone">
+                <span> · {when.time}</span>
+              </OnlyOn>
+              {entry.also ? (
+                <OnlyOn on="phone">
+                  <span className="app-num"> · {hidden ? '••••' : entry.also}</span>
+                </OnlyOn>
+              ) : null}
+              {entry.detail ? (
+                <OnlyOn on="desktop">
+                  <span> · {hidden ? '••••' : entry.detail}</span>
+                </OnlyOn>
+              ) : null}
             </span>
           </span>
         </span>
       </td>
-      <td data-testid="money-act__time" className="app-table__l app-t2 app-only-l">
-        <time dateTime={entry.at}>
-          {when.day}, {when.time}
-        </time>
-      </td>
+      <OnlyOn on="desktop">
+        <td data-testid="money-act__time" className="app-table__l app-t2">
+          <time dateTime={entry.at}>
+            {when.day}, {when.time}
+          </time>
+        </td>
+      </OnlyOn>
       <td data-testid="money-act__amount" className={settled ? undefined : 'app-actheld'}>
         <AmountText
           value={amount}

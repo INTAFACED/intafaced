@@ -1074,8 +1074,8 @@ select.app-field__in {
 
 /* ══ phone ══ */
 @media (max-width: 1023.98px) {
-  .app-only-l,
-  .app-hide-p {
+  /* a closed phone tab: the column rules of other sheets (parts-money.css) would draw it again */
+  .app-stack[hidden] {
     display: none !important;
   }
   .app-link {
@@ -1100,9 +1100,6 @@ select.app-field__in {
     padding: var(--app-sp-5) var(--app-margin-laptop) var(--app-sp-6);
     max-inline-size: calc(var(--app-content-max) + var(--app-margin-laptop) * 2);
     margin-inline: auto;
-  }
-  .app-only-p {
-    display: none !important;
   }
   .app-grid {
     grid-template-columns: repeat(12, minmax(0, 1fr));

@@ -210,15 +210,7 @@ describe('the key list on the app system (#15109)', () => {
       [...row.querySelectorAll('[data-cell="ips"], [data-cell="mode"]')].map((cell) => cell.className),
       'the address and mode are spoken, not drawn: the key page shows them',
     ).toEqual(['app-sr', 'app-sr']);
-    expect(
-      [...scope.querySelectorAll('a[href="/uc/safe/api-keys/new"]')].map((a) => [
-        a.textContent,
-        a.closest('.app-only-l, .app-only-p')?.className,
-      ]),
-    ).toEqual([
-      ['Create a key', 'app-link app-only-l'],
-      ['Create a key', 'app-only-p'],
-    ]);
+    expect([...scope.querySelectorAll('a[href="/uc/safe/api-keys/new"]')].map((a) => a.textContent)).toEqual(['Create a key']);
     act(() => buttons(/^Revoke$/, row)[0]!.click());
     const dialog = scope.querySelector('[role="dialog"]')!;
     expect(dialog.querySelector('h2')?.textContent).toBe('Revoke this key');
