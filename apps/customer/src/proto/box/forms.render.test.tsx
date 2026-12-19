@@ -62,6 +62,7 @@ describe('forms and reviews in the box', () => {
     sent.length = 0;
     shakes.mockReset();
     vi.useFakeTimers();
+    vi.setSystemTime(1_700_000_000_000);
     clock = 0;
     Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: shakes });
     vi.stubGlobal('fetch', (url: string) => {
