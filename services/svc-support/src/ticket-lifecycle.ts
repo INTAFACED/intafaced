@@ -1,20 +1,11 @@
-/**
- * Lifecycle facts kept beside the ticket: who it waits on, when the first public reply
- * went out, and the closed request a new one follows. Staff read them; the ticket owner
- * reads the ticket row and never sees `waitingOn`. A ticket with no row has all three empty.
- */
 import type { Sql } from 'postgres';
 import type { SupportTicketLifecycle, SupportWaitingOn } from '@intafaced/contracts';
 
 export interface LifecycleBook {
   get(ticketId: string): Promise<SupportTicketLifecycle>;
-  /** Who the ticket waits on from `at`, or nobody (null). Setting the same side again keeps the first `waitingSince`. */
   setWaiting(ticketId: string, waitingOn: SupportWaitingOn | null, at: string): Promise<void>;
-  /** The first public operator reply. Set once; later calls change nothing. */
   markFirstPublicReply(ticketId: string, at: string): Promise<void>;
-  /** Link a new request to the closed one it follows. Set once. */
   linkFollowUp(ticketId: string, followsTicketId: string, at: string): Promise<void>;
-  /** Of these tickets, the ones waiting on the customer, with the time each began waiting, longest first. */
   awaitingCustomer(ticketIds: readonly string[]): Promise<{ ticketId: string; since: string }[]>;
 }
 
@@ -95,7 +86,6 @@ export class SqlLifecycleBook implements LifecycleBook {
   }
 
   async setWaiting(ticketId: string, waitingOn: SupportWaitingOn | null, at: string): Promise<void> {
-    // Same side again keeps its first waiting_since (the CASE), so a replay or a second reply does not reset the clock.
     await this.sql`
       INSERT INTO support.ticket_lifecycle (ticket_id, waiting_on, waiting_since, updated_at)
       VALUES (${ticketId}, ${waitingOn}, ${waitingOn === null ? null : at}, ${at})

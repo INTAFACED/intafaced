@@ -1,7 +1,3 @@
-//! Slice `card-ops`' card moves at the door (`cards::moves`): the six `ops.*` calls and the TEST merchant's refund, given
-//! the cards slice's dependencies, the bus cashback earned on partner-held spend is announced on, and the automations
-//! slice's round-up as the capture's hook (`onCaptureSettled: (event) => made.autoInvest.applyRoundUp(event)`).
-
 use service_kit::json::Json;
 use service_kit::trpc::TrpcError;
 
@@ -32,13 +28,11 @@ impl BankDoor {
         })
     }
 
-    /// The `ops.*` card moves; `None` for a slice call that is not one.
     pub(super) fn card_moves(&self, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
         self.with_moves(ctx, |m| router::answer(m, ctx))
             .map(|r| r.map(Some).map_err(trpc))
     }
 
-    /// `testPartner.cardRefund` with the TEST partner on.
     pub(super) fn card_refund(&self, ctx: &Ctx<'_>) -> Result<Option<Json>, TrpcError> {
         let user = ctx
             .principal

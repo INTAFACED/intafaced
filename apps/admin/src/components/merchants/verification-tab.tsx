@@ -8,11 +8,6 @@ import { DocumentVerdict, OpenDocument } from './verification-forms';
 
 const TONE: Record<string, ChipTone> = { missing: 'neutral', provided: 'warn', accepted: 'live', rejected: 'danger' };
 
-/**
- * The merchant's business application as compliance reviews it (J-merchant-02 step 3): each document its type asks
- * for, the file to open, and one verdict per file. Verified and Invalid are what the merchant reads; a rejection's
- * reason is shown to them word for word. Deciding the verification itself stays in the two-founder KYB door.
- */
 export function VerificationTab({ result, here }: { result: PayCallResult<KybDocumentReviewView> | undefined; here: string }) {
   if (!result) return null;
   if (result.kind !== 'ok') return <FailureState failure={result} what="The business application" retryHref={here} />;

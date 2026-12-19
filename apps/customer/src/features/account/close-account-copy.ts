@@ -8,7 +8,7 @@ const messages = {
   allClear: 'Nothing is open. You can ask to close your account.',
   stillOpen: 'These need to be cleared first:',
   balancesTitle: 'Balances you still hold',
-  blockBalance: 'Balances still held in {count} places',
+  blockBalance: { one: 'Balances still held in {count} place', other: 'Balances still held in {count} places' },
   blockLoan: 'Open loans: {count}',
   blockEarn: 'Earn positions: {count}',
   blockCard: 'Cards still active or frozen: {count}',
@@ -19,6 +19,9 @@ const messages = {
   blockOffer: 'Open P2P offers: {count}',
   blockTrade: 'P2P trades in progress: {count}',
   blockDispute: 'P2P disputes still open: {count}',
+  blockWithdrawal: 'Withdrawals not finished: {count}',
+  blockScreening: 'Withdrawals still under review: {count}',
+  blockDeposit: 'Deposits not finished: {count}',
   blockOther: 'Something else is still open ({count})',
   confirmTitle: 'Confirm it is you',
   confirmBody: 'Enter the 6-digit code from your authenticator app, or use a passkey.',
@@ -48,4 +51,3 @@ const messages = {
 } as const;
 
 export const closeAccountCopy = defineCopy('account.close', messages);
-export type CloseCopyKey = keyof typeof messages;

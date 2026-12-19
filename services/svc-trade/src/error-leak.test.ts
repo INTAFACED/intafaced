@@ -1,5 +1,5 @@
 import Fastify from 'fastify';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { exchangeErrorSchema } from '@intafaced/exchange-contract';
@@ -12,6 +12,14 @@ import { fakeMarket, registerPublicRest, type PublicRestDeps } from './public-re
 import { createMatchingClient, MatchingUnavailableError, TRADE_QUEUE_UNAVAILABLE } from './spot/matching-client.js';
 import { getNetPosition, postClosePosition } from './spot/matching-close.js';
 import { readQueuePosition } from './spot/queue-position.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'error-leak-test-secret-at-least-32-chars-012345';
 const ALICE = '11111111-1111-4111-8111-111111111111';
@@ -35,7 +43,7 @@ function signedHeaders(scopes = ['trade:read', 'trade:write']): Record<string, s
     scopes,
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   };
   const raw = encodePrincipal(principal);
   return {
@@ -61,7 +69,7 @@ describe('matching upstream error bodies never reach clients', () => {
       'fetch',
       vi.fn(async () => new Response(UPSTREAM_SENTINEL, { status: 500 })),
     );
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
 
     let submitErr: unknown;
     try {
@@ -193,7 +201,7 @@ describe('matching upstream error bodies never reach clients', () => {
         throw new TypeError(TRANSPORT_SENTINEL);
       }),
     );
-    const client = createMatchingClient('http://matching:4005', SECRET);
+    const client = createMatchingClient('http://matching:4005', SECRET, undefined);
 
     let err: unknown;
     try {
@@ -233,7 +241,7 @@ describe('matching upstream error bodies never reach clients', () => {
               l3Queue: (id, limit) => client.l3Queue!(id, limit),
               queueFillWindowSeconds: async () => null,
               tradedThrough: async () => 0n,
-              now: () => new Date(),
+              now: () => new Date(TEST_NOW_MS),
             },
             principal,
             orderId,
@@ -265,18 +273,24 @@ describe('matching upstream error bodies never reach clients', () => {
       },
     });
 
-    await expect(getNetPosition('http://matching:4005', SECRET, MARKET_ID, ALICE)).rejects.toSatisfy(
+    await expect(getNetPosition('http://matching:4005', SECRET, MARKET_ID, ALICE, undefined)).rejects.toSatisfy(
       (e: unknown) =>
         e instanceof MatchingUnavailableError &&
         !e.message.includes(UPSTREAM_SENTINEL) &&
         readUpstreamDetail(e)?.includes(UPSTREAM_SENTINEL) === true,
     );
     await expect(
-      postClosePosition('http://matching:4005', SECRET, MARKET_ID, {
-        orderId: ORDER_ID,
-        accountId: ALICE,
-        lifecycleProof: partial<LifecycleAdmissionProof>({}),
-      }),
+      postClosePosition(
+        'http://matching:4005',
+        SECRET,
+        MARKET_ID,
+        {
+          orderId: ORDER_ID,
+          accountId: ALICE,
+          lifecycleProof: partial<LifecycleAdmissionProof>({}),
+        },
+        undefined,
+      ),
     ).rejects.toSatisfy(
       (e: unknown) =>
         e instanceof MatchingUnavailableError &&
@@ -309,8 +323,8 @@ describe('service error handler keeps database error text out of 500 responses',
       taker_fee_bps: 20,
       price_decimals: 2,
       qty_decimals: 4,
-      created_at: new Date(),
-      updated_at: new Date(),
+      created_at: new Date(TEST_NOW_MS),
+      updated_at: new Date(TEST_NOW_MS),
     };
 
     const booted = await bootTrade(

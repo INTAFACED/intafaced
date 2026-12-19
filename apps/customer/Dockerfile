@@ -1,6 +1,6 @@
 # Sole customer site; build from the repository root, independently of the
 # service/admin image. Only browser assets reach the Nginx runtime stage.
-FROM node:22-bookworm-slim AS build
+FROM node:24-bookworm-slim AS build
 ENV CI=true
 WORKDIR /app
 RUN corepack enable
@@ -13,7 +13,7 @@ COPY apps/customer ./apps/customer
 COPY tooling/scripts/tsc.mjs ./tooling/scripts/tsc.mjs
 # vite.config.ts imports these to start at all.
 COPY tooling/scripts/local-jobs.mjs tooling/scripts/local-jobs.d.mts ./tooling/scripts/
-COPY tooling/vitest/budget.mjs tooling/vitest/budget.d.mts ./tooling/vitest/
+COPY tooling/vitest/budget.mjs tooling/vitest/budget.d.mts tooling/vitest/timed-shard.mjs ./tooling/vitest/
 COPY tooling/ci/test-results-reporter.mjs ./tooling/ci/
 RUN pnpm install --frozen-lockfile --filter '@intafaced/customer...'
 ARG VITE_TEAM_URL

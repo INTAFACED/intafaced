@@ -3,8 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Each room's file: how many requests for it fail before one succeeds, and how many were made. The screens' own
-// loaders (screens.ts) ask for these modules, so the test goes through the same lazy loading the app ships.
 const files = vi.hoisted(() => ({
   markets: { failures: 0, requests: 0 },
   charts: { failures: 0, requests: 0 },
@@ -14,39 +12,11 @@ const room = (file: { failures: number; requests: number }, name: string) => {
   if (file.requests <= file.failures) throw new Error('Unable to preload CSS for /assets/FollowCopies-B2cxzkqf.css');
   return { default: ({ path }: { path: string }) => <h1>{`${name} room at ${path}`}</h1> };
 };
-vi.mock('../screens/trade/markets', () => room(files.markets, 'Markets'));
-vi.mock('../screens/charts', () => room(files.charts, 'Charts'));
-
-vi.mock('../features/session/session', async (original) => {
-  const real = await original<typeof import('../features/session/session')>();
-  const api = {
-    query: () => new Promise(() => undefined),
-    mutate: () => new Promise(() => undefined),
-    call: () => new Promise(() => undefined),
-    canWrite: () => false,
-  };
-  const value = () => ({
-    session: null,
-    userId: null,
-    api,
-    restoring: false,
-    restoreFailed: false,
-    retryRestore: () => undefined,
-    commit: () => undefined,
-    clear: () => undefined,
-    logout: async () => ({ ok: true, data: { ok: true } }),
-    retryLogout: async () => ({ ok: true, data: { ok: true } }),
-    notice: null,
-    subAccountWaiting: false,
-    mode: 'Personal',
-    profiles: { list: [], business: null, select: () => undefined },
-    enterSubAccount: async () => ({ ok: false }),
-    leaveSubAccount: async () => ({ ok: false }),
-  });
-  return { ...real, useSession: () => value() as never, useApi: () => api as never };
-});
+vi.mock('../features/trade/screen/markets', () => room(files.markets, 'Markets'));
+vi.mock('../features/charts/screen', () => room(files.charts, 'Charts'));
 
 import { App } from './App';
+import { TestSessionProvider } from '../features/session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -75,10 +45,26 @@ async function settle(check: () => void) {
 }
 async function open(path: string) {
   history.replaceState(null, '', path);
-  await act(async () => root.render(<App />));
+  await act(async () =>
+    root.render(
+      <TestSessionProvider
+        value={{
+          api: {
+            query: () => new Promise(() => undefined),
+            mutate: () => new Promise(() => undefined),
+            call: () => new Promise(() => undefined),
+            rest: () => new Promise(() => undefined),
+            canWrite: () => false,
+          },
+        }}
+      >
+        <App />
+      </TestSessionProvider>,
+    ),
+  );
 }
-const heading = () => host.querySelector('h1')?.textContent ?? '';
-const menu = () => host.querySelector('nav[aria-label="Main navigation"]');
+const heading = () => host.querySelector('main h1')?.textContent ?? '';
+const menu = () => host.querySelector('[data-system="app"] .app-topbar-l');
 const tryAgain = () => [...host.querySelectorAll('button')].find((button) => button.textContent === 'Try again');
 
 describe('a room whose file fails to load', () => {

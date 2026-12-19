@@ -52,39 +52,6 @@ import {
 } from './explorer/pools.js';
 import { INDEXER_BOOK_DEPTH_UNSET, INDEXER_POSITIONS_LIST_LIMIT_UNSET, isPublishedBookDepth } from './trpc-windows.js';
 
-/**
- * svc-indexer's API — the read path for `apps/web` (§17.5).
- *
- * ── Read the guards
- *
- * EVERY data procedure is `publicJurisdictionProcedure('indexer', 'protocol')`.
- * No login, no KYC tier, no account gate. That is §22 as code:
- * `MODULES.indexer` is `custodial: false` on the `protocol` plane, so
- * `checkAccess` returns `allowed.permissionless` and there is nothing to
- * verify, because there is nothing held. `sovereignty.test.ts` asserts that for
- * every region and every tier rather than trusting the reading.
- *
- * There is no scoped procedure anywhere in this router, and there could not
- * usefully be one. Every fact here is a copy of public chain state: the book,
- * the tape, and a position at an address anyone can already query from any
- * node. Putting an account gate in front of a mirror of public data would not
- * protect a user, it would only make the mirror worse than the original.
- *
- * The calls themselves (path, guard, input, output, named refusals) are svc-indexer's records,
- * `@intafaced/contracts/indexer-procedures`; this file holds only their handlers.
- *
- * ── Money on the wire
- *
- * Decimal strings, always. `formatAmount` is the only thing that renders a
- * price in this file; nothing here constructs a `number` from an amount. A
- * client that wants arithmetic parses the string — it does not get handed a
- * float that already lost the last decimal place.
- */
-
-/**
- * svc-indexer's one reader of its refusals. Every handler already sends a TRPCError whose message is the refusal's copy
- * (`userCopy(code)`), so the code is read back from that copy; the error itself leaves unchanged, and the wire with it.
- */
 const COPY_TO_CODE = new Map(INDEXER_REFUSAL_CODES.map((code) => [userCopy(code), code] as const));
 const indexerRefusal: RefusalOf = (err) => {
   if (!(err instanceof TRPCError)) return undefined;
@@ -111,22 +78,12 @@ function toTrpcError(err: unknown): TRPCError {
   return new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: userCopy('indexer.request_failed'), cause: err });
 }
 
-/**
- * A live look at the chain behind the projection. Produced by
- * `EvmChainSource.probe()`, which never throws — "the chain is down" is an
- * answer a status surface has to render, not an exception it has to catch.
- *
- * `NullChainSource` fills this in too, with `kind: 'null'` and a reason, because
- * "we were never given a chain" is a fact a caller needs as much as "the chain
- * is down" and the two must not render the same.
- */
 export interface ChainProbe {
   readonly kind: 'null' | 'evm';
   readonly rpcUrl: string | null;
   readonly venue: string | null;
   readonly reachable: boolean;
   readonly observedChainId: number | null;
-  /** The chain's own tip. Half of the staleness answer; the cursor is the other. */
   readonly chainHeight: number | null;
   readonly venueDeployed: boolean;
   readonly refusalCode: string | null;
@@ -138,57 +95,21 @@ export interface IndexerRouterDeps {
   readonly indexer: Indexer;
   readonly chainId: number;
   readonly finalityDepth: number;
-  /** Mirrors the `indexer.ingest` kill-switch (§14). */
   readonly ingestEnabled: () => boolean;
-  /** Which `ChainSource` is wired: `'null'` or `'evm'`. */
   readonly chainSource: string;
-  /**
-   * Live probe of the chain, for `status`. Optional so a router can be mounted
-   * without one; when it is absent `status.chain` is `null`, which reads as
-   * "nobody asked" and never as "the chain is fine".
-   */
   readonly chainProbe?: () => Promise<ChainProbe>;
-  /**
-   * Venue + RPC that would feed the projection stream. Blank / zero venue →
-   * `indexer.stream_unwired`. Optional so existing mounts stay honest.
-   */
   readonly venue?: string | null;
   readonly rpcUrl?: string | null;
-  /**
-   * True when this process is presenting as a live production CLOB
-   * (`APP_ENV=prod`). Fixture ABI then refuses data paths.
-   */
   readonly claimLiveClob?: boolean;
-  /** D-explorer-01 block facts + owner list limit. Absent => `indexer.explorer_unwired`. */
   readonly explorer?: ExplorerBlocksSource;
-  /** D-explorer-02 transaction read. Absent => `indexer.explorer_unwired`. */
   readonly txs?: ExplorerTxSource;
-  /** Latest transactions, newest first. Absent => `indexer.explorer_unwired`. */
   readonly txList?: ExplorerTxList;
-  /** D-explorer-03 address transactions and token search. Absent => `indexer.explorer_unwired`. */
   readonly address?: ExplorerAddressSource;
-  /** D-explorer-03 address page: live balance, kind and token balances, internal moves, past balance. Absent => `indexer.explorer_unwired`. */
   readonly addressPage?: AddressPageSource;
-  /** D-explorer-02 the other networks a hash is looked up on, live. Absent or empty => the search names none. */
   readonly searchNetworks?: ReadonlyArray<{ readonly chainId: number; readonly find: FindTx }>;
-  /**
-   * D-explorer-05 pools: the stored reads, and the owner's factory whose pools are listed. Absent => `indexer.explorer_unwired`;
-   * a null factory (blank `INDEXER_POOL_FACTORY_ADDRESS`) => `indexer.pool_factory_unset`.
-   */
   readonly pools?: { readonly reads: ExplorerPoolReads; readonly factory: string | null };
 }
 
-/**
- * A halted projection knows its book is wrong and cannot repair it.
- * A projection whose last sync hit a typed serving-refuse lastError (chain
- * door or startHeight — see `SERVING_REFUSE_CODES`) likewise must not serve
- * prices as current. A `chainSource: 'null'` boot never sets lastError
- * (`NullChainSource` cannot fail) — without this door an empty book / null
- * position would look like a quiet market or a flat holding.
- * `status` and `health` still answer so an operator can see why.
- *
- * Call before published-window 400s: a halt must not look like bad input.
- */
 function assertServing(indexer: Indexer, chainSource: string, venue?: string | null, claimLiveClob = false): void {
   const halt = indexer.halted;
   if (halt) {
@@ -218,10 +139,6 @@ function assertServing(indexer: Indexer, chainSource: string, venue?: string | n
   }
 }
 
-/**
- * A live read of the node failed. The node no longer holding that block's state, or not answering, is said with its own
- * code so the page can name it; it is never a zero balance.
- */
 function nodeReadError(err: unknown): unknown {
   if (err instanceof StateUnavailableError) {
     return new TRPCError({ code: 'PRECONDITION_FAILED', message: userCopy(err.code), cause: err });
@@ -264,7 +181,6 @@ function poolRow(chainId: number, pool: PoolFact): Pool {
   };
 }
 
-/** The pool reads and the owner's factory, or the refusal that names what is missing. */
 function poolsOrRefuse(deps: IndexerRouterDeps): { explorer: ExplorerBlocksSource; reads: ExplorerPoolReads; factory: string } {
   const explorer = explorerOrRefuse(deps);
   if (!deps.pools) {
@@ -297,7 +213,6 @@ export function createIndexerRouter(deps: IndexerRouterDeps) {
           if (!owner.ok) {
             throw new TRPCError({ code: 'BAD_REQUEST', message: userCopy(INDEXER_EXPLORER_LIST_LIMIT_UNSET) });
           }
-          // Owner limit bounds the window: a larger caller limit is clamped, not refused.
           const limit = Math.min(input.limit ?? owner.limit, owner.limit);
           const paged =
             input.chainId === deps.chainId ? await listPage(explorer, { cursor: input.cursor, limit }) : { rows: [], nextCursor: null };
@@ -499,8 +414,6 @@ export function createIndexerRouter(deps: IndexerRouterDeps) {
             if (input.at.height > head.height) return notIndexed(true);
             block = await page.reads.blockAt(input.at.height);
           } else {
-            // A day is read only once a block after its end is indexed: before that, a later block of the day may
-            // still move the balance, and the newest indexed block is not "the end of that day".
             const dayEnd = endOfUtcDay(input.at.date) as Date;
             if (head.blockTime.getTime() < dayEnd.getTime()) return notIndexed(true);
             block = await page.reads.blockBefore(dayEnd);
@@ -543,7 +456,6 @@ export function createIndexerRouter(deps: IndexerRouterDeps) {
             input.chainId === deps.chainId ? await reads.list({ factory, limit, ...(input.cursor ? { cursor: input.cursor } : {}) }) : [];
           const rows = fetched.slice(0, limit);
           const last = rows[rows.length - 1];
-          // Each row's last day of swaps (J-dex-protocol-12 #1: the list shows volume), the window `get` uses.
           const now = new Date();
           const since = new Date(now.getTime() - POOL_WINDOW_SECONDS * 1000);
           const volumes = await Promise.all(rows.map((pool) => reads.volume({ pool: pool.pool, since })));

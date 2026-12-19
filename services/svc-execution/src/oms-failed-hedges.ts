@@ -1,16 +1,8 @@
-/**
- * List failed EMS hedge children on a live TWAP/VWAP/POV parent.
- *
- * Desk dashboard door. Failure is the stored EMS `state` / `commandOutcome`
- * (and venue execution status when present) — no new failure enum. This
- * never invents a fill, never posts ledger, never touches matching, and
- * never auto-repairs. Repair is a separate door.
- */
 import type { ExecutionCommandOutcome } from '@intafaced/exchange-contract';
 import type { EmsOrderEvidence, EmsOrderState, EmsOrderStore } from './oms-ems-store.js';
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 
-export type FailedHedgeChild = {
+type FailedHedgeChild = {
   readonly clientOrderId: string;
   readonly venueId: string;
   readonly symbol: string;
@@ -20,7 +12,7 @@ export type FailedHedgeChild = {
   readonly executionStatus: NonNullable<EmsOrderEvidence['execution']>['status'] | null;
 };
 
-export type OmsFailedHedgesOk = {
+type OmsFailedHedgesOk = {
   readonly ok: true;
   readonly parent: {
     readonly parentClientOrderId: string;
@@ -65,7 +57,6 @@ function originatorOf(parent: ApprovedAlgoParent): string | null {
   return originator || null;
 }
 
-/** Listed failed set — REJECTED / UNWIRED / venue rejected / commandOutcome REFUSED. */
 export function isFailedHedge(row: EmsOrderEvidence): boolean {
   if (row.state === 'REJECTED' || row.state === 'UNWIRED') return true;
   if (row.execution?.status === 'rejected') return true;

@@ -1,15 +1,5 @@
 'use client';
 
-/**
- * Input: a single-line text field for forms. Two kinds. `text` is a normal
- * string input. `decimal` is for money and quantities: the value is a decimal
- * STRING ("0.1", never a number), either mark types the decimal point, text
- * that is not an amount it takes stays as typed, marks the box invalid and says
- * why (the value is "" until it is fixed, never a different number), paste is cleaned and cut down to `precision`, and the
- * arrow keys step by `tick` in exact bigint arithmetic. See input-logic.ts.
- * Inside a Field it takes the label, hint, error, density, required and
- * disabled from it (Base UI wires the label and aria-describedby).
- */
 import * as React from 'react';
 import { CircleAlert } from 'lucide-react';
 import { Input as InputPrimitive } from '@base-ui/react/input';
@@ -35,25 +25,17 @@ type NativeInputProps = Omit<
 
 interface InputCommonProps extends NativeInputProps {
   density?: Density;
-  /** Icon or short text before the value. */
   leading?: React.ReactNode;
-  /** Unit text ("USDT") or an icon after the value. */
   trailing?: React.ReactNode;
-  /** Sets aria-busy and shows a static spinner. The field stays editable. */
   loading?: boolean;
-  /** Draws the error border and sets aria-invalid. A Field with `error` does this for you. */
   invalid?: boolean;
-  /** Where the text sits. Default `start`; the decimal kind defaults to `end`. */
   align?: 'start' | 'end';
-  /** Class for the outer box (the visible field). */
   className?: string;
-  /** Class for the inner <input>. */
   inputClassName?: string;
 }
 
 export interface TextInputProps extends InputCommonProps {
   kind?: 'text';
-  /** Controlled value. Leave out for an uncontrolled input (use `defaultValue`). */
   value?: string;
   defaultValue?: string;
   onValueChange?: (value: string) => void;
@@ -61,25 +43,18 @@ export interface TextInputProps extends InputCommonProps {
 
 export interface DecimalInputProps extends InputCommonProps {
   kind: 'decimal';
-  /** Canonical decimal string with "." and no group separators ("1234.5"); "" when empty. Never a number. */
   value: string;
   onValueChange: (value: string) => void;
-  /** Max decimals. Typing more is refused; pasting more is cut off (down). */
   precision: number;
-  /** The person's decimal mark while typing. Default ".". The value prop stays canonical. */
   decimalSeparator?: DecimalSeparator;
-  /** Step size for ArrowUp/ArrowDown (Shift or PageUp/PageDown: 10 steps). Without it the arrow keys do nothing. */
   tick?: string;
-  /** Lower and upper bound for stepping only (typing is never clamped). Default min "0". */
   min?: string;
   max?: string;
-  /** The words for typed text the box does not take; English by default. */
   refusalWords?: (refused: DecimalRefusal, precision: number) => string;
 }
 
 export type InputProps = TextInputProps | DecimalInputProps;
 
-/** Small ring spinner, static under reduced motion. */
 function Spinner() {
   return (
     <span
@@ -90,11 +65,6 @@ function Spinner() {
   );
 }
 
-/**
- * `kind="text"` (default) or `kind="decimal"` (money-safe, see the file comment).
- * The visible box is `data-slot="input"` and carries `data-density`, `data-kind`,
- * `data-invalid`, `data-disabled`, `data-readonly` and `data-loading`.
- */
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Input(props, ref) {
   const field = useFieldContext();
   const {
@@ -131,7 +101,6 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Inp
   const pendingCaret = React.useRef<number | null>(null);
   React.useImperativeHandle(ref, () => inputRef.current as HTMLInputElement);
 
-  // Put the caret back where the person was typing after a refused or cleaned keystroke.
   React.useLayoutEffect(() => {
     if (pendingCaret.current !== null && inputRef.current) {
       const pos = Math.max(0, Math.min(pendingCaret.current, inputRef.current.value.length));
@@ -140,7 +109,6 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Inp
     }
   });
 
-  // Props that differ by kind. Pulled out so the DOM props below stay free of our own names.
   let kindProps: React.ComponentProps<'input'> & { onValueChange?: undefined };
   if (props.kind === 'decimal') {
     const {
@@ -197,7 +165,6 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Inp
         }
         const next = read.value;
         const shown = kept?.text ?? displayDecimal(next, decimalSeparator);
-        // A cleaned keystroke ("05" is 5) makes the text shorter than typed: keep the caret where it was.
         pendingCaret.current = Math.max(0, caret - (raw.length - shown.length));
         if (next !== value) onValueChange(next);
       },
@@ -304,7 +271,6 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Inp
         )}
       />
       {loading ? <Spinner /> : null}
-      {/* Colour is never the only cue: an invalid box always carries an icon (the Field adds the words). */}
       {invalid ? (
         <CircleAlert data-slot="input-invalid-icon" size={16} strokeWidth={2} aria-hidden="true" className="shrink-0 text-error-text" />
       ) : null}

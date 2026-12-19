@@ -23,13 +23,6 @@ import {
 } from '@/lib/ledger/partner-pay-in-recon-parse';
 import '@/components/desk.css';
 
-/**
- * Treasury: builder-fee recon (J-derivatives-17 #1 to #5). For one period, the builder fees each venue reports on our users'
- * fills against the builder fees the ledger records as earned, fill by fill. Read only: a break is a line for a person,
- * never a posting; a correction is a separate approved ledger action. Each venue also shows what it owes us now (#3), the
- * routed volume against the builder fees with any gap named (#4), and the export of the ledger's builder-fee records for
- * the period (#5). `?from=&to=` (ISO times) choose the period; the page opens on the last 7 days.
- */
 export const dynamic = 'force-dynamic';
 
 const when = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 19)} UTC`;
@@ -58,7 +51,6 @@ const VERDICT_STATE: Readonly<Record<BuilderFeeReconVerdict, string>> = {
   totals_unknown: 'unknown',
 };
 
-/** The venue's own totals for our builder address against the ledger's (J-derivatives-17 #1 #3; OWNER 288 change 1e). */
 function VenueTotals({ venue }: { venue: Extract<BuilderFeeReconVenue, { state: 'read' }> }) {
   const t = venue.venueTotals;
   if (t.state === 'unknown') {

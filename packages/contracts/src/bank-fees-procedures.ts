@@ -1,12 +1,9 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { amountString } from './bank-earn-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `fees.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_FEES_PARTNER = defineProcedure({
   ...base,
@@ -14,7 +11,6 @@ export const BANK_FEES_PARTNER = defineProcedure({
   kind: 'query',
   path: 'fees.partner',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
   input: z.object({ assetId: assetIdSchema.min(1).max(16) }),
   output: z.discriminatedUnion('held', [
     z.object({ held: z.literal(false) }),
@@ -41,8 +37,6 @@ export const BANK_FEES_SCHEDULE_GET = defineProcedure({
   kind: 'query',
   path: 'fees.schedule.get',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     published: z.boolean(),
     entries: z.array(
@@ -55,7 +49,6 @@ export const BANK_FEES_SCHEDULE_GET = defineProcedure({
       }),
     ),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_FEES_ACCOUNT = defineProcedure({
@@ -64,11 +57,8 @@ export const BANK_FEES_ACCOUNT = defineProcedure({
   kind: 'query',
   path: 'fees.account',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     set: z.boolean(),
     lines: z.array(z.object({ id: z.string(), label: z.string(), fee: z.string(), assetId: assetIdSchema })),
   }),
-  samples: [{ verdict: 'accept' }],
 });

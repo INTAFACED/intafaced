@@ -1,27 +1,14 @@
-/**
- * Fields a two-founder pay approval is bound to.
- *
- * `payActionPayloadHash` is the only hasher. Key order is part of the hash:
- * proposal, console, populate and consume must pass these objects, not a
- * hand-built one. A blank reason and an omitted reason are the same stored
- * outcome, so both hash as ''.
- */
 import { payActionPayloadHash } from './action-approval-consume.js';
 
-export const PAY_FRAUD_OPEN_DISPUTE = 'pay.fraud_open_dispute';
-export const PAY_FRAUD_RESOLVE_REVIEW = 'pay.fraud_resolve_review';
-export const PAY_FRAUD_CONTEST_DISPUTE = 'pay.fraud_contest_dispute';
-export const PAY_MERCHANT_PROFILE_REVIEW = 'pay.merchant_profile_review';
-export const PAY_DEPOSIT_CREDIT = 'pay.deposit_credit';
-export const PAY_PSP_SET_PRICING = 'pay.psp_set_pricing';
-export const PAY_PSP_ENABLE_MODE = 'pay.psp_enable_mode';
+const PAY_FRAUD_OPEN_DISPUTE = 'pay.fraud_open_dispute';
+const PAY_FRAUD_RESOLVE_REVIEW = 'pay.fraud_resolve_review';
+const PAY_MERCHANT_PROFILE_REVIEW = 'pay.merchant_profile_review';
 
-export function boundText(value: string | null | undefined): string {
+function boundText(value: string | null | undefined): string {
   return value?.trim() ?? '';
 }
 
-/** Only a strict true changes the payment to disputed. */
-export function boundFlag(value: boolean | null | undefined): string {
+function boundFlag(value: boolean | null | undefined): string {
   return value === true ? 'true' : 'false';
 }
 
@@ -120,7 +107,6 @@ export function pspEnableModeFields(input: { merchantId: string; reason: string 
   };
 }
 
-/** `after` is the JSON of the normalized registry state. Reason is the event text. */
 export function registryChangeFields(input: {
   registry: string;
   key: string;
@@ -137,17 +123,14 @@ export function registryChangeFields(input: {
   };
 }
 
-/** The action a second person's approval must be issued for when a compliance officer releases a screened send. */
 export const PAY_SCREENING_RELEASE = 'pay.screening_release';
 
 export function screeningReleaseFields(input: { subjectKind: string; caseId: string; reason: string }): Record<string, string> {
   return { subjectKind: input.subjectKind, caseId: input.caseId, reason: input.reason };
 }
 
-/** The action a second founder's approval must be issued for when a withdrawal limit is set or raised. */
 export const PAY_WITHDRAWAL_LIMIT_CHANGE = 'pay.withdrawal_limit_change';
 
-/** `after` is `perTx/rolling24h` as canonical decimals, or `clear`. */
 export function withdrawalLimitChangeFields(input: {
   tier: string;
   assetId: string;
@@ -164,10 +147,8 @@ export function withdrawalLimitChangeFields(input: {
   };
 }
 
-/** The action a second founder's approval must be issued for when a business category is added or changed (RC-merchant-08). */
 export const PAY_BUSINESS_CATEGORY_CHANGE = 'pay.business_category_change';
 
-/** `after` is the category's terms as one canonical string (key, label, class, reserve, extra documents). */
 export function businessCategoryChangeFields(input: {
   key: string;
   expectedVersion: string;

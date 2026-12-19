@@ -1,7 +1,3 @@
-// volt-room: /pay/links
-// volt-room: /pay/links/:linkId
-// volt-room: portal:links
-// volt-room: portal:link
 import { useMemo, useState } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { QrCode } from '@intafaced/ui/lit/templates';
@@ -45,13 +41,8 @@ import { w3cCopy } from './copy';
 import { afterWords, fullSnippet, linkState, settleDeactivate, type Link } from './link-model';
 import { PAY_MERCHANT_DEACTIVATE_LINK, PAY_MERCHANT_GET_LINK } from '@intafaced/contracts/pay-merchant-procedures';
 
-/**
- * `/pay/links` and `/pay/links/:linkId` on the record-list template: the business's payment links with their filters,
- * figures and export, or one link's own page. The owner alone reads them.
- */
 export function LinksRoom({ portal, linkId, authority }: { portal: PortalApi; linkId?: string; authority: PayBusinessAuthority | null }) {
   const { access, can } = useMerchantAccess();
-  // Until the business is known (and the person may read links), the template draws its own loading, refusal and role states.
   if (access.status !== 'ready' || !can('owner')) return <RecordListRoom need="owner">{() => ({})}</RecordListRoom>;
   return <LinksPage portal={portal} merchantId={access.merchantId} linkId={linkId} authority={authority} />;
 }
@@ -96,11 +87,9 @@ type LinksViewProps = {
   pay: BusinessPayApi;
   merchantId: string;
   linkId?: string;
-  /** Reads the payments made with a link. Without it (a static preview) that list is left out. */
   portal?: PortalApi;
 };
 
-/** The links page, every region in one column: the same parts the room hands its template. */
 export function LinksView(props: LinksViewProps) {
   const slots = useLinkSlots(props);
   return (
@@ -115,7 +104,6 @@ export function LinksView(props: LinksViewProps) {
   );
 }
 
-/** The regions of the links page for the record-list template: the list with its filters, or one link (`linkId`) alone. */
 function useLinkSlots({ resource, retry, loadedAt, limit, more, pay, merchantId, linkId, portal }: LinksViewProps): RecordListSlots {
   const { t } = w3cCopy.useCopy();
   const [q, setQ] = useUrlParam('q', '');
@@ -313,7 +301,6 @@ type LinkDetailProps = {
   portal?: PortalApi;
   retry: () => void;
 };
-/** One link: its facts, its address, the payments made with it, and the owner's deactivate step. */
 function LinkDetail({ selected, now, pay, merchantId, portal, retry }: LinkDetailProps) {
   const { t } = w3cCopy.useCopy();
   const noWrite = pay.access('pay:write') !== null;
@@ -368,7 +355,6 @@ function LinkDetail({ selected, now, pay, merchantId, portal, retry }: LinkDetai
           items={[
             { at: selected.createdAt, title: t('created') },
             ...(selected.expiresAt && Date.parse(selected.expiresAt) <= now ? [{ at: selected.expiresAt, title: t('expired') }] : []),
-            // The service does not record when a link was switched off, so the page says so rather than guess.
             ...(!selected.active ? [{ title: t('lk_deactivatedEvent') }] : []),
           ]}
         />
@@ -408,10 +394,8 @@ function LinkDetail({ selected, now, pay, merchantId, portal, retry }: LinkDetai
   );
 }
 
-/** Only ordinary web addresses are ever made clickable. */
 const isWebAddress = (value: string) => /^https?:\/\//i.test(value);
 
-/** The checkout address of a payment link, with the three things a merchant does with it: copy it, open it, scan it. */
 function ShareAddress({ url }: { url: string }) {
   const { t } = w3cCopy.useCopy();
   return (
@@ -429,10 +413,6 @@ function ShareAddress({ url }: { url: string }) {
   );
 }
 
-/**
- * A link that is not among the newest 200 the list loads: read it by its own id (`merchant.getLink`), so an older link
- * still opens and can still be deactivated.
- */
 function FetchedLinkDetail({ pay, merchantId, linkId, now, portal, retry }: Omit<LinkDetailProps, 'selected'> & { linkId: string }) {
   const { t } = w3cCopy.useCopy();
   const query = useResource(
@@ -456,11 +436,6 @@ function FetchedLinkDetail({ pay, merchantId, linkId, now, portal, retry }: Omit
   );
 }
 
-/**
- * The deactivate step. If its answer is lost the device keeps the attempt (`link-deactivate:<id>`) and refuses a second
- * one until it is settled. "Check this link" reads the link: inactive means the first attempt worked; still active means
- * it did not, so the old attempt is cleared and the owner can send it again (deactivating twice does no harm).
- */
 function DeactivateLink({
   selected,
   pay,
@@ -480,8 +455,6 @@ function DeactivateLink({
   const [message, setMessage] = useState('');
   const [payerNote, setPayerNote] = useState('');
   const lockId = `${pay.authority?.userId}:link-deactivate:${selected.id}`;
-  // `pending` is this tab's own request still in flight (the button is off, nothing to check yet); `uncertain` is an
-  // attempt whose answer was lost, here or in another tab, and only then is there something to check.
   const attempt = pay.authority ? pay.guard.status(lockId) : undefined;
   const held = Boolean(attempt);
   const uncertain = attempt === 'uncertain';
@@ -539,7 +512,6 @@ function DeactivateLink({
                 ok: false as const,
                 reason: 'error' as const,
                 code: 'portal.local',
-                // Already off (another tab got there first): the service keeps the first deactivation's message, if any.
                 message: t(payerNote.trim() ? 'lk_payerMessageNotKept' : 'deactivateNotConfirmed'),
               }
             : result;
@@ -561,7 +533,6 @@ function DeactivateLink({
   );
 }
 
-/** The payments made through one link, read from the payments list filtered by that link. */
 function LinkPayments({ portal, merchantId, linkId }: { portal: PortalApi; merchantId: string; linkId: string }) {
   const { t } = w3cCopy.useCopy();
   const list = useServerList(
@@ -604,7 +575,6 @@ function LinkPayments({ portal, merchantId, linkId }: { portal: PortalApi; merch
 }
 
 const linkTone = { active: 'done', inactive: 'progress', expired: 'progress', exhausted: 'action', unknown: 'action' } as const;
-/** A soft chip: the word carries the meaning, the colour only backs it up. */
 function LinkChip({ value }: { value: ReturnType<typeof linkState> }) {
   const { t } = w3cCopy.useCopy();
   return (

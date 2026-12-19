@@ -27,11 +27,6 @@ import { opsRoutes } from './routes/ops.js';
 
 export type { QuantRouterDeps } from './routes/core.js';
 
-/**
- * svc-quant's tRPC router: only the composition of its areas.
- * A procedure lives in its area's file under routes/; a new area is a new file there and one line here.
- * router.shape.test.ts keeps this file that way.
- */
 export function createQuantRouter(deps: QuantRouterDeps) {
   const core = createQuantCore(deps);
   return router({

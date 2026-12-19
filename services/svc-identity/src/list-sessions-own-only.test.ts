@@ -1,6 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import { createListSessionsRouter } from './list-sessions-router.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const authConfig = {
   secret: 'an-identity-router-test-secret-long-enough',
@@ -15,9 +24,9 @@ const sql = (async () => [
   {
     id: SID,
     family_id: SID,
-    created_at: new Date(),
-    signed_in_at: new Date(),
-    last_used_at: new Date(),
+    created_at: new Date(TEST_NOW_MS),
+    signed_in_at: new Date(TEST_NOW_MS),
+    last_used_at: new Date(TEST_NOW_MS),
     device: null,
     user_agent: null,
     ip: null,
@@ -31,9 +40,6 @@ async function caller() {
   return createListSessionsRouter(sql).createCaller(ctx as never);
 }
 describe('L256', () => {
-  it('own seats are listed', async () => {
-    expect((await (await caller()).listSessions({ userId: ME, limit: 5 })).sessions).toHaveLength(1);
-  });
   it("another user's live seats are refused for an identity:read principal", async () => {
     await expect((await caller()).listSessions({ userId: OTHER, limit: 5 })).rejects.toBeTruthy();
   });

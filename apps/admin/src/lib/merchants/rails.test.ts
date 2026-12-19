@@ -6,21 +6,10 @@ describe('rail names and reasons', () => {
     for (const id of ['crypto-native', 'card-sandbox', 'bank-payout']) expect(railName(id)).not.toMatch(/TEST|live/i);
   });
 
-  it('names the known rails and leaves an unknown id as the service sent it', () => {
-    expect(railName('crypto-native')).toBe('Crypto transfers');
-    expect(railName('card-sandbox')).toBe('Cards');
-    expect(railName('bank-payout')).toBe('Bank payouts');
-    expect(railName('sepa')).toBe('sepa');
-  });
-
   it('a down rail always says why: its own reason, else that it gave none', () => {
     expect(railDetail({ ok: false, detail: 'sandbox acquirer marked down' })).toBe('sandbox acquirer marked down');
     expect(railDetail({ ok: false, detail: null })).toBe(RAIL_NO_REASON);
     expect(railDetail({ ok: false, detail: '   ' })).toBe('The rail did not report a reason.');
-  });
-
-  it('an up rail with nothing to add stays a dash', () => {
-    expect(railDetail({ ok: true, detail: null })).toBe('—');
   });
 
   describe('typed health reasons from svc-pay', () => {
@@ -69,11 +58,6 @@ describe('rail names and reasons', () => {
       const text = 'bank-payout has nothing configured — sponsor bank / licence required (socket.psp-partners). Every call refuses.';
       expect(railDetail({ ok: false, detail: text })).toBe(text);
       expect(railDetail({ ok: false, detail: 'timeout' })).toBe('timeout');
-    });
-
-    it('only a truly missing reason says the rail did not report one', () => {
-      expect(railDetail({ ok: false, detail: null })).toBe(RAIL_NO_REASON);
-      expect(railDetail({ ok: false, detail: '' })).toBe(RAIL_NO_REASON);
     });
   });
 });

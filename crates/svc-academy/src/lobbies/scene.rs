@@ -1,22 +1,12 @@
-//! The 2D spatial scene (§8.3, `spatial/scene.ts`, `edit-policy.ts`, `scene-state.ts`): Scene v1's closed schema, its
-//! size budget, its fingerprint, the concurrent host-edit policy and the durable-state reading.
-//!
-//! The schema runs on the kit's zod engine (`service_kit::schema`) from the tree below, which is `sceneV1Schema` part
-//! for part; `tests/lobbies_parity.rs` holds it to zod's own verdicts and messages (`scripts/record-lobbies.mjs`). A
-//! scene is a [`Value`] as zod's output holds it: unknown keys of the inner objects stripped, keys in schema order.
-
 use std::sync::OnceLock;
 
 use service_kit::json::{self, Json};
 use service_kit::schema::{Outcome, Refiner, Schema, Value};
 use sha2::{Digest, Sha256};
 
-/// `SCENE_MAX_BYTES`: the UTF-8 bytes of `JSON.stringify(scene)`.
 pub const SCENE_MAX_BYTES: usize = 64 * 1024;
-/// `SCENE_VERSION`.
 pub const SCENE_VERSION: i64 = 1;
 
-/// `sceneV1Schema` (strict at the top, stripping inside), as the zod engine's tree.
 const SCENE_TREE: &str = r#"{"nodes":[
 {"t":"object","catchall":"strict","shape":[["version",1],["stage",2],["avatars",3],["props",4]]},
 {"t":"literal","values":[1]},
@@ -37,7 +27,6 @@ const SCENE_TREE: &str = r#"{"nodes":[
 {"t":"object","shape":[["id",11],["kind",11],["position",12],["rotation",13]]}
 ]}"#;
 
-/// The scene tree has no refines.
 pub struct NoRefines;
 
 impl Refiner for NoRefines {
@@ -56,7 +45,6 @@ fn tree() -> Result<&'static Schema, String> {
     .map_err(Clone::clone)
 }
 
-/// Why a scene was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Bad {
     Invalid,
@@ -72,14 +60,12 @@ impl Bad {
     }
 }
 
-/// `ParseSceneResult`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Parsed {
     Ok(Value),
     Err { reason: Bad, message: String },
 }
 
-/// `JSON.stringify(input ?? null)`.
 pub fn stringify(input: &Value) -> String {
     match input {
         Value::Undefined => "null".to_owned(),
@@ -89,7 +75,6 @@ pub fn stringify(input: &Value) -> String {
     }
 }
 
-/// `parseScene`: the size budget first, then the schema; zod's messages joined with `; `.
 pub fn parse_scene(input: &Value) -> Parsed {
     let bytes = stringify(input).len();
     if bytes > SCENE_MAX_BYTES {
@@ -123,12 +108,10 @@ pub fn parse_scene(input: &Value) -> Parsed {
     }
 }
 
-/// `emptyScene()`: `{ version: 1 }`.
 pub fn empty_scene() -> Value {
     Value::Object(vec![("version".to_owned(), Value::Number(1.0))])
 }
 
-/// The stored scene's parse, or the empty scene when it does not read (the historic `{}` default).
 pub fn readable_or_empty(stored: &Value) -> Value {
     match parse_scene(stored) {
         Parsed::Ok(s) => s,
@@ -136,7 +119,6 @@ pub fn readable_or_empty(stored: &Value) -> Value {
     }
 }
 
-/// `assertScene`: the scene, or `academy.scene_invalid` with the parse's message.
 pub fn assert_scene(input: &Value) -> Result<Value, crate::errors::AcademyError> {
     match parse_scene(input) {
         Parsed::Ok(s) => Ok(s),
@@ -147,7 +129,6 @@ pub fn assert_scene(input: &Value) -> Result<Value, crate::errors::AcademyError>
     }
 }
 
-/// `sceneFingerprint`: sha256 hex of `JSON.stringify(scene)`.
 pub fn fingerprint(scene: &Value) -> String {
     Sha256::digest(stringify(scene).as_bytes())
         .iter()
@@ -159,26 +140,21 @@ fn list_len(scene: &Value, key: &str) -> usize {
     scene.get(key).as_array().map_or(0, <[Value]>::len)
 }
 
-/// `scene.stage != null`.
 fn has_stage(scene: &Value) -> bool {
     !matches!(scene.get("stage"), Value::Undefined | Value::Null)
 }
 
-/// `sceneRequiresHostFingerprint`: the server scene has a stage, an avatar or a prop.
 pub fn requires_host_fingerprint(scene: &Value) -> bool {
     has_stage(scene) || list_len(scene, "avatars") > 0 || list_len(scene, "props") > 0
 }
 
-/// `hasExpectedFingerprint`: a token that is not blank after JavaScript's trim.
 pub fn has_expected_fingerprint(token: Option<&str>) -> bool {
     token.is_some_and(|t| !service_kit::schema::js_trim(t).is_empty())
 }
 
-/// `HostSceneWriteRefuseName`.
 pub const FINGERPRINT_MISMATCH: &str = "fingerprint_mismatch";
 pub const FINGERPRINT_REQUIRED: &str = "fingerprint_required";
 
-/// `HostSceneWriteResult`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Write {
     Ok { scene: Value, fingerprint: String },
@@ -213,8 +189,6 @@ fn presence_collision(scene: &Value) -> Option<String> {
     None
 }
 
-/// `decideHostSceneWrite`: a fingerprint is required on a non-empty scene, a given one must match, then the schema
-/// and size, then the presence invariant. Never a merge.
 pub fn decide_host_scene_write(current: &Value, next: &Value, expected: Option<&str>) -> Write {
     let token = expected
         .filter(|t| has_expected_fingerprint(Some(t)))
@@ -246,7 +220,6 @@ pub fn decide_host_scene_write(current: &Value, next: &Value, expected: Option<&
     Write::Ok { scene, fingerprint }
 }
 
-/// `hostSceneWriteRefuseName`.
 pub fn refuse_name(result: &Write) -> Option<&'static str> {
     match result {
         Write::Conflict { name, .. } => Some(name),
@@ -254,19 +227,13 @@ pub fn refuse_name(result: &Write) -> Option<&'static str> {
     }
 }
 
-// ── Durable state (`scene-state.ts`) ───────────────────────────────────────────────────────────────────────────────
-
-/// `SCENE_EMPTY_REFUSE`.
 pub const SCENE_EMPTY_REFUSE: &str = "academy.scene_empty";
 
-/// `SceneStateResult`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum State {
     Ok {
         scene: Value,
-        /// `empty` or `populated`.
         occupancy: &'static str,
-        /// `stored` or `empty_default`.
         source: &'static str,
     },
     Err {
@@ -275,7 +242,6 @@ pub enum State {
     },
 }
 
-/// `isDurableSceneEmpty`.
 pub fn is_durable_scene_empty(scene: &Value) -> bool {
     !has_stage(scene) && list_len(scene, "avatars") == 0 && list_len(scene, "props") == 0
 }
@@ -300,12 +266,10 @@ fn from_parse(input: &Value, source: &'static str) -> State {
     }
 }
 
-/// `persistSceneState`.
 pub fn persist_scene_state(input: &Value) -> State {
     from_parse(input, "stored")
 }
 
-/// `loadSceneState`: missing, null or `{}` is the honest empty scene; anything else must read.
 pub fn load_scene_state(stored: &Value) -> State {
     let blank = match stored {
         Value::Undefined | Value::Null => true,
@@ -318,7 +282,6 @@ pub fn load_scene_state(stored: &Value) -> State {
     from_parse(stored, "stored")
 }
 
-/// `requirePopulatedScene`: the scene, or the named refusal's message.
 pub fn require_populated_scene(scene: &Value) -> Result<&Value, &'static str> {
     if is_durable_scene_empty(scene) {
         Err("scene is empty — no stage, avatars, or props; refuse fake room")
@@ -327,20 +290,15 @@ pub fn require_populated_scene(scene: &Value) -> Result<&Value, &'static str> {
     }
 }
 
-// ── The L3 cards (`scene.ts`) ─────────────────────────────────────────────────────────────────────────────────────
-
-/// `sceneByteSize`.
 pub fn byte_size(input: &Value) -> usize {
     stringify(input).len()
 }
 
-/// `sceneWithinSizeBudget`.
 pub fn within_size_budget(input: &Value) -> bool {
     let n = byte_size(input);
     n > 0 && n <= SCENE_MAX_BYTES
 }
 
-/// `sceneAvatarCount`, `scenePropCount`.
 pub fn avatar_count(scene: &Value) -> usize {
     list_len(scene, "avatars")
 }
@@ -348,7 +306,6 @@ pub fn prop_count(scene: &Value) -> usize {
     list_len(scene, "props")
 }
 
-/// `sceneStatusLine`.
 pub fn status_line(scene: &Value) -> String {
     format!(
         "v={} avatars={} props={} bytes={}",
@@ -359,7 +316,6 @@ pub fn status_line(scene: &Value) -> String {
     )
 }
 
-/// `sceneStatusLineDetailed`.
 pub fn status_line_detailed(scene: &Value) -> String {
     format!(
         "{} stage={} ok={}",
@@ -369,7 +325,6 @@ pub fn status_line_detailed(scene: &Value) -> String {
     )
 }
 
-/// `parseSceneStatusLine`: `^v=(\d+) avatars=(\d+) props=(\d+) bytes=(\d+)$` after a trim.
 pub fn parse_status_line(line: &str) -> Option<[u64; 4]> {
     let parts: Vec<&str> = service_kit::schema::js_trim(line).split(' ').collect();
     let [v, a, p, b] = parts.as_slice() else {
@@ -387,7 +342,6 @@ pub fn parse_status_line(line: &str) -> Option<[u64; 4]> {
     ])
 }
 
-/// `sceneExportHeader`, `sceneExportLine`, `sceneExportText`.
 pub fn export_header() -> &'static str {
     "version,avatars,props,bytes,hasStage"
 }
@@ -405,15 +359,12 @@ pub fn export_text(scene: &Value) -> String {
     format!("{}\n{}", export_header(), export_line(scene))
 }
 
-/// `SCENE_NAVIGABLE_SHELL_RESIDUAL`.
 pub const SCENE_NAVIGABLE_SHELL_RESIDUAL: &str = "TRK-academy.spatial — navigable shell is Canvas.vue; VR client residual (socket.vr-client); do not invent a finished VR product";
 
-/// `sceneNavigableShellIsResidual`.
 pub fn navigable_shell_is_residual(residual: &str) -> bool {
     residual.contains("VR") && residual.contains("residual") && residual.contains("do not invent")
 }
 
-/// A scene as the wire carries it.
 pub fn to_json(scene: &Value) -> Json {
     scene.to_json().unwrap_or(Json::Null)
 }

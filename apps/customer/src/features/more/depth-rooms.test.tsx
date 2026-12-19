@@ -1,11 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { asAssetId } from '@intafaced/contracts/asset-id';
-import { Campaigns } from './Campaigns';
 import { LaunchJourney, LaunchParticipation } from './LaunchRooms';
 import { MiningRooms, RewardsView, SharesView, WorkersView } from './MiningRooms';
 import type { Resource } from '../../shared/resource';
 import type { MiningHealth } from './mining-journey';
+import { TestSessionProvider } from '../session';
 
 const ready = (data: MiningHealth): { resource: Resource<MiningHealth>; reload: () => void } => ({
   resource: { status: 'ready', data },
@@ -18,43 +18,23 @@ const health: MiningHealth = {
   pg: { status: 'absent', code: 'mining.pg_unavailable' },
   jobs: [],
 };
-
-// Server rendering has no browser store; read the stored preferences once.
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-
-// The signed-out overview inside Campaigns reads the session.
-vi.mock('../session', async (original) => {
-  const real = await original<typeof import('../session')>();
-  const api = { query: () => new Promise(() => undefined), canWrite: () => true };
-  return {
-    ...real,
-    useSession: () => ({ session: null }) as ReturnType<typeof real.useSession>,
-    useApi: () => api as never,
-  };
-});
+const pendingApi = { query: () => new Promise(() => undefined), canWrite: () => true };
+const renderMarkup = (node: React.ReactNode) =>
+  renderToStaticMarkup(<TestSessionProvider value={{ session: null, userId: null, api: pendingApi }}>{node}</TestSessionProvider>);
 
 describe('rooms with no backing service', () => {
-  it('Campaigns opens on the catalogue reading the published campaigns, not on an empty list', () => {
-    const html = renderToStaticMarkup(<Campaigns />);
-    expect(html).toContain('Reading the published campaigns');
-    expect(html).not.toContain('No campaign can be listed');
-    expect(html).not.toContain('Coming soon');
-  });
   it('Launch lays out seven issuer steps and blocks all but the check and the draft', () => {
-    const html = renderToStaticMarkup(<LaunchJourney onTab={() => undefined} />);
+    const html = renderMarkup(<LaunchJourney onTab={() => undefined} />);
     expect((html.match(/depth-step depth-step--/g) ?? []).length).toBe(7);
     expect((html.match(/depth-step--blocked/g) ?? []).length).toBe(5);
     expect(html).toContain('Blocked: issuance is on hold');
   });
   it('Launch participation reads as unavailable, not zero', () => {
-    const html = renderToStaticMarkup(<LaunchParticipation />);
+    const html = renderMarkup(<LaunchParticipation />);
     expect(html).toContain('Unavailable, not zero');
   });
   it('Mining overview shows the pool reading, blocks worker registration and points the other steps to their reads', () => {
-    const html = renderToStaticMarkup(<MiningRooms room="Overview" health={ready(health)} />);
+    const html = renderMarkup(<MiningRooms room="Overview" health={ready(health)} />);
     expect(html).toContain('connections is not configured');
     expect((html.match(/depth-step--blocked/g) ?? []).length).toBe(1);
     expect((html.match(/depth-step--info/g) ?? []).length).toBe(3);
@@ -62,10 +42,10 @@ describe('rooms with no backing service', () => {
   });
   it('Mining rooms say they are loading, not zero, until the pool answers', () => {
     for (const room of ['Workers', 'Shares', 'Rewards'] as const) {
-      const html = renderToStaticMarkup(<MiningRooms room={room} health={ready(health)} />);
+      const html = renderMarkup(<MiningRooms room={room} health={ready(health)} />);
       expect(html).not.toContain('No records');
     }
-    expect(renderToStaticMarkup(<MiningRooms room="Workers" health={ready(health)} />)).toContain('disabled=""');
+    expect(renderMarkup(<MiningRooms room="Workers" health={ready(health)} />)).toContain('disabled=""');
   });
   it('Mining workers list what the pool returns, with exact weight and no hashrate unit', () => {
     const read = {
@@ -101,13 +81,12 @@ describe('rooms with no backing service', () => {
       },
       reload: () => undefined,
     };
-    const html = renderToStaticMarkup(<WorkersView read={read} minutes={60} onMinutes={() => undefined} />);
+    const html = renderMarkup(<WorkersView read={read} minutes={60} onMinutes={() => undefined} />);
     expect(html).toContain('rig-a');
     expect(html).toContain('12,345,678,901,234,567,890');
     expect(html).toContain('No accepted shares in this window');
     expect(html).not.toMatch(/H\/s|hashes per second\b(?!,)/);
     expect(html).not.toContain('no_shares_in_window');
-    // Opens /mining/workers and sets a minimum difficulty: the set minimum, "Automatic" where none, and a blank default says so.
     expect(html).toMatch(/<td class="lt-num">512<\/td>/);
     expect(html).toMatch(/<td class="lt-num">Automatic<\/td>/);
     expect(html).toContain('The pool has no published default difficulty.');
@@ -116,7 +95,6 @@ describe('rooms with no backing service', () => {
     expect(html).not.toContain('First page');
     expect(html).toContain('Minimum difficulty');
     expect(html).toContain('does not apply it to the jobs it sends');
-    // Each rig shows its mode, and the room offers Pooled or Solo by rig name.
     expect(html).toMatch(/<td lang="und">rig-a<\/td><td>Pooled<\/td>/);
     expect(html).toMatch(/<td lang="und">rig-b<\/td><td>Solo<\/td>/);
     expect(html).toContain('Pooled or solo');
@@ -147,7 +125,7 @@ describe('rooms with no backing service', () => {
       },
       reload: () => undefined,
     };
-    const published = renderToStaticMarkup(
+    const published = renderMarkup(
       <WorkersView
         read={read}
         minutes={60}
@@ -157,11 +135,11 @@ describe('rooms with no backing service', () => {
       />,
     );
     expect(published).toContain(
-      'TEST testnet proof of work: 8×8 matrix multiplication, at least 8 leading zero bits. Testnet shares earn no credit.',
+      'Sandbox proof of work: 8×8 matrix multiplication, at least 8 leading zero bits. Testnet shares earn no credit.',
     );
     expect(published).toContain('It is not the token’s live proof of work, and it is not audited.');
     expect(published).toMatch(/data-testid="mining-solo-credit" data-code="mining.emission_unpublished"/);
-    const blank = renderToStaticMarkup(
+    const blank = renderMarkup(
       <WorkersView
         read={read}
         minutes={60}
@@ -170,7 +148,7 @@ describe('rooms with no backing service', () => {
       />,
     );
     expect(blank).toMatch(/data-testid="mining-pow-unset" data-code="mining.pow_spec_unset"/);
-    expect(blank).not.toContain('TEST testnet');
+    expect(blank).not.toContain('Sandbox proof of work');
   });
   it('Mining workers show a published default difficulty, a refused one by name, and paging back', () => {
     const data = (
@@ -190,38 +168,21 @@ describe('rooms with no backing service', () => {
       },
       reload: () => undefined,
     });
-    const set = renderToStaticMarkup(<WorkersView read={data('1024', null)} minutes={60} onMinutes={() => undefined} paged />);
+    const set = renderMarkup(<WorkersView read={data('1024', null)} minutes={60} onMinutes={() => undefined} paged />);
     expect(set).toContain('Default difficulty for a worker with no minimum: 1024');
     expect(set).toContain('First page');
     expect(set).not.toContain('Next page');
-    const invalid = renderToStaticMarkup(
+    const invalid = renderMarkup(
       <WorkersView read={data(null, 'mining.default_difficulty_invalid')} minutes={60} onMinutes={() => undefined} />,
     );
     expect(invalid).toContain('not a whole number, so none is shown');
     expect(invalid).not.toContain('The pool has no published default difficulty.');
     expect(invalid).not.toContain('Default difficulty for a worker with no minimum');
-    const none = renderToStaticMarkup(
+    const none = renderMarkup(
       <WorkersView read={data(null, 'mining.default_difficulty_unset')} minutes={60} onMinutes={() => undefined} filter="zzz" />,
     );
     expect(none).toContain('No worker name matches this filter');
     expect(none).not.toContain('You have no workers yet');
-  });
-  it('Mining workers say so when the pool lists none', () => {
-    const read = {
-      resource: {
-        status: 'ready' as const,
-        data: {
-          asOf: '2026-10-18T03:00:00.000Z',
-          windowMinutes: 60,
-          workers: [],
-          defaultDifficulty: null,
-          defaultDifficultyReason: 'mining.default_difficulty_unset' as const,
-          nextCursor: null,
-        },
-      },
-      reload: () => undefined,
-    };
-    expect(renderToStaticMarkup(<WorkersView read={read} minutes={60} onMinutes={() => undefined} />)).toContain('You have no workers yet');
   });
   it('Mining shares add the windows exactly and number them instead of printing ids', () => {
     const read = {
@@ -237,7 +198,7 @@ describe('rooms with no backing service', () => {
       },
       reload: () => undefined,
     };
-    const html = renderToStaticMarkup(<SharesView read={read} />);
+    const html = renderMarkup(<SharesView read={read} />);
     expect(html).toContain('9,007,199,254,741,000');
     expect(html).toContain('Counted window 1');
     expect(html).toContain('Counted window 2');
@@ -245,7 +206,7 @@ describe('rooms with no backing service', () => {
   });
   it('Mining rewards show the fee, window size, an estimate labelled as one, and paid credits', () => {
     const ok = <T,>(data: T) => ({ resource: { status: 'ready' as const, data }, reload: () => undefined });
-    const html = renderToStaticMarkup(
+    const html = renderMarkup(
       <RewardsView
         terms={ok({ feeBps: 150, feeReason: null, windowSize: 1000, windowSizeReason: null })}
         pending={ok({
@@ -301,7 +262,7 @@ describe('rooms with no backing service', () => {
       ledgerReason,
     });
     const view = (payouts: ReturnType<typeof row>[]) =>
-      renderToStaticMarkup(
+      renderMarkup(
         <RewardsView
           terms={ok({ feeBps: 150, feeReason: null, windowSize: 1000, windowSizeReason: null })}
           pending={ok({ asOf: '2026-10-18T03:00:00.000Z', windows: [] })}
@@ -327,7 +288,7 @@ describe('rooms with no backing service', () => {
       },
       reload: () => undefined,
     };
-    const html = renderToStaticMarkup(<RewardsView terms={failed} pending={failed} payouts={failed} />);
+    const html = renderMarkup(<RewardsView terms={failed} pending={failed} payouts={failed} />);
     expect(html).toContain('This account cannot read that.');
     expect(html).not.toContain('Paid to you</dt><dd>0');
   });

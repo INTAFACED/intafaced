@@ -1,7 +1,6 @@
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { MiningError } from './errors.js';
 
-/** Exact decimal for an integer weight. No float, no 18-decimal money scale. */
 export function canonicalWeight(raw: string): string {
   const trimmed = raw.trim();
   if (!/^\d+(\.\d+)?$/.test(trimmed)) {
@@ -14,7 +13,6 @@ export function canonicalWeight(raw: string): string {
   return BigInt(whole ?? '0').toString();
 }
 
-/** Ledger money canonical form. Rewards and estimates only. */
 export function canonicalMoney(raw: string): string {
   return formatAmount(parseAmount(raw.trim()));
 }

@@ -10,7 +10,6 @@ import { BLOCKERS } from '@/lib/trade-ops/blockers';
 import { readEffectiveFees, readMarkets } from '@/lib/trade-ops/reads';
 import { FUTURES_NOTE } from '@/lib/trade-ops/risk-limits-model';
 
-/** Risk limits room: the market rules the desk can read, the operator limits svc-trade enforces (read and change with a two-person approval), and a built (blocked) edit form for market rules. */
 export const dynamic = 'force-dynamic';
 
 export default async function RiskLimitsPage() {

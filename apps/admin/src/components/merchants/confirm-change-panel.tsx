@@ -18,12 +18,6 @@ import { StateBlock } from './ui';
 
 type Done = { kind: 'confirmed' | 'declined' | 'mismatch' | 'unverifiable' | 'conflict' | 'other'; result: MerchantControlChangeResult };
 
-/**
- * Step 2 of two founders, on the SECOND founder's screen. They paste the request the first founder copied and
- * read it in words. Because the service has no read for a pending change, what they read here is the
- * pasted text, not a record from the service: the panel says so, and after a confirm it compares what the
- * service now holds with what was shown. The service itself refuses the founder who submitted.
- */
 export function ConfirmChangePanel({
   merchantId,
   tiers,
@@ -31,7 +25,6 @@ export function ConfirmChangePanel({
 }: {
   merchantId: string;
   tiers: readonly TierView[];
-  /** This merchant's controls as this page loaded them: what the after-confirm check compares the result against. */
   before: MerchantControlProfile;
 }) {
   const [text, setText] = useState('');
@@ -68,7 +61,6 @@ export function ConfirmChangePanel({
       if (verifyConfirmResult({ handoff: parsed, pageMerchantId: merchantId, before, tiers, result })) {
         return setDone({ kind: 'confirmed', result });
       }
-      // Before calling this an incident: if a tier this check relies on was edited since the page loaded it, the expectation is stale.
       const fresh = await postControl({ action: 'tiers' });
       const stale = fresh.ok && fresh.tiers ? relevantTiersChanged(parsed, before, tiers, fresh.tiers) : false;
       return setDone({ kind: stale ? 'unverifiable' : 'mismatch', result });
@@ -99,7 +91,7 @@ export function ConfirmChangePanel({
   );
 }
 
-export function ConfirmChangeView({
+function ConfirmChangeView({
   merchantId,
   tiers,
   text,
@@ -119,7 +111,6 @@ export function ConfirmChangeView({
   text: string;
   onText?: (v: string) => void;
   parsed: Handoff | null;
-  /** The version this merchant's controls are at now, when it is not the one the request was made on. */
   stale?: string | null;
   reason: string;
   onReason?: (v: string) => void;

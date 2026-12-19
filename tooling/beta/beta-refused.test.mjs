@@ -20,7 +20,6 @@ const refusedRound = (sha) => ({
 });
 const goodRound = (sha) => ({ state: 'up', sha, at: '2026-11-29T14:00:00.000Z' });
 
-/** A fake gh that records each call and numbers new issues from 900. */
 function fakeGh() {
   const calls = [];
   let next = 900;
@@ -38,7 +37,6 @@ test('#11417: a refused round opens one bug+beta issue, a later refused main com
   const file = refusedIssuePath(dir);
   const gh = fakeGh();
 
-  // The first refused round opens the issue, naming the refused main, the reason and the check's finding.
   assert.deepEqual(refusedPass({ status: refusedRound(BAD1), file, deps: gh }), [
     'refused issue: main f48cf29fe refused, stuck on 51b9326f6: issue #900',
   ]);
@@ -51,9 +49,7 @@ test('#11417: a refused round opens one bug+beta issue, a later refused main com
   assert.ok(opened[0][2].startsWith(marker(`main-refused:${GOOD}`)));
   assert.ok(opened[0][2].includes(FINDING));
 
-  // The same refusal read again (the next round, nothing moved) does nothing.
   assert.deepEqual(refusedPass({ status: refusedRound(BAD1), file, deps: gh }), []);
-  // A later main refused while still stuck on the same commit: one comment on the same issue, never a second issue.
   assert.deepEqual(refusedPass({ status: refusedRound(BAD2), file, deps: gh }), [
     'refused issue: main 7d64cbc97 refused too, commented on #900',
   ]);
@@ -64,9 +60,7 @@ test('#11417: a refused round opens one bug+beta issue, a later refused main com
     [[900, true]],
   );
 
-  // Main moved past the refused commit but no move was due yet: still on the stuck commit, so the issue stays open.
   assert.deepEqual(refusedPass({ status: goodRound(GOOD), file, deps: gh }), []);
-  // Up on a later main with nothing refused: closed once, and the record is gone.
   assert.deepEqual(refusedPass({ status: goodRound(LATER), file, deps: gh }), ['refused issue: #900 closed, the beta is no longer stuck']);
   assert.deepEqual(
     gh.calls.filter(([k]) => k === 'close').map(([, n]) => n),
@@ -76,7 +70,6 @@ test('#11417: a refused round opens one bug+beta issue, a later refused main com
   assert.deepEqual(refusedPass({ status: goodRound(LATER), file, deps: gh }), []);
   assert.equal(gh.calls.filter(([k]) => k === 'close').length, 1);
 
-  // A new streak, stuck on the later commit, is its own issue.
   assert.deepEqual(refusedPass({ status: { ...refusedRound(BAD2), sha: LATER }, file, deps: gh }), [
     'refused issue: main 7d64cbc97 refused, stuck on 012345678: issue #901',
   ]);

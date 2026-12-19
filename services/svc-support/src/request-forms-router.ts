@@ -24,12 +24,8 @@ import { RequestFormError, type RequestForms } from './request-forms.js';
 import { requireSupportOps, type SupportService } from './support-service.js';
 import { userCopy } from './user-copy.js';
 
-/**
- * Request forms per type (SP-tickets-03). `requestForms` is what a signed-in person reads to draw the request form.
- * `requestFormsAll`, `defineRequestField` and `defineRequestForm` are the desk's: a support lead writes with a
- * second-person identity action approval (until `support:admin` exists). `ticketFieldValues` reads a request's answers
- * with the same owner-or-operator rule as `get`.
- */
+const inlineSchema1 = z.object({ ticketId: z.string().guid() });
+
 export function requestFormProcedures(
   forms: RequestForms,
   support: Pick<SupportService, 'listStaff' | 'getTicket'>,
@@ -88,10 +84,9 @@ export function requestFormProcedures(
       }),
 
     ticketFieldValues: scopedProcedure('support:read')
-      .input(z.object({ ticketId: z.string().guid() }))
+      .input(inlineSchema1)
       .output(supportTicketFieldValuesSchema.nullable())
       .query(async ({ ctx, input }) => {
-        // Visible exactly when the request is: someone else's request reads as not found.
         try {
           await support.getTicket({
             userId: ctx.principal!.userId,
@@ -121,7 +116,6 @@ const HTTP: Record<string, TRPCError['code']> = {
   'support.form_definition_invalid': 'BAD_REQUEST',
 };
 
-/** A form refusal keeps its own code on the wire (`data.cause.code`), so the customer can name it. */
 export function mapRequestForm(err: unknown): TRPCError {
   if (err instanceof TRPCError) return err;
   if (err instanceof RequestFormError)

@@ -4,13 +4,6 @@ import type { DeskView } from '@/lib/ops-desk/types';
 import './desk.css';
 import { formatAsOf } from '@/lib/as-of';
 
-/**
- * The named blockers in front of each Protocol action, worked out from the reads on this desk.
- *
- * A source that could not be loaded is named with the time it was tried, and counts as a blocker: nothing here is ever
- * shown as clear because a read failed. The network line is a label for the chain id a service reported; it is never
- * INTACHAIN and never audited.
- */
 export function ProtocolBlockers({ view }: { view: DeskView | null }) {
   const facts = factsFrom(view);
   const label = networkLabel(facts.chain.status === 'ok' ? facts.chain.data.configuredChainId : null);

@@ -1,30 +1,15 @@
-//! What `index.ts` does before it serves, and the outbox timer it leaves running:
-//! - `chain_tip` must be there (the migrations ran);
-//! - `assertCustodyLayerBootable`: with `LEDGER_CUSTODY_LAYER` off, a book still holding a customer balance refuses
-//!   to start, rather than strand that money in holds no post could release;
-//! - `applyStartupPolicy`: `LEDGER_POSTING_ENABLED=false` freezes posting durably; `true` never thaws a frozen book;
-//! - `recoverUnpublishedOutbox` at boot and every five seconds: each relay publishes what committed but was never
-//!   sent. The relays are their slices' (`posting`: `ledgerTxPosted`, not ported yet; `freeze`: `ledgerFreezeUpdated`,
-//!   `crate::freeze::FreezeRelay`); this holds the loop and the timer that drive them.
-
 use crate::db::{Store, StoreError, with_client};
 use crate::freeze::{self, Command, FreezeRelay};
 use crate::status::{FreezeState, read_freeze};
 
-/// The message `index.ts` stops on when `chain_tip` has no row.
 pub const CHAIN_TIP_MISSING: &str =
     "chain_tip is missing — run migrations before starting svc-ledger";
-/// `CUSTODY_LAYER_OPEN_BALANCES_CODE`.
 pub const CUSTODY_LAYER_OPEN_BALANCES: &str = "ledger.custody_layer_open_balances";
-/// The startup freeze's reason and actor (`applyStartupPolicy`).
 pub const STARTUP_FREEZE_REASON: &str = "LEDGER_POSTING_ENABLED=false at startup";
 pub const STARTUP_FREEZE_ACTOR: &str = "env:LEDGER_POSTING_ENABLED";
-/// `OUTBOX_RECOVER_MS`.
 pub const OUTBOX_RECOVER_MS: u64 = 5_000;
-/// `recoverUnpublishedOutbox`'s rounds at most.
 pub const OUTBOX_ROUNDS: usize = 20;
 
-/// `SELECT seq FROM chain_tip WHERE id = true`: the chain's tip at boot, or why the service does not start.
 pub fn chain_tip(store: &Store) -> Result<String, StoreError> {
     let rows = with_client(store.pool()?, |c| {
         Ok(c.query(
@@ -38,7 +23,6 @@ pub fn chain_tip(store: &Store) -> Result<String, StoreError> {
     }
 }
 
-/// `assertCustodyLayerBootable()`. With the layer on it reads nothing.
 pub fn assert_custody_layer_bootable(
     store: &Store,
     custody_layer_on: bool,
@@ -69,9 +53,6 @@ pub fn assert_custody_layer_bootable(
     Ok(())
 }
 
-/// `applyStartupPolicy()`: THE DATABASE WINS, in one direction. `posting_enabled` false freezes (and reaches every
-/// replica); true never thaws a book something else froze. The freeze is `LedgerService.freeze`: the switch, then the
-/// freeze relay publishes its intent, and a failed publish fails the start. Call once, before serving.
 pub fn apply_startup_policy(
     store: &Store,
     posting_enabled: bool,
@@ -91,13 +72,10 @@ pub fn apply_startup_policy(
     )
 }
 
-/// One outbox's relay: publishes its committed, unsent intents, then marks each sent; how many it published.
 pub trait Relay: Sync {
     fn drain(&self, store: &Store) -> Result<usize, StoreError>;
 }
 
-/// `recoverUnpublishedOutbox()`: every relay in turn, round after round, until a round publishes nothing (at most
-/// [`OUTBOX_ROUNDS`]). The first failure stops the recovery; the next tick retries.
 pub fn recover_outbox(store: &Store, relays: &[&dyn Relay]) -> Result<usize, StoreError> {
     let mut published = 0;
     for _ in 0..OUTBOX_ROUNDS {
@@ -120,7 +98,6 @@ mod tests {
 
     use super::*;
 
-    /// A relay that publishes the counts it is given, one per call, then nothing.
     struct Counts(Mutex<Vec<usize>>);
 
     impl Relay for Counts {

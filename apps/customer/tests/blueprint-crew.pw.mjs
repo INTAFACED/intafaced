@@ -185,7 +185,6 @@ for (const [width, language, title, button, role] of [
     await context.addInitScript((language) => localStorage.setItem('intafaced.customer.view.v1', JSON.stringify({ language })), language);
     const state = await network(context, { exportReply: record({ blueprint: null, card: null, crew: { ...record().crew, name: '' } }) });
     await signIn(page);
-    // Locale setup is verified by its actual rendered authored wrapper, never a raw-key assertion.
     const action = panel(page).getByRole('button', { name: button, exact: true });
     await expect(panel(page)).toContainText(title);
     await action.focus();
@@ -240,7 +239,32 @@ test('malformed displayed timestamps refuse the old snapshot and keep current re
     await panel(page).getByRole('button', { name: 'Retry crew read', exact: true }).click();
     await expect(panel(page)).toContainText('Northline');
     await expect(panel(page).locator('.blueprint-crew-roster')).toContainText(peer);
-    await expect(panel(page)).toContainText('UTC');
+    const shown = await page.evaluate((iso) => {
+      const part = (ms) =>
+        Object.fromEntries(
+          new Intl.DateTimeFormat('en', {
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            hourCycle: 'h23',
+          })
+            .formatToParts(ms)
+            .map((p) => [p.type, p.value]),
+        );
+      const key = (p) => `${p.year} ${p.month} ${p.day}`;
+      const at = part(Date.parse(iso));
+      const now = Date.now();
+      const day =
+        key(at) === key(part(now))
+          ? 'Today'
+          : key(at) === key(part(now - 86_400_000))
+            ? 'Yesterday'
+            : `${at.day} ${at.month}${at.year === part(now).year ? '' : ` ${at.year}`}`;
+      return `${day}, ${at.hour}:${at.minute}`;
+    }, '2026-10-10T12:00:00+05:30');
+    await expect(panel(page)).toContainText(shown);
   }
   expect(exportCount(state)).toBe(7);
   await safeReadEffects(page, state);

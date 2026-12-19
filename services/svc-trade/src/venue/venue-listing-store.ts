@@ -1,16 +1,6 @@
 import type { Sql } from 'postgres';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 
-/**
- * Our own record of the outside venue's markets INTAFACED shows (J-cex-spot-16): a versioned listing line per
- * (venue, symbol) holding the opening time, our routing state and a scheduled delisting; a versioned line of our largest
- * routed order; and the one dated customer notice a delisting sends. Tables in drizzle/20261109140659_venue_listings.sql.
- *
- * Every version is append-only and carries the approval that wrote it (its business key), the proposer and the approver.
- * A version is written only when the line's latest is the one before it, so two approved changes against the same
- * version cannot both land. Nothing here is a balance or an order.
- */
-
 export type VenueRoutingState = 'show' | 'close_only' | 'stop';
 export const VENUE_ROUTING_STATES: readonly VenueRoutingState[] = ['show', 'close_only', 'stop'];
 export type VenueListingChange = 'listing' | 'routing' | 'delisting';
@@ -37,7 +27,6 @@ export interface VenueLimitVersion {
   readonly version: number;
   readonly maxOrderQty: Amount;
   readonly maxOrderNotional: Amount;
-  /** The venue's own largest order this version was checked against when written. */
   readonly venueMaxOrderQty: Amount;
   readonly venueMaxOrderNotional: Amount;
   readonly approvalId: string;
@@ -49,7 +38,6 @@ export interface VenueLimitVersion {
 }
 
 export interface VenueDelistingNotice {
-  /** `venue-delisting:<venueId>:<symbol>:<delistsAt ISO>`: the one notice per market and date. */
   readonly noticeKey: string;
   readonly approvalId: string;
   readonly venueId: string;
@@ -59,29 +47,21 @@ export interface VenueDelistingNotice {
   readonly publishedAt: Date | null;
 }
 
-/** `written`: this call wrote it. `replayed`: this approval already wrote a version. `stale`: another version is latest. */
 export type AppendOutcome = 'written' | 'replayed' | 'stale';
 
 export interface VenueListingStore {
-  /** Every listing version of a venue, by symbol then version. */
   listingVersions(venueId: string): Promise<readonly VenueListingVersion[]>;
   latestListing(venueId: string, symbol: string): Promise<VenueListingVersion | null>;
   listingByApproval(approvalId: string): Promise<VenueListingVersion | null>;
-  /** Every limit version of a venue, by symbol then version. */
   limitVersions(venueId: string): Promise<readonly VenueLimitVersion[]>;
   latestLimits(venueId: string, symbol: string): Promise<VenueLimitVersion | null>;
   limitsByApproval(approvalId: string): Promise<VenueLimitVersion | null>;
-  /** The latest listing version of each symbol on a venue, by symbol (one row per symbol, never the history). */
   latestListings(venueId: string): Promise<readonly VenueListingVersion[]>;
-  /** The latest limit version of each symbol on a venue, by symbol (one row per symbol, never the history). */
   latestLimitsBySymbol(venueId: string): Promise<readonly VenueLimitVersion[]>;
-  /** Append `row` (its version is the latest + 1) and, in the same transaction, the delisting notice it sends. */
   appendListing(row: VenueListingVersion, notice?: Omit<VenueDelistingNotice, 'publishedAt'>): Promise<AppendOutcome>;
   appendLimits(row: VenueLimitVersion): Promise<AppendOutcome>;
   noticeByApproval(approvalId: string): Promise<VenueDelistingNotice | null>;
-  /** Every delisting notice of a venue, in one read. */
   noticesForVenue(venueId: string): Promise<readonly VenueDelistingNotice[]>;
-  /** Notices not yet published, oldest first. */
   pendingNotices(limit: number): Promise<readonly VenueDelistingNotice[]>;
   markNoticePublished(noticeKey: string, at: Date): Promise<void>;
 }
@@ -90,7 +70,6 @@ export function delistingNoticeKey(venueId: string, symbol: string, delistsAt: D
   return `venue-delisting:${venueId}:${symbol}:${delistsAt.toISOString()}`;
 }
 
-/** In-process store with the same version and approval rules as Postgres (tests). */
 export class MemoryVenueListingStore implements VenueListingStore {
   private readonly listings: VenueListingVersion[] = [];
   private readonly limits: VenueLimitVersion[] = [];
@@ -304,7 +283,6 @@ export class SqlVenueListingStore implements VenueListingStore {
   async appendListing(row: VenueListingVersion, notice?: Omit<VenueDelistingNotice, 'publishedAt'>): Promise<AppendOutcome> {
     return (await this.sql
       .begin(async (tx) => {
-        // Only on top of the version before it: a concurrent write of the same version loses on the primary key.
         const inserted = await tx<Array<{ version: number }>>`
         INSERT INTO trade.venue_listings (venue_id, symbol, version, change, opens_at, delists_at, routing, approval_id,
           proposer_id, approver_id, executor_id, reason, recorded_at)
@@ -326,7 +304,6 @@ export class SqlVenueListingStore implements VenueListingStore {
           VALUES (${notice.noticeKey}, ${notice.approvalId}, ${notice.venueId}, ${notice.symbol}, ${notice.delistsAt}, ${notice.scheduledAt})
           ON CONFLICT DO NOTHING
           RETURNING notice_key`;
-          // A notice under this key already exists (another approval scheduled the same date): undo the version too.
           if (sent.length === 0) throw new StaleNotice();
         }
         return 'written';
@@ -381,10 +358,6 @@ export class SqlVenueListingStore implements VenueListingStore {
 
 class StaleNotice extends Error {}
 
-/**
- * Tests only: a memory store where `symbols` on `venueId` are listed (version 1, routing `show`, open since `opensAt`),
- * recorded as a TEST fixture, so a door test that is about something else sees its markets.
- */
 export function listedTestStore(
   symbols: readonly string[],
   venueId = 'test-venue-sim',

@@ -14,9 +14,6 @@ import { TEST_VENUE_MARKETS, seedTestVenue } from './http-server.js';
 import type { TestVenueTypedData } from './signing.js';
 import { TestVenueSimulator } from './simulator.js';
 
-// J-derivatives-03 #9 at the venue: orders signed together (`place_orders`), as one-tap reverse sends its close and its
-// open on a venue that takes them in one signed action. Every figure is TEST.
-
 const a = parseAmount;
 const ETH = 'ETH-PERP';
 
@@ -70,7 +67,6 @@ const reverse = (key: string, over: Partial<PlaceUserOrderIntent> = {}): PlaceUs
   ],
 });
 
-/** Seeded, funded, 5x isolated on ETH-PERP and long 1 ETH. */
 async function long(ordersPerAction?: number) {
   const w = world(ordersPerAction);
   await seedTestVenue(w.sim);
@@ -113,7 +109,6 @@ describe('TEST venue simulator: orders signed together (J-derivatives-03 #9)', {
       order: { side: 'sell', reduceOnly: false, status: 'filled', filled: a('1') },
     });
     expect(await position(w)).toMatchObject({ side: 'short', size: a('1') });
-    // Each order keeps its own client id on the venue.
     expect(await byKey(w, 'reverse:trader:1:close')).toMatchObject({ status: 'filled', reduceOnly: true });
     expect(await byKey(w, 'reverse:trader:1:open')).toMatchObject({ status: 'filled', reduceOnly: false });
   });
@@ -146,7 +141,7 @@ describe('TEST venue simulator: orders signed together (J-derivatives-03 #9)', {
   it('a venue that takes one order per signature refuses orders signed together, before anything is signed', async () => {
     const w = await long();
     await expect(w.sim.prepare(w.account, w.signer, reverse('reverse:trader:5'))).rejects.toMatchObject({
-      refusal: { code: 'not_offered', detail: 'TEST venue simulator takes one order per signature: sign each order on its own' },
+      refusal: { code: 'not_offered', detail: 'Venue simulator takes one order per signature: sign each order on its own' },
     });
     expect(await position(w)).toMatchObject({ side: 'long', size: a('1') });
   });

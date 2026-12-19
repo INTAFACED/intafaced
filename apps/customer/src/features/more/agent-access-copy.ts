@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** Words of an own agent's Access page: its allow and deny rules by action and account (AG-spend-02, J-agents-08 #1). */
 const en = {
   accessTitle: 'Access',
   accessIntro:

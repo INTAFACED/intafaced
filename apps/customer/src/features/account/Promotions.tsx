@@ -1,5 +1,3 @@
-// volt-room: /uc/promotion
-// volt-room: /uc/invitingmining
 import { useRef, useState } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { UserPlus } from 'lucide-react';
@@ -36,7 +34,8 @@ import { PromotionTabs, promotionsViewFor } from './promotion-tabs';
 import { callAs } from '../../shared/api';
 import { ShortReference } from '../../shared/ShortReference';
 import { IDENTITY_AFFILIATES_CREATE_SHARE, IDENTITY_AFFILIATES_REVOKE_SHARE } from '@intafaced/contracts/identity-affiliates-procedures';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 import { useMounted, useEventListener, useWhenSet } from '../../shared/outside';
 import { useLifetime } from '../../shared/lifetime';
 
@@ -68,6 +67,7 @@ export function Promotions({ path = '/uc/promotion' }: { path?: string }) {
   const view = promotionsViewFor(path);
   const { api, userId, session } = useSession();
   const { t, Copy, requestedLocale, languageFor } = copy.useCopy();
+  const { timeZone } = usePreferences();
   const [review, setReview] = useState<Intent | null>(null);
   const [active, setActive] = useState<{ intent: Intent; local?: ShareOriginal } | null>(null);
   const [known, setKnown] = useState<Known[]>([]);
@@ -111,8 +111,6 @@ export function Promotions({ path = '/uc/promotion' }: { path?: string }) {
   useEventListener(window, 'popstate', () => {
     const path = location.pathname + location.search;
     if (path === routeContext.current.path) return;
-    // Invalidate synchronously for every observed departure, even if React
-    // batches departure and return into one render with the original URL.
     routeContext.current = { path, generation: {} };
     original.current = null;
     running.current = null;
@@ -126,7 +124,6 @@ export function Promotions({ path = '/uc/promotion' }: { path?: string }) {
     setLink(null);
     setCopied(null);
     setProblem(null);
-    // Durable originals remain; departure cannot establish their outcome.
   });
   useEventListener<StorageEvent>(window, 'storage', (event) => {
     if (userId && (event.key === shareKey(userId) || event.key === null)) setStored({ owner: userId, value: readShares(userId) });
@@ -239,8 +236,6 @@ export function Promotions({ path = '/uc/promotion' }: { path?: string }) {
         sync(intent.owner);
         if (!same(intent)) return;
         setActive({ intent, local });
-        // Both published procedures accept {}. Owner-current revocation deliberately
-        // has no particular-token/CAS input; the frozen snapshot is separate.
         const answer =
           intent.kind === 'create'
             ? await callAs(intent.client, IDENTITY_AFFILIATES_CREATE_SHARE, undefined, currentLinkReply(intent.owner), {
@@ -320,7 +315,7 @@ export function Promotions({ path = '/uc/promotion' }: { path?: string }) {
   function time(value: string) {
     return (
       <time dateTime={value} lang={requestedLocale}>
-        {dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, requestedLocale).format(new Date(value))} UTC
+        {stamp(value, timeZone)}
       </time>
     );
   }
@@ -544,7 +539,6 @@ export function Promotions({ path = '/uc/promotion' }: { path?: string }) {
                   </p>
                 </section>
               )}
-              {/* A new account's first step is its link, so the link leads; the checklist and rewards follow it. */}
               {view === 'overview' && <WelcomeChecklist />}
               {view === 'overview' && <RewardsHub />}
               {view !== 'records' && <ReferralCode />}

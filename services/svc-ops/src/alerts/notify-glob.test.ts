@@ -2,13 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { OpsAlertMatcher } from '@intafaced/contracts';
 import { matchersHold, parseMatchers } from './notify.js';
 
-// A stored match pattern is matched in time bounded by its length, whatever its stars.
 const LIMIT_MS = 50;
 const LONG_A = 'a'.repeat(200);
 
 const TRIES = 10;
 
-/** The fastest of a few runs: a busy machine can pause any one run past the limit, a slow pattern is slow in all of them. */
 function fastestMs(matchers: OpsAlertMatcher[], labels: Record<string, string>): number {
   let fastest = Infinity;
   for (let run = 0; run < TRIES && fastest >= LIMIT_MS; run += 1) {
@@ -19,7 +17,6 @@ function fastestMs(matchers: OpsAlertMatcher[], labels: Record<string, string>):
   return fastest;
 }
 
-/** The worst shapes the save check accepts: runs of stars before a missing letter, and stars between letters. */
 function acceptedWorstCases(): string[] {
   const out: string[] = [];
   for (let stars = 1; stars <= 79; stars += 1) out.push(`${'*'.repeat(stars)}x`);
@@ -28,7 +25,6 @@ function acceptedWorstCases(): string[] {
   return out;
 }
 
-/** The old regex form, used only as an oracle on patterns too short to backtrack far. */
 function regexOracle(pattern: string, value: string): boolean {
   const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*');
   return new RegExp(`^${escaped}$`).test(value.slice(0, 200));

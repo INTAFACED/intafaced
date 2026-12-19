@@ -1,12 +1,9 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 import { assetIdSchema } from './asset-id.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `ops.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const salaryRailsOutput = z.object({
   partner: z
@@ -26,18 +23,6 @@ export const salaryRailsOutput = z.object({
     .nullable(),
 });
 
-/**
- * THE RAMP PARTNER'S OWN REPORT (J-bank-28 #3, BK-ord-01).
- *
- * Ramp orders are the partner's: the partner opens each payment, the payer approves it on the partner's page,
- * and the partner says it was paid or sent back. So the finance desk reads ramp metrics from the partner's own report,
- * never from svc-bank's rows: orders by the state the partner gives them, the partner's health, and the orders whose
- * quote ran out at the partner before the payer approved. With no partner wired there is no report, and the desk says
- * "no data", never zero.
- *
- * On the stack the partner is the TEST pay-in stand-in (`payin-sim.ts`), and this is its book: what it opened, what its
- * page saw approved, and what it said was paid or returned, kept in its process. It holds no money.
- */
 export const RAMP_PARTNER_ORDER_STATES = ['opened', 'approved', 'paid', 'returned', 'expired'] as const;
 
 export const rampMetricsOutput = z.object({
@@ -92,23 +77,6 @@ export const directDebitMandatesOutput = z.object({
     .nullable(),
 });
 
-/**
- * CARD DISPUTES, AS SUPPORT WORKS THEM (J-bank-27; BK-cdisp-02, BK-cdisp-03).
- *
- * A case is one cardholder's dispute of one settled card capture. Support files it, adds evidence, submits a representment,
- * escalates to arbitration (an explicit state, never implied), asks the card partner for a provisional credit, and decides
- * the case. Every step is a row in the case's timeline with who did it and when; evidence added after the representment was
- * submitted is kept with its own time and marked so.
- *
- * The money is the partner's. A provisional credit is the partner's credit to its own cardholder: the partner
- * answers with its reference and the amount it credited, and the cardholder's available, as the partner reports it, rises
- * by that amount. Who bears a fraud loss is the partner's terms at the moment of the decision, or "not known"; it is never
- * assumed to be the partner. Nothing here posts to the ledger, and no figure here is summed into a balance.
- *
- * The dispute cap is the owner's (`BANK_CARD_DISPUTE_CAP_JSON`): the most one dispute may be credited or decided for the
- * cardholder, per asset. Blank refuses `bank.card_dispute_cap_unset`; above it refuses `bank.card_dispute_cap_exceeded`.
- * A decision for the merchant needs no cap: nothing is given to the cardholder.
- */
 export const DISPUTE_STATES = ['opened', 'representment', 'arbitration', 'closed'] as const;
 
 export const state = z.enum(DISPUTE_STATES);
@@ -117,7 +85,6 @@ export const amountString = z.string().regex(/^\d+(\.\d{1,18})?$/);
 
 export const DISPUTE_OUTCOMES = ['cardholder', 'merchant'] as const;
 
-/** How a case closed: decided by support for one side, or withdrawn by the cardholder who filed it (J-bank-15 #4). */
 export const DISPUTE_CLOSURES = [...DISPUTE_OUTCOMES, 'withdrawn'] as const;
 
 export const LOSS_BEARERS = ['partner', 'programme', 'cardholder'] as const;
@@ -225,17 +192,12 @@ export const BALANCE_ENTRIES_MAX_LIMIT = 200;
 
 export const BALANCE_ENTRIES_DEFAULT_LIMIT = 50;
 
-/**
- * J-bank-30 #8: the payroll rail, per currency: the network's own credits minus reversals against what the app showed.
- * `partner: null` when no payroll network is wired ("no data", never zero). Read only.
- */
 export const BANK_OPS_SALARY_RAILS = defineProcedure({
   ...base,
   name: 'bank.ops.salaryRails',
   kind: 'query',
   path: 'ops.salaryRails',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
   input: z.object({}).strict().optional(),
   output: salaryRailsOutput,
   samples: [
@@ -250,7 +212,6 @@ export const BANK_OPS_RAMP_METRICS = defineProcedure({
   kind: 'query',
   path: 'ops.rampMetrics',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
   input: z.object({}).strict().optional(),
   output: rampMetricsOutput,
   samples: [
@@ -265,7 +226,6 @@ export const BANK_OPS_DIRECT_DEBIT_MANDATES = defineProcedure({
   kind: 'query',
   path: 'ops.directDebitMandates',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
   input: z.object({}).strict().optional(),
   output: directDebitMandatesOutput,
   samples: [
@@ -274,14 +234,12 @@ export const BANK_OPS_DIRECT_DEBIT_MANDATES = defineProcedure({
   ],
 });
 
-/** The queue, newest first; `state` filters it. */
 export const BANK_OPS_CARD_DISPUTES = defineProcedure({
   ...base,
   name: 'bank.ops.cardDisputes',
   kind: 'query',
   path: 'ops.cardDisputes',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
   input: z.object({ state: state.optional() }).strict(),
   output: z.object({ rows: z.array(summary), more: z.boolean() }),
   samples: [
@@ -290,14 +248,12 @@ export const BANK_OPS_CARD_DISPUTES = defineProcedure({
   ],
 });
 
-/** One case with its whole timeline and the owner's cap for its asset. */
 export const BANK_OPS_CARD_DISPUTE = defineProcedure({
   ...base,
   name: 'bank.ops.cardDispute',
   kind: 'query',
   path: 'ops.cardDispute',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
   input: id.strict(),
   output: disputeCase,
   samples: [
@@ -312,7 +268,6 @@ export const BANK_OPS_CARD_PROGRAMME_CARDHOLDERS = defineProcedure({
   kind: 'query',
   path: 'ops.cardProgrammeCardholders',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
   input: z.object({ query: z.string().max(120).optional() }).strict(),
   output: z.array(cardholder.extend({ cards: z.array(cardRef) })),
   samples: [
@@ -327,7 +282,6 @@ export const BANK_OPS_CARD_PROGRAMME_AUTHORIZATION = defineProcedure({
   kind: 'query',
   path: 'ops.cardProgrammeAuthorization',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
   input: z.object({ id: z.string().max(64) }).strict(),
   output: z.object({
     id: z.string().guid(),
@@ -359,7 +313,6 @@ export const BANK_OPS_CARD_PROGRAMME_CARDHOLDER = defineProcedure({
   kind: 'query',
   path: 'ops.cardProgrammeCardholder',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
   input: z.object({ cardholderId: z.string().max(64) }).strict(),
   output: cardholder.extend({
     cards: z.array(cardRef),
@@ -390,8 +343,6 @@ export const BANK_OPS_CARD_PARTNER_TERMS = defineProcedure({
   kind: 'query',
   path: 'ops.cardPartnerTerms',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     test: z.boolean(),
     label: z.string(),
@@ -402,7 +353,6 @@ export const BANK_OPS_CARD_PARTNER_TERMS = defineProcedure({
     lossLiability: words,
     lossLiabilityStatus: z.enum(['reported', 'not_known']),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_OPS_RAMP_HEALTH = defineProcedure({
@@ -411,7 +361,6 @@ export const BANK_OPS_RAMP_HEALTH = defineProcedure({
   kind: 'query',
   path: 'ops.rampHealth',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
   input: z.object({ windowHours: z.number().int().optional() }),
   output: z.object({
     asOf: z.string(),
@@ -434,7 +383,6 @@ export const BANK_OPS_RAMP_HEALTH = defineProcedure({
     ),
   }),
   samples: [
-    // The door refuses a read with no window (its `_health_window_unset` refusal), so the accepted sample names one.
     { verdict: 'accept', input: { windowHours: 24 } },
     { verdict: 'refuse', input: 42 },
   ],
@@ -446,7 +394,6 @@ export const BANK_OPS_TRANSFER_HEALTH = defineProcedure({
   kind: 'query',
   path: 'ops.transferHealth',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
   input: z.object({ windowHours: z.number().int().optional() }),
   output: z.object({
     asOf: z.string(),
@@ -479,20 +426,17 @@ export const BANK_OPS_TRANSFER_HEALTH = defineProcedure({
     }),
   }),
   samples: [
-    // The door refuses a read with no window (its `_health_window_unset` refusal), so the accepted sample names one.
     { verdict: 'accept', input: { windowHours: 24 } },
     { verdict: 'refuse', input: 42 },
   ],
 });
 
-/** One customer's payments to and from other people, newest first, for the console's customer record (J-ops-console-02 #3). */
 export const BANK_OPS_CUSTOMER_TRANSFERS = defineProcedure({
   ...base,
   name: 'bank.ops.customerTransfers',
   kind: 'query',
   path: 'ops.customerTransfers',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
   input: z.object({ userId: z.string().guid(), limit: z.number().int().min(1).max(200) }).strict(),
   output: z.object({
     userId: z.string(),
@@ -522,7 +466,6 @@ export const BANK_OPS_CUSTOMER_BALANCES = defineProcedure({
   kind: 'query',
   path: 'ops.customerBalances',
   access: { caller: 'anyScope', scopes: ['admin:read', 'admin:treasury'] },
-  refusals: {},
   input: z.object({ userId: z.string().guid() }).strict(),
   output: z.object({
     userId: z.string(),
@@ -544,13 +487,6 @@ export const BANK_OPS_CUSTOMER_BALANCES = defineProcedure({
   ],
 });
 
-/**
- * J-derivatives-26 #8: one customer's spending balances as the partner that holds their money reports them, for the
- * founder console (`admin:read`). Each figure is the one the customer's own `spaces.list` shows, with the partner's label
- * as its source and the partner's as-of time; a stale figure says so, and a figure the partner has not reported refuses
- * by name. `heldByPartner: false` with no spaces when no partner holds this person's money: ledger figures are never
- * mixed in. Audited before anything is read; writes nothing.
- */
 export const BANK_OPS_CUSTOMER_PARTNER_BALANCES = defineProcedure({
   ...base,
   name: 'bank.ops.customerPartnerBalances',
@@ -588,7 +524,6 @@ export const BANK_OPS_CUSTOMER_BALANCE_ENTRIES = defineProcedure({
   kind: 'query',
   path: 'ops.customerBalanceEntries',
   access: { caller: 'scope', scope: 'admin:treasury' },
-  refusals: {},
   input: z
     .object({
       userId: z.string().guid(),
@@ -625,7 +560,6 @@ export const BANK_OPS_SET_CARD_STATUS = defineProcedure({
   kind: 'mutation',
   path: 'ops.setCardStatus',
   access: { caller: 'scope', scope: 'admin:treasury' },
-  refusals: {},
   input: z.object({
     cardId: z.string().guid(),
     status: z.enum(['frozen', 'active']),
@@ -652,16 +586,12 @@ export const BANK_OPS_RUN_RISK_SWEEP = defineProcedure({
   kind: 'mutation',
   path: 'ops.runRiskSweep',
   access: { caller: 'service', callers: ['svc-bank'], forbidden: 'ops job is callable only as svc-bank' },
-  refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(10_000).optional() }),
   output: z.object({
     marked: z.number().int(),
     called: z.number().int(),
     liquidated: z.number().int(),
     cleared: z.number().int(),
-    // Loans the sweep declined to act on — an unusable mark, no
-    // counterparty, a reserve that cannot cover. Surfaced rather than
-    // swallowed: a silent refusal is a position nobody is watching.
     refused: z.array(z.object({ loanId: z.string(), reason: z.string() })),
   }),
   samples: [
@@ -676,8 +606,6 @@ export const BANK_OPS_CARD_PAY_FROM_RECONCILIATION = defineProcedure({
   kind: 'query',
   path: 'ops.cardPayFromReconciliation',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     test: z.boolean(),
     partnerReports: z.boolean(),
@@ -700,7 +628,6 @@ export const BANK_OPS_CARD_PAY_FROM_RECONCILIATION = defineProcedure({
       }),
     ),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_OPS_RUN_DUE_TRANSFERS = defineProcedure({
@@ -709,16 +636,13 @@ export const BANK_OPS_RUN_DUE_TRANSFERS = defineProcedure({
   kind: 'mutation',
   path: 'ops.runDueTransfers',
   access: { caller: 'service', callers: ['svc-bank'], forbidden: 'ops job is callable only as svc-bank' },
-  refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(10_000).optional() }),
   output: z.object({
     schedulesConsidered: z.number().int(),
     settled: z.number().int(),
     rejected: z.number().int(),
     alreadyFired: z.number().int(),
-    /** Schedules looked at only because a claim was left behind. An operator wants zero. */
     strandedSwept: z.number().int(),
-    /** Schedules that threw mid-drive; occurrence not consumed; next pass retries. */
     failures: z.array(
       z.object({
         scheduleId: z.string(),
@@ -728,24 +652,20 @@ export const BANK_OPS_RUN_DUE_TRANSFERS = defineProcedure({
     ),
   }),
   samples: [
-    // Only svc-bank's own job is let through (the replay's callers are all refused), as its tests send it: one pass, bounded.
     { verdict: 'accept', input: { limit: 10 } },
     { verdict: 'refuse', input: 42 },
   ],
 });
 
-/** Re-drive loans stuck between the collateral lock and the draw. */
 export const BANK_OPS_RESUME_PENDING_LOANS = defineProcedure({
   ...base,
   name: 'bank.ops.resumePendingLoans',
   kind: 'mutation',
   path: 'ops.resumePendingLoans',
   access: { caller: 'service', callers: ['svc-bank'], forbidden: 'ops job is callable only as svc-bank' },
-  refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(1_000).optional() }),
   output: z.array(z.object({ loanId: z.string(), outcome: z.string(), reason: z.string().optional() })),
   samples: [
-    // Only svc-bank's own job is let through (the replay's callers are all refused), as its tests send it: one pass, bounded.
     { verdict: 'accept', input: { limit: 10 } },
     { verdict: 'refuse', input: 42 },
   ],
@@ -757,8 +677,6 @@ export const BANK_OPS_LOAN_BOOK = defineProcedure({
   kind: 'query',
   path: 'ops.loanBook',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({
     asOf: z.string(),
     openCount: z.number().int().nonnegative(),
@@ -777,22 +695,8 @@ export const BANK_OPS_LOAN_BOOK = defineProcedure({
     ),
     oldestPending: z.object({ id: z.string(), ageSeconds: z.number().int().nonnegative() }).nullable(),
   }),
-  samples: [{ verdict: 'accept' }],
 });
 
-/**
- * RUNNING THE CARD PROGRAMME (J-bank-26; BK-cops-01 to -03 and -06 to -08), for support and finance on the founder console.
- *
- * The programme, product, BIN, fee and 3DS settings, the authorisation rules (shadow, promote, roll back), the set-up
- * checklist, cardholders behind a KYC and KYB gate with screening and a review queue, the real-time decision log and one
- * authorisation's lifecycle, capture variance and trace, a signed report export, staff roles, the audit log, bulk issue,
- * reassign and the TEST card event simulator.
- *
- * Nothing here holds a balance or posts to the ledger. Card money is the card partner's: the simulator drives
- * the same authorise and capture path a real issuer's message does, and a reassign moves a card, never money. Fees are
- * recorded settings: svc-bank has no fee recipe, so none is charged. Every change writes one audit row, which the
- * database refuses to edit. A staff member with the viewer role reads everything here and changes nothing.
- */
 export const setting = z
   .object({ value: jsonValueSchema, version: z.number().int(), updatedBy: z.string(), updatedAt: z.string() })
   .nullable();
@@ -840,23 +744,15 @@ export const BANK_OPS_CARD_PROGRAMME_CLEAR_THREE_DS = defineProcedure({
   kind: 'mutation',
   path: 'ops.cardProgrammeClearThreeDs',
   access: { caller: 'scope', scope: 'support:ops' },
-  refusals: {},
-  input: NO_INPUT,
   output: settings,
-  samples: [{ verdict: 'accept' }],
 });
 
-/**
- * One card programme setting. The door takes `value` as any value and its handler checks it against that key's own
- * schema; a JSON body's any value is exactly `jsonValueSchema`, which door-check holds equal to the door's `unknown`.
- */
 export const BANK_OPS_CARD_PROGRAMME_CONFIGURE = defineProcedure({
   ...base,
   name: 'bank.ops.cardProgrammeConfigure',
   kind: 'mutation',
   path: 'ops.cardProgrammeConfigure',
   access: { caller: 'scope', scope: 'support:ops' },
-  refusals: {},
   input: z.object({ key: z.enum(['programme', 'product', 'bin', 'fees', 'threeds']), value: jsonValueSchema }).strict(),
   output: settings,
   samples: [
@@ -872,7 +768,6 @@ export const BANK_OPS_CARD_PROGRAMME_RULE_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'ops.cardProgrammeRuleCreate',
   access: { caller: 'scope', scope: 'support:ops' },
-  refusals: {},
   input: z.object({ ruleKey: z.string().max(64), name: z.string().max(80), params: ruleParamsSchema }).strict(),
   output: rule,
   samples: [
@@ -890,7 +785,6 @@ export const BANK_OPS_CARD_PROGRAMME_RULE_PROMOTE = defineProcedure({
   kind: 'mutation',
   path: 'ops.cardProgrammeRulePromote',
   access: { caller: 'scope', scope: 'support:ops' },
-  refusals: {},
   input: z.object({ ruleId: z.string().guid() }).strict(),
   output: z.array(rule),
   samples: [
@@ -905,7 +799,6 @@ export const BANK_OPS_CARD_PROGRAMME_RULE_ROLLBACK = defineProcedure({
   kind: 'mutation',
   path: 'ops.cardProgrammeRuleRollback',
   access: { caller: 'scope', scope: 'support:ops' },
-  refusals: {},
   input: z.object({ ruleKey: z.string().max(64) }).strict(),
   output: z.array(rule),
   samples: [
@@ -920,7 +813,6 @@ export const BANK_OPS_CARD_PROGRAMME_STAFF_ASSIGN = defineProcedure({
   kind: 'mutation',
   path: 'ops.cardProgrammeStaffAssign',
   access: { caller: 'scope', scope: 'support:ops' },
-  refusals: {},
   input: z.object({ email: z.string().max(254), role: z.enum(['manager', 'viewer']) }).strict(),
   output: z.array(staff),
   samples: [
@@ -935,7 +827,6 @@ export const BANK_OPS_CARD_PROGRAMME_BULK_VALIDATE = defineProcedure({
   kind: 'mutation',
   path: 'ops.cardProgrammeBulkValidate',
   access: { caller: 'scope', scope: 'support:ops' },
-  refusals: {},
   input: z.object({ file: z.string().max(100_000) }).strict(),
   output: z.object({
     batchId: z.string(),
@@ -962,7 +853,6 @@ export const BANK_OPS_CARD_PROGRAMME_REASSIGN = defineProcedure({
   kind: 'mutation',
   path: 'ops.cardProgrammeReassign',
   access: { caller: 'scope', scope: 'support:ops' },
-  refusals: {},
   input: z.object({ cardId: z.string().guid(), toCardholderId: z.string().guid() }).strict(),
   output: z.object({ cardId: z.string().guid(), panTail: z.string(), cardholderId: z.string().guid() }),
   samples: [
@@ -974,14 +864,12 @@ export const BANK_OPS_CARD_PROGRAMME_REASSIGN = defineProcedure({
   ],
 });
 
-/** The card event simulator (TEST): dev and test stacks only, simulated cards only. */
 export const BANK_OPS_CARD_PROGRAMME_SIMULATE = defineProcedure({
   ...base,
   name: 'bank.ops.cardProgrammeSimulate',
   kind: 'mutation',
   path: 'ops.cardProgrammeSimulate',
   access: { caller: 'scope', scope: 'support:ops' },
-  refusals: {},
   input: z.discriminatedUnion('kind', [
     z
       .object({
@@ -1021,10 +909,7 @@ export const BANK_OPS_CARD_PROGRAMME_EXPORT = defineProcedure({
   kind: 'mutation',
   path: 'ops.cardProgrammeExport',
   access: { caller: 'scope', scope: 'admin:read' },
-  refusals: {},
-  input: NO_INPUT,
   output: z.object({ fileName: z.string(), asOf: z.string(), text: z.string(), sha256: z.string(), signature: z.string() }),
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_OPS_CARD_PROGRAMME_CARDHOLDER_CREATE = defineProcedure({
@@ -1033,7 +918,6 @@ export const BANK_OPS_CARD_PROGRAMME_CARDHOLDER_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'ops.cardProgrammeCardholderCreate',
   access: { caller: 'scope', scope: 'support:ops' },
-  refusals: {},
   input: z
     .object({
       requestKey: z.string().max(128),
@@ -1063,7 +947,6 @@ export const BANK_OPS_CARD_PROGRAMME_BULK_ISSUE = defineProcedure({
   kind: 'mutation',
   path: 'ops.cardProgrammeBulkIssue',
   access: { caller: 'scope', scope: 'support:ops' },
-  refusals: {},
   input: z.object({ file: z.string().max(100_000) }).strict(),
   output: z.object({
     batchId: z.string(),
@@ -1136,11 +1019,6 @@ export type PartnerPayInReconTotal = z.infer<typeof partnerPayInReconTotal>;
 export type PartnerPayInReconVerdict = (typeof PARTNER_PAY_IN_RECON_VERDICTS)[number];
 export type PartnerPayInLineStatus = (typeof PARTNER_PAY_IN_LINE_STATUSES)[number];
 
-/**
- * Founder reconciliation of partner pay-ins for one period (J-ops-console-27 #8): compares our chain-observed
- * confirmed pay-ins against the partner's own book, line by line and by asset total, to the cent. Read only:
- * a difference is a break row, never a posting or adjustment.
- */
 export const BANK_OPS_PARTNER_PAY_IN_RECON = defineProcedure({
   ...base,
   name: 'bank.ops.partnerPayInRecon',

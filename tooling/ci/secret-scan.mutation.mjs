@@ -1,42 +1,4 @@
 #!/usr/bin/env node
-/**
- * MUTATION TEST for `secret-scan.mjs`.
- *
- * WHY A MUTATION TEST AND NOT A UNIT TEST
- *
- * A scanner that passes is indistinguishable from a scanner that is switched
- * off. `pnpm scan:secrets` printing a green tick proves nothing on its own —
- * `process.exit(0)` on line 1 would print the same tick. The A1.4 branch
- * (2026-07-30, its report now in git history) handled this by hand:
- * a probe file with three planted credentials, run once, then deleted. That
- * proved the gate worked on the day it was written and nothing afterwards.
- *
- * This makes it repeatable. Each MUTANT is a small synthetic file with a known
- * defect planted in it. The scan runs against a throwaway git repository
- * containing that one file. A mutant is KILLED if the scan exits non-zero.
- *
- * Two corpora, and the second is the one that matters more:
- *
- *   · `catch: true`  — a real defect. Surviving means the gate is blind to a
- *     class of committed credential.
- *   · `catch: false` — correct code that is credential-SHAPED. Killing one of
- *     these is a false positive, and a gate that cries wolf gets disabled. This
- *     file's whole reason for existing is that the second number stays at zero
- *     while the first goes up.
- *
- * Mutants marked `knownGap: true` are expected to survive and are excluded from
- * the score. They are documented non-goals — printed every run so a gap has to
- * be re-read rather than forgotten. Silently scoring them as passes would be
- * the same dishonesty as exempting a path to make a build green.
- *
- * NO MUTANT CONTAINS A REAL CREDENTIAL. Every planted value is the literal
- * string `MUTANT-` plus filler. That is deliberate: a test corpus is a tracked
- * file like any other, and seeding it with realistic secrets to test a secret
- * scanner is how you end up with a secret in the repository.
- *
- * Usage:  pnpm scan:secrets:mutate
- * Exit 0 = every scored mutant behaved. Exit 1 = a survivor or a false positive.
- */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -45,31 +7,24 @@ import { fileURLToPath } from 'node:url';
 
 const SCAN = resolve(dirname(fileURLToPath(import.meta.url)), 'secret-scan.mjs');
 
-/** Filler that is long enough to clear MIN_SOURCE_LITERAL_LENGTH and announces itself. */
 const V = 'MUTANT-not-a-real-credential-0000';
 
-/** A password that is shaped like an environment-variable NAME but carries digits. */
 const DIGIT_BEARING_UPPER_SNAKE = 'PROD_ADMIN_PW_2026_XK9Q';
-/** A route that looks like a Slack webhook: the secret is the last segments. */
-/** A route that looks like a Telegram bot endpoint: the token sits in the first segment. */
 const TELEGRAM_BOT_SHAPED_PATH = `/bot123456789:AAH${V}/sendMessage`;
 const SLACK_WEBHOOK_SHAPED_PATH = `/services/T0AAAA/B0BBBB/${V}`;
 
 /**
  * @typedef {object} Mutant
- * @property {string}  id
- * @property {string}  file      path inside the synthetic repo — the path matters,
- *                               `01_wallet_rpc` and `.test.ts` change the rules
- * @property {string}  content
- * @property {boolean} catch     true = the scan must fail on this
- * @property {boolean} [knownGap] expected survivor, excluded from the score
- * @property {string}  why
+ * @property {string} id
+ * @property {string} file
+ * @property {string} content
+ * @property {boolean} catch
+ * @property {boolean} [knownGap]
+ * @property {string} why
  */
 
 /** @type {Mutant[]} */
 const MUTANTS = [
-  // ── config: the original rules, kept under test so a refactor cannot quietly
-  //    drop what already worked ────────────────────────────────────────────────
   {
     id: 'properties-literal',
     file: 'svc/application.properties',
@@ -369,7 +324,6 @@ const MUTANTS = [
     why: 'the index-pair carve-out is for the key `tokens` only',
   },
 
-  // ── source: everything below was invisible to the gate before 2026-08-03 ─────
   {
     id: 'java-credential-literal',
     file: 'src/main/java/com/x/RegisterController.java',
@@ -441,7 +395,6 @@ const MUTANTS = [
     why: "the scan's own doc comment used to fail the scan. Block comments are skipped like // and #",
   },
 
-  // ── the wallet tree ─────────────────────────────────────────────────────────
   {
     id: 'wallet-signing-literal',
     file: 'vendor/exchange/01_wallet_rpc/ect/src/main/java/com/x/EctApi.java',
@@ -478,7 +431,6 @@ const MUTANTS = [
     why: 'the refusal-to-boot shape A1.4 installed across 22 files. Killing this would mean the gate was punishing the fix',
   },
 
-  // ── prefixed assignments: found as survivors by this file, then closed ──────
   {
     id: 'dockerfile-env-literal',
     file: 'Dockerfile',
@@ -508,7 +460,6 @@ const MUTANTS = [
     why: 'the real exports in tooling/uiproof/run-pass3.sh must stay quiet',
   },
 
-  // ── documented non-goals ────────────────────────────────────────────────────
   {
     id: 'high-entropy-under-innocent-key',
     file: 'svc/application.properties',
@@ -688,12 +639,9 @@ const MUTANTS = [
   },
 ];
 
-// ── runner ───────────────────────────────────────────────────────────────────
-
 const root = mkdtempSync(join(tmpdir(), 'secret-scan-mutation-'));
 const git = (args, cwd) => execFileSync('git', args, { cwd, stdio: 'pipe', encoding: 'utf8' });
 
-/** Run the scan against a one-file synthetic repo. Returns true if it failed (= mutant killed). */
 function scanFails(mutant) {
   const repo = mkdtempSync(join(root, 'r-'));
   try {
@@ -710,14 +658,11 @@ function scanFails(mutant) {
       execFileSync(process.execPath, [SCAN], {
         cwd: repo,
         stdio: 'pipe',
-        // The register names files that do not exist in a synthetic repo, so its
-        // staleness rule would fire on every mutant. Disabling it is strictly
-        // stricter — see secret-scan.mjs.
         env: { ...process.env, SECRET_SCAN_NO_REGISTER: '1' },
       });
-      return false; // exit 0 — survived
+      return false;
     } catch {
-      return true; // non-zero — killed
+      return true;
     }
   } finally {
     rmSync(repo, { recursive: true, force: true });
@@ -750,11 +695,7 @@ const clean = shouldPass.length - falsePositives.length;
 const pct = (n, d) => (d === 0 ? '100.0' : ((n / d) * 100).toFixed(1));
 
 const failed = survivors.length > 0 || falsePositives.length > 0;
-// Retired gaps are as important as open ones: a gap that closed itself means an
-// entry is lying about the gate's coverage and should be deleted.
 const retiredGaps = knownGaps.filter((g) => !g.stillGap);
-// One line when green, because this runs inside the DoD gate next to eight other
-// scans. The detail is there the moment anything is wrong.
 const verbose = failed || retiredGaps.length > 0 || process.argv.includes('--verbose');
 
 if (verbose) {

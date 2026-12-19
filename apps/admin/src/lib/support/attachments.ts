@@ -1,17 +1,10 @@
 import type { SupportAttachmentKey } from '@intafaced/contracts';
 import { isRecord } from '@intafaced/contracts/guards';
 
-/**
- * The attachment limits and the state of the five pieces an attach needs, as svc-support returns them
- * (`attachmentStatus`), and the form's pure rules. Hand-written strict readers: a shape that is not exactly this makes the
- * whole read invalid, so the desk never prints a guess. The contracts package is imported for its types only; the key list
- * and the media type rule are repeated here and `attachments.test.ts` pins both to the contract.
- */
-
 export const ATTACHMENT_SETTINGS = ['maxBytes', 'allowedTypes', 'maxCount'] as const;
 export type AttachmentSetting = (typeof ATTACHMENT_SETTINGS)[number];
 
-export const ATTACHMENT_KEYS: readonly SupportAttachmentKey[] = [
+const ATTACHMENT_KEYS: readonly SupportAttachmentKey[] = [
   'support.attachment_store',
   'support.malware_scanner',
   'support.attachment_max_bytes',
@@ -61,7 +54,7 @@ export interface AttachmentLimits {
   readonly updatedAt: string | null;
 }
 
-export interface AttachmentPiece {
+interface AttachmentPiece {
   readonly key: SupportAttachmentKey;
   readonly set: boolean;
 }
@@ -95,7 +88,6 @@ export function readAttachmentLimits(raw: unknown): AttachmentLimits | null {
   return { maxBytes, allowedTypes: allowedTypes as readonly string[] | null, maxCount, missing, revision, updatedAt };
 }
 
-/** The desk lists the five pieces in the order an attach needs them, each once. */
 export const piecesInOrder = (status: AttachmentStatus): boolean =>
   status.pieces.length === ATTACHMENT_KEYS.length && status.pieces.every((piece, i) => piece.key === ATTACHMENT_KEYS[i]);
 
@@ -103,7 +95,6 @@ export type AttachmentDrafts = Readonly<Record<AttachmentSetting, string>>;
 
 export const emptyAttachmentDrafts: AttachmentDrafts = { maxBytes: '', allowedTypes: '', maxCount: '' };
 
-/** The form starts from what is stored; a limit that is not set starts empty. */
 export function attachmentDraftsFrom(current: AttachmentLimits): AttachmentDrafts {
   return {
     maxBytes: current.maxBytes === null ? '' : String(current.maxBytes),
@@ -112,7 +103,7 @@ export function attachmentDraftsFrom(current: AttachmentLimits): AttachmentDraft
   };
 }
 
-export type AttachmentChanges = {
+type AttachmentChanges = {
   maxBytes?: number | null;
   allowedTypes?: string[] | null;
   maxCount?: number | null;
@@ -130,7 +121,7 @@ function parseWhole(text: string, label: string): { ok: true; value: number | nu
   return { ok: true, value: n };
 }
 
-export function parseTypeList(text: string): { ok: true; value: string[] | null } | { ok: false; why: string } {
+function parseTypeList(text: string): { ok: true; value: string[] | null } | { ok: false; why: string } {
   const parts = text
     .split(/[\s,]+/)
     .map((p) => p.trim())
@@ -145,11 +136,6 @@ export function parseTypeList(text: string): { ok: true; value: string[] | null 
 const sameList = (a: readonly string[] | null, b: readonly string[] | null) =>
   a === null || b === null ? a === b : a.length === b.length && a.every((t, i) => t === b[i]);
 
-/**
- * What the form changes: a field left alone is left out, a field emptied that was set is cleared (`null`), a field that
- * differs is set. `changes` is `null` when nothing differs, so a save with no change is never sent. A value that cannot
- * be read says why and nothing is sent.
- */
 export function attachmentChanges(current: AttachmentLimits, drafts: AttachmentDrafts): AttachmentParse {
   const bytes = parseWhole(drafts.maxBytes, ATTACHMENT_LABEL.maxBytes);
   if (!bytes.ok) return bytes;
@@ -177,7 +163,6 @@ export function attachmentGate(current: AttachmentLimits, drafts: AttachmentDraf
   return { ok: true };
 }
 
-/** The request the BFF takes from the page. The revision is the one the page read. */
 export interface AttachmentSetRequest {
   readonly changes: AttachmentChanges;
   readonly expectedRevision: number;

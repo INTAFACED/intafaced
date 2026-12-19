@@ -1,25 +1,14 @@
-//! The timers `index.ts` starts once the port is open, and the loop that drives each one.
-//!
-//! [`timers`] is the table: each timer, the slice that owns its work, its period (from the environment where
-//! `index.ts` reads one; none when that value is blank, which leaves the timer off), and whether it also runs once at
-//! boot. [`every`] runs one timer's job on its period until the stop flag is set, one run at a time, as each
-//! `setInterval` in `index.ts` skips a tick while the last run is still going. A failed run is logged and the next tick
-//! retries. A slice that ports a timer's work hands its job to the binary (`main.rs`, `jobs`).
-
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::door::Slice;
 use crate::env::AgentsEnv;
 
-/// One timer of `index.ts`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Timer {
     pub name: &'static str,
     pub slice: Slice,
-    /// `None`: the value it runs on is blank, so `index.ts` never starts it.
     pub every: Option<Duration>,
-    /// Also runs once at boot, before the first period.
     pub at_boot: bool,
 }
 
@@ -27,62 +16,52 @@ fn ms(env: &AgentsEnv, key: &str) -> Option<u64> {
     env.int(key).and_then(|n| u64::try_from(n).ok())
 }
 
-/// Every timer `index.ts` starts, in its order.
 pub fn timers(env: &AgentsEnv) -> Vec<Timer> {
     let step = ms(env, "AGENTS_BACKGROUND_STEP_MS");
     let session_runs = step.filter(|_| env.int("AGENTS_SESSION_RUN_MAX_STEPS").is_some());
     vec![
-        // `routeSync.start()`: the founders' confirmed route changes read again every 30 s (another replica's confirm).
         Timer {
             name: "route table sync",
             slice: Slice::Gateway,
             every: Some(Duration::from_secs(30)),
             at_boot: false,
         },
-        // `purgeExpiredTranscripts`: once at boot, then hourly.
         Timer {
             name: "transcript purge",
             slice: Slice::Ops,
             every: Some(Duration::from_secs(60 * 60)),
             at_boot: true,
         },
-        // `publishUsageAlerts` and `publishApprovalRequests`: once at boot, then each minute.
         Timer {
             name: "unpublished sweep",
             slice: Slice::OwnBuilder,
             every: Some(Duration::from_secs(60)),
             at_boot: true,
         },
-        // `evaluateAlertRules`, then `publishAgentAlerts`: each minute.
         Timer {
             name: "alert evaluation",
             slice: Slice::Ops,
             every: Some(Duration::from_secs(60)),
             at_boot: false,
         },
-        // `advanceBackgroundRuns`: an own agent's background test runs, one step per period.
         Timer {
             name: "own background test runs",
             slice: Slice::OwnRuns,
             every: step.map(Duration::from_millis),
             at_boot: false,
         },
-        // `tickSchedules(autoRuns, AGENTS_SCHEDULE_WORKERS ?? 1)`: the due-run workers.
         Timer {
             name: "schedule workers",
             slice: Slice::OwnRuns,
             every: ms(env, "AGENTS_SCHEDULE_TICK_MS").map(Duration::from_millis),
             at_boot: false,
         },
-        // `advanceSessionRuns`, then `publishCompletedRuns`: every `min(AGENTS_BACKGROUND_STEP_MS, 500)` ms, only while
-        // `AGENTS_SESSION_RUN_MAX_STEPS` is set too.
         Timer {
             name: "background ticker",
             slice: Slice::Background,
             every: session_runs.map(|s| Duration::from_millis(s.min(500))),
             at_boot: false,
         },
-        // `runWebhooks.drain()`: once a second.
         Timer {
             name: "run webhooks",
             slice: Slice::Webhooks,
@@ -92,15 +71,12 @@ pub fn timers(env: &AgentsEnv) -> Vec<Timer> {
     ]
 }
 
-/// `AGENTS_SCHEDULE_WORKERS ?? 1`: how many due runs the schedule workers take at once.
 pub fn schedule_workers(env: &AgentsEnv) -> u32 {
     env.int("AGENTS_SCHEDULE_WORKERS")
         .and_then(|n| u32::try_from(n).ok())
         .unwrap_or(1)
 }
 
-/// Runs `job` every `period` until `stop` is set; `at_boot` runs it once first. Runs never overlap. `failed` gets each
-/// failed run's error.
 pub fn every(
     period: Duration,
     at_boot: bool,
@@ -249,7 +225,6 @@ mod tests {
                     &|e| errors.lock().unwrap().push(e.to_owned()),
                 );
             });
-            // The boot run happens at once; the period's runs follow.
             while runs.load(Ordering::SeqCst) < 3 {
                 std::thread::sleep(Duration::from_millis(10));
             }

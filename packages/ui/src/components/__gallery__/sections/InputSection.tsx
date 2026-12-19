@@ -1,8 +1,3 @@
-/**
- * Gallery section for Input and Field. TEST DATA only: every value is made-up sample text.
- * The decimal demos use real state, so you can type, paste and press the arrow keys; the
- * "value:" line under each shows the exact raw string, so a lost digit would be visible.
- */
 import * as React from 'react';
 import { Search } from 'lucide-react';
 import { Field } from '../../field.js';
@@ -25,7 +20,6 @@ function Caption({ children }: { children: React.ReactNode }) {
 
 const noop = () => {};
 
-/** One labelled cell of the states grid. */
 function Cell({ caption, children }: { caption: string; children: React.ReactNode }) {
   return (
     <div className="flex w-64 flex-col gap-1.5">
@@ -35,7 +29,6 @@ function Cell({ caption, children }: { caption: string; children: React.ReactNod
   );
 }
 
-/** Decimal input with real state and a line showing the exact raw string. */
 function LiveDecimal({
   label,
   density,

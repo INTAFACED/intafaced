@@ -13,11 +13,6 @@ import { SelectField } from '@intafaced/ui/lit/templates';
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 const utcText = (iso: string) => iso.slice(0, 16).replace('T', ' ');
 
-/**
- * A strategy's paper runs (AL-live-01): start one on the exchange's own prices, watch its fills, position and equity,
- * and stop it. Each start is keyed by the run count the dialog read when it opened, so a press after a lost reply reads
- * the same run instead of starting a second one.
- */
 export function PaperRuns({ strategy }: { strategy: QuantStrategyDetail }) {
   const api = useApi();
   const { t } = paperCopy.useCopy();
@@ -136,7 +131,6 @@ function StartForm(props: {
   const [failure, setFailure] = useState<Failed | null>(null);
   const [cashRefusal, setCashRefusal] = useState<string | null>(null);
   const [feedRefused, setFeedRefused] = useState(false);
-  // The run count each version had when this dialog opened: the start's key, kept until it is confirmed or cancelled.
   const [ordinals] = useState(() => new Map(props.counts.map((row) => [row.strategyVersion, row.runs])));
   async function start() {
     if (busy) return;
@@ -156,7 +150,6 @@ function StartForm(props: {
     });
     setBusy(false);
     if (res.ok) return props.onStarted(res.data);
-    // `quant.paper_cash_unset — cash — …` names the cash; `feed.market — …` is the outside feed, switched off here.
     const named = /^quant\.paper_cash_unset — cash — (.*)$/.exec(res.message.trim());
     if (named) return setCashRefusal(named[1]!);
     if (res.message.trim().startsWith('feed.market')) return setFeedRefused(true);

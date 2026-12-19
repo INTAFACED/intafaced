@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { HOME_TILES_NAMESPACE, type HomeTilesValue } from '@intafaced/contracts/home-tiles-preferences';
 import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 import type { ApiResult } from '../../../shared/api';
+import { TestSessionProvider } from '../../session';
 
 type Deferred<T> = { promise: Promise<T>; resolve: (value: T) => void };
 function deferred<T>(): Deferred<T> {
@@ -21,23 +22,17 @@ type PendingCall = {
   reply: Deferred<ApiResult<unknown>>;
 };
 
-const sessionState = vi.hoisted(() => ({
+const sessionState = {
   userId: 'user-home-ia-03',
   calls: [] as PendingCall[],
-}));
-
-vi.mock('../../session', () => ({
-  useSession: () => ({
-    userId: sessionState.userId,
-    api: {
-      call: (record: unknown, input: unknown) => {
-        const reply = deferred<ApiResult<unknown>>();
-        sessionState.calls.push({ record, input, reply });
-        return reply.promise;
-      },
-    },
-  }),
-}));
+};
+const sessionApi = {
+  call: (record: unknown, input: unknown) => {
+    const reply = deferred<ApiResult<unknown>>();
+    sessionState.calls.push({ record, input, reply });
+    return reply.promise;
+  },
+};
 
 import { CustomiseHome } from './CustomiseHome';
 import { useHomeLayout, type HomeLayout } from './tiles-data';
@@ -51,13 +46,19 @@ let latestHome: HomeLayout | null = null;
 function Harness() {
   const home = useHomeLayout();
   latestHome = home;
-  return <CustomiseHome home={home} mode="pro" />;
+  return <CustomiseHome home={home} />;
 }
 
 async function mount() {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<Harness />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider value={{ userId: sessionState.userId, api: sessionApi }}>
+        <Harness />
+      </TestSessionProvider>,
+    ),
+  );
 }
 
 async function openDialog() {
@@ -112,12 +113,10 @@ describe('CustomiseHome and useHomeLayout (J-home-ia-03 #1)', () => {
     const markets = getCheckbox(dialog, 'Show Markets');
     const reset = [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Reset')!;
 
-    // While the initial account read is in flight, controls stay disabled so no click races the load.
     expect(list.getAttribute('aria-busy')).toBe('true');
     expect(markets.disabled).toBe(true);
     expect(reset.disabled).toBe(true);
 
-    // Once the initial read settles, controls enable.
     await act(async () => {
       sessionState.calls[0]!.reply.resolve(okPref(0, null));
     });
@@ -125,7 +124,6 @@ describe('CustomiseHome and useHomeLayout (J-home-ia-03 #1)', () => {
     expect(markets.disabled).toBe(false);
     expect(reset.disabled).toBe(false);
 
-    // Clicking the checkbox updates its checked state immediately, before preferences.set answers.
     await act(async () => {
       markets.click();
     });
@@ -154,7 +152,6 @@ describe('CustomiseHome and useHomeLayout (J-home-ia-03 #1)', () => {
     });
     expect(dialog.querySelector('[role="status"]')?.textContent).toBe('Saved to your account.');
 
-    // Start moving Recent activity up: status must clear until this write itself settles.
     await act(async () => {
       getButton(dialog, 'Move Recent activity up').click();
     });
@@ -175,13 +172,11 @@ describe('CustomiseHome and useHomeLayout (J-home-ia-03 #1)', () => {
     const markets = getCheckbox(dialog, 'Show Markets');
     expect(markets.disabled).toBe(true);
 
-    // Initial read fails: controls unlock so the person can retry by acting.
     await act(async () => {
       sessionState.calls[0]!.reply.resolve(down);
     });
     expect(markets.disabled).toBe(false);
 
-    // Clicking flips the checkbox immediately even though save() must reread the version first.
     await act(async () => {
       markets.click();
     });
@@ -208,7 +203,6 @@ describe('CustomiseHome and useHomeLayout (J-home-ia-03 #1)', () => {
     expect(sessionState.calls).toHaveLength(1);
     const initialGet = sessionState.calls[0]!;
 
-    // Trigger a save while the initial useResource read is still pending.
     let outcomePromise!: Promise<string>;
     await act(async () => {
       outcomePromise = latestHome!.save({ order: [], hidden: ['markets'] });
@@ -228,13 +222,11 @@ describe('CustomiseHome and useHomeLayout (J-home-ia-03 #1)', () => {
     });
     expect(await outcomePromise).toBe('saved');
 
-    // Now the stale initial read arrives with version 0 / value null: it must not overwrite version 1.
     await act(async () => {
       initialGet.reply.resolve(okPref(0, null));
     });
     expect(latestHome!.layout).toEqual({ order: [], hidden: ['markets'] });
 
-    // A follow-up save must send ifVersion: 1, not 0.
     await act(async () => {
       void latestHome!.save({ order: [], hidden: [] });
     });

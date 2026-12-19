@@ -1,5 +1,3 @@
-//! The process's routes: `/health` and `/ready` as the TypeScript `index.ts` answers them, the door under `/trpc`, and
-//! Fastify's not-found outside it; and the door refuses to start on a weak edge secret.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -49,7 +47,6 @@ fn health_ready_and_the_door() {
         trpc.body,
         r#"{"result":{"data":{"ok":true,"service":"svc-academy"}}}"#
     );
-    // Production sends no stack.
     let anon = app.route("GET", "/trpc/rooms", &[], "", "req-4");
     assert_eq!(anon.status, 401);
     assert!(!anon.body.contains("stack"), "{}", anon.body);

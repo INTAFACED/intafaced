@@ -12,11 +12,6 @@ import { AuthService } from './auth-service.js';
 import { softMlDsaPasskey } from './soft-passkey.testkit.js';
 import { ML_DSA_65, b64urlDecode, b64urlEncode } from './webauthn.js';
 
-/**
- * Against Postgres: an ML-DSA-65 passkey registers through the account's own door, signs in, and confirms a
- * withdrawal step-up; a tampered ML-DSA signature opens nothing. Every key and secret here is a TEST value.
- */
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const PASSWORD = 'correct horse battery staple';
 const tokenConfig = {

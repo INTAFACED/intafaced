@@ -1,9 +1,3 @@
-/**
- * The public-test-chain deploy (`scripts/deploy-sepolia.ts` → `deployProtocolSuite`) run against the local dev chain.
- * Proves it deploys every contract wired as the services read it, prints the settings both services need, and refuses
- * a public dev key, a wrong chain and a wrong quote token before sending anything.
- * Skips without anvil; CI with REQUIRE_EVM_CHAIN=1 must run this.
- */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Address, Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
@@ -53,7 +47,6 @@ describeOnChain('the testnet deploy script on a local chain', () => {
     if (!chainUp && devChainMod.devChainRequired()) {
       throw new Error('REQUIRE_EVM_CHAIN=1 but no RPC at ' + devChainMod.devRpcUrl());
     }
-    // Asserts the node is a disposable anvil on the dev chain id before anything is written to it.
     suite = await devSuiteClients();
     usdc = await deployToken(6);
     target = {

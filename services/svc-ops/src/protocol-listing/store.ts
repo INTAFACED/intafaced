@@ -2,7 +2,6 @@ import type { Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import type { ListingState, ProtocolOpsAction } from '@intafaced/contracts';
 
-/** A pool or a market. A hide is a LISTING decision: it never pauses a contract and never touches a balance. */
 export type ListingKind = 'pool' | 'market';
 
 export interface ListingRow {
@@ -32,7 +31,6 @@ export interface ListingDecision {
   readonly policyVersion: string;
 }
 
-/** A decision before the store has seen the target's state: the store decides `applied` or `noop` under its own lock. */
 export type ListingDecisionDraft = Omit<ListingDecision, 'outcome' | 'note'>;
 
 const NOTE_NOOP_HIDDEN = 'Already hidden by an earlier approval.';
@@ -49,55 +47,12 @@ const settle = (draft: ListingDecisionDraft, current: ListingRow['state']): List
 export interface ListingStore {
   state(kind: ListingKind, targetId: string): Promise<ListingRow | null>;
   decision(idempotencyKey: string): Promise<ListingDecision | null>;
-  /** Every target that has ever been decided, hidden or restored. */
   list(kind: ListingKind): Promise<readonly ListingRow[]>;
-  /**
-   * One transaction under a per-target lock: read the target's state, settle the draft as `applied` or `noop` against it,
-   * append the decision and, when it applied, set the state. A decision whose key already exists is not written twice:
-   * the stored one comes back. Two approvals racing on one target therefore see each other: exactly one applies.
-   */
   record(draft: ListingDecisionDraft, at: string): Promise<ListingDecision>;
 }
 
 const stateOf = (action: ProtocolOpsAction): ListingRow['state'] =>
   action === 'protocol.pool.hide' || action === 'protocol.market.delist' ? 'hidden' : 'visible';
-
-/** For tests that need a store without PostgreSQL. A running service uses the durable store. */
-export function createMemoryListingStore(): ListingStore {
-  const rows = new Map<string, ListingRow>();
-  const decisions = new Map<string, ListingDecision>();
-  const key = (kind: ListingKind, targetId: string) => `${kind}:${targetId}`;
-  return {
-    async state(kind, targetId) {
-      return rows.get(key(kind, targetId)) ?? null;
-    },
-    async decision(idempotencyKey) {
-      return decisions.get(idempotencyKey) ?? null;
-    },
-    async list(kind) {
-      return [...rows.values()].filter((row) => row.kind === kind);
-    },
-    async record(draft, at) {
-      const stored = decisions.get(draft.idempotencyKey);
-      if (stored) return stored;
-      const decision = settle(draft, rows.get(key(draft.kind, draft.targetId))?.state ?? 'visible');
-      decisions.set(decision.idempotencyKey, decision);
-      if (decision.outcome === 'applied') {
-        rows.set(key(decision.kind, decision.targetId), {
-          kind: decision.kind,
-          targetId: decision.targetId,
-          state: decision.state,
-          reasonCode: decision.reasonCode,
-          reason: decision.reason,
-          approvalId: decision.approvalId,
-          policyVersion: decision.policyVersion,
-          updatedAt: at,
-        });
-      }
-      return decision;
-    },
-  };
-}
 
 interface OverrideRow {
   kind: ListingKind;
@@ -142,7 +97,6 @@ const toDecision = (row: DecisionRow): ListingDecision => ({
   targetId: row.target_id,
   outcome: row.outcome,
   note: row.note,
-  // The state the target was in after the decision: a no-op leaves the target in the state the action names.
   state: stateOf(row.action),
   reasonCode: row.reason_code,
   reason: row.reason,
@@ -152,7 +106,6 @@ const toDecision = (row: DecisionRow): ListingDecision => ({
   policyVersion: row.policy_version,
 });
 
-/** Decisions live in `ops.protocol_listing_decisions` (append-only) and the current state in `ops.protocol_listing_overrides`. */
 export function createPgListingStore(sql: Sql): ListingStore {
   const decisionByKey = async (q: Queryable, idempotencyKey: string): Promise<ListingDecision | null> => {
     const [row] = await q<
@@ -177,7 +130,6 @@ export function createPgListingStore(sql: Sql): ListingStore {
     },
     async record(draft, at) {
       return sql.begin(async (q) => {
-        // One writer per target at a time, so the no-op check and the write see the same state.
         await q`SELECT pg_advisory_xact_lock(hashtext(${`ops.protocol_listing:${draft.kind}:${draft.targetId}`}))`;
         const prior = await decisionByKey(q, draft.idempotencyKey);
         if (prior) return prior;

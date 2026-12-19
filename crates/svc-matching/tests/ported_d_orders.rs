@@ -1,17 +1,3 @@
-//! The order door's money tests of the TypeScript service, ported test for test against the real door over a real
-//! engine (`MatchingDoor::decide`, as `tests/door_auth.rs` drives it):
-//!
-//! - `h8c.router.test.ts`: a submit answered 200 and then retried after svc-trade died neither rests twice nor fills
-//!   twice, on the live process and on one started cold from the same file journal; replay invents no cancel.
-//! - `lifecycle-proof.test.ts`: a submit whose lifecycle admission proof is missing or does not hold refuses 400 before
-//!   any record, book or event; a valid proof is journalled whole and survives a restart; a legacy record without one
-//!   still replays.
-//!
-//! Where the Rust differs: the TypeScript replays with `replay(&journal.read().unwrap())` while the journal is still open. A
-//! `FileJournal` holds its file's one writer lock, so here the door is dropped (its journal closed, as
-//! `journal.close()`) and a fresh engine is started cold on the same file (`recover`, which is `replay` over every
-//! record); the book it rebuilds is the one read. The TypeScript's `recover()` returns `{ records, markets }`, which is
-//! `Recovered` here.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -35,17 +21,13 @@ use svc_matching::journal::JournalCommand;
 use svc_matching::journal::io::{EngineJournal, FileJournal, MemoryJournal};
 use svc_matching::journal::replay::MemorySnapshotSink;
 
-// ── the door, as door_auth.rs builds it ─────────────────────────────────
-
 const SECRET: &str = "matching-internal-service-secret-32c";
 const MARKET: &str = "BTC-USDT";
 
-/// The door's clock is the real one, so the signed headers (signed now) are fresh.
 fn now_ms() -> i64 {
     system_seconds() * 1000
 }
 
-/// A bus the test reads after handing it to the engine (`MemoryEventBus`'s `published`).
 #[derive(Clone, Default)]
 struct Bus(Arc<Mutex<Vec<Published>>>);
 
@@ -77,7 +59,6 @@ fn engine_on(journal: Box<dyn EngineJournal + Send>, bus: Bus) -> MatchingEngine
     })
 }
 
-/// `registerRoutes(app, engine, SECRET, { bodyBind: 'require' })`.
 fn door_over(engine: MatchingEngine) -> MatchingDoor {
     MatchingDoor::new(
         DoorConfig {
@@ -98,7 +79,6 @@ fn door_over(engine: MatchingEngine) -> MatchingDoor {
     .unwrap()
 }
 
-/// A door over a fresh engine on a memory journal, and the bus it publishes on.
 fn mount() -> (MatchingDoor, Bus) {
     let bus = Bus::default();
     let door = door_over(engine_on(Box::new(MemoryJournal::new()), bus.clone()));
@@ -154,7 +134,6 @@ fn send(
     }
 }
 
-/// `serviceAuthHeadersForBody('svc-trade', SECRET, body)`.
 fn signed(body: &str) -> Vec<(String, String)> {
     legacy_headers("svc-trade", SECRET, body, system_seconds()).unwrap()
 }
@@ -167,7 +146,6 @@ fn strs(items: &[&str]) -> Json {
     Json::Array(items.iter().map(|s| Json::str(*s)).collect())
 }
 
-/// The snapshot `createMarketLifecycleAdmissionProof` is handed: an OPEN market allowing these actions, observed at.
 fn snapshot(market: &str, allowed: &[&str], at: &str) -> Json {
     Json::obj([
         ("marketId", Json::str(market)),
@@ -186,7 +164,6 @@ fn snapshot(market: &str, allowed: &[&str], at: &str) -> Json {
     ])
 }
 
-/// `createMarketLifecycleAdmissionProof(snapshot, action)`: the snapshot's hash is its id.
 fn proof_of(snapshot: Json, action: &str) -> Json {
     let checked_at = snapshot.get("observedAt").unwrap().clone();
     let hex: String = Sha256::digest(snapshot.compact().as_bytes())
@@ -207,7 +184,6 @@ fn proof_of(snapshot: Json, action: &str) -> Json {
     ])
 }
 
-/// `proofFor(marketId, action)` of the TypeScript tests.
 fn proof_for(market: &str, action: &str) -> Json {
     proof_of(snapshot(market, ALLOWED, OBSERVED_AT), action)
 }
@@ -233,7 +209,6 @@ fn temp_journal(prefix: &str) -> std::path::PathBuf {
     dir.join("engine.ndjson")
 }
 
-/// A door over a fresh engine on the file journal at `path`, started cold on what the file holds.
 fn mount_file(path: &std::path::Path) -> (MatchingDoor, Bus, Recovered) {
     let bus = Bus::default();
     let mut engine = engine_on(Box::new(FileJournal::open(path).unwrap()), bus.clone());
@@ -241,7 +216,6 @@ fn mount_file(path: &std::path::Path) -> (MatchingDoor, Bus, Recovered) {
     (door_over(engine), bus, recovered)
 }
 
-/// `diskKinds(path)`: each line's `kind`, read off the file itself.
 fn disk_kinds(path: &std::path::Path) -> Vec<String> {
     std::fs::read_to_string(path)
         .unwrap()
@@ -254,7 +228,6 @@ fn disk_kinds(path: &std::path::Path) -> Vec<String> {
         .collect()
 }
 
-/// `replay(&journal.read().unwrap()).get(MARKET).toState()`: the book a cold start on the file rebuilds.
 fn replayed_state(path: &std::path::Path) -> Json {
     let (door, _, _) = mount_file(path);
     let engine = door.engine();
@@ -296,8 +269,6 @@ fn refused_duplicate(res: &Answer) {
     assert_eq!(res.get("resting"), &Json::Null);
 }
 
-// ── h8c.router.test.ts ──────────────────────────────────────────────────
-
 mod h8c {
     use super::*;
 
@@ -306,7 +277,6 @@ mod h8c {
     const ASK: &str = "33333333-3333-4333-8333-333333333333";
     const ASK2: &str = "44444444-4444-4444-8444-444444444444";
 
-    /// `proofFor('PLACE')` of the H8c test: observed 2026-09-03, allowing AMEND too.
     fn body(order_id: &str, account: &str, side: &str, qty: &str, price: &str) -> String {
         let proof = proof_of(
             snapshot(
@@ -358,7 +328,6 @@ mod h8c {
             assert!(is_text(orders[0].get("remaining")) && is_text(orders[0].get("price")));
 
             assert_eq!(disk_kinds(&path), vec!["submit"]);
-            // `app.close(); liveJournal.close()`: dropping the door closes its journal.
         }
         assert!(!disk_kinds(&path).iter().any(|k| k == "cancel"));
         assert_eq!(ask_ids(&replayed_state(&path)), vec![Json::str(REST)]);
@@ -395,7 +364,6 @@ mod h8c {
             let announced = recovery_bus.published().len();
             let retry = submit(&recovered, &body(TAKE, "taker", "buy", "1", "100"));
             refused_duplicate(&retry);
-            // The refused retry announces nothing past what the cold start announced again.
             assert_eq!(recovery_bus.published().len(), announced);
 
             let listed = signed_list(&recovered);
@@ -416,8 +384,6 @@ mod h8c {
     }
 }
 
-// ── lifecycle-proof.test.ts ─────────────────────────────────────────────
-
 mod lifecycle_proof {
     use super::*;
 
@@ -436,7 +402,6 @@ mod lifecycle_proof {
         Json::Object(fields)
     }
 
-    /// `body(over)`: a GTC limit buy of 1 at 100 with its PLACE proof; `None` leaves a field out.
     fn body(over: &[(&str, Option<Json>)]) -> String {
         let mut b = Json::obj([
             ("orderId", Json::str(ORDER)),
@@ -462,7 +427,6 @@ mod lifecycle_proof {
         b.compact()
     }
 
-    /// `refuses %s before every durable side effect`.
     fn refuses_before_every_durable_side_effect(over: &[(&str, Option<Json>)]) {
         let (door, bus) = mount();
         let res = post(&door, &format!("/markets/{MARKET}/orders"), &body(over));

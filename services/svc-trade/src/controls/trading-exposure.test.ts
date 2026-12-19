@@ -24,10 +24,8 @@ import { withNativeQtyUpAmend } from '../spot/qty-up-amend.js';
 import { layered } from '../layered.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layered(TradeService, withNativeQtyUpAmend);
 
-// #4494: scopes are explicit now - trade:write no longer implies trade:read.
 const TRADE_READ = ['trade:read'] as const;
 
 const user = 'a1111111-1111-4111-8111-111111111111';
@@ -57,8 +55,8 @@ describe('Real exposure paths use owner admission (isolated PostgreSQL)', () => 
       if (old) return old;
       const result: IdentityOperationDecision =
         mode === 'grant'
-          ? { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: new Date().toISOString() }
-          : { status: 'cancelled', intent, code: 'admission.cancelled', decidedAt: new Date().toISOString() };
+          ? { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: '2026-06-01T00:00:00.000Z' }
+          : { status: 'cancelled', intent, code: 'admission.cancelled', decidedAt: '2026-06-01T00:00:00.000Z' };
       identityRows.set(key, result);
       if (mode === 'grant') await onGrant?.();
       return result;
@@ -70,7 +68,6 @@ describe('Real exposure paths use owner admission (isolated PostgreSQL)', () => 
       allowUnpublishedPairRules: true,
       accountAdmission: admission,
       marketLifecycle: READY_MARKET_LIFECYCLE,
-      // CB-bots-10: the bot verification gate now fails closed when omitted; this suite tests other gates.
       botVerification: { mode: 'off' },
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       convertEnabled: true,
@@ -213,7 +210,7 @@ describe('Real exposure paths use owner admission (isolated PostgreSQL)', () => 
   it('direct futures open cannot bypass restriction; an original opened position may still close', async () => {
     const marketId = randomUUID();
     const symbol = 'BTC/USDT:PERP';
-    const now = new Date();
+    const now = new Date('2026-06-01T00:00:00.000Z');
     await db.sql`INSERT INTO trade.markets(id, symbol, base_asset, quote_asset, kind, tick_size, lot_size, min_qty,
       min_notional, maker_bps, taker_bps, status, display_name, listed_at) VALUES (${marketId}, ${symbol}, 'BTC', 'USDT', 'futures', '0.01', '0.01', '0.01', '1', 10, 20, 'active', 'BTC perpetual', ${now})`;
     const marks = memoryMarkBook();
@@ -280,9 +277,6 @@ describe('Real exposure paths use owner admission (isolated PostgreSQL)', () => 
         marketId: spot.id,
         side: 'buy',
         totalQty: amt('2'),
-        // The restored place grant expires with the schedule (installAlgoPlaceGrant): a 2s schedule let a slow CI
-        // worker reach the tick after it ended, so the tick halted on the expired grant instead of recording the
-        // restriction miss (#8060). Two slices, as before, on a schedule no test run outlives.
         durationMs: 120_000,
         sliceIntervalMs: 60_000,
         limitPrice: amt('100'),
@@ -309,7 +303,7 @@ describe('Real exposure paths use owner admission (isolated PostgreSQL)', () => 
       permittedMarkets: [spot.symbol],
       maxNotionalPerOrder: '500',
       maxAggregateExposure: '1000',
-      expiresAt: new Date(Date.now() + 60000).toISOString(),
+      expiresAt: '2099-01-01T00:00:00.000Z',
     });
     await expect(trade.placeCopyMirror(principalFor(user), order(), randomUUID())).rejects.toMatchObject({
       code: 'auth.credential_denied',

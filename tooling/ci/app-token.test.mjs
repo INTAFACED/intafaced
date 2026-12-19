@@ -1,5 +1,3 @@
-// app-token.mjs: the App's JWT verifies only with its key, and a minted token is refused unless GitHub grants exactly
-// the permissions asked for (metadata aside). Moved from the removed factory-builder.test.mjs. tooling-tests.mjs runs it.
 import assert from 'node:assert/strict';
 import { createVerify, generateKeyPairSync } from 'node:crypto';
 import { test } from 'node:test';
@@ -9,7 +7,6 @@ import { REVERT_TOKEN } from './journeys-revert.mjs';
 const KEYS = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const PEM = KEYS.privateKey.export({ type: 'pkcs1', format: 'pem' });
 
-/** A JWT's claims, if its RS256 signature verifies with the public key; else null. */
 function verifiedClaims(jwt, publicKey = KEYS.publicKey) {
   const [h, c, sig] = String(jwt).split('.');
   const ok = createVerify('RSA-SHA256')

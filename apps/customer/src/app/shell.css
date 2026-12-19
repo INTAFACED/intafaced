@@ -9,8 +9,7 @@
  *
  * Loaded with the kit's sheets (lit-look-styles.ts), after the kit's components. Two tiers, each property drawn in one:
  * - `@layer components`: the frame's structure. A layer gives way to the Tailwind utilities a part also carries
- *   (`max-[1000px]:hidden` on the Simple/Pro switch, `min-[1280px]:hidden` on the switch row), and the order is
- *   declared again so it holds in any bundle order.
+ *   (`min-[1280px]:hidden` on the account menu's switch row), and the order is declared again so it holds in any bundle order.
  * - unlayered, `:root`-led: the frame's look, which wins over the layered structure and over the kit's bare reset.
  *   A part drawn on the kit's bare Button (`.lit-bare`, a zero-specificity reset) is styled by `:where()` rules here,
  *   which win over that reset by coming after it; the desk's own reset (`.rd button`) comes later still, as before.
@@ -83,14 +82,6 @@
     gap: var(--if-space-1);
     line-height: var(--lit-type-body-line);
   }
-  .tb-chev {
-    flex: none;
-    transition: transform var(--lit-t-quick) var(--if-ease);
-  }
-  .tb-item--open .tb-chev {
-    transform: rotate(180deg);
-  }
-
   /* Popovers: the panel's paint, one line, one shadow */
   .tb-popover {
     position: absolute;
@@ -108,151 +99,11 @@
       transform: scale(0.98);
     }
   }
-  .tb-menu {
-    inset-block-start: calc(100% - var(--if-space-1));
-    inset-inline-start: calc(var(--if-space-4) * -1);
-    inline-size: calc(var(--if-space-1) * 85);
-    /* Money and Trade list 13 and 14 rows in Pro: a short screen scrolls the menu, so every row stays reachable. */
-    max-block-size: calc(100vh - var(--if-space-16) - var(--if-banner-offset, 0rem));
-    overflow-y: auto;
-  }
-  .tb-menu-item {
-    display: flex;
-    align-items: center;
-    gap: var(--if-space-3);
-    min-block-size: var(--if-space-14);
-    padding: var(--if-space-2) var(--if-space-3);
-    border-radius: var(--lit-radius-tile);
-    color: var(--lit-text-1);
-  }
-  .tb-menu-item:hover,
-  .tb-menu-item:focus-visible {
-    background: var(--lit-solid-bg-raised);
-  }
-  .tb-menu-item > svg {
-    flex: none;
-    color: var(--lit-text-2);
-  }
-  .tb-menu-item span {
-    display: flex;
-    flex-direction: column;
-    min-inline-size: 0;
-  }
-  .tb-menu-item strong {
-    font-size: var(--lit-type-body-size);
-    line-height: var(--lit-type-body-line);
-    font-weight: 500;
-  }
-  .tb-menu-item small {
-    font-size: var(--lit-type-micro-size);
-    line-height: var(--lit-type-micro-line);
-    color: var(--lit-text-2);
-  }
-  .tb-menu-group {
-    margin: var(--if-space-2) var(--if-space-3) var(--if-space-1);
-    font-size: var(--lit-type-micro-size);
-    color: var(--lit-text-2);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
-
   /* Right cluster */
   .tb-right {
     display: flex;
     align-items: center;
     margin-inline-start: auto;
-  }
-  .tb-search {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: var(--if-space-2);
-    padding: 0;
-    color: var(--lit-text-2);
-  }
-  .tb-search:focus-within {
-    outline: 2px solid var(--lit-text-1);
-    outline-offset: 2px;
-  }
-  .tb-search input {
-    flex: 1;
-    min-inline-size: 0;
-    block-size: 100%;
-    padding: 0;
-    background: none;
-    border: 0;
-    color: var(--lit-text-1);
-    font: inherit;
-    font-size: var(--lit-type-label-size);
-  }
-  .tb-search input:focus-visible {
-    outline: none;
-  }
-  .tb-search svg {
-    flex: none;
-  }
-  .tb-search kbd {
-    flex: none;
-    font: inherit;
-    font-size: var(--lit-type-micro-size);
-    line-height: var(--lit-type-micro-line);
-    color: var(--lit-text-3);
-  }
-  .tb-search-panel {
-    inset-block-start: calc(100% + var(--if-space-2));
-    inset-inline-end: 0;
-    inline-size: calc(var(--if-space-1) * 120);
-    max-block-size: min(70vh, calc(var(--if-space-1) * 130));
-    overflow-y: auto;
-  }
-  .tb-search-panel ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .tb-group-title {
-    padding: var(--if-space-2) var(--if-space-3) var(--if-space-1);
-    font-size: var(--lit-type-micro-size);
-    line-height: var(--lit-type-micro-line);
-    color: var(--lit-text-2);
-  }
-  .tb-option {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--if-space-3);
-    padding: var(--if-space-2) var(--if-space-3);
-    border-radius: var(--if-space-2);
-    font-size: var(--lit-type-body-size);
-    line-height: var(--lit-type-body-line);
-    color: var(--lit-text-1);
-    cursor: pointer;
-  }
-  .tb-option[aria-selected='true'] {
-    background: var(--lit-solid-bg-raised);
-  }
-  .tb-option-main {
-    display: flex;
-    align-items: center;
-    gap: var(--if-space-2);
-    min-inline-size: 0;
-  }
-  .tb-option .tb-option-name {
-    text-align: start;
-  }
-  .tb-option-price {
-    font-variant-numeric: tabular-nums;
-  }
-  .tb-option small {
-    font-size: var(--lit-type-micro-size);
-    color: var(--lit-text-2);
-    text-align: end;
-  }
-  .tb-empty {
-    margin: 0;
-    padding: var(--if-space-4) var(--if-space-3);
-    font-size: var(--lit-type-body-size);
-    color: var(--lit-text-2);
   }
   .tb-icon-button {
     position: relative;
@@ -270,18 +121,8 @@
   }
   .tb-badge {
     position: absolute;
-    inset-block-start: calc(var(--if-space-0-5) * -1);
-    inset-inline-end: calc(var(--if-space-1) * -1);
-    min-inline-size: var(--if-space-4);
-    block-size: var(--if-space-4);
-    padding: 0 var(--if-space-1);
     border-radius: var(--lit-radius-key);
     background: var(--lit-text-1);
-    color: var(--lit-page);
-    font-size: var(--lit-type-micro-size);
-    line-height: var(--lit-type-micro-line);
-    font-weight: 600;
-    text-align: center;
   }
   .tb-account {
     position: relative;
@@ -331,29 +172,6 @@
   }
   .tb-account-value {
     float: inline-end;
-    color: var(--lit-text-2);
-  }
-  .tb-profile-chip {
-    max-inline-size: calc(var(--if-space-1) * 40);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    padding: var(--if-space-1) var(--if-space-2-5);
-    border-radius: var(--lit-radius-key);
-    border: 1px solid var(--lit-line-strong);
-    font-size: var(--lit-type-micro-size);
-    line-height: var(--lit-type-micro-line);
-    color: var(--lit-text-1);
-  }
-  .tb-account-mode {
-    display: flex;
-    flex-direction: column;
-    gap: var(--if-space-1-5);
-    padding: var(--if-space-2-5) var(--if-space-3);
-  }
-  .tb-account-mode__label {
-    font-size: var(--lit-type-micro-size);
-    line-height: var(--lit-type-micro-line);
     color: var(--lit-text-2);
   }
   .tb-account-divider {
@@ -430,87 +248,6 @@
     --room-blocker-max: var(--page-max);
     --room-blocker-gutter: var(--page-gutter);
   }
-  .tb-dev {
-    max-inline-size: calc(var(--if-space-1) * 306);
-    margin: 0 auto;
-    padding: var(--if-space-8) var(--if-space-6) var(--if-space-16);
-  }
-  .tb-dev h1 {
-    margin: 0 0 var(--if-space-2);
-    font-size: 1.714286rem;
-    line-height: 2.571429rem;
-    letter-spacing: -0.02em;
-  }
-  .tb-dev p {
-    margin: 0 0 var(--if-space-6);
-    color: var(--lit-text-2);
-  }
-  .tb-dev-scroll {
-    overflow-x: auto;
-  }
-  .tb-dev table {
-    inline-size: 100%;
-    border-collapse: collapse;
-    font-size: var(--lit-type-label-size);
-    line-height: var(--lit-type-label-line);
-  }
-  .tb-dev th,
-  .tb-dev td {
-    padding: var(--if-space-2-5) var(--if-space-3) var(--if-space-2-5) 0;
-    border-block-start: 1px solid var(--lit-line-strong);
-    text-align: start;
-    vertical-align: top;
-  }
-  .tb-dev thead th {
-    border-block-start: 0;
-    font-weight: 400;
-    color: var(--lit-text-2);
-    white-space: nowrap;
-  }
-  .tb-dev tbody th small {
-    display: block;
-    font-weight: 400;
-    color: var(--lit-text-2);
-  }
-  .tb-dev code {
-    display: block;
-    font-family: var(--lit-font-mono);
-    font-size: var(--lit-type-micro-size);
-  }
-  .tb-tag {
-    display: inline-block;
-    padding: 0 var(--if-space-2);
-    border: 1px solid var(--lit-line-strong);
-    border-radius: var(--if-space-1);
-    font-size: var(--lit-type-micro-size);
-    line-height: var(--lit-type-label-line);
-    font-weight: 500;
-  }
-  .tb-tag--live {
-    border-color: var(--lit-text-1);
-    color: var(--lit-text-1);
-  }
-  .tb-tag--hidden,
-  .tb-tag--blocked {
-    color: var(--lit-text-2);
-  }
-
-  /* Below 1000px the search field shrinks to an icon button: tabs, search, bell and account no longer fit side by side
-     (768px overflowed by 75px). The input stays in place, transparent, so a tap still opens the results and Cmd+K still
-     focuses it. */
-  @media (max-width: 62.4375rem) {
-    .tb-search kbd {
-      display: none;
-    }
-    .tb-search {
-      justify-content: center;
-    }
-    .tb-search input {
-      position: absolute;
-      inset: 0;
-      opacity: 0;
-    }
-  }
 
   /* Phone */
   .mobile-doors {
@@ -535,14 +272,6 @@
       gap: var(--if-space-0-5);
       text-decoration: none;
     }
-    .tb-search-panel {
-      position: fixed;
-      inset-inline: var(--if-space-2);
-      inline-size: auto;
-    }
-    .tb-menu {
-      display: none;
-    }
   }
 }
 
@@ -556,8 +285,8 @@
   font-family: var(--lit-font-ui);
 }
 
-/* The top bar, the app's and the public pages' alike, drawn as the desk's own top bar (issue 12740): the
-   panel's paint with one line under it, the open door a raised tab. Its inline padding is the page gutter of the kit's
+/* The top bar, the app's and the public pages' alike, drawn as the desk's own top bar (issues 12740, 14306): on the
+   page's own ground with no line under it, as the desk's bar sits on its page, the open door the desk's raised layout tab. Its inline padding is the page gutter of the kit's
    PageGrid, so the bar's edges line up with the panels below; from 2000px of screen it draws 1.2 times larger, as
    PageGrid's page does. It sits above the phone dock (40) so its popovers never fall behind it, and under dialogs (50). */
 :root :is(.tb, .public-header) {
@@ -569,11 +298,11 @@
   /* The kit's top-bar height, a whole pixel: a fractional bar puts every page below it off the pixel grid, and the
      chart's drawings then land a pixel away from the pointer (J-charts-desk-05 #1). It also holds at 200% text. */
   block-size: var(--lit-topbar-h);
-  gap: 1.7143rem;
+  gap: 1.5rem;
   padding-block: 0;
-  padding-inline: clamp(1rem, 2vw, 2.5rem);
-  background: var(--lit-solid-bg);
-  border-block-end: 1px solid var(--lit-line);
+  padding-inline: clamp(0.875rem, 2vw, 2.1875rem);
+  background: var(--lit-page);
+  border-block-end: 1px solid transparent;
   box-shadow: none;
 }
 @media (min-width: 125rem) {
@@ -588,19 +317,23 @@
 @media (min-width: 50.0625rem) {
   :root .public-header > nav {
     display: flex;
-    gap: 0.2857rem;
+    gap: 0.25rem;
   }
 }
 @media (max-width: 50rem) {
+  /* A phone's public bar wraps when its words grow (public.css); it grows with them, so a wrapped "Open your account"
+     never lies over the room's own first link (look gate, /findPwd at 130% copy). Unwrapped it stays the kit's height. */
   :root .public-header {
-    gap: 0.5714rem;
+    gap: 0.5rem;
+    block-size: auto;
+    min-block-size: var(--lit-topbar-h);
   }
 }
 :root .public-header > nav a {
   display: inline-flex;
   align-items: center;
-  block-size: 2.5714rem;
-  padding-inline: 0.8571rem;
+  block-size: 2.25rem;
+  padding-inline: 0.75rem;
   border-radius: var(--if-space-2);
   color: var(--lit-text-2);
   font-size: var(--lit-type-body-size);
@@ -613,10 +346,10 @@
 :root .public-signup {
   display: inline-flex;
   align-items: center;
-  gap: 0.4286rem;
-  block-size: 2.2857rem;
+  gap: 0.375rem;
+  block-size: 2rem;
   padding-block: 0;
-  padding-inline: 0.8571rem;
+  padding-inline: 0.75rem;
   border-radius: var(--if-space-2);
   font-size: var(--lit-type-label-size);
   font-weight: 600;
@@ -647,76 +380,47 @@
   }
 }
 :root .tb-nav > ul {
-  gap: 0.2857rem;
+  gap: 0.25rem;
 }
 :root .tb-tab {
   align-self: center;
-  block-size: 2.5714rem;
-  border-radius: var(--if-space-2);
-  padding-inline: 0.8571rem;
-  color: var(--lit-text-2);
-  font-size: var(--lit-type-body-size);
-  font-weight: 500;
+  /* The desk's layout tab (redesign/shell.css .tab-pill): 32px tall, 8px corners, its words a shade over text 2. */
+  block-size: 2rem;
+  border-radius: 0.5rem;
+  padding-inline: 0.75rem;
+  color: color-mix(in srgb, var(--lit-text-1) 12%, var(--lit-text-2));
+  font-size: 0.8125rem;
+  font-weight: 400;
   transition:
     background-color var(--lit-t-quick) var(--lit-ease),
     color var(--lit-t-quick) var(--lit-ease);
 }
-:root .tb-tab:hover,
-:root .tb-item--open .tb-tab {
+:root .tb-tab:hover {
   color: var(--lit-text-1);
 }
-/* The open door is a raised tab, as the desk's open layout is, not an underline. */
+/* The open door is a raised tab, as the desk's open layout is (.tab-pill--active), not an underline. */
 :root .tb-tab[aria-current='page'] {
   color: var(--lit-text-1);
-  background: var(--lit-secondary-bg);
+  background: color-mix(in srgb, var(--lit-solid-bg-raised) 68%, var(--lit-solid-bg));
+  font-weight: 700;
 }
 :root .tb-right {
-  gap: 1.7143rem;
+  gap: 1.5rem;
   /* In a narrow window the search field gives up its width, so the bell and the account menu stay in view. */
   min-inline-size: 0;
 }
-:root .tb-search {
-  block-size: 2.2857rem;
-  border-radius: var(--if-space-2);
-  background: var(--lit-secondary-bg);
-  box-shadow: var(--lit-secondary-shadow);
-}
-/* From 1000px the search is a field; narrower it is a square key. */
-@media (min-width: 62.5rem) {
-  :root .tb-search {
-    inline-size: 18.2143rem;
-    /* Its words would hold it wide: it may close up to its glass. */
-    min-inline-size: 2.2857rem;
-    padding-inline: 0.8571rem;
-    font-size: 0.9286rem;
-  }
-}
-/* Under 1200px the field has no room for its shortcut beside its words. */
-@media (max-width: 74.9375rem) {
-  :root .tb-search kbd {
-    display: none;
-  }
-}
-@media (max-width: 62.4375rem) {
-  :root .tb-search {
-    inline-size: 2.2857rem;
-  }
-}
 @media (max-width: 47.9375rem) {
-  /* Phone: the brand keeps its name, the controls close up, and signed out the search waits in the page. */
+  /* Phone: the brand keeps its name, and the controls close up. */
   :root .tb-right {
-    gap: min(0.7143rem, 2.6vw);
-  }
-  :root .tb-search {
-    display: none;
+    gap: min(0.625rem, 2.6vw);
   }
 }
 :root .tb-login,
 :root .tb-signup {
   display: inline-flex;
   align-items: center;
-  block-size: 2.2857rem;
-  padding-inline: min(0.8571rem, 3.1vw);
+  block-size: 2rem;
+  padding-inline: min(0.75rem, 3.1vw);
   border: 0;
   border-radius: var(--if-space-2);
   font-size: var(--lit-type-label-size);
@@ -732,22 +436,22 @@
 }
 /* The Exchange switch: a sunken track with a hairline, the chosen side raised with a lip. */
 :root .tb .web3-switch {
-  block-size: 2.2857rem;
+  block-size: 2rem;
   align-items: stretch;
-  padding: 0.1429rem;
+  padding: 0.125rem;
   border: 0;
   border-radius: var(--if-space-2);
   background: var(--lit-solid-bg-sunken);
   box-shadow: inset 0 0 0 1px var(--lit-line);
-  font-size: 0.9286rem;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 :root .tb .web3-switch a {
   display: inline-flex;
   align-items: center;
   padding-block: 0;
-  padding-inline: 0.7143rem;
-  border-radius: calc(var(--if-space-2) - 0.1429rem);
+  padding-inline: 0.625rem;
+  border-radius: calc(var(--if-space-2) - 0.125rem);
   color: var(--lit-text-2);
 }
 /* One option on show (the beta hides Web3): a plain raised pill, not a track around a single key. */
@@ -765,29 +469,31 @@
   box-shadow: var(--lit-secondary-shadow);
   color: var(--lit-text-1);
 }
-/* The search's glass and words sit quieter than its field. */
-:root .tb-search svg {
-  color: var(--lit-text-3);
+/* Something unread: the drawing's 7px dot at the bell's shoulder, ringed in the bar's own colour. It carries no figure: the
+   count is in the key's name and in the panel it opens. Placed from the key's middle, so it keeps to the bell at any key size. */
+:root :is(.tb, .app-topbar-l, .app-topbar-p) .tb-badge {
+  inset-block-start: calc(50% - 0.6875rem);
+  inset-inline-end: calc(50% - 0.625rem);
+  inline-size: 0.4375rem;
+  block-size: 0.4375rem;
+  box-shadow: 0 0 0 0.125rem var(--lit-page);
 }
-:root .tb-search input::placeholder {
-  color: var(--lit-text-3);
-  font-weight: 600;
+/* The bar's icon keys at the desk's measure and in its icon tone (redesign/shell.css .topbar-icon). */
+:root .tb .tb-icon-button {
+  inline-size: 2.125rem;
+  block-size: 2.125rem;
+  border-radius: 0.375rem;
+  color: color-mix(in srgb, var(--lit-text-1) 56%, var(--lit-text-2));
 }
-/* The bell's count: a ring of the bar's own colour cuts it from the bell. */
-:root .tb .tb-badge {
-  inset-block-start: -0.2857rem;
-  inset-inline-end: -0.4286rem;
-  min-inline-size: 1.0714rem;
-  block-size: 1.0714rem;
-  padding-inline: 0.2143rem;
-  font-size: 0.7857rem;
-  line-height: 1.0714rem;
-  box-shadow: 0 0 0 0.1429rem var(--lit-solid-bg);
+:root .tb .tb-icon-button:hover,
+:root .tb .tb-icon-button[aria-expanded='true'] {
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-1);
 }
-/* The account: a plain icon, as the bar's other icons. */
+/* The account: a plain icon, as the bar's other icons (the merchant portal's bar; the desk draws its own in frame.css). */
 :root .tb-account > .tb-icon-button {
-  inline-size: 2.4286rem;
-  block-size: 2.4286rem;
+  inline-size: 2.125rem;
+  block-size: 2.125rem;
   background: none;
   color: var(--lit-text-1);
 }
@@ -796,8 +502,23 @@
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
 }
+/* In the app's bar the account is the desk's round key (frame.css .topbar-account): a light disc with the person in
+   text 3. Under the pointer and while open it keeps its fill, as the desk's does, and a ring of text 3 marks it. */
+:root .tb .tb-account > .tb-icon-button {
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--lit-text-1) 89%, var(--lit-solid-bg-raised));
+  color: var(--lit-text-3);
+}
+:root .tb .tb-account > .tb-icon-button:hover,
+:root .tb .tb-account > .tb-icon-button[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--lit-text-1) 89%, var(--lit-solid-bg-raised));
+  box-shadow: 0 0 0 0.125rem var(--lit-text-3);
+  color: var(--lit-text-3);
+}
 :root .tb-account-menu {
-  max-block-size: calc(100dvh - var(--lit-topbar-h) - var(--if-banner-offset, 0rem) - 2rem);
+  max-block-size: calc(100dvh - var(--lit-topbar-h) - var(--if-banner-offset, 0rem) - 1.75rem);
 }
 /* The account menu's rows, links and the kit's bare buttons alike: a :where() row, so it wins over the kit's bare reset
    by coming after it, and the desk's own reset (`.rd button`, loaded with the desk) still wins over it there. */
@@ -830,21 +551,21 @@
   /* The page ends clear of the doors however tall they grow (200% text): the doors' measured height
      (--a11y-obscured-bottom, a11y trackObscuringBars), their 0.875rem float, and room for a focused control's outline. */
   :root .if-app {
-    padding-block-end: max(7rem, calc(var(--a11y-obscured-bottom, 0rem) + 2.5rem));
+    padding-block-end: max(6.125rem, calc(var(--a11y-obscured-bottom, 0rem) + 2.1875rem));
   }
   :root .mobile-doors {
-    inset-inline: 0.875rem;
-    inset-block-end: max(0.875rem, env(safe-area-inset-bottom));
+    inset-inline: 0.765625rem;
+    inset-block-end: max(0.765625rem, env(safe-area-inset-bottom));
   }
   :root .tb-account-menu {
     max-block-size: calc(
-      100dvh - var(--lit-topbar-h) - var(--if-banner-offset, 0rem) - max(5.5rem, var(--a11y-obscured-bottom, 0rem)) - 1.5rem
+      100dvh - var(--lit-topbar-h) - var(--if-banner-offset, 0rem) - max(4.8125rem, var(--a11y-obscured-bottom, 0rem)) - 1.3125rem
     );
   }
 }
 :root .mobile-doors {
-  gap: 0.125rem;
-  padding: 0.375rem;
+  gap: 0.109375rem;
+  padding: 0.328125rem;
   border: 1px solid var(--lit-glass-rim-dim);
   border-radius: var(--lit-radius-key);
   background: var(--lit-glass-bg);
@@ -853,11 +574,11 @@
   box-shadow: var(--lit-glass-shadow);
 }
 :root .mobile-doors a {
-  min-block-size: 3.25rem;
+  min-block-size: 2.84375rem;
   border-radius: var(--lit-radius-key);
   color: var(--lit-text-2);
   font-weight: 500;
-  font-size: 0.6875rem;
+  font-size: 0.6015625rem;
   letter-spacing: 0.01em;
   transition:
     background-color var(--lit-t-quick) var(--lit-ease),
@@ -869,9 +590,131 @@
   font-weight: 600;
 }
 
-/* The phone's search panel opens under the phone's bar (the kit's top-bar height). */
-@media (max-width: 50rem) {
-  :root .tb-search-panel {
-    inset-block-start: calc(var(--lit-topbar-h) + var(--if-banner-offset, 0rem));
+/* The app system's bars stay on screen while a page scrolls, under the TEST banner: over the phone's tab bar (20), so
+   their menus never fall behind it, and under a sheet's veil (40). They take the shell's own ground, glow and all. */
+:root .app-shell > :is(.app-topbar-l, .app-topbar-p) {
+  position: sticky;
+  inset-block-start: var(--if-banner-offset, 0rem);
+  z-index: 30;
+  background: inherit;
+}
+
+/* The app's brand in the app system's bars, the lockup 16 pixels tall. */
+:root .app-topbar-l .tb-brand {
+  block-size: var(--app-brand-h);
+  padding-inline-end: var(--app-sp-4);
+  margin-inline-end: var(--app-sp-2);
+}
+:root .app-topbar-p .tb-brand {
+  flex: 1;
+  min-block-size: var(--app-hit);
+  display: inline-flex;
+  align-items: center;
+}
+:root :is(.app-topbar-l, .app-topbar-p) .tb-brand svg {
+  inline-size: auto;
+  block-size: var(--app-ic-s);
+}
+
+/* The app's search in the app system's bars: the kit's field, which gives up width before a key leaves the bar. */
+:root .app-topbar-l .tb-search {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+}
+:root .app-topbar-p .tb-search {
+  min-inline-size: 0;
+}
+/* Below a laptop the bar's icon keys (the bell) stay drawn at their size but take a thumb's 44, as the app system's
+   icon key does (packages/ui/src/app/components/parts.css, hit areas). */
+@media (max-width: 1023.98px) {
+  :root .tb-icon-button::after {
+    content: '';
+    position: absolute;
+    inset-inline-start: calc(50% - max(100%, var(--app-hit)) / 2);
+    inset-block-start: calc(50% - max(100%, var(--app-hit)) / 2);
+    inline-size: max(100%, var(--app-hit));
+    block-size: max(100%, var(--app-hit));
+  }
+}
+:root .app-topbar-p .tb-search kbd {
+  display: none;
+}
+/* The bar's field only opens the finder (TopSearch.tsx); the finder holds the one search box. */
+:root .tb-search-host {
+  display: contents;
+}
+:root .tb-search .app-search__words {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root .app-topbar-p:is(:has(.app-title), :has(.app-topbar__link)) .tb-search .app-search__words {
+  display: none;
+}
+
+/* The app system's bars (Shell.tsx, @intafaced/ui/app) hold the app's one search, TopSearch: a field on a laptop, the
+   phone's bar gives it the room left beside the account and the bell, or a key beside the page's title. */
+@layer components {
+  /* The phone's bar holds the account at its start, so its menu opens from there into the screen. */
+  .app-topbar-p .tb-account-menu {
+    inset-inline-start: 0;
+    inset-inline-end: auto;
+  }
+  .app-room,
+  .app-bare > main {
+    min-inline-size: 0;
+  }
+  .app-main:focus,
+  .app-bare > main:focus {
+    /* main only takes focus when the room arrives (room-arrival.ts), never from the keyboard */
+    outline: none;
+  }
+}
+
+/* The desk draws the one APP tab bar (packages/ui/src/app/components/parts.css), at its own size and below its own 1024px
+   breakpoint, as every other room does (issues 15594, 15597). Its frame and ticket stand clear of it by --lit-dock-h. */
+:root .app-bare {
+  --lit-dock-h: calc(var(--app-tabbar-h) + var(--app-tabbar-inset));
+}
+/* A phone on its side (480px tall or less) leaves the desk's ticket no room under the bar for its size, price and Review,
+   so the desk draws no bar there, as before; its brand menu still leads out. */
+@media (max-height: 480px) {
+  :root .app-bare {
+    --lit-dock-h: 0px;
+  }
+  :root .app-bare > .app-tabbar {
+    display: none;
+  }
+}
+
+/* The shell fills the screen the TEST banner leaves, as .if-app does: never the screen and the banner. */
+:root {
+  --app-banner-offset: var(--if-banner-offset, 0px);
+}
+:root [data-system='app'] {
+  --app-screen: calc(100dvh - var(--if-banner-offset, 0rem));
+}
+/* A room's own shell stands inside the app's, which fills the screen already. */
+:root .app-main--host .app-shell {
+  min-block-size: 0;
+  background: none;
+}
+/* It stands on the page's edges, too: the app's main keeps the gutter, the width and the foot's room once. */
+:root .app-main--host .app-shell.app-scope,
+:root .app-main--host .app-shell .app-cols {
+  max-inline-size: none;
+  padding: 0;
+}
+@media (max-width: 1023.98px) {
+  :root .app-main--host .app-shell.app-scope {
+    padding-block-start: var(--app-sp-4);
+  }
+  /* the wallet's card is drawn directly under the bar */
+  :root .app-main--host .app-shell.app-scope:has(> .app-wallet) {
+    padding-block-start: 0;
+  }
+  :root .if-app:has(.app-main--host) {
+    padding-block-end: 0;
   }
 }

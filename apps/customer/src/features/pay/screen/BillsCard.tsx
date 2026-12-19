@@ -14,12 +14,10 @@ import { payCopy } from './copy';
 import { fmtAmount, refusalCopy, useSession } from './deps';
 import { Reason, Steps } from './journey';
 
-/** The refusal a biller search gives while no directory answers for the person: no biller network is connected. */
 const NOT_CONNECTED = 'bank.bills_directory_unset';
 
 type Biller = { id: string; name: string };
 
-/** A bill payment's status in the person's words. */
 const STATUS_WORDS = {
   submitted: 'statusSubmitted',
   accepted: 'statusAccepted',
@@ -28,12 +26,6 @@ const STATUS_WORDS = {
   returned: 'billStatusReturned',
 } as const;
 
-/**
- * Bill pay (/pay/bills). The billers come from the bill directory that answers for the person: where the partner bank
- * holds their money and pays bills, its own billers (each named TEST on a test stack). With none connected the search
- * says so and nothing can be set up. A bill is set up to be paid every month from one of the person's balances, from the
- * date they choose; each run is one payment the partner makes. The lists are the person's own, read from the bank.
- */
 export function BillsCard() {
   const { t } = personalCopy.useCopy();
   const { api, userId } = useSession();
@@ -54,9 +46,6 @@ export function BillsCard() {
     `bills-billers:${userId}:${asked ?? ''}`,
   );
   const recurring = useResource((signal) => api.call(BANK_BILLS_RECURRING_LIST, { limit: 20 }, { signal }), `bills-recurring:${userId}`);
-  // Every balance the person may set a bill against, the partner's included: the bill pays from it on its dates, so
-  // it is offered whatever it holds today (Pay's own sources leave out partner-held balances and empty ones). A
-  // balance locked until a later date is left out.
   const spaces = useResource((signal) => api.call(BANK_SPACES_LIST, { limit: 200 }, { signal }), `bills-spaces:${userId}`);
   const state = spaces.resource.status === 'loading' ? 'loading' : 'ready';
   const sources =
@@ -79,7 +68,6 @@ export function BillsCard() {
   async function setUp() {
     setBusy(true);
     setOutcome(null);
-    // One business key per bill the person sets up: the same press sent twice is the same bill.
     const result = await api.call(BANK_BILLS_RECURRING_CREATE, {
       idempotencyKey: `bill-recurring:${attempt}:${billerId}:${reference.trim()}:${starts}`,
       billerId,

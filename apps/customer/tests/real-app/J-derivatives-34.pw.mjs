@@ -310,9 +310,12 @@ test(`${J} #2 types a stop price above the mark for a long, then one so close th
     const m = words.match(/would need at least (\S+) ETH, which loses (\S+) USDC at this stop/);
     expect(m, words).not.toBeNull();
     expect(sameDecimal(m[1], fromUnits(needLots))).toBe(true);
+    // The loss at the needed size, rounded up to the cent as every USDC figure on the desk is: never under the exact
+    // loss, and less than a cent over it.
+    expect(m[2], words).toMatch(/^\d{1,3}(,\d{3})*\.\d{2}$/);
     const minLoss = toUnits(m[2].replace(/,/g, '')) * 10_000n * S * S;
     const exact = lossScaled(t, needLots, entry, toUnits(far));
-    expect(minLoss >= exact && minLoss - exact < 10_000n * S * S).toBe(true);
+    expect(minLoss >= exact && minLoss - exact < 10_000n * S * S * 10n ** 16n).toBe(true);
     await expect(below).toHaveText(
       `Refused: ${fromUnits(worked)} ETH is under the venue’s minimum order of ${TEST_MIN_ORDER} USDC. It would need at least ${fromUnits(needLots)} ETH, which loses ${m[2]} USDC at this stop. Nothing was sent.`,
     );
@@ -373,7 +376,10 @@ test(`${J} #3 confirms and signs: one opening order on the venue at the worked-o
   // The desk shows the position and its stop as the venue reports them.
   await sheet.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(row(page)).toBeVisible({ timeout: 20_000 });
-  await expect(row(page)).toContainText(size);
+  // The Qty cell itself, not the row: the row's Open P&L can carry the same digits ("-0.246" beside a size of 0.246).
+  await expect
+    .poll(async () => sameDecimal(await row(page).locator('[data-cell="size"]').innerText(), size), { timeout: 20_000 })
+    .toBe(true);
   const dialog = await exitOrders(page);
   await expect(dialog.locator('li[data-kind="stop_loss"][data-status="armed"]')).toHaveCount(1, { timeout: 15_000 });
   await expect(dialog.locator('li[data-kind="stop_loss"][data-status="armed"]')).toContainText(`triggers at ${STOP}`);

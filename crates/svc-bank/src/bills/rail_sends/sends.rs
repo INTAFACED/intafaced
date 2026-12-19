@@ -1,13 +1,3 @@
-//! `RailSendService` (`rail-sends/rail-sends.ts`): send from a space to someone's bank account over a bank rail
-//! (BK-xfer-02, J-bank-04 #1).
-//!
-//! No banking partner carries any rail in this build, so every send is answered with `rail.bank` and kept as an intent
-//! row, `refused` with that code: nothing is held or posted. The request id is the customer's business key for one ask:
-//! the same id on the same terms is the same intent; on other terms, or from someone else, `bank.rail_send_conflict`.
-//!
-//! If this crashes exactly here, whose funds are stranded? No one's: nothing here posts to the ledger or the partner.
-//! The only money read is the space's available balance, through the spaces slice (`balanceOf`).
-
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, js_trim, parse_amount};
 use service_kit::schema::Value;
@@ -20,7 +10,6 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::{self, Space, pg, with};
 
-/// `RailSendAsk`: details typed for this send, or a saved recipient once its cooling-off has passed.
 pub enum To<'a> {
     Typed {
         rail: &'a str,
@@ -44,7 +33,6 @@ struct Entered {
     recipient: Recipient,
 }
 
-/// `IntentRow`.
 struct IntentRow {
     id: String,
     user_id: String,
@@ -97,7 +85,6 @@ fn view(r: &IntentRow) -> Json {
     ])
 }
 
-/// `same`: the kept intent, if it is this customer's and was asked on the same terms. Anything else is a conflict.
 fn same(r: &IntentRow, user_id: &str, e: &Entered) -> Result<Json, Refusal> {
     let matches = r.user_id == user_id
         && r.from_space_id == e.space.id
@@ -120,8 +107,6 @@ fn book<'a>(d: &'a Deps<'_>) -> Book<'a> {
     }
 }
 
-/// `entry`: the amount, the rail's form (or the saved recipient's), then the space: not found and not yours read the
-/// same, as every space door does. The recipient's cooling-off comes after, in `check` and `send`.
 fn entry(d: &Deps<'_>, user_id: &str, ask: &Ask<'_>) -> Result<Entered, Refusal> {
     let amount = parse_amount(js_trim(ask.amount))
         .map_err(|_| forms::invalid("Enter an amount with up to 18 decimals"))?;
@@ -153,7 +138,6 @@ fn entry(d: &Deps<'_>, user_id: &str, ask: &Ask<'_>) -> Result<Entered, Refusal>
     })
 }
 
-/// `available`: the space's available balance, refusing an amount above it.
 fn available(d: &Deps<'_>, space: &Space, amount: Amount) -> Result<Amount, Refusal> {
     let available = d.t.money().balance_of(space)?;
     if amount > available {
@@ -169,7 +153,6 @@ fn available(d: &Deps<'_>, space: &Space, amount: Amount) -> Result<Amount, Refu
     Ok(available)
 }
 
-/// `check`: every check a send makes, keeping nothing.
 pub fn check(d: &Deps<'_>, user_id: &str, ask: &Ask<'_>) -> Result<Json, Refusal> {
     let e = entry(d, user_id, ask)?;
     with(d.store(), |c| {
@@ -196,10 +179,8 @@ fn row(d: &Deps<'_>, request_id: &str) -> Result<Option<IntentRow>, Refusal> {
     })
 }
 
-/// `send`: ask to send. Kept `refused` with `rail.bank`; nothing is held or posted.
 pub fn send(d: &Deps<'_>, user_id: &str, request_id: &str, ask: &Ask<'_>) -> Result<Json, Refusal> {
     let e = entry(d, user_id, ask)?;
-    // A send already kept is answered as kept: a later change to the recipient or the window does not undo it.
     if let Some(prior) = row(d, request_id)? {
         return same(&prior, user_id, &e);
     }
@@ -242,7 +223,6 @@ pub fn send(d: &Deps<'_>, user_id: &str, request_id: &str, ask: &Ask<'_>) -> Res
     same(&kept, user_id, &e)
 }
 
-/// `list`: the customer's own sends over a bank rail, newest first.
 pub fn list(d: &Deps<'_>, user_id: &str, limit: i64) -> Result<Json, Refusal> {
     let rows = with(d.store(), |c| {
         c.query(

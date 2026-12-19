@@ -20,7 +20,6 @@ import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 
 export interface CustodyDepositRouteDeps {
   readonly internalSecret: string;
-  /** Per-service keys (S2S v3). Unset: the shared secret alone, as before. */
   readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
   readonly installRawBody?: boolean;
   readonly catalogue: () => Promise<PayCustodyDepositCatalogue>;
@@ -28,10 +27,6 @@ export interface CustodyDepositRouteDeps {
   readonly records: (input: ReturnType<typeof payCustodyDepositRecordsInputSchema.parse>) => Promise<PayCustodyDepositRecordsReply>;
 }
 
-/**
- * The two signed paths svc-bank asks (W-deposit-01). Only svc-bank may ask. A failed read or a throw is a 503, never an empty
- * catalogue and never an address.
- */
 export function registerCustodyDepositRoutes(app: FastifyInstance, deps: CustodyDepositRouteDeps): void {
   if (deps.installRawBody !== false) retainRawBody(app);
 

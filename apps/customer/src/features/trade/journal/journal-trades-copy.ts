@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The journal's Trades tab (J-portfolio-18): each closed trade's fills, the parts of its net result, MAE and MFE, and its
-// planned and actual R. English source; curly apostrophes on purpose. Every figure is the venue's own.
 export const journalTradesCopy = defineCopy('trade.journal.trades', {
   'Journal summary': { one: '{count} closed trade, net {net} USDC', other: '{count} closed trades, net {net} USDC' },
   'Journal summary unknown': '{count} with a net result the venue did not report.',
@@ -48,7 +46,7 @@ export const journalTradesCopy = defineCopy('trade.journal.trades', {
   'Journal mae': 'Worst move against (MAE)',
   'Journal mfe': 'Best move for (MFE)',
   'Journal incomplete': 'incomplete',
-  'Journal incomplete why': 'The venue’s candles for part of this trade are missing, so the figure is not worked out.',
+  'Journal incomplete why': 'The venue’s prices for part of this trade are missing, so the figure is not worked out.',
   'Journal stop': 'Stop it opened with',
   'Journal no stop': 'None',
   'Journal one r': '1R (entry to stop × largest size)',

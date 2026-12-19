@@ -6,12 +6,6 @@ import { useFailureWords } from '../failure-words';
 import type { Resource } from '../resource';
 import { uiCopy } from '../ui-copy';
 
-/**
- * The record rooms' small read parts, drawn with the Volt kit, for any feature. Each keeps the words, roles and ids of the
- * part it stands in for (`shared/ui` Failure and Loading, `features/more` Read), which other rooms still use as they are.
- */
-
-/** A failed read or change, in the words the app's Failure says. */
 export function FailureBox({ result, retry }: { result: Extract<ApiResult<unknown>, { ok: false }>; retry?: () => void }) {
   const w = useFailureWords(result, Boolean(retry));
   if (isVerifyFirst(result)) return <VerifyFirstNote code={result.code} />;
@@ -36,7 +30,6 @@ export function FailureBox({ result, retry }: { result: Extract<ApiResult<unknow
   );
 }
 
-/** A table of records in a named region that scrolls on its own, as the app's DataTable lays one out: one header row, then the rows. */
 export function RecordTable({ headers, children, label }: { headers: readonly ReactNode[]; children: ReactNode; label: string }) {
   return (
     <div tabIndex={0} role="region" aria-label={label}>
@@ -56,16 +49,11 @@ export function RecordTable({ headers, children, label }: { headers: readonly Re
   );
 }
 
-/** A read still on its way, in the words the app's Loading says. */
 export function LoadingLine({ label }: { label?: ReactNode }) {
   const { Copy } = uiCopy.useCopy();
   return <p role="status">{label ?? <Copy k="loading" />}…</p>;
 }
 
-/**
- * A read's states, as `features/more` Read draws them: on its way, failed with its words and Try again, empty (when an
- * empty title is given and the answer is null or an empty list), or its data.
- */
 export function ReadView<T>({
   resource,
   retry,

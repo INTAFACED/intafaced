@@ -6,8 +6,6 @@ import { BuyerMismatch, ReportMismatch } from './p2p-mismatch';
 import type { PersonalPayApi } from './pay-api';
 import type { Trade, TradeMismatch } from './schemas';
 
-/** J-p2p-02 #3 (P-trade-orders-20): the seller reports what arrived; the order says what the classification means. */
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root | null = null;

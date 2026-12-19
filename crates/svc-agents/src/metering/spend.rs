@@ -1,10 +1,3 @@
-//! A person's own spend caps (`services/svc-agents/src/spend/`: `limits.ts`, `store.ts` `get` and `set`, `routes.ts`).
-//!
-//! The cap is the person's: the caller is the signed principal, never a user id in the body. A blank cap, asset or
-//! period refuses (`agents.spend_limit_unset`), never a default; an explicit zero is a real cap. Two sets with one
-//! idempotency key and the same body write once; the same key with another body is refused. A cap is not a balance:
-//! nothing here touches the ledger. The holds against the caps (reserve, commit, release) are the runtime's.
-
 use postgres::IsolationLevel;
 use sha2::{Digest, Sha256};
 
@@ -17,10 +10,8 @@ use service_kit::trpc::TrpcError;
 use crate::db::{self, Retryable, StoreError};
 use crate::errors::AgentError;
 
-/// `SpendPeriod`.
 pub const PERIODS: [&str; 3] = ["day", "week", "month"];
 
-/// A cap as stored and shown (`SpendLimitView`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Limits {
     pub asset_id: String,
@@ -42,7 +33,6 @@ impl Limits {
     }
 }
 
-/// What the spend door can fail with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpendError {
     Agent(AgentError),
@@ -70,8 +60,6 @@ impl Retryable for SpendError {
     }
 }
 
-/// The spend router's own guard: a cap refusal is FORBIDDEN, a missing session or hold NOT_FOUND, any other domain
-/// refusal BAD_REQUEST; anything else is thrown on as it is, so tRPC answers it INTERNAL_SERVER_ERROR with its message.
 pub fn to_trpc(e: SpendError) -> TrpcError {
     match e {
         SpendError::Agent(a) => {
@@ -110,7 +98,6 @@ fn invalid(what: &str) -> SpendError {
     )
 }
 
-/// `storeOf(sql)` with no database.
 pub fn database_unset() -> SpendError {
     refusal(
         "agents.capability_unavailable",
@@ -123,7 +110,6 @@ fn blank(v: Option<&str>) -> bool {
     v.is_none_or(|s| js_trim(s).is_empty())
 }
 
-/// `parseSpendAmount`: an unsigned decimal. Blank is unset; negative, junk and extra scale are invalid. Never coerces.
 pub fn parse_spend_amount(raw: Option<&str>, field: &str) -> Result<Amount, SpendError> {
     let Some(raw) = raw.filter(|r| !js_trim(r).is_empty()) else {
         return Err(unset(field));
@@ -134,7 +120,6 @@ pub fn parse_spend_amount(raw: Option<&str>, field: &str) -> Result<Amount, Spen
     }
 }
 
-/// The set's input (`parseSpendLimitInput`), each field as the call sent it (absent, null or a string).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SetInput {
     pub asset_id: Option<String>,
@@ -145,7 +130,6 @@ pub struct SetInput {
     pub idempotency_key: Option<String>,
 }
 
-/// `parseSpendLimitInput`: the cap and its idempotency key, checked in the TypeScript's order.
 pub fn parse_limit_input(input: &SetInput) -> Result<(Limits, String), SpendError> {
     if blank(input.asset_id.as_deref()) {
         return Err(unset("asset"));
@@ -184,20 +168,17 @@ pub fn parse_limit_input(input: &SetInput) -> Result<(Limits, String), SpendErro
     ))
 }
 
-/// `periodStart`: the UTC day, the week from Monday, or the calendar month. The caller supplies the clock.
 pub fn period_start(period: &str, now: Instant) -> Instant {
     let day = now.0.div_euclid(86_400_000);
     let (y, m, _) = civil_from_days(day);
     let start = match period {
         "day" => day,
         "month" => days_from_civil(y, m, 1),
-        // 1970-01-01 was a Thursday: Monday is 0 here.
         _ => day - (day + 3).rem_euclid(7),
     };
     Instant(start * 86_400_000)
 }
 
-/// `decideReservation`: equal to a cap is allowed, over is not, checked per call, per session, then per period.
 pub fn decide_reservation(
     limits: &Limits,
     session_used: Amount,
@@ -232,7 +213,6 @@ fn limits_of(row: &postgres::Row) -> Result<Limits, SpendError> {
 
 const LIMIT_COLUMNS: &str = "asset_id, per_call::text, per_session::text, per_period::text, period";
 
-/// The person's stored caps, read on the caller's client (a hold reads them under its lock).
 pub fn read_limit(
     c: &mut impl postgres::GenericClient,
     user_id: &str,
@@ -246,7 +226,6 @@ pub fn read_limit(
     .transpose()
 }
 
-/// `UserSpendStore.get`: the person's cap, or none. Unset reads as none, never zero.
 pub fn get(pool: &Pool, user_id: &str) -> Result<Option<Limits>, SpendError> {
     db::with_client(pool, |c| {
         read_limit(c, user_id).map_err(|e| match e {
@@ -257,8 +236,6 @@ pub fn get(pool: &Pool, user_id: &str) -> Result<Option<Limits>, SpendError> {
     .map_err(SpendError::Store)
 }
 
-/// `UserSpendStore.set`: under the person's advisory lock, the request's key claimed first; a replay of the same body
-/// answers the stored cap with `replayed: true`.
 pub fn set(pool: &Pool, user_id: &str, input: &SetInput) -> Result<(Limits, bool), SpendError> {
     let (limits, key) = parse_limit_input(input)?;
     let digest: String = Sha256::digest(
@@ -344,11 +321,9 @@ pub fn set(pool: &Pool, user_id: &str, input: &SetInput) -> Result<(Limits, bool
 
 #[cfg(test)]
 mod tests {
-    //! `limits.test.ts`, case for case, with its values.
     #![allow(clippy::unwrap_used, reason = "a test")]
     use super::*;
 
-    /// `LIMIT`.
     fn limit() -> SetInput {
         let some = |s: &str| Some(s.to_owned());
         SetInput {

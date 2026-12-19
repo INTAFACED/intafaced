@@ -1,12 +1,3 @@
-// garden/no-copied-journey-function: a journey spec never holds a copy of a function another journey file already has.
-// Journey specs grew by copy and paste: on main at f8cfd166fa, 541 top-level functions in apps/customer/tests/real-app/*.pw.mjs
-// were word-for-word copies of one in another spec (178 groups, 4,267 lines), and ten files copied one retry loop before
-// garden/no-action-in-retry stopped it. A fix to a set-up step then has to land in every copy, and a missed copy keeps the bug.
-// A function is the same when its whole text, comments and `export` dropped and whitespace collapsed, matches a multi-line
-// top-level function (`function f(`, `async function f(`, `const f = (…) => {`) in another `.mjs` file directly in that folder.
-// Judged by the lint ratchet: a new copy fails, the copies on main are the baseline and fold into helpers only when their file
-// is rewritten for another reason (a rewrite would void the steps those files prove). The ratchet lints a tree holding only
-// the touched files, so it names the checkout to compare against in GARDEN_TREE; without it, the linted file's own folder is.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -17,8 +8,6 @@ const START = /^(export\s+)?(?:(?:async\s+)?function\*?\s+([\w$]+)\s*\(|const\s+
 const blankComments = (src) =>
   src.replace(/\/\*[\s\S]*?\*\//gu, (m) => m.replace(/[^\n]/gu, ' ')).replace(/(^|[^:'"`\\])\/\/[^\n]*/gu, '$1');
 
-/** The multi-line top-level functions of one file: { name, exported, line (1-based), key }. A function ends at the first
- * later line that starts with `}`, as the repo's formatter writes a top-level body. */
 function topFunctions(text) {
   const lines = blankComments(text).split('\n');
   const out = [];
@@ -41,7 +30,6 @@ function topFunctions(text) {
 }
 
 const indexes = new Map();
-/** key → [{ file, name, exported, helper }] over every `.mjs` file directly in the journey folder under `root`. */
 function indexOf(root) {
   let index = indexes.get(root);
   if (index) return index;

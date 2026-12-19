@@ -1,20 +1,3 @@
-/**
- * Operator kill — stop one live TWAP/VWAP/POV parent.
- *
- * Reuses cancel-remaining. Children stop or the outcome is unknown.
- * An unknown child cancel is not killed: true and does not stop the parent.
- * A successful matching delete stays beside the EMS children. When those book
- * orders are already gone and an EMS child is unknown, the parent is paused.
- * A refused or unconfirmed matching cancel still cancels street children and
- * pauses, so a running parent takes no later slice. A null kill or stop still
- * returns those canceled children with not_live. Unknown filled stays
- * unknown — this door does not invent a zero fill.
- * Matching never-saw (404) / ack without sequence is unknown — never killed
- * from silence. Cancel is a request until matching sequence. This door never
- * invents a canceled order, a matching sequence, or a silent-success missing
- * parent. Claimed parents are in scope (unattended kill is the unowned
- * night-desk door).
- */
 import type { VenueKind } from '@intafaced/venue-adapter';
 import { cancelRemainingParentChildren, type OmsCancelRemainingRefuse } from './oms-cancel-remaining.js';
 import type { OmsCancelFn } from './oms-cancel.js';
@@ -29,12 +12,12 @@ import {
   type OmsMatchingS2s,
 } from './oms-kill-parent-matching.js';
 
-export type OmsKillParentResidual = {
+type OmsKillParentResidual = {
   readonly filled: string | null;
   readonly remaining: string | null;
 };
 
-export type OmsKillParentOk = {
+type OmsKillParentOk = {
   readonly ok: true;
   readonly killed: boolean;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
@@ -42,7 +25,7 @@ export type OmsKillParentOk = {
   readonly residual: OmsKillParentResidual;
 };
 
-export type OmsKillParentRefuse =
+type OmsKillParentRefuse =
   | OmsCancelRemainingRefuse
   | OmsKillParentMatchingRefusal
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
@@ -80,7 +63,6 @@ function childrenKnown(children: readonly OmsDrainChild[]): boolean {
   return children.every((child) => child.outcome === 'stopped' || child.outcome === 'already_stopped');
 }
 
-/** A zero fill with unknown remaining was not observed. Leave filled unknown. */
 function residualAfterUnconfirmedMatching(residual: OmsDrainResidual): OmsKillParentResidual {
   if (residual.remaining === null && residual.filled === '0') {
     return { filled: null, remaining: null };
@@ -101,7 +83,6 @@ export async function killLiveAlgoParent(input: {
   matchingChildren?: readonly OmsKillParentMatchingChild[] | null;
   fetch?: typeof fetch;
   internalServiceSecret?: string;
-  /** svc-execution's own key for the matching cancels. */
   matchingS2s?: OmsMatchingS2s;
 }): Promise<OmsKillParentResult> {
   const executionGroupId = input.executionGroupId?.trim() ?? '';

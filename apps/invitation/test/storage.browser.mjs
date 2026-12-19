@@ -1,15 +1,3 @@
-// Storage start-up proofs for the two-screen contact flow, in the built app (apps/invitation/dist).
-// Run `pnpm --filter @intafaced/invitation build` first, then: node apps/invitation/test/storage.browser.mjs
-//
-// Ported from the old scene proof (origin/main apps/invitation/test/scene.browser.mjs). It guards the continuation token
-// from being written to the wrong store before the storage switch: while saved progress is still being checked,
-//   - "Checking saved progress" is shown (on both contact screens),
-//   - "Save details & continue" stays disabled until storage is ready, then is enabled,
-//   - the page never throws, and
-//   - a failed capture (the only API here, always failing) neither replays the entrance nor remounts the backdrop.
-// Modes: 'delayed' (IndexedDB answers only once released, held for the whole check), 'queued' (the open waits behind another tab's delete request),
-// 'error' (storage works, the send fails), 'idb-error' (IndexedDB open errors outright).
-// No production writes: the capture call is answered by a local server that always fails (503).
 import { chromium } from '@playwright/test';
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
@@ -33,7 +21,7 @@ const server = createServer(async (request, response) => {
     let input = '';
     for await (const chunk of request) input += chunk;
     if (path.includes('outreach.capture')) {
-      captures.push(outreachCaptureInputSchema.parse(JSON.parse(input))); // strict: a malformed capture fails the proof
+      captures.push(outreachCaptureInputSchema.parse(JSON.parse(input)));
     }
     response
       .writeHead(503, { 'content-type': 'application/json' })
@@ -70,7 +58,6 @@ try {
     const started = Date.now();
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const errors = [];
-    // A busy machine can need longer; this only raises the patience, never changes what is asserted.
     context.setDefaultTimeout(Number(process.env.STORAGE_PROOF_TIMEOUT) || 60000);
     await context.addInitScript(
       ({ mode }) => {
@@ -82,9 +69,6 @@ try {
         });
         const original = indexedDB.open.bind(indexedDB);
         if (mode === 'queued') {
-          // The storage layer gives up on a queued open after 3 s. On a loaded machine that moment can pass before the
-          // proof has looked, so the proof holds that timer and fires it on demand (window.__giveUp): same outcome,
-          // deterministic. Only the storage layer's timer is held (its callback takes the error argument).
           const nativeSetTimeout = window.setTimeout.bind(window);
           const held = [];
           window.__giveUp = () => held.splice(0).forEach((fire) => fire());
@@ -97,8 +81,6 @@ try {
           };
         }
         if (mode === 'delayed') {
-          // IndexedDB answers only when the proof says so (deterministic, however loaded the machine is), and the
-          // storage layer's own 3 s give-up timer is stretched so that "slow but working" is what gets exercised.
           const waiting = [];
           let released = false;
           window.__releaseIdb = () => {
@@ -140,7 +122,6 @@ try {
     );
     let holder;
     if (mode === 'queued') {
-      // Another tab asks to delete the database and never lets go, so a new open queues behind it.
       holder = await context.newPage();
       await holder.goto(origin + '/join');
       await holder.evaluate(async () => {
@@ -163,8 +144,6 @@ try {
       return { visibility: c.visibility };
     });
     assert.equal(title.visibility, 'visible');
-    // Whatever entrance had started by the time of this click is the first and only one; nothing may replay after it.
-    // Counted just BEFORE the click, so a replay that began in the gap would be caught, not allowed.
     const entriesAtBegin = await page.evaluate(() => window.__entries.length);
     await page.getByRole('button', { name: 'Begin', exact: true }).click();
     await page.getByLabel('Your name', { exact: true }).fill('Bootstrap visitor');
@@ -173,7 +152,6 @@ try {
     const slow = mode === 'delayed' || mode === 'queued';
     const checking = page.getByRole('status').filter({ hasText: 'Checking saved progress' });
     if (slow) {
-      // Screen 1: the visitor can type, and is told storage is still being checked.
       await checking.waitFor().catch(async (e) => {
         console.log(`${mode}: ${Date.now() - t0} ms after navigation`);
         await page.screenshot({ path: `${out}/${mode}-screen1-FAILED.png` });
@@ -186,7 +164,6 @@ try {
     await page.getByRole('heading', { name: 'A little more, if you like.', exact: true }).waitFor();
     const save = page.getByRole('button', { name: 'Save details & continue' });
     if (slow) {
-      // Screen 2 is where data is sent: the button is disabled until storage is ready.
       await checking.waitFor();
       assert.equal(await save.isDisabled(), true, `${mode}: Save is disabled while storage is being checked`);
       await page.screenshot({ path: `${out}/${mode}-screen2-checking.png` });
@@ -233,8 +210,6 @@ try {
     await writeFile(`${out}/incremental.json`, JSON.stringify(results, null, 2));
     await context.close();
   }
-  // A1: a slow storage check never cancels the entrance. The check is held open (and the storage layer's own give-up timer is
-  // stretched), so "slow" is true for the whole run; the welcome must still play out in full, on its own clock, and settle by itself.
   {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     context.setDefaultTimeout(Number(process.env.STORAGE_PROOF_TIMEOUT) || 60000);
@@ -270,7 +245,6 @@ try {
           },
         });
       };
-      // Every change of the page's entrance class, with the time, so "never cancelled" is read from a log, not a guess.
       new MutationObserver(() => {
         const page = document.querySelector('.outreach-page');
         if (!page) return;
@@ -284,7 +258,6 @@ try {
     const t0 = Date.now();
     await page.goto(origin + '/invest');
     await page.getByRole('button', { name: 'Begin', exact: true }).waitFor();
-    // Well past the old 100ms give-up: the entrance is still in progress and the storage check is still pending.
     await page.waitForTimeout(450);
     assert.equal(
       await page.evaluate(() => document.querySelector('.outreach-page').classList.contains('entry-reveal')),
@@ -294,7 +267,6 @@ try {
     assert.equal(await page.evaluate(() => window.__released), false, 'the storage check is still pending');
     await page.waitForFunction(() => window.__entries.some((e) => e.name === 'invitation-cta-entry'), null, { timeout: 8000 });
     assert.equal(await page.evaluate(() => window.__released), false, 'the button entrance played while storage was still being checked');
-    // It finishes by itself, never skipped to the end: first the lines, then the button, then it settles.
     await page.waitForFunction(() => !document.querySelector('.outreach-page').classList.contains('entry-reveal'), null, {
       timeout: 10000,
     });

@@ -13,10 +13,6 @@ import {
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from './record-refusal.js';
 
-/**
- * A blank setting or switched-off mail is 412, a wrong or spent code 401, a lockout 429 with its seconds; a delegated
- * caller is refused as in the security lock.
- */
 function mapError(err: unknown): never {
   if (err instanceof MfaResetError) {
     const code =
@@ -31,17 +27,10 @@ function mapError(err: unknown): never {
   throw toTrpcError(err);
 }
 
-/** An API key or a sub-account is not the person at the keyboard: it may not stop a reset of the account's second step. */
 function refuseDelegated(principal: { kid?: string | null | undefined; sub_account?: string | null | undefined }): void {
   if (principal.kid || principal.sub_account) throw new SecurityStepUpError('identity.delegated_refused');
 }
 
-/**
- * Top-level `mfaReset` (I-signin-sessions-12, J-identity-05 #2/#3): the locked-out second-factor reset. `start` and
- * `confirm` are signed out: the password again, then the mailed code, which starts the owner's wait and tells every
- * contact. `status` and `cancel` are for the account's own signed-in sessions, which can stop it. Once the wait has
- * passed, the next password sign-in completes it.
- */
 export function createMfaResetRouter(auth: AuthService) {
   return router({
     mfaReset: router({

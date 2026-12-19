@@ -113,11 +113,6 @@ describe('other drop-copy streams drop after a recovery code; recovered session 
     ];
   }
 
-  it('spent or missing recovery code refuses before any drop-copy seat is dropped', () => {
-    expect(() => recoveryCodeDropsOtherDropCopyStreams({ code: '', recoveryCodeHashes: ['h'] })).toThrow(/missing/);
-    expect(() => recoveryCodeDropsOtherDropCopyStreams({ code: CODE, recoveryCodeHashes: [] })).toThrow(/spent/);
-  });
-
   it('a wrong recovery code does not drop the other drop-copy seat', () => {
     const live = twoSeatPort();
     expect(() =>

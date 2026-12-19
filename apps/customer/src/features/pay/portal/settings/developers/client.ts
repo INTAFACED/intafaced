@@ -22,13 +22,13 @@ import {
   PAY_MERCHANT_OPS_WEBHOOKS_CREATE,
   PAY_MERCHANT_OPS_WEBHOOKS_UPDATE,
   PAY_MERCHANT_OPS_WEBHOOKS_DISABLE,
+  PAY_MERCHANT_OPS_WEBHOOKS_ENABLE,
   PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER,
   PAY_MERCHANT_OPS_WEBHOOKS_CATALOGUE,
 } from '@intafaced/contracts/pay-merchant-ops-procedures';
 
-/** An answer that says "no" in its data (`revoked: false`) is a refusal in words, never a quiet success. */
 const refusedWhen = <T>(result: ApiResult<T>, notDone: (data: T) => boolean, words: () => string): ApiResult<T> =>
   result.ok && notDone(result.data) ? { ok: false, reason: 'error', code: 'portal.local', message: words() } : result;
 
@@ -50,7 +50,6 @@ export const developersApi = ({ identityQueryRecord, identityMutateRecord, query
     pagedResult(
       await queryRecord(
         PAY_MERCHANT_OPS_WEBHOOKS_LIST,
-        // The page's filter text is sent as before; the service checks it against its own list and refuses any other.
         {
           limit: 25,
           ...(cursor ? { cursor } : {}),
@@ -64,6 +63,7 @@ export const developersApi = ({ identityQueryRecord, identityMutateRecord, query
     mutateRecord(PAY_MERCHANT_OPS_WEBHOOKS_CREATE, { url, eventTypes: [...eventTypes] }),
   endpointUpdate: (endpointId: string, url: string) => mutateRecord(PAY_MERCHANT_OPS_WEBHOOKS_UPDATE, { endpointId, url }),
   endpointDisable: (endpointId: string) => mutateRecord(PAY_MERCHANT_OPS_WEBHOOKS_DISABLE, { endpointId }),
+  endpointEnable: (endpointId: string) => mutateRecord(PAY_MERCHANT_OPS_WEBHOOKS_ENABLE, { endpointId }),
   endpointRotate: (endpointId: string, requestId: string, overlapSeconds = 0) =>
     mutateRecord(PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET, { endpointId, requestId, overlapSeconds }),
   deliveriesList: async (
@@ -78,7 +78,6 @@ export const developersApi = ({ identityQueryRecord, identityMutateRecord, query
           limit: 25,
           ...(cursor ? { cursor } : {}),
           ...(filter.endpointId ? { endpointId: filter.endpointId } : {}),
-          // The page's filter text is sent as before; the service checks it against its own list and refuses any other.
           ...(filter.status ? { status: filter.status as ProcedureInput<typeof PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_LIST>['status'] } : {}),
           ...(filter.from ? { from: filter.from } : {}),
           ...(filter.to ? { to: filter.to } : {}),
@@ -86,8 +85,6 @@ export const developersApi = ({ identityQueryRecord, identityMutateRecord, query
         signal,
       ),
     ),
-  // `retried: false` is the replay answer for a request id the service already recorded: the earlier request was
-  // queued. A real refusal arrives as an error code, so both answers count as done.
   deliveryRetry: (deliveryId: string, requestId: string) =>
     mutateRecord(PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY, { deliveryId, requestId }),
   webhookHealth: (signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_WEBHOOKS_HEALTH, {}, signal),

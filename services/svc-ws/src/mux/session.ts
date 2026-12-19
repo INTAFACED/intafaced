@@ -28,49 +28,6 @@ import {
   type MarkFeed,
 } from '../public/futures-mark.js';
 
-/**
- * ONE MULTIPLEXED CONNECTION.
- *
- * A session owns the subscriptions of one socket and nothing else: the hubs own
- * the books, the tape, the tickers and the candles, and every channel is just
- * another sink attached to the hub that already serves the single-market doors.
- * So the depth contract is the legacy contract, untouched — snapshot, then
- * sequenced deltas, a client that lags is repaired with a snapshot — wrapped in
- * an envelope that says which channel and market a frame belongs to.
- *
- *     { "ch": "book", "market": "<id>", "data": <DepthSnapshot | DepthDelta | status> }
- *
- * ── Limits (all enforced here, all owner-published)
- *
- *   · `maxSubscriptions`  channels per connection. Over it, that channel is
- *     refused with `subscription_limit`; the connection and its other channels
- *     are untouched.
- *   · `maxOpsPerSecond`   a token bucket over inbound work. A subscribe of N
- *     channels costs N, with no cap. An operation listing more channels than
- *     the published rate cannot be paid for in one second: it is refused with
- *     `bad_request` and the socket is closed 1008 `ws.close.mux_rate_limited`.
- *     A later operation that does not fit the remaining tokens closes the same
- *     way, without an error frame — a client that floods an unauthenticated
- *     port is not worth an error frame per message.
- *   · pending operations are bounded at `MUX_MAX_PENDING_OPS`; a client that
- *     queues past that is not waiting for answers and is closed 1008.
- *
- * Blank = unpublished = refused, like every other ceiling in this service:
- * the socket is closed 1008 with the `*_unset` name, never run on a guess.
- *
- * ── Backpressure
- *
- * The hubs keep no per-client queue; each applies its own degrade-then-drop
- * policy against THIS socket's buffer (`bufferedBytes` is shared by every
- * channel on it). When any hub gives up on the socket (close 1013 with a
- * "slow consumer" reason) the whole connection is closed 1013 — the other
- * channels share the same unread buffer, so keeping them would only move the
- * problem. Control frames (acks, errors) obey the same high-water check.
- * Every other reason a hub closes ONE channel (unknown market, capacity,
- * upstream down) becomes a typed `error` frame for that channel only.
- */
-
-/** Socket surface a session needs. Real sockets and fakes both satisfy it. */
 export interface MuxSocket {
   readonly bufferedBytes: number;
   send(frame: string): void;
@@ -83,25 +40,12 @@ export interface MuxSessionDeps {
   readonly tickers: TickerHub;
   readonly candles: CandleHub;
   readonly resolver: MarketResolver;
-  /** Owner-published. Unset refuses the connection. */
   readonly maxSubscriptions: number | undefined;
-  /** Owner-published. Unset refuses the connection. */
   readonly maxOpsPerSecond: number | undefined;
-  /** Owner-published. Unset refuses the connection. */
   readonly highWaterBytes: number | undefined;
-  /**
-   * Close this socket after it has held no subscription for this long.
-   * Unpublished: the session does not invent a timeout. The gateway refuses
-   * to start unless startup resolved one.
-   */
   readonly idleMs?: number;
   readonly log: HubLogger;
   readonly clock?: () => number;
-  /**
-   * Published futures mark. Absent refuses `ws.mark_unavailable`.
-   * `markFreshnessSeconds` blank refuses `ws.freshness_limit_unset` and sends
-   * no mark frame. Never invent a 300s limit.
-   */
   readonly markFeed?: MarkFeed;
   readonly markFreshnessSeconds?: number;
 }
@@ -124,11 +68,6 @@ type ResultBase = {
 type Result = ResultBase &
   ({ readonly ok: true; readonly note?: string } | { readonly ok: false; readonly code: MuxErrorCode; readonly message: string });
 
-/**
- * The server's two clocks on an answer: when the operation's frame arrived (`receivedAt`) and when its answer left
- * (`sentAt`), as integer epoch milliseconds (DV-websocket-01, J-developer-09 #3). Integers, like the sequences: no
- * amount is ever a JSON number on this door.
- */
 function serverTimes(receivedAtMs: number, sentAtMs: number): { receivedAt: number; sentAt: number } {
   const receivedAt = Math.trunc(receivedAtMs);
   return { receivedAt, sentAt: Math.max(receivedAt, Math.trunc(sentAtMs)) };
@@ -139,17 +78,14 @@ export class MuxSession {
   readonly #deps: MuxSessionDeps;
   readonly #clock: () => number;
   readonly #subs = new Map<string, Entry>();
-  /** What the client typed → the canonical id, so an unsubscribe by symbol finds the subscription. */
   readonly #aliases = new Map<string, string>();
 
   #closed = false;
   #tokens = 0;
   #lastRefill = 0;
   #pendingOps = 0;
-  /** When this connection last had zero subscriptions; null while it holds any. */
   #emptySince: number | null = null;
   #chain: Promise<void> = Promise.resolve();
-  /** While a hub `attach` is running, a synchronous refusal is captured here instead of sent. */
   #attaching: { key: string; refusal: { code: number; reason: string } | null } | null = null;
 
   constructor(socket: MuxSocket, deps: MuxSessionDeps) {
@@ -166,7 +102,6 @@ export class MuxSession {
     return this.#closed;
   }
 
-  /** Refuses (and closes) when a ceiling this session depends on is unpublished. */
   start(): boolean {
     const { maxSubscriptions, maxOpsPerSecond, highWaterBytes } = this.#deps;
     if (!isPublishedHighWaterBytes(highWaterBytes)) return this.#refuse(WS_COPY.highWaterBytesUnset);
@@ -178,18 +113,12 @@ export class MuxSession {
     return true;
   }
 
-  /**
-   * True when the connection has held no subscription for `idleMs` and has no
-   * operation in flight. An in-flight subscribe is not idle: it may be about
-   * to hold a channel.
-   */
   idleExpired(now: number): boolean {
     const idleMs = this.#deps.idleMs;
     if (!publishedPositiveMs(idleMs)) return false;
     return !this.#closed && this.#emptySince !== null && this.#pendingOps === 0 && now - this.#emptySince >= idleMs;
   }
 
-  /** Close an idle connection 1008 with the catalog name. */
   closeIdle(): void {
     this.#closeSocket(CLOSE_POLICY, resolveWsCopy(WS_COPY.muxIdle));
   }
@@ -204,11 +133,8 @@ export class MuxSession {
     return false;
   }
 
-  /** One inbound text frame. Never throws. */
   onMessage(text: string): void {
     if (this.#closed) return;
-    // When the frame arrived, before any work: the ack carries it next to the time it left, so a client can tell
-    // network latency from server time (DV-websocket-01).
     const receivedAt = this.#clock();
     const parsed = parseOp(text);
     const cost = parsed.ok === true ? parsed.channels.length : 1;
@@ -238,8 +164,6 @@ export class MuxSession {
       return;
     }
     this.#pendingOps += 1;
-    // Strictly in order: subscribe-then-unsubscribe must mean what it says even
-    // though resolving a market is asynchronous.
     this.#chain = this.#chain
       .then(() => this.#run(parsed, receivedAt))
       .catch((err: unknown) => {
@@ -251,7 +175,6 @@ export class MuxSession {
       });
   }
 
-  /** The inbound frame was not text. */
   onBinary(): void {
     if (this.#closed) return;
     if (this.#takeBudget(1) !== 'ok') {
@@ -261,18 +184,11 @@ export class MuxSession {
     this.#sendError('bad_request', 'binary frames are not accepted; send JSON text', undefined, this.#clock());
   }
 
-  /** The socket is gone. Releases every hub seat. Idempotent. */
   onClose(): void {
     this.#closed = true;
     this.#releaseAll();
   }
 
-  /**
-   * `ok` spends `cost` tokens, one per listed channel.
-   * `over_channel_count` means the operation lists more channels than one
-   * second of the published rate can pay for. The caller refuses it and closes.
-   * `empty` means the remaining tokens cannot pay the cost. The caller closes.
-   */
   #takeBudget(cost: number): 'ok' | 'empty' | 'over_channel_count' {
     const rate = this.#deps.maxOpsPerSecond;
     if (!isPublishedMuxLimit(rate)) return 'empty';
@@ -364,11 +280,6 @@ export class MuxSession {
     return ok(i, spec, marketId, symbol);
   }
 
-  /**
-   * Public mark. A blank freshness limit refuses before any price is read.
-   * A stale observation sends no mark frame. The frame carries the feed's
-   * own timestamp and no account field.
-   */
   async #subscribeMark(spec: Extract<ChannelSpec, { ch: 'futures.mark' }>, i: number): Promise<Result> {
     const limit = this.#deps.markFreshnessSeconds;
     if (!isPublishedFreshnessSeconds(limit)) {
@@ -466,10 +377,8 @@ export class MuxSession {
     };
   }
 
-  /** A hub gave up on one of this connection's sinks. */
   #onChannelClosed(key: string, spec: ChannelSpec, marketId: string | null, code: number, reason: string): void {
     if (this.#attaching?.key === key) {
-      // Refused inside `attach`: the subscribe result reports it.
       this.#attaching.refusal = { code, reason };
       return;
     }
@@ -544,12 +453,9 @@ export class MuxSession {
     this.#releaseAll();
     try {
       this.#socket.close(code, reason);
-    } catch {
-      /* already gone */
-    }
+    } catch {}
   }
 
-  /** Server shutdown or kill-switch: tell the client why, release everything. */
   close(code: number, reason: string): void {
     this.#closeSocket(code, reason);
   }

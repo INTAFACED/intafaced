@@ -6,14 +6,8 @@ import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from './record-refusal.js';
 import { IDENTITY_REVOKE_OTHER_SESSIONS } from '@intafaced/contracts/identity-revoke-other-sessions-procedures';
 
-/**
- * Sign-in families (ENGINE SES-1, SES-5). Top-level, not nested under auth, so mergeRouters cannot
- * replace auth.logout. identity:write. Sign-out is not a security-weakening change, so no step-up.
- * The caller's own device is never ended here: that is logout.
- */
 export const SESSION_CURRENT_USE_LOGOUT = 'auth.session_current' as const;
 
-/** The family of the session the call came in on, or a refusal when the call is not a signed-in session. */
 async function callerFamily(sql: Sql, userId: string, sessionId: string): Promise<string> {
   const [row] = await sql<Array<{ family_id: string }>>`SELECT family_id FROM sessions WHERE id = ${sessionId} AND user_id = ${userId}`;
   if (!row) throw new TRPCError({ code: 'FORBIDDEN', message: 'Sign in on a device to manage your other devices' });
@@ -26,7 +20,6 @@ async function closeNavigatorRows(sql: Sql, ids: readonly string[]): Promise<voi
 
 export function createSessionFamiliesRouter(sql: Sql) {
   return router({
-    /** Ends every sign-in except the one making the call. Idempotent: a second call ends nothing. */
     revokeOtherSessions: mountRecord(
       IDENTITY_REVOKE_OTHER_SESSIONS,
       async ({ ctx }) => {
@@ -45,7 +38,6 @@ export function createSessionFamiliesRouter(sql: Sql) {
       codedRefusal,
     ),
 
-    /** Ends one sign-in by its family id. Another account's family answers like one that does not exist. */
     revokeSessionFamily: mountRecord(
       IDENTITY_REVOKE_SESSION_FAMILY,
       async ({ ctx, input }) => {

@@ -1,10 +1,3 @@
-//! The slice's calls (`router/spaces.router.ts`, `spaces/shared-pots.router.ts`, `account-home/account-home.router.ts`,
-//! `router/limits.router.ts`, `router.ts`'s `directDeposit`, `fees` and `assets`, and `ops.runDormancy`), each checked as
-//! the TypeScript checks it before any read: the partner's offer, then the owner's values, then the database.
-//!
-//! `sharedPots.freezeCard` proves the caller holds the pot's card, then is owed by slice `cards`, which sets the card's
-//! status.
-
 use service_kit::json::Json;
 use service_kit::money::{format_amount, parse_amount};
 use service_kit::schema::Value;
@@ -21,7 +14,6 @@ use crate::errors::{Refusal, to_trpc};
 use crate::partner::refuse;
 use crate::partner::router::Wiring as PartnerWiring;
 
-/// `FEATURE_WORDS`.
 fn feature_words(feature: &str) -> &'static str {
     match feature {
         "currencies" => "currency accounts",
@@ -33,7 +25,6 @@ fn feature_words(feature: &str) -> &'static str {
     }
 }
 
-/// `assertPartnerOffers`: the partner down refuses first, then a feature it does not offer; without it, nothing.
 pub fn offers(partner: &PartnerWiring, user_id: &str, feature: &str) -> Result<(), Refusal> {
     let Some(p) = partner.partner.as_ref() else {
         return Ok(());
@@ -57,7 +48,6 @@ pub fn offers(partner: &PartnerWiring, user_id: &str, feature: &str) -> Result<(
     Ok(())
 }
 
-/// `assertSelf`.
 fn assert_self(user_id: &str, owner: &str) -> Result<(), Refusal> {
     if user_id == owner {
         return Ok(());
@@ -88,7 +78,6 @@ fn iso(t: Option<Instant>) -> Json {
     t.map_or(Json::Null, |t| Json::str(t.iso()))
 }
 
-/// `potState`: an early unlock that has taken effect shows no lock; one still waiting shows the date and when it opens.
 fn pot_state(s: &Space, now: Instant) -> Vec<(String, Json)> {
     let end = space::lock_end(s.locked_until, s.unlocks_at, now);
     let waiting = end.is_some() && s.unlocks_at.is_some();
@@ -131,7 +120,6 @@ fn pot_out(s: &Space, now: Instant) -> Json {
     Json::Object(f)
 }
 
-/// `overview` and the router's map: every space with its balance, the ledger's or the partner's figure.
 fn spaces_list(
     store: &Store,
     money: &Money<'_>,
@@ -217,7 +205,6 @@ fn owned(store: &Store, user_id: &str, space_id: &str) -> Result<Space, Refusal>
     Ok(s)
 }
 
-/// The paths this slice answers.
 pub fn serves(path: &str) -> bool {
     matches!(
         path.split_once('.').map_or(path, |(a, _)| a),
@@ -232,10 +219,6 @@ pub fn serves(path: &str) -> bool {
     ) || matches!(path, "directDeposit" | "partnerHolds" | "ops.runDormancy")
 }
 
-/// The answer of one of the slice's calls, by its path; `None` for a path outside it.
-/// `freeze_card` is slice `cards`' freeze of a pot's card by its holder (`bank.cards.setStatus(cardId, 'frozen', userId)`):
-/// the card id and the caller, answered with the pot's view of the card. `card_held` is slice `cards`' partner figure
-/// of what is held on a person's card in one asset (`cardHolds.figures(...).held`), `None` when the partner gives none.
 pub fn answer(
     w: &Wiring,
     partner: &PartnerWiring,

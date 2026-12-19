@@ -1,18 +1,6 @@
-/**
- * What the customer app's `features/more/AgentAllowance.tsx` reads from the services, held once here so the app parses each
- * answer with contracts' schema (moved by tooling/codemod/hand-schemas/run.mjs). Browser-safe: zod and contracts only.
- */
 import { z } from 'zod';
 import { preparedAnswerSchema, venueOrderSchema } from './trade-venue-door.js';
-import { unsignedAmountSchema as decimalSchema } from './wire-amount.js';
-
-/**
- * An own agent's Allowance page (AG-spend-03, RC-agents-06; J-agents-08 #3 to #7). The person gives the agent an
- * allowance on the one sub-account they gave it access to, and their wallet signs the venue's agent permission for it;
- * they ask the agent for an order in their own words, see the venue's preview, and approve it; they revoke it, and the
- * wallet signs the venue's revoke. Every decision shown is a service's own (svc-trade's allowance and the venue's record,
- * svc-agents' draft and rules); the page never works one out, and nothing is sent until the person approves.
- */
+import { signedAmountSchema, unsignedAmountSchema as decimalSchema } from './wire-amount.js';
 
 export const iso = z.string().datetime({ offset: true });
 export const nextSchema = z.object({
@@ -59,5 +47,28 @@ export const orderSchema = z.object({
   subAccount: z.string(),
   state: z.enum(['accepted', 'refused', 'unknown', 'unsent']),
   order: venueOrderSchema.nullable(),
+  placedAt: iso,
 });
 export const ordersSchema = z.object({ orders: z.array(orderSchema) });
+
+export const pnlFillSchema = z.object({
+  symbol: z.string(),
+  side: z.enum(['buy', 'sell']),
+  amount: decimalSchema,
+  price: decimalSchema,
+  realised: signedAmountSchema,
+  filledAt: iso,
+});
+export const pnlSchema = z.object({
+  asset: z.string().nullable(),
+  days: z.array(z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), realised: signedAmountSchema })),
+  today: signedAmountSchema,
+  week: signedAmountSchema,
+  total: signedAmountSchema,
+  fills: z.number().int().nonnegative(),
+  best: pnlFillSchema.nullable(),
+  worst: pnlFillSchema.nullable(),
+  asOf: iso,
+  test: z.boolean(),
+});
+export type AgentPnl = z.infer<typeof pnlSchema>;

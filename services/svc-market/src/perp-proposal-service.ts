@@ -23,7 +23,6 @@ export interface PerpProposalRecord {
   oracleSource: string;
   leverageCap: string;
   status: PerpProposalStatus;
-  /** Derived from persisted status; creation always returns false. */
   orderable: boolean;
   createdAt: string;
   updatedAt: string;

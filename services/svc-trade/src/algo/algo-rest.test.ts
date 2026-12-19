@@ -1,5 +1,5 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { parseAmount } from '@intafaced/ledger-client';
 import { DeskError } from '../desk/errors.js';
@@ -11,6 +11,15 @@ import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { installAgentKeyConfinement } from '../venue/agent-key-confinement.js';
 import type { VenueAlgoOrders } from '../venue/venue-algo.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const EDGE_SECRET = 'algo-rest-test-edge-secret-0123456789';
 const SESSION_ID = '22222222-2222-4222-8222-222222222222';
 const OWNER = {
@@ -20,7 +29,7 @@ const OWNER = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 60_000),
+  expiresAt: new Date(TEST_NOW_MS + 60_000),
 } as Principal;
 
 function signedHeaders(p: Principal, region = 'DE'): Record<string, string> {
@@ -61,7 +70,6 @@ function parent(over: Partial<TwapParent> = {}): TwapParent {
   } as TwapParent;
 }
 
-/** An algo port that records each call and answers what the test sets. */
 function fakeAlgo(answers: Partial<Record<keyof AlgoRestPort, (...args: unknown[]) => unknown>> = {}) {
   const calls: Array<[string, unknown[]]> = [];
   const algo = new Proxy(
@@ -161,7 +169,6 @@ describe('the algo order public API (CB-execution-08, J-copy-bots-otc-19 #7)', (
       expect(odd.statusCode, String(kind)).toBe(400);
       expect(odd.json()).toMatchObject({ intafacedCode: 'trade.validation_failed' });
     }
-    // A field the order does not take is refused, never dropped.
     const extra = await app.inject({ method: 'POST', url: '/api/v1/algo', payload: { ...TWAP, stopPrice: '1' } });
     expect(extra.statusCode).toBe(400);
     expect(extra.json()).toMatchObject({ intafacedCode: 'trade.validation_failed' });
@@ -348,10 +355,8 @@ describe('the algo order API: create, amend, cancel and query with one state for
 describe('the algo order API on the person’s venue account (J-cex-spot-15 #6)', () => {
   const VENUE_ID = 'aaaaaaaa-0000-4000-8000-0000000000a1';
   const OWNER_ADDR = '0x00000000000000000000000000000000000000a6';
-  /** A venue engine that records each call, holds one id, and answers it as the engine's view. */
   function fakeVenue() {
     const calls: Array<[string, unknown[]]> = [];
-    // The fields these routes pass through, not a whole view: the route answers whatever the engine answers.
     const view = (over: Record<string, unknown> = {}) =>
       ({ id: VENUE_ID, kind: 'twap', state: 'live', status: 'active', ...over }) as never;
     const venue = partial<VenueAlgoOrders>({
@@ -380,7 +385,6 @@ describe('the algo order API on the person’s venue account (J-cex-spot-15 #6)'
     expect(calls.map(([name]) => name)).toEqual(['create', 'get', 'amend', 'cancel']);
     expect(calls[0]![1]).toEqual([body, 'DE']);
     expect(calls[2]![1]).toEqual([VENUE_ID, { totalQty: parseAmount('0.0006') }]);
-    // Our own book was never asked.
     expect(book).toEqual([]);
   });
 

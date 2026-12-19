@@ -1,5 +1,5 @@
 import type http from 'node:http';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -27,6 +27,14 @@ import { InMemoryVenueAlgoStore } from './venue-algo-store.js';
 import { VenueAlgoOrders } from './venue-algo.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111f0';
@@ -42,7 +50,7 @@ const person = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'full',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 
 const key = (tag: string) => privateKeyToAccount(keccak256(toHex(`intafaced TEST 12650 ${tag}`)));
@@ -150,7 +158,7 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
   }
 
   beforeEach(async () => {
-    clock = new Date();
+    clock = new Date(TEST_NOW_MS);
     wallet = key(id('wallet'));
     owner = wallet.address.toLowerCase();
     baseAsset = `T${(n += 1)}X`;
@@ -184,7 +192,6 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
       timeInForce: 'GTC',
       clientOrderKey: `m:b:${id('o')}`,
     });
-    // Record a real last trade on the spot market (taker vs maker) so spot conditionals & TWAPs have a reference price.
     await traderOrder(taker, {
       symbol: sym,
       side: 'buy',
@@ -255,13 +262,11 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
       signature: await signNext(created.next!),
     });
 
-    // Approval has an end date within the venue's 180-day limit.
     const listed = (await agents()).find((x) => x.address.toLowerCase() === firstAgent);
     expect(listed?.validUntil).not.toBeNull();
     expect(listed!.validUntil!.getTime() - clock.getTime()).toBeLessThanOrEqual(180 * DAY_MS);
     expect(listed!.validUntil!.getTime() - clock.getTime()).toBeGreaterThan(0);
 
-    // Self-freeze stops the rule immediately without converting, stops our signing, and prepares revoke_agent.
     freeze.frozenUsers.add(USER);
     await bus.publish(
       'selfFreezeApplied',
@@ -273,14 +278,12 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     expect(frozenView.statusReason).toBe('account_frozen');
     expect(frozenView.next?.step).toBe('revoke_agent');
 
-    // Lift freeze and advance clock: nothing buys without a new wallet signature.
     const duringFreeze = await free('USDC');
     freeze.frozenUsers.delete(USER);
     clock = new Date(clock.getTime() + 3_700_000);
     await recurring.tickAll();
     expect(await free('USDC')).toBe(duringFreeze);
 
-    // Turning recurring buys on again allocates a NEW key (never reuses firstAgent).
     const second = await recurring.create(
       person,
       {
@@ -336,7 +339,6 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
       signature: await signNext(r1.next!),
     });
 
-    // Advance into the renewal window (within 14 days of expiry): asks the wallet to renew on a new key.
     clock = new Date(clock.getTime() + SERVER_AGENT_TTL_MS - SERVER_AGENT_RENEW_BEFORE_MS + 60_000);
     const renewing = await recurring.get(person, r1.ruleId);
     expect(renewing.venue.needsRenewal).toBe(true);
@@ -351,7 +353,6 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     expect(renewed.venue.agentAddress).not.toBe(gen0);
     const gen1 = renewed.venue.agentAddress;
 
-    // Create a second rule on the same owner: ending r1 leaves r2 live, so no revoke is offered yet.
     const r2 = await recurring.create(
       person,
       {
@@ -368,7 +369,6 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     const ended1 = await recurring.terminate(person, r1.ruleId);
     expect(ended1.next).toBeNull();
 
-    // Ending the LAST rule stops our signing at once and offers revoke_agent for gen1.
     const ended2 = await recurring.terminate(person, r2.ruleId);
     expect(ended2.next?.step).toBe('revoke_agent');
     await recurring.submitPermission(person, {
@@ -378,7 +378,6 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     });
     expect((await agents()).some((x) => x.address.toLowerCase() === gen1)).toBe(false);
 
-    // Starting again uses a brand-new key (neither gen0 nor gen1).
     const r3 = await recurring.create(
       person,
       {
@@ -398,7 +397,6 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
 
   it('grid bot: freeze cancels resting grid orders while leaving venue reduce-only stops untouched, and last stop offers revoke', async () => {
     await openIsolatedEthLong();
-    // Place a wallet-signed reduce-only stop loss resting on the venue.
     const stopPrep = await door.prepare(person, {
       owner,
       signer: { role: 'owner', address: owner },
@@ -446,7 +444,6 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     const gridOrdersBefore = (await sim.openOrders(account())).value.filter((o) => o.symbol === sym);
     expect(gridOrdersBefore.length).toBeGreaterThan(0);
 
-    // Freeze via bus: cancels all resting grid orders, leaves the reduce-only stop resting on ETH-PERP!
     const bus = new MemoryEventBus();
     await subscribeSelfFreeze(bus, { liveRuns: null, agentOrders: null, ownAgentTrading: null, venueGrid: grid });
     freeze.frozenUsers.add(USER);
@@ -464,7 +461,6 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     expect(frozenBot.statusReason).toBe('account_frozen');
     expect(frozenBot.next?.step).toBe('revoke_agent');
 
-    // Lift freeze: bot does not resume, and starting a new bot requires a NEW key + signature.
     freeze.frozenUsers.delete(USER);
     await grid.tickAll();
     expect((await sim.openOrders(account())).value.filter((o) => o.symbol === sym)).toEqual([]);
@@ -483,7 +479,6 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     });
     const secondKey = second.venue!.agentAddress;
 
-    // Stopping the last grid bot offers revoke_agent; submitting removes the key from the venue.
     const stopped = await grid.stop(person, second.botId);
     expect(stopped.next?.step).toBe('revoke_agent');
     await grid.submitPermission(person, {
@@ -516,7 +511,6 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     expect(listed?.validUntil).not.toBeNull();
     expect(listed!.validUntil!.getTime() - clock.getTime()).toBeLessThanOrEqual(180 * DAY_MS);
 
-    // Support freeze stops auto top-up and prepares revoke_agent.
     freeze.frozenUsers.add(USER);
     await bus.publish(
       'supportAccountFrozen',
@@ -527,7 +521,6 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     expect(afterFreeze.setting?.on).toBe(false);
     expect(afterFreeze.next?.step).toBe('revoke_agent');
 
-    // Lift freeze and drop margin below trigger: nothing tops up.
     freeze.frozenUsers.delete(USER);
     sim.setMark(ETH, a('2700'));
     expect(await engine.tick()).toEqual({ sent: 0 });
@@ -549,7 +542,6 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     const bus = new MemoryEventBus();
     await subscribeStaffAccountFreeze(bus, { liveRuns: null, agentOrders: null, ownAgentTrading: null, venueProtections: protections });
 
-    // Approve protection agent (must have validUntil within 180d).
     const prep = await protections.prepareAgent(person, owner);
     await signAndSend(prep);
     const agentBefore = await protections.agent(person, owner);
@@ -557,7 +549,6 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     expect(agentBefore.validUntil).not.toBeNull();
     expect(agentBefore.validUntil!.getTime() - clock.getTime()).toBeLessThanOrEqual(180 * DAY_MS);
 
-    // Arm an engine trailing stop + a venue-resting reduce-only stop.
     const created = await protections.create(
       person,
       {
@@ -590,7 +581,6 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     expect(venueStop.restsOn).toBe('venue');
     if (venueStop.restsOn === 'venue') await signAndSend(venueStop);
 
-    // Staff freeze cancels the engine trailing stop, leaves the venue reduce-only stop resting, and stops signing.
     freeze.frozenUsers.add(USER);
     await bus.publish(
       'staffAccountFrozen',
@@ -602,7 +592,6 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     expect(listAfter.find((p) => p.restsOn === 'engine')?.cancelReason).toBe('account_frozen');
     expect((await sim.openOrders(account())).value.filter((o) => o.symbol === ETH && o.reduceOnly)).toHaveLength(1);
 
-    // Lift freeze: agent is NOT approved and uses a NEW key; explicit revoke finishes removing the old key.
     freeze.frozenUsers.delete(USER);
     const agentAfterLift = await protections.agent(person, owner);
     expect(agentAfterLift.approved).toBe(false);
@@ -644,7 +633,6 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     expect(agent0.validUntil).not.toBeNull();
     expect(agent0.validUntil!.getTime() - clock.getTime()).toBeLessThanOrEqual(180 * DAY_MS);
 
-    // Create an OCO (rests a take-profit limit on the venue) and a venue TWAP.
     const oco = await spot.create(
       person,
       {
@@ -678,7 +666,6 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     expect((await spot.agent(person, owner)).activeUses).toBe(2);
     expect((await sim.openOrders(account())).value.filter((o) => o.symbol === sym)).toHaveLength(1);
 
-    // Self-freeze cancels resting OCO take-profit on venue, cancels the active TWAP, and stops the spot-orders key.
     freeze.frozenUsers.add(USER);
     await bus.publish(
       'selfFreezeApplied',
@@ -689,7 +676,6 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     expect((await algo.get(person, twap.id)).status).toBe('cancelled');
     expect((await spot.list(person, owner))[0]?.status).toBe('cancelled');
 
-    // Lift freeze: neither TWAP nor spot conditional runs, key is unapproved with a NEW address, and revokeAgent removes the old key.
     freeze.frozenUsers.delete(USER);
     expect(await algo.tick()).toEqual({ sent: 0 });
     const agent1 = await spot.agent(person, owner);

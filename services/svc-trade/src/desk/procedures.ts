@@ -3,7 +3,6 @@ import { scopedProcedure, router, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError } from '@intafaced/auth';
 import { LedgerError } from '@intafaced/ledger-client';
 
-/** Ledger codes the desk answers as the caller's bad request, keyed by the ledger's code. Words only. */
 const LEDGER_BAD_REQUEST: Partial<Record<string, true>> = { 'ledger.insufficient_funds': true };
 import type { TradeService } from '../spot/trade-service.js';
 import { TradeError } from '../spot/types.js';
@@ -33,7 +32,6 @@ async function asTrpc<T>(fn: () => Promise<T>): Promise<T> {
     ) {
       throw new TRPCError({ code: 'NOT_FOUND', message: err.message, cause: err });
     }
-    // A blank owner value is a precondition, as the paper reads' records declare it.
     if (err instanceof TradeError && err.code === 'trade.paper_options_balance_unset') {
       throw new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
     }
@@ -50,15 +48,19 @@ function jobsEnabled(): boolean {
   return process.env.TRADE_OPTIONS_JOBS_ENABLED === 'true';
 }
 
+const inlineSchema1 = z.object({ algoId: z.string().min(1), limit: z.number().int().optional(), cursor: z.string().optional() });
+
 export function algoDeskProcedures(trade: TradeService) {
   return {
     list: mountRecord(TRADE_ALGO_LIST, ({ ctx, input }) => asTrpc(() => trade.algoList(ctx.principal, input)), tradeRefusal),
 
     reports: scopedProcedure('trade:read')
-      .input(z.object({ algoId: z.string().min(1), limit: z.number().int().optional(), cursor: z.string().optional() }))
+      .input(inlineSchema1)
       .query(({ ctx, input }) => asTrpc(() => trade.algoReports(ctx.principal, input))),
   };
 }
+
+const inlineSchema2 = z.object({ symbol: z.string().optional(), qty: decimal.optional() }).optional();
 
 export function optionsDeskProcedures(trade: TradeService) {
   return {
@@ -68,7 +70,6 @@ export function optionsDeskProcedures(trade: TradeService) {
       tradeRefusal,
     ),
 
-    // The paper options book: paper figures only, read through the desk's own options door.
     paperAccount: mountRecord(
       TRADE_OPTIONS_PAPER_ACCOUNT,
       ({ ctx }) => asTrpc(() => trade.paperOptionsAccount(ctx.principal)),
@@ -87,48 +88,50 @@ export function optionsDeskProcedures(trade: TradeService) {
     ),
 
     marginPreview: scopedProcedure('trade:read')
-      .input(z.object({ symbol: z.string().optional(), qty: decimal.optional() }).optional())
+      .input(inlineSchema2)
       .query(({ ctx }) => asTrpc(() => Promise.resolve(trade.optionsMarginPreview(ctx.principal)))),
   };
 }
 
+const inlineSchema3 = z.object({
+  market: z.string().min(1),
+  side: z.enum(['buy', 'sell']),
+  totalQty: z.string(),
+  levels: z.number().int().optional(),
+  priceFrom: z.string(),
+  priceTo: z.string(),
+  clientGroupId: z.string(),
+});
+const inlineSchema4 = z.object({ groupId: z.string().min(1) });
+const inlineSchema5 = z.object({ groupId: z.string().min(1) });
+
 export function scaleProcedures(trade: TradeService) {
   return router({
     create: scopedProcedure('trade:write', { module: 'trade' })
-      .input(
-        z.object({
-          market: z.string().min(1),
-          side: z.enum(['buy', 'sell']),
-          totalQty: z.string(),
-          levels: z.number().int().optional(),
-          priceFrom: z.string(),
-          priceTo: z.string(),
-          clientGroupId: z.string(),
-        }),
-      )
+      .input(inlineSchema3)
       .mutation(({ ctx, input }) => asTrpc(() => trade.scaleCreate(ctx.principal, input))),
 
     get: scopedProcedure('trade:read')
-      .input(z.object({ groupId: z.string().min(1) }))
+      .input(inlineSchema4)
       .query(({ ctx, input }) => asTrpc(() => trade.scaleGet(ctx.principal, input.groupId))),
 
     cancel: scopedProcedure('trade:write', { module: 'trade' })
-      .input(z.object({ groupId: z.string().min(1) }))
+      .input(inlineSchema5)
       .mutation(({ ctx, input }) => asTrpc(() => trade.scaleCancel(ctx.principal, input.groupId))),
   });
 }
 
+const inlineSchema6 = z.object({
+  from: z.string().optional(),
+  to: z.string().optional(),
+  limit: z.number().int().optional(),
+  cursor: z.string().optional(),
+});
+
 export function rfqHistoryProcedures(trade: TradeService) {
   return {
     list: scopedProcedure('trade:read')
-      .input(
-        z.object({
-          from: z.string().optional(),
-          to: z.string().optional(),
-          limit: z.number().int().optional(),
-          cursor: z.string().optional(),
-        }),
-      )
+      .input(inlineSchema6)
       .query(({ ctx, input }) => asTrpc(() => trade.rfqList(ctx.principal, input))),
 
     board: mountRecord(TRADE_RFQ_BOARD, ({ ctx, input }) => asTrpc(() => trade.rfqBoard(ctx.principal, input)), tradeRefusal),

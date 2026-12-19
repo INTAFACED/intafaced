@@ -22,17 +22,13 @@ import http from 'node:http';
 import { RailRecordError, railStatement } from './local-test-rail-records.mjs';
 import { OwnReportError, ownReport, REPORTERS } from './local-test-own-reports.mjs';
 
-/** The rails whose stack stand-ins write their own records: the TEST chain and its signer, and the TEST bank payout. */
 export const STATEMENT_RAILS = Object.freeze(['crypto-native', 'payout-sim']);
-/** The loopback outside-record id for the TEST venue and partner reports (`venue.mjs` `venueRecord`). */
 export const OWN_REPORTS_VENUE_ID = 'test-own-reports';
 const PLACE_RE = /^[a-z0-9][a-z0-9:_-]{0,63}$/;
 const MAX_POST_BYTES = 64 * 1024;
-/** Hard cap on a held `GET /report`, below svc-ledger's 10 s OUTSIDE_SNAPSHOT_TIMEOUT_MS so a crashed caller never hangs a run. */
 const REPORT_HOLD_MAX_MS = 6_000;
 const REPORT_HOLD_IDLE_MS = 30_000;
 
-/** svc-ledger's env name for one rail's statement URL (upper case, `-` written as `_`). */
 export const railStatementEnv = (rail) => `LEDGER_RECONCILE_RAIL_${rail.toUpperCase().replace(/-/g, '_')}_URL`;
 
 function send(res, status, body) {
@@ -47,7 +43,6 @@ function reportError(err) {
   throw err;
 }
 
-/** One request's answer: `[status, body]`. */
 export function answerStatement(stateDir, method, rawUrl, body = null) {
   const url = new URL(rawUrl, 'http://local-test');
   if (method === 'POST' && url.pathname === '/report') {

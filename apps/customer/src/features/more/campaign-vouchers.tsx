@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useState, type FormEvent } from 'react';
 import { type MyVoucher, type VoucherValidation } from '@intafaced/contracts/campaigns-catalogue';
 import {
   CAMPAIGNS_VOUCHERS_CLAIM,
@@ -9,17 +9,12 @@ import {
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
 import type { ApiResult } from '../../shared/api';
-import { Button, Field } from '@intafaced/ui/lit';
+import { Button, Field, Text } from '@intafaced/ui/lit';
 import { FailureBox, LoadingLine, RecordTable } from '../../shared/record/record-parts';
 import { EmptyNote } from './volt-parts';
 import { campaignVouchersCopy } from './campaign-vouchers-copy';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
-
-/**
- * My vouchers at /campaigns/mine (J-campaigns-08, CM-vouchers-coupons-01): check a code, claim it, and redeem part or all
- * of what is left. Everything shown is read from svc-campaigns; after any answer, or none, the wallet is read again and
- * nothing is sent twice. A code that cannot be claimed always reads the same, whoever holds it.
- */
+import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -46,24 +41,10 @@ type Code = (typeof CODES)[number];
 const codeOf = (code: string | undefined): Code | null => (CODES as readonly string[]).find((c) => c === code) as Code | null;
 
 function useWhen() {
-  const { renderedLocale } = campaignVouchersCopy.useCopy();
-  return useMemo(() => {
-    const format = dateTimeFormatter(
-      {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZoneName: 'short',
-      },
-      renderedLocale,
-    );
-    return (isoTime: string) => format.format(new Date(isoTime));
-  }, [renderedLocale]);
+  const { timeZone } = usePreferences();
+  return useCallback((isoTime: string) => stamp(isoTime, timeZone), [timeZone]);
 }
 
-/** A refusal in this room's words, a lost answer as such, anything else through the shared Failure. */
 function Refusal({ result }: { result: Failed }) {
   const { t } = campaignVouchersCopy.useCopy();
   const code = codeOf(result.code);
@@ -94,7 +75,6 @@ export function MyVouchers() {
   const [busy, setBusy] = useState<'check' | 'claim' | null>(null);
   const [refusal, setRefusal] = useState<Failed | null>(null);
   const [checked, setChecked] = useState<VoucherValidation | null>(null);
-  // Each row's last refusal, by voucher: the wallet is read again after every answer, so it outlives the rows' remount.
   const [rowRefusals, setRowRefusals] = useState<Record<string, Failed | null>>({});
 
   const check = async () => {
@@ -111,7 +91,6 @@ export function MyVouchers() {
     setChecked(null);
     setRefusal(result.ok ? null : result);
     if (result.ok) setCode('');
-    // Whatever came back, or nothing, the wallet is read again: a lost answer never sends a second claim.
     wallet.reload();
   };
   const onSubmit = (event: FormEvent) => {
@@ -121,7 +100,9 @@ export function MyVouchers() {
 
   return (
     <section>
-      <h2>{t('title')}</h2>
+      <Text as="h2" variant="heading">
+        {t('title')}
+      </Text>
       <form aria-label={t('formLabel')} onSubmit={onSubmit}>
         <Field label={t('code')} value={code} maxLength={32} autoComplete="off" onChange={(event) => setCode(event.target.value)} />
         <div className="lt-actions">
@@ -186,7 +167,6 @@ export function MyVouchers() {
                 refusal={rowRefusals[v.id] ?? null}
                 answered={(result) => {
                   setRowRefusals((all) => ({ ...all, [v.id]: result }));
-                  // The wallet is read again either way, so the next redemption is numbered from what is stored.
                   wallet.reload();
                 }}
               />
@@ -199,16 +179,14 @@ export function MyVouchers() {
   );
 }
 
-/** A discount in basis points of the fee as a percent of that fee: 5000 is "50". */
 const percentOfFee = (bps: number): string => String(bps / 100);
 
 type Copy = ReturnType<typeof campaignVouchersCopy.useCopy>['t'];
-/** A fee rebate's delay in the largest whole unit it fills. */
 function delayText(t: Copy, seconds: number): string {
   if (seconds === 0) return t('delayNone');
-  if (seconds % 3600 === 0) return t('delayHours', { n: seconds / 3600 });
-  if (seconds % 60 === 0) return t('delayMinutes', { n: seconds / 60 });
-  return t('delaySeconds', { n: seconds });
+  if (seconds % 3600 === 0) return t('delayHours', { count: seconds / 3600 });
+  if (seconds % 60 === 0) return t('delayMinutes', { count: seconds / 60 });
+  return t('delaySeconds', { count: seconds });
 }
 
 function VoucherRow({
@@ -227,8 +205,6 @@ function VoucherRow({
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const delayOf = (seconds: number) => delayText(t, seconds);
-  // A fee-saver is never redeemed: it is taken on an order when our builder fee is priced. A fee rebate pays only what
-  // its fills accrue.
   const open = v.kind === 'cash' && (v.state === 'claimed' || v.state === 'partially_used') && v.remaining !== '0';
   const redeem = async () => {
     setBusy(true);
@@ -321,8 +297,6 @@ function VoucherRow({
                 {r.reward.payout ? (
                   <>
                     {' '}
-                    {/* The chain's own record of the payment: it left INTAFACED's wallet for the connected one, never a balance.
-                        The wallet and the hash have no spaces: they break anywhere, so the table stays inside the room. */}
                     <span className="lt-wrap" data-testid="voucher-paid-to" data-wallet={r.reward.payout.toWallet}>
                       {t('paidTo', { wallet: r.reward.payout.toWallet })}
                     </span>{' '}

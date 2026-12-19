@@ -1,5 +1,5 @@
 import type http from 'node:http';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -13,18 +13,20 @@ import { RiskAlertError, VenueRiskAlerts, riskAlertKey, type RiskAlertNotices } 
 import { UserVenueDoor } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
-
-// J-derivatives-06 #6 #7 in svc-trade: margin and liquidation-risk alerts on an isolated position on the person's own
-// venue account, against the TEST venue simulator over HTTP. Nothing is sent to the venue and nothing is posted; every
-// figure is TEST. One alert per crossing; with no levels set the liquidation alert still goes out; a margin call asks for
-// the margin that brings the ratio back to its level; an alert the bus did not take is published once on a later pass.
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const ETH = 'ETH-PERP';
 const BUILDER = '0x00000000000000000000000000000000000000b3';
 const HUNDRED = a('100');
 
-/** A bus that keeps what it took, and refuses while `down`. */
 class Notices implements RiskAlertNotices {
   readonly sent: RiskAlert[] = [];
   down = false;
@@ -74,11 +76,11 @@ describe('venue risk alerts (J-derivatives-06 #6 #7)', { timeout: 60_000 }, () =
       slippageCapBps: 50,
       closeSlippageBps: 1000,
       ordersPageMax: 100,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     } as never);
     store = new InMemoryRiskAlertStore();
     notices = new Notices();
-    engine = new VenueRiskAlerts({ door, store, notices, now: () => new Date() });
+    engine = new VenueRiskAlerts({ door, store, notices, now: () => new Date(TEST_NOW_MS) });
     const tag = id('person');
     wallet = privateKeyToAccount(keccak256(toHex(`intafaced TEST wallet svc-trade risk alerts ${tag}`)));
     owner = wallet.address.toLowerCase();
@@ -90,7 +92,7 @@ describe('venue risk alerts (J-derivatives-06 #6 #7)', { timeout: 60_000 }, () =
       scopes: ['trade:read', 'trade:write'],
       tier: 'basic',
       mfa: false,
-      expiresAt: new Date(Date.now() + 600_000),
+      expiresAt: new Date(TEST_NOW_MS + 600_000),
     } as Principal;
   });
 
@@ -107,7 +109,6 @@ describe('venue risk alerts (J-derivatives-06 #6 #7)', { timeout: 60_000 }, () =
     expect(answer.outcome).toMatchObject({ definite: true, accepted: true });
   }
 
-  /** The Starts line: a TEST isolated long of 1 ETH-PERP at 5x on the person's own venue account. */
   async function isolatedLong() {
     const account = await door.account(owner);
     sim.deposit(account, 'USDC', a('100000'), `chain:risk-alerts:${id('d')}`);
@@ -133,13 +134,11 @@ describe('venue risk alerts (J-derivatives-06 #6 #7)', { timeout: 60_000 }, () =
     return { ...p, withResult: add(p.margin, p.unrealisedPnl), maintenance: p.maintenanceMargin.value };
   }
 
-  /** Moves the TEST mark so the position's margin with its result is `target` (a 1 ETH long: one USDC per dollar). */
   async function marginTo(target: Amount) {
     const p = await position();
     sim.setMark(ETH, sub(p.markPrice, sub(p.withResult, target)));
     expect((await position()).withResult).toBe(target);
   }
-  /** The margin with its result at which the ratio is exactly `level` percent. */
   const marginAtRatio = (maintenance: Amount, level: Amount) => div(mul(maintenance, HUNDRED), level, 'ceil');
 
   it('with no levels set, alerts on: only the liquidation alert goes out, once per crossing, asking for the margin back to 100%', async () => {
@@ -149,11 +148,9 @@ describe('venue risk alerts (J-derivatives-06 #6 #7)', { timeout: 60_000 }, () =
     const { maintenance } = await position();
 
     expect(await engine.tick()).toEqual({ raised: 0, published: 0 });
-    // The ratio reaches 100%: the margin with its result is one below the maintenance requirement.
     const below = sub(maintenance, a('1'));
     await marginTo(below);
     expect(await engine.tick()).toEqual({ raised: 1, published: 1 });
-    // Still past it: nothing more, however many passes.
     expect(await engine.tick()).toEqual({ raised: 0, published: 0 });
     await marginTo(sub(maintenance, a('2')));
     expect(await engine.tick()).toEqual({ raised: 0, published: 0 });
@@ -168,13 +165,11 @@ describe('venue risk alerts (J-derivatives-06 #6 #7)', { timeout: 60_000 }, () =
     });
     expect(notices.sent[0]!.marginRatio).toBe(div(mul(maintenance, HUNDRED), below, 'floor'));
 
-    // Back on the safe side re-arms it; the next fall is a second alert.
     await marginTo(add(maintenance, a('50')));
     expect(await engine.tick()).toEqual({ raised: 0, published: 0 });
     await marginTo(maintenance);
     expect(await engine.tick()).toEqual({ raised: 1, published: 1 });
     expect(notices.sent.map((x) => x.kind)).toEqual(['liquidation', 'liquidation']);
-    // Exactly at 100%: nothing more is asked.
     expect(notices.sent[1]).toMatchObject({ asked: a('0'), marginWithResult: maintenance });
     expect((await engine.get(person, owner, ETH)).alerts.map((x) => x.sequence)).toEqual([2, 1]);
   });
@@ -190,7 +185,6 @@ describe('venue risk alerts (J-derivatives-06 #6 #7)', { timeout: 60_000 }, () =
     expect(await engine.tick()).toEqual({ raised: 1, published: 1 });
     expect(notices.sent[0]).toMatchObject({ kind: 'margin', level: marginLevel, asked: null });
 
-    // The ratio rises to 40%: a margin call asking for exactly the margin that brings it back to 40%.
     const at40 = marginAtRatio(start.maintenance, ratioLevel);
     const fallen = sub(at40, a('3.25'));
     await marginTo(fallen);
@@ -198,7 +192,6 @@ describe('venue risk alerts (J-derivatives-06 #6 #7)', { timeout: 60_000 }, () =
     expect(notices.sent[1]).toMatchObject({ kind: 'margin_call', level: ratioLevel, marginWithResult: fallen, asked: sub(at40, fallen) });
     expect(await engine.tick()).toEqual({ raised: 0, published: 0 });
 
-    // Editing the margin level re-arms that kind only: no second margin call for the same crossing.
     await engine.set(person, { owner, symbol: ETH, marginLevel: formatAmount(add(marginLevel, a('1'))), ratioLevel: '40' });
     expect(await engine.tick()).toEqual({ raised: 1, published: 1 });
     expect(notices.sent.map((x) => x.kind)).toEqual(['margin', 'margin_call', 'margin']);
@@ -217,8 +210,7 @@ describe('venue risk alerts (J-derivatives-06 #6 #7)', { timeout: 60_000 }, () =
     expect(await engine.tick()).toEqual({ raised: 1, published: 0 });
     expect(store.rows).toHaveLength(1);
     notices.down = false;
-    // A new engine, as after a restart: the crossing is not raised again, and its one alert goes out.
-    engine = new VenueRiskAlerts({ door, store, notices, now: () => new Date() });
+    engine = new VenueRiskAlerts({ door, store, notices, now: () => new Date(TEST_NOW_MS) });
     expect(await engine.tick()).toEqual({ raised: 0, published: 1 });
     expect(await engine.tick()).toEqual({ raised: 0, published: 0 });
     expect(notices.sent).toHaveLength(1);

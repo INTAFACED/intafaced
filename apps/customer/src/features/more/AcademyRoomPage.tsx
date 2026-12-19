@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { academyCurriculumSummarySchema } from '@intafaced/contracts/academy-catalogue';
 import { ACADEMY_CURRICULUM, ACADEMY_ROOM_KINDS } from '@intafaced/contracts/academy-learner-procedures';
 import { usePreferences } from '../../shared/preferences';
+import { clockTime, dayHeading } from '../../shared/time';
 import { useResource } from '../../shared/resource';
 import { Button } from '@intafaced/ui/lit';
 import { SelectField } from '@intafaced/ui/lit/templates';
@@ -12,14 +13,11 @@ import { lessonHref } from './academy-learning-state';
 import type { ActionControls } from './common';
 import { ACADEMY_UNPIN_LESSON } from '@intafaced/contracts/academy-unpin-lesson-procedures';
 import { ACADEMY_PIN_LESSON } from '@intafaced/contracts/academy-pin-lesson-procedures';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/** A lesson as the room read hands it back: the catalogue's own summary, as the contract declares it. */
 const pinnedLessonSchema = academyCurriculumSummarySchema;
 type PinnedLesson = z.infer<typeof pinnedLessonSchema>;
 type CalendarSession = { id: string; title: string; status: 'scheduled' | 'live' | 'ended' | 'cancelled'; startsAt: string };
 
-/** RC-academy-06: the lessons the room's host pinned, in the order pinned; the host pins and unpins here. */
 export function RoomPinnedLessons({
   roomId,
   lessons,
@@ -135,32 +133,16 @@ function PinLessonForm({
   );
 }
 
-const dayOf = (iso: string, language: string) => {
-  try {
-    return dateTimeFormatter({ dateStyle: 'full' }, language).format(new Date(iso));
-  } catch {
-    return iso.slice(0, 10);
-  }
-};
-const timeOf = (iso: string, language: string) => {
-  try {
-    return dateTimeFormatter({ timeStyle: 'short' }, language).format(new Date(iso));
-  } catch {
-    return iso;
-  }
-};
-
-/** The room's calendar: what is live and what is scheduled, by day in the reader's own time, earliest first. */
 export function RoomCalendar({ sessions }: { sessions: readonly CalendarSession[] }) {
   const { Copy } = copy.useCopy();
-  const { language } = usePreferences();
+  const { timeZone } = usePreferences();
   const upcoming = sessions
     .filter((s) => s.status === 'scheduled' || s.status === 'live')
     .slice()
     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
   const days: Array<{ day: string; sessions: CalendarSession[] }> = [];
   for (const s of upcoming) {
-    const day = dayOf(s.startsAt, language);
+    const day = dayHeading(s.startsAt, timeZone);
     const last = days[days.length - 1];
     if (last && last.day === day) last.sessions.push(s);
     else days.push({ day, sessions: [s] });
@@ -181,7 +163,7 @@ export function RoomCalendar({ sessions }: { sessions: readonly CalendarSession[
             <ul className="lt-stack">
               {d.sessions.map((s) => (
                 <li key={s.id} data-room-calendar-session={s.id} data-status={s.status}>
-                  <time dateTime={s.startsAt}>{timeOf(s.startsAt, language)}</time> · <span>{s.title}</span> ·{' '}
+                  <time dateTime={s.startsAt}>{clockTime(s.startsAt, timeZone)}</time> · <span>{s.title}</span> ·{' '}
                   <Copy k={s.status === 'live' ? 'calendarLive' : 'calendarScheduled'} />
                 </li>
               ))}
@@ -195,7 +177,6 @@ export function RoomCalendar({ sessions }: { sessions: readonly CalendarSession[
 
 export const ROOM_KINDS = ACADEMY_ROOM_KINDS;
 
-/** Narrow the room list to one specialist kind (futures, merchant clinic, ...); blank shows every kind. */
 export function RoomKindFilter({ value, onChange }: { value: string; onChange: (kind: string) => void }) {
   const { t } = copy.useCopy();
   return (

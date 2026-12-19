@@ -7,25 +7,20 @@ import { TradeError, type Market, type OrderRecord, type OrderSide } from './typ
 import { assertNotional, assertPrice, assertQty, holdFor } from './risk.js';
 import type { PlaceOrderInput } from './trade-service.js';
 
-/**
- * Remainder of totalQty after equal lot-sized slices is added to the LAST level.
- * Prices that do not land on the tick are refused; they are not rounded.
- */
-export const SCALE_REMAINDER_LEVEL = 'last' as const;
+const SCALE_REMAINDER_LEVEL = 'last' as const;
 
-/** Database-protection bound on how many child orders one group may place. Not a product ladder size. */
-export const SCALE_LEVELS_MAX = 50;
+const SCALE_LEVELS_MAX = 50;
 
-export const TRADE_SCALE_LEVELS_UNSET = 'trade.scale_levels_unset' as const;
-export const TRADE_SCALE_QTY_UNSET = 'trade.scale_qty_unset' as const;
-export const TRADE_SCALE_PRICE_UNSET = 'trade.scale_price_unset' as const;
-export const TRADE_SCALE_LEVEL_INVALID = 'trade.scale_level_invalid' as const;
-export const TRADE_SCALE_INSUFFICIENT_BALANCE = 'trade.scale_insufficient_balance' as const;
-export const TRADE_SCALE_BALANCE_UNREADABLE = 'trade.scale_balance_unreadable' as const;
-export const TRADE_SCALE_GROUP_NOT_FOUND = 'trade.scale_group_not_found' as const;
-export const TRADE_SCALE_CLIENT_ID_UNSET = 'trade.scale_client_id_unset' as const;
-export const TRADE_SCALE_CHILD_REFUSED = 'trade.scale_child_refused' as const;
-export const TRADE_SCALE_ROLLBACK_INCOMPLETE = 'trade.scale_rollback_incomplete' as const;
+const TRADE_SCALE_LEVELS_UNSET = 'trade.scale_levels_unset' as const;
+const TRADE_SCALE_QTY_UNSET = 'trade.scale_qty_unset' as const;
+const TRADE_SCALE_PRICE_UNSET = 'trade.scale_price_unset' as const;
+const TRADE_SCALE_LEVEL_INVALID = 'trade.scale_level_invalid' as const;
+const TRADE_SCALE_INSUFFICIENT_BALANCE = 'trade.scale_insufficient_balance' as const;
+const TRADE_SCALE_BALANCE_UNREADABLE = 'trade.scale_balance_unreadable' as const;
+const TRADE_SCALE_GROUP_NOT_FOUND = 'trade.scale_group_not_found' as const;
+const TRADE_SCALE_CLIENT_ID_UNSET = 'trade.scale_client_id_unset' as const;
+const TRADE_SCALE_CHILD_REFUSED = 'trade.scale_child_refused' as const;
+const TRADE_SCALE_ROLLBACK_INCOMPLETE = 'trade.scale_rollback_incomplete' as const;
 
 export type ScaleGroupState = 'open' | 'partial' | 'filled' | 'cancelled' | 'mixed';
 
@@ -96,7 +91,7 @@ export interface ScaleGroupPorts {
   available(userId: string, assetId: string): Promise<Amount>;
 }
 
-export function planScaleLevels(market: Market, input: ScaleCreateInput): PlannedLevel[] {
+function planScaleLevels(market: Market, input: ScaleCreateInput): PlannedLevel[] {
   const levels = input.levels;
   if (levels == null || !Number.isInteger(levels) || levels < 1 || levels > SCALE_LEVELS_MAX) {
     throw new DeskError('scale levels is unset — refuse to invent a ladder length', TRADE_SCALE_LEVELS_UNSET);
@@ -110,15 +105,15 @@ export function planScaleLevels(market: Market, input: ScaleCreateInput): Planne
   try {
     if (input.totalQty.trim() === '') throw new Error('blank');
     total = parseAmount(input.totalQty);
-  } catch {
-    throw new DeskError('scale totalQty is unset', TRADE_SCALE_QTY_UNSET);
+  } catch (cause) {
+    throw new DeskError('scale totalQty is unset', TRADE_SCALE_QTY_UNSET, { cause });
   }
   try {
     if (input.priceFrom.trim() === '' || input.priceTo.trim() === '') throw new Error('blank');
     priceFrom = parseAmount(input.priceFrom);
     priceTo = parseAmount(input.priceTo);
-  } catch {
-    throw new DeskError('scale priceFrom or priceTo is unset', TRADE_SCALE_PRICE_UNSET);
+  } catch (cause) {
+    throw new DeskError('scale priceFrom or priceTo is unset', TRADE_SCALE_PRICE_UNSET, { cause });
   }
   if (input.side !== 'buy' && input.side !== 'sell') {
     throw new DeskError('scale side is invalid', TRADE_SCALE_LEVEL_INVALID);
@@ -180,7 +175,7 @@ export function planScaleLevels(market: Market, input: ScaleCreateInput): Planne
   }));
 }
 
-export function scaleGroupState(children: readonly { status: string; filledQty: Amount }[]): ScaleGroupState {
+function scaleGroupState(children: readonly { status: string; filledQty: Amount }[]): ScaleGroupState {
   if (children.length === 0) return 'open';
   const live = (status: string) => status === 'open' || status === 'pending' || status === 'recovery_required' || status === 'hold_unknown';
   const dead = (status: string) => status === 'cancelled' || status === 'rejected' || status === 'expired';
@@ -212,8 +207,8 @@ export async function createScaleGroup(ports: ScaleGroupPorts, principal: Princi
   let available: Amount;
   try {
     available = await ports.available(principal.userId, hold.assetId);
-  } catch {
-    throw new DeskError('scale could not read the available balance', TRADE_SCALE_BALANCE_UNREADABLE);
+  } catch (cause) {
+    throw new DeskError('scale could not read the available balance', TRADE_SCALE_BALANCE_UNREADABLE, { cause });
   }
   if (available < hold.amount) {
     throw new DeskError(
@@ -306,11 +301,6 @@ function isLiveScaleStatus(status: string): boolean {
   return status === 'open' || status === 'pending' || status === 'recovery_required' || status === 'hold_unknown';
 }
 
-/**
- * placeOrder can throw after the row and its hold exist. A live row is cancelled
- * with the children that returned. A filled row is included and then left filled.
- * A lookup that itself throws names the client id as unconfirmed.
- */
 async function thrownScaleChild(
   ports: ScaleGroupPorts,
   principal: Principal,
@@ -321,10 +311,11 @@ async function thrownScaleChild(
   let row: OrderRecord | null;
   try {
     row = await ports.findClientOrder(principal, { marketId, clientOrderId: level.clientOrderId });
-  } catch {
+  } catch (cause) {
     throw new DeskError(
       `scale child ${level.index} refused: ${childCode}; rollback incomplete; unconfirmed: ${level.clientOrderId}`,
       TRADE_SCALE_ROLLBACK_INCOMPLETE,
+      { cause },
     );
   }
   if (!row || row.clientOrderId !== level.clientOrderId) return null;
@@ -340,11 +331,6 @@ function childRefusalCode(err: unknown): string {
   return 'unknown';
 }
 
-/**
- * Cancel every child this call placed. A cancel that finds the order already
- * terminal is finished. Any other failure leaves the id in the typed refusal
- * so the caller never sees an error while a child is still open.
- */
 async function rollbackScaleChildren(
   ports: ScaleGroupPorts,
   principal: Principal,

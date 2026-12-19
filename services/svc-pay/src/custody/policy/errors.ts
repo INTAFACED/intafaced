@@ -1,38 +1,27 @@
-import { TRPCError } from '@intafaced/contracts/trpc';
+import type { TRPCError } from '@intafaced/contracts/trpc';
+import { mapPayDomainError, PayDomainError } from '../../namespaces/trpc-domain-error.js';
 
-export type CustodyPolicyErrorCode =
-  | 'custody_policy.draft_invalid'
-  | 'custody_policy.no_draft'
-  | 'custody_policy.draft_differs'
-  | 'custody_policy.version_not_found'
-  | 'custody_policy.unset';
-
-const KIND: Record<CustodyPolicyErrorCode, TRPCError['code']> = {
+const KIND = {
   'custody_policy.draft_invalid': 'BAD_REQUEST',
   'custody_policy.no_draft': 'NOT_FOUND',
   'custody_policy.draft_differs': 'CONFLICT',
   'custody_policy.version_not_found': 'NOT_FOUND',
   'custody_policy.unset': 'PRECONDITION_FAILED',
-};
+} as const satisfies Record<string, TRPCError['code']>;
 
-/** One typed refusal per rule. `code` reaches the client as `error.data.cause.code`. */
-export class CustodyPolicyError extends Error {
+export type CustodyPolicyErrorCode = keyof typeof KIND;
+
+export class CustodyPolicyError extends PayDomainError<CustodyPolicyErrorCode> {
   constructor(
-    readonly code: CustodyPolicyErrorCode,
+    code: CustodyPolicyErrorCode,
     message: string,
-    /** Per-rule problems when a draft does not validate. */
     readonly problems?: readonly { readonly ruleId: string | null; readonly problem: string }[],
   ) {
-    super(message);
-    this.name = 'CustodyPolicyError';
+    super(code, message);
   }
 }
 
-export function custodyPolicyToTrpcError(error: unknown): unknown {
-  if (error instanceof TRPCError) return error;
-  if (error instanceof CustodyPolicyError) {
-    const detail = error.problems?.length ? ` (${error.problems.map((p) => `${p.ruleId ?? '-'}: ${p.problem}`).join('; ')})` : '';
-    return new TRPCError({ code: KIND[error.code], message: `${error.code}: ${error.message}${detail}`, cause: error });
-  }
-  return error;
-}
+export const custodyPolicyToTrpcError = mapPayDomainError(CustodyPolicyError, KIND, (error) => {
+  const detail = error.problems?.length ? ` (${error.problems.map((p) => `${p.ruleId ?? '-'}: ${p.problem}`).join('; ')})` : '';
+  return `${error.code}: ${error.message}${detail}`;
+});

@@ -1,12 +1,8 @@
 import { defineProcedure } from './procedure.js';
 import { academyCourseConversationInputSchema, academyCourseConversationSchema } from './academy-course-messages.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-academy `openCourseConversation.*`, one record per call: svc-academy mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
 
-/** AC-rooms-04: open one of the caller's conversations, which marks it read on their side. */
 export const ACADEMY_OPEN_COURSE_CONVERSATION = defineProcedure({
   ...base,
   name: 'academy.openCourseConversation',

@@ -1,5 +1,3 @@
-//! `lot-book.venue.test.ts`, case for case (J-cex-spot-01 #11, J-portfolio-02 #6): tax.lotBook
-//! adds the caller's own venue account beside their ledger book. TEST figures; the ledger here holds nothing.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -266,7 +264,6 @@ fn a_coin_credited_from_outside_has_no_cost_until_the_person_enters_one() {
 #[test]
 fn picking_a_lot_and_overriding_a_day_work_on_venue_sales() {
     let mut a = account();
-    // Two buys (older at 80, newer at 50) and two sales of 2 each, so FIFO, LIFO, HIFO and a picked lot all differ.
     a.balances = vec![balance("SOL", "6")];
     a.fills = vec![
         venue_fill(
@@ -338,7 +335,6 @@ fn picking_a_lot_and_overriding_a_day_work_on_venue_sales() {
         },
     )
     .unwrap();
-    // A lot that does not exist in the venue account is still refused.
     let bad = tax.pick_sale_lot(
         USER,
         &PickInput {
@@ -361,7 +357,6 @@ fn picking_a_lot_and_overriding_a_day_work_on_venue_sales() {
     let j = tax.lot_book(USER, None).unwrap().json();
     let sales = list(&j, "sales");
     assert_eq!(sales.len(), 2);
-    // Newest first in the lot book? Check by txId so order is explicit.
     let s1 = sales
         .iter()
         .find(|s| text(s, "txId") == some(&format!("{key}:s1")))

@@ -21,10 +21,6 @@ export const PARTNER_LINE_WORDS: Readonly<Record<PartnerPayInLineStatus, string>
   amounts_differ: 'Break: amounts or asset differ',
 };
 
-/**
- * Strictly parses svc-bank's `ops.partnerPayInRecon` reply against the contract record; a verdict that disagrees with
- * `matched` or any malformed field rejects the whole reply, never guessing zero.
- */
 export function parsePartnerPayInRecon(raw: unknown): PartnerPayInRecon | null {
   const parsed = BANK_OPS_PARTNER_PAY_IN_RECON.output.safeParse(raw);
   if (!parsed.success) return null;

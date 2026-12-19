@@ -5,16 +5,6 @@ import { parseControlList, parseControlView } from '@/lib/ledger/reconciliation'
 import { listControlsAsFounder, sendTreasuryControl, treasuryUnconfigured } from '@/lib/ledger/reconciliation-server';
 import { defineReconciliationControlInputSchema, updateReconciliationControlInputSchema } from '@intafaced/contracts/ledger-reconciliation';
 
-/**
- * Reconciliation controls (J-ops-console-07 steps 1-2, OPS-reconciliation-01).
- *
- * GET lists svc-ledger's controls as the signed-in founder, through svc-edge, and stamps when it read them. POST defines or
- * changes one control on the treasury transport: `{ action: 'define', body }` or `{ action: 'update', body }`, where `body` is
- * the contract's input. svc-ledger's refusals come back with its own code; a 2xx that is not a control is not reported as one.
- * Running a control is a two-founder request and lives at `/api/ledger-reconciliation/run`; so is pausing, resuming or
- * retiring one, at `/api/ledger-reconciliation/lifecycle`.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
@@ -49,7 +39,6 @@ export async function POST(request: Request) {
     const schema = raw.action === 'define' ? defineReconciliationControlInputSchema : updateReconciliationControlInputSchema;
     const parsed = schema.safeParse(raw.body);
     if (!parsed.success) throw new AdminSessionError('admin.request_invalid', 400, 'edge.invalid_reconciliation_control');
-    // Pause, resume and retire are two-founder and go through `/api/ledger-reconciliation/lifecycle`, never this one-founder door.
     if ('lifecycle' in parsed.data && parsed.data.lifecycle !== undefined) throw new AdminSessionError('admin.request_invalid', 400);
     const answer = await sendTreasuryControl(founder.userId, raw.action, parsed.data);
     if (!answer.reached) {

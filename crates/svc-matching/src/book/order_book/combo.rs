@@ -1,10 +1,3 @@
-//! Combos through matching (`option-combo.ts`, `combo-book.ts`). A combo names its legs, each with a ratio, a strike and
-//! an expiry, and rests and matches as one instrument: one order, one rest, one match. It takes only a resting combo with
-//! the same legs, and nothing else takes a resting combo. A combo missing a part refuses; a leg name holding an identity
-//! separator (`|` or `;`) refuses, since a plain join would alias another leg set.
-//!
-//! A combo stop parked in the stop book meets the same rule when it fires.
-
 use service_kit::money::{Amount, format_amount};
 
 use super::{OrderBook, StateError, StopOrder, cancelled};
@@ -21,14 +14,12 @@ pub const STRIKE_MISSING: &str = "missing_strike";
 pub const EXPIRY_MISSING: &str = "missing_expiry";
 pub const COMBO_DISAGREES: &str = "combo_disagrees";
 
-/// One remembered leg of a resting combo (`ComboRestLeg`): its trimmed name and its ratio.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ComboRestLeg {
     pub name: String,
     pub ratio: Amount,
 }
 
-/// A resting combo (`ComboRest`): its order id, the identity of the leg set it rests as, and its legs as sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ComboRest {
     pub order_id: String,
@@ -36,13 +27,11 @@ pub struct ComboRest {
     pub legs: Vec<ComboRestLeg>,
 }
 
-/// A book's resting combos, in the order they were remembered.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ComboState {
     rests: Vec<ComboRest>,
 }
 
-/// The durable form of the resting combos (#11465), in the order they were remembered.
 impl ComboState {
     pub(super) fn to_durable(&self) -> Json {
         let ComboState { rests } = self;
@@ -106,7 +95,6 @@ impl ComboState {
         self.rests.retain(|r| r.order_id != order_id);
     }
 
-    /// `remember`: a combo only rests complete, so every leg holds a ratio.
     fn remember(&mut self, order_id: &str, legs: &[ComboLeg], identity: String) {
         self.forget(order_id);
         self.rests.push(ComboRest {
@@ -125,7 +113,6 @@ impl ComboState {
     }
 }
 
-/// `wantsCombo`: `combo: true`, or legs named at all (even null).
 pub fn wants_combo(order: &EngineOrder) -> bool {
     order.combo == Opt::Some(true) || order.legs.present()
 }
@@ -138,7 +125,6 @@ fn trimmed(v: Option<&String>) -> String {
     v.map_or_else(String::new, |s| service_kit::schema::js_trim(s).to_owned())
 }
 
-/// Ratio: null or zero is missing, never invented; a negative ratio is a short leg.
 fn read_ratio(leg: &ComboLeg) -> Option<Amount> {
     leg.ratio.filter(|r| *r != Amount::ZERO)
 }
@@ -196,7 +182,6 @@ pub fn combo_disagrees() -> Reject {
     )
 }
 
-/// `comboLegsRefuse`: at least two legs, each named once, no name holding a separator.
 fn combo_legs_refuse(legs: Option<&[ComboLeg]>) -> Option<Reject> {
     let legs = match legs {
         Some(l) if l.len() >= 2 => l,
@@ -222,7 +207,6 @@ fn combo_legs_refuse(legs: Option<&[ComboLeg]>) -> Option<Reject> {
     None
 }
 
-/// One instrument from the named legs, ratios, strikes and expiries; leg order does not mint a second book.
 pub fn combo_identity(legs: &[ComboLeg]) -> Result<String, Reject> {
     let mut parts: Vec<String> = Vec::new();
     for (index, leg) in legs.iter().enumerate() {
@@ -245,7 +229,6 @@ pub fn combo_identity(legs: &[ComboLeg]) -> Result<String, Reject> {
     Ok(parts.join(";"))
 }
 
-/// `comboIntentRefuse`: why a combo is incomplete, or none (and none for an order that is not a combo).
 pub fn combo_intent_refuse(order: &EngineOrder) -> Option<Reject> {
     if !wants_combo(order) {
         return None;
@@ -278,7 +261,6 @@ fn crosses(side: Side, limit: Option<Amount>, level: Amount) -> bool {
 }
 
 impl OrderBook {
-    /// A rest a take would print that is not a combo with this identity (or, for a plain order, any combo).
     fn take_combo_disagrees(
         &self,
         side: Side,
@@ -302,10 +284,8 @@ impl OrderBook {
         None
     }
 
-    /// The combo layer's submit (`installComboBook`'s `submit`), over the option layer.
     pub(super) fn combo_submit(&mut self, order: &EngineOrder, now: Option<i64>) -> SubmitResult {
         let wants = wants_combo(order);
-        // An incomplete combo goes on to the option layer, which refuses it with its own code.
         if wants && combo_intent_refuse(order).is_some() {
             return self.triggers_submit(order, now);
         }
@@ -332,7 +312,6 @@ impl OrderBook {
         result
     }
 
-    /// A combo whose order filled away leaves the combo rows.
     fn forget_filled_combos(&mut self, result: &SubmitResult) {
         let fills = result
             .fills
@@ -348,7 +327,6 @@ impl OrderBook {
         }
     }
 
-    /// The combo layer's cancel, over the option layer's.
     pub(super) fn combo_cancel(
         &mut self,
         order_id: &str,
@@ -361,8 +339,6 @@ impl OrderBook {
         result
     }
 
-    /// A combo stop firing into a book whose rests it may not take: it leaves the stop book refused, under one
-    /// sequence, and prints nothing.
     pub(super) fn combo_activation_refuse(&mut self, stop: &StopOrder) -> Option<TriggerOutcome> {
         let identity = self.combo.identity_of(&stop.order_id)?.to_owned();
         let limit = if stop.order_type == OrderType::StopLimit {
@@ -391,7 +367,6 @@ impl OrderBook {
         })
     }
 
-    /// `comboRestOf`: the resting combo (a rest or a parked stop) under this id, if this book holds one.
     pub fn combo_rest_of(&self, order_id: &str) -> Option<&ComboRest> {
         self.combo.rest_of(order_id)
     }

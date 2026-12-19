@@ -10,12 +10,6 @@ import {
   type TermsInput,
 } from './maker-programme-model';
 
-/**
- * The maker programme and launch-liquidity rooms' reads and approval hashes (J-cex-spot-20 #8). The values and the
- * approval bodies come from `maker-programme-model.ts`, the same file svc-trade applies; the hash is sha256 of the same
- * canonical JSON svc-trade's `payloadHash` computes, pinned byte for byte in both packages' tests.
- */
-
 export const MAKER_PROGRAMME_TARGET_SERVICE = 'svc-trade';
 export const MAKER_TERMS_POLICY_VERSION = 'trade-maker-programme-terms-v1';
 export const MAKER_MEMBER_POLICY_VERSION = 'trade-maker-programme-member-v1';
@@ -27,7 +21,7 @@ export const memberPayloadHash = (expectedVersion: string, member: MemberInput) 
 export const planPayloadHash = (market: string, expectedVersion: string, plan: PlanInput) =>
   sha(planApprovalBody(market, expectedVersion, plan));
 
-export interface VersionStamp {
+interface VersionStamp {
   readonly version: string;
   readonly operatorId: string;
   readonly approverId: string;
@@ -36,7 +30,7 @@ export interface VersionStamp {
 }
 export type TermsRow = TermsInput & VersionStamp;
 export type MemberRow = MemberInput & VersionStamp & { readonly termsVersion: string };
-export type PlanState = 'draft' | 'approved' | 'active' | 'exited';
+type PlanState = 'draft' | 'approved' | 'active' | 'exited';
 export type PlanRow = PlanInput & VersionStamp & { readonly market: string; readonly symbol: string; readonly state: PlanState };
 export interface MarketPlan {
   readonly market: string;
@@ -84,7 +78,6 @@ export function parseTermsRow(v: unknown): TermsRow | null {
   return r as unknown as TermsRow;
 }
 
-/** `{ terms: TermsRow | null }`; null terms means none written. */
 export function parseTerms(v: unknown): { terms: TermsRow | null } | null {
   const r = obj(v);
   if (!r || !('terms' in r)) return null;

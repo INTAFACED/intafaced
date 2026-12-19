@@ -3,48 +3,61 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// TEST data only. Security's review dialogs: "Add passkey" says in plain words what happens next and what to
-// press, and no review dialog shows the account's internal id, which means nothing to a person.
-const USER = '9c0d5f1e-2b3a-4c4d-8e5f-6a7b8c9d0e1f';
-const { api, none } = vi.hoisted(() => ({
-  none: () => null,
-  api: {
-    canWrite: () => true,
-    query: () => Promise.resolve({ ok: true, data: [] }),
-    mutate: () => Promise.resolve({ ok: true, data: null }),
-    call(this: { query: () => unknown; mutate: () => unknown }, record: { kind: string }) {
-      return record.kind === 'query' ? this.query() : this.mutate();
-    },
-  },
-}));
-vi.mock('../session', () => ({ useSession: () => ({ userId: USER, api, clear: () => undefined }) }));
-// The room's other cards load their own data; this test is about the review dialogs alone.
-vi.mock('./StaffAccess', () => ({ StaffAccessLink: none }));
-vi.mock('./IdentitySessions', () => ({ IdentitySessions: none }));
-vi.mock('./ApiKeyRecords', () => ({ ApiKeyRecords: none }));
-vi.mock('./ChangePassword', () => ({ ChangePassword: none }));
-vi.mock('./Authenticator', () => ({ Authenticator: none }));
-vi.mock('./PasskeyNames', () => ({ PasskeyNames: none }));
-vi.mock('./SigninMethods', () => ({ SigninMethods: none }));
-vi.mock('./RecoveryKeys', () => ({ RecoveryKeys: none }));
-vi.mock('./AntiPhishing', () => ({ AntiPhishing: none }));
-vi.mock('./SecurityChecklist', () => ({ SecurityChecklist: none }));
-vi.mock('./Devices', () => ({ Devices: none }));
-vi.mock('./SessionLimits', () => ({ SessionLimits: none }));
-vi.mock('./CloseAccount', () => ({ CloseAccount: none }));
-vi.mock('./FreezeAccount', () => ({ FreezeAccount: none }));
-vi.mock('./CompromiseDeviceReview', () => ({ CompromiseDeviceReview: none }));
-vi.mock('./CompromisedEntry', () => ({ CompromisedEntry: none }));
-vi.mock('./SecurityLock', () => ({ SecurityLock: none }));
-vi.mock('./MfaResetWaiting', () => ({ MfaResetWaiting: none }));
-vi.mock('./TrustedDevices', () => ({ TrustedDevices: none }));
-vi.mock('./VerifyEmail', () => ({ VerifyEmail: none }));
-
+import { TestSessionProvider } from '../session';
 import { Security } from './Security';
 import { securityKey } from './security-journal';
 
-// TEST data only. A "Sign out everywhere" whose answer never arrived must not switch the button off for good.
-// Signing out everywhere again ends the same sessions, so the safety action stays usable after an unknown answer.
+const USER = '9c0d5f1e-2b3a-4c4d-8e5f-6a7b8c9d0e1f';
+const seat = (id: string, isCurrent: boolean) => ({
+  id,
+  familyId: id,
+  isCurrent,
+  createdAt: '2026-12-12T08:00:00.000Z',
+  lastUsedAt: '2026-12-12T09:00:00.000Z',
+  device: null,
+  userAgent: null,
+  ip: null,
+  country: null,
+  revoked: false,
+});
+const reads: Record<string, unknown> = {
+  'webauthn.list': [],
+  factorStatus: {
+    password: true,
+    authenticator: { on: false, label: null },
+    passkeys: { count: 0, kinds: { platform: 0, cross_device: 0, security_key: 0, unknown: 0 } },
+    recoveryCodesLeft: 0,
+    secondStepRequired: { floor: ['money_out'], policy: null },
+    checklist: [],
+  },
+  'profile.antiPhishing.get': { code: null, updatedAt: null },
+  signinMethods: {
+    password: true,
+    emailCode: { on: false, address: null, proved: false },
+    passkeys: 0,
+    wallets: [],
+    providers: [],
+    phone: null,
+  },
+  listPasskeys: { passkeys: [], maxPerAccount: 10, secondStep: false },
+  'totpManage.status': { enabled: false, label: null, enrolledAt: null, recoveryCodesLeft: 0 },
+  listSessions: { sessions: [seat('TEST-here', true), seat('TEST-other', false)], nextCursor: null },
+};
+let nextMutate: () => Promise<unknown> = () => Promise.resolve({ ok: true, data: null });
+let mutateCalls = 0;
+const api = {
+  canWrite: () => true,
+  query: (path?: string) =>
+    Promise.resolve(path && path in reads ? { ok: true, data: reads[path] } : { ok: false, reason: 'error', message: 'not in this test' }),
+  mutate: () => {
+    mutateCalls += 1;
+    return nextMutate();
+  },
+  call(this: { query: (path: string) => unknown; mutate: () => unknown }, record: { kind: string; path: string }) {
+    return record.kind === 'query' ? this.query(record.path) : this.mutate();
+  },
+};
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root | null = null;
@@ -59,7 +72,13 @@ async function mount() {
   document.body.append(host);
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<Security />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider value={{ userId: USER, api, clear: () => undefined }}>
+        <Security />
+      </TestSessionProvider>,
+    ),
+  );
   await settle();
 }
 function unmount() {
@@ -75,6 +94,10 @@ async function signOutEverywhere() {
 const tooMany = { ok: false, reason: 'refused', status: 429, code: 'gateway.rate_limited', message: 'Too many requests' };
 
 beforeEach(async () => {
+  nextMutate = () => Promise.resolve({ ok: true, data: null });
+  mutateCalls = 0;
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-12T09:00:00.000Z'));
   localStorage.clear();
   Object.defineProperty(navigator, 'locks', {
     configurable: true,
@@ -83,15 +106,16 @@ beforeEach(async () => {
   await mount();
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   unmount();
 });
 
 describe('Security: Sign out everywhere after an answer that never arrived (#13305)', () => {
   it('keeps the button usable after a reload, says repeating is safe, and a later success clears the record', async () => {
-    const refuse = vi.spyOn(api, 'mutate').mockResolvedValue(tooMany as never);
+    nextMutate = () => Promise.resolve(tooMany);
     await signOutEverywhere();
-    refuse.mockRestore();
+    nextMutate = () => Promise.resolve({ ok: true, data: null });
     expect(localStorage.getItem(securityKey(USER))).toContain('"kind":"logout"');
 
     unmount();
@@ -103,9 +127,10 @@ describe('Security: Sign out everywhere after an answer that never arrived (#133
     expect(unknown.textContent).not.toContain('Do not repeat this action');
     expect(unknown.textContent).toContain('Signing out everywhere again is safe');
 
-    const done = vi.spyOn(api, 'mutate').mockResolvedValue({ ok: true, data: { revoked: 2 } } as never);
+    mutateCalls = 0;
+    nextMutate = () => Promise.resolve({ ok: true, data: { revoked: 2 } });
     await signOutEverywhere();
-    expect(done).toHaveBeenCalledTimes(1);
+    expect(mutateCalls).toBe(1);
     expect(localStorage.getItem(securityKey(USER))).toBeNull();
   });
 });

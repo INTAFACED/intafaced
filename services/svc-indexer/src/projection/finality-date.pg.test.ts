@@ -12,14 +12,6 @@ import { createIndexerRouter } from '../router.js';
 import { CHAIN_ID } from '../testing/conformance.js';
 import { PostgresProjectionStore } from './postgres-store.js';
 
-/**
- * Production boot calls `createDb`, and that call hands the same postgres.js
- * client to Drizzle. Drizzle replaces the timestamptz serializer with a
- * pass-through, so a `Date` bind reaches `Buffer.byteLength` and the ingest
- * pass dies before a height exists. `createTestDb` does not call Drizzle, so
- * the conformance suite never sees it. This file uses the production client.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
 const migrationFiles = readdirSync(drizzleDir)

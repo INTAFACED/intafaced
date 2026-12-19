@@ -3,30 +3,17 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-/**
- * The partner Withdraw's request id is one ask's business key. A send whose reply is lost keeps it for a retry
- * of the same terms, so the partner answers the send it may have made; other terms after a lost reply are another ask,
- * sent under a new request id, never the old key with new terms.
- */
+import { TestResourceProvider } from '../../../shared/resource';
+import { TestSessionProvider } from '../../session';
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 const query = vi.fn();
 const mutate = vi.fn();
-vi.mock('../../session', async (original) => ({
-  ...(await original<typeof import('../../session')>()),
-  useSession: () => ({
-    userId: 'u1',
-    api: {
-      query,
-      mutate,
-      call: (record: { kind: string; module: string; path: string }, input: unknown, options?: unknown) =>
-        (record.kind === 'query' ? query : mutate)(record.module, record.path, input, options),
-    },
-  }),
-}));
+const sessionApi = {
+  query,
+  mutate,
+  call: (record: { kind: string; module: string; path: string }, input: unknown, options?: unknown) =>
+    (record.kind === 'query' ? query : mutate)(record.module, record.path, input, options),
+};
 const mint = vi.fn();
 vi.mock('../withdraw-step-up', async (original) => ({
   ...(await original<typeof import('../withdraw-step-up')>()),
@@ -52,16 +39,9 @@ const NETWORKS = [
     defaultNetworkId: 'base',
   },
 ];
-vi.mock('../components', async (original) => {
-  const real = await original<typeof import('../components')>();
-  return {
-    ...real,
-    useBankRecord: (record: { path: string }) => ({
-      resource: { status: 'ready', data: record.path === 'partnerHolds' ? HOLDS : NETWORKS },
-      reload: () => undefined,
-    }),
-  };
-});
+const HOLDS_RES = { resource: { status: 'ready' as const, data: HOLDS }, reload: () => undefined };
+const NETWORKS_RES = { resource: { status: 'ready' as const, data: NETWORKS }, reload: () => undefined };
+const resourceOverride = (_load: unknown, key: string) => (key.includes(':partnerHolds:') ? HOLDS_RES : NETWORKS_RES);
 import { PartnerSend } from './PartnerSend';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -74,7 +54,6 @@ beforeEach(() => {
   query.mockReset();
   mutate.mockReset();
   mint.mockReset();
-  // The quote echoes the terms it was asked, with the partner's TEST fee of 1.
   query.mockImplementation(
     async (_module: string, _path: string, ask: { assetId: string; networkId: string; address: string; amount: string }) => ({
       ok: true,
@@ -90,7 +69,6 @@ beforeEach(() => {
     }),
   );
   mint.mockResolvedValue({ ok: true, data: { accessToken: 'one-use', expiresAt: '2026-11-30T05:10:00Z' } });
-  // Every send's reply is lost: the partner may or may not have made it.
   mutate.mockResolvedValue({ ok: false, reason: 'uncertain', status: 504, message: 'gateway timeout' });
   host = document.createElement('div');
   document.body.append(host);
@@ -105,7 +83,15 @@ afterEach(() => {
 async function render() {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<PartnerSend />));
+  await act(async () =>
+    mounted.render(
+      <TestSessionProvider value={{ userId: 'u1', api: sessionApi }}>
+        <TestResourceProvider value={resourceOverride as never}>
+          <PartnerSend />
+        </TestResourceProvider>
+      </TestSessionProvider>,
+    ),
+  );
 }
 function field(label: string): HTMLInputElement {
   const found = [...document.querySelectorAll('label')].find((l) => l.textContent === label);
@@ -126,7 +112,6 @@ async function press(name: string) {
   if (!found) throw new Error(`no button ${name}`);
   await act(async () => void found.click());
 }
-/** Reads the fee, confirms with a code, and closes the dialog once the reply is lost. */
 async function sendLost(amount: string) {
   await press('Get the fee');
   await press(`Withdraw ${amount} USDT`);
@@ -148,12 +133,9 @@ describe('the partner Withdraw request id after a lost reply', () => {
     await type('Address', ADDRESS);
     await type('Amount', '25');
     await sendLost('25');
-    // The same terms again: the same ask, so the partner answers any send it made under the key.
     await sendLost('25');
-    // The amount changes: another ask, under a new request id.
     await type('Amount', '30');
     await sendLost('30');
-    // Then the address: another ask again.
     await type('Address', OTHER);
     await sendLost('30');
     const [first, retry, otherAmount, otherAddress] = sends();

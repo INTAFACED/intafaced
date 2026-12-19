@@ -1,4 +1,6 @@
+import { execFile } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 /**
  * Reads a page's script coverage over its CDP session (journey.mjs readCoverage), giving up after `within` ms.
@@ -89,9 +91,11 @@ function threadsOf(pid, proc) {
 
 const TICKS_PER_SECOND = 100;
 
-const kept = (list) => list.filter((p) => p.type === 'renderer' || p.type === 'GPU' || /NetworkService/.test(p.type));
+const kept = (list) =>
+  list.filter((p) => p.type === 'browser' || p.type === 'renderer' || p.type === 'GPU' || /NetworkService/.test(p.type));
+const kindOf = (p) => (p.type === 'GPU' ? 'gpu' : /NetworkService/.test(p.type) ? 'network' : p.type);
 
-/** The browser's renderers, GPU process and network service, with their threads, as `processesWhileStuck` compares them. */
+/** The browser process, its renderers, GPU process and network service, with their threads, as `processesWhileStuck` compares them. */
 export async function processSample(browserCdp, { proc = '/proc', within = 5_000 } = {}) {
   const signal = AbortSignal.timeout(within);
   const late = new Promise((_, reject) => {
@@ -125,11 +129,131 @@ export async function processesWhileStuck(browserCdp, before, { proc = '/proc', 
       .slice(0, BUSIEST_THREADS)
       .map((t) => `${t.name} ${(t.used / TICKS_PER_SECOND / seconds).toFixed(2)}`);
     return [
-      `${p.type === 'renderer' ? 'renderer' : p.type === 'GPU' ? 'gpu' : 'network'} ${p.id}`,
+      `${kindOf(p)} ${p.id}`,
       was ? `cpu ${((p.cpuTime - was.cpuTime) / seconds).toFixed(2)} s/s` : 'cpu not read',
       main ? `main ${main.state}${main.wait ? ` ${main.wait}` : ''}` : 'main not read',
       ...(busiest.length ? [`busiest ${busiest.join(', ')}`] : []),
     ].join(', ');
   });
   return `over ${seconds.toFixed(1)} s: ${words.length ? words.join('; ') : 'no renderer named'}`;
+}
+
+/** Reads every thread's stack of the process gdb attached to, one JSON line a thread. */
+const STACKS_SCRIPT = fileURLToPath(new URL('./frozen-stacks.py', import.meta.url));
+
+/** Runs a command, killed after `within` ms; resolves its exit code and output, never rejects. */
+function runBounded(cmd, args, within) {
+  return new Promise((resolve) => {
+    execFile(
+      cmd,
+      args,
+      { timeout: within, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024, env: { ...process.env, DEBIAN_FRONTEND: 'noninteractive' } },
+      (error, stdout, stderr) =>
+        resolve({ code: error ? (typeof error.code === 'number' ? error.code : 1) : 0, out: `${stdout}${stderr}` }),
+    );
+  });
+}
+
+const asRoot = (cmd, args) => (process.getuid?.() === 0 ? [cmd, args] : ['sudo', ['-n', cmd, ...args]]);
+
+const debuggers = new WeakMap(); // run -> its debugger, found once
+/**
+ * A debugger that may attach to the browser's processes: gdb, run as root (a renderer is not the test's child, so Yama's
+ * ptrace scope refuses it otherwise). A GitHub-hosted runner has passwordless sudo but no gdb, so there it is installed
+ * the first time a page freezes, never on a run where none does. Resolves `{ gdb }` or `{ why }`.
+ */
+function debuggerFor(run) {
+  if (!debuggers.has(run)) debuggers.set(run, findDebugger(run));
+  return debuggers.get(run);
+}
+async function findDebugger(run) {
+  {
+    if (process.platform !== 'linux') return { why: 'reads Linux processes' };
+    if (process.getuid?.() !== 0 && (await run('sudo', ['-n', 'true'], 5_000)).code !== 0)
+      return { why: 'no root: sudo asks for a password' };
+    if ((await run(...asRoot('gdb', ['--version']), 10_000)).code === 0) return { gdb: true };
+    if (process.env.GITHUB_ACTIONS !== 'true') return { why: 'no gdb on this machine' };
+    const install = asRoot('apt-get', ['install', '-y', '-q', '--no-install-recommends', 'gdb']);
+    if ((await run(...install, 120_000)).code !== 0) {
+      await run(...asRoot('apt-get', ['update', '-q']), 120_000);
+      if ((await run(...install, 120_000)).code !== 0) return { why: 'gdb not installed' };
+    }
+    return { gdb: true };
+  }
+}
+
+/**
+ * frozen-stacks.py's lines in words: the main thread's stack first, then each other stack once, with the threads that share
+ * it. '' when no thread was read.
+ */
+export function threadsInWords(printed) {
+  const threads = printed
+    .split('\n')
+    .filter((line) => line.startsWith('{"main"'))
+    .map((line) => JSON.parse(line));
+  const shared = new Map(); // stack -> its threads' names, each with its count
+  for (const { main, name, frames } of threads.sort((a, b) => Number(b.main) - Number(a.main))) {
+    const stack = frames.join(' < ');
+    const names = shared.get(stack) ?? shared.set(stack, new Map()).get(stack);
+    const called = main ? 'main' : name;
+    names.set(called, (names.get(called) ?? 0) + 1);
+  }
+  return [...shared]
+    .map(([stack, names]) => `${[...names].map(([name, count]) => (count > 1 ? `${name} x${count}` : name)).join(', ')}: ${stack}`)
+    .join(' | ');
+}
+
+/**
+ * Where every thread of each of the browser's processes (`list`, a processSample's) was waiting while a page was frozen
+ * outside its own script, in words for the run's log: its user-space stack, read with gdb as root (frozen-stacks.py).
+ * `futex_do_wait` says only that a thread waits; the main thread's callers say on what, and the other threads' stacks say
+ * why the one that should wake it has not. Each process is given up after `within` ms, and finding (or, on CI, installing)
+ * gdb after `findWithin` ms, so a frozen page's close stays bounded. `run(cmd, args, within)` is the command runner.
+ */
+export async function stacksWhileStuck(list, { run = runBounded, within = 30_000, findWithin = 180_000 } = {}) {
+  const signal = AbortSignal.timeout(findWithin);
+  const late = new Promise((resolve) =>
+    signal.addEventListener('abort', () => resolve({ why: `no debugger in ${findWithin} ms` }), { once: true }),
+  );
+  const ready = await Promise.race([debuggerFor(run), late]);
+  if (!ready?.gdb) return `stacks not read: ${ready?.why ?? 'no debugger'}`;
+  const words = await Promise.all(
+    list.map(async (p) => {
+      const pid = String(p.id);
+      const read = await run(...asRoot('gdb', ['-p', pid, '-batch', '-nx', '-q', '-x', STACKS_SCRIPT]), within);
+      return `${kindOf(p)} ${pid} ${threadsInWords(read.out) || `not read (gdb exit ${read.code})`}`;
+    }),
+  );
+  return `stacks: ${words.length ? words.join('; ') : 'no process named'}`;
+}
+
+/**
+ * Which side of a page frozen outside its own script stopped answering, in words for the run's log. A new DevTools session
+ * (`openSession()`) asks the browser for the page's history, which the browser process answers itself, and asks the page
+ * to evaluate `1`, which its renderer's main thread answers. The browser answering and the page not means the renderer's
+ * main thread is held in a wait of its own (a synchronous call another process never answers); both answering means the
+ * page's earlier sessions stopped being answered while the page itself still runs; neither means the browser is stuck.
+ * Each ask is given up after `within` ms, so a frozen page's close stays bounded.
+ */
+export async function sidesAnswering(openSession, { within = 5_000 } = {}) {
+  const bounded = (asked) => {
+    const started = Date.now();
+    const signal = AbortSignal.timeout(within);
+    return Promise.race([
+      Promise.resolve(asked).then(
+        (value) => ({ value, words: `answered in ${Date.now() - started} ms` }),
+        (e) => ({ words: `refused: ${e?.message ?? e}` }),
+      ),
+      new Promise((resolve) => signal.addEventListener('abort', () => resolve({ words: `no answer in ${within} ms` }), { once: true })),
+    ]);
+  };
+  const opened = await bounded(openSession());
+  if (!opened.value) return `a new session: ${opened.words}`;
+  const session = opened.value;
+  const [browser, page] = await Promise.all([
+    bounded(session.send('Page.getNavigationHistory')),
+    bounded(session.send('Runtime.evaluate', { expression: '1', returnByValue: true })),
+  ]);
+  session.detach?.().catch(() => {});
+  return `a new session: the browser ${browser.words}, the page ${page.words}`;
 }

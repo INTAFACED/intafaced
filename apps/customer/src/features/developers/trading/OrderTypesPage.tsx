@@ -4,19 +4,11 @@ import { spotOrderTypesSchema } from '@intafaced/contracts/spot-order-types';
 import { ALGO_API_STATES } from '@intafaced/contracts/trade-call-schemas';
 import { useSession } from '../../session';
 import { venueCopy } from '../../trade';
-import { deskCopy } from '../../../screens/trade/desk/copy';
+import { deskCopy } from '../../trade';
 import { useRead } from '../use-read';
 import { acceptedCells, refusedName } from './order-types-view';
 import { tradingApiCopy } from './trading-api-copy';
 
-/**
- * /developers/order-types (J-cex-spot-15 #4): the spot order types the API accepts, read from svc-trade's
- * GET /api/v1/order-types (`SPOT_ORDER_TYPES_PATH`; the client adds the /api/v1 base) and named as the trading ticket
- * names its tabs. When the venue door is on, svc-trade derives the list from the venue's spot market capabilities so it
- * matches `VenueSpotDesk` and `VenueOrderOptions`. Each type shows one whole example body; a listed type refused by the
- * door is shown with its code. Below them, the algo order API's doors and its states (J-cex-spot-15 #6), from the one list
- * svc-trade maps every algo order to (`ALGO_API_STATES`).
- */
 export function OrderTypesPage({ title }: { title: string }) {
   const { t } = tradingApiCopy.useCopy();
   const desk = deskCopy.useCopy();

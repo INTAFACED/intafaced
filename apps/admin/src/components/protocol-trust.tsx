@@ -67,7 +67,6 @@ function Failed({ message }: { message: string }) {
   );
 }
 
-/** One report's row: who filed it (compliance only), what they wrote, refused duplicates, and its label reviews. */
 function ReportRow({
   report,
   onAsk,
@@ -220,7 +219,6 @@ function ScamReports({ read, reload }: { read: TrustRead['reports']; reload: () 
   );
 }
 
-/** Sends one desk write; on success clears the problem and reloads, otherwise keeps the refusal's words. */
 function useSend(reload: () => void) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -248,10 +246,6 @@ function Problem({ problem }: { problem: string | null }) {
   ) : null;
 }
 
-/**
- * Token tiers (D-launch-listing-02, J-dex-protocol-30 #4): a human tier is asked by one person and approved by another,
- * then shown with its day and reason. Removing it returns the token to its prior tier, and every step is an audit row.
- */
 function TokenTiers({ tokens, read, reload }: { tokens: TrustRead['tokens']; read: TrustRead['tiers']; reload: () => void }) {
   const { busy, problem, setProblem, send } = useSend(reload);
   const [setting, setSetting] = useState<string | null>(null);
@@ -434,11 +428,6 @@ function TokenTiers({ tokens, read, reload }: { tokens: TrustRead['tokens']; rea
   );
 }
 
-/**
- * The token blocklist (D-launch-listing-02, J-dex-protocol-30 #6): a blocked token is not routed (svc-protocol refuses every
- * route, path and swap that names it) and its pages show the Blocked badge. Below it, the permissioned tokens: each
- * approved onboarding checklist's token, which only addresses its checker allows may hold.
- */
 function Blocklist({ tokens, read, reload }: { tokens: TrustRead['tokens']; read: TrustRead['blocklist']; reload: () => void }) {
   const { busy, problem, send } = useSend(reload);
   const [token, setToken] = useState('');
@@ -569,10 +558,6 @@ const CHECKLIST_FIELDS = [
 ] as const;
 type ChecklistField = (typeof CHECKLIST_FIELDS)[number][0];
 
-/**
- * Permissioned pool onboarding (D-liquidity-07, J-dex-protocol-30 #9): a checklist with any item blank cannot be approved,
- * and the person who opened it cannot approve it. svc-protocol refuses both, and the desk shows its refusal.
- */
 function PermissionedPools({ read, reload }: { read: TrustRead['onboarding']; reload: () => void }) {
   const { busy, problem, send } = useSend(reload);
   const blank = Object.fromEntries(CHECKLIST_FIELDS.map(([k]) => [k, ''])) as Record<ChecklistField, string>;
@@ -669,11 +654,6 @@ function PermissionedPools({ read, reload }: { read: TrustRead['onboarding']; re
   );
 }
 
-/**
- * Public name tags (D-launch-listing-01, J-dex-protocol-30 #7): a tag says who an address belongs to. svc-protocol refuses
- * to approve one with no ownership proof on file (the address's on-chain owner signed a one-time challenge), and makes it
- * public only after two different people approved it.
- */
 function NameTags({ read, reload }: { read: TrustRead['nameTags']; reload: () => void }) {
   const { busy, problem, send } = useSend(reload);
   const [address, setAddress] = useState('');
@@ -865,10 +845,6 @@ function AuditRoom({ read }: { read: TrustRead['audit'] }) {
   );
 }
 
-/**
- * The Protocol trust desk (J-dex-protocol-30): scam reports and their two-reviewer labels, the trust criteria, and the
- * audit and disclosure room, token tiers, the blocklist, name tags and permissioned pool onboarding, read from svc-protocol as the signed-in founder. The other tabs name what they wait for.
- */
 export function ProtocolTrust() {
   const [tab, setTab] = useState<TrustTab>('Scam reports');
   const [read, setRead] = useState<TrustRead | null>(null);

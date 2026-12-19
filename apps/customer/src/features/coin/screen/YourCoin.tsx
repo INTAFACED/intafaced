@@ -1,117 +1,164 @@
+import type { VenuePosition } from '@intafaced/contracts/trade-venue-door';
+import { Fail, Figures, Note, Skel } from '@intafaced/ui/app';
 import { coinCopy } from './copy';
 import { positionOf } from './coin-math';
-import {
-  Amount,
-  dec,
-  fmtAmount,
-  fmtUsd,
-  fmtUsdChange,
-  isHiddenPath,
-  LinkButton,
-  Money,
-  useLotBook,
-  usePreferences,
-  type Holding,
-} from './deps';
+import type { CoinAccount } from './coin-account';
+import { Amount, dec, Money, num, ratio, str, times, useLotBook, usePreferences, type Holding } from './deps';
+import type { Resource } from '../../../shared/resource';
 
-/**
- * "Your {BASE}" (UI-SPEC 5.5): only for a coin the person holds. The amount, its value, what is free and what is set
- * aside for orders, and Send and Convert (each only while that page is live).
- */
-export function YourCoin({ asset, holding }: { asset: string; holding: Holding }) {
+const trendOf = (value: string | null) =>
+  value === null ? '' : value.startsWith('-') || value.startsWith('−') ? ' app-down' : /[1-9]/.test(value) ? ' app-gain' : '';
+
+export function YourPosition({ asset, account, holding }: { asset: string; account: Resource<CoinAccount>; holding: Holding | null }) {
   const { t } = coinCopy.useCopy();
   const { hideBalances } = usePreferences();
-  const actions = [
-    { label: t('Send'), href: '/pay/send', path: '/pay/send' },
-    { label: t('Convert'), href: `/trade/convert?from=${encodeURIComponent(asset)}`, path: '/trade/convert' },
-  ].filter((action) => !isHiddenPath(action.path));
+  const position = !hideBalances && account.status === 'ready' ? (account.data.positions[0] ?? null) : null;
+  const count = position
+    ? t(position.side === 'long' ? 'Long {times}' : 'Short {times}', { times: num.times(position.leverageBps) })
+    : null;
   return (
-    <section className="lt-stack" aria-label={t('Your {asset}', { asset })} data-testid="your-coin">
-      <div className="lt-lines">
-        <h2 data-testid="coin-h2">{t('Your {asset}', { asset })}</h2>
-        <span className="lt-figure">
-          <Amount value={`${fmtAmount(holding.total, { places: 8 })} ${asset}`} hidden={hideBalances} />
-        </span>
-        <Money value={holding.usdValue === null ? null : fmtUsd(holding.usdValue)} hidden={hideBalances} testId="coin-yours__value" />
+    <section className="app-panel" aria-labelledby="coin-yours-title" data-testid="your-coin">
+      <div className="app-panel__head">
+        <h2 className="app-head" id="coin-yours-title" data-testid="coin-h2">
+          {t('Your position')}
+          {count ? <span className="app-panel__count">{count}</span> : null}
+        </h2>
       </div>
-      <dl className="lt-kv">
-        <div>
-          <dt>{t('Available')}</dt>
-          <dd>
-            <Amount value={`${fmtAmount(holding.available, { places: 8 })} ${asset}`} hidden={hideBalances} />
-          </dd>
+      {hideBalances ? (
+        <Amount value="" hidden />
+      ) : account.status === 'loading' ? (
+        <Skel rows={3} label={t('Your position')} />
+      ) : position ? (
+        account.status === 'ready' ? (
+          <PerpPosition asset={asset} positions={account.data.positions} />
+        ) : null
+      ) : holding ? (
+        <SpotPosition asset={asset} holding={holding} />
+      ) : account.status === 'failed' ? (
+        <div data-state="failed">
+          <Fail name={t('Your position could not be read')} />
         </div>
-        <div>
-          <dt>{t('In orders')}</dt>
-          <dd>
-            <Amount value={`${fmtAmount(holding.inOrders, { places: 8 })} ${asset}`} hidden={hideBalances} />
-          </dd>
+      ) : (
+        <div data-state="none">
+          <Note name={t('No {asset} position', { asset })} sub={t('No position body', { asset })} />
         </div>
-      </dl>
-      <CoinPosition asset={asset} priceUsd={holding.priceUsd ?? null} />
-      {actions.length > 0 ? (
-        <div className="lt-actions">
-          {actions.map((action) => (
-            <LinkButton key={action.path} href={action.href}>
-              {action.label}
-            </LinkButton>
-          ))}
-        </div>
-      ) : null}
+      )}
     </section>
   );
 }
 
-/**
- * "Your position" (J-portfolio-10 #4): what the open lots of this coin cost, read from the same lot book as Profit and
- * loss (svc-tax `lotBook`, the account's saved method), and what they make at the live price. A cost the book does not
- * know stays unknown, never zero.
- */
-function CoinPosition({ asset, priceUsd }: { asset: string; priceUsd: string | null }) {
+function PerpPosition({ asset, positions }: { asset: string; positions: VenuePosition[] }) {
+  const { t } = coinCopy.useCopy();
+  const { hideBalances } = usePreferences();
+  return (
+    <>
+      {positions.map((position) => {
+        const size = dec(position.size);
+        const mark = dec(position.markPrice);
+        const entry = dec(position.entryPrice);
+        const value = size === null || mark === null ? null : str(times(size, mark));
+        const cost = size === null || entry === null ? null : times(size, entry);
+        const pnl = dec(position.unrealisedPnl);
+        const share = pnl === null || cost === null ? null : ratio(pnl, cost);
+        return (
+          <div key={`${position.symbol}:${position.side}`} data-testid="coin-perp-position">
+            <Figures
+              wrap
+              items={[
+                {
+                  label: t('Unrealised P&L'),
+                  value: (
+                    <span className={trendOf(position.unrealisedPnl)}>
+                      <Money value={num.moneyChange(position.unrealisedPnl)} hidden={hideBalances} />{' '}
+                      <span className="app-label">{share === null ? '' : num.percent(str(share))}</span>
+                    </span>
+                  ),
+                },
+                { label: t('Value'), value: <Money value={num.money(value)} hidden={hideBalances} testId="coin-yours__value" /> },
+              ]}
+            />
+            <dl className="app-lines">
+              <div>
+                <dt>{t('Size')}</dt>
+                <dd className="app-num" data-figure="size">
+                  <Amount value={`${num.coin(position.size)} ${asset}`} hidden={hideBalances} />
+                </dd>
+              </div>
+              <div>
+                <dt>{t('Entry')}</dt>
+                <dd className="app-num" data-figure="entry">
+                  {num.price(position.entryPrice)}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function SpotPosition({ asset, holding }: { asset: string; holding: Holding }) {
   const { t } = coinCopy.useCopy();
   const { hideBalances } = usePreferences();
   const book = useLotBook('saved');
   const row = book.status === 'ready' ? (book.data.assets.find((entry) => entry.assetId === asset) ?? null) : null;
-  const position = row ? positionOf(row, priceUsd) : null;
-  const usd = (value: string | null) => (value === null ? t('Not known') : fmtUsd(value));
+  const position = row ? positionOf(row, holding.priceUsd ?? null) : null;
   return (
-    <section className="lt-stack" data-testid="coin-position" aria-label={t('Your position')}>
-      <h3>{t('Your position')}</h3>
-      {book.status === 'loading' ? (
-        <p className="lt-hint">{t('Reading your lot book')}</p>
-      ) : book.status !== 'ready' ? (
-        <p className="lt-hint" role="status">
-          {t('Your lot book could not be read')}
-        </p>
-      ) : position === null ? (
-        <p className="lt-hint" role="status">
-          {row && (dec(row.uncountedQty) ?? 0n) > 0n ? t('Lots left out of {asset}', { asset }) : t('No open lots of {asset}', { asset })}
-        </p>
-      ) : (
-        <>
-          <dl className="lt-kv">
-            <div>
-              <dt>{t('Quantity')}</dt>
-              <dd data-figure="quantity">
-                <Amount value={`${fmtAmount(position.quantity, { places: 8 })} ${asset}`} hidden={hideBalances} />
-              </dd>
-            </div>
-            <div>
-              <dt>{t('Average price')}</dt>
-              <dd data-figure="average-price">{usd(position.averagePrice)}</dd>
-            </div>
-            <div>
-              <dt>{t('Cost basis')}</dt>
-              <dd data-figure="cost-basis">{usd(position.costBasis)}</dd>
-            </div>
-            <div>
-              <dt>{t('Result')}</dt>
-              <dd data-figure="result">{position.result === null ? t('Not known') : fmtUsdChange(position.result)}</dd>
-            </div>
-          </dl>
-          <p className="lt-hint">{t('Position note')}</p>
-        </>
-      )}
-    </section>
+    <div data-testid="coin-position">
+      <Figures
+        wrap
+        items={[
+          {
+            label: t('Your balance'),
+            value: (
+              <span data-figure="quantity">
+                <Amount value={`${num.coin(holding.total)} ${asset}`} hidden={hideBalances} />
+              </span>
+            ),
+          },
+          {
+            label: t('Value'),
+            value: (
+              <Money
+                value={holding.usdValue === null ? null : num.money(holding.usdValue)}
+                hidden={hideBalances}
+                testId="coin-yours__value"
+              />
+            ),
+          },
+        ]}
+      />
+      <dl className="app-lines">
+        <div>
+          <dt>{t('Available')}</dt>
+          <dd className="app-num" data-figure="available">
+            <Amount value={`${num.coin(holding.available)} ${asset}`} hidden={hideBalances} />
+          </dd>
+        </div>
+        <div>
+          <dt>{t('Average price')}</dt>
+          <dd className="app-num" data-figure="average-price">
+            {book.status === 'loading'
+              ? t('Reading your lot book')
+              : position?.averagePrice
+                ? num.priceUsd(position.averagePrice)
+                : t('Not known')}
+          </dd>
+        </div>
+        <div>
+          <dt>{t('Cost basis')}</dt>
+          <dd className="app-num" data-figure="cost-basis">
+            {position?.costBasis ? num.money(position.costBasis) : t('Not known')}
+          </dd>
+        </div>
+        <div>
+          <dt>{t('Result')}</dt>
+          <dd className={`app-num${trendOf(position?.result ?? null)}`} data-figure="result">
+            {position?.result ? num.moneyChange(position.result) : t('Not known')}
+          </dd>
+        </div>
+      </dl>
+    </div>
   );
 }

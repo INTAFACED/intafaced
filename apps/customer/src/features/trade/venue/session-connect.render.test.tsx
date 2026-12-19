@@ -4,10 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { privateKeyToAccount } from 'viem/accounts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// A browser wallet not connected to the account starts a trading session from the desk: svc-trade refuses the
-// start, the desk asks for the missing signature in place, as /wallet/venue does, and the session goes on. The panel is
-// the one the futures desk and the new perp desk both show. Only the app's client and the wallet answer here.
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const OWNER = '0x1111111111111111111111111111111111111111';
@@ -21,16 +17,7 @@ const world = vi.hoisted(() => ({
   started: [] as unknown[],
 }));
 const sign = vi.fn();
-
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-vi.mock('../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
-vi.mock('../../protocol', async (original) => ({
-  ...(await original<typeof import('../../protocol')>()),
-  useWallet: () => ({ status: 'connected', address: OWNER, guard: null, sign }),
-}));
+const wallet = { status: 'connected' as const, address: OWNER, guard: null, sign };
 
 const ok = (data: unknown) => Promise.resolve({ ok: true, data });
 const no = (code: string, message: string) => Promise.resolve({ ok: false, reason: 'error', code, message });
@@ -74,7 +61,6 @@ const api = {
       const prepared = { venueId: 'test-hl', signer, nonce: '3', venueClientOrderId: '0xexit', typedData, digest: `0x${'cd'.repeat(32)}` };
       return ok({ restsOn: 'venue', actionKey: 'protection:a', prepared, reused: false });
     }
-    // The connection can also run out between the prepare and the submit.
     if (world.expiresBeforeSubmit) {
       world.expiresBeforeSubmit = false;
       world.connected = false;
@@ -99,12 +85,12 @@ const api = {
     return ok({ connections: [] });
   },
 };
-vi.mock('../../session/session', () => ({ useSession: () => ({ userId: 'u-12802', api }) }));
-
 import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
 import { DeskSessionLine, DeskSessionProvider } from './VenueSession';
 import { useVenueActions } from './VenueKit';
-import { ProtectDialog } from '../../../screens/trade/futures/VenueProtect';
+import { ProtectDialog } from '../screen/futures/VenueProtect';
+import { TestSessionProvider } from '../../session';
+import { TestWalletProvider } from '../../protocol';
 
 const STATUS = {
   enabled: true,
@@ -135,9 +121,13 @@ beforeEach(async () => {
   root = createRoot(host);
   await act(async () =>
     root.render(
-      <DeskSessionProvider owner={OWNER} status={STATUS}>
-        <DeskSessionLine />
-      </DeskSessionProvider>,
+      <TestSessionProvider value={{ userId: 'u-12802', api }}>
+        <TestWalletProvider value={wallet}>
+          <DeskSessionProvider owner={OWNER} status={STATUS}>
+            <DeskSessionLine />
+          </DeskSessionProvider>
+        </TestWalletProvider>
+      </TestSessionProvider>,
     ),
   );
 });
@@ -168,7 +158,6 @@ describe('a wallet not connected to the account starts a trading session from th
         '/venue/session/start',
         '/venue/submit',
       ]);
-      // The same key is asked for again: one session, not two.
       expect(world.started[1]).toEqual(world.started[0]);
       expect(find('venue-session-said')).toBeNull();
       expect(find('account-link-connect')).toBeNull();
@@ -213,7 +202,15 @@ describe('a wallet whose connection to the account ran out during a trading sess
     return null;
   }
   const place = async () => {
-    await act(async () => root.render(<Desk />));
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={{ userId: 'u-12802', api }}>
+          <TestWalletProvider value={wallet}>
+            <Desk />
+          </TestWalletProvider>
+        </TestSessionProvider>,
+      ),
+    );
     world.calls = [];
     return act(() => actions.run(order));
   };
@@ -260,7 +257,15 @@ describe('a take profit from a wallet whose connection to the account ran out', 
   beforeEach(async () => {
     const none = () => undefined;
     const props = { market, position, side: 'long', owner: OWNER, venueName: 'TEST venue', run: vi.fn(), onClose: none } as const;
-    await act(async () => root.render(<ProtectDialog {...props} />));
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={{ userId: 'u-12802', api }}>
+          <TestWalletProvider value={wallet}>
+            <ProtectDialog {...props} />
+          </TestWalletProvider>
+        </TestSessionProvider>,
+      ),
+    );
     const price = host.querySelector<HTMLInputElement>('input[aria-label="Trigger price"]')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(price, '3000');

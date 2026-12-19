@@ -1,17 +1,6 @@
-/**
- * What the customer app's `features/quant/LiveRun.tsx` reads from the services, held once here so the app parses each
- * answer with contracts' schema (moved by tooling/codemod/hand-schemas/run.mjs). Browser-safe: zod and contracts only.
- */
 import { z } from 'zod';
 import { venueOrderSchema, venueBalanceSchema, venuePositionSchema, venueFillSchema } from './trade-venue-door.js';
 import { unsignedAmountSchema as decimalSchema } from './wire-amount.js';
-
-/**
- * A live strategy run (J-algo-dev-07): its state, its safeguards (restarts, the strategy state kept or dropped, why it
- * ended), Stop and Liquidate with what each does, a manual order under the run's next sequence number, the sub-account
- * as the venue reports it, the run's own orders and its log. Every decision shown is svc-trade's or the venue's; the page
- * works none out. A press carries its number, so a press after a lost reply is the same press.
- */
 
 export const iso = z.string();
 export const runSchema = z.object({
@@ -40,7 +29,6 @@ export const runSchema = z.object({
   createdAt: iso,
   startedAt: iso.nullable(),
   test: z.boolean(),
-  /** The risk desk's halt standing on the strategy (J-algo-dev-11): no new order; Liquidate still passes. */
   halt: z
     .object({ reason: z.string(), scope: z.enum(['one', 'all']), haltedAt: iso })
     .nullable()
@@ -73,7 +61,6 @@ export const detailSchema = runSchema.extend({
   venueError: z.string().nullable(),
   log: z.array(z.object({ n: z.number(), at: iso, kind: z.string(), detail: z.string() })),
 });
-/** The list `/quant/live` reads (live-runs/LiveRunsRoom.tsx). */
 export const listSchema = z.object({ runs: z.array(runSchema) });
 export const manualSchema = z.object({ run: runSchema, order: orderSchema });
 export const liquidateSchema = z.object({ run: runSchema, orders: z.array(orderSchema) });

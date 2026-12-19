@@ -1,31 +1,34 @@
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
+import { setDefaultPoller, type Poller } from '../../../data/poll';
+import { TestResourceProvider, type Resource } from '../../../shared/resource';
+import { TestSessionProvider } from '../../session';
 import type { LotBook } from './pnl-model';
-
-const reads = vi.hoisted(() => ({ book: {} as unknown, missing: { status: 'loading' } as unknown }));
-vi.mock('./pnl-source', async (original) => ({
-  ...(await original<typeof import('./pnl-source')>()),
-  useLotBook: () => reads.book,
-  useMissingBasis: () => reads.missing,
-  useBasisOverride: () => ({}),
-  useSaveLotChoice: () => async () => ({ ok: true }),
-  useVenuePrices: () => ({}),
-}));
-vi.mock('./portfolio-source', async (original) => ({
-  ...(await original<typeof import('./portfolio-source')>()),
-  useMoneyPortfolio: () => ({ status: 'loading' }),
-}));
-vi.mock('./deps', async (original) => ({
-  ...(await original<typeof import('./deps')>()),
-  useTickers: () => ({ status: 'loading' }),
-}));
-vi.mock('./pnl/PnlOverTime', () => ({ PnlOverTimeCards: () => null }));
-vi.mock('./pnl/ValueOverTime', () => ({ ValueOverTimeCards: () => null }));
-
 import Pnl from './pnl/Pnl';
 
-// TEST data.
+const LOADING = { status: 'loading' as const };
+const reads = { book: LOADING as unknown, missing: LOADING as unknown };
+const testPoller: Poller = {
+  source: ((key: string) => ({
+    subscribe: () => () => undefined,
+    getSnapshot: () => {
+      if (key.startsWith('tax-lot-book:')) return reads.book;
+      if (key.startsWith('tax-missing-basis:')) return reads.missing;
+      return LOADING;
+    },
+  })) as Poller['source'],
+  refresh: () => undefined,
+  recordExternalRequest: () => undefined,
+  stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+  dispose: () => undefined,
+};
+const reload = () => undefined;
+const sessionApi = { rest: () => new Promise(() => undefined), call: () => new Promise(() => undefined) };
+
+beforeEach(() => setDefaultPoller(testPoller));
+afterEach(() => setDefaultPoller(null));
+
 const BOOK: LotBook = {
   method: 'FIFO',
   preview: false,
@@ -57,8 +60,14 @@ const BOOK: LotBook = {
   spaces: { status: 'unavailable', code: 'tax.own_spaces_unavailable' },
   venue: { status: 'unavailable', code: 'tax.venue_unavailable' },
 };
-/** What the person reads: the page without its tags. */
-const words = () => renderToString(<Pnl />).replace(/<[^>]*>/g, '');
+const words = () =>
+  renderToString(
+    <TestSessionProvider value={{ userId: 'u-pnl', api: sessionApi }}>
+      <TestResourceProvider value={<T,>() => ({ resource: LOADING as Resource<T>, reload })}>
+        <Pnl />
+      </TestResourceProvider>
+    </TestSessionProvider>,
+  ).replace(/<[^>]*>/g, '');
 
 describe('the notes on profit and loss are plain words (#13190)', () => {
   it('says the venue account and the spaces could not be read, with no service code', () => {

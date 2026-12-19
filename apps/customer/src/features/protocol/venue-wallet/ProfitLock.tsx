@@ -12,19 +12,18 @@ import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { plainDecimal } from './venue-account-api';
 import { profitLockCopy, type ProfitLockCopyKey } from './profit-lock-copy';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 
 type View = z.infer<typeof profitLockViewSchema>;
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** What the room signs for an offer: the offer's own withdrawal key, the amount filled in and the cold wallet. */
 export interface ProfitLockSign {
   readonly key: string;
   readonly amount: string;
   readonly destination: string;
 }
 
-/** Which field a refusal names, and its words here (no service sentence is shown). */
 type RefusalKey = Extract<ProfitLockCopyKey, `refused${string}`>;
 
 function refusalOf(failure: Failed): { field: 'target' | 'share' | 'coldWallet' | null; key: RefusalKey } {
@@ -40,14 +39,6 @@ function refusalOf(failure: Failed): { field: 'target' | 'share' | 'coldWallet' 
   return { field: null, key: 'refusedOther' };
 }
 
-/**
- * Profit lock (J-wallet-26), in the venue account room: the person's weekly target, the share to lock and their cold
- * wallet (svc-trade `trade.profitLock.*`); this week's realised profit as the venue reports it, with its as-of time, or
- * "Can't read the venue" with the last time it was read; and once the target is reached, this week's offer: a venue
- * withdrawal filled in with the share and the cold wallet, the venue's fee and withdrawable figure, cut to that figure
- * when the share is above it. Signing hands the withdrawal to the room, which confirms it and asks the wallet; closing it
- * moves nothing. `version` changes when the room's withdrawal moves on, so the offer is read again.
- */
 export function ProfitLock({
   owner,
   busy,
@@ -59,6 +50,7 @@ export function ProfitLock({
   version: string;
   onSign: (ask: ProfitLockSign) => void;
 }) {
+  const { timeZone } = usePreferences();
   const { t } = profitLockCopy.useCopy();
   const { api } = useSession();
   const lock = useResource((signal) => api.call(PROFIT_LOCK_GET, { owner }, { signal }), `profit-lock:${owner}:${version}`);
@@ -72,7 +64,7 @@ export function ProfitLock({
     share: view?.setting ? plainDecimal(view.setting.share) : '',
     coldWallet: view?.setting?.coldWallet ?? '',
   };
-  const time = (iso: string) => localeDateTime(new Date(iso));
+  const time = (iso: string) => stamp(iso, timeZone);
 
   async function save() {
     if (working) return;
@@ -219,7 +211,7 @@ export function ProfitLock({
           <dl>
             <div>
               <dt>{t('amount')}</dt>
-              <dd data-testid="profit-lock-amount">{plainDecimal(withdrawal.amount)} TEST USDC</dd>
+              <dd data-testid="profit-lock-amount">{plainDecimal(withdrawal.amount)} USDC</dd>
             </div>
             <div>
               <dt>{t('to')}</dt>
@@ -227,13 +219,11 @@ export function ProfitLock({
             </div>
             <div>
               <dt>{t('fee')}</dt>
-              <dd data-testid="profit-lock-fee">
-                {withdrawal.fee.known ? `${plainDecimal(withdrawal.fee.value)} TEST USDC` : t('notKnown')}
-              </dd>
+              <dd data-testid="profit-lock-fee">{withdrawal.fee.known ? `${plainDecimal(withdrawal.fee.value)} USDC` : t('notKnown')}</dd>
             </div>
             <div>
               <dt>{t('withdrawable')}</dt>
-              <dd data-testid="profit-lock-withdrawable">{plainDecimal(withdrawal.withdrawable)} TEST USDC</dd>
+              <dd data-testid="profit-lock-withdrawable">{plainDecimal(withdrawal.withdrawable)} USDC</dd>
             </div>
           </dl>
           <p>{t('withdrawableNote', { free: plainDecimal(withdrawal.free) })}</p>

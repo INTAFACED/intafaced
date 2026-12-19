@@ -17,7 +17,6 @@ const SOURCE_KEYS = {
   invitation: 'accessSourceInvitation',
 } as const satisfies Record<AcademyAccessGrant['source'], string>;
 
-/** The access records on /academy/progress (AC-access-grants-01): one per course, with source and expiry. */
 export function AcademyAccessGrants() {
   const api = useApi();
   const { userId } = useSession();
@@ -36,7 +35,7 @@ export function AcademyAccessGrants() {
   );
 }
 
-export function AccessGrantsView({ grants }: { grants: readonly AcademyAccessGrant[] }) {
+function AccessGrantsView({ grants }: { grants: readonly AcademyAccessGrant[] }) {
   const { t } = copy.useCopy();
   const { language } = usePreferences();
   if (grants.length === 0) return <EmptyNote title={t('accessNone')} />;

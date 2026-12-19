@@ -4,8 +4,7 @@ const count = z.number().int().min(0);
 const checklistKey = z.enum(['second_factor', 'passkey', 'authenticator', 'recovery_codes']);
 const floorAction = z.enum(['money_out', 'security_change']);
 
-/** `factorStatus`: the caller's own sign-in methods and the derived checklist. `policy` null means no owner setting. */
-export const factorStatus = z.object({
+const factorStatus = z.object({
   password: z.boolean(),
   authenticator: z.object({ on: z.boolean(), label: z.string().nullable() }),
   passkeys: z.object({ count, kinds: z.object({ platform: count, cross_device: count, security_key: count, unknown: count }) }),

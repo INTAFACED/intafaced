@@ -13,20 +13,11 @@ import {
 } from '@/lib/operator-tools-browser';
 import { TOOL_GROUPS, usesAccountConsole } from '@/lib/operator-tools-catalog';
 
-/**
- * Operator tools board — lists mounted procedures and invokes via BFF.
- *
- * Rules:
- * 1. not-wired tools never look live; missing env var is named at the control.
- * 2. A failed invoke never advances local "success" state — only the response.
- * 3. Consequential tools require an explicit acknowledge before POST.
- */
-
 export interface OperatorToolsBoardProps {
   initial: ToolListResponse;
 }
 
-export function confirmationPhrase(tool: Pick<ToolListItem, 'procedure'>): string {
+function confirmationPhrase(tool: Pick<ToolListItem, 'procedure'>): string {
   return `INVOKE ${tool.procedure}`;
 }
 
@@ -84,7 +75,6 @@ export function OperatorToolsBoard({ initial }: OperatorToolsBoardProps) {
     void (async () => {
       const res = await invokeOperatorToolBrowser(selected.id, input);
       setResult(res);
-      // Never invent success for a consequential tool that did not deliver.
       if (res.ok && res.delivered) {
         setAcknowledged(false);
         setTypedConfirmation('');
@@ -129,7 +119,7 @@ export function OperatorToolsBoard({ initial }: OperatorToolsBoardProps) {
   );
 }
 
-export interface OperatorToolsViewProps {
+interface OperatorToolsViewProps {
   catalog: ToolListResponse;
   selected: ToolListItem | null;
   fieldValues: Record<string, string>;
@@ -149,7 +139,7 @@ export interface OperatorToolsViewProps {
   onRefresh: () => void;
 }
 
-export function OperatorToolsView(props: OperatorToolsViewProps) {
+function OperatorToolsView(props: OperatorToolsViewProps) {
   const { catalog, selected, result } = props;
   const requiredFieldsReady =
     selected?.fields.every((field) => !field.required || (props.fieldValues[field.name] ?? '').trim() !== '') ?? false;

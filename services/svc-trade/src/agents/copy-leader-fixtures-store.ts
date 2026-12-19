@@ -77,9 +77,6 @@ export function createCopyLeaderFixturesStore(sql: postgres.Sql): CopyLeaderFixt
     async materializeProjectedFixtures() {
       const projected = await listProjectedCopyLeaderFixtures(sql);
       for (const fixture of projected) {
-        // A projection always carries null realised PnL and winning-trade count.
-        // Those nulls must not replace an operator-published figure. A first
-        // insert still stores null. Realised PnL stays the decimal string.
         await sql`
           INSERT INTO trade.copy_leader_fixtures AS existing (
             leader_id, realised_pnl, closed_trades, winning_trades, window_start, window_end, source

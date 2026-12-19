@@ -1,6 +1,6 @@
 import http from 'node:http';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, beforeEach, vi } from 'vitest';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
@@ -13,12 +13,14 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import type { TestVenueTypedData } from '@intafaced/venue-sim';
-
-/**
- * J-algo-dev-04 #2 through svc-trade's venue door: the candles of the TEST venue's own prints on the spot market we list on
- * an asset (`/spot-candles?base=BTC&interval=1m`), public and signed out, as a paper run reads them; an asset with no
- * listed spot market refuses `not_offered`.
- */
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 let app: FastifyInstance;
 let server: http.Server;
@@ -27,7 +29,6 @@ let sim: TestVenueSimulator;
 beforeAll(async () => {
   ({ server, url, sim } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 }));
   await seedTestVenue(sim);
-  // One TEST trader's signed buy that meets the seeded ask: the venue's own print, so there is a candle to read.
   const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet spot-candles-buyer')));
   const owner = key.address.toLowerCase();
   const account = { venueId: sim.venue.id, owner, subAccount: null };
@@ -72,12 +73,11 @@ async function mount(listed: string[]) {
     slippageCapBps: null,
     closeSlippageBps: 1000,
     spreadLimitBps: 100,
-    now: () => new Date(),
+    now: () => new Date(TEST_NOW_MS),
     listings: new StoreVenueRoutingGate(listedTestStore(listed)),
   });
-  const router = new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date() });
+  const router = new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date(TEST_NOW_MS) });
   attachUserVenueRoutes(app, router, {
-    // Signed out: the route is public market data and never asks for a principal.
     requirePrincipal: (_req, reply) => {
       void reply.code(401).send({ code: 'AuthenticationError', message: 'signed out', intafacedCode: 'auth.required' });
       return null;
@@ -114,7 +114,6 @@ describe("svc-trade: the venue's spot candles (J-algo-dev-04 #2)", () => {
         baseVolume: formatAmount(c.baseVolume),
       })),
     );
-    // The buy met the seeded ask's first level, 60010.
     expect(body.value.at(-1).closePrice).toBe('60010');
   });
 

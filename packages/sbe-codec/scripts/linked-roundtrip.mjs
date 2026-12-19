@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-/**
- * Linked Trade+Depth decimal-string roundtrip OUTSIDE the vitest worker.
- * spawnSync Java here cannot block birpc — this is a plain Node process.
- * Unlinked: print sbe_unavailable and exit 0 (same honesty as the old it()).
- */
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -15,7 +10,6 @@ function fail(message) {
   process.exit(1);
 }
 
-// The repo's one compiler entry (tsrs off CI, tsc in CI; tooling/scripts/tsc.mjs).
 const tsc = join(ROOT, '..', '..', 'tooling', 'scripts', 'tsc.mjs');
 const compiled = spawnSync(process.execPath, [tsc, '-p', join(ROOT, 'tsconfig.json')], { cwd: ROOT, stdio: 'inherit' });
 if (compiled.status !== 0) process.exit(compiled.status === null ? 1 : compiled.status);

@@ -1,7 +1,3 @@
-// garden/no-source-text-test on planted files: each way a test reads a services/apps/packages or tooling source file as text
-// fires and names the fix; reading migrations, compose files or JSON, a tooling folder or fixture, and source code that
-// reads files do not.
-// The count command reads the same findings.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -16,7 +12,6 @@ const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
 const skip = !existsSync(OXLINT) && 'no node_modules';
 const RULE = 'garden/no-source-text-test';
 
-/** oxlint's JSON diagnostics over planted files, linted with the root config. */
 function lint(files) {
   const config = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
   const dir = mkdtempSync(join(tmpdir(), 'garden-source-text-'));
@@ -65,7 +60,6 @@ test('every way a test reads source text fires and names the fix', skip, () => {
       HEAD,
       "const g = fs.readFileSync(`${ROOT}/packages/contracts/src/procedure.ts`, 'utf8');",
       "const h = readFileSync(join(ROOT, 'apps/admin/src/lib', name), 'utf8');",
-      // weed project-state#3684: local-test-stack.test.mjs read its script this way and a regex over it cost #9456 a push.
       "const i = readFileSync(join(HERE, 'local-test-stack.mjs'), 'utf8');",
       "const j = readFileSync(new URL('./journey-seal.mjs', import.meta.url), 'utf8');",
       "const k = readFileSync(join(ROOT, 'tooling/ci/boundary-scan.mjs'), 'utf8');",

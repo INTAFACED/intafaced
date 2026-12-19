@@ -16,6 +16,7 @@ import { marketTargetId, poolTargetId } from '@intafaced/contracts/protocol-ops'
 import { MARKET_OPS_TAKEDOWN_LISTING, MARKET_VET } from '@intafaced/contracts/market-procedures';
 import { normaliseCostAmount } from '@/lib/venue-economics';
 import { isRecord } from '@intafaced/contracts/guards';
+import { P2P_DISPUTES_RESOLVE } from '@intafaced/contracts/p2p-disputes-procedures';
 import { ACADEMY_ADMIN_GRANT_CERT_EXCEPTION, ACADEMY_ADMIN_REVOKE_CERT } from '@intafaced/contracts/academy-admin-records';
 import { ACADEMY_APPOINT_AMBASSADOR } from '@intafaced/contracts/academy-appoint-ambassador-procedures';
 import { ACADEMY_DECIDE_RESIDENCY } from '@intafaced/contracts/academy-decide-residency-procedures';
@@ -30,15 +31,6 @@ import {
 } from '@intafaced/contracts/ops-protocol-listing-procedures';
 import { ACADEMY_FREEZE_AMBASSADOR } from '@intafaced/contracts/academy-freeze-ambassador-procedures';
 import { ACADEMY_UNFREEZE_AMBASSADOR } from '@intafaced/contracts/academy-unfreeze-ambassador-procedures';
-
-/**
- * Run an approved Market or Academy request against the owning service, as the signed-in founder.
- *
- * The service spends the identity approval ONCE. A 2xx only counts as done when the record it returns is in the state
- * the request asked for; anything else is "outcome unknown", never a green tick. The founder session must carry the
- * service's operator scope (market:ops, admin:write) and a verified second factor; the service checks both itself and
- * its refusal is shown in words (admin-BACKEND-NEEDS.md, item 27).
- */
 
 interface AmbassadorAnswer {
   readonly userId: string;
@@ -105,7 +97,6 @@ interface CardFundingAnswer {
   readonly partnerRef: string;
 }
 
-/** A decimal's canonical text, compared as text and never as a number: "01000.50" and "1000.5" are one amount. */
 function canonicalDecimal(d: string): string {
   const [whole = '', frac = ''] = d.split('.');
   const f = frac.replace(/0+$/, '');
@@ -127,7 +118,7 @@ interface VenueCostAnswer {
   readonly version: number;
 }
 
-export function readVenueCostAnswer(raw: unknown): VenueCostAnswer | null {
+function readVenueCostAnswer(raw: unknown): VenueCostAnswer | null {
   if (!isRecord(raw)) return null;
   const { key, period, category, amount, asset, version } = raw;
   return typeof key === 'string' &&
@@ -160,7 +151,6 @@ type ListingRequest = Extract<
   { kind: 'protocol.pool.hide' | 'protocol.pool.restore' | 'protocol.market.delist' | 'protocol.market.restore' }
 >;
 
-/** The svc-ops call each listing request is sent as. */
 const LISTING_CALLS = {
   'protocol.pool.hide': { record: OPS_PROTOCOL_LISTING_POOLS_HIDE },
   'protocol.pool.restore': { record: OPS_PROTOCOL_LISTING_POOLS_RESTORE },
@@ -168,7 +158,6 @@ const LISTING_CALLS = {
   'protocol.market.restore': { record: OPS_PROTOCOL_LISTING_MARKETS_RESTORE },
 } as const;
 
-/** The input (before the approval ids) and the state the answer must show for one listing request. */
 function listingCall(request: ListingRequest): {
   input: Record<string, unknown>;
   targetId: string;
@@ -301,9 +290,6 @@ export function opsExecute(ctx: FounderCallContext): ExecuteFn {
       };
     }
     if (request.kind === 'bank.card.funding') {
-      // svc-bank asks for `admin:treasury`, which a founder session never carries, so the instruction goes on the console's
-      // treasury transport (`ADMIN_TREASURY_TOKEN`), as the posting freeze, the reconciliation run and staff holds do. The
-      // two founders' approval still binds it. A console without that credential sends nothing and names the setting.
       const transport = treasuryWriteTransport(ctx.session.userId);
       if ('blocked' in transport) return { ok: false, refusal: transport.blocked.refusal };
       const result = await edgeCall(
@@ -311,7 +297,6 @@ export function opsExecute(ctx: FounderCallContext): ExecuteFn {
         'bank',
         'ops.requestCardProgrammeFunding',
         'POST',
-        // The same fields the approval hash binds, byte for byte; the operation id is the client key, so a re-run replays.
         {
           kind: request.fundingKind,
           amount: request.amount,
@@ -324,7 +309,6 @@ export function opsExecute(ctx: FounderCallContext): ExecuteFn {
       );
       if (result.kind !== 'ok') return failureRefusal('svc-bank', 'bank', result);
       const a = result.data;
-      // The instruction svc-bank recorded must be the one the founders approved: same kind, amount and threshold, answered.
       const wantThreshold = request.threshold === '' ? null : canonicalDecimal(request.threshold);
       const gotThreshold = a.threshold === null ? null : canonicalDecimal(a.threshold);
       if (a.kind !== request.fundingKind || canonicalDecimal(a.amount) !== canonicalDecimal(request.amount)) return WRONG_STATE;
@@ -352,7 +336,6 @@ export function opsExecute(ctx: FounderCallContext): ExecuteFn {
           minimum: request.minimum,
           contact: request.contact,
           reason: request.reason,
-          // One approval is one threshold version: running the same approved request twice returns the first.
           idempotencyKey: `capital-threshold-approval:${ids.approvalId}`,
           ...ids,
         },
@@ -381,7 +364,6 @@ export function opsExecute(ctx: FounderCallContext): ExecuteFn {
           amount,
           asset: request.asset,
           sourceNote: request.reason,
-          // One approval is one entry: running the same approved request twice returns the first entry.
           idempotencyKey: `venue-cost-approval:${ids.approvalId}`,
           ...ids,
         },
@@ -404,7 +386,6 @@ export function opsExecute(ctx: FounderCallContext): ExecuteFn {
     ) {
       const call = listingCall(request);
       const spec = LISTING_CALLS[request.kind];
-      // The record checks the input the request built and parses the answer svc-ops sends.
       const result = await founderAskedCall(ctx, spec.record, { ...call.input, ...ids });
       if (result.kind !== 'ok') return failureRefusal('svc-ops', 'ops', result);
       const a = result.data;
@@ -412,6 +393,21 @@ export function opsExecute(ctx: FounderCallContext): ExecuteFn {
       return {
         ok: true,
         detail: `svc-ops answered and ${a.targetId} is ${a.state}${a.outcome === 'noop' ? ' (it already was, so nothing changed)' : ''}.`,
+      };
+    }
+    if (request.kind === 'p2p.dispute.resolve') {
+      const result = await founderRecordCall(ctx, P2P_DISPUTES_RESOLVE, {
+        tradeId: request.tradeId,
+        resolution: request.resolution,
+        notes: request.reason,
+        ...ids,
+      });
+      if (result.kind !== 'ok') return failureRefusal('svc-p2p', 'p2p', result);
+      const a = result.data;
+      if (a.id !== request.tradeId || a.escrowKind !== 'contract' || a.status !== 'disputed') return WRONG_STATE;
+      return {
+        ok: true,
+        detail: `svc-p2p recorded the ruling: the coins go ${request.resolution === 'release' ? 'to the buyer' : 'back to the seller'}. They have not moved yet: two support judges now sign it, each with their own wallet.`,
       };
     }
     return { ok: false, refusal: explainRefusal('admin.request_invalid', 400, false) };

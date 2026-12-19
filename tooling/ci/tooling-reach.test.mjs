@@ -4,9 +4,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { classify, narrowed } from './ci-affected.mjs';
 import { CANARY, journeyTouch, mayBeQuiet, pullPick, quietTooling } from './journey-touch.mjs';
-import { checkoutTree, commitTree, covers, jobsText, namedPaths, reachOf, readersOf, scanReach } from './tooling-reach.mjs';
+import { checkoutTree, commitTree, covers, jobsText, namedPaths, reachOf, readerFilesOf, readersOf, scanReach } from './tooling-reach.mjs';
 
-// This checkout's tree, scanned once: the answer the journeys run's planner and ci.yml's changes job compute at run time.
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const own = checkoutTree(ROOT);
 const scan = () => reachOf(own);
@@ -25,44 +24,39 @@ test("the seal's tree is the commit's: its files and their text, read through gi
   assert.throws(() => commitTree(ROOT, 'main'), /a commit sha is needed/);
   assert.equal(reachOf(null), null);
   assert.equal(reachOf({ files: null, read: () => '' }), null, 'a tree whose files cannot be listed is unscanned');
-  // Only a change holding tooling no rule places is scanned at all.
   assert.equal(mayBeQuiet(['tooling/design/RECIPE.md']), true);
   assert.equal(mayBeQuiet(['tooling/ci/gates.mjs', 'apps/customer/src/a.ts', 'docs/a.md']), false);
 });
 
 test('the scan finds what the journeys run and the unit-test jobs are known to use, and not what they are known not to', () => {
   const { journeys, tests } = scan();
-  // A journey helper the app's pay portal imports, a config every package's vitest reads, and the tooling workspace
-  // package the image builds. T3's worktree setup is not one: a journeys run installs with pnpm, never through it.
   for (const f of ['tooling/uiproof/playwright-browsers.mjs', 'tooling/vitest/budget.mjs', 'tooling/pay-sim/src/cli.ts'])
     assert.ok(covers(journeys, f), `the journeys run reaches ${f}`);
   for (const f of [
     'tooling/design/RECIPE.md',
     'tooling/design/volt-recipe.mjs',
-    'tooling/codemod/call-records/index.mjs',
+    'tooling/codemod/tsc-entry/rewrite.mjs',
     'tooling/beta/beta-host.mjs',
     'tooling/t3/setup-worktree.mjs',
   ])
     assert.ok(!covers(journeys, f), `no journeys run reaches ${f}`);
-  // What ci.yml's test jobs run: the classifier, the shard plan, the tooling tests that need the build and what they import.
   for (const f of [
     '.github/workflows/ci.yml',
     'tooling/ci/ci-affected.mjs',
     'tooling/ci/test-shards.mjs',
+    'tooling/ci/test-seconds.json',
     'tooling/ci/cross-package-reads.mjs',
     'tooling/ci/test-read-edges.json',
     'tooling/ci/test-typecheck.mjs',
     'tooling/scripts/tooling-tests.mjs',
-    'tooling/preview/outreach/fixture.test.mjs',
-    'tooling/preview/outreach/fixture.mjs',
+    'tooling/lint/deep-entries.test.mjs',
+    'tooling/lint/deep-entries.mjs',
     'tooling/pay-sim/src/cli.ts',
   ])
     assert.ok(covers(tests, f), `the unit-test jobs run or read ${f}`);
   for (const f of ['tooling/ci/gates.mjs', 'tooling/ci/ci-review.mjs', '.github/workflows/merge-seal.yml', 'tooling/design/RECIPE.md'])
     assert.ok(!covers(tests, f), `no unit-test job runs ${f}`);
 });
-
-// ---- Planted faults, on a tree of their own ----
 
 const tree = (entries) => {
   const files = new Set(Object.keys(entries));
@@ -105,10 +99,8 @@ test('planted fault 1: a tooling file a journey test imports still picks journey
   assert.ok(covers(planted.journeys, 'tooling/design/helper.mjs'), 'the journey test imports it, so the journeys run reaches it');
   assert.ok(!covers(planted.journeys, 'tooling/design/other.mjs'), 'a file only a comment names stays unreached');
   assert.ok(!covers(planted.journeys, 'tooling/design/RECIPE.md'), 'a page a gate names stays unreached: gates run in no journeys run');
-  // And the planner: reached, the file stays the safe default, so the change runs its bounded set, never nothing.
   assert.equal(quietTooling('tooling/design/helper.mjs', planted.journeys), false);
   assert.equal(quietTooling('tooling/design/helper.mjs', clean.journeys), true);
-  // A path the planner can't place by the file (an entry for its folder, or a path start) is reached too.
   for (const spelling of ["join(root, 'tooling', 'design')", '`tooling/design/${name}.mjs`', "'tooling/design/'"]) {
     const r = scanReach(tree({ ...BASE, 'apps/customer/src/a.ts': `const p = ${spelling};\n`, 'apps/customer/src/b.ts': '' }));
     assert.ok(covers(r.journeys, 'tooling/design/new-file.mjs'), `app code naming ${spelling} reaches every file there, a new one too`);
@@ -127,7 +119,6 @@ test('planted fault 1, the planner on this tree: a reached tooling file runs the
   assert.deepEqual(pick.files, [...CANARY].sort(), 'its bounded set (the CANARY here), as today');
   const quiet = ['tooling/design/RECIPE.md', 'tooling/design/volt-recipe.mjs'];
   assert.deepEqual(journeyTouch(quiet, undefined, null, null, scan().journeys), { mode: 'none', full: [], files: [] });
-  // Unscanned (no tree, or a scan that failed): today's pick.
   assert.equal(journeyTouch(quiet).mode, 'full');
 });
 
@@ -135,7 +126,6 @@ test('planted fault 3: a pull request that adds a journey test import of a tooli
   const journey = 'apps/customer/tests/real-app/J-a-01.pw.mjs';
   const head = tree({ ...BASE, [journey]: `import { h } from '../../../../tooling/design/helper.mjs';\n${BASE[journey]}` });
   const changed = [journey, 'tooling/design/helper.mjs'];
-  // The head's scan sees the new import; the base's would not, and the journey file itself is never quiet either way.
   const atHead = scanReach(head).journeys;
   assert.ok(covers(atHead, 'tooling/design/helper.mjs'), "the head's tree reaches the helper");
   for (const [name, reach] of [
@@ -174,7 +164,6 @@ test('planted fault 2: a tooling file a package test reads still runs that test;
     'packages/config': ['tooling/design/RECIPE.md'],
     'packages/ui': ['tooling/design/volt-recipe.mjs', 'tooling/codemod/call-records/index.mjs'],
   });
-  // classify with those readers: affected, never full, never neither.
   const reach = { journeys: [], tests: [] };
   assert.deepEqual(classify(['tooling/design/RECIPE.md'], { reach, readers: r, edges: {} }), { full: false, affected: true, rust: false });
   assert.deepEqual(classify(['tooling/beta/beta-host.mjs'], { reach, readers: r, edges: {} }), {
@@ -184,36 +173,86 @@ test('planted fault 2: a tooling file a package test reads still runs that test;
   });
 });
 
-test("a change that touches a journey path, product code or the unit-test jobs keeps today's tests", () => {
+test('a change that reaches the unit-test jobs keeps full tests; non-unit-test tooling narrows to its own readers while journeys stay covered', () => {
   const reach = scan();
   for (const files of [
-    ['tooling/ci/journey-touch.mjs'], // JOURNEY_CI
-    ['tooling/scripts/local-test-stack.mjs'], // the stack
-    ['tooling/ci/gates.mjs', 'services/svc-bank/src/a.ts'], // product code beside it
-    ['tooling/ci/gates.mjs', 'apps/customer/tests/real-app/J-bank-13.pw.mjs'], // a journey beside it
-    ['tooling/ci/gates.mjs', 'crates/svc-tax/src/lib.rs'], // Rust beside it (out of scope)
-    ['.github/workflows/ci.yml'], // the unit-test jobs themselves
+    ['tooling/ci/ci-affected.mjs'],
+    ['tooling/infra/postgres-init/01-service-schemas.sql'],
+    ['.github/workflows/ci.yml'],
     ['tooling/ci/test-shards.mjs'],
-    ['tooling/pay-sim/src/simulator.ts'], // a tooling workspace package
+    ['tooling/ci/test-shards.mjs', 'services/svc-bank/src/a.ts'],
+    ['tooling/pay-sim/src/simulator.ts'],
+    ['tooling/vitest/budget.mjs'],
+    ['tooling/vitest/timed-shard.mjs'],
+    ['tooling/ci/test-file-seconds.json'],
   ]) {
     assert.deepEqual(narrowed(files, { reach }), [], JSON.stringify(files));
     assert.deepEqual(classify(files, { reach }), classify(files, { reach: null }), `${JSON.stringify(files)}: as with no scan`);
   }
-  // A tree that can't be scanned narrows nothing.
+  for (const files of [
+    ['docs/agents/testing.md', 'AGENTS.md', '.claude/rules/design.md'],
+    ['tooling/ci/journey-carry.mjs', 'tooling/ci/journey-seal.mjs', 'tooling/ci/journey-touch.mjs'],
+    ['.github/workflows/look-pr.yml'],
+    ['tooling/scripts/pre-push-changed.mjs'],
+  ]) {
+    assert.deepEqual(classify(files, { reach, tree: own }), { full: false, affected: false, rust: false }, JSON.stringify(files));
+  }
+  assert.notEqual(journeyTouch(['tooling/ci/journey-touch.mjs'], undefined, null, null, reach.journeys).mode, 'none');
+  assert.notEqual(journeyTouch(['tooling/scripts/local-test-stack.mjs'], undefined, null, null, reach.journeys).mode, 'none');
+  assert.deepEqual(classify(['tooling/ci/desk-perf/desk-perf.mjs'], { reach, tree: own }), {
+    full: false,
+    affected: true,
+    rust: false,
+  });
+  assert.deepEqual(classify(['tooling/ci/desk-perf/busy-feed.mjs'], { reach, tree: own }), {
+    full: false,
+    affected: true,
+    rust: false,
+  });
+  assert.deepEqual(readerFilesOf(['tooling/ci/desk-perf/desk-perf.mjs'], own), {
+    'tooling/ci/desk-perf/desk-perf.mjs': ['apps/customer/src/features/trade/screen/perps/perps-chart.render.test.tsx'],
+  });
+  assert.deepEqual(readerFilesOf(['tooling/ci/desk-perf/busy-feed.mjs'], own), {
+    'tooling/ci/desk-perf/busy-feed.mjs': ['apps/customer/src/features/trade/screen/perps/perps-chart.render.test.tsx'],
+  });
+  assert.equal(classify(['tooling/ci/lint-ratchet.mjs'], { reach, tree: own }).affected, true);
+  assert.ok(
+    (readerFilesOf(['tooling/ci/lint-ratchet.mjs'], own)['tooling/ci/lint-ratchet.mjs'] ?? []).includes('packages/i18n/src/i18n.test.ts'),
+    'transitive tooling import lint-ratchet -> count-rule reaches packages/i18n test reader',
+  );
+  assert.deepEqual(narrowed(['tooling/ci/gates.mjs', 'services/svc-bank/src/a.ts'], { reach }), ['tooling/ci/gates.mjs']);
+  assert.deepEqual(classify(['tooling/ci/gates.mjs', 'services/svc-bank/src/a.ts'], { reach }), {
+    full: false,
+    affected: true,
+    rust: true,
+  });
+  assert.deepEqual(narrowed(['tooling/ci/gates.mjs', 'apps/customer/tests/real-app/J-bank-13.pw.mjs'], { reach }), [
+    'tooling/ci/gates.mjs',
+  ]);
+  assert.deepEqual(classify(['tooling/ci/gates.mjs', 'apps/customer/tests/real-app/J-bank-13.pw.mjs'], { reach }), {
+    full: false,
+    affected: true,
+    rust: false,
+  });
+  assert.deepEqual(narrowed(['tooling/ci/gates.mjs', 'crates/svc-tax/src/lib.rs'], { reach }), ['tooling/ci/gates.mjs']);
+  assert.deepEqual(classify(['tooling/ci/gates.mjs', 'crates/svc-tax/src/lib.rs'], { reach }), {
+    full: false,
+    affected: false,
+    rust: true,
+  });
   assert.deepEqual(narrowed(['tooling/ci/gates.mjs'], { reach: null }), []);
   assert.equal(classify(['tooling/ci/gates.mjs'], { reach: null }).full, true);
 });
 
 test('#9552 and the factory pull requests: tooling that reaches no journey runs no journeys and no unit shard', () => {
   for (const files of [
-    // #9552's own files (two of them new on its branch, so on no list).
     [
       'tooling/design/RECIPE.md',
       'tooling/design/volt-keep-ids.json',
       'tooling/design/volt-keep-ids.mjs',
       'tooling/design/volt-keep-ids.test.mjs',
     ],
-    ['tooling/codemod/call-records/report.mjs'],
+    ['tooling/codemod/tsc-entry/rewrite.mjs'],
     ['tooling/beta/beta-host.mjs', 'tooling/beta/beta-host.test.mjs'],
     ['tooling/ci/ci-review.mjs', 'tooling/ci/ci-review.test.mjs', '.github/workflows/ci-review.yml', 'AGENTS.md'],
   ]) {
@@ -233,8 +272,27 @@ test('namedPaths: a path, a folder, a relative path; a comment, a bare top or a 
   assert.deepEqual([...namedPaths('tooling/ci/x.mjs', "import '../nowhere/x.mjs';", files)], []);
 });
 
-test('jobsText keeps only the jobs it is asked for', () => {
-  const yml = 'on: push\njobs:\n  gates:\n    a: 1\n  changes:\n    b: 2\n  build:\n    c: 3\n';
-  assert.equal(jobsText(yml, ['changes']), '  changes:\n    b: 2');
-  assert.equal(jobsText(yml), '  changes:\n    b: 2\n  build:\n    c: 3\n');
+test('jobsText keeps only the jobs it is asked for and strips sparse-checkout lists without hiding run steps', () => {
+  const yml = [
+    'on: push',
+    'jobs:',
+    '  gates:',
+    '    a: 1',
+    '  changes:',
+    '    steps:',
+    '      - uses: actions/checkout@v7',
+    '        with:',
+    '          sparse-checkout: |',
+    '            tooling/ci',
+    '            tooling/scripts',
+    '      - run: node tooling/ci/closure-reuse.mjs',
+    '  build:',
+    '    c: 3',
+    '',
+  ].join('\n');
+  const changesOnly = jobsText(yml, ['changes']);
+  assert.doesNotMatch(changesOnly, /tooling\/ci\n|tooling\/scripts/);
+  assert.match(changesOnly, /tooling\/ci\/closure-reuse\.mjs/);
+  assert.match(jobsText(yml), /c: 3/);
+  assert.doesNotMatch(jobsText(yml), /a: 1/);
 });

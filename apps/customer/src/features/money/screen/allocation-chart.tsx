@@ -1,22 +1,18 @@
 import { useState } from 'react';
-import { Segmented } from '@intafaced/ui/lit';
-import { Shares } from '@intafaced/ui/lit/templates';
+import { ChipGroup, Split } from '@intafaced/ui/app';
 import { groupSlices, useAllocation, type AllocationGrouping } from './allocation-source';
 import { moneyCopy } from './copy';
-import { dec, fmtPct, toFixedString } from './deps';
+import { dec, num, toFixedString } from './deps';
 import type { MoneyRow } from './portfolio-source';
 
-/** The five biggest coins get their own colour; everything else is "Other". */
 const OWN_COLOURS = 5;
 
 interface Slice {
   key: string;
   label: string;
-  /** Ratio string ("0.5912"). */
   share: string;
 }
 
-/** Slices of the counted total, biggest first, from decimal strings (no floats). */
 function slicesOf(rows: readonly MoneyRow[], otherLabel: string): Slice[] {
   const sized = rows.flatMap((row) => {
     const share = dec(row.share);
@@ -30,22 +26,15 @@ function slicesOf(rows: readonly MoneyRow[], otherLabel: string): Slice[] {
   return [...own, { key: '__other', label: otherLabel, share: toFixedString(sum, 18) }];
 }
 
-/** "32.85%", or "<0.01%" for a coin that is held but too small to round to anything. */
 function pctText(share: string): string {
   const parsed = dec(share) ?? 0n;
-  const text = fmtPct(share, { signed: false });
+  const text = num.share(share);
   return parsed > 0n && text === '0.00%' ? '<0.01%' : text;
 }
 
 type Grouping = 'coin' | AllocationGrouping;
 const GROUPINGS: readonly Grouping[] = ['coin', 'class', 'type'];
 
-/**
- * Allocation (UI-SPEC 5.3): the kit's share bar, one part per group by share, the same shares as a list under it, and as a
- * table for screen readers. By coin comes from the rows on screen; by class and by type come from the bank's own grouping
- * (`bank.portfolio.allocation`), so they add up to the same total. Shares stay decimal strings; the kit turns them into
- * widths only to draw. When the bank cannot give a grouping the switch stays and the screen says why.
- */
 export function AllocationBar({ rows }: { rows: readonly MoneyRow[] }) {
   const { t } = moneyCopy.useCopy();
   const [grouping, setGrouping] = useState<Grouping>('coin');
@@ -77,31 +66,36 @@ export function AllocationBar({ rows }: { rows: readonly MoneyRow[] }) {
         : t('Share of your total by place');
 
   return (
-    <section data-testid="money-alloc" className="lt-stack" aria-label={t('Where your money is')}>
-      <Segmented
+    <section data-testid="money-alloc" aria-label={t('Where your money is')}>
+      <ChipGroup
         label={t('Group by')}
-        value={grouping}
-        onChange={setGrouping}
+        chosen={grouping}
+        onChoose={(next) => setGrouping(next as Grouping)}
         options={GROUPINGS.map((option) => ({
-          value: option,
+          id: option,
           label: option === 'coin' ? t('Coin') : option === 'class' ? t('Kind') : t('Place'),
         }))}
       />
       {note !== null ? (
-        <p className="lt-hint" role="status">
+        <p className="app-pline" role="status">
           {note}
         </p>
       ) : (
         <>
           <div data-testid="money-alloc__legend" aria-hidden="true">
-            <Shares
+            <Split
               label={caption}
-              shares={shown.map((slice) => ({ key: slice.key, label: slice.label, share: slice.share, text: pctText(slice.share) }))}
+              parts={shown.map((slice) => ({
+                id: slice.key,
+                name: slice.label,
+                share: Number(slice.share),
+                shareText: pctText(slice.share),
+              }))}
             />
           </div>
-          <div className="lt-sr">
+          <div className="app-sr">
             <table>
-              <caption className="lt-sr">{caption}</caption>
+              <caption className="app-sr">{caption}</caption>
               <thead>
                 <tr>
                   <th scope="col">{t('Group')}</th>
@@ -121,12 +115,12 @@ export function AllocationBar({ rows }: { rows: readonly MoneyRow[] }) {
             </table>
           </div>
           {unclassified.length > 0 ? (
-            <p className="lt-hint">
+            <p className="app-pline">
               {t(unclassified.length === 1 ? 'Unclassified note' : 'Unclassified note many', { assets: unclassified.join(', ') })}
             </p>
           ) : null}
           {grouping !== 'coin' && server.status === 'ready' && server.data.unpriced.length > 0 ? (
-            <p className="lt-hint">
+            <p className="app-pline">
               {server.data.unpriced.length === 1 ? t('Asset not counted') : t('Assets not counted', { count: server.data.unpriced.length })}
             </p>
           ) : null}

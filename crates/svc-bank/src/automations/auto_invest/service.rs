@@ -1,17 +1,3 @@
-//! `AutoInvestService` (`auto-invest/auto-invest-service.ts`): the rules, their run and the capture hook.
-//!
-//! A rule is an instruction, never a balance. A threshold sweep moves the excess above the keep-amount into an earn
-//! pool of the same asset through the earn slice's own deposit (`crate::earn::service::deposit`, keyed by the run's
-//! id); a DCA buy goes through the convert port and refuses `bank.auto_invest_rate_unset` without one; a card round-up
-//! moves a capture's spare change into a pool or into one of the person's own named spaces, on the ledger
-//! (`bankTransfer` under `bank.transfer.own:roundup:<rule>:<authorization>:0`) or as ONE partner move under the same key.
-//!
-//! Each run is claimed `pending` under `(rule_id, client_run_id)` before anything moves. Only a refusal that proves
-//! nothing moved (a `BankError`, or a ledger refusal made before it commits) marks a run `rejected`; any other failure
-//! leaves it `pending`, and the same capture or schedule re-drives it under the same key. If this crashes after the
-//! move and before the run is marked settled, nobody's funds are stranded: the money is in the person's own pot or
-//! space, and the next drive finds it under the key.
-
 use postgres::GenericClient;
 use postgres::error::SqlState;
 use service_kit::json::Json;
@@ -33,8 +19,6 @@ use crate::transfers::moves::{
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
-// ── Codes and words ─────────────────────────────────────────────────────────────────────────────────────────────────
-
 pub const RATE_UNSET: &str = "bank.auto_invest_rate_unset";
 pub const DISABLED: &str = "bank.auto_invest_disabled";
 pub const RUN_FAILED: &str = "bank.auto_invest_run_failed";
@@ -42,7 +26,6 @@ pub const NO_SPARE: &str = "bank.auto_invest_no_spare";
 pub const OUTCOME_UNKNOWN: &str = "bank.ledger_outcome_unknown";
 const DCA_RATE_UNSET: &str = "Auto-invest DCA needs a convert rate counterparty — rates are not invented here (§8 / bank.auto_invest_rate_unset)";
 
-/// `describeAutoInvestPolicy`: the honesty door.
 pub fn policy(w: &Wiring) -> Json {
     Json::obj([
         ("enabled", Json::Bool(w.enabled)),
@@ -65,7 +48,6 @@ pub fn policy(w: &Wiring) -> Json {
     ])
 }
 
-/// `assertAutoInvestListLimit`.
 pub fn list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     owner_list_limit(
         limit,
@@ -74,7 +56,6 @@ pub fn list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     )
 }
 
-/// `assertAutoInvestBatchLimit`: blank refuses, never 200.
 pub fn batch_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     job_batch_limit(
         limit,
@@ -85,7 +66,6 @@ pub fn batch_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     )
 }
 
-/// `spareChange`: the next multiple of `granularity` minus `captured`; an exact multiple, or a non-positive input, is 0.
 pub fn spare_change(captured: Amount, granularity: Amount) -> Amount {
     if granularity <= Amount::ZERO || captured <= Amount::ZERO {
         return Amount::ZERO;
@@ -98,7 +78,6 @@ pub fn spare_change(captured: Amount, granularity: Amount) -> Amount {
     }
 }
 
-/// `advanceCadence`: one step; a month keeps the day, clamped to the month's last.
 pub fn advance_cadence(from: Instant, cadence: &str) -> Instant {
     match cadence {
         "daily" => Instant(from.0 + DAY_MS),
@@ -114,25 +93,19 @@ pub fn advance_cadence(from: Instant, cadence: &str) -> Instant {
     }
 }
 
-// ── Rows ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// One rule (`AutoInvestRule`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
     pub id: String,
     pub user_id: String,
-    /// `threshold_sweep`, `dca` or `card_roundup`.
     pub kind: String,
     pub asset_id: String,
     pub threshold: Option<Amount>,
     pub target_pool_id: Option<String>,
     pub target_space_id: Option<String>,
     pub buy_asset_id: Option<String>,
-    /// A DCA's spend, or a round-up's granularity.
     pub amount: Option<Amount>,
     pub cadence: Option<String>,
     pub next_run_at: Option<Instant>,
-    /// `active`, `paused` or `cancelled`.
     pub status: String,
     pub created_at: Instant,
 }
@@ -178,7 +151,6 @@ impl Rule {
         })
     }
 
-    /// The router's `mapRule`.
     pub fn json(&self) -> Json {
         let opt = |v: &Option<String>| v.clone().map_or(Json::Null, Json::str);
         let amt = |v: Option<Amount>| v.map_or(Json::Null, |a| Json::str(format_amount(a)));
@@ -202,13 +174,11 @@ impl Rule {
     }
 }
 
-/// One run (`AutoInvestRun`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Run {
     pub id: String,
     pub rule_id: String,
     pub client_run_id: String,
-    /// `pending`, `settled`, `rejected` or `skipped`.
     pub status: String,
     pub amount: Option<Amount>,
     pub ledger_tx_id: Option<String>,
@@ -216,8 +186,6 @@ pub struct Run {
     pub partner_move_id: Option<String>,
     pub rejection_code: Option<String>,
 }
-
-// ── Create, read, hold ───────────────────────────────────────────────────────────────────────────────────────────────
 
 fn insert_rule(
     c: &mut impl GenericClient,
@@ -267,7 +235,6 @@ fn open_pool_of(
     Ok(())
 }
 
-/// `createThresholdSweep`: keep `threshold` in the main balance, sweep the excess into a same-asset pool.
 pub fn create_threshold_sweep(
     d: &Deps<'_>,
     user_id: &str,
@@ -293,7 +260,6 @@ pub fn create_threshold_sweep(
     })
 }
 
-/// What a DCA schedule asks for.
 pub struct DcaAsk<'a> {
     pub user_id: &'a str,
     pub spend_asset_id: &'a str,
@@ -303,7 +269,6 @@ pub struct DcaAsk<'a> {
     pub starts_at: Instant,
 }
 
-/// `createDca`: refused `bank.auto_invest_rate_unset` without a convert counterparty, before anything is written.
 pub fn create_dca(d: &Deps<'_>, ask: &DcaAsk<'_>) -> Result<Rule, Refusal> {
     if d.w.auto_invest.convert.is_none() {
         return Err(refuse(RATE_UNSET, DCA_RATE_UNSET));
@@ -341,7 +306,6 @@ pub fn create_dca(d: &Deps<'_>, ask: &DcaAsk<'_>) -> Result<Rule, Refusal> {
     })
 }
 
-/// What a card round-up asks for.
 pub struct RoundUpAsk<'a> {
     pub user_id: &'a str,
     pub asset_id: &'a str,
@@ -351,7 +315,6 @@ pub struct RoundUpAsk<'a> {
     pub buy_asset_id: Option<&'a str>,
 }
 
-/// `createCardRoundUp`: into exactly one pool or one of the person's own live named spaces of the same asset.
 pub fn create_round_up(d: &Deps<'_>, ask: &RoundUpAsk<'_>) -> Result<Rule, Refusal> {
     if ask.target_pool_id.is_none() == ask.target_space_id.is_none() {
         return Err(refuse(
@@ -393,7 +356,6 @@ pub fn create_round_up(d: &Deps<'_>, ask: &RoundUpAsk<'_>) -> Result<Rule, Refus
     })
 }
 
-/// `ownTargetSpace`: the person's own live named space of `asset_id`; another person's reads as not found.
 fn own_target_space(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -425,7 +387,6 @@ fn own_target_space(
     Ok(())
 }
 
-/// `listRules`: newest first; with `target_space_id`, only the round-ups into that space.
 pub fn list(
     d: &Deps<'_>,
     user_id: &str,
@@ -449,7 +410,6 @@ pub fn list(
     })
 }
 
-/// `getRule`.
 pub fn get(d: &Deps<'_>, rule_id: &str) -> Result<Rule, Refusal> {
     with(d.store(), |c| {
         let rows = c
@@ -504,7 +464,6 @@ fn set_status(
     })
 }
 
-/// `cancelRule`.
 pub fn cancel(d: &Deps<'_>, rule_id: &str) -> Result<(), Refusal> {
     set_status(
         d,
@@ -516,17 +475,14 @@ pub fn cancel(d: &Deps<'_>, rule_id: &str) -> Result<(), Refusal> {
     .map(|_| ())
 }
 
-/// `pauseRule`: the runner and the capture hook pass a paused rule by.
 pub fn pause(d: &Deps<'_>, rule_id: &str) -> Result<Rule, Refusal> {
     set_status(d, rule_id, "paused", &["active"], "pausable")
 }
 
-/// `resumeRule`: no catch-up fire for the time it was paused.
 pub fn resume(d: &Deps<'_>, rule_id: &str) -> Result<Rule, Refusal> {
     set_status(d, rule_id, "active", &["paused"], "resumable")
 }
 
-/// `runsOf`: newest first.
 pub fn runs_of(d: &Deps<'_>, rule_id: &str) -> Result<Vec<Run>, Refusal> {
     with(d.store(), |c| {
         let rows = c
@@ -556,19 +512,14 @@ pub fn runs_of(d: &Deps<'_>, rule_id: &str) -> Result<Vec<Run>, Refusal> {
     })
 }
 
-// ── Runs ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// What a failed move proves (`isDefiniteRunRefusal`, `runRefusalCode`): a code when nothing moved, else nothing.
 fn definite_code(r: &Refusal) -> Option<String> {
     match r {
         Refusal::Bank(e) => Some(e.row.code.to_owned()),
-        // The ledger's own refusal for too little money, as the transfers and earn slices raise it.
         Refusal::Trpc(t) if t.cause.as_deref().is_some_and(definite_ledger) => t.cause.clone(),
         _ => None,
     }
 }
 
-/// Claims a run `pending`; `None` when its key is already taken.
 fn claim(
     c: &mut impl GenericClient,
     rule_id: &str,
@@ -586,7 +537,6 @@ fn claim(
     Ok(rows.first().map(|r| r.get(0)))
 }
 
-/// `recordSkipped`.
 fn record_skipped(
     c: &mut impl GenericClient,
     rule_id: &str,
@@ -616,7 +566,6 @@ fn prior_status(
     Ok(rows.first().map(|r| r.get(0)))
 }
 
-/// A taken key: settled only if that row settled; a pending, rejected or skipped row did not move this money.
 fn taken(status: Option<String>) -> Outcome {
     match status.as_deref() {
         Some("settled") => Outcome::Settled,
@@ -626,7 +575,6 @@ fn taken(status: Option<String>) -> Outcome {
     }
 }
 
-/// `rejected` with its code, only while the run has not settled.
 fn reject(
     c: &mut impl GenericClient,
     run_id: &str,
@@ -651,7 +599,6 @@ fn reject(
     Ok(())
 }
 
-/// One rule's outcome on a pass.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Outcome {
     Settled,
@@ -660,14 +607,12 @@ enum Outcome {
     Pending,
 }
 
-/// `AutoInvestRunReport`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Report {
     pub considered: i64,
     pub settled: i64,
     pub skipped: i64,
     pub rejected: i64,
-    /// (rule id, code).
     pub failures: Vec<(String, String)>,
 }
 
@@ -696,8 +641,6 @@ impl Report {
     }
 }
 
-/// `runDue`: every active threshold sweep once, and every DCA rule that is due; one rule's failure is recorded and the
-/// others go on. A rule stuck on an unknown outcome sorts last, so it never takes a due rule's batch slot.
 pub fn run_due(d: &Deps<'_>, now: Instant, limit: Option<f64>) -> Result<Report, Refusal> {
     let limit = batch_limit(limit.or(d.w.auto_invest.batch_size))?;
     let rules = with(d.store(), |c| {
@@ -747,7 +690,6 @@ pub fn run_due(d: &Deps<'_>, now: Instant, limit: Option<f64>) -> Result<Report,
     Ok(report)
 }
 
-/// The earn slice's dependencies for one deposit at `now`.
 fn earn_deposit(
     d: &Deps<'_>,
     now: Instant,
@@ -819,7 +761,6 @@ fn drive_sweep(d: &Deps<'_>, rule: &Rule, now: Instant) -> Result<Outcome, Refus
             Ok(Outcome::Settled)
         }
         Err(r) => {
-            // Unknown outcome: the run stays pending and the failure is reported.
             let Some(code) = definite_code(&r) else {
                 return Err(r);
             };
@@ -831,7 +772,6 @@ fn drive_sweep(d: &Deps<'_>, rule: &Rule, now: Instant) -> Result<Outcome, Refus
 
 fn drive_dca(d: &Deps<'_>, rule: &Rule, now: Instant) -> Result<Outcome, Refusal> {
     let Some(convert) = d.w.auto_invest.convert.as_deref() else {
-        // A rule from a deployment that had a convert port never invents a rate here.
         return Err(refuse(RATE_UNSET, DCA_RATE_UNSET));
     };
     let client_run_id = format!("dca:{}:{}", rule.id, rule.next_run_at.unwrap_or(now).iso());
@@ -892,12 +832,10 @@ fn drive_dca(d: &Deps<'_>, rule: &Rule, now: Instant) -> Result<Outcome, Refusal
         Err(ConvertError::Ledger(code)) => Err(Refusal::Other(format!(
             "convert failed with {code}; the outcome is unknown"
         ))),
-        // The convert may have filled: the run stays pending for reconciliation.
         Err(ConvertError::Unknown(m)) => Err(Refusal::Other(m)),
     }
 }
 
-/// `isDefiniteLedgerRefusal` for a code alone.
 fn definite_ledger(code: &str) -> bool {
     definite_refusal(&crate::spaces::ports::PostFailure::Coded {
         code: code.to_owned(),
@@ -906,9 +844,6 @@ fn definite_ledger(code: &str) -> bool {
     })
 }
 
-// ── The capture hook ─────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `RoundUpOutcome` (`cards/card-service.ts`): what a capture's round-up did. The capture stands whatever it says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RoundUpOutcome {
     None,
@@ -916,18 +851,15 @@ pub enum RoundUpOutcome {
         amount: Amount,
         reason: String,
     },
-    /// Into a pool: the saving it opened.
     SettledPool {
         amount: Amount,
         position_id: String,
     },
-    /// Into one of the person's own spaces on the ledger.
     SettledSpace {
         amount: Amount,
         space_id: String,
         ledger_tx_id: String,
     },
-    /// Into one of the person's own spaces the partner bank holds: its one move, nothing on the ledger.
     SettledPartner {
         amount: Amount,
         space_id: String,
@@ -962,7 +894,6 @@ impl RoundUpOutcome {
         }
     }
 
-    /// The reason a skip or a refusal names.
     pub fn reason(&self) -> Option<&str> {
         match self {
             RoundUpOutcome::Skipped { reason, .. } | RoundUpOutcome::Refused { reason, .. } => {
@@ -972,7 +903,6 @@ impl RoundUpOutcome {
         }
     }
 
-    /// As the TypeScript's object reads on the wire (amounts as decimal strings).
     pub fn json(&self) -> Json {
         let amount = Json::str(format_amount(self.amount()));
         let status = Json::str(self.status());
@@ -1015,18 +945,14 @@ impl RoundUpOutcome {
     }
 }
 
-/// The capture the hook is handed (`CaptureSettledHook`'s event).
 pub struct Capture<'a> {
     pub user_id: &'a str,
     pub asset_id: &'a str,
     pub authorization_id: &'a str,
     pub captured: Amount,
-    /// The card partner captured it.
     pub partner_held: bool,
 }
 
-/// `applyRoundUp`: the capture hook, called by slice `card-ops`' capture once it has settled; nothing here undoes it.
-/// The kill switch, no live rule and an exact multiple are skips; a failure is `refused` with its code.
 pub fn apply_round_up(d: &Deps<'_>, cap: &Capture<'_>) -> Result<RoundUpOutcome, Refusal> {
     if !d.w.auto_invest.enabled {
         return Ok(RoundUpOutcome::Skipped {
@@ -1108,7 +1034,6 @@ pub fn apply_round_up(d: &Deps<'_>, cap: &Capture<'_>) -> Result<RoundUpOutcome,
                         position_id: pos,
                     });
                 }
-                // The deposit and the space move are idempotent on this run: retry it, never mint another id.
                 Some((id, status, ..)) if status == "pending" || status == "rejected" => id,
                 _ => {
                     return Ok(RoundUpOutcome::Skipped {
@@ -1131,8 +1056,6 @@ pub fn apply_round_up(d: &Deps<'_>, cap: &Capture<'_>) -> Result<RoundUpOutcome,
             cap.partner_held,
         );
     }
-    // A savings deposit pays from our own book: a capture the card partner made, or a person whose bank money the partner
-    // holds, has nothing there to round up from. Refused by name, and nothing posts.
     if cap.partner_held || d.t.custody.bank_for(&rule.user_id).is_some() {
         let code = "bank.partner_custody_mismatch";
         with(d.store(), |c| reject(c, &run_id, code, now, true))?;
@@ -1161,7 +1084,6 @@ pub fn apply_round_up(d: &Deps<'_>, cap: &Capture<'_>) -> Result<RoundUpOutcome,
             })
         }
         Err(r) => match definite_code(&r) {
-            // Unknown outcome: the deposit may have committed. The run stays pending; the same capture re-drives it.
             None => Ok(RoundUpOutcome::Refused {
                 amount: spare,
                 reason: OUTCOME_UNKNOWN.to_owned(),
@@ -1177,8 +1099,6 @@ pub fn apply_round_up(d: &Deps<'_>, cap: &Capture<'_>) -> Result<RoundUpOutcome,
     }
 }
 
-/// `roundUpIntoSpace`: one own-space move from the account itself, keyed by the run's client id, on the ledger or as
-/// one partner move. The same capture re-driven moves once.
 fn round_up_into_space(
     d: &Deps<'_>,
     rule: &Rule,
@@ -1226,11 +1146,9 @@ fn move_into_space(
 ) -> Result<RoundUpOutcome, Refusal> {
     let now = d.now();
     let partner = d.t.custody.bank_for(&rule.user_id);
-    // The card partner's book and the bank's book of this person must agree, else nothing moves.
     if card_partner_held != partner.is_some() {
         return Err(custody_mismatch());
     }
-    // The rule made the account's primary space; a capture only reads it.
     let primary = with(d.store(), |c| {
         find_primary(c, &rule.user_id, &rule.asset_id)
     })?
@@ -1268,7 +1186,6 @@ fn move_into_space(
             spare,
         );
     }
-    // `custodyGuardedLedger`: with the custodial layer off no customer balance is posted from here.
     if d.t.partner.custody_layer != "on" {
         return Err(refuse(
             "bank.no_partner_bank",
@@ -1290,13 +1207,11 @@ fn move_into_space(
         if f.insufficient() {
             post_refusal(&f)
         } else if f.code().is_some_and(definite_ledger) {
-            // A definite refusal other than too little money keeps its own code on the run.
             refuse_ledger(f.code().unwrap_or_default())
         } else {
             Refusal::Other(format!("svc-ledger post failed: {}", f.message()))
         }
     })?;
-    // A ledger answering a reused key with the original transaction: only this movement settles the run.
     if !booked_matches(d.t, &tx, &from_account, &to_account, spare)? {
         return Ok(RoundUpOutcome::Refused {
             amount: spare,
@@ -1321,7 +1236,6 @@ fn move_into_space(
     })
 }
 
-/// A definite ledger refusal carried as a cause, so the run records the ledger's own code.
 fn refuse_ledger(code: &str) -> Refusal {
     Refusal::Trpc(service_kit::trpc::TrpcError::caused(
         "BAD_REQUEST",
@@ -1330,9 +1244,6 @@ fn refuse_ledger(code: &str) -> Refusal {
     ))
 }
 
-/// `roundUpAtPartner`: ONE partner move under `bank.transfer.own:roundup:<rule>:<authorization>:0`, nothing posted to
-/// the ledger. If this crashes after the partner moved and before the run settles, the money is in the person's own
-/// space at the partner, and the next drive finds the move under the key and settles on it.
 #[allow(clippy::too_many_arguments, reason = "one move's facts, each named")]
 fn round_up_at_partner(
     d: &Deps<'_>,

@@ -1,37 +1,3 @@
-/**
- * The agent account's REST routes (J-agents-21; src/venue/agent-account.ts), for the signed-in person:
- *
- *   GET  /api/v1/venue/agent-accounts/terms                 the owner's ceiling, funding asset and drain bounds (null = blank)
- *   GET  /api/v1/venue/agent-accounts                       the person's agent accounts, each with the venue's balances
- *   POST /api/v1/venue/agent-accounts                       { accountId, owner, asset, cap, fund, stepUpApprovalId }
- *   GET  /api/v1/venue/agent-accounts/:id                   the account, read back from the venue, and what is next to sign
- *   POST /api/v1/venue/agent-accounts/:id/submit            { actionKey, signature }
- *   POST /api/v1/venue/agent-accounts/:id/abandon           the person rejected a signature while it was opening
- *   POST /api/v1/venue/agent-accounts/:id/fund              { moveId, amount }
- *   POST /api/v1/venue/agent-accounts/:id/withdraw          { moveId, amount }
- *   POST /api/v1/venue/agent-accounts/:id/cap               { cap }
- *   POST /api/v1/venue/agent-accounts/:id/limits            { maxOrderNotional?, maxLeverage?, maxDailyLoss? } (#16)
- *   POST /api/v1/venue/agent-accounts/:id/close
- *   GET  /api/v1/venue/agent-accounts/connections           the person's agent keys and the agent account each trades
- *   POST /api/v1/venue/agent-accounts/:id/connections       { keyId, stepUpApprovalId }: bind an own agent key (#6)
- *   POST /api/v1/venue/agent-accounts/connections/:keyId/revoke   {} or { actionKey, signature }: revoke the assistant (#12):
- *                                                             its connection ends, its resting orders are cancelled once,
- *                                                             our agent key is dropped, and the wallet signs the venue's revoke
- *   GET  /api/v1/venue/agent-accounts/connections/:keyId/activity[?limit=&format=csv]   the connection's Activity (#11): one
- *                                                             row per call made with the key, refused ones included, newest
- *                                                             first; `format=csv` is the export of the same rows
- *
- * And the assistant's own route, called with the connected agent API key (agent-orders.ts, #7 #8 #10):
- *
- *   POST /api/v1/venue/agent/orders                         { clientOrderId, symbol, side, type, amount, price, timeInForce,
- *                                                             leverage?, reduceOnly? }   a perp opens isolated at `leverage`
- *
- * A connected agent key calls that route and no other venue route: every other one refuses it `auth.scope_denied` (#9).
- *
- * Reads need trade:read, writes trade:write, every route the trade jurisdiction, and every route the person's own
- * session (never an API key: the assistant's key can't make, fund or close the account it trades). Amounts travel as
- * decimal strings. A refusal answers with `intafacedCode` (`agents.*`, or the door's `trade.venue.*`) and what it names.
- */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
 import { StepUpCheckError } from '@intafaced/contracts/step-up-check';
@@ -44,7 +10,7 @@ import { AGENT_ORDERS_PATH } from './agent-key-confinement.js';
 import { UserVenueDoorError } from './user-venue-door.js';
 import { venueRefusalReply, type UserVenueRestDeps } from './user-venue-rest.js';
 
-export const AGENT_ACCOUNTS_PATH = '/api/v1/venue/agent-accounts';
+const AGENT_ACCOUNTS_PATH = '/api/v1/venue/agent-accounts';
 export { AGENT_ORDERS_PATH };
 
 export function agentAccountReply(reply: FastifyReply, err: unknown) {
@@ -66,7 +32,6 @@ export function agentAccountReply(reply: FastifyReply, err: unknown) {
     });
   }
   if (err instanceof AgentVenueRefusal) {
-    // The venue's own refusal of the assistant's order, in its words, with the venue named; nothing is open.
     return reply.code(422).send({
       code: 'InvalidOrder',
       message: err.message,
@@ -79,7 +44,6 @@ export function agentAccountReply(reply: FastifyReply, err: unknown) {
   return venueRefusalReply(reply, err);
 }
 
-/** The `intafacedCode` `agentAccountReply` answers `err` with, for the Activity's row (#11); `null` when it names none. */
 export function refusalCodeOf(err: unknown): string | null {
   if (err instanceof AgentAccountError || err instanceof UserVenueDoorError || err instanceof StepUpCheckError) return err.code;
   if (err instanceof AgentVenueRefusal || err instanceof VenueRefusalError) return `trade.venue.${err.refusal.code}`;
@@ -161,7 +125,10 @@ export function attachAgentAccountRoutes(
   app.get(`${AGENT_ACCOUNTS_PATH}/connections`, privateRead, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:read');
     if (!principal) return;
-    return answerOrders(reply, async (o) => ({ connections: await o.connections(principal) }));
+    return answerOrders(reply, async (o) => ({
+      connections: await o.connections(principal),
+      revokesWaiting: await o.revokesWaiting(principal),
+    }));
   });
 
   app.post<Id>(`${AGENT_ACCOUNTS_PATH}/:id/connections`, privateWrite, async (req, reply) => {
@@ -170,8 +137,6 @@ export function attachAgentAccountRoutes(
     return answerOrders(reply, async (o) => o.connect(principal, req.params.id, body(req)));
   });
 
-  // #12: the person revokes the assistant connected through this key. The first call ends it and prepares the venue's
-  // revoke for the wallet; the call again with that action's key and the wallet's signature sends it, once.
   app.post<KeyId>(`${AGENT_ACCOUNTS_PATH}/connections/:keyId/revoke`, privateWrite, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
@@ -181,8 +146,6 @@ export function attachAgentAccountRoutes(
     });
   });
 
-  // #11: the connection's Activity, for the person's own session: every call made with the key, from identity's call
-  // log of it, with the order and refusal code svc-trade answered each of its own calls with. `format=csv`: the export.
   app.get<KeyId & { Querystring: { limit?: string; format?: string } }>(
     `${AGENT_ACCOUNTS_PATH}/connections/:keyId/activity`,
     privateRead,
@@ -199,7 +162,6 @@ export function attachAgentAccountRoutes(
         if (!activity) off();
         const view = await activity.list(principal, req.params.keyId, req.query.limit);
         if (format === 'csv') {
-          // Whole or nothing: the file is built before anything is sent, so a failure is an error, never a partial file.
           return reply
             .code(200)
             .header('content-type', 'text/csv; charset=utf-8')
@@ -213,7 +175,6 @@ export function attachAgentAccountRoutes(
     },
   );
 
-  /** #11: what svc-trade answered one call of the assistant's order route, by the edge's request id. Never gates the call. */
   async function recordOrderCall(
     req: FastifyRequest,
     principal: Principal,
@@ -226,8 +187,6 @@ export function attachAgentAccountRoutes(
     if (!ok) req.log.warn({ requestId }, 'trade: assistant order call not recorded');
   }
 
-  // The assistant's order: an agent API key connected to an agent account (agent-orders.ts). An answer that is not
-  // definite is 202: retry the same clientOrderId, which reads the venue's record first and never signs again.
   app.post(AGENT_ORDERS_PATH, privateWrite, async (req, reply) => {
     const principal = admit(req, reply, 'trade:write');
     if (!principal) return;

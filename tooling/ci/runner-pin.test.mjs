@@ -1,15 +1,4 @@
-/**
- * CI runs on one pinned runner image and gets nats-server one way, so main does not go red from a change outside the
- * repo (weed project-state#3065). `ubuntu-latest` moved to a newer Ubuntu under us and its newer pg_dump turned main red
- * (#7933, #7938); the nats image pulled from Docker Hub timed out under shard load (#7239).
- *
- * - Every `runs-on:` in a tracked workflow file names PINNED_RUNNER. Moving to a newer image is a one-line change here
- *   and in the workflows, made on purpose and proven on its PR.
- * - No workflow or action names a `nats:` image: the binary comes from .github/actions/nats-server (a pinned release,
- *   checked by SHA-256, kept in the Actions cache).
- *
- * Planted faults at the bottom prove each rule fails on the shape it forbids. Run by tooling/scripts/tooling-tests.mjs.
- */
+/** External: ubuntu-latest moves to newer images (newer pg_dump turned main red, #7933), and the nats image from Docker Hub timed out under load (#7239). */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -18,7 +7,6 @@ import { execFileSync } from 'node:child_process';
 export const PINNED_RUNNER = 'ubuntu-24.04';
 const NATS_ACTION = './.github/actions/nats-server';
 
-/** Each problem in one workflow or action file, as `file:line: what to write instead`. */
 export function runnerFaults(text, file) {
   const out = [];
   text.split('\n').forEach((line, i) => {

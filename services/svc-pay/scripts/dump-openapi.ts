@@ -1,7 +1,3 @@
-/**
- * Dump the merchant Payments OpenAPI document from the live public REST mount.
- * Used by the SDK generator. Does not start a server.
- */
 import Fastify from 'fastify';
 import { registerPublicPayRest } from '../src/public-rest.ts';
 import { MemoryMerchantWebhookStore, MerchantWebhookService } from '../src/merchant-webhooks.ts';

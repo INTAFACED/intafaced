@@ -5,14 +5,7 @@ import { MemoryChain } from './chain-port.js';
 import { CryptoNativeAdapter } from './crypto-native.js';
 import { verifySignature, signPayload } from './webhook-signature.js';
 
-/**
- * A webhook rail with no replay window would accept a delivery of any age, because `age > undefined` is never true.
- * Boot refuses a blank window (`PAY_WEBHOOK_TOLERANCE_SECONDS`), and a rail built anywhere else refuses too: there is
- * no unguarded rail to build.
- */
-
 const SECRET = 'webhook-tolerance-required-secret-32-chars';
-/** The typed refusal, read by its name and code so this file loads on code that has none. */
 const UNSET = expect.objectContaining({ name: 'WebhookToleranceUnsetError', code: 'pay.webhook_tolerance_unset' });
 
 const BAD_WINDOWS: readonly unknown[] = [undefined, null, 0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '300'];

@@ -1,16 +1,18 @@
 # The journey list follows the journey words.
 #
-# docs/roadmap/journeys.json and slices.json are written by `node tooling/scripts/roadmap.mjs --index` from the journey
-# words and slice specs, which live in the private project repository; this repository is public, so nothing here can
-# rebuild them on a pull request. Until this ran, nothing said when the words changed and the list did not: the list
-# drifted twice in two days (eight journeys behind on 17 Nov; six again on 18 Nov, a day after the hand repair).
+# docs/roadmap/journeys.json is written by `node tooling/scripts/roadmap.mjs --index` from the journey words, which live
+# in the private project repository; this repository is public, so nothing here can rebuild it on a pull request.
+# docs/roadmap/slices.json is kept by hand: the code each slice a step names touches, which the money checks read. Until
+# this ran, nothing said when the words changed and the list did not: the list drifted twice in two days (eight journeys
+# behind on 17 Nov; six again on 18 Nov, a day after the hand repair).
 #
 # Every hour, after each change on main to the list or its builder, and by hand, this reads the words at the project
-# repository's main and runs `roadmap.mjs --check`, which fails naming the journeys and slices that differ and the
-# command that fixes them. While the list is behind it keeps one open `bug` issue saying so (the next builder's item,
-# who runs the command and opens the list's `gate:` pull request, where the journey-list guard still judges every drop);
-# once the list follows again, it closes that issue. The run stays green while the issue carries the drift, so a
-# drift never reads as a red main and the hourly schedule mails nobody; it fails only when it can't read or report.
+# repository's main and runs `roadmap.mjs --check`, which fails naming the journeys that differ, the slices the list
+# lacks and the command that fixes them. While the list is behind it keeps one open `bug` issue saying so (the next
+# builder's item, who runs the command and opens the list's `gate:` pull request, where the journey-list guard still
+# judges every drop); once the list follows again, it closes that issue. The run stays green while the issue carries the
+# drift, so a drift never reads as a red main and the hourly schedule mails nobody; it fails only when it can't read or
+# report.
 #
 # Order: the words merge first, in the project repository; within the hour this opens the issue; the regenerated list
 # follows in its own pull request here. No word of the words is printed or written here: `--check` prints only journey
@@ -56,7 +58,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
 

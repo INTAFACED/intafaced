@@ -9,24 +9,13 @@ import { OPS_ALERTS_ACKNOWLEDGE, OPS_ALERTS_SNOOZE, OPS_ALERTS_UNSNOOZE } from '
 import { UUID, alertKey, refusalWords, txIdsFrom, type AlertAction } from '@/lib/recon-alerts/model';
 import { alertWritesParked, resolveAlert } from '@/lib/recon-alerts/treasury';
 
-/**
- * Reconciliation alert writes as the signed-in founder (svc-ops `alerts.acknowledge|snooze|unsnooze`, OPS-reconciliation-03),
- * and resolving with corrective ledger transactions (`alerts.resolve`, OPS-reconciliation-04), which goes on the treasury
- * transport and only while the signed-in founder holds that credential.
- * The key is a business key built here from the move, the alert, the version the founder saw and the founder's own user id,
- * so a retry returns the stored result and two founders acting at once never share a key: svc-ops lets one win and refuses
- * the other with `ops.alert_state_illegal`. A reply that never arrived is reported as unknown and never sent again on its own.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
 const answer = (payload: Record<string, unknown>, status: number): Response => Response.json(payload, { status, headers: NO_STORE });
 
-/** A non-resolve change, sent through its record; `resolve` goes through treasury (`resolveAlert`). */
 type Send = (ctx: FounderCallContext) => Promise<FounderCallResult<ProcedureOutput<typeof OPS_ALERTS_ACKNOWLEDGE>>>;
 
-/** A typed time with no offset is read as UTC, as the form says, never in the server's own zone. */
 function utcIso(raw: unknown): string {
   if (typeof raw !== 'string' || raw.trim() === '') return '';
   const text = raw.trim();
@@ -120,7 +109,6 @@ export async function POST(request: Request) {
         403,
       );
     case 'refused':
-      // svc-ops's own message names, for a lost race, who moved the alert first and when.
       return answer(
         {
           ok: false,

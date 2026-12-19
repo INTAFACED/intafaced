@@ -1,13 +1,3 @@
-/**
- * Support read of where a customer's withdrawals go (J-support-public-20 #2, RC-support-public-01): the door of the
- * record `SUPPORT_WITHDRAWAL_DESTINATIONS_READ`. svc-support asks it for the withdrawals linked to a request that holds
- * the customer's own live grant (svc-support checks the grant and lists the read to the customer).
- *
- * The answer names a destination only for a withdrawal that is this customer's. A missing id and another customer's id
- * are both left out, the same way, so the door tells nobody whether an id exists or whose it is. Only svc-support may
- * call it; any other signed service is refused. A failed read is 503, never an empty list. Nothing here moves money or
- * reads a balance.
- */
 import type { FastifyInstance } from 'fastify';
 import type { Sql } from 'postgres';
 import { z } from 'zod';

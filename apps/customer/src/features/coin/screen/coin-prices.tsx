@@ -1,10 +1,10 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import { Skeleton } from '@intafaced/ui/lit/templates';
+import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
+import { Fail, Skel } from '@intafaced/ui/app';
 import { coinCopy } from './copy';
+import { Problem } from './parts';
 import {
   ChartSourceContext,
   constantSource,
-  KitState,
   refusalCopy,
   tickerSource,
   useDataEnv,
@@ -14,23 +14,20 @@ import {
   type TickerRow,
 } from './deps';
 
-/** The venue chart read's answer where the venue door is off for the chart. */
 const VENUE_DOOR_OFF = 'trade.user_venue_off';
 
 type Prices = Loadable<Readonly<Record<string, TickerRow>>>;
 
-/**
- * Where the page's prices come from: the venue's own prices while the venue door is on here (the one market catalogue's
- * `tickers`), or null where it is off and our own book's ticker per market is read, as before (intafaced issue 13383).
- */
 const VenuePrices = createContext<Prices | null>(null);
 
 export function CoinPrices({ venue, children }: { venue: Prices | null; children: ReactNode }) {
   return <VenuePrices.Provider value={venue}>{children}</VenuePrices.Provider>;
 }
 
-/** One market's price from the venue's read, where it lists one: no row is no price (empty), never a zero. */
-function venueTickerOf(prices: Prices, symbol: string): Loadable<TickerRow> {
+const VENUE_TICKERS = 'venue-tickers';
+
+function venueTickerOf(prices: Prices, symbol: string, retry: () => void): Loadable<TickerRow> {
+  if (prices.status === 'empty') return { status: 'error', retry };
   if (prices.status !== 'ready') return prices as Loadable<never>;
   const row = prices.data[symbol];
   return row ? { status: 'ready', data: row, asOf: prices.asOf } : { status: 'empty' };
@@ -38,42 +35,51 @@ function venueTickerOf(prices: Prices, symbol: string): Loadable<TickerRow> {
 
 const OFF: Loadable<TickerRow> = { status: 'empty' };
 
-/** The ticker of one of the coin's markets: the venue's own price while its door is on, our own book's otherwise. */
 export function useCoinTicker(symbol: string): Loadable<TickerRow> {
   const venue = useContext(VenuePrices);
   const env = useDataEnv();
   const venueOn = venue !== null;
   const own = useSource(useMemo(() => (venueOn ? constantSource(OFF) : tickerSource(env, symbol)), [env, symbol, venueOn]));
-  return venue ? venueTickerOf(venue, symbol) : own;
+  const retry = useCallback(() => env.poller.refresh(VENUE_TICKERS), [env]);
+  return useMemo(() => (venue ? venueTickerOf(venue, symbol, retry) : own), [venue, symbol, retry, own]);
 }
 
-/** The tickers of several of the coin's markets side by side, from the same place `useCoinTicker` reads. */
 export function useVenueTickerStates(symbols: readonly string[]): Readonly<Record<string, Loadable<TickerRow>>> | null {
   const venue = useContext(VenuePrices);
+  const env = useDataEnv();
   const key = symbols.join(',');
-  return useMemo(
-    () => (venue ? Object.fromEntries((key ? key.split(',') : []).map((symbol) => [symbol, venueTickerOf(venue, symbol)])) : null),
-    [venue, key],
-  );
+  return useMemo(() => {
+    if (!venue) return null;
+    const retry = () => env.poller.refresh(VENUE_TICKERS);
+    return Object.fromEntries((key ? key.split(',') : []).map((symbol) => [symbol, venueTickerOf(venue, symbol, retry)]));
+  }, [venue, key, env]);
 }
 
-/**
- * The price card's candles from the venue while its door is on: the chart reads the venue's own candles under the venue's
- * chart source, the way the desk's chart does. While that source is read, the chart's placeholder stands; where it cannot
- * be read, the card says so, and never falls back to our own book's candles for a market it does not list.
- */
-export function VenueChartScope({ children }: { children: ReactNode }) {
+export function VenueChartScope({ head, children }: { head: ReactNode; children: ReactNode }) {
   const { t } = coinCopy.useCopy();
   const read = useVenueChartMarkets();
-  if (read.status === 'loading') return <Skeleton shape="chart" />;
+  if (read.status === 'loading')
+    return (
+      <section className="app-panel app-heropanel" aria-busy="true">
+        <div className="app-balance">{head}</div>
+        <div className="app-chartwrap">
+          <Skel rows={3} label={t('Loading the chart')} />
+        </div>
+      </section>
+    );
   if (read.status !== 'ready')
     return (
-      <section data-testid="coin-chart-problem">
-        {read.status === 'error' ? (
-          <KitState kind="error" title={t('Couldn’t load the chart')} onRetry={read.retry} retryLabel={t('Try again')} />
-        ) : (
-          <KitState kind="refused" title={t('Couldn’t load the chart')} body={refusalCopy(VENUE_DOOR_OFF).body} />
-        )}
+      <section data-testid="coin-chart-problem" className="app-panel app-heropanel">
+        <div className="app-balance">{head}</div>
+        <div style={{ gridColumn: '1 / -1' }}>
+          {read.status === 'error' ? (
+            <Problem load={read} title={t('Couldn’t load the chart')} />
+          ) : (
+            <div data-kind="refused">
+              <Fail name={t('Couldn’t load the chart')} sub={refusalCopy(VENUE_DOOR_OFF).body} />
+            </div>
+          )}
+        </div>
       </section>
     );
   return <ChartSourceContext.Provider value={read.data}>{children}</ChartSourceContext.Provider>;

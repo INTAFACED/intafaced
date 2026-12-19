@@ -4,10 +4,7 @@ import { amountString, businessAccountOutput, businessApprovalOutput } from './b
 import { stepUpApprovalField } from './bank-cards-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `business.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const BANK_BUSINESS_PROPOSE_TRANSFER = defineProcedure({
   ...base,
@@ -15,7 +12,6 @@ export const BANK_BUSINESS_PROPOSE_TRANSFER = defineProcedure({
   kind: 'mutation',
   path: 'business.proposeTransfer',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     accountId: z.string().guid(),
     fromSpaceId: z.string().guid(),
@@ -56,7 +52,6 @@ export const BANK_BUSINESS_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'business.create',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     accountId: z.string().guid(),
     name: z.string().min(1).max(128),
@@ -76,7 +71,6 @@ export const BANK_BUSINESS_RUN_PAYROLL = defineProcedure({
   kind: 'mutation',
   path: 'business.runPayroll',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({
     payrollId: z.string().guid(),
     accountId: z.string().guid(),

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
 import {
   KYC_PROFILE_STEPS,
@@ -20,9 +20,9 @@ import type { ApiResult } from '../../shared/api';
 import { base64Of, kib } from '../../shared/file-base64';
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
-import { Button, Field } from '@intafaced/ui/lit';
-import { SelectField } from '@intafaced/ui/lit/templates';
 import { Failure, Loading } from './kit-parts';
+import { ChooseField, FileField, Key, Mark, Panel, PFoot, PLine, Row, Sheet, Skel, StatusWord, TextField } from '@intafaced/ui/app';
+import { verificationPageCopy as pageCopy } from './verification-page-copy';
 import { verificationGuidedCopy as copy } from './verification-guided-copy';
 import { callAs } from '../../shared/api';
 import { IDENTITY_KYC_PROFILE_SAVE_STEP } from '@intafaced/contracts/identity-kyc-procedures';
@@ -31,16 +31,24 @@ type Tier = KycProfileDraft['tier'];
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Problem = { kind: 'copy'; text: string } | { kind: 'failure'; result: Refusal };
 
-/**
- * I-kyc-compliance-08 (J-identity-08 #2): guided verification on /verification. Six steps with progress; each save
- * keeps the draft on the service, so a person who leaves comes back at the step they left with what they entered. The
- * ID step lists the owner's accepted IDs for the country, or says none is published. The photo is checked against the
- * owner's caps before it is sent and again by the service. With the automatic document check not connected, the page
- * says a person reviews the documents. `tier` is the level the request form has chosen; `onSent` reads the page again.
- */
-export function VerificationGuided({ tier, disabled, onSent }: { tier: Tier; disabled: boolean; onSent: () => void }) {
+export function VerificationGuided({
+  tier,
+  disabled,
+  onSent,
+  sheet,
+  onSheet,
+  selfie,
+}: {
+  tier: Tier;
+  disabled: boolean;
+  onSent: () => void;
+  sheet: boolean;
+  onSheet: (open: boolean) => void;
+  selfie?: ReactNode;
+}) {
   const { api, userId } = useSession();
   const { t, Copy } = copy.useCopy();
+  const page = pageCopy.useCopy();
   const { resource, reload } = useResource(
     (signal) => api.call(IDENTITY_KYC_PROFILE_READ, undefined, { signal }),
     `verification-guided:${userId}`,
@@ -78,7 +86,6 @@ export function VerificationGuided({ tier, disabled, onSent }: { tier: Tier; dis
     }
   }
 
-  /** One call to the service; on success the page reads the draft again, and `done` runs with the answer. */
   async function run<T>(call: () => Promise<ApiResult<T>>, caps: KycProfileUploadCaps | null, done?: () => void) {
     setBusy(true);
     setProblem(null);
@@ -87,7 +94,6 @@ export function VerificationGuided({ tier, disabled, onSent }: { tier: Tier; dis
       try {
         answer = await call();
       } catch {
-        // Only reading the chosen file throws here; the API answers every refusal as a result.
         return setProblem({ kind: 'copy', text: t('unreadable') });
       }
       if (!answer.ok) return refused(answer, caps);
@@ -130,11 +136,11 @@ export function VerificationGuided({ tier, disabled, onSent }: { tier: Tier; dis
               <Copy k="manualReview" />
             </p>
           )}
-          <p className="lt-muted">
+          <p className="app-label app-t2">
             <Copy k="startLevel" params={{ level: t(tier) }} />
           </p>
-          <Button
-            tone="primary"
+          <Key
+            variant="lime"
             disabled={disabled || busy}
             onClick={() => {
               setSent(false);
@@ -142,7 +148,7 @@ export function VerificationGuided({ tier, disabled, onSent }: { tier: Tier; dis
             }}
           >
             <Copy k={draft?.recordId ? 'again' : 'start'} />
-          </Button>
+          </Key>
         </div>
       );
     const shown = Math.min(view ?? open.step, open.step);
@@ -154,15 +160,13 @@ export function VerificationGuided({ tier, disabled, onSent }: { tier: Tier; dis
           {open.tier !== tier && (
             <>
               {' '}
-              <Button
-                tone="bare"
-                type="button"
-                className="lt-link"
+              <Key
+                variant="quiet"
                 disabled={busy || disabled}
                 onClick={() => void run(() => api.call(IDENTITY_KYC_PROFILE_START, { tier }), uploadCaps)}
               >
                 <Copy k="switchLevel" params={{ level: t(tier) }} />
-              </Button>
+              </Key>
             </>
           )}
         </p>
@@ -171,22 +175,19 @@ export function VerificationGuided({ tier, disabled, onSent }: { tier: Tier; dis
             <Copy k="resume" params={{ step: String(open.step), name: name(open.step) }} />
           </p>
         )}
-        <ol className="lt-list" data-testid="verification__guided-steps" aria-label={t('stepsLabel')}>
+        <ol className="app-rows" data-testid="verification__guided-steps" aria-label={t('stepsLabel')}>
           {KYC_PROFILE_STEPS.map((step, i) => (
             <li key={step} data-step={step} aria-current={i + 1 === shown ? 'step' : undefined}>
-              {i + 1 <= open.step ? (
-                <Button tone="bare" type="button" className="lt-link" disabled={busy} onClick={() => setView(i + 1)}>
-                  {i + 1}. <Copy k={step} />
-                </Button>
-              ) : (
-                <span className="lt-muted">
-                  {i + 1}. <Copy k={step} />
-                </span>
-              )}
+              <Row
+                size="one"
+                lead={<Mark done={i + 1 < open.step} n={i + 1 < open.step ? undefined : i + 1} />}
+                name={`${i + 1}. ${t(step)}`}
+                {...(i + 1 <= open.step && !busy ? { onPress: () => setView(i + 1) } : {})}
+              />
             </li>
           ))}
         </ol>
-        <h3>
+        <h3 className="app-head">
           <Copy k="stepOf" params={{ step: String(shown) }} /> · {name(shown)}
         </h3>
         <GuidedStep
@@ -228,21 +229,64 @@ export function VerificationGuided({ tier, disabled, onSent }: { tier: Tier; dis
     );
   };
 
+  const problemNote = problem && (
+    <div role="alert" data-testid="verification__guided-problem">
+      {problem.kind === 'copy' ? <p>{problem.text}</p> : <Failure result={problem.result} />}
+    </div>
+  );
+  const ready = resource.status === 'ready' ? resource.data : null;
+  const draft = ready?.draft ?? null;
+  const reached = draft ? (draft.recordId ? KYC_PROFILE_STEPS.length + 1 : draft.step) : 0;
   return (
-    <section className="lt-stack" aria-labelledby="verification-guided-title" data-testid="verification__guided">
-      <h2 id="verification-guided-title">
-        <Copy k="title" />
-      </h2>
-      <p className="lt-muted">
-        <Copy k="intro" />
-      </p>
-      {body()}
-      {problem && (
-        <div role="alert" data-testid="verification__guided-problem">
-          {problem.kind === 'copy' ? <p>{problem.text}</p> : <Failure result={problem.result} />}
-        </div>
+    <Panel
+      surface="ledger"
+      title={t('title')}
+      headingId="verification-guided-title"
+      count={
+        draft && !draft.recordId ? page.t('stepsDone', { done: String(reached - 1), all: String(KYC_PROFILE_STEPS.length) }) : undefined
+      }
+    >
+      {resource.status === 'loading' ? (
+        <Skel rows={3} />
+      ) : (
+        <ul className="app-rows" data-testid="verification__guided">
+          {KYC_PROFILE_STEPS.map((step, i) => (
+            <li key={step}>
+              <Row
+                lead={<Mark done={i + 1 < reached} n={i + 1 < reached ? undefined : i + 1} />}
+                name={`${i + 1}. ${t(step)}`}
+                sub={
+                  i + 1 < reached
+                    ? page.t(draft?.recordId && step === 'review' ? 'stepSent' : 'stepSaved')
+                    : i + 1 === reached
+                      ? page.t('stepNext')
+                      : page.t('stepNotStarted')
+                }
+                trailing={i + 1 < reached ? <StatusWord tone="done">{page.t('stepDone')}</StatusWord> : undefined}
+              />
+            </li>
+          ))}
+          {selfie}
+        </ul>
       )}
-    </section>
+      {!sheet && (
+        <PFoot>
+          <Key variant="quiet" disabled={disabled} onPress={() => onSheet(true)}>
+            {draft && !draft.recordId ? page.t('continue') : <Copy k="start" />}
+          </Key>
+          <span className="app-label app-t2">
+            <Copy k="intro" />
+          </span>
+        </PFoot>
+      )}
+      {!sheet && problemNote && <PLine>{problemNote}</PLine>}
+      {sheet && (
+        <Sheet title={t('title')} onClose={() => onSheet(false)} test={false}>
+          {body()}
+          {problemNote}
+        </Sheet>
+      )}
+    </Panel>
   );
 }
 
@@ -280,10 +324,10 @@ function GuidedStep({
         : Promise.resolve({ ok: true as const, data: { country: country || 'XX', published: false, types: [] } }),
     `verification-guided-types:${step}:${country}`,
   ).resource;
-  const field = (key: keyof KycProfileFields, label: string, extra: Partial<Parameters<typeof Field>[0]> = {}) => (
-    <Field
+  const field = (key: keyof KycProfileFields, label: string, extra: Partial<Parameters<typeof TextField>[0]> = {}) => (
+    <TextField
       label={label}
-      name={`kyc-${key}`}
+      formName={`kyc-${key}`}
       value={values[key] ?? ''}
       disabled={busy}
       onChange={(event) => setValues((v) => ({ ...v, [key]: event.target.value }))}
@@ -297,9 +341,9 @@ function GuidedStep({
     onSave(step as KycProfileFieldStep, fields);
   };
   const saveButton = (
-    <Button tone="primary" type="submit" disabled={busy}>
+    <Key variant="lime" type="submit" disabled={busy}>
       <Copy k={busy ? 'saving' : 'save'} />
-    </Button>
+    </Key>
   );
 
   if (step === 'residence')
@@ -344,7 +388,7 @@ function GuidedStep({
         data-published="true"
         onSubmit={(e) => submit(e, { documentType: trimmed('documentType'), documentNumber: trimmed('documentNumber') })}
       >
-        <SelectField
+        <ChooseField
           label={<Copy k="documentTypeField" />}
           required
           value={values.documentType ?? ''}
@@ -387,7 +431,6 @@ function GuidedStep({
         onSubmit={(event) => {
           event.preventDefault();
           if (!file) return;
-          // The owner's caps, before anything is sent; the service checks them again.
           const tooLarge =
             kib(file.size) === kib(caps.maxBytes)
               ? t('tooLargeBytes', { size: String(file.size), max: String(caps.maxBytes) })
@@ -404,10 +447,9 @@ function GuidedStep({
             <Copy k="fileStored" />
           </p>
         )}
-        <Field
+        <FileField
           label={t('fileField')}
           name="kyc-document-file"
-          type="file"
           accept={caps.contentTypes.join(',')}
           required
           disabled={busy}
@@ -419,9 +461,9 @@ function GuidedStep({
             setFile(event.target.files?.[0] ?? null);
           }}
         />
-        <Button tone="primary" type="submit" disabled={busy || !file}>
+        <Key variant="lime" type="submit" disabled={busy || !file}>
           <Copy k="uploadButton" />
-        </Button>
+        </Key>
       </form>
     );
   }
@@ -431,7 +473,6 @@ function GuidedStep({
     [t('legalNameField'), f.legalName],
     [t('localNameField'), f.localName],
     [t('dateOfBirthField'), f.dateOfBirth],
-    // The owner's label for the country, as chosen in step 3; the code itself only if the list cannot be read.
     [
       t('documentTypeField'),
       (types.status === 'ready' && types.data.types.find((row) => row.type === f.documentType)?.label) || f.documentType,
@@ -451,10 +492,10 @@ function GuidedStep({
           </div>
         ))}
       </dl>
-      <p className="lt-muted">{f.documentId ? <Copy k="fileStored" /> : <Copy k="notEntered" />}</p>
-      <Button tone="primary" disabled={busy} onClick={onSend}>
+      <p className="app-label app-t2">{f.documentId ? <Copy k="fileStored" /> : <Copy k="notEntered" />}</p>
+      <Key variant="lime" disabled={busy} onClick={onSend}>
         <Copy k="send" />
-      </Button>
+      </Key>
     </div>
   );
 }

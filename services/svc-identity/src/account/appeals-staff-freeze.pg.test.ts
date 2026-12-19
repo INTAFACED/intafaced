@@ -1,8 +1,3 @@
-/**
- * Appeals against a staff freeze (I-account-lifecycle-12, J-identity-11 #5), against Postgres: filed signed out once the
- * account is proved, never for an active or closed account, never decided by the founder who froze it, and lifted only
- * through the founder control's unfreeze four-eyes with the appeal as its reason.
- */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -66,8 +61,8 @@ if (!available) {
     const userId = randomUUID();
     const sessionId = randomUUID();
     const handle = `s${userId.replaceAll('-', '').slice(0, 16)}`;
-    await db.sql`INSERT INTO users (id, handle, email, email_verified_at, password_hash, totp_secret, totp_enrolled_at) VALUES (${userId}, ${handle}, ${`${handle}@example.com`}, ${new Date()}, ${'test-password-hash'}, ${'verified-test-factor'}, ${new Date()})`;
-    await db.sql`INSERT INTO sessions (id, user_id, refresh_hash, mfa, expires_at) VALUES (${sessionId}, ${userId}, ${`refresh:${sessionId}`}, ${true}, ${new Date(Date.now() + 3600000)})`;
+    await db.sql`INSERT INTO users (id, handle, email, email_verified_at, password_hash, totp_secret, totp_enrolled_at) VALUES (${userId}, ${handle}, ${`${handle}@example.com`}, ${new Date('2026-06-01T00:00:00.000Z')}, ${'test-password-hash'}, ${'verified-test-factor'}, ${new Date('2026-06-01T00:00:00.000Z')})`;
+    await db.sql`INSERT INTO sessions (id, user_id, refresh_hash, mfa, expires_at) VALUES (${sessionId}, ${userId}, ${`refresh:${sessionId}`}, ${true}, ${new Date('2099-01-01T00:00:00.000Z')})`;
     const { token } = await issueAccessToken({ userId, sessionId, scopes: scopes as never, mfa: true }, tokens);
     return { principal: await verifyAccessToken(token, tokens), service: null, region: 'DE', requestId: randomUUID() };
   };
@@ -160,7 +155,6 @@ if (!available) {
       let last = '';
       for (let i = 0; i < 12 && last !== 'auth.too_many_attempts'; i++) last = (await refused(send(handle, `${PASSWORD}x`))).code ?? '';
       expect(last).toBe('auth.too_many_attempts');
-      // Locked: even the right password files nothing until the lock ends.
       expect((await refused(send(handle, PASSWORD))).code).toBe('auth.too_many_attempts');
       expect(await db.sql`SELECT id FROM account_appeals`).toHaveLength(0);
     });
@@ -181,10 +175,7 @@ if (!available) {
     it('is refused for an active account (sign in instead), a closed one, and a freeze no founder control change set', async () => {
       expect(await codeOf(file('active'))).toBe('identity.appeal_sign_in');
       expect(await codeOf(file('closed'))).toBe('identity.appeal_not_allowed');
-      // Told frozen, but the account reads active: there is nothing to appeal.
       expect(await codeOf(file('frozen'))).toBe('identity.appeal_no_restriction');
-      // Frozen, but by no founder control change (a confirmed death notice freezes this way): who set it is unknown, so it
-      // cannot be appealed here.
       await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${target}`;
       expect(await codeOf(file('frozen'))).toBe('identity.appeal_setter_unknown');
       expect(await db.sql`SELECT id FROM account_appeals`).toHaveLength(0);

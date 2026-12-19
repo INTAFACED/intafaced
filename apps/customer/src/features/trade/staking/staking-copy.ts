@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Staking on the venue (J-cex-spot-21). English source; curly apostrophes on purpose. The venue is named only as its own
-// status names it. Every figure is the venue's; one it doesn't publish reads "not published", never a zero of ours.
 export const stakingCopy = defineCopy('trade.staking', {
   eyebrow: 'Trade',
   title: 'Staking',
@@ -14,7 +12,6 @@ export const stakingCopy = defineCopy('trade.staking', {
   venueOff: 'Staking is not currently available.',
   connectFirst: 'Connect your wallet to see your staking and to stake.',
   termsFailedTitle: 'Staking couldn’t be read',
-  test: 'TEST',
   reading: 'Loading staking details…',
   termsTitle: 'Staking on {venue}',
   source: 'From {venue}',

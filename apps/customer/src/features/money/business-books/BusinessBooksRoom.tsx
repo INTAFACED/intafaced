@@ -1,4 +1,3 @@
-// volt-room: /bank/business/books
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { z, ZodType } from 'zod';
 import { Button, Checkbox } from '@intafaced/ui/lit';
@@ -14,6 +13,7 @@ import {
 import { defineCopy } from '../../../shared/i18n';
 import type { ApiResult } from '../../../shared/api';
 import { useResource, type Resource } from '../../../shared/resource';
+import { utcMonth } from '../../../shared/time';
 import { useSession } from '../../session';
 import { StepUpConfirm } from '../StepUpConfirm';
 import { useHeldId } from '../business-team/held-id';
@@ -28,16 +28,6 @@ import {
 } from '@intafaced/contracts/bank-business-books-procedures';
 import { callAs, type AppProcedure } from '../../../shared/api';
 
-/**
- * A business keeps its books in order (J-bank-23; BK-bexp-03, BK-bexp-04, BK-bexp-05), on the flow template.
- *
- * `/bank/business/books`: in Business mode, the business picked in the account menu. Every line is the partner bank's
- * own record of the business's account. Connecting accounting software needs `vendor.accounting`, switched off in this
- * build: the record is kept, and the bank feed downloads as a file. A rule "payee contains … sets …" is tested before it
- * is saved; lines are coded one at a time or in bulk, with GL codes. A month's statement downloads in CSV, MT940,
- * CAMT.053 and QIF, each checked by the bank against the partner's own statement. A month further back than the partner's
- * strong customer authentication age asks for a fresh confirmation first. Every check is the bank's.
- */
 const copy = defineCopy('money.business-books', {
   title: 'Books and statements',
   description: 'Code your lines, export statements and connect accounting',
@@ -89,8 +79,8 @@ const copy = defineCopy('money.business-books', {
   scaCode: 'Authenticator code',
   scaHint: 'The 6-digit code from your authenticator app',
   scaShort: 'Enter the 6-digit code',
-  scaNoFactor: 'You have no authenticator app or passkey, so no fresh confirmation can be given.',
-  scaSendWithout: 'Export without it',
+  scaNoFactor:
+    'This export needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this export goes on.',
   scaDone: 'Confirmed for this month’s export.',
 });
 type T = ReturnType<typeof copy.useCopy>['t'];
@@ -108,7 +98,6 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
-/** One read of the bank; while a reload of the same read is on its way the last answer stays on screen. */
 function useBank<S>(procedure: AppProcedure, input: unknown, schema: ZodType<S>, base: string, rev = 0) {
   const { api, userId } = useSession();
   const read = useResource<S>(
@@ -129,7 +118,6 @@ function useBank<S>(procedure: AppProcedure, input: unknown, schema: ZodType<S>,
 
 const ready = <S,>(r: Resource<S>): S | null => (r.status === 'ready' ? r.data : null);
 
-/** The month `YYYY-MM` as the period the bank reads: its first instant, and the next month's first (exclusive). */
 function monthPeriod(month: string): { from: string; to: string } {
   const [y, m] = month.split('-').map(Number) as [number, number];
   return { from: new Date(Date.UTC(y, m - 1, 1)).toISOString(), to: new Date(Date.UTC(y, m, 1)).toISOString() };
@@ -147,7 +135,6 @@ function save(file: BusinessBookStatement) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-/** `/bank/business/books`. */
 export function BusinessBooksRoom() {
   const { t } = copy.useCopy();
   const { userId, profiles } = useSession();
@@ -198,7 +185,7 @@ export function BusinessBooksRoom() {
 function Books({ overview: o, reloadTop, t }: { overview: z.infer<typeof businessBooksOverviewSchema>; reloadTop: () => void; t: T }) {
   const { api } = useSession();
   const accountId = o.account.id;
-  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(() => utcMonth(Date.now()));
   const [rev, setRev] = useState(0);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<Failed | null>(null);
@@ -574,9 +561,8 @@ function Statements({
   t: T;
 }) {
   const { api } = useSession();
-  // One export id for the month: a fresh confirmation is bound to it and the exact period, and covers all four formats.
   const [exportId] = useState(() => crypto.randomUUID());
-  const [approval, setApproval] = useState<string | null | undefined>(undefined);
+  const [approval, setApproval] = useState<string | undefined>(undefined);
   const [files, setFiles] = useState<BusinessBookStatement[]>([]);
   const confirmed = !needsSca || approval !== undefined;
   return (
@@ -596,7 +582,6 @@ function Statements({
             codeHint: t('scaHint'),
             codeShort: t('scaShort'),
             noFactor: t('scaNoFactor'),
-            sendWithout: t('scaSendWithout'),
           }}
           disabled={busy}
           onApproved={(id) => setApproval(id)}

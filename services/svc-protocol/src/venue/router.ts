@@ -19,10 +19,6 @@ const TRPC_CODE: Record<string, TRPCError['code']> = {
   [ASSET_LINK_NOT_TOKEN]: 'BAD_REQUEST',
 };
 
-/**
- * `protocol.venue.*` (D-bridge-chain-04): the trading venue's balances for an account, the unsigned deposit and
- * withdraw calls, the asset link review and the contract-read docs. Permissionless like the rest of this plane: chain reads and unsigned calls only, nothing signs or posts.
- */
 export function createVenueFundsRouter(deps: VenueFundsDeps & { toTrpcError: (err: unknown) => TRPCError }) {
   const guard = async <T>(fn: () => Promise<T>): Promise<T> => {
     try {
@@ -37,13 +33,11 @@ export function createVenueFundsRouter(deps: VenueFundsDeps & { toTrpcError: (er
     balances: mountRecord(PROTOCOL_VENUE_BALANCES, ({ input }) => guard(() => venueBalances(deps, input.account)), protocolRefusal),
     buildDeposit: mountRecord(PROTOCOL_VENUE_BUILD_DEPOSIT, ({ input }) => guard(() => buildVenueDeposit(deps, input)), protocolRefusal),
     buildWithdraw: mountRecord(PROTOCOL_VENUE_BUILD_WITHDRAW, ({ input }) => guard(() => buildVenueWithdraw(deps, input)), protocolRefusal),
-    /** Whether an ERC-20 is one of the venue's own two assets, with its decimals (J-dex-protocol-05 #10). A read. */
     assetLinkReview: mountRecord(
       PROTOCOL_VENUE_ASSET_LINK_REVIEW,
       ({ input }) => guard(() => reviewAssetLink(deps, input.token)),
       protocolRefusal,
     ),
-    /** The contract-read docs: the venue's public getters with examples (J-dex-protocol-05 #10). */
     reads: mountRecord(PROTOCOL_VENUE_READS, () => guard(() => venueReads(deps)), protocolRefusal),
   });
 }

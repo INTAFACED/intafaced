@@ -1,7 +1,4 @@
-// volt-room: /uc/ad/create
-// volt-room: /uc/ad/update
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
-import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { PayCopy, payCopy } from '../copy';
 import { P2PTabs } from '../p2p-tabs';
@@ -11,11 +8,6 @@ import { p2pDepth } from '../personal/p2p-depth-copy';
 import { id } from '../schemas';
 import { PayDetails, PaySection, PayState, Status } from '../volt/parts';
 
-/**
- * `/uc/ad/create` and `/uc/ad/update` (also `/p2p/offers/new`), creating or editing a person-to-person offer on the flow
- * template: the P2P rooms above, then the offer form and, when creating or editing a valid offer, service readiness and
- * registered payment methods.
- */
 export function OfferRoom({
   pay,
   userId,
@@ -27,7 +19,6 @@ export function OfferRoom({
   mode: 'create' | 'edit';
   offerId: string | null;
 }) {
-  const { layoutMode } = usePreferences();
   const editNeedsPick = mode === 'edit' && !id.safeParse(offerId).success;
   return (
     <FlowTemplate
@@ -35,7 +26,6 @@ export function OfferRoom({
       description={payCopy.t('externalPaymentLedgerEscrowAndARecorded')}
       section={<P2PTabs current={undefined} />}
       state={{ kind: 'ready' }}
-      mode={layoutMode === 'pro' ? 'pro' : 'simple'}
       step={
         editNeedsPick ? (
           <OfferForm pay={pay} userId={userId} mode="edit" offerId={null} />

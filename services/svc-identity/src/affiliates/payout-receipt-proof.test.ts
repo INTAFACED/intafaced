@@ -408,6 +408,43 @@ if (!(await postgresAvailable(URL_PG))) {
       await db.truncateAll();
     },
   );
+
+  // Catches: a payout that failed leaving no mark on the commission, so nobody can tell it is still owed; the callers swallow the error and no type ties the row to the ledger.
+  it('a commission row says owed after a failed payout call, and paid with its ledger transaction after one that works', async () => {
+    await db.truncateAll();
+    const store = new SqlAccrualStore(db.sql);
+    await store.saveRows([row()]);
+    const book = await fundedLedger();
+    const working = affiliatePayoutLedgerOver(book);
+    let down = true;
+    const f = Fastify({ logger: false });
+    registerAffiliateProducerPayout(f, {
+      internalSecret: SECRET,
+      freeze: { frozenIds: async () => new Set<string>() },
+      accounts: accountsOf(),
+      accruals: store,
+      accrualTierLaw: PUBLISHED,
+      programmeDepth: 5,
+      ledger: {
+        ...working,
+        postRecipe: (call) => (down ? Promise.reject(new Error('fetch failed')) : working.postRecipe(call)),
+      },
+    });
+    await f.ready();
+    const rowSays = async () => (await db.sql`SELECT * FROM affiliate_commission_accruals`)[0];
+    try {
+      const failed = await f.inject(signedProducerPost(AFFILIATE_PRODUCER_PAYOUT_PATH, { feeEventId: FEE }));
+      expect(failed.statusCode).toBe(503);
+      expect(await rowSays()).toMatchObject({ payout_status: 'owed', payout_tx_id: null });
+      down = false;
+      const worked = await f.inject(signedProducerPost(AFFILIATE_PRODUCER_PAYOUT_PATH, { feeEventId: FEE }));
+      expect(worked.statusCode).toBe(200);
+      expect(await rowSays()).toMatchObject({ payout_status: 'paid', payout_tx_id: expect.any(String), payout_reason: null });
+      expect(await bal(book, userAvailable(HOP0, ASSET))).toBe('13');
+    } finally {
+      await f.close();
+    }
+  });
 }
 
 describe('issue #4545: HTTP accrue doors refuse conflicting durable terms', () => {
@@ -496,7 +533,7 @@ describe('issue #4545: original-key receipt proof and lost ACK reconciliation ov
     const baseDoor = fakeLedgerDoor(ledger, LEDGER_SECRET, calls);
     globalThis.fetch = baseDoor;
 
-    const httpLedger = createLedgerClient('http://ledger.test', LEDGER_SECRET);
+    const httpLedger = createLedgerClient('http://ledger.test', LEDGER_SECRET, undefined);
     const plan = planAffiliatePayout({
       feeEventId: FEE,
       rows: [row()],
@@ -514,7 +551,6 @@ describe('issue #4545: original-key receipt proof and lost ACK reconciliation ov
       expect(entry.assetId).toBe(ASSET);
     }
 
-    // Blank accountId or assetId on txById must throw rather than pass through.
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const res = await baseDoor(input, init);
       if (new URL(String(input)).pathname === '/trpc/txById') {
@@ -551,7 +587,7 @@ describe('issue #4545: original-key receipt proof and lost ACK reconciliation ov
       return baseDoor(input, init);
     }) as typeof fetch;
 
-    const httpLedger = createLedgerClient('http://ledger.test', LEDGER_SECRET);
+    const httpLedger = createLedgerClient('http://ledger.test', LEDGER_SECRET, undefined);
     const plan = planAffiliatePayout({
       feeEventId: FEE,
       rows: [row()],
@@ -589,7 +625,7 @@ describe('issue #4545: original-key receipt proof and lost ACK reconciliation ov
       return baseDoor(input, init);
     }) as typeof fetch;
 
-    const httpLedger = createLedgerClient('http://ledger.test', LEDGER_SECRET);
+    const httpLedger = createLedgerClient('http://ledger.test', LEDGER_SECRET, undefined);
     const plan = planAffiliatePayout({
       feeEventId: FEE,
       rows: [row()],
@@ -652,7 +688,7 @@ describe('issue #4545: original-key receipt proof and lost ACK reconciliation ov
       return res;
     }) as typeof fetch;
 
-    const httpLedger = createLedgerClient('http://ledger.test', LEDGER_SECRET);
+    const httpLedger = createLedgerClient('http://ledger.test', LEDGER_SECRET, undefined);
     const plan = planAffiliatePayout({
       feeEventId: FEE,
       rows: [row()],
@@ -666,10 +702,9 @@ describe('issue #4545: original-key receipt proof and lost ACK reconciliation ov
   });
 
   it('a corrected commission cannot pay twice under strict ledger (idempotency_conflict) nor report its new amount from an old accepted tx', async () => {
-    // 1. Strict ledger: changed payload under original key refuses with idempotency_conflict and never pays twice.
     const strictLedger = await fundedLedger('200');
     globalThis.fetch = fakeLedgerDoor(strictLedger, LEDGER_SECRET, []);
-    const strictClient = createLedgerClient('http://ledger.test', LEDGER_SECRET);
+    const strictClient = createLedgerClient('http://ledger.test', LEDGER_SECRET, undefined);
 
     const originalRows = accrueCommission({
       fee: {
@@ -702,7 +737,6 @@ describe('issue #4545: original-key receipt proof and lost ACK reconciliation ov
     expect((conflictErr as AffiliatePayoutRefuseError).code).toBe('affiliate.payout.idempotency_conflict');
     expect(await bal(strictLedger, userAvailable(HOP0, ASSET))).toBe('13');
 
-    // 2. Detect-mode ledger (returns old 13 USDT tx): refuses to report 26 USDT paid.
     const detectLedger = new MemoryLedger({ idempotencyConflict: 'detect' });
     await detectLedger.post(
       recipes.deposit({
@@ -724,7 +758,7 @@ describe('issue #4545: original-key receipt proof and lost ACK reconciliation ov
       }),
     );
     globalThis.fetch = fakeLedgerDoor(detectLedger, LEDGER_SECRET, []);
-    const detectClient = createLedgerClient('http://ledger.test', LEDGER_SECRET);
+    const detectClient = createLedgerClient('http://ledger.test', LEDGER_SECRET, undefined);
 
     expect((await postAffiliatePayout(detectClient, originalPlan)).totalCommission).toBe('13');
     const mismatchErr = await postAffiliatePayout(detectClient, correctedPlan).catch((e: unknown) => e);
@@ -765,7 +799,7 @@ describe('issue #4545: original-key receipt proof and lost ACK reconciliation ov
       accruals: store,
       accrualTierLaw: PUBLISHED,
       programmeDepth: 5,
-      ledger: createLedgerClient('http://ledger.test', LEDGER_SECRET),
+      ledger: createLedgerClient('http://ledger.test', LEDGER_SECRET, undefined),
     });
     await f.ready();
     try {
@@ -806,7 +840,7 @@ describe('issue #4545: original-key receipt proof and lost ACK reconciliation ov
 
     const store = new MemoryAccrualStore();
     await store.saveRows([row()]);
-    const app = await mountTrpcHttp({ store, ledger: createLedgerClient('http://ledger.test', LEDGER_SECRET) });
+    const app = await mountTrpcHttp({ store, ledger: createLedgerClient('http://ledger.test', LEDGER_SECRET, undefined) });
     try {
       const res = await app.inject({
         method: 'POST',

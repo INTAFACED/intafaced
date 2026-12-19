@@ -1,8 +1,3 @@
-/**
- * The SBE L2 tape's consumers, as this adapter holds them (J-cex-spot-20 #3, SP-order-02): one row per open
- * `format=sbe` depth socket, with the last tape sequence it was sent. Market data only: no account, no balance, no
- * Greeks. The id is this process's own counter, so it names no customer and no address.
- */
 import type { FastifyInstance } from 'fastify';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
@@ -13,13 +8,11 @@ export interface SbeConsumerRow {
   readonly marketId: string;
   readonly connectedAt: string;
   readonly framesSent: number;
-  /** The tape sequence of the last frame sent; null until one is. */
   readonly lastSequence: string | null;
 }
 
 export interface SbeConsumerHandle {
   readonly id: string;
-  /** One encoded frame went out carrying this tape sequence. */
   sent(sequence: string): void;
   remove(): void;
 }
@@ -52,21 +45,14 @@ export class SbeConsumers {
   }
 }
 
-export const SBE_STATUS_SECRET_ENV = 'WS_STATUS_READ_SECRET';
-/** The only caller that may read the consumer list, the founder console's door: the record's one caller. */
+const SBE_STATUS_SECRET_ENV = 'WS_STATUS_READ_SECRET';
 const [CALLER] = WS_SBE_CONSUMERS.access.callers;
 
-/**
- * `GET /internal/sbe/consumers`, signed as svc-edge with the dedicated read key `WS_STATUS_READ_SECRET` (svc-ws holds
- * no fleet secret), or by svc-edge's own key when S2S is on (`keypair` takes the key alone). Neither configured:
- * `ws_status_unconfigured`, and the tape itself is untouched.
- */
 export function registerSbeStatusDoor(
   app: FastifyInstance,
   options: {
     readonly consumers: SbeConsumers;
     readonly secret: string | undefined;
-    /** svc-ws's S2S v3 verifier and mode (s2sFromEnv); absent while S2S is off. */
     readonly verifier?: ServiceVerifier | undefined;
     readonly mode?: ServiceAuthMode | undefined;
     readonly codecLinked: () => boolean;
@@ -86,7 +72,6 @@ export function registerSbeStatusDoor(
         },
       });
     }
-    // A GET carries no body: the signature binds the empty one.
     const auth = verifyServiceRequest(
       { method: req.method, url: req.url, headers: req.headers, body: '' },
       { verifier: options.verifier, legacySecret: secret, mode: options.mode, bodyBindMode: 'require' },

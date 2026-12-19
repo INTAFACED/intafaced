@@ -1,15 +1,3 @@
-/**
- * Identity message templates: versioned, append-only, two-person approved.
- *
- * A template is plain text with `{{name}}` merge fields. Each key declares the
- * fields it may use; a field outside that set is refused at save, so a template
- * cannot ask for data the sender does not have. The anti-phishing code and the
- * owner brand are merge fields, never literals. A sender resolves the version once
- * when it enqueues and renders that version, so a later edit does not change a
- * message already in flight. No copy is seeded: a key with no version resolves to
- * nothing and the sender refuses `notify.template_unset`.
- */
-
 import type { ChannelStatus } from '../channels/registry.js';
 import { ChannelRefusal, type OutOfAppChannel, type OutboundMessage, type NotificationChannel } from '../channels/channel.js';
 import type { CommandLog } from '../preferences/account.js';
@@ -22,8 +10,7 @@ export type TemplateKey = (typeof TEMPLATE_KEYS)[number];
 const COMMON_FIELDS = ['brand', 'antiPhishingCode'] as const;
 const CODE_FIELDS = ['code', 'expiresInMinutes'] as const;
 
-/** Fields each template may use. The code-bearing ones must carry `{{code}}`. */
-export const TEMPLATE_FIELDS: Readonly<Record<TemplateKey, readonly string[]>> = {
+const TEMPLATE_FIELDS: Readonly<Record<TemplateKey, readonly string[]>> = {
   recovery_code: [...COMMON_FIELDS, ...CODE_FIELDS],
   verification_code: [...COMMON_FIELDS, ...CODE_FIELDS],
   login_code: [...COMMON_FIELDS, ...CODE_FIELDS],
@@ -54,9 +41,7 @@ export type TemplateRow = {
 };
 
 export interface TemplateStore {
-  /** Newest version per key. */
   latest(): Promise<readonly TemplateRow[]>;
-  /** One exact version. */
   version(key: TemplateKey, version: number): Promise<TemplateRow | null>;
   history(key: TemplateKey): Promise<readonly TemplateRow[]>;
   append(input: {
@@ -121,8 +106,7 @@ function isKey(value: string): value is TemplateKey {
   return (TEMPLATE_KEYS as readonly string[]).includes(value);
 }
 
-/** Refuses an unknown key, an undeclared field, a stray brace, empty copy, or a code message with no code. */
-export function validateTemplateCopy(key: string, subject: string, body: string): { key: TemplateKey; subject: string; body: string } {
+function validateTemplateCopy(key: string, subject: string, body: string): { key: TemplateKey; subject: string; body: string } {
   if (!isKey(key)) throw new OpsConfigError('notify.template_key_unknown');
   const s = subject.trim();
   const b = body.trim();
@@ -131,7 +115,6 @@ export function validateTemplateCopy(key: string, subject: string, body: string)
   const declared = new Set(TEMPLATE_FIELDS[key]);
   const used = new Set<string>();
   for (const text of [s, b]) {
-    // Whatever is left after valid fields are removed must hold no braces.
     if (/[{}]/.test(text.replace(FIELD_RE, ''))) throw new OpsConfigError('notify.template_syntax_invalid');
     for (const field of fieldsIn(text)) {
       if (!declared.has(field)) throw new OpsConfigError('notify.template_variable_unknown');
@@ -146,8 +129,7 @@ export function validateTemplateCopy(key: string, subject: string, body: string)
 
 export type RenderedTemplate = { readonly version: number; readonly subject: string; readonly body: string };
 
-/** Fill one stored version. Every field it uses must be supplied: a blank is never guessed. */
-export function renderTemplateRow(row: TemplateRow, values: Readonly<Record<string, string | number>>): RenderedTemplate {
+function renderTemplateRow(row: TemplateRow, values: Readonly<Record<string, string | number>>): RenderedTemplate {
   const fill = (text: string): string =>
     text.replace(FIELD_RE, (_all, name: string) => {
       const value = values[name];
@@ -157,8 +139,7 @@ export function renderTemplateRow(row: TemplateRow, values: Readonly<Record<stri
   return { version: row.version, subject: fill(row.subject), body: fill(row.body) };
 }
 
-/** Labelled TEST values for a preview or a test-send. Never a real code or address. */
-export function sampleValues(key: TemplateKey): Record<string, string> {
+function sampleValues(key: TemplateKey): Record<string, string> {
   const samples: Record<string, string> = {
     brand: 'TEST brand',
     antiPhishingCode: 'TEST-APC',
@@ -174,7 +155,6 @@ export function sampleValues(key: TemplateKey): Record<string, string> {
 export type TemplateWire = {
   readonly key: TemplateKey;
   readonly fields: string[];
-  /** Newest version, or null when nothing is saved (a sender then refuses `notify.template_unset`). */
   readonly current: { version: number; subject: string; body: string; authorId: string; createdAt: string } | null;
 };
 
@@ -183,7 +163,6 @@ type TestSendReplay = { ok: true; result: TestSendResult } | { ok: false; code: 
 export type TestSendResult = { status: 'accepted' | 'refused' | 'failed'; code: string | null; version: number };
 
 export type TemplateSendDeps = {
-  /** The actor's own confirmed address on a channel, or null. */
   readonly verifiedAddress: (userId: string, channel: OutOfAppChannel) => Promise<{ address: string; locale: string } | null>;
   readonly channel: (channel: OutOfAppChannel) => NotificationChannel;
   readonly status: () => readonly ChannelStatus[];
@@ -209,7 +188,6 @@ export class MessageTemplates {
     return this.store.history(key);
   }
 
-  /** A sender calls this once when it enqueues and keeps the row: that version is the one it renders. */
   async resolve(key: TemplateKey): Promise<TemplateRow> {
     const row = (await this.store.latest()).find((r) => r.key === key);
     if (!row) throw new OpsConfigError('notify.template_unset');
@@ -227,7 +205,6 @@ export class MessageTemplates {
     };
   }
 
-  /** Render a saved version (or the newest) with TEST samples, overridden by whatever the caller supplies. */
   async preview(input: { key: string; version?: number; values?: Record<string, string | number> }) {
     if (!isKey(input.key)) throw new OpsConfigError('notify.template_key_unknown');
     const row =
@@ -278,10 +255,6 @@ export class MessageTemplates {
     return template;
   }
 
-  /**
-   * Send the newest version, filled with TEST values, to the actor's own confirmed
-   * address on one channel. Never to an address in the request: there is none.
-   */
   async testSend(actorId: string, input: { key: string; channel: OutOfAppChannel; clientRequestId: string }): Promise<TestSendResult> {
     const replay = (await this.commands.find(actorId, 'testSendTemplate', input.clientRequestId)) as TestSendReplay | null;
     if (replay) {
@@ -326,7 +299,6 @@ export class MessageTemplates {
       return await finish('accepted', null);
     } catch (err) {
       if (err instanceof ChannelRefusal) return finish('refused', err.code);
-      // Attempted, outcome not a refusal: the caller sees it failed, not that the transport said no.
       return finish('failed', null);
     }
   }

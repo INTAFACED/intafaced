@@ -10,10 +10,6 @@ export type MarketplaceClaim = SimulatedPerformanceStamp & {
   readonly pnl: string;
 };
 
-/**
- * The pnl and the stamp come from the stored run. A client pnl is not a parameter.
- * presentedAs "live" still refuses. The returned stamp is the run's stamp.
- */
 export function claimFromRun(input: {
   readonly run: StoredRun | null;
   readonly callerId: string;
@@ -37,8 +33,8 @@ export function claimFromRun(input: {
   if (!pnl) throw new QuantError(QUANT_CLAIM_PNL_UNSET, 'pnl is unset on the stored run — a client pnl is not accepted');
   try {
     parseAmount(pnl);
-  } catch {
-    throw new QuantError(QUANT_CLAIM_PNL_UNSET, 'stored pnl is not a decimal string');
+  } catch (cause) {
+    throw new QuantError(QUANT_CLAIM_PNL_UNSET, 'stored pnl is not a decimal string', { cause });
   }
   return { ok: true, runId: run.id, pnl, ...stamp };
 }

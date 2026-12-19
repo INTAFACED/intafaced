@@ -1,15 +1,7 @@
-// garden/no-box-own-read: a person's own venue read leaves from their browser, never from the box. The test network
-// limits each IP by the weight of its reads a minute, and every read through svc-trade's door leaves from the box's one
-// IP: one trading tester spent 1,479 of its 1,200 a minute, and each patch since moved one read (INTAFACED/intafaced#11041).
-// The customer app reads one person's account at the venue through `ownRead` in features/trade/venue-api.ts, which
-// reads from the browser (venue/wallet-reads.ts) on the live test network and through the door otherwise. Flagged: in the
-// customer app, a door read that names an `owner` (`read('/path', …, { owner })` in venue-api.ts, or
-// `api.rest('/venue/…', …)` anywhere) whose path is not in STAY_ON_THE_BOX, the door reads that must stay there.
 const APP = /\/apps\/customer\/src\//u;
 const VENUE_API = /\/apps\/customer\/src\/features\/trade\/venue-api\.ts$/u;
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__|e2e|testing|__fixtures__)\/)/u;
 
-/** The door reads naming an owner that stay on the box, and why. A line goes when its read moves to `ownRead`. */
 const STAY_ON_THE_BOX = {
   '/orders': "the door's own record of the orders it kept",
   '/orders/record': "the door's own record of one order's amendments and our builder fee",
@@ -48,7 +40,6 @@ const FIX =
   "only a read of the door's own record stays on the box, named with why in STAY_ON_THE_BOX " +
   '(tooling/lint/oxlint-plugin-garden/box-own-read-rule.js)';
 
-/** The path a string or template names, each `${…}` as `:param`; null for anything else. */
 function pathOf(node) {
   if (node?.type === 'Literal' && typeof node.value === 'string') return node.value;
   if (node?.type === 'TemplateLiteral') return node.quasis.map((q) => q.value.cooked ?? '').join(':param');
@@ -56,7 +47,6 @@ function pathOf(node) {
 }
 
 const keyOf = (p) => (p.type === 'Property' && !p.computed ? (p.key?.name ?? p.key?.value) : undefined);
-/** True when an object argument names `owner`, as a key or a shorthand, itself or in its `query` (`api.rest`'s options). */
 const namesOwner = (arg) =>
   arg?.type === 'ObjectExpression' && arg.properties.some((p) => keyOf(p) === 'owner' || (keyOf(p) === 'query' && namesOwner(p.value)));
 

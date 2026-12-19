@@ -1,9 +1,3 @@
-/**
- * `trade.profitLock.*`: the person's weekly Profit lock on their own venue account (J-wallet-26; profit-lock.ts). Every
- * door is a record (`@intafaced/contracts/trade-profit-lock-procedures`). Refusals keep their typed code on
- * `data.cause.code`. With the user-venue door off there is no lock, and every door answers 503
- * `trade.profit_lock_unavailable`.
- */
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
 import { PROFIT_LOCK_DECLINE, PROFIT_LOCK_GET, PROFIT_LOCK_SET } from '@intafaced/contracts/trade-profit-lock-procedures';
@@ -20,7 +14,6 @@ const STATUS: Record<ProfitLockError['code'], TRPCError['code']> = {
   'trade.profit_lock_no_offer': 'CONFLICT',
 };
 
-/** The door's and the venue's own refusals (a malformed wallet, a venue that refused) leave as a request refusal, in their words. */
 function asProfitLockError(err: unknown): ProfitLockError | undefined {
   if (err instanceof ProfitLockError) return err;
   if (err instanceof UserVenueDoorError && err.status < 500) return new ProfitLockError(err.message, 'trade.profit_lock_request_invalid');

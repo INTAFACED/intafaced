@@ -3,58 +3,68 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_FILTERS } from './activity-filter';
 
-// INTAFACED/intafaced#13167: Activity's venue part lists the venue's withdrawals with their status, hash and fees, and a
-// venue with no deposit list (or a withdrawals read that failed) says so beside the list instead of reading as "none".
-const state = vi.hoisted(() => ({ venue: null as unknown }));
+import { TestResourceProvider } from '../../../shared/resource';
+import { TestPolledProvider, TestWalletProvider } from '../../protocol';
+import { TestSessionProvider } from '../../session';
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => ({ ...real.currentPreferences(), timeZone: 'UTC' }) };
-});
-vi.mock('../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: 'TEST-user' }) }));
-vi.mock('./deps', async (original) => {
-  const real = await original<typeof import('./deps')>();
-  return { ...real, useActivity: () => ({ status: 'loading' }) };
-});
-vi.mock('../../protocol', async (original) => {
-  const real = await original<typeof import('../../protocol')>();
-  return {
-    ...real,
-    WalletProvider: ({ children }: { children: unknown }) => children,
-    usePolled: (_load: unknown, key: string) => ({
-      data: key.startsWith('activity:venue:') ? state.venue : null,
-      failure: null,
-      reload: () => undefined,
-    }),
-  };
-});
+type VenueRead = (signal: AbortSignal) => Promise<{ ok: boolean; data?: unknown } | null>;
+const state = vi.hoisted(() => ({ venue: null as unknown, load: null as VenueRead | null, api: {} as Record<string, () => unknown> }));
+
 vi.mock('../../trade', async (original) => {
   const real = await original<typeof import('../../trade')>();
   return {
     ...real,
     WalletBar: () => null,
     useTradingAddress: () => '0x00000000000000000000000000000000000000aa',
-    useVenueApi: () => ({}),
+    useVenueApi: () => state.api,
+    venueConvertApi: () => state.api,
+    readAllVenueOrders: async () => ({ ok: true, data: [] }),
   };
 });
-vi.mock('./TaxEffects', () => ({ TaxEffects: () => null }));
-vi.mock('./CopiedFees', () => ({ CopiedFees: () => null }));
-vi.mock('./CsvExport', () => ({ CsvExport: () => null }));
 
-import { SourceActivity } from './SourceActivity';
+import { RecentSourceActivity, SourceActivity, SourceNote } from './SourceActivity';
 
 const STATUS = { available: true, test: true, chainId: 421614, venue: { id: 'test-venue', displayName: 'TEST venue' } } as never;
 const HASH = '0x' + 'ab'.repeat(32);
 const DEST = '0x00000000000000000000000000000000000000aa';
 
-function render(venue: unknown) {
+function render(
+  venue: unknown,
+  page = <SourceActivity status={STATUS} filters={NO_FILTERS} asset={null} hidden={false} source="venue" includeOrders={false} />,
+) {
   state.venue = venue;
   const win = new Window({ url: 'https://example.test/money/activity' });
   const prevLocation = globalThis.location;
   Object.defineProperty(globalThis, 'location', { value: win.location, configurable: true });
   try {
     win.document.body.innerHTML = renderToString(
-      <SourceActivity status={STATUS} filters={NO_FILTERS} asset={null} hidden={false} source="venue" includeOrders={false} />,
+      <TestResourceProvider>
+        <TestWalletProvider value={{ status: 'connected', address: DEST }}>
+          <TestPolledProvider
+            value={(load, key) => {
+              const venue = key.startsWith('activity:venue:');
+              if (venue) state.load = load as VenueRead;
+              return { data: (venue ? state.venue : null) as never, failure: null, reload: () => undefined };
+            }}
+          >
+            <TestSessionProvider
+              value={{
+                api: {
+                  rest: (path: string) => {
+                    if (path.includes('/deposits')) return state.api.deposits?.();
+                    if (path.includes('/arrivals')) return state.api.arrivals?.();
+                    if (path.includes('/withdrawals')) return state.api.withdrawals?.();
+                    return Promise.resolve({ ok: true, data: { value: [], asOf: '2026-12-12T00:00:00.000Z' } });
+                  },
+                },
+                userId: 'TEST-user',
+              }}
+            >
+              {page}
+            </TestSessionProvider>
+          </TestPolledProvider>
+        </TestWalletProvider>
+      </TestResourceProvider>,
     );
   } finally {
     Object.defineProperty(globalThis, 'location', { value: prevLocation, configurable: true });
@@ -66,9 +76,11 @@ const read = (over: Record<string, unknown>) => ({
   fills: [],
   deposits: [],
   depositsOffered: true,
+  arrivals: [],
   withdrawals: [],
   conversions: [],
   orders: [],
+  funding: [],
   asOf: '2026-12-01T00:00:00.000Z',
   ...over,
 });
@@ -114,13 +126,82 @@ describe('Activity: venue withdrawals (#13167)', () => {
     );
     expect(done!.querySelector('[data-testid="money-act__status"]')?.textContent).toBe('Completed');
     expect(done!.querySelector('[data-testid="money-act__time"] time')?.getAttribute('datetime')).toBe('2026-12-01T00:00:00.000Z');
-    // The venue reports no time and no hash yet: the time the person asked, its nonce as the reference, "not known".
     expect(pending!.getAttribute('data-ref')).toBe('1764550800000');
     expect(pending!.querySelector('[data-testid="money-act__sub"]')?.textContent).toBe(
       `To ${DEST} · Hash not reported by the venue · Venue fee not known · Network fee 0.2 USDC`,
     );
     expect(pending!.querySelector('[data-testid="money-act__status"]')?.textContent).toBe('Pending');
     expect(pending!.querySelector('[data-testid="money-act__time"] time')?.getAttribute('datetime')).toBe('2026-12-01T01:00:00.000Z');
+  });
+
+  // Catches: one venue record that can't be read empties the whole list; the types allow it and the cases
+  // above are handed a read that already answered.
+  it('still lists a deposit when another of the venue’s records can’t be read', async () => {
+    const credited = {
+      depositRef: `421614:${HASH}`,
+      txHash: HASH,
+      asset: 'USDC',
+      amount: '60',
+      status: 'credited',
+      confirmations: 1,
+      required: 1,
+      reason: null,
+      seenAt: '2026-12-11T00:00:00.000Z',
+      explorerUrl: null,
+    };
+    const asOf = '2026-12-12T00:00:00.000Z';
+    const none = async () => ({ ok: true, data: { value: [], asOf } });
+    state.api = {
+      fills: async () => ({ ok: false, code: 'trade.venue_unreachable', message: 'TEST: the fills read was cut off' }),
+      deposits: async () => ({ ok: true, data: { value: [credited], asOf } }),
+      arrivals: none,
+      withdrawals: none,
+      fundingPayments: none,
+      history: async () => ({ ok: true, data: { conversions: [], asOf } }),
+    };
+    render(null);
+    const answer = await state.load!(new AbortController().signal);
+    expect(answer?.ok).toBe(true);
+    const rows = render(answer!.data).querySelectorAll('tr[data-testid="money-act"]');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.querySelector('[data-testid="money-act__amount"]')?.textContent).toMatch(/\+60(\.00)? USDC/);
+  });
+
+  // Catches: the beta's welcome gift, sent on the venue, left off Activity, or a bridge deposit listed twice.
+  it('lists money sent to the trading account with its amount, time and TEST label, and a bridge deposit once', () => {
+    const at = '2026-12-12T17:30:33.398Z';
+    const doc = render(
+      read({
+        deposits: [
+          {
+            depositRef: `421614:${HASH}`,
+            txHash: HASH,
+            asset: 'USDC-PERP',
+            amount: '60',
+            status: 'credited',
+            confirmations: 1,
+            required: 1,
+            reason: null,
+            seenAt: '2026-12-11T00:00:00.000Z',
+            explorerUrl: null,
+          },
+        ],
+        arrivals: [
+          { arrivalId: `421614:${HASH}`, kind: 'deposit', asset: 'USDC-PERP', amount: '60', arrivedAt: '2026-12-11T00:00:00.000Z' },
+          { arrivalId: 'transfer:0xgift', kind: 'transfer_in', asset: 'USDC-PERP', amount: '25', arrivedAt: at },
+        ],
+      }),
+    );
+    expect(doc.querySelectorAll('tr[data-testid="money-act"]')).toHaveLength(2);
+    const gift = doc.querySelector('tr[data-testid="money-act"][data-kind="transfer_in"]')!;
+    expect(gift.querySelector('[data-testid="money-act__title"]')?.textContent).toBe('Received in your trading account');
+    expect(gift.querySelector('[data-testid="money-act__amount"]')?.textContent).toMatch(/\+25(\.00)? USDC/);
+    expect(gift.querySelector('[data-testid="money-act__time"] time')?.getAttribute('datetime')).toBe(at);
+    expect(gift.querySelector('[data-testid="money-act__source"]')?.textContent).toContain('TEST');
+    const unread = render(read({ arrivals: null })).querySelector('[data-testid="money-source-note"][data-source="venue"]');
+    expect(unread?.textContent).toContain(
+      'Money sent to your trading account couldn’t be read from TEST venue right now, so none is listed.',
+    );
   });
 
   it('a venue with no deposit list says so, and a failed withdrawals read says none are listed, never an unexplained empty list', () => {
@@ -141,5 +222,26 @@ describe('Activity: venue withdrawals (#13167)', () => {
     const note = render(read({})).querySelector('[data-testid="money-source-note"][data-source="venue"]');
     expect(note?.textContent).not.toContain('publishes no list');
     expect(note?.textContent).not.toContain('couldn’t be read');
+  });
+});
+
+describe('Activity for someone with no partner account', () => {
+  // Catches: a sentence about a partner account the customer was never told of. It is only copy, so nothing else fails.
+  it('says nothing of a partner account in the empty pages or in the note under an unverified customer’s list', () => {
+    expect(render(read({})).body.textContent).not.toMatch(/partner account/i);
+    const recent = render(null, <RecentSourceActivity status={STATUS} hidden={false} count={5} />).body.textContent;
+    expect(recent).not.toMatch(/partner account/i);
+    const note = (code: string) =>
+      render(
+        null,
+        <SourceNote
+          kind="partner"
+          part={{ state: 'refused', code }}
+          words={{ reading: '', unread: '', off: null }}
+          onRetry={() => undefined}
+        />,
+      ).body.textContent;
+    expect(note('bank.capability_required')).toBe('');
+    expect(note('bank.capability_inactive')).toContain('Your partner account’s movements aren’t shown');
   });
 });

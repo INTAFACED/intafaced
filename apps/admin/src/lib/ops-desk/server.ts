@@ -1,7 +1,9 @@
 import 'server-only';
 import { replyAccepted, type ProcedureRecord } from '@intafaced/contracts/procedure';
 import { CONTRACT_PROCEDURES } from '@intafaced/contracts/procedure-registry';
-import { founderCall, type FounderCallContext, type FounderCallResult, partFrom } from '@/lib/desk';
+import { P2P_DISPUTES_CONTRACT_RULING, P2P_DISPUTES_GET } from '@intafaced/contracts/p2p-disputes-procedures';
+import { failureRefusal, founderCall, founderRecordCall, type FounderCallContext, type FounderCallResult, partFrom } from '@/lib/desk';
+import type { DisputeFile } from './dispute-ruling';
 import {
   BANK_CUSTOMER_BALANCES,
   BANK_CUSTOMER_ENTRIES,
@@ -14,18 +16,6 @@ import {
 } from './catalog';
 import { inputFor, readData } from './model';
 import type { DeskView, OpsDeskId, ReadData, ReadOutcome, ReadSpec } from './types';
-
-/**
- * Read a whole module desk as the signed-in founder.
- *
- * Every read is independent: one that is refused, down or unreadable is a failed part with its reason, and the rest
- * still load. Nothing is cached and nothing is summed or estimated here; the only thing this adds to a service answer
- * is the time the console finished reading it.
- *
- * Reads that name the same procedure with the same input (one answer shown as a facts block and a table, say) share ONE
- * call to the service. Each is still read, checked and counted on its own: one that cannot be read is a failed part while
- * its sibling shows.
- */
 
 const SERVICE: Readonly<Record<ReadSpec['module'], string>> = {
   identity: 'svc-identity',
@@ -61,7 +51,6 @@ function outcomeOf(spec: ReadSpec, result: FounderCallResult<ReadData>, asOf: st
 
 const RECORDS: ReadonlyMap<string, ProcedureRecord> = new Map(CONTRACT_PROCEDURES.map((r) => [r.name, r]));
 
-/** The answer parses by the read's record and passes every caller's checks on it (`accept`). A name with no record reads nothing. */
 function onRecord(recordName: string, raw: unknown): boolean {
   const record = RECORDS.get(recordName);
   if (record === undefined) return false;
@@ -90,20 +79,22 @@ export async function loadRead(ctx: FounderCallContext, spec: ReadSpec): Promise
   return (await loadGroup(ctx, [spec], new Date()))[0]!;
 }
 
-/** One transfer's full record, read on request (a click), because svc-bank writes a log line for every one it hands out. */
 export async function loadTransferDetail(ctx: FounderCallContext, id: string): Promise<ReadOutcome> {
   return loadRead(ctx, { ...PAY_TRANSFER_DETAIL, input: { id } });
 }
 
-/** One customer's balances, read on request (svc-bank logs the operator and the customer before it reads any figure). */
+export async function loadDisputeFile(ctx: FounderCallContext, tradeId: string): Promise<DisputeFile> {
+  const ruling = await founderRecordCall(ctx, P2P_DISPUTES_CONTRACT_RULING, { tradeId });
+  if (ruling.kind !== 'ok') return failureRefusal('svc-p2p', 'p2p', ruling);
+  const dispute = await founderRecordCall(ctx, P2P_DISPUTES_GET, { tradeId });
+  if (dispute.kind !== 'ok') return failureRefusal('svc-p2p', 'p2p', dispute);
+  return { ok: true, dispute: dispute.data, contract: ruling.data.contract };
+}
+
 export async function loadCustomerBalances(ctx: FounderCallContext, userId: string): Promise<ReadOutcome> {
   return loadRead(ctx, { ...BANK_CUSTOMER_BALANCES, input: { userId } });
 }
 
-/**
- * One page of the entries behind a customer's balance in one coin, with svc-bank's sum check. Both come from ONE call, so the
- * operator is logged once and the check belongs to the very answer the rows came from.
- */
 export async function loadCustomerEntries(
   ctx: FounderCallContext,
   userId: string,
@@ -122,17 +113,12 @@ export async function loadCustomerEntries(
   return { entries: entries!, check: check! };
 }
 
-/**
- * The next page of a list whose service gives a page marker, read on request. Only a read that names a `cursorKey` can be paged,
- * and the marker is passed to the service untouched: it is the service's to judge (a marker it did not issue is its refusal).
- */
 export async function loadPage(ctx: FounderCallContext, deskId: OpsDeskId, readId: string, cursor: string): Promise<ReadOutcome | null> {
   const spec = readSpecFor(deskId, readId);
   if (spec === undefined || spec.cursorKey === undefined) return null;
   return loadRead(ctx, { ...spec, input: { ...spec.input, cursor } });
 }
 
-/** Any set of reads, in parallel, one call per distinct procedure and input; keyed by read id. */
 export async function loadReads(
   ctx: FounderCallContext,
   specs: readonly ReadSpec[],
@@ -147,10 +133,6 @@ export async function loadReads(
   return Object.fromEntries(outcomes.map((o) => [o.id, o]));
 }
 
-/**
- * `sections`, when given, reads only those sections of the desk (the mining desk is the More modules desk's mining section).
- * `filter` is the page address's narrowing (`narrowDesk`): a read that names a filter it holds is read for that one thing.
- */
 export async function loadDesk(
   ctx: FounderCallContext,
   deskId: OpsDeskId,

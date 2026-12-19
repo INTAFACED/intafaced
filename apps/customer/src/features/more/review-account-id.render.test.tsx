@@ -3,14 +3,12 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-// TEST data only. The review before a request is sent (Support's send, reply, close, rate and attach, and the other rooms
-// that share it) never shows the account's internal id.
 const USER = '11111111-1111-4111-8111-111111111111';
 const { api, session } = vi.hoisted(() => ({ api: { canWrite: () => true }, session: {} }));
-vi.mock('../session', () => ({ useSession: () => ({ userId: USER, api, session }) }));
 
 import { useAction } from './common';
 import { useKitAction } from './volt-action';
+import { TestSessionProvider } from '../session';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -50,7 +48,13 @@ it.each([
       </>
     );
   }
-  await act(async () => root.render(<Room />));
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={{ userId: USER, api, session }}>
+        <Room />
+      </TestSessionProvider>,
+    ),
+  );
   await act(async () => host.querySelector('button')!.click());
   const text = document.body.textContent ?? '';
   expect(text).toContain('Cannot sign in');

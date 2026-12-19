@@ -14,12 +14,9 @@ import { createIdentityApprovalClient, unwiredApprovalConsumer } from './action-
 import { CommerceService } from './commerce/commerce-service.js';
 import { ReviewsService } from './reviews/reviews-service.js';
 import { createLedgerClient } from './ledger-client.js';
-import { createAffiliateAccrueClient } from './affiliate-accrue.js';
-import { createAffiliatePayoutClient } from './affiliate-payout.js';
 import { PerpProposalService } from './perp-proposal-service.js';
 import { marketReadyHonesty } from './ready-honesty.js';
 
-// §9 — register the TracerProvider before the first span is created.
 registerProcessHooks(
   startTelemetry({
     serviceName: env.SERVICE_NAME,
@@ -29,17 +26,6 @@ registerProcessHooks(
   }),
 );
 
-/**
- * svc-market — vendor lifecycle (Stages 1–3) + market.commerce listings and
- * one-time purchase with house commission (§8.7).
- *
- * Balances live in svc-ledger only. Commission bps is owner-gated: unset env
- * refuses createListing + purchase and empties the public catalogue rather
- * than inventing a rate (D26-P1-M1 / M2). Compose wires LEDGER_URL to
- * svc-ledger; MARKET_HOUSE_COMMISSION_BPS is owner-set on the host (see the
- * private records); compose pass-through, no in-code default.
- */
-
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
   ssl: env.DATABASE_SSL ? 'require' : false,
@@ -47,46 +33,43 @@ const sql = postgres(env.DATABASE_URL, {
   onnotice: () => undefined,
 });
 
-await sql`SELECT 1 FROM market.vendors LIMIT 1`.catch(() => {
-  throw new Error('market schema is missing — run migrations before starting svc-market');
+await sql`SELECT 1 FROM market.vendors LIMIT 1`.catch((cause) => {
+  throw new Error('market schema is missing — run migrations before starting svc-market', { cause });
 });
-await sql`SELECT 1 FROM market.vendor_slots LIMIT 1`.catch(() => {
-  throw new Error('market.vendor_slots is missing — run migrations before starting svc-market');
+await sql`SELECT 1 FROM market.vendor_slots LIMIT 1`.catch((cause) => {
+  throw new Error('market.vendor_slots is missing — run migrations before starting svc-market', { cause });
 });
-await sql`SELECT 1 FROM market.listings LIMIT 1`.catch(() => {
-  throw new Error('market.listings is missing — run migrations before starting svc-market');
+await sql`SELECT 1 FROM market.listings LIMIT 1`.catch((cause) => {
+  throw new Error('market.listings is missing — run migrations before starting svc-market', { cause });
 });
-await sql`SELECT 1 FROM market.purchases LIMIT 1`.catch(() => {
-  throw new Error('market.purchases is missing — run migrations before starting svc-market');
+await sql`SELECT 1 FROM market.purchases LIMIT 1`.catch((cause) => {
+  throw new Error('market.purchases is missing — run migrations before starting svc-market', { cause });
 });
-await sql`SELECT 1 FROM market.subscription_state LIMIT 1`.catch(() => {
-  throw new Error('market.subscription_state is missing — run migrations before starting svc-market');
+await sql`SELECT 1 FROM market.subscription_state LIMIT 1`.catch((cause) => {
+  throw new Error('market.subscription_state is missing — run migrations before starting svc-market', { cause });
 });
-await sql`SELECT 1 FROM market.perp_proposals LIMIT 1`.catch(() => {
-  throw new Error('market.perp_proposals is missing — run migrations before starting svc-market');
+await sql`SELECT 1 FROM market.perp_proposals LIMIT 1`.catch((cause) => {
+  throw new Error('market.perp_proposals is missing — run migrations before starting svc-market', { cause });
 });
-await sql`SELECT 1 FROM market.perp_proposal_status_events LIMIT 1`.catch(() => {
-  throw new Error('market.perp_proposal_status_events is missing — run migrations before starting svc-market');
+await sql`SELECT 1 FROM market.perp_proposal_status_events LIMIT 1`.catch((cause) => {
+  throw new Error('market.perp_proposal_status_events is missing — run migrations before starting svc-market', { cause });
 });
-await sql`SELECT 1 FROM market.listing_takedowns LIMIT 1`.catch(() => {
-  throw new Error('market.listing_takedowns is missing — run migrations before starting svc-market');
+await sql`SELECT 1 FROM market.listing_takedowns LIMIT 1`.catch((cause) => {
+  throw new Error('market.listing_takedowns is missing — run migrations before starting svc-market', { cause });
 });
-await sql`SELECT 1 FROM market.reviews LIMIT 1`.catch(() => {
-  throw new Error('market.reviews is missing — run migrations before starting svc-market');
+await sql`SELECT 1 FROM market.reviews LIMIT 1`.catch((cause) => {
+  throw new Error('market.reviews is missing — run migrations before starting svc-market', { cause });
 });
-await sql`SELECT 1 FROM market.listing_category_events LIMIT 1`.catch(() => {
-  throw new Error('market.listing_category_events is missing — run migrations before starting svc-market');
+await sql`SELECT 1 FROM market.listing_category_events LIMIT 1`.catch((cause) => {
+  throw new Error('market.listing_category_events is missing — run migrations before starting svc-market', { cause });
 });
 
-// Per-service keys (S2S v3): unset S2S_AUTH_MODE leaves every outgoing call on the shared secret alone.
 const s2s = s2sFromEnv(env, 'svc-market');
 const s2sKey = s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined;
 const vendors = new VendorService(sql, createStakeSource(env.TOKEN_URL, env.INTERNAL_SERVICE_SECRET, s2sKey));
 const ledger = createLedgerClient(env.LEDGER_URL, env.INTERNAL_SERVICE_SECRET, s2sKey);
 const commerce = new CommerceService(sql, vendors, ledger, {
   commissionBps: env.MARKET_HOUSE_COMMISSION_BPS ?? null,
-  affiliateAccrue: env.IDENTITY_URL ? createAffiliateAccrueClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey) : undefined,
-  affiliatePayout: env.IDENTITY_URL ? createAffiliatePayoutClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey) : undefined,
   hold: {
     on: env.MARKET_PURCHASE_HOLD === 'on',
     refundWindowSeconds: env.MARKET_REFUND_WINDOW_SECONDS ?? null,
@@ -100,9 +83,6 @@ const actionApprovals = env.IDENTITY_URL
   ? createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey)
   : unwiredApprovalConsumer();
 const reviews = new ReviewsService(sql);
-// Signals (J-copy-bots-otc-22): the owner's provider criteria and the provider's own fills in svc-trade. Blank criteria
-// refuse every publish; a blank TRADE_URL refuses the vetting (market.provider_record_unavailable).
-// The same record is a listing's performance (J-more-catalogue-02 #2); blank TRADE_URL: unreported.
 const trackRecord = env.TRADE_URL ? createTrackRecordClient(env.TRADE_URL, env.INTERNAL_SERVICE_SECRET, s2sKey) : null;
 const signals = new SignalPublisher({
   sql,
@@ -137,10 +117,6 @@ await app.register(fastifyTRPCPlugin, {
   } satisfies FastifyTRPCPluginOptions<MarketRouter>['trpcOptions'],
 });
 
-// The release sweep: held purchases whose refund window ended are released to the seller, and an outcome a crash left
-// claimed is posted again under its own key. Blank owner value: none runs, and no new purchase is held
-// (market.release_sweep_unset).
-// A tick that finds the last sweep still running skips, so slow sweeps never overlap.
 let sweeping = false;
 const releaseSweep = env.MARKET_RELEASE_SWEEP_SECONDS
   ? setInterval(() => {

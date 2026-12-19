@@ -3,7 +3,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// Paths from the package root, where vitest runs.
 const PROTOCOL = 'src/features/protocol';
 
 const sweepRoutes = (): string[] =>
@@ -19,16 +18,11 @@ const sweepRoutes = (): string[] =>
     ),
   );
 
-/** Every stylesheet of the protocol rooms, the wallet's among them. */
 const sheets = (dir = PROTOCOL): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? sheets(join(dir, e.name)) : e.name.endsWith('.css') ? [join(dir, e.name)] : [],
   );
 
-/**
- * The names the desk’s kit replaced: `--color-*`, `--font-sans`, `--text-*`, `--spacing-*`, and the `--if-*`
- * names for colour, text size, line height, font and radius. The `--if-space-*` steps and motion names stay.
- */
 const OLD_NAME =
   /--(?:color-[\w-]+|font-sans|text-\d+|spacing-[\w-]+|if-(?:text|leading|weight|font|r|lime|line|fg|bg|panel|field|hover|raised|accent|warn|error|up|down|scrim|focus|grid|overlay|on|pill|popover|menu|tooltip)[\w-]*)\b/;
 

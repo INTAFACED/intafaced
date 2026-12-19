@@ -5,7 +5,6 @@ import { downloadCsv } from '@/lib/ops-desk/csv-browser';
 import { venueCostsCsv, venueCostsFilename, type CostLineView } from '@/lib/venue-economics/model';
 import '../desk.css';
 
-/** The month's cost lines, every version, built in the browser from what the page already read. Nothing is fetched again. */
 export function ExportCostsCsv({ period, asOf, lines }: { period: string; asOf: string; lines: readonly CostLineView[] }) {
   const [failed, setFailed] = useState(false);
   return (

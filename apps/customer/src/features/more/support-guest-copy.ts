@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// English source only. A request from someone with no account (SP-tickets-01, J-support-public-03).
 export const guestCopy = defineCopy('support-guest', {
   intro: 'You are not signed in. Leave your email address and we send you a link; your request is opened when you use it.',
   emailField: 'Your email address',

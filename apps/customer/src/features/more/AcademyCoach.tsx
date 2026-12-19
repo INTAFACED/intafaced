@@ -10,10 +10,8 @@ import { AGENTS_ROUTES_LIST } from '@intafaced/contracts/agents-routes-procedure
 import { AGENTS_COACH_RUN_SESSION } from '@intafaced/contracts/agents-coach-procedures';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 
-/** The Coach's routing task (svc-agents `COACH_TASK`): its published price is the cost line shown before asking. */
 const COACH_TASK = 'coach.answer';
 
-/** The Coach's answer, as its record reads it; a refusal the door sends as an error is shown by its code the same way. */
 type CoachResult = ProcedureOutput<typeof AGENTS_COACH_RUN_SESSION> | { status: 'refused'; code: string };
 
 type CopyKey =
@@ -33,7 +31,6 @@ type CopyKey =
   | 'scopeUnset'
   | 'personOnly'
   | 'unknownRefusal';
-/** Every typed refusal the Coach run can answer with, in words. An unknown code still shows itself as the reference. */
 const REFUSALS: Readonly<Record<string, { title: CopyKey; body?: CopyKey }>> = {
   'agents.advice_forbidden': { title: 'advice', body: 'adviceBody' },
   'agents.positions_not_decided': { title: 'positions', body: 'positionsBody' },
@@ -48,10 +45,6 @@ const REFUSALS: Readonly<Record<string, { title: CopyKey; body?: CopyKey }>> = {
   'agents.execute_person_only': { title: 'personOnly' },
 };
 
-/**
- * The request id is the person's business key for this exact question on this lesson: asking the same thing again,
- * or re-checking after a lost reply, looks up the stored answer instead of running and billing a second time.
- */
 async function requestIdFor(lessonSlug: string | undefined, question: string): Promise<string> {
   const bytes = new TextEncoder().encode(`${lessonSlug ?? ''}\n${question.trim()}`);
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
@@ -65,11 +58,6 @@ type Asked =
   | { kind: 'uncertain'; question: string }
   | { kind: 'error'; code?: string };
 
-/**
- * The Academy Coach (J-agents-17): answers from curriculum lessons only, cites them as lesson links, and says "not
- * covered" with no citation when no lesson matches. Its cost line shows before sending; an engine that is not live
- * marks every figure TEST.
- */
 export function AcademyCoach({ lessonSlug }: { lessonSlug?: string }) {
   const api = useApi();
   const { userId } = useSession();
@@ -93,7 +81,6 @@ export function AcademyCoach({ lessonSlug }: { lessonSlug?: string }) {
       const requestId = await requestIdFor(lessonSlug, text);
       res = await api.call(AGENTS_COACH_RUN_SESSION, { question: text, requestId, ...(lessonSlug ? { lessonSlug } : {}) });
     } catch {
-      // The question may or may not have reached the Coach: re-checking resends the same request id.
       setAsked({ kind: 'uncertain', question: text });
       return;
     }
@@ -137,13 +124,13 @@ export function AcademyCoach({ lessonSlug }: { lessonSlug?: string }) {
               <Copy k="costInput" />
             </dt>
             <dd>
-              <Figure size="body" parts={parts(route.inputPerMillion, route.assetId)} test={route.engine !== 'live'} />
+              <Figure size="body" parts={parts(route.inputPerMillion, route.assetId)} />
             </dd>
             <dt>
               <Copy k="costOutput" />
             </dt>
             <dd>
-              <Figure size="body" parts={parts(route.outputPerMillion, route.assetId)} test={route.engine !== 'live'} />
+              <Figure size="body" parts={parts(route.outputPerMillion, route.assetId)} />
             </dd>
             <dd className="lt-hint">
               <Copy k="costTokens" params={{ tokens: route.maxOutputTokens }} />
@@ -219,7 +206,6 @@ function CoachAnswer({
   parts: (value: string, asset: string) => readonly FigurePart[];
 }) {
   const { t, Copy } = copy.useCopy();
-  const test = result.engine !== 'live';
   return (
     <section className="lt-stack" aria-label={t('answerTitle')} data-coach="answered" data-engine={result.engine}>
       <h4>
@@ -230,9 +216,11 @@ function CoachAnswer({
           <Copy k="answerReplayed" />
         </p>
       )}
-      <p lang="und" data-coach-answer="">
-        {result.answer}
-      </p>
+      {result.engine !== 'sandbox' && (
+        <p lang="und" data-coach-answer="">
+          {result.answer}
+        </p>
+      )}
       <h5>
         <Copy k="citationsTitle" />
       </h5>
@@ -255,7 +243,7 @@ function CoachAnswer({
       )}
       {result.charge.state === 'settled' ? (
         <p data-testid="coach-billed">
-          <Copy k="billed" />: <Figure size="body" parts={parts(result.charge.billedAmount, result.assetId)} test={test} />
+          <Copy k="billed" />: <Figure size="body" parts={parts(result.charge.billedAmount, result.assetId)} />
         </p>
       ) : (
         <RefusalBox refusal={{ variant: 'account-hold', title: t('billed'), body: t('unpaid'), reference: result.charge.code }} />

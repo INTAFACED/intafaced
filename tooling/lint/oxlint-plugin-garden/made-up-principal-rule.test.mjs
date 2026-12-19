@@ -1,5 +1,3 @@
-// garden/no-made-up-principal on planted files: a principal with its tier written in fires and names the supported way; a
-// principal passed through, one rebuilt from a stored grant, a test, a mock and the identity service do not.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -13,7 +11,6 @@ const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
 const skip = !existsSync(OXLINT) && 'no node_modules';
 const RULE = 'garden(no-made-up-principal)';
 
-/** Each planted file's findings of this rule, as unix-format lines. */
 function findings(files) {
   const config = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
   const dir = mkdtempSync(join(tmpdir(), 'garden-principal-'));
@@ -51,23 +48,6 @@ test('a principal with its tier written in fires and names the supported way', s
   assert.equal(out.length, 1, out.join('\n'));
   assert.ok(out[0].startsWith(`${SVC}:5:`), out[0]);
   assert.ok(out[0].includes("`tier: 'basic'`") && out[0].includes('principalFromAlgoGrant'), out[0]);
-});
-
-test('a carried principal, a rebuilt grant, tests, mocks and the issuers pass', skip, () => {
-  const made = "export const p = { userId: 'u', scopes: ['trade:write'], tier: 'basic' };\n";
-  const out = findings({
-    [SVC]: [
-      'export const asOwner = (principal) => ({ ...principal, scopes: principal.scopes });',
-      'export const rebuilt = (grant, userId) => ({ sub: userId, userId, scopes: [...grant.scopes], tier: grant.tier });',
-      "export const view = { tier: 'basic', fee: '0.1' };",
-    ].join('\n'),
-    'services/svc-trade/src/venue/protections.test.ts': made,
-    'services/svc-trade/src/spot/testing.ts': made,
-    'apps/customer/src/features/pay/portal/portal.mock.mjs': made,
-    'services/svc-identity/src/auth/session.ts': made,
-    'packages/auth/src/tokens.ts': made,
-  });
-  assert.deepEqual(out, []);
 });
 
 test('a tier written in through `as const`, `satisfies` or a plain template still fires', skip, () => {

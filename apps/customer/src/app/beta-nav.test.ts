@@ -1,14 +1,14 @@
-// The beta's moves in code: with the beta switch on, no button or code-driven move lands on a room the beta hides; it lands
-// on the nearest room the beta shows (beta-volt.ts betaShownHref). Links are beta-links.test.ts's.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { betaHides, betaRoomList, betaShownHref, setBetaAccess, type BetaAccess, type BetaRooms } from './beta-volt';
+import { APP_LINKS, appMenuLinks } from './app-links';
 import { leaveTo, navigate } from './location';
-import { MOBILE_DOOR_ORDER, tabSpecs, type TabSpec } from './menus';
-import { findRoom, rooms } from './navigation';
+import { findRoom, opensInPlace, rooms } from './navigation';
 import betaScreens from './beta-screens.json';
 import { visibleSections, type Tile } from '../features/more/screen/tiles';
+import { moreCopy } from '../features/more/screen/copy';
+import { betaAddressRedirect } from './feature-registry';
 
 const list: BetaRooms = betaRoomList(betaScreens.rooms, rooms);
 const root = join(__dirname, '..');
@@ -17,10 +17,6 @@ const files = (readdirSync(root, { recursive: true }) as string[])
   .map((file) => join(root, file));
 const at = (file: string, index: number) => `${file.slice(file.indexOf('/src/') + 1)}:${index + 1}`;
 
-/**
- * Every app path written at the start of a navigate() or leaveTo() call: a quoted string, or a template literal's text up
- * to its first `${…}`, which counts as one path segment when it follows a `/` and as the end of the path otherwise.
- */
 const targets = files.flatMap((file) =>
   readFileSync(file, 'utf8')
     .split('\n')
@@ -52,7 +48,6 @@ const roomOf = (href: string) => href.split(/[?#]/)[0]!;
 describe("the beta's moves in code", () => {
   it('reads the navigate() targets', () => {
     expect(targets.length).toBeGreaterThan(40);
-    // A Web3 Back button goes to /dex, a room the beta can hide.
     expect(targets.some(({ href }) => href === '/dex')).toBe(true);
   });
 
@@ -126,61 +121,49 @@ describe('the wallet section tabs, which move in code', () => {
   });
 });
 
-/** Desktop menu hrefs (door links and dropdown rows) missing from the phone bottom bar and More tiles at the exact same path. */
-function desktopOnlyHrefs(
-  tabs: readonly TabSpec[],
-  tiles: readonly Pick<Tile, 'href'>[] = visibleSections().flatMap((group) => group.tiles),
-): string[] {
-  const phoneHrefs = new Set([
-    ...MOBILE_DOOR_ORDER.flatMap((door) => {
-      const tab = tabs.find((candidate) => candidate.door === door);
-      return tab ? [tab.href] : [];
-    }),
-    ...tiles.map((tile) => tile.href),
-  ]);
-  const desktopHrefs = [...new Set(tabs.flatMap((tab) => [tab.href, ...tab.items.map((item) => item.href)]))];
-  return desktopHrefs.filter((href) => !phoneHrefs.has(href));
-}
+describe("More on the beta: the redesign's account page (#14542); Learn is a part of Help (issue 15059)", () => {
+  it('offers the account overview as the first tile a person looking for it meets, and opens it and the Learn address', () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', list);
+    setBetaAccess({});
+    const tiles = visibleSections().flatMap((group) => group.tiles);
+    const named = (tile: Tile) => `${moreCopy.t(tile.title)} ${tile.line ? moreCopy.t(tile.line) : ''}`;
+    const first = (words: RegExp) => tiles.find((tile) => words.test(named(tile)))?.href;
+    expect(opensInPlace('/learn')).toBe('/help?at=learn');
+    expect(first(/^Account$|Your account|Investing/)).toBe('/money?at=trading');
+    for (const href of ['/learn', '/academy/some-lesson', '/account/investing']) expect(betaAddressRedirect(href), href).toBeUndefined();
+  });
+});
 
-describe('desktop menus vs phone navigation on the beta (#12372)', () => {
+describe("the app's four places on the beta, the same on the laptop bar and the phone tab bar (#12372)", () => {
   const ACCESS_PROFILES: ReadonlyArray<readonly [string, Partial<BetaAccess>]> = [
     ['personal', {}],
     ['venue', { venue: true }],
     ['all access', { business: true, venue: true, staking: true, vaults: true }],
   ];
 
-  it('reaches every desktop tabSpecs href (simple and pro) from the phone bottom bar or More tiles at the same path', () => {
+  it('opens a room the beta shows from each of the four places and Help, for every account', () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', list);
     for (const [label, access] of ACCESS_PROFILES) {
       setBetaAccess(access);
-      for (const mode of ['simple', 'pro'] as const) {
-        for (const signedIn of [true, false]) {
-          const tabs = tabSpecs(mode, signedIn);
-          expect(tabs.length, `${label} ${mode} signedIn=${signedIn}`).toBeGreaterThan(0);
-          expect(desktopOnlyHrefs(tabs), `${label} ${mode} signedIn=${signedIn}`).toEqual([]);
-        }
-      }
+      expect(
+        appMenuLinks().filter((href) => betaHides(href, list)),
+        label,
+      ).toEqual([]);
     }
+    expect(betaHides(APP_LINKS.home, list)).toBe(false);
+    expect(betaHides(APP_LINKS.trade, list)).toBe(false);
+    expect(betaHides(APP_LINKS.money, list)).toBe(false);
+    expect(betaHides(APP_LINKS.account, list)).toBe(false);
   });
 
-  it('fails on a planted desktop-only item, a desktop/phone path mismatch, or a dropped More tile', () => {
-    vi.stubGlobal('__BETA_VOLT_ROOMS__', list);
-    const tabs = tabSpecs('simple', true);
-    const tiles = visibleSections().flatMap((group) => group.tiles);
-
-    const withDesktopOnly = tabs.map((tab) =>
-      tab.door === 'Trade' ? { ...tab, items: [...tab.items, { id: 'planted', href: '/trade/planted', icon: 'markets' as const }] } : tab,
-    );
-    expect(desktopOnlyHrefs(withDesktopOnly, tiles)).toEqual(['/trade/planted']);
-
-    const withPathMismatch = tabs.map((tab) =>
-      tab.door === 'Trade'
-        ? { ...tab, items: tab.items.map((item) => (item.id === 'orders' ? { ...item, href: '/money/activity?tab=orders' } : item)) }
-        : tab,
-    );
-    expect(desktopOnlyHrefs(withPathMismatch, tiles)).toEqual(['/money/activity?tab=orders']);
-
-    const withoutPnl = tiles.filter((tile) => tile.href !== '/money/pnl');
-    expect(desktopOnlyHrefs(tabs, withoutPnl)).toEqual(['/money/pnl']);
+  it('fails on a planted place the beta hides', () => {
+    const made: BetaRooms = [
+      ['/home', true],
+      ['/trade/futures', true],
+      ['/money', false],
+      ['/uc/account', true],
+      ['/help', true],
+    ];
+    expect(appMenuLinks().filter((href) => betaHides(href, made))).toEqual(['/money']);
   });
 });

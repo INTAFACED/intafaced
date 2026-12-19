@@ -1,4 +1,3 @@
-/** Minimal ABI for ConstantProductPool + PoolFactory (build calldata only). */
 export const poolAbi = [
   {
     type: 'function',

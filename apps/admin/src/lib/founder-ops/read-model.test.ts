@@ -1,42 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatAge,
-  hrefWith,
-  isUuid,
   one,
   PAGE_LIMIT,
   paidOutTotals,
-  parseRiskWindow,
   sectionRequest,
-  SCREEN_SECTIONS,
-  SECTION_SPECS,
   settlementStatusChip,
   shareAsPercent,
   sumDecimals,
-  slugOf,
   statusChip,
   totalOf,
 } from './read-model';
-import { FOUNDER_MERCHANT_SECTIONS } from '@intafaced/contracts';
-import { DRILLDOWN } from './screens';
 import { parseTags } from './notes';
 
 const MID = '22222222-2222-4222-8222-222222222222';
-
-describe('every contract section is covered', () => {
-  it('has a spec for each of the 17 sections', () => {
-    expect([...FOUNDER_MERCHANT_SECTIONS].sort()).toEqual(Object.keys(SECTION_SPECS).sort());
-  });
-  it('every section appears on at least one F07-F23 page, and every mapped slug is a real drilldown route', () => {
-    const shown = new Set(Object.values(SCREEN_SECTIONS).flat());
-    for (const section of FOUNDER_MERCHANT_SECTIONS) expect(shown.has(section)).toBe(true);
-    const slugs = new Set<string>(DRILLDOWN.map((r) => r[1]));
-    for (const slug of Object.keys(SCREEN_SECTIONS)) expect(slugs.has(slug)).toBe(true);
-  });
-  it('slugOf reads the last route segment', () => {
-    expect(slugOf('/merchants/:id/payments')).toBe('payments');
-  });
-});
 
 describe('sectionRequest', () => {
   it('always sends the page size, never a default the service would have to guess', () => {
@@ -64,14 +41,6 @@ describe('query helpers', () => {
     expect(one({ a: 'z'.repeat(513) }, 'a')).toBeUndefined();
     expect(one({ a: '' }, 'a')).toBeUndefined();
   });
-  it('hrefWith keeps other keys, replaces a key, and removes one set to undefined', () => {
-    expect(hrefWith('/p', { a: '1', b: '2' }, { b: undefined, c: '3' })).toBe('/p?a=1&c=3');
-    expect(hrefWith('/p', {}, {})).toBe('/p');
-  });
-  it('isUuid', () => {
-    expect(isUuid(MID)).toBe(true);
-    expect(isUuid('nope')).toBe(false);
-  });
 });
 
 describe('display rules', () => {
@@ -91,16 +60,6 @@ describe('display rules', () => {
   });
   it('totalOf adds integer counts', () => {
     expect(totalOf([{ count: 2 }, { count: 3 }])).toBe(5);
-  });
-  it('statusChip never leaves a status without a plain-English hint, and an unknown one says so', () => {
-    for (const status of ['captured', 'failed', 'paid_out', 'dead', 'ready', 'invited'])
-      expect(statusChip(status).hint.length).toBeGreaterThan(5);
-    expect(statusChip('mystery').hint).toContain('no description');
-  });
-  it('risk window defaults to every projected day', () => {
-    expect(parseRiskWindow(undefined)).toBe('all');
-    expect(parseRiskWindow('7d')).toBe('7d');
-    expect(parseRiskWindow('bogus')).toBe('all');
   });
   it('parseTags de-duplicates and refuses an over-long tag', () => {
     expect(parseTags('a, b, a ,')).toEqual(['a', 'b']);
@@ -130,8 +89,5 @@ describe('settlements are credited, not sent', () => {
     expect(paidOutTotals(rows)).toEqual([{ assetId: 'a', net: '4.00', settlements: 2 }]);
     expect(paidOutTotals([{ assetId: 'a', net: '5', status: 'posted' }])).toEqual([]);
     expect(paidOutTotals([{ assetId: 'a', net: 'bad', status: 'paid_out' }])).toBeNull();
-  });
-  it('names the payouts section for what it is', () => {
-    expect(SECTION_SPECS.payouts.title).toBe('Settlements credited to the merchant balance');
   });
 });

@@ -1,8 +1,3 @@
-/**
- * The answer schemas of `trade.rfq.board`, `trade.algo.list`, `trade.algo.policy`, `trade.options.policy` and `trade.options.catalogue`: each names
- * every key its handler answers with (`answerKeys`) and checks no more than the handler's own type, so a reply leaves
- * exactly as it did before the schema was added.
- */
 import { answerKeys } from '../answer-keys.js';
 import type { AlgoPolicySummary } from '../algo/algo-policy.js';
 import type { RfqBoard } from '../otc/rfq-board.js';

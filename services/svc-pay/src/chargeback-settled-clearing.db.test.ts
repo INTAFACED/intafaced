@@ -24,13 +24,6 @@ import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { RailRegistry } from './rails/registry.js';
 import { signPayload } from './rails/webhook-signature.js';
 
-/**
- * Clearing is pooled per merchant. A chargeback's `fromClearing` leg must never
- * take more than what is still in clearing for the disputed payment itself (0 once
- * settled), or it debits other unsettled payments' clearing and breaks their
- * settlement posts.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -103,8 +96,9 @@ describe('chargeback fromClearing is capped at what the disputed payment still h
       getTxByKey: (key) => ledger.getTxByKey(key),
     };
     store = new PostgresDisputeCaseStore(sql);
-    card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
+    card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300, now: () => new Date('2026-06-01T00:00:00.000Z') });
     pay = new PayService(sql, payLedgerOver(wrappedLedger), new RailRegistry([card]), {
+      now: () => new Date('2026-06-01T00:00:00.000Z'),
       payoutDestinations: memoryPayoutDestinations(),
       linkDefaultTtlDays: 30,
       linkMaxTtlDays: 365,
@@ -121,7 +115,7 @@ describe('chargeback fromClearing is capped at what the disputed payment still h
 
   function signed(payload: Record<string, unknown>) {
     const body = JSON.stringify(payload);
-    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const timestamp = Math.floor(Date.parse('2026-06-01T00:00:00.000Z') / 1000).toString();
     return {
       headers: { 'x-sandbox-signature': signPayload(SECRET, timestamp, body), 'x-sandbox-timestamp': timestamp },
       body,
@@ -164,8 +158,8 @@ describe('chargeback fromClearing is capped at what the disputed payment still h
     merchantId,
     window,
     assetId: 'USDT',
-    from: new Date(Date.now() - 24 * 3600_000),
-    to: new Date(Date.now() + 24 * 3600_000),
+    from: new Date(0),
+    to: new Date('2099-01-01T00:00:00Z'),
   });
 
   it('a chargeback on settled P1 (100) leaves captured P2 (50) in clearing so P2 settles cleanly', async () => {
@@ -183,7 +177,6 @@ describe('chargeback fromClearing is capped at what the disputed payment still h
 
     await deliver(p1, 'dispute.opened', 'dp-settled-1', 'evt-settled-1', '100');
 
-    // P1 is settled, so its clearing share is 0: clearing must still hold P2's full 50.
     expect(await clearingOf(merchant.id)).toBe('50');
     expect(await proceedsOf(merchant.id)).toBe('0');
 
@@ -236,7 +229,6 @@ describe('chargeback fromClearing is capped at what the disputed payment still h
     await pay.settleWindow(wideWindow('w-op-p1', merchant.id));
     const p2 = await captureCard(merchant.id, '50');
 
-    // Operator route marks disputed before calling openChargeback.
     await pay.markDisputed(p1.id, { disputeId: 'dp-op-1' });
     expect((await pay.getPayment(p1.id)).status).toBe('disputed');
 
@@ -272,7 +264,6 @@ describe('chargeback fromClearing is capped at what the disputed payment still h
 
     await deliver(p1, 'dispute.opened', 'dp-ref-1', 'evt-ref-1', '100');
 
-    // P1 only had 40 left in clearing; the remaining 60 comes from proceeds, leaving P2's 50 intact.
     expect(await clearingOf(merchant.id)).toBe('50');
     expect(await proceedsOf(merchant.id)).toBe('40');
 
@@ -297,7 +288,6 @@ describe('chargeback fromClearing is capped at what the disputed payment still h
     expect(await clearingOf(merchant.id)).toBe('90');
 
     await deliver(p1, 'dispute.opened', 'dp-multi-2', 'evt-multi-2', '60');
-    // P1 only had 40 left in clearing; the other 20 comes from proceeds, leaving P2's 50 untouched.
     expect(await clearingOf(merchant.id)).toBe('50');
     expect(await proceedsOf(merchant.id)).toBe('80');
 
@@ -316,7 +306,6 @@ describe('chargeback fromClearing is capped at what the disputed payment still h
     lostSettlementReply = true;
     await expect(pay.settleWindow(wideWindow('w-lost-p1', merchant.id))).rejects.toThrow(/lost reply/);
     lostSettlementReply = false;
-    // P1's settlement already moved 100 from clearing to proceeds on the ledger, though no `settled` event committed yet.
     expect(await clearingOf(merchant.id)).toBe('0');
     expect(await proceedsOf(merchant.id)).toBe('100');
 
@@ -388,17 +377,14 @@ describe('chargeback fromClearing is capped at what the disputed payment still h
     const p2 = await captureCard(merchant.id, '100');
     expect(await clearingOf(merchant.id)).toBe('200');
 
-    // Operator-route openChargeback leaves P1 in `captured` while its ledger post takes >1s (default Postgres deadlock_timeout)
-    // and settlement concurrently runs for the merchant (P1 + undisputed P2).
     let settlePromise: ReturnType<PayService['settleWindow']> | undefined;
     beforeOpeningPost = async () => {
       settlePromise = pay.settleWindow(wideWindow('w-race-slow', merchant.id));
-      for (let i = 0; i < 40; i += 1) {
+      for (let i = 0; i < 2_000; i += 1) {
         const waiting = await sql`
           SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
         `;
         if (Number(waiting[0]?.n ?? 0) > 0) break;
-        await sql`SELECT pg_sleep(0.05)`;
       }
       await sql`SELECT pg_sleep(1.2)`;
     };
@@ -429,7 +415,6 @@ describe('chargeback fromClearing is capped at what the disputed payment still h
     const p2 = await captureCard(merchant.id, '50');
     expect(await clearingOf(merchant.id)).toBe('150');
 
-    // Simulate a crash after the opening debit booked on the ledger but before `chargeback.ledger_effect` committed.
     const disputeId = 'dp-booked-no-effect';
     await sql`
       INSERT INTO pay.payment_events (payment_id, event, payload)
@@ -502,7 +487,6 @@ describe('chargeback fromClearing is capped at what the disputed payment still h
     await pay.settleWindow(wideWindow('w-stale-p1', merchant.id));
     const p2 = await captureCard(merchant.id, '50');
 
-    // Simulate a pre-existing unbooked plan whose fromClearing was planned before P1 settled.
     await sql`
       INSERT INTO pay.payment_events (payment_id, event, payload)
       VALUES (

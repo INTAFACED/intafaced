@@ -14,15 +14,6 @@ import {
 } from '@/lib/oauth-ops/model';
 import './desk.css';
 
-/**
- * OAUTH APP APPROVAL.
- *
- * Third-party apps registered through `/developers/apps`. An app that is not approved reaches only its developer's own
- * account; approving it opens it to every customer who chooses to allow it. Suspending ends every live token of the app.
- * Everything shown is svc-identity's own answer with the time it was read; the logo is printed as an address and never
- * loaded here, so an outside developer cannot make this console fetch from a server they run.
- */
-
 const STATUS_LABEL: Readonly<Record<OAuthReviewStatus, string>> = {
   pending: 'Waiting for a decision',
   approved: 'Approved',
@@ -63,7 +54,6 @@ function ReviewForm({
     const next = await postReview({ appId: app.id, decision, reason: reason.trim() });
     setReply(next);
     setBusy(false);
-    // A definite refusal can be fixed and sent again; a success or an unknown outcome is read from the queue first.
     if (!next.ok && next.refusal.changed === 'no') sent.current = false;
     if (next.ok) onDone(next.status);
   }
@@ -135,7 +125,7 @@ function ReviewForm({
   );
 }
 
-export function AppCard({ app, onChanged }: { app: OAuthQueueApp; onChanged: (app: OAuthQueueApp, status: OAuthReviewStatus) => void }) {
+function AppCard({ app, onChanged }: { app: OAuthQueueApp; onChanged: (app: OAuthQueueApp, status: OAuthReviewStatus) => void }) {
   const [open, setOpen] = useState<OAuthDecision | null>(null);
   return (
     <article className="dk-stack" data-testid="oauth-app" aria-label={app.name}>
@@ -197,7 +187,7 @@ export function AppCard({ app, onChanged }: { app: OAuthQueueApp; onChanged: (ap
   );
 }
 
-export interface OAuthAppsDeskViewProps {
+interface OAuthAppsDeskViewProps {
   readonly view: OAuthQueueDeskView | null;
   readonly status: OAuthReviewStatus;
   readonly loading: boolean;
@@ -207,7 +197,7 @@ export interface OAuthAppsDeskViewProps {
   readonly onStatus: (status: OAuthReviewStatus) => void;
 }
 
-export function OAuthAppsDeskView({ view, status, loading, notice, onRefresh, onChanged, onStatus }: OAuthAppsDeskViewProps) {
+function OAuthAppsDeskView({ view, status, loading, notice, onRefresh, onChanged, onStatus }: OAuthAppsDeskViewProps) {
   const apps = view && view.apps.kind === 'ok' ? view.apps.data : null;
   return (
     <div className="dk" data-testid="oauth-apps-desk">

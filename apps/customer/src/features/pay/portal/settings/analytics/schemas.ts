@@ -8,9 +8,6 @@ import {
   feesSchema,
 } from '@intafaced/contracts/customer-pay-portal-settings-analytics-schemas';
 
-// mirrors origin/feat/pay-portal-be-profile-analytics:packages/contracts/src/merchant-portal.ts; import from @intafaced/contracts after merge
-// Parsed tolerantly: unknown keys are ignored.
-
 export type VolumePoint = z.infer<typeof volumePointSchema>;
 export type VolumePage = z.infer<typeof volumeSchema>;
 

@@ -1,7 +1,8 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<header data-testid="tb" class="tb" data-obscures="top">
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<header class="app-topbar-l" data-obscures="top">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
 <svg data-slot="brand-lockup" data-layout="horizontal" viewBox="0 0 6310.5 1000" width="151.45" height="24" fill="currentColor" focusable="false" aria-hidden="true">
@@ -12,83 +13,52 @@
 </svg>
 </span>
 </a>
-<nav data-testid="tb-nav" class="tb-nav" aria-label="Main navigation">
-<ul>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/home">Home</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/money" aria-expanded="false">Money<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/trade" aria-expanded="false">Trade<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/pay" aria-expanded="false">Pay<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-<li data-testid="tb-item" class="tb-item ">
-<a data-testid="tb-tab" class="tb-tab" href="/more" aria-current="page" aria-expanded="false">More<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down tb-chev" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</a>
-</li>
-</ul>
+<nav aria-label="Main navigation">
+<a href="/home">Home</a>
+<a href="/trade">Trade</a>
+<a href="/money">Money</a>
+<a href="/uc/account" aria-current="page">Account</a>
+<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
-<div data-testid="tb-right" class="tb-right">
-<nav class="web3-switch max-[1280px]:hidden" aria-label="Switch between the Exchange and Web3">
-<a href="/support" aria-current="page">Exchange</a>
-<a href="/dex">Web3</a>
-</nav>
-<div class="tb-search ">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true" focusable="false">
-<path d="m21 21-4.34-4.34">
-</path>
-<circle cx="11" cy="11" r="8">
-</circle>
-</svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
-<kbd aria-hidden="true">Ctrl K</kbd>
-</div>
-<span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
-<button type="button" aria-pressed="true">Simple</button>
-<button type="button" aria-pressed="false">Pro</button>
-</div>
+<span class="app-topbar-l__space">
 </span>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search markets and screens" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search markets and screens</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
+</div>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
 <path d="M10.268 21a2 2 0 0 0 3.464 0">
 </path>
 <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
 </path>
 </svg>
+<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
+</span>
 </button>
 <div class="tb-account">
-<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
-<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
-</path>
-<circle cx="12" cy="7" r="4">
-</circle>
-</svg>
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
+<span aria-hidden="true">TE</span>
 </button>
 </div>
-</div>
 </header>
-<main id="main" tabindex="-1">
+<header class="app-topbar-p" data-obscures="top">
+<a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+</path>
+</svg>
+</a>
+<h1 class="app-title">Support</h1>
+</header>
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
 <div class="desk-room">
 <div lang="en" class="more-density">
 <div class="support-room">
@@ -118,21 +88,542 @@
 <p class="lt-hint">Search the answers we have published. Most questions about signing in, orders and security are covered here.</p>
 <form class="lt-field-row" role="search">
 <div class="lt-field">
-<label for="_r_3_">Search help</label>
-<input maxlength="200" id="_r_3_" data-slot="input" value="">
+<label for="_r_2_">Search help</label>
+<input maxlength="200" id="_r_2_" data-slot="input" value="">
 </div>
 <button type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Search</button>
 </form>
-<div lang="und">
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+<div class="lt-actions" role="group" aria-label="Topics">
+<button aria-pressed="true" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">All topics <span aria-hidden="true">25</span>
+</button>
+<button aria-pressed="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Account and sign-in <span aria-hidden="true">1</span>
+</button>
+<button aria-pressed="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Security <span aria-hidden="true">5</span>
+</button>
+<button aria-pressed="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Trading and orders <span aria-hidden="true">3</span>
+</button>
+<button aria-pressed="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Deposits and withdrawals <span aria-hidden="true">5</span>
+</button>
+<button aria-pressed="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">General <span aria-hidden="true">11</span>
+</button>
 </div>
+<p class="lt-hint" role="status">25 articles</p>
+<div class="lt-stack" data-testid="support-articles">
+<details>
+<summary lang="en">Deposit to your trading account</summary>
+<p lang="en">Orders draw from your trading account. You move money into it from your own wallet, and your wallet signs every move. INTAFACED never holds it.
+
+Open Money and press Deposit. Check that it goes from your wallet to your trading account.
+
+Type the amount and read the lines under it. The smallest deposit and the venue’s terms are shown there. Anything under the minimum is not credited by the venue, so check it first.
+
+Press Deposit and sign in your wallet. The sheet shows when your wallet sent it and when the venue credited it.
+
+INTAFACED adds no fee to a deposit. Your wallet may pay the network’s own fee, and it shows that before you sign.
+
+Every balance shows the time it was read. If the venue has credited a deposit and your balance does not show it, send us a request with the time you signed.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-deposit-trading">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
 </div>
+</details>
+<details>
+<summary lang="en">Withdraw to your wallet</summary>
+<p lang="en">A withdrawal moves money from your trading account back to your own wallet. You sign it, and nobody else can.
+
+Open Money and press Withdraw. Check the address it goes to.
+
+Type the amount. Money held by open orders or positions cannot leave until you cancel or close them, and the sheet shows how much is free.
+
+Read the venue’s withdrawal fee on the sheet, then sign. The withdrawal stays on the screen until the venue says it is finished.
+
+Check the address and the amount before you sign. Once a withdrawal is signed and sent, nobody can call it back.
+
+If it has not arrived, send us a request with the amount and the time you signed. Never send the same amount twice to find out.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-withdraw">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+<details>
+<summary lang="en">What you pay on each order</summary>
+<p lang="en">Each order can carry two fees: the venue’s own fee, and INTAFACED’s fee where one is set. The order shows both before you confirm.
+
+The venue’s fee depends on what your order does. A maker order waits in the book until someone trades against it. A taker order trades at once against orders already there. The taker rate is usually the higher one.
+
+The venue also sets a tier from how much you have traded recently. The Fees page shows your tier, the days it counts, and the rates you pay now.
+
+Fees are worked out on the size of the trade, not on the margin behind it. With more leverage, the same margin opens a bigger trade, so the fee is a bigger part of your margin.
+
+Funding is not a fee. It is paid between traders on perpetual markets, and “When funding is paid” explains it.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-order-fees">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+<details>
+<summary lang="en">Turn on two-factor sign-in</summary>
+<p lang="en">Two-factor sign-in asks for a six-digit code from an authenticator app after your password. A stolen password alone then lets nobody in.
+
+Open Account, then Security, and press Start authenticator setup.
+
+Scan the code with your authenticator app, or type the setup key into it. Then type the six digits it shows.
+
+You are given ten recovery codes. Each one works once, in place of a code from the app. Keep them somewhere only you can reach, and not only on the phone that has the app.
+
+If you lose the phone, sign in with a recovery code and set the app up again. With no codes left, choose “I lost my authenticator” on the sign-in page. That takes longer, and we tell every device you use that it was asked for.
+
+Never read a code to anyone. INTAFACED staff will not ask for one.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-two-factor">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+<details>
+<summary lang="en">How your liquidation price is set</summary>
+<p lang="en">Your liquidation price is the price at which the venue closes your position because the margin behind it has run out.
+
+Four things set it: your entry price, the size of the position, the margin behind it, and the margin the venue says a position of that size must keep.
+
+More leverage means less margin for the same size, so the liquidation price sits closer to your entry.
+
+On isolated margin, only the margin put behind that position counts. On cross margin, the whole account stands behind every position, so a loss on one moves the others closer to liquidation too.
+
+Funding you pay also comes out of your margin, so a position held for a long time can drift closer.
+
+To move the liquidation price further away, add margin to an isolated position, or close part of it. The desk shows the venue’s liquidation price beside the position.
+
+You can lose all the margin behind a position. Do not put up more than you can afford to lose.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-liquidation-price">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+<details>
+<summary lang="en">Our official addresses</summary>
+<p lang="en">People who run scams copy our name and our look. The address is the part to check.
+
+Help has an Official channels check. Type the website or the sender’s address from a message, and it tells you whether it is on our list. If it is not there, treat the message as not from us.
+
+Support answers you inside your own requests. Open Help and look under My requests to see whether a message is real.
+
+We never ask for a password, a verification code, a recovery phrase, or for you to move money to keep it out of danger. Anyone who does is not us.
+
+If a message looks like us and is not on the list, do not reply, open its links or sign anything. Use “Report a scam message” in Help. If you think somebody got into your account, use “My account is compromised”.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-official-addresses">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+<details>
+<summary lang="en">When does my test money arrive?</summary>
+<p lang="en">On the beta every new account is sent 25 testnet USDC once, so you can try an order without using your own money.
+
+It goes to your trading account, because that is where orders draw from. Open Money to see the balance, and the time it was read.
+
+Before it can arrive, your wallet has to exist and your trading checks have to pass. If one of them is still open, Home names it and takes you to it.
+
+Test money has no value. It lives on a test network and cannot be sold or sent to a bank.
+
+If both are done and the balance is still empty after 30 minutes, send us a request. Say when you finished signing up, and a person will look.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-test-money">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+<details>
+<summary lang="en">What you can do on the beta</summary>
+<p lang="en">The beta runs on a test network. Prices, balances and orders there are for trying the product, and nothing on it is real money.
+
+You can create an account, make a wallet or connect one you already use, hold testnet USDC, place your first order on the desk and close it again. You can move testnet USDC between your wallet and your trading account, and sign each move yourself.
+
+Some rooms are open to look at while a part behind them is not connected yet. Those screens say what is missing instead of showing a made-up figure.
+
+If something looks wrong, tell us. Open Help, send a request, and say which screen you were on and what you expected to see.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-beta-guide">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+<details>
+<summary lang="en">Close a position, all or part</summary>
+<p lang="en">Open the desk, go to Positions, and find the position you want to close. Press Close.
+
+To close all of it, leave Size to close empty. To close part of it, type how much.
+
+The close is a market order that can only make the position smaller. It can never open a new one the other way.
+
+A market order takes the prices that are in the book when it gets there. In a fast market the price you get can differ from the last price you saw.
+
+Read the summary, then confirm. When part of a position is closed, the rest stays open at the same entry price, and the venue works out its liquidation price again.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-close-position">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+<details>
+<summary lang="en">When funding is paid</summary>
+<p lang="en">Perpetual markets have no end date. Funding is a payment between the people holding them that keeps the price near the price of the coin itself.
+
+When the rate is above zero, longs pay shorts. When it is below zero, shorts pay longs. INTAFACED takes no part of it.
+
+It is worked out on the size of your position at the moment funding is taken. If you hold no position then, you neither pay nor receive it.
+
+Each market on the desk shows its current rate and the time of the next funding.
+
+Funding is added to or taken from your trading account, so over a long hold it changes your margin and can move your liquidation price.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-funding">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+<details>
+<summary lang="en">Why there is no seed phrase</summary>
+<p lang="en">Many wallets give you twelve words to write down. Anyone who reads those words can take everything, and if you lose them the wallet is gone.
+
+A wallet you make here is opened by a passkey instead. Your phone or computer makes it, and you use it the way you unlock the device: your face, your finger or your device code.
+
+The passkey is kept by your device’s passkey provider. INTAFACED does not have it, cannot see it, and cannot sign for you.
+
+Because there are no words, nobody can trick you into reading them out. If anyone asks for the recovery words of a wallet you made here, it is a scam.
+
+It also means access to your passkey is access to your wallet. Read “Back up your wallet” next.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-no-seed-phrase">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+<details>
+<summary lang="en">Back up your wallet</summary>
+<p lang="en">What you back up depends on which wallet you use.
+
+A wallet made here is opened by your passkey. Check that the passkey provider on your device keeps your passkeys when a device is lost, and that you can still get into that provider’s account from another device.
+
+A wallet you connected, one you already had, is backed up the way its maker says. Usually that is a recovery phrase. Write it on paper, keep it away from your computer, and never type it into a website.
+
+INTAFACED holds no copy of either one, so we cannot restore a wallet for you.
+
+Do this before you put anything in the wallet that you would miss.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-wallet-backup">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+<details>
+<summary lang="en">Connect a wallet you already use</summary>
+<p lang="en">If you already have a wallet, you can use it here. You do not need to make a new one.
+
+Choose “Connect the one I use” and pick your wallet. It asks you to allow the connection, then to sign a message. The signature proves the wallet is yours. It moves no money.
+
+If your wallet is on another network, the desk asks it to switch before you place an order.
+
+Read what your wallet shows each time it asks you to sign. If you did not just press something here, refuse it.
+
+We never need your recovery phrase or private key to connect a wallet, and no screen here asks for one.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-connect-wallet">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+<details>
+<summary lang="en">Approve a new device</summary>
+<p lang="en">When you sign in on a browser we have not seen before, we ask you to approve it. This stops someone who has your password from getting in on their own computer.
+
+You can approve it from a device you already trust: open Account, then Security, and look under Trusted devices. Or use the code we email you.
+
+Only approve a device you are holding. If a request appears and you are not signing in, refuse it, change your password, and look through the device list for anything you do not know.
+
+You can take a device off the list at any time. Next time it signs in, it has to be approved again.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-new-device">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+<details>
+<summary lang="en">Passing money on for someone else</summary>
+<p lang="en">If someone asks you to receive money and send it on for them, stop. It is a common way to hide stolen money, and the account in the middle is the one that gets found.
+
+It is often offered as a job, a favour for a friend, or a share of the money for little work. Sometimes you are asked to open an account and let someone else use it.
+
+It can be a crime even if you did not know where the money came from.
+
+Do not send the money on and do not send it back to the person yourself. Send us a request, say what you were asked to do, and keep the messages.
+
+If it has already happened, tell us now. The earlier we know, the more we can do.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-money-mule">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+<details>
+<summary lang="en">Your level and its limits</summary>
+<p lang="en">Your verification level says how much we have checked about who you are. Each level opens more of INTAFACED and has its own limits.
+
+Open Account, then Verification. It shows the level you have, what each level unlocks, and what the next one asks for.
+
+You do not need every level to look around, or to try the desk with test money on the beta. Trading needs the checks on your country and on sanctions lists.
+
+If a limit stops something, the screen says which limit it was. A limit that has not been set yet says so instead of showing a number.
+
+If a check was refused and you think it is wrong, send us a request. A person will look at it.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-levels-limits">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+<details>
+<summary lang="en">Sign-in and account access</summary>
+<p lang="en">If you cannot sign in, choose “Recover account access” on the sign-in screen. It opens the password reset page, which shows the steps: ask for a code, enter it, then choose a new password. If that page says reset is not switched on, write to support and a person will help. Support never asks for your password or recovery codes in chat.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-account-access">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+<details>
+<summary lang="en">Security basics</summary>
+<p lang="en">Enable two-factor verification, review sessions, and treat unexpected withdrawal prompts as urgent. We never ask you to move funds to “verify” an account.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-security-basics">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+<details>
+<summary lang="en">Order status</summary>
+<p lang="en">Open, partial, and filled orders show in your order history. Support can confirm status; it cannot invent fills that the trade service did not record.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-orders-status">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+<details>
+<summary lang="en">Deposits and withdrawals</summary>
+<p lang="en">Deposits credit when the network confirms; withdrawals follow your account limits. Support cannot invent balances or speed up the chain.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-deposit-withdraw-honest">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+<details>
+<summary lang="en">Paper vs live trading</summary>
+<p lang="en">Paper drills never move real funds. Live orders do. Labels must stay honest — paper progress is never withdrawable balance.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-paper-vs-live">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+<details>
+<summary lang="en">How scams work</summary>
+<p lang="en">Scammers create urgency, promise returns that are too good to be true, and ask you to move funds, share a code or install software. A real message from us never asks for your password, a verification code, a recovery phrase or a transfer to “secure” your account. If a message pushes you to act within minutes, stop, leave the message, and open the product yourself. If you are unsure whether a message is genuine, write to support from inside the product.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-security-scam-tactics">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+<details>
+<summary lang="en">Spoofed text messages</summary>
+<p lang="en">A text message can show a sender name that is not real, and it can appear inside a thread of genuine messages. Do not tap links in a text that asks you to sign in, verify or unlock an account. Open the product yourself instead. We never ask for a verification code by text or phone. Anyone who asks for one is not us.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-security-spoofed-sms">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+<details>
+<summary lang="en">Unknown tokens and dust in your wallet</summary>
+<p lang="en">Small unrequested token deposits can arrive at any address. Some exist to lure you to a look-alike site or to link your addresses together. Do not swap, approve or send them, and do not visit links in their names. Leave them untouched. If you are unsure about a deposit, write to support from inside the product.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-security-dusting">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+<details>
+<summary lang="en">If your email may be compromised</summary>
+<p lang="en">Someone with access to your email can try to reset your sign-in. If you think your email was taken over, secure the email account first, then change your password, review your devices and sessions, and check your two-factor settings. Turn on two-factor verification that does not rely on email alone. If you see activity you did not start, write to support from a different channel.</p>
+<p>
+<a class="lt-link lt-link-alone" href="/helpdetail?id=kb-security-email-compromise">Open the full article <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</p>
+<div class="lt-actions" role="group" aria-label="Did this answer help?">
+<small>Did this answer help?</small>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Yes, it helped</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">No, it did not</button>
+<small class="lt-hint">One answer per account for each version of an article.</small>
+</div>
+</details>
+</div>
+<button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">Did not find it? Start a request</button>
 </section>
 </div>
 </section>
+</div>
 </div>
 </div>
 </div>
@@ -141,51 +632,29 @@
 </div>
 </div>
 </main>
-<nav class="mobile-doors" data-obscures="bottom" aria-label="Customer doors on phone">
+<nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-house lucide-home" aria-hidden="true" focusable="false">
-<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8">
-</path>
-<path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
 </path>
 </svg>Home</a>
-<a href="/money">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wallet" aria-hidden="true" focusable="false">
-<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1">
-</path>
-<path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4">
-</path>
-</svg>Money</a>
 <a href="/trade">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chart-no-axes-column lucide-bar-chart-2" aria-hidden="true" focusable="false">
-<path d="M5 21v-6">
-</path>
-<path d="M12 21V3">
-</path>
-<path d="M19 21V9">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>Trade</a>
-<a href="/pay">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-square-arrow-up lucide-arrow-up-square" aria-hidden="true" focusable="false">
-<rect width="18" height="18" x="3" y="3" rx="2">
-</rect>
-<path d="m16 12-4-4-4 4">
+<a href="/money">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
 </path>
-<path d="M12 16V8">
+</svg>Money</a>
+<a href="/uc/account" aria-current="page">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4.7a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM4.5 20c1.4-3.6 4.4-5.3 7.5-5.3s6.1 1.7 7.5 5.3">
 </path>
-</svg>Pay</a>
-<a href="/more" aria-current="page">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layout-grid" aria-hidden="true" focusable="false">
-<rect width="7" height="7" x="3" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="3" rx="1">
-</rect>
-<rect width="7" height="7" x="14" y="14" rx="1">
-</rect>
-<rect width="7" height="7" x="3" y="14" rx="1">
-</rect>
-</svg>More</a>
+</svg>Account</a>
 </nav>
+</div>
 </div>
 <div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>

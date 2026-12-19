@@ -9,17 +9,11 @@ import { ReportedTime } from './bank-context';
 import { depositRecordsCopy } from './deposit-records-copy';
 import { useDepositTravelRule, type DepositTravelRuleView } from './deposit-reads';
 
-/** svc-pay's refusals this form explains in its own words; any other reads as the service wrote it. */
 const REFUSALS = ['travel_rule.fields_missing', 'travel_rule.cipher_unwired', 'travel_rule.deposit_state_refused'] as const;
 type Refusal = (typeof REFUSALS)[number];
 const refusalOf = (code: string | undefined, message: string | undefined): Refusal | null =>
   REFUSALS.find((r) => code === r || message?.startsWith(`${r}:`)) ?? null;
 
-/**
- * A deposit held for the inbound travel rule (W-deposit-07, J-wallet-03 #1-#3), under its row in Deposit records. While it
- * awaits a declaration the depositor names where it came from and every field the owner asked for; svc-pay seals the values
- * and never sends them back. Afterwards it says where compliance stands. Nothing here moves money: a person releases it.
- */
 export function DepositTravelRulePanel({ depositId, onChanged }: { depositId: string; onChanged: () => void }) {
   const { t } = depositRecordsCopy.useCopy();
   const { resource, reload } = useDepositTravelRule(depositId);

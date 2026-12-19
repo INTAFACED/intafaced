@@ -1,12 +1,6 @@
 import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
 
-/**
- * svc-agents' routing table desk (`routes.desk`, `routes.propose`, `routes.withdraw`, `routes.confirm`; J-agents-20):
- * what the service answers, in one place, so the service declares its output and the founder console reads it from the
- * same file. Rates are decimal strings per million tokens, null when not set; nothing here is a balance.
- */
-
 export const routeChangeSchema = z.object({
   id: z.string(),
   task: z.string(),
@@ -32,12 +26,10 @@ export const routeDeskRowSchema = z.object({
   capability: z.enum(['complete', 'stream', 'embed']),
   providerId: z.string(),
   model: z.string(),
-  /** Provider and model alias are configuration's alone: a provider swap is a configuration change. */
   providerSource: z.literal('configuration'),
   maxOutputTokens: z.number().int(),
   inputPerMillion: z.string().nullable(),
   outputPerMillion: z.string().nullable(),
-  /** A confirmed rate that takes effect at the start of the next usage window. */
   nextRate: z.object({ inputPerMillion: z.string().nullable(), outputPerMillion: z.string().nullable(), from: z.string() }).nullable(),
   assetId: assetIdSchema,
   engine: z.enum(['sandbox', 'live', 'unknown']),

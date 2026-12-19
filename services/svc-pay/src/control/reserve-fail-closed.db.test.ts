@@ -20,11 +20,6 @@ import { payLedgerOver } from '../ledger-client.js';
 
 const DEST = { kind: 'crypto', ref: '0x0000000000000000000000000000000000000f01' };
 
-/**
- * Rolling reserve is not booked. A non-null reserve cannot be saved, an existing
- * one cannot be paid out in full, a cleared one pays the same net as before, and
- * the founder read says the percentage is not enforced.
- */
 describe('rolling reserve fails closed until a ledger recipe exists', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db!: TestDatabase;
@@ -92,8 +87,8 @@ describe('rolling reserve fails closed until a ledger recipe exists', () => {
       merchantId,
       window,
       assetId: 'USDT',
-      from: new Date(Date.now() - 86_400_000),
-      to: new Date(Date.now() + 86_400_000),
+      from: new Date(0),
+      to: new Date('2099-01-01T00:00:00Z'),
     });
   }
 

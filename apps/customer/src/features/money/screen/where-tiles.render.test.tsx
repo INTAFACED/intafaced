@@ -1,10 +1,5 @@
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
-
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
+import { describe, expect, it } from 'vitest';
 
 import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import { standing } from './standing';
@@ -13,12 +8,20 @@ import { whereCopy } from './where-it-sits-copy';
 import { venueRows } from './where-it-sits';
 import { WhereTiles } from './WhereTiles';
 
-// TEST figures: a wallet that did not answer, a venue holding nothing and a partner holding 1,000 USDT.
 const AS_OF = '2026-11-28T12:00:00.000Z';
 const PRICES = { published: true, source: 'TEST prices', asOf: AS_OF, test: true, prices: [{ asset: 'USDT', usd: '1' }] } as never;
 const VENUE: VenueRead = { asOf: AS_OF, rows: [], vaults: { read: false, detail: '' }, staking: { read: false, detail: '' } };
 
-function Draw({ partner }: { partner: Parameters<typeof WhereTiles>[0]['partner'] }) {
+type Tiles = Parameters<typeof WhereTiles>[0];
+function Draw({
+  partner,
+  account = { state: 'none' },
+  rows = [],
+}: {
+  partner: Tiles['partner'];
+  account?: Tiles['partnerAccount'];
+  rows?: VenueRead['rows'];
+}) {
   const { t } = whereCopy.useCopy();
   const held = partner.state === 'read' ? partner.rows.map((r) => ({ asset: r.asset, amount: r.amount ?? '0' })) : [];
   return (
@@ -32,10 +35,12 @@ function Draw({ partner }: { partner: Parameters<typeof WhereTiles>[0]['partner'
         PRICES,
         'USD',
       )}
-      venue={{ data: VENUE, failure: null }}
+      venue={{ data: { ...VENUE, rows }, failure: null }}
       wallet={{ data: null, failure: { message: 'no answer' } }}
       partner={partner}
+      partnerAccount={account}
       deposits={{ status: 'ready', data: { value: [] } }}
+      withdrawals={{ data: null, failure: null }}
       hidden={false}
       t={t}
     />
@@ -55,20 +60,6 @@ describe('Withdrawable now agrees with the partner’s Withdraw, and a source th
     expect(html).toContain('data-value-usd="1000"');
     expect(html).not.toContain('Nothing is free to withdraw');
     expect(html).toContain('What your wallet holds is not known');
-  });
-
-  it('with nothing free among the sources that answered, never says nothing is free while one is not known', () => {
-    const html = withdrawable(renderToString(<Draw partner={{ state: 'none' }} />));
-    expect(html).not.toContain('Nothing is free to withdraw.');
-    expect(html).toContain('Nothing is free to withdraw in the accounts that answered.');
-    expect(html).toContain('What your wallet holds is not known');
-  });
-
-  it('names the partner as not known when it does not report what can be withdrawn', () => {
-    const html = withdrawable(
-      renderToString(<Draw partner={{ state: 'read', label: 'TEST partner bank', rows: [{ asset: 'USDT', amount: null }] }} />),
-    );
-    expect(html).toContain('What TEST partner bank lets you withdraw now is not known');
   });
 });
 
@@ -93,7 +84,9 @@ describe('Withdrawable now names the perp account’s USDC as USDC (#12908)', ()
           venue={{ data: { ...VENUE, rows }, failure: null }}
           wallet={{ data: null, failure: { message: 'no answer' } }}
           partner={{ state: 'none' }}
+          partnerAccount={{ state: 'none' }}
           deposits={{ status: 'ready', data: { value: [] } }}
+          withdrawals={{ data: null, failure: null }}
           hidden={false}
           t={t}
         />,
@@ -103,4 +96,26 @@ describe('Withdrawable now names the perp account’s USDC as USDC (#12908)', ()
     expect(html).not.toContain('PERP');
     expect(html).toContain('data-value-usd="99.94879"');
   });
+});
+
+// Catches: telling a customer about a partner account they never opened, or hiding that a real one did not answer.
+it('names a partner account only to the customer who has one', () => {
+  const draw = (account: Tiles['partnerAccount']) => withdrawable(renderToString(<Draw partner={{ state: 'unread' }} account={account} />));
+  for (const account of [{ state: 'none' }, { state: 'unread', verify: true }] as const) {
+    expect(draw(account)).not.toMatch(/partner|unavailable/i);
+  }
+  expect(draw({ state: 'unread' })).toContain('Some balances are unavailable and excluded.');
+  expect(draw({ state: 'unread' })).not.toMatch(/partner/i);
+  expect(draw({ state: 'read', label: 'TEST bank', asOf: AS_OF, rows: [] })).toContain('What TEST bank lets you withdraw now is not known');
+});
+
+// Catches: "1 USDC locked; the venue does not say by what" over the customer's own resting order.
+it('says an open order holds the lock and links to the orders', () => {
+  const row = { asset: 'USDC-PERP', free: '24', locked: '1', total: '25', withdrawable: '24', split: null };
+  const orders = [{ id: 'a', symbol: 'BTC-PERP', side: 'buy' as const, locked: '1' }];
+  const html = renderToString(<Draw partner={{ state: 'none' }} rows={[{ ...row, orders }]} />);
+  expect(html).toContain('1 USDC set aside for 1 open order.');
+  expect(html).toContain('href="/trade/orders"');
+  expect(html).not.toContain('does not say');
+  expect(renderToString(<Draw partner={{ state: 'none' }} rows={[{ ...row, orders: [] }]} />)).toContain('does not say by what');
 });

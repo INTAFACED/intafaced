@@ -3,42 +3,27 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
+import { TestSessionProvider } from '../session';
+import { HelpFeedback } from './HelpFeedback';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const TICKET = '22222222-2222-4222-8222-222222222222';
-const world = vi.hoisted(() => ({
+const world = {
   signedIn: true,
   sent: [] as unknown[],
   answer: undefined as unknown as (input: Record<string, unknown>) => unknown,
-}));
-vi.mock('../session', () => {
-  const api = {
-    query: async () => ({ ok: true, data: [] }),
-    mutate: async (_module: string, _procedure: string, input: Record<string, unknown>) => {
-      world.sent.push(input);
-      return world.answer(input);
-    },
-    // A call by its record reaches this double's query or mutate under the record's module and path.
-    call(record: { kind: string; module: string; path: string }, input?: unknown): Promise<unknown> {
-      const send = (record.kind === 'query' ? api.query : api.mutate) as (
-        module: string,
-        path: string,
-        input?: unknown,
-      ) => Promise<unknown>;
-      return send(record.module, record.path, input);
-    },
-  };
-  return {
-    useApi: () => api,
-    useSession: () => ({ api, userId: world.signedIn ? USER : null, session: world.signedIn ? { accessToken: 'token' } : null }),
-  };
-});
-
-import { HelpFeedback } from './HelpFeedback';
+};
+const api = {
+  query: async () => ({ ok: true, data: [] }),
+  mutate: async (_module: string, _procedure: string, input: Record<string, unknown>) => {
+    world.sent.push(input);
+    return world.answer(input);
+  },
+  call(record: { kind: string; module: string; path: string }, input?: unknown): Promise<unknown> {
+    const send = (record.kind === 'query' ? api.query : api.mutate) as (module: string, path: string, input?: unknown) => Promise<unknown>;
+    return send(record.module, record.path, input);
+  },
+};
 
 let host: HTMLDivElement, root: Root;
 const vote = (input: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
@@ -46,7 +31,13 @@ const vote = (input: Record<string, unknown>, extra: Record<string, unknown> = {
   data: { articleId: input.id, version: 3, userId: USER, helpful: input.helpful, ...extra },
 });
 async function mount() {
-  await act(async () => root.render(<HelpFeedback articleId="kb-a" version={3} />));
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={{ api, userId: world.signedIn ? USER : null, session: world.signedIn ? { accessToken: 'token' } : null }}>
+        <HelpFeedback articleId="kb-a" version={3} />
+      </TestSessionProvider>,
+    ),
+  );
 }
 const button = (name: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === name)!;
 const text = () => host.textContent ?? '';
@@ -99,7 +90,7 @@ describe('rating a published answer (J-support-public-01 #8)', () => {
     expect(world.sent).toEqual([
       { id: 'kb-a', helpful: false, clientRequestId: 'kb-vote:kb-a:3', comment: 'The steps did not work', openRequest: true },
     ]);
-    expect(text()).toContain('your support request is open');
+    expect(text()).toContain('Your support request is open');
     expect(host.querySelector('[data-testid="help-feedback-done"] a')!.getAttribute('href')).toBe(`/support/tickets/${TICKET}`);
   });
 
@@ -117,7 +108,7 @@ describe('rating a published answer (J-support-public-01 #8)', () => {
     await mount();
     await act(async () => button('No').click());
     await act(async () => host.querySelector('form')!.requestSubmit());
-    expect(text()).toContain('You already rated this version of the answer, so your first vote stands.');
+    expect(text()).toContain('Your first vote stands.You already rated this version of the answer.');
   });
 
   it('says a request did not open when the first vote stands, and points to the desk', async () => {
@@ -132,7 +123,7 @@ describe('rating a published answer (J-support-public-01 #8)', () => {
     expect(host.querySelector('[data-testid="help-feedback-done"] a')!.getAttribute('href')).toBe('/support');
   });
 
-  it('over the owner rate, says so in plain words and offers to go back', async () => {
+  it('over the owner rate, says so in plain words and leaves the vote open to try again', async () => {
     world.answer = () => ({
       ok: false,
       reason: 'error',
@@ -143,7 +134,6 @@ describe('rating a published answer (J-support-public-01 #8)', () => {
     await mount();
     await act(async () => button('Yes').click());
     expect(text()).toContain('You have rated many answers in a short time, so this vote was not kept.');
-    await act(async () => button('Back').click());
-    expect(button('Yes')).toBeTruthy();
+    expect(button('Yes').disabled).toBe(false);
   });
 });

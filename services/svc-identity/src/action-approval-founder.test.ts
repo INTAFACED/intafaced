@@ -1,22 +1,4 @@
-/**
- * Unit card — founder-only audience and payload-bound approval for four-eyes (W17)
- *
- * 1. Promise: money, venue and treasury approvals (pay.*, matching.*, ledger.*, bank.*, token.*, a few identity
- *    fee/limit/payout types) are proposed, approved, rejected and consumed only by live founders; an approver
- *    approves the exact payload they reviewed.
- * 2. Break: "operator" meant founder OR any `admin:*` OR market:ops OR support:ops for every type; approve took
- *    an id only, so an approver could approve a payload other than the one they reviewed; and a pre-existing
- *    APPROVED row was spendable whoever had approved it.
- * 3. Done bar: an `admin:*` and a `support:ops` operator cannot propose, approve, reject or consume a founder type;
- *    a founder pair can; the proposer cannot self-approve; a wrong payload hash is refused and the right one is
- *    accepted; a row approved by a non-founder before this check existed is refused at consume; an unwired founder
- *    directory refuses closed; operator-only types (matching.halt) still run on plain operators.
- * 4. Class M
- * 5. Paths: services/svc-identity/src/action-approval-router.ts, auth/action-approval-audience.ts,
- *    auth/action-approval-service.ts
- * 6. RED before: no founder audience, approve took an id only, consume never looked at who approved
- */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import { actionApprovalSchema, PROTECTIVE_OPERATOR_APPROVALS, SAME_PERSON_ACTION_TYPES, type Context } from '@intafaced/contracts';
 import { createActionApprovalRouter } from './action-approval-router.js';
@@ -29,6 +11,15 @@ import {
   type ActionAudience,
   type FounderDirectory,
 } from './auth/action-approval-audience.js';
+
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const authConfig = {
   secret: 'an-identity-founder-audience-test-secret-long-enough',
@@ -102,7 +93,6 @@ describe('audience table: what each registered approval type needs', () => {
     targetId,
     expected,
   });
-  // Protective verbs (a brake must not need both founders online) are operator; everything that opens or re-enables is founder.
   const protectiveMatching = [
     ['halt', 'halt:market-1'],
     ['halt_all', 'halt_all'],
@@ -120,7 +110,6 @@ describe('audience table: what each registered approval type needs', () => {
     ['delist', 'delist:market-1'],
   ].map(([v, target]) => T(`matching.${v}`, 'svc-matching', target!, 'founder'));
   const registered = [
-    // svc-pay (every pay.* type, including the W16 registry change and deposit credit)
     ...[
       'pay.kyb_decide',
       'pay.psp_set_pricing',
@@ -155,7 +144,6 @@ describe('audience table: what each registered approval type needs', () => {
     T('identity.change_limit', 'svc-identity', 'identity.change_limit', 'founder'),
     T('identity.account_tier_move', 'svc-identity', '11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'founder'),
     T('affiliates.payout', 'svc-identity', 'affiliates.payout', 'founder'),
-    // operator-level: judged not to move money or a venue (see the report)
     T('edge.kill', 'svc-edge', 'kill:trade', 'founder'),
     T('edge.kill', 'svc-edge', 'kill:pay', 'founder'),
     T('trading.restrict', 'svc-identity', '11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'trade_ops'),
@@ -237,14 +225,10 @@ describe('protective verbs, unknown services and the self kind', () => {
   it('a protective verb is operator only when type, service and target verb all agree', () => {
     expect(audienceOfApproval(sub('matching.halt', 'svc-matching', 'halt:market-1'))).toBe('operator');
     expect(audienceOfApproval(sub('ledger.freeze', 'svc-ledger', 'posting_freeze'))).toBe('founder');
-    // type says halt but the target opens a market
     expect(audienceOfApproval(sub('matching.halt', 'svc-matching', 'open:market-1'))).toBe('founder');
-    // type says halt but the target is another service, or the target is the unfreeze verb
     expect(audienceOfApproval(sub('matching.halt', 'svc-pay', 'halt:market-1'))).toBe('founder');
     expect(audienceOfApproval(sub('ledger.freeze', 'svc-ledger', 'posting_unfreeze'))).toBe('founder');
-    // a harmless type filed against a halt target is not the protective exception
     expect(audienceOfApproval(sub('harmless.note', 'svc-matching', 'halt:market-1'))).toBe('founder');
-    // the re-enabling verbs are never protective
     for (const [t, id] of [
       ['matching.resume', 'resume:market-1'],
       ['matching.reduce_only_resume', 'reduce_only_resume:market-1'],
@@ -288,7 +272,6 @@ describe('protective verbs, unknown services and the self kind', () => {
     expect(audienceOfApproval(sub(stepUp, 'svc-bank', stepUp, 'same_person'))).toBe('self');
     expect(audienceOfApproval(sub(stepUp, 'svc-bank', stepUp))).toBe('founder');
     expect(audienceOfApproval(sub(stepUp, 'svc-bank', stepUp, 'four_eyes'))).toBe('founder');
-    // at the door: an admin operator is refused, a founder is told it is the wrong door (not skipped)
     const { r } = build();
     const input = { ...payDeposit, actionType: stepUp, targetService: 'svc-bank', targetId: stepUp };
     await expect(r.createCaller(await admin(ADMIN)).actionApproval.propose(input)).rejects.toMatchObject({ code: 'FORBIDDEN' });
@@ -341,14 +324,12 @@ describe('founder-only types at the door (propose, approve, reject)', () => {
       });
       await expect(c.actionApproval.reject({ approvalId: pending.approvalId })).rejects.toMatchObject({ code: 'FORBIDDEN' });
     }
-    // still pending: a founder completes it
     await expect(
       r.createCaller(await founder(F2)).actionApproval.approve({ approvalId: pending.approvalId, expectedPayloadHash: HASH_A }),
     ).resolves.toMatchObject({ status: 'APPROVED', approverId: F2 });
   });
 
   it('an admin:* operator cannot consume a founder type approval proposed and approved by non-founders', async () => {
-    // Operators who are not founders get a row approved some other way (a pre-existing row): it cannot be consumed.
     const { r, store } = build();
     const row = await seedApproved(store, { requesterId: ADMIN, approverId: ADMIN2 });
     await expect(
@@ -429,7 +410,6 @@ describe('founder-only types at the door (propose, approve, reject)', () => {
       .createCaller({ principal: null, service: 'svc-matching', region: 'DE', requestId: 'x' })
       .actionApproval.consume(consumeOf(approved, 'svc-matching'));
     expect(consumed).toMatchObject({ status: 'CONSUMED' });
-    // operator types carry no founder attestation
     expect(consumed.approverIsFounder).toBeUndefined();
   });
 });
@@ -444,7 +424,6 @@ describe('payload hash binding on approve', () => {
       code: 'PRECONDITION_FAILED',
       message: expect.stringContaining('action_approval.payload_mismatch'),
     });
-    // the refusal did not approve it
     await expect(f2.actionApproval.approve({ approvalId: pending.approvalId, expectedPayloadHash: HASH_A })).resolves.toMatchObject({
       status: 'APPROVED',
     });
@@ -491,7 +470,7 @@ async function seedApproved(
   over: Partial<StoredApproval> = {},
 ): Promise<StoredApproval> {
   const ids = newApprovalIds();
-  const now = new Date();
+  const now = new Date(TEST_NOW_MS);
   return store.insert({
     approvalId: ids.approvalId,
     actionType: 'pay.deposit_credit',
@@ -517,7 +496,6 @@ describe('consume re-checks the approver and the proposer (no grandfathering)', 
     const { service, store } = build();
     const row = await seedApproved(store, { requesterId: F1, approverId: ADMIN });
     await expect(service.consume('svc-pay', consumeOf(row, 'svc-pay'))).rejects.toMatchObject({ code: 'action_approval.founder_only' });
-    // not consumed: the failed check burns nothing
     expect((await store.get(row.approvalId))?.status).toBe('APPROVED');
   });
 
@@ -675,7 +653,7 @@ describe('founder-level kill, freeze and unfreeze', () => {
   it('re-checks a pending edge.kill that was stored before this audience, at approve time', async () => {
     const { r, store } = build();
     const ids = newApprovalIds();
-    const now = new Date();
+    const now = new Date(TEST_NOW_MS);
     await store.insert({
       approvalId: ids.approvalId,
       actionType: 'edge.kill',

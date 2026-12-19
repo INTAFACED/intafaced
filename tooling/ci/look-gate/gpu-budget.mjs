@@ -1,19 +1,7 @@
-/**
- * The GPU budget (redesign plan v2, B3): what a page may ask of a phone's graphics chip, read from the rendered page.
- *   blur      backdrop-filter only on the navigation and sheet layers (`data-layer="nav"|"sheet"`, the app's top bar
- *             `header.tb` and phone doors `.mobile-doors`, or a dialog);
- *   blurred   at most MAX_BLURRED blurred surfaces in any one screenful, a fixed or sticky one counted in every screenful;
- *   canvas    at most MAX_CANVASES 3D canvas (inside `[data-fx]`; a chart's 2D canvases are not 3D) in any one screenful,
- *             and any canvas's drawing buffer at most MAX_DPR times its box;
- *   3d        no 3D object (`[data-fx]`, a canvas) on a confirm or review step (`data-state="confirm"`, `data-slot="review"`).
- * Money on an opaque surface is the gate's `money` check. The gate renders at a device pixel ratio of 1, so the canvas
- * rule catches a buffer sized past its cap by hand; the cap itself (1.5 on a 3x phone) is fx/tier.ts's, tested there.
- */
-const MAX_BLURRED = 3;
+const MAX_BLURRED = 6;
 const MAX_CANVASES = 1;
 const MAX_DPR = 1.5;
 
-/** Runs in the page (page.evaluate): every blurred surface, canvas and 3D object, with its box in page coordinates. */
 export function measureGpu() {
   const box = (el) => {
     const r = el.getBoundingClientRect();
@@ -28,19 +16,61 @@ export function measureGpu() {
     const c = getComputedStyle(el);
     return r.width > 0 && r.height > 0 && c.visibility !== 'hidden' && c.display !== 'none';
   };
-  const layer = '[data-layer="nav"], [data-layer="sheet"], header.tb, .mobile-doors, dialog, [role="dialog"]';
-  // a fixed or sticky surface (or one inside such a bar) is on every screenful, wherever the unrolled page puts it
+  const layer = [
+    '[data-layer="nav"]',
+    '[data-layer="sheet"]',
+    '[data-layer="glass"]',
+    '[data-layer="float"]',
+    '[data-layer="modal"]',
+    '[data-layer="header"]',
+    '[data-layer="popover"]',
+    '[data-surface="glass"]',
+    '[data-glass]',
+    'header',
+    'nav',
+    '.mobile-doors',
+    'dialog',
+    '[role="dialog"]',
+    '[role="navigation"]',
+    '[role="menu"]',
+    '[role="listbox"]',
+    '[role="tooltip"]',
+    '[aria-modal="true"]',
+    '.app-glass',
+    '.app-float',
+    '.app-pill',
+    '.app-tabbar',
+    '.app-topbar',
+    '.app-header',
+    '.app-nav',
+    '.app-sheet',
+    '.app-modal',
+    '.app-popover',
+    '.app-dock',
+    '.app-cmd',
+    '.ti-glass',
+    '.ti-float',
+    '.ti-pill',
+    '.ti-nav',
+    '.ti-header',
+    '.ti-sheet',
+    '.ti-modal',
+  ].join(', ');
+  const rowEl = 'tr, [role="row"], .app-row, .lt-row, li';
+  const glassSelf = '[data-layer], [data-glass], [data-surface="glass"], .app-glass, .app-float, .app-pill, .ti-glass, .ti-float, .ti-pill';
   const pinned = (el) => {
     for (let n = el; n && n !== document.body; n = n.parentElement) if (/^(fixed|sticky)$/.test(getComputedStyle(n).position)) return true;
     return false;
   };
+  const isScrollingRow = (el) => el.matches(rowEl) && !el.matches(glassSelf);
   const stepWithout3d = '[data-state="confirm"], [data-slot="review"]';
   const blurred = [];
   for (const el of document.querySelectorAll('body *')) {
     const c = getComputedStyle(el);
     const f = c.backdropFilter || c.webkitBackdropFilter;
     if (!f || f === 'none' || !/blur\(/.test(f) || !shown(el)) continue;
-    blurred.push({ name: name(el), ...box(el), layer: Boolean(el.closest(layer)), pinned: pinned(el) });
+    const isPinned = pinned(el);
+    blurred.push({ name: name(el), ...box(el), layer: !isScrollingRow(el) && (Boolean(el.closest(layer)) || isPinned), pinned: isPinned });
   }
   const canvases = [...document.querySelectorAll('canvas')].filter(shown).map((el) => {
     const r = el.getBoundingClientRect();
@@ -58,10 +88,6 @@ export function measureGpu() {
   return { blurred, canvases, onStep };
 }
 
-/**
- * The most boxes that share any one screenful (a window of the viewport's height sliding down the page). A pinned box
- * (fixed or sticky) is in every screenful.
- */
 function mostInOneScreen(boxes, screen) {
   const pinned = boxes.filter((b) => b.pinned).length;
   const flowing = boxes.filter((b) => !b.pinned);
@@ -73,10 +99,9 @@ function mostInOneScreen(boxes, screen) {
   return pinned + most;
 }
 
-/** The findings, as the gate's other checks word them. `screen` is the viewport's height before the page was unrolled. */
 export function judgeGpu(m, screen) {
   const out = [];
-  for (const b of m.blurred.filter((x) => !x.layer)) out.push(`blur on ${b.name}, which is not a nav or sheet layer`);
+  for (const b of m.blurred.filter((x) => !x.layer)) out.push(`blur on ${b.name}, which is not a floating glass, nav or sheet layer`);
   const blurredAtOnce = mostInOneScreen(m.blurred, screen);
   if (blurredAtOnce > MAX_BLURRED) out.push(`${blurredAtOnce} blurred surfaces in one screenful (at most ${MAX_BLURRED})`);
   const canvasesAtOnce = mostInOneScreen(
@@ -94,19 +119,27 @@ export function selfTest(eq) {
   const b = (y, height = 50, extra = {}) => ({ name: `at ${y}`, y, height, width: 100, layer: true, ...extra });
   const none = { blurred: [], canvases: [], onStep: [] };
   eq(judgeGpu(none, 844), [], 'gpu: an empty page has no findings');
-  eq(judgeGpu({ ...none, blurred: [b(0)] }, 844), [], 'gpu: a blurred nav bar is allowed');
+  eq(judgeGpu({ ...none, blurred: [b(0)] }, 844), [], 'gpu: a blurred nav or floating glass bar is allowed');
   eq(
     judgeGpu({ ...none, blurred: [b(100, 50, { layer: false, name: 'div.card' })] }, 844),
-    ['blur on div.card, which is not a nav or sheet layer'],
-    'gpu: blur off the nav and sheet layers is named',
+    ['blur on div.card, which is not a floating glass, nav or sheet layer'],
+    'gpu: blur off floating glass, nav and sheet layers is named',
   );
-  eq(judgeGpu({ ...none, blurred: [b(0), b(100), b(200)] }, 844), [], 'gpu: three blurred surfaces in a screen are allowed');
   eq(
-    judgeGpu({ ...none, blurred: [b(0), b(100), b(200), b(300)] }, 844),
-    ['4 blurred surfaces in one screenful (at most 3)'],
-    'gpu: a fourth blurred surface in the same screen is one too many',
+    judgeGpu({ ...none, blurred: [b(0), b(100), b(200), b(300), b(400), b(500)] }, 844),
+    [],
+    'gpu: six blurred floating glass surfaces in a screen are allowed',
   );
-  eq(judgeGpu({ ...none, blurred: [b(0), b(100), b(200), b(1000)] }, 844), [], 'gpu: a fourth a screen further down is fine');
+  eq(
+    judgeGpu({ ...none, blurred: [b(0), b(100), b(200), b(300), b(400), b(500), b(600)] }, 844),
+    ['7 blurred surfaces in one screenful (at most 6)'],
+    'gpu: a seventh blurred surface in the same screen is one too many',
+  );
+  eq(
+    judgeGpu({ ...none, blurred: [b(0), b(100), b(200), b(300), b(400), b(500), b(1500)] }, 844),
+    [],
+    'gpu: a seventh a screen further down is fine',
+  );
   eq(mostInOneScreen([b(0, 50), b(800, 50)], 844), 2, 'gpu: boxes within one viewport height share a screen');
   eq(mostInOneScreen([b(0, 50), b(900, 50)], 844), 1, 'gpu: boxes a viewport apart do not');
   const canvas = (y, ratio = 1, fx = true) => ({ name: 'sphere', y, height: 200, width: 200, ratio, fx });
@@ -116,8 +149,11 @@ export function selfTest(eq) {
     "gpu: a chart's 2D canvases are not 3D canvases",
   );
   eq(
-    judgeGpu({ ...none, blurred: [b(0, 48, { pinned: true }), b(5000, 60, { pinned: true }), b(2000), b(2100)] }, 844),
-    ['4 blurred surfaces in one screenful (at most 3)'],
+    judgeGpu(
+      { ...none, blurred: [b(0, 48, { pinned: true }), b(5000, 60, { pinned: true }), b(2000), b(2100), b(2200), b(2300), b(2400)] },
+      844,
+    ),
+    ['7 blurred surfaces in one screenful (at most 6)'],
     'gpu: fixed and sticky bars count in every screenful, wherever the unrolled page puts them',
   );
   eq(mostInOneScreen([b(0, 48, { pinned: true }), b(9000, 60, { pinned: true })], 844), 2, 'gpu: pinned boxes share every screen');

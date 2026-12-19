@@ -1,6 +1,3 @@
-//! `pnl-over-time.test.ts`, case for case (J-portfolio-05 #4 and #5, PF-performance-03). Every
-//! figure is hand-computed TEST data. The TypeScript's `pnlOverTimeSchema.parse(out)` check has no Rust counterpart:
-//! the crate does not hold the contracts' output schema (named in the port's report).
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -61,7 +58,6 @@ fn leg(asset: &str, qty: &str) -> FillLeg {
     }
 }
 
-/// Day 1 noon: buy 1 BTC for 100 USDT.
 fn buy() -> Fill {
     Fill {
         tx_id: "b1".to_owned(),
@@ -73,7 +69,6 @@ fn buy() -> Fill {
     }
 }
 
-/// Day 8 noon: sell 0.5 BTC for 150 USDT after a 1.5 USDT fee (realised 100).
 fn sell() -> Fill {
     Fill {
         tx_id: "s1".to_owned(),
@@ -124,7 +119,6 @@ fn book_of(fills: &[Fill], held: &[(&str, &str)]) -> LotBook {
     book_with(fills, held, Extra::default())
 }
 
-/// Daily BTC/USDT candles: the one opening on day d closes at 100 + 10d.
 fn daily_from(first: i64, last: i64) -> CloseSeries {
     CloseSeries {
         market: "BTC/USDT".to_owned(),
@@ -182,8 +176,6 @@ fn sum(rows: &[Json]) -> Amount {
 fn by_day(out: &Json) -> &[Json] {
     list(out, "byDay")
 }
-
-// the cumulative result at each moment
 
 #[test]
 fn is_what_the_indicator_said_then() {
@@ -326,8 +318,6 @@ fn names_an_unknown_cost_while_the_deposit_is_held() {
     assert_eq!(apart.get("includeTransfers"), Some(&Json::Bool(false)));
 }
 
-// review cases
-
 #[test]
 fn a_lot_with_no_cost_leaves_the_position_unknown_only_while_open() {
     let mut s6 = sell();
@@ -456,8 +446,6 @@ fn names_a_coin_for_coin_swap_by_no_market() {
     assert!(keys.contains(&Some(format!("{SWAP_KEY_PREFIX}BTC"))));
 }
 
-// the breakdown adds up to the change over the range
-
 #[test]
 fn by_coin_by_market_and_by_day() {
     let out = run(base());
@@ -550,8 +538,6 @@ fn refuses_a_range_that_ends_before_it_starts() {
     assert_eq!(e.code, TAX_PNL_RANGE_INVALID);
 }
 
-// BookTimeline
-
 #[test]
 fn lands_on_the_book_own_open_lots_whatever_the_method() {
     let mut b2 = buy();
@@ -615,8 +601,6 @@ fn follows_coins_moved_to_a_space_and_back() {
     assert_eq!(timeline.positions_at(d(13))["BTC"].cost.map(f), some("50"));
 }
 
-// chooseInterval and samplesOf
-
 #[test]
 fn picks_the_finest_candle_that_fits() {
     let back = |days: i64| Instant(now().0 - days * DAY);
@@ -641,8 +625,6 @@ fn draws_the_start_every_candle_edge_inside_and_the_end() {
         .collect();
     assert_eq!(points, want);
 }
-
-// TaxService.pnlOverTime
 
 const USER: &str = "u-over-time";
 

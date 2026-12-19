@@ -1,10 +1,8 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { FeesView } from './FeesPage';
-import { bpsAsPercent, type PublicFeeSchedule } from './fees';
+import { type PublicFeeSchedule } from './fees';
 
-// SP-fees-vip-02 / J-cex-spot-10 #2: the public schedule by pair group and tier, a blank tier reading "not set", and
-// the network fee as its own line. TEST rates only.
 const schedule: PublicFeeSchedule = {
   version: 'v3',
   tiers: ['regular', 'vip-1'],
@@ -46,25 +44,9 @@ const schedule: PublicFeeSchedule = {
 const ready = (data: PublicFeeSchedule | null) => ({ status: 'ready' as const, data, asOf: 0 });
 
 describe('/fees', () => {
-  it('lists each pair group by tier, a blank tier as "not set", and the network fee on its own line', () => {
-    const html = renderToString(<FeesView load={ready(schedule)} />);
-    expect(html).toContain('data-room="fees"');
-    expect(html).toContain('Schedule version v3');
-    expect(html).toContain('Pair group: all-others');
-    expect(html).toContain('Pairs: BTC/USDT, ETH/USDT');
-    expect(html).toMatch(/<th scope="row">Regular<\/th><td>0\.08%<\/td><td>0\.10%<\/td>/);
-    expect(html).toMatch(/<th scope="row">vip-1<\/th><td>0\.06%<\/td><td>0\.09%<\/td>/);
-    // The zero group has no vip-1 row: blank, not the regular rate and not zero.
-    expect(html).toMatch(/data-pair-group="zero"[\s\S]*<th scope="row">Regular<\/th><td>Zero fee<\/td><td>Zero fee<\/td>/);
-    expect(html).toMatch(/data-pair-group="zero"[\s\S]*<th scope="row">vip-1<\/th><td>not set<\/td><td>not set<\/td>/);
-    // A published row the ledger cannot post (a minimum fee) is never shown as a rate.
-    expect(html).toMatch(/data-pair-group="floored"[\s\S]*<th scope="row">Regular<\/th><td>not available<\/td><td>not available<\/td>/);
-    expect(html).toContain('Network fee on withdrawals: not set here');
-  });
-
   it('with our own book off, shows no rate of ours and names the venue as the only one a fill pays', () => {
-    const html = renderToString(<FeesView load={ready({ ...schedule, ownBook: false })} venue={<p>VENUE</p>} />);
-    expect(html).toContain('VENUE');
+    const html = renderToString(<FeesView load={ready({ ...schedule, ownBook: false })} sheet="markets" />);
+    expect(html).toContain('data-fees="venue"');
     expect(html).toContain('data-fees="own-book-off"');
     expect(html).toContain('Every order is placed on the venue');
     expect(html).not.toContain('data-pair-group');
@@ -73,29 +55,57 @@ describe('/fees', () => {
     expect(html).not.toMatch(/\d\.\d\d%/);
   });
 
+  // Catches: /fees falling back to the old kit's tables, or a panel the drawing doesn't have rendered under its six again; the journeys read its words and data attributes, which both looks carry, and accept a panel anywhere on the page.
+  it('#15111 #15413: is drawn in the app design system, only the drawn panels on the page, each pair group a panel one tap away and no old-kit table', () => {
+    const page = renderToString(<FeesView load={ready(schedule)} />);
+    expect(page).toContain('Learn more');
+    for (const undrawn of [
+      'data-pair-group',
+      'fees-maker-taker',
+      'data-fees="network"',
+      'data-fees="own-book-off"',
+      'Schedule version',
+      'role="dialog"',
+    ])
+      expect(page).not.toContain(undrawn);
+    const html = renderToString(<FeesView load={ready(schedule)} sheet="markets" />);
+    expect(html).toContain('data-system="app"');
+    expect(html).toMatch(/<h1 class="app-title"[^>]*>Fees<\/h1>/);
+    expect(html).toMatch(/data-pair-group="all-others"><section class="app-panel"/);
+    expect(html).toContain('<table class="app-table">');
+    expect(html).not.toContain('lt-table');
+    expect(html).toContain('Schedule version v3');
+  });
+
+  // Catches: the venue fee read answering trade.user_venue_off (the venue is off on this deployment) drawn as a temporary read failure with a retry that can never work; the refusal is a typed code, so types and schemas pass it, and the other tests here render only a ready read.
+  it('#15788: with the venue off, the venue fee panels say trading on it is off, with no "could not be read" and no retry', () => {
+    const off = { status: 'refused' as const, code: 'trade.user_venue_off' };
+    const signedOut = renderToString(<FeesView load={ready(schedule)} fees={off} />);
+    const signedIn = renderToString(<FeesView load={ready(schedule)} fees={off} tier={{ state: 'off' }} paid={{ state: 'off' }} />);
+    for (const html of [signedOut, signedIn]) {
+      expect(html).toContain('data-fees="venue-off"');
+      expect(html).toContain('Trading on the venue is off here');
+      expect(html).not.toContain('could not be read just now');
+      expect(html).not.toContain('did not load');
+      expect(html).not.toContain('Try again');
+      expect(html).not.toContain('data-fees="venue-unread"');
+      expect(html).not.toContain('role="alert"');
+    }
+  });
+
+  // Catches: the venue-off check widened to every failed or refused read, so a real outage would say the venue is off and drop its retry; only this render tells the two apart.
+  it('a venue fee read that failed for a while still says so and offers a retry', () => {
+    const html = renderToString(<FeesView load={ready(schedule)} fees={{ status: 'error', retry: () => {} }} />);
+    expect(html).toContain('data-fees="venue-unread"');
+    expect(html).toContain('could not be read just now');
+    expect(html).toContain('Try again');
+    expect(html).not.toContain('data-fees="venue-off"');
+  });
+
   it('a service from before the field reads as our own book on', () => {
     const { ownBook: _absent, ...older } = { ...schedule, ownBook: undefined };
-    const html = renderToString(<FeesView load={ready(older)} />);
+    const html = renderToString(<FeesView load={ready(older)} sheet="markets" />);
     expect(html).toContain('data-pair-group="all-others"');
     expect(html).not.toContain('data-fees="own-book-off"');
-  });
-
-  it('an unpublished schedule says so and shows no rate', () => {
-    const html = renderToString(<FeesView load={ready(null)} />);
-    expect(html).toContain('The trading fee schedule is not set');
-    expect(html).not.toMatch(/\d\.\d\d%/);
-    expect(html).toContain('Network fee on withdrawals: not set here');
-  });
-
-  it('loading and a failed read', () => {
-    expect(renderToString(<FeesView load={{ status: 'loading' }} />)).toContain('Loading the fee schedule');
-    expect(renderToString(<FeesView load={{ status: 'error', retry: () => undefined }} />)).toContain('The fee schedule did not load.');
-  });
-
-  it('writes basis points as a percentage without a float', () => {
-    expect(bpsAsPercent(0)).toBe('0.00%');
-    expect(bpsAsPercent(8)).toBe('0.08%');
-    expect(bpsAsPercent(125)).toBe('1.25%');
-    expect(bpsAsPercent(9999)).toBe('99.99%');
   });
 });

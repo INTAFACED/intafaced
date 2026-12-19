@@ -4,15 +4,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HyperliquidTestnetUserVenue } from '@intafaced/venue-hyperliquid';
 import { withdrawalChainOf } from '@intafaced/venue-contracts';
-
-// The move out forwards what arrived from the wallet on the pay-in's chain, so a venue that pays
-// a withdrawal on another chain (Hyperliquid's bridge, on its own chain) is refused at review, before the second factor,
-// with the figure and nothing signed. The venue's payout chain is the one the real adapter declares, read the way the
-// door reads it; a venue paying on the pay-in's chain still reaches the second factor.
+import { TestSessionProvider } from '../../session';
+import { TestPolledProvider, TestWalletProvider } from '../../protocol';
+import { TestVenueProvider } from '../venue/venue.testkit';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const APP_CHAIN = 84532;
-// TEST: the partner's pay-in as svc-bank's pay-yourself summary names it, on the app's chain.
 const payYourself = {
   payIn: {
     label: 'TEST' as const,
@@ -43,16 +40,6 @@ const summary = {
 const run = vi.fn();
 const sign = vi.fn();
 const stepUp = vi.fn();
-vi.mock('../../session', async (actual) => ({
-  ...(await actual<typeof import('../../session')>()),
-  useSession: () => ({ api: { call: vi.fn() }, userId: 'TEST-user' }),
-}));
-vi.mock('../../protocol', async (actual) => ({
-  ...(await actual<typeof import('../../protocol')>()),
-  useWallet: () => ({ sign }),
-  usePolled: () => ({ data: payYourself, failure: null, reload: () => undefined }),
-}));
-vi.mock('../venue/VenueKit', () => ({ useVenueActions: () => ({ run }) }));
 vi.mock('../../money', () => ({
   StepUpConfirm: () => {
     stepUp();
@@ -62,7 +49,6 @@ vi.mock('../../money', () => ({
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const { MoveOut } = await import('./MoveOut');
 
-/** The Hyperliquid TEST venue as the door names it: the real adapter's descriptor; it reads nothing to be built. */
 const hyperliquid = new HyperliquidTestnetUserVenue({
   appEnv: 'test',
   fetch: async () => {
@@ -87,7 +73,17 @@ afterEach(() => {
 
 function review(venue: { id: string | undefined; name: string; withdrawalChainId: number | null }, amount: string) {
   act(() =>
-    root.render(<MoveOut owner={OWNER} venue={venue} summary={summary as never} partner="TEST partner" onMoved={() => undefined} />),
+    root.render(
+      <TestVenueProvider actions={{ run }}>
+        <TestWalletProvider value={{ sign }}>
+          <TestPolledProvider value={() => ({ data: payYourself as never, failure: null, reload: () => undefined })}>
+            <TestSessionProvider value={{ api: { call: vi.fn() }, userId: 'TEST-user' }}>
+              <MoveOut owner={OWNER} venue={venue} summary={summary as never} partner="TEST partner" onMoved={() => undefined} />
+            </TestSessionProvider>
+          </TestPolledProvider>
+        </TestWalletProvider>
+      </TestVenueProvider>,
+    ),
   );
   const input = host.querySelector('input[name="move-out-amount"]') as HTMLInputElement;
   act(() => {

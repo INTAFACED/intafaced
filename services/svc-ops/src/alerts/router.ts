@@ -39,14 +39,14 @@ const reasonField = z.string().trim().min(1).max(500);
 const versionField = z.number().int().min(1);
 
 const encodeCursor = (c: RuleCursor) => Buffer.from(JSON.stringify(c), 'utf8').toString('base64url');
+const inlineSchema1 = z.object({ folder: z.string(), group: z.string(), name: z.string(), id: z.string() });
+
 function decodeCursor(raw: string): RuleCursor {
   try {
-    const parsed = z
-      .object({ folder: z.string(), group: z.string(), name: z.string(), id: z.string() })
-      .parse(JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')));
+    const parsed = inlineSchema1.parse(JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')));
     return parsed;
-  } catch {
-    throw new TRPCError({ code: 'BAD_REQUEST', message: 'cursor is not one this list returned' });
+  } catch (cause) {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: 'cursor is not one this list returned', cause });
   }
 }
 
@@ -87,6 +87,72 @@ function alertError(err: unknown): never {
   throw err;
 }
 
+const inlineSchema2 = z.object({
+  limit: z.number().int().min(1).max(200).optional(),
+  folder: z.string().optional(),
+  group: z.string().optional(),
+  name: z.string().max(120).optional(),
+  label: z.object({ key: z.string(), value: z.string() }).optional(),
+  includeRetired: z.boolean().optional(),
+  cursor: cursorSchema.optional(),
+});
+const inlineSchema3 = z.object({ rules: z.array(rule), nextCursor: z.string().nullable() });
+const inlineSchema4 = z.object({
+  limit: z.number().int().min(1).max(200).optional(),
+  ruleId: z.string().guid().optional(),
+  state: z.enum(OPS_ALERT_STATES).optional(),
+  since: z.string().datetime({ offset: true }).optional(),
+  until: z.string().datetime({ offset: true }).optional(),
+});
+const inlineSchema5 = z.object({
+  rows: z.array(historyRowSchema),
+  truncated: z.boolean(),
+  cap: z.number().int(),
+  retention: z.object({ configured: z.literal(false), code: z.literal(OPS_ALERT_HISTORY_RETENTION_UNSET) }),
+});
+const inlineSchema6 = z.object({ id: z.string().guid() });
+const inlineSchema7 = z.object({ id: z.string().guid(), limit: z.number().int().min(1).max(200).optional() });
+const inlineSchema8 = z.object({ versions: z.array(versionSchema) });
+const inlineSchema9 = z.object({
+  id: z.string().guid(),
+  expectedVersion: versionField,
+  paused: z.boolean(),
+  reason: reasonField,
+  idempotencyKey: keyField,
+});
+const inlineSchema10 = z.object({ id: z.string().guid(), expectedVersion: versionField, reason: reasonField, idempotencyKey: keyField });
+const inlineSchema11 = z.object({ id: z.string().guid(), expectedVersion: versionField, reason: reasonField, idempotencyKey: keyField });
+const inlineSchema12 = z.object({ labels: z.record(z.string(), z.string()) });
+const inlineSchema13 = z.object({
+  id: z.string().optional(),
+  matchers: z.array(z.object({ label: z.string(), op: z.enum(['eq', 'neq', 'match', 'nmatch']), value: z.string() })).optional(),
+  endsAt: z.string().optional(),
+  reason: reasonField,
+  idempotencyKey: keyField,
+});
+const inlineSchema14 = z.object({ id: z.string(), limit: z.number().int().min(1).max(200).optional() });
+const inlineSchema15 = z.object({
+  endsAt: z.string(),
+  active: z.boolean(),
+  alerts: z.array(
+    z.object({
+      ruleId: z.string(),
+      name: z.string(),
+      instance: z.string(),
+      labels: z.record(z.string(), z.string()),
+      state: z.string(),
+    }),
+  ),
+  truncated: z.boolean(),
+});
+const inlineSchema16 = z.object({ id: z.string() });
+const inlineSchema17 = z.object({ limit: z.number().int().min(1).max(200).optional() });
+const inlineSchema18 = z.object({ contacts: z.array(opsAlertContactSchema) });
+const inlineSchema19 = z.object({ id: z.string(), reason: reasonField, idempotencyKey: keyField });
+const inlineSchema20 = z.object({ contactId: z.string(), integrationId: z.string(), reason: reasonField, idempotencyKey: keyField });
+const inlineSchema21 = z.object({ contactId: z.string(), limit: z.number().int().min(1).max(200).optional() });
+const inlineSchema22 = z.object({ ruleId: z.string().guid(), reason: reasonField, idempotencyKey: keyField });
+
 export function createAlertRulesRouter(rules: AlertRules | undefined, stateStore?: AlertStateStore) {
   const need = (): AlertRules => {
     if (!rules) {
@@ -112,18 +178,8 @@ export function createAlertRulesRouter(rules: AlertRules | undefined, stateStore
 
   return router({
     list: scopedProcedure('admin:read', guards)
-      .input(
-        z.object({
-          limit: z.number().int().min(1).max(200).optional(),
-          folder: z.string().optional(),
-          group: z.string().optional(),
-          name: z.string().max(120).optional(),
-          label: z.object({ key: z.string(), value: z.string() }).optional(),
-          includeRetired: z.boolean().optional(),
-          cursor: cursorSchema.optional(),
-        }),
-      )
-      .output(z.object({ rules: z.array(rule), nextCursor: z.string().nullable() }))
+      .input(inlineSchema2)
+      .output(inlineSchema3)
       .query(({ input }) =>
         guarded(async () => {
           const store = need();
@@ -147,7 +203,6 @@ export function createAlertRulesRouter(rules: AlertRules | undefined, stateStore
         }),
       ),
 
-    /** Rules with their stored state and health. A rule that has not been evaluated yet says so; no state is invented. */
     states: mountRecord(
       OPS_ALERT_RULES_STATES,
       ({ input }) =>
@@ -199,25 +254,9 @@ export function createAlertRulesRouter(rules: AlertRules | undefined, stateStore
       opsRefusal,
     ),
 
-    /** State changes, newest first, capped at the page size you pass; a cut page says so and the filters narrow it. */
     history: scopedProcedure('admin:read', guards)
-      .input(
-        z.object({
-          limit: z.number().int().min(1).max(200).optional(),
-          ruleId: z.string().guid().optional(),
-          state: z.enum(OPS_ALERT_STATES).optional(),
-          since: z.string().datetime({ offset: true }).optional(),
-          until: z.string().datetime({ offset: true }).optional(),
-        }),
-      )
-      .output(
-        z.object({
-          rows: z.array(historyRowSchema),
-          truncated: z.boolean(),
-          cap: z.number().int(),
-          retention: z.object({ configured: z.literal(false), code: z.literal(OPS_ALERT_HISTORY_RETENTION_UNSET) }),
-        }),
-      )
+      .input(inlineSchema4)
+      .output(inlineSchema5)
       .query(({ input }) =>
         guarded(async () => {
           need();
@@ -232,7 +271,6 @@ export function createAlertRulesRouter(rules: AlertRules | undefined, stateStore
             ...(input.since ? { since: input.since } : {}),
             ...(input.until ? { until: input.until } : {}),
           });
-          // No retention period is set, so nothing is pruned: the owner value is blank and says so.
           return {
             rows: [...out.rows],
             truncated: out.truncated,
@@ -243,7 +281,7 @@ export function createAlertRulesRouter(rules: AlertRules | undefined, stateStore
       ),
 
     get: scopedProcedure('admin:read', guards)
-      .input(z.object({ id: z.string().guid() }))
+      .input(inlineSchema6)
       .output(rule)
       .query(({ input }) =>
         guarded(async () => {
@@ -254,8 +292,8 @@ export function createAlertRulesRouter(rules: AlertRules | undefined, stateStore
       ),
 
     versions: scopedProcedure('admin:read', guards)
-      .input(z.object({ id: z.string().guid(), limit: z.number().int().min(1).max(200).optional() }))
-      .output(z.object({ versions: z.array(versionSchema) }))
+      .input(inlineSchema7)
+      .output(inlineSchema8)
       .query(({ input }) =>
         guarded(async () => ({
           versions: [...(await need().versions(input.id, assertOpsListLimit(input.limit, OPS_ALERT_LIST_LIMIT_UNSET)))],
@@ -283,28 +321,19 @@ export function createAlertRulesRouter(rules: AlertRules | undefined, stateStore
       ),
 
     setPaused: writer
-      .input(
-        z.object({
-          id: z.string().guid(),
-          expectedVersion: versionField,
-          paused: z.boolean(),
-          reason: reasonField,
-          idempotencyKey: keyField,
-        }),
-      )
+      .input(inlineSchema9)
       .output(rule)
       .mutation(({ ctx, input }) =>
         guarded(async () => need().setPaused(input.id, input.expectedVersion, input.paused, staff(ctx, input))),
       ),
 
     retire: writer
-      .input(z.object({ id: z.string().guid(), expectedVersion: versionField, reason: reasonField, idempotencyKey: keyField }))
+      .input(inlineSchema10)
       .output(rule)
       .mutation(({ ctx, input }) => guarded(async () => need().retire(input.id, input.expectedVersion, staff(ctx, input)))),
 
-    /** Only an admin restores a retired rule: the treasury-grade scope, which also needs a second factor. */
     restore: writer
-      .input(z.object({ id: z.string().guid(), expectedVersion: versionField, reason: reasonField, idempotencyKey: keyField }))
+      .input(inlineSchema11)
       .output(rule)
       .mutation(({ ctx, input }) =>
         guarded(async () => {
@@ -329,22 +358,14 @@ export function createAlertRulesRouter(rules: AlertRules | undefined, stateStore
           }),
         ),
       resolve: scopedProcedure('admin:read', guards)
-        .input(z.object({ labels: z.record(z.string(), z.string()) }))
+        .input(inlineSchema12)
         .output(opsAlertResolveSchema)
         .query(({ input }) => guarded(() => need().resolve(input.labels))),
     }),
 
     silences: router({
       create: writer
-        .input(
-          z.object({
-            id: z.string().optional(),
-            matchers: z.array(z.object({ label: z.string(), op: z.enum(['eq', 'neq', 'match', 'nmatch']), value: z.string() })).optional(),
-            endsAt: z.string().optional(),
-            reason: reasonField,
-            idempotencyKey: keyField,
-          }),
-        )
+        .input(inlineSchema13)
         .output(opsAlertSilenceSchema)
         .mutation(({ ctx, input }) =>
           guarded(() =>
@@ -355,23 +376,8 @@ export function createAlertRulesRouter(rules: AlertRules | undefined, stateStore
           ),
         ),
       preview: scopedProcedure('admin:read', guards)
-        .input(z.object({ id: z.string(), limit: z.number().int().min(1).max(200).optional() }))
-        .output(
-          z.object({
-            endsAt: z.string(),
-            active: z.boolean(),
-            alerts: z.array(
-              z.object({
-                ruleId: z.string(),
-                name: z.string(),
-                instance: z.string(),
-                labels: z.record(z.string(), z.string()),
-                state: z.string(),
-              }),
-            ),
-            truncated: z.boolean(),
-          }),
-        )
+        .input(inlineSchema14)
+        .output(inlineSchema15)
         .query(({ input }) =>
           guarded(async () => {
             const rules = need();
@@ -421,53 +427,46 @@ export function createAlertRulesRouter(rules: AlertRules | undefined, stateStore
           ),
         ),
       get: scopedProcedure('admin:read', guards)
-        .input(z.object({ id: z.string() }))
+        .input(inlineSchema16)
         .output(opsAlertContactSchema.nullable())
         .query(({ input }) => guarded(() => need().getContact(input.id))),
       list: scopedProcedure('admin:read', guards)
-        .input(z.object({ limit: z.number().int().min(1).max(200).optional() }))
-        .output(z.object({ contacts: z.array(opsAlertContactSchema) }))
+        .input(inlineSchema17)
+        .output(inlineSchema18)
         .query(({ input }) =>
           guarded(async () => ({
             contacts: [...(await need().listContacts(assertOpsListLimit(input.limit, OPS_ALERT_LIST_LIMIT_UNSET)))],
           })),
         ),
       retire: writer
-        .input(z.object({ id: z.string(), reason: reasonField, idempotencyKey: keyField }))
+        .input(inlineSchema19)
         .output(opsAlertContactSchema)
         .mutation(({ ctx, input }) => guarded(() => need().retireContact(input.id, staff(ctx, input)))),
-      test: writer
-        .input(z.object({ contactId: z.string(), integrationId: z.string(), reason: reasonField, idempotencyKey: keyField }))
-        .mutation(({ ctx, input }) =>
-          guarded(async () => {
-            const result = await need().testChannel(
-              { contactId: input.contactId, integrationId: input.integrationId, key: input.idempotencyKey },
-              staff(ctx, input),
-            );
-            if (result.code) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: result.code });
-            return { notificationId: result.notificationId, code: null as null, stored: true as const };
-          }),
-        ),
+      test: writer.input(inlineSchema20).mutation(({ ctx, input }) =>
+        guarded(async () => {
+          const result = await need().testChannel(
+            { contactId: input.contactId, integrationId: input.integrationId, key: input.idempotencyKey },
+            staff(ctx, input),
+          );
+          if (result.code) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: result.code });
+          return { notificationId: result.notificationId, code: null as null, stored: true as const };
+        }),
+      ),
       attempts: scopedProcedure('admin:read', guards)
-        .input(z.object({ contactId: z.string(), limit: z.number().int().min(1).max(200).optional() }))
+        .input(inlineSchema21)
         .query(({ input }) => guarded(() => need().attempts(input.contactId, assertOpsListLimit(input.limit, OPS_ALERT_LIST_LIMIT_UNSET)))),
     }),
 
     grouping: router({
-      send: writer
-        .input(z.object({ ruleId: z.string().guid(), reason: reasonField, idempotencyKey: keyField }))
-        .mutation(({ ctx, input }) =>
-          guarded(async () => {
-            const rule = await need().get(input.ruleId);
-            if (!rule) throw new OpsError(OPS_ALERT_RULE_NOT_FOUND, 'No such alert rule.');
-            const result = await need().groupingSend(
-              { ruleId: rule.id, labels: rule.labels, key: input.idempotencyKey },
-              staff(ctx, input),
-            );
-            if (result.code) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: result.code });
-            return result;
-          }),
-        ),
+      send: writer.input(inlineSchema22).mutation(({ ctx, input }) =>
+        guarded(async () => {
+          const rule = await need().get(input.ruleId);
+          if (!rule) throw new OpsError(OPS_ALERT_RULE_NOT_FOUND, 'No such alert rule.');
+          const result = await need().groupingSend({ ruleId: rule.id, labels: rule.labels, key: input.idempotencyKey }, staff(ctx, input));
+          if (result.code) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: result.code });
+          return result;
+        }),
+      ),
     }),
   });
 }

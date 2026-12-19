@@ -10,35 +10,9 @@ import {
   type MetricsKey,
 } from './compute.js';
 
-/**
- * THE PROJECTOR — keeps the metrics tables equal to a recompute from source.
- *
- * WHY THIS CANNOT DRIFT (the design choice, in one place).
- *   1. Triggers (migration 0056) write a row to `pay.metrics_dirty` in the SAME
- *      transaction as every relevant source write. A reader that can see the
- *      source row can see its mark; a rolled-back write leaves no mark.
- *   2. The refresher never adds or subtracts. For each marked merchant-day it
- *      recomputes the WHOLE day from source (`computeFromSource`) and replaces the
- *      projection rows, then deletes exactly the mark ids it read. A source write
- *      that commits while it is working has its own, newer mark, which survives
- *      and triggers another recompute. An old figure can therefore be late, never
- *      wrong, and lateness is reported as `lagSeconds`.
- *   3. A poller with a high-water mark over `payment_events.seq` was rejected:
- *      a bigserial hands out numbers before commit, so a row with a lower seq can
- *      become visible after a higher one and a high-water mark would skip it for
- *      good. An in-transaction incremental update was rejected because it would
- *      need edits inside payment-service.ts (not this module's) and every bug in
- *      it would be silent drift. Marks are insert-only, so concurrent payments of
- *      one merchant never queue behind a shared row lock.
- *   4. Two refreshers (two replicas) are safe: each key is recomputed under
- *      `pg_advisory_xact_lock(key)`, and the mark ids are read AFTER the lock is
- *      held, so a second worker finds the marks already gone.
- */
-
 export interface RefreshResult {
   readonly processed: number;
   readonly failed: ReadonlyArray<{ key: MetricsKey; error: string }>;
-  /** Merchant-days still marked dirty after this pass (includes failures). */
   readonly remaining: number;
 }
 
@@ -52,17 +26,13 @@ export interface ReconcileDiff {
   readonly merchantId: string;
   readonly day: string;
   readonly table: 'merchant_day' | 'status' | 'link';
-  /** asset code, payment status or link id. */
   readonly subKey: string;
   readonly kind: ReconcileDiffKind;
-  /** What source says (null when `extra`). Amounts are decimal strings. */
   readonly expected: Record<string, string | number> | null;
-  /** What the projection says (null when `missing`). */
   readonly actual: Record<string, string | number> | null;
 }
 export interface ReconcileReport {
   readonly checkedKeys: number;
-  /** Keys with unprocessed marks: expected to differ until the refresher runs, so not compared. */
   readonly pendingKeys: number;
   readonly diffs: ReconcileDiff[];
 }
@@ -72,7 +42,6 @@ const MAX_REBUILD_PASSES = 1000;
 
 const lockName = (k: MetricsKey) => `pay.metrics:${k.merchantId}:${k.day}`;
 
-/** Flatten a projection into comparable `table|merchant|day|subKey -> fields` entries (bigints as strings). */
 function flatten(
   p: DayProjection,
 ): Map<string, { table: ReconcileDiff['table']; key: MetricsKey; subKey: string; fields: Record<string, string | number> }> {
@@ -133,7 +102,6 @@ export function diffProjections(expected: DayProjection, actual: DayProjection):
 export class MetricsProjector {
   constructor(private readonly sql: Sql) {}
 
-  /** Marks not yet processed, and how old the oldest is. `merchantId` scopes it to one merchant. */
   async pending(merchantId?: string): Promise<{ keys: number; oldestMarkedAt: Date | null; now: Date }> {
     const only = merchantId ? this.sql`WHERE merchant_id = ${merchantId}` : this.sql``;
     const [row] = await this.sql<Array<{ keys: string; oldest: Date | null; now: Date }>>`
@@ -143,7 +111,6 @@ export class MetricsProjector {
     return { keys: Number(row?.keys ?? 0), oldestMarkedAt: row?.oldest ?? null, now: row?.now ?? new Date() };
   }
 
-  /** Recompute one merchant-day from source and drop the marks that were read. Returns false when another worker had already done it. */
   async refreshKey(key: MetricsKey): Promise<boolean> {
     return this.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtextextended(${lockName(key)}, 0))`;
@@ -157,7 +124,6 @@ export class MetricsProjector {
     }) as Promise<boolean>;
   }
 
-  /** Process up to `maxKeys` marked merchant-days, oldest mark first. A key that fails stays marked; the pass continues. */
   async refreshPending(options: { maxKeys?: number } = {}): Promise<RefreshResult> {
     const maxKeys = options.maxKeys ?? 500;
     const keys = await this.sql<Array<{ merchant_id: string; day: string }>>`
@@ -176,7 +142,6 @@ export class MetricsProjector {
     return { processed, failed, remaining: (await this.pending()).keys };
   }
 
-  /** Drain every mark. Stops early only if a key keeps failing (poison) so one bad day cannot spin the loop. */
   async drain(): Promise<RefreshResult> {
     let processed = 0;
     let failed: RefreshResult['failed'] = [];
@@ -189,12 +154,6 @@ export class MetricsProjector {
     return { processed, failed, remaining: (await this.pending()).keys };
   }
 
-  /**
-   * REBUILD FROM SOURCE. Marks every merchant-day that source or the projection
-   * knows about, then drains. With `clear: true` the projection tables are emptied
-   * first, in the same transaction as the marking, so a reader sees either the old
-   * rows or an empty projection WITH a lag (never an empty one that claims to be fresh).
-   */
   async rebuild(options: { clear?: boolean; merchantId?: string } = {}): Promise<RebuildResult> {
     const { merchantId } = options;
     const marked = await this.sql.begin(async (tx) => {
@@ -220,12 +179,6 @@ export class MetricsProjector {
     return { ...drained, marked: marked as number, passes: 1 };
   }
 
-  /**
-   * RECONCILE: compare the projection to a fresh recompute from source and return
-   * every difference (zero tolerance, exact bigint equality). Runs in one
-   * repeatable-read snapshot, so source, projection and marks are one consistent
-   * state. Keys with unprocessed marks are skipped and counted as pending.
-   */
   async reconcile(options: { merchantId?: string } = {}): Promise<ReconcileReport> {
     return (await this.sql.begin('isolation level repeatable read read only', async (tx) => {
       const pendingRows = await tx<Array<{ merchant_id: string; day: string }>>`
@@ -248,7 +201,6 @@ export class MetricsProjector {
   }
 }
 
-/** Background loop for a service process. Overlapping passes are skipped; errors are reported, never thrown. */
 export function startMetricsRefresher(
   projector: Pick<MetricsProjector, 'refreshPending'>,
   options: { intervalMs?: number; onError?: (err: unknown) => void; onFailedKeys?: (failed: RefreshResult['failed']) => void } = {},

@@ -1,7 +1,7 @@
 .protocol-room .protocol-facts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13.75rem, 1fr));
-  gap: var(--if-space-4) var(--if-space-6);
+  grid-template-columns: repeat(auto-fit, minmax(12.03125rem, 1fr));
+  gap: var(--lit-pad-panel) var(--lit-gap-section);
   margin: 0;
 }
 .protocol-room .protocol-facts dt {
@@ -11,70 +11,70 @@
 }
 .protocol-room .protocol-facts dd {
   margin: 0;
-  margin-block-start: var(--if-space-1);
+  margin-block-start: calc(var(--lit-gap-item) * 0.5);
   overflow-wrap: anywhere;
 }
 .protocol-room .protocol-actions {
   list-style: none;
   margin: 0;
-  margin-block-start: var(--if-space-4);
+  margin-block-start: var(--lit-pad-panel);
   padding: 0;
   display: grid;
-  gap: var(--if-space-4);
+  gap: var(--lit-pad-panel);
 }
 .protocol-room .protocol-actions__reason {
   margin: 0;
-  margin-block-start: var(--if-space-2);
+  margin-block-start: var(--lit-gap-item);
   color: var(--lit-text-2);
 }
 /* An own gap reads in the shared empty state, kept to one compact row beside its disabled action. */
 .protocol-room .protocol-actions__gap .empty-state {
   min-height: 0;
-  padding: var(--if-space-3);
+  padding: var(--lit-gap-item);
   flex-direction: row;
   justify-content: flex-start;
   text-align: start;
 }
 .protocol-room .protocol-quote {
   display: grid;
-  gap: var(--if-space-4);
-  max-inline-size: 26.25rem;
-  margin-block: var(--if-space-4);
+  gap: var(--lit-pad-panel);
+  max-inline-size: 22.96875rem;
+  margin-block: var(--lit-pad-panel);
 }
 .protocol-room .protocol-venue-funds label {
   display: inline-flex;
   align-items: center;
-  gap: var(--if-space-2);
-  margin-inline-end: var(--if-space-4);
+  gap: var(--lit-gap-item);
+  margin-inline-end: var(--lit-pad-panel);
 }
 /* The app resets native inputs to appearance: none, which leaves a radio with no size: keep the browser's own, so the
    chosen direction and asset show. */
 .protocol-room .protocol-venue-funds input[type='radio'] {
   appearance: auto;
   flex: none;
-  inline-size: 1rem;
-  block-size: 1rem;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
   accent-color: var(--lit-text-1);
 }
 .protocol-room .protocol-rails {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13.75rem, 1fr));
-  gap: var(--if-space-6);
+  grid-template-columns: repeat(auto-fit, minmax(12.03125rem, 1fr));
+  gap: var(--lit-gap-section);
 }
 .protocol-room .protocol-refuse__title {
   font-weight: 500;
   margin: 0;
-  margin-block-end: var(--if-space-2);
+  margin-block-end: var(--lit-gap-item);
 }
 .protocol-room .page > * + * {
-  margin-block-start: var(--if-space-4);
+  margin-block-start: var(--lit-pad-panel);
 }
 
 .protocol-room .page-heading .eyebrow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--if-space-2);
+  gap: var(--lit-gap-item);
 }
 .protocol-room .protocol-pill {
   text-transform: none;
@@ -84,8 +84,8 @@
 /* The wallet room's address code: a scanner needs dark on light in every theme. */
 .protocol-qr {
   inline-size: 100%;
-  max-inline-size: 13rem;
-  padding: var(--if-space-2);
+  max-inline-size: 11.375rem;
+  padding: var(--lit-gap-item);
   border-radius: var(--lit-radius-tile);
   background: white; /* look-drift-allow: a QR code needs fixed dark-on-light contrast for scanners in every theme */
   color: black; /* look-drift-allow: a QR code needs fixed dark-on-light contrast for scanners in every theme */
@@ -98,7 +98,7 @@
 }
 .protocol-scan video {
   inline-size: 100%;
-  max-inline-size: 20rem;
+  max-inline-size: 17.5rem;
   border-radius: var(--lit-radius-tile);
 }
 /* The app resets native inputs to appearance: none, which leaves a checkbox with no size, and a tick inside a .field
@@ -107,8 +107,8 @@
 .protocol-room input[type='checkbox'] {
   appearance: auto;
   flex: none;
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
+  inline-size: 0.765625rem;
+  block-size: 0.765625rem;
   min-block-size: 0;
   margin: 0;
   padding: 0;
@@ -120,5 +120,5 @@
 .protocol-room .field--inline {
   flex-direction: row;
   align-items: center;
-  gap: var(--if-space-2);
+  gap: var(--lit-gap-item);
 }

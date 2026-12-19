@@ -1,12 +1,5 @@
 import { CopyService } from '../controls/test-admission.js';
-/**
- * trade.copy product mount — tRPC surface (wave 10 L02 Done bar).
- *
- * Promise: follow / kill / unfollow reachable; blank §8 rates refuse-closed.
- * Context is built the same way index.ts builds it (edge-signed principal),
- * not a hand-written literal.
- */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { MemoryLedger, parseAmount, recipes, userAvailable } from '@intafaced/ledger-client';
@@ -17,6 +10,14 @@ import type { CopyFeeShareLaw, CopyJurisdictionLaw } from './fee-share-law.js';
 import { MemoryCopyFollowStore } from './follow-store.js';
 import { GateOpenLedger, OPEN_FOLLOW_GATE } from './test/follow-gate.fixture.js';
 import { tradeLedgerOver } from '../ledger-client.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'a-trade-copy-mount-test-edge-secret-long';
 const FOLLOWER = '00000000-0000-4000-8000-000000000001';
@@ -48,7 +49,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: ['trade:read', 'trade:write'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }
@@ -80,7 +81,7 @@ function deferred() {
 }
 
 async function nextTurn() {
-  await new Promise<void>((resolve) => setImmediate(resolve));
+  for (let i = 0; i < 8; i += 1) await Promise.resolve();
 }
 
 class BlockingLedger extends MemoryLedger {
@@ -119,7 +120,7 @@ function lookupFillFee(feeAmount: string): LookupFollowerFillFeePort {
     userId: FOLLOWER,
     feeAsset: 'USDT',
     feeAmount: parseAmount(feeAmount),
-    createdAt: new Date(Date.now() + 60_000),
+    createdAt: new Date(TEST_NOW_MS + 60_000),
   });
 }
 
@@ -371,7 +372,6 @@ describe('trade.copy product mount', () => {
   });
 
   it('settleFeeShare refuses blank §8 rates — never invents leader_share_bps', async () => {
-    // Jurisdiction published so follow could exist; fee-share still blank.
     const copy = makeCopy({ fee: { published: false }, jur: publishedJur });
     const follow = await copy.follow(principal(), {
       leaderId: LEADER,

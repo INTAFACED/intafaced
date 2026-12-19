@@ -9,14 +9,6 @@ import {
   type LedgerTx,
 } from '@intafaced/ledger-client';
 
-/**
- * Which pot a settlement key credited.
- *
- * Decided from that settlement's own ledger transaction
- * (`settlement:<merchant>:<window>:<asset>`), never from a global cutover flag.
- * `legacy` means the net debit is `userAvailable`. `proceeds` means the net
- * debit is `merchantProceeds`.
- */
 export type SettlementBook = 'legacy' | 'proceeds';
 
 export type SettlementBookReader = {
@@ -66,11 +58,6 @@ export async function readSettlementBook(
   return classifySettlementTx(ledger, tx, input);
 }
 
-/**
- * The historical post is the one the old recipe wrote: clearing credited for
- * gross, `userAvailable` debited for net, house fees debited for a positive fee.
- * Anything else is not safe to adopt.
- */
 export async function legacyPostMatchesFrozen(
   ledger: SettlementBookReader,
   tx: LedgerTx,
@@ -86,18 +73,6 @@ export async function legacyPostMatchesFrozen(
   return credits(tx, clearing, input.gross) && debits(tx, personal, net) && feeLeg && tx.entries.length === (input.fee > 0n ? 3 : 2);
 }
 
-/**
- * Merchants whose windows still have legacy settled net.
- *
- * `pending` is included. A freeze can sit in SQL while the ledger key was
- * already posted; `readSettlementBook` returns `absent` when that key was
- * never posted, so a bare pending row is not a false positive.
- *
- * No ledger reader means a pending, posted, paid-out, or failed window cannot
- * be proved clear of `userAvailable`, so it counts (fail closed). An
- * unrecognised post counts for the same reason. A missing key does not:
- * nothing was credited.
- */
 export async function merchantIdsWithLegacySettlement(
   conn: Sql,
   ledger: SettlementBookReader | undefined,

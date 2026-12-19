@@ -1,7 +1,3 @@
-//! A customer's own basis (`basis-override.ts`, and `basis-store.ts`'s in-memory store): a price for
-//! a lot with no cost, or a manual position held apart from balances. A blank price is not zero, and a removal is a
-//! tombstone: the ledger figure is unchanged and the unknown it replaced shows again.
-
 use service_kit::money::Amount;
 use std::sync::Mutex;
 
@@ -30,7 +26,6 @@ fn refused(code: &'static str, message: &str) -> Failure {
     })
 }
 
-/// `BasisSetInput` with the caller.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BasisSet<'a> {
     pub user_id: &'a str,
@@ -42,7 +37,6 @@ pub struct BasisSet<'a> {
     pub qty: Option<&'a str>,
 }
 
-/// `String#trim`'s white space (ECMAScript WhiteSpace and LineTerminator).
 pub fn js_trim(s: &str) -> &str {
     s.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
 }
@@ -59,7 +53,6 @@ fn manual_token(token: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
 }
 
-/// `parseBasisSet`: the canonical row fields. Does not look at the book.
 pub fn parse_basis_set(input: &BasisSet<'_>) -> Result<BasisWrite, Failure> {
     let lot_id = js_trim(input.lot_id);
     if lot_id.is_empty() {
@@ -157,7 +150,6 @@ pub fn parse_basis_set(input: &BasisSet<'_>) -> Result<BasisWrite, Failure> {
     })
 }
 
-/// `MissingBasisItem`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MissingBasisItem {
     pub lot_id: Option<String>,
@@ -187,7 +179,6 @@ impl MissingBasisItem {
     }
 }
 
-/// `listMissingBasis`: open lots and disposals whose basis is still null.
 pub fn list_missing_basis(book: &LotBook) -> Vec<MissingBasisItem> {
     let mut items = Vec::new();
     for lot in &book.lots {
@@ -250,7 +241,6 @@ pub fn list_missing_basis(book: &LotBook) -> Vec<MissingBasisItem> {
     items
 }
 
-/// `BasisResult`, as the router sends it.
 pub fn result_json(row: &BasisRow) -> Json {
     Json::obj([
         ("businessKey", Json::str(row.business_key.clone())),
@@ -272,7 +262,6 @@ fn business_key(user_id: &str, lot_id: &str, version: i64) -> String {
     format!("basisoverride:{user_id}:{lot_id}:{version}")
 }
 
-/// `activeOf`.
 fn active_of(row: &BasisRow) -> Option<ActiveBasis> {
     if row.kind == BasisKind::Tombstone {
         return None;
@@ -306,7 +295,6 @@ fn active_of(row: &BasisRow) -> Option<ActiveBasis> {
     })
 }
 
-/// `createMemoryBasisStore`: append-only versions; the same payload twice is one version.
 #[derive(Default)]
 pub struct MemoryBasisStore {
     rows: Mutex<Vec<BasisRow>>,

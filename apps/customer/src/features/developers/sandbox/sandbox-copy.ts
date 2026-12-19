@@ -1,11 +1,9 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Named developer sandboxes and their keys (/developers/sandbox, DV-sandbox-01). Names, counts and addresses enter
-// through parameters; nothing here is a sample or a default.
 const en = {
   eyebrow: 'Developers',
   title: 'Sandbox',
-  lead: 'A sandbox is a named place to try the API with TEST money. Nothing in a sandbox reaches your real balances.',
+  lead: 'A sandbox is a named place to try the API with sandbox funds. Nothing in a sandbox reaches your real balances.',
   signedOutTitle: 'Sign in to use the sandbox',
   signedOutBody: 'Sandboxes and their keys belong to your account.',
   signIn: 'Sign in',
@@ -60,7 +58,7 @@ const en = {
   back: 'All sandboxes',
   sectionsLabel: 'Sandbox sections',
   explain:
-    'A sandbox key works only at the sandbox address. Fund adds the owner’s TEST amount and Reset puts every balance back to zero, as often as the owner’s daily limit allows; no figure here is real money.',
+    'A sandbox key works only at the sandbox address. Fund adds the owner’s sandbox amount and Reset puts every balance back to zero, as often as the owner’s daily limit allows; no figure here is real money.',
   keysHeading: 'Keys for this sandbox',
   colKey: 'Key',
   colPrefix: 'Starts with',
@@ -69,19 +67,20 @@ const en = {
   stateActive: 'Active',
   stateRevoked: 'Revoked',
   stateExpired: 'Expired',
-  fundsHeading: 'TEST funds',
-  fundsLead: 'TEST money for trying calls in this sandbox. It is never real money and never reaches your balances.',
-  balanceLabel: 'Sandbox balance (TEST)',
+  fundsHeading: 'Sandbox funds',
+  fundsLead: 'Sandbox funds for trying calls in this sandbox. It is never real money and never reaches your balances.',
+  balanceLabel: 'Sandbox balance',
+  balanceValue: '{amount} {asset} (sandbox)',
   balanceUnset: 'not set',
   balanceLoading: 'Reading the sandbox balance',
   fundAmountLabel: 'Each Fund adds',
   resetsLabel: 'Resets used today',
   resetsOf: '{used} of {cap}',
   notSet: 'not set',
-  fund: 'Fund with TEST money',
+  fund: 'Fund sandbox',
   reset: 'Reset balances',
-  funded: 'Added {amount} {asset} (TEST) to this sandbox.',
-  resetDone: "This sandbox's balances are back to zero (TEST).",
+  funded: 'Added {amount} {asset} to this sandbox.',
+  resetDone: "This sandbox's balances are back to zero.",
   pressReplayed: 'This press was already made, so nothing more changed.',
   'pay.sandbox_funds_unset': 'The owner has not set sandbox test funds. Nothing was added.',
   'pay.sandbox_reset_cap_unset':
@@ -120,8 +119,8 @@ const en = {
   presetPayments: 'Test payments',
   presetRead: 'Read only',
   presetTrade: 'Trade',
-  presetPaymentsNote: 'Read and make TEST payments in this sandbox.',
-  presetReadNote: 'Read TEST payments and the TEST balance in this sandbox.',
+  presetPaymentsNote: 'Read and make sandbox payments in this sandbox.',
+  presetReadNote: 'Read sandbox payments and the sandbox balance in this sandbox.',
   presetTradeNote: 'Trade permissions. A sandbox does not serve trading.',
   submitPasskey: 'Create with a passkey',
   working: 'Working',
@@ -140,7 +139,6 @@ export const sandboxCopy = defineCopy('developers.sandbox', en);
 export type SandboxCopyKey = keyof typeof en;
 type RefusalKey = Extract<SandboxCopyKey, `${'identity' | 'env' | 'auth'}.${string}`>;
 
-/** The room's sentence for a typed service code, or null when none is written (the page then shows the code). */
 export function sandboxRefusalKey(code: string | undefined): RefusalKey | null {
   return code !== undefined && /^(identity|env|auth|pay)\./.test(code) && code in en ? (code as RefusalKey) : null;
 }

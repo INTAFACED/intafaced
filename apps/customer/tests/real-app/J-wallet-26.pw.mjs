@@ -243,7 +243,7 @@ test(`${J} #1 opens Profit lock, sets a weekly target of TEST 200 USDC, a 50 per
   await openRoom(page);
   const panel = lockPanel(page);
   const fill = async (target, share, address) => {
-    await panel.getByLabel('Weekly target (TEST USDC)', { exact: true }).fill(target);
+    await panel.getByLabel('Weekly target (USDC)', { exact: true }).fill(target);
     await panel.getByLabel('Share to lock (%)', { exact: true }).fill(share);
     await panel.getByLabel('Cold wallet address', { exact: true }).fill(address);
     await panel.getByRole('button', { name: 'Save profit lock', exact: true }).click();
@@ -256,11 +256,11 @@ test(`${J} #1 opens Profit lock, sets a weekly target of TEST 200 USDC, a 50 per
   expect((await lockRecord()).setting).toBeNull();
 
   // A mistyped address (one letter's case changed, so its checksum fails) is refused naming why; nothing is saved.
-  const flip = cold.search(/[a-fA-F]/);
-  const mistyped =
-    cold.slice(0, flip) +
-    (cold[flip] === cold[flip].toUpperCase() ? cold[flip].toLowerCase() : cold[flip].toUpperCase()) +
-    cold.slice(flip + 1);
+  const flipAt = (i) =>
+    cold.slice(0, i) + (cold[i] === cold[i].toUpperCase() ? cold[i].toLowerCase() : cold[i].toUpperCase()) + cold.slice(i + 1);
+  const mixedCase = (a) => a.slice(2) !== a.slice(2).toLowerCase() && a.slice(2) !== a.slice(2).toUpperCase();
+  const mistyped = [...cold].flatMap((c, i) => (i >= 2 && /[a-fA-F]/.test(c) ? [flipAt(i)] : [])).find(mixedCase);
+  expect(mistyped, 'one letter of the cold wallet flips case and leaves the address in mixed case').toBeTruthy();
   expect(mistyped.toLowerCase()).toBe(cold.toLowerCase());
   await fill(TARGET, SHARE, mistyped);
   await expect(
@@ -279,11 +279,9 @@ test(`${J} #1 opens Profit lock, sets a weekly target of TEST 200 USDC, a 50 per
   // This week's realised profit from the venue against the target, with its as-of time: the venue's own fills say none.
   const realised = await venueRealised(owner, saved.week.from);
   expect(realised).toBe('0');
-  await expect(panel.getByTestId('profit-lock-setting')).toHaveText(
-    `Weekly target ${TARGET} TEST USDC, ${SHARE}% to ${cold.toLowerCase()}`,
-  );
+  await expect(panel.getByTestId('profit-lock-setting')).toHaveText(`Weekly target ${TARGET} USDC, ${SHARE}% to ${cold.toLowerCase()}`);
   await expect(panel.getByTestId('profit-lock-profit')).toHaveText(
-    `Realised profit ${realised} TEST USDC of your ${TARGET} TEST USDC target, as the venue reports it`,
+    `Realised profit ${realised} USDC of your ${TARGET} USDC target, as the venue reports it`,
   );
   const asOf = await shownAt(panel.getByTestId('profit-lock-as-of'));
   expect(asOf).toBeGreaterThanOrEqual(Date.parse(readFrom) - 5_000);
@@ -298,8 +296,8 @@ test(`${J} #1 opens Profit lock, sets a weekly target of TEST 200 USDC, a 50 per
   for (const again of [false, true]) {
     if (again) await page.reload();
     await expect(expired).toBeVisible({ timeout: 30_000 });
-    await expect(panel.getByTestId('profit-lock-setting')).toContainText(`Weekly target ${TARGET} TEST USDC`, { timeout: 30_000 });
-    await expect(panel.getByTestId('profit-lock-profit')).toContainText(`Realised profit ${realised} TEST USDC`);
+    await expect(panel.getByTestId('profit-lock-setting')).toContainText(`Weekly target ${TARGET} USDC`, { timeout: 30_000 });
+    await expect(panel.getByTestId('profit-lock-profit')).toContainText(`Realised profit ${realised} USDC`);
   }
 });
 
@@ -368,10 +366,10 @@ test(`${J} #3 opens it: a venue withdrawal filled in with the share and the cold
   expect(toUnits(withdrawable) < toUnits(amount), `free ${freeNow} less the fee is below the share ${amount}`).toBe(true);
   await page.reload();
   await connectedNow(page);
-  await expect(offer.getByTestId('profit-lock-withdrawable')).toHaveText(`${withdrawable} TEST USDC`, { timeout: 30_000 });
-  await expect(offer.getByTestId('profit-lock-amount')).toHaveText(`${withdrawable} TEST USDC`);
+  await expect(offer.getByTestId('profit-lock-withdrawable')).toHaveText(`${withdrawable} USDC`, { timeout: 30_000 });
+  await expect(offer.getByTestId('profit-lock-amount')).toHaveText(`${withdrawable} USDC`);
   await expect(offer.getByTestId('profit-lock-cut')).toHaveText(
-    `Your share, ${amount} TEST USDC, is above what the venue lets you withdraw now, so it is cut to ${withdrawable} TEST USDC.`,
+    `Your share, ${amount} USDC, is above what the venue lets you withdraw now, so it is cut to ${withdrawable} USDC.`,
   );
   await venueAct({ kind: 'cancel_order', symbol: BTC, clientOrderKey: `order:${owner}:${J}:lock-free` });
   await expect.poll(async () => (await venueRecord(owner, '/open-orders')).value.length).toBe(0);
@@ -383,10 +381,10 @@ test(`${J} #3 opens it: a venue withdrawal filled in with the share and the cold
   expect(terms.fee).toEqual({ known: true, value: VENUE_FEE });
   await page.reload();
   await connectedNow(page);
-  await expect(offer.getByTestId('profit-lock-amount')).toHaveText(`${amount} TEST USDC`, { timeout: 30_000 });
+  await expect(offer.getByTestId('profit-lock-amount')).toHaveText(`${amount} USDC`, { timeout: 30_000 });
   await expect(offer.getByTestId('profit-lock-to')).toHaveText(cold.toLowerCase());
-  await expect(offer.getByTestId('profit-lock-fee')).toHaveText(`${VENUE_FEE} TEST USDC`);
-  await expect(offer.getByTestId('profit-lock-withdrawable')).toHaveText(`${fromUnits(toUnits(freeBack) - toUnits(VENUE_FEE))} TEST USDC`);
+  await expect(offer.getByTestId('profit-lock-fee')).toHaveText(`${VENUE_FEE} USDC`);
+  await expect(offer.getByTestId('profit-lock-withdrawable')).toHaveText(`${fromUnits(toUnits(freeBack) - toUnits(VENUE_FEE))} USDC`);
   await expect(offer.getByTestId('profit-lock-cut')).toHaveCount(0);
   // Opening it signs nothing.
   expect(wallet.requests.filter((r) => r.method === 'eth_signTypedData_v4')).toEqual([]);
@@ -404,7 +402,7 @@ test(`${J} #4 signs with their main wallet: one venue withdrawal, sent once; pen
   const before = await venueBalance(owner, 'USDC');
   const wallet = await openRoom(page);
   const offer = page.getByTestId('profit-lock-offer');
-  await expect(offer.getByTestId('profit-lock-amount')).toHaveText(`${amount} TEST USDC`, { timeout: 30_000 });
+  await expect(offer.getByTestId('profit-lock-amount')).toHaveText(`${amount} USDC`, { timeout: 30_000 });
 
   // The person's main wallet signs: the room asks for a fresh second factor, then the wallet signs the venue's withdrawal.
   const signedBefore = wallet.requests.length;
@@ -436,6 +434,11 @@ test(`${J} #4 signs with their main wallet: one venue withdrawal, sent once; pen
   // The venue account's balance falls by the venue's figure: the withdrawal and its fee.
   const after = await venueBalance(owner, 'USDC');
   expect(fromUnits(toUnits(before.total) - toUnits(after.total))).toBe(fromUnits(toUnits(venueSays.amount) + toUnits(venueSays.fee.value)));
+  // The room shows that fall too, without a reload: its venue figure is the venue's free balance after the withdrawal.
+  expect(toUnits(after.free) < toUnits(before.free), `free ${before.free} -> ${after.free}`).toBe(true);
+  await expect(page.locator('[data-panel="venue-balance"] dd').first()).toHaveText(`${fromUnits(toUnits(after.free))} USDC`, {
+    timeout: 30_000,
+  });
 
   // Signed once: the offer now shows signed, with no way to sign it again, even after a reload.
   await page.reload();
@@ -471,7 +474,7 @@ test(`${J} #5 a week later (TEST clock) passes the target again and closes the o
 
   const wallet = await openRoom(page);
   const offer = page.getByTestId('profit-lock-offer');
-  await expect(offer.getByTestId('profit-lock-amount')).toHaveText(`${shareOf(profit, SHARE)} TEST USDC`, { timeout: 30_000 });
+  await expect(offer.getByTestId('profit-lock-amount')).toHaveText(`${shareOf(profit, SHARE)} USDC`, { timeout: 30_000 });
   const before = await venueBalance(owner, 'USDC');
   const signedBefore = wallet.requests.length;
 

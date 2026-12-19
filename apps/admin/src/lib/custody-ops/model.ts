@@ -6,9 +6,7 @@ import type {
 } from '@intafaced/contracts/custody-approval-tasks';
 import type { Gate } from '@/lib/desk';
 
-/** The shapes svc-pay publishes under `founderAdmin.custody.*`, from contracts. Types only: client code never loads the schemas. */
 export type TaskStatus = CustodyTaskStatus;
-/** Every status, for reading a reply in the browser. `STATUS_LABEL` below is typed over the contract's list, so a new status fails the build here. */
 export const TASK_STATUSES = [
   'pending',
   'approved',
@@ -44,12 +42,10 @@ export const DECISIONS = ['approve', 'reject', 'cancel'] as const;
 export type Decision = (typeof DECISIONS)[number];
 
 const short = (hash: string) => hash.slice(0, 8);
-/** The phrase the approver types back: it carries the first eight characters of the fingerprint they read. */
 export function decisionPhrase(decision: Decision, task: Pick<CustodyTask, 'payloadHash'>): string {
   return decision === 'cancel' ? 'CANCEL' : `${decision === 'approve' ? 'APPROVE' : 'REJECT'} ${short(task.payloadHash)}`;
 }
 
-/** Whether this person may decide the task now, and if not, the plain reason. The service checks all of it again. */
 export function decisionGate(decision: Decision, task: CustodyTask, userId: string, now: Date): Gate {
   if (task.status !== 'pending') return { ok: false, why: STATUS_LABEL[task.status] };
   if (new Date(task.expiresAt).getTime() <= now.getTime()) return { ok: false, why: 'This task passed its deadline.' };
@@ -60,12 +56,10 @@ export function decisionGate(decision: Decision, task: CustodyTask, userId: stri
   return { ok: true };
 }
 
-/** One row per payload field. Nested values are shown as compact JSON; nothing is rounded or reformatted. */
 export function payloadRows(payload: Record<string, unknown>): readonly (readonly [string, string])[] {
   return Object.entries(payload).map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)] as const);
 }
 
-/** Time left until the deadline, in plain words, or null once it has passed. */
 export function timeLeft(expiresAt: string, now: Date): string | null {
   const ms = new Date(expiresAt).getTime() - now.getTime();
   if (!Number.isFinite(ms) || ms <= 0) return null;

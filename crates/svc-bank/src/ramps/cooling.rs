@@ -1,6 +1,3 @@
-//! The owner's cooling-off window on a new withdrawal address (`offramp-cooling.ts`): `BANK_OFFRAMP_COOLING_HOURS`,
-//! never defaulted. Zero is no wait.
-
 use service_kit::time::Instant;
 
 use crate::errors::Refusal;
@@ -15,12 +12,10 @@ fn digits(raw: Option<&str>) -> Option<&str> {
     (!t.is_empty() && t.bytes().all(|b| b.is_ascii_digit())).then_some(t)
 }
 
-/// `Number.parseInt` of a digit string: beyond `i64` it is a period no date reaches, held as `i64::MAX`.
 fn hours_of(t: &str) -> i64 {
     t.parse::<i64>().unwrap_or(i64::MAX)
 }
 
-/// `requireOfframpCoolingHours`: blank or not a whole number refuses `bank.offramp_cooling_unset`.
 pub fn require_hours(raw: Option<&str>) -> Result<i64, Refusal> {
     let t = js_trim(raw.unwrap_or_default());
     if t.is_empty() {
@@ -39,12 +34,10 @@ pub fn require_hours(raw: Option<&str>) -> Result<i64, Refusal> {
     })
 }
 
-/// `readOfframpCoolingHours`: the window, or `None` when it is not a whole number.
 pub fn read_hours(raw: Option<&str>) -> Option<i64> {
     digits(raw).map(hours_of)
 }
 
-/// `coolingOffEndsAt`: `None` when the end is past any date JavaScript can hold (an invalid `Date`).
 pub fn ends_at(hours: i64, updated_at: Instant) -> Option<Instant> {
     const MAX_DATE_MS: i64 = 8_640_000_000_000_000;
     let end = hours
@@ -53,7 +46,6 @@ pub fn ends_at(hours: i64, updated_at: Instant) -> Option<Instant> {
     (end.abs() <= MAX_DATE_MS).then_some(Instant(end))
 }
 
-/// `assertOfframpDestCoolingElapsed`: inside the window refuses `bank.offramp_cooling_active`.
 pub fn assert_elapsed(hours: i64, updated_at: Instant, now: Instant) -> Result<(), Refusal> {
     if hours == 0 {
         return Ok(());

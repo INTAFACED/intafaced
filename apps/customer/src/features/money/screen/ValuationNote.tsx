@@ -1,17 +1,12 @@
-import { AssetIcon } from '@intafaced/ui/lit';
+import { Coin } from '@intafaced/ui/app';
+import { dates } from '../../../data/dates';
 import { moneyCopy } from './copy';
 import type { MoneyView } from './portfolio-source';
 import { fmtCoinPrice, marketName } from './price-text';
-import { clockTime } from '../../../shared/time';
 import type { Preferences } from '../../../shared/preferences';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;
 
-/**
- * How each value on the page was worked out (PF-overview-01, portfolio-overview-008): the market and price that valued
- * each coin, when, how often the page asks again, that dollar coins count as exactly one dollar, and which coins were
- * left out and why. Every figure is the valuation's own; nothing here is worked out again.
- */
 export function ValuationNote({
   view,
   copy,
@@ -23,7 +18,6 @@ export function ValuationNote({
   copy: Copy;
   refreshMs: number;
   timeZone: Preferences['timeZone'];
-  /** Optional line naming the published price list and venue behind the prices (launch model). */
   priceSourceNote?: string;
 }) {
   const { t } = copy;
@@ -35,10 +29,10 @@ export function ValuationNote({
       <p className="lt-hint" data-testid="valuation-time">
         {view.source === 'server'
           ? t('Valued at {time}, refreshed every {seconds} seconds', {
-              time: clockTime(view.asOf, timeZone),
+              time: dates.clock(view.asOf, timeZone),
               seconds: String(refreshMs / 1000),
             })
-          : t('Valued on this device at {time}', { time: clockTime(view.asOf, timeZone) })}
+          : t('Valued on this device at {time}', { time: dates.clock(view.asOf, timeZone) })}
       </p>
       {priceSourceNote ? (
         <p className="lt-hint" data-testid="valuation-source">
@@ -75,7 +69,7 @@ export function ValuationNote({
               <tr key={row.asset} data-coin={row.asset}>
                 <td>
                   <span className="lt-actions">
-                    <AssetIcon asset={row.asset} size="sm" />
+                    <Coin asset={row.asset} />
                     <span>{row.asset}</span>
                   </span>
                 </td>

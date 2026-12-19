@@ -13,10 +13,9 @@ import {
   venueWithdrawalSchema,
   walletTypedData,
 } from './venue-api';
-import { closeMarketPrice, closeWorstPrice, totalToCommit } from '../../screens/trade/futures/VenueFuturesDesk';
+import { closeMarketPrice, closeWorstPrice, totalToCommit } from './screen/futures/VenueFuturesDesk';
 import { refuseReason } from '../protocol';
 
-// The TEST venue simulator's payload shape (packages/venue-sim/src/signing.ts): EIP712Domain left implicit.
 const SIM_TYPED = {
   domain: { name: 'INTAFACED TEST venue simulator', version: '1', chainId: 84532 },
   types: {
@@ -64,7 +63,6 @@ describe('venue client', () => {
     expect(a).toBe('order:0x00000000000000000000000000000000000000aa:btc-usdc:abc1');
     expect(keys.order(OWNER, 'BTC-USDC', 'abc1')).toBe(a);
     expect(keys.cancel(a)).toBe(`cancel:${a}`);
-    // A withdrawal's step-up request id (`venue.withdraw:<key>`) must stay within identity's 128 characters.
     expect(`venue.withdraw:${keys.withdraw(OWNER, 'mhxyz1230')}`.length).toBeLessThanOrEqual(128);
     expect(a).toMatch(/^[a-z][a-z0-9-]*:.+$/);
   });
@@ -116,8 +114,6 @@ describe('venue client', () => {
     });
     expect(totalToCommit(preview)).toBe('604');
     expect(totalToCommit({ ...preview, venueFee: { known: false } })).toBeNull();
-    // Resting limit long (0.2 XEXB @ 95, 10x isolated): maker fees total 1.9038 with margin, while the venue locks
-    // 1.9095 (including the taker-fee buffer). Total to commit must not understate the venue's lock.
     const resting = venuePreviewSchema.parse({
       symbol: 'XEXB-PERP',
       kind: 'perpetual',
@@ -149,13 +145,10 @@ describe('venue client', () => {
       leverageBps: 100000,
       liquidationPrice: { known: false as const },
     };
-    // 10% (1000 bps), the owner's close tolerance as `/venue/status` answers it: never a figure of the desk's own.
     expect(closeWorstPrice(position, '1', 1000)).toBe('54000');
     expect(closeWorstPrice({ ...position, side: 'short' }, '1', 1000)).toBe('66000');
-    // 60000.7 × 0.9 = 54000.63 → 54001 (a long's sell up); × 1.1 = 66000.77 → 66000 (a short's buy down).
     expect(closeWorstPrice({ ...position, markPrice: '60000.7' }, '1', 1000)).toBe('54001');
     expect(closeWorstPrice({ ...position, side: 'short', markPrice: '60000.7' }, '1', 1000)).toBe('66000');
-    // Close all sends with tick '0' when it can't find the position's market: the close still goes, on 5 figures.
     expect(closeWorstPrice({ ...position, markPrice: '60000.7' }, '0', 1000)).toBe('54001');
   });
 
@@ -172,7 +165,6 @@ describe('venue client', () => {
       leverageBps: 100000,
       liquidationPrice: { known: false as const },
     };
-    // 62424 × 0.95 = 59302.8 → 59303 (a long's sell floor up); 62424 × 1.05 = 65545.2 → 65545 (a short's buy cap down).
     expect(closeWorstPrice(position, '0.1', 500)).toBe('59303');
     expect(closeWorstPrice({ ...position, side: 'short' }, '0.1', 500)).toBe('65545');
   });
@@ -192,14 +184,10 @@ describe('venue client', () => {
     };
     const best = { symbol: 'BTC-PERP', bid: '60000', ask: '60010' };
     const read = { value: best };
-    // A long closes with a sell against the best bid: at least 60000 less 10%, up toward the market.
     expect(closeMarketPrice(position, '1', read, 1000)).toBe('54000');
-    // A short closes with a buy against the best ask: at most 60010 plus 10%, down toward the market.
     expect(closeMarketPrice({ ...position, side: 'short' }, '1', read, 1000)).toBe('66011');
-    // No best price on that side, or no read: 10% from the mark.
     expect(closeMarketPrice(position, '1', { value: { ...best, bid: null } }, 1000)).toBe('54000');
     expect(closeMarketPrice(position, '1', null, 1000)).toBe('54000');
-    // The tolerance blank: the mark itself goes, and svc-trade refuses it by name (trade.close_slippage_unset).
     expect(closeMarketPrice(position, '1', read, null)).toBe('60000');
   });
 
@@ -238,7 +226,6 @@ describe('venue client', () => {
     ).toEqual({
       nonce: '1',
     });
-    // Money is a decimal string on the wire: a JSON number is refused.
     expect(() =>
       venuePreviewSchema.parse({
         symbol: 'x',

@@ -4,30 +4,6 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-/**
- * subscriptions.mandate_id, merchant_id, and customer_id are independent
- * columns in 0010. mandate_id references subscription_mandates(id) only.
- * merchant_id references merchants(id) only. customer_id is text.
- * subscription_executions reference subscriptions(id) only, so a charge row
- * follows the subscription's party, not the mandate that authorized the amount.
- *
- * 0030 adds UNIQUE (id, merchant_id, customer_id) on subscription_mandates.
- * id is already the primary key, so the unique triple is not a second key.
- * It then adds FOREIGN KEY (mandate_id, merchant_id, customer_id) on
- * subscriptions. The existing mandate_id foreign key stays. A stored
- * mismatch makes ADD CONSTRAINT fail and leaves the row. The down file drops
- * the foreign key, then the unique constraint. No trigger rewrites the columns.
- *
- * Prior forward files are applied first, including 0029. Pay SQL is
- * schema-qualified and rewritten onto a schema in the database
- * TEST_DATABASE_URL names. This file does not start Postgres and does not
- * create a database.
- *
- * Fixture merchants, the fixture customer, and the fixture asset live only
- * in this test. The migration does not insert them. The amount is the
- * positive string already used by charge-cycle.db.test.ts.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 const CLOSING = '0030_pay_subscription_party_matches_mandate.sql';
@@ -40,7 +16,6 @@ const MANDATE_ID_FK = 'subscriptions_mandate_id_fkey';
 const FIXTURE_CUSTOMER = 'l875-fixture-customer';
 const OTHER_CUSTOMER = 'l875-other-customer';
 const FIXTURE_ASSET = 'l875-fixture-asset';
-/** Positive amount string already used by charge-cycle.db.test.ts. */
 const AMOUNT = '10';
 const STARTS_AT = new Date('2026-01-15T00:00:00.000Z');
 const NEXT_RUN_AT = new Date('2026-02-15T00:00:00.000Z');
@@ -287,9 +262,6 @@ describe('a subscription merchant and customer match the mandate', () => {
     expect(await mandateIdFk()).toBe('FOREIGN KEY (mandate_id) REFERENCES subscription_mandates(id)');
     expect(await constraints()).toEqual([]);
 
-    // 0081 allows only one open subscription per mandate. These two mismatches
-    // have to exist together so 0030's foreign key fails closed; cancelled is
-    // not open, so the party rows can sit side by side.
     const merchantMismatch = await insertSubscription(merchantB.id, FIXTURE_CUSTOMER, 'cancelled');
     const customerMismatch = await insertSubscription(merchantA.id, OTHER_CUSTOMER, 'cancelled');
     expect(merchantMismatch.mandate_id).toBe(mandate.id);

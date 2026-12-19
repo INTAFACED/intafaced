@@ -1,9 +1,8 @@
-import { useMemo, useState } from 'react';
-import { Segmented } from '@intafaced/ui/lit';
-import { Shares } from '@intafaced/ui/lit/templates';
+import { useMemo, useState, type ReactNode } from 'react';
+import { ChipGroup, Split } from '@intafaced/ui/app';
 import { useSupportedAssets } from '../supported-assets-reads';
 import { moneyCopy } from './copy';
-import { dec, fmtPct, toFixedString } from './deps';
+import { dec, toFixedString, num } from './deps';
 import type { Standing } from './standing';
 import { allocateStanding, type WhereAllocationClass, type WhereAllocationType } from './where-allocation';
 import type { VenueRow } from './where-it-sits';
@@ -27,12 +26,6 @@ const TYPE_LABEL: Record<WhereAllocationType, 'Spendable' | 'Locked'> = {
   locked: 'Locked',
 };
 
-function pctText(share: string): string {
-  const parsed = dec(share) ?? 0n;
-  const text = fmtPct(share, { signed: false });
-  return parsed > 0n && text === '0.00%' ? '<0.01%' : text;
-}
-
 interface ShownSlice {
   key: string;
   label: string;
@@ -41,12 +34,15 @@ interface ShownSlice {
   assets?: string[];
 }
 
-/**
- * Allocation on the launch model (J-portfolio-06 #1): the kit's share bar and screen-reader table grouped by coin,
- * kind (class) and place (available / locked), computed from the same valued sources as `StandingTotal` so every
- * grouping adds up to the total exactly. Mounted only while at least one holding has a published price.
- */
-export function WhereAllocation({ standing, venueRows }: { standing: Standing; venueRows: readonly VenueRow[] }) {
+export function WhereAllocation({
+  standing,
+  venueRows,
+  children,
+}: {
+  standing: Standing;
+  venueRows: readonly VenueRow[];
+  children: (allocation: ReactNode) => ReactNode;
+}) {
   const { t } = moneyCopy.useCopy();
   const [grouping, setGrouping] = useState<Grouping>('coin');
   const supported = useSupportedAssets();
@@ -122,41 +118,39 @@ export function WhereAllocation({ standing, venueRows }: { standing: Standing; v
         : t('Share of your total by place');
 
   const control = (
-    <Segmented
+    <ChipGroup
       label={t('Group by')}
-      value={grouping}
-      onChange={setGrouping}
+      chosen={grouping}
+      onChoose={setGrouping}
       options={GROUPINGS.map((option) => ({
-        value: option,
+        id: option,
         label: option === 'coin' ? t('Coin') : option === 'class' ? t('Kind') : t('Place'),
       }))}
     />
   );
 
-  // Owner's pick A: one thin bar, its legend on one line, and the grouping control at the line's end. Coin is the face;
-  // Kind and Place stay one press away (J-portfolio-06 #1).
-  return (
-    <section
-      data-testid="money-alloc"
-      data-total-usd={alloc.totalValueUsd}
-      className="money-where__alloc"
-      aria-label={t('Where your money is')}
-    >
+  return children(
+    <section data-testid="money-alloc" data-total-usd={alloc.totalValueUsd} aria-label={t('Where your money is')}>
       {note !== null ? (
-        <p className="lt-hint money-where__alloc-note" role="status">
+        <p className="app-pline" role="status">
           {note}
         </p>
       ) : (
         <>
-          <div data-testid="money-alloc__legend" className="money-where__alloc-legend" aria-hidden="true">
-            <Shares
+          <div data-testid="money-alloc__legend" aria-hidden="true">
+            <Split
               label={caption}
-              shares={shown.map((slice) => ({ key: slice.key, label: slice.label, share: slice.share, text: pctText(slice.share) }))}
+              parts={shown.map((slice) => ({
+                id: slice.key,
+                name: slice.label,
+                share: Number(slice.share),
+                shareText: num.share(slice.share),
+              }))}
             />
           </div>
-          <div className="lt-sr">
+          <div className="app-sr">
             <table>
-              <caption className="lt-sr">{caption}</caption>
+              <caption className="app-sr">{caption}</caption>
               <thead>
                 <tr>
                   <th scope="col">{t('Group')}</th>
@@ -168,7 +162,7 @@ export function WhereAllocation({ standing, venueRows }: { standing: Standing; v
                 {shown.map((slice) => (
                   <tr key={slice.key} data-group-row={slice.key} data-value-usd={slice.valueUsd} data-share={slice.share}>
                     <th scope="row">{slice.label}</th>
-                    <td>{pctText(slice.share)}</td>
+                    <td>{num.share(slice.share)}</td>
                     {grouping === 'class' ? <td>{slice.assets?.join(', ')}</td> : null}
                   </tr>
                 ))}
@@ -177,19 +171,19 @@ export function WhereAllocation({ standing, venueRows }: { standing: Standing; v
           </div>
         </>
       )}
-      <div className="money-where__alloc-end">
+      <div>
         {unclassified.length > 0 ? (
-          <p className="lt-hint">
+          <p className="app-pline">
             {t(unclassified.length === 1 ? 'Unclassified note' : 'Unclassified note many', { assets: unclassified.join(', ') })}
           </p>
         ) : null}
         {note === null && alloc.unpriced.length > 0 ? (
-          <p className="lt-hint">
+          <p className="app-pline">
             {alloc.unpriced.length === 1 ? t('Asset not counted') : t('Assets not counted', { count: alloc.unpriced.length })}
           </p>
         ) : null}
         {control}
       </div>
-    </section>
+    </section>,
   );
 }

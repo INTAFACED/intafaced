@@ -22,7 +22,6 @@ use service_kit::money::{Amount, format_amount, parse_amount};
 use svc_matching::book::OrderBook;
 use svc_matching::book::types::{EngineOrder, OrderType, Side, SubmitResult, Tif};
 
-/// `stripComments`: drop `/* ... */` blocks and every line that starts with `//` (doc comments included).
 fn strip_comments(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
@@ -39,7 +38,6 @@ fn strip_comments(text: &str) -> String {
         .join("\n")
 }
 
-/// Every `.rs` file under `src/<dir>`, recursively, as (path, text).
 fn sources(dir: &str) -> Vec<(String, String)> {
     fn walk(path: &Path, out: &mut Vec<(String, String)>) {
         let mut entries: Vec<_> = fs::read_dir(path)
@@ -64,7 +62,6 @@ fn sources(dir: &str) -> Vec<(String, String)> {
     out
 }
 
-/// The identifiers of a text: runs of letters, digits and `_`.
 fn identifiers(text: &str) -> Vec<&str> {
     text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
         .filter(|w| !w.is_empty())
@@ -92,7 +89,6 @@ fn seed(book: &mut OrderBook, o: &EngineOrder) {
     assert!(result.accepted, "seed rejected: {:?}", result.rejected);
 }
 
-/// `fillFingerprint`: the fill sequence, whatever the account labels.
 fn fingerprint(result: &SubmitResult) -> Vec<String> {
     result
         .fills
@@ -109,7 +105,6 @@ fn fingerprint(result: &SubmitResult) -> Vec<String> {
         .collect()
 }
 
-/// The body of `pub struct <name> { ... }` in `text`.
 fn struct_body<'a>(text: &'a str, name: &str) -> &'a str {
     let start = text
         .find(&format!("pub struct {name} {{"))
@@ -142,8 +137,6 @@ fn engine_order_has_no_tenant_house_or_plane_privilege_field_one_book_semantics(
 
 #[test]
 fn matching_path_never_branches_on_house_tenant_or_vip_identity_source_scan() {
-    // Allowed, as in the TypeScript: the opaque `account_id ==` self-trade check (the same account, not a privileged
-    // class). Forbidden: any privilege discriminator.
     let named: [(&str, &str); 9] = [
         ("housetenant", "house-tenant privilege flag"),
         ("ishouse", "house-tenant privilege flag"),

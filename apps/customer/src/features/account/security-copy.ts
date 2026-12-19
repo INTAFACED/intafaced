@@ -40,7 +40,9 @@ export const securityCopy = defineCopy(
     replacement: 'Starting a new setup replaces any pending setup for this account. It does not recover an unconfirmed confirmation.',
     continue: 'Continue this authenticator setup',
     setupReady: 'Authenticator setup is ready. Confirmation is still required.',
-    setupBody: 'Add the setup key to your app, then enter its current six-digit code.',
+    setupBody: 'Scan the QR code with your authenticator app, or add the setup key by hand, then enter its current six-digit code.',
+    qrLabel: 'QR code for your authenticator app',
+    qrFailed: 'The QR code couldn’t be drawn. Show the setup key and add it to your app by hand.',
     setupKey: 'Authenticator setup key',
     showKey: 'Show setup key',
     hideKey: 'Hide setup key',
@@ -83,7 +85,10 @@ export const securityCopy = defineCopy(
     registered: 'The service registered the original browser credential.',
     removed: 'The service removed the reviewed credential.',
     notRemoved: 'No credential was removed. It may be absent or outside this account. This does not recover an earlier unknown request.',
-    signedOut: 'The service ended {count} live sessions for the original account.',
+    signedOut: {
+      one: 'The service ended {count} live session for the original account.',
+      other: 'The service ended {count} live sessions for the original account.',
+    },
     changed: 'The account, session or original review changed. No further security action was sent.',
     keyChanged: 'The passkey changed or is no longer in the list. Nothing was removed. Refresh and review again.',
     setupChanged: 'Another setup replaced this original setup. Its old key is hidden. Review a new setup to continue.',
@@ -139,7 +144,10 @@ export const securityCopy = defineCopy(
         'Una nueva configuración reemplaza cualquier configuración pendiente de esta cuenta. No recupera una confirmación sin resultado conocido.',
       continue: 'Continuar esta configuración',
       setupReady: 'La configuración del autenticador está lista. Aún debes confirmarla.',
-      setupBody: 'Añade la clave a tu aplicación e introduce su código actual de seis dígitos.',
+      setupBody:
+        'Escanea el código QR con tu aplicación de autenticación, o añade la clave a mano, e introduce su código actual de seis dígitos.',
+      qrLabel: 'Código QR para tu aplicación de autenticación',
+      qrFailed: 'No se pudo dibujar el código QR. Muestra la clave de configuración y añádela a mano en tu aplicación.',
       setupKey: 'Clave de configuración del autenticador',
       showKey: 'Mostrar clave de configuración',
       hideKey: 'Ocultar clave de configuración',
@@ -187,7 +195,10 @@ export const securityCopy = defineCopy(
       removed: 'El servicio eliminó la credencial revisada.',
       notRemoved:
         'No se eliminó ninguna credencial. Puede no existir o estar fuera de esta cuenta. Esto no recupera una solicitud anterior desconocida.',
-      signedOut: 'El servicio cerró {count} sesiones activas de la cuenta original.',
+      signedOut: {
+        one: 'El servicio cerró {count} sesión activa de la cuenta original.',
+        other: 'El servicio cerró {count} sesiones activas de la cuenta original.',
+      },
       changed: 'La cuenta, sesión o revisión original cambió. No se envió ninguna otra acción de seguridad.',
       keyChanged: 'La clave de acceso cambió o ya no está en la lista. No se eliminó nada. Actualiza y revisa de nuevo.',
       setupChanged:
@@ -245,7 +256,10 @@ export const securityCopy = defineCopy(
         'Une nouvelle configuration remplace toute configuration en attente pour ce compte. Elle ne résout pas une confirmation au résultat inconnu.',
       continue: 'Continuer cette configuration',
       setupReady: 'La configuration de l’authentificateur est prête. La confirmation reste nécessaire.',
-      setupBody: 'Ajoutez la clé à votre application, puis saisissez son code actuel à six chiffres.',
+      setupBody:
+        'Scannez le code QR avec votre application d’authentification, ou ajoutez la clé à la main, puis saisissez son code actuel à six chiffres.',
+      qrLabel: 'Code QR pour votre application d’authentification',
+      qrFailed: 'Le code QR n’a pas pu être dessiné. Affichez la clé de configuration et ajoutez-la à la main dans votre application.',
       setupKey: 'Clé de configuration de l’authentificateur',
       showKey: 'Afficher la clé de configuration',
       hideKey: 'Masquer la clé de configuration',
@@ -293,7 +307,10 @@ export const securityCopy = defineCopy(
       removed: 'Le service a supprimé l’identifiant examiné.',
       notRemoved:
         'Aucun identifiant n’a été supprimé. Il peut être absent ou hors de ce compte. Cela ne résout pas une demande précédente au résultat inconnu.',
-      signedOut: 'Le service a fermé {count} sessions actives du compte initial.',
+      signedOut: {
+        one: 'Le service a fermé {count} session active du compte initial.',
+        other: 'Le service a fermé {count} sessions actives du compte initial.',
+      },
       changed: 'Le compte, la session ou l’examen initial a changé. Aucune autre action de sécurité n’a été envoyée.',
       keyChanged: 'La clé d’accès a changé ou n’est plus dans la liste. Rien n’a été supprimé. Actualisez puis examinez de nouveau.',
       setupChanged:

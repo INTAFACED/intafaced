@@ -6,12 +6,6 @@ import { readKillSwitchSnapshot } from '@/lib/trade-ops/reads';
 import { blocked, ok, refused } from '@/lib/trade-ops/outcome';
 import { historyRows, validateLimit, validateUserId } from '@/lib/trade-ops/restrictions';
 
-/**
- * Audit BFF (reads only).
- *   POST { action: 'restriction_history', userId, limit? }  restriction history of one account, as audit rows
- *   POST { action: 'kill_switch' }                           the kill-switch audit tail, as audit rows
- *   POST { action: 'combined' }                              BLOCKED (audit_feed_missing): there is no combined feed
- */
 export const dynamic = 'force-dynamic';
 
 export const POST = (req: Request) =>

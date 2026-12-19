@@ -4,11 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { submitAnswerSchema } from '@intafaced/contracts/trade-venue-door';
 import { createApiClient } from '../../../shared/api';
-
-// A submit the door refused before anything reached the venue (svc-trade user-venue-door.ts `send`, while the
-// action has no stored signature) says so with `sent: false`, even on a 503 such as a blocking daily loss limit whose
-// fills could not be read. The desk then reads the refusal in its own words and can press again; a 503 that says no such
-// thing (a send the venue gave no answer to) still reads "Not known". The submit goes through the app's real transport.
+import { TestVenueProvider } from './venue.testkit';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const typedData = {
@@ -51,14 +47,14 @@ const venue = {
     transport.rest('/venue/submit', submitAnswerSchema, { method: 'POST', body: { actionKey, signature } }),
   ),
 };
-const wallet = { sign: vi.fn(async () => ({ status: 'signed', signature: '0xownersig' })) };
-vi.mock('./venue-words', async (actual) => ({ ...(await actual<typeof import('./venue-words')>()), useVenueApi: () => venue }));
-const connect = async () => ({ ok: true });
-vi.mock('../../protocol', async (actual) => ({
-  ...(await actual<typeof import('../../protocol')>()),
-  useWallet: () => wallet,
-  useConnectWallet: () => connect,
-}));
+const wallet = {
+  status: 'connected' as const,
+  address: OWNER,
+  chainId: 421614,
+  guard: null,
+  wallets: [],
+  sign: vi.fn(async () => ({ status: 'signed', signature: '0xownersig' })),
+};
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const { useVenueActions } = await import('./VenueKit');
@@ -79,7 +75,13 @@ beforeEach(async () => {
   venue.prepare.mockClear();
   venue.submit.mockClear();
   wallet.sign.mockClear();
-  await act(async () => root.render(<Probe />));
+  await act(async () =>
+    root.render(
+      <TestVenueProvider api={venue} wallet={wallet}>
+        <Probe />
+      </TestVenueProvider>,
+    ),
+  );
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -109,7 +111,6 @@ describe('a submit refused before anything was sent', () => {
     const refused = await act(() => actions.run(order('order:limit')));
     expect(refused).toEqual({ kind: 'refused', code: 'trade.daily_loss_unreadable', message: LIMIT_WORDS, beforeWallet: false });
 
-    // Pressed again once the fills read: the order is prepared, signed and sent, and the venue's answer is the outcome.
     replies.push(json(200, { actionKey: 'order:limit', outcome: accepted, readBack: null }));
     const again = await act(() => actions.run(order('order:limit')));
     expect(again).toMatchObject({ kind: 'outcome', outcome: { definite: true, accepted: true } });

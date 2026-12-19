@@ -1,4 +1,3 @@
-// volt-room: /bank/safety/lost-phone
 import { useState, type FormEvent } from 'react';
 import { Button, Checkbox } from '@intafaced/ui/lit';
 import { FlowTemplate, SelectField, TextField, type Refusal, type RoomState } from '@intafaced/ui/lit/templates';
@@ -20,15 +19,8 @@ import {
   IDENTITY_ACCOUNT_SAFETY_SET_LOCATION_CONSENT,
 } from '@intafaced/contracts/identity-account-procedures';
 import { callAs, type AppProcedure } from '../../../shared/api';
-import { localeDateTime } from '@intafaced/i18n/display';
+import { Stamp } from '../../../shared/Stamp';
 
-/**
- * Lost phone or compromised account (BK-safe-01, J-bank-18 #4), on the flow template. From the bank: the ordered steps
- * after a lost phone, which open Security's compromised-account path; the step-up extras (opt-in checks a send to another
- * person must pass above an allowance the person sets, at least the owner's number of them, or refused while that number
- * is not published); and the location signal (an optional consent; only while it is on does a sign-in keep its region).
- * Identity holds both (`account.safety.*`); the bank holds a send above the allowance (`bank.extra_controls_pending`).
- */
 const copy = defineCopy('money.lost-phone', {
   title: 'Lost phone or compromised account',
   description: 'If your phone is lost or someone else may have got in, secure the account first. Then add checks to large sends.',
@@ -291,7 +283,10 @@ export function LostPhoneRoom() {
               <div data-testid="lost-phone__signals">
                 {location.changedAt ? (
                   <p>
-                    {t('locationSince')} <time dateTime={location.changedAt}>{localeDateTime(new Date(location.changedAt))}</time>
+                    {t('locationSince')}{' '}
+                    <time dateTime={location.changedAt}>
+                      <Stamp at={location.changedAt} />
+                    </time>
                   </p>
                 ) : null}
                 <h3>{t('locationSignals')}</h3>
@@ -301,7 +296,10 @@ export function LostPhoneRoom() {
                   <ul>
                     {location.signals.map((s) => (
                       <li key={s.at} data-testid="lost-phone__signal" data-region={s.region}>
-                        {s.region} · <time dateTime={s.at}>{localeDateTime(new Date(s.at))}</time>
+                        {s.region} ·{' '}
+                        <time dateTime={s.at}>
+                          <Stamp at={s.at} />
+                        </time>
                       </li>
                     ))}
                   </ul>

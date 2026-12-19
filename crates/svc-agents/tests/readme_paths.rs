@@ -1,8 +1,3 @@
-//! Every file or folder the README names exists. The TypeScript service was deleted (#9811), and the README kept
-//! naming its files and the tests that once held the fixtures fresh, so it told a reader to open, run or trust what is
-//! gone (#11686). A backticked word that looks like a path must resolve: from this crate, from the repository root, or,
-//! for a bare file name (`desk.rs`), as a file somewhere in this crate. Routes (`/health`) and commands are not paths.
-
 use std::path::{Path, PathBuf};
 
 fn looks_like_path(w: &str) -> bool {
@@ -28,7 +23,6 @@ fn files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// The backticked words in `text` that name a path and resolve nowhere.
 fn missing(text: &str, krate: &Path, root: &Path, all: &[PathBuf]) -> Vec<String> {
     let mut gone: Vec<String> = text
         .split('`')

@@ -4,14 +4,12 @@
  * Structure adapted from shadcn/ui (Base UI flavour) `alert-dialog.tsx`.
  * Source: https://github.com/shadcn-ui/ui/blob/30a58d4498f270af1c1e981a7d78a15cf5740841/apps/v4/registry/bases/base/ui/alert-dialog.tsx
  * Commit: 30a58d4498f270af1c1e981a7d78a15cf5740841 · Licence: MIT · Copied: 2026-10-13
- * Changed: cn-* placeholder classes replaced with INTAFACED token classes (UI-SPEC 2); same look as Dialog; no close icon, the person must choose.
  */
 import * as React from 'react';
 import { AlertDialog as AlertDialogPrimitive } from '@base-ui/react/alert-dialog';
 import { cn, dialogMotion, popupSurface } from './cn.js';
 import { usePortalContainer } from './portal-container.js';
 
-/** For confirmations (review an order, cancel an order): focus is trapped and Escape is the only way out besides the buttons. */
 export function AlertDialog(props: AlertDialogPrimitive.Root.Props) {
   return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />;
 }
@@ -20,7 +18,6 @@ export function AlertDialogTrigger(props: AlertDialogPrimitive.Trigger.Props) {
   return <AlertDialogPrimitive.Trigger data-slot="alert-dialog-trigger" {...props} />;
 }
 
-/** Wrap a Button: `<AlertDialogClose render={<Button variant="secondary" />}>Cancel</AlertDialogClose>`. */
 export const AlertDialogClose = AlertDialogPrimitive.Close;
 
 export function AlertDialogContent({ className, children, ...props }: AlertDialogPrimitive.Popup.Props) {

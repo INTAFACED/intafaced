@@ -61,7 +61,6 @@ describe('svc-token action approval client under S2S v3 keypair mode', () => {
     vi.stubGlobal('fetch', fetchMock);
     try {
       const client = createIdentityApprovalClient('http://identity.test', LEGACY_SECRET, { signer, mode: 'keypair' });
-      // The outcome, not a throw: identity's keypair door must accept the call, so the consume answers CONSUMED.
       const outcome = await client.consume(consumeReq).then(
         (approval) => approval.status,
         (err: unknown) => String(err),

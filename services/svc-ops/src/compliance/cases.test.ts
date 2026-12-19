@@ -22,7 +22,7 @@ function principal(userId: string, overrides: Partial<Principal> = {}): Principa
     scopes: ['admin:compliance', 'admin:write'],
     tier: 'none',
     mfa: true,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date('2099-01-01T00:00:00Z'),
     ...overrides,
   } as Principal;
 }
@@ -299,8 +299,6 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('compliance on real Postg
     }
   });
 
-  // Two defines of one queue at once both pass the `FOR UPDATE` read (no row to lock yet) and both insert; the
-  // loser must get the stored queue back, never a 23505 on `compliance_inboxes_pkey`, and the queue is announced once.
   it('answers every one of eight defines of one queue at once with the one stored queue, announced once', async () => {
     const database = await createTestDatabase({ service: 'ops' });
     const sql = postgres(database.url, { max: 10, onnotice: () => undefined });

@@ -34,7 +34,7 @@ function ctxFor(userId: string, scopes: Principal['scopes']) {
     scopes,
     tier: 'full',
     mfa: true,
-    expiresAt: new Date(Date.now() + 600_000),
+    expiresAt: new Date('2099-01-01T00:00:00Z'),
   };
   const raw = encodePrincipal(principal);
   return buildCtx({
@@ -92,8 +92,8 @@ describe('editProposal operator access', () => {
     });
     const appRouter = createTokenRouter(token);
 
-    const opensAt = new Date(Date.now() + 86_400_000).toISOString();
-    const closesAt = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    const opensAt = '2099-01-01T00:00:00.000Z';
+    const closesAt = '2099-01-08T00:00:00.000Z';
     const draft = await appRouter.createCaller(ctxFor(AUTHOR_ID, ['token:stake'])).createProposal({
       kind: 'listing',
       title: 'Original draft title',
@@ -109,7 +109,6 @@ describe('editProposal operator access', () => {
       .catch((err: unknown) => ({ refused: err instanceof Error ? err.message : String(err) }));
     expect(edited).toMatchObject({ title: 'Operator revised title', revision: 2 });
 
-    // Each revision names the caller who wrote it, so an operator's change to a member's draft is on record.
     const authorEdit = await appRouter
       .createCaller(ctxFor(AUTHOR_ID, ['token:stake']))
       .editProposal({ proposalId: draft.id, bodyMd: 'Author answers the operator' });

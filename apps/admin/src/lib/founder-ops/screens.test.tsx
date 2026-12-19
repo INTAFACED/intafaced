@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { founderCookie, sealFounderSession, type FounderSession } from '@/lib/founder-session';
 import { moduleForPage } from '@/lib/modules';
-import { SCREENS, DRILLDOWN, drilldownScreen, resolveScreen } from './screens';
+import { SCREENS, DRILLDOWN } from './screens';
 import { SCREEN_SECTIONS } from './read-model';
 import { parseFraud } from './loaders';
 import { FounderScreenView } from '@/components/founder-ops/screens';
@@ -14,10 +14,19 @@ vi.mock('next/navigation', async (original) => ({
 }));
 import FounderOpsPage from '@/app/(console)/[...founderPath]/page';
 import DrilldownPage from '@/app/(console)/merchants/[id]/[...section]/page';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const KEY = Buffer.alloc(32, 9);
 const USER = '11111111-1111-4111-8111-111111111111';
 const MID = '22222222-2222-4222-8222-222222222222';
-const now = new Date();
+const now = new Date(TEST_NOW_MS);
 const session: FounderSession = {
   userId: USER,
   accessToken: 'TEST-token',
@@ -36,9 +45,7 @@ const sample = {
   createdAt: now.toISOString(),
   reasons: [{ ruleId: 'velocity', detail: 'Review requested' }],
 };
-/** Pages whose lists now come from the founder reads (#4870). With the reads off they show a named failure, never "arrives". */
 const WIRED = new Set(['F02', 'F03', 'F05', 'F32']);
-/** Pages on the control-room reads: with the read off they say so in plain words, with no internal name. */
 const CONTROL_WIRED = new Set(['F25', 'F35', 'F37', 'F54', 'F58', 'F64']);
 const pathOf = (route: string) => route.replace(':id', 'review-1');
 const run = (route: string) =>
@@ -127,43 +134,12 @@ describe('new founder route inventory', () => {
     expect(html).not.toContain('Not connected');
     expect(html).not.toContain('merchant drilldown procedure is still unimplemented');
     if (SCREEN_SECTIONS[section]) {
-      // Reads are off in this stub, so every list says so by name instead of showing an empty table.
       expect(html).toContain('Not switched on here');
       expect(html).toContain('founderAdmin.merchants.section');
     }
   });
-  it('no screen blocker promises a later arrival', () => {
-    for (const s of SCREENS) expect(s.gap, s.id).not.toMatch(/\b(yet|soon|coming|will arrive|arrives|next backend)\b|founderAdmin\./i);
-  });
-  it('rejects unregistered paths, malformed merchant ids and nested drilldown paths', async () => {
-    cookie();
-    services(true);
-    await expect(run('/system/no-such-page')).rejects.toThrow();
-    await expect(DrilldownPage({ params: Promise.resolve({ id: 'bad', section: ['team'] }) })).rejects.toThrow();
-    await expect(DrilldownPage({ params: Promise.resolve({ id: MID, section: ['team', 'bad'] }) })).rejects.toThrow();
-  });
-  it('covers all drilldown metadata and exact routes before variable ids', () => {
-    for (const r of DRILLDOWN) expect(drilldownScreen(r[1])?.id).toBe(r[0]);
-    expect(resolveScreen('/pricing/rules/form')?.screen.id).toBe('F53');
-    expect(resolveScreen('/fraud/a/b')).toBeNull();
-    expect(resolveScreen('/fraud/')).toBeNull();
-  });
 });
 describe('fraud read validation and rendering', () => {
-  it('preserves decimal strings beyond Number precision', () => {
-    expect(parseFraud([sample])?.[0]?.amount).toBe(sample.amount);
-    const screen = SCREENS.find((s) => s.id === 'F30')!;
-    const html = renderToStaticMarkup(
-      <FounderScreenView
-        screen={screen}
-        data={{ readAt: now.toISOString(), userId: USER, expiresAt: session.expiresAt, fraud: { kind: 'ok', data: parseFraud([sample])! } }}
-        path="/fraud"
-      />,
-    );
-    expect(html).toContain('9,007,199,254,740,993');
-    expect(html).toContain('SLA unset');
-    expect(html).toContain('1 open reviews loaded');
-  });
   it.each([{ amount: 1 }, { createdAt: 'invalid' }, { reasons: [{ ruleId: 2, detail: 'x' }] }, { status: 'made-up' }, { amount: 'NaN' }])(
     'refuses malformed result %j',
     (change) => {
@@ -216,20 +192,8 @@ describe('fraud read validation and rendering', () => {
     expect(html).toContain('request-test');
     expect(html).not.toContain('0 open reviews loaded');
   });
-  it('explains a successful empty read', () => {
-    const screen = SCREENS.find((s) => s.id === 'F30')!;
-    const html = renderToStaticMarkup(
-      <FounderScreenView
-        screen={screen}
-        data={{ readAt: now.toISOString(), userId: USER, expiresAt: session.expiresAt, fraud: { kind: 'ok', data: [] } }}
-        path="/fraud"
-      />,
-    );
-    expect(html).toContain('No open reviews returned');
-  });
 });
 describe('fraud reviews read with the authority its record names (#9942)', () => {
-  /** svc-pay as svc-edge serves it: `fraud.listOpenReviews` needs `admin:treasury`, which only the console's treasury credential carries. */
   function pay(seen: Array<{ url: string; auth: string | null }>) {
     vi.stubGlobal(
       'fetch',

@@ -19,5 +19,4 @@ const en = {
   share: 'Share an order',
   shareOff: 'Not available. A shared order needs a share window, and none is set; no share record service exists.',
 } as const;
-export type TradingSettingsKey = keyof typeof en;
 export const tradingSettingsCopy = defineCopy('account.trading.settings', en);

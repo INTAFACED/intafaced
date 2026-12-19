@@ -1,12 +1,5 @@
-/**
- * execution.market-making product policy — external-only half honesty (§28 / D26-P1-X5).
- *
- * Consolidates the public posture from `market-making.ts`. Kill-first, owner
- * magnitudes only — internal half blocked until explicit owner ruling.
- */
 export type MarketMakingPolicySummary = ReturnType<typeof describeMarketMakingPolicy>;
 
-/** Public honesty board for execution.market-making external-only engine half. */
 export function describeMarketMakingPolicy() {
   return {
     externalOnlyV1: true as const,

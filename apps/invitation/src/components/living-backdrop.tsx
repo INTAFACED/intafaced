@@ -1,15 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { usePrefersReducedMotion } from '../lib/reduced-motion';
 import '../backdrop.css';
 
-/**
- * Living backdrop for the invitation journey.
- *  - 'ribbons': one full-screen WebGL fragment shader (diagonal graphite light bands, lime only in the cores).
- *  - 'photo'  : the graphite-fins photo with a slow drift and one travelling light sweep (CSS only).
- * Falls back to 'photo' (a STILL photo: no drift, no sweep) when WebGL is unavailable, the shader fails, or the context is lost.
- *  ?bg=photo asks for the moving photo on purpose; only that one animates.
- * Entrance (first visit only): nothing shows until the first frame / decode, then it resolves from black in 1.4s.
- * Dim (question steps): settles to ~18% brightness (a black veil at 0.82) over 800ms, then the ribbons stop drawing (one still frame).
- */
 export type LivingBackdropProps = {
   variant: 'ribbons' | 'photo';
   photoSrc: string;
@@ -20,7 +12,6 @@ export type LivingBackdropProps = {
 
 const VERT = 'attribute vec2 a;varying vec2 v;void main(){v=a*.5+.5;gl_Position=vec4(a,0.,1.);}';
 
-// GLSL ES 1.00 runs on both WebGL1 and WebGL2 contexts.
 const FRAG = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -119,7 +110,7 @@ void main(){
 
 type Gl = WebGLRenderingContext | WebGL2RenderingContext;
 
-const STILL_T = 9; // seconds into the loop used for the reduced-motion still frame
+const STILL_T = 9;
 const DIM_SETTLE_MS = 900;
 
 function readReduced(): boolean {
@@ -131,362 +122,340 @@ function readReduced(): boolean {
 }
 
 export function LivingBackdrop({ variant, photoSrc, dim = false, entrance = false, onReady }: LivingBackdropProps) {
+  const [prevVariant, setPrevVariant] = useState(variant);
   const [mode, setMode] = useState<'ribbons' | 'photo'>(variant);
-  // True when the photo is a fallback for ribbons that could not run: a still image, nothing moves.
   const [still, setStill] = useState(false);
   const [ready, setReady] = useState(false);
   const [entering, setEntering] = useState(false);
-  const [reduced, setReduced] = useState(readReduced);
-  const entranceFirst = useRef(entrance); // the entrance is a first-mount decision, never replayed
+  const reduced = usePrefersReducedMotion();
+  if (prevVariant !== variant) {
+    setPrevVariant(variant);
+    setMode(variant);
+    setStill(false);
+    setReady(false);
+  }
+  const entranceFirst = useRef(entrance);
   const playedRef = useRef(false);
   const readyCb = useRef(onReady);
   const readyFired = useRef(false);
   const dimRef = useRef(dim);
-  const hostRef = useRef<HTMLDivElement>(null);
-  const imgRef = useRef<HTMLImageElement>(null);
   const wakeRef = useRef<(() => void) | null>(null);
   readyCb.current = onReady;
   dimRef.current = dim;
 
-  useEffect(() => {
-    setMode(variant);
-    setStill(false);
-    setReady(false);
-  }, [variant]);
+  const prevDim = useRef(dim);
+  const dimWakeRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node) return;
+      if (prevDim.current !== dim) {
+        prevDim.current = dim;
+        wakeRef.current?.();
+      }
+    },
+    [dim],
+  );
 
-  // Live reduced-motion changes.
-  useEffect(() => {
-    let mq: MediaQueryList;
-    try {
-      mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    } catch {
-      return;
-    }
-    const on = () => setReduced(mq.matches);
-    on();
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, []);
-
-  // Dim changes wake the ribbons loop (it parks on a still frame once dim has settled).
-  useEffect(() => {
-    wakeRef.current?.();
-  }, [dim]);
-
-  const markReady = () => {
+  const markReady = useCallback(() => {
     setReady(true);
     if (!playedRef.current) {
       playedRef.current = true;
-      setEntering(entranceFirst.current && !readReducedNow());
+      setEntering(entranceFirst.current && !readReduced());
     }
     if (!readyFired.current) {
       readyFired.current = true;
       readyCb.current?.();
     }
-  };
-  const readReducedNow = readReduced;
+  }, []);
 
-  // Photo variant: decode before showing.
-  useEffect(() => {
-    if (mode !== 'photo') return;
-    let alive = true;
-    const img = imgRef.current;
-    const done = () => alive && markReady();
-    if (!img) return;
-    if (typeof img.decode === 'function') img.decode().then(done, done);
-    else if (img.complete) done();
-    else {
-      img.addEventListener('load', done, { once: true });
-      img.addEventListener('error', done, { once: true });
-    }
-    return () => {
-      alive = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, photoSrc]);
-
-  // Ribbons variant: WebGL.
-  useEffect(() => {
-    if (mode !== 'ribbons') return;
-    const host = hostRef.current;
-    if (!host) return;
-    let dead = false;
-    const fail = () => {
-      if (dead) return;
-      dead = true;
-      setReady(false);
-      setStill(true);
-      setMode('photo');
-    };
-
-    const canvas = document.createElement('canvas');
-    canvas.className = 'lb__canvas';
-    let gl: Gl | null = null;
-    try {
-      const opts = { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'low-power' as const };
-      gl = (canvas.getContext('webgl2', opts) as Gl | null) || (canvas.getContext('webgl', opts) as Gl | null);
-    } catch {
-      gl = null;
-    }
-    if (!gl) {
-      fail();
-      return;
-    }
-    const g = gl;
-    // This effect's cleanup is only returned at the very end, so every early exit below frees the context itself.
-    const releaseContext = () => {
-      try {
-        g.getExtension('WEBGL_lose_context')?.loseContext();
-      } catch {
-        /* ignore */
+  const photoDecodeRef = useCallback(
+    (img: HTMLImageElement | null) => {
+      if (mode !== 'photo' || !img) return;
+      let alive = true;
+      const done = () => alive && markReady();
+      if (typeof img.decode === 'function') img.decode().then(done, done);
+      else if (img.complete) done();
+      else {
+        img.addEventListener('load', done, { once: true });
+        img.addEventListener('error', done, { once: true });
       }
-    };
-    const stage = host.querySelector('.lb__stage');
-    if (!stage) {
-      releaseContext();
-      fail();
-      return;
-    }
-    stage.insertBefore(canvas, stage.firstChild);
+      return () => {
+        alive = false;
+      };
+    },
+    [mode, markReady],
+  );
 
-    // Any failure while setting up the shader (createShader returning null on a lost or exhausted
-    // context, a compile error, a throw) must end in the still photo, never in a broken page.
-    let vs: WebGLShader, fs: WebGLShader, prog: WebGLProgram, parallel: any;
-    try {
-      const v = g.createShader(g.VERTEX_SHADER);
-      const f = g.createShader(g.FRAGMENT_SHADER);
-      const p = g.createProgram();
-      if (!v || !f || !p) throw new Error('webgl-alloc');
-      vs = v;
-      fs = f;
-      prog = p;
-      g.shaderSource(vs, VERT);
-      g.shaderSource(fs, FRAG);
-      g.compileShader(vs);
-      g.compileShader(fs);
-      g.attachShader(prog, vs);
-      g.attachShader(prog, fs);
-      g.bindAttribLocation(prog, 0, 'a');
-      g.linkProgram(prog);
-      parallel = g.getExtension('KHR_parallel_shader_compile');
-    } catch {
-      canvas.remove();
-      releaseContext();
-      fail();
-      return;
-    }
+  const hostRef = useCallback(
+    (host: HTMLDivElement | null) => {
+      if (mode !== 'ribbons' || !host) return;
+      let dead = false;
+      const fail = () => {
+        if (dead) return;
+        dead = true;
+        setReady(false);
+        setStill(true);
+        setMode('photo');
+      };
 
-    const cleanups: Array<() => void> = [];
-    let raf = 0;
-    cleanups.push(() => cancelAnimationFrame(raf));
-
-    const onLost = (e: Event) => {
-      e.preventDefault();
-      fail();
-    };
-    canvas.addEventListener('webglcontextlost', onLost);
-
-    const startInner = () => {
-      if (dead) return;
-      if (!g.getProgramParameter(prog, g.LINK_STATUS)) {
+      const canvas = document.createElement('canvas');
+      canvas.className = 'lb__canvas';
+      let gl: Gl | null = null;
+      try {
+        const opts = { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'low-power' as const };
+        gl = (canvas.getContext('webgl2', opts) as Gl | null) || (canvas.getContext('webgl', opts) as Gl | null);
+      } catch {
+        gl = null;
+      }
+      if (!gl) {
         fail();
         return;
       }
-      g.useProgram(prog);
-      const buf = g.createBuffer();
-      g.bindBuffer(g.ARRAY_BUFFER, buf);
-      g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW);
-      g.enableVertexAttribArray(0);
-      g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
-      const uT = g.getUniformLocation(prog, 'uT');
-      const uG = g.getUniformLocation(prog, 'uG');
-      const uAsp = g.getUniformLocation(prog, 'uAsp');
-      const uExt = g.getUniformLocation(prog, 'uExt');
-      const uH = g.getUniformLocation(prog, 'uH');
-      const uPs = g.getUniformLocation(prog, 'uPs');
+      const g = gl;
+      const releaseContext = () => {
+        try {
+          g.getExtension('WEBGL_lose_context')?.loseContext();
+        } catch {}
+      };
+      const stage = host.querySelector('.lb__stage');
+      if (!stage) {
+        releaseContext();
+        fail();
+        return;
+      }
+      stage.insertBefore(canvas, stage.firstChild);
 
-      const phone = () => window.innerWidth < 700 || (navigator.hardwareConcurrency || 8) <= 4;
-      let scale = 1; // adaptive render scale if the device cannot keep up
-      let scene = 0;
-      let speed = 1;
-      let frame = 0;
-      let lastDraw = 0;
-      let dimSince = 0;
-      let parked = false;
-      let hidden = document.hidden;
-      let isReduced = readReduced();
-      let slow = 0;
-      let slowN = 0;
+      let vs: WebGLShader, fs: WebGLShader, prog: WebGLProgram, parallel: { COMPLETION_STATUS_KHR: GLenum } | null;
+      try {
+        const v = g.createShader(g.VERTEX_SHADER);
+        const f = g.createShader(g.FRAGMENT_SHADER);
+        const p = g.createProgram();
+        if (!v || !f || !p) throw new Error('webgl-alloc');
+        vs = v;
+        fs = f;
+        prog = p;
+        g.shaderSource(vs, VERT);
+        g.shaderSource(fs, FRAG);
+        g.compileShader(vs);
+        g.compileShader(fs);
+        g.attachShader(prog, vs);
+        g.attachShader(prog, fs);
+        g.bindAttribLocation(prog, 0, 'a');
+        g.linkProgram(prog);
+        parallel = g.getExtension('KHR_parallel_shader_compile');
+      } catch {
+        canvas.remove();
+        releaseContext();
+        fail();
+        return;
+      }
 
-      const size = () => {
-        const w = Math.max(1, host.clientWidth);
-        const h = Math.max(1, host.clientHeight);
-        const dpr = Math.min(window.devicePixelRatio || 1, w < 700 ? 1 : 1.5) * scale;
-        const cw = Math.max(2, Math.round(w * dpr));
-        const ch = Math.max(2, Math.round(h * dpr));
-        if (canvas.width !== cw || canvas.height !== ch) {
-          canvas.width = cw;
-          canvas.height = ch;
-          g.viewport(0, 0, cw, ch);
+      const cleanups: Array<() => void> = [];
+      let raf = 0;
+      cleanups.push(() => cancelAnimationFrame(raf));
+
+      const onLost = (e: Event) => {
+        e.preventDefault();
+        fail();
+      };
+      canvas.addEventListener('webglcontextlost', onLost);
+
+      const startInner = () => {
+        if (dead) return;
+        if (!g.getProgramParameter(prog, g.LINK_STATUS)) {
+          fail();
+          return;
         }
-        const asp = w / h;
-        g.uniform1f(uAsp, asp);
-        const ex = 0.5 * (asp * 0.788 + 0.616);
-        g.uniform2f(uExt, ex, 0.5 * (asp * 0.616 + 0.788));
-        g.uniform1f(uH, h);
-        g.uniform1f(uPs, 1 / (h * ex));
-      };
-      const draw = (t: number) => {
-        g.uniform1f(uT, t);
-        g.uniform1f(uG, frame % 997);
-        g.drawArrays(g.TRIANGLES, 0, 3);
-      };
+        g.useProgram(prog);
+        const buf = g.createBuffer();
+        g.bindBuffer(g.ARRAY_BUFFER, buf);
+        g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW);
+        g.enableVertexAttribArray(0);
+        g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
+        const uT = g.getUniformLocation(prog, 'uT');
+        const uG = g.getUniformLocation(prog, 'uG');
+        const uAsp = g.getUniformLocation(prog, 'uAsp');
+        const uExt = g.getUniformLocation(prog, 'uExt');
+        const uH = g.getUniformLocation(prog, 'uH');
+        const uPs = g.getUniformLocation(prog, 'uPs');
 
-      const cancelLoop = () => {
-        cancelAnimationFrame(raf);
-        raf = 0;
-      };
-      const tick = (now: number) => {
-        raf = requestAnimationFrame(tick);
-        const interval = phone() ? 33.3 : 16.6;
-        const gap = now - lastDraw;
-        if (gap < interval - 3) return;
-        const dt = Math.min(gap / 1000, 0.1);
-        // Adaptive quality: if the first 40 frames average far over budget, render smaller (cheap upscale).
-        if (frame > 8 && frame <= 48 && lastDraw) {
-          slow += gap;
-          slowN++;
-          if (slowN === 40) {
-            if (slow / slowN > interval * 1.7 && scale > 0.5) {
-              scale = scale > 0.75 ? 0.75 : 0.5;
-              size();
+        const phone = () => window.innerWidth < 700 || (navigator.hardwareConcurrency || 8) <= 4;
+        let scale = 1;
+        let scene = 0;
+        let speed = 1;
+        let frame = 0;
+        let lastDraw = 0;
+        let dimSince = 0;
+        let parked = false;
+        let hidden = document.hidden;
+        let isReduced = readReduced();
+        let slow = 0;
+        let slowN = 0;
+
+        const size = () => {
+          const w = Math.max(1, host.clientWidth);
+          const h = Math.max(1, host.clientHeight);
+          const dpr = Math.min(window.devicePixelRatio || 1, w < 700 ? 1 : 1.5) * scale;
+          const cw = Math.max(2, Math.round(w * dpr));
+          const ch = Math.max(2, Math.round(h * dpr));
+          if (canvas.width !== cw || canvas.height !== ch) {
+            canvas.width = cw;
+            canvas.height = ch;
+            g.viewport(0, 0, cw, ch);
+          }
+          const asp = w / h;
+          g.uniform1f(uAsp, asp);
+          const ex = 0.5 * (asp * 0.788 + 0.616);
+          g.uniform2f(uExt, ex, 0.5 * (asp * 0.616 + 0.788));
+          g.uniform1f(uH, h);
+          g.uniform1f(uPs, 1 / (h * ex));
+        };
+        const draw = (t: number) => {
+          g.uniform1f(uT, t);
+          g.uniform1f(uG, frame % 997);
+          g.drawArrays(g.TRIANGLES, 0, 3);
+        };
+
+        const cancelLoop = () => {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        };
+        const tick = (now: number) => {
+          raf = requestAnimationFrame(tick);
+          const interval = phone() ? 33.3 : 16.6;
+          const gap = now - lastDraw;
+          if (gap < interval - 3) return;
+          const dt = Math.min(gap / 1000, 0.1);
+          if (frame > 8 && frame <= 48 && lastDraw) {
+            slow += gap;
+            slowN++;
+            if (slowN === 40) {
+              if (slow / slowN > interval * 1.7 && scale > 0.5) {
+                scale = scale > 0.75 ? 0.75 : 0.5;
+                size();
+              }
             }
           }
-        }
-        lastDraw = now;
-        const target = dimRef.current ? 0.5 : 1;
-        speed += (target - speed) * Math.min(1, dt * 3);
-        scene += dt * speed;
-        frame++;
-        draw(scene);
-        if (dimRef.current && now - dimSince > DIM_SETTLE_MS) {
-          // Settled in dim: park on this frame. Zero cost until the dim is lifted.
-          parked = true;
-          cancelLoop();
-        }
-      };
-      const run = () => {
-        if (dead || raf) return;
-        lastDraw = performance.now() - 100; // first frame after a pause draws at once, with a small dt
-        raf = requestAnimationFrame(tick);
-      };
-      const evaluate = () => {
-        if (isReduced) {
-          cancelLoop();
-          size();
-          draw(STILL_T);
-        } else if (hidden || (parked && dimRef.current)) {
-          cancelLoop();
-        } else {
-          run();
-        }
-      };
-      wakeRef.current = () => {
-        // Entering dim starts the settle timer; leaving it un-parks.
-        if (dimRef.current) {
-          parked = false;
-          dimSince = performance.now();
-        } else parked = false;
-        evaluate();
-      };
+          lastDraw = now;
+          const target = dimRef.current ? 0.5 : 1;
+          speed += (target - speed) * Math.min(1, dt * 3);
+          scene += dt * speed;
+          frame++;
+          draw(scene);
+          if (dimRef.current && now - dimSince > DIM_SETTLE_MS) {
+            parked = true;
+            cancelLoop();
+          }
+        };
+        const run = () => {
+          if (dead || raf) return;
+          lastDraw = performance.now() - 100;
+          raf = requestAnimationFrame(tick);
+        };
+        const evaluate = () => {
+          if (isReduced) {
+            cancelLoop();
+            size();
+            draw(STILL_T);
+          } else if (hidden || (parked && dimRef.current)) {
+            cancelLoop();
+          } else {
+            run();
+          }
+        };
+        wakeRef.current = () => {
+          if (dimRef.current) {
+            parked = false;
+            dimSince = performance.now();
+          } else parked = false;
+          evaluate();
+        };
 
-      const onVis = () => {
-        hidden = document.hidden;
-        evaluate();
-      };
-      document.addEventListener('visibilitychange', onVis);
-      cleanups.push(() => document.removeEventListener('visibilitychange', onVis));
+        const onVis = () => {
+          hidden = document.hidden;
+          evaluate();
+        };
+        document.addEventListener('visibilitychange', onVis);
+        cleanups.push(() => document.removeEventListener('visibilitychange', onVis));
 
-      const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-      const onMq = () => {
-        isReduced = mq.matches;
-        evaluate();
-      };
-      mq.addEventListener('change', onMq);
-      cleanups.push(() => mq.removeEventListener('change', onMq));
+        const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+        const onMq = () => {
+          isReduced = mq.matches;
+          evaluate();
+        };
+        mq.addEventListener('change', onMq);
+        cleanups.push(() => mq.removeEventListener('change', onMq));
 
-      let resizeRaf = 0;
-      const ro = new ResizeObserver(() => {
-        cancelAnimationFrame(resizeRaf);
-        resizeRaf = requestAnimationFrame(() => {
-          size();
-          if (!raf) draw(isReduced ? STILL_T : scene); // parked or still: repaint, resize clears the buffer
+        let resizeRaf = 0;
+        const ro = new ResizeObserver(() => {
+          cancelAnimationFrame(resizeRaf);
+          resizeRaf = requestAnimationFrame(() => {
+            size();
+            if (!raf) draw(isReduced ? STILL_T : scene);
+          });
         });
-      });
-      ro.observe(host);
-      cleanups.push(() => {
-        ro.disconnect();
-        cancelAnimationFrame(resizeRaf);
-      });
+        ro.observe(host);
+        cleanups.push(() => {
+          ro.disconnect();
+          cancelAnimationFrame(resizeRaf);
+        });
 
-      // First frame, then tell the page.
-      size();
-      if (dimRef.current) {
-        speed = 0.5;
-        dimSince = performance.now() - DIM_SETTLE_MS; // arriving straight onto a question: no settle animation to wait for
-      }
-      scene = isReduced ? STILL_T : 0.5;
-      frame = 0;
-      draw(scene);
-      raf = requestAnimationFrame(() => {
-        raf = 0;
+        size();
+        if (dimRef.current) {
+          speed = 0.5;
+          dimSince = performance.now() - DIM_SETTLE_MS;
+        }
+        scene = isReduced ? STILL_T : 0.5;
+        frame = 0;
+        draw(scene);
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          if (dead) return;
+          markReady();
+          evaluate();
+        });
+      };
+
+      const start = () => {
+        try {
+          startInner();
+        } catch {
+          cleanups.forEach((fn) => fn());
+          fail();
+        }
+      };
+
+      const pollInner = () => {
         if (dead) return;
-        markReady();
-        evaluate();
-      });
-    };
+        if (parallel && !g.getProgramParameter(prog, parallel.COMPLETION_STATUS_KHR)) {
+          raf = requestAnimationFrame(poll);
+          return;
+        }
+        if (!g.getShaderParameter(fs, g.COMPILE_STATUS) || !g.getProgramParameter(prog, g.LINK_STATUS)) {
+          fail();
+          return;
+        }
+        start();
+      };
+      const poll = () => {
+        try {
+          pollInner();
+        } catch {
+          fail();
+        }
+      };
+      poll();
 
-    const start = () => {
-      try {
-        startInner();
-      } catch {
+      return () => {
+        dead = true;
+        wakeRef.current = null;
+        canvas.removeEventListener('webglcontextlost', onLost);
         cleanups.forEach((fn) => fn());
-        fail();
-      }
-    };
-
-    // Do not block on compile: poll the parallel-compile flag when the browser has it.
-    const pollInner = () => {
-      if (dead) return;
-      if (parallel && !g.getProgramParameter(prog, parallel.COMPLETION_STATUS_KHR)) {
-        raf = requestAnimationFrame(poll);
-        return;
-      }
-      if (!g.getShaderParameter(fs, g.COMPILE_STATUS) || !g.getProgramParameter(prog, g.LINK_STATUS)) {
-        fail();
-        return;
-      }
-      start();
-    };
-    const poll = () => {
-      try {
-        pollInner();
-      } catch {
-        fail();
-      }
-    };
-    poll();
-
-    return () => {
-      dead = true;
-      wakeRef.current = null;
-      canvas.removeEventListener('webglcontextlost', onLost);
-      cleanups.forEach((fn) => fn());
-      canvas.remove();
-      releaseContext();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode]);
+        canvas.remove();
+        releaseContext();
+      };
+    },
+    [mode, markReady],
+  );
 
   const cls = ['lb', dim ? 'is-dim' : '', reduced ? 'is-reduced' : '', still ? 'is-still' : '', entering ? 'is-entering-host' : '']
     .filter(Boolean)
@@ -504,7 +473,7 @@ export function LivingBackdrop({ variant, photoSrc, dim = false, entrance = fals
         {mode === 'photo' ? (
           <>
             <div className="lb__photo">
-              <img ref={imgRef} src={photoSrc} alt="" width={1672} height={941} decoding="async" draggable={false} />
+              <img key={photoSrc} ref={photoDecodeRef} src={photoSrc} alt="" width={1672} height={941} decoding="async" draggable={false} />
             </div>
             <div className="lb__sweep">
               <i />
@@ -512,7 +481,7 @@ export function LivingBackdrop({ variant, photoSrc, dim = false, entrance = fals
             <div className="lb__scrim" />
           </>
         ) : null}
-        <div className="lb__dim" />
+        <div ref={dimWakeRef} className="lb__dim" />
       </div>
       <div className={'lb__veil' + (ready && entering ? ' is-entering' : '')} />
     </div>

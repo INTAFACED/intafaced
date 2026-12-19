@@ -6,11 +6,6 @@ import type { SupportRating, TicketExtrasView } from '@/lib/support/types';
 import { Failed } from './support-action-parts';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
 
-/**
- * The two operator-only reads on a ticket: the CASE FILE an escalation was made against, and the customer's RATING.
- * Each is its own part. A refusal is shown as that part's refusal; it is never drawn as "no case file" or "no rating".
- */
-
 function reasonLabel(id: string): string {
   return ESCALATION_REASONS.find((r) => r.id === id)?.label ?? id;
 }

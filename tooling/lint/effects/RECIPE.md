@@ -1,17 +1,15 @@
 # Effects in product code: the recipe
 
 Every finding of `garden/no-effect-in-product` goes, one site at a time, by this page. Read it whole before you touch a
-file. You do not edit this page, the classifier or the rule; a case they get wrong goes back to whoever gave you the
+file. You do not edit this page or the rule; a case they get wrong goes back to whoever gave you the
 files, with the site and why.
 
-The desk (`DESK` in `classify.mjs`: `screens/trade`, `screens/charts`, `screens/notifications`, `features/trade`,
-`features/watchlists`) is rebuilt by the new front end's integration; leave its effects to it.
+The desk (`features/trade`, `features/charts/screen`, `features/notifications/screen`, `features/watchlists`) moves by this page like every other.
 
 ## 1. Sort the site
 
-Run `node tooling/lint/effects/classify.mjs <your files>`. It prints each effect with a first reading of its kind. Read
-the effect yourself and decide its kind by what it does, not by the reading: the reading is wrong where the text misleads
-it (a `.current` that is only a latest-callback ref, a `load…()` that is a local function).
+Read each effect and decide its kind by what it does, not by its names (a `.current` may be only a latest-callback ref, a
+`load…()` a local function).
 
 ## 2. Move it by its kind
 
@@ -47,7 +45,7 @@ For each part, in the PR:
 2. Each touched app's types (`pnpm --filter <app> typecheck`), lint (`pnpm lint <files>`) and the unit and render tests
    beside your files pass.
 3. The screen renders the same: CI's Real-app journeys on the PR's head for the rooms the part touches, unchanged.
-4. Name in the PR each site whose kind differed from the classifier's reading, and each hook you added.
+4. Name in the PR each hook you added.
 
 ## 4. The fences
 

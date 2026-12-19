@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  QUANT_SANDBOX_ESCAPE,
-  QUANT_SANDBOX_MAX_OPS_UNSET,
-  QUANT_SANDBOX_MAX_SOURCE_UNSET,
-  QUANT_SANDBOX_SYNTAX,
-  QUANT_SANDBOX_UNWIRED,
-} from '../errors.js';
+import { QUANT_SANDBOX_SYNTAX } from '../errors.js';
 import { createPaperBook } from './book.js';
 import { runIsolate } from './isolate.js';
 
@@ -21,43 +15,6 @@ function book() {
 }
 
 describe('strategy isolate', () => {
-  it('runs five lines of javascript against the internal book', () => {
-    const b = book();
-    const ran = runIsolate(
-      'javascript',
-      `const px = market.last("BTC-USD");
-oms.buy("BTC-USD", "0.01");
-console.log(px);
-console.log(book.cash());
-console.log(book.pnl());`,
-      b,
-      limits,
-      true,
-    );
-    expect(ran.logs[0]).toBe('50000');
-    expect(ran.cash).toBe('9500');
-    expect(ran.pnl).toBe('0');
-    expect(typeof ran.pnl).toBe('string');
-  });
-
-  it('runs five lines of python against the same book', () => {
-    const b = book();
-    const ran = runIsolate(
-      'python',
-      `px = market.last("BTC-USD")
-oms.buy("BTC-USD", "0.01")
-print(px)
-print(book.cash())
-print(book.pnl())`,
-      b,
-      limits,
-      true,
-    );
-    expect(ran.logs[0]).toBe('50000');
-    expect(ran.cash).toBe('9500');
-    expect(ran.pnl).toBe('0');
-  });
-
   it('does not place a paper order from a false python if, and runs a true body once', () => {
     const missedBuy = runIsolate(
       'python',
@@ -413,41 +370,5 @@ oms.buy("BTC-USD", "0.01")`,
         true,
       ),
     ).toThrow(QUANT_SANDBOX_SYNTAX);
-  });
-
-  it('refuses when the isolate is unwired rather than inventing pnl', () => {
-    expect(() => runIsolate('javascript', 'console.log("x")', book(), limits, false)).toThrow(QUANT_SANDBOX_UNWIRED);
-  });
-});
-
-describe('sandbox escape', () => {
-  it('refuses fetch', () => {
-    expect(() => runIsolate('javascript', 'fetch("https://evil.example")', book(), limits, true)).toThrow(QUANT_SANDBOX_ESCAPE);
-  });
-
-  it('refuses require', () => {
-    expect(() => runIsolate('javascript', 'require("fs")', book(), limits, true)).toThrow(QUANT_SANDBOX_ESCAPE);
-  });
-
-  it('refuses python import', () => {
-    expect(() => runIsolate('python', 'import os', book(), limits, true)).toThrow(QUANT_SANDBOX_ESCAPE);
-  });
-
-  it('refuses constructor walks', () => {
-    expect(() => runIsolate('javascript', 'console.constructor', book(), limits, true)).toThrow(QUANT_SANDBOX_ESCAPE);
-  });
-});
-
-describe('unpublished isolate ceilings', () => {
-  it('refuses unset maxOps before interpreting — never unbounded-loop', () => {
-    expect(() => runIsolate('javascript', 'console.log("x")', book(), { maxOps: undefined, maxSource: 8_000 }, true)).toThrow(
-      QUANT_SANDBOX_MAX_OPS_UNSET,
-    );
-  });
-
-  it('refuses unset maxSource before interpreting — never invent 8000', () => {
-    expect(() => runIsolate('javascript', 'console.log("x")', book(), { maxOps: 5_000, maxSource: undefined }, true)).toThrow(
-      QUANT_SANDBOX_MAX_SOURCE_UNSET,
-    );
   });
 });

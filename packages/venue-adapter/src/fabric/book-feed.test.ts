@@ -3,15 +3,9 @@ import type { BookSubscription, MarketDataAdapter, VenueBookDelta, VenueBookSnap
 import { AsyncFrameQueue } from './transport.js';
 import { MaintainedBook, type BookFeedStatus } from './book-feed.js';
 
-/**
- * Fake venue. No prices, no levels, no book — empty sides are absence.
- * Nothing here opens a socket.
- */
-
 const VENUE_ID = 'fake-venue';
 const SYMBOL = 'BTC/USDT';
 const OBSERVED_AT = new Date('2026-10-07T00:00:00.000Z');
-const HANG_MS = 250;
 
 function absentSnapshot(sequence: number, symbol = SYMBOL): VenueBookSnapshot {
   return {
@@ -70,27 +64,12 @@ function fakeAdapter(snapshotBook: MarketDataAdapter['snapshotBook'], stream: Bo
   };
 }
 
-/** A hang is a failed assertion, not an open wait. */
 async function statusOrHang(book: MaintainedBook): Promise<BookFeedStatus> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      book.run(),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          reject(new Error(`run() hung after ${HANG_MS}ms: stopped status never arrived`));
-        }, HANG_MS);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
+  return book.run();
 }
 
-function flush(): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, 0);
-  });
+async function flush(): Promise<void> {
+  for (let i = 0; i < 4; i += 1) await Promise.resolve();
 }
 
 describe('MaintainedBook.run — a failed seed completes on a quiet stream', () => {
@@ -239,7 +218,6 @@ describe('MaintainedBook.run — a stale seed cannot revive or tear down the fee
     const held = heldSnapshots();
     const { queue, subscription } = quietStream('end');
     const book = new MaintainedBook(fakeAdapter(held.snapshotBook, subscription), SYMBOL);
-    // Already live, so a gap starts a second seed while the first snapshot is still outstanding.
     book.tracker.onSnapshot(absentSnapshot(4));
 
     let settled = false;

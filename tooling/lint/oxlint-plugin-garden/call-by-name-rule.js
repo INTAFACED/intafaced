@@ -1,29 +1,10 @@
-// garden/no-call-by-name: an app calls a service through the call's written record in @intafaced/contracts
-// (packages/contracts/src/procedure.ts), `api.call(<RECORD>, input)`, so its path, input type and answer parser come from the
-// one record the service mounts. A call named by strings carries its own copy of the answer and drifts from the service
-// without failing to compile. The shapes counted, in apps/customer/src and apps/admin/src outside tests:
-//   - `api.query('bank', 'cards.list', …)` / `api.mutate('agents', procedure, …)`: a service or call named by a string;
-//   - `useBankRead('cards.list', …)`: a read named by a string;
-//   - `{ procedure: 'cards.freeze' }`: a dialog or step naming its call by a string;
-//   - `founderCall(ctx, 'bank', 'x.y', …)`, `founderEdgeCall(config, 'ops', 'x.y', …)`, `payCall(ctx, 'x.y', …)`;
-//   - `{ 'cards.list': cardsSchema }`: a hand schema keyed by a call's name.
-//   - `useBank('businessTeam.roles', …)`, `change.run('x.y', …)`: a helper given the call's name by a string, where the helper
-//     (a function of the same file, one it returns, or one imported from a file of the app) hands that parameter to a
-//     sender above at its service or call position, directly or inside a template: each caller is a finding, beside the
-//     helper's own sender.
-// The pattern is common (about 1,300 copies), so the rule fails only when a change adds one: judged by the lint ratchet,
-// the copies on main are each file's ceiling and a file the change adds starts at zero (tooling/ci/lint-ratchet.mjs,
-// tooling/lint/ratchet.json failInAddedFiles). `node tooling/lint/count-rule.mjs garden/no-call-by-name` prints how many are
-// left and where.
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__|__fixtures__)\/)/u;
 const APP_SRC = /(?:^|\/)apps\/(?:customer|admin)\/src\//u;
-// A call's dotted name as a service mounts it: `cards.list`, `founderAdmin.registries.save`.
 const CALL_NAME = /^[a-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)+$/u;
-// The helpers that take a call by name, and the positions of its service and call names among their arguments.
 const NAMED_AT = { query: [0, 1], mutate: [0, 1], founderCall: [1, 2], founderEdgeCall: [1, 2], payCall: [1], useBankRead: [0] };
 const FIX =
   'call it through its record in @intafaced/contracts: `api.call(<RECORD>, input)` (packages/contracts/src/procedure.ts), ' +
@@ -44,7 +25,6 @@ const isSchema = (v) => {
 
 const SKIP_KEYS = new Set(['parent', 'loc', 'range', 'start', 'end', 'type']);
 const isFunction = (n) => n?.type === 'FunctionDeclaration' || n?.type === 'FunctionExpression' || n?.type === 'ArrowFunctionExpression';
-/** Every node under `node`; `visit` returning false skips a node's children. */
 function walk(node, visit) {
   if (!node || typeof node.type !== 'string') return;
   if (visit(node) === false) return;
@@ -55,18 +35,14 @@ function walk(node, visit) {
     else if (v && typeof v.type === 'string') walk(v, visit);
   }
 }
-/** The name a call is made by: `f(…)` or `x.f(…)`. */
 const calleeName = (c) =>
   c?.type === 'Identifier' ? c.name : c?.type === 'MemberExpression' && !c.computed ? c.property?.name : undefined;
-/** The positions of a sender's service and call names, or undefined when the call is no sender above. */
 function namedAt(node) {
   const name = calleeName(node.callee);
   if (!name || !Object.hasOwn(NAMED_AT, name)) return undefined;
-  // `api.query(…)` / `api.mutate(…)`, never a bare `query(…)` (a database or test helper of the same name).
   if ((name === 'query' || name === 'mutate') && node.callee.type !== 'MemberExpression') return undefined;
   return NAMED_AT[name];
 }
-/** Whether `arg` is the parameter `name` itself, or a template or `+` that holds it. */
 function carries(arg, name) {
   if (arg?.type === 'Identifier') return arg.name === name;
   if (arg?.type === 'TemplateLiteral') return arg.expressions.some((e) => carries(e, name));
@@ -74,12 +50,10 @@ function carries(arg, name) {
   if (arg?.type === 'TSAsExpression' || arg?.type === 'TSNonNullExpression') return carries(arg.expression, name);
   return false;
 }
-/** A function's plain parameter names by position (`rev = 0` counts as `rev`). */
 const paramNames = (fn) =>
   fn.params.map((p) =>
     p.type === 'Identifier' ? p.name : p.type === 'AssignmentPattern' && p.left.type === 'Identifier' ? p.left.name : undefined,
   );
-/** The names a declaration or pattern binds. */
 function boundNames(p, out) {
   if (!p) return out;
   if (p.type === 'Identifier') out.push(p.name);
@@ -90,12 +64,6 @@ function boundNames(p, out) {
   return out;
 }
 
-/**
- * The helpers of one program that send a parameter as a call's service or name: `{ senders, returned, bindings, exported }`.
- * `senders`: function name → the argument positions its callers name the call at (only names the program binds once);
- * `returned`: function name → { method → positions } for a sender it returns in an object (`return { run }`);
- * `exported`: exported name → local name.
- */
 function helpersOf(program) {
   const bindings = new Map();
   const fns = [];
@@ -123,7 +91,6 @@ function helpersOf(program) {
   });
   const once = fns.filter((f) => bindings.get(f.name) === 1);
   const senders = new Map();
-  // A helper that hands its parameter to another helper at that one's position is a sender too: repeat until none is added.
   for (let changed = true; changed;) {
     changed = false;
     for (const { name, fn } of once) {
@@ -162,7 +129,6 @@ function helpersOf(program) {
 const FILE_EXT = ['', '.ts', '.tsx', '.js', '.jsx', '.mjs', '/index.ts', '/index.tsx', '/index.js'];
 const parsed = new Map();
 let parser;
-/** oxc-parser, from beside this plugin or from the checkout the lint ratchet names (GARDEN_TREE); null when neither has it. */
 function parse(file, text) {
   if (parser === undefined) {
     parser = null;
@@ -170,14 +136,11 @@ function parse(file, text) {
       try {
         parser = createRequire(from)('oxc-parser');
         break;
-      } catch {
-        // not installed there
-      }
+      } catch {}
     }
   }
   return parser ? parser.parseSync(file, text).program : undefined;
 }
-/** The helpers an app file exports (exported name → positions), read once per lint run. */
 function exportedSenders(file) {
   if (parsed.has(file)) return parsed.get(file);
   let out = new Map();
@@ -187,13 +150,10 @@ function exportedSenders(file) {
       const h = helpersOf(program);
       out = new Map([...h.exported].filter(([, local]) => h.senders.has(local)).map(([name, local]) => [name, h.senders.get(local)]));
     }
-  } catch {
-    // unreadable or unparsable: it names no helper
-  }
+  } catch {}
   parsed.set(file, out);
   return out;
 }
-/** The app file an import names (relative, or the app's `@/`), beside the linted file or in the lint ratchet's checkout. */
 function importedFile(file, spec) {
   const app = /^(.*?)(apps\/(?:customer|admin)\/src\/)/u.exec(file);
   if (!app) return undefined;
@@ -240,8 +200,6 @@ const noCallByName = {
             if (at) imported.set(sp.local.name, at);
           }
         }
-        // `const change = useChange(…)`: its `change.run(…)` is the helper useChange returns, when every binding of
-        // `change` in the file is made by that one helper.
         const made = new Map();
         walk(node, (n) => {
           if (n.type !== 'VariableDeclarator' || n.id.type !== 'Identifier') return;
@@ -268,7 +226,6 @@ const noCallByName = {
       },
       Property(node) {
         const key = keyName(node);
-        // `procedure: ''` names no call (an unknown tool's empty result), so there is nothing to name by record.
         if (key === 'procedure' && isString(node.value) && node.value.value !== '') {
           context.report({ node, message: `\`procedure:\` names a call by a string: ${FIX}` });
           return;

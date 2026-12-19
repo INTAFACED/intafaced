@@ -1,10 +1,6 @@
 import type { OpsRead } from '@/lib/console-announcements';
 import type { FounderCallResult } from './founder-call';
 
-/**
- * One svc-ops read as a console view: `read` with its data, `unconfigured` when svc-ops says it has no storage for it
- * (`unconfiguredCode`), or `unknown` with why it could not be read. Never a guess.
- */
 export function opsReadOf<T>(result: FounderCallResult<T>, unconfiguredCode: string, what: string): OpsRead<T> {
   if (result.kind === 'ok') return { kind: 'read', data: result.data };
   if (result.kind === 'refused' && result.refusal.code === unconfiguredCode) return { kind: 'unconfigured' };

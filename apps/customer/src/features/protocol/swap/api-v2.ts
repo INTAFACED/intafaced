@@ -12,10 +12,6 @@ import {
 } from '@intafaced/contracts/protocol-swap-v2';
 import type { ApiClient } from '../../../shared/api';
 
-/**
- * The router v2 swap's reads (D-swap-03, D-swap-intents-01, -02): its deployment, how a token may be approved, the
- * permits to sign, the best path for a number of hops, and the one call the wallet sends. Each refuses by name.
- */
 export function createSwapV2Api(api: ApiClient) {
   return {
     settings: (signal?: AbortSignal) => api.call(PROTOCOL_AMM_V2_SETTINGS, undefined, { signal }),

@@ -64,7 +64,6 @@ fn propose(b: &Bank, p: &Propose<'_>) -> Result<Proposed, Refusal> {
     b.deps(|d| svc::propose_transfer(d, p))
 }
 
-/// `movementCounts`: `(posts, holds)`.
 fn movement_counts(b: &Bank) -> (usize, usize) {
     let r = b.ledger.recipes();
     (
@@ -94,9 +93,6 @@ fn approval_rows_with_id(b: &Bank, id: &str) -> usize {
         .unwrap()
         .len()
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// proposeTransfer pins a required caller clientId and does not mint
 
 #[test]
 fn propose_transfer_does_not_call_random_uuid_for_transfer_id_or_approval_id() {
@@ -142,7 +138,6 @@ fn public_door_requires_client_id_so_omit_is_not_a_second_movement() {
         panic!("{}", client.compact());
     };
     let part = node(client_at);
-    // clientId: z.string().guid(), never .optional().
     assert_eq!(s(&part, "t"), "string", "{}", part.compact());
     assert!(
         part.compact().contains(r#""format":"guid""#),
@@ -150,9 +145,6 @@ fn public_door_requires_client_id_so_omit_is_not_a_second_movement() {
         part.compact()
     );
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// BusinessService.proposeTransfer — retry with the same clientId is one movement
 
 #[test]
 fn omit_client_id_refuses_bank_business_request_id_required() {
@@ -455,9 +447,6 @@ fn an_amount_that_moves_from_at_or_above_spend_threshold_to_below_it_conflicts_a
     assert_eq!(approval_ids_of_account(&b, &account.id).len(), 2);
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// HTTP /trpc/business.proposeTransfer — retry with the same clientId is one post
-
 #[test]
 fn http_without_client_id_is_400() {
     let Some(b) = bank() else { return };
@@ -511,9 +500,6 @@ fn two_http_posts_with_the_same_client_id_are_one_transfer() {
     assert_eq!(movement_counts(&b).0, 1);
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// payroll-ledger-once.db.test.ts: a payroll run cannot reuse or blank its ledger post
-
 const THRESHOLD: &str = "1";
 const ACTOR: &str = "l1129-actor";
 const FROM_SPACE: &str = "11111111-1111-4111-8111-111111111111";
@@ -528,7 +514,6 @@ const LEDGER_SAME: &str = "ledger-tx-same";
 const LEDGER_A: &str = "ledger-tx-a";
 const LEDGER_B: &str = "ledger-tx-b";
 
-/// The suite's `beforeAll`: the account the runs name.
 fn payroll_account(b: &Bank) -> String {
     b.sql()
         .query_one(
@@ -540,7 +525,6 @@ fn payroll_account(b: &Bank) -> String {
         .get(0)
 }
 
-/// `insertRun`: the ids returned, or the SQLSTATE.
 fn insert_run(
     b: &Bank,
     account_id: &str,

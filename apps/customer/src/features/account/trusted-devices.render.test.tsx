@@ -1,19 +1,16 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-// TEST data only. Trusted devices in Security: the service stores a browser's raw user agent as each row's
-// label; the row names it the way Your devices does ("Chrome on Linux"), and a label that is no browser string stays.
 const USER = '12345678-1234-4234-8234-123456789abc';
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36';
-const world = vi.hoisted(() => ({ list: null as unknown }));
+const world = { list: null as unknown };
 const api = {
   call: (record: { path: string }) =>
     Promise.resolve(record.path === 'trustedDevices.list' ? world.list : { ok: false, reason: 'unavailable', code: 'x', message: 'x' }),
 };
-vi.mock('../session/session', () => ({ useSession: () => ({ userId: USER, api }) }));
-
+import { TestSessionProvider } from '../session';
 import { TrustedDevices } from './TrustedDevices';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -64,7 +61,13 @@ describe('trusted devices', () => {
     };
     root = createRoot(host);
     const mounted = root;
-    await act(async () => mounted.render(<TrustedDevices />));
+    await act(async () =>
+      mounted.render(
+        <TestSessionProvider value={{ userId: USER, api }}>
+          <TrustedDevices />
+        </TestSessionProvider>,
+      ),
+    );
     await settleUntil(() => host.querySelectorAll('strong').length > 0);
     expect([...host.querySelectorAll('li strong')].map((el) => el.textContent)).toEqual(['Chrome on Linux', 'Unknown browser']);
     expect(host.textContent).not.toContain('Mozilla/5.0');

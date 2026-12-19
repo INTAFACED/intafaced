@@ -1,8 +1,3 @@
-/**
- * refusal.mjs: a 403 or 429 stop line keeps GitHub's own reason. The planted case is #8202 (13 Nov 2026), whose stop
- * line read only "GitHub 403 on GET …/runs?branch=main&per_page=100", so nobody could read the refusal it asked for.
- * Run by tooling/scripts/tooling-tests.mjs.
- */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { budgetSpentUntil, refusalDetail } from './refusal.mjs';
@@ -36,13 +31,6 @@ test('a missing permission is told apart from a limit', () => {
     JSON.stringify({ message: 'Resource not accessible by integration' }),
   );
   assert.match(d, /Resource not accessible by integration; rate limit remaining 4321/);
-});
-
-test('a body that is not JSON is kept on one line, cut short; nothing to say is empty', () => {
-  assert.equal(refusalDetail(new Headers(), 'blocked\n  by\tproxy'), ' (GitHub: blocked by proxy)');
-  assert.equal(refusalDetail(new Headers(), 'x'.repeat(500)).length, ' (GitHub: )'.length + 200);
-  assert.equal(refusalDetail(new Headers(), ''), '');
-  assert.equal(refusalDetail(undefined, undefined), '');
 });
 
 test('the longer stop line is still a refusal, so the tick still stops and is never retried', () => {

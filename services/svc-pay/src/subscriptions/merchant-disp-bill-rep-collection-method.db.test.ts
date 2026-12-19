@@ -10,8 +10,6 @@ import { RailRegistry } from '../rails/registry.js';
 import { SubscriptionService } from './subscription-service.js';
 import { payLedgerOver } from '../ledger-client.js';
 
-/** M-bill-01 collection method against a real Postgres. */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', '..', 'drizzle'))
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -54,7 +52,7 @@ describe('M-bill-01 setCollectionMethod (Postgres)', () => {
     merchantId = (await pay.createMerchant({ userId: 'owner-collection', pricing: { feeBps: 0 } })).id;
     subs = new SubscriptionService(
       sql,
-      () => new Date(),
+      () => new Date('2026-06-01T00:00:00.000Z'),
       async () => {
         throw new Error('no invoice is opened in this suite');
       },

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PayFaults, REVERT_GAS, payFaultInputSchema, withPayFaults } from './test-pay-fault.js';
 
-/** A recording TEST chain: every transfer it was asked to broadcast, and with which gas. */
 function recording() {
   const sent: { to: string; units: bigint; gas: bigint | null }[] = [];
   const chain = {
@@ -29,16 +28,12 @@ describe('TEST pay faults (J-campaigns-19 #1 #2)', () => {
     faults.set('k:lost', 'lost_after_broadcast');
     faults.set('k:none', 'unanswered');
     faults.set('k:revert', 'revert');
-    // Broadcast, then the answer is lost.
     await expect(faulty.send('0xus', '0xa', 5n, { rewardKey: 'k:lost' })).rejects.toThrow(/after the chain took it/);
     expect(sent).toEqual([{ to: '0xa', units: 5n, gas: null }]);
-    // Nothing reaches the chain.
     await expect(faulty.send('0xus', '0xb', 5n, { rewardKey: 'k:none' })).rejects.toThrow(/nothing reached the chain/);
     expect(sent).toHaveLength(1);
-    // Mined with too little gas, so the chain reverts it.
     expect(await faulty.send('0xus', '0xc', 5n, { rewardKey: 'k:revert' })).toBe('0x2');
     expect(sent[1]).toEqual({ to: '0xc', units: 5n, gas: REVERT_GAS });
-    // Each was used once: the next sends go straight through, and so does any other reward's or an unnamed one.
     for (const key of ['k:lost', 'k:none', 'k:revert', 'k:other']) await faulty.send('0xus', '0xd', 1n, { rewardKey: key });
     await faulty.send('0xus', '0xd', 1n);
     expect(sent.slice(2).every((s) => s.gas === null && s.to === '0xd')).toBe(true);

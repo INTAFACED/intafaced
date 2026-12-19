@@ -1,4 +1,3 @@
-// volt-room: /bank
 import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { OverviewTemplate } from '@intafaced/ui/lit/templates';
@@ -36,7 +35,6 @@ const bankServices = [
   { href: bankPath('safety-bereavement'), label: 'nav.bereavement', note: 'overview.bereavement.note' },
 ] as const;
 
-/** The way into a recovery claim from the Bank's services. */
 function RecoveryClaimLink() {
   const { t } = recoveryClaimCopy.useCopy();
   return (
@@ -52,18 +50,12 @@ function RecoveryClaimLink() {
   );
 }
 
-/**
- * `/bank`: the first page of the neo-bank, on the overview template. It shows only what the bank answers (balances and
- * spaces, each with its own loading, failed or empty state) and opens every bank service, so a bank that is not set up
- * yet still reads as a place.
- */
 export function BankOverview() {
   const { api, userId, mode, profiles } = useSession();
   const { hideBalances } = usePreferences();
   const [limit, setLimit] = useState(50);
   const { resource, reload } = useResource<MoneyOverview>(async (signal) => {
     if (!userId) return { ok: false, reason: 'unauthorized', message: copyText('index.sign.in.to.see.your.money') };
-    // A stored business choice not proved yet shows no personal money in its place (J-bank-01 #7).
     if (profiles.unproved) return held();
     if (mode === 'Business')
       return { ok: false, reason: 'not_supported', message: copyText('index.a.verified.company.ledger.owner.and.company') };

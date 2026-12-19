@@ -1,28 +1,20 @@
-/**
- * Claim or unclaim a live TWAP/VWAP/POV parent.
- *
- * Sets the visible current execution owner on the existing parent store.
- * This door never invents an operator, never steals a claimed parent
- * (handoff is explicit pass/accept/reject), never places children, and
- * does not touch matching.
- */
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 
-export type OmsClaimOk = {
+type OmsClaimOk = {
   readonly ok: true;
   readonly claimed: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
   readonly executionOwner: string;
 };
 
-export type OmsUnclaimOk = {
+type OmsUnclaimOk = {
   readonly ok: true;
   readonly claimed: false;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
   readonly executionOwner: null;
 };
 
-export type OmsOwnershipOk = {
+type OmsOwnershipOk = {
   readonly ok: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
   readonly claimed: boolean;
@@ -33,7 +25,7 @@ export type OmsOwnershipOk = {
   readonly status: ApprovedAlgoParent['status'];
 };
 
-export type OmsClaimRefuse =
+type OmsClaimRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'not_found'; readonly detail: string }

@@ -1,7 +1,6 @@
 import {
   PROTOCOL_WALLET_SESSION_REFUSALS,
   type ProtocolAddressBook,
-  type ProtocolContact,
   type ProtocolWalletGroup,
 } from '@intafaced/contracts/protocol-address-book';
 import {
@@ -18,14 +17,8 @@ import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { SignRequest, SignResult } from './eip1193';
 
 export type AddressBook = ProtocolAddressBook;
-export type Contact = ProtocolContact;
 export type WalletGroup = ProtocolWalletGroup;
 
-/**
- * svc-protocol's wallet session and address book (D-portfolio-wallet-03). Every call is a POST: the session token goes in
- * the body, never in a URL. A wallet-session refusal is this call's own answer, never proof that the exchange sign-in
- * ended, so none of them signs the person out of their account.
- */
 const keepSessionFor = PROTOCOL_WALLET_SESSION_REFUSALS;
 
 export function createAddressBookApi(api: ApiClient) {
@@ -44,20 +37,13 @@ export function createAddressBookApi(api: ApiClient) {
 }
 export type AddressBookApi = ReturnType<typeof createAddressBookApi>;
 
-/**
- * Wallet sessions in memory only, one per address, so moving between the address book and a group asks the wallet once.
- * Never in browser storage: a reload asks again.
- */
 const sessions = new Map<string, { token: string; expiresAt: number }>();
-/** Single flight per address: two panels asking at once share one signature request. */
 const opening = new Map<string, Promise<SessionResult>>();
-/** A minute of margin, so a session never expires between being read here and reaching the service. */
 const MARGIN_MS = 60_000;
 
 export type SessionResult =
   | { ok: true; token: string }
   | { ok: false; kind: 'rejected' }
-  /** The wallet could not sign: on another network, timed out, switched account or answered nothing. */
   | { ok: false; kind: 'wallet'; reason: 'chain_mismatch' | 'other' }
   | { ok: false; kind: 'refused'; code: string | undefined; message: string };
 
@@ -65,16 +51,6 @@ export function forgetWalletSession(address: string): void {
   sessions.delete(address.toLowerCase());
 }
 
-/** Test seam: clears every remembered session. */
-export function resetWalletSessions(): void {
-  sessions.clear();
-  opening.clear();
-}
-
-/**
- * The session for `address`: the remembered one while it lasts, else a new one. The sign-in message goes through
- * `sign`, the wallet provider's own path: the plain-words sheet first, then the wallet, only after the person continues.
- */
 export function walletSession(
   api: AddressBookApi,
   wallet: { address: string; sign: (request: SignRequest) => Promise<SignResult> },

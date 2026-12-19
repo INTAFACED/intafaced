@@ -22,6 +22,7 @@ import {
 import { useApi, useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 import { decimalSchema, displayAmount, parseAmount } from '../../shared/money';
 import { Button, DataTable, Dialog, EmptyState, Field, Panel } from '../../shared/ui';
 import { MarketPurchaseRecords } from './MarketPurchaseRecords';
@@ -38,8 +39,6 @@ import {
   requestMarketRefund,
   REVIEW_COPY,
 } from './market-room/market-calls';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
-// MarketPrice below keeps its own sheet; the purchase records draw from the kit.
 import './market-purchases.css';
 function MarketPrice({ price, assetId }: { price: string; assetId: string }) {
   return (
@@ -69,7 +68,6 @@ export function Market({ mine = false, strategy = false }: { mine?: boolean; str
     [offer, setOffer] = useState(strategy ? 'subscription' : 'one_time'),
     [period, setPeriod] = useState(''),
     [filter, setFilter] = useState<ListingFilter>(NO_FILTER),
-    // The catalogue's category ('' = every listing), and the category a new one-time listing is filed under ('' = none).
     [category, setCategory] = useState(''),
     [newCategory, setNewCategory] = useState(''),
     [detailId, setDetailId] = useState<string | null>(null);
@@ -92,7 +90,6 @@ export function Market({ mine = false, strategy = false }: { mine?: boolean; str
     (signal) => api.call(MARKET_MY_PURCHASES, { limit }, { signal, accept: (rows) => rows.every((row) => row.buyerId === userId) }),
     `purchases:${userId}:${limit}`,
   );
-  // The seller's held purchases whose buyer asked for a refund (MC-market-02).
   const refundRequests = useResource(
     (signal) =>
       mine || strategy
@@ -101,7 +98,7 @@ export function Market({ mine = false, strategy = false }: { mine?: boolean; str
     `refund-requests:${userId}:${mine}:${strategy}`,
   );
   const preferences = usePreferences();
-  const when = (at: string) => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, preferences.language).format(new Date(at));
+  const when = (at: string) => stamp(at, preferences.timeZone);
   const vendor = useResource(
       (signal) =>
         mine || strategy
@@ -113,7 +110,6 @@ export function Market({ mine = false, strategy = false }: { mine?: boolean; str
       (signal) => (mine || strategy ? api.call(MARKET_SLOTS, undefined, { signal }) : Promise.resolve({ ok: true as const, data: null })),
       `slots:${userId}:${mine}:${strategy}`,
     );
-  // The stored outcome of the last purchase, so its success line says held when the service held it.
   const bought = useRef<'held' | 'paid'>('paid');
   const ownRows = purchases.resource.status === 'ready' ? purchases.resource.data : [];
   const heldPurchaseOf = (listingId: string) => ownRows.find((p) => p.listingId === listingId && p.status === 'held');
@@ -203,7 +199,6 @@ export function Market({ mine = false, strategy = false }: { mine?: boolean; str
       done: refundRequests.reload,
     });
   }
-  // Read from the service: null means the owner has not decided it, so the room names that blocker beside the refund controls.
   const policyUnset = programme.resource.status === 'ready' && programme.resource.data.refundPolicy === null;
   const policyNote = (
     <p className="lt-muted" role="note" data-code="owner.decision">
@@ -434,7 +429,7 @@ export function Market({ mine = false, strategy = false }: { mine?: boolean; str
                             onFocus={(event) => {
                               const target = event.currentTarget;
                               if (!target.matches(':focus-visible')) return;
-                              const navigation = document.querySelector<HTMLElement>('.mobile-doors')?.getBoundingClientRect();
+                              const navigation = document.querySelector<HTMLElement>('.app-tabbar, .mobile-doors')?.getBoundingClientRect();
                               if (navigation?.height && target.getBoundingClientRect().bottom > navigation.top)
                                 target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
                             }}

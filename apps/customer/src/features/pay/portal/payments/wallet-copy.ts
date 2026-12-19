@@ -1,9 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-/**
- * Words for the business's own receiving wallet (J-merchant-04, launch money model) and the money it holds outside
- * INTAFACED. Plain English: what happened, why, what to do next.
- */
 const en = {
   title: 'Where crypto payments go',
   purpose:
@@ -56,5 +52,4 @@ const en = {
 } as const;
 
 export const walletCopy = defineCopy('pay.portal.receivingWallet', en);
-/** The wording as written, for the copy lint. */
 export const walletMessages: Record<string, string> = en;

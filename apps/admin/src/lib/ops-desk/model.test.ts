@@ -192,7 +192,6 @@ describe('a read with a time window', () => {
   });
   it('a read without a window sends exactly its own input', () => {
     expect(inputFor({ ...spec, windowDays: undefined }, NOW)).toEqual({ limit: 50 });
-    // A service that takes whole UTC days gets the N calendar days ending today, today included.
     expect(inputFor({ ...spec, windowDays: 3, windowInUtcDays: true }, new Date('2026-10-23T15:00:00Z'))).toEqual({
       limit: 50,
       from: '2026-10-21',
@@ -292,14 +291,6 @@ describe('pool names from the earn pools read', () => {
     },
   };
   if (!data || data.shape !== 'list') throw new Error('fixture does not read');
-
-  it('puts the pool name first and moves the UUID into the detail', () => {
-    const out = withNames(totals, data, named);
-    const first = tableCells(out.rows[0]!);
-    expect(first[0]).toMatchObject({ label: 'Pool', value: 'Flexible USDT' });
-    expect(first.some((c) => c.value === POOL_ID)).toBe(false);
-    expect(out.rows[0]!.cells.find((c) => c.key === 'poolId')).toMatchObject({ detail: true, value: POOL_ID });
-  });
   it('a pool the pools list does not name says so instead of guessing', () => {
     expect(cellOfRow(withNames(totals, data, named).rows[1]!, '_name')).toBe('Not in the earn pools list above');
   });

@@ -8,14 +8,8 @@ import { createProtocolApi } from '../api';
 import type { ChainRef } from '../NetworkPanels';
 import type { ExplorerTranslate } from './copy';
 
-/** Pieces every explorer page shares. Kept apart from the pages so the address page can use them without a cycle. */
-
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 
-/**
- * Why the indexer gave no answer, in words. A gateway with no indexer behind it, and a node that did not answer or no
- * longer holds a block's state, say so instead of a raw code; any other refusal shows the indexer's own message.
- */
 export function refusalWords(failure: Failure, t: ExplorerTranslate): string {
   if (isServiceNotConnected(failure.code)) return t('reasonIndexerNotConnected');
   if (failure.code === 'edge.upstream_unavailable') return t('reasonIndexerNoAnswer');
@@ -26,7 +20,6 @@ export function refusalWords(failure: Failure, t: ExplorerTranslate): string {
 
 export const short = (hex: string) => `${hex.slice(0, 10)}…${hex.slice(-6)}`;
 
-/** A table row that holds only a note: why the table is empty, or that it is loading. */
 export function NoteRow({ span, children }: { span: number; children: ReactNode }) {
   return (
     <tr>
@@ -43,7 +36,6 @@ export function BlockerNote({ title, action }: { title: string; action?: ReactNo
   );
 }
 
-/** The network the indexer reads, as the protocol service publishes it. Never guessed while it loads or fails. */
 export function useChainRef(key: string): ChainRef {
   const transport = useApi();
   const protocol = useMemo(() => createProtocolApi(transport), [transport]);

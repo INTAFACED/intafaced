@@ -1,8 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The venue order history and one venue order's page (J-cex-spot-06). English source; curly apostrophes on purpose. No
-// venue brand is written here: a venue's name is the one its own status names. State, side, role and type words are the
-// venue desks' own (`venue-copy.ts`), so an order reads the same on the desk, in the history and on its page.
 export const venueOrdersCopy = defineCopy('trade.venue-orders', {
   eyebrow: 'Trade',
   productVenue: 'Connected wallet',
@@ -22,6 +19,7 @@ export const venueOrdersCopy = defineCopy('trade.venue-orders', {
   detailClose: 'Close',
   historyLead: 'All orders placed from your connected trading wallet: open, partly filled, filled, and cancelled.',
   executionsLead: 'Every trade fill and liquidation on your connected trading wallet, with fees and realised result.',
+  tradeHistoryLink: 'Every fill, with its fee and realised result, is in Trade history, which exports a CSV file.',
   venueOff: 'Connected-wallet trading is not currently available, so there is no wallet order history to show.',
   connectFirst: 'Connect your trading wallet to see its orders.',
   noneYet: 'No orders to show',
@@ -74,7 +72,6 @@ export const venueOrdersCopy = defineCopy('trade.venue-orders', {
   reasonSelfTrade: 'Your own new order would have traded with it, so the venue’s self-trade rule cancelled this one',
   reasonMargin: 'The position it was to close had shrunk, and your free margin did not cover what it would open, so the venue cancelled it',
   fills: 'Fills',
-  noFills: 'Nothing has filled.',
   fillSummary: '{amount} at {price}, {role}, {time}',
   fillPrice: 'Price',
   fillSize: 'Size',

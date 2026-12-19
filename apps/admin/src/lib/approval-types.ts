@@ -3,8 +3,6 @@ import { isApprovalId } from '@/lib/desk/approval-packet';
 import type { RefusalView } from './refusal-copy';
 import { isRecord } from '@intafaced/contracts/guards';
 
-/** Wire types shared by the approval BFFs and their browser client. Pure. */
-
 export type StepName = 'propose' | 'approve' | 'reject' | 'revoke' | 'execute';
 
 export interface ApprovalView {
@@ -16,7 +14,6 @@ export interface ApprovalView {
   readonly approverId: string | null;
 }
 
-/** A run that reads rather than changes (opening a KYC document) also carries what it read, for the page that asked only. */
 export type ExecuteReply =
   | { readonly ok: true; readonly detail: string; readonly document?: OpenedDocument }
   | { readonly ok: false; readonly refusal: RefusalView };
@@ -26,9 +23,7 @@ export type StepReply =
       readonly ok: true;
       readonly step: Exclude<StepName, 'execute'>;
       readonly approval: ApprovalView;
-      /** propose only: what to hand to the other founder. */
       readonly packet?: string;
-      /** approve only: false when identity's row is not for the request this founder read. Reject it. */
       readonly matchesReviewedRequest?: boolean;
     }
   | { readonly ok: true; readonly step: 'execute'; readonly detail: string; readonly document?: OpenedDocument }
@@ -53,10 +48,6 @@ function readRefusal(raw: unknown): RefusalView | null {
   return { title: raw.title, body: raw.body, next: raw.next, code: raw.code, changed: raw.changed };
 }
 
-/**
- * The browser's strict reader for a BFF answer. Anything that is not exactly a known shape becomes an
- * "outcome unknown" refusal, never a success: a malformed 200 must not light a green badge.
- */
 export function readStepReply(raw: unknown): StepReply {
   if (isRecord(raw) && typeof raw.ok === 'boolean') {
     const step = typeof raw.step === 'string' && STEP_NAMES.includes(raw.step) ? (raw.step as StepName) : null;
@@ -65,7 +56,6 @@ export function readStepReply(raw: unknown): StepReply {
       if (refusal) return { ok: false, step, refusal };
     } else if (step === 'execute' && typeof raw.detail === 'string') {
       if (raw.document === undefined) return { ok: true, step, detail: raw.detail };
-      // A document that does not read exactly is not shown, and the run is reported as not understood.
       const document = readOpenedDocument(raw.document);
       if (document) return { ok: true, step, detail: raw.detail, document };
     } else if (step !== null && step !== 'execute') {

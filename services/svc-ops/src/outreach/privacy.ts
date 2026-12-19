@@ -32,7 +32,6 @@ const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(va
 export async function privacyReadLock(tx: Queryable): Promise<void> {
   await tx`SELECT pg_advisory_xact_lock_shared(hashtext('ops.crm.privacy'))`;
 }
-/** Acquire the gate BEFORE PostgreSQL establishes a repeatable-read snapshot. */
 export async function withPrivacySnapshot<T>(sql: Sql, read: (tx: Sql) => Promise<T>): Promise<T> {
   const connection = await sql.reserve();
   let locked = false;
@@ -71,7 +70,6 @@ export async function assertRequestNotErased(tx: Queryable, requestId: string, p
   if (rows.length) throw new OutreachError(prospect ? 'ops.crm.continuation_invalid' : 'ops.crm.request_erased');
 }
 
-/** Separate privacy authority and minimal restartable evidence; never email-based identity. */
 export class OutreachPrivacy {
   constructor(
     private readonly sql: Sql | null,
@@ -102,7 +100,6 @@ export class OutreachPrivacy {
       return await transaction(
         this.sql,
         async (tx) => {
-          // Rare, bounded privacy calls serialize with writes and worker claims before any row lock.
           await tx`SELECT pg_advisory_xact_lock(hashtext('ops.crm.privacy'))`;
           return fn(tx);
         },
@@ -397,11 +394,9 @@ export class OutreachPrivacy {
     }
     return status;
   }
-  /** Owner-only bounded scheduler step. Commits the original intent BEFORE any remote erasure. */
   async runRetentionOnce(): Promise<boolean> {
     const config = outreachConfigSchema.safeParse(this.configuration);
     if (!config.success || !config.data.retention?.automationEnabled) return false;
-    // Persist invocation separately: a later failed scan is not a completed sweep.
     await this.controlled(null, async (tx) => {
       await tx`INSERT INTO ops.crm_retention_scheduler(singleton,last_sweep_at)
         VALUES (true,${this.now()}) ON CONFLICT(singleton) DO UPDATE SET last_sweep_at=EXCLUDED.last_sweep_at`;
@@ -433,7 +428,6 @@ export class OutreachPrivacy {
       }
       let processed = 0;
       for (const candidate of candidates) {
-        // Yield only between complete candidates; never advance past one we did not inspect.
         if (processed >= 5 || (processed > 0 && performance.now() - startedAt >= 1000)) return true;
         processed += 1;
         await tx`UPDATE ops.crm_retention_scheduler SET scan_cursor=${candidate.id} WHERE singleton`;
@@ -450,7 +444,6 @@ export class OutreachPrivacy {
       }
       return candidates.length > 0;
     });
-    // Keep the advanced cursor durable while surfacing a cluster that needs owner recovery.
     if (typeof outcome !== 'boolean') {
       if (outcome.refused) throw new OutreachError(outcome.refused);
       await this.controlled(null, (tx) => this.advanceIntent(tx, outcome.pending!));

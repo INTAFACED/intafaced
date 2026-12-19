@@ -12,21 +12,6 @@ import { recordingSql } from './sql-recorder.testkit.js';
 import { TokenService } from './token-service.js';
 import { tokenLedgerOver } from './ledger-client.js';
 
-/**
- * L1249. `yield_payouts.user_id` must be text, the same type as `stakes.user_id`.
- *
- * A staker id that is not a uuid has to freeze into the payout plan. A
- * uuid-shaped id still has to. `stakes.user_id` and `governance_votes.user_id`
- * stay text. The admin URL is `postgres`, and the migrated database is a
- * per-run name other than `intafaced_test`.
- *
- * The stake ids and the yield figure are existing svc-token fixtures. The
- * non-uuid id is the existing probe. No new identity, yield amount, or rate.
- * The insert copies `stakes.user_id`. It does not open a ledger account.
- */
-
-// Admin connection (needs CREATEDB) comes from TEST_DATABASE_URL like the rest of svc-token's database
-// tests, pointed at the `postgres` maintenance database. Unset keeps the old local default.
 const ADMIN_URL = ((): string => {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (!envUrl) return 'postgres://127.0.0.1:5432/postgres';
@@ -147,7 +132,6 @@ describe('L1249 payout user id', () => {
 
 describe('L1249 payout user id (the service)', () => {
   it('does not cast the payout user id before insert', async () => {
-    // Drive a yield window through the service and read the payout rows it writes.
     const { sql: recorder, queries } = recordingSql((q) => {
       if (q.text.includes('FROM token.stakes')) {
         return [
@@ -169,7 +153,6 @@ describe('L1249 payout user id (the service)', () => {
       }
       return [];
     });
-    // Every pot holds the staked figure, so each claim agrees with its pot and the fee pot covers the window.
     const ledger = new (class extends MemoryLedger {
       override async balance(ref: AccountRef): Promise<Balance> {
         return { ...(await super.balance(ref)), amount: parseAmount(STAKE_AMOUNT) };

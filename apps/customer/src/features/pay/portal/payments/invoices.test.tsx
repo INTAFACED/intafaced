@@ -2,11 +2,6 @@ import type { ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-// A review dialog is closed until it is clicked and there is no browser here: draw its body in place, inside the real exact scope.
 vi.mock('../ui/PortalReview', async () => {
   const { ExactMoneyScope } = await import('../ui/ExactMoneyScope');
   return {
@@ -17,7 +12,6 @@ vi.mock('../ui/PortalReview', async () => {
     ),
   };
 });
-// The invoice's own page and create form confirm through the kit's review (`../volt/Review`): drawn in place the same way.
 vi.mock('../volt/Review', async () => {
   const { ExactMoneyScope } = await import('../ui/ExactMoneyScope');
   return {
@@ -29,18 +23,9 @@ vi.mock('../volt/Review', async () => {
   };
 });
 let allowWrite = true;
-vi.mock('../access/MerchantAccess', async (original) => {
-  const real = await original<typeof import('../access/MerchantAccess')>();
-  return {
-    ...real,
-    useMerchantAccess: () => ({
-      access: { status: 'ready', merchantId: '11111111-1111-4111-8111-111111111111', role: 'owner' },
-      can: (need: string) => (need === 'invoices.write' ? allowWrite : true),
-    }),
-  };
-});
 
 import { findRoom } from '../../../../app/navigation';
+import { MerchantAccessContext, type MerchantAccessValue } from '../access/MerchantAccess';
 import type { PortalApi } from '../api';
 import { parsePortalRoute } from '../routes';
 import { paymentsCopy } from './copy';
@@ -56,7 +41,6 @@ import {
   draftAmount,
   draftProblems,
   dueAtOf,
-  hostedLinkUrl,
   invoiceBody,
   invoiceEvents,
   invoiceName,
@@ -69,10 +53,10 @@ import {
   storedBodyRequestId,
   sameAmount,
 } from './invoice-model';
+import { checkoutAddressFor } from './checkout-address';
 import { invoiceSchema, type Invoice } from './schemas';
 import { refusalText } from '../refusal';
 
-// TEST DATA: the amount has six decimals so the compact "2,000.00" can be told from the exact "1,999.999999".
 const invoice = (patch: Partial<Invoice> = {}): Invoice => ({
   id: '1a000002-0000-4000-8000-000000000002',
   status: 'draft',
@@ -94,8 +78,26 @@ const invoice = (patch: Partial<Invoice> = {}): Invoice => ({
 });
 const portal = {} as PortalApi;
 const noop = () => undefined;
+const accessValue = (): MerchantAccessValue =>
+  Object.assign({} as MerchantAccessValue, {
+    access: Object.assign({} as MerchantAccessValue['access'], {
+      status: 'ready' as const,
+      merchantId: '11111111-1111-4111-8111-111111111111',
+      role: 'owner' as const,
+      capabilities: new Set(),
+    }),
+    merchant: { status: 'ready' as const, data: null },
+    team: { status: 'loading' as const },
+    reloadMerchant: noop,
+    reload: noop,
+    can: (need: string) => (need === 'invoices.write' ? allowWrite : true),
+    canOwnerWrite: true,
+    sessionScopes: null,
+    moneyReason: () => null,
+  });
+const withAccess = (node: ReactNode) => <MerchantAccessContext.Provider value={accessValue()}>{node}</MerchantAccessContext.Provider>;
 const detail = (i: Invoice, minted = null as never) =>
-  renderToString(<InvoiceDetailView portal={portal} invoice={i} minted={minted} onChanged={noop} back="Back" />);
+  renderToString(withAccess(<InvoiceDetailView portal={portal} invoice={i} minted={minted} onChanged={noop} back="Back" />));
 
 describe('invoice routes', () => {
   it('routes the list, the create form and one invoice', () => {
@@ -170,12 +172,11 @@ describe('invoice rules the form and the buttons follow', () => {
     expect(sameAmount('120.00', '120')).toBe(true);
     expect(sameAmount('120.01', '120')).toBe(false);
   });
-  it('builds the checkout address from the one-time token', () => {
-    expect(hostedLinkUrl('https://pay.example', 'a b')).toBe('https://pay.example/api/pay/checkout?token=a%20b');
+  it('builds the checkout address from the one-time token (rewritten in the test purge, project-state decision PR #4536)', () => {
+    expect(checkoutAddressFor('https://pay.example', 'a b')).toBe('https://pay.example/api/pay/checkout?token=a%20b');
   });
   it('parses an invoice as the service sends it', () => {
     expect(invoiceSchema.safeParse(invoice()).success).toBe(true);
-    // overdue is never stored: it is worked out from a sent invoice and its due date
     expect(invoiceSchema.safeParse({ ...invoice(), status: 'overdue' }).success).toBe(false);
     expect(
       invoiceSchema.safeParse({
@@ -210,7 +211,7 @@ describe('invoice words', () => {
 describe('create invoice', () => {
   it('starts as a form with its fields and a disabled create button', () => {
     allowWrite = true;
-    const out = renderToString(<InvoiceCreate portal={portal} />);
+    const out = renderToString(withAccess(<InvoiceCreate portal={portal} />));
     for (const label of ['Amount', 'Asset', 'Customer reference', 'Description', 'Create invoice']) expect(out).toContain(label);
     expect(out).toContain('disabled');
     expect(out).not.toMatch(/pay\.[a-z_]+/);
@@ -271,7 +272,6 @@ describe('invoice detail', () => {
 describe('invoice line items and exact totals', () => {
   const line = (patch: Partial<ReturnType<typeof blankLine>> = {}) => ({ ...blankLine(), description: 'TEST item', ...patch });
   it('multiplies quantity by price exactly, with no floating-point error', () => {
-    // 0.1 * 3 and 0.7 * 0.1 are the classic float traps
     expect(lineAmount(line({ quantity: '3', unitAmount: '0.1' }))).toBe('0.3');
     expect(lineAmount(line({ quantity: '0.7', unitAmount: '0.1' }))).toBe('0.07');
     expect(lineAmount(line({ quantity: '1.5', unitAmount: '19.99' }))).toBe('29.985');
@@ -417,7 +417,6 @@ describe('create-invoice request id storage', () => {
     expect(storedBodyRequestId(store, 'invoice-create', d1)).toBeNull();
     expect(store.data.size).toBe(0);
     rememberBodyRequestId(store, 'invoice-create', d1, 'id-1');
-    // Lost reply, reload: the blank form and every keystroke read other digests, then the same body comes back.
     expect(storedBodyRequestId(store, 'invoice-create', d2)).toBeNull();
     expect(storedBodyRequestId(store, 'invoice-create', digestOf('{}'))).toBeNull();
     expect(storedBodyRequestId(store, 'invoice-create', d1)).toBe('id-1');

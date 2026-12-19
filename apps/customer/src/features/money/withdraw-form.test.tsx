@@ -1,33 +1,30 @@
-import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Resource } from '../../shared/resource';
+import { renderToStaticMarkup as rawRender } from 'react-dom/server';
+import type { ReactNode } from 'react';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { TestResourceProvider, type Resource } from '../../shared/resource';
+import { TestSessionProvider } from '../session';
 import type { Destination, WithdrawAsset } from './contracts';
-
-type Held = { assets: { assetId: string; available: string }[]; spaces: never[]; holdings: never[] };
-let resource: Resource<Held> = { status: 'loading' };
-vi.mock('./holdings', () => ({ useHoldings: () => ({ resource, reload: () => undefined }) }));
-let book: Resource<Destination[]> = { status: 'loading' };
-let networks: Resource<WithdrawAsset[]> = { status: 'loading' };
-vi.mock('./components', async (original) => {
-  const real = await original<typeof import('./components')>();
-  // The room reads by its records now: each record's read is served from the same answers, by its path.
-  const useBankRead = (procedure: string) => ({
-    resource: procedure === 'ramps.destinations.networks' ? networks : book,
-    reload: () => undefined,
-  });
-  return { ...real, useBankRead, useBankRecord: (record: { path: string }) => useBankRead(record.path) };
-});
-vi.mock('../session', async (original) => ({
-  ...(await original<typeof import('../session')>()),
-  useSession: () => ({ userId: 'u1', api: {} }),
-}));
-vi.mock('../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 import { WithdrawForm } from './WithdrawForm';
 import { AddressBook, AddressTable, WithdrawalAddresses, readinessWords } from './WithdrawalAddresses';
 import { withdrawalCopy } from './withdrawal-copy';
+
+type Held = { assets: { assetId: string; available: string }[]; spaces: never[]; holdings: never[] };
+let resource: Resource<Held> = { status: 'loading' };
+let book: Resource<Destination[]> = { status: 'loading' };
+let networks: Resource<WithdrawAsset[]> = { status: 'loading' };
+const resourceOverride = (_load: unknown, key: string) => {
+  const reload = () => undefined;
+  if (key.endsWith(':holdings')) return { resource, reload };
+  if (key.includes(':ramps.destinations.networks:')) return { resource: networks, reload };
+  if (key.includes(':ramps.destinations.list:')) return { resource: book, reload };
+  return { resource: { status: 'loading' as const }, reload };
+};
+const renderToStaticMarkup = (node: ReactNode) =>
+  rawRender(
+    <TestSessionProvider value={{ userId: 'u1', api: {} }}>
+      <TestResourceProvider value={resourceOverride as never}>{node}</TestResourceProvider>
+    </TestSessionProvider>,
+  );
 
 const ready = (...assets: Held['assets']): Resource<Held> => ({ status: 'ready', data: { assets, spaces: [], holdings: [] } });
 const off = (html: string, label: string) => expect(html).toMatch(new RegExp(`<button[^>]*disabled[^>]*>${label}</button>`));
@@ -92,7 +89,6 @@ describe('Withdraw leads with the whole form, read from the real catalogue, addr
     expect(html).toContain('No saved address for this asset and network');
     expect(html).toMatch(/<select[^>]*disabled[^>]*aria-describedby="withdraw-network-why"/);
     expect(html).toMatch(/<select[^>]*disabled[^>]*aria-describedby="withdraw-saved-why"/);
-    // The amount box is described by its own line (#withdraw-amount-help), the line journeys find it by (J-campaigns-03).
     expect(html).toMatch(/<input[^>]*aria-describedby="withdraw-amount-help"/);
     expect(html).toMatch(/<small id="withdraw-amount-help"/);
   });
@@ -191,7 +187,6 @@ describe('Withdrawal addresses: the bank address book, and saving to it with a c
       <AddressTable rows={[row({ state: 'active', coolingOffEndsAt: '2026-10-17T12:00:00Z' })]} now={NOW} />,
     );
     expect(ready).toContain('Ready to use');
-    // No cooling-off published: the bank sends to nothing, so the entry is blocked, never ready.
     const unset = renderToStaticMarkup(
       <AddressTable rows={[row({ state: 'active', coolingOffEndsAt: null, coolingBlocker: 'bank.offramp_cooling_unset' })]} now={NOW} />,
     );
@@ -206,7 +201,6 @@ describe('Withdrawal addresses: the bank address book, and saving to it with a c
     expect(html).toContain('Waiting for approval');
     expect(html).toContain('Starts once approved');
     expect(html).not.toContain('No cooling-off period is published');
-    // Approved, the entry is `cooling` for good: ready once the cooling-off ended, blocked while none is published.
     expect(renderToStaticMarkup(<AddressTable rows={[row({ state: 'cooling' })]} now={NOW} />)).toContain('Cooling off');
     expect(
       renderToStaticMarkup(<AddressTable rows={[row({ state: 'cooling', coolingOffEndsAt: '2026-10-17T12:00:00Z' })]} now={NOW} />),

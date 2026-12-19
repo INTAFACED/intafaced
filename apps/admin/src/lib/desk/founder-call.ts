@@ -8,17 +8,6 @@ import {
 } from '@intafaced/contracts/procedure';
 import type { AdminSessionConfig, FounderSession } from '@/lib/founder-session';
 
-/**
- * Server-side hop from a console desk to an owning service through svc-edge, always as the signed-in founder.
- *
- * Used by the support, notify, pay-halts and approval desks. It sends the founder's OWN access token and never
- * substitutes a deployment credential, so the service sees (and records) the person at the keyboard.
- *
- * Every non-ok outcome is a named kind. For a MUTATION, `unavailable.uncertain` says whether the request may
- * have reached the service: a refusal with a status is a definite answer, a timeout or a 5xx is not, and the
- * desk must say "outcome unknown, read the state" instead of "failed".
- */
-
 export interface FounderCallContext {
   readonly session: FounderSession;
   readonly config: AdminSessionConfig;
@@ -43,11 +32,9 @@ export type DeskModule =
   | 'dex'
   | 'campaigns';
 
-/** A module a console action can call that has no desk reads: svc-ops, reached at `/api/ops`. */
 export type CallModule = DeskModule | 'ops';
 
 export interface ServiceRefusal {
-  /** Typed code from `error.data.cause.code`, or from a `[code]` suffix in the message, or null. */
   readonly code: string | null;
   readonly message: string;
   readonly status: number;
@@ -80,7 +67,6 @@ function unwrapError(body: unknown): { code: string | null; message: string; trp
   const data = (err?.json?.data ?? err?.data) as { cause?: { code?: unknown }; code?: unknown } | undefined;
   const message = typeof inner?.message === 'string' ? inner.message : typeof err?.message === 'string' ? err.message : '';
   const cause = data?.cause?.code;
-  // Identity appends the typed code to its message as `[action_approval.not_approved]`.
   const suffix = CODE_IN_MESSAGE.exec(message)?.[1] ?? null;
   return {
     code: typeof cause === 'string' ? cause : suffix,
@@ -97,9 +83,7 @@ function unwrapData(body: unknown): { found: boolean; data: unknown } {
   return { found: true, data: data && typeof data === 'object' && 'json' in data ? (data as { json: unknown }).json : data };
 }
 
-/** svc-edge's own refusal, a flat `{ code }` body, when identity cannot answer its per-request authority read in time. */
 const EDGE_AUTHORITY_UNAVAILABLE = 'edge.authority_unavailable';
-/** The longest wait honoured from the edge's `retry-after` before the one second ask. */
 const AUTHORITY_RETRY_MAX_MS = 2_000;
 
 function edgeAuthorityUnavailable(response: Response, body: unknown): boolean {
@@ -112,12 +96,7 @@ function retryAfterMs(response: Response): number {
 }
 
 export interface FounderCallOptions {
-  /**
-   * Send an empty object as the input of a GET instead of leaving the input out. A procedure whose input schema is an object
-   * (every field optional) refuses a missing input, so asking for "all of it" needs an explicit `{}`.
-   */
   readonly sendEmptyInput?: boolean;
-  /** A shorter bound than the default, for a read that sits in front of every page or write (maintenance mode). */
   readonly timeoutMs?: number;
 }
 
@@ -133,11 +112,6 @@ export async function founderCall<T>(
   return edgeCall({ edgeUrl: ctx.config.edgeUrl, token: ctx.session.accessToken }, module, procedure, method, input, parse, options);
 }
 
-/**
- * The same hop with a named bearer. Only the treasury hops (`treasuryOps` in lib/accounts/holds-server.ts and lib/recon-alerts/treasury.ts,
- * `restoreTreasuryCall` in lib/restore/treasury.ts) pass anything but the founder's own token: the treasury credential, for the
- * procedures a founder session can never carry (`admin:treasury`).
- */
 export async function edgeCall<T>(
   target: { readonly edgeUrl: string; readonly token: string },
   module: CallModule,
@@ -168,15 +142,12 @@ export async function edgeCall<T>(
   try {
     response = await send();
     body = await response.json().catch(() => null);
-    // svc-edge could not ask identity who is calling in time, so it forwarded nothing and ran nothing (`retry-after: 1`).
-    // Ask once more after the wait it names; a second refusal is a definite "nothing was sent", never "outcome unknown".
     if (edgeAuthorityUnavailable(response, body)) {
       await new Promise((resolve) => setTimeout(resolve, retryAfterMs(response)));
       response = await send();
       body = await response.json().catch(() => null);
     }
   } catch {
-    // The request may or may not have arrived. For a read that is harmless; for a write it is "unknown".
     return { kind: 'unavailable', uncertain: method === 'POST', requestId: null };
   }
   const requestId = response.headers.get('x-request-id');
@@ -201,7 +172,6 @@ export async function edgeCall<T>(
   return parsed === null ? { kind: 'invalid', requestId } : { kind: 'ok', data: parsed, requestId };
 }
 
-/** Build a parser from a zod-style schema (anything with `safeParse`). */
 export function parseWith<T>(schema: {
   safeParse: (value: unknown) => { success: true; data: T } | { success: false };
 }): (raw: unknown) => T | null {
@@ -213,11 +183,6 @@ export function parseWith<T>(schema: {
 
 type TrpcCallRecord = ProcedureRecord & TrpcTransport & { readonly module: CallModule };
 
-/**
- * `founderCall` through the call's record: the module, path and method come from the record, the input is checked by it
- * before it leaves, and the answer is parsed by `record.output` and the record's `accept` checks. An input the record
- * refuses is never sent: it is refused here as the service refuses it, a 400 with no code.
- */
 export async function founderRecordCall<R extends TrpcCallRecord>(
   ctx: FounderCallContext,
   record: R,
@@ -227,10 +192,6 @@ export async function founderRecordCall<R extends TrpcCallRecord>(
   return founderAskedCall(ctx, record, input, options);
 }
 
-/**
- * `founderRecordCall` for what a console form sent, not yet typed: the record checks it, and an input it refuses is
- * never sent (the same 400 with no code).
- */
 export async function founderAskedCall<R extends TrpcCallRecord>(
   ctx: FounderCallContext,
   record: R,
@@ -243,7 +204,6 @@ export async function founderAskedCall<R extends TrpcCallRecord>(
     if (!parsed.success) return { kind: 'refused', refusal: { code: null, message: parsed.error.message, status: 400 }, requestId: null };
     checked = parsed.data;
   }
-  // Boxed: `founderCall` reads a null parse as unreadable, and null is a real answer of a record whose reply is nullable.
   const result = await founderCall(
     ctx,
     record.module,
@@ -259,10 +219,6 @@ export async function founderAskedCall<R extends TrpcCallRecord>(
   return result.kind === 'ok' ? { ...result, data: result.data.reply } : result;
 }
 
-/**
- * `founderRecordCall` whose page reads the record's answer into its own view: `read` gets the answer the record already
- * parsed, and its null reads as unreadable, as it did when the page called by name.
- */
 export async function founderRecordRead<R extends TrpcCallRecord, T>(
   ctx: FounderCallContext,
   record: R,

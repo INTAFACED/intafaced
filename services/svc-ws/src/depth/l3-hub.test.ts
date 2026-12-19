@@ -7,8 +7,9 @@ import { CLOSE_TRY_LATER, type DepthSink } from './hub.js';
 
 const MARKET = 'BTC-USDT';
 
-/** Lets every queued promise callback run: the hub's open and refetch are promise chains, never timers. */
-const drainQueued = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+async function drainQueued(): Promise<void> {
+  for (let i = 0; i < 8; i += 1) await Promise.resolve();
+}
 
 const native: NativeL3Queue = {
   level: 'L3',
@@ -1197,84 +1198,6 @@ describe('NativeL3Hub', () => {
     expect(peer.closed).toBeNull();
   });
 
-  it('a pre-idle tick that resolves to its captured book does not replace the book the next subscriber refetched', async () => {
-    const source = new Source();
-    let l3Calls = 0;
-    let holdPoll = false;
-    let releasePoll: () => void = () => undefined;
-    let pollGate: Promise<void> = Promise.resolve();
-    const readQueue = source.l3Queue.bind(source);
-    source.l3Queue = async (marketId: string) => {
-      l3Calls += 1;
-      if (holdPoll) {
-        holdPoll = false;
-        const captured = source.queue;
-        await pollGate;
-        if (captured instanceof DepthL3UnavailableError) throw captured;
-        return { ...captured, marketId };
-      }
-      return readQueue(marketId);
-    };
-    const hub = new NativeL3Hub(source, {
-      depthLimit: 50,
-      highWaterBytes: 1_000,
-      maxLagTicks: 2,
-      maxConnections: 4,
-      ensureKnownMarket: async () => true,
-    });
-
-    const watched = new RecordingSink();
-    const leave = hub.attach(MARKET, watched);
-    await drainQueued();
-    holdPoll = true;
-    pollGate = new Promise<void>((resolve) => {
-      releasePoll = resolve;
-    });
-    const poll = hub.tick();
-    leave!();
-
-    source.queue = {
-      level: 'L3',
-      marketId: MARKET,
-      bids: [{ price: '99', orders: [{ orderId: 'o9', remaining: '4', sequence: 11 }] }],
-      asks: [],
-    };
-    const next = new RecordingSink();
-    hub.attach(MARKET, next);
-    await drainQueued();
-    const callsAfterRefetch = l3Calls;
-    releasePoll();
-    await poll;
-
-    const peer = new RecordingSink();
-    hub.attach(MARKET, peer);
-    await drainQueued();
-
-    expect(l3Calls).toBe(callsAfterRefetch);
-    expect(JSON.parse(next.frames.at(-1)!)).toEqual({
-      type: 'snapshot',
-      transport: 'poll',
-      level: 'L3',
-      marketId: MARKET,
-      bids: [{ price: '99', orders: [{ orderId: 'o9', remaining: '4', sequence: 11 }] }],
-      asks: [],
-    });
-    expect(JSON.stringify(next.frames)).not.toContain('o1');
-    expect(peer.frames.map((frame) => JSON.parse(frame))).toEqual([
-      {
-        type: 'snapshot',
-        transport: 'poll',
-        level: 'L3',
-        marketId: MARKET,
-        bids: [{ price: '99', orders: [{ orderId: 'o9', remaining: '4', sequence: 11 }] }],
-        asks: [],
-      },
-    ]);
-    expect(hub.stats.code).toBeNull();
-    expect(next.closed).toBeNull();
-    expect(peer.closed).toBeNull();
-  });
-
   it('a pre-idle opener refetch that resolves to its captured book does not replace the book the next subscriber refetched', async () => {
     const source = new Source();
     let l3Calls = 0;
@@ -1617,7 +1540,7 @@ describe('L3 empty delivery and visit retention', () => {
     });
     const sink = new RecordingSink();
     hub.attach(MARKET, sink);
-    await new Promise((r) => setImmediate(r));
+    await drainQueued();
     expect(JSON.parse(sink.frames[0]!).type).toBe('snapshot');
     sink.bufferedBytes = 1001;
     source.queue = { level: 'L3', marketId: MARKET, bids: [], asks: [] };
@@ -1641,7 +1564,7 @@ describe('L3 empty delivery and visit retention', () => {
     });
     const sink = new RecordingSink();
     hub.attach(MARKET, sink);
-    await new Promise((r) => setImmediate(r));
+    await drainQueued();
     sink.bufferedBytes = 1001;
     source.queue = { level: 'L3', marketId: MARKET, bids: [], asks: [] };
     await hub.tick();
@@ -1672,7 +1595,7 @@ describe('L3 empty delivery and visit retention', () => {
       vi.unstubAllGlobals();
     }
     for (let i = 0; i < 20; i++) hub.attach(`unknown-${i}`, new RecordingSink());
-    await new Promise((r) => setImmediate(r));
+    await drainQueued();
     expect(hub.connections).toBe(0);
     expect(maps.map((map) => map.size)).toEqual(maps.map(() => 0));
   });

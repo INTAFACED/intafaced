@@ -10,7 +10,7 @@
     line-height: var(--lit-type-label-line);
   }
   .web3-switch a {
-    padding: var(--if-space-1) var(--if-space-3);
+    padding: calc(var(--lit-gap-item) * 0.5) var(--lit-gap-item);
     color: var(--lit-text-2);
     text-decoration: none;
   }
@@ -20,12 +20,5 @@
   .web3-switch a[aria-current='page'] {
     background: var(--lit-solid-bg-raised);
     color: var(--lit-text-1);
-  }
-  /* Signed out below 1280 px there is no account menu, so the switch sits in a row of its own under the bar. */
-  .tb-switch-row {
-    display: flex;
-    padding: var(--if-space-2) var(--if-space-4);
-    background: var(--lit-page);
-    border-block-end: 1px solid var(--lit-line-strong);
   }
 }

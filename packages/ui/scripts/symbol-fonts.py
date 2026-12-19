@@ -25,9 +25,10 @@ SOURCES = {
     "JetBrainsMono[wght].ttf": "662a196d58f1183bf2d77428b6d5283fe3f45161ab021bea4036bc98e5cac016",
 }
 
-# Arrows (without ↑ ↓, which Volt's faces draw themselves), geometric shapes, and check and cross marks.
+# Arrows (without ↑ ↓, which Volt's faces draw themselves), ≈ ≤ ≥, geometric shapes, and check and cross marks.
 WANTED = (
     [c for c in range(0x2190, 0x2200) if c not in (0x2191, 0x2193)]
+    + [0x2248, 0x2264, 0x2265]
     + list(range(0x25A0, 0x2600))
     + list(range(0x2713, 0x2719))
 )

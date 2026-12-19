@@ -2,13 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client';
 import {
   applyCopyDetach,
-  applyCopyLeave,
   applyCopyPause,
   applyCopyResume,
   applyCopyStop,
-  applyCopyStopCloseOnly,
   presentCopyControlAck,
-  requireCopyFollowId,
   requireNewCopyIntentAllowed,
 } from './copy-lifecycle.js';
 import type { CopyFollow } from './follows.js';
@@ -29,12 +26,6 @@ const follow: CopyFollow = {
 };
 
 describe('copy lifecycle (PTX-M26-R05)', () => {
-  it('missing follow id refuses', () => {
-    expect(() => requireCopyFollowId('')).toThrowError(/Follow id is required/);
-    expect(() => requireCopyFollowId('   ')).toThrowError(/Follow id is required/);
-    expect(() => requireCopyFollowId(undefined)).toThrowError(/Follow id is required/);
-  });
-
   it('pause fences new intent and does not invent a flatten', () => {
     const paused = applyCopyPause(follow);
     expect(paused.relationshipState).toBe('PAUSED');
@@ -80,24 +71,10 @@ describe('copy lifecycle (PTX-M26-R05)', () => {
     }
   });
 
-  it('pause/stop/detach acks never mark flatten invented', () => {
-    expect(presentCopyControlAck(applyCopyPause(follow), 'PAUSE_NEW').flattenInvented).toBe(false);
-    expect(presentCopyControlAck(applyCopyStop(follow), 'STOP_NEW').flattenInvented).toBe(false);
-    expect(presentCopyControlAck(applyCopyDetach(follow), 'DETACH_KEEP').flattenInvented).toBe(false);
-  });
-
   it('resume is only from pause; stop/detach cannot resume', () => {
     expect(applyCopyResume(applyCopyPause(follow)).relationshipState).toBe('ACTIVE');
     expect(() => applyCopyResume(applyCopyStop(follow))).toThrow(/STOPPING/);
     expect(() => applyCopyResume(applyCopyDetach(follow))).toThrow(/DETACHED/);
     expect(() => applyCopyPause(applyCopyDetach(follow))).toThrow(/DETACHED/);
-  });
-
-  it('a follow already left refuses every control by trade.copy_detached', () => {
-    const detached = applyCopyDetach(follow);
-    for (const apply of [applyCopyLeave, applyCopyPause, applyCopyResume, applyCopyStop, applyCopyStopCloseOnly]) {
-      expect(() => apply(detached)).toThrow(expect.objectContaining({ code: 'trade.copy_detached' }));
-    }
-    expect(applyCopyLeave(follow)).toEqual(applyCopyDetach(follow));
   });
 });

@@ -630,10 +630,23 @@ test(`${J} #6 a section released 7 days after enrolment, with pacing: the learne
   const opensAt = Date.parse((await clock.locator('time').getAttribute('datetime')) ?? '');
   expect(Math.abs(opensAt - (enrolledAt + 7 * DAY_MS))).toBeLessThan(5 * 60_000);
   // The text is that instant in Tokyo time, as the learner's browser formats it.
-  const local = await learnerPage.evaluate(
-    (iso) => new Intl.DateTimeFormat(navigator.language, { dateStyle: 'long', timeStyle: 'short' }).format(new Date(iso)),
-    new Date(opensAt).toISOString(),
-  );
+  const local = await learnerPage.evaluate((iso) => {
+    const part = (ms) =>
+      Object.fromEntries(
+        new Intl.DateTimeFormat('en', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hourCycle: 'h23',
+        })
+          .formatToParts(ms)
+          .map((p) => [p.type, p.value]),
+      );
+    const at = part(Date.parse(iso));
+    return `${at.day} ${at.month}${at.year === part(Date.now()).year ? '' : ` ${at.year}`}, ${at.hour}:${at.minute}`;
+  }, new Date(opensAt).toISOString());
   await expect(clock.locator('time')).toHaveText(`Opens ${local} (your time)`);
   await expect(learnerPage.locator('li[data-lock="scheduled"]')).toContainText('TEST Week two write-up');
   await expect(learnerPage.locator('li[data-lock="none"]')).toContainText('TEST Reading');

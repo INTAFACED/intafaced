@@ -61,7 +61,6 @@ describe('payment link create key and checkout path', () => {
       confirmationUrl: null,
       embedSnippet: null,
       priceId: null,
-      // What the merchant's own list carries and the founder's must not.
       checkoutUrl: '/checkout?token=pl_abc_SECRET',
       checkout_token: 'pl_abc_SECRET',
       token: 'pl_abc_SECRET',

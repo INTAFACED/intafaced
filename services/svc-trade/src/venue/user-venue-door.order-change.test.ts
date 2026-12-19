@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -15,9 +15,14 @@ import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore, ordersOf } from './prepared-action-store.js';
 import { UserVenueDoor, UserVenueDoorError, type BuilderFeeValue } from './user-venue-door.js';
 
-// J-cex-spot-05 at the door: a resting venue order lowered in place, refused a raise before the wallet is asked, replaced
-// at a new price in one signed action (a retry is the stored action), and several cancelled in one signed action. Against
-// the TEST venue simulator over loopback HTTP. Every figure is TEST.
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111c5';
@@ -28,7 +33,7 @@ const principal = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade J-cex-spot-05')));
@@ -103,7 +108,7 @@ describe('UserVenueDoor: changing and cancelling resting orders (J-cex-spot-05)'
       store,
       stepUp: noStepUp,
       builder: BUILDER,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'ETH-USDC'])),
       slippageCapBps: null,
       closeSlippageBps: 1000,
@@ -181,7 +186,6 @@ describe('UserVenueDoor: changing and cancelling resting orders (J-cex-spot-05)'
     const again = await d.prepare(principal, { owner, signer, intent, actionKey: `replace:${owner}:b:1` });
     expect(again).toMatchObject({ reused: true, signed: true });
     expect(again.lastOutcome).toEqual(first.outcome);
-    // The replacement is an order of ours exactly as one placed alone (the builder-fee poster and the recon read it).
     const row = (await store.find(USER, `replace:${owner}:b:1`))!;
     expect(ordersOf(row)).toEqual([{ venueClientOrderId: cloid('b2'), feeBps: null, accepted: true }]);
     const open = (await venue.sim.openOrders(account())).value.filter((o) => o.venueClientOrderId === cloid('b2'));
@@ -233,10 +237,6 @@ describe('UserVenueDoor: changing and cancelling resting orders (J-cex-spot-05)'
   });
 });
 
-// On the Hyperliquid TEST network (its answers replayed from J-derivatives-03's live run, through the real
-// adapter behind the HTTP venue protocol) a one-action replacement carries no builder fee, and every perp order carries
-// ours. The door refuses such a replacement in its own words before anything is signed, and its status says so, so the
-// desk cancels and then places instead.
 describe('UserVenueDoor: a replacement on a venue whose replace carries no builder fee (#12904)', { timeout: 60_000 }, () => {
   let hl: http.Server;
   let d: UserVenueDoor;
@@ -266,7 +266,7 @@ describe('UserVenueDoor: a replacement on a venue whose replace carries no build
       store,
       stepUp: noStepUp,
       builder: BUILDER,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(['ETH-PERP'])),
       slippageCapBps: null,
       closeSlippageBps: 1000,

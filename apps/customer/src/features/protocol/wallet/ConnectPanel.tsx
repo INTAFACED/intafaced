@@ -6,13 +6,8 @@ import { walletCopy } from './copy';
 import { APP_CHAIN_ID } from './eip1193';
 import { useWallet } from './WalletProvider';
 
-/** The remote-connect relay project id is an owner setting. Blank hides the QR path and shows owner.decision. */
 const relayProjectId: string = ((import.meta.env.VITE_WALLET_RELAY_PROJECT_ID as string | undefined) ?? '').trim();
 
-/**
- * The wallet room's connect panel, drawn only from the Volt kit: the wallets this browser offers, or the connected
- * wallet with its address, the network guard, Disconnect and the idle lock.
- */
 export function ConnectPanel() {
   const { language } = usePreferences();
   const { t } = walletCopy.forLocale(language);

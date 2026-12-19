@@ -1,13 +1,3 @@
-//! The rest of this slice's tests, against a real Postgres, assertion for assertion:
-//!
-//! - `assessment/certs.db.test.ts`: the code-catalogue assessment (`getAssessment`, `submitAssessment`,
-//!   `assessmentAttempts`). Its certificate parts (`certProgress`, `grantCert`) are the certs slice's.
-//! - `learners/learner-desk.db.test.ts`, "a voided attempt stops counting against the limit": the void and the retake.
-//!   The `counted` figure it reads comes from the learner page (`items`), the learner slice's call.
-//! - `release/access.db.test.ts`, the two `grantItemExtension` tests. The window is written as the row
-//!   `setItemWindow` leaves; `markCurriculumComplete` and `itemRelease` are other slices' calls.
-//! - The changer check on `admin.voidQuizAttempt` and `admin.grantLearnerExtension` (`learners/learner-desk-router.ts`:
-//!   a read-only session may not change a learner), on the wire.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -60,8 +50,6 @@ fn store() -> Option<(TestDb, Store)> {
     let store = Store::Pool(db.pool());
     Some((db, store))
 }
-
-// ── assessment/certs.db.test.ts ─────────────────────────────────────────────────────────────────────────────────────
 
 const TEST_QUIZ: &str = r#"{"slug":"foundations-risk-first","kind":"quiz","passMark":1,"attemptLimit":null,"cooldownSeconds":null,
   "questions":[{"id":"q1","prompt":"TEST question","kind":"single","points":1,
@@ -225,8 +213,6 @@ fn applies_an_attempt_limit_or_cooldown_only_when_the_definition_publishes_one()
     assert_eq!(at(&later, "pass"), Json::Bool(true));
 }
 
-// ── learners/learner-desk.db.test.ts: a voided attempt ──────────────────────────────────────────────────────────────
-
 const DESK_QUIZ: &str = r#"{"passMark":1,"attemptLimit":1,"timeLimitSeconds":null,"reviewMode":"score_only",
   "questions":[{"id":"q1","prompt":"TEST?","points":1,"choices":[{"id":"a","text":"TEST a"},{"id":"b","text":"TEST b"}],"correctChoiceId":"a"}]}"#;
 
@@ -240,7 +226,6 @@ fn text(j: &Json) -> String {
 #[test]
 fn a_voided_attempt_stops_counting_against_the_limit_so_exactly_one_retake_is_allowed() {
     let (db, s) = need!(store());
-    // A free path's item, so the path gate the TypeScript passes by enrolling is open here too.
     let slug = spine::list(Some("markets"), None)[1].slug.clone();
     let now = system_now().0;
     legacy::set_quiz(
@@ -259,7 +244,6 @@ fn a_voided_attempt_stops_counting_against_the_limit_so_exactly_one_retake_is_al
         code_of(legacy::start(&s, NO_CATALOG, USER, &slug, now)),
         "academy.attempt_limit"
     );
-    // `quiz.attempts[0].attemptId` of the learner page: the finished attempt's own row.
     let attempt: String = db
         .client()
         .query_one("SELECT id::text FROM academy.assessment_attempts WHERE user_id = $1::text::uuid AND slug = $2", &[&USER, &slug])
@@ -298,12 +282,9 @@ fn a_voided_attempt_stops_counting_against_the_limit_so_exactly_one_retake_is_al
     );
 }
 
-// ── release/access.db.test.ts: grantItemExtension ───────────────────────────────────────────────────────────────────
-
 const SECOND: &str = "foundations-order-types";
 const THIRD: &str = "foundations-fees-are-real";
 
-/// `setItemWindow`'s row.
 fn window(db: &TestDb, slug: &str, from: i64, until: i64, due: Option<i64>) {
     db.client()
         .execute(
@@ -380,8 +361,6 @@ fn one_extension_past_a_closed_window_replays_and_any_other_grant_under_its_requ
     );
     assert_eq!(extensions_of(&db), 1);
 }
-
-// ── the changer check, on the wire ──────────────────────────────────────────────────────────────────────────────────
 
 const SECRET: &str = "an-academy-assessment-desk-edge-secret";
 
@@ -461,7 +440,6 @@ fn a_read_only_session_may_not_void_an_attempt_or_extend_a_learner_and_nothing_i
         );
     }
     assert_eq!(extensions_of(&db), 0);
-    // A writer reaches the call itself: the attempt is not this learner's.
     let (status, body) = post(
         &d,
         "admin.voidQuizAttempt",

@@ -1,6 +1,3 @@
-//! `NavigatorOnchainStore`: the person's bindings and the Navigator's orders. Every read and write names the signed-in
-//! person; no row of another is reachable. Wei is `numeric(78,0)`, read and written as text.
-
 use postgres::IsolationLevel;
 use postgres::types::ToSql;
 
@@ -13,7 +10,6 @@ use crate::runtime::ms;
 
 use super::rules::{BINDING_NOT_FOUND, Refused, bind_key};
 
-/// `NavigatorOnchainBinding`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Binding {
     pub id: String,
@@ -56,7 +52,6 @@ impl Binding {
     }
 }
 
-/// `NavigatorOrder`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Order {
     pub id: String,
@@ -159,7 +154,6 @@ fn order_of(r: &postgres::Row) -> Result<Order, StoreError> {
     })
 }
 
-/// A chain id the schema checked as a positive integer; one past `integer` is a database error there, and here.
 fn chain(chain_id: i64) -> Result<i32, StoreError> {
     i32::try_from(chain_id)
         .map_err(|_| StoreError::new("value out of range for type integer", Some("22003")))
@@ -173,7 +167,6 @@ fn query(
     db::with_client(pool, |c| Ok(c.query(sql, params)?))
 }
 
-/// What a person prepared for the Navigator's key.
 pub struct BindInput<'a> {
     pub user_id: &'a str,
     pub chain_id: i64,
@@ -186,7 +179,6 @@ pub struct BindInput<'a> {
     pub spec_hash: &'a str,
 }
 
-/// `bind`: once per key; the same scope again is the first row, a new scope replaces it and clears a revoke request.
 pub fn bind(pool: &Pool, b: &BindInput<'_>) -> Result<Binding, StoreError> {
     let key = bind_key(b.chain_id, b.account, b.session_key);
     let lower = |v: &[String]| v.iter().map(|s| s.to_lowercase()).collect::<Vec<_>>();
@@ -251,7 +243,6 @@ pub fn binding(
     rows.first().map(binding_of).transpose()
 }
 
-/// Why a revoke request gave no binding: none to mark, or the database.
 #[derive(Debug)]
 pub enum RevokeError {
     Refused(Refused),
@@ -264,7 +255,6 @@ impl From<StoreError> for RevokeError {
     }
 }
 
-/// `requestRevoke`: marked once; a second ask returns the first ask's time.
 pub fn request_revoke(
     pool: &Pool,
     user_id: &str,
@@ -287,7 +277,6 @@ pub fn request_revoke(
     }
 }
 
-/// `liveBinding`: the newest binding for this key the person has not asked to revoke.
 pub fn live_binding(
     pool: &Pool,
     user_id: &str,
@@ -322,12 +311,10 @@ pub fn order(pool: &Pool, user_id: &str, order_key: &str) -> Result<Option<Order
 const HELD_SQL: &str = "SELECT coalesce(sum(amount_in_wei), 0)::text FROM agents.navigator_orders
    WHERE chain_id = $1 AND account = $2 AND spec_hash = $3 AND status IN ('sending', 'sent', 'filled')";
 
-/// A sum of wei past uint128 holds more than any cap: it saturates.
 fn wei(text: &str) -> u128 {
     text.parse::<u128>().unwrap_or(u128::MAX)
 }
 
-/// `heldWei`: what every person's orders under one grant on one account hold of its cap.
 pub fn held_wei(
     pool: &Pool,
     chain_id: i64,
@@ -351,7 +338,6 @@ pub fn held_wei(
     Ok(wei(&n))
 }
 
-/// An order to write as sending.
 pub struct ReserveInput<'a> {
     pub user_id: &'a str,
     pub session_id: &'a str,
@@ -372,7 +358,6 @@ pub struct ReserveInput<'a> {
     pub chain_spent_wei: u128,
 }
 
-/// `reserveOrder`'s answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reserved {
     Reserved(Order),
@@ -380,8 +365,6 @@ pub enum Reserved {
     OverCap,
 }
 
-/// `reserveOrder`: under the grant's lock (one per account and grant, across every person), the same key again is the
-/// first order, and a new order is written as sending only if it fits in what is left of the cap.
 pub fn reserve_order(pool: &Pool, o: &ReserveInput<'_>) -> Result<Reserved, StoreError> {
     let account = o.account.to_lowercase();
     let spec_hash = o.spec_hash.to_lowercase();
@@ -449,7 +432,6 @@ pub fn reserve_order(pool: &Pool, o: &ReserveInput<'_>) -> Result<Reserved, Stor
     })
 }
 
-/// `settleOrder`: sent with its hash, then filled or reverted as the receipt says, or failed.
 pub fn settle_order(
     pool: &Pool,
     user_id: &str,
@@ -474,7 +456,6 @@ pub fn settle_order(
     })
 }
 
-/// `orders`: the person's orders in one session, newest first, at most 100.
 pub fn orders(pool: &Pool, user_id: &str, session_id: &str) -> Result<Vec<Order>, StoreError> {
     let rows = query(
         pool,

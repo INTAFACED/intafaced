@@ -1,8 +1,3 @@
-/**
- * The desk design's five writes, designed in our contract. The design recorded what each sends; none was ever served
- * (each answered 502). Here each has a request, a response, its refusals, how a repeat behaves, and what our back end
- * does with it, or why it has no counterpart.
- */
 import { z } from 'zod';
 import { DESK_WRITE_IDS, deskSettingsResponse, deskUpdateWidgetSettingsResponse } from './desk-api-routes.generated.js';
 import { isoDateTime, type DeskAbsentReason, type DeskErrorCode } from './desk-api-kit.js';
@@ -12,7 +7,6 @@ export interface DeskWriteDesign {
   readonly method: 'PATCH' | 'POST';
   readonly path: string;
   readonly request: z.ZodType;
-  /** The body of a success; `null` when a success has no body. */
   readonly response: z.ZodType | null;
   readonly status: 200 | 204;
   readonly errors: readonly DeskErrorCode[];
@@ -22,7 +16,6 @@ export interface DeskWriteDesign {
     | { readonly kind: 'none'; readonly reason: DeskAbsentReason; readonly does: string };
 }
 
-/** A batch the desk sends at most once per id: a repeat with the same `batchId` is answered as the first and dropped. */
 const batch = <T extends z.ZodType>(event: T) => z.object({ batchId: z.string().uuid(), events: z.array(event).max(100) }).strict();
 
 export const deskLogEventsRequest = batch(
@@ -35,7 +28,6 @@ export const deskTracesRequest = batch(
   z.object({ name: z.string().max(100), startedAt: isoDateTime, durationMs: z.number().nonnegative() }).strict(),
 );
 
-/** The settings document's own fields, any of them (only the fields with a source exist). */
 export const deskUpdateSettingsRequest = deskSettingsResponse.partial();
 export const deskUpdateWidgetSettingsRequest = deskUpdateWidgetSettingsResponse;
 

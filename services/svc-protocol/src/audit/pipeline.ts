@@ -1,11 +1,3 @@
-/**
- * S-J1 audit pipeline — status, artefact hash, who signed.
- *
- * `audited:true` is a sale/UI flag. It is unreachable unless the claim is
- * `kind: 'external'`, a named signer exists, and `expectedHash` matches the
- * package bytes. An internal threat-model markdown is a package, not an audit.
- * Closing `socket.contract-audit` still needs a Nitro-paid firm.
- */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -19,7 +11,6 @@ export type PackageClaim = {
   readonly kind: AuditKind;
   readonly signedBy: string | null;
   readonly signedAt: string | null;
-  /** Pinned sha256 of the package file. Required for `kind: 'external'`. */
   readonly expectedHash?: `0x${string}`;
 };
 
@@ -35,7 +26,7 @@ export type AuditRecord = {
 
 export type InternalAuditRecord = AuditRecord & { readonly kind: 'internal'; readonly audited: false };
 
-export function hashPackageContents(contents: string): `0x${string}` {
+function hashPackageContents(contents: string): `0x${string}` {
   const normalised = contents.replace(/\r\n/g, '\n');
   return `0x${createHash('sha256').update(normalised, 'utf8').digest('hex')}`;
 }
@@ -81,7 +72,6 @@ export function evaluatePackage(claim: PackageClaim, contents: string): AuditRec
   };
 }
 
-/** Committed internal package. Never `audited:true`. */
 export const INTERNAL_SMART_ACCOUNTS: PackageClaim = {
   id: 'protocol-smart-accounts',
   packagePath: 'docs/audits/protocol-smart-accounts-2026-08-08.md',

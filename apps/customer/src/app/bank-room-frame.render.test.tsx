@@ -4,40 +4,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The personal banking rooms render in `.bank-room`, on the kit's roles, never in the old wrapper (`.legacy-room`), which
-// the look gate lists as off the kit. Business banking is a kit room of its own (`.desk-room`), never a bank room.
-vi.mock('../features/session/session', async (original) => {
-  const real = await original<typeof import('../features/session/session')>();
-  const api = {
-    query: () => new Promise(() => undefined),
-    mutate: () => new Promise(() => undefined),
-    call: () => new Promise(() => undefined),
-    rest: () => new Promise(() => undefined),
-    canWrite: () => false,
-  };
-  // One session object for every render: a fresh one each time would change what the rooms' reads key on.
-  const session = {
-    session: { userId: '11111111-1111-4111-8111-111111111111' },
-    userId: '11111111-1111-4111-8111-111111111111',
-    api,
-    restoring: false,
-    restoreFailed: false,
-    retryRestore: () => undefined,
-    commit: () => undefined,
-    clear: () => undefined,
-    logout: async () => ({ ok: true, data: { ok: true } }),
-    retryLogout: async () => ({ ok: true, data: { ok: true } }),
-    notice: null,
-    subAccountWaiting: false,
-    mode: 'Personal',
-    profiles: { list: [], business: null, select: () => undefined },
-    enterSubAccount: async () => ({ ok: false }),
-    leaveSubAccount: async () => ({ ok: false }),
-  };
-  return { ...real, useSession: () => session as never, useApi: () => api as never };
-});
-
 import { App } from './App';
+import { TestSessionProvider } from '../features/session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -56,8 +24,25 @@ afterEach(() => {
 
 async function open(path: string, drawn: string) {
   history.replaceState(null, '', path);
-  await act(async () => root.render(<App />));
-  // The room's code is large: its first load in a cold test run takes a while.
+  await act(async () =>
+    root.render(
+      <TestSessionProvider
+        value={{
+          session: { userId: '11111111-1111-4111-8111-111111111111' },
+          userId: '11111111-1111-4111-8111-111111111111',
+          api: {
+            query: () => new Promise(() => undefined),
+            mutate: () => new Promise(() => undefined),
+            call: () => new Promise(() => undefined),
+            rest: () => new Promise(() => undefined),
+            canWrite: () => false,
+          },
+        }}
+      >
+        <App />
+      </TestSessionProvider>,
+    ),
+  );
   await vi.waitFor(() => expect(host.querySelector(`main ${drawn}`), host.querySelector('main')?.outerHTML.slice(0, 400)).not.toBeNull(), {
     timeout: 60_000,
   });

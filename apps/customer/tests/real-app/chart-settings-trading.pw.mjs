@@ -23,7 +23,7 @@ import { builderFeeIfAsked, chooseOrderType, exitOrdersOf, protectionsOn } from 
 // and orders are in their own account there; the ledger holds none of it. Each switch is turned, the chart is seen to
 // draw the change (the lines the chart library itself holds, read back by tests/real-app/chart-drawn.mjs, and the stop, target
 // and entry handles the desk draws over it), the change is found kept after a reload, and it is turned back. The Display,
-// Price and Data pages and the phone are pressed on the demo world (apps/customer/src/screens/trade/perps/desk-fit/
+// Price and Data pages and the phone are pressed on the demo world (apps/customer/src/features/trade/screen/perps/desk-fit/
 // chart-display-page-draws-keeps.pw.mjs, chart-price-data-pages-draw-keep.pw.mjs, phone-chart-settings-pages-whole.pw.mjs).
 //
 // XCST-PERP is this file's own TEST perpetual (packages/venue-sim/src/instruments/0220-XCST-PERP.ts): priced by its TEST

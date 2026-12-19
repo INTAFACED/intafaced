@@ -45,7 +45,6 @@ const REPO = path.resolve(path.dirname(SCRIPT), '..', '..');
 export const MARKER_FILE = 'LOCAL-TEST-STACK.json';
 export const MARKER_KIND = 'intafaced-local-test-stack';
 export const FUNDS_LABEL = 'LOCAL TEST FUNDS — not real money';
-/** Labelled local TEST funder. A fixed id written in this file, not a person. */
 export const LOCAL_TEST_FUNDER_ID = '00000000-0000-4000-8000-00000000c0de';
 export const NAME_PREFIX = 'TEST · ';
 export const NAME_SUFFIX = '(local test, not a real rate)';
@@ -55,21 +54,13 @@ export const P2P_METHOD_ID = 'local_test_bank';
 export const P2P_COUNTRY = '*';
 export const P2P_LABEL = 'TEST bank transfer (local test, not a real rail)';
 export const LIST_LIMIT = 200;
-/** `age-loan` moves a TEST loan back at most this many days: enough for a month of interest rows, far below the accrual backlog guard. */
 export const MAX_AGE_DAYS = 31;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** `fund-earn-pool` puts at most this much TEST reserve into one pool at a time: the seeded pools' own reserve. */
 export const MAX_POOL_FUNDING = '1000000';
-/** A pool the stack may fund by hand: one whose name says it is TEST (the seeded pools and the journeys' own). */
 const TEST_POOL_NAME = /^TEST[ ·]/;
 
 const DECIMAL = /^\d+(\.\d+)?$/;
 
-/**
- * Illustrative TEST earn rates. Names are built by `earnPoolName`.
- * Reserve amounts are exact decimal strings. Each one is deposited to
- * `LOCAL_TEST_FUNDER_ID` on rail `local-test`, then moved with `recipes.earnPoolFund`.
- */
 export const TEST_EARN = [
   { slug: 'usdt-flexible', assetId: 'USDT', kind: 'flexible', aprBps: 400, termDays: null, reserve: '1000000' },
   { slug: 'usdt-fixed-30d', assetId: 'USDT', kind: 'fixed', aprBps: 600, termDays: 30, reserve: '1000000' },
@@ -77,12 +68,6 @@ export const TEST_EARN = [
   { slug: 'btc-flexible', assetId: 'BTC', kind: 'flexible', aprBps: 100, termDays: null, reserve: '10' },
 ];
 
-/**
- * Policy numbers are copied from a passing loan fixture, not invented here:
- * `DEFAULT_LIQUIDATION_POLICY` in crates/svc-bank/src/loans/risk.rs and the
- * loan product the bank's own tests open (`aprBps` 1000, `maxLtvBps` 5000).
- * The service's own policy check is the judge.
- */
 export const TEST_LOAN_POLICY = {
   marginCallLtvBps: 7500,
   liquidationLtvBps: 8500,
@@ -112,13 +97,6 @@ export const TEST_LOANS = [
   },
 ];
 
-/**
- * Convert quotes a spot book (`services/svc-trade/src/convert/quote.ts`, source
- * kind `book`) and settles `baseAsset` against `quoteAsset` from this pot.
- * The stack's default markets (`DEFAULT_SYMBOLS` in local-test-market.mjs) are
- * BTC/USDT, BTC/USDC, ETH/USDT, ETH/USDC, IFC/USDT and the TEST ETH/BTC. Both sides are here.
- * Amounts are exact decimal strings. Rail is `local-test`.
- */
 export const TEST_HOUSE_INVENTORY = [
   { assetId: 'BTC', amount: '100' },
   { assetId: 'ETH', amount: '1000' },
@@ -127,7 +105,6 @@ export const TEST_HOUSE_INVENTORY = [
   { assetId: 'IFC', amount: '1000000' },
 ];
 
-/** Two plain text fields. `parseFieldSpecs` defaults `required` to true. No pattern. */
 export const TEST_P2P_FIELDS = [
   { key: 'holder', label: 'TEST holder name' },
   { key: 'reference', label: 'TEST reference' },
@@ -140,7 +117,6 @@ export class GuardError extends Error {
   }
 }
 
-/** The stack's own state rule (LOCAL_STACK_STATE, else per user), as the gates read it, so the compose seed finds its folder. */
 export function defaultStateDir(env = process.env) {
   try {
     return localStackState(os.homedir(), env);
@@ -174,7 +150,6 @@ function assertLabelledName(name) {
   }
 }
 
-/** Fail closed if a table edit drops the label or turns money into a number. */
 export function assertTestTables() {
   const slugs = new Set();
   for (const row of TEST_EARN) {
@@ -213,8 +188,6 @@ function absentBalance(amount) {
   return /^0+(?:\.0+)?$/.test(String(amount));
 }
 
-// ── Guards ──────────────────────────────────────────────────────────────────
-
 const defaultIo = {
   existsSync: (p) => fs.existsSync(p),
   readFileSync: (p, enc) => fs.readFileSync(p, enc),
@@ -248,14 +221,10 @@ function databaseUrl(role, secrets, marker) {
     throw new GuardError(`refusing: database port ${dbPort} is not the marker postgres port ${markerPort}`);
   }
   if (typeof name !== 'string' || !/^[A-Za-z0-9_]+$/.test(name)) throw new GuardError('refusing: marker database name is missing');
-  // A tester compose stack's roles keep compose's own LOCAL TEST passwords (each role's name, tooling/infra/postgres-init);
-  // its marker's stack id, not a password, says the database is this stack's (assertComposeOwnership).
   const password = marker?.runtime === 'compose' ? role : secrets?.pgService;
   if (typeof password !== 'string' || password.length === 0) {
     throw new GuardError('refusing: secrets.json has no pgService password');
   }
-  // Host, port and name come from the marker. The password comes from secrets.
-  // secrets.databaseUrl, if someone put one there, is not read.
   return `postgres://${encodeURIComponent(role)}:${encodeURIComponent(password)}@${host}:${markerPort}/${name}`;
 }
 
@@ -265,11 +234,6 @@ function ledgerUrlOf(marker) {
   return `http://127.0.0.1:${port}`;
 }
 
-/**
- * Pure guard. Reads the marker and secrets. Does not write, and does not open
- * a database or a ledger. A database URL or ledger URL in the environment is
- * not read. Optional `io` is how tests spy on writes and reads.
- */
 export function guardSeed(env, stateDir, io = defaultIo) {
   if (env.LOCAL_TEST === undefined) {
     throw new GuardError('refusing: set LOCAL_TEST=1 to confirm this is the local test stack on this machine.');
@@ -313,17 +277,13 @@ export function guardSeed(env, stateDir, io = defaultIo) {
   if (ledger.hostname !== '127.0.0.1' || ledger.port !== String(marker.ports.ledger)) {
     throw new GuardError('refusing: ledger URL is not 127.0.0.1 on the marker ledger port');
   }
-  // The custody switch the running svc-ledger was started with (its process record, local-test-state.mjs).
   const recordsPath = path.join(stateDir, 'run', 'processes.json');
-  // A tester compose stack has no process records: its marker says the switch its svc-ledger was started with.
   const custodyLayer =
     marker.runtime === 'compose'
       ? custodyLayerOf({ ledger: { custodyLayer: marker.custodyLayer } })
       : custodyLayerOf(io.existsSync(recordsPath) ? readJson(io, recordsPath, 'run/processes.json') : {});
   return { stateDir, marker, bankUrl, p2pUrl, ledgerUrl, internal: secrets.internal, custodyLayer };
 }
-
-// ── Ledger wire (same shape as local-test-stack cmdFund) ───────────────────
 
 export function toWire(request, formatAmount) {
   return {
@@ -354,14 +314,6 @@ async function openNamed(list, emptyCode) {
   }
 }
 
-// ── Apply ───────────────────────────────────────────────────────────────────
-
-/**
- * Deposit on rail `local-test` into the TEST funder, then move that balance.
- * A crash between the two posts leaves the value on the funder. The retry's
- * deposit is a ledger no-op and its funding post completes, so nothing is
- * double-posted.
- */
 async function fundFromLocalTestDeposit(deps, { slug, assetId, amount, recipe }) {
   await postRecipe(
     deps,
@@ -493,12 +445,6 @@ export async function applyP2p(deps) {
   return { methodId: schema.methodId ?? P2P_METHOD_ID, label: schema.label ?? P2P_LABEL };
 }
 
-/**
- * Custody off (OWNER 226, OWNER 288): earn pools and loans hold a person's money in our ledger, and their reserves are
- * funded through a deposit to the TEST funder's account (a person's account), which the ledger refuses. So `apply` on a
- * custody-off stack leaves them out, saying so, and loads only what is INTAFACED's own or holds no money: the house
- * Convert inventory and the TEST P2P method.
- */
 export const CUSTODY_OFF_SEED = 'not loaded: custody off (they hold customer money in our ledger; Later: custody journeys only)';
 
 export async function applyAll(deps, { custodyLayer = 'on', p2pOff = profileOff('p2p') } = {}) {
@@ -506,7 +452,6 @@ export async function applyAll(deps, { custodyLayer = 'on', p2pOff = profileOff(
   const earn = off ? null : await applyEarn(deps);
   const loans = off ? null : await applyLoans(deps);
   const house = await applyHouse(deps);
-  // A stack whose profile leaves svc-p2p off (LOCAL_STACK_PROFILE, the beta) has no p2p schema to seed.
   const p2p = p2pOff ? null : await applyP2p(deps);
   const lines = [
     off ? `earn pools: ${CUSTODY_OFF_SEED}` : `earn pools: created ${earn.created}, skipped ${earn.skipped}`,
@@ -518,20 +463,12 @@ export async function applyAll(deps, { custodyLayer = 'on', p2pOff = profileOff(
   return { earn, loans, house, p2p, lines };
 }
 
-/**
- * The founder's Home (J-home-ia-11): a TEST deposit, a TEST notice and an inbox row, only when the tester profile asks
- * (`home`). Not part of `apply`: the notice is on the public board for 30 days, and every stack that loads the TEST
- * content without the tester entry (each Real-app journeys shard, Try it) keeps an empty board, which J-home-ia-06 needs.
- */
 export async function applyHomeContent(deps, { noticeMinutes } = {}) {
-  // The deposit, notice and inbox row need the founder pair; the tester entry asked for Home, so without it this fails.
   const wired = deps.home ? await deps.home() : null;
   if (!wired) throw new Error('home: no enrolled founder pair on this stack, so Home cannot be seeded (run local-founder-seed.mjs enrol)');
   const lines = await applyHome(wired, noticeMinutes === undefined ? {} : { noticeMs: noticeMinutes * 60_000 });
   return { lines: [...lines, FUNDS_LABEL] };
 }
-
-// ── Unseed (close / disable, never delete, never reverse a ledger credit) ──
 
 export async function unseedAll(deps) {
   const poolNames = TEST_EARN.map((row) => earnPoolName(row));
@@ -540,8 +477,6 @@ export async function unseedAll(deps) {
   const products = await deps.closeProducts(productNames);
   let method = 'absent';
   try {
-    // svc-p2p will not switch a method off without one of its retirement reasons; a TEST rail taken down is the
-    // closest of them to "no longer offered".
     const row = await deps.instruments.setMethodSchemaEnabled(P2P_METHOD_ID, P2P_COUNTRY, false, 'low_demand');
     method = row?.enabled === false ? 'disabled' : 'updated';
   } catch (err) {
@@ -560,15 +495,6 @@ export async function unseedAll(deps) {
   };
 }
 
-// ── Age a TEST loan (a stack has no past, and loan interest is charged by the day) ──
-
-/**
- * Moves one TEST loan's start back `days` UTC days, so the bank's own accrual job has past days to charge (J-bank-11
- * #2: a repayment pays interest first). Only the loan's dates move: when it was opened and drawn, and when its opening
- * pledge settled. Nothing is posted and no figure is written; the interest is the bank's, charged later by its job door.
- * Refused unless the loan is on a TEST product, active, drawn, and has nothing after its opening yet (no interest row,
- * repayment, liquidation, margin call or later collateral move), so no recorded event is ever left before the loan's start.
- */
 export async function ageLoan(deps, loanId, days) {
   if (typeof loanId !== 'string' || !UUID.test(loanId)) throw new GuardError('refusing: age-loan needs a loan id (a UUID)');
   if (!/^\d+$/.test(String(days)) || Number(days) < 1 || Number(days) > MAX_AGE_DAYS) {
@@ -583,13 +509,6 @@ export async function ageLoan(deps, loanId, days) {
   };
 }
 
-/**
- * Funds one TEST earn pool's reserve, so the bank's own accrual job can pay the pool's interest on this stack (J-bank-08
- * #3: a journey opens its own pool through the treasury door, and ops.fundPool only draws on bank revenue a fresh stack
- * does not have). The same two moves `apply` makes for a seeded pool: a labelled TEST deposit to the TEST funder, then
- * `earnPoolFund` from the funder's available balance. `ref` makes both business keys, so a retry funds once. Refused
- * unless the pool exists, is named TEST and is open, and the amount is a decimal above zero and at most the cap.
- */
 export async function fundEarnPool(deps, poolId, amount, ref) {
   assertTestTables();
   if (typeof poolId !== 'string' || !UUID.test(poolId)) throw new GuardError('refusing: fund-earn-pool needs a pool id (a UUID)');
@@ -614,13 +533,6 @@ export async function fundEarnPool(deps, poolId, amount, ref) {
   return { lines: [`pool ${poolId}: reserve funded ${amount} ${pool.assetId} (ref ${ref})`, FUNDS_LABEL] };
 }
 
-/**
- * Funds the loan reserve of one debt asset by hand (J-bank-09 #4: a journey opens a TEST product whose reserve is empty,
- * so `open` leaves its loan pending with the collateral locked, then funds the reserve here and lets the bank's resume
- * job draw it). The same two moves `apply` makes for the USDT reserve: a labelled TEST deposit to the TEST funder, then
- * `loanReserveFund` from the funder's available balance. `ref` makes both business keys, so a retry funds once. Refused
- * unless an open loan product named TEST lends that asset, and the amount is a decimal above zero and at most the cap.
- */
 export async function fundLoanReserve(deps, assetId, amount, ref) {
   assertTestTables();
   if (typeof assetId !== 'string' || !/^[A-Z0-9]{2,16}$/.test(assetId)) {
@@ -647,13 +559,6 @@ export async function fundLoanReserve(deps, assetId, amount, ref) {
   return { lines: [`loan reserve ${assetId}: funded ${amount} (ref ${ref})`, FUNDS_LABEL] };
 }
 
-/**
- * Ends one TEST saving's unbonding now, so the bank's own release job can pay it back on this stack (J-bank-08 #6: the
- * release job reads the bank's clock, never a caller's, and a journey cannot wait seven days). Only the unbonding's two
- * dates move, back by the same span, so its length is kept and it ends a minute ago. The saving's opening is not moved
- * here (only `age-earn-position` moves it, before any unbonding), and nothing is posted: the release is the bank's, through its job door. Refused
- * unless the saving is in a TEST pool, still active and unbonding, and its unbonding has not ended yet.
- */
 export async function endEarnUnbonding(deps, positionId) {
   if (typeof positionId !== 'string' || !UUID.test(positionId)) {
     throw new GuardError('refusing: end-earn-unbonding needs a saving id (a UUID)');
@@ -663,14 +568,6 @@ export async function endEarnUnbonding(deps, positionId) {
   return { ...ended, lines: [`saving ${positionId}: unbonding ends ${ended.unbondsAt} (moved back)`, FUNDS_LABEL] };
 }
 
-/**
- * Moves one TEST saving's opening back whole days, so the bank's own accrual job can pay a day that has begun on this
- * stack (J-bank-08 #3, #5, #6: the job refuses a day that has not begun, and a journey cannot wait for midnight). Only
- * the saving's opening moves; its pool's rate and status history are append-only and stay as recorded. Nothing is
- * posted. Refused unless the saving is in a TEST pool, active, open-ended (no term) and not unbonding, and its pool has
- * recorded no day on or after the new opening, so no day already decided without it becomes one it should have been
- * paid. A day before the pool's first rate record pays the pool's first rate (the bank's rule for a day before any).
- */
 export async function ageEarnPosition(deps, positionId, days) {
   if (typeof positionId !== 'string' || !UUID.test(positionId)) {
     throw new GuardError('refusing: age-earn-position needs a saving id (a UUID)');
@@ -682,8 +579,6 @@ export async function ageEarnPosition(deps, positionId, days) {
   if (aged.refused) throw new GuardError(`refusing: saving ${positionId} ${aged.refused}`);
   return { ...aged, lines: [`saving ${positionId}: opened ${aged.openedAt} (moved back ${days} days)`, FUNDS_LABEL] };
 }
-
-// ── Status (read-only) ──────────────────────────────────────────────────────
 
 export async function statusReport(deps, now = new Date()) {
   const asOf = now.toISOString();
@@ -727,8 +622,6 @@ export async function statusReport(deps, now = new Date()) {
   return lines;
 }
 
-// ── Real stack (only after guardSeed; tests inject deps instead) ───────────
-
 async function importFromRepo(rel) {
   return import(pathToFileURL(path.join(REPO, rel)).href);
 }
@@ -748,10 +641,6 @@ async function signedCall(plan, contracts, route, body) {
   return JSON.parse(text);
 }
 
-/**
- * Load `postgres` from svc-bank, the package that declares it.
- * A script under `tooling/scripts/` cannot resolve that dependency itself.
- */
 export function resolvePostgres(repo) {
   const pkg = path.join(repo, 'services', 'svc-p2p', 'package.json');
   try {
@@ -763,17 +652,14 @@ export function resolvePostgres(repo) {
   }
 }
 
-/** The file founder a's TEST wallet key is kept in, in the stack's state folder (mode 600): never printed, never committed. */
 export const HOME_WALLET_FILE = 'home-wallet.json';
 const HOME_WALLET_KIND = 'intafaced-local-test-home-wallet';
 
-/** viem's account helpers, from svc-protocol's own install (the repo root has no viem of its own). */
 async function viemAccounts() {
   const req = createRequire(path.join(REPO, 'services', 'svc-protocol', 'package.json'));
   return import(pathToFileURL(req.resolve('viem/accounts')).href);
 }
 
-/** Founder a's TEST wallet, as its file in `stateDir` keeps it, or null before `home` made one. */
 export function readHomeWallet(stateDir) {
   const file = path.join(stateDir, HOME_WALLET_FILE);
   if (!fs.existsSync(file)) return null;
@@ -788,7 +674,6 @@ export function readHomeWallet(stateDir) {
   return wallet;
 }
 
-/** One call to the stack's TEST venue on loopback (its own record and TEST controls): its JSON answer, or a refusal. */
 async function testVenue(route, body) {
   const res = await fetch(`${stackUrl('test-venue')}${route}`, {
     method: body === undefined ? 'GET' : 'POST',
@@ -801,18 +686,12 @@ async function testVenue(route, body) {
   return out;
 }
 
-/** The TEST venue's id and name; refuses anything that does not say it is TEST. */
 async function testVenueInfo() {
   const info = await testVenue('/venue');
   if (info?.label !== 'TEST') throw new GuardError('refusing: the venue on the TEST venue port does not say it is TEST');
   return { id: info.venue.id, name: info.venue.displayName };
 }
 
-/**
- * Home's live wiring on this stack, or null when its founder pair is not enrolled: founder a's and b's sessions through
- * Edge (local-test-gates.mjs), founder a's TEST wallet in the state folder, the stack's TEST chain and TEST venue. The
- * gates refuse a state folder other than the one this seed was given, so they always name the same stack.
- */
 function homeDeps(plan) {
   const vault = path.join(plan.stateDir, 'founders.json');
   if (!fs.existsSync(vault)) return null;
@@ -824,7 +703,6 @@ function homeDeps(plan) {
         import('./local-test-founders.mjs'),
         import('./local-test-notice.mjs'),
       ]);
-      // A draft vault (the stack wrote it, enrolment has not run or failed) is no founder pair: Home is not seeded.
       const enrolled = founders.enrolledFounderPair(JSON.parse(fs.readFileSync(vault, 'utf8')));
       if (!enrolled) return null;
       const ctx = await gates.makeContext({ log: () => {} });
@@ -859,7 +737,6 @@ function homeDeps(plan) {
         },
         publishNotice: (row, publishKey) =>
           notice.publishWithApproval({ edge: ctx.edge, pair, policyVersion: gates.MARKERS.policyVersion }, row, publishKey),
-        /** Founder a's TEST wallet: the one in the state folder, or a fresh TEST key written there once (mode 600). */
         async wallet() {
           const known = readHomeWallet(plan.stateDir);
           if (known) return known;
@@ -875,7 +752,6 @@ function homeDeps(plan) {
           return wallet;
         },
         knownWallet: async () => readHomeWallet(plan.stateDir),
-        /** TEST ETH for gas and TEST USD on the stack's TEST chain, once: a wallet that already holds TEST ETH gets none. */
         async fundWallet(address) {
           const res = await fetch(GATE_URL, {
             method: 'POST',
@@ -896,17 +772,12 @@ function homeDeps(plan) {
           });
           return 'funded with TEST ETH and TEST USD';
         },
-        /** TEST funds paid into the wallet's account at the TEST venue by its deposit control, once per reference. */
         async venueDeposit(address, asset, amount, depositRef) {
           const venue = await testVenueInfo();
           const account = { venueId: venue.id, owner: address, subAccount: null };
           const out = await testVenue('/test/deposit', { account, asset, amount, depositRef });
           return { name: venue.name, credited: out.credited === true };
         },
-        /**
-         * What the TEST venue's own record says the wallet's account holds of `asset`, with the venue's name, or null when
-         * no TEST venue answers (the stack starts one only with its user-venue switch on). Reads only.
-         */
         async venueBalance(address, asset) {
           const venue = await testVenueInfo().catch((err) => {
             if (err instanceof GuardError) throw err;
@@ -923,22 +794,13 @@ function homeDeps(plan) {
     })());
 }
 
-/** svc-bank's Rust binary, as the stack builds it (`rustBin('bank')` in local-test-stack.mjs). */
 export const BANK_BIN = path.join(REPO, 'crates', 'svc-bank', 'dist', 'svc-bank');
 
-/**
- * The TEST earn pool's id, made from its name, so a seed run that crashed after making it makes the same pool again
- * rather than a second one.
- */
 export function earnPoolId(name) {
   const h = createHash('sha256').update(`local-test-seed earn pool: ${name}`).digest('hex');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
-/**
- * One `svc-bank test-seed <op>` run on the stack's bank schema: svc-bank's own code lists and opens the TEST pools and
- * products. Amounts go as decimal strings; a refusal throws with its code, as the service's own error does.
- */
 export function bankSeed(plan, formatAmount, run = execFileSync) {
   return (op, input) => {
     const wire = JSON.stringify(input, (_k, v) => (typeof v === 'bigint' ? formatAmount(v) : v));
@@ -1086,7 +948,6 @@ export async function openLocal(plan) {
         `;
         const loan = rows[0];
         if (!loan) return { refused: 'is not on this stack' };
-        // Held to the end of this transaction: no event row can be written for any loan while the count and the move run.
         await tx`
           LOCK TABLE bank.loan_interest_accruals, bank.loan_repayments, bank.loan_liquidations,
                      bank.loan_collateral_events, bank.loan_margin_calls IN SHARE MODE
@@ -1149,15 +1010,12 @@ export async function openLocal(plan) {
         `;
         const position = rows[0];
         if (!position) return { refused: 'is not on this stack' };
-        // Held to the end of this transaction: no day can be recorded for any pool while the check and the move run.
         await tx`LOCK TABLE bank.interest_accruals IN SHARE MODE`;
         if (!testPoolName.test(position.pool)) return { refused: 'is not in a TEST pool' };
         if (position.status !== 'active') return { refused: `is ${position.status}, not active` };
         if (position.matures_at !== null) return { refused: 'has a term; only an open-ended saving is aged' };
         if (position.unbonding_started_at !== null) return { refused: 'is unbonding' };
         const shift = tx`make_interval(days => ${days})`;
-        // A day the pool already recorded on or after the new opening was decided without this saving: moving the
-        // opening behind it would leave a day the saving should have been paid and never will be.
         const [recorded] = await tx`
           SELECT count(*)::int AS n FROM bank.interest_accruals
            WHERE pool_id = ${position.pool_id}
@@ -1178,8 +1036,6 @@ export async function openLocal(plan) {
     },
   };
 }
-
-// ── CLI ─────────────────────────────────────────────────────────────────────
 
 const USAGE =
   'Use: apply | home [--notice-minutes <n>] | status | unseed | age-loan | fund-earn-pool | fund-loan-reserve | end-earn-unbonding | age-earn-position';
@@ -1276,11 +1132,6 @@ async function dispatch(command, deps, hooks, operands = [], options = {}) {
   throw new GuardError(`refusing: unknown command "${command}". ${USAGE}`);
 }
 
-/**
- * `hooks.load` replaces `openLocal` in tests. `hooks.io` is the guard spy.
- * A refused guard returns 2 and does not call `load`.
- */
-/** Commands that only fund a reserve through the TEST funder's account: refused, typed, on a custody-off stack. */
 const CUSTODY_ON_ONLY_COMMANDS = new Set(['fund-earn-pool', 'fund-loan-reserve']);
 
 export async function main(argv, env = process.env, hooks = {}) {

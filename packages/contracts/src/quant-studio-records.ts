@@ -3,15 +3,8 @@ import { defineProcedure } from './procedure.js';
 import { quantAccountField as accountField } from './quant-wire.js';
 import { strategyMetadata, STUDIO_LIST_LIMIT_CAP } from './quant-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-quant `studio.*`, one record per call: svc-quant mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-quant', module: 'quant', transport: 'trpc' } as const;
 
-/**
- * Every account's metadata. Admin scope required. No source and no blocks.
- * A body accountId is ignored — this is not a way to read one user's source.
- */
 export const QUANT_STUDIO_OPERATOR_LIST = defineProcedure({
   ...base,
   name: 'quant.studio.operatorList',

@@ -10,18 +10,12 @@ import { useWallet } from './WalletProvider';
 
 export type RepresentationEnd = { kind: 'accepted' } | { kind: 'rejected' } | { kind: 'region' } | { kind: 'failed'; message: string };
 
-/**
- * The representation a wallet accepts once per version before its first signing action (D-developer-compliance-03). The
- * person reads the published text, ticks the box and signs the exact message the service returned; the service records
- * it with its version and time only after it checks that this address signed it. Nothing else is offered until then.
- */
 export function RepresentationPanel({
   address,
   status,
   api,
   onEnd,
 }: {
-  /** The wallet address `status` was read for: its message names this address. */
   address: string;
   status: RepresentationStatus;
   api: ProtocolApi;
@@ -32,14 +26,12 @@ export function RepresentationPanel({
   const wallet = useWallet();
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
-  // An edit to the form closes this panel; an accept still in flight then ends quietly instead of starting a signature.
   const mounted = useMounted();
   const end = (result: RepresentationEnd) => {
     if (mounted.current) onEnd(result);
   };
 
   const accept = async () => {
-    // The message names the address it was read for; a wallet switched to another account since cannot sign it.
     if (!wallet.address || wallet.address.toLowerCase() !== address.toLowerCase())
       return end({ kind: 'failed', message: t('reprWalletChanged') });
     setBusy(true);

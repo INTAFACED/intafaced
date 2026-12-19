@@ -1,11 +1,9 @@
 // @vitest-environment happy-dom
-// Home, opened from the screen registry, for a person who trades from their own INTAFACED wallet and has no other wallet
-// connected: the venue reports a deposit in that wallet's account, so Get started reads Add money done and Open
-// positions and orders reads the account, never asking them to connect a wallet.
 import { act, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import { recordedVenueAccount, type RecordedVenueAccount } from '../shared/recorded-venue.testkit';
+import { TestSessionProvider } from '../features/session';
 
 const USER_ID = '00000000-0000-4000-8000-000000000001';
 const venue: { account: RecordedVenueAccount | null } = { account: null };
@@ -66,26 +64,10 @@ const answered = {
   },
 };
 
-// Any other door the client has (a call by name included) is refused, so Home shows those parts unread.
 const api = new Proxy(answered, {
   get: (target, key) =>
     key in target || typeof key === 'symbol' || key === 'then' ? Reflect.get(target, key) : async () => refused(String(key)),
 });
-
-vi.mock('../features/session/session', async (original) => ({
-  ...(await original<typeof import('../features/session/session')>()),
-  useSession: () => ({
-    api,
-    userId: USER_ID,
-    session: { userId: USER_ID, accessToken: 'test-token' },
-    mode: 'Personal',
-    profiles: { business: null },
-    restoring: false,
-    restoreFailed: false,
-    subAccountWaiting: false,
-  }),
-  useApi: () => api,
-}));
 
 const { screens } = await import('./screens');
 
@@ -95,9 +77,25 @@ async function openHome(): Promise<HTMLElement> {
   const Home = screens.home;
   await act(async () => {
     createRoot(host).render(
-      <Suspense fallback={null}>
-        <Home path="/" search="" params={{}} />
-      </Suspense>,
+      <TestSessionProvider
+        value={{
+          api,
+          userId: USER_ID,
+          session: {
+            userId: USER_ID,
+            accessToken: 'test-token',
+          },
+          mode: 'Personal',
+          profiles: { business: null },
+          restoring: false,
+          restoreFailed: false,
+          subAccountWaiting: false,
+        }}
+      >
+        <Suspense fallback={null}>
+          <Home path="/" search="" params={{}} />
+        </Suspense>
+      </TestSessionProvider>,
     );
   });
   await vi.waitFor(

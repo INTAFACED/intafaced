@@ -2,11 +2,6 @@ import { parseAmount } from '../../shared/money';
 
 export type Share = { basisPoints: number; reached: boolean };
 
-/**
- * How much of a saving target a space holds, from the two exact decimals the bank returned. Whole basis points
- * (1/100 of a percent), rounded down, so a bar never claims more than the balance. No target, a target of zero or an
- * unreadable figure gives nothing to draw: the bar is skipped, never guessed.
- */
 export function goalShare(balance: string, target: string | null): Share | null {
   if (target === null) return null;
   try {
@@ -20,10 +15,6 @@ export function goalShare(balance: string, target: string | null): Share | null 
   }
 }
 
-/**
- * Two totals as bar lengths against the larger one, in whole basis points, rounded down. Both zero gives nothing to
- * draw. Only the two returned totals are used: the bank does not return a point per day, so none is made up.
- */
 export function movementShares(inflow: string, outflow: string): { inflow: number; outflow: number } | null {
   try {
     const into = parseAmount(inflow);

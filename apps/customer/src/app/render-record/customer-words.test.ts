@@ -1,5 +1,3 @@
-// The customer-words check compare-parts.tsx runs on every drawn room: it finds each kind it is meant to stop, passes
-// plain words, and reads only what a person sees.
 import { describe, expect, it } from 'vitest';
 import { rawCustomerText, visibleText } from './customer-words';
 

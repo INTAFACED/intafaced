@@ -1,10 +1,8 @@
-// Test harness only. Mounts the Account screen with the real theme and providers but without the app shell,
-// signed in as a labelled fake user. Every API call is answered by the Playwright test (no service is contacted).
 import '../../../../shared/styles.css';
 import '../../../../app/public-styles';
 import '../../../../app/redesign.css';
 import '../../../../app/lit-look-styles';
-import './harness-tokens.css';
+import '../../../../shared/harness/harness-tokens.css';
 import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HideBalancesProvider, TooltipProvider } from '@intafaced/ui/lit';
@@ -14,7 +12,6 @@ import { useLocation } from '../../../../app/location';
 import { useWhenSet } from '../../../../shared/outside';
 import Account from '../index';
 
-// Fake sign-in for the test only: a made-up user id and token, never a real credential.
 function SignedIn({ children }: { children: ReactNode }) {
   const { session, commit } = useSession();
   useWhenSet(commit, (signIn) =>

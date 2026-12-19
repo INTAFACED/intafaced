@@ -37,8 +37,6 @@ describe('describeRoutingPolicy', () => {
 
 describe('routing.policy route (pay.routing honesty door)', () => {
   it('router mounts describeRoutingPolicy on routing.policy', async () => {
-    // A public read: a caller with no principal gets the board. The door answers routing/routing-policy.ts's board (the
-    // smart-routing one), not this file's describeRoutingPolicy, which the tracker mount reads (routing/mount-vs-tracker.ts).
     const router = createPayRouter({} as PayService, new RailRegistry([]), {} as UserMoneyService);
     const caller = router.createCaller({ principal: null, service: null, region: 'DE', requestId: 'routing-policy' } as Context);
     await expect(caller.routing.policy()).resolves.toEqual(describeMountedRoutingPolicy());

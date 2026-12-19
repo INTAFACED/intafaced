@@ -6,10 +6,6 @@ import { EnrolmentNav } from '@/components/academy-enrolment-desk';
 import { findLearner, loadLearners } from '@/lib/academy/learners-server';
 import { ACADEMY_LEARNER_TAG_PATTERN } from '@intafaced/contracts/academy-learner-desk';
 
-/**
- * Learners (J-academy-14): find one learner by their whole email or handle and open their page, or read the learners
- * report, filtered by a tag. The search is identity's exact lookup, audited there; nothing is kept here.
- */
 export default async function Page({ searchParams }: { searchParams: Promise<{ q?: string; tag?: string }> }) {
   requireModulePage('academy-ops');
   const operator = await requireFounderPage();

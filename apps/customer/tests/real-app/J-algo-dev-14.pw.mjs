@@ -172,10 +172,15 @@ test(`${J} #2 lists projects with the key: only the person's own account's proje
   const foreign = await keyQuant(s.readKey, 'studio.get', { id: s.otherStrategyId });
   expect(foreign.status).toBe(404);
   expect(JSON.stringify(foreign.body)).not.toContain(OTHER_MARK);
-  // A body accountId does not select another account.
-  const asOther = await keyQuant(s.readKey, 'studio.list', { limit: 50, accountId: s.other.userId });
+  // A body accountId does not select another account: the other account's own id, read from its own strategy.
+  const otherAccountId = (await sessionQuant(s.other, 'studio.get', { id: s.otherStrategyId })).data?.accountId;
+  expect(otherAccountId, 'the other account has an account id').toMatch(/^[0-9a-f-]{36}$/i);
+  expect(otherAccountId).not.toBe(own.data.strategies.find((row) => row.id === s.strategyId)?.accountId);
+  const asOther = await keyQuant(s.readKey, 'studio.list', { limit: 50, accountId: otherAccountId });
   expect(asOther.status).toBe(200);
+  expect(asOther.data.strategies.map((row) => row.id)).toContain(s.strategyId);
   expect(asOther.data.strategies.map((row) => row.id)).not.toContain(s.otherStrategyId);
+  expect(JSON.stringify(asOther.body)).not.toContain(OTHER_MARK);
 });
 
 test(`${J} #3 starts a backtest with the read key: the scope refusal`, async () => {

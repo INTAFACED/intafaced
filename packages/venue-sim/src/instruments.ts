@@ -4,7 +4,6 @@ import type { TestInstrument } from './instruments/shared.js';
 
 export type { TestInstrument } from './instruments/shared.js';
 
-/** A module's default export when it is an instrument: an object whose `market` names a symbol. */
 function defaultOf(mod: unknown): TestInstrument | null {
   const value: unknown = mod !== null && typeof mod === 'object' ? Reflect.get(mod, 'default') : undefined;
   if (value === null || typeof value !== 'object') return null;
@@ -13,19 +12,12 @@ function defaultOf(mod: unknown): TestInstrument | null {
   return isInstrument(value) ? value : null;
 }
 
-/** The shape check `defaultOf` has already made, as a type guard. */
 function isInstrument(value: object): value is TestInstrument {
   return 'market' in value;
 }
 
-/** An instrument's file: `<four-digit order>-<symbol>.ts` (`.js` once built). */
 const INSTRUMENT_FILE = /^(\d{4})-([A-Z0-9]+(?:-[A-Z0-9]+)*)\.(?:ts|js)$/;
 
-/**
- * The stack's TEST instruments, one file each in `./instruments/`, in file-name order. Adding one adds only its own file,
- * so journeys built side by side never edit the same lines. A file whose market is not the symbol it is named for, or a
- * symbol named twice, refuses the venue's start.
- */
 export async function loadTestInstruments(dir: URL = new URL('./instruments/', import.meta.url)): Promise<readonly TestInstrument[]> {
   const names = fs
     .readdirSync(dir)

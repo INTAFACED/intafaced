@@ -3,41 +3,19 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import postgres from 'postgres';
-import { founderDisputeListSchema } from '@intafaced/contracts';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import {
-  InsufficientFundsError,
-  MemoryLedger,
-  formatAmount,
-  insuranceFund,
-  merchantProceeds,
-  parseAmount as amt,
-  railBoundary,
-  userAvailable,
-  type PostRequest,
-} from '@intafaced/ledger-client';
+import { MemoryLedger, formatAmount, merchantProceeds, parseAmount as amt } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { DISPUTE_FEE_NOTE } from './chargeback-ledger.js';
 import { PostgresDisputeCaseStore } from './fraud/dispute-case-store.js';
 import { memoryPayoutDestinations } from './merchant-payout-destination.js';
-import { createFounderMerchantReads } from './namespaces/founder-merchant-reads.js';
-import { listControlAudit } from './control/audit.js';
-import { PayError, PayService, type PaymentView } from './payment-service.js';
+import { PayService, type PaymentView } from './payment-service.js';
 import { truncatePayForTest } from './payment-events-test-reset.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { RailRegistry } from './rails/registry.js';
 import { signPayload } from './rails/webhook-signature.js';
 import { payLedgerOver } from './ledger-client.js';
 
-/**
- * Lost, won, and shortfall outcomes against the real pay tables and MemoryLedger.
- * These fail on main: a lost dispute did not debit the merchant, a won dispute
- * did not restore it, and a short pot refused instead of posting the shortfall.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
-// Main loads every up migration. That includes 0009_pay_submerchant_tree.sql,
-// which createMerchant needs for parent_merchant_id.
 const drizzleDir = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -52,10 +30,6 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
   if (envUrl) {
     const parsed = new URL(envUrl);
     const name = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
-    // createTestDatabase refuses an admin connection whose database does not
-    // end in _test. The shared lead Postgres (test-db.env) is named "test";
-    // the same server already has intafaced_test, and the per-run database
-    // is created from that admin connection.
     if (!name.endsWith('_test')) parsed.pathname = '/intafaced_test';
     return { url: parsed.toString(), stop: async () => undefined };
   }
@@ -91,8 +65,9 @@ describe('a dispute opened on a payment that was never captured', { timeout: 30_
     );
     ledger = new MemoryLedger();
     store = new PostgresDisputeCaseStore(sql);
-    const card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
+    const card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300, now: () => new Date('2026-06-01T00:00:00.000Z') });
     pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([card]), {
+      now: () => new Date('2026-06-01T00:00:00.000Z'),
       payoutDestinations: memoryPayoutDestinations(),
       linkDefaultTtlDays: 30,
       linkMaxTtlDays: 365,
@@ -120,7 +95,7 @@ describe('a dispute opened on a payment that was never captured', { timeout: 30_
 
   function signed(payload: Record<string, unknown>) {
     const body = JSON.stringify(payload);
-    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const timestamp = Math.floor(Date.parse('2026-06-01T00:00:00.000Z') / 1000).toString();
     return {
       headers: { 'x-sandbox-signature': signPayload(SECRET, timestamp, body), 'x-sandbox-timestamp': timestamp },
       body,
@@ -147,8 +122,8 @@ describe('a dispute opened on a payment that was never captured', { timeout: 30_
       merchantId: merchant.id,
       window: `w-${merchant.id.slice(0, 8)}`,
       assetId: 'USDT',
-      from: new Date(Date.now() - 24 * 3600_000),
-      to: new Date(Date.now() + 24 * 3600_000),
+      from: new Date(0),
+      to: new Date('2099-01-01T00:00:00Z'),
     });
     const payment = await pay.getPayment(authorized.id);
     if (!payment.railRef) throw new Error('settled card payment has no rail ref');

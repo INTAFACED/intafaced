@@ -1,17 +1,3 @@
-/**
- * SUPPORT WITHDRAWAL FREEZE (J-support-public-20 #7, RC-support-public-06): svc-support asks, from a customer's request,
- * that the customer's withdrawals be frozen. This service records it: the account's security lock (`set_by = 'support'`,
- * the agent as `set_by_user_id`), which already stops withdrawals and changes to withdrawal addresses, and one
- * `support_withdrawal_freezes` row naming the request, the agent and the reason, in one transaction.
- *
- * It only takes power away: no balance, no ledger entry, and existing holds stay as they are. A lock that already holds
- * (the customer's own, or an earlier one) stays as it is and is recorded with `lock_set = false`; a waiting unlock
- * request is withdrawn, as the customer's own lock does. Asking again from the same request on the same lock answers the
- * first record. Support has no door that lifts the lock: only the customer's own unlock, after the owner's wait, ends it.
- *
- * `POST SUPPORT_WITHDRAWAL_FREEZE_PATH`, signed with the body bound. Only svc-support (`SUPPORT_WITHDRAWAL_FREEZE_CALLERS`)
- * may call it: unsigned is 401, any other service 403, bad input 400, an unknown customer 404, a failed write 503.
- */
 import type { Queryable } from '@intafaced/db';
 import type { FastifyInstance } from 'fastify';
 import type { Sql } from 'postgres';
@@ -62,7 +48,6 @@ export async function freezeWithdrawalsForSupport(
   };
 }
 
-/** The audit rows one request's freezes wrote for its customer, oldest first. A request of another customer reads none. */
 export async function supportWithdrawalFreezeRecords(
   sql: Sql,
   input: SupportWithdrawalFreezeRecordsInput,
@@ -94,13 +79,11 @@ export function registerSupportWithdrawalFreezeRoute(
     bodyBind?: ServiceBodyBindMode;
     installRawBody?: boolean;
     freeze: (input: SupportWithdrawalFreezeInput) => Promise<SupportWithdrawalFreezeResult>;
-    /** The read-back of one request's audit rows; without it the door is not registered. */
     records?: (input: SupportWithdrawalFreezeRecordsInput) => Promise<SupportWithdrawalFreezeRecordsResult>;
   },
 ): void {
   if (deps.installRawBody !== false) retainRawBody(app);
   app.post(SUPPORT_WITHDRAWAL_FREEZE_PATH, async (req, reply) => {
-    // The body is always bound: a freeze is a write, so a replayed signature can't carry another customer or reason.
     const { service } = serviceOfRequest(req, deps.internalSecret, 'require', deps.s2s);
     if (service === null) return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
     if (!(SUPPORT_WITHDRAWAL_FREEZE_CALLERS as readonly string[]).includes(service))
@@ -120,7 +103,6 @@ export function registerSupportWithdrawalFreezeRoute(
   });
   const records = deps.records;
   if (!records) return;
-  // The read-back: the same signed, body-bound door, svc-support only. It reads the audit rows and writes nothing.
   app.post(SUPPORT_WITHDRAWAL_FREEZE_RECORDS_PATH, async (req, reply) => {
     const { service } = serviceOfRequest(req, deps.internalSecret, 'require', deps.s2s);
     if (service === null) return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });

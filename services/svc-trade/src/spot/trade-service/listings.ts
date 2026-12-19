@@ -1,9 +1,3 @@
-/**
- * Listings, the operator surface: list a market and change its status.
- *
- * Moved out of `trade-service.ts` as it was (owner decision 2026-10-23): `TradeService` keeps one method per
- * function here, which passes itself as `svc`.
- */
 import { formatAmount } from '@intafaced/ledger-client';
 import { resolveOptionsListing } from '../options-listing.js';
 import { resolveDatedFuturesListing } from '../../futures/dated-futures.js';
@@ -15,20 +9,11 @@ import { toMarket, type MarketRow } from '../rows.js';
 import { TradeError, type Market } from '../types.js';
 import type { ListMarketInput, TradeServiceInternal } from '../trade-service.js';
 
-/**
- * List a market. Operator-only; there is no user-facing path to this.
- *
- * A listing decides the tick and lot grid, and therefore decides whether a
- * legal fill on this market can have a quote amount of zero. The database
- * enforces `tick x lot >= 1 wei` because a bad listing would otherwise lie
- * dormant until the first partial fill hit it in production.
- */
 export async function listMarket(svc: TradeServiceInternal, input: ListMarketInput): Promise<Market> {
   const assetClass = input.assetClass ?? 'crypto';
   const paper = input.paper === true;
   const status = input.status ?? 'active';
   const kind = input.kind ?? 'spot';
-  // Contract family first: an inverse request is refused before any ledger read.
   const familyTerms = resolveFuturesFamily({
     kind,
     quoteAsset: input.quoteAsset,
@@ -37,12 +22,7 @@ export async function listMarket(svc: TradeServiceInternal, input: ListMarketInp
     configuredSettleAssets: svc.futuresSettleAssets,
     paper,
   });
-  // D26-P1-T7 / D-S-05: modelling forex/commodities is honest; production
-  // active listing without P0-05 + fiat settle rails is the lie (§13 socket.forex-settlement).
-  // paper=true (drills) and non-active status remain allowed. Never invent settlement.
   assertProductionUnsettledAssetClassListing({ assetClass, status, paper });
-  // DIRECTION:33 — empty insurance fund → no real-money futures list.
-  // Target size/schedule stay owner-open; any positive balance passes.
   const insuranceGate = await checkInsuranceFundedForListing({
     kind,
     status,
@@ -53,9 +33,6 @@ export async function listMarket(svc: TradeServiceInternal, input: ListMarketInp
   if (!insuranceGate.ok) {
     throw new TradeError(insuranceGate.reason, insuranceGate.code);
   }
-  // trade.options: refuse kind=options until P0-05 law + D7 fixing; require
-  // complete European terms so half-listed options cannot exist.
-  // No IV surface, no pricing model, no invented settlement asset / matrix.
   const optionTerms = resolveOptionsListing({
     kind,
     settlementAssetLawConfigured: svc.optionsSettlementAssetLaw,
@@ -111,17 +88,7 @@ export async function listMarket(svc: TradeServiceInternal, input: ListMarketInp
   return toMarket(rows[0] as MarketRow);
 }
 
-/**
- * Halt, resume or delist a market.
- *
- * Halting does NOT touch open orders or their holds. An operator halting a
- * market is stopping new risk, not confiscating positions — the funds stay
- * held and the orders stay cancellable, which is the only behaviour that
- * lets a user out of a market the operator has frozen.
- */
 export async function setMarketStatus(svc: TradeServiceInternal, marketId: string, status: Market['status']): Promise<Market> {
-  // Load first: FX/commodity re-activate must not bypass socket.forex-settlement,
-  // and empty-fund futures enable-to-active must refuse (DIRECTION:33).
   const existing = await svc.sql<MarketRow[]>`
     SELECT id, symbol, base_asset, quote_asset, kind, tick_size, lot_size,
            min_qty, max_qty, min_notional, status, maker_bps, taker_bps, listed_at, opening_window_ends_at, zone, zone_order_cap,

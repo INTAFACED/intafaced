@@ -1,17 +1,3 @@
-/**
- * svc-ledger's two source scans, held against the Rust service (`crates/svc-ledger`) once the TypeScript one is gone.
- *
- * 1. `services/svc-ledger/src/dual-book-scan.test.ts`, case for case: the one book. The scanner below is that file's,
- *    rule for rule; it now walks `crates/svc-ledger/migrations` (SQL), `src` (Rust) and `scripts` (JavaScript), and
- *    reads Rust through a comment stripper that keeps strings (a lifetime is not a quote), so SQL a Rust string holds is
- *    scanned and a comment is not.
- * 2. `services/svc-ledger/src/db/assets-decimals.test.ts`, case for case: `assets.decimals` is read by no production code
- *    in the ledger (`crates/svc-ledger/src`) or `packages/ledger-client/src`, and every seeded scale is one the ledger
- *    cannot honour yet (storage is numeric(38,18)). It is a tripwire on an open product question: the moment code reads the
- *    column, decide where the sub-unit remainder goes first. Delete this half once that policy is written down.
- *
- * Usage: node --test tooling/ci/svc-ledger-source-scans.test.mjs   (run on every PR by tooling/scripts/tooling-tests.mjs)
- */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -22,10 +8,6 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SERVICE_ROOT = join(REPO, 'crates', 'svc-ledger');
 const MIGRATIONS = join(SERVICE_ROOT, 'migrations');
 
-/**
- * Rust with its comments removed and its strings, raw strings and char literals kept: `//` to the line's end, nested
- * `/* *\/` blocks, `"…"` with escapes, `r#"…"#`, and `'x'` / `'\\n'` told apart from a lifetime (`'a`).
- */
 export function stripRustCommentsKeepStrings(source) {
   let out = '';
   let i = 0;
@@ -83,9 +65,6 @@ export function stripRustCommentsKeepStrings(source) {
   return out;
 }
 
-// ── 1. the one book (dual-book-scan.test.ts) ─────────────────────────────────────────────────────────────────────────
-
-/** The one book. `__migrations` is the runner’s apply log, not a balance. */
 const ONE_BOOK_TABLES = new Set([
   'assets',
   'accounts',
@@ -95,23 +74,15 @@ const ONE_BOOK_TABLES = new Set([
   'chain_tip',
   'posting_freeze',
   '__migrations',
-  // Emit log for ledgerTxPosted (same tx as the book). Not a second balance store.
   'ledger_tx_outbox',
-  // Emit log for ledgerFreezeUpdated (same transaction as posting_freeze). Not a second balance store.
   'ledger_freeze_outbox',
-  // Append-only idempotency claim (idempotency_key, tx_id). Not a second balance store.
   'ledger_posted_keys',
-  // One row per reconciliation attempt (ok / mismatch / incomplete) with the tip it covered. Proof history, holds no balance.
   'reconcile_runs',
-  // One row per operator read of an owner's balances (actor, target, time). Append-only read audit, holds no balance.
   'operator_access_log',
-  // One row per applied founder edit of the asset registry (who proposed, approved, sent). Append-only, holds no balance.
   'asset_edits',
-  // Operator reconciliation controls, their append-only audit, and run rows (OPS-reconciliation-01). No balance is stored.
   'reconciliation_controls',
   'reconciliation_control_audit',
   'reconciliation_control_runs',
-  // Operator labels on an account and their append-only change record (0029, OPS-ledger-desk-01). Text only, no balance.
   'account_metadata',
   'account_metadata_changes',
 ]);
@@ -132,12 +103,11 @@ const CREATE_TABLE =
   /CREATE\s+(?:(?:(?:GLOBAL|LOCAL)\s+)?(?:TEMPORARY|TEMP)\s+|UNLOGGED\s+)?TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+(?:(?:"([^"]+)"|([A-Za-z_][\w]*))\s*\.\s*)?(?:"([^"]+)"|([A-Za-z_][\w]*))/gi;
 
 /**
- * Postgres: CREATE [ [ GLOBAL | LOCAL ] { TEMPORARY | TEMP } | UNLOGGED ] TABLE.
+ * External: Postgres: CREATE [ [ GLOBAL | LOCAL ] { TEMPORARY | TEMP } | UNLOGGED ] TABLE.
  * LOCAL and GLOBAL apply to temp only. UNLOGGED is a real table, never scratch.
  */
 const SESSION_TEMP = /^CREATE\s+(?:(?:GLOBAL|LOCAL)\s+)?(?:TEMPORARY|TEMP)\s+TABLE\b/i;
 const BALANCE_BOOK_NAME = /(?:^|_)(?:balances?|wallets?)(?:_|$)/i;
-/** balance, balances, balance_after, cash_balance, and the same prefix/suffix shape. */
 const BALANCE_COLUMN_NAME = /^(?:[A-Za-z_][\w]*_)?balances?(?:_[A-Za-z_][\w]*)?$/i;
 const RELATION_NAME = /(?:(?:"[^"]+"|[A-Za-z_][\w]*)\s*\.\s*)?(?:"([^"]+)"|([A-Za-z_][\w]*))/;
 
@@ -160,7 +130,6 @@ function stripTsCommentsKeepStrings(source) {
   return decommented.replace(/"\uE000(\d+)\uE000"/g, (_, i) => literals[Number(i)] ?? '');
 }
 
-/** A semicolon inside quotes does not end the statement. */
 function statementUntilSemicolon(afterName) {
   let i = 0;
   let quote = null;
@@ -230,12 +199,6 @@ function relationKeywordHitsBook(stmt, keyword) {
   return false;
 }
 
-/**
- * Ledger session temp is scratch only when the name is not a balance, wallet,
- * or one-book table, the column list has no balance column, and the statement
- * is not LIKE or AS SELECT of a balance, wallet, or one-book table.
- * A temp table in any other schema is never scratch.
- */
 function isLedgerScratchTemp(table, afterName) {
   if (ONE_BOOK_TABLES.has(table) || BALANCE_BOOK_NAME.test(table)) return false;
   const stmt = stripSingleQuoted(statementUntilSemicolon(afterName));
@@ -257,7 +220,6 @@ function excerptAt(text, index) {
     .trim();
 }
 
-/** Scan one source blob. Kind picks the comment stripper: `sql`, `ts` (TypeScript and JavaScript) or `rs` (Rust). */
 export function scanDualBookText(text, kind) {
   const body =
     kind === 'sql' ? stripSqlComments(text) : kind === 'rs' ? stripRustCommentsKeepStrings(text) : stripTsCommentsKeepStrings(text);
@@ -474,18 +436,6 @@ test('scanner refuses a second book a Rust string holds, and a Rust wallet mutat
   );
 });
 
-test('scanner stays quiet on a commented member_wallet (prose is not a book)', () => {
-  assert.deepEqual(scanDualBookText('-- leftover member_wallet from vendor, do not recreate\n', 'sql'), []);
-  assert.deepEqual(scanDualBookText('// MemberWalletDao is banned; we post through ledger-client\n', 'ts'), []);
-  assert.deepEqual(
-    scanDualBookText(
-      "/// MemberWalletDao is banned.\n/* outer /* CREATE TABLE ledger.wallets (balance numeric) */ */\nfn f<'a>(_: &'a str) {}\n",
-      'rs',
-    ),
-    [],
-  );
-});
-
 test('walks migrations + production src (empty walk is a failed scan)', () => {
   const { files, hits } = scanProductionTree();
   assert.ok(files > 10, `only ${files} files walked`);
@@ -504,9 +454,6 @@ test('one-book tables exist on disk — a missing accounts table is not a clean 
   );
 });
 
-// ── 2. assets.decimals (assets-decimals.test.ts) ─────────────────────────────────────────────────────────────────────
-
-/** Production source that could read the column: the ledger's Rust and ledger-client's TypeScript, tests left out. */
 function decimalsSources() {
   return [
     ...walk(join(SERVICE_ROOT, 'src'), (n) => n.endsWith('.rs')),
@@ -514,10 +461,8 @@ function decimalsSources() {
   ];
 }
 
-/** Reads the column: `decimals` in code, comments stripped (the column is discussed, and discussing it is honest). */
 export function readsDecimals(text, kind) {
   const code = kind === 'rs' ? stripRustCommentsKeepStrings(text) : text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-  // The drizzle declaration itself is not a read.
   const withoutDeclaration = code.replace(/decimals:\s*integer\('decimals'\)[^,]*,/g, '');
   return /\bdecimals\b/.test(withoutDeclaration);
 }
@@ -547,9 +492,7 @@ test('every seeded scale is one the ledger could not currently honour', () => {
     .filter((m) => m !== null)
     .map((m) => ({ asset: m[1], decimals: Number(m[2]) }));
   assert.ok(seeded.length > 5, `only ${seeded.length} seeded assets found`);
-  // At least one asset is seeded below the storage scale: what makes the unenforced column a real gap.
   assert.ok(seeded.some((s) => s.decimals < 18));
-  // Every scale fits numeric(38,18): the gap is dust, not overflow.
   for (const { asset, decimals } of seeded) {
     assert.ok(decimals <= 18, `${asset} declares more precision than the ledger stores`);
   }

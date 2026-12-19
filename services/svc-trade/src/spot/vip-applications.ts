@@ -1,35 +1,13 @@
-/**
- * VIP applications (SP-fees-vip-04, J-cex-spot-10 #7): a person asks for a VIP tier with a proof of their status
- * elsewhere (a statement from another venue, say), and compliance reviews it.
- *
- * What the owner sets, in the fee schedule's `tierProgram.application`: the proof file types accepted and the largest
- * file. No programme, or none of these rules, refuses every application (`vip.application_unset`): this file names no
- * type and no size. Only types this service can recognise from the file's own bytes may be named, so a file sent as a
- * PDF that is not one is refused as the type it is not.
- *
- * The proof is encrypted before it reaches the database with a key from the environment (`TRADE_VIP_PROOF_KEY`, 32 bytes
- * as base64 or 64 hex characters); without it every application refuses (`vip.proof_key_unset`). The person's reads
- * show metadata only. One application is open (pending) per person at a time. A request is keyed by the person's own
- * request id (`vip-application:<userId>:<requestId>`): the same request again answers the application it made, and the
- * same id with a different file refuses. Not money: an application moves nothing.
- */
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 
-export const VIP_PROOF_KEY_ENV = 'TRADE_VIP_PROOF_KEY';
-
-/** The largest proof the owner may allow: the route reads at most this, base64-encoded, in one body. */
 export const VIP_PROOF_MAX_BYTES_CEILING = 5 * 1024 * 1024;
 
-/** The owner's rules for applications, from the fee schedule's tier programme. */
 export interface VipApplicationRules {
-  /** Accepted proof types, lower case, each one this service recognises from the file's bytes. */
   readonly proofTypes: readonly string[];
-  /** The largest proof file, in bytes. */
   readonly maxBytes: number;
 }
 
-/** The proof types this service can tell from a file's first bytes. The owner chooses among these. */
 export const RECOGNISED_PROOF_TYPES: Readonly<Record<string, (bytes: Buffer) => boolean>> = {
   'application/pdf': (b) => b.subarray(0, 5).toString('latin1') === '%PDF-',
   'image/png': (b) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
@@ -59,7 +37,6 @@ export class VipError extends Error {
   }
 }
 
-/** HTTP status of each refusal: a rule the owner or operator has not set is 503, a request the person can fix is 4xx. */
 export const VIP_ERROR_STATUS: Readonly<Record<VipErrorCode, number>> = {
   'vip.application_unset': 503,
   'vip.proof_key_unset': 503,
@@ -73,7 +50,6 @@ export const VIP_ERROR_STATUS: Readonly<Record<VipErrorCode, number>> = {
   'vip.request_reused': 409,
 };
 
-/** A 32-byte AES key from the environment, or null when blank or malformed. No improvised key. */
 export function parseVipProofKey(raw: string | undefined | null): Buffer | null {
   const trimmed = raw?.trim();
   if (!trimmed) return null;
@@ -81,8 +57,7 @@ export function parseVipProofKey(raw: string | undefined | null): Buffer | null 
   return buf.length === 32 ? buf : null;
 }
 
-/** The ciphertext is bound to its application and contents: moved to another row, it fails to open. */
-export const proofAad = (applicationId: string, sha256: string): Buffer => Buffer.from(`vip-proof:${applicationId}:${sha256}`);
+const proofAad = (applicationId: string, sha256: string): Buffer => Buffer.from(`vip-proof:${applicationId}:${sha256}`);
 
 function encrypt(key: Buffer, plaintext: Buffer, additional: Buffer): { ciphertext: Buffer; nonce: Buffer } {
   const nonce = randomBytes(12);
@@ -92,7 +67,6 @@ function encrypt(key: Buffer, plaintext: Buffer, additional: Buffer): { cipherte
   return { ciphertext: Buffer.concat([body, cipher.getAuthTag()]), nonce };
 }
 
-/** Open a kept proof: the AAD binds it to its row and contents, and the plaintext must hash to the kept SHA-256. */
 export function openProof(key: Buffer, row: { id: string; sha256: string; ciphertext: Buffer; nonce: Buffer }): Buffer {
   if (row.ciphertext.length < 16) throw new Error('vip proof is shorter than its tag');
   const tag = row.ciphertext.subarray(row.ciphertext.length - 16);
@@ -106,7 +80,6 @@ export function openProof(key: Buffer, row: { id: string; sha256: string; cipher
 
 export type VipApplicationStatus = 'pending' | 'approved' | 'approved_no_trial' | 'rejected';
 
-/** An application as its owner reads it: metadata, never the file. */
 export interface VipApplicationView {
   readonly id: string;
   readonly requestId: string;
@@ -154,12 +127,9 @@ export function toView(row: ApplicationRow): VipApplicationView {
 }
 
 const REQUEST_ID = /^[A-Za-z0-9._:-]{8,64}$/;
-/** Control characters, and the direction overrides that could make a name read as another to a reviewer. */
 const NAME_UNSAFE = /[\u0000-\u001f\u007f/\\\u202a-\u202e\u2066-\u2069]/;
-/** A note may break lines; any other control character or direction override refuses. */
 const NOTE_UNSAFE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/;
 
-/** Canonical base64 only: a lenient decode would keep different bytes than the person sent. */
 function decodeProof(base64: string): Buffer {
   const bytes = Buffer.from(base64, 'base64');
   if (bytes.toString('base64') !== base64) throw new VipError('The file is not valid base64', 'vip.file_invalid');
@@ -176,7 +146,6 @@ export interface VipApplicationInput {
 
 const noteOf = (input: VipApplicationInput): string | null => (input.note == null ? null : input.note.trim() || null);
 
-/** Whether a kept application is the one this input asks for: the same bytes, type, name and note. */
 function sameRequest(row: ApplicationRow, input: VipApplicationInput, sha256: string): boolean {
   return (
     row.proof_sha256 === sha256 &&
@@ -186,8 +155,7 @@ function sameRequest(row: ApplicationRow, input: VipApplicationInput, sha256: st
   );
 }
 
-/** The checks that need no database, in the order a person can fix them. Returns the bytes and their type. */
-export function checkProof(
+function checkProof(
   rules: VipApplicationRules | null,
   key: Buffer | null,
   input: VipApplicationInput,
@@ -231,16 +199,10 @@ export class VipApplicationStore {
     private readonly key: Buffer | null,
   ) {}
 
-  /** False without a usable proof key: every application would refuse `vip.proof_key_unset`, so reads say so first. */
   get keyed(): boolean {
     return this.key !== null;
   }
 
-  /**
-   * Keep one application. The same request again answers the application it made, even after the owner's rules
-   * change; the same request id with another file, name or note refuses; a second while one is pending refuses. Under
-   * a lock per person, so two requests at once cannot both open one.
-   */
   async submit(
     userId: string,
     rules: VipApplicationRules | null,
@@ -248,7 +210,6 @@ export class VipApplicationStore {
     input: VipApplicationInput,
   ): Promise<{ application: VipApplicationView; created: boolean }> {
     const requestKey = `vip-application:${userId}:${input.requestId}`;
-    // A retry of a request already kept is answered before the rules: they may have changed since it was kept.
     if (REQUEST_ID.test(input.requestId)) {
       const replay = await this.replayOf(this.sql, requestKey, input);
       if (replay) return { application: replay, created: false };
@@ -263,8 +224,6 @@ export class VipApplicationStore {
         SELECT id FROM trade.vip_applications WHERE user_id = ${userId} AND status = 'pending' LIMIT 1
       `;
       if (open) throw new VipError('An application is already waiting for review', 'vip.application_open', { applicationId: open.id });
-      // The row id, not a key: the request is keyed by `request_key`. It is known before the insert so the ciphertext
-      // can be bound to it.
       const id = randomUUID();
       const { ciphertext, nonce } = encrypt(key, proof.bytes, proofAad(id, proof.sha256));
       const [row] = await tx<ApplicationRow[]>`
@@ -285,7 +244,6 @@ export class VipApplicationStore {
     })) as { application: VipApplicationView; created: boolean };
   }
 
-  /** The application this request already made, or null; the same request id for anything else refuses. */
   private async replayOf(sql: Sql | TransactionSql, requestKey: string, input: VipApplicationInput): Promise<VipApplicationView | null> {
     const [same] = await sql<ApplicationRow[]>`
       SELECT ${sql.unsafe(VIEW_COLUMNS)} FROM trade.vip_applications WHERE request_key = ${requestKey}
@@ -299,7 +257,6 @@ export class VipApplicationStore {
     return toView(same);
   }
 
-  /** The person's own applications, newest first, metadata only. */
   async listOwn(userId: string, limit = 20): Promise<VipApplicationView[]> {
     const rows = await this.sql<ApplicationRow[]>`
       SELECT ${this.sql.unsafe(VIEW_COLUMNS)} FROM trade.vip_applications

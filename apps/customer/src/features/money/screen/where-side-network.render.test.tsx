@@ -1,41 +1,39 @@
 import { Window } from 'happy-dom';
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
-
-// A made INTAFACED wallet can connect on another network than the venue signs on. Money's own-wallet panel then offers
-// Switch network (as the one WalletBar does); otherwise nothing switches it and the desk never offers a session.
-const state = vi.hoisted(() => ({ guard: null as null | { ok: boolean; observed?: number; configured: number } }));
-
-vi.mock('../../session', () => ({ useSession: () => ({ api: { call: async () => null }, userId: 'u-1' }) }));
-vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' } }) }));
-vi.mock('../../protocol', async (original) => {
-  const real = await original<typeof import('../../protocol')>();
-  return {
-    ...real,
-    WalletAccountLink: () => null,
-    useWallet: () => ({
-      status: 'connected',
-      address: '0x00000000000000000000000000000000000000aa',
-      chainId: state.guard?.observed ?? 421614,
-      guard: state.guard,
-      connected: { info: { name: 'INTAFACED wallet (TEST)', uuid: 'w' } },
-      wallets: [],
-      problem: null,
-      connect: async () => {},
-      disconnect: () => {},
-      switchNetwork: async () => {},
-    }),
-  };
-});
-
+import { describe, expect, it } from 'vitest';
+import { TestResourceProvider } from '../../../shared/resource';
+import { TestSessionProvider } from '../../session';
+import { TestWalletProvider } from '../../protocol';
 import { WhereSide } from './WhereSide';
 import { whereCopy } from './where-it-sits-copy';
 
+const state = { guard: null as null | { ok: boolean; observed?: number; configured: number } };
+const resourceOverride = () => ({ resource: { status: 'loading' as const }, reload: () => undefined });
 const OWNER = '0x00000000000000000000000000000000000000aa';
 
 function Side() {
   const { t } = whereCopy.useCopy();
-  return <WhereSide owner={OWNER} deposits={{ status: 'loading' }} t={t} />;
+  const wallet = {
+    status: 'connected' as const,
+    address: OWNER,
+    chainId: state.guard?.observed ?? 421614,
+    guard: state.guard,
+    connected: { info: { name: 'INTAFACED wallet (TEST)', uuid: 'w' } },
+    wallets: [],
+    problem: null,
+    connect: async () => {},
+    disconnect: () => {},
+    switchNetwork: async () => {},
+  };
+  return (
+    <TestSessionProvider value={{ api: { call: async () => null }, userId: 'u-1' }}>
+      <TestResourceProvider value={resourceOverride}>
+        <TestWalletProvider value={wallet as never}>
+          <WhereSide owner={OWNER} deposits={{ status: 'loading' }} withdrawals={{ data: null, failure: null }} t={t} />
+        </TestWalletProvider>
+      </TestResourceProvider>
+    </TestSessionProvider>
+  );
 }
 
 function walletPanel() {

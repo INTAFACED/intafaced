@@ -19,17 +19,9 @@ import { ACADEMY_SUBMIT_COURSE_PAYMENT } from '@intafaced/contracts/academy-subm
 type Failure = Extract<ApiResult<never>, { ok: false }>;
 type View = AcademyCoursePurchaseView;
 
-/** States the page keeps reading until they settle: the chain or the ledger still has to answer. */
 const MOVING = new Set(['submitted', 'confirmed', 'refunding']);
 const POLL_MS = 2_000;
 
-/**
- * Buying a paid course's certificate track (J-academy-07, AC-commerce-01), signed in. The price and the track difference,
- * Buy from the person's own wallet, and Pay by card (off with no card partner). The wallet is asked to sign one transfer
- * to INTAFACED only when Academy's answer to Buy carries the request; a second press or a lost reply re-reads the stored
- * purchase and never asks again. What shows is always the stored purchase, read again until the chain and the ledger
- * have answered. Its own wallet connection, restored from the one the person made in Wallet.
- */
 export function AcademyCoursePurchase({ slug, onSettled }: { slug: string; onSettled?: () => void }) {
   return (
     <WalletProvider scope="academy-purchase">
@@ -51,10 +43,6 @@ function PurchasePanel({ slug, onSettled }: { slug: string; onSettled?: (() => v
   const api = useApi();
   const wallet = useWallet();
   const { t } = copy.useCopy();
-  // Keep reading while the chain or the ledger has yet to answer; tell the page once access changed. The state seen last
-  // is kept even while it moves, so a purchase first seen moving (a refund already sending) still tells the page when it
-  // settles. The first read of a purchase tells the page too: reading it moves it on the service (a refund it finds
-  // confirmed ends access there), so the page's own reads sent beside it may be from before.
   const seenState = useRef<string | null>(null);
   const read = useResource(
     (signal) =>
@@ -102,7 +90,6 @@ function PurchasePanel({ slug, onSettled }: { slug: string; onSettled?: (() => v
       }
       const request = answer.data.request;
       const key = answer.data.purchase?.key;
-      // No request: the intent was already open or recorded, so the wallet is not asked again.
       if (!request || !key) return;
       const signed = await wallet.sign({ kind: 'transaction', to: request.to, data: request.data, value: '0x0' });
       if (signed.status === 'sent') {
@@ -112,7 +99,6 @@ function PurchasePanel({ slug, onSettled }: { slug: string; onSettled?: (() => v
         await api.call(ACADEMY_ABANDON_COURSE_PURCHASE, { key });
         setNote(t('rejected'));
       } else {
-        // Not known whether it went out: Academy reads the chain for it, and the wallet is not asked again.
         setNote(t('walletFailed', { message: signed.status === 'failed' ? signed.message : signed.status }));
       }
     } finally {
@@ -217,7 +203,6 @@ function Hash({ label, hash }: { label: string; hash: string | null }) {
   );
 }
 
-/** The stored purchase in words: where its payment is, whether access is granted, and a refund with its reason. */
 function PurchaseState({ view }: { view: View }) {
   const { t } = copy.useCopy();
   const purchase = view.purchase!;

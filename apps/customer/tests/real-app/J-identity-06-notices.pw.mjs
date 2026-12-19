@@ -2,6 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import { mailedCodes, mailedLines, nextMailedCode, signUpInBrowser } from './stack.mjs';
+import { openSecurity } from './security-room.mjs';
 
 // J-identity-06 #7, in the running app (docs/roadmap/journeys.json): I open Notifications and see a "new device
 // sign-in" notice and a "password changed" notice, each sent once, and the email still goes while text messages are
@@ -15,6 +16,11 @@ function person(prefix) {
 }
 
 const newDeviceMails = (email) => mailedLines(email, 'factor-changed').filter((line) => line.includes(' change=new_device'));
+// Every mail that tells of the password change: its own notice, and any factor-changed mail naming it.
+const passwordMails = (email) => [
+  ...mailedLines(email, 'password-changed'),
+  ...mailedLines(email, 'factor-changed').filter((line) => /\schange=password_changed(\s|$)/.test(line)),
+];
 
 test(`${J} #7 Notifications holds a "new device sign-in" notice and a "password changed" notice, each sent once; the email still goes when text messages are off`, async ({
   browser,
@@ -48,6 +54,7 @@ test(`${J} #7 Notifications holds a "new device sign-in" notice and a "password 
   // The password changes in Security, on the first browser.
   const next = `TEST-${randomBytes(9).toString('base64url')}-7n`;
   await page.goto('/uc/safe');
+  await openSecurity(page, 'password');
   const password = page.getByTestId('security__password');
   await password.getByLabel('Current password').fill(who.password);
   await password.getByLabel('New password', { exact: true }).fill(next);
@@ -77,6 +84,7 @@ test(`${J} #7 Notifications holds a "new device sign-in" notice and a "password 
   await expect(titled('Password changed')).toHaveCount(1);
   expect(newDeviceMails(who.email)).toHaveLength(1);
   expect(mailedLines(who.email, 'password-changed')).toHaveLength(1);
+  expect(passwordMails(who.email), 'the password change is mailed once, not again as a factor change').toHaveLength(1);
 
   // Text messages are off on this platform, and the security notices went by email all the same (above).
   await page.goto('/notifications?view=settings');

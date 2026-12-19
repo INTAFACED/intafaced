@@ -9,16 +9,9 @@ import {
 
 const UNAVAILABLE: BankSendDestinationResult = { state: 'unavailable', code: 'bank.send_destination_unavailable' };
 
-/**
- * svc-pay's client for svc-bank's `ramps.destinations.sendable`. One bounded request, signed over its body: with svc-pay's own
- * key once it has one (`s2s`, so a svc-bank in `keypair` mode accepts it), else with the shared service secret. A missing or
- * malformed URL, a secret under 32 characters, an input that does not parse, a non-2xx reply, a reply that does not parse, a
- * timeout and a thrown fetch all answer `unavailable`: an address is never assumed ready.
- */
 export function createBankSendDestinationClient(options: {
   bankUrl?: string;
   secret?: string;
-  /** svc-pay's signing key and S2S mode. Absent leaves the call on the shared secret alone. */
   s2s?: ServiceCallSignerOptions['s2s'];
   fetcher?: typeof fetch;
   timeoutMs?: number;
@@ -28,9 +21,7 @@ export function createBankSendDestinationClient(options: {
     const url = new URL(options.bankUrl ?? '');
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error();
     endpoint = `${url.href.replace(/\/$/, '')}/trpc/${BANK_SEND_DESTINATION_PROCEDURE}`;
-  } catch {
-    /* Missing or invalid transport cannot say an address is ready. */
-  }
+  } catch {}
   return {
     async check(raw) {
       if (endpoint === null || !options.secret || options.secret.length < 32) return UNAVAILABLE;

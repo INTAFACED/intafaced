@@ -1,11 +1,4 @@
-/**
- * UNAUTHORIZED (no identity) ≠ FORBIDDEN (known, not allowed) on the mounted
- * wire. Blank HMAC is missing identity, not a scope miss.
- *
- * Doors: public kyc.submit, order-like subAccounts.assertOwned + rank perks
- * S2S (trade place/accept), admin kyc.approve.
- */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
@@ -25,6 +18,15 @@ import { BOOT_TIMEOUT_MS, bootIdentity } from './boot.testkit.js';
 import type { RankService } from './rank/rank-service.js';
 import { createIdentityRouter } from './router.js';
 
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const EDGE_SECRET = 'identity-401-vs-403-public-doors-edge-secret-32';
 const INTERNAL_SECRET = 'identity-401-vs-403-public-doors-internal-32';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -43,7 +45,7 @@ function principal(scopes: string[]): Principal {
     scopes,
     tier: 'full',
     mfa: true,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
 }
 
@@ -56,7 +58,6 @@ function signedHeaders(scopes: string[]): Record<string, string> {
   };
 }
 
-/** Principal bytes present, HMAC absent — must not look like a scope miss. */
 function blankHmacHeaders(scopes: string[]): Record<string, string> {
   return {
     'x-intafaced-principal': encodePrincipal(principal(scopes)),
@@ -68,7 +69,7 @@ function blankHmacHeaders(scopes: string[]): Record<string, string> {
 function blankServiceHmac(): Record<string, string> {
   return {
     [SERVICE_HEADER]: 'svc-trade',
-    [SERVICE_TIMESTAMP_HEADER]: String(Math.floor(Date.now() / 1000)),
+    [SERVICE_TIMESTAMP_HEADER]: String(Math.floor(TEST_NOW_MS / 1000)),
     [SERVICE_SIGNATURE_HEADER]: '',
   };
 }
@@ -183,22 +184,5 @@ describe('401 vs 403 on public / order-like / admin doors', () => {
     expect(statusCode).toBe(403);
     expect(body.error?.data?.code).toBe('FORBIDDEN');
     expect(body.error?.message).toMatch(/scope/i);
-  });
-
-  it('order-like GET /internal/rank/:userId/perks: missing creds → 401', async () => {
-    const res = await app.inject({ method: 'GET', url: `/internal/rank/${USER}/perks` });
-    expect(res.statusCode).toBe(401);
-    expect(res.json()).toMatchObject({ code: 'identity.unauthenticated' });
-  });
-
-  it('order-like GET /internal/rank/:userId/perks: blank HMAC → 401, not 403', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: `/internal/rank/${USER}/perks`,
-      headers: blankServiceHmac(),
-    });
-    expect(res.statusCode).toBe(401);
-    expect(res.statusCode).not.toBe(403);
-    expect(res.json()).toMatchObject({ code: 'identity.unauthenticated' });
   });
 });

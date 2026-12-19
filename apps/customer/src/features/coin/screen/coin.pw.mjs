@@ -3,8 +3,19 @@ import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock } from './coin.mock.mjs';
-import { venueChartCandles, venueChartMarkets, venueMarketStates, venueTickers, wireTicker } from './coin.fixtures.mjs';
-import { refusal } from '../../../screens/trade/buy/trade.mock.mjs';
+import {
+  fills,
+  venueChartCandles,
+  venueChartMarkets,
+  venueBalances,
+  venueFills,
+  venueMarketStates,
+  venuePositions,
+  venueTickers,
+  venueWallets,
+  wireTicker,
+} from './coin.fixtures.mjs';
+import { refusal } from '../../../shared/trade.mock.mjs';
 
 const shots = process.env.COIN_SHOTS ?? join(tmpdir(), 'intafaced-coin-shots');
 mkdirSync(shots, { recursive: true });
@@ -12,8 +23,6 @@ const PREFERENCES_KEY = 'intafaced.customer.view.v1';
 
 const forbidden = /unavailable|not connected|restricted|fixture|lifecycle|undefined|NaN|\[object|ledger|room\b/i;
 
-// A short wait lets the chart and tooltips settle, so the picture shows the final state. Every state is taken at both
-// sizes the spec names: 1440x900 and 1280x800.
 const shot = async (page, name) => {
   for (const [width, height] of [
     [1440, 900],
@@ -31,67 +40,64 @@ const open = async (page, path = '/coin/BTC') => {
 };
 const ready = async (page) => {
   await expect(page.getByTestId('price')).toBeVisible();
-  await expect(page.getByTestId('coin-chart').locator('canvas').first()).toBeAttached();
+  await expect(page.getByTestId('coin-chart').locator('[data-chart]').first()).toBeAttached();
 };
-const pro = (page) => page.addInitScript((key) => localStorage.setItem(key, JSON.stringify({ layoutMode: 'pro' })), PREFERENCES_KEY);
 const box = async (locator) => await locator.first().boundingBox();
-/** A kit size role as pixels in this room: a probe drawn at that block size inside the coin room, then removed. */
 const tokenPx = (page, token) =>
   page.evaluate((name) => {
     const probe = document.createElement('div');
     probe.style.blockSize = `var(${name})`;
-    (document.querySelector('[data-testid="if-coin"]') ?? document.querySelector('[data-look]')).append(probe);
+    (document.querySelector('[data-testid="if-coin"] [data-system="app"]') ?? document.querySelector('[data-look]')).append(probe);
     const height = probe.getBoundingClientRect().height;
     probe.remove();
     if (!(height > 0)) throw new Error(`${name} is not set on this page`);
     return height;
   }, token);
-/**
- * The monitor template's two columns as the kit lays them out at this width (templates.css, .lt-grid-main-side: 2fr / 1fr
- * with the grid's column gap), and the content width of the region each part sits in (the chart region in the main column,
- * the related region in the side one), read from the page so the expected sizes are the kit's, not typed.
- */
 const columns = (page) =>
   page
     .getByTestId('if-coin')
-    .locator('.lt-grid-main-side')
+    .locator('.app-grid')
     .first()
     .evaluate((grid) => {
-      const inner = (node) => {
-        const css = getComputedStyle(node);
-        return node.clientWidth - parseFloat(css.paddingInlineStart) - parseFloat(css.paddingInlineEnd);
-      };
-      const rect = (selector) => grid.querySelector(selector).getBoundingClientRect();
       const gap = parseFloat(getComputedStyle(grid).columnGap);
+      const column = (grid.getBoundingClientRect().width - gap * 11) / 12;
+      const scope = grid.closest('[data-system="app"]');
+      const css = getComputedStyle(scope);
       return {
         gap,
-        mainCol: ((inner(grid) - gap) * 2) / 3,
-        sideCol: (inner(grid) - gap) / 3,
-        mainBox: rect(':scope > .lt-col-main'),
-        sideBox: rect(':scope > .lt-col-side'),
-        main: inner(grid.querySelector('[data-region="chart"]')),
-        side: inner(grid.querySelector('[data-region="related"]')),
+        width: grid.getBoundingClientRect().width,
+        room: scope.clientWidth - parseFloat(css.paddingInlineStart) - parseFloat(css.paddingInlineEnd),
+        mainCol: column * 8 + gap * 7,
+        sideCol: column * 4 + gap * 3,
+        mainBox: grid.querySelector(':scope > .app-c8').getBoundingClientRect(),
+        sideBox: grid.querySelector(':scope > .app-c4').getBoundingClientRect(),
       };
     });
 const texts = (locator) => locator.evaluateAll((nodes) => nodes.map((node) => node.textContent.trim()));
-/** "$67,812.40": the hero figure's accessible name. */
 const priceText = (page) =>
   page.getByTestId('price').evaluate((node) => node.querySelector('[role="img"]')?.getAttribute('aria-label') ?? node.textContent.trim());
 const expectPrice = (page, text) => expect.poll(() => priceText(page).catch(() => null), { timeout: 7000 }).toBe(text);
+const pickQuote = async (page, quote) => {
+  await page.getByTestId('coin-details-open').click();
+  await page.getByTestId('coin-details').getByTestId('quote-pill').locator('select').selectOption(quote);
+  await page
+    .getByRole('dialog', { name: /details$/ })
+    .getByRole('button', { name: 'Close' })
+    .click();
+};
 const noForbidden = async (page) => expect(await page.getByTestId('if-coin').innerText()).not.toMatch(forbidden);
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.clear());
 });
 
-test('Simple, loaded, 1440x900: grid, header, chart, range pills, stats, holding, about, activity', async ({ page }) => {
+test('loaded, 1440x900: the drawn page: the hero with its keys, the day and the chart; position, about and also moving beside it; activity under it', async ({
+  page,
+}) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  // The real top bar asks for notifications, which this page's test does not mock (Home's harness leaves it unmocked too).
   const notify = (url) => url.includes('/api/notify/');
   page.on('console', (message) => message.type() === 'error' && !/404 \(Not Found\)/.test(message.text()) && errors.push(message.text()));
-  // The venue door's market and ticker reads answer the door's typed 404 (trade.user_venue_off), as with no venue; any
-  // other 404 is a call nothing answers.
   const venueOff = (url) => /\/api\/v1\/venue\/(market-states|tickers)(\?|$)/.test(new URL(url).pathname + '?');
   page.on(
     'response',
@@ -101,289 +107,229 @@ test('Simple, loaded, 1440x900: grid, header, chart, range pills, stats, holding
   await open(page);
   await ready(page);
 
-  // Coin bar: the kit's room bar, one dense row high (--lit-row-h, 48 in this room), name over ticker, star, About anchor.
-  expect(Math.round((await box(page.getByTestId('coin-bar'))).height)).toBe(Math.round(await tokenPx(page, '--lit-row-h')));
-  await expect(page.getByTestId('coin-name')).toHaveText('Bitcoin');
-  await expect(page.getByTestId('coin-bar__ticker')).toHaveText('BTC');
-  expect(await texts(page.getByTestId('coin-bar__tabs').locator('button'))).toEqual(['Overview', 'About']);
-  expect(await page.locator('[data-testid="coin-bar"] a[href^="#"], [data-testid="if-coin"] a[href^="#"]').count()).toBe(0);
-
-  // Title row.
+  await expect(page.getByTestId('coin-head').getByTestId('coin-name')).toHaveText('Bitcoin');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bitcoin price');
-  await expect(page.getByTestId('pair')).toHaveText('BTC/USDT');
+  await expect(page.getByTestId('pair')).toHaveText('BTC/USDT, spot');
+  expect(await page.locator('[data-testid="coin-bar"], [data-testid="coin-bar__tabs"], .coin-star').count()).toBe(0);
+  expect(await page.getByRole('button', { name: /watchlist/ }).count()).toBe(0);
+  expect(await page.getByRole('button', { name: 'Recurring buy', exact: true }).count()).toBe(0);
+  expect(await page.locator('[data-testid="if-coin"] a[href^="#"]').count()).toBe(0);
 
-  // Two columns on the kit's monitor template: the room is the page's content width (--if-container-max, 1224),
-  // the main column two parts and the side column one part of the grid less its gap (2fr / 1fr), the price card first
-  // in the main column, the Buy card top-aligned with it in the side column.
-  expect(Math.round((await box(page.getByTestId('if-coin').locator('.lt-room'))).width)).toBe(1224);
   const cols = await columns(page);
-  const left = await box(page.getByTestId('coin-price-card'));
-  const buy = await box(page.getByTestId('buy-card'));
-  const stats = await box(page.getByTestId('coin-stats'));
+  expect(Math.round(cols.width)).toBe(Math.round(Math.min(cols.room, await tokenPx(page, '--app-content-max'))));
+  const hero = await box(page.getByTestId('coin-price-card'));
+  const yours = await box(page.getByTestId('your-coin'));
+  const recent = await box(page.getByTestId('recent'));
   expect(Math.round(cols.mainBox.width)).toBe(Math.round(cols.mainCol));
   expect(Math.round(cols.sideBox.width)).toBe(Math.round(cols.sideCol));
   expect(Math.round(cols.sideBox.x - (cols.mainBox.x + cols.mainBox.width))).toBe(Math.round(cols.gap));
-  expect(Math.round(left.width)).toBe(Math.round(cols.main));
-  expect(Math.round(buy.width)).toBe(Math.round(cols.side));
-  expect(buy.x).toBeGreaterThan(left.x + left.width);
-  expect(Math.round(buy.y)).toBe(Math.round(left.y));
-  expect(Math.round(stats.width)).toBe(Math.round(cols.side));
-  expect(stats.y).toBeGreaterThan(buy.y + buy.height);
-  // The side column's Buy card: "Available …" wraps under the pay-with select instead of running over it, inside the card.
-  const payRowLoc = page
-    .getByTestId('buy-card')
-    .getByTestId('buy-row')
-    .filter({ has: page.getByTestId('available') });
-  const payRow = await box(payRowLoc);
-  const available = await box(page.getByTestId('available'));
-  const payLabel = await box(payRowLoc.getByTestId('buy-row__text'));
-  expect(available.y).toBeGreaterThanOrEqual(payLabel.y + payLabel.height - 1);
-  expect(available.x).toBeGreaterThanOrEqual(payRow.x);
-  expect(available.x + available.width).toBeLessThanOrEqual(payRow.x + payRow.width + 0.5);
+  expect(Math.round(hero.width)).toBe(Math.round(cols.mainCol));
+  expect(Math.round(yours.width)).toBe(Math.round(cols.sideCol));
+  expect(Math.round(yours.y)).toBe(Math.round(hero.y));
+  expect(Math.round(recent.width)).toBe(Math.round(cols.mainCol));
+  expect(recent.y).toBeGreaterThan(hero.y + hero.height);
+  const side = await texts(page.locator('.coin-side > section h2'));
+  expect(side).toEqual(['Your positionLong 5×', 'About Bitcoin', 'Also moving']);
 
-  // Price: the kit's hero figure, at the hero type role (--lit-type-hero-size / --lit-type-hero-line, read from the page),
-  // the live last price from the ticker, dollars.
-  await expectPrice(page, '$67,812.40');
-  const heroType = await page
-    .getByTestId('price')
-    .locator('[data-slot="hero-number"]')
-    .evaluate((node) => {
-      const probe = document.createElement('span');
-      probe.style.fontSize = 'var(--lit-type-hero-size)';
-      probe.style.lineHeight = 'var(--lit-type-hero-line)';
-      node.parentElement.append(probe);
-      const role = getComputedStyle(probe).fontSize + '/' + getComputedStyle(probe).lineHeight;
-      probe.remove();
-      return { figure: getComputedStyle(node).fontSize + '/' + getComputedStyle(node).lineHeight, role };
-    });
+  await expectPrice(page, '67,812.40 USDT');
+  const heroType = await page.getByTestId('price').evaluate((node) => {
+    const probe = document.createElement('span');
+    probe.style.fontSize = 'var(--app-t-hero)';
+    probe.style.lineHeight = 'var(--app-lh-hero)';
+    node.parentElement.append(probe);
+    const role = getComputedStyle(probe).fontSize + '/' + getComputedStyle(probe).lineHeight;
+    probe.remove();
+    return { figure: getComputedStyle(node).fontSize + '/' + getComputedStyle(node).lineHeight, role };
+  });
   expect(heroType.role).toMatch(/^\d+(\.\d+)?px\/\d+(\.\d+)?px$/);
   expect(heroType.figure).toBe(heroType.role);
-  // Change since the range started (first candle open 66,000.00), exact: +$1,812.40 (+2.75%), with the range named.
-  await expect(page.getByTestId('change')).toContainText('+$1,812.40 (+2.75%)');
-  await expect(page.getByTestId('change')).toContainText('Past day');
-  // The up mark is the kit's drawn arrow (ChangeText), not a ▲ glyph.
+  await expect(page.getByTestId('change')).toContainText('1,812.40 (2.75%)');
+  await expect(page.getByTestId('change')).toContainText('past 24 h');
   await expect(page.getByTestId('change').locator('[data-arrow="up"]')).toHaveCount(1);
+  await expect(page.getByTestId('price-label')).toHaveText('Last trade price');
+  await expect(page.getByTestId('price-label')).toHaveClass(/coin-said/);
+  await expect(page.getByTestId('coin-price-card')).not.toContainText(/Last updated/);
+  expect(await page.getByTestId('coin-price-card').getByTestId('quote-pill').count()).toBe(0);
+  expect(await page.getByTestId('updated').count()).toBe(0);
 
-  // Range pills: five, in order, 1D pressed; each loads the candles the spec names.
-  expect(await texts(page.getByTestId('coin-ranges').locator('button'))).toEqual(['1D', '1W', '1M', '6M', '1Y', 'All']);
+  expect(await texts(page.getByTestId('coin-ranges').locator('button'))).toEqual(['1D', '1W', '1M', '3M', '1Y']);
   await expect(page.getByTestId('coin-ranges').locator('button', { hasText: '1D' })).toHaveAttribute('aria-pressed', 'true');
+  expect(Math.round((await box(page.getByTestId('chart-area').locator('[data-chart]'))).height)).toBe(
+    Math.round(await tokenPx(page, '--app-chart-h-l')),
+  );
 
-  // Line chart present, with the attribution the licence asks for, no volume pane (one canvas pair for the pane).
-  // The kit's chart box is 22.5rem tall (templates.css, .lt-chart-box), at the page's root size.
-  const rootSize = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
-  expect(Math.round((await box(page.getByTestId('chart-area'))).height)).toBe(Math.round(22.5 * rootSize));
+  await expect(page.getByTestId('buy-button')).toHaveText('Buy or sell');
+  await expect(page.getByTestId('buy-button')).toHaveAttribute('href', '/trade/buy?asset=BTC');
+  await expect(page.getByTestId('trade-button')).toHaveText('Pro Desk');
+  await expect(page.getByTestId('trade-button')).toHaveAttribute('href', '/trade/spot/BTC-USDT');
 
-  // Footer: last update in the viewer's zone with its offset.
-  await expect(page.getByTestId('updated')).toHaveText(/^Last updated \d{1,2} \w{3} 2026, \d{2}:\d{2} \(UTC\)$/);
+  const strip = page.getByTestId('coin-price-card').getByTestId('coin-stats');
+  expect(await texts(strip.locator('.app-bento__label'))).toEqual(['24 h high', '24 h low', '24 h volume']);
+  await expect(page.getByTestId('stat-high')).toHaveText('68,100.50');
+  await expect(page.getByTestId('stat-low')).toHaveText('65,800.25');
+  await expect(page.getByTestId('stat-volume')).toHaveText('83.7 mn USDT');
+  expect((await box(strip.locator('.app-bento'))).y).toBeLessThan((await box(page.getByTestId('chart-area'))).y);
 
-  // Key stats: rows with dotted-underline terms; high, low, volume from the ticker, balance from the portfolio.
-  await expect(page.getByTestId('stat-high')).toContainText('$68,100.50');
-  await expect(page.getByTestId('stat-low')).toContainText('$65,800.25');
-  await expect(page.getByTestId('stat-volume')).toContainText('1,234.5678');
-  await expect(page.getByTestId('stat-volume')).toContainText('24h volume (BTC)');
-  await expect(page.getByTestId('stat-balance')).toContainText('0.25 BTC');
-  await expect(page.getByTestId('stat-balance')).toContainText('$16,953.10');
-  expect(await page.getByTestId('coin-stats').getByTestId('coin-term').count()).toBe(6);
-  // One kit key-value row: one row high (--lit-row-h, templates.css .lt-kv rows), read from the page.
-  expect(Math.round((await box(page.getByTestId('stat-high'))).height)).toBe(Math.round(await tokenPx(page, '--lit-row-h')));
-  // No supply figure is published for any coin, so market cap says so; the networks are the registry's (J-portfolio-10 #3).
-  await expect(page.getByTestId('stat-market-cap')).toContainText('Market cap');
-  await expect(page.getByTestId('stat-market-cap')).toContainText('not published');
-  await expect(page.getByTestId('coin-network')).toContainText('Bitcoin');
-  await expect(page.getByTestId('coin-stats')).not.toContainText(/rating|rank/i);
+  const position = page.getByTestId('your-coin');
+  await expect(position.getByTestId('coin-h2')).toHaveText('Your positionLong 5×');
+  await expect(position).toContainText('Unrealised P&L');
+  await expect(position).toContainText('+$185.10');
+  await expect(position.getByTestId('coin-yours__value')).toHaveText('$13,685.10');
+  await expect(position.locator('[data-figure="size"]')).toHaveText('0.15 BTC');
+  await expect(position.locator('[data-figure="entry"]')).toHaveText('90,000.00');
 
-  // Your BTC: only because it is held. Amount, value, available, in orders, Send and Convert.
-  const yours = page.getByTestId('your-coin');
-  await expect(yours.getByTestId('coin-h2')).toHaveText('Your BTC');
-  await expect(yours).toContainText('0.25 BTC');
-  await expect(yours).toContainText('$16,953.10');
-  await expect(yours).toContainText('Available');
-  await expect(yours).toContainText('In orders');
-  await expect(yours.locator('a', { hasText: 'Send' })).toHaveAttribute('href', '/pay/send');
-  await expect(yours.locator('a', { hasText: 'Convert' })).toHaveAttribute('href', '/trade/convert?from=BTC');
-  // Your position, from the lot book: 0.25 BTC that cost $15,000.00, so $60,000.00 a coin; worth $16,953.10 now.
-  const position = yours.getByTestId('coin-position');
-  await expect(position.locator('[data-figure="quantity"]')).toContainText('0.25 BTC');
-  await expect(position.locator('[data-figure="average-price"]')).toHaveText('$60,000.00');
-  await expect(position.locator('[data-figure="cost-basis"]')).toHaveText('$15,000.00');
-  await expect(position.locator('[data-figure="result"]')).toHaveText('+$1,953.10');
-
-  // About: plain sentences, no price claim.
   await expect(page.locator('#coin-about h2')).toHaveText('About Bitcoin');
-  expect(await page.locator('#coin-about p').count()).toBe(3);
+  expect(await page.locator('#coin-about p').count()).toBe(1);
 
-  // Recent activity: the newest five BTC fills (no ETH, no IFC), "View all" into Activity.
-  await expect(page.locator('#coin-recent-title')).toHaveText('Recent BTC activity');
-  const rows = page.getByTestId('recent').locator('tbody tr');
-  expect(await rows.count()).toBe(5);
-  const recent = await texts(page.getByTestId('recent').getByTestId('dk-trade-what'));
-  expect(recent).toEqual([
-    'Bought 0.00015 BTC',
-    'Sold 0.0002 BTC',
-    'Bought 0.001 BTC',
-    'Bought 0.0004 BTC', // the BTC/USDC fill
-    'Bought 0.002 BTC',
-  ]);
-  await expect(page.getByTestId('coin-recent__all')).toHaveAttribute('href', '/money/activity?tab=trades&asset=BTC');
+  const movers = page.getByTestId('coin-movers').locator('[data-row="mover"]');
+  await expect(movers.first()).toBeVisible();
+  expect((await texts(movers)).some((row) => /BTC/.test(row))).toBe(false);
+  await expect(movers.first().locator('.app-row__sub')).toHaveText(/^(Ethereum|IFC), spot$/);
+  await expect(movers.first().locator('svg.app-spark')).toHaveCount(1);
 
-  // The Buy card is the real one, compact and locked to this coin.
-  await expect(page.getByTestId('buy-card')).toHaveAttribute('data-compact', 'true');
-  await expect(page.getByTestId('buy-card')).toContainText('Enter an amount');
-  expect(await page.getByTestId('buy-card').locator('[aria-label="Change coin"]').count()).toBe(0);
+  await expect(page.locator('#coin-recent-title')).toHaveText('Your Bitcoin activity');
+  const rows = page.getByTestId('recent').locator('[data-row="fill"]');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('Bought on BTC-PERP');
+  await expect(rows.first()).toContainText('0.15 BTC at 90,000.00');
+  await expect(rows.first()).toContainText('−6.08 USDC');
+  await expect(rows.first()).toContainText('Fee paid');
+  await expect(page.getByTestId('coin-recent__all')).toHaveAttribute('href', '/money/activity?asset=BTC');
+
+  await page.getByTestId('coin-details-open').click();
+  const details = page.getByRole('dialog', { name: 'Bitcoin details' });
+  await expect(details.getByTestId('stat-balance')).toContainText('0.25 BTC');
+  await expect(details.getByTestId('stat-balance')).toContainText('$16,953.10');
+  await expect(details).toContainText('People use it to hold value and to send money to anyone, anywhere, at any hour.');
+  expect(await details.getByTestId('coin-term').count()).toBe(3);
+  await expect(details.getByTestId('stat-market-cap')).toContainText('not published');
+  await expect(details.getByTestId('coin-network')).toContainText('Bitcoin');
+  await expect(details.getByRole('button', { name: 'Recurring buy', exact: true })).toBeVisible();
+  await details.getByRole('button', { name: 'Close' }).click();
+  await expect(details).toHaveCount(0);
 
   await noForbidden(page);
   await shot(page, 'simple-loaded');
   expect(errors, errors.join('\n')).toEqual([]);
 });
 
-test('recent activity: no BTC fill in a short list says none; in a full page of other fills it points to View all instead of claiming none', async ({
-  page,
-}) => {
-  const fill = (index, symbol) => ({
-    id: `x${index}`,
-    order: `order-x${index}`,
-    timestamp: Date.now() - index * 60_000,
-    datetime: new Date(Date.now() - index * 60_000).toISOString(),
-    symbol,
-    type: null,
-    side: 'buy',
-    takerOrMaker: 'taker',
-    price: '2600.00',
-    amount: '0.5',
-    cost: '1300.000000',
-    fee: { cost: '0.00050000', currency: 'ETH', rate: '0.001' },
-  });
-  // A short list (fewer than the 100 the call returns) with no BTC: that is everything, so "none yet" is true.
-  await mock(page, { fills: () => [fill(1, 'ETH/USDT'), fill(2, 'ETH/USDT')] });
+test('the day change holds on a 5-minute edge: the page and its candles keep one clock (#14953)', async ({ page }) => {
+  const edge = Math.ceil(Date.now() / 300_000) * 300_000 + 300_000;
+  await mock(page, {}, { now: edge - 1 });
+  await open(page);
+  await ready(page);
+  await expect(page.getByTestId('change')).toContainText('1,812.40 (2.75%)');
+});
+
+test('your activity: none of this coin says so; a failed read says it failed, never none', async ({ page }) => {
+  const others = { ...venueFills(), value: venueFills().value.filter((fill) => !fill.symbol.startsWith('BTC')) };
+  await mock(page, { venueFills: () => others });
   await open(page, '/coin/BTC');
   await expect(page.getByTestId('coin-recent__empty')).toContainText('No BTC activity yet');
-  // A full page of ETH fills: older BTC fills may exist, so it must not claim none, and View all is offered.
-  await mock(page, { fills: () => Array.from({ length: 100 }, (_, index) => fill(index + 1, 'ETH/USDT')) });
+  await mock(page, { venueFills: 'error' });
+  await open(page, '/coin/BTC');
+  await expect(page.getByTestId('recent')).toContainText('Couldn’t load your trades.');
+  await expect(page.getByTestId('coin-recent__empty')).toHaveCount(0);
+  await expect(page.getByTestId('recent').locator('.app-skel')).toHaveCount(0);
+});
+
+test('your activity with no venue trading wallet: the own desk’s fills of this coin, newest first; a full page of other coins says so, never none (#15529)', async ({
+  page,
+}) => {
+  const noWallet = venueWallets([]);
+  await mock(page, { venueWallets: noWallet });
+  await open(page, '/coin/BTC');
+  const rows = page.getByTestId('recent').locator('[data-row="fill"]');
+  await expect(rows).toHaveCount(5);
+  expect(await rows.evaluateAll((items) => items.map((item) => item.getAttribute('data-fill')))).toEqual(['f1', 'f3', 'f4', 'f5', 'f6']);
+  await expect(rows.first()).toContainText('Bought on BTC/USDT');
+  await expect(rows.first()).toContainText('0.00015 BTC at 67,700.10');
+  await expect(rows.first().locator('.app-row__value')).toHaveText('−<0.000001 BTC');
+  await expect(rows.nth(1)).toContainText('Sold on BTC/USDT');
+  await expect(rows.nth(1).locator('.app-row__value')).toHaveText('−0.01 USDT');
+
+  const eth = fills().find((fill) => fill.symbol === 'ETH/USDT');
+  const page100 = Array.from({ length: 100 }, (_, i) => ({ ...eth, id: `e${i}` }));
+  await mock(page, { venueWallets: noWallet, fills: () => page100 });
   await open(page, '/coin/BTC');
   const empty = page.getByTestId('coin-recent__empty');
   await expect(empty).toContainText('No BTC trades in your latest 100');
-  await expect(empty).not.toContainText('No BTC activity yet');
-  await expect(empty.locator('a')).toHaveText('View all');
-  await expect(empty.locator('a')).toHaveAttribute('href', '/money/activity?tab=all&asset=BTC');
+  await expect(empty).toContainText('Older BTC activity may be under All.');
+  await mock(page, { venueWallets: noWallet, fills: () => page100.slice(0, 3) });
+  await open(page, '/coin/BTC');
+  await expect(page.getByTestId('coin-recent__empty')).toContainText('No BTC activity yet');
 });
 
-test('recent activity on a 390 px phone: each fill stacks, every value under its own label, no figure broken mid-token (#11448)', async ({
-  page,
-}) => {
+test('your activity on a 390 px phone: each fill is one row inside the screen, its fee on its own line', async ({ page }) => {
   await mock(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);
-  const table = page.getByTestId('recent').locator('table');
-  await expect(table.locator('tbody tr')).toHaveCount(5);
-  const read = await table.evaluate((node) => {
-    const heads = [...node.querySelectorAll('thead th')].map((th) => th.textContent.trim());
-    const width = node.getBoundingClientRect().width;
-    const rows = [...node.querySelectorAll('tbody tr')].map((tr) =>
-      [...tr.querySelectorAll('td')].map((td) => ({
-        label: td.getAttribute('data-label'),
-        display: getComputedStyle(td).display,
-        share: td.getBoundingClientRect().width / width,
-      })),
-    );
-    return { heads, width, rows };
-  });
-  expect(read.heads).toEqual(['Time', 'Trade', 'Price', 'Total', 'Fee']);
-  expect(read.width).toBeLessThanOrEqual(390);
-  for (const cells of read.rows) {
-    // Each cell is a labelled line across the row, named by its column, never a narrow table column.
-    expect(cells.map((cell) => cell.label)).toEqual(read.heads);
-    for (const cell of cells) {
-      expect(cell.display).not.toBe('table-cell');
-      expect(cell.share).toBeGreaterThan(0.9);
-    }
-  }
-  // The money reads whole: the first fill's price, total and fee each on their own labelled line, in one piece.
-  const first = table.locator('tbody tr').first();
-  for (const [label, text] of [
-    ['Price', '67,700.10'],
-    ['Total', 'USDT'],
-    ['Fee', '0.00000015 BTC'],
-  ]) {
-    const cell = first.locator(`td[data-label="${label}"]`);
-    await expect(cell).toContainText(text);
-    // The value's own text is no taller than one of its lines: a figure broken mid-token stands two or more lines high.
-    const lines = await cell.evaluate((td) => {
-      const range = document.createRange();
-      range.selectNodeContents(td);
-      return range.getBoundingClientRect().height / parseFloat(getComputedStyle(td).lineHeight);
-    });
-    expect(lines, `${label} on one line`).toBeLessThan(1.5);
-  }
+  const row = page.getByTestId('recent').locator('[data-row="fill"]').first();
+  await expect(row).toContainText('Bought on BTC-PERP');
+  const r = await box(row);
+  expect(r.x).toBeGreaterThanOrEqual(0);
+  expect(r.x + r.width).toBeLessThanOrEqual(390);
+  await expect(row.locator('.app-row__value')).toHaveText('−6.08 USDC');
+  await expect(row.locator('.app-row__note')).toHaveText('Fee paid');
   await page.getByTestId('recent').screenshot({ path: join(shots, 'recent-phone-390.png') });
 });
 
-test('the Buy card on the page is the working one: $10 of BTC reaches the review', async ({ page }) => {
-  const api = await mock(page);
-  await open(page);
-  await ready(page);
-  await page.getByLabel('Amount in USD').fill('10');
-  const review = page.getByRole('button', { name: 'Review buy' });
-  await expect(review).toBeEnabled();
-  await review.click();
-  await expect(page.getByRole('alertdialog')).toContainText('BTC');
-  // The review asks the service once (its order id is `buy:`); the card's live estimate (`est:`, 500 ms after typing,
-  // order-flow.ts useEstimate) may or may not have fired by the click, so it is not counted here.
-  const previews = api.of('preview').map((call) => call.body?.clientOrderId ?? '');
-  expect(previews.filter((id) => id.startsWith('buy:'))).toHaveLength(1);
-  expect(previews.filter((id) => !id.startsWith('buy:') && !id.startsWith('est:'))).toEqual([]);
-  expect(api.of('place').length).toBe(0); // reviewed, not placed: the test never sends an order
-  await shot(page, 'simple-buy-review');
+test('More’s Recurring buy tile (?open=repeat-buy) opens the details with the recurring buy in them', async ({ page }) => {
+  await mock(page);
+  await open(page, '/coin/BTC?open=repeat-buy');
+  await expect(page.getByRole('dialog', { name: 'Bitcoin details' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Recurring buy' })).toBeVisible();
 });
 
-test('the coin bar stays under the top bar when the page scrolls, and About scrolls to its section', async ({ page }) => {
+test('Buy or sell opens the trade sheet for this coin', async ({ page }) => {
   await mock(page);
   await open(page);
   await ready(page);
-  await page.mouse.wheel(0, 700);
-  await page.waitForTimeout(300);
-  // The room bar sticks at the top bar's measured bottom (--a11y-obscured-top); this bare harness does not measure the
-  // top bar, so the bar sits at the kit's top-bar token, read from the page rather than typed.
-  const topBar = await page.evaluate(() => {
-    const probe = document.createElement('div');
-    probe.style.blockSize = 'var(--a11y-obscured-top, var(--lit-topbar-h))';
-    document.querySelector('[data-look]')?.append(probe);
-    const height = probe.getBoundingClientRect().height;
-    probe.remove();
-    return height;
-  });
-  expect(Math.round((await box(page.getByTestId('coin-bar'))).y)).toBe(Math.round(topBar));
-  await page.getByTestId('coin-bar__tabs').locator('button', { hasText: 'About' }).click();
-  await expect(page.getByTestId('coin-bar__tabs').locator('button', { hasText: 'About' })).toHaveAttribute('aria-pressed', 'true');
-  await shot(page, 'simple-scrolled-about');
-  await page.getByTestId('coin-bar__tabs').locator('button', { hasText: 'Overview' }).click();
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(5);
+  await page.getByTestId('buy-button').click();
+  await expect(page).toHaveURL(/\/trade\/buy\?asset=BTC$/);
+});
+
+test('the menu lights Home; on a phone the bar holds Back beside the search field', async ({ page }) => {
+  await mock(page);
+  await open(page);
+  await ready(page);
+  await expect(page.locator('header.app-topbar-l [aria-current="page"]')).toHaveText('Home');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const bar = page.locator('header.app-topbar-p');
+  await expect(bar.getByRole('link', { name: 'Back to Home' })).toHaveAttribute('href', '/home');
+  await expect(
+    bar
+      .getByRole('button', { name: /Search/ })
+      .or(bar.locator('.app-search, [role="search"], input'))
+      .first(),
+  ).toBeVisible();
+  await expect(page.locator('.app-tabbar [aria-current="page"]')).toContainText('Home');
+  await page.screenshot({ path: join(shots, 'phone-bar-390.png') });
 });
 
 test('scrubbing the chart writes the hovered price into the header, leaving restores the live one', async ({ page }) => {
-  // The crosshair's time label draws on a kit colour; one the chart library can't parse throws in the page.
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await mock(page);
   await open(page);
   await ready(page);
-  await expectPrice(page, '$67,812.40');
+  await expectPrice(page, '67,812.40 USDT');
   const host = await box(page.getByTestId('coin-chart__host'));
   await page.mouse.move(host.x + 80, host.y + host.height / 2);
   await page.mouse.move(host.x + 90, host.y + host.height / 2, { steps: 4 });
   const scrub = page.getByTestId('scrub-price');
   await expect(scrub).toBeVisible();
-  const scrubbed = await scrub.innerText();
-  expect(scrubbed).toMatch(/^\$[\d,]+\.\d{2}$/);
-  expect(scrubbed).not.toBe('$67,812.40');
-  // The change line follows the hovered candle and names its time instead of the range.
-  await expect(page.getByTestId('change')).toContainText(/\d{1,2} \w{3}, \d{2}:\d{2}/);
-  await expect(page.getByTestId('change')).not.toContainText('Past day');
+  const scrubbed = await scrub.locator('[role="img"]').getAttribute('aria-label');
+  expect(scrubbed).toMatch(/^[\d,]+\.\d{2} USDT$/);
+  expect(scrubbed).not.toBe('67,812.40 USDT');
+  await expect(page.getByTestId('change')).toContainText(/(?:Today|Yesterday|\d{1,2} [A-Z][a-z]{2}(?: \d{4})?), \d{2}:\d{2}/);
+  await expect(page.getByTestId('change')).not.toContainText('past 24 h');
   await page.waitForTimeout(150);
   await shot(page, 'simple-scrubbing');
   await page.mouse.move(host.x + host.width / 2, 10);
   await expect(page.getByTestId('scrub-price')).toHaveCount(0);
-  await expectPrice(page, '$67,812.40');
-  await expect(page.getByTestId('change')).toContainText('Past day');
+  await expectPrice(page, '67,812.40 USDT');
+  await expect(page.getByTestId('change')).toContainText('past 24 h');
   expect(errors).toEqual([]);
 });
 
@@ -398,95 +344,75 @@ test('range pills are a ToggleGroup: arrow keys move between them, Enter picks, 
   await page.keyboard.press('Enter');
   await expect(pill('1W')).toHaveAttribute('aria-pressed', 'true');
   await expect(pill('1D')).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.getByTestId('change')).toContainText('Past week');
+  await expect(page.getByTestId('change')).toContainText('past week');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('change')).toContainText('Past month');
-  await pill('6M').click();
-  await expect(page.getByTestId('change')).toContainText('Past six months');
+  await expect(page.getByTestId('change')).toContainText('past month');
+  await pill('3M').click();
+  await expect(page.getByTestId('change')).toContainText('past 3 months');
   await pill('1Y').click();
-  await expect(page.getByTestId('change')).toContainText('Past year');
-  await pill('All').click();
-  await expect(page.getByTestId('change')).toContainText('All time');
+  await expect(page.getByTestId('change')).toContainText('past year');
   const asked = api.seen('ohlcv').filter((call) => call.symbol === 'BTC/USDT');
   const has = (timeframe, limit) => asked.some((call) => call.timeframe === timeframe && call.limit === limit);
   expect(has('5m', 288)).toBe(true);
   expect(has('1h', 168)).toBe(true);
   expect(has('4h', 180)).toBe(true);
-  expect(has('1d', 180)).toBe(true);
+  expect(has('1d', 90)).toBe(true);
   expect(has('1d', 365)).toBe(true);
-  expect(has('1w', 260)).toBe(true);
-  await shot(page, 'simple-range-all');
+  expect(asked.some((call) => call.timeframe === '1w')).toBe(false);
+  await shot(page, 'simple-range-1y');
 });
 
-test('tooltips open on keyboard focus', async ({ page }) => {
+test('tooltips in the details open on keyboard focus', async ({ page }) => {
   await mock(page);
   await open(page);
   await ready(page);
-  await page.getByTestId('coin-stats').getByTestId('coin-term').first().focus();
-  // The kit's InfoTip draws its bubble only while open.
-  const tip = page.getByTestId('coin-stats').locator('.lit-tip__bubble');
+  await page.getByTestId('coin-details-open').click();
+  const details = page.getByTestId('coin-details');
+  await details.getByTestId('coin-term').first().focus();
+  const tip = details.getByRole('tooltip');
   await expect(tip).toBeVisible();
-  await expect(tip).toContainText('The highest price traded in the last 24 hours.');
+  await expect(tip).toContainText('What you hold now, with its value at the last price.');
   await shot(page, 'simple-tooltip');
 });
 
-test('the star adds the market to the same watchlist Home uses', async ({ page }) => {
+test('a coin with USDT and USDC markets picks its quote in the details, and the price follows it', async ({ page }) => {
   await mock(page);
   await open(page);
   await ready(page);
-  const star = page.getByRole('button', { name: 'Add BTC to watchlist' });
-  await star.click();
-  await expect(page.getByRole('button', { name: 'Remove BTC from watchlist' })).toHaveAttribute('aria-pressed', 'true');
-  const stored = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem('trade-favorites:00000000-0000-4000-8000-000000000001') ?? '[]'),
-  );
-  expect(stored).toEqual(['BTC/USDT']);
-  await page.getByRole('button', { name: 'Remove BTC from watchlist' }).click();
-  await expect(page.getByRole('button', { name: 'Add BTC to watchlist' })).toHaveAttribute('aria-pressed', 'false');
-});
-
-test('a coin with USDT and USDC markets has a quote pill, and the price follows it', async ({ page }) => {
-  await mock(page);
-  await open(page);
-  await ready(page);
-  await expectPrice(page, '$67,812.40');
-  // The kit's Select is a native select.
-  await page.getByTestId('quote-pill').selectOption('USDC');
-  await expect(page.getByTestId('pair')).toHaveText('BTC/USDC');
-  await expectPrice(page, '$67,790.10');
-  // IFC has one market: no pill.
+  await expectPrice(page, '67,812.40 USDT');
+  await pickQuote(page, 'USDC');
+  await expect(page.getByTestId('pair')).toHaveText('BTC/USDC, spot');
+  await expectPrice(page, '67,790.10 USDC');
   await open(page, '/coin/IFC');
   await ready(page);
+  await page.getByTestId('coin-details-open').click();
   expect(await page.getByTestId('quote-pill').count()).toBe(0);
 });
 
-test('Pro: a Trade button to the desk replaces the Buy card, and the stats come first', async ({ page }) => {
-  await pro(page);
+test('the keys are the drawn keys, the desk follows the quote, and the day comes under them', async ({ page }) => {
   await mock(page);
   await open(page);
   await ready(page);
   expect(await page.getByTestId('buy-card').count()).toBe(0);
-  const trade = page.getByTestId('trade-button');
-  await expect(trade).toHaveText('Trade BTC/USDT');
-  await expect(trade).toHaveAttribute('href', '/trade/spot/BTC-USDT');
-  // One kit control high (--lit-control-h), read from the page rather than typed.
-  const controlHeight = await tokenPx(page, '--lit-control-h');
-  expect(Math.round((await box(trade)).height)).toBe(Math.round(controlHeight));
-  expect(Math.round((await box(trade)).width)).toBe(Math.round((await columns(page)).side));
-  expect((await box(page.getByTestId('coin-stats'))).y).toBeGreaterThan((await box(trade)).y);
-  await shot(page, 'pro-loaded');
+  const desk = page.getByTestId('coin-price-card').getByRole('link', { name: 'Pro Desk', exact: true });
+  await expect(desk).toHaveAttribute('href', '/trade/spot/BTC-USDT');
+  expect(Math.round((await box(desk)).height)).toBe(Math.round(await tokenPx(page, '--app-key-h')));
+  await pickQuote(page, 'USDC');
+  await expect(desk).toHaveAttribute('href', '/trade/spot/BTC-USDC');
+  const keys = await box(desk);
+  expect((await box(page.getByTestId('coin-stats').locator('.app-bento'))).y).toBeGreaterThan(keys.y + keys.height - 1);
 });
 
-test('USDT: counted at 1 USD, no chart, no range pills, no buy card', async ({ page }) => {
+test('USDT: counted at 1 USD, no chart, no range pills, no keys', async ({ page }) => {
   await mock(page);
   await open(page, '/coin/USDT');
   await expect(page.getByTestId('dollar-price')).toHaveText('$1.00 (counted at 1 USD)');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tether price');
-  expect(await page.locator('[data-testid="coin-chart"], [data-testid="coin-ranges"], [data-testid="buy-card"]').count()).toBe(0);
+  expect(await page.locator('[data-testid="coin-chart"], [data-testid="coin-ranges"], [data-testid="buy-button"]').count()).toBe(0);
   await expect(page.getByTestId('your-coin')).toContainText('9,993 USDT');
   await expect(page.locator('#coin-about h2')).toHaveText('About Tether');
-  await expect(page.locator('#coin-recent-title')).toHaveText('Recent USDT activity');
+  await expect(page.locator('#coin-recent-title')).toHaveText('Your Tether activity');
   await noForbidden(page);
   await shot(page, 'usdt');
   await open(page, '/coin/USDC');
@@ -494,15 +420,15 @@ test('USDT: counted at 1 USD, no chart, no range pills, no buy card', async ({ p
   await expect(page.locator('#coin-about h2')).toHaveText('About USD Coin');
 });
 
-test('IFC: no About section until its wording is approved', async ({ page }) => {
+test('IFC: no About words until its wording is approved, and no position', async ({ page }) => {
   await mock(page);
   await open(page, '/coin/IFC');
   await ready(page);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('IFC price');
-  expect(await page.locator('#coin-about').count()).toBe(0);
-  expect(await page.getByTestId('coin-bar__tabs').count()).toBe(0);
-  // Not held: no "Your IFC" card, and the balance row says 0 IFC.
-  expect(await page.getByTestId('your-coin').count()).toBe(0);
+  expect(await page.locator('#coin-about .coin-words').count()).toBe(0);
+  await expect(page.locator('#coin-about')).toContainText('INTAFACED publishes no description of IFC.');
+  await expect(page.getByTestId('your-coin')).toContainText('No IFC position');
+  await page.getByTestId('coin-details-open').click();
   await expect(page.getByTestId('stat-balance')).toContainText('0 IFC');
   await shot(page, 'ifc');
 });
@@ -521,19 +447,20 @@ test('loading: the final shape in skeletons, then the page', async ({ page }) =>
   const api = await mock(page, { markets: 'hang' });
   await open(page);
   await expect(page.getByTestId('coin-loading')).toBeVisible();
-  // The chart region holds its place as a skeleton, below the coin bar and the title.
-  await expect(page.getByTestId('coin-loading').locator('[data-region="chart"] .lt-ghost')).toBeVisible();
-  expect(Math.round((await box(page.getByTestId('coin-loading').locator('[data-region="chart"]'))).y)).toBeGreaterThan(100);
+  await expect(page.getByTestId('coin-loading').locator('[data-region="chart"] .app-skel').first()).toBeVisible();
+  const waiting = Math.round((await box(page.getByTestId('coin-loading').locator('[data-region="chart"]'))).y);
+  await expect(page.getByTestId('coin-loading').getByTestId('coin-name')).toHaveText('Bitcoin');
   await shot(page, 'loading-page');
   await api.release();
   await ready(page);
+  expect(Math.round((await box(page.getByTestId('coin-price-card'))).y)).toBe(waiting);
 });
 
 test('loading: price card skeleton while the ticker and candles load', async ({ page }) => {
   const api = await mock(page, { ticker: 'hang', ohlcv: 'hang' });
   await open(page);
   await expect(
-    page.locator('[data-testid="coin-price-card"] [data-testid="chart-area"] .lt-ghost, [data-testid="coin-price-card"] .lt-ghost').first(),
+    page.locator('[data-testid="coin-price-card"] [data-testid="chart-area"] .app-skel, [data-testid="coin-price-card"] .app-skel').first(),
   ).toBeVisible();
   await expect(page.getByTestId('price')).toHaveCount(0);
   await shot(page, 'loading-card');
@@ -545,8 +472,7 @@ test('empty: a market that has never traded says so, with the pills still usable
   await mock(page, {}, { history: 'none' });
   await open(page);
   await expect(page.getByTestId('chart-empty')).toHaveText('No trades yet in this period.');
-  await expectPrice(page, '$67,812.40');
-  // Nothing to measure a change against: a dash, never a made-up number.
+  await expectPrice(page, '67,812.40 USDT');
   await expect(page.getByTestId('change')).toContainText('—');
   await page.getByTestId('coin-ranges').locator('button', { hasText: '1W' }).click();
   await expect(page.getByTestId('coin-ranges').locator('button', { hasText: '1W' })).toHaveAttribute('aria-pressed', 'true');
@@ -559,16 +485,12 @@ test('a market younger than a day: the change says since when, the stats say the
 }) => {
   const api = await mock(page, {}, { history: 'young', young: true });
   await open(page);
-  await expect(page.getByTestId('stat-young')).toContainText('This market is less than a day old, so these figures start at');
-  await expect(page.getByTestId('change')).toContainText(/Since \d{1,2} \w{3}, \d{2}:\d{2}/);
-  // 1Y and All: one daily or weekly candle cannot be drawn, so the next finer candles are read until there is a line.
-  await page.getByTestId('coin-ranges').locator('button', { hasText: 'All' }).click();
-  await expect(page.getByTestId('coin-chart').locator('canvas').first()).toBeAttached();
+  await expect(page.getByTestId('change')).toContainText(/Since (Today|Yesterday), \d{2}:\d{2}/);
+  await page.getByTestId('coin-ranges').locator('button', { hasText: '1Y' }).click();
+  await expect(page.getByTestId('coin-chart').locator('[data-chart]').first()).toBeAttached();
   expect(await page.getByTestId('chart-empty').count()).toBe(0);
-  await expect(page.getByTestId('change')).toContainText('All time');
   const asked = api.seen('ohlcv').filter((call) => call.symbol === 'BTC/USDT');
   for (const [timeframe, limit] of [
-    ['1w', 260],
     ['1d', 365],
     ['4h', 180],
     ['1h', 168],
@@ -577,18 +499,19 @@ test('a market younger than a day: the change says since when, the stats say the
       asked.some((call) => call.timeframe === timeframe && call.limit === limit),
       `${timeframe}x${limit}`,
     ).toBe(true);
-  await page.getByTestId('coin-ranges').locator('button', { hasText: '1Y' }).click();
-  await expect(page.getByTestId('change')).toContainText(/Since \d{1,2} \w{3}, \d{2}:\d{2}/);
+  await expect(page.getByTestId('change')).toContainText(/Since (Today|Yesterday), \d{2}:\d{2}/);
+  await page.getByTestId('coin-details-open').click();
+  await expect(page.getByTestId('stat-young')).toContainText('This market is less than a day old, so these figures start at');
   await shot(page, 'young-market');
 });
 
-test('error: the chart fails alone, the price and the Buy card stay', async ({ page }) => {
+test('error: the chart fails alone, the price and the keys stay', async ({ page }) => {
   await mock(page, { ohlcv: 'error' });
   await open(page);
   await expect(page.getByRole('button', { name: 'Try again' }).first()).toBeVisible();
   await expect(page.getByTestId('coin-price-card')).toContainText('Couldn’t load the chart.');
-  await expectPrice(page, '$67,812.40');
-  await expect(page.getByTestId('buy-card')).toBeVisible();
+  await expectPrice(page, '67,812.40 USDT');
+  await expect(page.getByTestId('buy-button')).toBeVisible();
   await noForbidden(page);
   await shot(page, 'error-chart');
 });
@@ -622,90 +545,81 @@ test('hide balances masks the holding, never the price', async ({ page }) => {
   await mock(page);
   await open(page);
   await ready(page);
-  await expectPrice(page, '$67,812.40');
+  await expectPrice(page, '67,812.40 USDT');
+  await expect(page.getByTestId('stat-high')).toHaveText('68,100.50');
+  await expect(page.getByTestId('your-coin')).not.toContainText('13,685');
+  await expect(page.getByTestId('your-coin')).not.toContainText('185.10');
+  await expect(page.getByTestId('recent')).not.toContainText('6.08');
+  await page.getByTestId('coin-details-open').click();
   await expect(page.getByTestId('stat-balance')).toContainText('••••');
   await expect(page.getByTestId('stat-balance')).not.toContainText('0.25');
-  await expect(page.getByTestId('your-coin')).not.toContainText('16,953');
-  await expect(page.getByTestId('stat-high')).toContainText('$68,100.50');
 });
 
-for (const mode of ['simple', 'pro']) {
-  test(`phase2 ${mode}: loading and503 remain distinct from empty success`, async ({ page }) => {
-    if (mode === 'pro') await pro(page);
-    const api = await mock(page, { markets: 'hang' });
-    await open(page);
-    await expect(page.getByTestId('coin-loading')).toBeVisible();
-    await expect(page.getByTestId('coin-nomarket')).toHaveCount(0);
-    await api.release();
-    await expectPrice(page, '$67,812.40');
-    await mock(page, { markets: { status: 503, json: { error: { message: 'Test catalogue unavailable' } } } });
-    await open(page);
-    await expect(page.getByTestId('coin-problem')).toContainText('Couldn’t load the price');
-    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
-    await expect(page.getByTestId('coin-nomarket')).toHaveCount(0);
-    await expect(page.getByTestId('coin-loading')).toHaveCount(0);
-  });
+test('phase2: loading and503 remain distinct from empty success', async ({ page }) => {
+  const api = await mock(page, { markets: 'hang' });
+  await open(page);
+  await expect(page.getByTestId('coin-loading')).toBeVisible();
+  await expect(page.getByTestId('coin-nomarket')).toHaveCount(0);
+  await api.release();
+  await expectPrice(page, '67,812.40 USDT');
+  await mock(page, { markets: { status: 503, json: { error: { message: 'Test catalogue unavailable' } } } });
+  await open(page);
+  await expect(page.getByTestId('coin-problem')).toContainText('Couldn’t load the price');
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expect(page.getByTestId('coin-nomarket')).toHaveCount(0);
+  await expect(page.getByTestId('coin-loading')).toHaveCount(0);
+});
 
-  test(`phase2 ${mode}: successful empty catalogue keeps the held asset and settles`, async ({ page }) => {
-    if (mode === 'pro') await pro(page);
-    await mock(page, { markets: () => [] });
-    await open(page);
-    await expect(page.getByTestId('coin-nomarket')).toContainText('BTC');
-    await expect(page.getByTestId('coin-loading')).toHaveCount(0);
-    await expect(page.getByTestId('your-coin')).toContainText('0.25 BTC');
-    await expect(page.getByTestId('your-coin')).toContainText('—');
-    await expect(page.getByTestId('price')).toHaveCount(0);
-    await expect(page.getByTestId('buy-card')).toHaveCount(0);
-    await expect(page.getByTestId('trade-button')).toHaveCount(0);
-    await page.screenshot({ path: join(shots, `phase2-empty-${mode}.png`) });
-    await open(page, '/coin/ZZZ');
-    await expect(page).toHaveURL(/\/trade$/);
-  });
+test('phase2: successful empty catalogue keeps the held asset and settles', async ({ page }) => {
+  await mock(page, { markets: () => [], venuePositions: () => venuePositions([]) });
+  await open(page);
+  await expect(page.getByTestId('coin-nomarket')).toContainText('BTC');
+  await expect(page.getByTestId('coin-loading')).toHaveCount(0);
+  await expect(page.getByTestId('your-coin')).toContainText('0.25 BTC');
+  await expect(page.getByTestId('price')).toHaveCount(0);
+  await expect(page.getByTestId('buy-button')).toHaveCount(0);
+  await expect(page.getByTestId('trade-button')).toHaveCount(0);
+  await page.screenshot({ path: join(shots, 'phase2-empty.png') });
+  await open(page, '/coin/ZZZ');
+  await expect(page).toHaveURL(/\/trade$/);
+});
 
-  test(`phase2 ${mode}: phone exact price and quote do not collide`, async ({ page }) => {
-    test.setTimeout(20000);
-    if (mode === 'pro') await pro(page);
-    const api = await mock(page);
-    await page.setViewportSize({ width: 390, height: 844 });
-    await open(page);
-    await expectPrice(page, '$67,812.40');
-    for (const enlarged of [false, true]) {
-      await page.evaluate((large) => {
-        document.documentElement.style.fontSize = large ? '24px' : '';
-        const price = document.querySelector('[data-testid=price]');
-        price.style.fontSize = large ? `${parseFloat(getComputedStyle(price).fontSize) * 1.5}px` : '';
-      }, enlarged);
-      await page.evaluate(async () => {
-        await document.fonts.ready;
-      });
-      await expectPrice(page, '$67,812.40');
-      const figure = await box(page.getByTestId('coin-price-card__figure'));
-      // The kit's hero figure: the digits are one element named by the price (HeroFigure, home/volt-parts.tsx).
-      const number = page.getByTestId('price').locator('[role="img"]');
-      await expect.poll(async () => (await number.boundingBox())?.width ?? 0).toBeGreaterThan(100);
-      const price = await box(number);
-      const quote = await box(page.getByTestId('quote-pill'));
-      expect(price.x + price.width).toBeLessThanOrEqual(figure.x + figure.width + 1);
-      expect(price.y + price.height <= quote.y || quote.x >= price.x + price.width).toBe(true);
-      await page.screenshot({ path: join(shots, `phase2-phone-${mode}-${enlarged ? 'large' : 'normal'}.png`) });
-    }
-    // The kit's Select is a native select.
-    await page.getByTestId('quote-pill').selectOption('USDC');
-    await expectPrice(page, '$67,790.10');
-    await expect(page.getByTestId('pair')).toHaveText('BTC/USDC');
-    api.set('ticker', ({ symbol }) => ({ ...wireTicker(symbol, {}), last: '67.40' }));
-    await open(page);
-    await expectPrice(page, '$67.40');
-    // The kit's Select is a native select.
-    await page.getByTestId('quote-pill').selectOption('USDC');
-    await expectPrice(page, '$67.40');
-    await page.screenshot({ path: join(shots, `phase2-phone-${mode}-short.png`) });
-  });
-}
+test('phase2: phone exact price stays inside its figure at any text size, and the quote picked in the details follows', async ({
+  page,
+}) => {
+  test.setTimeout(20000);
+  const api = await mock(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await expectPrice(page, '67,812.40 USDT');
+  for (const enlarged of [false, true]) {
+    await page.evaluate((large) => {
+      document.documentElement.style.fontSize = large ? '24px' : '';
+      const price = document.querySelector('[data-testid=price]');
+      price.style.fontSize = large ? `${parseFloat(getComputedStyle(price).fontSize) * 1.5}px` : '';
+    }, enlarged);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+    await expectPrice(page, '67,812.40 USDT');
+    const figure = await box(page.getByTestId('coin-price-card__figure'));
+    const number = page.getByTestId('price').locator('[role="img"]');
+    await expect.poll(async () => (await number.boundingBox())?.width ?? 0).toBeGreaterThan(100);
+    const price = await box(number);
+    expect(price.x + price.width).toBeLessThanOrEqual(figure.x + figure.width + 1);
+    await page.screenshot({ path: join(shots, `phase2-phone-${enlarged ? 'large' : 'normal'}.png`) });
+  }
+  await pickQuote(page, 'USDC');
+  await expectPrice(page, '67,790.10 USDC');
+  await expect(page.getByTestId('pair')).toHaveText('BTC/USDC, spot');
+  api.set('ticker', ({ symbol }) => ({ ...wireTicker(symbol, {}), last: '67.40' }));
+  await open(page);
+  await expectPrice(page, '67.40 USDT');
+  await pickQuote(page, 'USDC');
+  await expectPrice(page, '67.40 USDC');
+  await page.screenshot({ path: join(shots, 'phase2-phone-short.png') });
+});
 
-// intafaced issue 13383: with the venue door on, Bitcoin and Ether trade on the venue only as perpetuals (BTC-PERP,
-// ETH-PERP). The coin page priced only our own book's spot markets and said "No market for BTC on this exchange"; it now
-// prices the coin on the venue's perpetual and its Trade button opens the futures desk on it. TEST figures.
 const venueOn = (page) =>
   mock(page, {
     venueMarketStates: venueMarketStates(),
@@ -713,56 +627,112 @@ const venueOn = (page) =>
     venueChartMarkets: venueChartMarkets(),
     venueChartCandles: venueChartCandles,
   });
-for (const mode of ['simple', 'pro']) {
-  for (const [asset, symbol, price] of [
-    ['BTC', 'BTC-PERP', '$91,234'],
-    ['ETH', 'ETH-PERP', '$3,012.5'],
-  ]) {
-    test(`venue on, ${mode}: ${asset} trades as ${symbol}, so the page shows its price and a Trade button to its desk`, async ({
-      page,
-    }) => {
-      if (mode === 'pro') await pro(page);
-      const api = await venueOn(page);
-      await open(page, `/coin/${asset}`);
-      await expect(page.getByTestId('coin-nomarket')).toHaveCount(0);
-      await expectPrice(page, price);
-      // A perpetual's figure is the venue's mark price, never called a last trade.
-      await expect(page.getByTestId('coin-price-card__figure')).toContainText('Mark price');
-      await expect(page.getByTestId('coin-price-card__figure')).not.toContainText('Last trade price');
-      await expect(page.getByTestId('coin-chart').locator('canvas').first()).toBeAttached();
-      await expect(page.getByTestId('pair')).toHaveText(symbol);
-      const trade = page.getByTestId('trade-button');
-      await expect(trade).toHaveText(`Trade ${symbol}`);
-      await expect(trade).toHaveAttribute('href', `/trade/futures/${symbol}`);
-      // The price and candles are the venue's, never our own book's for a market it does not list.
-      expect(api.seen('venueChartCandles').every((call) => call.symbol === symbol)).toBe(true);
-      expect(api.seen('venueChartCandles').length).toBeGreaterThan(0);
-      expect(api.seen('ticker').filter((call) => call.symbol === symbol)).toEqual([]);
-      expect(api.seen('ohlcv')).toEqual([]);
-      await noForbidden(page);
-      await page.screenshot({ path: join(shots, `venue-${mode}-${asset}.png`) });
-      // On a phone the price and the Trade button are still there to use.
-      await page.setViewportSize({ width: 390, height: 844 });
-      await expectPrice(page, price);
-      await expect(trade).toBeVisible();
-      await page.screenshot({ path: join(shots, `venue-${mode}-${asset}-390.png`), fullPage: true });
-    });
-  }
-
-  test(`venue on, ${mode}: a coin the venue lists with no price still says there is no market`, async ({ page }) => {
-    if (mode === 'pro') await pro(page);
-    await mock(page, {
-      venueMarketStates: venueMarketStates(),
-      venueTickers: { ...venueTickers(), value: {} },
-      venueChartMarkets: venueChartMarkets(),
-      venueChartCandles: venueChartCandles,
-    });
-    await open(page, '/coin/BTC');
-    await expect(page.getByTestId('coin-nomarket')).toContainText('No market for BTC on this exchange');
-    await expect(page.getByTestId('price')).toHaveCount(0);
-    await expect(page.getByTestId('trade-button')).toHaveCount(0);
+for (const [asset, symbol, price] of [
+  ['BTC', 'BTC-PERP', '91,234.00 USDC'],
+  ['ETH', 'ETH-PERP', '3,012.50 USDC'],
+]) {
+  test(`venue on: ${asset} trades as ${symbol}, so the page shows its price, the day from its candles and the way to its desk`, async ({
+    page,
+  }) => {
+    const api = await venueOn(page);
+    await open(page, `/coin/${asset}`);
+    await expect(page.getByTestId('coin-nomarket')).toHaveCount(0);
+    await expectPrice(page, price);
+    await expect(page.getByTestId('price-label')).toHaveText('Mark price');
+    await expect(page.getByTestId('price-label')).toHaveClass(/coin-said/);
+    await expect(page.getByTestId('coin-chart').locator('[data-chart]').first()).toBeAttached();
+    await expect(page.getByTestId('pair')).toHaveText(`${symbol}, perpetual`);
+    await expect(page.getByTestId('stat-high')).toHaveText(/^[\d,]+\.\d{2}$/);
+    await expect(page.getByTestId('stat-low')).toHaveText(/^[\d,]+\.\d{2}$/);
+    expect(api.seen('venueChartCandles').some((call) => call.timeframe === '5m' && call.limit === 288)).toBe(true);
+    await expect(page.getByTestId('buy-button')).toHaveCount(0);
+    const trade = page.getByTestId('trade-button');
+    await expect(trade).toHaveText('Pro Desk');
+    await expect(trade).toHaveAttribute('href', `/trade/futures/${symbol}`);
+    const sparkRead = (call) => call.timeframe === '1h' && call.limit === 24 && call.symbol !== symbol;
+    expect(
+      api
+        .seen('venueChartCandles')
+        .filter((call) => !sparkRead(call))
+        .every((call) => call.symbol === symbol),
+    ).toBe(true);
+    await expect(page.getByTestId('coin-movers').locator('svg.app-spark').first()).toBeVisible();
+    expect(api.seen('venueChartCandles').some(sparkRead)).toBe(true);
+    expect(api.seen('venueChartCandles').length).toBeGreaterThan(0);
+    expect(api.seen('ticker').filter((call) => call.symbol === symbol)).toEqual([]);
+    expect(api.seen('ohlcv')).toEqual([]);
+    await noForbidden(page);
+    await page.screenshot({ path: join(shots, `venue-${asset}.png`) });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expectPrice(page, price);
+    await expect(trade).toBeVisible();
+    await page.screenshot({ path: join(shots, `venue-${asset}-390.png`), fullPage: true });
   });
 }
+
+test('venue on: a listed coin whose price read came back with no prices says the price failed, never "no market" (#15391)', async ({
+  page,
+}) => {
+  const api = await mock(page, {
+    venueMarketStates: venueMarketStates(),
+    venueTickers: { ...venueTickers(), value: {} },
+    venueChartMarkets: venueChartMarkets(),
+    venueChartCandles: venueChartCandles,
+  });
+  await open(page, '/coin/BTC');
+  await expect(page.getByTestId('coin-price-failed')).toContainText('Couldn’t load the price.');
+  await expect(page.getByTestId('coin-nomarket')).toHaveCount(0);
+  await expect(page.getByTestId('price')).toHaveCount(0);
+  api.set('venueTickers', venueTickers());
+  await page.getByTestId('coin-price-failed').getByRole('button', { name: 'Try again' }).click();
+  await expectPrice(page, '91,234.00 USDC');
+});
+
+test('venue on: a coin the venue lists with no price among its others still says there is no market', async ({ page }) => {
+  const prices = venueTickers();
+  delete prices.value['BTC-PERP'];
+  await mock(page, {
+    venueMarketStates: venueMarketStates(),
+    venueTickers: prices,
+    venueChartMarkets: venueChartMarkets(),
+    venueChartCandles: venueChartCandles,
+  });
+  await open(page, '/coin/BTC');
+  await expect(page.getByTestId('coin-nomarket')).toContainText('No market for BTC on this exchange');
+  await expect(page.getByTestId('price')).toHaveCount(0);
+  await expect(page.getByTestId('trade-button')).toHaveCount(0);
+});
+
+test('your position: none open and none held says so, a failed read says it failed; with only coins held, the holding and its lot-book cost', async ({
+  page,
+}) => {
+  await mock(page, { venuePositions: () => venuePositions([]) });
+  await open(page, '/coin/IFC');
+  await ready(page);
+  await expect(page.getByTestId('your-coin')).toContainText('No IFC position');
+  await open(page, '/coin/BTC');
+  await ready(page);
+  const spot = page.getByTestId('your-coin').getByTestId('coin-position');
+  await expect(spot).toContainText('0.25 BTC');
+  await expect(spot.locator('[data-figure="average-price"]')).toHaveText('$60,000.00');
+  await expect(spot.locator('[data-figure="cost-basis"]')).toHaveText('$15,000.00');
+  await expect(spot.locator('[data-figure="result"]')).toHaveText('+$1,953.10');
+  await mock(page, { venuePositions: 'error' });
+  await open(page, '/coin/IFC');
+  await expect(page.getByTestId('your-coin')).toContainText('Your position couldn’t be read.');
+});
+
+test('your position: coins held on the venue count with the ledger’s, so a desk buy at launch shows as held (#15527)', async ({ page }) => {
+  await mock(page, {
+    venuePositions: () => venuePositions([]),
+    venueBalances: () => venueBalances([{ asset: 'BTC', free: '0.05', locked: '0.05', total: '0.1' }]),
+  });
+  await open(page, '/coin/BTC');
+  await ready(page);
+  const spot = page.getByTestId('your-coin').getByTestId('coin-position');
+  await expect(spot.locator('[data-figure="quantity"]')).toHaveText('0.35 BTC');
+  await expect(spot.locator('[data-figure="available"]')).toHaveText('0.3 BTC');
+});
 
 test('venue on: where the venue chart cannot be read, the card says so and never reads our own book (intafaced issue 13383)', async ({
   page,

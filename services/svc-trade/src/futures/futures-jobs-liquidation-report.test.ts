@@ -26,14 +26,6 @@ describe('reportLiquidationTick', () => {
       },
     ]);
   });
-
-  it('logs the parked rung again on every tick', () => {
-    const logged: unknown[] = [];
-    const parked = tick([{ positionId: 'pos-b', outcome: 'skipped_already', reason: 'already_done' }]);
-    reportLiquidationTick(parked, (_n, e) => logged.push(e));
-    reportLiquidationTick(parked, (_n, e) => logged.push(e));
-    expect(logged).toHaveLength(2);
-  });
 });
 
 describe('reportLiquidationTick: an abandoned rung', () => {

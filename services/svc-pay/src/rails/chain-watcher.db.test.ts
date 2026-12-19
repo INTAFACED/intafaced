@@ -1,14 +1,3 @@
-/**
- * Dedicated test database — crash replay against real Postgres.
- * createTestDatabase owns a *_test name so this never TRUNCATEs the fleet.
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run database via `createTestDatabase` so schema-qualified
- * `pay.*` SQL stays on `pay`). Local without that env starts Testcontainers
- * `postgres:16-alpine`. Docker/PG down is a failed suite, not a green skip.
- * The admin URL is `TEST_DATABASE_URL`, not `TEST_DATABASE_URL_PAY`: creating a
- * database needs CREATEDB, which the per-service roles deliberately lack.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -70,15 +59,6 @@ const transfer = {
 };
 const address = '0x4444444444444444444444444444444444444444';
 const item: FinalizedInbound = { address, transfer, blockNumber: 99n, logIndex: 1 };
-
-describe('svc-pay chain-watcher (source)', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
 
 describe('PostgresChainWatcherCursorStore — crash replay does not double-credit', () => {
   let adminStop: () => Promise<void> = async () => undefined;

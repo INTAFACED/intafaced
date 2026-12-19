@@ -1,4 +1,3 @@
-// volt-room: /dex/tokens/:address
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button, Tag } from '@intafaced/ui/lit';
 import { Candles, MonitorTemplate } from '@intafaced/ui/lit/templates';
@@ -64,7 +63,6 @@ function WatchToggle({
   );
 }
 
-/** Signed out, the watchlist is kept in this browser. */
 function BrowserWatch({ address, t }: { address: string; t: TokensTranslate }) {
   const [list, setList] = useState<string[] | null>(() => readWatchlist());
   const [problem, setProblem] = useState<'not_saved' | 'full' | null>(null);
@@ -95,7 +93,6 @@ const ACCOUNT_PROBLEM: Record<Exclude<ListWrite, 'saved'>, 'watchAccountNotSaved
   unknown: 'watchUnknown',
 };
 
-/** Signed in, the watchlist is the account's own (`protocol.token-watchlist`), so it follows the person to every device. */
 function AccountWatch({ address, t }: { address: string; t: TokensTranslate }) {
   const { list, change } = useAccountTokenWatchlist();
   const [outcome, setOutcome] = useState<ListWrite | 'saving' | null>(null);
@@ -147,7 +144,6 @@ function WatchButton({ address, t }: { address: string; t: TokensTranslate }) {
 
 type PageData = TokenPageData;
 
-/** One candle per minute with a swap, in the other token of the pair, side by side. Every candle carries its own minute. */
 function CandleChart({ pair, data, t }: { pair: PageData['pairs'][number]; data: PageData; t: TokensTranslate }) {
   const label = t('priceChartOf', {
     token: data.token.symbol || shortAddress(data.token.address),
@@ -313,11 +309,6 @@ const FLAG_KEY = {
 
 type ProtocolApi = ReturnType<typeof createProtocolApi>;
 
-/**
- * The token's price in US dollars (D-swap-11): the same `amm.prices` read the swap form uses, from the pools against the
- * owner's dollar reference tokens at one block, shown in full with that block's time. Blank reference settings refuse by
- * their code; a token the reliability filter leaves out says why. Never a guess or a carried-over figure.
- */
 function UsdPrice({ address, api, t }: { address: string; api: ProtocolApi; t: TokensTranslate }) {
   const { resource, reload } = useResource((signal) => api.tokenPrices(signal), 'tokens:usd');
   if (resource.status === 'loading') return <span className="lt-hint">{t('usdReading')}</span>;
@@ -475,11 +466,6 @@ function TokenBody({ address, t }: { address: string; t: TokensTranslate }) {
   );
 }
 
-/**
- * The open scam reports about this address (D-developer-compliance-01), from the address risk read: a count only, never
- * who reported. It reads on its own, so it shows even where the token's own read refuses. The same read carries the
- * token's standing (D-launch-listing-02): the Blocked badge, and the gating of a permissioned token.
- */
 function ScamReports({ address, t }: { address: string; t: TokensTranslate }) {
   const transport = useApi();
   const api = useMemo(() => createProtocolApi(transport), [transport]);
@@ -516,11 +502,6 @@ function ScamReports({ address, t }: { address: string; t: TokensTranslate }) {
   );
 }
 
-/**
- * A token's page (/dex/tokens/:address, D-portfolio-wallet-07 with D-launch-listing-02 and D-explorer-05): facts, trust,
- * pairs, holders and trades, all read from the chain at one block, and the dollar price from the pools' own read. A figure
- * with no source (market cap, the trust criteria and the organic score's inputs) names what is missing instead of a guess.
- */
 export function TokenPage({ address }: { address: string | undefined }) {
   const { language } = usePreferences();
   const { t, renderedLocale } = tokensCopy.forLocale(language);

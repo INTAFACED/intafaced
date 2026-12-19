@@ -1,13 +1,13 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, Checkbox, Field } from '@intafaced/ui/lit';
-import { Failure, Loading } from './kit-parts';
+import { Button, Checkbox, Failure, Field, Loading } from './security-parts';
 import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { authenticatorCopy as copy } from './authenticator-copy';
 import { CodesHelp } from './CodesHelp';
+import { SetupCode } from './SetupCode';
 import {
   isProof,
   isSixDigits,
@@ -37,15 +37,15 @@ type Mode =
   | { kind: 'replace'; requestId: string; approvalId: string; secret: string; uri: string }
   | { kind: 'codes'; codes: string[] };
 
-/**
- * The authenticator-app card in Security (slice I-signin-sessions-11): on, name, set-up date, rename, replace and turn off.
- * Turning off and replacing first confirm with a fresh code or, for someone who lost the phone, a recovery code (the
- * step-up), then prove the current authenticator again with the next code or a recovery code, because a code works once.
- * A replace shows the new recovery codes once and ends every other session. Codes are read when the form is sent and
- * cleared after. Shows nothing while no authenticator is set up; setting one up stays in the setup card. `onChanged`
- * hears every change to the factor; after a replace it also says how many other sessions ended.
- */
-export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsEnded: number }) => void }) {
+export function Authenticator({
+  help: helpFirst = false,
+  empty = null,
+  onChanged,
+}: {
+  help?: boolean;
+  empty?: ReactNode;
+  onChanged?: (change?: { sessionsEnded: number }) => void;
+}) {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
   const { timeZone } = usePreferences();
@@ -54,9 +54,8 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [problem, setProblem] = useState<'invalidCode' | 'invalidProof' | 'tooFewCodes' | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [help, setHelp] = useState(false);
+  const [help, setHelp] = useState(helpFirst);
   const [codesKept, setCodesKept] = useState(false);
-  // The help panel belongs to the idle card: leaving idle by any route closes it, so it never reopens on its own.
   if (mode.kind !== 'idle' && help) setHelp(false);
   const mounted = useMounted();
   const form = useRef<HTMLFormElement | null>(null);
@@ -98,8 +97,6 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
 
   async function confirm(event: FormEvent<HTMLFormElement>, action: 'disable' | 'replace') {
     event.preventDefault();
-    // Someone who lost the phone confirms with a recovery code, which is spent. The next step takes one more, so with
-    // fewer than two left the locked-out reset at sign-in is the way back, said before a code is spent.
     const proof = stepUpProof(read(new FormData(event.currentTarget), 'confirm-code'));
     if (!proof) return setProblem('invalidProof');
     const left = resource.status === 'ready' ? (resource.data?.recoveryCodesLeft ?? 0) : 0;
@@ -117,7 +114,6 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
         if (mounted.current) setMode({ kind: 'disable', requestId, approvalId: approved.data.stepUpApprovalId });
         return;
       }
-      // The confirmation just given lets a session that signed in without its second factor start the replace too.
       const started = await api.call(IDENTITY_TOTP_MANAGE_REPLACE_START, {
         clientRequestId: requestId,
         stepUpApprovalId: approved.data.stepUpApprovalId,
@@ -137,7 +133,6 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
         { code: proof, clientRequestId: step.requestId, stepUpApprovalId: step.approvalId },
         { keepSessionFor: ['auth.mfa_invalid'] },
       );
-      // The service spends the approval before it checks the code, so any refusal needs a fresh confirmation.
       if (fail(answer)) return mounted.current ? setMode({ kind: 'confirm', action: 'disable' }) : undefined;
       if (mounted.current) done(answer.data.recoveryCodeSpent ? `${t('disabled')} ${t('spent')}` : t('disabled'));
     });
@@ -158,18 +153,13 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
         replacedAnswer,
         { keepSessionFor: ['auth.mfa_invalid'] },
       );
-      // An answer lost on the way may hide a swap that happened: the new codes cannot be shown again, so say so and read
-      // the card afresh instead of asking to confirm as if nothing changed.
       if (!answer.ok && answer.reason === 'uncertain') {
         if (mounted.current) done(t('replaceUnknown'));
         return;
       }
-      // Same as turning off: a spent approval cannot be reused, so start the confirmation again (a new setup key follows).
       if (fail(answer)) return mounted.current ? setMode({ kind: 'confirm', action: 'replace' }) : undefined;
       if (!mounted.current) return;
       const { recoveryCodeSpent, recoveryCodes, sessionsEnded } = answer.data;
-      // The new codes stay on this page until "I saved them"; the card's count is read again only then, so a failed
-      // read can never hide them. The note says what else changed.
       setCodesKept(false);
       setMode({ kind: 'codes', codes: recoveryCodes });
       setNote(
@@ -198,29 +188,24 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
   if (resource.status === 'loading') return <Loading />;
   if (resource.status === 'failed') return <Failure result={resource.failure} retry={reload} />;
   const status = resource.data;
-  if (!status || !status.enabled) return null;
+  if (!status) return null;
+  if (!status.enabled) return empty;
   const problemText = problem ? t(problem) : null;
   const when = status.enrolledAt ? stamp(status.enrolledAt, timeZone) : null;
   return (
-    <section
-      data-testid="security__authenticator"
-
-      aria-label={t('title')}
-      lang={languageFor('title')}
-    >
-      <h2>{t('title')}</h2>
+    <section data-testid="security__authenticator" aria-label={t('title')} lang={languageFor('title')}>
       <p>
         {t('on')} · {status.label ?? t('unnamed')}
         {when ? ` · ${t('since')} ${when}` : ''} · {t('codesLeft', { count: status.recoveryCodesLeft })}
       </p>
       {note && (
-        <p data-testid="notice" className="lt-hint" role="status">
+        <p data-testid="notice" className="app-label app-t2" role="status">
           {note}
         </p>
       )}
       {failure && <Failure result={failure} />}
       {mode.kind === 'idle' && (
-        <div className="lt-actions">
+        <div className="app-safe__acts">
           <Button tone="secondary" onClick={() => setMode({ kind: 'rename' })}>
             {t('rename')}
           </Button>
@@ -246,7 +231,7 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
       {mode.kind === 'rename' && (
         <form ref={form} onSubmit={(e) => void rename(e)} noValidate>
           <Field label={t('renameField')} name="label" maxLength={64} defaultValue={status.label ?? ''} required disabled={busy} />
-          <div className="lt-actions">
+          <div className="app-safe__acts">
             <Button tone="primary" type="submit" disabled={busy}>
               {busy ? t('working') : t('renameSave')}
             </Button>
@@ -270,11 +255,11 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
             data-security-sensitive="true"
           />
           {problemText && (
-            <p className="lt-hint" role="alert">
+            <p className="app-label app-t2" role="alert">
               {problemText}
             </p>
           )}
-          <div className="lt-actions">
+          <div className="app-safe__acts">
             <Button tone="primary" type="submit" disabled={busy}>
               {busy ? t('working') : t('confirmSubmit')}
             </Button>
@@ -297,11 +282,11 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
             data-security-sensitive="true"
           />
           {problemText && (
-            <p className="lt-hint" role="alert">
+            <p className="app-label app-t2" role="alert">
               {problemText}
             </p>
           )}
-          <div className="lt-actions">
+          <div className="app-safe__acts">
             <Button type="submit" tone="primary" disabled={busy}>
               {busy ? t('working') : t('disableSubmit')}
             </Button>
@@ -312,11 +297,10 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
         </form>
       )}
       {mode.kind === 'codes' && (
-        // Shown once, after the swap. "I saved them" drops the codes from this page; nothing is written to storage.
         <div data-testid="security__recovery" data-security-sensitive="true">
           <h3>{t('newCodesTitle')}</h3>
           <p>{t('newCodesOnce')}</p>
-          <ul data-testid="recovery-codes" className="lt-mono">
+          <ul data-testid="recovery-codes" className="app-addr">
             {mode.codes.map((value) => (
               <li key={value} lang="zxx">
                 {value}
@@ -334,6 +318,9 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
       {mode.kind === 'replace' && (
         <form ref={form} onSubmit={(e) => void replace(e, mode)} noValidate>
           <p>{t('replaceBody')}</p>
+          <div data-security-sensitive="true">
+            <SetupCode value={mode.uri} label={t('replaceQr')} failed={t('replaceQrFailed')} testId="authenticator__replace-qr" />
+          </div>
           <p>
             {t('replaceKey')}: <code data-security-sensitive="true">{mode.secret}</code>
           </p>
@@ -358,11 +345,11 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
             data-security-sensitive="true"
           />
           {problemText && (
-            <p className="lt-hint" role="alert">
+            <p className="app-label app-t2" role="alert">
               {problemText}
             </p>
           )}
-          <div className="lt-actions">
+          <div className="app-safe__acts">
             <Button tone="primary" type="submit" disabled={busy}>
               {busy ? t('working') : t('replaceSubmit')}
             </Button>

@@ -11,13 +11,6 @@ import { UserVenueDoor } from './user-venue-door.js';
 import { attachUserVenueRoutes } from './user-venue-rest.js';
 import { UserVenueRouter } from './venue-router.js';
 
-/**
- * The venue's prints reach a reader as a push. `GET /api/v1/venue/public-trades/stream` answers the newest
- * prints now, then each new print as the TEST venue makes it, with nobody polling: the TEST venue pushes its own
- * `/trades-stream` to svc-trade, and svc-trade passes each new print on once. Every reader of one market shares one
- * watch on the venue. A refusal before the stream answers as public-book's stream does. Every figure is TEST.
- */
-
 let venueServer: http.Server;
 let venueUrl: string;
 let sim: TestVenueSimulator;
@@ -40,7 +33,6 @@ beforeAll(async () => {
   await seedTestVenue(sim);
 });
 afterAll(async () => {
-  // Book streams stay open until closed: close them so the server can.
   venueServer.closeAllConnections();
   await new Promise<void>((r) => venueServer.close(() => r()));
 });
@@ -75,7 +67,6 @@ async function mount(on = true, connect = () => HttpUserVenue.connect({ baseUrl:
   tradeUrl = await app.listen({ host, port: 0 });
 }
 
-/** Opens the stream; `events` fills as they land, each with the time it landed. */
 async function open(symbol: string, baseUrl = tradeUrl) {
   const abort = new AbortController();
   const res = await fetch(`${baseUrl}/api/v1/venue/public-trades/stream?symbol=${symbol}`, { signal: abort.signal });
@@ -140,7 +131,6 @@ describe('the public prints, pushed', () => {
     const b = await open('BTC-USDC');
     await b.next(1);
     expect(trades.open).toBe(1);
-    // The later reader hears what the watch holds as its first event.
     expect(printsOf(b.events[0]!).value).toEqual(printsOf(a.events[0]!).value);
     await seedPrint('BTC-USDC', '60100');
     await a.next(2);
@@ -198,7 +188,6 @@ describe('the public prints, pushed', () => {
       const over = await fetch(`${tradeUrl}/api/v1/venue/public-trades/stream?symbol=BTC-PERP`);
       expect(over.status).toBe(429);
       expect(await over.json()).toMatchObject({ code: 'RateLimitExceeded', intafacedCode: 'trade.public_trades_stream_limit' });
-      // The book's streams are counted apart: this client may still open one.
       const abort = new AbortController();
       const book = await fetch(`${tradeUrl}/api/v1/venue/public-book/stream?symbol=BTC-PERP&depth=10`, { signal: abort.signal });
       expect(book.status).toBe(200);

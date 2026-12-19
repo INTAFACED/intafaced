@@ -1,6 +1,3 @@
-//! What the cross-slice tests share: the whole door over a migrated database, driven as a signed learner and a signed
-//! staff member, on a clock the test moves, with a bus that records the XP it took and TEST video storage settings.
-//! Every row a test needs is written through the slices' own calls.
 #![allow(
     dead_code,
     clippy::unwrap_used,
@@ -25,14 +22,12 @@ pub const OTHER: &str = "22222222-2222-4222-8222-222222222222";
 pub const STAFF: &str = "33333333-3333-4333-8333-333333333333";
 pub const LEARNER: [&str; 2] = ["academy:read", "academy:write"];
 pub const ADMIN: [&str; 2] = ["admin:read", "admin:write"];
-/// 2030-01-01T00:00:00.000Z.
 pub const T0: i64 = 1_893_456_000_000;
 
 thread_local! {
     static NOW: Cell<i64> = const { Cell::new(T0) };
 }
 
-/// The door's clock: this thread's test time (each test drives the door on its own thread).
 pub fn now() -> Instant {
     Instant(NOW.with(Cell::get))
 }
@@ -41,7 +36,6 @@ pub fn advance(ms: i64) {
     NOW.with(|n| n.set(n.get() + ms));
 }
 
-/// The bus the door publishes XP on, kept readable by the test.
 struct Shared(Arc<FakeBus>);
 
 impl Bus for Shared {
@@ -62,7 +56,6 @@ pub struct Run {
     pub bus: Arc<FakeBus>,
 }
 
-/// The TEST owner values every cross-slice test runs with.
 fn settings() -> Json {
     Json::obj([
         ("ACADEMY_PROGRAMME_MAX_COURSES", Json::int(4)),
@@ -86,12 +79,10 @@ fn settings() -> Json {
     ])
 }
 
-/// A fresh database and the door over it at `T0`; `None` (the test skips) without a test database URL.
 pub fn setup() -> Option<Run> {
     setup_with(|_| {})
 }
 
-/// `setup`, with the ports `wire` changes (an approvals stand-in, say) on top of the recording bus.
 pub fn setup_with(wire: impl FnOnce(&mut Ports)) -> Option<Run> {
     let db = TestDb::migrated()?;
     NOW.with(|n| n.set(T0));
@@ -104,37 +95,30 @@ pub fn setup_with(wire: impl FnOnce(&mut Ports)) -> Option<Run> {
 }
 
 impl Run {
-    /// A mutation as the learner, answered.
     pub fn learner(&self, path: &str, input: &Json) -> Json {
         data(&mutate(&self.door, USER, &LEARNER, path, input))
     }
 
-    /// A query as the learner, answered.
     pub fn read(&self, path: &str, input: &Json) -> Json {
         data(&query(&self.door, USER, &LEARNER, path, Some(input)))
     }
 
-    /// A mutation as staff who may change, answered.
     pub fn staff(&self, path: &str, input: &Json) -> Json {
         data(&mutate(&self.door, STAFF, &ADMIN, path, input))
     }
 
-    /// A query as staff, answered.
     pub fn staff_read(&self, path: &str, input: &Json) -> Json {
         data(&query(&self.door, STAFF, &ADMIN, path, Some(input)))
     }
 
-    /// A staff mutation's refusal code.
     pub fn staff_refusal(&self, path: &str, input: &Json) -> String {
         refused(&mutate(&self.door, STAFF, &ADMIN, path, input)).2
     }
 
-    /// A learner query's refusal code.
     pub fn read_refusal(&self, path: &str, input: &Json) -> String {
         refused(&query(&self.door, USER, &LEARNER, path, Some(input))).2
     }
 
-    /// The XP awards that reached the bus, by message id.
     pub fn awards(&self) -> Vec<String> {
         self.bus.sent().into_iter().map(|(_, id, _)| id).collect()
     }

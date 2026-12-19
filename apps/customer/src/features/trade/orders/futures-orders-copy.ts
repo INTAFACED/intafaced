@@ -1,8 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The orders room's futures half: open orders, history and executions. English source; curly apostrophes on purpose.
-// An order's state and origin are worded by the futures desk's own catalogue (screens/trade/futures/tabs-copy.ts), so an
-// order reads the same on the desk and here.
 const messages = {
   productLabel: 'Which orders',
   productSpot: 'Spot',
@@ -16,6 +13,9 @@ const messages = {
   viewExecutions: 'Trades and executions',
   refresh: 'Refresh',
   deskLink: 'Open the futures desk',
+  tradeHistoryLead:
+    'This list holds only fills on the futures book. Every other fill, with its fee and realised result and a CSV file, is in Trade history.',
+  tradeHistoryLink: 'Open Trade history',
 
   filterContract: 'Contract',
   filterOrigin: 'From',
@@ -110,7 +110,6 @@ const messages = {
   originRefLiquidation: 'Liquidation step {ref}',
   originRefReverse: 'Your reverse request {ref}',
   executionsHeading: 'Fills of this order',
-  executionsNone: 'Nothing has filled.',
   executionsFailed: 'The fills couldn’t be read.',
   executionsMore: 'This order has more fills than the newest {count} shown here.',
   executionLine: '{qty} at {price}',

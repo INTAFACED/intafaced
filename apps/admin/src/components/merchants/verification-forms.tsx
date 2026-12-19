@@ -11,11 +11,6 @@ const INLINE_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'ima
 
 type FileReply = KybReply<{ contentType: string; sha256: string; bytesBase64: string }>;
 
-/**
- * Opens a file in a new tab from its bytes. Each open is recorded by svc-pay with the reviewer who opened it. The tab
- * opens on the click itself, before the bytes arrive, so a popup blocker cannot swallow it after the wait; a blocked
- * or failed tab falls back to saving the file.
- */
 function FileButton({
   label,
   contentType,
@@ -29,8 +24,6 @@ function FileButton({
 }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
-  // A blob URL runs with this console's origin, so only kinds that cannot carry script open in a tab; any other kind
-  // the owner accepts (HTML, SVG…) is saved as a download and never rendered here.
   const inline = INLINE_TYPES.has(contentType.toLowerCase());
   async function open() {
     const tab = inline ? window.open('', '_blank') : null;
@@ -71,7 +64,6 @@ function FileButton({
   );
 }
 
-/** One business document's file. */
 export function OpenDocument({
   applicationId,
   documentId,
@@ -93,12 +85,10 @@ export function OpenDocument({
   );
 }
 
-/** The file a merchant sent in answer to an information request. */
 export function OpenRequestFile({ requestId, contentType, label }: { requestId: string; contentType: string; label: string }) {
   return <FileButton label={label} contentType={contentType} stem="information-request" load={() => openKybRequestFile(requestId)} />;
 }
 
-/** One verdict on a waiting file. Invalid needs the reason the merchant will read. */
 export function DocumentVerdict({ applicationId, documentId, name }: { applicationId: string; documentId: string; name: string }) {
   const router = useRouter();
   const [reason, setReason] = useState('');

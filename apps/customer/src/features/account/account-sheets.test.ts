@@ -2,14 +2,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// The account, security and API key rooms take their look from the kit's roles only: no old token name, raw colour,
-// pixel size or font of their own in this folder's sheets. The old names are the pre-kit colour, type, font and radius
-// names; the spacing steps (--if-space-*) and the motion names (--if-t-*, --if-dur-*, --if-ease*) stay.
 const here = new URL('.', import.meta.url).pathname;
 const SCOPED = ['screen/account.css', 'account.css'];
 const OLD = /var\(--(?:color-[\w-]+|font-sans|text-1[458]|spacing-[\w-]+|if-(?!space-|t-|dur-|ease|container-max)[\w-]+)\)/g;
 const RAW_COLOUR = /#[0-9a-f]{3,8}\b|\b(?:rgb|rgba|hsl|hsla|oklch)\(/gi;
-// A hairline, focus ring or line weight (2px or less) has no token; any other pixel size does.
 const PIXEL = /(?<![\w.-])(?!0px\b|1px\b|2px\b)\d*\.?\d+px\b/g;
 const FONT = /font-family:\s*([^;]+);/g;
 const ownFonts = (css: string) => [...css.matchAll(FONT)].map((m) => m[1]!.trim()).filter((value) => !value.startsWith('var(--lit-font-'));

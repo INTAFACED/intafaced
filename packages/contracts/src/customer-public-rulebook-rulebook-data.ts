@@ -1,7 +1,3 @@
-/**
- * What the customer app's `features/public/rulebook/rulebook-data.ts` reads from the services, held once here so the app parses each
- * answer with contracts' schema (moved by tooling/codemod/hand-schemas/run.mjs). Browser-safe: zod and contracts only.
- */
 import { z } from 'zod';
 
 export const sectionSchema = z.object({ id: z.string().min(1), title: z.string().min(1), body: z.string() });

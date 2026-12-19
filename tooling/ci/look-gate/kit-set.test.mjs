@@ -1,10 +1,7 @@
-// One design system (#13834): the look gate's kit check (kit-set.mjs) on planted pages. Each kind of fault a Customer
-// page can carry off the desk's kit is caught, a page drawn wholly from the kit passes, and the kit's own parts and what
-// the browser never draws are not judged. It needs a Chromium, as look-gate.test.mjs does; with none it says so and skips.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as gate from './look-gate.mjs';
-import { newFindings } from './policy.mjs';
+import { newFindings, verdict } from './policy.mjs';
 
 let browser = null;
 let why = '';
@@ -24,7 +21,6 @@ test('the look gate measures every Customer page against the desk kit', () => {
   assert.equal(typeof gate.KIT_CONFIG?.oldNames, 'string');
 });
 
-// A page with the desk's tokens, as lit.css sets them, and a room drawn from them.
 const DESK = `:root {
   --lit-font-ui: 'Kitface', sans-serif; --lit-font-mono: 'Kitmono', monospace;
   --lit-type-title-size: 22px; --lit-type-body-size: 14px; --lit-type-label-size: 12px;
@@ -88,12 +84,10 @@ test('a raw browser control in the room is a finding; a kit part and the shell a
     '<button>Raw</button><input type="text" aria-label="Raw"><select aria-label="Pick"><option>A</option></select><button class="lt-button">Kit</button><div class="lt-field"><textarea aria-label="Kit"></textarea></div><button style="display:none">Hidden</button>',
   );
   assert.deepEqual(kit.findings['kit-control'], ['raw <button>', 'raw <input type=text>', 'raw <select>']);
-  // The kit's own buttons: a chart's mark drawn as a button and a folding section's head.
   const own = await kitOn(
     '<button class="lt-chart-mark">Entry</button><div class="lt-disclosure"><h3 class="lt-disclosure-head"><button>More</button></h3></div>',
   );
   assert.equal(own.findings['kit-control'], undefined);
-  // A raw control in a kit panel, or in a folding section's body, is still the room's.
   const inKit = await kitOn(
     '<section class="lt-panel"><button>Raw</button></section><div class="lt-disclosure"><div class="lt-disclosure-body"><textarea aria-label="Raw"></textarea></div></div>',
   );
@@ -113,7 +107,6 @@ test('a font, type size, radius, row height, duration or easing outside the desk
     const kit = await kitOn(room);
     assert.deepEqual(kit.findings['kit-scale'], [words], room);
   }
-  // The kit's own parts carry their own scale (judged on the kit gallery): not here.
   assert.deepEqual((await kitOn('<span class="lt-tag" style="font-size: 9px; border-radius: 3px">Kit</span>')).findings, {});
 });
 
@@ -138,11 +131,50 @@ test(
   },
 );
 
+// Catches: the kit check exempting [data-system="app"] from legacy wrappers, --if-*/--lit-* reads, or raw controls, or
+// judging valid APP parts by the desk lit kit (project-state decision PR #4911, #15184); runs only in a browser DOM.
+test(
+  'an app-system subtree passes valid app parts and blocks legacy wrappers, old/lit tokens and raw controls (#15184)',
+  { skip },
+  async () => {
+    const appTokens =
+      '[data-system="app"] { --app-font-ui: var(--lit-font-ui); --app-t-title: 24px; --app-t-body: 15px; --app-r-panel: 12px; }';
+    const cleanApp =
+      '<div data-system="app"><h2 class="app-title" style="font-size: var(--app-t-title)">Help</h2><button class="app-key">Ask</button><input type="text" class="app-field__in" aria-label="Search"></div>';
+    assert.deepEqual((await kitOn(cleanApp, appTokens)).findings, {});
+    const dirtyApp =
+      '<div data-system="app"><div class="legacy-room"><p class="ring">Old</p><p class="litmix">Lit</p><button>Raw</button></div></div>';
+    const dirtyCss = `${appTokens} .ring { outline: 1px solid var(--if-focus) } .litmix { color: var(--lit-text-1) }`;
+    const appFindings = (await kitOn(dirtyApp, dirtyCss)).findings;
+    assert.deepEqual(appFindings['kit-wrapper'], ['renders in the older wrapper (app/LegacyRoom.tsx, .legacy-room)']);
+    assert.deepEqual(appFindings['kit-token'], ['reads --if-focus', 'reads --lit-text-1']);
+    assert.deepEqual(appFindings['kit-control'], ['raw <button>']);
+    const faults =
+      '<h2 style="font-size: 24px">Help</h2><button class="app-key">Ask</button><input type="text" class="app-field__in" aria-label="Search"><p class="ring">Focus</p>';
+    const css = '.ring { outline: 1px solid var(--if-focus) }';
+    const lit = await kitOn(faults, css);
+    assert.deepEqual(lit.findings['kit-control'], ['raw <button>', 'raw <input type=text>']);
+    assert.ok(lit.findings['kit-scale'].includes('type size 24px'));
+    assert.deepEqual(lit.findings['kit-token'], ['reads --if-focus']);
+  },
+);
+
 test('a finding keeps its identity when its value moves, so only a kind a route newly fails is new', () => {
   const row = (findings) => [{ target: '/money', viewport: 'phone', customer: true, findings }];
   assert.deepEqual(newFindings(row({ 'kit-scale': ['type size 13px'] }), row({ 'kit-scale': ['type size 15px'] })), []);
   assert.deepEqual(newFindings(row({}), row({ 'kit-control': ['raw <button>'] })), [
     { target: '/money', viewport: 'phone', kind: 'kit-control', items: ['raw <button>'] },
+  ]);
+});
+
+// Catches: the look gate blocking a PR on an old axe finding whose node only got a new React id (#15309); the key
+// is a string and only this case feeds newFindings a selector with a generated id.
+test('an axe finding keeps its identity when only the generated id of its node changes (#15309)', () => {
+  const row = (axe) => [{ target: '/money', viewport: 'phone', customer: true, findings: { axe } }];
+  assert.deepEqual(newFindings(row(['target-size ×1: #base-ui-_r_8a_']), row(['target-size ×1: #base-ui-_r_7p_'])), []);
+  assert.deepEqual(newFindings(row(['target-size ×1: #\\:r1\\: > span']), row(['target-size ×1: #\\:rq\\: > span'])), []);
+  assert.deepEqual(newFindings(row(['target-size ×1: #pay']), row(['target-size ×1: #send'])), [
+    { target: '/money', viewport: 'phone', kind: 'axe', items: ['target-size ×1: #send'] },
   ]);
 });
 
@@ -160,3 +192,57 @@ test('the report names every Customer page still off the kit', () => {
     '- /money: kit-wrapper, kit-scale',
   ]);
 });
+
+// Catches: APP runtime enforcement missing off-scale font/type/radius inside .app-panel, raw controls inside APP
+// layout containers, sub-44px phone tap targets, or packages/ui/src/app/ changes in policy.verdict (project-state decision PR #4930, project-state decision PR #4936).
+test(
+  'APP-scale enforcement catches off-scale values, raw controls in .app-panel, sub-44px phone tap targets, and passes clean APP rooms and .app-bare desk (project-state decision PR #4930, project-state decision PR #4936)',
+  { skip },
+  async () => {
+    const appCss = `[data-system="app"] {
+      --app-font-ui: 'Kitface', sans-serif;
+      --app-t-title: 24px;
+      --app-t-body: 15px;
+      --app-r-panel: 12px;
+      --app-hit: 44px;
+      font-family: var(--app-font-ui);
+      font-size: var(--app-t-body);
+    }
+    .app-key, .app-pill, .ti-btn { font-family: var(--app-font-ui); font-size: var(--app-t-body); min-width: 44px; min-height: 44px; border-radius: var(--app-r-panel); }
+    .app-chip { position: relative; font-family: var(--app-font-ui); font-size: var(--app-t-body); width: 44px; height: 28px; }
+    .app-chip::after { content: ''; position: absolute; width: 44px; height: 44px; }`;
+    const planted = `<div data-system="app" class="app-shell"><section class="app-panel">
+      <p style="font-family: Arial">Off font</p>
+      <p style="font-size: 19px">Off size</p>
+      <div style="border-radius: 17px; width: 5rem; height: 5rem"></div>
+      <button>Raw inside panel</button>
+      <button class="app-key" style="width: 30px; height: 28px; min-width: 0; min-height: 0">Tiny</button>
+      <p style="color: var(--lit-text-1)">Lit leak</p>
+    </section></div>`;
+    const bad = (await kitOn(planted, appCss)).findings;
+    assert.ok(bad['kit-scale'].includes('font arial'), String(bad['kit-scale']));
+    assert.ok(bad['kit-scale'].includes('type size 19px'), String(bad['kit-scale']));
+    assert.ok(bad['kit-scale'].includes('radius 17px'), String(bad['kit-scale']));
+    assert.ok(bad['kit-scale'].includes('tap target 30x28px (< 44px)'), String(bad['kit-scale']));
+    assert.deepEqual(bad['kit-control'], ['raw <button>']);
+    assert.deepEqual(bad['kit-token'], ['reads --lit-text-1']);
+
+    const clean = `<div data-system="app" class="app-shell"><section class="app-panel" style="border-radius: var(--app-r-panel)">
+      <h2 style="font-size: var(--app-t-title)">Home</h2>
+      <p style="font-size: var(--app-t-body)">Clean copy</p>
+      <button class="app-key">Send</button>
+      <button class="app-chip">1D</button>
+      <button class="app-pill">Glass pill</button>
+      <button class="ti-btn">Titanium</button>
+    </section></div>`;
+    assert.deepEqual((await kitOn(clean, appCss)).findings, {});
+
+    const deskBare = `<div data-system="app" class="app-bare"><button class="lt-button" style="width: 30px; height: 28px">Desk</button></div>`;
+    assert.deepEqual((await kitOn(deskBare, appCss)).findings, {});
+
+    assert.equal(
+      verdict({ failing: [{ target: '/home' }], changed: ['packages/ui/src/app/components/key.tsx'], today: '2026-12-14' }).mode,
+      'block',
+    );
+  },
+);

@@ -1,7 +1,3 @@
-//! `withSessionAdvisoryLocks` (`session-lock.ts`): session advisory locks held on one reserved connection while the
-//! body runs on others, across replicas. At most half the pool holds such a lock at once, so the bodies can always
-//! borrow a connection; a pool of fewer than two refuses, as the body could not borrow one.
-
 use std::collections::HashMap;
 use std::sync::{Condvar, Mutex, OnceLock};
 
@@ -22,7 +18,6 @@ fn gates() -> &'static Gates {
     })
 }
 
-/// `sessionLockCapacity`.
 pub fn capacity(pool_max: usize) -> usize {
     (pool_max / 2).max(1)
 }
@@ -63,8 +58,6 @@ fn enter(pool_key: usize, cap: usize) -> Slot {
     }
 }
 
-/// `withSessionAdvisoryLocks`: each namespace's lock on `key`, taken in sorted order on one connection, then `body`,
-/// then each released in reverse, whatever `body` answered.
 pub fn with_locks<T>(
     store: &Store,
     namespaces: &[&str],
@@ -115,7 +108,6 @@ pub fn with_locks<T>(
     out
 }
 
-/// `withSessionAdvisoryLock`: one namespace.
 pub fn with_lock<T>(
     store: &Store,
     namespace: &str,

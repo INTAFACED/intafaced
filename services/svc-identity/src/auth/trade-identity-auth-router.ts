@@ -29,11 +29,31 @@ function toTradeTrpc(err: unknown): never {
   throw err instanceof Error ? err : new Error('Trade identity auth failed');
 }
 
-/**
- * Doors for the trade identity slice. The book and the fill reader are
- * optional on purpose: absent means the named refusal, never a flat book
- * or a made-up fill. svc-trade is not this module.
- */
+const inlineSchema1 = z.object({ subAccountId: z.string().guid(), frozen: z.union([z.literal(0), z.literal(1)]) });
+const inlineSchema2 = z.object({ id: z.string().guid(), frozen: z.union([z.literal(0), z.literal(1)]), changed: z.boolean() });
+const inlineSchema3 = z.object({
+  completed: z.boolean(),
+  status: z.enum(['active', 'frozen', 'closed']),
+  code: z.string().nullable(),
+  blockedBy: z.string().nullable(),
+  orderHold: z.string(),
+  debited: z.literal(false),
+  apiKeysRevoked: z.number().int(),
+  makerKeyCanPlace: z.boolean(),
+  repeated: z.boolean(),
+});
+const inlineSchema4 = z.object({ revokedSessionId: z.string().guid() });
+const inlineSchema5 = z.object({
+  sessionId: z.string().guid(),
+  accessToken: z.string(),
+  expiresAt: z.string(),
+  scopes: z.array(z.string()),
+  readOnly: z.literal(true),
+});
+const inlineSchema6 = z.object({ orderId: z.string().guid() });
+const inlineSchema7 = z.object({ id: z.string(), orderId: z.string().guid(), userId: z.string().guid(), qty: z.string() });
+const inlineSchema8 = z.object({ admitted: z.literal(false), code: z.literal('auth.account_frozen') });
+
 export function createTradeIdentityAuthRouter(
   sql: Sql,
   deps: {
@@ -46,8 +66,8 @@ export function createTradeIdentityAuthRouter(
   return router({
     subAccountFrozen: router({
       set: scopedProcedure('identity:write')
-        .input(z.object({ subAccountId: z.string().guid(), frozen: z.union([z.literal(0), z.literal(1)]) }))
-        .output(z.object({ id: z.string().guid(), frozen: z.union([z.literal(0), z.literal(1)]), changed: z.boolean() }))
+        .input(inlineSchema1)
+        .output(inlineSchema2)
         .mutation(async ({ ctx, input }) => {
           try {
             if (ctx.principal.sub_account) {
@@ -66,19 +86,7 @@ export function createTradeIdentityAuthRouter(
     }),
     accountClose: router({
       request: scopedProcedure('identity:write')
-        .output(
-          z.object({
-            completed: z.boolean(),
-            status: z.enum(['active', 'frozen', 'closed']),
-            code: z.string().nullable(),
-            blockedBy: z.string().nullable(),
-            orderHold: z.string(),
-            debited: z.literal(false),
-            apiKeysRevoked: z.number().int(),
-            makerKeyCanPlace: z.boolean(),
-            repeated: z.boolean(),
-          }),
-        )
+        .output(inlineSchema3)
         .mutation(async ({ ctx }) => {
           try {
             const userId = ctx.principal.userId;
@@ -91,16 +99,8 @@ export function createTradeIdentityAuthRouter(
     }),
     frozenRead: router({
       open: scopedProcedure('trade:read')
-        .input(z.object({ revokedSessionId: z.string().guid() }))
-        .output(
-          z.object({
-            sessionId: z.string().guid(),
-            accessToken: z.string(),
-            expiresAt: z.string(),
-            scopes: z.array(z.string()),
-            readOnly: z.literal(true),
-          }),
-        )
+        .input(inlineSchema4)
+        .output(inlineSchema5)
         .mutation(async ({ ctx, input }) => {
           try {
             const opened = await replaceRevokedSessionWithFrozenRead(store, {
@@ -123,8 +123,8 @@ export function createTradeIdentityAuthRouter(
           }
         }),
       fillsForOrder: scopedProcedure('trade:read')
-        .input(z.object({ orderId: z.string().guid() }))
-        .output(z.object({ id: z.string(), orderId: z.string().guid(), userId: z.string().guid(), qty: z.string() }))
+        .input(inlineSchema6)
+        .output(inlineSchema7)
         .query(async ({ ctx, input }) => {
           try {
             const user = await store.getUser(ctx.principal.userId);
@@ -140,7 +140,7 @@ export function createTradeIdentityAuthRouter(
           }
         }),
       place: scopedProcedure('trade:read')
-        .output(z.object({ admitted: z.literal(false), code: z.literal('auth.account_frozen') }))
+        .output(inlineSchema8)
         .mutation(async ({ ctx }) => {
           try {
             const user = await store.getUser(ctx.principal.userId);

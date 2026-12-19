@@ -1,9 +1,3 @@
-/**
- * Death notices and the recovery claim check against Postgres (RC-identity-02, RC-identity-08; J-identity-05 #7). Staff
- * record a notice, which changes nothing; a second person's approval confirms it, which freezes the account; the relay
- * publishes both, at least once; and the claim check answers yes only for enough live keys the owner set, signing this
- * claim for the heir the owner named.
- */
 import { generateKeyPairSync, randomBytes, randomUUID, sign, type KeyObject } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -83,10 +77,9 @@ if (!available) {
     25,
   );
   auth.useLogger({ warn: () => undefined });
-  const deps: DeathNoticeDeps = { sql: db.sql, now: () => new Date() };
+  const deps: DeathNoticeDeps = { sql: db.sql, now: () => new Date('2026-06-01T00:00:00.000Z') };
 
   let n = 0;
-  /** A TEST account with one live session and one API key. */
   async function customer() {
     const handle = `dn${process.pid}x${++n}`;
     const session = await auth.register({ handle, email: `${handle}@example.com`, password: 'correct horse battery staple', region: 'DE' });
@@ -94,7 +87,6 @@ if (!available) {
       VALUES (${session.userId}, 'TEST bot', ${randomBytes(32).toString('hex')}, ${`k${n}`}, ${['identity:read']})`;
     return { userId: session.userId, handle };
   }
-  /** An operator: a live session with its second factor, and a token with the scopes asked for. */
   async function operator(scopes: string[] = ['admin:compliance'], mfa = true) {
     const handle = `dop${process.pid}x${++n}`;
     const session = await auth.register({ handle, email: `${handle}@example.com`, password: 'correct horse battery staple', region: 'DE' });
@@ -115,7 +107,7 @@ if (!available) {
       ) VALUES (
         ${approvalId}, 'identity.death_notice_confirm', 'svc-identity', ${opts.userId}, '1',
         ${opts.hash ?? deathNoticePayloadHash(opts.userId, opts.noticeId)}, ${opts.requester}, ${opts.approver}, '1', ${randomUUID()},
-        ${opts.approver ? 'APPROVED' : 'PENDING'}, now(), now() + interval '1 hour', ${opts.approver ? new Date() : null}
+        ${opts.approver ? 'APPROVED' : 'PENDING'}, now(), now() + interval '1 hour', ${opts.approver ? new Date('2026-06-01T00:00:00.000Z') : null}
       )`;
     return approvalId;
   }
@@ -135,9 +127,8 @@ if (!available) {
       caseRef,
       reporterKind: over.reporterKind ?? 'executor',
       evidenceDocumentIds: [],
-      receivedAt: new Date().toISOString(),
+      receivedAt: '2026-06-01T00:00:00.000Z',
     });
-  /** Records a notice for a new customer and confirms it with a second person's approval. */
   async function confirmed() {
     const who = await customer();
     const agent = await operator();
@@ -188,16 +179,13 @@ if (!available) {
       const agent = await operator();
       await expect(record(agent.context, agent.userId)).rejects.toMatchObject({ code: 'identity.death_notice_self' });
       await expect(record(agent.context, randomUUID())).rejects.toMatchObject({ code: 'identity.death_notice_not_found' });
-      // An API key or a service is not a person at the keyboard.
       const keyed = { ...agent.context, principal: { ...agent.context.principal!, kid: 'k-1' } } as Context;
       await expect(record(keyed, who.userId)).rejects.toMatchObject({ code: 'operator.denied' });
       await expect(record({ ...agent.context, service: 'svc-ops' } as Context, who.userId)).rejects.toMatchObject({
         code: 'operator.denied',
       });
-      // A session revoked since the token was issued.
       await db.sql`UPDATE sessions SET revoked = true WHERE id = ${agent.sessionId}`;
       await expect(record(agent.context, who.userId)).rejects.toMatchObject({ code: 'operator.denied' });
-      // A closed account takes no notice.
       const closed = await customer();
       await db.sql`UPDATE users SET status = 'closed' WHERE id = ${closed.userId}`;
       await expect(record((await operator()).context, closed.userId)).rejects.toMatchObject({
@@ -211,10 +199,8 @@ if (!available) {
       expect(notice).toMatchObject({ status: 'confirmed', decidedBy: agent.userId, approvedBy: second.userId });
       expect(await account(who.userId)).toEqual({ status: 'frozen', live: 0, keys: 0 });
       expect(await approvalStatus(approvalId)).toBe('CONSUMED');
-      // Confirming again answers the notice as it stands.
       const again = await confirmDeathNotice(deps, agent.context, { noticeId: notice.noticeId, approvalId });
       expect(again).toMatchObject({ status: 'confirmed', approvedBy: second.userId });
-      // A second notice for the same account cannot be confirmed too.
       const other = await record(agent.context, who.userId, 'CASE-2');
       const otherApproval = await approval({
         userId: who.userId,
@@ -250,16 +236,14 @@ if (!available) {
           hash: 'f'.repeat(64),
         }),
       );
-      // Requested by someone else: the person confirming must be the one who asked.
       const third = await operator();
       await refuse(await approval({ userId: who.userId, noticeId: notice.noticeId, requester: third.userId, approver: second.userId }));
-      // Another account's approval.
       const elsewhere = await customer();
       await refuse(
         await approval({ userId: elsewhere.userId, noticeId: notice.noticeId, requester: agent.userId, approver: second.userId }),
       );
       const expired = await approval({ userId: who.userId, noticeId: notice.noticeId, requester: agent.userId, approver: second.userId });
-      await db.sql`UPDATE action_approvals SET expires_at = now() - interval '1 minute' WHERE approval_id = ${expired}`;
+      await db.sql`UPDATE action_approvals SET expires_at = ${new Date('2026-05-31T23:59:00.000Z')} WHERE approval_id = ${expired}`;
       await refuse(expired);
       expect(await account(who.userId)).toMatchObject({ status: 'active', live: 1, keys: 1 });
       expect((await listDeathNotices(deps, agent.context, who.userId))[0]).toMatchObject({ status: 'received' });
@@ -284,7 +268,6 @@ if (!available) {
       });
       expect(await approvalStatus(approvalId)).toBe('APPROVED');
       expect(await account(who.userId)).toMatchObject({ status: 'active', live: 1, keys: 1 });
-      // A confirmed notice is not rejected.
       const done = await confirmed();
       await expect(rejectDeathNotice(deps, done.agent.context, done.notice.noticeId)).rejects.toMatchObject({
         code: 'identity.death_notice_not_open',
@@ -298,11 +281,11 @@ if (!available) {
       const second = await operator();
       const notice = await record(agent.context, who.userId);
       bus.reset();
-      expect(await relayDeathNoticeEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(1);
+      expect(await relayDeathNoticeEvents({ sql: db.sql, bus, now: () => new Date('2026-06-01T00:00:00.000Z') })).toBe(1);
       expect(bus.emitted('deathNoticeCreated').map((e) => e.payload)).toEqual([
         { userId: who.userId, noticeId: notice.noticeId, at: notice.receivedAt },
       ]);
-      expect(await relayDeathNoticeEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(0);
+      expect(await relayDeathNoticeEvents({ sql: db.sql, bus, now: () => new Date('2026-06-01T00:00:00.000Z') })).toBe(0);
       const approvalId = await approval({
         userId: who.userId,
         noticeId: notice.noticeId,
@@ -310,12 +293,12 @@ if (!available) {
         approver: second.userId,
       });
       const done = await confirmDeathNotice(deps, agent.context, { noticeId: notice.noticeId, approvalId });
-      expect(await relayDeathNoticeEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(1);
+      expect(await relayDeathNoticeEvents({ sql: db.sql, bus, now: () => new Date('2026-06-01T00:00:00.000Z') })).toBe(1);
       const sent = bus.emitted('deathNoticeConfirmed');
       expect(sent.map((e) => e.payload)).toEqual([{ userId: who.userId, noticeId: notice.noticeId, at: done.decidedAt }]);
       expect(sent[0]!.idempotencyKey).toBe(`identity.death_notice.confirmed:${notice.noticeId}`);
       expect(bus.emitted('deathNoticeCreated')[0]!.idempotencyKey).toBe(`identity.death_notice.created:${notice.noticeId}`);
-      expect(await relayDeathNoticeEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(0);
+      expect(await relayDeathNoticeEvents({ sql: db.sql, bus, now: () => new Date('2026-06-01T00:00:00.000Z') })).toBe(0);
     });
 
     it('a publish that fails leaves the row unpublished, for the next run to send again', async () => {
@@ -323,12 +306,14 @@ if (!available) {
       const who = await customer();
       const notice = await record((await operator()).context, who.userId);
       const failing = { publish: async () => Promise.reject(new Error('bus down')) };
-      await expect(relayDeathNoticeEvents({ sql: db.sql, bus: failing, now: () => new Date() })).rejects.toThrow('bus down');
+      await expect(relayDeathNoticeEvents({ sql: db.sql, bus: failing, now: () => new Date('2026-06-01T00:00:00.000Z') })).rejects.toThrow(
+        'bus down',
+      );
       const [row] = await db.sql<Array<{ created_published_at: Date | null }>>`
         SELECT created_published_at FROM death_notices WHERE id = ${notice.noticeId}`;
       expect(row!.created_published_at).toBeNull();
       bus.reset();
-      expect(await relayDeathNoticeEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(1);
+      expect(await relayDeathNoticeEvents({ sql: db.sql, bus, now: () => new Date('2026-06-01T00:00:00.000Z') })).toBe(1);
     });
 
     it('one notice whose publish keeps failing does not hold back the others', async () => {
@@ -343,7 +328,9 @@ if (!available) {
           sent.push(payload.noticeId);
         },
       } as unknown as Parameters<typeof relayDeathNoticeEvents>[0]['bus'];
-      await expect(relayDeathNoticeEvents({ sql: db.sql, bus: picky, now: () => new Date() })).rejects.toThrow('rejected');
+      await expect(relayDeathNoticeEvents({ sql: db.sql, bus: picky, now: () => new Date('2026-06-01T00:00:00.000Z') })).rejects.toThrow(
+        'rejected',
+      );
       expect(sent).toEqual([second.noticeId]);
       const rows = await db.sql<Array<{ id: string; published: boolean }>>`
         SELECT id, created_published_at IS NOT NULL AS published FROM death_notices WHERE id IN ${db.sql([first.noticeId, second.noticeId])}`;
@@ -368,7 +355,6 @@ if (!available) {
         'base64url',
       ),
     });
-    /** A dead owner with two keys, a threshold of 2 and a named heir, and a confirmed notice. */
     async function estate(opts: { confirm?: boolean } = {}) {
       const owner = await customer();
       const heir = await customer();
@@ -397,11 +383,9 @@ if (!available) {
       expect(await listRecoveryEstates(db.sql, heir.userId)).toEqual([
         { userId: owner.userId, handle: owner.handle, noticeId, threshold: 2, liveKeys: 2 },
       ]);
-      // Nobody else sees it, and an estate with no confirmed notice is not listed.
       expect(await listRecoveryEstates(db.sql, owner.userId)).toEqual([]);
       const pending = await estate({ confirm: false });
       expect(await listRecoveryEstates(db.sql, pending.heir.userId)).toEqual([]);
-      // A key added after the notice does not count as live; a restore takes the account off the list.
       await addKey(owner.userId, 'Late');
       expect((await listRecoveryEstates(db.sql, heir.userId))[0]!.liveKeys).toBe(2);
       await db.sql`UPDATE users SET status = 'active', identity_control_version = identity_control_version + 1 WHERE id = ${owner.userId}`;
@@ -421,14 +405,12 @@ if (!available) {
         ok: false,
         code: 'identity.recovery_notice_unconfirmed',
       });
-      // Frozen for another reason, with no notice.
       await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${claim.userId}`;
       expect(await verifyRecoveryClaim(db.sql, { ...claim, signatures })).toEqual({
         ok: false,
         code: 'identity.recovery_notice_unconfirmed',
       });
 
-      // Restored since (a restore bumps the version, as founder-controls does), and then frozen again for another reason.
       const restored = await estate();
       const again = [signWith(restored.sister, restored.claim), signWith(restored.friend, restored.claim)];
       await db.sql`UPDATE users SET status = 'active', identity_control_version = identity_control_version + 1 WHERE id = ${restored.owner.userId}`;
@@ -496,7 +478,6 @@ if (!available) {
         ok: false,
         code: 'identity.recovery_key_revoked',
       });
-      // A key of another account is not one of this owner's.
       const elsewhere = await customer();
       const outsider = await addKey(elsewhere.userId, 'Outsider');
       expect(await verifyRecoveryClaim(db.sql, { ...claim, signatures: [signWith(sister, claim), signWith(outsider, claim)] })).toEqual({
@@ -504,13 +485,11 @@ if (!available) {
         code: 'identity.recovery_key_unknown',
       });
       await db.sql`UPDATE recovery_keys SET revoked_at = NULL WHERE id = ${friend.id}`;
-      // Signed for another claim of the same estate: a signature answers for its own claim only.
       const otherClaim = { ...claim, claimId: randomUUID() };
       expect(await verifyRecoveryClaim(db.sql, { ...claim, signatures: [signWith(sister, claim), signWith(friend, otherClaim)] })).toEqual({
         ok: false,
         code: 'identity.recovery_signature_invalid',
       });
-      // Garbage that is not a signature, and a point that is not on the curve.
       const garbage = { publicKey: sister.publicKey, signature: 'A'.repeat(86) };
       expect(await verifyRecoveryClaim(db.sql, { ...claim, signatures: [garbage, signWith(friend, claim)] })).toEqual({
         ok: false,
@@ -526,7 +505,6 @@ if (!available) {
 
     it('a hybrid recovery key counts only when both halves verify, beside a P-256 key that counts as before', async () => {
       const { owner, sister, noticeId, claim } = await estate();
-      // The friend's key is a hybrid pair: ML-DSA-65 and P-256 over the same claim.
       const seed = new Uint8Array(randomBytes(32));
       const pq = ml_dsa65.keygen(seed);
       const ec = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
@@ -539,7 +517,6 @@ if (!available) {
       const [row] = await db.sql<Array<{ id: string }>>`
         INSERT INTO recovery_keys (user_id, kind, public_material_hash, label, alg, created_at)
         VALUES (${owner.userId}, 'key', ${await fingerprintOf(hybrid)}, 'Friend (hybrid)', ${HYBRID_ALG}, now() - interval '1 day') RETURNING id`;
-      // Retire the P-256 friend so the hybrid key is the second signer the threshold needs.
       await db.sql`UPDATE recovery_keys SET revoked_at = now() - interval '1 day' WHERE user_id = ${owner.userId} AND label = 'Friend'`;
       const signHybrid = (message: string): HybridSignature => {
         const text = Buffer.from(hybridSignedText(HYBRID_ALG, message), 'utf8');
@@ -567,7 +544,6 @@ if (!available) {
           await verifyRecoveryClaim(db.sql, { ...claim, signatures: [signWith(sister, claim), { publicKey: hybrid, signature } as never] }),
         ).toEqual(refused);
       }
-      // The P-256 half alone, sent as a plain P-256 key's signature over the bare claim, is not this key's.
       const bare = sign('sha256', Buffer.from(recoveryClaimMessage(claim)), { key: ec.privateKey, dsaEncoding: 'ieee-p1363' }).toString(
         'base64url',
       );

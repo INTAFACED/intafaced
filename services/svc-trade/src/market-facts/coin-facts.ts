@@ -16,24 +16,17 @@ export interface CoinFactsReader {
   coin(asset: string): Promise<CoinFacts>;
 }
 
-/** `TRADE_COIN_FACTS_SOURCE`: blank refuses by name; `coingecko` reads CoinGecko's public API, no key and no sign-up. */
 export const COIN_FACTS_SOURCES = ['', 'coingecko'] as const;
 export type CoinFactsSourceName = (typeof COIN_FACTS_SOURCES)[number];
 
 const COINGECKO = 'https://api.coingecko.com/api/v3';
 const COINGECKO_HOME = 'https://www.coingecko.com/';
-/** The figures move with the price: read again after five minutes. */
 const MARKETS_TTL_MS = 5 * 60_000;
-/** A list read that fails keeps the last one for up to an hour, still naming when it was read. */
 const MARKETS_STALE_MS = 60 * 60_000;
-/** A description barely changes: a day. */
 const DESCRIPTION_TTL_MS = 24 * 60 * 60_000;
-/** A description that could not be read is asked for again after ten minutes. */
 const DESCRIPTION_RETRY_MS = 10 * 60_000;
-/** The panel shows a few paragraphs, cut at a sentence. */
 const DESCRIPTION_MAX = 1_200;
 
-/** One coin of CoinGecko's list; a figure is kept as its own text (`parseJsonKeepingNumbers`) and checked where it is used. */
 const marketRow = z.object({
   id: z.string().min(1),
   symbol: z.string().min(1),
@@ -52,7 +45,6 @@ interface Timed<T> {
   value: T;
 }
 
-/** Refuses every read by name: the source is not set on this deployment. */
 export const unsetCoinFacts: CoinFactsReader = {
   coin: () =>
     Promise.reject(new FactsError('No coin-data source is set (TRADE_COIN_FACTS_SOURCE)', COIN_FACTS_SOURCE_UNSET, 'PRECONDITION_FAILED')),
@@ -62,11 +54,6 @@ export function coinFactsReader(source: CoinFactsSourceName, deps: { fetch?: Out
   return source === 'coingecko' ? coinGeckoFacts(deps) : unsetCoinFacts;
 }
 
-/**
- * CoinGecko's public coin data: the 250 largest coins by market cap in one read (their figures, and which coin a venue
- * symbol names: the largest coin carrying it), and one coin's description when it is asked for. Kept in memory, so a
- * desk full of readers costs the source one read every five minutes.
- */
 export function coinGeckoFacts({
   fetch = outsideFetch,
   now = Date.now,
@@ -99,7 +86,6 @@ export function coinGeckoFacts({
       if (!parsed.success) continue;
       const row = parsed.data;
       const symbol = row.symbol.toUpperCase();
-      // Ordered by market cap: the first coin carrying a symbol is the one a venue lists under it.
       if (!bySymbol.has(symbol)) bySymbol.set(symbol, row);
     }
     if (bySymbol.size === 0) throw unavailable('CoinGecko answered an empty coin list');
@@ -134,10 +120,8 @@ export function coinGeckoFacts({
       descriptions.set(id, { at: now(), value: text || null });
       return text || null;
     } catch (err) {
-      // The figures still stand without the words: a description that can't be read is left out, not invented.
       if (kept) return kept.value;
       if (err instanceof FactsError) {
-        // Asked again in ten minutes, not on every read, so a busy source is not pressed harder.
         descriptions.set(id, { at: now() - DESCRIPTION_TTL_MS + DESCRIPTION_RETRY_MS, value: null });
         return null;
       }
@@ -173,7 +157,6 @@ export function coinGeckoFacts({
   };
 }
 
-/** A venue lists some small coins by the thousand (`kPEPE` is 1,000 PEPE): the coin is the one after the `k`. */
 function thousandsOf(asset: string, bySymbol: ReadonlyMap<string, MarketRow>): MarketRow | undefined {
   return /^k[A-Z0-9]{2,}$/.test(asset) ? bySymbol.get(asset.slice(1)) : undefined;
 }

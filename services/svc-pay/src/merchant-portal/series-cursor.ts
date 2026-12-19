@@ -1,15 +1,6 @@
 import { ListQueryError } from '../list-page.js';
 import { PortalError } from './errors.js';
 
-/**
- * Opaque keyset cursor for period + asset series.
- *
- * Same envelope as payment.list (`{ items, nextCursor }`, base64url, length-capped).
- * The period is a UTC date, not a JavaScript timestamp, so a page boundary does
- * not drop a row inside a day. Amounts that travel beside this cursor stay
- * scaled bigint; this string is only an ordering key.
- */
-
 const TEXT = /^v1\|(\d{4}-\d{2}-\d{2})\|([A-Za-z0-9._-]{1,16})$/;
 
 export interface SeriesCursor {

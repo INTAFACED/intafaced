@@ -12,17 +12,15 @@ import {
   marketLifecyclePublicationSchema,
 } from './market-lifecycle.js';
 
-export const MARKET_LIFECYCLE_PATH = '/internal/market-lifecycle' as const;
-export const MARKET_LIFECYCLE_CORRECTION_PATH = '/internal/market-lifecycle/corrections' as const;
+const MARKET_LIFECYCLE_PATH = '/internal/market-lifecycle' as const;
+const MARKET_LIFECYCLE_CORRECTION_PATH = '/internal/market-lifecycle/corrections' as const;
 
 export function registerMarketLifecycleRoutes(
   app: FastifyInstance,
   deps: {
     readonly internalSecret: string;
-    /** Per-service keys (S2S v3). Unset: the shared secret alone, as before. */
     readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
     readonly store: SqlMarketLifecycleEvidenceStore;
-    /** Isolated tests install retention. Production index already called `retainRawBody`. */
     readonly installRawBody?: boolean;
   },
 ): void {

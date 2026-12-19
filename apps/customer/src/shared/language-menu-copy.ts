@@ -1,6 +1,5 @@
 import { defineCopy } from './i18n';
 
-// The language switcher on the sign-in pages and in the account menu (RC-home-ia-05). It states what is written, never how many languages exist.
 const en = {
   label: 'Language',
   groupWritten: 'Written in the app',

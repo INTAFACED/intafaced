@@ -1,13 +1,3 @@
-//! J-academy-14: the staff desk for one learner, against a real Postgres: the port of the learner slice's parts of
-//! `learners/learner-desk.db.test.ts` (a learner's progress as staff see it, a staff access record and its
-//! reinstatement, staff marking an item complete, and a read-only session refused a change). Figures are TEST values,
-//! not owner settings.
-//!
-//! The TypeScript reads the outcome through the learner page (`admin.learner`), a call of the community slice; here the
-//! same facts are read from the rows that page reads (`access_grants`, `access_grant_events`, `cert_enrollments`,
-//! `learner_events`). `readCurriculumItem`'s gate is `gates::assert_may_read`, the curriculum slice's port of it.
-//! The tests of the community slice's desk calls (void an attempt, notes, tags) and the quiz start's refusal (the
-//! assessment slice) are left to those slices' ports.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -106,7 +96,6 @@ impl Desk0 {
         self.store.pool().unwrap()
     }
 
-    /// `items(academy)`: the learner's courses as the desk shows them.
     fn items(&self) -> Vec<Json> {
         let progress = self.desk().progress(USER, true).unwrap();
         arr(arr(progress.get("courses").unwrap())[0]
@@ -121,7 +110,6 @@ impl Desk0 {
             .unwrap();
     }
 
-    /// The learner's access records for the course, as the page lists them: `(id, state, reason, expires_at)`.
     fn grants(&self) -> Vec<(String, String, String, Option<String>)> {
         self.db
             .client()
@@ -136,7 +124,6 @@ impl Desk0 {
             .collect()
     }
 
-    /// One record's events in order: `(kind, actor_id)`.
     fn events(&self, grant_id: &str) -> Vec<(String, Option<String>)> {
         self.db
             .client()
@@ -150,7 +137,6 @@ impl Desk0 {
             .collect()
     }
 
-    /// The page's audit, as the rows it is made from: every learner event and every access event of the learner.
     fn audit(&self) -> Vec<(String, String, String)> {
         self.db
             .client()
@@ -169,8 +155,6 @@ impl Desk0 {
     }
 }
 
-// ── access records ──────────────────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn an_ended_record_refuses_the_courses_items_writes_its_expiry_once_and_is_reinstated_on_the_same_row()
  {
@@ -184,7 +168,6 @@ fn an_ended_record_refuses_the_courses_items_writes_its_expiry_once_and_is_reins
     t.desk()
         .grant_access(USER, PATH, "TEST", Some(t0 + 1000), STAFF, t0)
         .unwrap();
-    // A repeat of the first grant is the same record.
     t.desk()
         .grant_access(USER, PATH, "TEST again", None, STAFF, t0)
         .unwrap();
@@ -202,7 +185,6 @@ fn an_ended_record_refuses_the_courses_items_writes_its_expiry_once_and_is_reins
         code(t.learning().mark_complete(USER, "none", &slug, later)),
         "academy.grant_expired"
     );
-    // Granting again on an ended record refuses: it is reinstated on its own row instead.
     assert_eq!(
         code(
             t.desk()
@@ -210,7 +192,6 @@ fn an_ended_record_refuses_the_courses_items_writes_its_expiry_once_and_is_reins
         ),
         "academy.grant_expired"
     );
-    // `learners.page(USER, true, later)` settles first; the read above already did.
     gates::settle_expiries(t.pool(), USER, later).unwrap();
     let ended = t.grants();
     assert_eq!(ended.len(), 1);
@@ -226,7 +207,6 @@ fn an_ended_record_refuses_the_courses_items_writes_its_expiry_once_and_is_reins
     );
     assert_eq!(events[1].1, None);
 
-    // A reinstatement names the event it becomes; a stale number refuses and changes nothing; blank reasons refuse.
     let reinstate = |user: &str, reason: &str, n: i64| {
         t.desk()
             .reinstate(user, &grant_id, reason, None, n, STAFF, now())
@@ -235,7 +215,6 @@ fn an_ended_record_refuses_the_courses_items_writes_its_expiry_once_and_is_reins
     assert_eq!(code(reinstate(USER, "TEST", 2)), "academy.revision_stale");
     assert_eq!(code(reinstate(OTHER, "TEST", 3)), "academy.grant_not_found");
     reinstate(USER, "TEST back", 3).unwrap();
-    // A replay of the same reinstatement answers and writes nothing; one more on the live record refuses.
     reinstate(USER, "TEST back", 3).unwrap();
     assert_eq!(code(reinstate(USER, "TEST", 4)), "academy.grant_active");
     let back = t.grants();
@@ -262,7 +241,6 @@ fn a_learner_with_no_record_keeps_the_free_enrolment_as_access_and_a_staff_grant
         return;
     };
     t.enrol(USER);
-    // The page's one access entry is the free enrolment: no stored record (`id: null`), and the enrolment open.
     let free = |t: &Desk0| {
         assert!(t.grants().is_empty());
         let open: i64 =
@@ -299,8 +277,6 @@ fn a_learner_with_no_record_keeps_the_free_enrolment_as_access_and_a_staff_grant
     );
     free(&t);
 }
-
-// ── progress and overrides ──────────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn shows_an_undone_items_tombstone_marks_an_item_complete_only_with_a_reason_once_per_key() {
@@ -353,8 +329,6 @@ fn shows_an_undone_items_tombstone_marks_an_item_complete_only_with_a_reason_onc
     );
 }
 
-// ── notes, tags and permissions ─────────────────────────────────────────────────────────────────────────────────────
-
 fn door(store: Store) -> AcademyDoor {
     AcademyDoor::new(DoorConfig {
         edge_secret: EDGE_SECRET.to_owned(),
@@ -375,7 +349,6 @@ fn door(store: Store) -> AcademyDoor {
     .unwrap()
 }
 
-/// `caller(academy, userId, scopes)`: one tRPC call as that session. A query is a GET, a mutation a POST.
 fn call(
     door: &AcademyDoor,
     user: &str,

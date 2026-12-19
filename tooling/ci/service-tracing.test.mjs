@@ -6,7 +6,6 @@ const TRACED_NODE = `import { registerProcessHooks, startTelemetry } from '@inta
 registerProcessHooks(startTelemetry({ serviceName: 'svc-tax', endpoint: 'http://x', enabled: true }));
 `;
 
-// svc-mining-pool's entry as it was: a server that never starts a tracer.
 const MINING_POOL_BEFORE = `import { createServer } from 'node:http';
 import { s2sFromEnv } from '@intafaced/contracts';
 const server = createServer(() => {});

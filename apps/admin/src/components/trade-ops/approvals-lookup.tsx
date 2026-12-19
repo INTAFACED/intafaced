@@ -2,10 +2,6 @@
 
 import { Button, Field, Input } from '@intafaced/ui';
 
-/**
- * Look up one account by user id. A plain GET form: the id goes into the address (?user=...), so the page is read
- * on the server again and the result can be reloaded or shared with the second person.
- */
 export function ApprovalsLookup({ userId, error }: { userId: string; error?: string }) {
   return (
     <form method="get" className="flex flex-wrap items-end gap-3">

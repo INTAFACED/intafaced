@@ -25,7 +25,11 @@
 # Every refusal is named in one run: a check that fails is recorded, the rest still run, and the push is refused at the
 # end with the whole list (project-state#3035: a second push spent on a refusal the first run never reached).
 # Safety net only — --no-verify bypasses; real enforcement is branch protection.
-# `node tooling/scripts/ci-checks.mjs` still runs CI's checks here by hand, to diagnose a red.
+#
+# A push whose every branch is proto/* (a design trial that never opens a pull request or merges; its winner is rebuilt
+# in the app under every check) gets only the refusals that guard real harm: a push to main, a workflow that may write
+# statuses or checks, and the secret scan of the files it changes. The quality checks above only save a CI round trip,
+# which a proto/* branch never takes (project-state#5004). A push that sends any other branch with it runs everything.
 
 TOP=$(git rev-parse --show-toplevel)
 
@@ -152,6 +156,38 @@ if [ -f "$TOP/tooling/ci/workflow-writes.mjs" ] && ! (CDPATH= cd -- "$TOP" && no
   refuse 'workflow writes'
 fi
 
+# A push whose every branch is proto/* skips the quality checks below (project-state#5004, the desktop-directions job
+# owner's call): a proto/* branch is a throwaway design trial that never opens a pull request or merges, and the winner
+# is rebuilt in the app under every check. Those checks only save a CI round trip, so on proto/* they guard nothing,
+# and refused trials whose raw values and controls are the point. What guards real harm still runs: the refusal of a
+# push to main and of a workflow that may write statuses or checks (above), and the secret scan (here). A push that
+# sends any other branch too runs every check.
+SENT=$(awk '$2 != "0000000000000000000000000000000000000000" { print $3 }' "$PUSHED")
+if [ -n "$SENT" ] && ! printf '%s\n' "$SENT" | grep -qv '^refs/heads/proto/.'; then
+  echo "pre-push: every branch this push sends is proto/*, a design trial that never merges; the quality checks are skipped (project-state#5004)."
+  # The secret scan still runs: a pushed credential is public at once on any branch.
+  PROTO_FILES=$(awk '$2 != "0000000000000000000000000000000000000000" { print $2 }' "$PUSHED" | while read -r sha; do
+    # A branch with no history shared with origin/main (an orphan trial, or main not fetched) has every file scanned.
+    if base=$(git merge-base refs/remotes/origin/main "$sha" 2>/dev/null); then
+      git diff --name-only --diff-filter=d "$base" "$sha"
+    else
+      git ls-tree -r --name-only "$sha"
+    fi
+  done | sort -u)
+  # shellcheck disable=SC2086 # one path per word, as the scan's own --files takes them
+  if [ -n "$PROTO_FILES" ] && [ -f "$TOP/tooling/ci/secret-scan.mjs" ] && ! (CDPATH= cd -- "$TOP" && node tooling/ci/secret-scan.mjs --files $PROTO_FILES) </dev/null; then
+    refuse 'secrets'
+  fi
+  rm -f "$PUSHED"
+  ci_note
+  if [ -n "$REFUSED" ]; then
+    echo "  ✖ push refused by $(printf '%s' "$REFUSED" | grep -c .) check(s), each named above:" >&2
+    printf '%s' "$REFUSED" | sed 's/^/      - /' >&2
+    exit 1
+  fi
+  exit 0
+fi
+
 # CI's checks on the changed files (tooling/scripts/pre-push-changed.mjs): format, dead code, the tooling tests beside the
 # changed tooling files, a bug fix's test file, and each generated or recorded file whose inputs changed, each refusal with the command that fixes it, under a time limit that prints TIMEOUT
 # and lets the push go. It runs beside the checks below, its output held and printed after them; its turbo build waits
@@ -222,6 +258,19 @@ elif [ -f "$TOP/tooling/ci/lint-ratchet.mjs" ]; then
 
 MSG
     refuse 'lint-ratchet'
+  fi
+fi
+
+if git rev-parse --verify --quiet refs/remotes/origin/main >/dev/null 2>&1; then
+  MERGE_OUT=$(git merge-tree --write-tree refs/remotes/origin/main HEAD 2>/dev/null)
+  MERGE_RC=$?
+  if [ "$MERGE_RC" -eq 1 ]; then
+    echo >&2
+    echo "  ✖ merge conflict with origin/main — push refused." >&2
+    printf '%s\n' "$MERGE_OUT" | grep '^CONFLICT ' >&2 || true
+    echo "    Merge origin/main locally, resolve conflicts, and push once." >&2
+    echo >&2
+    refuse 'merge conflict with origin/main'
   fi
 fi
 

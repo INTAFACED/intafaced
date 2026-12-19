@@ -1,6 +1,3 @@
-//! Linked bank accounts against the Rust door on a real Postgres: the checks of the TypeScript's
-//! `linked-accounts/linked-accounts.db.test.ts`, each test named after its words. Without `TEST_DATABASE_URL` each test
-//! skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -39,7 +36,6 @@ impl Suite {
         })
     }
 
-    /// `as(user, scopes, owner)`'s door: the owner's cap and cooling-off.
     fn door(&self, cap: Option<&'static str>, cooling: Option<&'static str>) -> BankDoor {
         door(&self.db, &self.ledger, &self.lock, setup(cap, cooling))
     }
@@ -152,7 +148,6 @@ fn links_an_account_as_unverified_listed_with_its_state_never_usable_and_the_ful
         Json::obj([("accounts", Json::Array(vec![account]))]).compact()
     );
     assert!(!listed.compact().contains("WEST1234"));
-    // Only the suite's own funding is on the ledger: linking posts nothing.
     assert_eq!(s.ledger.posts(), 0);
 }
 
@@ -231,7 +226,6 @@ fn holds_the_owners_cap_and_a_blank_cap_refuses_rather_than_inventing_one() {
             "bank.linked_accounts_full".to_owned()
         )
     );
-    // At the cap, linking one already linked still answers with it.
     assert_eq!(f(&link(&capped, ADA, &ada(GB)).ok(), "created"), "false");
     let blank = s.door(Some(" "), Some("24"));
     assert_eq!(
@@ -381,7 +375,6 @@ fn each_customer_sees_and_removes_only_their_own_accounts() {
         )
     );
     assert_eq!(accounts(&d, ADA).len(), 1);
-    // Bob may link the same IBAN: the business key is per customer.
     assert_eq!(f(&link(&d, BOB, &ada(GB)).ok(), "created"), "true");
 }
 

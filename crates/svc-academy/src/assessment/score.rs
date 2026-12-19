@@ -1,11 +1,3 @@
-//! How one answer to a course quiz question scores, and whether an answer fits its question
-//! (`curriculum/course-quiz-score.ts`). Pure.
-//!
-//! A question is the stored JSON (`AcademyCourseQuizQuestion`); an answer is a string or an array of strings. Single
-//! choice scores its points for the key; multi-select its points when every correct choice and no wrong one is chosen,
-//! or with partial credit an equal whole share per correct choice; numeric compares exact decimals (18 places, scaled
-//! integers) within the tolerance; an essay has no automatic score.
-
 use std::collections::BTreeSet;
 
 use service_kit::json::Json;
@@ -14,7 +6,6 @@ use service_kit::schema::js_trim;
 
 use super::{array, field, field_bool, field_int, field_str};
 
-/// `ACADEMY_QUIZ_DECIMAL`: `^-?(?:0|[1-9]\d{0,17})(?:\.\d{1,18})?$`.
 pub fn is_quiz_decimal(text: &str) -> bool {
     let body = text.strip_prefix('-').unwrap_or(text);
     let (whole, frac) = match body.split_once('.') {
@@ -28,7 +19,6 @@ pub fn is_quiz_decimal(text: &str) -> bool {
     whole_ok && frac_ok
 }
 
-/// `ACADEMY_CHOICE_ID`: `^[A-Za-z0-9_-]{1,40}$`.
 pub fn is_choice_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 40
@@ -37,7 +27,6 @@ pub fn is_choice_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// `scaledDecimal`: a decimal string as a count of 10^-18; none when it is not one.
 pub fn scaled_decimal(value: &str) -> Option<i128> {
     let text = js_trim(value);
     if is_quiz_decimal(text) {
@@ -78,7 +67,6 @@ fn strings(answer: &Json) -> Option<Vec<&str>> {
     }
 }
 
-/// `answerFits(question, answer)`.
 pub fn answer_fits(q: &Json, answer: &Json) -> bool {
     match kind(q) {
         "single" => matches!(answer, Json::String(s) if has_choice(q, s)),
@@ -95,7 +83,6 @@ pub fn answer_fits(q: &Json, answer: &Json) -> bool {
     }
 }
 
-/// `scoreQuestion(question, answer)`: none for an essay; a missing or unfitting answer earns 0.
 pub fn score_question(q: &Json, answer: Option<&Json>) -> Option<i64> {
     if kind(q) == "essay" {
         return None;
@@ -124,7 +111,6 @@ pub fn score_question(q: &Json, answer: Option<&Json>) -> Option<i64> {
             } else if chosen.len() == key.len() {
                 pts
             } else if field_bool(q, "partialCredit") == Some(true) {
-                // (points / key.size) * chosen.length: the contract keeps points a whole multiple of the key's size.
                 let size = i64::try_from(key.len()).unwrap_or(1).max(1);
                 pts / size * i64::try_from(chosen.len()).unwrap_or(0)
             } else {
@@ -147,7 +133,6 @@ pub fn score_question(q: &Json, answer: Option<&Json>) -> Option<i64> {
     })
 }
 
-/// `scoreAttempt(questions, answers)`: the automatic score, the maximum, and whether an essay waits for staff.
 pub fn score_attempt(questions: &[Json], answers: &Json) -> (i64, i64, bool) {
     let (mut auto, mut max, mut essays) = (0, 0, false);
     for q in questions {

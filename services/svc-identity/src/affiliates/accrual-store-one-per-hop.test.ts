@@ -7,9 +7,6 @@ import { createTestDb } from '../fixture-truncate.testkit.js';
 import { MemoryAccrualStore, SqlAccrualStore, type AccrualStore } from './accrual-store.js';
 import { accrueCommission } from './commission.js';
 
-// One fee event earns one commission per hop. A fee reported again after a referrer rebind keeps the hop's
-// first beneficiary (a rebind changes the relationship from now on); a hop a crashed save never stored is still filled.
-
 const PAYER = '11111111-1111-4111-8111-111111111111';
 const OLD_REF = '22222222-2222-4222-8222-222222222222';
 const NEW_REF = '33333333-3333-4333-8333-333333333333';

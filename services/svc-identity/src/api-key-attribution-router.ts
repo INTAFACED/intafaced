@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { publicProcedure, router, scopedOrServiceProcedure, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError, assertDelegateCannotGrant, type AuthService } from './auth/auth-service.js';
 import { optionalFactorProof, guardedApiKeyAction } from './auth/api-key-fresh-factor.js';
-import { ATTRIBUTION_MISSING, AttributionError, attributedSurfaces, requireAttribution } from './auth/four-eyes.js';
+import { AttributionError, attributedSurfaces, requireAttribution } from './auth/four-eyes.js';
 import { assertEdgeSignedRequest, requestSignAls, requestSignWireSchema } from './auth/api-key-request-sign.js';
 import { assertNotOrderKeyOnLegacyDoor } from './auth/api-key-signs-by-default.js';
 import { userCopy } from './user-copy.js';
@@ -65,21 +65,45 @@ function mapAttributionErr(err: unknown): never {
   throw new TRPCError({ code: 'BAD_REQUEST', message: (err as Error).message, cause: err });
 }
 
-/**
- * Top-level mint / exchange / assert attribution (not nested under apiKeys)
- * so mergeRouters cannot replace apiKeys.exchange. Hitch uses four-eyes
- * stampAttribution — missing session AND API-key is attribution_missing.
- * Signed-out is a named refuse, not an empty stamp.
- */
+const inlineSchema1 = z.object({ sessionId: z.string().optional(), apiKeyId: z.string().optional() });
+const inlineSchema2 = z.object({
+  name: z.string().min(1).max(64),
+  scopes: z.array(z.string()).min(1),
+  domainWhitelist: z.array(z.string()).optional(),
+  mode: z.enum(['live', 'sandbox']).optional(),
+  factorProof: optionalFactorProof,
+});
+const inlineSchema3 = z.object({
+  id: z.string(),
+  key: z.string(),
+  prefix: z.string(),
+  mode: z.enum(['live', 'sandbox']),
+  attribution: surfacesView,
+});
+const inlineSchema4 = z.object({ key: z.string().min(8).max(200), request: requestSignWireSchema.optional() });
+const inlineSchema5 = z.object({
+  accessToken: z.string(),
+  expiresAt: z.string(),
+  userId: z.string().guid(),
+  keyId: z.string().guid(),
+  scopes: z.array(z.string()),
+  mode: z.enum(['live', 'sandbox']),
+  attribution: surfacesView,
+  rateLimit: keyRateLimitSchema.nullable().optional(),
+  apiVersionDefault: z.string().nullable().optional(),
+});
+const inlineSchema6 = z.object({ keyId: z.string().optional(), sessionId: z.string().optional() });
+const inlineSchema7 = z.object({
+  id: z.string().nullable(),
+  userId: z.string().nullable(),
+  attribution: surfacesView,
+});
+
 export function createApiKeyAttributionRouter(auth: AuthService) {
   return router({
     attribution: router({
-      /**
-       * Public: caller names session and/or API-key. Both missing → 412.
-       * Trade persists the three surfaces; identity does not write ledger.
-       */
       stamp: publicProcedure
-        .input(z.object({ sessionId: z.string().optional(), apiKeyId: z.string().optional() }))
+        .input(inlineSchema1)
         .output(surfacesView)
         .mutation(({ input }) => {
           try {
@@ -90,24 +114,8 @@ export function createApiKeyAttributionRouter(auth: AuthService) {
         }),
 
       mint: scopedProcedure('identity:write')
-        .input(
-          z.object({
-            name: z.string().min(1).max(64),
-            scopes: z.array(z.string()).min(1),
-            domainWhitelist: z.array(z.string()).optional(),
-            mode: z.enum(['live', 'sandbox']).optional(),
-            factorProof: optionalFactorProof,
-          }),
-        )
-        .output(
-          z.object({
-            id: z.string(),
-            key: z.string(),
-            prefix: z.string(),
-            mode: z.enum(['live', 'sandbox']),
-            attribution: surfacesView,
-          }),
-        )
+        .input(inlineSchema2)
+        .output(inlineSchema3)
         .mutation(async ({ ctx, input }) => {
           try {
             assertDelegateCannotGrant(ctx.principal.kid);
@@ -140,20 +148,8 @@ export function createApiKeyAttributionRouter(auth: AuthService) {
         }),
 
       exchange: publicProcedure
-        .input(z.object({ key: z.string().min(8).max(200), request: requestSignWireSchema.optional() }))
-        .output(
-          z.object({
-            accessToken: z.string(),
-            expiresAt: z.string(),
-            userId: z.string().guid(),
-            keyId: z.string().guid(),
-            scopes: z.array(z.string()),
-            mode: z.enum(['live', 'sandbox']),
-            attribution: surfacesView,
-            rateLimit: keyRateLimitSchema.nullable().optional(),
-            apiVersionDefault: z.string().nullable().optional(),
-          }),
-        )
+        .input(inlineSchema4)
+        .output(inlineSchema5)
         .mutation(async ({ input, ctx }) => {
           try {
             assertEdgeSignedRequest(ctx.service, input.request);
@@ -177,14 +173,8 @@ export function createApiKeyAttributionRouter(auth: AuthService) {
         }),
 
       assert: scopedOrServiceProcedure('identity:read')
-        .input(z.object({ keyId: z.string().optional(), sessionId: z.string().optional() }))
-        .output(
-          z.object({
-            id: z.string().nullable(),
-            userId: z.string().nullable(),
-            attribution: surfacesView,
-          }),
-        )
+        .input(inlineSchema6)
+        .output(inlineSchema7)
         .mutation(async ({ ctx, input }) => {
           try {
             const stamp = requireAttribution({ sessionId: input.sessionId, apiKeyId: input.keyId });
@@ -241,5 +231,3 @@ export function createApiKeyAttributionRouter(auth: AuthService) {
     }),
   });
 }
-
-export { ATTRIBUTION_MISSING };

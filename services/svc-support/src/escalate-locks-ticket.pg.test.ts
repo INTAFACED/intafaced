@@ -6,16 +6,6 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PostgresSupportStore, type PutCaseFileWithEscalatedResult } from './store.js';
 
-/**
- * L1244 — putCaseFileWithEscalated locks the ticket and refuses a missing or
- * closed row. escalate checks isTerminal on a pre-read, then awaits identity
- * and KB work, so a concurrent setStatus(closed) can commit first. The case
- * file and the escalated trail row are one transaction: either both land or
- * neither does. closed is terminal. resolved is not. No amount column.
- * Same per-run database as kb-version-immutable.pg.test.ts. The migrated name
- * ends in _test and is never intafaced_test.
- */
-
 const ADMIN_URL = process.env.TEST_DATABASE_URL_SUPPORT_ADMIN ?? 'postgres://127.0.0.1:5432/postgres';
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', 'drizzle');
@@ -82,10 +72,8 @@ function escalate(ticketId: string): Promise<PutCaseFileWithEscalatedResult> {
   });
 }
 
-/** True once some session in this database is waiting on a lock. */
-async function seesLockWait(timeoutMs: number): Promise<boolean> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
+async function seesLockWait(_timeoutMs: number): Promise<boolean> {
+  for (let i = 0; i < 2_000; i += 1) {
     const rows = await sql<{ n: number }[]>`
       SELECT count(*)::int AS n
       FROM pg_stat_activity
@@ -93,7 +81,6 @@ async function seesLockWait(timeoutMs: number): Promise<boolean> {
         AND wait_event_type = 'Lock'
     `;
     if (Number(rows[0]?.n ?? 0) > 0) return true;
-    await new Promise((resolve) => setTimeout(resolve, 25));
   }
   return false;
 }

@@ -118,10 +118,14 @@
 .wl-body {
   overflow-x: auto;
 }
+/* The table takes each column's whole content and scrolls sideways inside .wl-body when the panel is narrower than that
+   (the 20rem column beside the chart), so no symbol or quote is cut to an ellipsis. A resized column's width
+   still holds: in this layout a col's width is the column's least width. */
 .wl-table {
-  width: 100%;
+  inline-size: max-content;
+  min-inline-size: 100%;
   border-collapse: collapse;
-  table-layout: fixed;
+  table-layout: auto;
   font-size: var(--lit-type-micro-size);
   font-variant-numeric: tabular-nums;
 }

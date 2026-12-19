@@ -30,11 +30,9 @@ export interface AlertsRoom {
   readonly asOf: string;
   readonly list: Part<OpsAlertList>;
   readonly periods: Part<OpsReconciliationPeriods>;
-  /** Runs the ledger could not finish, as svc-ops received them from the bus: the platform team's, never finance's. */
   readonly incidents: Part<OpsPlatformIncidents>;
 }
 
-/** The list, the periods and the platform incidents, each read on its own so one failure never hides another. */
 export async function readAlertsRoom(ctx: FounderCallContext, after: OpsAlertCursor | null): Promise<AlertsRoom> {
   const [list, periods, incidents] = await Promise.all([
     founderRecordCall(ctx, OPS_ALERTS_LIST, { after, limit: ALERT_PAGE }),
@@ -59,13 +57,11 @@ const feedLabels = {
   forbiddenMessage: 'svc-notify did not accept this founder session for the alert feed. It needs the admin read permission (admin:read).',
 } as const;
 
-/** What svc-notify received of this alert's transitions: its own record, one per business key, read apart from svc-ops. */
 export async function readAlertFeed(ctx: FounderCallContext, alertId: string): Promise<Part<NotifyReconAlertFeed>> {
   const result = await founderRecordCall(ctx, NOTIFY_RECONCILIATION_ALERT_FEED_LIST, { alertId });
   return partFrom(result, (d) => d, feedLabels);
 }
 
-/** `?after=<lastSeen>|<id>` as the list's cursor, or null for the newest page. */
 export function cursorFrom(raw: string | string[] | undefined): OpsAlertCursor | null {
   if (typeof raw !== 'string') return null;
   const [lastSeen, id] = raw.split('|');

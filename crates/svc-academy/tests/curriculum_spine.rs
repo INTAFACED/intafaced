@@ -1,7 +1,3 @@
-//! The curriculum spine and what is derived from it, without a database: the ports of `curriculum/catalog.test.ts`,
-//! `item-type.test.ts`, `title-complete.test.ts`, `coach-spine.test.ts`, `deep-links.test.ts`, `i18n-strategy.test.ts`,
-//! `related.test.ts` (with `reserved-slugs.ts`), `lesson-substance.test.ts`, `import-pipeline.test.ts` and the pure
-//! part of `public-catalogue.test.ts`. Each section names its TypeScript file; each test keeps its assertions' meaning.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -20,7 +16,6 @@ use svc_academy::curriculum::spine::{
 use svc_academy::curriculum::substance::{self, Issue};
 use svc_academy::errors::Refusal;
 
-/// The refusal's code, as the TypeScript tests read `err.code`.
 fn code<T: std::fmt::Debug>(r: Result<T, Refusal>) -> Option<String> {
     match r {
         Ok(_) => None,
@@ -44,7 +39,6 @@ fn first() -> &'static Item {
     all()[0]
 }
 
-/// JavaScript's `.length`.
 fn js_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
@@ -57,7 +51,6 @@ fn strings(v: &[String]) -> Json {
     Json::Array(v.iter().map(|s| Json::str(s.clone())).collect())
 }
 
-/// An import record as the TypeScript tests spread one.
 fn record(fields: &[(&str, Json)]) -> Json {
     Json::Object(
         fields
@@ -90,8 +83,6 @@ fn codes(issues: &[Issue]) -> Vec<&str> {
     issues.iter().map(|i| i.code.as_str()).collect()
 }
 
-// ── catalog.test.ts ─────────────────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn catalog_lists_a_non_empty_spine_of_metadata_only() {
     let items = all();
@@ -105,7 +96,6 @@ fn catalog_lists_a_non_empty_spine_of_metadata_only() {
         assert!(!item.title.is_empty());
         assert!(!item.summary.is_empty());
         assert!(PATHS.contains(&item.path.as_str()));
-        // A list row never carries the body.
         let Json::Object(fields) = item.summary_json() else {
             panic!()
         };
@@ -285,7 +275,6 @@ fn library_reports_depth_honestly_and_nothing_is_thin() {
         all().iter().map(|i| js_len(&i.body)).sum::<usize>()
     );
     assert!(d.line().contains(&format!("thin={}", d.thin)));
-    // The figures the wire answers, in JavaScript string lengths.
     assert_eq!((d.total_body_chars, d.shortest_body_chars), (69_230, 2_345));
 }
 
@@ -306,8 +295,6 @@ fn library_builds_a_study_guide_for_every_item_and_none_for_an_unknown_slug() {
     assert_eq!(sovereign.len(), spine::list(Some("sovereign"), None).len());
     assert!(sovereign.iter().all(|g| g.path == "sovereign"));
 }
-
-// ── item-type.test.ts ───────────────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn item_type_a_quiz_wins_a_workbook_is_an_assignment_else_a_lesson() {
@@ -330,14 +317,11 @@ fn item_type_a_quiz_wins_a_workbook_is_an_assignment_else_a_lesson() {
     assert_eq!(types("sovereign"), ["lesson"]);
 }
 
-// ── title-complete.test.ts ──────────────────────────────────────────────────────────────────────────────────────────
-
 const DANGLING_LAST_WORD: [&str; 20] = [
     "a", "an", "the", "and", "or", "but", "of", "to", "for", "with", "without", "in", "on", "at",
     "by", "from", "into", "over", "than", "as",
 ];
 
-/// `titleEndsMidWord`.
 fn title_ends_mid_word(title: &str) -> bool {
     let trimmed = trim(title);
     if trimmed.is_empty() || trimmed.ends_with(['-', '–', '—', '/', ',', ';', ':', '…']) {
@@ -382,8 +366,6 @@ fn titles_are_complete_words_and_match_their_heading() {
     assert!(title_ends_mid_word("Risk sz"));
     assert!(title_ends_mid_word("Risk —"));
 }
-
-// ── coach-spine.test.ts ─────────────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn coach_spine_lists_slug_and_title_for_every_row_and_never_a_body() {
@@ -435,8 +417,6 @@ fn coach_spine_pins_licensed_library_imported_false() {
         assert!(!links::resolve_licensed_library_imported(flag));
     }
 }
-
-// ── deep-links.test.ts ──────────────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn deep_links_build_a_path_index_for_every_path() {
@@ -507,8 +487,6 @@ fn deep_links_list_paths_with_content_and_resolve_a_slug() {
     );
 }
 
-// ── i18n-strategy.test.ts ───────────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn i18n_defaults_an_empty_or_unknown_locale_to_en_with_fell_back() {
     let r = |l| links::resolve_locale(l);
@@ -542,13 +520,9 @@ fn i18n_defaults_an_empty_or_unknown_locale_to_en_with_fell_back() {
 
 #[test]
 fn i18n_never_invents_a_translated_body_and_says_so() {
-    // `curriculumBodyForLocale` returns the body unchanged for every locale: the localized read serves the same item
-    // fields whatever locale resolves (the golden's `curriculumItemLocalized` answers hold it over the wire).
     assert!(links::i18n_strategy_line().contains("neverInvent=1"));
     assert!(links::i18n_strategy_honest());
 }
-
-// ── related.test.ts and reserved-slugs.ts ───────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn reserved_tab_slugs_refuse_in_any_case_or_spacing() {
@@ -603,8 +577,6 @@ fn page_limit_refuses_a_blank_or_sub_one_size_and_caps_at_200() {
     assert_eq!(spine::page_limit(Some(1e9)).unwrap(), 200);
 }
 
-// ── lesson-substance.test.ts ────────────────────────────────────────────────────────────────────────────────────────
-
 const OBJECTIVES: [&str; 2] = [
     "State the maximum you are willing to lose on an idea before you look at the entry.",
     "Derive position size from an invalidation level rather than from conviction.",
@@ -614,7 +586,6 @@ fn objectives() -> Json {
     Json::Array(OBJECTIVES.iter().map(|o| Json::str(*o)).collect())
 }
 
-/// `uniqueProse(seed)`.
 fn unique_prose(seed: &str) -> String {
     let clauses = [
         "Risk is chosen before the market decides whether the idea was right.",
@@ -756,8 +727,6 @@ fn substance_accepts_sections_steps_and_objectives_from_the_field_or_a_heading()
     );
     assert_eq!(substance::checklist(&with_heading, None), Vec::new());
 }
-
-// ── import-pipeline.test.ts ─────────────────────────────────────────────────────────────────────────────────────────
 
 fn good() -> Vec<(&'static str, Json)> {
     let pb = spine::get(&spine::list(None, Some("playbook"))[0].slug).unwrap();
@@ -950,8 +919,6 @@ fn import_body_floor_is_the_depth_floor() {
     );
 }
 
-// ── public-catalogue.test.ts (the pure part; the signed-out release check is in curriculum_release.rs) ─────────────
-
 #[test]
 fn public_search_keeps_only_items_whose_title_or_summary_holds_the_query() {
     let word = first().title.split(' ').find(|w| w.len() > 3).unwrap();
@@ -978,7 +945,6 @@ fn public_search_sorts_by_shipped_order_or_by_title_and_honours_the_page_size() 
         .iter()
         .map(|r| r.title.clone())
         .collect();
-    // `localeCompare(.., 'en')` on these titles agrees with a case-folded comparison.
     let mut sorted = asc.clone();
     sorted.sort_by_key(|t| t.to_lowercase());
     assert_eq!(asc, sorted);
@@ -1093,7 +1059,6 @@ fn public_course_keeps_a_gated_lessons_objectives_out_of_the_outcomes_but_the_le
             assert!(!outcomes.contains(&Json::str(o.clone())), "{o}");
         }
     }
-    // A published quiz makes its row a quiz in the syllabus.
     let quiz: BTreeSet<String> = [gated.slug.clone()].into();
     let course = links::public_course("foundations", |_| None, open, &quiz).unwrap();
     let Some(Json::Array(syllabus)) = course.get("syllabus") else {

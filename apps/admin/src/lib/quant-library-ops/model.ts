@@ -1,12 +1,6 @@
 import type { QuantModerationEntry, QuantModerationQueue } from '@intafaced/contracts';
 import type { Part } from '@/lib/part';
 
-/**
- * The strategy library desk on the market desk (J-algo-dev-10, AL-library-03). Pure, so the route, the server and the
- * browser share one list of what the desk may do.
- *
- * The proxy names its actions one by one: any other `op` is refused before anything reaches svc-quant.
- */
 export const LIBRARY_DESK_OPS = ['hide', 'unhide', 'remove', 'dispute-open', 'dispute-resolve'] as const;
 export type LibraryDeskOp = (typeof LIBRARY_DESK_OPS)[number];
 export const isLibraryDeskOp = (op: unknown): op is LibraryDeskOp => (LIBRARY_DESK_OPS as readonly unknown[]).includes(op);
@@ -27,7 +21,6 @@ export type LibraryDeskReply =
       readonly changed: 'no' | 'unknown';
     };
 
-/** The refusal the proxy gives an action it does not list. svc-quant is never called. */
 export const NOT_LISTED = {
   ok: false,
   title: 'That action is not on this desk',

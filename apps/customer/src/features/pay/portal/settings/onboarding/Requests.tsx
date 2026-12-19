@@ -15,16 +15,12 @@ import { Button } from '@intafaced/ui/lit';
 type File_ = { contentType: string; bytesBase64: string };
 export type AnswerRequest = (requestId: string, note: string | null, file: File_ | null) => Promise<ApiResult<unknown>>;
 
-/**
- * `/pay/compliance`: what INTAFACED asked the business for, by when, the answer, and who closed each request. Only the
- * account owner reads and answers them (svc-pay checks ownership); a team member sees the section and why it is closed.
- */
 export function InformationRequests({ portal, merchantId, role }: { portal: PortalApi; merchantId: string; role: MemberRole }) {
   if (role !== 'owner') return <OwnerOnlyRequests />;
   return <OwnersRequests portal={portal} merchantId={merchantId} />;
 }
 
-export function OwnerOnlyRequests() {
+function OwnerOnlyRequests() {
   const { t } = requestsCopy.useCopy();
   return (
     <Section title={t('title')} description={t('body')}>
@@ -44,7 +40,7 @@ function OwnersRequests({ portal, merchantId }: { portal: PortalApi; merchantId:
   );
 }
 
-export function InformationRequestsView({
+function InformationRequestsView({
   resource,
   reload,
   answer,
@@ -160,7 +156,6 @@ function AnswerForm({
         reload();
       } else {
         setOutcome({ ok: false, text: result.message });
-        // Answered or closed meanwhile: show the request as it now stands rather than a form it no longer takes.
         if (result.code === 'pay.kyb_request_already_answered' || result.code === 'pay.kyb_request_closed') reload();
       }
     } finally {

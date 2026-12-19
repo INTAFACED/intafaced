@@ -25,7 +25,6 @@ import {
 
 const shots = process.env.MONEY_SHOTS ?? join(tmpdir(), 'intafaced-money-shots');
 mkdirSync(shots, { recursive: true });
-// Optional absolute paths to the OKX reference captures (never committed).
 const referencePortfolio = process.env.MONEY_REFERENCE_PORTFOLIO;
 const referenceActivity = process.env.MONEY_REFERENCE_ACTIVITY;
 
@@ -63,13 +62,10 @@ const exchange = {
   'account/trades': () => fills(),
   'orders/open': () => openOrders(),
   'orders/closed': () => closedOrders(),
-  // svc-trade's user-venue door, off as on today's deployments (`user-venue-rest.ts`): `/money` asks it first (J-wallet-01)
-  // and, with it off, shows the portfolio these cases check.
   'venue/status': () => ({ enabled: false }),
 };
 const bankDefaults = {
   'portfolio.summary': () => summary(),
-  // TEST: what the fixture person held a week ago and now (J-portfolio-06 #3).
   'portfolio.holdingsChange': (input) => ({
     from: input.from,
     to: '2026-10-20T12:00:00.000Z',
@@ -88,17 +84,13 @@ const bankDefaults = {
   }),
   'spaces.list': () => spaces(),
   'activity.list': (input) => (input?.cursor ? activityPage2() : activityPage1()),
-  // The session asks for the person's business accounts on every page (HM-navigation-01); this person has none.
   'business.list': () => [],
-  // Activity asks for the person's dormancy fee notices on open (J-bank-16 #7); this person has none, as svc-bank answers.
   'dormancy.notices': () => [],
+  'deposits.pending': () => ({ items: [] }),
+  'activity.notes': () => ({ notes: [] }),
+  'activity.taxEffects': () => ({ label: 'TEST', effects: {} }),
 };
 
-/**
- * Answer the bank (/api/bank/trpc/<procedure>) and exchange (/api/v1/...) calls the screen makes. An override is a
- * wire JSON body or a function of the request input, `null` to hold the request until `release()`, 'error' for a 500,
- * or { status, json } for any other answer. No service is contacted.
- */
 async function mock(page, { bank = {}, rest = {} } = {}) {
   const servedBank = { ...bankDefaults, ...bank };
   const servedRest = { ...exchange, ...rest };
@@ -135,7 +127,6 @@ async function mock(page, { bank = {}, rest = {} } = {}) {
   return {
     seen,
     calls: (procedure) => seen.filter((call) => call.procedure === procedure),
-    /** Answer every held bank request, and every later one, with the normal data. */
     release: async () => {
       for (const name of Object.keys(servedBank)) if (servedBank[name] === null) servedBank[name] = bankDefaults[name];
       for (const { route, procedure, input } of held.splice(0))
@@ -148,51 +139,41 @@ const open = async (page, path = '/money') => {
   await page.goto(path);
   await page.getByTestId('if-money').waitFor();
 };
-// A first visit lands on Simple (shared/preferences.ts); a case about either mode says which it needs.
-const PREFERENCES_KEY = 'intafaced.customer.view.v1';
-const layout = (page, layoutMode, extra = {}) =>
-  // Runs on every load, so it keeps what the page saved meanwhile (a case that reloads checks the saved choice).
-  page.addInitScript(
-    ([key, value]) => localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? '{}'), ...value })),
-    [PREFERENCES_KEY, { layoutMode, ...extra }],
-  );
-const pro = (page, extra = {}) => layout(page, 'pro', extra);
-const simple = (page, extra = {}) => layout(page, 'simple', extra);
 
-/** "$12,481.91": NumberFlow draws digit strips in a shadow root, so read the figure's accessible name. */
 const heroText = (page) =>
   page.locator('[data-slot="hero-number"]').evaluate((node) => {
     const figure = node.querySelector('[role="img"]')?.getAttribute('aria-label') ?? node.firstElementChild?.textContent ?? '';
     return figure.trim();
   });
-/** A Volt kit size token as the room resolves it, in px ("--lit-control-h" is 48). */
 const token = (page, name) =>
-  page.evaluate((n) => parseFloat(getComputedStyle(document.querySelector('.lt-room')).getPropertyValue(n)), name);
-/** A colour token as the browser draws it: a probe painted with it, read back as rgb(). */
-const tokenColour = (page, name) =>
-  page.evaluate((n) => {
-    const probe = document.createElement('span');
-    probe.style.color = `var(${n})`;
-    document.body.append(probe);
-    const colour = getComputedStyle(probe).color;
-    probe.remove();
-    return colour;
-  }, name);
-/** The kit's row height (`--lit-row-h`) in px: Activity is drawn in Volt, so its rows and their skeletons take the kit's row. */
-const kitRow = async (page) =>
-  parseFloat(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--lit-row-h')));
-/** The page's rem in px (the kit's sizes with no token are written in rem). */
-const rem = (page) => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+  page.evaluate((n) => parseFloat(getComputedStyle(document.querySelector('[data-system="app"]')).getPropertyValue(n)), name);
+const appRow = async (page) =>
+  parseFloat(
+    await page
+      .locator('[data-system="app"]')
+      .first()
+      .evaluate((node) => getComputedStyle(node).getPropertyValue('--app-row-1')),
+  );
+const appColour = (page, name) =>
+  page
+    .locator('[data-system="app"]')
+    .first()
+    .evaluate((scope, n) => {
+      const probe = document.createElement('span');
+      probe.style.color = `var(${n})`;
+      scope.append(probe);
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    }, name);
 const rowHeight = (page) => token(page, '--lit-row-h');
 const expectHero = (page, text) => expect.poll(() => heroText(page).catch(() => null), { timeout: 7000 }).toBe(text);
 const texts = (locator) => locator.evaluateAll((nodes) => nodes.map((node) => node.textContent.trim().replace(/\s+/g, ' ')));
-/** What a person reads: the phone-only Value line under Amount is display:none on desktop, which textContent would count. */
 const seen = (locator) => locator.evaluateAll((nodes) => nodes.map((node) => node.innerText.trim().replace(/\s+/g, ' ')));
 const snap = async (page, name) => {
   await page.mouse.move(0, 0);
   await page.screenshot({ path: join(shots, `${name}.png`) });
 };
-/** Screenshots of one state at both desktop sizes. */
 async function shootBoth(page, name, prepare) {
   for (const size of [
     { width: 1440, height: 900 },
@@ -205,25 +186,21 @@ async function shootBoth(page, name, prepare) {
   await page.setViewportSize({ width: 1440, height: 900 });
 }
 
-// ── portfolio ────────────────────────────────────────────────────────────────
-
 test('portfolio from the bank at 1440x900: numbers, layout, words, keyboard path', async ({ page }) => {
-  await simple(page);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
-  const api = await mock(page);
+  const api = await mock(page, { bank: { 'portfolio.balanceBreakdown': () => ({ assets: [] }) } });
   await open(page);
   const root = page.getByTestId('if-money');
   await expect(page.getByTestId('money-label')).toContainText('Est. total value');
   await expectHero(page, '$12,481.91');
   await expect(root).toHaveAttribute('data-source', 'server');
-  await expect(page.getByTestId('money-change')).toContainText('+$206.26');
-  await expect(page.getByTestId('money-change')).toContainText('+1.68%');
+  await expect(page.getByTestId('money-change')).toContainText('up $206.26 (1.68%)');
+  await expect(page.getByTestId('money-change').locator('.lit-change')).toHaveAttribute('data-dir', 'up');
   await expect(page.getByTestId('money-change')).toContainText('Today');
-  await expect(page.getByTestId('money-change')).not.toContainText('from price moves'); // the bank's own figure, not a derivation
+  await expect(page.getByTestId('money-change')).not.toContainText('from price moves');
 
-  // Unpriced coins: "Excludes 1 coin" with the list in a tooltip.
   await expect(page.getByTestId('money-head').locator(':is([data-testid="money-note"], [data-testid="derived-total-note"])')).toContainText(
     'Excludes 1 coin (no USD price)',
   );
@@ -231,50 +208,43 @@ test('portfolio from the bank at 1440x900: numbers, layout, words, keyboard path
     'Not counted: ZED',
   );
 
-  // Actions: only live ones, Buy is the one primary. Simple Buy and Sell open the Buy card (critic H1).
-  expect(await texts(page.locator('[data-testid="money-actions"] > *'))).toEqual(['Buy', 'Sell', 'Convert', 'Send', 'Receive']);
-  expect(await page.getByTestId('money-actions').locator('a[data-variant="primary"]').count()).toBe(1);
+  expect(await texts(page.getByTestId('money-actions').getByRole('link'))).toEqual(['Buy', 'Sell', 'Convert', 'Send', 'Receive']);
+  await expect(page.getByTestId('money-actions').locator('a.app-act--lime')).toHaveText(['Buy']);
   await expect(page.getByTestId('money-actions').locator('a').nth(0)).toHaveAttribute('href', '/trade/buy?side=buy');
   await expect(page.getByTestId('money-actions').locator('a').nth(1)).toHaveAttribute('href', '/trade/buy?side=sell');
-  // Every action is the kit's control height, as a person sees it.
   for (const height of await page
     .getByTestId('money-actions')
     .locator('a')
     .evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().height))))
-    expect(height).toBe(await token(page, '--lit-control-h'));
+    expect(height).toBe(72);
 
-  // Allocation bar and legend (percentages from the same decimal strings), plus the table for screen readers. The bar
-  // is the kit's share bar (0.75rem).
-  const bar = page.getByTestId('money-alloc').locator('.lt-parts-bar');
-  expect(Math.round((await bar.boundingBox()).height)).toBe(Math.round(0.75 * (await rem(page))));
+  const bar = page.getByTestId('money-alloc').locator('.app-split__bar');
+  expect(Math.round((await bar.boundingBox()).height)).toBe(await token(page, '--app-bar-split'));
   expect(await texts(page.getByTestId('money-alloc__legend').locator('li'))).toEqual([
     'BTC54.33%',
     'USDT32.85%',
     'ETH12.82%',
     'DOGE<0.01%',
   ]);
-  expect(await bar.locator('span').count()).toBe(4);
+  await expect(bar.locator('i')).toHaveCount(4);
+  expect(await bar.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
   await expect(page.getByTestId('money-alloc').locator('table')).toContainText('Share of your total');
 
-  // Cash and Crypto cards.
   await expect(page.locator('#cash [data-testid="money-card__head"]')).toContainText('Cash');
   await expect(page.locator('#cash [data-testid="money-card__head"]')).toContainText('$4,100.00');
   await expect(page.locator('#crypto [data-testid="money-card__head"]')).toContainText('Crypto');
   await expect(page.locator('#crypto [data-testid="money-card__head"]')).toContainText('$8,381.91');
-  expect(await texts(page.locator('#cash tbody tr [data-testid="money-coin__text"]'))).toEqual(['USDT· 32.8%Tether']);
+  expect(await texts(page.locator('#cash tbody tr [data-testid="money-coin__text"]'))).toEqual(['USDT· 32.85%Tether']);
   expect(await texts(page.locator('#crypto > [data-testid="money-table"] tbody tr [data-testid="money-coin__text"]'))).toEqual([
-    'BTC· 54.3%Bitcoin',
-    'ETH· 12.8%Ethereum',
+    'BTC· 54.33%Bitcoin',
+    'ETH· 12.82%Ethereum',
     'ZED',
   ]);
   const btc = page.locator('#crypto tr[data-asset="BTC"]');
   expect(await seen(btc.locator('td').nth(1))).toEqual(['0.1 BTC']);
-  // The price the bank valued it at, then the value it gives.
   expect(await texts(btc.locator('td').nth(2))).toEqual(['$67,812.40']);
   expect(await texts(btc.locator('td').nth(3))).toEqual(['$6,781.24']);
-  // The change with its direction in words (the kit's Change reads "up" to a screen reader) and its arrow, drawn (Volt's
-  // faces have no ▲ ▼), pointing up and with a size.
-  expect(await texts(btc.locator('td').nth(4))).toEqual(['up +$181.24 (+2.75%)']);
+  expect(await texts(btc.locator('td').nth(4))).toEqual(['up $181.24 (2.75%)']);
   expect(
     await btc
       .locator('td')
@@ -284,33 +254,26 @@ test('portfolio from the bank at 1440x900: numbers, layout, words, keyboard path
   ).toEqual(['up']);
   await expect(btc.locator('td').nth(4).locator('.lt-arrow-up')).toHaveCount(1);
   expect((await btc.locator('td').nth(4).locator('[data-arrow]').boundingBox()).width).toBeGreaterThan(0);
-  // No link to the old coin page (critic H3): the row's own buttons are the way on.
   expect(await page.getByTestId('if-money').locator('a[href^="/coin/"]').count()).toBe(0);
-  // Unpriced rows show a dash, never zero.
   const zed = page.locator('#crypto tr[data-asset="ZED"]');
   expect(await texts(zed.locator('td').nth(2))).toEqual(['—']);
   await expect(zed.locator('td').nth(2)).toHaveAttribute('title', 'No price published');
   expect(await texts(zed.locator('td').nth(3))).toEqual(['—']);
-  // Row actions come from the registry and the markets: Buy/Sell/Send for a listed coin, Send only for the rest.
   expect(await texts(btc.locator('[data-testid="money-row__actions"] > *'))).toEqual(['Buy', 'Sell', 'Send']);
   await expect(btc.getByTestId('money-row__actions').locator('a').nth(0)).toHaveAttribute('href', '/trade/buy?asset=BTC&side=buy');
   await expect(btc.getByTestId('money-row__actions').locator('a').nth(1)).toHaveAttribute('href', '/trade/buy?asset=BTC&side=sell');
   await expect(btc.getByTestId('money-row__actions').locator('a').nth(2)).toHaveAttribute('href', '/pay/send?asset=BTC');
   expect(await texts(zed.locator('[data-testid="money-row__actions"] > *'))).toEqual(['Send']);
-  // A cash row also converts in place, with that coin as the one to give (PF-overview-03).
   expect(await texts(page.locator('#cash tr[data-asset="USDT"] [data-testid="money-row__actions"] > *'))).toEqual(['Convert', 'Send']);
   await expect(page.locator('#cash tr[data-asset="USDT"] [data-testid="money-row__actions"] a').nth(0)).toHaveAttribute(
     'href',
     '/trade/convert?from=USDT',
   );
-  // The amount opens the entries behind that balance (PF-balances-01), and the cell still reads as the figure alone.
   await expect(btc.locator('td').nth(1).locator('a')).toHaveAttribute('href', '/money/balance/BTC');
   await expect(btc.locator('td').nth(1).locator('a')).toHaveAttribute('title', 'See the entries behind BTC');
   await expect(btc.locator('td').nth(1).locator('a')).toHaveAttribute('aria-label', '0.1 BTC. See the entries behind BTC');
-  // Rows are the kit's row height.
   expect(Math.round((await btc.boundingBox()).height)).toBe(await rowHeight(page));
 
-  // Small balances fold away under the Crypto card.
   const small = page.getByTestId('money-small').locator('summary');
   await expect(small).toContainText('Small balances');
   await expect(small).toContainText('1 coin under $1');
@@ -321,31 +284,26 @@ test('portfolio from the bank at 1440x900: numbers, layout, words, keyboard path
   await small.click();
   await expect(page.locator('tr[data-asset="DOGE"]')).toBeHidden();
 
-  // Named accounts, each with its balance (the main account is not one of them).
   await expect(page.locator('#accounts h2')).toHaveText('Your spaces');
   expect(await texts(page.getByTestId('money-accounts__row'))).toEqual(['Rent300 USDT', 'Long term0.04 BTC']);
 
-  // Order on the page: value -> actions (right) -> allocation -> Cash -> Crypto -> accounts.
   const tops = await page.evaluate(() =>
     ['[data-slot="hero-number"]', '[data-testid="money-alloc"]', '#cash', '#crypto', '#accounts'].map(
       (selector) => document.querySelector(selector).getBoundingClientRect().top,
     ),
   );
   expect([...tops].sort((a, b) => a - b)).toEqual(tops);
-  // Geometry: the room takes the page's content width, and the hero is the kit's hero type (28/34).
   expect(Math.round((await root.boundingBox()).width)).toBe(Math.round(await page.locator('#main').evaluate((node) => node.clientWidth)));
   expect(
     await page
       .locator('[data-slot="hero-number"] [data-slot="money"]')
       .evaluate((node) => getComputedStyle(node).fontSize + '/' + getComputedStyle(node).lineHeight),
-  ).toBe('28px/34px');
+  ).toBe('64px/69.12px');
 
-  // Plain words only, and every money figure has a money shape (the hero's figure is read whole, above).
   expect(await root.innerText()).not.toMatch(forbidden);
   for (const value of await texts(page.locator('[data-slot="money"]:not([data-size])')))
     expect(value, `money shape: ${value}`).toMatch(moneyShape);
 
-  // The total-value rule is available for assistive tech and as a tooltip below the number (not under the top bar).
   await expect(page.getByTestId('money-label')).toContainText('USDT and USDC count as 1 USD');
   await page.getByTestId('money-label').getByTestId('if-tip').hover();
   const openTip = page.getByTestId('money-label').locator('.lit-tip[data-open] .lit-tip__bubble');
@@ -353,10 +311,8 @@ test('portfolio from the bank at 1440x900: numbers, layout, words, keyboard path
   expect((await openTip.boundingBox()).y).toBeGreaterThanOrEqual(56);
   await page.mouse.move(0, 0);
 
-  // Keyboard: eye -> the info tips -> pills -> row links (each followed by its actions).
   await page.getByTestId('harness-bar').locator('a').last().focus();
-  // Every stop shows the kit's focus ring.
-  const ring = await tokenColour(page, '--lit-focus');
+  const ring = await appColour(page, '--app-focus');
   const path = [];
   for (let step = 0; step < 40; step++) {
     await page.keyboard.press('Tab');
@@ -394,7 +350,7 @@ test('portfolio from the bank at 1440x900: numbers, layout, words, keyboard path
   await snap(page, 'portfolio-loaded-1440x900');
   expect(errors).toEqual([]);
   expect(api.calls('portfolio.summary').length).toBeGreaterThan(0);
-  expect(api.seen.filter((call) => call.procedure === 'rest:account/balance')).toHaveLength(0); // the bank answered, so the fallback never ran
+  await expect(root).toHaveAttribute('data-source', 'server');
 });
 
 test('portfolio screenshots: loaded, row actions shown, side by side with the OKX portfolio', async ({ page }) => {
@@ -427,14 +383,14 @@ test('portfolio screenshots: loaded, row actions shown, side by side with the OK
 test('an older bank without the summary: falls back to the data layer and shows the same kind of figures', async ({ page }) => {
   const api = await mock(page, { bank: { 'portfolio.summary': missing } });
   await open(page);
-  // 4100 + 0.1 BTC + 0.5 ETH from the exchange balance and tickers: the same total the Home screen computes.
   await expectHero(page, '$12,481.29');
   await expect(page.getByTestId('if-money')).toHaveAttribute('data-source', 'derived');
-  await expect(page.getByTestId('money-change')).toContainText('+$206.29');
+  await expect(page.getByTestId('money-change')).toContainText('up $206.29');
+  await expect(page.getByTestId('money-change').locator('.lit-change')).toHaveAttribute('data-dir', 'up');
   await expect(page.getByTestId('money-change')).toContainText('Today, from price moves');
   expect(await texts(page.locator('#crypto > [data-testid="money-table"] tbody tr [data-testid="money-coin__text"]'))).toEqual([
-    'BTC· 54.3%Bitcoin',
-    'ETH· 12.8%Ethereum',
+    'BTC· 54.33%Bitcoin',
+    'ETH· 12.82%Ethereum',
   ]);
   expect(api.calls('rest:account/balance').length).toBeGreaterThan(0);
   await snap(page, 'portfolio-fallback-1440x900');
@@ -456,7 +412,6 @@ test('a dropped bank connection also falls back', async ({ page }) => {
 });
 
 test('prices down: the bank refusal reads in plain words, with no fallback guess', async ({ page }) => {
-  await simple(page);
   const api = await mock(page, { bank: { 'portfolio.summary': pricesDown } });
   await open(page);
   const block = page.locator('[data-slot="state-block"][data-kind="refused"]');
@@ -466,7 +421,7 @@ test('prices down: the bank refusal reads in plain words, with no fallback guess
   const text = await page.getByTestId('if-money').innerText();
   expect(text).not.toMatch(forbidden);
   expect(text).not.toContain('bank.prices_unavailable');
-  expect(await texts(page.locator('[data-testid="money-actions"] > *'))).toEqual(['Receive']);
+  expect(await texts(page.getByTestId('money-actions').getByRole('link'))).toEqual(['Receive']);
   expect(api.calls('rest:account/balance')).toHaveLength(0);
   await shootBoth(page, 'portfolio-refused');
 });
@@ -480,7 +435,6 @@ test('account paused: the refusal has words and a reference, never the raw code'
   expect(await page.getByTestId('if-money').innerText()).not.toMatch(forbidden);
 });
 
-// A new sign-up that is not verified yet: the bank refuses its reads with denied.kyc_required.
 const notVerified = {
   status: 403,
   json: {
@@ -491,14 +445,12 @@ const notVerified = {
 test('not verified yet: the balance card says to verify with its reference, and is never blank (#10596)', async ({ page }) => {
   await mock(page, { bank: { 'portfolio.summary': notVerified, 'activity.list': notVerified, 'dormancy.notices': notVerified } });
   await open(page);
-  // The refusal sits in the balance card itself, where the figure would be, so the card is never left blank.
   const block = page.getByTestId('money-head').locator('[data-slot="state-block"][data-kind="refused"]');
   await expect(block).toContainText('Verify your identity first');
   await expect(block).toContainText('You need a verified account to do this.');
   await expect(block.getByText('Verify now')).toBeVisible();
   await expect(page.locator('[data-slot="state-block"]')).toHaveCount(1);
   const money = await page.getByTestId('if-money').innerText();
-  // The words carry a short reference a person can quote to support (J-portfolio-03 #8), never the raw code.
   await expect(block).toContainText('Ref VER-1');
   expect(money).not.toMatch(/kyc|denied/i);
   await shootBoth(page, 'portfolio-not-verified');
@@ -506,7 +458,6 @@ test('not verified yet: the balance card says to verify with its reference, and 
   await snap(page, 'portfolio-not-verified-390x844');
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  // Activity: the same plain words, and no "could not be read" line for the dormancy notices.
   await open(page, ALL);
   const refused = page.locator('[data-slot="state-block"][data-kind="refused"]');
   await expect(refused).toContainText('Verify your identity first');
@@ -521,26 +472,41 @@ test('not verified yet: the balance card says to verify with its reference, and 
 test('loading shows final-size skeletons and nothing moves when data arrives', async ({ page }) => {
   const api = await mock(page, { bank: { 'portfolio.summary': null, 'spaces.list': null } });
   await open(page);
-  const room = page.locator('.lt-room');
+  const room = page.getByTestId('if-money');
   await expect(room).toHaveAttribute('aria-busy', 'true');
-  // The total's place holds the kit's figure skeleton (its final shape, the hero type's height), the actions' place the kit's keys.
-  const heroGhost = page.locator('[data-region="hero"] .lt-ghost[data-ghost="figure"][data-busy]');
+  const balance = room.getByRole('region', { name: 'Balance', exact: true });
+  const heroGhost = balance.locator('.app-hero.app-skel__bar');
   await expect(heroGhost).toBeVisible();
-  const hero = await heroGhost.locator('.lt-ghost-item').boundingBox();
-  expect(Math.round(hero.height)).toBe(Math.round((await token(page, '--lit-type-hero-size')) * 1.6));
-  const keys = await page
-    .locator('[data-region="actions"] .lt-ghost[data-ghost="keys"] .lt-ghost-item')
-    .evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().height)));
-  expect(keys.length).toBeGreaterThan(0);
-  for (const height of keys) expect(height).toBe(await token(page, '--lit-control-h'));
-  // No figure, no zero, while it loads.
+  const hero = await heroGhost.boundingBox();
+  expect(Math.round(hero.height)).toBe(69);
+  const actions = page.getByTestId('money-actions');
+  await expect(actions).toHaveAttribute('inert', '');
+  const keyBoxes = () =>
+    actions.locator('.app-actionbar > *').evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return [x, y, width, height].map(Math.round);
+      }),
+    );
+  const keys = await keyBoxes();
+  expect(keys).toHaveLength(5);
+  for (const [, , width, height] of keys) {
+    expect(width).toBeGreaterThanOrEqual(44);
+    expect(height).toBe(72);
+  }
   await expect(page.locator('[data-slot="hero-number"]')).toHaveCount(0);
-  const before = await page.locator('[data-region="hero"]').boundingBox();
+  const before = await balance.boundingBox();
   await shootBoth(page, 'portfolio-loading');
   await api.release();
   await expectHero(page, '$12,481.91');
   await expect(room).not.toHaveAttribute('aria-busy', 'true');
-  const after = await page.locator('[data-region="hero"]').boundingBox();
+  await expect(actions).not.toHaveAttribute('inert', '');
+  await expect(actions.getByRole('link')).toHaveCount(5);
+  expect(await keyBoxes()).toEqual(keys);
+  const amount = await balance.locator('[data-slot="hero-figure"]').boundingBox();
+  expect(Math.round(amount.y)).toBe(Math.round(hero.y));
+  expect(Math.round(amount.height)).toBe(Math.round(hero.height));
+  const after = await balance.boundingBox();
   expect(Math.round(after.y)).toBe(Math.round(before.y));
   expect(Math.round(after.height)).toBe(Math.round(before.height));
   expect(Math.round(after.x)).toBe(Math.round(before.x));
@@ -548,7 +514,6 @@ test('loading shows final-size skeletons and nothing moves when data arrives', a
 });
 
 test('an account with nothing in it: zero is right here, and there is a way forward', async ({ page }) => {
-  await simple(page);
   await mock(page, { bank: { 'portfolio.summary': emptySummary, 'spaces.list': [] }, rest: { balance: emptyBalances } });
   await open(page);
   await expectHero(page, '$0.00');
@@ -556,8 +521,8 @@ test('an account with nothing in it: zero is right here, and there is a way forw
   await expect(block).toContainText('You don’t hold anything yet.');
   await expect(block.locator('a')).toHaveText('Buy crypto');
   await expect(block.locator('a')).toHaveAttribute('href', '/trade/buy?side=buy');
-  expect(await texts(page.locator('[data-testid="money-actions"] > *'))).toEqual(['Receive']);
-  await expect(page.locator('#cash')).toHaveCount(0); // a card with no rows is omitted
+  expect(await texts(page.getByTestId('money-actions').getByRole('link'))).toEqual(['Receive']);
+  await expect(page.locator('#cash')).toHaveCount(0);
   await shootBoth(page, 'portfolio-empty');
 });
 
@@ -576,7 +541,7 @@ test('cash only: no empty Crypto card and no meaningless "$0.00 today" line', as
   await expectHero(page, '$250.00');
   await expect(page.locator('#crypto')).toHaveCount(0);
   await expect(page.getByTestId('money-change')).toHaveCount(0);
-  await expect(page.locator('#accounts')).toHaveCount(0); // no named accounts, no section
+  await expect(page.locator('#accounts')).toHaveCount(0);
   await shootBoth(page, 'portfolio-cash-only');
 });
 
@@ -598,7 +563,6 @@ test('Your spaces lists a named account only while it holds something; the picke
   const empty = { ...spaces()[0], kind: 'named', id: 'sp-empty-test', name: 'Empty TEST', balance: '0' };
   await mock(page, { bank: { 'spaces.list': () => [...spaces(), empty] } });
   await open(page);
-  // A known zero is left out of the list, and still offered in the picker.
   const rows = await texts(page.getByTestId('money-accounts__row'));
   expect(rows).toEqual(['Rent300 USDT', 'Long term0.04 BTC']);
   await expect(page.getByTestId('money-accounts__row').filter({ hasText: 'Empty TEST' })).toHaveCount(0);
@@ -606,7 +570,6 @@ test('Your spaces lists a named account only while it holds something; the picke
 });
 
 test('a spaces answer with a balance that is not a decimal is not read: no account is shown from it', async ({ page }) => {
-  // svc-bank's own output (the spaces.list record) never sends one; the page reads with the same record and refuses it.
   const unread = { ...spaces()[0], kind: 'named', id: 'sp-unread-test', name: 'Unread TEST', balance: 'not-a-number' };
   await mock(page, { bank: { 'spaces.list': () => [...spaces(), unread] } });
   await open(page);
@@ -616,20 +579,17 @@ test('a spaces answer with a balance that is not a decimal is not read: no accou
 });
 
 test('hidden balances show bullets, prices and shares stay, and the choice is remembered', async ({ page }) => {
-  await simple(page);
   await mock(page);
   await open(page);
   await page.getByRole('button', { name: 'Hide balances' }).click();
   await expect(page.getByRole('button', { name: 'Show balances' })).toBeVisible();
-  // The kit's mask, read out as "Hidden".
   await expectHero(page, 'Hidden');
   await expect(page.locator('[data-slot="hero-number"]')).toHaveAttribute('data-hidden', 'true');
   await expect(page.locator('[data-slot="hero-number"]')).toContainText('••••••');
   await expect(page.locator('[data-slot="hero-number"]')).not.toContainText('12,481');
   await expect(page.getByTestId('money-change').locator('[data-slot="change-text"]')).toContainText('••••');
   await expect(page.getByTestId('money-change')).not.toContainText('206');
-  // The card total, the USDT amount and its value.
-  expect(await texts(page.locator('#cash [data-slot="money"], #cash [data-slot="amount"]'))).toEqual(['••••', '••••', '••••']);
+  expect(await texts(page.locator('#cash [data-slot="money"], #cash [data-slot="amount"]'))).toEqual(Array(7).fill('••••'));
   for (const value of await texts(page.locator('[data-slot="money"], [data-slot="amount"]'))) expect(value).toMatch(moneyShape);
   await expect(page.getByTestId('money-alloc__legend')).toContainText('54.33%');
   await snap(page, 'portfolio-hidden-1440x900');
@@ -640,7 +600,6 @@ test('hidden balances show bullets, prices and shares stay, and the choice is re
 });
 
 test('/money#crypto scrolls to the Crypto card', async ({ page }) => {
-  await simple(page);
   await mock(page);
   await page.setViewportSize({ width: 1440, height: 500 });
   await open(page, '/money#crypto');
@@ -671,13 +630,49 @@ test('portfolio responsive: no horizontal page scroll at 1280, 1180, 768 and 390
   }
 });
 
-// ── pro ──────────────────────────────────────────────────────────────────────
+// Catches: collateral with a ninth decimal in the remaining balance exposing excess precision in the Money table.
+test('Money keeps the available amount separate from order holds and collateral at portfolio precision', async ({ page }) => {
+  const available = '836.965650565';
+  const total = '908.781568565';
+  const summary = cashOnlySummary();
+  await mock(page, {
+    bank: {
+      'portfolio.summary': () => ({
+        ...summary,
+        totalUsd: '908.78',
+        cashUsd: '908.78',
+        priced: summary.priced.map((row) => ({ ...row, amount: total, valueUsd: total })),
+      }),
+      'spaces.list': [],
+      'portfolio.balanceBreakdown': () => ({
+        assets: [
+          {
+            assetId: 'USDT',
+            total,
+            available,
+            locked: [
+              { kind: 'hold', amount: '58.72', claims: [{ purpose: 'order:o-1', amount: '58.72' }] },
+              { kind: 'collateral', amount: '13.095918', claims: [{ purpose: 'position:p-1', amount: '13.095918' }] },
+            ],
+          },
+        ],
+      }),
+    },
+    rest: { balance: () => balances({ USDT: { free: available, used: '71.815918', total } }) },
+  });
+  await open(page);
+  await expect(page.getByTestId('if-money')).toHaveAttribute('data-source', 'server');
+  const row = page.locator('#cash tr[data-asset="USDT"]');
+  await expect(row.locator('[data-col="available"]')).toHaveText('836.96565056');
+  await expect(row.locator('[data-col="in-orders"]')).toHaveText('58.72');
+  await expect(row.locator('[data-col="locked"]')).toHaveText('13.095918');
+  await expect(row.locator('[data-col="in-spaces"]')).toHaveText('0');
+});
 
-test('Pro Money: stake and collateral are in Locked, not in In orders, when the bank splits the locks', async ({ page }) => {
+test('Money: stake and collateral are in Locked, not in In orders, when the bank splits the locks', async ({ page }) => {
   const api = await mock(page, {
     bank: {
       'spaces.list': () => spaces().map((space) => ({ ...space, balance: '0' })),
-      // Illustrative test figures: 4,095 spendable, 3 in open orders, 2 staked; 4,100 in the main account.
       'portfolio.balanceBreakdown': () => ({
         assets: [
           {
@@ -696,7 +691,6 @@ test('Pro Money: stake and collateral are in Locked, not in In orders, when the 
       balance: () => balances({ USDT: { free: '4095', used: '5', total: '4100.00' }, BTC: { free: '0.1', used: '0', total: '0.1' } }),
     },
   });
-  await pro(page);
   await open(page);
   const usdt = page.locator('#cash tr[data-asset="USDT"]');
   expect(await texts(usdt.locator('td[data-col="available"]'))).toEqual(['4,095']);
@@ -708,26 +702,20 @@ test('Pro Money: stake and collateral are in Locked, not in In orders, when the 
   expect(api.calls('portfolio.balanceBreakdown')[0].input).toEqual({ scope: 'main' });
 });
 
-test('Pro Money: Available and In orders columns, the kit rows, the kit hero, Buy and Sell go to the desk (critic H4)', async ({
-  page,
-}) => {
+test('Money: Available and In orders columns, the kit rows and the kit hero (critic H4)', async ({ page }) => {
   await mock(page, {
     bank: { 'spaces.list': () => spaces().map((space) => ({ ...space, balance: '0' })) },
     rest: {
       balance: () => balances({ USDT: { free: '4095', used: '5', total: '4100.00' }, BTC: { free: '0.1', used: '0', total: '0.1' } }),
     },
   });
-  await pro(page);
   await open(page);
   await expectHero(page, '$12,481.91');
-  await expect(page.getByTestId('if-money')).toHaveAttribute('data-density', 'pro');
-  await expect(page.locator('.lt-room')).toHaveAttribute('data-mode', 'pro');
-  // The kit has one hero size; Pro shows the same figure in it.
   expect(
     await page
       .locator('[data-slot="hero-number"] [data-slot="money"]')
       .evaluate((node) => getComputedStyle(node).fontSize + '/' + getComputedStyle(node).lineHeight),
-  ).toBe('28px/34px');
+  ).toBe('64px/69.12px');
   expect(await seen(page.locator('#crypto > [data-testid="money-table"] thead th'))).toEqual([
     'Coin',
     'Amount',
@@ -749,13 +737,11 @@ test('Pro Money: Available and In orders columns, the kit rows, the kit hero, Bu
   expect(await texts(btc.locator('td[data-col="in-orders"]'))).toEqual(['0']);
   expect(await texts(btc.locator('td[data-col="in-spaces"]'))).toEqual(['0']);
   expect(Math.round((await btc.boundingBox()).height)).toBe(await rowHeight(page));
-  // Pro means the desk.
-  await expect(page.getByTestId('money-actions').locator('a').nth(0)).toHaveAttribute('href', '/trade/spot/BTC-USDT');
-  await expect(btc.getByTestId('money-row__actions').locator('a').nth(0)).toHaveAttribute('href', '/trade/spot/BTC-USDT');
-  await expect(btc.getByTestId('money-row__actions').locator('a').nth(1)).toHaveAttribute('href', '/trade/spot/BTC-USDT?side=sell');
-  await expect(btc.getByTestId('money-row__actions')).toHaveCSS('opacity', '1'); // always shown in Pro
+  await expect(page.getByTestId('money-actions').locator('a').nth(0)).toHaveAttribute('href', '/trade/buy?side=buy');
+  await expect(btc.getByTestId('money-row__actions').locator('a').nth(0)).toHaveAttribute('href', '/trade/buy?asset=BTC&side=buy');
+  await expect(btc.getByTestId('money-row__actions').locator('a').nth(1)).toHaveAttribute('href', '/trade/buy?asset=BTC&side=sell');
+  await expect(btc.getByTestId('money-row__actions')).toHaveCSS('opacity', '1');
   expect(await page.getByTestId('if-money').innerText()).not.toMatch(forbidden);
-  // Every column has its own width: the row actions never sit over In spaces (Phantom 24 Oct), at any computer width.
   for (const size of [
     { width: 1440, height: 900 },
     { width: 1280, height: 800 },
@@ -773,7 +759,6 @@ test('Pro Money: Available and In orders columns, the kit rows, the kit hero, Bu
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.getByTestId('money-actions').locator('a').first()).toBeVisible();
-  // Profit and loss is its own link, spaced below the last card of the holdings column by the kit's gap, not glued to it.
   const lastCard = await page.getByTestId('money-pnl-link').evaluate((node) => {
     const { y, height } = node.previousElementSibling.getBoundingClientRect();
     return { y, height };
@@ -782,8 +767,7 @@ test('Pro Money: Available and In orders columns, the kit rows, the kit hero, Bu
   expect(lastCard).not.toBeNull();
   expect(pnl).not.toBeNull();
   expect(pnl.y - (lastCard.y + lastCard.height)).toBeGreaterThanOrEqual(await token(page, '--lit-gap-item'));
-  await snap(page, 'portfolio-pro-1440x900');
-  // No sideways scroll at 1280 and 390.
+  await snap(page, 'portfolio-columns-1440x900');
   for (const size of [
     { width: 1280, height: 800 },
     { width: 390, height: 844 },
@@ -794,7 +778,7 @@ test('Pro Money: Available and In orders columns, the kit rows, the kit hero, Bu
   }
 });
 
-test('Pro Money: Available + In orders + In spaces add up to Amount (USDT 3,795 + 5 + 300 = 4,100)', async ({ page }) => {
+test('Money: Available + In orders + In spaces add up to Amount (USDT 3,795 + 5 + 300 = 4,100)', async ({ page }) => {
   await mock(page, {
     rest: {
       balance: () =>
@@ -807,7 +791,6 @@ test('Pro Money: Available + In orders + In spaces add up to Amount (USDT 3,795 
         }),
     },
   });
-  await pro(page);
   await open(page);
   const usdt = page.locator('#cash tr[data-asset="USDT"]');
   expect(await texts(usdt.locator('td[data-col="available"]'))).toEqual(['3,795']);
@@ -818,34 +801,19 @@ test('Pro Money: Available + In orders + In spaces add up to Amount (USDT 3,795 
   await expect(page.getByTestId('held-note')).toHaveCount(0);
 });
 
-test('Pro Money with the bank summary missing: In spaces is a dash, never 0, and the note points to Your spaces', async ({ page }) => {
+test('Money with the bank summary missing: In spaces is a dash, never 0, and the note points to Your spaces', async ({ page }) => {
   await mock(page, {
     bank: { 'portfolio.summary': missing },
     rest: {
       balance: () => balances({ USDT: { free: '4095', used: '5', total: '4100.00' }, BTC: { free: '0.1', used: '0', total: '0.1' } }),
     },
   });
-  await pro(page);
   await open(page);
   await expect(page.getByTestId('if-money')).toHaveAttribute('data-source', 'derived');
   const usdt = page.locator('#cash tr[data-asset="USDT"]');
   expect(await texts(usdt.locator('td[data-col="in-spaces"]'))).toEqual(['—']);
   await expect(page.getByTestId('held-note')).toHaveCount(1);
   await expect(page.getByTestId('held-note')).toContainText('It is listed under Your spaces below.');
-});
-
-test('Simple Money has no Available and In orders columns', async ({ page }) => {
-  await simple(page);
-  await mock(page);
-  await open(page);
-  expect(await seen(page.locator('#crypto > [data-testid="money-table"] thead th'))).toEqual([
-    'Coin',
-    'Amount',
-    'Price',
-    'Value',
-    'Today',
-    'Actions',
-  ]);
 });
 
 test('Money lists the named accounts only when one of them holds something (critic M9)', async ({ page }) => {
@@ -855,29 +823,38 @@ test('Money lists the named accounts only when one of them holds something (crit
   await expect(page.locator('#accounts')).toHaveCount(0);
 });
 
-// ── activity ─────────────────────────────────────────────────────────────────
-
 const ALL = '/money/activity?tab=all';
+const chosen = (page) => page.getByTestId('money-tabs').locator('button[aria-pressed="true"]');
+const chip = (page, name) => page.getByTestId('money-tabs').getByRole('button', { name, exact: true });
+const amounts = (page) => texts(page.getByTestId('money-act__amount'));
 
-test('activity opens on All, with Trades one tab along', async ({ page }) => {
+test('activity opens on All, each kind one chip along with how many it holds', async ({ page }) => {
   await mock(page);
   await open(page, '/money/activity');
   await expect(page.locator('h1')).toHaveText('Activity');
-  expect(await texts(page.locator('[role="tab"]'))).toEqual(['All', 'Trades', 'Orders', 'Deposits', 'Transfers', 'Fees', 'Entries']);
-  await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText('All');
+  await expect(page.getByTestId('money-act')).toHaveCount(10);
+  expect(await texts(page.getByTestId('money-tabs').locator('button'))).toEqual([
+    'All10+',
+    'Trades1+',
+    'Orders0+',
+    'Deposits3+',
+    'Transfers5+',
+    'Fees1+',
+  ]);
+  await expect(chosen(page)).toHaveAccessibleName('All');
   await open(page, '/money/activity?tab=nonsense');
-  await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText('All');
+  await expect(chosen(page)).toHaveAccessibleName('All');
 });
 
-test('activity Trades tab is built from fills: one row per trade with price, total and fee (critic H2)', async ({ page }) => {
-  await simple(page);
+test('activity, every trade fill by fill, is built from fills: one row per trade with price, total and fee (critic H2)', async ({
+  page,
+}) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
   const api = await mock(page);
-  await open(page, '/money/activity?tab=trades');
-  await expect(page.locator('h1')).toHaveText('Activity');
-  await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText('Trades');
+  await open(page, '/money/activity?view=trades');
+  await expect(page.locator('h1')).toHaveText('Trade history');
   expect(await texts(page.getByTestId('money-trade-tab').locator('thead th'))).toEqual(['Time', 'Trade', 'Price', 'Total', 'Fee']);
   const rows = page.getByTestId('money-trade-tab').locator('tbody tr');
   await expect(rows).toHaveCount(2);
@@ -895,62 +872,64 @@ test('activity Trades tab is built from fills: one row per trade with price, tot
     '128.000000 USDT',
     '0.128 USDT',
   ]);
-  expect(Math.round((await rows.first().boundingBox()).height)).toBe(await kitRow(page));
+  expect(Math.round((await rows.first().boundingBox()).height)).toBe(await appRow(page));
   expect(await page.getByTestId('if-money').innerText()).not.toMatch(forbidden);
-  // The ledger is not read for this tab, and the same request the desk makes feeds it.
   expect(api.calls('activity.list')).toHaveLength(0);
   expect(api.seen.filter((call) => call.procedure === 'rest:account/trades').length).toBeGreaterThan(0);
   await snap(page, 'activity-trades-1440x900');
   expect(errors).toEqual([]);
 });
 
-test('activity ?asset= narrows Trades and All to one coin, shows a removable chip, and unknown coins read as empty', async ({ page }) => {
-  await simple(page);
+test('activity ?asset= narrows every chip and the trades to one coin, shows a removable chip, and unknown coins read as empty', async ({
+  page,
+}) => {
+  test.slow();
   await mock(page);
-  const chip = (name) => page.getByRole('button', { name: `Remove ${name} filter` });
-  // Trades: fills whose base or quote is the coin.
-  await open(page, '/money/activity?tab=trades&asset=BTC');
-  await expect(page.getByTestId('money-trade-tab').locator('tbody tr')).toHaveCount(2);
-  await expect(chip('BTC')).toHaveText('BTC');
-  await open(page, '/money/activity?tab=trades&asset=USDT');
-  await expect(page.getByTestId('money-trade-tab').locator('tbody tr')).toHaveCount(2);
-  await open(page, '/money/activity?tab=trades&asset=ETH');
-  await expect(chip('ETH')).toBeVisible();
-  await expect(page.getByTestId('money-trade-tab').locator('tbody tr')).toHaveCount(0);
+  const remove = (name) => page.getByRole('button', { name: `Remove the ${name} filter` });
+  const fillRows = page.getByTestId('money-trade-tab').locator('tbody tr');
+  await open(page, '/money/activity?view=trades&asset=BTC');
+  await expect(fillRows).toHaveCount(2);
+  await expect(remove('BTC')).toHaveText('BTC');
+  await open(page, '/money/activity?view=trades&asset=USDT');
+  await expect(fillRows).toHaveCount(2);
+  await open(page, '/money/activity?view=trades&asset=ETH');
+  await expect(remove('ETH')).toBeVisible();
+  await expect(fillRows).toHaveCount(0);
   await expect(page.getByTestId('money-state')).toContainText('No ETH trades yet');
-  // Unknown coin: a filter-aware empty state (every fill was seen), and the chip still removes the filter.
-  await open(page, '/money/activity?tab=trades&asset=ZZZ');
+  await open(page, '/money/activity?view=trades&asset=ZZZ');
   await expect(page.getByTestId('money-state')).toContainText('No ZZZ trades yet');
-  await chip('ZZZ').click();
-  await expect(page).toHaveURL(/\/money\/activity\?tab=trades$/);
-  await expect(chip('ZZZ')).toHaveCount(0);
-  await expect(page.getByTestId('money-trade-tab').locator('tbody tr')).toHaveCount(2);
-  // All: a whole order stays together when any of its lines is in the coin (the BTC buy keeps its USDT lines).
+  await remove('ZZZ').click();
+  await expect(page).toHaveURL(/\/money\/activity\?view=trades$/);
+  await expect(remove('ZZZ')).toHaveCount(0);
+  await expect(fillRows).toHaveCount(2);
   await open(page, '/money/activity?tab=all&asset=BTC');
+  await expect(remove('BTC')).toHaveText('BTC');
   await expect(page.getByTestId('money-act')).toHaveCount(1);
-  expect(await texts(page.getByTestId('money-act__title'))).toEqual(['Trade']);
-  expect(await texts(page.getByTestId('money-act__sub'))).toEqual(['Paid 678.124000 USDT · Fee 0.678100 USDT']);
-  // ...and it looks back through older pages on its own (ETH is on both pages).
+  expect(await texts(page.getByTestId('money-act__title'))).toEqual(['Bought BTC']);
+  expect(await amounts(page)).toEqual(['−678.124']);
+  const entry = page.getByTestId('money-entry');
+  await expect(entry).toContainText('Paid678.124 USDT');
+  await expect(entry).toContainText('Received0.01 BTC');
+  await expect(entry).toContainText('Fee0.6781 USDT');
   await open(page, '/money/activity?tab=all&asset=ETH');
   await expect(page.getByTestId('money-act')).toHaveCount(2);
   await open(page, '/money/activity?tab=all&asset=ZZZ');
+  await expect(page.getByTestId('money-state')).toContainText('Nothing matches these filters.');
   await expect(page.getByTestId('money-act')).toHaveCount(0);
-  await expect(page.getByTestId('money-state')).toContainText('No ZZZ activity');
-  await expect(page.getByTestId('money-state')).not.toContainText('No activity yet');
   await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0);
-  // Switching tab keeps the coin; removing the chip clears only the coin.
   await open(page, '/money/activity?tab=all&asset=BTC');
-  await page.locator('[role="tab"]', { hasText: 'Deposits' }).click();
+  await chip(page, 'Deposits').click();
   await expect(page).toHaveURL(/tab=deposits&asset=BTC$/);
   await snap(page, 'activity-asset-chip-1440x900');
-  await chip('BTC').click();
+  await remove('BTC').click();
   await expect(page).toHaveURL(/\/money\/activity\?tab=deposits$/);
+  await expect(remove('BTC')).toHaveCount(0);
 });
 
-test('activity Orders tab shows open orders with Cancel and the order history (critic H2)', async ({ page }) => {
+test('activity, your orders, shows open orders with Cancel and the order history (critic H2)', async ({ page }) => {
   await mock(page);
-  await open(page, '/money/activity?tab=orders');
-  await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText('Orders');
+  await open(page, '/money/activity?view=orders');
+  await expect(page.locator('h1')).toHaveText('Your orders');
   expect(await texts(page.getByTestId('money-trade-tab__head'))).toEqual(['Open orders', 'Order history']);
   const tables = page.getByTestId('money-trade-tab').locator('table');
   await expect(tables).toHaveCount(2);
@@ -963,13 +942,13 @@ test('activity Orders tab shows open orders with Cancel and the order history (c
   await snap(page, 'activity-orders-1440x900');
 });
 
-test('every link that means "my orders" lands on the Orders tab', async ({ page }) => {
-  await simple(page);
+test('every link that means "my orders" lands on the Orders chip, and the orders themselves are one tap inside', async ({ page }) => {
   await mock(page);
   await open(page, '/money/activity?tab=orders');
-  await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText('Orders');
-  await open(page, '/money/activity?tab=nonsense');
-  await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText('All');
+  await expect(chosen(page)).toHaveAccessibleName('Orders');
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('link', { name: /^Your orders/ }).click();
+  await expect(page).toHaveURL(/view=orders$/);
 });
 
 test('All: the lines of one order share an orderId and are one row; a cancelled order is one row (critic H2, N2)', async ({ page }) => {
@@ -978,10 +957,11 @@ test('All: the lines of one order share an orderId and are one row; a cancelled 
   });
   await open(page, ALL);
   await expect(page.getByTestId('money-act')).toHaveCount(2);
-  expect(await texts(page.getByTestId('money-act__title'))).toEqual(['Trade', 'Order cancelled · nothing spent']);
-  expect(await texts(page.getByTestId('money-act').locator('[data-slot="amount"]'))).toEqual(['+0.0000999 BTC', '5 USDT']);
-  // No Paid: a hold minus a release is never turned into a price. The set-aside and returned money is shown as it is.
-  expect(await texts(page.getByTestId('money-act__sub'))).toEqual(['Set aside 6.540908 USDT · Returned 0.032542 USDT']);
+  expect(await texts(page.getByTestId('money-act__title'))).toEqual(['Bought BTC', 'Order cancelled']);
+  expect(await amounts(page)).toEqual(['+0.0000999 BTC', '5.00 USDT']);
+  const entry = page.getByTestId('money-entry');
+  await expect(entry).toContainText('6.540908 USDT set aside');
+  await expect(entry).toContainText('0.032542 USDT returned');
   await expect(page.getByTestId('money-act-note')).toHaveCount(0);
   expect(await page.getByTestId('if-money').innerText()).not.toContain('not listed');
   await snap(page, 'activity-all-trade-1440x900');
@@ -993,19 +973,12 @@ test('All: an older server with no orderId shows every line as its own row, with
   await expect(page.getByTestId('money-act')).toHaveCount(5);
   expect(await texts(page.getByTestId('money-act__title'))).toEqual([
     'Other activity',
-    'Trade',
+    'Bought BTC',
     'Other activity',
     'Other activity',
     'Other activity',
   ]);
-  expect(await texts(page.getByTestId('money-act').locator('[data-slot="amount"]'))).toEqual([
-    '+0.032542 USDT',
-    '+0.0000999 BTC',
-    '−6.540908 USDT',
-    '+5 USDT',
-    '−5 USDT',
-  ]);
-  await expect(page.getByTestId('money-act__sub')).toHaveCount(0);
+  expect(await amounts(page)).toEqual(['+0.032542', '+0.0000999 BTC', '−6.540908', '+5.00', '−5.00']);
 });
 
 test('All shows a resting order as one "Set aside" row, never as completed money gone', async ({ page }) => {
@@ -1013,33 +986,30 @@ test('All shows a resting order as one "Set aside" row, never as completed money
     bank: { 'activity.list': () => ({ items: [holdLines()[1]], nextCursor: null }) },
   });
   await open(page, ALL);
-  expect(await texts(page.getByTestId('money-act__title'))).toEqual(['Set aside for an order']);
+  await expect(page.getByTestId('money-act__title')).toHaveText(['Set aside for an order']);
   expect(await texts(page.getByTestId('money-act__hold'))).toEqual(['Set aside']);
   await expect(page.getByTestId('money-act__done')).toHaveCount(0);
 });
 
-test("Pro Activity rows take the kit's row height", async ({ page }) => {
+test("Activity rows take the kit's row height", async ({ page }) => {
   await mock(page);
-  await pro(page);
   await open(page, ALL);
   await expect(page.getByTestId('money-act')).toHaveCount(10);
-  expect(Math.round((await page.getByTestId('money-act').first().boundingBox()).height)).toBe(await kitRow(page));
+  expect(Math.round((await page.getByTestId('money-act').first().boundingBox()).height)).toBe(await appRow(page));
 });
 
 test('activity: rows in plain words, signed amounts, local time, completed', async ({ page }) => {
-  await simple(page);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
   const api = await mock(page);
   await open(page, ALL);
-  await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText('All');
+  await expect(chosen(page)).toHaveAccessibleName('All');
   const rows = page.getByTestId('money-act');
-  // 12 ledger lines on page one are 10 rows: the fill's three lines are one Trade; the loose "other" line is listed.
   await expect(rows).toHaveCount(10);
   expect(await texts(page.getByTestId('money-act__title'))).toEqual([
     'Received from @maya',
-    'Trade',
+    'Bought BTC',
     'Sent to @ola',
     'Received',
     'Moved between your accounts',
@@ -1049,18 +1019,17 @@ test('activity: rows in plain words, signed amounts, local time, completed', asy
     'Withdrawal',
     'Other activity',
   ]);
-  expect(await texts(page.getByTestId('money-act__sub'))).toEqual(['Paid 678.124000 USDT · Fee 0.678100 USDT', 'Account: Rent']);
-  // Amounts carry their sign in text and their direction in colour.
-  expect(await texts(page.getByTestId('money-act').locator('[data-slot="amount"]'))).toEqual([
-    '+50 USDT',
-    '+0.01 BTC',
-    '−20 USDT',
-    '+15 USDT',
-    '−300 USDT',
-    '+1,000 USDT',
-    '+4,000 USDT',
-    '−12.5 USDT',
-    '−100 USDT',
+  await expect(page.locator('[data-testid="money-act"][data-kind="space_move"]').getByTestId('money-act__sub')).toContainText('In Rent');
+  expect(await amounts(page)).toEqual([
+    '+50.00',
+    '−678.124',
+    '−20.00',
+    '+15.00',
+    '−300.00',
+    '+1,000.00',
+    '+4,000.00',
+    '−12.50',
+    '−100.00',
     '+0.2 ETH',
   ]);
   const colour = (selector) =>
@@ -1068,15 +1037,9 @@ test('activity: rows in plain words, signed amounts, local time, completed', asy
       .locator(selector)
       .first()
       .evaluate((node) => getComputedStyle(node).color);
-  expect(await colour('[data-testid="money-act"][data-kind="transfer_in"] [data-slot="amount"]')).toBe(
-    await tokenColour(page, '--market-up-text'),
-  );
-  expect(await colour('[data-testid="money-act"][data-kind="transfer_out"] [data-slot="amount"]')).toBe(
-    await tokenColour(page, '--market-down-text'),
-  );
-  // Up and down are told apart by colour, and neither is the plain text colour.
-  expect(await tokenColour(page, '--market-up-text')).not.toBe(await tokenColour(page, '--market-down-text'));
-  // Time in the viewer's zone (the test browser runs in UTC), same year without the year.
+  expect(await colour('[data-testid="money-act"][data-kind="transfer_in"] [data-direction]')).toBe(await appColour(page, '--app-gain'));
+  expect(await colour('[data-testid="money-act"][data-kind="transfer_out"] [data-direction]')).toBe(await appColour(page, '--app-text-1'));
+  expect(await appColour(page, '--app-gain')).not.toBe(await appColour(page, '--app-text-1'));
   expect(await texts(page.getByTestId('money-act__time'))).toEqual([
     '14 Oct, 09:15',
     '14 Oct, 08:02',
@@ -1089,18 +1052,16 @@ test('activity: rows in plain words, signed amounts, local time, completed', asy
     '8 Oct, 11:11',
     '7 Oct, 09:00',
   ]);
-  expect(new Set(await texts(page.getByTestId('money-act__done')))).toEqual(new Set(['Completed']));
-  expect(Math.round((await rows.first().boundingBox()).height)).toBe(await kitRow(page));
+  expect(new Set(await texts(page.getByTestId('money-act__done')))).toEqual(new Set(['Completed', 'Filled']));
+  expect(Math.round((await rows.first().boundingBox()).height)).toBe(await appRow(page));
   expect(await page.getByTestId('if-money').innerText()).not.toMatch(forbidden);
 
-  // Paging: "Load more" asks for the next page with the cursor and appends it.
   await expect(page.getByRole('button', { name: 'Load more' })).toBeVisible();
   await snap(page, 'activity-loaded-1440x900');
   await page.getByRole('button', { name: 'Load more' }).click();
   await expect(rows).toHaveCount(13);
   await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0);
-  expect((await texts(page.getByTestId('money-act__time'))).at(-1)).toBe('30 Dec 2025, 10:00'); // another year shows the year
-  // (React's dev double-mount may ask for page one twice; the second page is asked for once, with the cursor.)
+  expect((await texts(page.getByTestId('money-act__time'))).at(-1)).toBe('30 Dec 2025, 10:00');
   const asked = api.calls('activity.list').map((call) => call.input);
   expect(asked.filter((input) => input.cursor)).toEqual([{ limit: 50, cursor: 'cursor-2' }]);
   expect(asked.filter((input) => !input.cursor).every((input) => input.limit === 50)).toBe(true);
@@ -1128,39 +1089,36 @@ test('activity screenshots at both sizes, and side by side with the OKX order ce
   }
 });
 
-test('activity tabs filter the rows, keep the address in step, and look further back when a tab is thin', async ({ page }) => {
-  await simple(page);
+test('activity chips filter the rows, keep the address in step, and look further back when a tab is thin', async ({ page }) => {
   const api = await mock(page);
   await open(page, ALL);
   await expect(page.getByTestId('money-act')).toHaveCount(10);
 
-  await page.getByRole('tab', { name: 'Deposits' }).click();
+  await chip(page, 'Deposits').click();
   await expect(page).toHaveURL(/\/money\/activity\?tab=deposits$/);
-  // Page one has two deposit-like rows; the tab asks for the next page on its own to find more.
-  await expect(page.getByTestId('money-act')).toHaveCount(3);
-  expect(await texts(page.getByTestId('money-act__title'))).toEqual(['Deposit', 'Welcome test funds', 'Deposit']);
+  await expect(page.getByTestId('money-act')).toHaveCount(4);
+  expect(await texts(page.getByTestId('money-act__title'))).toEqual(['Deposit', 'Welcome test funds', 'Withdrawal', 'Deposit']);
   expect(api.calls('activity.list').filter((call) => call.input?.cursor)).toHaveLength(1);
 
-  await page.getByRole('tab', { name: 'Transfers' }).click();
+  await chip(page, 'Transfers').click();
   await expect(page).toHaveURL(/tab=transfers$/);
   expect(await texts(page.getByTestId('money-act__title'))).toEqual([
     'Received from @maya',
     'Sent to @ola',
     'Received',
     'Moved between your accounts',
+    'Payment sent',
     'Received from @sam',
   ]);
-  await page.getByRole('tab', { name: 'Trades' }).click();
+  await chip(page, 'Trades').click();
   await expect(page).toHaveURL(/\/money\/activity\?tab=trades$/);
-  await expect(page.getByTestId('money-trade-tab').locator('tbody tr')).toHaveCount(2);
+  expect(await texts(page.getByTestId('money-act__title'))).toEqual(['Bought BTC', 'Bought ETH']);
 
-  // Back and forward follow the tabs.
   await page.goBack();
-  await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText('Transfers');
+  await expect(chosen(page)).toHaveAccessibleName('Transfers');
 });
 
 test('a coin filter with no match in the pages read keeps Load more and does not claim there is none', async ({ page }) => {
-  // Six pages of USDT lines; the only BTC line is on the last one. The screen reads the first five (itself, four times back), then stops and asks.
   const line = (id, minutes, asset) => ({
     id,
     kind: 'transfer_in',
@@ -1180,22 +1138,19 @@ test('a coin filter with no match in the pages read keeps Load more and does not
     bank: { 'activity.list': (input) => pageOf(input?.cursor ? Number(input.cursor.split('-')[1]) : 1) },
   });
   await open(page, '/money/activity?tab=all&asset=BTC');
-  const block = page.locator('[data-slot="state-block"][data-kind="empty"]');
-  await expect(block).toContainText('No BTC activity in the latest items');
-  await expect(block).toContainText('Load more to look further back.');
+  const block = page.getByTestId('money-state');
+  await expect(block).toContainText('Nothing matches in the lines read so far.');
   await expect(block).not.toContainText('No activity yet');
   await expect(block.locator('a')).toHaveCount(0);
   const more = page.getByRole('button', { name: 'Load more' });
   await expect(more).toBeVisible();
   expect(api.calls('activity.list').filter((call) => call.input?.cursor)).toHaveLength(4);
-  // Pressing it reaches the older page, where the BTC line is.
   await more.click();
   await expect(page.getByTestId('money-act')).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0);
   await expect(block).toHaveCount(0);
-  // The Deposits tab, with no coin, is the same: thin tabs keep asking instead of claiming "No deposits yet".
   await open(page, '/money/activity?tab=deposits');
-  await expect(page.locator('[data-slot="state-block"][data-kind="empty"]')).toContainText('No deposits in the latest items');
+  await expect(block).toContainText('Nothing matches in the lines read so far.');
   await expect(page.getByRole('button', { name: 'Load more' })).toBeVisible();
 });
 
@@ -1217,7 +1172,7 @@ test('Trades with a coin filter and a full page of other fills says "latest 100"
     fee: { cost: '0.00050000', currency: 'ETH', rate: '0.001' },
   });
   await mock(page, { rest: { 'account/trades': () => Array.from({ length: 100 }, (_, index) => fill(index + 1)) } });
-  await open(page, '/money/activity?tab=trades&asset=BTC');
+  await open(page, '/money/activity?view=trades&asset=BTC');
   const block = page.locator('[data-slot="state-block"][data-kind="empty"]');
   await expect(block).toContainText('No BTC trades in your latest 100');
   await expect(block).not.toContainText('No trades yet');
@@ -1227,19 +1182,20 @@ test('Trades with a coin filter and a full page of other fills says "latest 100"
 test('activity empty: a way forward', async ({ page }) => {
   await mock(page, { bank: { 'activity.list': () => ({ items: [], nextCursor: null }) } });
   await open(page, ALL);
-  const block = page.locator('[data-slot="state-block"][data-kind="empty"]');
+  const block = page.getByTestId('money-state');
   await expect(block).toContainText('No activity yet');
-  await expect(block).toContainText('When you receive, send or trade, it shows up here.');
-  await expect(block.locator('a')).toHaveText('Buy crypto');
+  await expect(block).toContainText('Trades, deposits and withdrawals show here.');
+  await expect(page.getByTestId('money-month')).toHaveCount(0);
   await shootBoth(page, 'activity-empty');
+  await block.getByRole('button', { name: 'Deposit' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
 });
 
 test('Trades with no trades says so, and Orders with no orders says so', async ({ page }) => {
-  await simple(page);
   await mock(page, { rest: { 'account/trades': () => [], 'orders/open': () => [], 'orders/closed': () => [] } });
-  await open(page, '/money/activity?tab=trades');
+  await open(page, '/money/activity?view=trades');
   await expect(page.locator('[data-slot="state-block"][data-kind="empty"]')).toContainText('No trades yet');
-  await open(page, '/money/activity?tab=orders');
+  await open(page, '/money/activity?view=orders');
   const blocks = page.locator('[data-slot="state-block"][data-kind="empty"]');
   await expect(blocks).toHaveCount(2);
   expect(await texts(blocks)).toEqual(['No open orders.', 'No past orders.']);
@@ -1250,8 +1206,8 @@ test('a tab with nothing of its kind says so without a button', async ({ page })
     bank: { 'activity.list': () => ({ items: activityPage1().items.filter((item) => item.kind === 'deposit'), nextCursor: null }) },
   });
   await open(page, '/money/activity?tab=transfers');
-  const block = page.locator('[data-slot="state-block"][data-kind="empty"]');
-  await expect(block).toContainText('No transfers yet');
+  const block = page.getByTestId('money-state');
+  await expect(block).toContainText('Nothing matches these filters.');
   await expect(block.locator('a')).toHaveCount(0);
 });
 
@@ -1260,29 +1216,31 @@ test('activity error: inside the page with Try again; refusal in plain words', a
   await mock(page, { bank: { 'activity.list': () => (fail ? { status: 500, json: { error: 'x' } } : activityPage1()) } });
   await open(page, ALL);
   const block = page.locator('[data-slot="state-block"][data-kind="error"]');
-  await expect(block).toContainText('Couldn’t load your activity.');
+  await expect(block).toContainText('Couldn’t load your activity');
   await shootBoth(page, 'activity-error');
   fail = false;
   await block.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByTestId('money-act')).toHaveCount(10);
 });
 
-test('activity refused: words and a reference, never the raw code', async ({ page }) => {
+test('activity refused: words, and the reference one tap away, never the raw code', async ({ page }) => {
   await mock(page, { bank: { 'activity.list': paused } });
   await open(page, ALL);
   const block = page.locator('[data-slot="state-block"][data-kind="refused"]');
   await expect(block).toContainText('Paused for account checks');
-  await expect(block).toContainText('Ref SCR-1');
+  await expect(page.getByText('Ref SCR-1')).toHaveCount(0);
   expect(await page.getByTestId('if-money').innerText()).not.toMatch(forbidden);
   await shootBoth(page, 'activity-refused');
+  await block.getByRole('button', { name: 'For support', exact: true }).click();
+  await expect(block).toContainText('Ref SCR-1');
 });
 
 test('activity loading shows 8 final-size skeleton rows; a failed "load more" keeps the rows', async ({ page }) => {
   const api = await mock(page, { bank: { 'activity.list': null } });
   await open(page, ALL);
-  expect(await page.getByTestId('money-act-skeleton__row').count()).toBe(8);
-  // Final size: a skeleton row is as tall as the row it stands for, so nothing moves when the rows arrive.
-  expect(Math.round((await page.getByTestId('money-act-skeleton__row').first().boundingBox()).height)).toBe(await kitRow(page));
+  const reading = page.getByTestId('money-reading').locator('li');
+  await expect(reading).toHaveCount(8);
+  expect(Math.round((await reading.first().boundingBox()).height)).toBe(await appRow(page));
   await shootBoth(page, 'activity-loading');
   await api.release();
   await expect(page.getByTestId('money-act')).toHaveCount(10);
@@ -1298,7 +1256,7 @@ test('a failed "load more" keeps what is on screen and offers to try again', asy
   });
   await open(page, ALL);
   await page.getByRole('button', { name: 'Load more' }).click();
-  await expect(page.getByTestId('money-more__note')).toHaveText('Couldn’t load more.');
+  await expect(page.getByTestId('money-more__note')).toHaveText('Couldn’t load more. The rows above are kept.');
   await expect(page.getByTestId('money-act')).toHaveCount(10);
   second = 'ok';
   await page.getByRole('button', { name: 'Try again' }).click();
@@ -1373,7 +1331,6 @@ test('activity: a signed statement for a finished month downloads and shows its 
         signature: 'sig',
         rowCount: 3,
         generatedAt: '2026-10-20T02:00:00.000Z',
-        // The router's answer always carries the whole proof (svc-bank statements.export output, now the record's).
         proof: {
           holderUserId: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
           from: input.from,
@@ -1389,7 +1346,11 @@ test('activity: a signed statement for a finished month downloads and shows its 
     },
   });
   await open(page, '/money/activity');
-  const panel = page.getByRole('form', { name: 'Statement' });
+  await page
+    .getByTestId('money-exports')
+    .getByRole('button', { name: /^Statement,/ })
+    .click();
+  const panel = page.getByRole('dialog', { name: /^Statement,/ });
   await expect(panel).toBeVisible();
   const download = page.waitForEvent('download');
   await panel.getByRole('button', { name: 'Download statement' }).click();
@@ -1406,11 +1367,36 @@ test('activity: a signed statement for a finished month downloads and shows its 
 test('activity: this month is not offered as a statement', async ({ page }) => {
   await mock(page, {});
   await open(page, '/money/activity');
-  const panel = page.getByRole('form', { name: 'Statement' });
+  await page
+    .getByTestId('money-exports')
+    .getByRole('button', { name: /^Statement,/ })
+    .click();
+  const panel = page.getByRole('dialog', { name: /^Statement,/ });
   const now = new Date();
   await panel.getByLabel('Month').fill(`${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`);
   await expect(panel.getByRole('button', { name: 'Download statement' })).toBeDisabled();
   await expect(panel.getByRole('status')).toContainText('over');
+});
+
+test('activity at 390 px: the chosen chip stays in the tab row when the counts arrive after it (#15703)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mock(page);
+  let answer;
+  const first = new Promise((resolve) => (answer = resolve));
+  await page.route('**/api/bank/trpc/activity.list**', async (route) => {
+    const input = new URL(route.request().url()).searchParams.get('input') ?? '';
+    if (input.includes('cursor')) return;
+    await first;
+    await route.fallback();
+  });
+  await open(page, '/money/activity?tab=fees');
+  await expect(chip(page, 'All')).toHaveText('All0');
+  answer();
+  await expect(chip(page, 'All')).toHaveText('All10+');
+  await expect(chosen(page)).toHaveAccessibleName('Fees');
+  const [tabBox, rowBox] = [await chosen(page).boundingBox(), await page.getByTestId('money-tabs').boundingBox()];
+  expect(tabBox.x).toBeGreaterThanOrEqual(rowBox.x - 1);
+  expect(tabBox.x + tabBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 1);
 });
 
 test('activity: hide balances masks the amounts; no horizontal scroll at narrow widths', async ({ page }) => {
@@ -1427,7 +1413,7 @@ test('activity: hide balances masks the amounts; no horizontal scroll at narrow 
     await page.setViewportSize(size);
     await open(page, ALL);
     await expect(page.getByTestId('money-act')).toHaveCount(10);
-    expect([...new Set(await texts(page.getByTestId('money-act').locator('[data-slot="amount"]')))]).toEqual(['••••']);
+    expect([...new Set(await amounts(page))]).toEqual(['••••']);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     const wide = await page.evaluate(() =>
       [...document.querySelectorAll('[data-testid="if-money"] *')]
@@ -1438,17 +1424,22 @@ test('activity: hide balances masks the amounts; no horizontal scroll at narrow 
     expect(overflow, `${size.width}px, too wide: ${wide.join(' | ')}`).toBeLessThanOrEqual(0);
     await page.screenshot({ path: join(shots, `activity-${size.width}x${size.height}.png`) });
   }
-  // At 390 px the tab row scrolls on its own, and a link to the last tab opens with that tab in view.
-  await open(page, '/money/activity?tab=ledger');
-  const active = page.locator('[role="tab"][aria-selected="true"]');
-  await expect(active).toHaveText('Entries');
+  await open(page, '/money/activity?tab=fees');
+  const active = chosen(page);
+  await expect(active).toHaveAccessibleName('Fees');
   const [tabBox, rowBox] = [await active.boundingBox(), await page.getByTestId('money-tabs').boundingBox()];
-  // Within a pixel: the row scrolls by whole pixels and the tab edge can sit a fraction past it.
   expect(tabBox.x).toBeGreaterThanOrEqual(rowBox.x - 1);
   expect(tabBox.x + tabBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 1);
-  // The Trades and Orders tabs do not scroll sideways either.
-  for (const tab of ['/money/activity?tab=trades', '/money/activity?tab=orders']) {
+  for (const tab of ['/money/activity?view=trades', '/money/activity?view=orders']) {
+    await page.evaluate(() => localStorage.setItem('intafaced.customer.view.v1', JSON.stringify({ hideBalances: true })));
     await open(page, tab);
+    const reveal = page.getByRole('button', { name: 'Show balances', exact: true });
+    await expect(reveal).toBeVisible();
+    await expect(page.getByTestId('money-trade-tab')).toHaveCount(0);
+    expect(await page.getByTestId('if-money').innerHTML()).not.toMatch(/0\.00015|65,?083\.66|0\.00008/);
+    const maskedOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(maskedOverflow, tab).toBeLessThanOrEqual(0);
+    await reveal.click();
     await expect(page.getByTestId('money-trade-tab').locator('table').first()).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, tab).toBeLessThanOrEqual(0);

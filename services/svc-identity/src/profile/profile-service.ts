@@ -1,11 +1,3 @@
-/**
- * Customer profile edit.
- *
- * The user id comes from the session. A body user id is ignored. `region`
- * drives jurisdiction lookups and is not editable here. `version` is a
- * compare-and-set: a stale `ifVersion` changes nothing and returns the row
- * that is current.
- */
 import { transaction } from '@intafaced/db';
 import { SUPPORTED_LOCALES } from '@intafaced/i18n';
 import type { Sql } from 'postgres';
@@ -13,7 +5,6 @@ import { userCopy } from '../user-copy.js';
 
 const SUPPORTED = new Set<string>(SUPPORTED_LOCALES.map((locale) => locale.code));
 
-/** Control, zero-width, and bidi marks. A display name must not carry them. */
 const HIDDEN = /[\u0000-\u001F\u007F-\u009F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/u;
 
 export type ProfileRow = {
@@ -63,11 +54,7 @@ function view(row: StoredProfile): ProfileRow {
   };
 }
 
-/**
- * NFC, trimmed, 1 to 60 code points, no control / zero-width / bidi characters.
- * Returns null when the name is not acceptable.
- */
-export function normaliseDisplayName(raw: string): string | null {
+function normaliseDisplayName(raw: string): string | null {
   const name = raw.normalize('NFC').trim();
   const length = Array.from(name).length;
   if (length < 1 || length > 60) return null;
@@ -75,7 +62,7 @@ export function normaliseDisplayName(raw: string): string | null {
   return name;
 }
 
-export function isSupportedLocale(locale: string): boolean {
+function isSupportedLocale(locale: string): boolean {
   return SUPPORTED.has(locale);
 }
 

@@ -1,35 +1,17 @@
-/**
- * Spot OHLCV — aggregate from real taker fills only (A-TRADE-SPOT-1).
- *
- * Source of truth: `trade.fills` where `liquidity = 'taker'`, excluding any
- * fill that touches a seeded order (SD-3). Empty buckets are absent, never
- * zero-filled. Nothing is modelled, interpolated, or carried forward.
- *
- * REST `fetchOHLCV` always reads live via `queryCandlesFromFills`. The optional
- * materialization job (`candle-jobs.ts`, default OFF) may copy *closed* buckets
- * into `trade.spot_candles` for durable consumers — it never invents rows.
- */
 import type { Sql } from 'postgres';
 import { TIMEFRAME_MS, timeframeSchema, type Timeframe } from '@intafaced/exchange-contract';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { TradeError, type Candle } from './types.js';
 
-/** Blank / non-integer / out of 1..1000 fill-aggregation limit refuse. Never invent 500. */
-export const TRADE_CANDLES_FILL_LIMIT_UNSET = 'trade.candles_fill_limit_unset' as const;
-export const CANDLES_FILL_LIMIT_MAX = 1000;
+const TRADE_CANDLES_FILL_LIMIT_UNSET = 'trade.candles_fill_limit_unset' as const;
+const CANDLES_FILL_LIMIT_MAX = 1000;
 
-/**
- * A request is answered in full for the window it asked for, or refused.
- * The cap is the request's own limit. TradeService also refuses a limit above
- * {@link OHLC_RECENT_ROW_CAP} before SQL. A legal limit does not shrink the
- * window into a partial series.
- */
-export const TRADE_CANDLES_RANGE_POINT_CAP = 'trade.candles_range_point_cap' as const;
+const TRADE_CANDLES_RANGE_POINT_CAP = 'trade.candles_range_point_cap' as const;
 
-/** Kraken returns at most the 720 most recent OHLC rows. Older rows are absent, never invented. */
+/** External: Kraken returns at most the 720 most recent OHLC rows. Older rows are absent, never invented. */
 export const OHLC_RECENT_ROW_CAP = 720;
 
-export class CandlesFillLimitUnsetError extends Error {
+class CandlesFillLimitUnsetError extends Error {
   constructor(
     message: string,
     readonly code: typeof TRADE_CANDLES_FILL_LIMIT_UNSET,
@@ -42,24 +24,17 @@ export class CandlesFillLimitUnsetError extends Error {
 export interface QueryCandlesOpts {
   marketId: string;
   timeframe: Timeframe;
-  /**
-   * Max buckets to return (newest kept, then oldest→newest).
-   * Unset/null/out of 1..1000 → typed refuse (never invent 500). Owner may pass 500.
-   */
   limit?: number | null;
-  /** Inclusive lower bound on fill `ts` (unix ms). */
   sinceMs?: number;
 }
 
-/** Buckets a [sinceMs, endMs) selection would cover. End at or before start is an empty selection. */
-export function candleRangePointCount(timeframe: Timeframe, sinceMs: number, endMs: number): number {
+function candleRangePointCount(timeframe: Timeframe, sinceMs: number, endMs: number): number {
   const span = TIMEFRAME_MS[timeframe];
   if (!Number.isInteger(sinceMs) || !Number.isInteger(endMs) || endMs <= sinceMs) return 0;
   const delta = endMs - sinceMs;
   return Math.floor((delta + span - 1) / span);
 }
 
-/** Refuse the whole request when the selection is over the request's own limit. */
 export function assertCandleRangeWithinCap(timeframe: Timeframe, sinceMs: number, endMs: number, cap: number): void {
   const points = candleRangePointCount(timeframe, sinceMs, endMs);
   if (points > cap) {
@@ -68,15 +43,9 @@ export function assertCandleRangeWithinCap(timeframe: Timeframe, sinceMs: number
 }
 
 export interface ExportedCandle extends Candle {
-  /** False while the bucket is still open. The current timeframe stays in the export. */
   readonly committed: boolean;
 }
 
-/**
- * OHLC export. The last row may be the current open bucket (`committed: false`).
- * The 720-row slice is a defensive guard. TradeService.candles refuses a limit
- * over that cap before this can run. Missing buckets stay missing.
- */
 export function exportOhlcv(candles: readonly Candle[], timeframe: Timeframe, nowMs: number): ExportedCandle[] {
   const span = TIMEFRAME_MS[timeframe];
   const tagged = candles.map((candle) => ({
@@ -92,21 +61,13 @@ export function exportOhlcv(candles: readonly Candle[], timeframe: Timeframe, no
   return tagged.slice(tagged.length - OHLC_RECENT_ROW_CAP);
 }
 
-/** Owner-published fill window. Missing / null / non-int / out of 1..max refuses. Never invent 500. */
-export function publishedFillCandleLimit(value: number | undefined | null): number {
+function publishedFillCandleLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > CANDLES_FILL_LIMIT_MAX) {
     throw new CandlesFillLimitUnsetError('candles fill limit is unset — refuse to invent 500', TRADE_CANDLES_FILL_LIMIT_UNSET);
   }
   return value;
 }
 
-/**
- * Candles for a market, aggregated in SQL from the public taker tape.
- *
- * Bucketing is epoch-floor arithmetic (not `date_bin`) so it runs on the
- * declared Postgres floor. Open/close use engine `sequence`, not wall `ts`,
- * so two fills in the same millisecond stay deterministic.
- */
 export async function queryCandlesFromFills(sql: Sql, opts: QueryCandlesOpts): Promise<Candle[]> {
   const capped = publishedFillCandleLimit(opts.limit);
   const spanMs = TIMEFRAME_MS[opts.timeframe];
@@ -114,11 +75,8 @@ export async function queryCandlesFromFills(sql: Sql, opts: QueryCandlesOpts): P
 
   type CandleRow = { bucket_ms: string; open: string; high: string; low: string; close: string; volume: string };
 
-  // `bucket_ms` is bigint ms returned as text by postgres.js — Number is exact
-  // for timestamps for the next ~285,000 years (not money).
   const bucketExpr = sql`(floor(extract(epoch from ts) * 1000 / ${spanMs}::bigint)::bigint * ${spanMs}::bigint)`;
 
-  // SD-3: exclude fills involving any seeded order.
   const rows = await sql<CandleRow[]>`
     SELECT bucket_ms::text                                              AS bucket_ms,
            (array_agg(price ORDER BY sequence ASC))[1]                  AS open,
@@ -152,13 +110,9 @@ export async function queryCandlesFromFills(sql: Sql, opts: QueryCandlesOpts): P
       close: parseAmount(row.close),
       volume: parseAmount(row.volume),
     }))
-    .reverse(); // CCXT fetchOHLCV: oldest → newest
+    .reverse();
 }
 
-/**
- * Non-seeded taker volume in [from, to). Same SD-3 exclusion as candles.
- * Empty tape → 0, never invented.
- */
 export async function queryTakerVolumeFromFills(sql: Sql, opts: { marketId: string; from: Date; to: Date }): Promise<Amount> {
   if (opts.to.getTime() <= opts.from.getTime()) return 0n;
   const rows = await sql<Array<{ volume: string | null }>>`
@@ -176,15 +130,6 @@ export async function queryTakerVolumeFromFills(sql: Sql, opts: { marketId: stri
   return parseAmount(rows[0]?.volume ?? '0');
 }
 
-/**
- * Persist only *closed* buckets with volume > 0.
- *
- * The open (current) bucket is skipped: materializing a half-formed OHLC and
- * serving it later as complete would invent a close that never finished.
- * Empty buckets are never written — a gap stays a gap.
- *
- * @returns number of rows upserted
- */
 export async function materializeClosedCandles(
   sql: Sql,
   opts: {
@@ -199,9 +144,7 @@ export async function materializeClosedCandles(
   let written = 0;
 
   for (const candle of opts.candles) {
-    // Open bucket still accepting fills — do not freeze it.
     if (candle.openTimeMs + spanMs > nowMs) continue;
-    // Zero / negative volume is not a real print.
     if (candle.volume <= 0n) continue;
 
     await sql`
@@ -231,7 +174,6 @@ export async function materializeClosedCandles(
   return written;
 }
 
-/** Comma-separated market UUIDs. Empty → [] (never invent a market list). */
 export function parseCandleMarketIds(raw: string | undefined): string[] {
   if (raw == null || !raw.trim()) return [];
   return raw
@@ -240,10 +182,6 @@ export function parseCandleMarketIds(raw: string | undefined): string[] {
     .filter((s) => s.length > 0);
 }
 
-/**
- * Comma-separated timeframes. Blank / unset / all-invalid → [] (never invent `1m`).
- * Invalid tokens are dropped, not coerced into fakes. Owner may pass `1m` explicitly.
- */
 export function parseCandleTimeframes(raw: string | undefined): Timeframe[] {
   if (raw == null || !raw.trim()) return [];
   const out: Timeframe[] = [];

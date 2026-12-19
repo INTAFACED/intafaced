@@ -1,33 +1,7 @@
-import { TRPCError } from '@intafaced/contracts/trpc';
+import type { TRPCError } from '@intafaced/contracts/trpc';
+import { mapPayDomainError, PayDomainError } from '../../namespaces/trpc-domain-error.js';
 
-export type CustodyStuckErrorCode =
-  | 'rail.crypto'
-  | 'stuck.withdrawal_not_found'
-  | 'stuck.wallet_not_found'
-  | 'stuck.network_unknown'
-  | 'stuck.already_linked'
-  | 'stuck.not_linked'
-  | 'stuck.not_in_flight'
-  | 'stuck.nonce_mismatch'
-  | 'stuck.threshold_unset'
-  | 'stuck.action_differs'
-  | 'stuck.action_not_found'
-  | 'stuck.replacer_refused'
-  | 'stuck.outcome_unknown'
-  | 'stuck.cancel_unwired'
-  | 'stuck.cancel_refused'
-  | 'stuck.reverse_evidence_mismatch'
-  | 'stuck.reverse_needs_drop'
-  | 'stuck.reverse_exists'
-  | 'stuck.reverse_stale'
-  | 'stuck.reverse_original_mined'
-  | 'stuck.reverse_not_found'
-  | 'stuck.second_approver_required'
-  | 'stuck.reverse_not_approved'
-  | 'stuck.reverse_unwired'
-  | 'stuck.reverse_failed';
-
-const KIND: Record<CustodyStuckErrorCode, TRPCError['code']> = {
+const KIND = {
   'rail.crypto': 'SERVICE_UNAVAILABLE',
   'stuck.withdrawal_not_found': 'NOT_FOUND',
   'stuck.wallet_not_found': 'NOT_FOUND',
@@ -53,23 +27,8 @@ const KIND: Record<CustodyStuckErrorCode, TRPCError['code']> = {
   'stuck.reverse_not_approved': 'PRECONDITION_FAILED',
   'stuck.reverse_unwired': 'SERVICE_UNAVAILABLE',
   'stuck.reverse_failed': 'SERVICE_UNAVAILABLE',
-};
+} as const satisfies Record<string, TRPCError['code']>;
 
-/** One typed refusal per rule. `code` reaches the client in the message and as `error.data.cause.code`. */
-export class CustodyStuckError extends Error {
-  constructor(
-    readonly code: CustodyStuckErrorCode,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'CustodyStuckError';
-  }
-}
-
-export function custodyStuckToTrpcError(error: unknown): unknown {
-  if (error instanceof TRPCError) return error;
-  if (error instanceof CustodyStuckError) {
-    return new TRPCError({ code: KIND[error.code], message: `${error.code}: ${error.message}`, cause: error });
-  }
-  return error;
-}
+export type CustodyStuckErrorCode = keyof typeof KIND;
+export class CustodyStuckError extends PayDomainError<CustodyStuckErrorCode> {}
+export const custodyStuckToTrpcError = mapPayDomainError(CustodyStuckError, KIND);

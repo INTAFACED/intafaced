@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
-// J-bank-01 #7: after a reload with a business chosen, the bank's reads wait for the business list instead of
-// asking as Personal in the gap. Deterministic: the list's answer is held, and the reads are counted before and after it.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it } from 'vitest';
 import { savePreferences } from '../../../shared/preferences';
-import type { Profiles } from '../../session';
+import { TestSessionProvider, useProfiles, type Profiles } from '../../session';
 import type { ApiClient } from '../../../shared/api';
+import { OnboardingBanner } from './OnboardingBanner';
+import { useBankRecord } from '../components';
+import { BANK_ACCOUNTS_PROFILE } from '@intafaced/contracts/bank-accounts-procedures';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const USER = '00000000-0000-4000-8000-000000000001';
@@ -16,7 +17,6 @@ let reads: Array<{ path: string; input: unknown }> = [];
 let answerList: (rows: unknown[]) => void = () => {};
 const api: ApiClient = {
   async call(record: { module: string; path: string }, input: unknown) {
-    // The identity service's level: verified to the bank's level, so the business list is asked for (issue 14402).
     if (record.module === 'identity' && record.path === 'kyc.status')
       return { ok: true, data: { tier: 'full', tradingOnly: false, records: [] } };
     if (record.path === 'business.list')
@@ -29,15 +29,6 @@ const api: ApiClient = {
 } as never;
 let profiles: Profiles | null = null;
 
-vi.mock('../../session', async (original) => ({
-  ...(await original<typeof import('../../session')>()),
-  useSession: () => ({ api, userId: USER, mode: profiles?.business ? 'Business' : 'Personal', profiles }),
-}));
-const { useProfiles } = await import('../../session');
-const { OnboardingBanner } = await import('./OnboardingBanner');
-const { useBankRecord } = await import('../components');
-const { BANK_ACCOUNTS_PROFILE } = await import('@intafaced/contracts/bank-accounts-procedures');
-
 function Profile() {
   useBankRecord(BANK_ACCOUNTS_PROFILE, { profile: profiles?.active ?? 'personal' });
   return null;
@@ -45,10 +36,10 @@ function Profile() {
 function App() {
   profiles = useProfiles(api, USER);
   return (
-    <>
+    <TestSessionProvider value={{ api, userId: USER, mode: profiles.business ? 'Business' : 'Personal', profiles }}>
       <OnboardingBanner />
       <Profile />
-    </>
+    </TestSessionProvider>
   );
 }
 
@@ -65,7 +56,6 @@ afterEach(() => {
   root = null;
   host.remove();
 });
-/** Lets every answered promise run and React commit what it set: no clock, only the microtask queue. */
 const settle = async () => {
   for (let i = 0; i < 5; i++) await act(async () => {});
 };

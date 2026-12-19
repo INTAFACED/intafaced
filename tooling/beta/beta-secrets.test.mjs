@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { tsImport } from 'tsx/esm/api';
 import { BETA_SETTINGS, betaEnvs, betaSecretPlan, generateValues, planText, secretUses, writeToGitHub } from './beta-secrets.mjs';
+import { edgePrincipalPublicKeyFromPrivate } from '../scripts/local-test-stack.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./beta-secrets.mjs', import.meta.url));
 const PUBLIC_TEST_AGENT_KEY_SEED = JSON.parse(fs.readFileSync(new URL('../profiles/test-owner-values/trade.json', import.meta.url), 'utf8'))
@@ -18,7 +19,6 @@ const uses = secretUses();
 const plan = betaSecretPlan(uses);
 const names = plan.secrets.map((s) => s.name);
 
-/** What the boot refuses that names one of the plan's settings: the generated values' own share of the boot check. */
 function refusalsOfPlannedSecrets(envs) {
   const planned = new Set(uses.map((u) => u.key));
   const out = [];
@@ -38,7 +38,7 @@ function refusalsOfPlannedSecrets(envs) {
 
 test('the dry run lists every secret the beta services read at boot, by name, with no value', () => {
   for (const n of [
-    'EDGE_PRINCIPAL_SECRET',
+    'EDGE_PRINCIPAL_PRIVATE_KEY',
     'INTERNAL_SERVICE_SECRET',
     'JWT_ACCESS_SECRET',
     'API_KEY_SIGNING_ENC_KEY',
@@ -51,13 +51,10 @@ test('the dry run lists every secret the beta services read at boot, by name, wi
     assert.ok(names.includes(n), `${n} is in the plan`);
   assert.equal(BETA_SETTINGS.INTERNAL_SERVICE_BODY_BIND, 'require');
   assert.equal(new Set(names).size, names.length, 'one GitHub secret per name');
-  // Every setting of every process the stack hands a secret is read from a planned secret.
   const reads = new Set(plan.secrets.flatMap((s) => s.reads));
   for (const u of uses) assert.ok(reads.has(`${u.service} ${u.key}`), `${u.service} ${u.key} has a planned secret`);
-  // A secret several processes must agree on is one secret: identity signs what the edge and svc-ws read.
   const edgeAuthority = plan.secrets.find((s) => s.name === 'IDENTITY_EDGE_AUTHORITY_SECRET');
   assert.deepEqual([...edgeAuthority.reads].sort(), ['edge IDENTITY_OWNERSHIP_SECRET', 'identity IDENTITY_EDGE_AUTHORITY_SECRET']);
-  // Only a TEST stand-in that is off by default goes unread.
   assert.deepEqual(plan.unused, ['notifyVerifyCode']);
 
   const r = spawnSync(process.execPath, [SCRIPT, 'plan'], { encoding: 'utf8' });
@@ -80,17 +77,21 @@ test("the boot check passes on generated values: staging's posture refuses none 
     assert.ok(!appEnv.hasLocalTestMarker(value) && !/^test/i.test(value), `${name} carries no TEST marker`);
     assert.ok(value.length >= 32, `${name} meets every 32-character floor`);
   }
-  // Each process reads the values it was given, and services that must agree get the same one.
   const edge = envs.find((e) => e.name === 'edge').env;
   const identity = envs.find((e) => e.name === 'identity').env;
+  assert.equal(edge.EDGE_PRINCIPAL_PRIVATE_KEY, values.get('EDGE_PRINCIPAL_PRIVATE_KEY'));
+  assert.equal(edge.EDGE_PRINCIPAL_SECRET, undefined);
+  assert.equal(edge.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS, '30');
+  assert.equal(identity.EDGE_PRINCIPAL_PUBLIC_KEY, edgePrincipalPublicKeyFromPrivate(values.get('EDGE_PRINCIPAL_PRIVATE_KEY')));
+  assert.equal(identity.EDGE_PRINCIPAL_SECRET, undefined);
+  assert.equal(identity.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS, '30');
+  assert.equal(identity.EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS, '5');
   assert.equal(edge.IDENTITY_OWNERSHIP_SECRET, values.get('IDENTITY_EDGE_AUTHORITY_SECRET'));
   assert.equal(identity.IDENTITY_EDGE_AUTHORITY_SECRET, values.get('IDENTITY_EDGE_AUTHORITY_SECRET'));
   assert.equal(new URL(identity.DATABASE_URL).password, values.get('SVC_IDENTITY_DB_PASSWORD'));
   assert.notEqual(values.get('SVC_IDENTITY_DB_PASSWORD'), values.get('SVC_LEDGER_DB_PASSWORD'), 'one password per role');
-  // The console's session key keeps the exact shape apps/admin/src/lib/founder-session.ts accepts.
   assert.match(values.get('ADMIN_SESSION_SECRET'), /^[A-Za-z0-9_-]{43}$/);
   assert.equal(Buffer.from(values.get('PAY_TRAVEL_RULE_MESSAGE_KEY'), 'base64').length, 32);
-  // Hosted stacks mint their own secret agent key seed, never the public TEST phrase.
   const trade = envs.find((e) => e.name === 'trade').env;
   assert.equal(trade.TRADE_AGENT_KEY_SEED, values.get('TRADE_AGENT_KEY_SEED'));
   assert.notEqual(trade.TRADE_AGENT_KEY_SEED, PUBLIC_TEST_AGENT_KEY_SEED);
@@ -108,7 +109,6 @@ test('the same boot check refuses a planted dev value, published password, TEST 
   assert.ok(appEnv.hasLocalTestMarker(`local-test:${values.get('IDENTITY_PAY_QR_KEY')}`), 'the stack form would be refused');
 });
 
-/** A stand-in for gh that records every call; `secrets` is what the environment already holds. */
 function fakeGh({ environment = true, secrets = [] } = {}) {
   const calls = [];
   const gh = (args, input) => {
@@ -138,10 +138,10 @@ test('write hands each value to gh on stdin only, never on a command line or on 
   const visible = [...calls.flatMap((c) => c.args), ...said].join('\n');
   for (const v of values) assert.ok(!visible.includes(v), 'no value in any argument or printed line');
   const vars = calls.filter((c) => c.args[0] === 'variable').map((c) => `${c.args[2]}=${c.args.at(-1)}`);
-  assert.deepEqual(
-    vars,
-    Object.entries(BETA_SETTINGS).map(([k, v]) => `${k}=${v}`),
-  );
+  const edgePrivateCall = sets.find((c) => c.args[2] === 'EDGE_PRINCIPAL_PRIVATE_KEY');
+  assert.ok(edgePrivateCall, 'EDGE_PRINCIPAL_PRIVATE_KEY is written as a secret');
+  const expectedPub = edgePrincipalPublicKeyFromPrivate(edgePrivateCall.input);
+  assert.deepEqual(vars, [`EDGE_PRINCIPAL_PUBLIC_KEY=${expectedPub}`, ...Object.entries(BETA_SETTINGS).map(([k, v]) => `${k}=${v}`)]);
 });
 
 test('write keeps what the environment holds unless asked to rotate, and refuses a missing environment', () => {

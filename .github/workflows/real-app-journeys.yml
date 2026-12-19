@@ -35,7 +35,8 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && format('Real-app journ
 on:
   # A manual run on a branch other than main may name journey files; it then runs only those (owner decision
   # 2026-10-30), so a builder proves its own journey on CI's stack without the whole suite. Runs on main, on push and on
-  # the schedule always run the full suite, and Main trust and the shard planner read main's runs only.
+  # the schedule run the full suite (a push leaves out the files that wait for the night run, tooling/ci/night-tests.mjs),
+  # and Main trust and the shard planner read main's runs only.
   # Every ready pull request from this repository, on each push (U4 C3, piece 1; project-state
   # research/factory-2026-11-08 PLAN.md): the touch job runs what the pull request touches by tooling/ci/journey-touch.mjs
   # (its journey files, its bounded set, or nothing; never the full suite: pullPick), so a builder never dispatches a run by hand to seal. The merge seal still
@@ -169,7 +170,10 @@ jobs:
       count: ${{ steps.plan.outputs.count }}
       fast_plan: ${{ steps.fast.outputs.plan }}
       leave_out: ${{ steps.leave.outputs.list }}
+      night: ${{ steps.night.outputs.files }}
+      night_from: ${{ steps.night.outputs.from }}
       waits: ${{ steps.touch.outputs.waits }}
+      f2_replay: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/f2/judge-') && 'true' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -191,21 +195,23 @@ jobs:
       # the branch's copy stands in.
       - name: Main's Node version
         run: '[ -f .base/.node-version ] || { mkdir -p .base && cp .node-version .base/.node-version; }'
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .base/.node-version
       - name: What this run runs
         id: pick
         env:
+          API_BUDGET_WAIT_MIN: '' # Main's journeys first, below, defers the run until the reset
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EVENT: ${{ github.event_name }}
           PR: ${{ github.event.pull_request.number }}
           SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
-          CHANGED: ${{ github.event.pull_request.changed_files }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           TITLE: ${{ github.event.pull_request.title }}
           BODY: ${{ github.event.pull_request.body }}
         run: |
-          # Main always runs the full suite (main's full run is the backstop, never narrowed): a push, a scheduled run or
+          # Main runs the full suite (the backstop; only the night run's files wait, below): a push, a scheduled run or
           # a manual run on main, whatever its journeys input, decides nothing here and keeps an empty target.
           if [ "$GITHUB_REF" = refs/heads/main ]; then
             echo "main runs the full suite"
@@ -220,9 +226,15 @@ jobs:
             fi
             # Every file of each journey it names (journey-touch.mjs dispatchTarget), as a pull request's run takes them, so
             # a step in a sibling file never reads as missing. Main's copy first; the branch's only until main has
-            # --dispatch; the input as given if neither can say.
-            target=$(node "$GITHUB_WORKSPACE/.base/tooling/ci/journey-touch.mjs" --dispatch 2>/dev/null) ||
-              target=$(node tooling/ci/journey-touch.mjs --dispatch 2>/dev/null) || target="$JOURNEYS_TARGET"
+            # --dispatch; the input as given if neither can say. An F2 replay branch (`refs/heads/f2/judge-*`) already
+            # names only the exact file(s) holding its planted step (f2-survivors.mjs journeyFiles), so never drag in
+            # unrelated sibling files (e.g. J-home-ia-11-compose.pw.mjs, 580 s, project-state#4566).
+            if [[ "$GITHUB_REF" == refs/heads/f2/judge-* ]]; then
+              target="$JOURNEYS_TARGET"
+            else
+              target=$(node "$GITHUB_WORKSPACE/.base/tooling/ci/journey-touch.mjs" --dispatch 2>/dev/null) ||
+                target=$(node tooling/ci/journey-touch.mjs --dispatch 2>/dev/null) || target="$JOURNEYS_TARGET"
+            fi
             [[ "$target" =~ ^[A-Za-z0-9._,\ -]*$ ]] || target="$JOURNEYS_TARGET"
             [ "$target" != "$JOURNEYS_TARGET" ] && echo "every file of each journey named runs: $target"
             { echo "mode=run"; echo "target=$target"; } >> "$GITHUB_OUTPUT"
@@ -231,6 +243,18 @@ jobs:
           if [ "$SAME_REPO" != true ]; then
             echo "::notice::a fork's pull request runs no journeys here"
             { echo "mode=none"; echo "target="; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # A re-run attempt runs the pick its run first kept, word for word (journey-touch.mjs --kept, rerunPick; the
+          # default branch's copy, where it has one): a later run on this head left out what this run runs by that pick, and
+          # the seal reads this run's own report, so picking again from the pull request as it is now (its head moved on, or
+          # main's map changed) would leave those journeys run by no one (PR #15223, run 48900467494). An attempt none
+          # before it kept a pick for (a deferred or failed one) picks as below.
+          if [ "$GITHUB_RUN_ATTEMPT" != 1 ] && kept=$(node "$GITHUB_WORKSPACE/.base/tooling/ci/journey-touch.mjs" --kept) &&
+            target=$(jq -er '.target' <<<"$kept") && [[ "$target" =~ ^[A-Za-z0-9._\ -]+$ ]] &&
+            named=$(jq -er '.named' <<<"$kept") && [[ "$named" =~ ^[A-Za-z0-9._\ -]*$ ]]; then
+            jq -r '.why' <<<"$kept"
+            { echo "mode=run"; echo "target=$target"; echo "named=$named"; echo "named_read=$(jq -r 'if .named_read == true then "1" else "" end' <<<"$kept")"; echo "kept=1"; } >> "$GITHUB_OUTPUT"
             exit 0
           fi
           # A pull request never runs the full suite: what can't be read or judged runs the CANARY (journey-touch.mjs
@@ -244,14 +268,16 @@ jobs:
               exit 1
             fi
             { echo "mode=run"; echo "target=$canary"; } >> "$GITHUB_OUTPUT"
+            ! grep -qs 'API rate limit exceeded' "$RUNNER_TEMP/unread.txt" || echo "budget_spent=true" >> "$GITHUB_OUTPUT"
             exit 0
           }
+          # The seal's own reader on the pull request as it is now, its head still this checkout (journey-touch.mjs
+          # pullPaths; the branch's copy only until main has --pull-files): never the event's changed_files, which a base
+          # change leaves stale (#14603). 3,000 files or more, which GitHub can't list whole, fails it.
           list="$RUNNER_TEMP/changed.txt"
-          names="$RUNNER_TEMP/names.txt"
-          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[] | .filename' > "$names" || full "this pull request's files couldn't be read"
-          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)' > "$list" || full "this pull request's files couldn't be read"
-          listed=$(wc -l < "$names")
-          if [ "$listed" -lt "${CHANGED:-0}" ] || [ "$listed" -ge 3000 ]; then full "GitHub listed $listed of this pull request's ${CHANGED} changed files"; fi
+          node "$GITHUB_WORKSPACE/.base/tooling/ci/journey-touch.mjs" --pull-files "$PR" "$list" 2>"$RUNNER_TEMP/unread.txt" ||
+            node tooling/ci/journey-touch.mjs --pull-files "$PR" "$list" || full "this pull request's files couldn't be read"
+          listed=$(wc -l < "$list")
           # GitHub's Revert button undoes a change and adds none: the seal asks no run of it unless it touches shared
           # setup (revertOf, isSharedSetup), so then none runs.
           seal="$GITHUB_WORKSPACE/.base/tooling/ci/journey-seal.mjs"
@@ -323,6 +349,7 @@ jobs:
       - name: One journeys run per head
         id: touch
         env:
+          API_BUDGET_WAIT_MIN: '' # an unreadable list of runs: the pick stands
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EVENT: ${{ github.event_name }}
           MODE: ${{ steps.pick.outputs.mode }}
@@ -332,11 +359,17 @@ jobs:
           NAMED: ${{ steps.pick.outputs.named }}
           NAMED_READ: ${{ steps.pick.outputs.named_read }}
           CARRIED: ${{ steps.carried.outputs.heads }}
+          KEPT: ${{ steps.pick.outputs.kept }}
         run: |
           # A pull request's run that would run journeys with no target would be the full suite, which it never is.
           if [ "$EVENT" = pull_request ] && [ "$MODE" = run ] && [ -z "$TARGET" ]; then
             echo "::error::a pull request's journeys run is never the full suite (tooling/ci/journey-touch.mjs pullPick)"
             exit 1
+          fi
+          # A re-run attempt's kept pick is already what its first attempt left after this step: nothing more is left out.
+          if [ "$KEPT" = 1 ]; then
+            { echo "mode=$MODE"; echo "target=$TARGET"; } >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           if [ "$EVENT" = pull_request ] && [ "$MODE" = run ] && out=$(node "$GITHUB_WORKSPACE/.base/tooling/ci/journey-touch.mjs" --reuse 2>/dev/null) && jq -e '.mode == "run" or .mode == "none"' <<<"$out" >/dev/null 2>&1; then
             why=$(jq -r '.why' <<<"$out")
@@ -377,6 +410,7 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }} # a re-run the release let go doesn't wait for main again
           TARGETED: ${{ steps.touch.outputs.target != '' }} # a targeted run (at most 60 shards) never waits for main
+          PICK_BUDGET_SPENT: ${{ steps.pick.outputs.budget_spent }}
         run: |
           script=.base/tooling/ci/main-first.mjs
           [ -f "$script" ] || script=tooling/ci/main-first.mjs
@@ -406,12 +440,15 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          F2_REPLAY: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/f2/judge-') && 'true' || '' }}
         run: |
+          if [ "$F2_REPLAY" = true ]; then exit 0; fi
           got=0
           # Each run's head is kept beside its report (head_sha), for the leave-out plan's history.
           while read -r id sha; do
             gh run download "$id" --repo "$GITHUB_REPOSITORY" --name real-app-journeys --dir "$RUNNER_TEMP/last/$id" 2>/dev/null || continue
             echo "$sha" > "$RUNNER_TEMP/last/$id/head_sha"
+            [ "$got" = 0 ] && echo "$id" > "$RUNNER_TEMP/last/newest"
             # The newest run's stored pass history (journey-verdict.mjs HISTORY_ARTIFACT), which the leave-out plan reads.
             if [ "$got" = 0 ] && [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_EVENT_NAME" = push ]; then
               gh run download "$id" --repo "$GITHUB_REPOSITORY" --name real-app-journeys-pass-history --dir "$RUNNER_TEMP/history" 2>/dev/null || true
@@ -429,19 +466,55 @@ jobs:
             sched=$((${sched:-0} + 1))
             [ "$sched" -ge 2 ] && break
           done < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow real-app-journeys.yml --branch main --event schedule --status completed --limit 10 --json databaseId,conclusion,headSha --jq '.[] | select(.conclusion != "cancelled") | "\(.databaseId) \(.headSha)"')
+      # Nino, 18 Dec 2026: tests for screens customers can't open yet run once a night, not on each change or after each
+      # merge (project-state decision PR #5008). A push run on main leaves out the files the newest run listed (tooling/ci/night-tests.mjs)
+      # and carries their last results over; the daily scheduled run and a run by hand on main run every file. Without a
+      # list, or once the beta's rule changed, nothing waits.
+      - name: Tests that wait for the night run
+        id: night
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'push' && steps.touch.outputs.mode != 'none' && steps.first.outputs.deferred != 'true' }}
+        continue-on-error: true
+        run: |
+          from=$(cat "$RUNNER_TEMP/last/newest")
+          git fetch --no-tags --quiet --deepen=400 origin
+          files=$(node tooling/ci/night-tests.mjs plan --last "$RUNNER_TEMP/last/$from")
+          if [ "$(jq length <<<"$files")" = 0 ]; then echo "every test file runs"; exit 0; fi
+          jq -r 'keys[]' <<<"$files"
+          { echo "from=$from"; echo "files=$files"; } >> "$GITHUB_OUTPUT"
       - name: Plan
         id: plan
         if: ${{ !cancelled() && env.PLANS == 'true' && steps.touch.outputs.mode != 'none' && steps.first.outputs.deferred != 'true' }}
         continue-on-error: true
         env:
           JOURNEYS_TARGET: ${{ github.ref != 'refs/heads/main' && steps.touch.outputs.target || '' }}
+          NIGHT: ${{ steps.night.outputs.files }}
+          F2_REPLAY: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/f2/judge-') && 'true' || '' }}
         run: |
+          if [ "$F2_REPLAY" = true ] && [ -n "$JOURNEYS_TARGET" ]; then
+            read -ra files <<<"$(printf '%s' "$JOURNEYS_TARGET" | tr ',' ' ')"
+            if [ "${#files[@]}" -ge 1 ] && [ "${#files[@]}" -le 10 ]; then
+              for f in "${files[@]}"; do
+                if [ ! -f "apps/customer/tests/real-app/$f" ]; then
+                  echo "::error::unknown journey file $f"
+                  exit 1
+                fi
+              done
+              shards=$(printf '%s\n' "${files[@]}" | jq -R . | jq -cs .)
+              {
+                echo "shards=$shards"
+                echo "matrix=$(jq -c '[range(1; length + 1)]' <<<"$shards")"
+                echo "count=$(jq length <<<"$shards")"
+              } >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
           node --test tooling/scripts/journey-shards.test.mjs
           reports=()
           for f in "$RUNNER_TEMP"/last/*/report.json; do [ -f "$f" ] && reports+=(--report "$f"); done
           only=()
           [ -n "$JOURNEYS_TARGET" ] && only=(--only "$JOURNEYS_TARGET")
           [ "$GITHUB_REF" = refs/heads/main ] && only+=(--main)
+          [ -n "$NIGHT" ] && only+=(--without "$(jq -r 'keys | join(" ")' <<<"$NIGHT")")
           # A pull request's run: at most PR_MAX_SHARDS, never the full suite.
           [ "$GITHUB_EVENT_NAME" = pull_request ] && only+=(--pull)
           shards=$(node tooling/scripts/journey-shards.mjs --shards auto "${reports[@]}" "${only[@]}")
@@ -456,7 +529,10 @@ jobs:
         id: fast
         if: ${{ !cancelled() && env.PLANS == 'true' && steps.touch.outputs.mode != 'none' && steps.first.outputs.deferred != 'true' }}
         continue-on-error: true
+        env:
+          F2_REPLAY: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/f2/judge-') && 'true' || '' }}
         run: |
+          if [ "$F2_REPLAY" = true ]; then exit 0; fi
           node --test tooling/scripts/journey-fail-fast.test.mjs
           reports=()
           for f in "$RUNNER_TEMP"/last/*/report.json "$RUNNER_TEMP"/scheduled/*/report.json; do [ -f "$f" ] && reports+=(--report "$f"); done
@@ -521,6 +597,9 @@ jobs:
           jq -n --arg head "$HEAD_SHA" --argjson pr "$PR_NUMBER" --arg target "$TARGET" --arg named "$NAMED" --arg read "$NAMED_READ" \
             '{head: $head, pr: $pr, mode: "run", target: $target, named: $named, named_read: ($read == "1")}' > "$RUNNER_TEMP/pick/pick.json"
           cat "$RUNNER_TEMP/pick/pick.json"
+          # The same pick on one line of this job's log, which outlives the artifact a re-run replaces (journey-touch.mjs
+          # KEPT_MARK, rerunPick): a re-run attempt reads it back.
+          echo "journeys-pick-kept $GITHUB_RUN_ID: $(jq -c . "$RUNNER_TEMP/pick/pick.json")"
       - name: Keep what this run runs (upload)
         if: steps.keep.outcome == 'success'
         continue-on-error: true
@@ -551,7 +630,7 @@ jobs:
           path: .base
           sparse-checkout: tooling/ci
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .base/.node-version
       - name: Let deferred runs go
@@ -579,7 +658,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - name: Start the journeys revert as each shard ends
@@ -607,7 +686,7 @@ jobs:
           path: .base
           sparse-checkout: tooling/ci
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .base/.node-version
       - name: Let deferred runs go
@@ -624,7 +703,7 @@ jobs:
   build:
     name: Build the stack once
     needs: [touch]
-    if: ${{ !cancelled() && needs.touch.result == 'success' && needs.touch.outputs.mode != 'none' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    if: ${{ !cancelled() && needs.touch.result == 'success' && needs.touch.outputs.mode != 'none' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.touch.outputs.f2_replay != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30 # healthy run: about 3 minutes, and about 5 more when it seeds the stack
     permissions:
@@ -639,9 +718,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          filter: blob:none
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -650,6 +730,12 @@ jobs:
         run: ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
       - name: Install
         run: pnpm install --frozen-lockfile
+      - name: Restore main's turbo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
       # The Rust services' release binaries, kept between runs (project-state#3597): building them took 1m47s of this
       # job on run 44913280955. `build` checks each against the hash of its own inputs kept beside it
       # (stack-bin-inputs.sha256) and builds again any that does not match, so a copy from another commit is used only
@@ -665,8 +751,35 @@ jobs:
             crates/*/dist
           key: ${{ steps.bins-key.outputs.key }}
           restore-keys: ${{ steps.bins-key.outputs.prefix }}
+      - name: Restore Rust release deps cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ${{ runner.temp }}/stack-state/cargo-target/release/deps
+            ${{ runner.temp }}/stack-state/cargo-target/release/build
+            ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
+          key: stack-rust-release-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: stack-rust-release-${{ runner.os }}-
       - name: Build what the stack starts
+        env:
+          CARGO_INCREMENTAL: '0'
         run: LOCAL_STACK_STATE="$RUNNER_TEMP/stack-state" node tooling/scripts/local-test-stack.mjs build --no-admin
+      - name: Save Rust release deps cache
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ${{ runner.temp }}/stack-state/cargo-target/release/deps
+            ${{ runner.temp }}/stack-state/cargo-target/release/build
+            ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
+          key: stack-rust-release-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
       # Everything the build wrote: git's ignored paths outside node_modules and turbo's cache (the dist folders), and the
       # stamp. Not the founder console's .next: Next.js writes its preview signing key and server-actions encryption key
       # into it, and this repository's artifacts are public, so this job does not build it (--no-admin) and each shard
@@ -864,9 +977,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          filter: blob:none
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -967,16 +1081,77 @@ jobs:
           rm -rf "$RUNNER_TEMP/seed-state" "$RUNNER_TEMP/stack-seed"
           echo "seeded stack from the build job: $(du -sh "$LOCAL_STACK_STATE" | cut -f1)"
 
+      - name: Restore main's turbo cache (F2 replay)
+        if: needs.touch.outputs.f2_replay == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
+      - name: The Rust builds' key (F2 replay)
+        id: f2-bins-key
+        if: needs.touch.outputs.f2_replay == 'true'
+        run: |
+          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
+          { echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
+      - name: Restore the Rust builds (F2 replay)
+        if: needs.touch.outputs.f2_replay == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+          key: ${{ steps.f2-bins-key.outputs.key }}
+          restore-keys: ${{ steps.f2-bins-key.outputs.prefix }}
+      - name: The seeded stack snapshot's key (F2 replay)
+        id: f2-snap-key
+        if: needs.touch.outputs.f2_replay == 'true' && env.LOCAL_STACK_CUSTODY_LAYER != 'off'
+        continue-on-error: true
+        run: |
+          name="real-app-journeys-snapshot-$(node tooling/scripts/local-test-snapshot.mjs key)"
+          { echo "find=$name-none"; echo "prefix=$name-"; } >> "$GITHUB_OUTPUT"
+      - name: Find a seeded stack snapshot (F2 replay)
+        id: f2-snap-find
+        if: needs.touch.outputs.f2_replay == 'true' && env.LOCAL_STACK_CUSTODY_LAYER != 'off' && steps.f2-snap-key.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/stack-snapshot
+          key: ${{ steps.f2-snap-key.outputs.find }}
+          restore-keys: ${{ steps.f2-snap-key.outputs.prefix }}
+      - name: Take the seeded stack snapshot (F2 replay)
+        id: f2-snap-take
+        if: needs.touch.outputs.f2_replay == 'true' && env.LOCAL_STACK_CUSTODY_LAYER != 'off' && steps.f2-snap-find.outputs.cache-matched-key != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          MATCHED: ${{ steps.f2-snap-find.outputs.cache-matched-key }}
+        run: |
+          set -euo pipefail
+          snap="$RUNNER_TEMP/stack-snapshot" next="$RUNNER_TEMP/stack-state-snapshot"
+          echo "snapshot $MATCHED"
+          node tooling/scripts/local-test-snapshot.mjs fresh "$snap/seeded-at"
+          rm -rf "$next" && mkdir -p "$next"
+          tar -C "$next" -xf "$snap/state.tar"
+          [ -d "$next/data/postgres" ]
+          mkdir -p "$LOCAL_STACK_STATE"
+          cp -a "$next/." "$LOCAL_STACK_STATE/"
+          chmod 700 "$LOCAL_STACK_STATE"
+          rm -rf "$next" "$snap"
+          echo "seeded snapshot in place for F2 replay: $(du -sh "$LOCAL_STACK_STATE" | cut -f1)"
+
       # The stack from here to the journeys is tooling/ci/journey-shard.sh, the one setup the journeys revert's probes run
       # too (project-state#4151), so a red that depends on how this run sets up its stack reproduces there.
       - name: Start the local test stack (TEST funds only)
+        env:
+          F2_REPLAY: ${{ needs.touch.outputs.f2_replay }}
         run: bash tooling/ci/journey-shard.sh start
 
       # The TEST gates, the market maker's accounts and, unless this shard's files read no market's past, the chart
       # history (journey-shard.sh markets says why each). A shard on the build job's seeded stack skips it: the gates,
       # the accounts and the history are already there, and `Start the TEST market maker` below starts the maker alone.
       - name: Open the TEST markets, write TEST chart history, start the TEST market maker
-        if: steps.seed-take.outcome != 'success'
+        if: steps.seed-take.outcome != 'success' && steps.f2-snap-take.outcome != 'success'
         env:
           SHARDS: ${{ needs.touch.outputs.shards }}
           SHARD: ${{ matrix.shard }}
@@ -986,25 +1161,11 @@ jobs:
         run: bash tooling/ci/journey-shard.sh content
 
       - name: Start the TEST market maker (seeded stack)
-        if: steps.seed-take.outcome == 'success'
+        if: steps.seed-take.outcome == 'success' || steps.f2-snap-take.outcome == 'success'
         run: bash tooling/ci/journey-shard.sh maker
 
       - name: Wait for the first BTC/USDT trade
         run: bash tooling/ci/journey-shard.sh first-trade
-
-      # CI's Access pass for the owner's three private hosts, which J-home-ia-11 #5's deployed test checks live
-      # (project-state decision PR #4539). This step runs only for main's own code (a push, the schedule or a dispatch
-      # on main), never a pull request's, so a pull request's code never holds the pass: there that one test is skipped
-      # and the step's local #5 still runs. The journeys step reads its outputs, masked like every secret; skipped, they are empty.
-      - name: Access pass for main's own runs (J-home-ia-11 #5)
-        id: access
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        env:
-          ACCESS_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
-          ACCESS_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-        run: |
-          echo "id=$ACCESS_ID" >> "$GITHUB_OUTPUT"
-          echo "secret=$ACCESS_SECRET" >> "$GITHUB_OUTPUT"
 
       # No traces and every end picture (journey-shard.sh journeys). The plan's files for this shard, or Playwright's own split when the plan is missing.
       - name: Journeys in the running app (this shard)
@@ -1023,8 +1184,7 @@ jobs:
           SHARDS: ${{ needs.touch.outputs.shards }}
           SHARD: ${{ matrix.shard }}
           TOTAL: ${{ strategy.job-total }}
-          CF_ACCESS_CLIENT_ID: ${{ steps.access.outputs.id }}
-          CF_ACCESS_CLIENT_SECRET: ${{ steps.access.outputs.secret }}
+          F2_REPLAY: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/f2/judge-') && 'true' || '' }}
         run: |
           split=()
           if [ -z "$SHARDS" ]; then
@@ -1045,8 +1205,20 @@ jobs:
             leave=(--test-list-invert "$RUNNER_TEMP/leave-out.txt")
             echo "leaves out $(grep -c . "$RUNNER_TEMP/leave-out.txt") unbuilt tests (tooling/scripts/journey-leave-out.mjs)"
           fi
+          f2_stop=()
+          if [ "$F2_REPLAY" = true ]; then
+            f2_stop=(--max-failures=1)
+            f2_msg=$(git log -1 --format=%B 2>/dev/null || true)
+            f2_step=$(sed -n 's/^F2-Step: //p' <<<"$f2_msg" | head -n1)
+            f2_serial=$(sed -n 's/^F2-Step-Serial: //p' <<<"$f2_msg" | head -n1)
+            if [ "$f2_serial" = no ] && [[ "$f2_step" =~ ^J-[A-Za-z0-9-]+#[0-9]+$ ]]; then
+              f2_grep="${f2_step/\#/ #}(\\.[a-z])?(?![A-Za-z0-9_])"
+              echo "F2 replay step filter (non-serial spec): --grep $f2_grep"
+              f2_stop+=(--grep "$f2_grep")
+            fi
+          fi
           code=0
-          bash tooling/ci/journey-shard.sh journeys "${split[@]}" "${leave[@]}" || code=$?
+          bash tooling/ci/journey-shard.sh journeys "${split[@]}" "${leave[@]}" "${f2_stop[@]}" || code=$?
           # Playwright's own limit ended the journeys: name it the way Main trust's post-merge job finds a time limit, so
           # it opens the time-limit issue that says to split the shards further. The shard stays red (Main trust reads
           # the limit from a red job's annotations).
@@ -1073,7 +1245,7 @@ jobs:
       # The shard's blob (merged by the scoreboard job), each test's end picture, and its own JSON report (which the
       # early-break job reads as the shard ends); the run's TEST account files stay on the runner.
       - name: Keep the shard's report
-        if: always()
+        if: always() && needs.touch.outputs.f2_replay != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: real-app-journeys-shard-${{ matrix.shard }}
@@ -1083,6 +1255,14 @@ jobs:
             /tmp/intafaced-real-app/results
           if-no-files-found: warn
           retention-days: 7
+      - name: Keep the F2 replay report
+        if: always() && needs.touch.outputs.f2_replay == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: real-app-journeys
+          path: ${{ runner.temp }}/journeys/report.json
+          if-no-files-found: warn
+          retention-days: 1
 
       # A journey that failed leaves the shard green (the run's verdict judges it), so the logs print then too: otherwise a
       # flaky step's service-side cause goes with the runner (#8044: svc-ledger did not answer, and nothing kept why).
@@ -1108,9 +1288,7 @@ jobs:
             done
           }
 
-      - name: Stop the stack
-        if: always()
-        run: node tooling/scripts/local-test-stack.mjs stop || true
+      # The stack is never stopped here: the runner is thrown away with it, and stopping it took 17.6 minutes of a full run.
 
   # Merges the shards into one report: the scoreboard in the summary, and the `real-app-journeys` artifact with
   # report.json that Main trust's post-merge job compares run to run. Its conclusion is the run's verdict: red when any
@@ -1118,12 +1296,13 @@ jobs:
   scoreboard:
     name: Real-app journeys
     needs: [touch, journeys]
-    if: always()
+    if: ${{ always() && needs.touch.outputs.f2_replay != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 100 # healthy run: a few minutes; the shard download may take up to 20 and the verdict wait up to 61 for a spent API budget to reset
     env:
       JOURNEYS_TARGET: ${{ needs.touch.outputs.target }}
       NOTHING: ${{ needs.touch.outputs.mode == 'none' }}
+      F2_REPLAY: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/f2/judge-') && 'true' || '' }}
     permissions:
       contents: read
       actions: read # to download this run's shard artifacts, and the reports the verdict reads
@@ -1142,11 +1321,12 @@ jobs:
           # Full history: the scoreboard counts merged slice PRs from it, and the verdict reads main's earlier runs' commits
           # for the set-aside list (it refuses a shallow clone).
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       # Its pnpm cache only when the Install below runs: setup-node's post step fails a run whose pnpm store was never
       # made (#13824), so a run with nothing to run caches nothing (held by setup-node-cache.test.mjs).
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: ${{ env.NOTHING != 'true' && 'pnpm' || '' }}
@@ -1175,6 +1355,19 @@ jobs:
         with:
           pattern: real-app-journeys-shard-*
           path: ${{ runner.temp }}/shards
+      - name: Download the last results of the tests that wait for the night run
+        if: env.NOTHING != 'true' && needs.touch.outputs.night != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FROM: ${{ needs.touch.outputs.night_from }}
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset, the report isn't whole without these results
+        run: |
+          for try in 1 2 3; do
+            gh run download "$FROM" --repo "$GITHUB_REPOSITORY" --name real-app-journeys --dir "$RUNNER_TEMP/night-from" && exit 0
+            rm -rf "$RUNNER_TEMP/night-from"
+            sleep $((try * 20))
+          done
+          exit 1
       - name: Merge the shards
         if: env.NOTHING != 'true'
         env:
@@ -1204,8 +1397,15 @@ jobs:
             PLAYWRIGHT_JSON_OUTPUT_NAME="$RUNNER_TEMP/journeys/report.json" pnpm exec playwright merge-reports --reporter json "$RUNNER_TEMP/blobs" > /dev/null
           fi
 
+      # A shard plan that failed ran every file, so only files this run has no result for are carried.
+      - name: Carry over the results of the tests that wait for the night run
+        if: always() && needs.touch.outputs.night != ''
+        env:
+          NIGHT: ${{ needs.touch.outputs.night }}
+        run: node tooling/ci/night-tests.mjs carry --report "$RUNNER_TEMP/journeys/report.json" --from "$RUNNER_TEMP/night-from/report.json" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Scoreboard
-        if: always() && env.NOTHING != 'true'
+        if: always() && env.NOTHING != 'true' && env.F2_REPLAY != 'true'
         env:
           SHARD_COUNT: ${{ needs.touch.outputs.count || 8 }}
         run: |
@@ -1251,21 +1451,21 @@ jobs:
       # tooling/ci/proven-steps.json that fails, is skipped or is missing, or a money step (judgeOwn, project-state #4385).
       # On a targeted run it judges only the files the run named.
       - name: Verdict tests
-        if: always() && env.NOTHING != 'true'
+        if: always() && env.NOTHING != 'true' && env.F2_REPLAY != 'true'
         run: node --test tooling/ci/journey-verdict.test.mjs
       # It also writes the set-aside list (set-aside.json) and, on main, the stored pass history (pass-history.json) the
       # next verdicts read instead of every run since the baseline; both are kept with the report below.
       # The hosted beta's rule (tooling/ci/beta-hides.mjs) reads the route table, which imports these two packages' builds.
       # Unbuilt, the verdict can't read the rule and counts no step of this run as proven (set-aside.json betaUnread).
       - name: Build what the beta's rule reads
-        if: always() && env.NOTHING != 'true'
+        if: always() && env.NOTHING != 'true' && env.F2_REPLAY != 'true'
         continue-on-error: true
         run: pnpm turbo run build --filter=@intafaced/contracts --filter=@intafaced/i18n
       # A spent hourly API budget is waited out once (tooling/ci/api-budget.mjs), never read as an unreadable list: on main
       # runs 18408 and 18441 (4 and 5 Dec 2026) it failed at once, so each wrote an incomplete set-aside list and
       # project-state's count of proven steps read missing until a later run finished (project-state row d99).
       - name: Verdict against the list of steps not built yet
-        if: always() && env.NOTHING != 'true'
+        if: always() && env.NOTHING != 'true' && env.F2_REPLAY != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           API_BUDGET_WAIT_MIN: 61
@@ -1274,9 +1474,18 @@ jobs:
       # (tooling/ci/menu-reach.mjs, from the crawl menu-reach.pw.mjs records), kept beside the report for the count. It
       # judges nothing: an unreadable input writes `unread`, and the count then takes no step of this run as proven.
       - name: Which steps the menus reach
-        if: always() && env.NOTHING != 'true'
+        if: always() && env.NOTHING != 'true' && env.F2_REPLAY != 'true'
         continue-on-error: true
         run: node --test tooling/ci/menu-reach.test.mjs && node tooling/ci/menu-reach.mjs --report "$RUNNER_TEMP/journeys/report.json" --out "$RUNNER_TEMP/journeys/menu-reach.json"
+
+      - name: Which tests can wait for the night run
+        if: always() && github.ref == 'refs/heads/main' && env.NOTHING != 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          at=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          node tooling/ci/night-tests.mjs list --report "$RUNNER_TEMP/journeys/report.json" --run "$GITHUB_RUN_ID" --sha "$GITHUB_SHA" --at "$at" --out "$RUNNER_TEMP/journeys/night.json"
 
       # After the verdict, so the set-aside list goes with the report; it runs whatever the verdict says.
       - name: Keep the report
@@ -1288,6 +1497,7 @@ jobs:
             ${{ runner.temp }}/journeys/report.json
             ${{ runner.temp }}/journeys/set-aside.json
             ${{ runner.temp }}/journeys/menu-reach.json
+            ${{ runner.temp }}/journeys/night.json
           if-no-files-found: warn
       # The stored pass history on its own (about 2 MB, 40 KB zipped, beside a report of about 25 MB), so a verdict reading it
       # downloads only it. Written on main only; nothing to keep elsewhere.
@@ -1370,7 +1580,7 @@ jobs:
           path: .base
           sparse-checkout: tooling
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .base/.node-version
       - name: Stop this pull request's superseded runs
@@ -1417,7 +1627,7 @@ jobs:
     name: Start the seal
     # prettier-ignore
     needs: [touch, release, early-break, release-after-dispatch, build, journeys, scoreboard, drop, stop, carry-wait]
-    if: ${{ !cancelled() && github.ref != 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
+    if: ${{ !cancelled() && github.ref != 'refs/heads/main' && needs.touch.outputs.f2_replay != 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset
     permissions:

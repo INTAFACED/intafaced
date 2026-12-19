@@ -23,13 +23,22 @@ const messages = {
   liftTitle: 'Reactivate your account',
   liftBody:
     'Once the waiting time after your freeze has passed, you can lift it yourself. You confirm it with your authenticator code or a passkey.',
+  liftBodyCompromise:
+    'Someone else may have had access, so reactivating takes more. We tell every contact on your account, and any of them can cancel it. A waiting time then passes. You set a new password through the link we mail you, and confirm with your authenticator code or a passkey.',
+  liftTold: 'We told {contacts} that you asked to reactivate. Unless one of them says it was not you, you can finish from {date}.',
+  liftToldNobody: 'You asked to reactivate. You can finish from {date}.',
+  liftNoTexts: 'We cannot send text messages, so your phone was not told.',
+  liftNotAsked: 'That request was cancelled or never made. Ask to reactivate again.',
+  liftNewPassword:
+    'Set a new password first, through the link we mail you. The old password cannot reactivate an account someone else got into.',
+  liftSetPassword: 'Set a new password',
+  liftSignIn: 'Sign in',
   liftAsk: 'Reactivate my account',
   liftWhy: 'Enter a fresh code from your authenticator app, or use a passkey, to lift the freeze.',
   liftCode: 'Authenticator code',
   liftCodeHint: 'The 6-digit code your app shows now.',
   liftCodeShort: 'Enter all 6 digits.',
   liftNoFactor: 'Lifting a freeze needs an authenticator app or a passkey, and this account has neither.',
-  liftSendWithout: 'Ask without one',
   liftTooSoonOneSecond: 'Too soon. You can reactivate in 1 second.',
   liftTooSoonSeconds: 'Too soon. You can reactivate in {n} seconds.',
   liftTooSoonMinutes: 'Too soon. You can reactivate in {n} minutes.',
@@ -40,6 +49,8 @@ const messages = {
   liftNeedsFactor: 'Turn on an authenticator app or add a passkey first. Lifting a freeze needs one.',
   liftedNote:
     'Your account is active again. Your other devices stay signed out; sign in there again to use them. Revoked agent permissions and API keys stay revoked: sign a new permission for any agent you want back.',
+  liftedNoteCompromise:
+    'Your account is active again. Every device was signed out and every API key revoked once more, this device too. Sign in with your new password.',
   walletTitle: 'Your account is frozen',
   walletBody:
     'Your funds stay in your own wallet and venue account, which only your wallet controls. INTAFACED takes no action for you while the freeze holds.',

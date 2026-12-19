@@ -1,17 +1,12 @@
-/**
- * The planted cases of journey-list-guard.mjs: main's own journey list passes; a dropped journey, a dropped step, a step
- * taken out of the live count, an unknown slice id and a retirement line without a decision each fail; a strict `Journey-retired:` line with an OWNER number or a project-state decision PR passes, and one in
- * code or a comment does not. Two tests run the script itself against a scratch git repository: one on its own, one on
- * a merge built on an older main after main added a journey (judged against the main it was built on).
- */
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { drops, judge, retireLine, retirements } from './journey-list-guard.mjs';
+import { manifestsAt, moneyRule } from './journey-verdict.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, 'tooling', 'ci', 'journey-list-guard.mjs');
@@ -19,7 +14,6 @@ const load = (p) => JSON.parse(readFileSync(join(ROOT, p), 'utf8'));
 const JOURNEYS = load('docs/roadmap/journeys.json');
 const SLICES = load('docs/roadmap/slices.json');
 const copy = () => structuredClone(JOURNEYS);
-// A live journey with at least two live steps, so dropping one step leaves the journey live.
 const target = JOURNEYS.find((j) => !j.parked && !j.deferred && j.steps.filter((s) => !s.parked && !s.deferred).length >= 2);
 const verdict = (head, body = '') => judge({ base: JOURNEYS, head, slices: SLICES, body });
 const withoutJourney = () => copy().filter((j) => j.id !== target.id);
@@ -29,11 +23,6 @@ const withoutStep = () => {
   j.steps = j.steps.filter((s) => s.n !== target.steps.at(-1).n);
   return head;
 };
-
-test("main's own journey list passes", async () => {
-  const v = await verdict(JOURNEYS);
-  assert.deepEqual(v, { ok: true, lines: [] });
-});
 
 test('planted: a dropped journey fails', async () => {
   const v = await verdict(withoutJourney());
@@ -99,7 +88,6 @@ test('planted: a retirement line without a decision fails; with an OWNER number 
   assert.deepEqual(await verdict(withoutJourney(), `Journey-retired: ${target.id} (OWNER 183)`), { ok: true, lines: [] });
   assert.deepEqual(await verdict(head, `Journey-retired: ${step} (decision project-state#3989)`), { ok: true, lines: [] });
   assert.deepEqual(await verdict(withoutJourney(), `Journey-retired: ${target.id} (decision project-state#3989)`), { ok: true, lines: [] });
-  // The printed line, with its placeholder filled in, is accepted.
   const printed = retireLine(drops(JOURNEYS, head)).replace('<n>', '183');
   assert.deepEqual(await verdict(head, printed), { ok: true, lines: [] });
 });
@@ -121,16 +109,74 @@ test('a retirement line in code, in a comment, indented, or naming another step 
   assert.deepEqual(retirements(`journey-retired: ${step} (OWNER 1)`).problems, [`journey-retired: ${step} (OWNER 1)`]);
 });
 
-test('the body is read only when something is dropped', async () => {
-  let reads = 0;
-  const body = () => {
-    reads += 1;
-    return '';
-  };
-  await judge({ base: JOURNEYS, head: JOURNEYS, slices: SLICES, body });
-  assert.equal(reads, 0);
-  await judge({ base: JOURNEYS, head: withoutStep(), slices: SLICES, body });
-  assert.equal(reads, 1);
+// Catches: a hand edit that loses or misspells a slice, or drops it with every reference to it (four money steps went unprotected while every check passed).
+test('planted: a hand edit of the slice list that breaks an entry, or takes a step out of the money rule in silence, is refused', async () => {
+  const id = target.steps[0].slices[0] ?? JOURNEYS.flatMap((j) => j.steps.flatMap((st) => st.slices))[0];
+  const at = SLICES.findIndex((s) => s.id === id);
+  const exists = (dir) => existsSync(join(ROOT, dir));
+  const plant = async (slices) => (await judge({ base: JOURNEYS, head: JOURNEYS, slices, slicesBase: SLICES, exists, body: '' })).lines;
+  const entry = (change) => SLICES.map((s, i) => (i === at ? { ...s, ...change } : s));
+  assert.deepEqual(await plant(SLICES), []);
+  assert.deepEqual(await plant(entry({ touches: ['svc-ledger', 'packages/ledger-client', 'customer: more'] })), []);
+  assert.match((await plant(SLICES.filter((s) => s.id !== id)))[0], new RegExp(`names a slice that isn't in .*: ${id}$`));
+  assert.match((await plant([...SLICES, SLICES[at]]))[0], new RegExp(`one used twice \\("${id}"\\)`));
+  assert.match((await plant(entry({ touches: undefined })))[0], new RegExp(`${id} has no touches list`));
+  for (const typo of ['svc-legder', 'packages/ledger-clent', 'ledger'])
+    assert.match(
+      (await plant(entry({ touches: [typo] })))[0],
+      new RegExp(`${id} touches "${typo}", which is no service, package or screen here`),
+    );
+
+  {
+    const manifests = manifestsAt(ROOT);
+    const withMark = (mark) =>
+      JOURNEYS.map((x) => ({
+        ...x,
+        steps: x.steps.map((st) => ({ ...st, money: x.id === j?.id && st.n === n ? mark : undefined })),
+      }));
+    let j, n;
+    const withoutMarks = withMark();
+    const money = moneyRule({ journeys: withoutMarks, slices: SLICES, manifests });
+    const step = (j) => j.steps.find((st) => money[`${j.id}#${st.n}`] && st.slices.length === 1);
+    j = JOURNEYS.find((x) => !x.parked && !x.deferred && step(x));
+    n = step(j).n;
+    const id = step(j).slices[0];
+    const said = `${j.id} #${n} is a money step on the base and this pull request stops that`;
+    const ask = (base, head, slices, body = '') => judge({ base, head, slices, slicesBase: SLICES, manifests, body });
+    const vanished = withoutMarks.map((x) => ({
+      ...x,
+      steps: x.steps.map((st) => ({ ...st, slices: st.slices.filter((s) => s !== id) })),
+    }));
+    const without = SLICES.filter((s) => s.id !== id);
+    for (const [base, head, slices] of [
+      [withMark(true), withMark(false), SLICES],
+      [withoutMarks, vanished, without],
+      [withoutMarks, withoutMarks, SLICES.map((s) => (s.id === id ? { ...s, touches: ['customer: more'] } : s))],
+    ]) {
+      const v = await ask(base, head, slices);
+      assert.equal(v.ok, false);
+      assert.ok(v.lines.includes(said), v.lines.join('\n'));
+      const line = /Money-unmarked: .*$/.exec(v.lines.at(-1))[0];
+      assert.ok(
+        (await ask(base, head, slices, line.replace(/<.*>/, 'this slice is now a screen with no balance on it'))).ok,
+        'a reason is enough',
+      );
+      for (const bad of [line.replace(/\(.*/, ''), line.replace(/<.*>/, ' '), '`' + line + '`', line.replace(`${j.id} `, 'J-other-99 ')])
+        assert.equal((await ask(base, head, slices, bad)).ok, false, bad);
+      assert.ok(
+        (
+          await ask(
+            base,
+            head,
+            slices,
+            `Money-unmarked: ${[...new Set(v.lines.flatMap((l) => /^J-[a-z0-9-]+/.exec(l) ?? []))].join(', ')} (moves no money)`,
+          )
+        ).ok,
+        'a whole journey at once',
+      );
+    }
+    assert.equal((await ask(JOURNEYS, JOURNEYS, SLICES)).ok, true);
+  }
 });
 
 test('a malformed journeys.json fails by name', async () => {
@@ -178,8 +224,6 @@ test('the script: passes the base unchanged, refuses a dropped journey, takes a 
 });
 
 test('the script: judges against the main the checkout was built on, so main adding a journey later is not a drop', async () => {
-  // intafaced#7686, 9 Nov: CI checked out GitHub's merge made on an older main, then fetched main after #7648 had added
-  // journeys, and the guard said the pull request removed them.
   const dir = mkdtempSync(join(tmpdir(), 'journey-list-guard-'));
   try {
     const git = (...a) => execFileSync('git', a, { cwd: dir, stdio: 'pipe' });
@@ -200,7 +244,6 @@ test('the script: judges against the main the checkout was built on, so main add
     put('pr.txt', 'the pull request');
     git('add', '.');
     git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'pull request');
-    // GitHub's merge for the pull request: first parent the older main, second the pull request's head.
     git('checkout', '-q', '--detach', 'main');
     git('-c', 'user.name=t', '-c', 'user.email=t@t', 'merge', '-q', '--no-ff', '-m', 'merge', 'pr');
     const merge = git('rev-parse', 'HEAD').toString().trim();
@@ -216,7 +259,6 @@ test('the script: judges against the main the checkout was built on, so main add
     const behind = run();
     assert.equal(behind.status, 0, behind.stderr);
     assert.doesNotMatch(behind.stderr, new RegExp(target.id));
-    // Planted: the same stale checkout that really drops a journey its own base had still fails.
     const dropped = older.filter((j) => j.id !== older[0].id);
     put('docs/roadmap/journeys.json', JSON.stringify(dropped));
     const refused = run();

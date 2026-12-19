@@ -1,10 +1,11 @@
 import { useMemo, type ReactNode } from 'react';
-import { Skeleton } from '@intafaced/ui/lit/templates';
+import { useHeldBy, useTimeOf } from '../../../../shared/held';
+import { Skel } from '@intafaced/ui/app';
 import { moneyCopy } from '../copy';
-import { fmtUsd, refusalCopy } from '../deps';
+import { refusalCopy, num } from '../deps';
 import { useValueOverTime } from '../pnl-source';
 import { offsetMinutes, rangeFromQuery, rangeKey, resolveRange } from '../pnl-time-model';
-import { Amount, ErrorNote } from './parts';
+import { Amount, Card, ErrorNote, RefusedNote, TableBox } from './parts';
 import { INTERVAL_COPY, RangePicker, TimeLine } from './time-line';
 import { stamp } from '../../../../shared/time';
 import {
@@ -25,7 +26,6 @@ import { usePreferences } from '../../../../shared/preferences';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;
 
-/** The bank's own refusals for this read, in plain words; any other code takes the shared refusal words. */
 export const VALUE_REFUSAL: Record<
   string,
   'Pnl range refused' | 'Pnl range too long' | 'Pnl prices unavailable' | 'Value history too large' | 'Value history unavailable'
@@ -54,28 +54,30 @@ function ValueRows({ data, hidden, copy }: { data: BankValueOverTime; hidden: bo
   const { t } = copy;
   const { timeZone } = usePreferences();
   return (
-    <details>
+    <details className="app-pnl-points">
       <summary>{t('Value points table')}</summary>
-      <table data-testid="money-table" className="lt-table" aria-label={t('Value points table')}>
-        <thead>
-          <tr>
-            <th scope="col">{t('Pnl point time')}</th>
-            <th scope="col" data-align="end">
-              {t('Value point total')}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.points.map((point) => (
-            <tr key={point.at} data-value-point={point.at} data-usd={point.valueUsd ?? 'missing'}>
-              <th scope="row">{stamp(point.at, timeZone)}</th>
-              <td data-label={t('Value point total')} data-align="end">
-                {point.valueUsd === null ? t('Pnl point missing') : <Amount value={fmtUsd(point.valueUsd)} hidden={hidden} />}
-              </td>
+      <TableBox>
+        <table data-testid="money-table" className="app-table" aria-label={t('Value points table')}>
+          <thead>
+            <tr>
+              <th scope="col">{t('Pnl point time')}</th>
+              <th scope="col" data-align="end">
+                {t('Value point total')}
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {data.points.map((point) => (
+              <tr key={point.at} data-value-point={point.at} data-usd={hidden ? undefined : (point.valueUsd ?? 'missing')}>
+                <th scope="row">{stamp(point.at, timeZone)}</th>
+                <td data-label={t('Value point total')} data-align="end">
+                  {point.valueUsd === null ? t('Pnl point missing') : <Amount value={num.money(point.valueUsd)} hidden={hidden} />}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableBox>
     </details>
   );
 }
@@ -85,9 +87,9 @@ function ValueMissing({ data, copy }: { data: BankValueOverTime; copy: Copy }) {
   const missing = valueMissingOf(data.points);
   if (missing.count === 0) return null;
   return (
-    <div data-testid="money-note" className="lt-hint" data-label="value-missing" data-count={missing.count}>
-      <p>{t('Pnl missing points', { count: String(missing.count) })}</p>
-      <ul>
+    <div data-testid="money-note" data-label="value-missing" data-count={missing.count}>
+      <p className="app-pline">{t('Pnl missing points', { count: String(missing.count) })}</p>
+      <ul className="app-pnl-list">
         {missing.coins.map((assetId) => (
           <li key={assetId} data-asset={assetId} data-reason="no_price">
             {t('Missing no price', { asset: assetId })}
@@ -98,100 +100,26 @@ function ValueMissing({ data, copy }: { data: BankValueOverTime; copy: Copy }) {
   );
 }
 
-/**
- * Where the change in value came from (J-portfolio-05 #6): the start, plus deposits, less withdrawals and fees, plus
- * other money in and out, plus the market move, is the end. The bank works the market move out as the remainder, so the
- * lines always add up; when any part has no price, none is shown as a figure.
- */
-function BridgeCard({ result, hidden, copy }: { result: ValueRead; hidden: boolean; copy: Copy }) {
-  const { t } = copy;
-  const { timeZone } = usePreferences();
-  if (result.status !== 'ready') {
-    return (
-      <section data-testid="money-card" aria-label={t('Bridge')}>
-        <header data-testid="money-card__head">
-          <h2>{t('Bridge')}</h2>
-        </header>
-        {result.note}
-        <p data-testid="money-note" className="lt-hint">
-          {t('Bridge rule')}
-        </p>
-      </section>
-    );
-  }
-  const { data } = result;
-  const { bridge } = data;
-  return (
-    <section data-testid="money-card" aria-label={t('Bridge')}>
-      <header data-testid="money-card__head">
-        <h2>{t('Bridge')}</h2>
-      </header>
-      <p data-testid="money-note" className="lt-hint">
-        {t('Bridge range', { from: stamp(data.from, timeZone), to: stamp(data.to, timeZone) })}
-      </p>
-      <table data-testid="money-table" className="lt-table" data-bridge="value">
-        <tbody>
-          {BRIDGE_LEGS.map(({ leg, sign }) => {
-            const value = bridgeValue(bridge, leg);
-            const shown = signedLine(value, sign);
-            return (
-              <tr key={leg} data-leg={leg} data-usd={value ?? 'unknown'}>
-                <th scope="row">{t(LEG_COPY[leg])}</th>
-                <td data-align="end">
-                  {shown === null ? (
-                    t('Not known')
-                  ) : (
-                    <Amount value={fmtUsd(shown, { showPlus: sign !== 0 && leg !== 'opening' })} hidden={hidden} />
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      {bridge.missing.length > 0 ? (
-        <p data-testid="money-note" className="lt-hint" data-label="bridge-missing">
-          {t('Bridge unknown', { assets: bridge.missing.map((item) => item.assetId).join(', ') })}
-        </p>
-      ) : null}
-      <p data-testid="money-note" className="lt-hint">
-        {t('Bridge rule')}
-      </p>
-    </section>
-  );
+type ValueRead =
+  | { status: 'ready'; data: BankValueOverTime }
+  | { status: 'verify'; words: ReturnType<typeof refusalCopy> }
+  | { status: 'other'; note: ReactNode };
+
+export interface ValueTime {
+  readonly read: ValueRead;
+  readonly offset: number;
+  readonly points: ReturnType<typeof valueLine>;
 }
 
-/** What the read gave: the answer, or the one note both cards show in its place. */
-type ValueRead = { status: 'ready'; data: BankValueOverTime } | { status: 'other'; note: ReactNode };
-
-/**
- * What the customer's money (main account and Spaces) was worth over the range in the link, and the bridge between its
- * ends. Read from the bank alone, so it shows whether or not the lot book has trades or can be read; `picker` when the
- * profit and loss cards (which carry the range switch) are not on the page. `first`: the book's first trade, where
- * "All" starts, or null when there is none to read.
- */
-export function ValueOverTimeCards({
-  search,
-  first,
-  picker,
-  hidden,
-}: {
-  search: string;
-  first: string | null;
-  picker: boolean;
-  hidden: boolean;
-}) {
+export function useValueTime(search: string, first: string | null): ValueTime {
   const copy = moneyCopy.useCopy();
   const { t } = copy;
   const { timeZone } = usePreferences();
   const offset = useMemo(() => offsetMinutes(timeZone, Date.now()), [timeZone]);
   const parsed = rangeFromQuery(search);
   const askKey = rangeKey(parsed);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- kept by the range alone: `view=` or `by=` keeps the same read
-  const ask = useMemo(() => parsed, [askKey]);
-  // Read the clock only when the range changes, so a preset's start stays put while the page is open, also when the lot
-  // book (`first`) or the zone lands after the first read.
-  const now = useMemo(() => Date.now(), [ask]);
+  const ask = useHeldBy(parsed, askKey);
+  const now = useTimeOf(ask);
   const range = useMemo(() => resolveRange(ask, now, offset, first), [ask, now, offset, first]);
   const result = useValueOverTime(range);
   const points = useMemo(() => (result.status === 'ready' ? valueLine(result.data.points) : []), [result]);
@@ -201,7 +129,7 @@ export function ValueOverTimeCards({
     read = {
       status: 'other',
       note: (
-        <p data-testid="money-note" className="lt-hint">
+        <p data-testid="money-note" className="app-pline">
           {t('Range invalid')}
         </p>
       ),
@@ -210,13 +138,13 @@ export function ValueOverTimeCards({
     read = {
       status: 'other',
       note: (
-        <p data-testid="money-note" className="lt-hint">
+        <p data-testid="money-note" className="app-pline">
           {t('Value all needs a start')}
         </p>
       ),
     };
   } else if (result.status === 'loading') {
-    read = { status: 'other', note: <Skeleton shape="chart" /> };
+    read = { status: 'other', note: <Skel rows={2} label={t('Value over time')} /> };
   } else if (result.status === 'error') {
     read = {
       status: 'other',
@@ -225,51 +153,136 @@ export function ValueOverTimeCards({
   } else if (result.status === 'refused') {
     const own = VALUE_REFUSAL[result.code];
     const words = refusalCopy(result.code);
-    read = {
-      status: 'other',
-      note: (
-        <p data-testid="money-note" className="lt-hint" data-refused={result.code}>
-          {own ? t(own) : `${words.title}. ${words.body ?? ''}`} {words.reference ?? ''}
-        </p>
-      ),
-    };
+    read =
+      !own && words.action
+        ? { status: 'verify', words }
+        : {
+            status: 'other',
+            note: (
+              <p data-testid="money-note" className="app-pline" data-refused={result.code}>
+                {own ? t(own) : `${words.title}. ${words.body ?? ''}`} {words.reference ?? ''}
+              </p>
+            ),
+          };
   } else {
     read = { status: 'ready', data: result.data };
   }
+  return { read, offset, points };
+}
 
+export function ValueOverTimeCard({
+  value,
+  search,
+  picker,
+  hidden,
+}: {
+  value: ValueTime;
+  search: string;
+  picker: boolean;
+  hidden: boolean;
+}) {
+  const copy = moneyCopy.useCopy();
+  const { t } = copy;
+  const { timeZone } = usePreferences();
+  const { read, offset, points } = value;
+  if (read.status === 'verify') return null;
   return (
-    <>
-      <section data-testid="money-card" aria-label={t('Value over time')}>
-        <header data-testid="money-card__head">
-          <h2>{t('Value over time')}</h2>
-        </header>
-        {picker ? <RangePicker key={search} search={search} offset={offset} copy={copy} /> : null}
-        {read.status === 'ready' ? (
-          <>
-            <TimeLine
-              points={points}
-              from={read.data.from}
-              to={read.data.to}
-              label={t('Value chart label', { from: stamp(read.data.from, timeZone), to: stamp(read.data.to, timeZone) })}
-              chart="value-over-time"
-              signed={false}
-              hidden={hidden}
-              copy={copy}
-            />
-            <ValueMissing data={read.data} copy={copy} />
-            <p data-testid="money-note" className="lt-hint" data-value-interval={read.data.interval}>
-              {t(INTERVAL_COPY[read.data.interval])}
-            </p>
-            <ValueRows data={read.data} hidden={hidden} copy={copy} />
-          </>
-        ) : (
-          read.note
-        )}
-        <p data-testid="money-note" className="lt-hint">
-          {t('Value over time rule')}
+    <Card label={t('Value over time')}>
+      {picker ? <RangePicker key={search} search={search} offset={offset} copy={copy} /> : null}
+      {read.status === 'ready' ? (
+        <>
+          <TimeLine
+            key={search}
+            interval={read.data.interval}
+            points={points}
+            from={read.data.from}
+            to={read.data.to}
+            label={t('Value chart label', { from: stamp(read.data.from, timeZone), to: stamp(read.data.to, timeZone) })}
+            chart="value-over-time"
+            signed={false}
+            hidden={hidden}
+            copy={copy}
+          />
+          <ValueMissing data={read.data} copy={copy} />
+          <p data-testid="money-note" className="app-pline" data-value-interval={read.data.interval}>
+            {t(INTERVAL_COPY[read.data.interval])}
+          </p>
+          {!hidden && <ValueRows data={read.data} hidden={hidden} copy={copy} />}
+        </>
+      ) : (
+        read.note
+      )}
+      <p data-testid="money-note" className="app-pline">
+        {t('Value over time rule')}
+      </p>
+    </Card>
+  );
+}
+
+export function ChangeInValueCard({ value, hidden }: { value: ValueTime; hidden: boolean }) {
+  const copy = moneyCopy.useCopy();
+  const { t } = copy;
+  const { timeZone } = usePreferences();
+  const { read } = value;
+  if (read.status === 'verify') {
+    return (
+      <Card label={t('Bridge')}>
+        <RefusedNote words={read.words} />
+      </Card>
+    );
+  }
+  if (read.status !== 'ready') {
+    return (
+      <Card label={t('Bridge')}>
+        {read.note}
+        <p data-testid="money-note" className="app-pline">
+          {t('Bridge rule')}
         </p>
-      </section>
-      <BridgeCard result={read} hidden={hidden} copy={copy} />
-    </>
+      </Card>
+    );
+  }
+  const { data } = read;
+  const { bridge } = data;
+  return (
+    <Card
+      label={t('Bridge')}
+      action={
+        <span className="app-label app-t3">{t('Bridge range', { from: stamp(data.from, timeZone), to: stamp(data.to, timeZone) })}</span>
+      }
+    >
+      <table data-testid="money-table" className="app-pnl-lines" data-bridge="value">
+        <tbody>
+          {BRIDGE_LEGS.map(({ leg, sign }) => {
+            const legValue = bridgeValue(bridge, leg);
+            const shown = signedLine(legValue, sign);
+            return (
+              <tr
+                key={leg}
+                data-leg={leg}
+                data-usd={hidden ? undefined : (legValue ?? 'unknown')}
+                className={leg === 'closing' ? 'app-pnl-lines__tot' : undefined}
+              >
+                <th scope="row">{t(LEG_COPY[leg])}</th>
+                <td className="app-num">
+                  {shown === null ? (
+                    t('Not known')
+                  ) : (
+                    <Amount value={sign !== 0 && leg !== 'opening' ? num.moneyChange(shown) : num.money(shown)} hidden={hidden} />
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {bridge.missing.length > 0 ? (
+        <p data-testid="money-note" className="app-pline" data-label="bridge-missing">
+          {t('Bridge unknown', { assets: bridge.missing.map((item) => item.assetId).join(', ') })}
+        </p>
+      ) : null}
+      <p data-testid="money-note" className="app-pline">
+        {t('Bridge rule')}
+      </p>
+    </Card>
   );
 }

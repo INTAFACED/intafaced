@@ -9,6 +9,7 @@ import {
   tradesSignedByOf,
   venueClientOrderId,
   withdrawalAssetOf,
+  subAccountTransferAssetOf,
   type PreparedVenueAction,
   isTestVenue,
   needsReadBack,
@@ -82,7 +83,7 @@ describe('assertSignerMaySign', () => {
     },
     { kind: 'amend_order', symbol: 'BTC-USDC', venueClientOrderId: '0xabc', amount: 1n, price: 1n },
     { kind: 'cancel_order', symbol: 'BTC-USDC', clientOrderKey: 'order:u:1' },
-    { kind: 'withdraw', asset: 'USDC', amount: 1n, destination: '0xowner', withdrawalKey: 'withdraw:u:1' },
+    { kind: 'withdraw', asset: withdrawalAssetOf({}, 'USDC'), amount: 1n, destination: '0xowner', withdrawalKey: 'withdraw:u:1' },
     { kind: 'approve_builder_fee', builder: '0xbuilder', maxFeeBps: 1n },
     { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 100_000, marginMode: 'isolated' },
     { kind: 'approve_agent', agentAddress: '0xagent', agentName: 'bot', validUntil: null },
@@ -215,7 +216,7 @@ describe('assertSignerMaySign', () => {
     kind: 'sub_account_transfer',
     subAccount: '0xsub',
     direction: 'into_sub_account',
-    asset: 'USDC',
+    asset: subAccountTransferAssetOf({}, 'USDC'),
     amount: parseAmount('150'),
     moveKey: 'agent:move:m-1',
     ...extra,
@@ -366,5 +367,15 @@ describe('withdrawalAssetOf', () => {
     expect(withdrawalAssetOf({}, 'USDC')).toBe('USDC');
     expect(withdrawalAssetOf({ withdrawalAssets: { USDC: '   ' } }, 'USDC')).toBe('USDC');
     expect(withdrawalAssetOf({ withdrawalAssets: { USDC: 'USDC-PERP' } }, 'toString')).toBe('toString');
+  });
+});
+
+describe('subAccountTransferAssetOf', () => {
+  it("returns the venue's own name for a sub-account move's asset when declared and non-blank, otherwise the asset itself", () => {
+    expect(subAccountTransferAssetOf({ subAccountTransferAssets: { USDC: 'USDC-PERP' } }, 'USDC')).toBe('USDC-PERP');
+    expect(subAccountTransferAssetOf({ subAccountTransferAssets: { USDC: 'USDC-PERP' } }, 'ETH')).toBe('ETH');
+    expect(subAccountTransferAssetOf({}, 'USDC')).toBe('USDC');
+    expect(subAccountTransferAssetOf({ subAccountTransferAssets: { USDC: ' ' } }, 'USDC')).toBe('USDC');
+    expect(subAccountTransferAssetOf({ subAccountTransferAssets: { USDC: 'USDC-PERP' } }, 'toString')).toBe('toString');
   });
 });

@@ -1,50 +1,21 @@
-/**
- * S2S producer payout door — pay accrued affiliate commission for one fee event.
- *
- * Accrue (`/internal/affiliates/accrue`) writes durable rows and posts nothing.
- * This door is the money half: planAffiliatePayout + postAffiliatePayout through
- * ledger-client. Refuse-closed on unset / unpublished rates, frozen
- * beneficiaries, and beneficiaries whose account is frozen or closed. No invented rates. Does not wire trade/pay callers.
- */
-
 import type { FastifyInstance } from 'fastify';
+import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { z } from 'zod';
-import type { AffiliatePayoutLedger } from '../ledger-client.js';
 import { serviceOfRequest, type IdentityS2s } from '../s2s-door.js';
-import { beneficiariesWhoCannotReceive, type AccountStandingReader } from './account-standing.js';
-import { AffiliatePayoutRefuseError, AFFILIATE_PAYOUT_RESIDUAL } from './admin-tree-read.js';
-import type { AccrualStore } from './accrual-store.js';
-import type { AccrualTierLaw } from './commission-rate-law.js';
-import { UNPUBLISHED_ACCRUAL_TIER_LAW } from './commission-rate-law.js';
+import { AffiliatePayoutRefuseError } from './admin-tree-read.js';
 import { AFFILIATE_PRODUCER_SOURCE_BY_SERVICE, type AffiliateProducerService } from './producer-accrue.js';
-import { assertPayoutRateProvenance, planAffiliatePayout, postAffiliatePayout } from './payout-engine.js';
-import { AffiliateProgrammeDepthInvalidError, AffiliateProgrammeDepthUnsetError, requireProgrammeDepth } from './programme-depth.js';
+import { affiliatePayoutLegKeys, payoutLegOf } from './payout-engine.js';
+import { settleAffiliateFeeEvent, type AffiliateSettlementDeps } from './payout-settlement.js';
+import { AffiliateProgrammeDepthInvalidError, AffiliateProgrammeDepthUnsetError } from './programme-depth.js';
 
 export const AFFILIATE_PRODUCER_PAYOUT_PATH = '/internal/affiliates/payout';
 
 const bodySchema = z.object({ feeEventId: z.string().min(1).max(120) }).strict();
 
-export type AffiliateProducerPayoutDeps = {
+export type AffiliateProducerPayoutDeps = AffiliateSettlementDeps & {
   readonly internalSecret: string;
-  /** Per-service keys (S2S v3). Unset keeps the shared secret alone. */
   readonly s2s?: IdentityS2s;
-  /** Current freeze roster reader. Undefined refuses with `affiliate.payout.freeze_unwired`. */
-  readonly freeze: { frozenIds(): Promise<ReadonlySet<string>> } | undefined;
-  /** Each beneficiary's account state (`AuthService.accountState`): a frozen or closed account is never paid. */
-  readonly accounts: AccountStandingReader;
-  readonly accruals: AccrualStore;
-  readonly accrualTierLaw: AccrualTierLaw | undefined;
-  /** The partner programme depth (RC-campaigns-07). Undefined (blank) refuses every payout. */
-  readonly programmeDepth: number | undefined;
-  readonly ledger: AffiliatePayoutLedger | undefined;
-  /**
-   * Isolated tests need this (same reason accrue installs it). Production
-   * `index.ts` already called `retainRawBody` from accrue — a second install
-   * throws `Content type parser 'application/json' already present` and the
-   * process never listens (CX-8). Default true so this door stays testable
-   * without booting index.ts.
-   */
   readonly installRawBody?: boolean;
 };
 
@@ -86,48 +57,19 @@ export function registerAffiliateProducerPayout(app: FastifyInstance, deps: Affi
     }
 
     const feeEventId = parsed.data.feeEventId.trim();
-    const law = deps.accrualTierLaw ?? UNPUBLISHED_ACCRUAL_TIER_LAW;
 
     try {
-      // Depth first: nothing is paid under a programme whose reach nobody set.
-      const maxTierDepth = requireProgrammeDepth(deps.programmeDepth);
-      assertPayoutRateProvenance([], law);
-
-      if (!deps.ledger) {
-        throw new AffiliatePayoutRefuseError(
-          'Affiliate payout cannot post — no ledger client is wired into this deployment',
-          'affiliate.payout.ledger_unwired',
-          AFFILIATE_PAYOUT_RESIDUAL,
-        );
-      }
-
-      const rows = await deps.accruals.listByFeeEvent(feeEventId);
-      if (!deps.freeze) {
-        throw new AffiliatePayoutRefuseError(
-          'Affiliate payout cannot run — no freeze service is wired, so the frozen beneficiary set is unknown',
-          'affiliate.payout.freeze_unwired',
-          AFFILIATE_PAYOUT_RESIDUAL,
-        );
-      }
-      const frozen = await deps.freeze.frozenIds();
-      const cannotReceive = await beneficiariesWhoCannotReceive(deps.accounts, rows);
-      const plan = planAffiliatePayout({
-        feeEventId,
-        rows,
-        law,
-        frozenBeneficiaryIds: frozen,
-        cannotReceiveBeneficiaryIds: cannotReceive,
-        maxTierDepth,
-      });
-      const receipt = await postAffiliatePayout(deps.ledger, plan);
+      const refusal = await settleAffiliateFeeEvent(deps, feeEventId);
+      if (refusal !== null) throw refusal;
+      const legs = (await deps.accruals.listByFeeEvent(feeEventId)).map((r) => payoutLegOf(r, r.sourceModule));
       return reply.code(200).send({
         posted: true as const,
-        feeEventId: receipt.feeEventId,
-        asset: receipt.asset,
-        totalCommission: receipt.totalCommission,
-        legCount: receipt.legCount,
-        beneficiaryCount: receipt.beneficiaryCount,
-        idempotencyKeys: receipt.idempotencyKeys,
+        feeEventId,
+        asset: legs[0]?.asset,
+        totalCommission: formatAmount(legs.reduce((sum, leg) => sum + parseAmount(leg.commissionAmount), 0n)),
+        legCount: legs.length,
+        beneficiaryCount: new Set(legs.map((leg) => leg.beneficiaryId)).size,
+        idempotencyKeys: legs.flatMap(affiliatePayoutLegKeys),
       });
     } catch (err) {
       if (err instanceof AffiliateProgrammeDepthUnsetError) {

@@ -1,6 +1,3 @@
-// The strategy API Python client, as served on /developers/quant for download (J-algo-dev-16 #1). It is the text of
-// sdks/python/intafaced_quant/client.py, line for line; python-client.test.ts fails when the two differ. Regenerate it with
-// node -e from that file rather than editing it here.
 const QUANT_PYTHON_CLIENT_LINES: readonly string[] = [
   '"""Strategy API client (J-algo-dev-14, J-algo-dev-16).',
   '',
@@ -200,7 +197,7 @@ const QUANT_PYTHON_CLIENT_LINES: readonly string[] = [
   '',
   "# The sandbox's Python starter, the same text as the customer app's (apps/customer/src/features/quant/python-template.ts).",
   '# The sandbox runs a small Python subset: assignments, a one-line `if ...:` body, `print`, and the `market`, `oms` and',
-  '# `book` objects, with no imports, functions or loops. One limit buy below the TEST mark, and one order of quantity',
+  '# `book` objects, with no imports, functions or loops. One limit buy below the sandbox mark, and one order of quantity',
   '# zero, which the sandbox records as a rejected event.',
   '_TEMPLATE = """a = oms.limitBuy("BTC-USD", "0.01", "49990", "gtc")',
   'z = oms.limitBuy("BTC-USD", "0", "49990", "gtc")',

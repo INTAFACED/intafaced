@@ -15,30 +15,23 @@ import {
   type HeldKey,
 } from '../../protocol';
 import { isHiddenPath } from '../../../app/feature-registry';
+import { useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
 import { useSession } from '../../session';
 import { venueCopy } from './venue-copy';
 import { VENUE_POLL_MS } from './poll';
 import { useVenueApi } from './venue-words';
-import { DeskSigningContext } from './VenueKit';
+import { DeskSigningContext, SESSION_NEEDED } from './VenueKit';
 import { sessionLine, startSession, type SessionSigning, type SessionStartResult } from './session-signer';
 import { preparedAnswerSchema, walletTypedData, type VenueUp } from '../venue-api';
 
-/**
- * The trading session on the desk (session-signer.ts): on a venue whose orders a session key signs, this sign-in's
- * session for the connected wallet, read every VENUE_POLL_MS from svc-trade's record (which reads the venue's own list of
- * agents), and the key this tab holds for it. `signing` is what `useVenueActions` signs with; nothing here signs an order.
- */
 export function useDeskSession(owner: string | null, status: VenueUp) {
   const { api, userId } = useSession();
   const tradesSignedBy = status.tradesSignedBy ?? 'owner_wallet';
   const on = tradesSignedBy === 'session_key' && owner !== null && userId !== null;
   const sessions = useMemo(() => createTradingSessionApi(api), [api]);
-  // The key this tab holds for the person, re-read from the tab's storage whenever this desk starts or ends a session.
   const [held, setHeld] = useState<HeldKey | null>(() => (userId ? heldKey(userId) : null));
-  // Each read of the session: when it is live under a key another of the person's tabs holds, this tab takes that key
-  // too (one key per sign-in), so no tab needs its own approval.
   const read = usePolled(
     async (signal) => {
       if (!on || !owner) return null;
@@ -75,12 +68,26 @@ export type DeskSession = ReturnType<typeof useDeskSession>;
 
 const DeskSessionContext = createContext<{ session: DeskSession; owner: string | null; status: VenueUp } | null>(null);
 
-/**
- * A desk's trading session for every room inside it: what its actions sign with (DeskSigningContext, which
- * `useVenueActions` and `useSignPrepared` read) and the panel `DeskSessionLine` shows where the desk places it.
- */
 export function DeskSessionProvider({ owner, status, children }: { owner: string | null; status: VenueUp; children: ReactNode }) {
   const session = useDeskSession(owner, status);
+  return (
+    <DeskSessionScope session={session} owner={owner} status={status}>
+      {children}
+    </DeskSessionScope>
+  );
+}
+
+export function DeskSessionScope({
+  session,
+  owner,
+  status,
+  children,
+}: {
+  session: DeskSession;
+  owner: string | null;
+  status: VenueUp;
+  children: ReactNode;
+}) {
   const value = useMemo(() => ({ session, owner, status }), [session, owner, status]);
   return (
     <DeskSessionContext.Provider value={value}>
@@ -89,14 +96,51 @@ export function DeskSessionProvider({ owner, status, children }: { owner: string
   );
 }
 
-/** The provided desk's session panel; nothing outside a `DeskSessionProvider`, with no wallet, or on a venue the wallet signs. */
 export function DeskSessionLine() {
   const desk = useContext(DeskSessionContext);
   return desk?.owner ? <VenueSessionPanel session={desk.session} owner={desk.owner} status={desk.status} /> : null;
 }
 
-/** The one panel: why the session is needed, its state in words, and Start or End. Nothing on a venue the wallet signs. */
-export function VenueSessionPanel({ session, owner, status }: { session: DeskSession; owner: string; status: VenueUp }) {
+export function useSessionWanted(code: string | undefined): boolean {
+  const desk = useContext(DeskSessionContext);
+  return code === SESSION_NEEDED && Boolean(desk?.owner) && desk?.session.on === true && desk.session.signing.live === null;
+}
+
+export function SessionStartHere({ code, onLive }: { code: string | undefined; onLive?: () => void }) {
+  const desk = useContext(DeskSessionContext);
+  const [startedHere, setStartedHere] = useState(false);
+  const live = Boolean(desk?.session.signing.live);
+  useWhenSet(startedHere && live ? true : null, () => {
+    setStartedHere(false);
+    onLive?.();
+  });
+  if (code !== SESSION_NEEDED || !desk?.owner) return null;
+  return (
+    <div data-testid="venue-session-here">
+      <VenueSessionPanel
+        session={desk.session}
+        owner={desk.owner}
+        status={desk.status}
+        startOnly
+        onStart={(result) => setStartedHere(result.kind === 'joined' || (result.kind === 'sent' && result.answer === 'accepted'))}
+      />
+    </div>
+  );
+}
+
+export function VenueSessionPanel({
+  session,
+  owner,
+  status,
+  startOnly = false,
+  onStart,
+}: {
+  session: DeskSession;
+  owner: string;
+  status: VenueUp;
+  startOnly?: boolean;
+  onStart?: (result: SessionStartResult) => void;
+}) {
   const { t } = venueCopy.useCopy();
   const { timeZone } = usePreferences();
   const wallet = useWallet();
@@ -164,6 +208,7 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
       });
       setSaid(startWords(result, t));
       setUnconnected(result.kind === 'unconnected');
+      onStart?.(result);
     });
 
   const end = () =>
@@ -211,7 +256,7 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
         </p>
       ) : null}
       {unconnected ? <WalletAccountLink address={owner} href={isHiddenPath('/wallet/venue') ? null : '/wallet/venue'} /> : null}
-      {line ? (
+      {line && !(startOnly && line.offer === 'end') ? (
         <div className="lt-actions">
           {line.offer === 'start' ? (
             <Button tone="primary" disabled={busy !== null} onClick={() => void start()} data-testid="venue-session-start">
@@ -228,7 +273,6 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
   );
 }
 
-/** "Let the desk place your orders": the session's one approval, asked over the ticket at the person's first order. */
 export function ApproveDeskSheet({ onClose, ...panel }: { session: DeskSession; owner: string; status: VenueUp; onClose: () => void }) {
   const { t } = venueCopy.useCopy();
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
@@ -239,7 +283,6 @@ export function ApproveDeskSheet({ onClose, ...panel }: { session: DeskSession; 
   );
 }
 
-/** The words for a start's result. A start that reached the venue says nothing more: the re-read line says the state. */
 function startWords(
   result: SessionStartResult,
   t: ReturnType<typeof venueCopy.useCopy>['t'],

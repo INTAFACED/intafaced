@@ -24,24 +24,6 @@ import {
   updateCampaign,
 } from '@/lib/campaigns-ops/builder-server';
 
-/**
- * The campaigns desk and builder (J-campaigns-16).
- *
- *   GET                         every campaign the operator list holds and the calendar
- *   GET ?id=<campaign id>       one campaign with the activation gate's answer for its stored revision
- *   POST { op: 'create', definition }                    a draft; the name is its business key
- *   POST { op: 'update', id, revision, definition }      a draft's whole definition, over the revision read
- *   POST { op: 'move', id, action, revision }            submit, approve (a second founder), activate, pause, resume, end, archive
- *   GET ?rules=library                                   every rule name's latest revision in the library
- *   POST { op: 'rule-test', tree, fixture }              a rule tried on a TEST fixture account; stores nothing
- *   POST { op: 'rule-save', name, tree }                 the name's next revision in the rule library
- *   GET ?vouchers=<campaign id>                          a voucher campaign's vouchers, each with the revision it keeps
- *   POST { op: 'voucher-issue', campaignId, code }       a voucher under the live revision; the code is its key
- *   POST { op: 'earning-evaluate', id, trigger, values } each earning rule's answer to a TEST event; stores nothing
- *
- * Founder-only. svc-campaigns records the founder from their own token and refuses an approval by whoever wrote or asked.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

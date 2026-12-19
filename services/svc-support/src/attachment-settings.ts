@@ -1,11 +1,3 @@
-/**
- * Owner-set ticket attachment limits: the largest file, the allowed content types and how many files one request may hold.
- *
- * Each is a value or `null`. Nothing is seeded and no size, count or type is built in, so a blank limit reads `null` and
- * an attach refuses naming it. A change names the revision it read; the same change replayed under the same revision
- * returns the stored state, and a change from a stale revision is refused. The store and the scanner are deployment
- * configuration (`attachments.ts`) and are not held here.
- */
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { SupportAttachmentSetting, SupportAttachmentSettingsSetInput } from '@intafaced/contracts';
@@ -25,13 +17,11 @@ export interface AttachmentLimitState extends AttachmentLimitValues {
 }
 
 export interface AttachmentSettingsChange {
-  /** A field left out is unchanged; null clears it. */
   readonly changes: Partial<AttachmentLimitValues>;
   readonly expectedRevision: number;
   readonly by: string;
   readonly reason: string;
   readonly at: string;
-  /** Consumed second-person action approval, always present from the router. */
   readonly approval?: ConsumedSupportApproval;
 }
 
@@ -44,14 +34,12 @@ export class AttachmentSettingsStaleError extends Error {
 
 export interface AttachmentSettingsBook {
   get(): Promise<AttachmentLimitState>;
-  /** Writes and logs one row only when something actually changed. Throws AttachmentSettingsStaleError from a stale revision. */
   set(change: AttachmentSettingsChange): Promise<AttachmentLimitState>;
 }
 
 const SETTINGS: readonly SupportAttachmentSetting[] = ['maxBytes', 'allowedTypes', 'maxCount'];
 const blank = (): AttachmentLimitState => ({ maxBytes: null, allowedTypes: null, maxCount: null, revision: 0, updatedAt: null });
 
-/** The changes of an operator call, with `undefined` fields left out. */
 export function attachmentChangesOf(input: SupportAttachmentSettingsSetInput): Partial<AttachmentLimitValues> {
   const out: { -readonly [K in keyof AttachmentLimitValues]?: AttachmentLimitValues[K] } = {};
   for (const setting of SETTINGS) {
@@ -72,7 +60,6 @@ function applyChanges(prior: AttachmentLimitValues, changes: Partial<AttachmentL
 const sameValues = (a: AttachmentLimitValues, b: AttachmentLimitValues): boolean =>
   a.maxBytes === b.maxBytes && a.maxCount === b.maxCount && JSON.stringify(a.allowedTypes) === JSON.stringify(b.allowedTypes);
 
-/** What identifies one change: the fields it sets, in a fixed order, and the reason. The actor and the time are not part of it. */
 export function attachmentFingerprint(changes: Partial<AttachmentLimitValues>, reason: string): string {
   const parts = SETTINGS.map((setting) => (changes[setting] === undefined ? null : [setting, changes[setting]]));
   return createHash('sha256')
@@ -154,7 +141,6 @@ export class SqlAttachmentSettingsBook implements AttachmentSettingsBook {
     const key = supportAttachmentSetKey(change.expectedRevision);
     const fingerprint = attachmentFingerprint(change.changes, change.reason);
     return this.sql.begin(async (tx) => {
-      // The single row is the lock: every writer serialises on it.
       await tx`INSERT INTO support.attachment_settings (singleton) VALUES (true) ON CONFLICT DO NOTHING`;
       const [locked] = await tx<Row[]>`
         SELECT max_bytes, allowed_types, max_count, revision, updated_at FROM support.attachment_settings WHERE singleton FOR UPDATE

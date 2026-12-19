@@ -15,6 +15,7 @@ import {
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
+import { connectBrowserWallet } from './wallet-page.mjs';
 import { CHAIN_ID, TOKEN_A, TOKEN_B, UNBUILT, connectWallet, connectWhenAsked, dexRun, fundOnTestChain, testChain } from './dex.mjs';
 import { fundedTrader, signIn } from './desk.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
@@ -181,9 +182,7 @@ async function openBridge(page) {
     rpcUrl: status.gateUrl,
     nodes: { [SECOND_CHAIN]: status.second.gateUrl },
   });
-  await page.goto('/wallet');
-  await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}`, exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible();
+  await connectBrowserWallet(page);
   await page.goto('/protocol/rails');
   await expect(rails(page)).toBeVisible();
   return wallet;
@@ -358,7 +357,7 @@ async function depositFromWallet(page, wallet, amount) {
   const before = wallet.sends.length;
   await connectedNow(page);
   await actions(page).getByLabel('Amount').fill(amount);
-  await actions(page).getByRole('button', { name: 'Deposit TEST USDC' }).click();
+  await actions(page).getByRole('button', { name: 'Deposit USDC' }).click();
   await sheet(page).getByRole('button', { name: 'Continue in wallet' }).click();
   await expect.poll(() => wallet.sends[before]?.hash ?? null).not.toBeNull();
   return { send: wallet.sends[before], hash: wallet.sends[before].hash };
@@ -391,7 +390,7 @@ test(`${J} starts: a verified account, a connected wallet and a TEST venue accou
   await openVenue(venuePage, who, venueKey);
   await connectAndSign(venuePage, 'Connect to my account');
   await expect(venuePage.locator('[data-venue-address]')).toHaveText(address);
-  await expect(venuePage.getByTestId('venue-balance')).toHaveText('0 TEST USDC');
+  await expect(venuePage.getByTestId('venue-balance')).toHaveText('0 USDC');
   account.run.write({ ledgerBefore: await (await api(who)).balances() });
 });
 
@@ -408,7 +407,7 @@ test(`${J} #1 opens the venue's deposit for a chain: minimums and arrival terms 
   expect(door.deposit).toMatchObject({ minimum: MINIMUM, confirmations: CONFIRMATIONS, network: 'TEST chain' });
   const terms = page.getByTestId('deposit-terms');
   await expect(terms).toContainText('TEST chain');
-  await expect(terms).toContainText(`Deposits under ${MINIMUM} TEST USDC are not credited by the venue.`);
+  await expect(terms).toContainText(`Deposits under ${MINIMUM} USDC are not credited by the venue.`);
   await expect(terms).toContainText(`The venue credits a deposit after ${CONFIRMATIONS} confirmations on TEST chain.`);
   await expect(terms).toContainText('Your wallet signs each deposit: it is your own transfer to the venue.');
 
@@ -466,7 +465,7 @@ test(`${J} #2 watches a TEST deposit arrive: "Confirming 1 of N" with an explore
   ).toHaveCount(0, { timeout: 30_000 });
   const owner = address.toLowerCase();
   const before = await venueFree(who, owner);
-  await expect(figure).toHaveText(`${before} TEST USDC`, { timeout: 30_000 });
+  await expect(figure).toHaveText(`${before} USDC`, { timeout: 30_000 });
 
   const { hash, small, onChainBefore } = await withMiningPaused(async () => {
     // A deposit of 10: mined in one block, so the venue's row reads "Confirming 1 of 3", with the link the venue gives it
@@ -478,16 +477,16 @@ test(`${J} #2 watches a TEST deposit arrive: "Confirming 1 of N" with an explore
     const link = row.getByRole('link', { name: 'View on explorer' });
     await expect(link).toHaveAttribute('href', `${EXPLORER}${hash.toLowerCase()}`);
     // Not credited while it confirms: the venue's figure has not moved.
-    await expect(figure).toHaveText(`${before} TEST USDC`);
+    await expect(figure).toHaveText(`${before} USDC`);
     // The next block: two of three, still not credited.
     await chainRpc('evm_mine');
     await expect(row).toContainText(`Confirming 2 of ${CONFIRMATIONS}`, { timeout: 30_000 });
-    await expect(figure).toHaveText(`${before} TEST USDC`);
+    await expect(figure).toHaveText(`${before} USDC`);
     // The third: credited by the venue, and the venue's figure is exactly 10 more.
     await chainRpc('evm_mine');
     await expect(row).toContainText('Credited by the venue', { timeout: 30_000 });
-    await expect(page.getByTestId('venue-deposit')).toHaveText('The venue credited 10 TEST USDC.', { timeout: 30_000 });
-    await expect(figure).toHaveText(`${before + 10n} TEST USDC`, { timeout: 30_000 });
+    await expect(page.getByTestId('venue-deposit')).toHaveText('The venue credited 10 USDC.', { timeout: 30_000 });
+    await expect(figure).toHaveText(`${before + 10n} USDC`, { timeout: 30_000 });
     // The link opens the transfer on the explorer: this hash, a success on the TEST chain. It is followed in this tab, as
     // the room opens it: a second tab of the same session refreshes the session and signs this one out.
     await link.click();
@@ -507,7 +506,7 @@ test(`${J} #2 watches a TEST deposit arrive: "Confirming 1 of N" with an explore
     await chainRpc('evm_mine');
     await expect(smallRow).toContainText('Below the minimum: not credited', { timeout: 30_000 });
     await expect(page.getByTestId('venue-deposit')).toHaveText(
-      'Your transfer of 1 TEST USDC is below the venue’s minimum, so the venue does not credit it.',
+      'Your transfer of 1 USDC is below the venue’s minimum, so the venue does not credit it.',
       { timeout: 30_000 },
     );
     for (let i = 0; i < CONFIRMATIONS; i += 1) await chainRpc('evm_mine');
@@ -530,7 +529,7 @@ test(`${J} #2 watches a TEST deposit arrive: "Confirming 1 of N" with an explore
   } finally {
     await depositExplorer(EXPLORER);
   }
-  await expect(figure).toHaveText(`${before + 10n} TEST USDC`);
+  await expect(figure).toHaveText(`${before + 10n} USDC`);
   expect(onChainBefore - (await chainUsd(address))).toBe(1_000_000n);
   // The venue's own record, read through the door, is the same figure.
   expect(await venueFree(who, owner)).toBe(before + 10n);
@@ -560,7 +559,7 @@ test(`${J} #3 withdraws from the venue to the wallet: destination is the connect
     const where = page.getByTestId('withdraw-destination');
     const destination = where.getByRole('textbox', { name: 'Withdraw to' });
     const network = where.getByRole('combobox', { name: 'Network' });
-    const withdraw = actions(page).getByRole('button', { name: 'Withdraw TEST USDC' });
+    const withdraw = actions(page).getByRole('button', { name: 'Withdraw USDC' });
 
     // The destination is the connected wallet and the network is filled; both are read-only until Edit.
     await expect(destination).toHaveValue(new RegExp(`^${address}$`, 'i'));

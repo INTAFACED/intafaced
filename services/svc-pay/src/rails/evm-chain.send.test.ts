@@ -12,7 +12,6 @@ import { CryptoNativeAdapter, RailOutcomeUnknownError } from './crypto-native.js
 const MNEMONIC = 'test test test test test test test test test test test junk';
 const HOT_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80' as const;
 const TX = `0x${'ab'.repeat(32)}` as Hex;
-/** Above viem's one-block default, so a missed `confirmations` argument fails this test. */
 const DEPTH = 4;
 
 const DEST = privateKeyToAccount(HOT_KEY).address;
@@ -93,11 +92,7 @@ describe('EvmLiveChain send receipt', () => {
   });
 });
 
-// PayoutQuery.tla (services/svc-pay/model), NeverPaidTwice: a reconciler that hears `not_sent` reverses the held payout, so `not_sent`
-// must be proof the send can no longer leave. A send that has claimed its key and is still signing can.
 describe('EvmLiveChain lookupSend while a send is on its way', () => {
-  // The payer claims the key and is signing; the reconciler asks. A not_sent answer must close the key, so the send
-  // fails at putSigned and nothing leaves: a not_sent that let the send go on would mean paid and given back.
   it('never both answers not_sent and broadcasts, for a query that comes while the send is signing', async () => {
     const port = chain();
     stubBroadcast(port, 'success');
@@ -119,7 +114,6 @@ describe('EvmLiveChain lookupSend while a send is on its way', () => {
     const key = 'payout-query-while-signing';
     const sending = port.send({ ...sendRequest, idempotencyKey: key });
     await signing;
-    // The status query a reconciler makes while the send is signing (a remote signer can take seconds).
     const during = await port.lookupSend(key);
     release();
     const sent = await sending.then(
@@ -158,8 +152,6 @@ describe('EvmLiveChain lookupSend while a send is on its way', () => {
     expect(broadcasts).toBe(1);
   });
 
-  // The send claims its key and its signer throws (or the process dies) before anything is journalled. The claim must
-  // not stay pending forever with every query answering unknown and the hold stuck.
   it('a send whose signer failed before anything was journalled can still be answered not_sent', async () => {
     const port = chain();
     stubBroadcast(port, 'success');
@@ -176,7 +168,6 @@ describe('EvmLiveChain lookupSend while a send is on its way', () => {
     await expect(port.send({ ...sendRequest, idempotencyKey: key })).rejects.toThrow(/timed out/);
     expect(broadcasts).toBe(0);
     expect((await port.lookupSend(key)).state).toBe('not_sent');
-    // The retry of the payout, after its money was given back on that answer, sends nothing.
     await expect(port.send({ ...sendRequest, idempotencyKey: key })).rejects.toThrow(/closed/);
     expect(broadcasts).toBe(0);
   });
@@ -190,10 +181,8 @@ describe('EvmLiveChain lookupSend while a send is on its way', () => {
       return TX;
     };
     const key = 'payout-answered-not-sent';
-    // The reconciler's query comes after the payout's 'dispatched' marker and before its send reached the chain port.
     const answered = await port.lookupSend(key);
     expect(answered.state).toBe('not_sent');
-    // The reconciler gives the held money back on that answer; the payer's send then arrives under the same key.
     await port.send({ ...sendRequest, idempotencyKey: key }).catch(() => undefined);
     expect(broadcasts).toBe(0);
   });
@@ -244,7 +233,6 @@ describe('CryptoNativeAdapter.queryPayout on a send the chain mined', () => {
     destination: { kind: 'crypto', ref: DEST },
   };
 
-  /** The node mines the payout at block 5 with `status`, tip 10 (depth 6); `receipt` replaces the receipt read. */
   async function paidOut(status: string, railDepth: number, receipt?: () => Promise<object | null>) {
     const port = chain();
     stubBroadcast(port, status);

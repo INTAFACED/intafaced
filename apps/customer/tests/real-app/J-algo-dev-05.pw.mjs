@@ -3,6 +3,7 @@
 import { test, expect } from './journey.mjs';
 import { api, journeyState } from './stack.mjs';
 import { fundedTrader, signIn, signUp, verify } from './desk.mjs';
+import { barsByTime, exitsOnBothLevelBars } from './bar-exits.mjs';
 import { closedBarsSince, tapeWindow } from './tape.mjs';
 
 // J-algo-dev-05, in the running app (docs/roadmap/journeys.json): a strategy's orders obey order types, sizing and risk
@@ -216,36 +217,26 @@ test(`${J} #3 attaches a take profit and a stop loss and runs a bar that hits bo
     await tradeBothWays(65);
     const window = await tapeWindow(60);
     room = await backtest(page, 'TEST both exits', window);
-    // Each exit is paired with the entry before it; a bar that reached both its stop loss and its take profit must
-    // exit by the stop loss, so an exit of either kind on such a bar is collected and judged.
-    const bars = new Map((await closedBarsSince(window.from)).map(([at, open, high, low]) => [at, { open, high, low }]));
+    const bars = barsByTime(await closedBarsSince(window.from));
     await view(room, 'Orders and trades');
     rows = await room
       .getByTestId('quant-bar-trade')
       .evaluateAll((els) =>
         els.map((el) => ({ ts: el.dataset.ts, side: el.dataset.side, cells: [...el.querySelectorAll('td')].map((td) => td.textContent) })),
       );
-    both = [];
-    for (let i = 1; i < rows.length; i++) {
-      const [entry, exit] = [rows[i - 1], rows[i]];
-      if (entry.side !== 'buy' || exit.side !== 'sell' || !['Stop loss', 'Take profit'].includes(exit.cells[2])) continue;
-      const bar = bars.get(Date.parse(exit.ts));
-      if (!bar) continue;
-      const entered = Number(entry.cells[5]);
-      const target = entered * (1 + Number(TARGET) / 100);
-      const stop = entered * (1 - Number(STOP) / 100);
-      if (bar.high >= target && bar.low <= stop) both.push({ exit, stop, bar });
-    }
+    // Each exit is paired with the entry before it; a bar that reached both its stop loss and its take profit must
+    // exit by the stop loss, so an exit of either kind on such a bar is collected and judged.
+    both = exitsOnBothLevelBars(rows, bars, { stopPct: STOP, targetPct: TARGET });
     if (both.length || Date.now() > deadline) break;
   }
   expect(both.length, 'no bar in the window reached both the stop loss and the take profit of an open position').toBeGreaterThan(0);
 
   // The stop filled first: the exit on that bar is the stop loss, at the stop (or the open, had the bar gapped past
   // it), and no take-profit exit shares its bar.
-  for (const { exit, stop, bar } of both) {
+  for (const { exit, fill } of both) {
     expect(exit.cells[2], `the exit at ${exit.ts}, on a bar that reached both levels, was not the stop loss`).toBe('Stop loss');
     const price = Number(exit.cells[5]);
-    expect(price).toBeCloseTo(bar.open <= stop ? bar.open : stop, 6);
+    expect(price).toBeCloseTo(fill, 6);
     expect(rows.filter((r) => r.ts === exit.ts && r.cells[2] === 'Take profit')).toHaveLength(0);
   }
   // The result says the pessimistic rule applied.

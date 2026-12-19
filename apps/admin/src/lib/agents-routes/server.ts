@@ -11,19 +11,12 @@ import {
   AGENTS_ROUTES_WITHDRAW,
 } from '@intafaced/contracts/agents-routes-procedures';
 
-/**
- * The routing table desk's hops (J-agents-20), always as the signed-in founder through svc-edge: svc-agents reads the
- * table and holds every rule of a change (two distinct founders, one pending change per task, applied once with its
- * audit row); identity names the founders by handle. Nothing is cached or kept here.
- */
-
 const parseDesk = parseWith(routeDeskSchema);
 const parseChange = parseWith(routeChangeSchema);
 
 export type RoutesAnswer =
   { readonly kind: 'ok'; readonly data: unknown } | { readonly kind: 'refused'; readonly code: string; readonly status: number };
 
-/** The founders a desk read names: who asked for a change, who confirmed it, and who wrote each audit row. */
 function deskIds(desk: RouteDesk): unknown[] {
   const ids: unknown[] = [];
   for (const route of desk.routes)

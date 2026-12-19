@@ -1,27 +1,26 @@
 import type http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { USER_VENUE_READS, encodeVenueWire, type UserVenueAccount, type VenueIntent } from '@intafaced/venue-contracts';
+import {
+  USER_VENUE_READS,
+  encodeVenueWire,
+  type UserVenueAccount,
+  type UserVenueDescriptor,
+  type VenueIntent,
+} from '@intafaced/venue-contracts';
 import { seedTestVenue, startTestVenueServer } from '@intafaced/venue-sim';
 import { NOT_OFFERED_INTENTS } from './fixtures/not-offered-intents.js';
 import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID } from './http-server.js';
 import { NOT_OFFERED } from './not-offered.js';
 import { HYPERLIQUID_NOT_OFFERED } from './refuses.js';
 import { HL_TESTNET_VENUE_ID, HyperliquidTestnetUserVenue, type FetchLike } from './venue.js';
-
-/**
- * The journeys run on the TEST venue simulator in the beta's venue mode (strict, `realVenue`: tooling/scripts
- * local-test-venue.mjs), while a beta tester's app talks to this adapter. Whatever this adapter refuses, the simulator
- * started that way refuses too, with the same answer, so a journey is never green on something a tester is refused.
- * Both sides are read by what they answer over our HTTP venue protocol, never from a list.
- */
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const OWNER = '0x00000000000000000000000000000000000000a1';
 const account: UserVenueAccount = { venueId: HL_TESTNET_VENUE_ID, owner: OWNER, subAccount: null };
 const signer = { role: 'owner', address: OWNER } as const;
 
-/** Nothing reaches the network: every call this adapter would send is refused here. */
 const offline: FetchLike = async () => ({ ok: false, status: 500, text: async () => 'nothing is sent from these tests' });
-const adapter = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: offline, clock: () => new Date(), timeoutMs: 50 });
+const adapter = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: offline, clock: () => new Date(TEST_NOW_MS), timeoutMs: 50 });
 
 type Answer = readonly [number, unknown];
 
@@ -32,9 +31,8 @@ const askAdapter = (path: string, body: Record<string, unknown>): Promise<Answer
     { method: 'POST', path, rawBody: JSON.stringify(encodeVenueWire(body)) },
   );
 
-let sim: { server: http.Server; url: string; displayName: string; venueId: string };
+let sim: { server: http.Server; url: string; displayName: string; venueId: string; venue: UserVenueDescriptor };
 
-/** The simulator as the stack starts the first venue in strict real-venue mode (local-test-venue.mjs `serveTestVenue`). */
 beforeAll(async () => {
   const started = await startTestVenueServer({
     host: '127.0.0.1',
@@ -43,11 +41,15 @@ beforeAll(async () => {
     ordersPerAction: 10,
     scheduledCancelMinLeadMs: 5_000,
     realVenue: HYPERLIQUID_NOT_OFFERED,
-    // The request-weight cap is the venue's rate, not an offer: this test asks every read once in a moment.
     weightBudgetPerMinute: null,
   });
-  sim = { server: started.server, url: started.url, displayName: started.sim.venue.displayName, venueId: started.sim.venue.id };
-  // The stack seeds it next (TEST makers, their margin and ladders): the venue's own TEST setup, which no refusal stops.
+  sim = {
+    server: started.server,
+    url: started.url,
+    displayName: started.sim.venue.displayName,
+    venueId: started.sim.venue.id,
+    venue: started.sim.venue,
+  };
   await seedTestVenue(started.sim);
 });
 afterAll(async () => {
@@ -63,7 +65,6 @@ async function askSim(path: string, body: Record<string, unknown>): Promise<Answ
   return [res.status, await res.json()];
 }
 
-/** The read's name when the answer is "this venue does not offer it", else null. */
 function lacked([status, body]: Answer, name: string): boolean {
   if (status !== 422 || body === null || typeof body !== 'object' || !('refusal' in body)) return false;
   const refusal = body.refusal as { code?: unknown; detail?: unknown };
@@ -92,7 +93,6 @@ describe('the simulator in the beta venue mode refuses what this adapter refuses
         ]);
       }
     }
-    // The adapter lacks some reads today: a test that found none would prove nothing.
     expect(adapterLacks.length).toBeGreaterThan(0);
     expect(
       simLacks,

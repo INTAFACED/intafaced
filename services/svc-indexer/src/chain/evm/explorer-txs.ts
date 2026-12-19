@@ -4,12 +4,6 @@ import type { ChainTx, ChainTxLog } from '../source.js';
 import { isTraceRefused, storableReason, TRACE_NOT_READ, traceReason } from './revert-reason.js';
 import type { LiveTx } from '../../explorer/tx.js';
 
-/**
- * D-explorer-02 reads. Receipts and bodies come from the node that mined the
- * block. A listed hash the node will not return fails the whole block: a
- * partial transaction list is not stored.
- */
-
 function isNotFound(err: unknown): boolean {
   const name = err instanceof Error ? err.name : '';
   return name === 'TransactionNotFoundError' || name === 'TransactionReceiptNotFoundError';
@@ -138,7 +132,6 @@ export async function readBlockTransactions(
   return out;
 }
 
-/** Mempool or already-mined. `null` is "the node has never heard of this hash", not a transport failure. */
 export async function lookupExplorerTx(client: PublicClient, hash: string, rpcUrl: string): Promise<LiveTx | null> {
   const id = hash.toLowerCase() as Hex;
   let tx;

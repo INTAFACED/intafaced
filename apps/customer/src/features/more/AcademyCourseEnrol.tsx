@@ -40,20 +40,13 @@ const TRACK_KEYS = { audit: 'trackAudit', certificate: 'trackCertificate' } as c
 
 const closedReasonText = (t: T, reason: AcademyEnrolmentClosedReason) => t(CLOSED_KEYS[reason]);
 
-/**
- * Enrol now on the course page (AC-enrolment-01), signed in. The terms come from the service: tracks with their closed
- * reasons, the start date, seats only when a cap exists. One press sends one request and the button stays off until
- * the stored state has been read again, so the page shows what Academy recorded rather than what was asked.
- */
 export function AcademyCourseEnrol({
   slug,
   source = 'path',
   onSettled,
 }: {
   slug: string;
-  /** A curriculum path, or a course staff made (AC-catalogue-03). */
   source?: 'path' | 'authored';
-  /** Called once an enrol or leave has settled, so the page can read what it opens again. */
   onSettled?: () => void;
 }) {
   const api = useApi();
@@ -67,7 +60,6 @@ export function AcademyCourseEnrol({
     `course-enrolment:${source}:${slug}`,
   );
   const [sending, setSending] = useState(false);
-  // A second press before React re-renders still finds the first one in flight: one press, one request.
   const inFlight = useRef(false);
   const [refusal, setRefusal] = useState<{ kind: 'enrol' | 'leave'; failure: Failure } | null>(null);
   const send = async (kind: 'enrol' | 'leave', request: () => Promise<ApiResult<unknown>>) => {
@@ -84,7 +76,6 @@ export function AcademyCourseEnrol({
       inFlight.current = false;
       setSending(false);
       terms.reload();
-      // Only a stored change changes what the page opens; a refusal keeps its reason on screen.
       if (settled) onSettled?.();
     }
   };
@@ -92,7 +83,6 @@ export function AcademyCourseEnrol({
     send('enrol', () =>
       authored ? api.call(ACADEMY_ENROL_AUTHORED_COURSE, { slug, track }) : api.call(ACADEMY_ENROL_COURSE, { slug, track }),
     );
-  // The business key of this leave is the enrolment it ends: a resend after a lost reply is the same leave, never a second.
   const leave = (enrolledAt: string) =>
     send('leave', () =>
       authored
@@ -108,7 +98,6 @@ export function AcademyCourseEnrol({
   if (terms.resource.status === 'failed')
     return (
       <>
-        {/* A refused enrolment keeps its own reason even when the read after it fails too. */}
         {refusal && <AcademyRefusal failure={refusal.failure} />}
         <AcademyRefusal failure={terms.resource.failure} retry={terms.reload} />
       </>
@@ -125,8 +114,7 @@ export function AcademyCourseEnrol({
   );
 }
 
-/** The enrol block as data says it. Pure: state arrives as props. */
-export function CourseEnrolView({
+function CourseEnrolView({
   terms,
   sending,
   refusal,
@@ -139,11 +127,6 @@ export function CourseEnrolView({
   refusal: { kind: 'enrol' | 'leave'; failure: Failure } | null;
   onEnrol: (track: AcademyEnrolmentTrack) => void;
   onLeave: (enrolledAt: string) => void;
-  /**
-   * A course staff made (J-academy-07 #1): a track closed only because no price is set can still be chosen, and Enrol
-   * then refuses with "price not set" beside it, so the refusal is seen where the person presses. A track closed for
-   * any other reason (payments switched off, J-academy-11 #10) stays disabled with its reason.
-   */
   selectClosed?: boolean;
 }) {
   const { t, Copy } = copy.useCopy();
@@ -151,7 +134,6 @@ export function CourseEnrolView({
   const openTracks = terms.tracks.filter((row) => row.closed === null);
   const [confirmingLeave, setConfirmingLeave] = useState(false);
   const [picked, setPicked] = useState<AcademyEnrolmentTrack | null>(null);
-  // A track that has closed since it was picked is no longer the choice; the first open one is.
   const choosable = (row: { closed: string | null }) => row.closed === null || (selectClosed && row.closed === 'no_price');
   const pickedClosed = selectClosed ? (terms.tracks.find((row) => row.track === picked && row.closed === 'no_price') ?? null) : null;
   const chosen = pickedClosed?.track ?? openTracks.find((row) => row.track === picked)?.track ?? openTracks[0]?.track ?? null;
@@ -235,7 +217,6 @@ export function CourseEnrolView({
         </>
       ) : (
         <>
-          {/* A closed course says why once, next to the disabled Enrol now. */}
           <fieldset className="lt-stack">
             <legend>
               <Copy k="enrolTracks" />
@@ -276,7 +257,6 @@ export function CourseEnrolView({
           </GuardedButton>
         </>
       )}
-      {/* A lost reply whose change was stored reads back as done: the stored state wins over the failed send. */}
       {refusal && (refusal.kind === 'enrol') === !enrolled && <AcademyRefusal failure={refusal.failure} />}
     </div>
   );

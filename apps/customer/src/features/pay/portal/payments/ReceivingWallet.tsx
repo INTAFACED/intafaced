@@ -12,16 +12,8 @@ import { Gate, Section } from '../volt/parts';
 import { useMayChangeLook } from './CheckoutLook';
 import { walletCopy as c } from './wallet-copy';
 
-/**
- * `/pay/checkout`: where the crypto customers pay at checkout goes (J-merchant-04, launch money model). The business gives
- * its own wallet's public key; svc-pay derives a fresh address of that wallet for each payment, so the money never passes
- * through INTAFACED. The first address is shown so the owner can check it against their wallet. A private key is refused
- * by the service before anything is stored. Saving or changing requires a fresh confirmation bound to the new key;
- * changing an existing wallet waits out the hold while the owner can cancel it.
- */
 export function ReceivingWallet({ portal, merchantId, id }: { portal: PortalApi; merchantId: string; id?: string }) {
   const { resource, reload } = useResource((s) => portal.receivingWallet(s), 'portal:receiving-wallet');
-  // Kept here, not in the form: a save reloads the wallet and draws a fresh form, and its answer must stay on screen.
   const [note, setNote] = useState<Note | null>(null);
   return (
     <Section id={id} title={c.t('title')} description={c.t('purpose')}>
@@ -74,8 +66,6 @@ function WalletForm({
     setBusy(true);
     setNote(null);
     try {
-      // The request id comes from what is saved and the version it is saved over: sending the same save again after a
-      // lost answer is the same request, and the service answers with the wallet it already saved.
       const requestId = await imageRequestId(new Blob([JSON.stringify({ expectedVersion: wallet.version, key: typed })]));
       let stepUpApprovalId: string | undefined;
       if (!/^[xyzt]prv/i.test(typed)) {

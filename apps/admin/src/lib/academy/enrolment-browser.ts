@@ -1,4 +1,3 @@
-/** Browser hop for staff enrolment, course email and learner exports (J-academy-15). Same-origin BFF only. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { EnrolmentReply } from './enrolment-model';
 import { isRecord } from '@intafaced/contracts/guards';
@@ -14,7 +13,6 @@ export async function fetchView<T>(query: string): Promise<T | null> {
   }
 }
 
-/** One change. A dropped connection is an unknown outcome: the page reads again and never repeats the change on its own. */
 export async function postEnrolment(body: Record<string, unknown>): Promise<EnrolmentReply> {
   let headers: Record<string, string>;
   try {

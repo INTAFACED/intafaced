@@ -4,7 +4,6 @@ import { safeReturnTo } from './navigation';
 import { useReturnLocation, currentReturnLocation } from './location';
 import { appCopy } from './app-copy';
 
-/** The sign-in link that brings the visitor back to `returnTo`, or to the address they were on. */
 function RoomSignIn({ children, returnTo }: { children: ReactNode; returnTo?: string }) {
   const current = useReturnLocation();
   return (
@@ -12,7 +11,6 @@ function RoomSignIn({ children, returnTo }: { children: ReactNode; returnTo?: st
       className="lt-button lt-button-primary"
       href={`/login?redirect=${encodeURIComponent(safeReturnTo(returnTo ?? current))}`}
       onClick={(event) => {
-        // Native hashchange is queued; capture again at link activation.
         event.currentTarget.href = `/login?redirect=${encodeURIComponent(safeReturnTo(returnTo ?? currentReturnLocation()))}`;
       }}
     >
@@ -21,7 +19,6 @@ function RoomSignIn({ children, returnTo }: { children: ReactNode; returnTo?: st
   );
 }
 
-/** The one sign-in panel a signed-out visitor sees wherever a room, or a part of a public room, needs an account. */
 export function SignInPanel({ children, returnTo }: { children?: ReactNode; returnTo?: string }) {
   const { t } = appCopy.useCopy();
   return (
@@ -31,7 +28,6 @@ export function SignInPanel({ children, returnTo }: { children?: ReactNode; retu
   );
 }
 
-/** The boot refresh did not answer: the cookie is untouched, so offer Retry instead of pretending the person is signed out. */
 export function SessionRetryPanel({ retry }: { retry: () => void }) {
   const { t } = appCopy.useCopy();
   return (

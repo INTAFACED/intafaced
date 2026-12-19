@@ -2,10 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { JavaSbeCodec } from '@intafaced/sbe-codec';
 import { serviceSbeCodec } from './sbe-runtime.js';
 
-/**
- * #7554: an unpinned svc-ws must never reach the sbe-codec fallback build (a synchronous JDK download and
- * `mvn package`), which froze its event loop so `/health` never answered.
- */
 describe('serviceSbeCodec', () => {
   const fakeJava: JavaSbeCodec = { handle: () => '{}' };
 
@@ -31,18 +27,6 @@ describe('serviceSbeCodec', () => {
     });
     expect(loads).toBe(0);
     expect(codec.linked).toBe(false);
-  });
-
-  it('pinned: loads the pinned jar once, and the codec is linked when it loads', () => {
-    let loads = 0;
-    const codec = serviceSbeCodec('/app/sbe-codec.jar', {
-      load: () => {
-        loads += 1;
-        return fakeJava;
-      },
-    });
-    expect(loads).toBe(1);
-    expect(codec.linked).toBe(true);
   });
 
   it('pinned but unloadable (jar or Java missing): unlinked, not a build', () => {

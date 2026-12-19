@@ -4,7 +4,6 @@ import { RecordStamp } from './actions';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined }) }));
 
-// The record-stamp section's own heading and its request form's heading must not read the same words twice in a row.
 describe('record a stamp: one heading, not two of the same words', () => {
   it('the request form names what it asks for, not the section title again', () => {
     const html = renderToStaticMarkup(<RecordStamp userId="TEST-founder" />);

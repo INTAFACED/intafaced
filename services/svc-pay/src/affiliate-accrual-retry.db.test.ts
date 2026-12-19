@@ -1,8 +1,3 @@
-/**
- * Durable affiliate commission accrual for pay settlements:
- * when svc-identity is down / 5xx / times out right after a settlement posts, the settlement stays posted
- * (never unwound) and the owed accrual is held durably in Postgres for the retry sweep to accrue exactly once.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -122,8 +117,8 @@ describe('pay settlement durable affiliate accrual and retry', () => {
       merchantId: m.id,
       window: windowLabel,
       assetId: 'USDT',
-      from: new Date(Date.now() - 24 * 3600_000),
-      to: new Date(Date.now() + 24 * 3600_000),
+      from: new Date(0),
+      to: new Date('2099-01-01T00:00:00Z'),
     });
     return { merchant: m, settlement };
   }
@@ -133,7 +128,6 @@ describe('pay settlement durable affiliate accrual and retry', () => {
     const { merchant, settlement } = await settleOneCardPayment(250, '2026-12-02');
     const feeEventId = `pay.settle:${settlement.id}`;
 
-    // Settlement stays posted and balanced even though identity failed.
     expect(settlement.status).toBe('posted');
     expect(await proceedsOf(merchant.id)).toBe('97.5');
     expect(await feesOf()).toBe('2.5');
@@ -141,7 +135,6 @@ describe('pay settlement durable affiliate accrual and retry', () => {
     expect(accrued).toEqual([]);
     expect(paid).toEqual([]);
 
-    // Identity is back up: retry sweep accrues it once and then pays out.
     const sweepAccruals = Reflect.get(pay, 'sweepAffiliateAccruals') as
       ((limit?: number) => Promise<{ accrued: number; handed: string[]; failures: unknown[] }>) | undefined;
     if (typeof sweepAccruals === 'function') {

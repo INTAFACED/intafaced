@@ -7,11 +7,6 @@ import type { LifecycleRow } from '@/lib/trade-ops/reads';
 import { ReadProblem } from './blocker-panel';
 import { LifecycleBadge } from './markets-lifecycle-badge';
 
-/**
- * The market's lifecycle snapshot from the lifecycle authority: state, why, since when, the last good state, what is
- * allowed and the transition id. If the authority refuses (for example trade.lifecycle_authority_unavailable) the
- * refusal is shown here, in this panel only, with its own code.
- */
 export function LifecyclePanel({ lifecycle }: { lifecycle: Outcome<LifecycleRow> }) {
   if (lifecycle.kind !== 'ok') return <ReadProblem outcome={lifecycle} title="Lifecycle state could not be read" />;
   const l = lifecycle.data;

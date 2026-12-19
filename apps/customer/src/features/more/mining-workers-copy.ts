@@ -1,6 +1,4 @@
 import { defineCopy } from '../../shared/i18n';
-// The worker roster's filter and paging, and the account's own minimum difficulty for one of its rigs. Every number shown
-// is the pool's stored value; a default the owner has not published says so.
 const en = {
   filterWorkers: 'Filter workers',
   filterHint: 'Part of a worker name. Letters, digits, dash and underscore.',
@@ -36,8 +34,7 @@ const en = {
   modeChangeInWindow: 'Mode not changed: this rig has shares in a window that is still open.',
   modeNote: 'A solo rig’s shares stay out of the pooled split.',
   powTitle: 'Proof of work',
-  powPublished:
-    'TEST testnet proof of work: {n}×{n} matrix multiplication, at least {bits} leading zero bits. Testnet shares earn no credit.',
+  powPublished: 'Sandbox proof of work: {n}×{n} matrix multiplication, at least {bits} leading zero bits. Testnet shares earn no credit.',
   powUnset: 'The pool has no published proof-of-work parameters, so it checks no work.',
   powNote: 'This is the pool’s reference check of each share. It is not the token’s live proof of work, and it is not audited.',
   soloCredit: 'Solo credit is refused: the pool has no published reward source.',
@@ -78,7 +75,7 @@ const es = {
   modeNote: 'Los shares de un equipo en solo quedan fuera del reparto del pool.',
   powTitle: 'Prueba de trabajo',
   powPublished:
-    'Prueba de trabajo de testnet TEST: multiplicación de matrices {n}×{n}, al menos {bits} bits iniciales a cero. Los shares de testnet no generan crédito.',
+    'Prueba de trabajo de testnet: multiplicación de matrices {n}×{n}, al menos {bits} bits iniciales a cero. Los shares de testnet no generan crédito.',
   powUnset: 'El pool no tiene parámetros de prueba de trabajo publicados, así que no comprueba ningún trabajo.',
   powNote: 'Es la comprobación de referencia del pool para cada share. No es la prueba de trabajo real del token y no está auditada.',
   soloCredit: 'El crédito en solo se rechaza: el pool no tiene una fuente de recompensas publicada.',
@@ -119,7 +116,7 @@ const fr = {
   modeNote: 'Les shares d’un rig en solo restent hors du partage du pool.',
   powTitle: 'Preuve de travail',
   powPublished:
-    'Preuve de travail testnet TEST : multiplication de matrices {n}×{n}, au moins {bits} bits de tête à zéro. Les shares testnet ne donnent aucun crédit.',
+    'Preuve de travail testnet : multiplication de matrices {n}×{n}, au moins {bits} bits de tête à zéro. Les shares testnet ne donnent aucun crédit.',
   powUnset: 'Le pool n’a pas de paramètres de preuve de travail publiés, il ne vérifie donc aucun travail.',
   powNote:
     'C’est la vérification de référence du pool pour chaque share. Ce n’est pas la preuve de travail réelle du token, et elle n’est pas auditée.',

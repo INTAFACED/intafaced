@@ -1,10 +1,8 @@
 // @vitest-environment happy-dom
-// A venue that publishes no insurance fund, auto-deleveraging rules, deleveragings, public alerts, liquidations or
-// sub-accounts answers `trade.venue.not_offered`. The positions room reads each as "not published by this venue", never as
-// a read that failed, and never shows the venue's own code name (insuranceFund, adlRules, liquidationAlerts).
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { TestVenueProvider } from '../venue/venue.testkit';
 import { LiquidationAftermath } from './LiquidationPanels';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -17,17 +15,12 @@ const refused = (what: string) => ({
   message: `TEST venue (testnet) does not offer ${what}`,
 });
 
-vi.mock('../venue/VenueKit', async (original) => ({
-  ...(await original<typeof import('../venue/VenueKit')>()),
-  useVenueApi: () =>
-    new Proxy(
-      {},
-      {
-        get: (_t, name) => async () => refused(String(name)),
-      },
-    ),
-  useEventTime: () => (at: string) => at,
-}));
+const venueApi = new Proxy(
+  {},
+  {
+    get: (_t, name) => (typeof name === 'string' && name !== 'then' ? async () => refused(name) : undefined),
+  },
+);
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 let host: HTMLDivElement;
@@ -48,7 +41,13 @@ async function settle() {
 
 describe('the positions room with a venue that publishes none of its liquidation aftermath (#13863)', () => {
   it('reads each as not published by this venue, with no read failure and no code name', async () => {
-    act(() => root.render(<LiquidationAftermath owner={OWNER} venues={[{ id: 'hyperliquid-testnet', name: 'TEST venue (testnet)' }]} />));
+    act(() =>
+      root.render(
+        <TestVenueProvider api={venueApi}>
+          <LiquidationAftermath owner={OWNER} venues={[{ id: 'hyperliquid-testnet', name: 'TEST venue (testnet)' }]} />
+        </TestVenueProvider>,
+      ),
+    );
     await settle();
     const text = host.textContent ?? '';
     for (const code of ['insuranceFund', 'adlRules', 'deleverages', 'liquidationAlerts', 'liquidations']) expect(text).not.toContain(code);

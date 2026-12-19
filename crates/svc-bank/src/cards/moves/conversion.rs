@@ -1,12 +1,3 @@
-//! Just-in-time conversion (§18), the quotation and only the quotation (`conversion.ts`). It moves no value: it decides
-//! how many units of the card's FUNDING asset one purchase in its SETTLEMENT asset costs, from a rate quoted once at the
-//! authorisation and frozen beside the decision. Capture and reversal read that rate and never ask again: a second
-//! quote would settle a different number of funding units than were held.
-//!
-//! There is no rate source of this platform's own. The rate is the loan book's port (`PriceSource`, svc-trade's ticker
-//! in the binary): a card whose settlement asset differs from its funding asset refuses `bank.mark_missing` when no
-//! rate can be got, and `bank.mark_unusable` on a rate that fails the seizure bar.
-
 use postgres::GenericClient;
 use service_kit::money::{Amount, Rounding, format_amount, mul_div};
 use service_kit::time::Instant;
@@ -18,13 +9,11 @@ use crate::spaces::space::pg;
 
 const ONE: Amount = Amount::whole(1);
 
-/// `CardConversionPolicy`: the loan book's `MarkPolicy` and how far back a previous rate still arms the breaker.
 pub struct Policy {
     pub mark: MarkPolicy,
     pub deviation_lookback_seconds: i64,
 }
 
-/// `DEFAULT_CARD_CONVERSION_POLICY`: the seizure bar, both ages a minute, `last` refused, a 20% breaker armed for an hour.
 pub fn default_policy() -> Policy {
     Policy {
         mark: MarkPolicy {
@@ -37,7 +26,6 @@ pub fn default_policy() -> Policy {
     }
 }
 
-/// `ConversionQuote`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Quote {
     pub settlement_asset_id: String,
@@ -49,8 +37,6 @@ pub struct Quote {
     pub rate_as_of: Instant,
 }
 
-/// `fundingFor`: how many funding units a settlement amount costs, rounded UP so the rail is never a unit short, and
-/// monotonic in the settlement amount so a partial capture never converts to more than the hold.
 pub fn funding_for(settlement_amount: Amount, rate: Amount) -> Result<Amount, Refusal> {
     if rate <= Amount::ZERO {
         return Err(refuse(
@@ -64,13 +50,11 @@ pub fn funding_for(settlement_amount: Amount, rate: Amount) -> Result<Amount, Re
     Ok(mul_div(settlement_amount, ONE, rate, Rounding::Ceil))
 }
 
-/// `PreviousRate`.
 pub struct Previous {
     pub rate: Amount,
     pub accepted_at: Instant,
 }
 
-/// `quoteConversion`: quote a card spend, or refuse by name. A rate that cannot be got is not a decline: nobody decided.
 pub fn quote(
     rates: &dyn PriceSource,
     funding_asset_id: &str,
@@ -89,7 +73,6 @@ pub fn quote(
             ),
         ));
     };
-    // Only a previous rate recent enough to mean anything arms the breaker (`(now - acceptedAt) / 1000 <= lookback`).
     let previous_rate = previous
         .filter(|p| {
             i128::from(now.0 - p.accepted_at.0)
@@ -117,8 +100,6 @@ pub fn quote(
     })
 }
 
-/// `lastAcceptedRate`: the last rate this card converted at, declines included (their rate passed the same gate), and
-/// never the partner's own rate.
 pub fn last_accepted_rate(
     c: &mut impl GenericClient,
     card_id: &str,
@@ -155,7 +136,6 @@ mod tests {
         parse_amount(s).unwrap()
     }
 
-    /// One mark, fixed, for `quote`.
     struct One(Option<QuotedMark>);
 
     impl PriceSource for One {

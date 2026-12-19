@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -29,8 +29,19 @@ import { followResultFigure, QUOTE_ASSET_UNSET, TRADE_MARK_UNAVAILABLE, type Fol
 import { MemoryCopyFollowStore } from './follow-store.js';
 import { InMemoryVenueFollowStore, VenueCopy, type VenueMirrorRow } from './venue-copy.js';
 
-// Venue copy-follows read the follower's copied venue fills and marks for copy.result and loss limits,
-// pause when maxLoss is reached, and fail closed with a named reason when venue reads fail.
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+let testNowMs = TEST_NOW_MS;
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(testNowMs);
+});
+beforeEach(() => {
+  testNowMs += 60_000;
+  vi.setSystemTime(testNowMs);
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const LEADER = '11111111-1111-4111-8111-11111111bb01';
@@ -44,7 +55,7 @@ const principal = (userId: string) =>
     scopes: ['trade:read', 'trade:write'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 600_000),
+    expiresAt: new Date(testNowMs + 600_000),
   }) as Principal;
 
 const leaderKey = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue copy result leader')));
@@ -154,7 +165,7 @@ describe('venue copy-follow result and loss limit (#12637)', { timeout: 120_000 
       slippageCapBps: null,
       closeSlippageBps: 1000,
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
-      now: () => new Date(),
+      now: () => new Date(testNowMs),
     });
     accountStore = new InMemoryAgentAccountStore();
     accounts = new AgentAccounts({
@@ -163,7 +174,7 @@ describe('venue copy-follow result and loss limit (#12637)', { timeout: 120_000 
       stepUp,
       values: VALUES,
       freeze: new MemoryFreezeRead(),
-      now: () => new Date(),
+      now: () => new Date(testNowMs),
     });
     orders = new AgentOrders({
       door,
@@ -173,7 +184,7 @@ describe('venue copy-follow result and loss limit (#12637)', { timeout: 120_000 
       stepUp,
       values: VALUES,
       freeze: new MemoryFreezeRead(),
-      now: () => new Date(),
+      now: () => new Date(testNowMs),
     });
     copyStore = new MemoryCopyFollowStore();
     const mirrorsByFollow = new Map<string, VenueMirrorRow[]>();
@@ -223,7 +234,7 @@ describe('venue copy-follow result and loss limit (#12637)', { timeout: 120_000 
             symbol: input.symbol ?? input.marketId ?? '',
             side: input.side,
             qty: input.qty,
-            placedAt: new Date(),
+            placedAt: new Date(testNowMs),
           });
           mirrorsByFollow.set(input.followId, list);
         }
@@ -277,13 +288,11 @@ describe('venue copy-follow result and loss limit (#12637)', { timeout: 120_000 
   it('shows unrealised venue loss in copy.result and pauses the follow when maxLoss is exceeded instead of mirroring the next fill', async () => {
     const followId = await startFollow('50');
 
-    // Leader buys 0.01 BTC around 60,000 USDC (~600 USDC notional).
     await leaderBuys('0.01', '60500', 1);
     expect(await copy.runMirrorSweep()).toEqual({ placed: 1, refused: 0, failed: 0 });
     const fillsAfterFirst = await subFills();
     expect(fillsAfterFirst.length).toBeGreaterThan(0);
 
-    // Move BTC-USDC down to 40,000 USDC: the copied 0.01 BTC loses ~200 USDC (> maxLoss 50 USDC).
     await moveTestLadder(sim, 'BTC-USDC', a('40000'));
     const book = (await sim.book('BTC-USDC', 1)).value;
     const mid = (book.bids[0]!.price + book.asks[0]!.price) / 2n;
@@ -297,7 +306,6 @@ describe('venue copy-follow result and loss limit (#12637)', { timeout: 120_000 
     expect(usdc!.unrealisedPnl).not.toBeNull();
     expect(parseAmount(usdc!.unrealisedPnl!)).toBeLessThan(a('-150'));
 
-    // Exact weighted-average cost check against the follower's actual venue fills and venue book mid.
     let qty = 0n;
     let cost = 0n;
     for (const f of fillsAfterFirst) {
@@ -308,14 +316,12 @@ describe('venue copy-follow result and loss limit (#12637)', { timeout: 120_000 
     const expectedUnrealised = mul(subAmount(mid, div(cost, qty, 'half-up')), qty, 'half-up');
     expect(usdc!.unrealisedPnl).toBe(formatAmount(expectedUnrealised));
 
-    // Next leader fill must NOT be mirrored, and the follow must pause.
     await leaderBuys('0.002', '40500', 2);
     expect(await copy.runMirrorSweep()).toEqual({ placed: 0, refused: 1, failed: 0 });
     expect(await subFills()).toHaveLength(fillsAfterFirst.length);
     const [listed] = await copy.listMyFollows(principal(FOLLOWER), 10);
     expect(listed?.relationshipState).toBe('PAUSED');
 
-    // Even if the market rallies back later, the paused follow does not resume copying on its own.
     await moveTestLadder(sim, 'BTC-USDC', a('60000'));
     await leaderBuys('0.002', '60500', 3);
     expect(await copy.runMirrorSweep()).toEqual({ placed: 0, refused: 0, failed: 0 });
@@ -328,15 +334,12 @@ describe('venue copy-follow result and loss limit (#12637)', { timeout: 120_000 
     await leaderBuys('0.01', '60500', 1);
     expect(await copy.runMirrorSweep()).toEqual({ placed: 1, refused: 0, failed: 0 });
 
-    // Price drops to 40,000 and follower closes the copied position at a ~200 USDC loss.
     await moveTestLadder(sim, 'BTC-USDC', a('40000'));
     const { positions } = await copy.copiedPositions(principal(FOLLOWER), { followId });
     expect(positions).toHaveLength(1);
     await copy.closePosition(principal(FOLLOWER), { followId, positionId: positions[0]!.positionId });
     const fillsAfterClose = await subFills();
 
-    // Price rebounds to 65,000: the closed 0.0099 BTC locks in ~-200 USDC realised loss (only sub-lot base dust
-    // from the buy's base-asset fee remains open), so the follow still triggers maxLoss and pauses.
     await moveTestLadder(sim, 'BTC-USDC', a('65000'));
     const res = await copy.result(principal(FOLLOWER), followId);
     const usdc = res.assets.find((asset) => asset.quoteAsset === 'USDC');
@@ -362,7 +365,6 @@ describe('venue copy-follow result and loss limit (#12637)', { timeout: 120_000 
     expect(await copy.runMirrorSweep()).toEqual({ placed: 1, refused: 0, failed: 0 });
     const fillsAfterFirst = await subFills();
 
-    // 1. Missing bid on the venue book -> unrealisedPnl is null with trade.mark_unavailable; next fill is refused.
     await pullTestLadder(sim, 'BTC-USDC', 'bid');
     const noMark = await copy.result(principal(FOLLOWER), followId);
     const usdc = noMark.assets.find((asset) => asset.quoteAsset === 'USDC');
@@ -374,7 +376,6 @@ describe('venue copy-follow result and loss limit (#12637)', { timeout: 120_000 
     expect(await copy.runMirrorSweep()).toEqual({ placed: 0, refused: 1, failed: 0 });
     expect(await subFills()).toHaveLength(fillsAfterFirst.length);
 
-    // 2. Venue fills/markets read fails -> named reason, never 0, and next fill is refused.
     await moveTestLadder(sim, 'BTC-USDC', a('60000'));
     await leaderBuys('0.002', '60500', 3);
     failVenueRead = true;
@@ -385,7 +386,6 @@ describe('venue copy-follow result and loss limit (#12637)', { timeout: 120_000 
     expect(failedRead.unrealisedPnlReason).toBe('trade.venue_result_unavailable');
     expect(followResultFigure(failedRead)).toEqual({ figure: null, missing: 'trade.venue_result_unavailable' });
 
-    // 3. Direct followResultFigure invariant: non-empty activity with no assets never returns 0.
     const noAssets: FollowResult = {
       followId,
       mirroredOrders: 1,
@@ -412,7 +412,6 @@ describe('venue copy-follow result and loss limit (#12637)', { timeout: 120_000 
     expect(first?.status).toBe('filled');
     const fillsAfterFirst = await subFills();
 
-    // The one copy has filled on the venue, so nothing is open: the leader's next trade is copied.
     await leaderBuys('0.002', '60500', 2);
     expect(await copy.runMirrorSweep()).toEqual({ placed: 1, refused: 0, failed: 0 });
     expect((await subFills()).length).toBeGreaterThan(fillsAfterFirst.length);
@@ -424,7 +423,6 @@ describe('venue copy-follow result and loss limit (#12637)', { timeout: 120_000 
     await leaderBuys('0.01', '60500', 1);
     expect(await copy.runMirrorSweep()).toEqual({ placed: 1, refused: 0, failed: 0 });
 
-    // The leader buys again, then the market moves up before the sweep: the copy rests on the venue, unfilled.
     await leaderBuys('0.002', '60500', 2);
     await moveTestLadder(sim, 'BTC-USDC', a('70000'));
     expect(await copy.runMirrorSweep()).toEqual({ placed: 1, refused: 0, failed: 0 });
@@ -432,11 +430,9 @@ describe('venue copy-follow result and loss limit (#12637)', { timeout: 120_000 
     expect(resting?.side).toBe('buy');
     expect(resting?.status).toBe('open');
 
-    // One copy open, limit 1: a new buy is held.
     await leaderBuys('0.001', '70500', 3);
     expect(await copy.runMirrorSweep()).toEqual({ placed: 0, refused: 1, failed: 0 });
 
-    // The leader sells: a copied sell only closes what is copied, so the full limit never holds it.
     const before = (await subFills()).length;
     await leaderTrades('sell', '0.005', '69000', 4);
     expect(await copy.runMirrorSweep()).toEqual({ placed: 1, refused: 0, failed: 0 });

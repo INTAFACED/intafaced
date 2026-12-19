@@ -34,10 +34,8 @@ const registrationResponse = z.object({
   ...stepUpFields,
 });
 
-/**
- * Top-level enroll (not nested under webauthn) so mergeRouters cannot replace
- * webauthn.registerVerify. identity:write. RP id/origin required. No invented secret.
- */
+const inlineSchema1 = z.object({ credentialId: z.string() });
+
 export function createEnrollPasskeyRouter(
   sql: Sql,
   rp: PasskeyRp,
@@ -78,7 +76,7 @@ export function createEnrollPasskeyRouter(
       }),
     enrollPasskey: scopedProcedure('identity:write')
       .input(registrationResponse)
-      .output(z.object({ credentialId: z.string() }))
+      .output(inlineSchema1)
       .mutation(async ({ ctx, input }) => {
         try {
           const actor = await gateAddFactor({

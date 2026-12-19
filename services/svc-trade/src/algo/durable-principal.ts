@@ -1,16 +1,3 @@
-/**
- * Durable algo place grant — the caller presented these claims at createTwap
- * (TWAP / VWAP / POV share that door).
- *
- * Persisted claims (scopes / session / tier) reconstruct the original credential
- * provenance after restart, never a JWT or secret. The owned strategy admission
- * binds this provenance to an identity grant. Every fresh child still requires
- * its own live identity decision and local trading admission; these claims alone
- * cannot authorize new exposure.
- *
- * Missing grant (pre-migration rows) still halt `trade.algo_principal_unavailable`.
- * Never mint a principal from userId alone.
- */
 import type { Principal } from '@intafaced/auth';
 import { TradeError } from '../spot/types.js';
 
@@ -39,13 +26,7 @@ export function captureAlgoPlaceGrant(principal: Principal): AlgoPlaceGrant {
   };
 }
 
-export function principalFromAlgoGrant(input: {
-  userId: string;
-  grant: AlgoPlaceGrant;
-  /** Schedule end — grant must not outlive the algo it authorised. */
-  expiresAt: Date;
-  now: Date;
-}): Principal {
+export function principalFromAlgoGrant(input: { userId: string; grant: AlgoPlaceGrant; expiresAt: Date; now: Date }): Principal {
   if (input.now.getTime() >= input.expiresAt.getTime()) {
     throw new TradeError('algo place grant expired with the schedule — refusing to place', 'trade.algo_principal_unavailable');
   }

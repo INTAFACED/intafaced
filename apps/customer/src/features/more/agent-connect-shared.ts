@@ -1,7 +1,3 @@
-/**
- * What the parts of the Connect your assistant room share (AgentConnect.tsx, AgentAccountControls.tsx): a refusal's
- * words and a signing step's name.
- */
 import type { ApiResult } from '../../shared/api';
 import type { agentConnectCopy } from './agent-connect-copy';
 
@@ -21,10 +17,6 @@ const REFUSAL_KEYS = {
 } as const;
 type RefusalKey = keyof typeof REFUSAL_KEYS;
 
-/**
- * A refusal in this room's words when it has some, else the service's own sentence first and its code after it (a
- * cap above the ceiling names the ceiling in svc-trade's own sentence).
- */
 export function refusalText(t: Words, failed: Failed): string {
   const key = `refused.${failed.code ?? ''}`;
   if (failed.code && key in REFUSAL_KEYS) return t(key as RefusalKey);

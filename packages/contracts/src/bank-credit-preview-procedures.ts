@@ -1,20 +1,10 @@
 import { z } from 'zod';
 import { PREVIEW_LABEL, PREVIEW_REFUSAL_CODE } from './preview-refusal.js';
-import { defineProcedure, NO_INPUT } from './procedure.js';
-
-/**
- * svc-bank `creditPreviews.*` (J-bank-12): the overdraft, personal and business term loan, credit bureau, unsecured loan
- * schedule and revolving credit previews, one record per call. No engine exists: every read is a fixed TEST fixture the bank
- * serves, labelled "Preview · sample data", and every engine action answers the typed Preview refusal
- * (`preview.engine_not_built`, HTTP 412). Nothing is stored and nothing reaches the ledger. svc-bank mounts each from here
- * (`loans/credit-previews.ts`) and the customer app calls each by its record (`features/money/credit-previews`).
- */
+import { defineProcedure } from './procedure.js';
 
 export const CREDIT_PREVIEW_LABEL = PREVIEW_LABEL;
-/** The sample currency every figure is written in. TEST, like the figures. */
 export const CREDIT_PREVIEW_CURRENCY = 'EUR' as const;
 
-/** Engine ids for the typed Preview refusal (`<module>.<engine>`), one per missing engine. */
 export const CREDIT_PREVIEW_ENGINES = {
   overdraft: 'bank.overdraft',
   personal_loan: 'bank.personal_loan',
@@ -24,7 +14,6 @@ export const CREDIT_PREVIEW_ENGINES = {
 } as const;
 export type CreditPreviewProduct = keyof typeof CREDIT_PREVIEW_ENGINES;
 
-/** The engine actions each preview page offers. Every one refuses. */
 export const CREDIT_PREVIEW_ACTIONS = {
   overdraft: ['check_eligibility', 'apply', 'change_limit', 'cancel'],
   personal_loan: ['check_eligibility', 'apply'],
@@ -52,7 +41,6 @@ export const creditPreviewOverviewSchema = z
         engine: z.literal(CREDIT_PREVIEW_ENGINES.overdraft),
         limits: z.array(decimal),
         rate: decimal,
-        /** What a month at each sample limit, fully used, costs at the sample rate. */
         monthlyCost: z.array(z.object({ limit: decimal, cost: decimal, test: z.literal(true) }).strict()),
         repaymentWindowMonths: z.number().int().positive(),
         test: z.literal(true),
@@ -88,7 +76,6 @@ export const creditPreviewOverviewSchema = z
   .strict();
 export type CreditPreviewOverview = z.infer<typeof creditPreviewOverviewSchema>;
 
-/** A fixed TEST id the schedule preview sends to the servicing preview doors; no loan with it exists or is looked up. */
 export const SAMPLE_UNSECURED_LOAN_ID = '00000000-0000-4000-8000-000000000012' as const;
 
 export const creditPreviewScheduleSchema = z
@@ -133,7 +120,6 @@ export const creditPreviewActInputSchema = z.discriminatedUnion('product', [
 ]);
 export type CreditPreviewActInput = z.infer<typeof creditPreviewActInputSchema>;
 
-/** The owner's missed-payment policy: blank reads `not_set`, never a default. */
 export const loanMissedPaymentPolicySchema = z.union([
   z.object({ status: z.literal('not_set') }).strict(),
   z
@@ -182,7 +168,7 @@ export const fraudPreviewSchema = z.object({
 });
 export type FraudPreviewView = z.infer<typeof fraudPreviewSchema>;
 
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 const READ = { caller: 'scope', scope: 'bank:read', module: 'bank' } as const;
 const WRITE = { caller: 'scope', scope: 'bank:write', module: 'bank' } as const;
 
@@ -192,10 +178,7 @@ export const BANK_CREDIT_PREVIEWS_OVERVIEW = defineProcedure({
   kind: 'query',
   path: 'creditPreviews.overview',
   access: READ,
-  refusals: {},
-  input: NO_INPUT,
   output: creditPreviewOverviewSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_CREDIT_PREVIEWS_SCHEDULE = defineProcedure({
@@ -204,10 +187,7 @@ export const BANK_CREDIT_PREVIEWS_SCHEDULE = defineProcedure({
   kind: 'query',
   path: 'creditPreviews.schedule',
   access: READ,
-  refusals: {},
-  input: NO_INPUT,
   output: creditPreviewScheduleSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const BANK_CREDIT_PREVIEWS_REVOLVING = defineProcedure({
@@ -216,13 +196,9 @@ export const BANK_CREDIT_PREVIEWS_REVOLVING = defineProcedure({
   kind: 'query',
   path: 'creditPreviews.revolving',
   access: READ,
-  refusals: {},
-  input: NO_INPUT,
   output: creditPreviewRevolvingSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
-/** Every engine action: always the typed Preview refusal, so it never answers. */
 export const BANK_CREDIT_PREVIEWS_ACT = defineProcedure({
   ...base,
   name: 'bank.creditPreviews.act',
@@ -249,13 +225,9 @@ export const BANK_LOANS_MISSED_PAYMENT_POLICY = defineProcedure({
   kind: 'query',
   path: 'loans.missedPaymentPolicy',
   access: READ,
-  refusals: {},
-  input: NO_INPUT,
   output: loanMissedPaymentPolicySchema,
-  samples: [{ verdict: 'accept' }],
 });
 
-/** Preview: change an unsecured loan's repayment date. Always the typed Preview refusal. */
 export const BANK_LOANS_CHANGE_REPAYMENT_DATE = defineProcedure({
   ...base,
   name: 'bank.loans.changeRepaymentDate',
@@ -278,13 +250,9 @@ export const BANK_CREDIT_CARD_PREVIEW = defineProcedure({
   kind: 'query',
   path: 'creditCard.preview',
   access: READ,
-  refusals: {},
-  input: NO_INPUT,
   output: creditCardPreviewSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
-/** Preview: apply for a credit or charge card. Always the typed Preview refusal. */
 export const BANK_CREDIT_CARD_APPLICATION = defineProcedure({
   ...base,
   name: 'bank.creditCard.application',
@@ -300,20 +268,15 @@ export const BANK_CREDIT_CARD_APPLICATION = defineProcedure({
   ],
 });
 
-/** The console's card fraud risk preview: TEST rows only, on the treasury scope (`admin:treasury`), which the console reaches on its treasury transport. */
 export const BANK_OPS_FRAUD_PREVIEW = defineProcedure({
   ...base,
   name: 'bank.ops.fraudPreview',
   kind: 'query',
   path: 'ops.fraudPreview',
   access: { caller: 'scope', scope: 'admin:treasury' },
-  refusals: {},
-  input: NO_INPUT,
   output: fraudPreviewSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
-/** Every record here, for the service's sample test. */
 export const BANK_CREDIT_PREVIEW_PROCEDURES = [
   BANK_CREDIT_PREVIEWS_OVERVIEW,
   BANK_CREDIT_PREVIEWS_SCHEDULE,

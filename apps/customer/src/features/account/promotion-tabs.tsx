@@ -2,7 +2,6 @@ import { Tabs } from '@intafaced/ui/lit/templates';
 import { promotionsCopy as copy } from './promotions-copy';
 
 export type PromotionsView = 'overview' | 'link' | 'records' | 'points' | 'perks';
-/** Each promotion address opens its own section; the bare address and the invitations address show both. */
 export function promotionsViewFor(path: string): PromotionsView {
   const clean = path.split('?')[0]!.replace(/\/+$/, '');
   if (clean === '/uc/promotion/points') return 'points';
@@ -20,7 +19,6 @@ const promotionTabs: ReadonlyArray<{
   { view: 'points', href: '/uc/promotion/points', label: 'tabPoints' },
   { view: 'perks', href: '/uc/promotion/perks', label: 'tabPerks' },
 ];
-/** The promotion rooms' sections, as the kit's room row: links, the open one marked current. */
 export function PromotionTabs({ view }: { view: PromotionsView }) {
   const { t } = copy.useCopy();
   return (

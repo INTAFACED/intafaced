@@ -14,11 +14,6 @@ function deskError(err: unknown): never {
   throw err;
 }
 
-/**
- * `capital.snapshot` (`admin:read`): the monitor, evaluated now. `capital.scenario` (`admin:read`): a counterparty default
- * against a fresh ledger read; it stores nothing. `capital.setThreshold` (`admin:write`): set or clear one asset's minimum
- * under a second founder's approval. No storage refuses `ops.capital.storage_unconfigured`.
- */
 export function createCapitalRouter(desk: CapitalDesk) {
   return router({
     snapshot: mountRecord(

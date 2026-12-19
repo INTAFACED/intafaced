@@ -25,7 +25,6 @@ type Env = Record<string, string | undefined>;
 const REAL = 'q8Vx2mZr7LpT4nBw9KcYh3JdFgA6sUeO1iRtXvNzMoE';
 const schema = baseEnvSchema.merge(s2sEnvSchema);
 
-/** A beta process on TEST networks only: staging's real secrets, testnet chains and endpoints, TEST stand-ins for bank and card. */
 const beta = (extra: Env = {}): Env => ({
   APP_ENV: 'staging',
   [BETA_POSTURE_ENV]: 'test-networks',
@@ -83,7 +82,6 @@ describe('the same posture refuses one planted mainnet, real bank or real card r
     expect(caught).toBeInstanceOf(BetaPostureError);
     expect((caught as BetaPostureError).code).toBe(BETA_POSTURE_REFUSE_CODE);
     expect((caught as Error).message).toContain(key);
-    // The message names the variable, never its value.
     expect((caught as Error).message).not.toContain(Object.values(planted)[0]);
   });
 

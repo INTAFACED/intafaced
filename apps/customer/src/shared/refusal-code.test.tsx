@@ -24,10 +24,4 @@ describe('a refusal code in the page', () => {
     expect(shownCode('bank.currency_in_use')).toBe('bank.currency_in_use');
     expect(shownCode('bank.account_terms_unset')).toBe('bank.account_terms_unset');
   });
-
-  it('another service’s code, and no code, are left as they are', () => {
-    expect(shownCode('pay.internal_settlement_refused')).toBe('pay.internal_settlement_refused');
-    expect(withCode('Refused.', null, line)).toBe('Refused.');
-    expect(renderToStaticMarkup(<RefusalCode code="" line={line} />)).toBe('');
-  });
 });

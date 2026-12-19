@@ -7,6 +7,7 @@ import { DEVICE_KEY, EDGE, ORIGIN, ROOT, journeyState, restartWith, tool } from 
 import { signIn, signUp, verify } from './desk.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
 import { venueBalance, venueRecord } from './venue.mjs';
+import { shownStamp } from './clock.mjs';
 import { STACK_PORTS } from '../../../../tooling/scripts/local-test-facts.mjs';
 
 // J-bank-03, in the running app (docs/roadmap/journeys.json): I turn my balance into money in my bank account, with the
@@ -246,7 +247,7 @@ test(`${J} #1 opens cash out and enters the amount: the partner's quote with its
   await expect(quote).toContainText('1.5 EUR');
   await expect(quote).toContainText('16.5 EUR');
   await expect(quote.getByText('not set')).toHaveCount(0);
-  await expect(page.getByTestId('cash-out-stand-in')).toContainText('TEST price from a stand-in');
+  await expect(page.getByTestId('cash-out-stand-in')).toContainText('Sample price from a stand-in');
   await expect(page.getByTestId('cash-out-blocker')).toHaveCount(0);
   await expect(page.getByTestId('cash-out')).not.toContainText('WEST1234');
   // The bank says the same figures, and that the balance is the partner's.
@@ -284,22 +285,8 @@ test(`${J} #2 chooses a saved destination: one inside its cooling window is refu
   await see(page, '20', NEW);
   const blocker = page.getByTestId('cash-out-blocker');
   // The end time the person reads is the account's own `coolingOffEndsAt`, as the page writes a time in the viewer's zone
-  // (`stamp` in screens/money/time.ts, zone "device": the browser's own, unnamed).
-  const shownEnd = await page.evaluate((iso) => {
-    const at = Date.parse(iso);
-    const year = (ms) => new Intl.DateTimeFormat('en-GB', { year: 'numeric' }).format(ms);
-    const text = new Intl.DateTimeFormat('en-GB', {
-      day: 'numeric',
-      month: 'short',
-      ...(year(at) === year(Date.now()) ? {} : { year: 'numeric' }),
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    })
-      .format(at)
-      .replace(',', '');
-    return `${text.slice(0, text.lastIndexOf(' '))}, ${text.slice(text.lastIndexOf(' ') + 1)}`;
-  }, fresh.coolingOffEndsAt);
+  // (`stamp` in shared/time.ts, zone "device": the browser's own, unnamed).
+  const shownEnd = await shownStamp(page, fresh.coolingOffEndsAt);
   await expect(blocker).toContainText(`This account is new. Money can be sent to it from ${shownEnd}, when its cooling-off ends.`);
   await expect(blocker.locator('[data-code="bank.offramp_cooling_active"]')).toBeAttached();
   await expect(blocker).not.toContainText('bank.offramp_cooling_active');

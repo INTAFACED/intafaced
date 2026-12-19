@@ -2,12 +2,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-/**
- * svc-pay posts to the ledger only through `postPayRecipe` (`ledger-receipt.ts`), which names a recipe on svc-ledger's
- * `postRecipe` door and refuses a receipt that does not match its request. No svc-pay product file calls raw
- * `ledger.post(`. Narrowing: this reads a receiver whose name holds "ledger"; a client held under another name is not
- * caught (and `PayLedger` itself omits `post`, so `tsc` rejects raw posts on it regardless of variable name).
- */
 const SRC = new URL('.', import.meta.url).pathname;
 const BARE_POST = /\b\w*[lL]edger\w*\??\.post\s*\(/;
 

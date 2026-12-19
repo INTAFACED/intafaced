@@ -54,20 +54,20 @@ if (!available) {
 
   describe('identity restore watermark (real Postgres)', () => {
     it('reads a contract-shaped position, stable while nothing is written', async () => {
-      const first = await readIdentityWatermark(db.sql, new Date(), db.schema);
+      const first = await readIdentityWatermark(db.sql, new Date('2026-06-01T00:00:00.000Z'), db.schema);
       expect(restoreWatermarkReadSchema.parse(first).service).toBe('identity');
-      const second = await readIdentityWatermark(db.sql, new Date(), db.schema);
+      const second = await readIdentityWatermark(db.sql, new Date('2026-06-01T00:00:00.000Z'), db.schema);
       expect({ ...second, readAt: '' }).toEqual({ ...first, readAt: '' });
     });
 
     it('moves the position, the digest and lastWriteAt when a row is written, and is back once the write is rolled back', async () => {
-      const before = await readIdentityWatermark(db.sql, new Date(), db.schema);
+      const before = await readIdentityWatermark(db.sql, new Date('2026-06-01T00:00:00.000Z'), db.schema);
       const ROLLBACK = new Error('rollback');
       let inside: Awaited<ReturnType<typeof readIdentityWatermark>> | undefined;
       await db.sql
         .begin(async (tx) => {
           await tx`INSERT INTO users (handle, email, password_hash) VALUES ('wm_user', 'wm@example.com', 'x')`;
-          inside = await readIdentityWatermark(tx as unknown as typeof db.sql, new Date(), db.schema);
+          inside = await readIdentityWatermark(tx as unknown as typeof db.sql, new Date('2026-06-01T00:00:00.000Z'), db.schema);
           throw ROLLBACK;
         })
         .catch((err: unknown) => {
@@ -76,18 +76,19 @@ if (!available) {
       expect(BigInt(inside!.position)).toBeGreaterThan(BigInt(before.position));
       expect(inside!.integrity).not.toBe(before.integrity);
       expect(inside!.lastWriteAt).not.toBeNull();
-      expect(Date.parse(inside!.lastWriteAt!)).toBeLessThanOrEqual(Date.now() + 1000);
-      const after = await readIdentityWatermark(db.sql, new Date(), db.schema);
+      const [dbNow] = await db.sql<Array<{ now: Date }>>`SELECT now() AS now`;
+      expect(Date.parse(inside!.lastWriteAt!)).toBeLessThanOrEqual(dbNow!.now.getTime() + 1000);
+      const after = await readIdentityWatermark(db.sql, new Date('2026-06-01T00:00:00.000Z'), db.schema);
       expect(after.position).toBe(before.position);
       expect(after.integrity).toBe(before.integrity);
     });
 
     it('reads the same lastWriteAt whatever timezone the session runs in', async () => {
       await db.sql`INSERT INTO users (handle, email, password_hash) VALUES ('wm_tz', 'wmtz@example.com', 'x')`;
-      const utc = await readIdentityWatermark(db.sql, new Date(), db.schema);
+      const utc = await readIdentityWatermark(db.sql, new Date('2026-06-01T00:00:00.000Z'), db.schema);
       const west = await db.sql.begin(async (tx) => {
         await tx`SET LOCAL timezone = 'America/New_York'`;
-        return readIdentityWatermark(tx as unknown as typeof db.sql, new Date(), db.schema);
+        return readIdentityWatermark(tx as unknown as typeof db.sql, new Date('2026-06-01T00:00:00.000Z'), db.schema);
       });
       expect(west.lastWriteAt).not.toBeNull();
       expect(west.lastWriteAt).toBe(utc.lastWriteAt);
@@ -107,15 +108,13 @@ if (!available) {
         INSERT INTO users (handle, email, password_hash, created_at, updated_at)
         VALUES ('wm_signin', 'wmsignin@example.com', 'x', now() - interval '1 hour', now() - interval '1 hour') RETURNING id`;
       await db.sql`UPDATE users SET updated_at = now() - interval '1 hour'`;
-      const before = await readIdentityWatermark(db.sql, new Date(), db.schema);
+      const before = await readIdentityWatermark(db.sql, new Date('2026-06-01T00:00:00.000Z'), db.schema);
       expect(before.kind).toBe(WATERMARK_KIND);
-      // A failed second step at sign-in: the attempt row is traffic.
       await db.sql`INSERT INTO auth_attempts (user_id, kind, failures) VALUES (${user!.id}, 'mfa', 1)`;
-      const signedIn = await readIdentityWatermark(db.sql, new Date(), db.schema);
+      const signedIn = await readIdentityWatermark(db.sql, new Date('2026-06-01T00:00:00.000Z'), db.schema);
       expect({ ...signedIn, readAt: '' }).toEqual({ ...before, readAt: '' });
-      // Freezing the account changes no count, but it is a write after the cut-off and shows as one.
       await db.sql`UPDATE users SET status = 'frozen', updated_at = now() WHERE id = ${user!.id}`;
-      const frozen = await readIdentityWatermark(db.sql, new Date(), db.schema);
+      const frozen = await readIdentityWatermark(db.sql, new Date('2026-06-01T00:00:00.000Z'), db.schema);
       expect(frozen.position).toBe(before.position);
       expect(Date.parse(frozen.lastWriteAt!)).toBeGreaterThan(Date.parse(before.lastWriteAt!));
     });
@@ -146,7 +145,6 @@ if (!available) {
         region: 'DE',
       });
       const started = await auth.startTotpEnrolment(session.userId, password);
-      // Enrolled one step back, so the code below is a fresh step.
       await auth.confirmTotpEnrolment(
         session.userId,
         password,
@@ -173,26 +171,24 @@ if (!available) {
         INSERT INTO action_approvals (approval_id, action_type, target_service, target_id, expected_version, payload_hash,
                                       requester_id, policy_version, operation_id, status, created_at, expires_at)
         VALUES (${id}, ${actionType}, 'svc-ops', 'run-1', '1', 'h', 'founder-a', 'v1', ${id}, 'PENDING', now(), now() + interval '1 hour')`;
-      const before = await readIdentityWatermark(db.sql, new Date(), db.schema);
+      const before = await readIdentityWatermark(db.sql, new Date('2026-06-01T00:00:00.000Z'), db.schema);
       await approval('appr_wm_restore', 'ops.restore.record');
-      const restoring = await readIdentityWatermark(db.sql, new Date(), db.schema);
+      const restoring = await readIdentityWatermark(db.sql, new Date('2026-06-01T00:00:00.000Z'), db.schema);
       expect({ ...restoring, readAt: '' }).toEqual({ ...before, readAt: '' });
       await approval('appr_wm_freeze', 'identity.account.freeze');
-      const freezing = await readIdentityWatermark(db.sql, new Date(), db.schema);
+      const freezing = await readIdentityWatermark(db.sql, new Date('2026-06-01T00:00:00.000Z'), db.schema);
       expect(BigInt(freezing.position)).toBe(BigInt(before.position) + 1n);
       expect(freezing.integrity).not.toBe(before.integrity);
       expect(Date.parse(freezing.lastWriteAt!)).toBeGreaterThan(Date.parse(before.lastWriteAt!));
-      // Revoking it changes no count and sets no time, but the per-status digest moves.
       await db.sql`UPDATE action_approvals SET status = 'REVOKED' WHERE approval_id = 'appr_wm_freeze'`;
-      const revoked = await readIdentityWatermark(db.sql, new Date(), db.schema);
+      const revoked = await readIdentityWatermark(db.sql, new Date('2026-06-01T00:00:00.000Z'), db.schema);
       expect(revoked.position).toBe(freezing.position);
       expect(revoked.integrity).not.toBe(freezing.integrity);
-      // A vote cast later moves the count and lastWriteAt; a vote on the restore's own request moves neither.
       await db.sql`INSERT INTO action_approval_votes (approval_id, approver_id, approved_at) VALUES ('appr_wm_restore', 'founder-b', now() + interval '1 minute')`;
-      const ownVote = await readIdentityWatermark(db.sql, new Date(), db.schema);
+      const ownVote = await readIdentityWatermark(db.sql, new Date('2026-06-01T00:00:00.000Z'), db.schema);
       expect({ ...ownVote, readAt: '' }).toEqual({ ...revoked, readAt: '' });
       await db.sql`INSERT INTO action_approval_votes (approval_id, approver_id, approved_at) VALUES ('appr_wm_freeze', 'founder-b', now() + interval '1 minute')`;
-      const voted = await readIdentityWatermark(db.sql, new Date(), db.schema);
+      const voted = await readIdentityWatermark(db.sql, new Date('2026-06-01T00:00:00.000Z'), db.schema);
       expect(BigInt(voted.position)).toBe(BigInt(revoked.position) + 1n);
       expect(Date.parse(voted.lastWriteAt!)).toBeGreaterThan(Date.parse(revoked.lastWriteAt!));
     });

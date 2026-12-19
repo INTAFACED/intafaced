@@ -137,7 +137,6 @@ import { openNotifyRepository } from '../notify/open.js';
 import { openStrategyRepository } from '../studio/open.js';
 import { openTemplateRepository } from '../templates/open.js';
 import { paperView } from '../paper/view.js';
-/** svc-quant's wire shapes, published with its records (`@intafaced/contracts/quant-wire`), under their old names. */
 import {
   quantSimulatedStampSchema as simulatedStamp,
   quantEnvironmentInputSchema as environmentInput,
@@ -154,7 +153,6 @@ import { z } from 'zod';
 
 export { simulatedStamp, environmentInput, decimal, runOutput, strategyDetail, accountField, writeKeyField, clientIdField };
 
-/** The head an organise sets: a name, one level of folder (blank is the root) and a description, each checked by name. */
 export function organisationOf(input: { name?: unknown; folder?: unknown; description?: unknown }): StrategyOrganisation {
   const text = (field: 'name' | 'folder' | 'description', value: unknown): string => {
     if (value === undefined || value === null) return '';
@@ -172,10 +170,6 @@ export function organisationOf(input: { name?: unknown; folder?: unknown; descri
   return { name, folder, description };
 }
 
-/**
- * svc-quant's one reader of its refusals for a record-mounted call: a `QuantError` a handler throws, raw or already
- * sent through `toTrpc`, as the refusal its record declares.
- */
 export const quantRefusal: RefusalOf = (err) => {
   if (err instanceof QuantError) return { code: err.code, error: trpcOf(err) };
   return err instanceof TRPCError && err.cause instanceof QuantError ? { code: err.cause.code, error: err } : undefined;
@@ -280,7 +274,7 @@ function trpcOf(err: QuantError): TRPCError {
   return new TRPCError({ code, message: err.message, cause: err });
 }
 
-export const costBreakdown = z
+const costBreakdown = z
   .object({
     fees: costEvidence.nullable(),
     slippage: costEvidence.nullable(),
@@ -323,78 +317,33 @@ export function sandboxBody(ran: {
 
 export interface QuantRouterDeps extends SandboxDeps {
   readonly lake?: BacktestLake;
-  /** The live approval policy and approvals (J-algo-dev-16 #4). Omitted: an in-memory store. */
   readonly approvals?: ApprovalRepository;
-  /** Monte Carlo owner values (J-algo-dev-16 #3): resampled paths per run and the fewest round trips. Blank refuses. */
   readonly monteCarlo?: { readonly runs: number | null; readonly minTrades: number | null };
-  /** The market data lake (J-algo-dev-16 #2). Omitted, or with no symbols or interval: `quant.lake_store_unset`. */
   readonly dataLake?: { readonly store: LakeStore; readonly settings: LakeSettings };
-  /** The bar backtest's closed-candle read. Omitted refuses `quant.backtest_lake_missing`. */
   readonly history?: HistoryPort;
-  /** The published fee schedule read. Omitted refuses `quant.cost_unset` naming fees. */
   readonly fees?: FeePort;
-  /** The venue's candle read a paper run prices from (J-algo-dev-04 #2). Omitted: every paper run is unpriced, saying why. */
   readonly venuePrices?: VenuePricePort;
-  /** Decides only whether a backtest window has closed, and where a rolling holdout begins. */
   readonly now?: () => number;
-  /** The owner's out-of-sample criteria and holdout. Omitted, every one is blank: verdicts read inconclusive by name. */
   readonly judgement?: Judgement;
-  /**
-   * Services allowed to name an account. Defaults to none.
-   * `src/index.ts` does not set this.
-   */
   readonly studioServiceAllowlist?: readonly string[];
-  /** Omitted only when DATABASE_URL is unset: studio and backtest then refuse by name. */
   readonly strategies?: StrategyRepository;
-  /** Omitted in tests: an in-memory run log. Production passes Postgres. */
   readonly runs?: RunRepository;
-  /** Where a key's backtest start keeps its `Idempotency-Key` (J-algo-dev-14). Omitted: in memory (tests). */
   readonly keyIdempotency?: KeyIdempotencyRepository;
-  /** Omitted refuses by naming the missing database. Production passes Postgres. */
   readonly disclosure?: DisclosureRepository;
-  /** Omitted refuses by naming the missing database. Production passes Postgres. */
   readonly templates?: TemplateRepository;
-  /**
-   * Quota profiles and assignments (AL-limits-01), read by `quota.get` and written by `ops.quota.*`. The same store's
-   * gate is passed to the strategy and run repositories, which enforce it. Omitted in unit tests: no profile applies.
-   */
   readonly quota?: QuotaRepository;
-  /**
-   * Strategy notification channels and fill alerts (AL-live-06, AL-alerts-01). Omitted refuses by naming the missing
-   * database; unit tests pass the in-memory store.
-   */
   readonly notify?: NotifyRepository;
-  /** A strategy's risk screen (AL-risk-01). */
   readonly risk?: RiskRepository;
-  /** Strategy teams, edit locks and support grants (J-algo-dev-08). Omitted in unit tests: an in-memory store with no team. */
   readonly team?: TeamRepository;
-  /**
-   * The strategy library (J-algo-dev-09) and the owner's licence list and realism checklist; either blank refuses
-   * publishing by name. Omitted in unit tests: an in-memory store with both blank.
-   */
   readonly library?: {
     readonly repository: LibraryRepository;
     readonly licences: readonly string[] | null;
     readonly checklist: RealismChecklist | null;
   };
-  /** `QUANT_EDIT_LOCK_SECONDS`: how long an edit lock lasts. Null is blank: taking a lock refuses `quant.edit_lock_unset`. */
   readonly editLockSeconds?: number | null;
-  /**
-   * The lifecycle store (AL-lifecycle-01): stage rows, gate decisions and the owner criteria an operator sets at
-   * runtime. Omitted in unit tests: an in-memory store with nothing set.
-   */
   readonly lifecycle?: LifecycleRepository;
-  /** Omitted uses the published byte cap. Pass null only to prove the cap refuses. */
   readonly runResultCap?: number | null;
-  /**
-   * The owner's cap on a version's release note, in characters (AL-editor-01). Omitted or null, a save with a note
-   * refuses `quant.release_note_limit_unset`; a save without one still saves.
-   */
   readonly releaseNoteMax?: number | null;
-  /**
-   * Share links (AL-report-03). Omitted, the rate and the window are blank and every share call refuses by name.
-   * A repository is still required once the rate is set; production passes Postgres.
-   */
   readonly share?: {
     readonly repository: ShareRepository;
     readonly rate: number | null;
@@ -404,7 +353,6 @@ export interface QuantRouterDeps extends SandboxDeps {
   };
 }
 
-/** A stored alert as the screen reads it. */
 export function alertView(row: StoredAlert) {
   return {
     alertId: row.id,
@@ -420,7 +368,6 @@ export function missingStrategy(): never {
   throw new QuantError(QUANT_STUDIO_NOT_FOUND, 'strategy not found');
 }
 
-/** Everything the area routers share: the deps with their defaults, and the helpers that read them. */
 export function createQuantCore(deps: QuantRouterDeps) {
   const strategies = deps.strategies ?? openStrategyRepository({}).repository;
   const keyIdempotency = deps.keyIdempotency ?? createMemoryKeyIdempotencyRepository();
@@ -438,7 +385,6 @@ export function createQuantCore(deps: QuantRouterDeps) {
   const risk = deps.risk ?? createMemoryRiskRepository();
   const lifecycle = deps.lifecycle ?? createMemoryLifecycleRepository();
 
-  /** The account's strategy, not in the bin; anything else is not found. */
   async function liveStrategy(accountId: string, strategyId: string) {
     const found = await strategies.get({ accountId, id: strategyId });
     if (!found || found.deletedAt) missingStrategy();
@@ -446,7 +392,6 @@ export function createQuantCore(deps: QuantRouterDeps) {
   }
   const newestVersion = (strategy: { readonly versions: readonly { readonly version: number }[] }) =>
     Math.max(...strategy.versions.map((row) => row.version));
-  /** The strategy's equity-stop floor for a backtest, or null while the risk screen leaves it blank. */
   async function equityStopOf(accountId: string, strategyId: string) {
     const stored = await risk.get({ accountId, strategyId });
     if (!stored?.caps.equityFloor) return null;
@@ -455,7 +400,6 @@ export function createQuantCore(deps: QuantRouterDeps) {
 
   const approvals = deps.approvals ?? createMemoryApprovalRepository();
 
-  /** The hash an approval of one version binds to now: its rules and the strategy's risk settings as stored. */
   async function approvalHashOf(found: StrategyDetail, strategyVersion: number): Promise<string> {
     const v = found.versions.find((row) => row.version === strategyVersion);
     if (!v) missingStrategy();
@@ -466,7 +410,6 @@ export function createQuantCore(deps: QuantRouterDeps) {
     });
   }
 
-  /** An approval counts for live use while its decision is approved and its hash is the version's hash now. */
   async function approvedVersionsOf(found: StrategyDetail, rows: readonly StoredApproval[]): Promise<number[]> {
     const out: number[] = [];
     for (const row of rows) {
@@ -477,7 +420,6 @@ export function createQuantCore(deps: QuantRouterDeps) {
     return out;
   }
 
-  /** The owner's strategy, or one shared with the caller; the caller's place on it. Anyone else: not found. */
   async function approvalStrategy(
     callerId: string,
     strategyId: string,
@@ -522,11 +464,6 @@ export function createQuantCore(deps: QuantRouterDeps) {
     };
   }
 
-  /**
-   * One version's lifecycle (AL-lifecycle-01): its stage rows and gate decisions, and the gate as it reads now, from this
-   * account's own stored backtests and paper runs of exactly this version and the owner's stored criteria. Nothing the
-   * caller sends is read, and no Preview room's sample windows can count: they are never stored as runs.
-   */
   async function lifecycleOf(accountId: string, strategyId: string, strategyVersion: number): Promise<QuantLifecycle> {
     const found = await strategies.get({ accountId, id: strategyId });
     const version = found && !found.deletedAt ? found.versions.find((row) => row.version === strategyVersion) : undefined;
@@ -571,18 +508,11 @@ export function createQuantCore(deps: QuantRouterDeps) {
       asOf: new Date(now()).toISOString(),
     };
   }
-  /**
-   * The deploy wizard's compile check of one version (AL-live-02; J-algo-dev-06 #6), with the platform's live switch as
-   * the owner set it now (`live.enabled`; blank, unreadable or anything but `on` is off) and the account's
-   * second-approver rule for the version (RC-algo-dev-01; J-algo-dev-06 #3). Writes nothing.
-   */
   async function liveCheckOf(accountId: string, strategyId: string, strategyVersion: number): Promise<QuantLiveCheck> {
     const found = await strategies.get({ accountId, id: strategyId });
     const version = found && !found.deletedAt ? found.versions.find((row) => row.version === strategyVersion) : undefined;
     if (!found || !version) missingStrategy();
     const reading = liveCheck(version);
-    // The account's second-approver rule, read as the approval panel reads it: a different member's approval counts only
-    // while its hash is the version's hash now, so any change to the version or its risk settings asks again.
     const [policy, rows] = await Promise.all([approvals.policy(found.accountId), approvals.approvals(found.id)]);
     const required = policy?.required === true;
     const allowed = !required || (await approvedVersionsOf(found, rows)).includes(strategyVersion);
@@ -599,7 +529,6 @@ export function createQuantCore(deps: QuantRouterDeps) {
     };
   }
 
-  /** The platform's live switch: on only when an operator stored `on`. Any failure to read it is off. */
   async function liveSwitchOn(): Promise<boolean> {
     try {
       return (await lifecycle.criteria()).some((row) => row.name === 'live.enabled' && row.value === 'on');
@@ -608,7 +537,6 @@ export function createQuantCore(deps: QuantRouterDeps) {
     }
   }
 
-  /** A paper run as the screen reads it, from its own strategy version. */
   async function presentPaper(accountId: string, paper: StoredPaperRun) {
     const found = await strategies.get({ accountId, id: paper.run.strategyId ?? '' });
     const version = found?.versions.find((row) => row.version === paper.run.strategyVersion);
@@ -620,20 +548,13 @@ export function createQuantCore(deps: QuantRouterDeps) {
       now(),
     );
   }
-  /**
-   * The sandbox limits a run of this account meets (J-algo-dev-12): the applied plan's, each required. Called before the
-   * run is recorded or started, so a blank limit refuses by name and nothing runs. A call with no signed account reads
-   * the default plan (the nil id is never an account).
-   */
   async function runLimitsFor(accountId: string | null): Promise<RunLimits> {
     const applied = await quota.applied(accountId ?? '00000000-0000-0000-0000-000000000000');
     return requireRunLimits(applied, applied ? await quota.sandboxLimits(applied.name) : []);
   }
-  /** Sandbox deps for one run, with that run's plan limits. */
   function runDeps(run: RunLimits): SandboxDeps {
     return { ...deps, limits: { ...deps.limits, run } };
   }
-  /** The reason an operator gives for a quota write: required, so every audit row says why. */
   function quotaReason(raw: string): string {
     const reason = raw.trim();
     if (!reason) throw new QuantError(QUANT_QUOTA_REASON_UNSET, 'reason — a quota change needs a reason');
@@ -641,7 +562,6 @@ export function createQuantCore(deps: QuantRouterDeps) {
   }
   const shares = deps.share?.repository;
   const releaseNoteMax = deps.releaseNoteMax ?? null;
-  /** A version's release note: blank is no note; a note needs the owner's cap, and is refused over it. */
   function releaseNoteOf(raw: string | undefined): string {
     const note = raw?.trim() ?? '';
     if (!note) return '';
@@ -713,7 +633,6 @@ export function createQuantCore(deps: QuantRouterDeps) {
     };
   }
 
-  /** The caller's own finished bar backtest. Anything else, including another account's run, is not found. */
   async function ownedBar(accountId: string, runId: string): Promise<{ id: string; stored: StoredBacktest }> {
     const row = await runs.get({ userId: accountId, id: runId });
     const stored = row && row.finished && row.outcome === 'ok' && isBarBacktest(row) ? readStoredBacktest(row.response) : null;
@@ -721,7 +640,6 @@ export function createQuantCore(deps: QuantRouterDeps) {
     return { id: row.id, stored };
   }
 
-  /** The caller's own, undeleted strategy at a version that exists. Anything else reads as not found. */
   async function ownedStrategyVersion(accountId: string, strategyId: string, strategyVersion: number): Promise<void> {
     const found = await strategies.get({ accountId, id: strategyId });
     if (!found || found.deletedAt || !found.versions.some((row) => row.version === strategyVersion)) missingStrategy();
@@ -739,7 +657,6 @@ export function createQuantCore(deps: QuantRouterDeps) {
   });
   const editLockSeconds = deps.editLockSeconds ?? null;
 
-  /** The caller's own, undeleted strategy. Anything else reads as not found. */
   async function ownStrategy(accountId: string, strategyId: string): Promise<StrategyDetail> {
     const found = await strategies.get({ accountId, id: strategyId });
     if (!found || found.deletedAt) missingStrategy();
@@ -753,7 +670,6 @@ export function createQuantCore(deps: QuantRouterDeps) {
       : { held: false, holderId: null, mine: false, expiresAt: null };
   }
 
-  /** The owner's view of a strategy's team. */
   async function teamOf(ownerId: string, strategyId: string) {
     const at = new Date(now());
     const [members, lock, grants, reads] = await Promise.all([
@@ -779,7 +695,6 @@ export function createQuantCore(deps: QuantRouterDeps) {
     };
   }
 
-  /** A strategy shared with the caller, with the caller's permission. Not shared (or removed, or deleted) is not found. */
   async function sharedStrategy(accountId: string, strategyId: string): Promise<{ member: StoredCollaborator; found: StrategyDetail }> {
     const member = await team.membership({ strategyId, memberId: accountId });
     if (!member) missingStrategy();
@@ -808,7 +723,6 @@ export function createQuantCore(deps: QuantRouterDeps) {
     };
   }
 
-  /** The owner, or a teammate with edit, may hold the lock. Anyone else: not found, or view only. */
   async function editableBy(accountId: string, strategyId: string): Promise<string> {
     const own = await strategies.get({ accountId, id: strategyId });
     if (own && !own.deletedAt) return own.id;
@@ -819,7 +733,6 @@ export function createQuantCore(deps: QuantRouterDeps) {
     return found.id;
   }
 
-  /** Takes or renews the caller's lock, or refuses naming when another person's lock lapses. */
   async function takeEditLock(strategyId: string, holderId: string): Promise<StoredLock> {
     if (editLockSeconds === null) {
       throw new QuantError(QUANT_EDIT_LOCK_UNSET, 'QUANT_EDIT_LOCK_SECONDS — how long an edit lock lasts is not set');
@@ -834,7 +747,6 @@ export function createQuantCore(deps: QuantRouterDeps) {
     return attempt.lock;
   }
 
-  /** The owner's own save waits while a teammate's live lock holds the strategy. */
   async function refuseWhileLocked(accountId: string, strategyId: string): Promise<void> {
     const lock = await team.lock(strategyId);
     if (lockLive(lock, new Date(now())) && lock.holderId !== accountId) {

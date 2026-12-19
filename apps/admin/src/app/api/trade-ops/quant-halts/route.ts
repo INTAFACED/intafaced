@@ -16,16 +16,6 @@ import type { TradeCtx } from '@/lib/trade-ops/edge';
 import { readMatchingApproval } from '@/lib/trade-ops/matching-edge';
 import { ok, refused, type Outcome } from '@/lib/trade-ops/outcome';
 
-/**
- * The live strategy desk on /more-ops/quant (J-algo-dev-11), through svc-trade `admin.quantLive.*` and identity's
- * two-person approvals.
- *
- *   POST { action: 'read' }                                   every live run, the halts, the requests waiting, the audit
- *   POST { action: 'halt', userId, strategyId, reason }       one operator halts one strategy
- *   POST { action: 'ask', op, haltId?, reason }               founder A: file the approval and record the request
- *   POST { action: 'now', op }                                one founder alone: refused, nothing changes
- *   POST { action: 'confirm', requestId }                     founder B: approve it in identity, then apply it
- */
 export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -48,7 +38,6 @@ async function handler(ctx: TradeCtx, body: Record<string, unknown>): Promise<Ou
   if (action === 'ask' || action === 'now') {
     const op = OPS.find((o) => o === body.op);
     if (!op) return refused('trade_ops.quant_halt_request_invalid', 'Choose halt every strategy, restore one, or restore every one.', 400);
-    // Halting every strategy and every restore need two founders: there is no one-founder door.
     if (action === 'now')
       return refused('trade_ops.quant_halt_second_founder_required', 'A second founder must confirm this. Nothing was changed.', 409);
     const reason = checkReason(body.reason);
@@ -58,7 +47,6 @@ async function handler(ctx: TradeCtx, body: Record<string, unknown>): Promise<Ou
       return refused('trade_ops.quant_halt_request_invalid', 'Choose the halt to lift.', 400);
     const read = await readHaltDesk(ctx);
     if (read.kind !== 'ok') return read;
-    // A retried ask answers the request this founder already filed for this change, so no second approval is filed.
     const mine = read.data.waiting.find(
       (w) => w.op === op && w.haltId === haltId && w.reason === reason && w.proposedBy.toLowerCase() === ctx.session.userId.toLowerCase(),
     );

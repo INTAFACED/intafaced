@@ -79,18 +79,16 @@ describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
     const actions = new SqlPreparedActionStore(sql);
     const created = new Date('2026-11-09T10:00:00.000Z');
     await actions.insertOnce(USER, `order:${USER}:sql:1`, prepared('100', '60000'), created);
-    // Signed only: an order never signed was never sent, so its account is not listed.
     expect(await store.accounts('test-venue-sim')).toEqual([]);
     await actions.signOnce(USER, `order:${USER}:sql:1`, { digest: '0xdigest100', signature: '0xsig', signedBy: OWNER }, created);
     expect(await store.accounts('test-venue-sim')).toEqual([{ userId: USER, account, since: created }]);
     expect(await store.accounts('another-venue')).toEqual([]);
-    // The same wallet under a second user is still one venue account, under the user who sent its first order.
     const later = new Date('2026-11-09T10:01:00.000Z');
     const OTHER = '22222222-2222-4222-8222-2222222222b2';
     await actions.insertOnce(OTHER, `order:${OTHER}:sql:1`, prepared('102', '60000'), later);
     await actions.signOnce(OTHER, `order:${OTHER}:sql:1`, { digest: '0xdigest102', signature: '0xsig', signedBy: OWNER }, later);
     expect(await store.accounts('test-venue-sim')).toEqual([{ userId: USER, account, since: created }]);
-    await store.record(fee('f1', '2026-11-09T10:05:00.000Z', 'posted'), new Date());
+    await store.record(fee('f1', '2026-11-09T10:05:00.000Z', 'posted'), new Date('2026-06-01T00:00:00.000Z'));
     expect((await store.accounts('test-venue-sim'))[0]?.since).toEqual(
       new Date(Date.parse('2026-11-09T10:05:00.000Z') - BUILDER_FEE_READ_OVERLAP_MS),
     );
@@ -98,16 +96,14 @@ describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
 
   it('keeps a posted fill posted, replaces a refused one, and lists a period exactly, amounts to the last digit', async () => {
     const store = new SqlBuilderFeeStore(db!.sql);
-    await store.record(fee('f2', '2026-11-09T11:00:00.000Z', 'refused'), new Date());
-    await store.record(fee('f2', '2026-11-09T11:00:00.000Z', 'posted'), new Date());
-    await store.record(fee('f2', '2026-11-09T11:00:00.000Z', 'refused'), new Date());
+    await store.record(fee('f2', '2026-11-09T11:00:00.000Z', 'refused'), new Date('2026-06-01T00:00:00.000Z'));
+    await store.record(fee('f2', '2026-11-09T11:00:00.000Z', 'posted'), new Date('2026-06-01T00:00:00.000Z'));
+    await store.record(fee('f2', '2026-11-09T11:00:00.000Z', 'refused'), new Date('2026-06-01T00:00:00.000Z'));
     const rows = await store.inPeriod('test-venue-sim', new Date('2026-11-09T11:00:00.000Z'), new Date('2026-11-09T12:00:00.000Z'));
     expect(rows).toEqual([fee('f2', '2026-11-09T11:00:00.000Z', 'posted')]);
-    // The period's end is open: a fill at exactly `to` belongs to the next period.
     expect(await store.inPeriod('test-venue-sim', new Date('2026-11-09T10:00:00.000Z'), new Date('2026-11-09T11:00:00.000Z'))).toEqual([
       fee('f1', '2026-11-09T10:05:00.000Z', 'posted'),
     ]);
-    // The table refuses a posted row with no ledger transaction.
     await expect(db!.sql`UPDATE trade.venue_builder_fees SET ledger_tx_id = NULL WHERE fill_id = 'f2'`).rejects.toThrow(
       /venue_builder_fees_outcome_ck/,
     );
@@ -118,9 +114,9 @@ describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
     const other = { venueId: 'test-venue-sim', owner: '0x00000000000000000000000000000000000000b2', subAccount: null };
     const sub = { venueId: 'test-venue-sim', owner: OWNER, subAccount: '0x00000000000000000000000000000000000000c3' };
     const at = '2026-11-09T13:00:00.000Z';
-    await store.record(fee('t1', at, 'posted'), new Date());
-    await store.record(fee('t1', at, 'posted', other), new Date());
-    await store.record(fee('t1', at, 'posted', sub), new Date());
+    await store.record(fee('t1', at, 'posted'), new Date('2026-06-01T00:00:00.000Z'));
+    await store.record(fee('t1', at, 'posted', other), new Date('2026-06-01T00:00:00.000Z'));
+    await store.record(fee('t1', at, 'posted', sub), new Date('2026-06-01T00:00:00.000Z'));
     const rows = await store.inPeriod('test-venue-sim', new Date(at), new Date('2026-11-09T14:00:00.000Z'));
     expect(rows.map((r) => [r.account.owner, r.account.subAccount])).toEqual([
       [OWNER, null],
@@ -136,10 +132,10 @@ describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
     const store = new SqlBuilderFeeStore(db!.sql);
     const at = '2026-11-09T15:00:00.000Z';
     const period = [new Date(at), new Date('2026-11-09T16:00:00.000Z')] as const;
-    await store.record(fee('n1', at, 'not_our_order'), new Date());
+    await store.record(fee('n1', at, 'not_our_order'), new Date('2026-06-01T00:00:00.000Z'));
     expect(await store.inPeriod('test-venue-sim', ...period)).toEqual([fee('n1', at, 'not_our_order')]);
-    await store.record(fee('n1', at, 'posted'), new Date());
-    await store.record(fee('n1', at, 'not_our_order'), new Date());
+    await store.record(fee('n1', at, 'posted'), new Date('2026-06-01T00:00:00.000Z'));
+    await store.record(fee('n1', at, 'not_our_order'), new Date('2026-06-01T00:00:00.000Z'));
     expect(await store.inPeriod('test-venue-sim', ...period)).toEqual([fee('n1', at, 'posted')]);
     await expect(
       db!.sql`UPDATE trade.venue_builder_fees SET status = 'not_our_order', refusal_code = NULL WHERE fill_id = 'n1'`,
@@ -168,10 +164,16 @@ describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
     const store = new SqlBuilderFeeStore(db!.sql);
     const OTHER = '33333333-3333-4333-8333-3333333333c3';
     const mine = { ...account, owner: '0x00000000000000000000000000000000000000c1' };
-    await store.record(fee('j12-a', '2026-11-12T10:00:00.000Z', 'posted', mine), new Date());
-    await store.record(fee('j12-b', '2026-11-12T10:05:00.000Z', 'refused', mine), new Date());
-    await store.record({ ...fee('j12-c', '2026-11-12T10:06:00.000Z', 'posted', mine), userId: OTHER }, new Date());
-    await store.record(fee('j12-d', '2026-11-12T10:07:00.000Z', 'posted', { ...mine, subAccount: '0xsub' }), new Date());
+    await store.record(fee('j12-a', '2026-11-12T10:00:00.000Z', 'posted', mine), new Date('2026-06-01T00:00:00.000Z'));
+    await store.record(fee('j12-b', '2026-11-12T10:05:00.000Z', 'refused', mine), new Date('2026-06-01T00:00:00.000Z'));
+    await store.record(
+      { ...fee('j12-c', '2026-11-12T10:06:00.000Z', 'posted', mine), userId: OTHER },
+      new Date('2026-06-01T00:00:00.000Z'),
+    );
+    await store.record(
+      fee('j12-d', '2026-11-12T10:07:00.000Z', 'posted', { ...mine, subAccount: '0xsub' }),
+      new Date('2026-06-01T00:00:00.000Z'),
+    );
     const rows = await store.ofUser(USER, mine, new Date('2026-11-12T09:59:00.000Z'));
     expect(rows.map((r) => [r.fillId, r.status, r.ledgerTxId, r.amount])).toEqual([
       ['j12-a', 'posted', 'tx-j12-a', parseAmount('0.000123456789012345')],
@@ -183,12 +185,11 @@ describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
   it('reads on from the oldest refused fill when it is older than a minute before the latest, so it is tried again (#10046)', async () => {
     const sql = db!.sql;
     const store = new SqlBuilderFeeStore(sql);
-    await store.record(fee('r10046', '2026-11-20T10:06:00.000Z', 'refused'), new Date());
-    await store.record(fee('n10046', '2026-11-20T10:05:30.000Z', 'not_our_order'), new Date());
-    await store.record(fee('f10046', '2026-11-20T10:10:00.000Z', 'posted'), new Date());
+    await store.record(fee('r10046', '2026-11-20T10:06:00.000Z', 'refused'), new Date('2026-06-01T00:00:00.000Z'));
+    await store.record(fee('n10046', '2026-11-20T10:05:30.000Z', 'not_our_order'), new Date('2026-06-01T00:00:00.000Z'));
+    await store.record(fee('f10046', '2026-11-20T10:10:00.000Z', 'posted'), new Date('2026-06-01T00:00:00.000Z'));
     expect((await store.accounts('test-venue-sim'))[0]?.since).toEqual(new Date('2026-11-20T10:06:00.000Z'));
-    // Once posted, the read goes back to a minute before the latest fill.
-    await store.record({ ...fee('r10046', '2026-11-20T10:06:00.000Z', 'posted') }, new Date());
+    await store.record({ ...fee('r10046', '2026-11-20T10:06:00.000Z', 'posted') }, new Date('2026-06-01T00:00:00.000Z'));
     expect((await store.accounts('test-venue-sim'))[0]?.since).toEqual(
       new Date(Date.parse('2026-11-20T10:10:00.000Z') - BUILDER_FEE_READ_OVERLAP_MS),
     );
@@ -209,16 +210,13 @@ describe('SqlPreparedActionStore.sentBuilderFeeOrders on Postgres (OWNER 288 1b)
     const account = { owner: OWNER, subAccount: null };
     const at = new Date('2026-11-10T00:00:00.000Z');
     await actions.insertOnce(USER, `order:${USER}:sent:1`, prepared('200', '60000'), at);
-    // Stored but never signed: never sent, so not ours.
     expect([...(await actions.sentBuilderFeeOrders('test-venue-sim', account, ['0x0123']))]).toEqual([]);
     await actions.signOnce(USER, `order:${USER}:sent:1`, { digest: '0xdigest200', signature: '0xsig', signedBy: OWNER }, at);
     expect([...(await actions.sentBuilderFeeOrders('test-venue-sim', account, ['0x0123', 'elsewhere']))]).toEqual(['0x0123']);
-    // Another account, another venue, or a sub-account: not ours on that account.
     expect([...(await actions.sentBuilderFeeOrders('test-venue-sim', { owner: '0xb2', subAccount: null }, ['0x0123']))]).toEqual([]);
     expect([...(await actions.sentBuilderFeeOrders('another-venue', account, ['0x0123']))]).toEqual([]);
     expect([...(await actions.sentBuilderFeeOrders('test-venue-sim', { owner: OWNER, subAccount: '0xc3' }, ['0x0123']))]).toEqual([]);
     expect([...(await actions.sentBuilderFeeOrders('test-venue-sim', account, []))]).toEqual([]);
-    // A hex address is one account in either letter case: the order is still ours.
     expect([
       ...(await actions.sentBuilderFeeOrders('test-venue-sim', { owner: OWNER.toUpperCase().replace('0X', '0x'), subAccount: null }, [
         '0x0123',
@@ -261,7 +259,6 @@ describe('SqlPreparedActionStore: orders signed together are ours order by order
     const actions = new SqlPreparedActionStore(db!.sql);
     const account = { owner: OWNER, subAccount: null };
     const at = new Date('2026-11-15T00:00:00.000Z');
-    // A plain order beside it, so the one query keeps finding both shapes.
     await actions.insertOnce(USER, `order:${USER}:sent:1`, prepared('200', '60000'), at);
     await actions.signOnce(USER, `order:${USER}:sent:1`, { digest: '0xdigest200', signature: '0xsig', signedBy: OWNER }, at);
     await actions.recordOutcome(
@@ -276,7 +273,6 @@ describe('SqlPreparedActionStore: orders signed together are ours order by order
     expect([...(await actions.sentBuilderFeeOrders('test-venue-sim', account, [...ids, '0x0123', 'elsewhere']))].sort()).toEqual(
       [...ids, '0x0123'].sort(),
     );
-    // The venue took the action; it filled the close and refused the open: only the close carried our fee on the venue.
     await actions.recordOutcome(
       USER,
       `reverse:${OWNER}:sql`,

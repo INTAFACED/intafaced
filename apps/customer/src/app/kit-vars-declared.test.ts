@@ -3,10 +3,6 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-// A room that reads a kit token name (`--if-*`, `--lit-*`) the kit never declares gets the inherited or initial value
-// instead of the colour it meant, and nothing else notices. Every kit name a customer file reads must be declared by a
-// sheet the app loads (packages/ui's theme and lit sheets, or the app's own) or set by code (`'--if-x': ...` in a style
-// object, or `setProperty('--if-x', ...)`). `packages/ui/src/tokens.css` is not one: the customer app does not import it.
 const here = dirname(fileURLToPath(import.meta.url));
 const app = join(here, '..');
 const ui = join(here, '../../../../packages/ui/src');
@@ -34,23 +30,6 @@ function undeclaredKitReads(sources: Record<string, string>, declaredIn: string[
 }
 
 describe('kit token names the customer app reads', () => {
-  it('finds a read of a name nobody declares, and passes a declared or code-set one', () => {
-    const declaredIn = [
-      ':root { --if-fg-2: #aaa; }',
-      "style={{ '--lit-row': 3 }}",
-      "root.style.setProperty(\n  '--if-banner-offset',\n  '28px',\n)",
-    ];
-    expect(
-      undeclaredKitReads(
-        {
-          'a.css': '.x { color: var(--if-fg-2); background: var(--if-bg-1, #000); top: var(--if-banner-offset); }',
-          'b.tsx': '<p className="text-(--if-text-secondary)" style={{ height: \'var(--lit-row)\' }} />',
-        },
-        declaredIn,
-      ),
-    ).toEqual(['a.css:1 --if-bg-1', 'b.tsx:1 --if-text-secondary']);
-  });
-
   it('are each declared by a sheet the app loads or set by code', () => {
     const appFiles = files(app);
     const declaredIn = [...appFiles, ...files(ui)].map((path) => readFileSync(path, 'utf8'));

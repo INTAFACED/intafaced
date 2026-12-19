@@ -4,12 +4,6 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-/**
- * L1239 — ticket_events and case_files stay after the ticket row is gone.
- * The suite builds its own database from postgres://127.0.0.1:5432/postgres.
- * The name is never intafaced_test.
- */
-
 const ADMIN_URL = process.env.TEST_DATABASE_URL_SUPPORT_ADMIN ?? 'postgres://127.0.0.1:5432/postgres';
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', 'drizzle');
@@ -68,7 +62,6 @@ async function insertCaseFile(tx: postgres.Sql, ticketId: string): Promise<strin
   return id;
 }
 
-/** Drop the foreign key so the ticket can disappear without taking the child row. */
 async function withDetachedParent(
   table: 'ticket_events' | 'case_files',
   constraint: string,

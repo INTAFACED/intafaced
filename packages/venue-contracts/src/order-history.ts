@@ -2,24 +2,8 @@ import type { VenueOrderStatus } from './account.js';
 import { venueSymbolBody } from './market.js';
 import { VENUE_ORDER_ORIGINS, orderOriginOf, type AsOf, type UserVenueOrderRecord, type VenueOrderOrigin } from './user-venue.js';
 
-/**
- * A person's venue order history (J-cex-spot-06 #1, #7, #10; J-derivatives-04 #1 #2): the venue's own record of the
- * account's orders, filtered by side, state, market, origin, label and the day placed, a page at a time, newest first.
- * Every order and state is the venue's; nothing here is ours but the filtering, the trader's own label and the amend
- * trail, which is our record of the amendments the venue accepted.
- *
- * A filter that can't be used is refused in words with `trade.invalid_filter` (400) or `trade.order_label_invalid` (400),
- * and a cursor that names no order in this history with `trade.invalid_cursor` (400): another person's order id is never
- * a cursor, so a page never hints it exists.
- *
- * Pure, so the door and the person's own browser (which reads the venue's history by address on the live test network)
- * page it the same way.
- */
-
 export const HISTORY_STATES: readonly VenueOrderStatus[] = ['open', 'partially_filled', 'filled', 'canceled', 'rejected'];
-/** The page sizes the history serves; the first is the default. */
 export const HISTORY_PAGE_SIZES: readonly number[] = [20, 50, 100];
-/** A trader's own label on a venue order: up to 36 letters, digits and `. _ : -` with no spaces. */
 export const VENUE_ORDER_LABEL_RE = /^[A-Za-z0-9._:-]{1,36}$/;
 
 export interface VenueHistoryQuery {
@@ -28,12 +12,9 @@ export interface VenueHistoryQuery {
   readonly symbol: string | null;
   readonly origin: VenueOrderOrigin | null;
   readonly label: string | null;
-  /** Placed at or after this time. */
   readonly from: Date | null;
-  /** Placed before this time. */
   readonly to: Date | null;
   readonly limit: number;
-  /** The venue client order id of the last order on the page before. */
   readonly before: string | null;
 }
 
@@ -41,7 +22,6 @@ export interface VenueHistoryPage {
   readonly venueId: string;
   readonly venueName?: string;
   readonly orders: readonly UserVenueOrderRecord[];
-  /** Pass it as `before` for the next page; null on the last page. */
   readonly next: string | null;
   readonly asOf: Date;
 }
@@ -67,7 +47,6 @@ function time(raw: string | undefined, name: string): Date | null {
   return at;
 }
 
-/** The query as the address sends it, checked. Every word of a refusal is for the person. */
 export function parseHistoryQuery(raw: Record<string, string | undefined>): VenueHistoryQuery {
   const side: VenueHistoryQuery['side'] =
     raw.side === undefined || raw.side === ''
@@ -114,7 +93,6 @@ export function parseHistoryQuery(raw: Record<string, string | undefined>): Venu
   };
 }
 
-/** One page of the venue's history under the query. The venue's list is newest placed first. */
 export function historyPage(read: AsOf<readonly UserVenueOrderRecord[]>, q: VenueHistoryQuery, venueName?: string): VenueHistoryPage {
   const matching = read.value.filter(
     ({ order, placedAt }) =>
@@ -135,7 +113,6 @@ export function historyPage(read: AsOf<readonly UserVenueOrderRecord[]>, q: Venu
   const orders = matching.slice(start, start + q.limit);
   const last = orders[orders.length - 1];
   const more = start + q.limit < matching.length;
-  // An order with no client id can't be a marker; the page ends there (none of ours is placed without one).
   const next = more && last?.order.venueClientOrderId ? last.order.venueClientOrderId : null;
   return { venueId: read.venueId, ...(venueName ? { venueName } : {}), orders, next, asOf: read.asOf };
 }

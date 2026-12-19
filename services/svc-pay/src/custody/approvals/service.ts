@@ -21,26 +21,8 @@ import type {
   TaskView,
 } from './schemas.js';
 
-/**
- * Custody approval tasks, admin quorum and the approver registry (W-custody-ops-06). NO BALANCE LIVES HERE: a task moves
- * nothing by itself; when its approvals are in, a registered EXECUTOR runs the frozen payload under the idempotency key
- * `custody-task:<taskId>`, so a crash between the last approval and the run resumes with the same key and nothing runs twice.
- *
- * - A task is `custody_transaction` (the gate for W-custody-ops-09) or `config` (a workspace configuration change: address
- *   whitelists, connections, users, policy, approval groups). Each has an owner-set quorum and expiry; none refuses
- *   `quorum_unset`. With no executor (or, for config, no applier for that scope) a task is refused at submit with
- *   `executor_unwired`, so nothing waits for something that cannot run.
- * - The PAYLOAD is hashed (`payloadHashOf`) and every decision names that hash: a changed payload is a new task.
- * - APPROVERS are registered by a founder and are `founder` or `keyless` (decide, hold no key). Only an active registered
- *   approver counts. The initiator never decides their own task, and one approver counts once.
- * - ONE REJECTION ends a task. A task past its deadline is `expired` and never runs; an approved task never expires.
- * - The executor throws `CustodyTaskExecutionError`: `retryable` leaves the task `approved` so `settleDue` or the next call
- *   runs the same task again; anything else ends it `failed` with the code.
- */
-
 export interface TaskExecution {
   readonly taskId: string;
-  /** `custody-task:<taskId>`: the business key an executor passes on to everything it posts or sends. */
   readonly idempotencyKey: string;
   readonly kind: TaskKind;
   readonly scope: ConfigScope | null;
@@ -52,9 +34,7 @@ export type TaskExecutor = (task: TaskExecution) => Promise<void>;
 
 export interface CustodyApprovalDeps {
   readonly sql: Sql;
-  /** Runs an approved `custody_transaction` task. Absent: such a task is refused at submit. */
   readonly transactionExecutor?: TaskExecutor;
-  /** Applies an approved configuration change, per scope. A scope with no applier is refused at submit. */
   readonly configAppliers?: Partial<Record<ConfigScope, TaskExecutor>>;
   readonly now?: () => Date;
 }
@@ -102,8 +82,7 @@ const stable = (value: unknown): string =>
       : v,
   );
 
-/** A digest of exactly what the task would run. A changed payload, kind or scope is a different hash and so a new task. */
-export function payloadHashOf(kind: TaskKind, scope: ConfigScope | null, payload: Record<string, unknown>): string {
+function payloadHashOf(kind: TaskKind, scope: ConfigScope | null, payload: Record<string, unknown>): string {
   return createHash('sha256')
     .update(stable([kind, scope, payload]))
     .digest('hex');
@@ -154,7 +133,6 @@ export class CustodyApprovalService {
     return rows.map(approverView);
   }
 
-  /** Start a custody transaction task. Needs the transaction executor (W-custody-ops-09) wired. */
   async initiate(initiator: string, input: InitiateInput): Promise<TaskView> {
     if (!this.deps.transactionExecutor) {
       throw new CustodyApprovalError(
@@ -165,7 +143,6 @@ export class CustodyApprovalService {
     return this.submit(initiator, 'custody_transaction', null, input);
   }
 
-  /** Propose a workspace configuration change. Needs an applier for the scope. */
   async proposeConfig(initiator: string, input: ConfigProposeInput): Promise<TaskView> {
     if (!this.deps.configAppliers?.[input.scope]) {
       throw new CustodyApprovalError('custody_approval.executor_unwired', `nothing applies an approved ${input.scope} change yet`, {
@@ -210,7 +187,6 @@ export class CustodyApprovalService {
     return this.view(approverId, (await this.byId(this.deps.sql, taskId))!);
   }
 
-  /** Any registered approver may refuse, and one refusal ends the task. */
   async reject(approverId: string, taskId: string, payloadHash: string, kind?: TaskKind): Promise<TaskView> {
     const task = await this.load(taskId);
     this.assertKind(task, kind);
@@ -229,7 +205,6 @@ export class CustodyApprovalService {
     return this.view(approverId, (await this.byId(this.deps.sql, taskId))!);
   }
 
-  /** The initiator withdraws their own task while it waits. */
   async cancel(actor: string, taskId: string): Promise<TaskView> {
     const task = await this.load(taskId);
     if (task.initiator !== actor) throw notFound();
@@ -267,7 +242,6 @@ export class CustodyApprovalService {
     return Promise.all(rows.map((r) => this.view(viewerId, r)));
   }
 
-  /** Waiting tasks this approver may still decide: they are an active registered approver, not the initiator, and have not decided. */
   async pending(approverId: string, input: PendingInput): Promise<TaskView[]> {
     const limit = this.limit(input.limit);
     const approver = await this.latestApprover(this.deps.sql, approverId);
@@ -284,7 +258,6 @@ export class CustodyApprovalService {
     return Promise.all(rows.map((r) => this.view(approverId, r)));
   }
 
-  /** One pass of the due work, safe to repeat: expire pending tasks past their deadline, and run any approved task that was never run. */
   async settleDue(actor: string): Promise<SettleResult> {
     const result: SettleResult = { expired: 0, executed: 0, failures: [] };
     const due = await this.deps.sql<Array<{ id: string }>>`
@@ -351,10 +324,9 @@ export class CustodyApprovalService {
     return this.view(viewer, row);
   }
 
-  /** Run the frozen payload. Returns true when it ran to the end. A retryable outcome leaves the task `approved` and rethrows. */
   private async execute(task: TaskRow): Promise<boolean> {
     const run = task.kind === 'config' ? this.deps.configAppliers?.[task.scope as ConfigScope] : this.deps.transactionExecutor;
-    if (!run) return false; // the executor was unplugged after submit: the task stays approved until one is wired
+    if (!run) return false;
     try {
       await run({
         taskId: task.id,
@@ -370,7 +342,7 @@ export class CustodyApprovalService {
         await this.finish(task.id, 'failed', error.code);
         throw error;
       }
-      throw error; // unknown outcome: the task stays approved and the same key runs again
+      throw error;
     }
     await this.finish(task.id, 'executed', null);
     return true;

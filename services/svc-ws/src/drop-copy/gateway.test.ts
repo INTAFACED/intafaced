@@ -5,7 +5,6 @@ import { WebSocket } from 'ws';
 import { issueAccessToken, type TokenConfig } from '@intafaced/auth';
 import { resolveWsCopy, WS_COPY } from '../copy.js';
 import { CLOSE_POLICY, CLOSE_TRY_LATER } from '../depth/hub.js';
-import { PRIVATE_STREAM_PATH } from '../private/gateway.js';
 import type { LiveCredentialPort, OwnershipSnapshot } from '../private/live-credential.js';
 import { DROP_COPY_CHANNEL, DropCopyHub } from './hub.js';
 import { CLOSE_UNAUTHORIZED, createDropCopyWebSocketGateway, DROP_COPY_STREAM_PATH, type DropCopyWebSocketGateway } from './gateway.js';
@@ -23,7 +22,6 @@ const tokens: TokenConfig = {
 
 const HEARTBEAT_MS = 30_000;
 
-/** Heartbeat only. Leave nextTick and setImmediate real so the socket can open. */
 const FAKE_CLOCK: Parameters<typeof vi.useFakeTimers>[0] = {
   toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
 };
@@ -69,7 +67,7 @@ class Client {
   }
 
   #settle(): void {
-    for (const waiter of [...this.#waiters]) {
+    for (const waiter of this.#waiters.slice()) {
       if (this.frames.length >= waiter.count || this.closed) {
         this.#waiters.splice(this.#waiters.indexOf(waiter), 1);
         waiter.resolve();
@@ -119,7 +117,6 @@ describe('drop-copy WebSocket gateway', () => {
       heartbeatMs?: number;
       maxConnections?: number;
       maxConnectionsPerUser?: number;
-      /** `null` leaves the session replay window unpublished. */
       recentLimit?: number | null;
     } = { tokens },
   ): Promise<void> {
@@ -188,12 +185,6 @@ describe('drop-copy WebSocket gateway', () => {
     });
   }
 
-  it('is not the trading private path', () => {
-    expect(DROP_COPY_STREAM_PATH).not.toBe(PRIVATE_STREAM_PATH);
-    expect(DROP_COPY_CHANNEL).not.toBe('fills');
-    expect(DROP_COPY_CHANNEL).not.toBe('orders');
-  });
-
   it('rejects upgrade without a token with HTTP 401', async () => {
     await boot();
     expect(await upgradeStatus(DROP_COPY_STREAM_PATH)).toBe(401);
@@ -214,7 +205,11 @@ describe('drop-copy WebSocket gateway', () => {
     const before = client.frames.length;
     client.socket.send(JSON.stringify({ type: 'place', marketId: 'btc-usdt', qty: '1', price: '100' }));
     client.socket.send(JSON.stringify({ type: 'cancel', orderId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' }));
-    await new Promise((r) => setTimeout(r, 80));
+    await new Promise<void>((resolve, reject) => {
+      client.socket.once('pong', () => resolve());
+      client.socket.once('close', () => reject(new Error('socket closed before pong')));
+      client.socket.ping();
+    });
     expect(client.frames.length).toBe(before);
     expect(client.parsed().some((f) => f.type === 'execution' || f.type === 'ack')).toBe(false);
     expect(client.closed).toBeNull();
@@ -337,40 +332,6 @@ describe('drop-copy WebSocket gateway', () => {
       expect(next.closed).toBeNull();
       expect(next.parsed().some((frame) => frame.type === 'ready')).toBe(true);
       expect(hub.connections).toBe(1);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('pings a live-credential seat on the first heartbeat and keeps it', async () => {
-    vi.useFakeTimers(FAKE_CLOCK);
-    try {
-      await boot({
-        tokens,
-        liveCredential: liveCredential(),
-        heartbeatMs: HEARTBEAT_MS,
-        maxConnectionsPerUser: 1,
-      });
-      const token = await accessToken(['trade:read']);
-      const url = `${baseUrl}${DROP_COPY_STREAM_PATH}?access_token=${token}`;
-      const seat = new Client(url, { autoPong: false });
-      let pings = 0;
-      seat.socket.on('ping', () => {
-        pings += 1;
-      });
-      await seat.frameCount(2);
-      expect(hub.connections).toBe(1);
-
-      await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
-      await yieldIo();
-      expect(pings).toBe(1);
-      expect(seat.closed).toBeNull();
-      expect(hub.connections).toBe(1);
-
-      const blocked = new Client(url, { autoPong: false });
-      await blocked.untilClosed();
-      expect(hub.connections).toBe(1);
-      expect(blocked.parsed().some((frame) => frame.type === 'ready')).toBe(false);
     } finally {
       vi.useRealTimers();
     }

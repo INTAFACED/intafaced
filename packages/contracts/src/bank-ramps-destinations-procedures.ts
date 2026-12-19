@@ -2,10 +2,7 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { assetIdSchema } from './asset-id.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `ramps.destinations.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
-const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
 
 export const destinationViewOutput = z.object({
   destinationId: z.string(),
@@ -35,17 +32,12 @@ export const destinationViewOutput = z.object({
   approvalLinkExpiresAt: z.string().nullable(),
 });
 
-/**
- * Rename. Changes only the label, so `bank:write` is enough and the cooling window does not restart. It cannot
- * add or change an address; a stolen plain token could only swap labels between the customer's own saved ones.
- */
 export const BANK_RAMPS_DESTINATIONS_RENAME = defineProcedure({
   ...base,
   name: 'bank.ramps.destinations.rename',
   kind: 'mutation',
   path: 'ramps.destinations.rename',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  refusals: {},
   input: z.object({ destinationId: z.string().guid(), label: z.string().min(1).max(64) }).strict(),
   output: destinationViewOutput,
   samples: [

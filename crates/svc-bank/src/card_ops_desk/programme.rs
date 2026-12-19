@@ -1,8 +1,3 @@
-//! The card programme as an operator reads and changes it (`ops/card-programme.ts`, `cards/partner-terms.ts`,
-//! `CardService.partnerTerms`, `payFromReconciliation`, `setOperatorStatus`): the card partner's terms in words, the
-//! pay-from reconciliation against the partner's own report of each hold, and the operator's freeze. The programme's
-//! own reads and its funding (`ops.cardProgramme*`, `ops.requestCardProgrammeFunding`) are slice `card-programme`'s.
-
 use std::collections::BTreeMap;
 
 use service_kit::json::Json;
@@ -18,10 +13,8 @@ use crate::ops_approval;
 use crate::partner::refuse;
 use crate::spaces::space::{in_tx, pg, with};
 
-/// `NOT_KNOWN`: the words every surface shows for an unknown.
 pub const NOT_KNOWN: &str = "not known";
 
-/// `BEARER_WORDS`.
 fn bearer_words(bearer: &str) -> &str {
     match bearer {
         "partner" => "the partner",
@@ -31,7 +24,6 @@ fn bearer_words(bearer: &str) -> &str {
     }
 }
 
-/// `MODE_WORDS`: whose crypto, for an operator, in the third person.
 fn mode_words(mode: &str) -> &str {
     match mode {
         "partner_holds" => "The partner holds the cardholder\u{2019}s crypto and spends it",
@@ -40,8 +32,6 @@ fn mode_words(mode: &str) -> &str {
     }
 }
 
-/// `partnerTermsView` with the procedure's label: each unknown is "not known", a reserve never reads 0 for one, and a
-/// loss is never assumed to be the partner's. A reserve the partner sent with no time for it is "not known".
 pub fn partner_terms_view(terms: &PartnerTerms, display_name: &str) -> Json {
     let reserve = if terms.figures_as_of.is_none() {
         None
@@ -95,8 +85,6 @@ pub fn partner_terms_view(terms: &PartnerTerms, display_name: &str) -> Json {
     ])
 }
 
-/// `ops.cardPartnerTerms`: no issuer refuses `bank.no_card_issuer`; the simulator in a live deployment
-/// `bank.card_sim_not_live`.
 pub fn partner_terms(d: &Deps<'_>) -> Result<Json, Refusal> {
     let terms = d.issuer().partner_terms()?;
     Ok(partner_terms_view(
@@ -105,10 +93,6 @@ pub fn partner_terms(d: &Deps<'_>) -> Result<Json, Refusal> {
     ))
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The pay-from reconciliation (J-bank-29 #8).
-
-/// A figure that may fall below zero, as a decimal string (`signedAmount`).
 pub fn signed(a: Amount) -> String {
     if a < Amount::ZERO {
         format!("-{}", format_amount(-a))
@@ -138,10 +122,6 @@ fn amount_of(v: Option<&str>) -> Result<Amount, Refusal> {
     })
 }
 
-/// `payFromReconciliation`: per asset, the spend and open holds the card partner reports against what the app recorded
-/// from its answers, each line `matches` or `break`, and every hold that does not agree as its own break row (`not_reported`,
-/// `unreadable` when the read fails, or `differs`). Only holds the partner reports are summed into the lines. Reads only.
-/// `holds` is the partner card's read side (`partnerHolds`), `None` when the deployment has none.
 pub fn pay_from_reconciliation(
     d: &Deps<'_>,
     holds: Option<&dyn HoldReads>,
@@ -185,7 +165,6 @@ pub fn pay_from_reconciliation(
                 ("partner", partner),
             ])
         };
-        // A read that fails is not the partner saying it holds nothing: it stays its own reason.
         let report = match holds {
             None => {
                 breaks.push(break_row("not_reported", Json::Null));
@@ -231,7 +210,6 @@ pub fn pay_from_reconciliation(
         lines.push(line(asset, "spend", t.app_spend, t.partner_spend));
         lines.push(line(asset, "open_holds", t.app_open, t.partner_open));
     }
-    // The partner's own terms are read last, as the TypeScript reads them: no issuer refuses here, after the read.
     let test = d.issuer().partner_terms()?.test;
     Ok(Json::obj([
         ("test", Json::Bool(test)),
@@ -241,9 +219,6 @@ pub fn pay_from_reconciliation(
     ]))
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The operator's freeze.
-
 fn reason_too_short() -> Refusal {
     refuse(
         "bank.ops_reason_too_short",
@@ -251,7 +226,6 @@ fn reason_too_short() -> Refusal {
     )
 }
 
-/// A command the operator already sent under its client id: `(card_id, target_status, reason, result_status, frozen_by)`.
 type Command = (String, String, String, String, Option<String>);
 
 fn operator_command(
@@ -278,8 +252,6 @@ fn answer(card_id: &str, status: &str, frozen_by: Option<&str>) -> Json {
     ])
 }
 
-/// `replayOperatorCommand`: the same card, status and reason replays the first answer; anything else under the id
-/// refuses.
 fn replay(prior: &Command, card_id: &str, status: &str, reason: &str) -> Result<Json, Refusal> {
     let (prior_card, target, prior_reason, result, frozen_by) = prior;
     if prior_card != card_id || target != status || prior_reason != reason {
@@ -299,10 +271,6 @@ fn replay(prior: &Command, card_id: &str, status: &str, reason: &str) -> Result<
     ))
 }
 
-/// `ops.setCardStatus` (`setOperatorStatus`): an operator freeze or unfreeze. The client id is the idempotency key. The
-/// reason is checked first; a replay of the same terms returns the first answer without spending a second approval;
-/// otherwise the approval bound to this card and this status is consumed before the card is changed, and a refused
-/// approval changes nothing. The issuer is told inside the card's transaction, so a refusal there changes no row.
 pub fn set_card_status(d: &Deps<'_>, input: &Value) -> Result<Json, Refusal> {
     let card_id = text(input, "cardId");
     let status = text(input, "status");
@@ -352,7 +320,6 @@ pub fn set_card_status(d: &Deps<'_>, input: &Value) -> Result<Json, Refusal> {
             &[&card.id, &status, &frozen_by],
         )
         .map_err(|e| pg(&e))?;
-        // The row is locked above, so this is the status it had.
         if card.status != status {
             note_status_event(tx, &card.id, status, "operator")?;
             note_card_status(

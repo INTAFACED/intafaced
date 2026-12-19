@@ -141,7 +141,10 @@ test.beforeAll(async ({ browser }) => {
     await act(first);
     // Minute 1: the stop moved further away, and a TEST print so the minute has its bar.
     await closedMinute(page, Date.now());
-    await act({ kind: 'cancel_order', symbol: SYMBOL, clientOrderKey: first.clientOrderKey });
+    await walletDoorAct(session, key, {
+      intent: { kind: 'cancel_order', symbol: SYMBOL, clientOrderKey: first.clientOrderKey },
+      removesStop: true,
+    });
     const moved = stop('90');
     await act(moved);
     await seedPrint(Date.now() - 1_000);
@@ -259,7 +262,8 @@ test(`${J} #1 presses "Replay this trade" on the closed trade in Journal: the ch
   await expect(chart(page)).toHaveAttribute('data-first', String(v.candles[0]));
   await expect(chart(page)).toHaveAttribute('data-last', String(v.candles[v.start]));
   expect(v.candles[v.start]).toBe(v.entryBar - BARS_BEFORE * MINUTE);
-  await expect(page.getByTestId('replay-source')).toContainText('TEST');
+  // The venue's bars, named by the venue the stack serves.
+  await expect(page.getByTestId('replay-source')).toContainText(/^\s*Bars from \S.*, 1m · /);
   await expect(page.getByTestId('replay-source')).toContainText('1m');
   // The chart is drawn at a height its bars can be read at, not a strip.
   await expect.poll(async () => (await chart(page).boundingBox())?.height ?? 0).toBeGreaterThan(200);
@@ -375,7 +379,7 @@ test(`${J} #3 replays the older trade whose candles the venue no longer returns:
     await expect(source).toHaveAttribute('data-source', 'record');
     await expect(source).toHaveAttribute('data-stored-at', storedAt ?? '');
     await expect(source).toContainText(`stored ${new Date(storedAt ?? '').toISOString().replace('T', ' ').slice(0, 16)} UTC`);
-    await expect(source).toContainText('TEST');
+    await expect(source).not.toContainText('TEST');
     // The bars kept are the venue's own 1m bars from 10 before the entry bar to the exit bar, stopped 10 bars before the
     // entry bar: never a made-up chart.
     await expect(page.getByTestId('replay-bars-none')).toHaveCount(0);
@@ -432,7 +436,8 @@ test(`${J} #4 leaves replay: the live chart again; the journal trade and its fig
   await expect(row.locator('[data-cell="exit"]')).toHaveText(v.exit);
   const fees = toUnits(v.open.venueFee) + toUnits(v.open.builderFee) + toUnits(v.close.venueFee) + toUnits(v.close.builderFee);
   const net = toUnits(v.close.price) - toUnits(v.open.price) - fees;
-  await expect(row.locator('[data-cell="net"]')).toHaveText(`${fromUnits(net)} ${v.close.feeAsset}`);
+  const [whole, places = ''] = fromUnits(net).split('.');
+  await expect(row.locator('[data-cell="net"]')).toHaveText(`${whole}.${places.padEnd(2, '0')} ${v.close.feeAsset}`);
   // Its fills are still the venue's, both of them: replaying changed nothing.
   const fillIds = (await venueRecord(owner, '/fills', { since: new Date(Date.now() - 86_400_000).toISOString() })).value.map(
     (f) => f.fillId,

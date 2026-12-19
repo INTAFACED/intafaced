@@ -1,9 +1,3 @@
-//! AC-progress-02: the learner's planner (`learning/planner.ts` `PlannerStore`). To-do items and one weekly goal, private
-//! to the learner: every read and write is scoped to the caller's own rows. An add is named by its client key, so a
-//! lost reply sent again returns the stored item; the same key for different text refuses `academy.request_reused`.
-//! The per-learner cap is the owner's (`ACADEMY_PLANNER_TODO_LIMIT`): unset, adding refuses `academy.planner_limit_unset`.
-//! Academy has no mail sender, so a goal reminder names `vendor.email`.
-
 use super::sql::Pool;
 use postgres::Row;
 use service_kit::json::Json;
@@ -12,7 +6,6 @@ use service_kit::schema::js_trim;
 use super::sql::{self, cell, exec, first, iso, ms, q};
 use crate::errors::{AcademyError, Refusal};
 
-/// The weekly goal's bounds: a goal of no items is no goal, and more than 100 a week is not a reading plan.
 pub const GOAL_MIN: i64 = 1;
 pub const GOAL_MAX: i64 = 100;
 const WEEK_MS: i64 = 7 * 24 * 60 * 60 * 1000;
@@ -21,7 +14,6 @@ fn todo_columns() -> String {
     format!("id::text, text, {}, {}", ms("created_at"), ms("done_at"))
 }
 
-/// `todoView`.
 fn todo_view(row: &Row) -> Result<Json, Refusal> {
     let done: Option<i64> = cell(row, 3)?;
     Ok(Json::obj([
@@ -38,12 +30,10 @@ fn n_of(row: Option<Row>) -> Result<i64, Refusal> {
 
 pub struct Planner<'a> {
     pub pool: &'a Pool,
-    /// `ACADEMY_PLANNER_TODO_LIMIT`, or none while the owner has not set it.
     pub todo_limit: Option<i64>,
 }
 
 impl Planner<'_> {
-    /// `read(userId, now)`: the open items, how many were ever added (the revision), the goal and the mail rail.
     pub fn read(&self, user_id: &str, now: i64) -> Result<Json, Refusal> {
         let todos = sql::on_pool(self.pool, |c| {
             q(
@@ -76,7 +66,6 @@ impl Planner<'_> {
         ]))
     }
 
-    /// The caller's weekly goal with the items they completed in the seven days up to `now`, or null.
     fn goal(&self, user_id: &str, now: i64) -> Result<Json, Refusal> {
         let since = iso(now - WEEK_MS);
         let until = iso(now);
@@ -105,7 +94,6 @@ impl Planner<'_> {
         ]))
     }
 
-    /// `addTodo`: the stored item for a repeated key; a new one under the owner's cap.
     pub fn add_todo(
         &self,
         user_id: &str,
@@ -174,7 +162,6 @@ impl Planner<'_> {
         })
     }
 
-    /// `setTodoDone`: done or not done; the same request twice leaves it as asked.
     pub fn set_todo_done(
         &self,
         user_id: &str,
@@ -198,7 +185,6 @@ impl Planner<'_> {
         todo_view(&row.ok_or_else(todo_not_found)?)
     }
 
-    /// `removeTodo`: the row stays, so its add cannot replay it back; removing it again answers the same.
     pub fn remove_todo(&self, user_id: &str, todo_id: &str, now: i64) -> Result<Json, Refusal> {
         let at = iso(now);
         let row = sql::on_pool(self.pool, |c| {
@@ -216,7 +202,6 @@ impl Planner<'_> {
         ]))
     }
 
-    /// `setGoal`: the bounds first, then one upsert, then the goal as read back.
     pub fn set_goal(
         &self,
         user_id: &str,
@@ -252,7 +237,6 @@ impl Planner<'_> {
         self.goal(user_id, now)
     }
 
-    /// `sendGoalReminder`: a goal with its reminder on is needed; nothing is sent, and the answer names `vendor.email`.
     pub fn send_goal_reminder(&self, user_id: &str) -> Result<Json, Refusal> {
         let row = sql::on_pool(self.pool, |c| {
             first(

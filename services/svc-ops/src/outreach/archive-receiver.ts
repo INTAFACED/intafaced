@@ -27,11 +27,11 @@ function decrypt(row: Record<string, any>, key: Buffer) {
     throw new Error('archive binding mismatch');
   return { archive, body };
 }
-/** Standalone OPS maintenance receiver. No NATS, identity, or prospect database access. */
+const inlineSchema1 = z.object({ nonce: z.string().guid() }).strict();
+
 export async function createArchiveReceiver(config: { sql: Sql; key: Buffer; secret: string }) {
   if (config.key.length !== 32 || config.secret.length < 32) throw new Error('ops.crm.archive_configuration_invalid');
   const server = Fastify({ logger: false, bodyLimit: 16 * 1024 * 1024 });
-  // Keep original bytes: whitespace and generatedAt remain immutable across unknown acceptance.
   server.removeContentTypeParser('application/json');
   server.addContentTypeParser('application/json', { parseAs: 'string' }, (_request, body, done) => done(null, body));
   server.addHook('onRequest', async (request, reply) => {
@@ -124,7 +124,7 @@ export async function createArchiveReceiver(config: { sql: Sql; key: Buffer; sec
         const [row] =
           await tx`INSERT INTO ops.erasure_archive_packets(intent_id,digest,ciphertext,iv,tag) VALUES (${intentId},${digest},${ciphertext},${iv},${cipher.getAuthTag()}) RETURNING generation,stored_at`;
         await tx`UPDATE ops.erasure_archive_head SET generation=${row!.generation},packet_count=packet_count+1 WHERE singleton`;
-        await readCurrent(tx); // Refuse before commit if the aggregate cannot be restored through this protocol.
+        await readCurrent(tx);
         return archiveReceiptSchema.parse({
           intentId,
           digest,
@@ -133,24 +133,21 @@ export async function createArchiveReceiver(config: { sql: Sql; key: Buffer; sec
         });
       });
       if (!result) return reply.code(409).send({ code: 'ops.crm.idempotency_conflict' });
-      return result; // sql.begin has committed before Fastify sends acknowledgement.
+      return result;
     } catch {
       return reply.code(503).send({ code: 'ops.crm.storage_unavailable' });
     }
   });
   server.post('/current', async (request, reply) => {
-    const parsed = z
-      .object({ nonce: z.string().guid() })
-      .strict()
-      .safeParse(
-        (() => {
-          try {
-            return JSON.parse(String(request.body));
-          } catch {
-            return null;
-          }
-        })(),
-      );
+    const parsed = inlineSchema1.safeParse(
+      (() => {
+        try {
+          return JSON.parse(String(request.body));
+        } catch {
+          return null;
+        }
+      })(),
+    );
     if (!parsed.success) return reply.code(400).send({ code: 'ops.crm.archive_invalid' });
     try {
       const result = await config.sql.begin(async (tx) => {
@@ -174,8 +171,8 @@ export function archiveReceiverConfiguration(environment: NodeJS.ProcessEnv) {
   let publicUrl: URL;
   try {
     publicUrl = new URL(environment.OPS_ERASURE_ARCHIVE_URL ?? '');
-  } catch {
-    throw new Error('ops.crm.archive_configuration_invalid');
+  } catch (cause) {
+    throw new Error('ops.crm.archive_configuration_invalid', { cause });
   }
   if (
     !environment.OPS_ERASURE_ARCHIVE_DATABASE_URL ||
@@ -201,7 +198,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   let closing: Promise<void> | undefined;
   const close = () =>
     (closing ??= (async () => {
-      // Always attempt both resources, even when one close fails.
       const results = await Promise.allSettled([server?.close(), sql?.end({ timeout: 1 })]);
       if (results.some((result) => result.status === 'rejected')) throw new Error('ops.crm.archive_startup_failed');
     })());
@@ -209,8 +205,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.stderr.write('ops.crm.archive_startup_failed\n');
     process.exitCode = 1;
   };
-  // This entrypoint skips loadEnv, so it asks the production-posture question itself. The message
-  // names variables, never values, so it is safe to print.
   try {
     assertProductionPosture(process.env);
   } catch (error) {
@@ -241,9 +235,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } catch {
     try {
       await close();
-    } catch {
-      /* The fixed failure below covers cleanup failures too. */
-    }
+    } catch {}
     fail();
   }
 }

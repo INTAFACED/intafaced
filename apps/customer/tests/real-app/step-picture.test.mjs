@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { fromTop, takePicture } from './step-picture.mjs';
+import { fromTop, pageText, takePicture } from './step-picture.mjs';
 import { BROWSER_HOOK_TIMEOUT, BROWSER_TEST_TIMEOUT, launchTestBrowser } from './test-browser.mjs';
 
 // The step picture's readying (journey.mjs stepPicture) on planted pages in a real Chromium: a page left scrolled down
@@ -100,6 +100,22 @@ describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     await close();
   });
 
+  // Catches: a step picture that resizes the page under an open panel, so the next press finds it gone; only a real
+  // Chromium passes the page through a 1 pixel window, so no type, lint or other test sees it.
+  it('taking the picture never changes the width the page sees while a panel is open, so a panel shown on wide screens only stays', async (t) => {
+    if (!browser) return t.skip(`no Chromium to drive: ${why}`);
+    const { page, close } = await pageOf('<div role="dialog" id="panel" style="position:fixed;top:40px;right:0">Notifications</div>');
+    // The app's shell draws its bell, and the bell's open panel, for one side of a width only.
+    await page.evaluate(() => {
+      matchMedia('(min-width: 300px)').addEventListener('change', () => document.getElementById('panel')?.remove());
+    });
+    const png = await takePicture(page);
+    await page.evaluate(() => new Promise((frame) => requestAnimationFrame(() => requestAnimationFrame(frame))));
+    expect(await page.locator('#panel').count()).toBe(1);
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([400, 600]);
+    await close();
+  });
+
   it('an open dialog that is not modal keeps the page as the step left it', async (t) => {
     if (!browser) return t.skip(`no Chromium to drive: ${why}`);
     const { page, close } = await pageOf('<div role="dialog" style="position:absolute;top:1520px">Note</div>');
@@ -195,5 +211,22 @@ describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     expect(await fromTop(page, 300)).toBe('not readied');
     await close();
     expect(await fromTop(page)).toBe('not readied');
+  });
+
+  // Catches: a typed password or a link's token kept in a public run's files, after a Playwright update writes a field's
+  // value another way or the hiding is edited. Types and lint see only a string, and the picture's tests see only dots.
+  it('step text: reads the page, and hides what a password field holds and the one-time part of a link', async (t) => {
+    if (!browser) return t.skip(`no Chromium to drive: ${why}`);
+    const { page, close } = await pageOf(`
+      <input type="password" aria-label="Password" value="Plain-pass-1">
+      <input type="password" aria-label="Again" placeholder="Again" value='quo"ted:  2'>
+      <a href="/reset?token=abc123&lang=en">Reset</a>`);
+    const text = await pageText(page);
+    expect(text).toMatch(/^url: about:blank\nviewport: 400x600\ntitle: \n\n/);
+    expect(text).toContain('- button "Menu"');
+    expect(text).toContain('- textbox "Password": (hidden)');
+    expect(text).toContain('/reset?token=(hidden)&lang=en');
+    expect(text).not.toMatch(/Plain-pass|quo|ted:|abc123/);
+    await close();
   });
 });

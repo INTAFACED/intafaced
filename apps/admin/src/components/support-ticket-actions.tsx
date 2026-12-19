@@ -3,7 +3,12 @@
 import { useRef, useState } from 'react';
 import { useResource } from '@/lib/hooks/use-resource';
 import type { SupportTicket, SupportTicketEvent } from '@intafaced/contracts';
-import { SUPPORT_SIGNATURE_MAX, supportMacroUnfilled, type SupportMacro } from '@intafaced/contracts/support-macros';
+import {
+  SUPPORT_PUBLIC_NAME_MAX,
+  SUPPORT_SIGNATURE_MAX,
+  supportMacroUnfilled,
+  type SupportMacro,
+} from '@intafaced/contracts/support-macros';
 import type { Part } from '@/lib/part';
 import { fetchMacroApply, fetchMacros, postSupportAction, type ActionReply, type MacroApplyReply } from '@/lib/support/browser';
 import type { SupportMacrosView } from '@/lib/support/types';
@@ -26,43 +31,21 @@ import {
 import { lastSequence, newerByOthers, trailWords } from '@/lib/support/trail';
 import { ActionOutcome, ConfirmStep, Failed } from './support-action-parts';
 
-/**
- * TICKET ACTIONS — reply, internal note, set status, escalate.
- *
- * A macro (SP-desk-02) is filled from this request by svc-support and only goes into the reply draft: nothing is sent
- * until the agent sends. A placeholder svc-support could not fill stays in the draft as written, and svc-support refuses
- * to send a reply still holding one. The agent's own signature is put into the public reply's draft when it is composed,
- * so the agent sees exactly what the customer gets; nothing is added on send, and a status reason or an escalation's
- * summary never carries it.
- *
- * An internal note (SP-tickets-05) is written in its own draft, which starts empty: it never carries the signature or a
- * macro. svc-support keeps it from the customer, and it changes neither the ticket's status nor its clocks. A retry
- * after "outcome not known" sends the same key, so it is the same note.
- *
- * Every control is on the page whatever the founder's permissions are. svc-support is the judge: when it answers
- * forbidden, the page says "Your console session does not have support operations permission" and nothing is
- * changed or shown as done. Each send needs a second click, and the buttons are off while a send is in progress, so a
- * double click cannot send twice. A dropped connection is "outcome not known", never "failed" or "done".
- */
-
 export type ActionKind = 'reply' | 'note' | 'status' | 'escalate' | 'signature';
 
-/** What the composer writes: a public reply the customer sees, or an internal note only staff see. */
-export type ComposeMode = 'reply' | 'note';
+type ComposeMode = 'reply' | 'note';
 
 export interface ActionForm {
   readonly replyBody: string;
   readonly compose: ComposeMode;
-  /** The internal note's own draft: it starts empty, with no signature. */
   readonly noteBody: string;
   readonly statusNext: string;
   readonly statusNote: string;
   readonly escReason: EscalationReason;
   readonly escSummary: string;
-  /** Article ids, separated by commas, spaces or new lines. */
   readonly escCited: string;
-  /** The agent's own signature as they are editing it; null until they start. */
   readonly signatureDraft: string | null;
+  readonly nameDraft: string | null;
 }
 
 export const emptyForm = (ticket: { status: string }): ActionForm => ({
@@ -75,40 +58,47 @@ export const emptyForm = (ticket: { status: string }): ActionForm => ({
   escSummary: '',
   escCited: '',
   signatureDraft: null,
+  nameDraft: null,
 });
 
-/** The status the select shows: the one chosen if the ticket can still go there, else the first it can go to. */
-export function effectiveStatus(ticket: { status: string }, form: ActionForm): string {
+function effectiveStatus(ticket: { status: string }, form: ActionForm): string {
   const next = allowedNextStatuses(ticket.status);
   return next.includes(form.statusNext as 'open') ? form.statusNext : (next[0] ?? '');
 }
 
-export function citedIds(text: string): string[] {
+function citedIds(text: string): string[] {
   return [...new Set(text.split(/[\s,]+/).filter((id) => id !== ''))];
 }
 
-export function buildRequest(
+function buildRequest(
   kind: ActionKind,
   ticket: { id: string; status: string },
   form: ActionForm,
   expectedSequence?: number,
   sent?: number,
-  signature: { readonly signature: string | null; readonly revision: number } = { signature: null, revision: 0 },
+  signature: { readonly signature: string | null; readonly publicName: string | null; readonly revision: number } = {
+    signature: null,
+    publicName: null,
+    revision: 0,
+  },
 ): SupportActionRequest {
   const ticketId = ticket.id;
   if (kind === 'signature')
-    return { action: 'signature_set', signature: (form.signatureDraft ?? '').trim(), expectedRevision: signature.revision };
+    return {
+      action: 'signature_set',
+      signature: (form.signatureDraft ?? signature.signature ?? '').trim(),
+      publicName: (form.nameDraft ?? signature.publicName ?? '').trim() || null,
+      expectedRevision: signature.revision,
+    };
   if (kind === 'reply')
     return {
       action: 'reply',
       ticketId,
-      // Exactly the draft the agent saw, signature included: nothing is added on send.
       body: form.replyBody.trim(),
       ...(expectedSequence === undefined ? {} : { expectedSequence }),
       ...(sent === undefined ? {} : { sent }),
     };
   if (kind === 'note') {
-    // The key is (ticket, agent, row read, notes sent, text): the trail must have been read to write one.
     if (expectedSequence === undefined || sent === undefined) throw new Error('An internal note needs the trail row it was written from.');
     return { action: 'note', ticketId, body: form.noteBody.trim(), expectedSequence, sent };
   }
@@ -141,52 +131,41 @@ export interface TicketActionsViewProps {
   readonly onField: (patch: Partial<ActionForm>) => void;
   readonly onArm: (kind: ActionKind | null) => void;
   readonly onSend: () => void;
-  /** Rows someone else wrote since the agent last read the trail, shown when a reply is refused as stale. */
   readonly stale?: readonly SupportTicketEvent[];
-  /** Why a note cannot be keyed (the ticket's comments could not be read); null when it can. */
   readonly notesUnread?: string | null;
-  /** Why the reply cannot be checked for changes (the trail could not be read); null when it can. */
   readonly trailUnread?: string | null;
-  /** The agent has read the changes: the next reply is checked from the latest row. */
   readonly onReadChanges?: () => void;
-  /** The desk's macros and the agent's signature; null while they are read. */
   readonly macros?: SupportMacrosView | null;
-  /** svc-support's answer to the last macro applied, shown when it refused. */
   readonly macroReply?: MacroApplyReply | null;
   readonly onMacro?: (macroId: string) => void;
-  /** Reads the macros and the signature again after a failed read. */
   readonly onMacrosRead?: () => void;
 }
 
 const macroLabel = (m: SupportMacro) => `${m.folder === null ? m.title : `${m.folder} / ${m.title}`} (${m.shortcode})`;
 
-/** What a fresh public reply's draft holds: the agent's signature under room to write, or nothing without one. */
-export function signatureBlock(signature: string | null): string {
+function signatureBlock(signature: string | null): string {
   return signature === null ? '' : `\n\n${signature}`;
 }
 
-/** The agent's own words in a draft: the draft less the signature block at its end, if it is still there. */
-export function draftWords(body: string, signature: string | null): string {
+function draftWords(body: string, signature: string | null): string {
   const block = signatureBlock(signature);
   return block !== '' && body.endsWith(block) ? body.slice(0, body.length - block.length) : body;
 }
 
-/** A macro's text put into a draft: under what the agent already wrote, above their signature. */
-export function withMacro(body: string, text: string, signature: string | null): string {
+function withMacro(body: string, text: string, signature: string | null): string {
   const words = draftWords(body, signature).trimEnd();
   const filled = words.trim() === '' ? text : `${words}\n\n${text}`;
   const block = signatureBlock(signature);
   return block !== '' && body.endsWith(block) ? `${filled}${block}` : filled;
 }
 
-/** The signature that goes into a reply's draft, or why it is not known yet. A reply waits until it is known. */
 function signatureOf(
   macros: SupportMacrosView | null | undefined,
-): { ok: true; signature: string | null; revision: number } | { ok: false; why: string } {
+): { ok: true; signature: string | null; publicName: string | null; revision: number } | { ok: false; why: string } {
   if (!macros) return { ok: false, why: 'Reading your signature first.' };
   if (macros.signature.kind !== 'ok')
     return { ok: false, why: 'Your signature could not be read, so the reply cannot be signed. Read it again first.' };
-  return { ok: true, signature: macros.signature.data.signature, revision: macros.signature.data.revision };
+  return { ok: true, ...macros.signature.data };
 }
 
 function Gated({ gate, label, onClick }: { gate: ActionGate; label: string; onClick: () => void }) {
@@ -204,21 +183,21 @@ export function TicketActionsView(p: TicketActionsViewProps) {
   const { ticket, form } = p;
   const next = allowedNextStatuses(ticket.status);
   const signed = signatureOf(p.macros);
-  // A draft holding only the signature is refused as blank: the signature alone is never a reply.
   const words = draftWords(form.replyBody, signed.ok ? signed.signature : null);
   const gate = replyGate(ticket, words.trim() === '' ? '' : form.replyBody, p.busy);
   const unfilled = supportMacroUnfilled(form.replyBody);
   const reply: ActionGate =
     gate.ok && p.trailUnread ? { ok: false, why: p.trailUnread } : gate.ok && !signed.ok ? { ok: false, why: signed.why } : gate;
   const signatureText = (form.signatureDraft ?? (signed.ok ? (signed.signature ?? '') : '')).trim();
+  const nameText = (form.nameDraft ?? (signed.ok ? (signed.publicName ?? '') : '')).trim();
   const signatureGate: ActionGate = p.busy
     ? { ok: false, why: 'A step is already in progress.' }
     : !signed.ok
       ? { ok: false, why: signed.why }
       : signatureText === ''
         ? { ok: false, why: 'Write your signature first.' }
-        : signatureText === signed.signature
-          ? { ok: false, why: 'This is already your signature.' }
+        : signatureText === signed.signature && nameText === (signed.publicName ?? '')
+          ? { ok: false, why: 'This is already your signature and name.' }
           : { ok: true };
   const noteGate = internalNoteGate(form.noteBody, p.busy);
   const unkeyed = p.trailUnread ?? p.notesUnread ?? null;
@@ -334,6 +313,18 @@ export function TicketActionsView(p: TicketActionsViewProps) {
           value={form.signatureDraft ?? (signed.ok ? (signed.signature ?? '') : '')}
           disabled={p.busy || editing || !signed.ok}
           onChange={(e) => p.onField({ signatureDraft: e.target.value })}
+        />
+      </div>
+      <div className="adm-field">
+        <label htmlFor="sd-public-name">The name customers see on your replies (blank: Support)</label>
+        <input
+          id="sd-public-name"
+          className="adm-input"
+          maxLength={SUPPORT_PUBLIC_NAME_MAX}
+          autoComplete="off"
+          value={form.nameDraft ?? (signed.ok ? (signed.publicName ?? '') : '')}
+          disabled={p.busy || editing || !signed.ok}
+          onChange={(e) => p.onField({ nameDraft: e.target.value })}
         />
       </div>
       {p.armed === 'signature' ? (
@@ -480,7 +471,6 @@ export function TicketActionsView(p: TicketActionsViewProps) {
   );
 }
 
-/** The desk's macros. Choosing one fills the draft from this request; nothing is sent until the agent sends. */
 function MacroPicker({ p, disabled }: { p: TicketActionsViewProps; disabled: boolean }) {
   if (!p.macros) return <p className="dk-muted">Reading the desk's macros.</p>;
   if (p.macros.macros.kind !== 'ok') return <Failed name="Macros" part={p.macros.macros} />;
@@ -517,7 +507,6 @@ function MacroPicker({ p, disabled }: { p: TicketActionsViewProps; disabled: boo
   );
 }
 
-/** Under a stale refusal: what someone else changed since the agent read the request, and the way to send again. */
 function StaleChanges({ p, kind }: { p: TicketActionsViewProps; kind: ActionKind }) {
   if (p.outcome?.kind !== kind || p.outcome.reply.ok || p.outcome.reply.refusal.code !== 'support.stale_ticket') return null;
   return (
@@ -543,27 +532,20 @@ export function TicketActions({
   onDone,
 }: {
   ticket: SupportTicket;
-  /** The trail as last read: a reply quotes the last row the agent has read, and svc-support refuses it if someone moved on since. */
   events: Part<readonly SupportTicketEvent[]>;
   userId: string;
-  /** The internal notes on the ticket as last read, by anyone; null when the comments could not be read. */
   notesRead: number | null;
-  /** The comments read filled the desk's limit, so later notes may be missing from the count. */
   notesCapped?: boolean;
   onDone: () => void;
 }) {
   const [form, setForm] = useState<ActionForm>(() => emptyForm(ticket));
   const rows = events.kind === 'ok' ? events.data : [];
-  // What the agent has read: the trail when the request was opened, moved on only by "I have read the changes".
   const [seen, setSeen] = useState<number | null>(() => (events.kind === 'ok' ? lastSequence(events.data) : null));
   const seenNow = seen ?? (events.kind === 'ok' ? lastSequence(rows) : null);
   const [armed, setArmed] = useState<ActionKind | null>(null);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<TicketActionsViewProps['outcome']>(null);
-  // Replies sent from this view: moves only on a recorded reply, so a retry after "outcome not known" keeps its key.
   const [sent, setSent] = useState(0);
-  // A note's key counts the notes already on the ticket when the agent began, plus those sent from this view: a note
-  // adds no trail row, so the same text again (now, or after reopening the ticket) is still a new key.
   const [noteBase, setNoteBase] = useState<number | null>(notesRead);
   const notesBefore = noteBase ?? notesRead;
   const [notesSent, setNotesSent] = useState(0);
@@ -572,7 +554,6 @@ export function TicketActions({
   const [macrosRead, setMacrosRead] = useState(0);
   const lock = useRef(false);
   const signature = macros?.signature.kind === 'ok' ? macros.signature.data.signature : null;
-  // The signature goes into the draft when the reply is composed: an untouched draft follows the signature as read.
   const drafted = useRef('');
   useResource(
     (signal) =>
@@ -601,7 +582,6 @@ export function TicketActions({
     try {
       const reply = await fetchMacroApply(ticket.id, macroId);
       setMacroReply(reply);
-      // The macro goes under what the agent already wrote and above their signature; it never discards their draft.
       if (reply.ok) setForm((f) => ({ ...f, replyBody: withMacro(f.replyBody, reply.applied.text, signature) }));
     } finally {
       lock.current = false;
@@ -641,16 +621,14 @@ export function TicketActions({
               : kind === 'escalate'
                 ? { ...f, escSummary: '', escCited: '' }
                 : kind === 'signature'
-                  ? { ...f, signatureDraft: null }
+                  ? { ...f, signatureDraft: null, nameDraft: null }
                   : { ...f, statusNote: '' },
         );
       }
-      // A signature write (done or not) is read back from svc-support before it goes into the next draft.
       if (kind === 'signature') {
         setMacros(null);
         setMacrosRead((n) => n + 1);
       }
-      // Whatever the answer, read the ticket again: after "outcome not known" the page must show what is true.
       onDone();
     } finally {
       lock.current = false;

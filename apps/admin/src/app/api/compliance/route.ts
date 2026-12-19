@@ -6,15 +6,6 @@ import { dispositionGate, dispositionPhrase, type Disposition } from '@/lib/comp
 import { disposeCase, loadCompliance } from '@/lib/compliance/server';
 import { explainRefusal, type RefusalView } from '@/lib/refusal-copy';
 
-/**
- * Live compliance state and queue dispositions (svc-edge `/admin/status`, `/admin/compliance/*`).
- *
- * GET reads. POST clears or rejects ONE queue case. That is one person's decision: the edge has no second-approver
- * on this door, so the console adds friction (a written reason and the case id typed back) and a log line naming the
- * founder, and says plainly that the edge records its own credential's user, not the founder. Dual control here
- * would need a back-end change, filed in admin-BACKEND-NEEDS.md.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;

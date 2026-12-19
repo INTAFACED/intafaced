@@ -1,4 +1,3 @@
-/** Browser hop for the support desk. Same-origin BFF only; no credential is held here. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { RefusalView } from '@/lib/refusal-copy';
 import type { SupportMergePreview } from '@intafaced/contracts';
@@ -11,6 +10,7 @@ import type {
   SupportLifecycleView,
   SupportMacrosView,
   SupportCustomerView,
+  SupportAccountFreezesView,
   SupportChartsLookupView,
   SupportPropertiesView,
   SupportRatingSummaryView,
@@ -27,7 +27,6 @@ import type {
 import { isRecord } from '@intafaced/contracts/guards';
 
 export async function fetchQueue(query: QueueQuery = EMPTY_QUERY, signal?: AbortSignal): Promise<SupportQueueView | null> {
-  // `view` names the part of the desk asked for here, so a saved view's id travels as `savedView`.
   const params = new URLSearchParams(queueQueryString(query));
   const saved = params.get('view');
   params.delete('view');
@@ -149,8 +148,7 @@ export async function fetchTicketExtras(id: string, signal?: AbortSignal): Promi
   }
 }
 
-/** The card when the console refused the read itself: unread, with the console's code. */
-export function consoleRefusedCard(status: number, code: string | null, now: Date = new Date()): SupportCustomerView {
+function consoleRefusedCard(status: number, code: string | null, now: Date = new Date()): SupportCustomerView {
   const refused = {
     kind: 'failed',
     code,
@@ -161,6 +159,7 @@ export function consoleRefusedCard(status: number, code: string | null, now: Dat
     asOf: now.toISOString(),
     account: { ...refused, message: `The console could not read the account (HTTP ${String(status)}).` },
     orders: { ...refused, message: `The console could not read the related orders (HTTP ${String(status)}).` },
+    links: { ...refused, message: `The console could not read the linked records (HTTP ${String(status)}).` },
   };
 }
 
@@ -172,12 +171,17 @@ export async function fetchCustomerCard(id: string, signal?: AbortSignal): Promi
       ...(signal ? { signal } : {}),
     });
     const body: unknown = await res.json().catch(() => null);
-    // The console's own refusal (its founder check asks svc-identity first) keeps its code, so the card names why it is unread.
     if (!res.ok) return consoleRefusedCard(res.status, isRecord(body) && typeof body.code === 'string' ? body.code : null);
-    return isView<SupportCustomerView>(body, ['account', 'orders']) ? body : null;
+    return isView<SupportCustomerView>(body, ['account', 'orders', 'links']) ? body : null;
   } catch {
     return null;
   }
+}
+
+export async function fetchAccountFreezes(id: string, signal?: AbortSignal): Promise<SupportAccountFreezesView | null> {
+  return (await readView(`/api/support?view=freezes&id=${encodeURIComponent(id)}`, signal, [
+    'freezes',
+  ])) as SupportAccountFreezesView | null;
 }
 
 export async function fetchTicketProperties(id: string, signal?: AbortSignal): Promise<SupportPropertiesView | null> {
@@ -250,7 +254,6 @@ export async function fetchGroups(signal?: AbortSignal): Promise<SupportGroupsVi
   }
 }
 
-/** The console route's answer has the view's outer shape: `asOf` and each named part; the route built the rest from the parsed service answer. */
 function isView<T>(body: unknown, parts: readonly string[]): body is T {
   return isRecord(body) && typeof body.asOf === 'string' && parts.every((k) => isRecord(body[k]));
 }
@@ -327,10 +330,11 @@ const ACTIONS: readonly string[] = [
   'unclaim',
   'assign',
   'signature_set',
+  'link_record',
+  'account_freeze',
 ];
 
-/** Strict reader: anything that is not exactly a known answer is "outcome not known", never a success. */
-export function readActionReply(raw: unknown): ActionReply {
+function readActionReply(raw: unknown): ActionReply {
   if (
     isRecord(raw) &&
     raw.ok === true &&
@@ -351,7 +355,6 @@ function nothingSent(body: string): ActionReply {
   };
 }
 
-/** Send one desk write through the console's own server. Never throws: every outcome is a reply the page can show. */
 export async function postSupportAction(request: SupportActionRequest): Promise<ActionReply> {
   let headers: Record<string, string>;
   try {
@@ -373,7 +376,6 @@ export async function postSupportAction(request: SupportActionRequest): Promise<
   }
 }
 
-/** Claim whichever open request the queue ranks first. The answer names the request so the page can open it. */
 export async function postClaimNext(): Promise<ClaimReply> {
   let headers: Record<string, string>;
   try {
@@ -396,7 +398,6 @@ export async function postClaimNext(): Promise<ClaimReply> {
   }
 }
 
-/** What a merge would do, read before the confirmation. Null when it could not be read: never drawn as "nothing moves". */
 export async function fetchMergePreview(sourceId: string, survivorId: string, signal?: AbortSignal): Promise<MergePreviewReply> {
   try {
     const res = await fetch(`/api/support?view=merge&id=${encodeURIComponent(sourceId)}&survivor=${encodeURIComponent(survivorId)}`, {
@@ -419,7 +420,6 @@ export async function fetchMergePreview(sourceId: string, survivorId: string, si
 export type MergePreviewReply =
   { readonly ok: true; readonly preview: SupportMergePreview } | { readonly ok: false; readonly refusal: RefusalView | null };
 
-/** The desk's macros and the agent's own signature. Null when they could not be read: never drawn as "no macros". */
 export async function fetchMacros(signal?: AbortSignal): Promise<SupportMacrosView | null> {
   try {
     const res = await fetch('/api/support?view=macros', { cache: 'no-store', credentials: 'same-origin', ...(signal ? { signal } : {}) });
@@ -434,7 +434,6 @@ export async function fetchMacros(signal?: AbortSignal): Promise<SupportMacrosVi
 export type MacroApplyReply =
   { readonly ok: true; readonly applied: SupportMacroApplied } | { readonly ok: false; readonly refusal: RefusalView | null };
 
-/** One macro filled from one request. svc-support writes nothing: the text only goes into the agent's draft. */
 export async function fetchMacroApply(ticketId: string, macroId: string): Promise<MacroApplyReply> {
   try {
     const res = await fetch(`/api/support?view=macro&id=${encodeURIComponent(ticketId)}&macro=${encodeURIComponent(macroId)}`, {
@@ -451,11 +450,6 @@ export async function fetchMacroApply(ticketId: string, macroId: string): Promis
   }
 }
 
-/**
- * One charts lookup on a ticket (J-charts-desk-19 #1). Each call writes an audit row on the request, so it runs only when
- * the agent asks. Null when nothing readable came back; the console's own refusal keeps its code.
- */
-/** The console route's answer has the view's outer shape; the route itself built it from the parsed service answer. */
 function isChartsLookupView(body: unknown): body is SupportChartsLookupView {
   return isRecord(body) && typeof body.asOf === 'string' && isRecord(body.lookup) && typeof body.lookup.kind === 'string';
 }

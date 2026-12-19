@@ -42,7 +42,7 @@ const principalOf = (userId: string, over: Partial<Principal> = {}): Principal =
   scopes: ['pay:read', 'pay:write'],
   mfa: true,
   tier: 'full',
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date('2099-01-01T00:00:00Z'),
   ...over,
 });
 const ctxOf = (principal: Principal): Context => ({ principal, service: null, region: 'DE', requestId: id() });
@@ -65,7 +65,7 @@ describe('merchant email team invites', () => {
   let merchant = '';
 
   const founderFetcher = vi.fn<typeof fetch>(async () => new Response('{}', { status: 200 }));
-  const founderAuthority = createFounderAuthority({ ...identity, fetcher: founderFetcher });
+  const founderAuthority = createFounderAuthority({ s2s: undefined, ...identity, fetcher: founderFetcher });
   const deps = (): MerchantOpsDeps => ({ sql, founderAuthority, teamEmailInvite: LIMIT });
   const as = (userId: string, over: Partial<Principal> = {}, routerDeps: MerchantOpsDeps = deps()) =>
     createMerchantOpsRouter(routerDeps).createCaller(ctxOf(principalOf(userId, over)));

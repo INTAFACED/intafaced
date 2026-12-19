@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { onVenuePriceRule, venueBound } from './venue-price.js';
 
-/** The venue's own check, restated: whole, or at most 5 significant figures and the tick's places. */
 function venueTakes(price: string, tick: string): boolean {
   const [whole = '0', fraction = ''] = price.split('.');
   if (fraction === '') return true;
@@ -72,10 +71,8 @@ describe('venueBound', () => {
   });
 
   it('a cap finer than one price step takes the nearest price beyond the reference, never the reference itself', () => {
-    // Best ask 10, tick 0.01, a 1 bps cap: 10.001 rounds down to 10, which would leave no slippage limit at all.
     expect(venueBound('buy', { moved: '10.001', reference: '10', tick: '0.01' })).toBe('10.01');
     expect(venueBound('sell', { moved: '9.999', reference: '10', tick: '0.01' })).toBe('9.99');
-    // Past 5 significant figures the same: 62432.4 on a 62432 ask is 62432 toward the market, so 62433.
     expect(venueBound('buy', { moved: '62432.4', reference: '62432', tick: '0.1' })).toBe('62433');
   });
 

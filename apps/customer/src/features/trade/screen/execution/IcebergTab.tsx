@@ -1,0 +1,243 @@
+import { useMemo, useState } from 'react';
+import { useLeadMode } from '../../lead-mode';
+import { Button, Field, Segmented, Switch } from '@intafaced/ui/lit';
+import { DecimalInput, KeyValue } from '@intafaced/ui/lit/templates';
+import { fmtAmount, fmtPrice } from '../rooms/ui';
+import { WriteNotice } from '../rooms/RoomNotices';
+import { useRoomApi } from '../rooms/read';
+import { useRoomWriter } from '../rooms/write';
+import { useOpenOrders, useRefreshPrivate } from '../desk/data';
+import { execCopy } from './copy';
+import type { ExecMarket } from './data';
+import { buildBlotter } from './blotter';
+import { icebergClientId, newNonce, ownsNote, reviewIceberg, type IcebergProblem, type Side } from './model';
+import { BlotterTable, useCancelFlow } from './OrdersView';
+import { ConfirmDialog, Gate, PickField, Why, kvRows, placesFor } from './parts';
+
+export function IcebergTab({ markets }: { markets: readonly ExecMarket[] }) {
+  const { t } = execCopy.useCopy();
+  const [symbol, setSymbol] = useState(markets[0]?.symbol ?? '');
+  const [side, setSide] = useState<Side>('buy');
+  const [total, setTotal] = useState('');
+  const [display, setDisplay] = useState('');
+  const [price, setPrice] = useState('');
+  const [nonce, setNonce] = useState(newNonce);
+  const [confirming, setConfirming] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const room = useRoomApi();
+  const writer = useRoomWriter();
+  const open = useOpenOrders();
+  const refresh = useRefreshPrivate();
+  const cancel = useCancelFlow(refresh);
+  const market = markets.find((m) => m.symbol === symbol) ?? null;
+  const review = reviewIceberg({ total, display, price, lot: market?.lotSize ?? null, tick: market?.tickSize ?? null });
+  const lotPlaces = placesFor(market?.lotSize);
+  const rows = useMemo(() => buildBlotter(open.status === 'ready' ? open.data : [], [], [], []), [open]);
+  const word = (p: IcebergProblem) => t(`Iceberg problem ${p}`);
+  const holdAsset = side === 'buy' ? market?.quote : market?.base;
+  const clientOrderId = icebergClientId(nonce);
+  const canReview = market !== null && review.problems.length === 0 && writer.signedIn;
+  const leadMode = useLeadMode();
+
+  async function send() {
+    if (!market || review.problems.length > 0) return;
+    setNote(null);
+    const result = await writer.run({
+      kind: 'place',
+      id: clientOrderId,
+      symbol: market.symbol,
+      call: () =>
+        room.placeIceberg({
+          symbol: market.symbol,
+          side,
+          amount: total.trim(),
+          price: price.trim(),
+          displayQty: display.trim(),
+          clientOrderId,
+          ...(leadMode.isLead ? { lead: false as const } : {}),
+        }),
+    });
+    setConfirming(false);
+    if (result.kind === 'done' || result.kind === 'refused') setNonce(newNonce());
+    if (result.kind === 'done') refresh();
+  }
+
+  function icebergCheckWords(status: string, unsettled: boolean): string {
+    if (unsettled) return t('Iceberg check unresolved');
+    if (status === 'rejected') return t('Iceberg check refused');
+    if (status === 'open') return t('Iceberg check resting');
+    if (status === 'closed') return t('Iceberg check filled');
+    if (status === 'canceled' || status === 'expired') return t('Iceberg check cancelled');
+    return t('Iceberg check unresolved');
+  }
+
+  async function checkPending(id: string) {
+    if (writer.note.state === 'pending' && !ownsNote('iceberg', writer.note.pending)) {
+      setNote(t('Check in another room'));
+      return;
+    }
+    const symbol = writer.note.state === 'pending' ? writer.note.pending.symbol : (market?.symbol ?? '');
+    if (!symbol) return;
+    const read = await room.orderByClientId(id, symbol);
+    if (!read.ok && read.code !== 'trade.order_not_found') {
+      setNote(t('Could not check, try again'));
+      return;
+    }
+    writer.resolve(id);
+    setNonce(newNonce());
+    setNote(read.ok ? icebergCheckWords(read.data.status, read.data.executionOutcome != null) : t('Iceberg check none'));
+    refresh();
+  }
+
+  const confirmRows = [
+    { label: t('Market'), value: symbol },
+    { label: t('Side'), value: side === 'buy' ? t('Buy') : t('Sell') },
+    { label: t('Total size ({asset})', { asset: market?.base ?? '' }), value: fmtAmount(total, { places: lotPlaces }) },
+    { label: t('Display size ({asset})', { asset: market?.base ?? '' }), value: fmtAmount(display, { places: lotPlaces }) },
+    { label: t('Limit price'), value: fmtPrice(price, market?.tickSize) },
+    { label: t('Where it rests'), value: t('House order book') },
+    { label: t('Request id'), value: clientOrderId },
+  ];
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
+      <section aria-label={t('New iceberg')} className="lt-panel">
+        <h3 className="lt-panel-title">{t('New iceberg')}</h3>
+        <PickField
+          label={t('Market')}
+          value={symbol}
+          options={markets.map((m) => ({ value: m.symbol, label: m.symbol }))}
+          onChange={setSymbol}
+        />
+        {leadMode.isLead ? (
+          <div className="lt-small flex items-center gap-2">
+            <Switch checked={false} disabled label={t('Lead trade')} aria-describedby="iceberg-not-lead" onChange={() => undefined} />
+            <span aria-hidden="true">{t('Lead trade')}</span>
+            <span id="iceberg-not-lead" className="lt-note">
+              {t('Iceberg orders are never lead trades, so followers don’t copy them.')}
+            </span>
+          </div>
+        ) : null}
+        <Segmented<Side>
+          label={t('Side')}
+          value={side}
+          onChange={setSide}
+          options={[
+            { value: 'buy', label: t('Buy') },
+            { value: 'sell', label: t('Sell') },
+          ]}
+        />
+        <DecimalInput
+          label={t('Total size ({asset})', { asset: market?.base ?? '' })}
+          error={review.problems.includes('total') && total ? word('total') : review.problems.includes('lot') ? word('lot') : undefined}
+          value={total}
+          onValueChange={setTotal}
+          precision={lotPlaces}
+        />
+        <DecimalInput
+          label={t('Display size ({asset})', { asset: market?.base ?? '' })}
+          hint={
+            review.referenceMin
+              ? t('Venue reference minimum {min}', { min: fmtAmount(review.referenceMin, { places: lotPlaces }) })
+              : t('Venue reference hint')
+          }
+          error={
+            review.problems.includes('displayTooBig')
+              ? word('displayTooBig')
+              : review.problems.includes('display') && display
+                ? word('display')
+                : undefined
+          }
+          value={display}
+          onValueChange={setDisplay}
+          precision={lotPlaces}
+        />
+        <DecimalInput
+          label={t('Limit price')}
+          error={review.problems.includes('price') && price ? word('price') : undefined}
+          value={price}
+          onValueChange={setPrice}
+          precision={placesFor(market?.tickSize)}
+        />
+        <Field label={t('Time in force')} hint={t('Good till cancelled')} value="GTC" readOnly />
+        <KeyValue
+          label={t('Iceberg review')}
+          rows={kvRows([
+            {
+              label: t('Shown at a time'),
+              value: review.visible === null ? null : `${fmtAmount(review.visible, { places: lotPlaces })} ${market?.base ?? ''}`,
+            },
+            {
+              label: t('Hidden'),
+              value: review.hidden === null ? null : `${fmtAmount(review.hidden, { places: lotPlaces })} ${market?.base ?? ''}`,
+            },
+            { label: t('Refills'), value: review.refills },
+            {
+              label: t('Held'),
+              value:
+                review.hold === null
+                  ? null
+                  : side === 'buy'
+                    ? `${fmtAmount(review.hold, { places: 4 })} ${market?.quote ?? ''}`
+                    : `${fmtAmount(total, { places: lotPlaces })} ${market?.base ?? ''}`,
+              hint: holdAsset ? t('Limit price times total, held in {asset}', { asset: holdAsset }) : undefined,
+            },
+            { label: t('Limit price'), value: review.problems.includes('price') ? null : fmtPrice(price, market?.tickSize) },
+          ])}
+        />
+        <Field label={t('Where it rests')} value={t('House order book')} readOnly />
+        <Field
+          label={t('Request id')}
+          hint={t('Made once for this request, so a re-send cannot place a second order')}
+          value={clientOrderId}
+          readOnly
+        />
+        {!writer.signedIn ? <Why>{t('Sign in to place')}</Why> : null}
+        <Button
+          tone="primary"
+          block
+          disabled={!canReview || writer.busy || writer.note.state !== 'none'}
+          onClick={() => setConfirming(true)}
+        >
+          {t('Review iceberg')}
+        </Button>
+        <WriteNotice writer={writer} onCheck={(id) => void checkPending(id)} done={t('Iceberg placed')} />
+        {note ? (
+          <p role="status" className="lt-note lt-note-warn">
+            {note}
+          </p>
+        ) : null}
+        <Button size="sm" block disabled>
+          {t('Live venue')}
+        </Button>
+        <Why>{t('Iceberg live door off')}</Why>
+        <ConfirmDialog
+          open={confirming}
+          title={t('Place this iceberg?')}
+          description={t('Confirm iceberg body')}
+          rows={confirmRows}
+          confirmLabel={t('Place iceberg')}
+          busy={writer.busy}
+          onConfirm={() => void send()}
+          onCancel={() => setConfirming(false)}
+        />
+      </section>
+      <section aria-label={t('Open orders')} className="flex min-w-0 flex-col gap-2">
+        <h3 className="lt-panel-title">{t('Your open orders')}</h3>
+        <Gate load={open}>
+          {() => (
+            <BlotterTable
+              rows={rows}
+              label={t('Open orders')}
+              emptyText={t('No open orders')}
+              onCancel={cancel.ask}
+              cancelLocked={cancel.locked}
+            />
+          )}
+        </Gate>
+        {cancel.notice}
+        {cancel.dialog}
+      </section>
+    </div>
+  );
+}

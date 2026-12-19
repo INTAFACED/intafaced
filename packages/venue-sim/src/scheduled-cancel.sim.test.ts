@@ -7,10 +7,6 @@ import { TEST_VENUE_MARKETS } from './http-server.js';
 import type { TestVenueTypedData } from './signing.js';
 import { TestVenueSimulator } from './simulator.js';
 
-// J-cex-spot-07 at the venue: the venue's own scheduled cancel. Signed with a time, the venue itself cancels every open
-// order of that account once at that time, releasing its locks, and nobody else's; a later signature moves the time on,
-// and one with no time removes it. A venue that declares none refuses it. Every figure is TEST.
-
 const a = parseAmount;
 const BTC = 'BTC-USDC';
 const START = Date.UTC(2026, 10, 16, 8, 0, 0);
@@ -99,7 +95,6 @@ describe('TEST venue simulator: the scheduled cancel (J-cex-spot-07)', () => {
     expect(await locked(w, w.me.account)).toBe(ZERO);
     expect((await status(w, w.other.account, 'other', 'x'))?.status).toBe('open');
     expect(await locked(w, w.other.account)).toBe(otherLocked);
-    // Once: the schedule is cleared, and a later sweep cancels nothing more.
     expect((await w.sim.scheduledCancel(w.me.account)).value).toEqual({
       cancelsAt: null,
       lastFired: { firedAt: new Date(START + 10_000), canceled: 2 },
@@ -111,8 +106,6 @@ describe('TEST venue simulator: the scheduled cancel (J-cex-spot-07)', () => {
   });
 
   it('fires once with its full count while a book stream reads the book on each cancel it makes', async () => {
-    // The TEST venue's book push (`TestVenueBookStreams`) reads the book as each cancel moves it, and every read is a
-    // call to the venue: it must not start the same firing again from inside it.
     const w = world();
     w.sim.onBookMove((symbol) => void w.sim.book(symbol, 20));
     await w.me.run(buy('me', 'a'));
@@ -140,7 +133,7 @@ describe('TEST venue simulator: the scheduled cancel (J-cex-spot-07)', () => {
     await w.me.run(schedule(w, 10));
     w.clock.now += 6_000;
     await w.me.run(schedule(w, 10));
-    w.clock.now += 6_000; // past the first time, before the second
+    w.clock.now += 6_000;
     expect(w.sim.runScheduledCancels()).toBe(0);
     expect((await status(w, w.me.account, 'me', 'a'))?.status).toBe('open');
     expect(await w.me.run(schedule(w, 0))).toMatchObject({ accepted: true });

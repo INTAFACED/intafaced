@@ -1,6 +1,5 @@
 import type { TradeAuditRow } from '@/lib/trade-ops/order-read';
 
-/** svc-trade's operator audit rows (J-cex-spot-18 #5): who did what to which account and object, and when. */
 export function TradeAuditTable({ rows }: { rows: readonly TradeAuditRow[] }) {
   if (rows.length === 0) return <p className="text-sm text-fg-2">No trade operator audit rows match.</p>;
   return (

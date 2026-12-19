@@ -1,24 +1,8 @@
-/**
- * RC-p2p-02: the contract escrow beside the ledger escrow.
- *
- * Two facts are not this service's and are read, never copied:
- *   · whether the SovereignEscrow contract is deployed on the configured chain, and that chain (svc-protocol
- *     `escrow.status`);
- *   · one deal's state (svc-protocol `escrow.deal`), read from the chain when a party attaches or syncs it.
- * Both are asked under the edge-signed principal of the request itself (`forwardedPrincipalHeaders`), the same way the
- * take gate asks identity. svc-p2p calls svc-protocol only through the published contract and never reads its tables.
- *
- * Two facts are the owner's and stay blank until set, refusing by name:
- *   · `P2P_CONTRACT_ESCROW_TOKENS`: which token on that chain carries each P2P asset (JSON `{ "USDC": { "address":
- *     "0x…", "decimals": 6 } }`);
- *   · `P2P_CONTRACT_ESCROW_DISPUTE_WINDOW_SECONDS`: how long a contract dispute runs before anyone may settle it by the
- *     refund both parties agreed when the deal opened.
- */
 import type { Context } from '@intafaced/contracts';
 import { forwardedPrincipalHeaders } from '@intafaced/contracts/edge';
 import { trpcRecordReply, trpcRecordRequest } from '@intafaced/contracts/procedure-trpc';
-import { PROTOCOL_ESCROW_DEAL, PROTOCOL_ESCROW_STATUS } from '@intafaced/contracts/protocol-chain-procedures';
-import type { ProtocolEscrowStatus as EscrowStatusReply } from '@intafaced/contracts/protocol-escrow';
+import { PROTOCOL_ESCROW_BUILD, PROTOCOL_ESCROW_DEAL, PROTOCOL_ESCROW_STATUS } from '@intafaced/contracts/protocol-chain-procedures';
+import type { ProtocolEscrowBuild, ProtocolEscrowStatus as EscrowStatusReply } from '@intafaced/contracts/protocol-escrow';
 import { z } from 'zod';
 import { P2pError, type ContractDealRead } from './p2p-service.js';
 
@@ -27,7 +11,6 @@ const tokensSchema = z.record(z.string().min(1), z.object({ address, decimals: z
 
 export type ContractEscrowTokens = z.infer<typeof tokensSchema>;
 
-/** `P2P_CONTRACT_ESCROW_TOKENS`: blank is null (not offered); anything that is not the published shape refuses boot. */
 export function parseContractEscrowTokens(raw: string | undefined): ContractEscrowTokens | null {
   if (raw === undefined || raw.trim() === '') return null;
   const parsed = tokensSchema.safeParse(JSON.parse(raw));
@@ -38,15 +21,14 @@ export function parseContractEscrowTokens(raw: string | undefined): ContractEscr
 
 export type ProtocolEscrowStatus = EscrowStatusReply;
 
-/** svc-protocol's escrow reads, for the person of the request. Every failure is a typed refusal, never a guess. */
 export interface ProtocolEscrowReader {
   status(ctx: Pick<Context, 'forwardedPrincipal'>): Promise<ProtocolEscrowStatus>;
   deal(ctx: Pick<Context, 'forwardedPrincipal'>, dealId: string): Promise<ContractDealRead>;
+  ruling(ctx: Pick<Context, 'forwardedPrincipal'>, input: { dealId: string; releaseToBuyer: boolean }): Promise<ProtocolEscrowBuild>;
 }
 
 export interface ContractEscrowSetting {
   tokens: ContractEscrowTokens | null;
-  disputeWindowSeconds: number | null;
   reader: ProtocolEscrowReader | null;
 }
 
@@ -84,7 +66,6 @@ export function createProtocolEscrowReader(options: {
         if (err instanceof P2pError) throw err;
         throw unavailable('svc-protocol could not be reached');
       }
-      // On a mainnet chain svc-protocol refuses `audit.external`; its message names the blocker.
       if (!res.ok) throw unavailable(res.message);
       const status = trpcRecordReply(PROTOCOL_ESCROW_STATUS, res.body);
       if (status === null) throw unavailable('svc-protocol answered a status that is not the published shape');
@@ -109,50 +90,58 @@ export function createProtocolEscrowReader(options: {
       if (deal === null) throw unavailable('svc-protocol answered a deal that is not the published shape');
       return deal;
     },
+    async ruling(ctx, input) {
+      const target = trpcRecordRequest(PROTOCOL_ESCROW_BUILD, base, { action: 'rule', ...input }).url;
+      let res;
+      try {
+        res = await getJson(fetcher, target, headersOf(ctx), timeoutMs);
+      } catch (err) {
+        if (err instanceof P2pError) throw err;
+        throw unavailable('svc-protocol could not be reached');
+      }
+      if (!res.ok) throw unavailable(res.message);
+      const call = trpcRecordReply(PROTOCOL_ESCROW_BUILD, res.body);
+      if (call === null) throw unavailable('svc-protocol answered a call that is not the published shape');
+      return call;
+    },
   };
 }
 
-/** What a person choosing the escrow sees for one asset: offered or not, and why not. */
 export interface ContractEscrowOffer {
   available: boolean;
-  /** The refusal code when not available (`p2p.contract_escrow_unavailable` carrying the protocol blocker). */
   blocker: string | null;
   reason: string | null;
-  network: { chainId: number; label: string; escrow: string } | null;
+  network: { chainId: number; label: string; escrow: string; judge: string } | null;
   token: { address: string; decimals: number } | null;
-  disputeWindowSeconds: number | null;
-  timeout: 'refund_seller';
   mainnet: { available: false; blocker: 'audit.external' };
   audited: false;
 }
 
-/**
- * The contract terms for an order in `asset`, or a refusal naming the blocker: the owner's token or window is blank, the
- * contract is not deployed, the chain is mainnet (`audit.external`), or svc-protocol cannot be read.
- */
 export async function contractTermsFor(
   setting: ContractEscrowSetting,
   ctx: Pick<Context, 'forwardedPrincipal'>,
   asset: string,
-): Promise<{ chainId: number; token: string; decimals: number; disputeWindowSeconds: number; label: string; escrow: string }> {
+): Promise<{ chainId: number; token: string; decimals: number; label: string; escrow: string; judge: string }> {
   if (!setting.reader) throw unavailable('svc-protocol is not connected (PROTOCOL_URL is unset)');
   if (!setting.tokens) throw unavailable('the owner has not published which token carries each asset (P2P_CONTRACT_ESCROW_TOKENS)');
   const token = setting.tokens[asset];
   if (!token) throw unavailable(`no token on the escrow's chain carries ${asset}`);
-  if (setting.disputeWindowSeconds === null)
-    throw unavailable('the owner has not published the dispute window (P2P_CONTRACT_ESCROW_DISPUTE_WINDOW_SECONDS)');
   const status = await setting.reader.status(ctx);
   if (!status.testnet.deployed || !status.testnet.escrow)
     throw unavailable(
       `${status.testnet.blocker ?? 'protocol.escrow_not_deployed'}: the escrow contract is not deployed on ${status.testnet.label}`,
     );
+  if (!status.testnet.judge)
+    throw unavailable(
+      `${status.testnet.blocker ?? 'protocol.escrow_judge_unset'}: no support judge can decide a dispute on ${status.testnet.label}`,
+    );
   return {
     chainId: status.testnet.chainId,
     token: token.address,
     decimals: token.decimals,
-    disputeWindowSeconds: setting.disputeWindowSeconds,
     label: status.testnet.label,
     escrow: status.testnet.escrow,
+    judge: status.testnet.judge,
   };
 }
 
@@ -162,7 +151,6 @@ export async function contractEscrowOffer(
   asset: string,
 ): Promise<ContractEscrowOffer> {
   const fixed = {
-    timeout: 'refund_seller' as const,
     mainnet: { available: false as const, blocker: 'audit.external' as const },
     audited: false as const,
   };
@@ -172,13 +160,12 @@ export async function contractEscrowOffer(
       available: true,
       blocker: null,
       reason: null,
-      network: { chainId: terms.chainId, label: terms.label, escrow: terms.escrow },
+      network: { chainId: terms.chainId, label: terms.label, escrow: terms.escrow, judge: terms.judge },
       token: { address: terms.token, decimals: terms.decimals },
-      disputeWindowSeconds: terms.disputeWindowSeconds,
       ...fixed,
     };
   } catch (err) {
     if (!(err instanceof P2pError)) throw err;
-    return { available: false, blocker: err.code, reason: err.message, network: null, token: null, disputeWindowSeconds: null, ...fixed };
+    return { available: false, blocker: err.code, reason: err.message, network: null, token: null, ...fixed };
   }
 }

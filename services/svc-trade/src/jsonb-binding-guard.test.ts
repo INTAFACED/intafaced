@@ -3,11 +3,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-/**
- * postgres.js serialises a string bound to a jsonb parameter as a JSON *string*, so `${JSON.stringify(x)}::jsonb`
- * stores the text of the object, not the object. The safe forms are `${sql.json(x)}::jsonb` and `${text}::text::jsonb`.
- * The real-driver tests cover each insert path; this guard catches a new one before it ships.
- */
 const here = dirname(fileURLToPath(import.meta.url));
 
 function sourceFiles(dir: string): string[] {

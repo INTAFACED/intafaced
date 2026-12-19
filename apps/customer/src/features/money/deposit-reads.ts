@@ -21,7 +21,6 @@ import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import type { ApiClient, ApiResult } from '../../shared/api';
 
-/** What svc-bank answers the deposit pages: each call's record in `@intafaced/contracts/bank-deposit-procedures`. */
 export type DepositNetworkView = BankDepositNetwork;
 export type DepositHaltedView = BankDepositHalted;
 export type DepositCatalogue = BankDepositCatalogue;
@@ -35,10 +34,8 @@ export type DepositRecordView = DepositRecordsPage['items'][number];
 export function createDepositReads(api: ApiClient) {
   return {
     assets: (signal?: AbortSignal): Promise<ApiResult<DepositCatalogue>> => api.call(BANK_DEPOSITS_ASSETS, undefined, { signal }),
-    /** The person's own address for one asset on one network. The same call returns the same address. */
     async address(assetId: string, networkId: string): Promise<ApiResult<DepositAddressView>> {
       const result = await api.call(BANK_DEPOSITS_ADDRESS, { assetId, networkId });
-      // An answer for a different pair is never shown as the one that was asked for.
       return result.ok && (result.data.assetId !== assetId || result.data.networkId !== networkId)
         ? {
             ok: false,
@@ -66,7 +63,6 @@ export function useDepositCatalogue() {
   return useResource<DepositCatalogue>(async (signal) => createDepositReads(api).assets(signal), `${userId}:deposit-catalogue`);
 }
 
-/** The states and reasons a deposit record can carry (W-deposit-05), svc-pay's own lists. */
 export const DEPOSIT_STATUSES = PAY_CUSTODY_DEPOSIT_STATUSES;
 export type DepositStatus = (typeof DEPOSIT_STATUSES)[number];
 
@@ -87,7 +83,6 @@ function depositPendingRead(api: ApiClient, signal?: AbortSignal): Promise<ApiRe
   return api.call(BANK_DEPOSITS_PENDING, undefined, { signal });
 }
 
-/** The person's own deposit records, newest first. `limit` grows to load more; the service says the true total. */
 function depositRecordsRead(
   api: ApiClient,
   filters: DepositRecordFilters,

@@ -1,9 +1,9 @@
-// The perp desk measure (#12065) without a browser: the busy market changes every read the desk repaints, the same way
-// for base and head, in decimal strings; and the verdict judges pairs of trials.
-// Run: node --test tooling/ci/desk-perf/desk-perf.test.mjs (also by the tooling-tests gate).
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { median, percentile, verdict } from './desk-perf.mjs';
+import { median, percentile, runPairs, sameBuild, verdict } from './desk-perf.mjs';
 import { BUSY_PATHS, TRADES_PER_READ, busyAnswer, nudge, scale } from './busy-feed.mjs';
 
 const book = {
@@ -70,8 +70,8 @@ test('the verdict: head above 1.5 times base fails, base taken no lower than its
   assert.equal(at({}), false, 'base against itself passes');
   assert.equal(at({ firstDataMs: 3001 }), true, 'first data over 1.5 times fails');
   assert.equal(at({ firstDataMs: 3000 }), false, 'first data at 1.5 times passes');
-  assert.equal(at({ longTaskMs: 375 }), false, 'long tasks judged against their floor');
-  assert.equal(at({ longTaskMs: 376 }), true, 'long tasks over 1.5 times the floor fail');
+  assert.equal(at({ longTaskMs: 150 }), false, 'long tasks judged against their floor');
+  assert.equal(at({ longTaskMs: 151 }), true, 'long tasks over 1.5 times the floor fail');
   assert.equal(at({ frameP95Ms: 50 }), false, 'a frame gap within 1.5 times two refreshes passes');
   assert.equal(at({ frameP95Ms: 51 }), true, 'a frame gap over it fails');
   assert.equal(at({ frameP95Ms: Number.NaN }), true, 'a number that could not be measured fails');
@@ -100,4 +100,68 @@ test('median and percentile', () => {
     ),
     95,
   );
+});
+
+// Catches: a regression that serializes base/head trials or overlaps pairs across rounds in runPairs, which types, lint, and verdict tests miss.
+test('runPairs overlaps base and head within each pair and keeps pairs sequential', async () => {
+  let active = 0;
+  let maxActive = 0;
+  const started = [];
+  const waiting = new Map();
+  const runs = await runPairs(3, async (side, i) => {
+    started.push(`${side}:${i}`);
+    active += 1;
+    maxActive = Math.max(maxActive, active);
+    let gate = waiting.get(i);
+    if (!gate) {
+      let release;
+      const ready = new Promise((resolve) => {
+        release = resolve;
+      });
+      gate = { ready, release };
+      waiting.set(i, gate);
+      await gate.ready;
+    } else {
+      gate.release();
+      await Promise.resolve();
+    }
+    active -= 1;
+    return { side, i };
+  });
+  assert.equal(maxActive, 2, 'base and head overlap inside a pair without overlapping across pairs');
+  assert.deepEqual(started, ['before:0', 'after:0', 'after:1', 'before:1', 'before:2', 'after:2']);
+  assert.deepEqual(
+    runs.before.map((r) => r.i),
+    [0, 1, 2],
+  );
+  assert.deepEqual(
+    runs.after.map((r) => r.i),
+    [0, 1, 2],
+  );
+});
+
+// Catches: sameBuild falsely skipping a changed build (e.g. a 1-byte content edit under the same filename or an added asset)
+// or failing to skip byte-identical Customer builds without launching Chromium.
+test('sameBuild detects byte-identical builds and catches content or file-list changes', () => {
+  const root = mkdtempSync(join(tmpdir(), 'desk-perf-same-'));
+  const a = join(root, 'a');
+  const b = join(root, 'b');
+  try {
+    mkdirSync(join(a, 'assets'), { recursive: true });
+    mkdirSync(join(b, 'assets'), { recursive: true });
+    writeFileSync(join(a, 'index.html'), '<html>same</html>');
+    writeFileSync(join(b, 'index.html'), '<html>same</html>');
+    writeFileSync(join(a, 'assets', 'app.js'), 'console.log(1);');
+    writeFileSync(join(b, 'assets', 'app.js'), 'console.log(1);');
+    assert.deepEqual(sameBuild(a, b), { same: true, count: 2 });
+
+    writeFileSync(join(b, 'assets', 'app.js'), 'console.log(2);');
+    assert.equal(sameBuild(a, b).same, false, 'same filename with different byte fails');
+
+    writeFileSync(join(b, 'assets', 'app.js'), 'console.log(1);');
+    writeFileSync(join(b, 'assets', 'extra.js'), 'export {};');
+    assert.equal(sameBuild(a, b).same, false, 'extra file fails');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

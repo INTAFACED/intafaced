@@ -4,30 +4,6 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-/**
- * merchant_kyb_events and merchant_pricing_events store actor_id and
- * actor_scope as text NOT NULL. 0013 already refuses a blank reason on both
- * tables. NOT NULL still admits '' and a string of spaces on the actor
- * columns. A KYB transition or a fee-bps change can be appended with an empty
- * actor, and the append-only triggers then forbid correcting that row in
- * place. 0035 adds CHECK (length(btrim(column)) > 0) on each actor column.
- *
- * A stored blank fails ADD CONSTRAINT and stays. This file clears a fixture
- * with TRUNCATE, which the migration does not do. The migration does not
- * UPDATE stored rows, does not invent an actor, a KYB vendor, or a fee, and
- * does not change the fee range, the reason checks, or the append-only
- * triggers. The down file drops only the four new constraints.
- *
- * Prior forward files are applied first, including 0013. Pay SQL is
- * schema-qualified and rewritten onto a schema in the database
- * TEST_DATABASE_URL names. This file does not start Postgres and does not
- * create a database.
- *
- * actor_id 'op-1' and actor_scope 'pay.psp' are fixtures in this test only.
- * from_fee_bps 0 and to_fee_bps 0 are already inside the existing range.
- * kyb_status values are read from the type. kyb_ref stays null.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 const CLOSING = '0035_pay_merchant_kyb_pricing_actor_not_blank.sql';
@@ -45,10 +21,8 @@ const PRICING_TRIGGER = 'merchant_pricing_events_append_only_trg';
 const KYB_FUNCTION = 'merchant_kyb_events_append_only';
 const PRICING_FUNCTION = 'merchant_pricing_events_append_only';
 
-/** Space-only. btrim removes spaces, so this is blank for the check. */
 const SPACES = '   ';
 
-/** Fixtures. The migration does not invent an actor. */
 const FIXTURE_ACTOR_ID = 'op-1';
 const FIXTURE_ACTOR_SCOPE = 'pay.psp';
 const FIXTURE_REASON = 'l880 fixture reason';

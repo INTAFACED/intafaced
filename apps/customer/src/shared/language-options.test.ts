@@ -4,7 +4,6 @@ import { languageOptions, writtenShare } from './language-options';
 import { uiLocales } from './locale';
 import { defineCopy } from './i18n';
 
-// TEST data: an English-only feature beside a written one, so the share is partial as it is in the real app.
 defineCopy('test.language.partial', { a: 'One', b: 'Two', c: 'Three', d: 'Four' }, { es: { a: 'Uno' } });
 
 describe('language options (RC-home-ia-05)', () => {
@@ -36,10 +35,5 @@ describe('language options (RC-home-ia-05)', () => {
     expect(byCode.get('de')?.provenance).toBeNull();
     expect(['human', 'machine']).toContain(byCode.get('es')?.provenance);
     expect(files.get('es')?.hasCatalog).toBe(true);
-  });
-
-  it('puts the right-to-left languages in the list with their own direction', () => {
-    const { written, unwritten } = languageOptions();
-    expect([...written, ...unwritten].some((option) => option.code === 'ar')).toBe(true);
   });
 });

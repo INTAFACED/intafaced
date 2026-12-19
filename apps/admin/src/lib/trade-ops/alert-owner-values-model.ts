@@ -1,9 +1,3 @@
-/**
- * The alert owner values (C-ops-04, C-alerts-scan-03; J-charts-desk-18 #5 #6) as svc-notify
- * `notify.opsAlertOwnerValues.get` answers them, parsed. Client-safe. No number is held here: the bounds are svc-notify's.
- */
-
-/** A plan id of the owner's account plan table (BK-acct-04). */
 export type AlertPlan = string;
 export type AlertOwnerKey = 'priceQuota' | 'triggerLogDays';
 export const PLAN_ID = /^[a-z][a-z0-9-]{0,31}$/;
@@ -24,7 +18,7 @@ export interface OwnerValueView {
   readonly updatedAt: string | null;
 }
 
-export interface OwnerValueChange {
+interface OwnerValueChange {
   readonly id: string;
   readonly key: AlertOwnerKey;
   readonly plan: AlertPlan | null;
@@ -36,7 +30,6 @@ export interface OwnerValueChange {
 }
 
 export interface AlertOwnerValuesView {
-  /** The owner's plans, or null while the plan table is not set. */
   readonly plans: AccountPlans | null;
   readonly quotas: readonly OwnerValueView[];
   readonly triggerLogDays: OwnerValueView;
@@ -105,7 +98,6 @@ export function parseAlertOwnerValuesView(raw: unknown): AlertOwnerValuesView | 
 export const valueText = (v: number | null): string => (v === null ? 'Not set' : String(v));
 export const sourceText = (v: OwnerValueView): string =>
   v.source === 'page' ? 'Set on this page' : 'Deployment setting (never set on this page)';
-/** A plan's name from the owner's table, or its id when the table no longer lists it (an old history row). */
 const planName = (plans: AccountPlans | null, plan: AlertPlan | null): string =>
   plans?.plans.find((p) => p.id === plan)?.name ?? plan ?? '';
 export const keyLabel = (plans: AccountPlans | null, key: AlertOwnerKey, plan: AlertPlan | null): string =>

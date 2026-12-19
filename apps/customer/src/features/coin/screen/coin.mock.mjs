@@ -1,16 +1,13 @@
-// Answers the calls the Coin page makes, for the Playwright tests. No service is contacted.
-// It sits on top of the Buy card's mock (markets, order preview and placement, balance) and adds what the page itself
-// reads: the ticker with 24 h figures, candles per range, and the person's fills. Overrides replace one answer: a JSON
-// body, a function of the request, 'error' (500), 'hang' (held until release()), or { status, json }.
-import { mock as tradeMock } from '../../../screens/trade/buy/trade.mock.mjs';
-import { book } from '../../../screens/trade/buy/trade.fixtures.mjs';
+import { mock as tradeMock } from '../../../shared/trade.mock.mjs';
+import { book } from '../../../shared/trade.fixtures.mjs';
 import { kycAnswer } from '../../../shared/wire.fixtures.mjs';
-import { candles, fills, markets, tickers, wireTicker } from './coin.fixtures.mjs';
+import { candles, fills, markets, tickers, venueBalances, venueFills, venuePositions, venueWallets, wireTicker } from './coin.fixtures.mjs';
 
 const VENUE_OFF = { status: 404, json: { code: 'NotFound', message: 'the user-venue door is off', intafacedCode: 'trade.user_venue_off' } };
 
 export async function mock(page, overrides = {}, options = {}) {
-  const world = { young: false, history: 'long', ...options };
+  const world = { young: false, history: 'long', now: Date.now(), ...options };
+  await page.clock.setFixedTime(world.now);
   const base = await tradeMock(page, { markets: () => markets, tickers: () => tickers(world), ...overrides.trade });
   const calls = [];
   const held = [];
@@ -25,13 +22,16 @@ export async function mock(page, overrides = {}, options = {}) {
     markets: () => markets,
     tickers: () => tickers(world),
     ticker: ({ symbol }) => (symbol in book ? wireTicker(symbol, world) : undefined),
-    ohlcv: ({ symbol, timeframe, limit }) => candles(symbol, timeframe, limit, world.history),
-    fills: () => fills(),
+    ohlcv: ({ symbol, timeframe, limit }) => candles(symbol, timeframe, limit, world.history, world.now),
+    fills: () => fills(world.now),
     venueStatus: () => ({ enabled: false }),
     venueMarketStates: VENUE_OFF,
     venueTickers: VENUE_OFF,
     venueChartMarkets: VENUE_OFF,
     venueChartCandles: VENUE_OFF,
+    venuePositions: () => venuePositions(),
+    venueFills: () => venueFills(world.now),
+    venueBalances: () => venueBalances(),
   };
   const served = { ...defaults, ...overrides };
   delete served.trade;
@@ -56,6 +56,9 @@ export async function mock(page, overrides = {}, options = {}) {
     else if (path === '/api/v1/venue/market-states') name = 'venueMarketStates';
     else if (path === '/api/v1/venue/tickers') name = 'venueTickers';
     else if (path === '/api/v1/venue/chart-markets') name = 'venueChartMarkets';
+    else if (path === '/api/v1/venue/positions') name = 'venuePositions';
+    else if (path === '/api/v1/venue/fills') name = 'venueFills';
+    else if (path === '/api/v1/venue/balances') name = 'venueBalances';
     else if (path === '/api/v1/venue/chart-candles') {
       name = 'venueChartCandles';
       request.symbol = url.searchParams.get('symbol');
@@ -68,11 +71,13 @@ export async function mock(page, overrides = {}, options = {}) {
     return fulfill(route, served[name], request);
   });
 
-  // The lot book (svc-tax) for "Your position", and the asset registry (svc-bank) for the networks row: the TEST
-  // holding's 0.25 BTC cost 15,000.00 in all; BTC moves on one network.
   const trpc = (json) => ({ status: 200, json: { result: { data: json } } });
   await page.route('**/api/tax/trpc/lotBook**', (route) => route.fulfill(trpc(overrides.lotBook ?? lotBook)));
   await page.route('**/api/bank/trpc/assets.list**', (route) => route.fulfill(trpc(overrides.assets ?? supportedAssets)));
+  await page.route('**/api/protocol/trpc/venueWallet.status**', (route) => route.fulfill(trpc(overrides.venueWallets ?? venueWallets())));
+  await page.route('**/api/protocol/trpc/embeddedWallet.status**', (route) =>
+    route.fulfill(trpc({ provider: null, wallet: null, gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' } })),
+  );
   await page.route('**/api/bank/trpc/business.list**', (route) => route.fulfill(trpc(overrides.businesses ?? [])));
   const accountFavorites = { namespace: 'trade.favorites', version: 0, value: null };
   await page.route('**/api/identity/trpc/kyc.status**', (route) => route.fulfill(trpc(kycAnswer())));
@@ -91,13 +96,10 @@ export async function mock(page, overrides = {}, options = {}) {
     ...base,
     world,
     calls,
-    /** Calls of one kind, newest last. */
     seen: (name) => calls.filter((call) => call.name === name),
-    /** Replace an answer from now on. */
     set: (name, value) => {
       served[name] = value;
     },
-    /** Answer every held request, and every later one, with the normal answer. */
     release: async () => {
       for (const key of Object.keys(served)) if (served[key] === 'hang') served[key] = defaults[key];
       for (const { route, name, request } of held.splice(0)) await fulfill(route, defaults[name], request);

@@ -31,24 +31,11 @@ import {
 } from './support-merge.js';
 import { supportExpectedSequenceSchema } from './support-workspace.js';
 
-/**
- * svc-support's operator desk: the queue, one request's staff reads and writes, saved views, groups, staff, routing,
- * macros and the help articles a lead publishes, one record per call. Every call is `support:ops` (the desk's) except
- * `comment`, which a customer also sends on their own request (`support:write`), and `listKb`, which anyone may read. svc-support
- * takes the operator from the verified caller, never from the input. svc-support mounts each from here (`router.ts`,
- * `desk-routing-router.ts`, `desk-macros-router.ts`, `ticket-links-router.ts`) and the admin desk calls each by its record.
- */
-
-/** How a lead routes a group's requests (SP-routing-01). */
 export const SUPPORT_ROUTING_MODES = ['off', 'round_robin', 'load_balanced'] as const;
-/** The most skills one agent holds. */
 export const SUPPORT_SKILLS_MAX = 20;
-/** The customer's own records a request may link to (J-support-public-20 #1). */
 export const SUPPORT_TICKET_LINK_KINDS = ['order', 'withdrawal', 'deposit'] as const;
-/** What a request waits with when no agent can take it. */
 export const SUPPORT_NO_AGENT_AVAILABLE = 'support.no_agent_available' as const;
 
-/** Each refusal by its code, with the status svc-support sends it with (`record-refusal.ts` `supportTrpcError`, `desk-macros-router.ts`). */
 const STATUS = {
   'support.not_found': 'NOT_FOUND',
   'support.not_lead': 'FORBIDDEN',
@@ -57,9 +44,7 @@ const STATUS = {
   'support.stale_ticket': 'CONFLICT',
   'support.client_request_id_required': 'BAD_REQUEST',
   'support.comment_secret_refused': 'BAD_REQUEST',
-  // Labels and saved views (`desk-views.ts`).
   'support.label_invalid': 'BAD_REQUEST',
-  // Claiming, returning and assigning a request (`operator-queue.ts` `ClaimRefuse`).
   'support.claim.not_found': 'NOT_FOUND',
   'support.claim.not_queueable': 'PRECONDITION_FAILED',
   'support.claim.already_claimed': 'CONFLICT',
@@ -76,7 +61,6 @@ const STATUS = {
   'support.assign.already_claimed': 'BAD_REQUEST',
   'support.assign.invalid_operator': 'BAD_REQUEST',
   'support.assign.not_assignee': 'BAD_REQUEST',
-  // One request's reads and writes.
   'support.identity_grounding_unwired': 'PRECONDITION_FAILED',
   'support.rating_window_invalid': 'PRECONDITION_FAILED',
   'support.comment.terminal': 'PRECONDITION_FAILED',
@@ -96,7 +80,6 @@ const STATUS = {
   'support.merge_same_ticket': 'PRECONDITION_FAILED',
   'support.bulk_cap_unset': 'PRECONDITION_FAILED',
   'support.bulk_too_large': 'BAD_REQUEST',
-  // Groups, staff and routing (`desk-groups.ts`, `desk-staff.ts`, `desk-routing.ts`).
   'support.group_name_taken': 'CONFLICT',
   'support.group_unknown': 'NOT_FOUND',
   'support.group_member_duplicate': 'CONFLICT',
@@ -104,11 +87,9 @@ const STATUS = {
   'support.routing_mode_invalid': 'BAD_REQUEST',
   'support.capacity_invalid': 'BAD_REQUEST',
   'support.skill_invalid': 'BAD_REQUEST',
-  // Macros and signatures (`desk-macros-router.ts`).
   'support.macro_not_found': 'NOT_FOUND',
   'support.macro_revision_stale': 'CONFLICT',
   'support.macro_placeholder_blank': 'BAD_REQUEST',
-  // Help articles (`kb-catalog.ts`).
   'support.list_kb_limit_unset': 'PRECONDITION_FAILED',
   'support.kb_invalid': 'BAD_REQUEST',
   'support.kb_revision_stale': 'CONFLICT',
@@ -116,6 +97,8 @@ const STATUS = {
   'support.kb_vendor_name': 'BAD_REQUEST',
   'support.kb_version_unknown': 'PRECONDITION_FAILED',
   'support.kb_audience_invalid': 'BAD_REQUEST',
+  'support.link_record_not_owned': 'PRECONDITION_FAILED',
+  'support.link_record_unverifiable': 'PRECONDITION_FAILED',
 } as const satisfies Record<string, RefusalStatus>;
 type Code = keyof typeof STATUS;
 const refuse = (...codes: Code[]): Refusals => Object.freeze(Object.fromEntries(codes.map((c) => [c, STATUS[c]])));
@@ -156,9 +139,6 @@ const guid = z.string().guid();
 const ticketInput = z.object({ ticketId: guid });
 const pageSize = z.number().int().positive().max(500).optional();
 
-// The answers no other contract describes yet, as svc-support has always sent them.
-
-/** A customer's rating of one request. */
 export const supportTicketRatingSchema = z.object({
   ticketId: z.string().guid(),
   userId: z.string().guid(),
@@ -187,7 +167,6 @@ export const supportStaffMemberSchema = z.object({
   lastHeartbeatAt: z.string().nullable(),
 });
 const groupRef = z.object({ id: z.string(), name: z.string() });
-/** A `staffList` row: the member and the desk groups (teams) they belong to, sorted by name. */
 export const supportStaffDirectoryRowSchema = supportStaffMemberSchema.extend({ groups: z.array(groupRef) });
 export const supportStaffPolicySchema = z.object({
   automaticOffline: z.enum(['set', 'not_set']),
@@ -204,7 +183,6 @@ export const supportDeskGroupSchema = z.object({
 export const supportDeskScopeSchema = z.object({ restricted: z.boolean(), groups: z.array(groupRef), seesAllGroups: z.boolean() });
 
 const routingMode = z.enum(SUPPORT_ROUTING_MODES);
-/** What one routing pass did with one request. */
 export const supportRouteOutcomeSchema = z.union([
   z.object({ status: z.literal('assigned'), ticketId: z.string(), assigneeId: z.string(), groupId: z.string(), mode: routingMode }),
   z.object({ status: z.literal('queued'), ticketId: z.string(), groupId: z.string(), code: z.literal(SUPPORT_NO_AGENT_AVAILABLE) }),
@@ -260,7 +238,6 @@ export const supportGroupLogSchema = z.array(
 );
 const skill = z.string().trim().min(1).max(40);
 
-/** One link from a request to one of the customer's own records. */
 export const supportTicketLinkSchema = z.object({
   ticketId: z.string(),
   kind: z.enum(SUPPORT_TICKET_LINK_KINDS),
@@ -269,8 +246,6 @@ export const supportTicketLinkSchema = z.object({
   linkedBy: z.string(),
   linkedAt: z.string(),
 });
-
-// Saved views.
 
 export const SUPPORT_DESK_VIEWS_COUNTS = defineProcedure({
   ...base,
@@ -283,8 +258,6 @@ export const SUPPORT_DESK_VIEWS_COUNTS = defineProcedure({
   output: supportViewCountsSchema,
   samples: [{ verdict: 'accept' }],
 });
-
-// One request, read by the desk.
 
 export const SUPPORT_DESK_PROPERTY_CHANGES = defineProcedure({
   ...base,
@@ -309,7 +282,6 @@ export const SUPPORT_DESK_CASE_FILE = defineProcedure({
   access: OPS,
   refusals: refuse('support.not_found'),
   input: ticketInput,
-  /** null: the request was never escalated. */
   output: supportCaseFileSchema.nullable(),
   samples: [
     { verdict: 'accept', input: { ticketId: TICKET } },
@@ -325,7 +297,6 @@ export const SUPPORT_DESK_RATING = defineProcedure({
   access: OPS,
   refusals: refuse('support.not_found'),
   input: ticketInput,
-  /** null: the customer has not rated. */
   output: supportTicketRatingSchema.nullable(),
   accept: {
     scoreInRange: {
@@ -366,7 +337,6 @@ export const SUPPORT_DESK_ACCOUNT_STATE = defineProcedure({
   path: 'accountState',
   access: OPS,
   refusals: refuse('support.identity_grounding_unwired', 'support.not_found'),
-  /** Strict: a `userId` is refused, never silently dropped. The account comes off the request. */
   input: z.object({ ticketId: guid }).strict(),
   output: supportAccountGroundingSchema,
   samples: [
@@ -387,6 +357,21 @@ export const SUPPORT_DESK_TICKET_LINKS = defineProcedure({
   samples: [
     { verdict: 'accept', input: { ticketId: TICKET } },
     { verdict: 'refuse', input: { ticketId: TICKET, kind: 'order' } },
+  ],
+});
+
+export const SUPPORT_DESK_LINK_RECORD = defineProcedure({
+  ...base,
+  name: 'support.linkRecord',
+  kind: 'mutation',
+  path: 'linkRecord',
+  access: OPS,
+  refusals: refuse('support.not_found', 'support.ticket_closed', 'support.link_record_not_owned', 'support.link_record_unverifiable'),
+  input: z.object({ ticketId: guid, kind: z.enum(SUPPORT_TICKET_LINK_KINDS), recordId: z.string().min(1).max(200) }).strict(),
+  output: supportTicketLinkSchema,
+  samples: [
+    { verdict: 'accept', input: { ticketId: TICKET, kind: 'withdrawal', recordId: 'withdraw:0xabc:1' } },
+    { verdict: 'refuse', input: { ticketId: TICKET, kind: 'card', recordId: 'x' } },
   ],
 });
 
@@ -471,8 +456,6 @@ export const SUPPORT_DESK_BULK_POLICY = defineProcedure({
   },
   samples: [{ verdict: 'accept' }],
 });
-
-// One request, changed by the desk.
 
 export const SUPPORT_DESK_CLAIM = defineProcedure({
   ...base,
@@ -562,9 +545,7 @@ export const SUPPORT_DESK_SET_STATUS = defineProcedure({
   input: z.object({
     ticketId: guid,
     status: supportTicketStatusSchema,
-    /** Optional short reason, recorded on the trail row. */
     note: z.string().min(1).max(500).optional(),
-    /** The last trail row (`sequence`) the operator read: a newer row by someone else refuses `support.stale_ticket`. */
     expectedSequence: supportExpectedSequenceSchema.optional(),
   }),
   output: supportTicketSchema,
@@ -611,7 +592,6 @@ export const SUPPORT_DESK_SET_PROPERTIES = defineProcedure({
     'support.stale_ticket',
     'support.ticket_closed',
   ),
-  /** Values arrive as text so a bad one reaches svc-support and is refused by name, not by a schema message. */
   input: z.object({
     ticketId: guid,
     priority: z.string().max(40).nullable().optional(),
@@ -619,7 +599,6 @@ export const SUPPORT_DESK_SET_PROPERTIES = defineProcedure({
     labels: z.array(z.string().max(200)).max(200).optional(),
     reason: z.string().min(1).max(500).optional(),
     clientRequestId: z.string().min(1).max(200),
-    /** The last trail row (`sequence`) the operator read: a newer row by someone else refuses `support.stale_ticket`. */
     expectedSequence: supportExpectedSequenceSchema.optional(),
   }),
   output: supportTicketPropertiesSchema,
@@ -650,7 +629,6 @@ export const SUPPORT_DESK_BULK_UPDATE = defineProcedure({
   kind: 'mutation',
   path: 'bulkUpdate',
   access: OPS,
-  /** A batch is refused whole only here; each request's own refusal is a row of the answer. */
   refusals: refuse(
     ...ASSIGN,
     ...TRANSITION,
@@ -680,8 +658,6 @@ export const SUPPORT_DESK_BULK_UPDATE = defineProcedure({
     { verdict: 'refuse', input: { batchKey: 'admin-bulk:1:abcdefgh', ticketIds: [], change: { kind: 'status', status: 'pending' } } },
   ],
 });
-
-// Groups and staff.
 
 export const SUPPORT_DESK_STAFF_LIST = defineProcedure({
   ...base,
@@ -725,7 +701,6 @@ export const SUPPORT_DESK_STAFF_SET_AVAILABILITY = defineProcedure({
   path: 'staffSetAvailability',
   access: OPS,
   refusals: refuse('support.availability_invalid', 'support.not_lead', 'support.not_staff'),
-  /** Omit `userId` for one's own; a lead may set anyone's. A value outside the three is refused by name. */
   input: z.object({ userId: guid.optional(), availability: z.string().max(20), reason: z.string().max(500).optional() }),
   output: supportStaffMemberSchema,
   samples: [
@@ -777,7 +752,6 @@ export const SUPPORT_DESK_GROUPS_SAVE = defineProcedure({
   path: 'groupsSave',
   access: OPS,
   refusals: refuse('support.group_name_taken', 'support.group_unknown', 'support.idempotency_conflict', 'support.not_lead'),
-  /** A new group, or a rename when `groupId` is given. */
   input: z.object({ groupId: guid.optional(), name: z.string().trim().min(1).max(80), idempotencyKey: z.string().min(8).max(200) }),
   output: supportDeskGroupSchema,
   samples: [
@@ -830,8 +804,6 @@ export const SUPPORT_DESK_GROUPS_LOG = defineProcedure({
     { verdict: 'refuse', input: {} },
   ],
 });
-
-// Routing, capacity and skills (SP-routing-01).
 
 export const SUPPORT_DESK_ROUTING_OVERVIEW = defineProcedure({
   ...base,
@@ -905,7 +877,6 @@ export const SUPPORT_DESK_STAFF_SET_ROUTING = defineProcedure({
   path: 'staffSetRouting',
   access: OPS,
   refusals: refuse('support.capacity_invalid', 'support.not_lead', 'support.not_staff', 'support.skill_invalid'),
-  /** A blank (null) capacity is never assigned automatically. */
   input: z.object({
     userId: z.string().min(1).max(200),
     capacity: z.number().int().nullable(),
@@ -936,8 +907,6 @@ export const SUPPORT_DESK_TICKET_SET_SKILL = defineProcedure({
     { verdict: 'refuse', input: { ticketId: TICKET } },
   ],
 });
-
-// Macros and the agent's own signature (SP-desk-02).
 
 export const SUPPORT_DESK_MACROS = defineProcedure({
   ...base,
@@ -993,14 +962,11 @@ export const SUPPORT_DESK_SIGNATURE_SET = defineProcedure({
   ],
 });
 
-// Help articles a lead publishes.
-
 export const SUPPORT_DESK_LIST_KB = defineProcedure({
   ...base,
   name: 'support.listKb',
   kind: 'query',
   path: 'listKb',
-  /** Anyone may read the published articles; staff also see the staff-only ones. */
   access: { caller: 'public' },
   refusals: refuse('support.list_kb_limit_unset'),
   input: z.object({ limit: pageSize }).optional(),
@@ -1028,7 +994,6 @@ export const SUPPORT_DESK_PUBLISH_KB = defineProcedure({
     id: z.string().min(1).max(200),
     titleKey: z.string().min(1).max(200),
     bodyKey: z.string().min(1).max(200),
-    /** 0 creates a new published row at revision 1. */
     baseRevision: z.number().int().nonnegative(),
     category: z.string().min(1).max(200).nullable().optional(),
     tags: z.array(z.string().min(1).max(200)).max(20).nullable().optional(),
@@ -1070,7 +1035,6 @@ export const SUPPORT_DESK_SET_KB_AUDIENCE = defineProcedure({
   ],
 });
 
-/** Every record of svc-support's operator desk. */
 export const SUPPORT_DESK_PROCEDURES = [
   SUPPORT_DESK_VIEWS_COUNTS,
   SUPPORT_DESK_PROPERTY_CHANGES,
@@ -1079,6 +1043,7 @@ export const SUPPORT_DESK_PROCEDURES = [
   SUPPORT_DESK_TICKET_PROPERTIES,
   SUPPORT_DESK_ACCOUNT_STATE,
   SUPPORT_DESK_TICKET_LINKS,
+  SUPPORT_DESK_LINK_RECORD,
   SUPPORT_DESK_TICKET_LIFECYCLE,
   SUPPORT_DESK_RATING_SUMMARY,
   SUPPORT_DESK_PREVIEW_MERGE,

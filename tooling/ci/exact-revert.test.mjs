@@ -1,4 +1,3 @@
-// exact-revert: the diff-only proof (exactReverse) on fixtures, and the git proof (revertTreeMatches) in a real repository.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -71,7 +70,6 @@ test('exactReverse: the revert undoes every hunk', () => {
 });
 
 test("exactReverse: context changed around it can't be told from the diff alone (revertTreeMatches can)", () => {
-  // A later merge added a line beside the culprit's, so a context line and the hunks' places differ.
   const moved = revert
     .replace('@@ -3,7 +3,6 @@ x\n import a;', '@@ -4,7 +4,6 @@ x\n import z;')
     .replace('@@ -41,5 +40,4 @@', '@@ -43,5 +42,4 @@');

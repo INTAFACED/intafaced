@@ -26,13 +26,8 @@ import {
 } from './recent-model';
 import { recentCopy } from './recent-copy';
 
-// The newest 50 ledger entries are read once; transfers are picked out of them. Older ones are one tap away.
 const PAGE = 50;
 
-/**
- * The left side of Pay: the customer's recent payments (real transfers from their activity, each with its receipt) and the
- * people they paid recently. Nothing is made up: an empty list says what will appear, a failed read says it failed.
- */
 export function RecentPanel() {
   const { api, userId } = useSession();
   const copy = recentCopy.useCopy();
@@ -40,10 +35,8 @@ export function RecentPanel() {
   const [revision, setRevision] = useState(0);
   const source = useMemo(() => createActivityFeed(api, { pageSize: PAGE }), [api, userId, revision]);
   const feed = useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot);
-  // A payment just sent from this device shows up without a page reload.
   useEventListener(typeof window === 'undefined' ? null : window, PAY_SENT_EVENT, () => setRevision((value) => value + 1));
   const sent = useMemo(() => (userId ? readSent(userId) : []), [userId, revision, feed.status]);
-  // The bank does not always name the other person. A payment this device sent is named from the confirmation it kept.
   const rows = feed.status === 'ready' ? feed.data.items : null;
   const items: readonly ActivityItem[] = useMemo(() => (rows ? withDeviceHandles(rows, sent) : []), [rows, sent]);
   const hasMore = feed.status === 'ready' && feed.data.hasMore;
@@ -150,7 +143,6 @@ export function RecentPanel() {
         ) : null}
       </section>
 
-      {/* A refused read is said once, in its own words, under Recent payments; nothing more is said about it here. */}
       {feed.status === 'refused' ? null : (
         <section className="lt-stack" aria-labelledby="pay-recent-recipients" data-testid="recent-recipients">
           <h2 id="pay-recent-recipients">{copy.t('recipientsTitle')}</h2>

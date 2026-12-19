@@ -8,10 +8,6 @@ import { createTestDb } from './fixture-truncate.testkit.js';
 import { AuthService } from './auth/auth-service.js';
 import { RankService } from './rank/rank-service.js';
 
-/**
- * I-signin-sessions-06 (ENGINE X-8): a sign-in family has an absolute lifetime measured from its first login.
- * Rotation never pushes the expiry later, so a family that keeps refreshing still ends.
- */
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const drizzleDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -70,7 +66,6 @@ if (!(await postgresAvailable(URL))) {
 
     it('refuses a family past its first-login lifetime even though it was refreshed in time', async () => {
       const first = await signIn();
-      // The family started TTL ago and has been rotated since: the live row inherits the first login's expiry.
       const next = await auth.refresh(first.refreshToken);
       await db.sql`UPDATE sessions SET expires_at = now() - interval '1 second' WHERE id = ${next.sessionId}`;
       await expect(auth.refresh(next.refreshToken)).rejects.toMatchObject({ code: 'auth.session_invalid' });
@@ -80,12 +75,13 @@ if (!(await postgresAvailable(URL))) {
 
     it('a shorter configured TTL still bounds a rotation of an older, longer-lived row', async () => {
       const first = await signIn();
-      // A row issued under a longer TTL than today's setting: the rotation takes the shorter of the two.
       await db.sql`UPDATE sessions SET expires_at = now() + interval '30 days' WHERE id = ${first.sessionId}`;
-      const before = Date.now();
+      const [beforeRow] = await db.sql<Array<{ now: Date }>>`SELECT now() AS now`;
+      const before = beforeRow!.now.getTime();
       const next = await auth.refresh(first.refreshToken);
       const row = await expiryOf(next.sessionId);
-      expect(row.expires_at.getTime()).toBeLessThanOrEqual(Date.now() + TTL_SECONDS * 1000);
+      const [afterRow] = await db.sql<Array<{ now: Date }>>`SELECT now() AS now`;
+      expect(row.expires_at.getTime()).toBeLessThanOrEqual(afterRow!.now.getTime() + TTL_SECONDS * 1000);
       expect(row.expires_at.getTime()).toBeGreaterThanOrEqual(before + TTL_SECONDS * 1000 - 1000);
     });
   });

@@ -14,10 +14,12 @@ import {IERC1271} from "../interfaces/IAccount.sol";
  *
  * The current `owner` of THIS contract (constructor `owner_`, later rotated by
  * recovery) is the only address that manages the guardian set and the M-of-N
- * threshold. Guardians may propose a new owner; after `delay` seconds AND M
- * distinct guardian calls (or ECDSA signatures over the recovery digest),
- * anyone may rotate `owner`. The sitting owner may `cancelRecovery` before that
- * rotation lands.
+ * threshold. Each guardian backs one new owner at a time and may move to another;
+ * every candidate has its own count and its own delay. Once a candidate has M
+ * distinct guardians (calls, or ECDSA signatures over the recovery digest) and
+ * `delay` seconds have passed since its first, anyone may rotate `owner` to it.
+ * The sitting owner may `cancelRecovery` before that rotation lands, which
+ * clears every candidate.
  *
  * This contract answers ERC-1271 so a SmartAccount can set it as `owner` and
  * keep signing through the current recovery-owner (EOA or nested ERC-1271).
@@ -40,17 +42,22 @@ contract UserElectedRecovery is IERC1271 {
 
     mapping(address => bool) public isGuardian;
 
+    struct Candidate {
+        uint64 approvals;
+        uint64 proposedAt;
+    }
+
+    /** Moves on when a recovery lands or is cancelled, so no vote or signature outlives its round. */
     uint64 public recoveryRound;
-    address public pendingOwner;
-    uint64 public proposedAt;
-    uint64 public approvalCount;
-    mapping(uint64 => mapping(address => bool)) public approved;
+    mapping(uint64 => mapping(address newOwner => Candidate)) public candidates;
+    mapping(uint64 => mapping(address guardian => address newOwner)) public backing;
 
     event GuardianAdded(address indexed guardian);
     event GuardianRemoved(address indexed guardian);
     event ThresholdSet(uint64 threshold);
     event RecoveryProposed(address indexed guardian, address indexed newOwner, uint64 executeAfter);
-    event RecoveryApproved(address indexed guardian, uint64 approvals);
+    event RecoveryApproved(address indexed guardian, address indexed newOwner, uint64 approvals);
+    event RecoveryWithdrawn(address indexed guardian, address indexed newOwner, uint64 approvals);
     event RecoveryCancelled(address indexed owner, uint64 round);
     event OwnerChanged(address indexed previousOwner, address indexed newOwner);
 
@@ -61,7 +68,6 @@ contract UserElectedRecovery is IERC1271 {
     error AlreadyGuardian();
     error ThresholdTooHigh();
     error RecoveryUnavailable();
-    error RecoveryInProgress();
     error NoRecovery();
     error AlreadyApproved();
     error DelayNotElapsed();
@@ -95,12 +101,7 @@ contract UserElectedRecovery is IERC1271 {
         unchecked {
             guardianCount -= 1;
         }
-        if (pendingOwner != address(0) && approved[recoveryRound][guardian]) {
-            approved[recoveryRound][guardian] = false;
-            unchecked {
-                approvalCount -= 1;
-            }
-        }
+        _withdrawBacking(guardian);
         emit GuardianRemoved(guardian);
     }
 
@@ -111,61 +112,60 @@ contract UserElectedRecovery is IERC1271 {
     }
 
     /**
-     * A guardian starts (or joins) recovery toward `newOwner`. First proposer
-     * opens the delay window; further calls from other guardians count as
-     * approvals for the same pending owner.
+     * A guardian backs `newOwner`. The first to do so opens that candidate's delay
+     * window. A guardian already backing someone else moves their backing here.
      */
     function proposeRecovery(address newOwner) external {
         _requireLiveGuardian(msg.sender);
-        _propose(newOwner, msg.sender);
-    }
-
-    function approveRecovery() external {
-        _requireLiveGuardian(msg.sender);
-        if (pendingOwner == address(0)) revert NoRecovery();
-        _approve(msg.sender);
+        if (newOwner == address(0) || newOwner == address(this)) revert InvalidOwner();
+        if (!_recoveryQuorumPossible()) revert RecoveryUnavailable();
+        if (backing[recoveryRound][msg.sender] == newOwner) revert AlreadyApproved();
+        _withdrawBacking(msg.sender);
+        _back(newOwner, msg.sender);
     }
 
     /**
-     * Same as `approveRecovery`, but the guardian's ECDSA over `recoveryDigest()`
+     * Same as `proposeRecovery` for a candidate already open, but the guardian's ECDSA over `recoveryDigest(newOwner)`
      * may be submitted by anyone. Lets M signatures land without each guardian
-     * sending a transaction.
+     * sending a transaction. A signature only casts a first backing: moving one
+     * takes the guardian's own call, so an old signature cannot move it back.
      */
-    function approveRecoveryWithSignature(address guardian, bytes calldata signature) external {
+    function approveRecoveryWithSignature(address guardian, address newOwner, bytes calldata signature) external {
         _requireLiveGuardian(guardian);
-        if (pendingOwner == address(0)) revert NoRecovery();
-        (address recovered, bool valid) = _tryRecover(recoveryDigest(), signature);
+        _requireOpen(newOwner);
+        if (backing[recoveryRound][guardian] != address(0)) revert AlreadyApproved();
+        (address recovered, bool valid) = _tryRecover(recoveryDigest(newOwner), signature);
         if (!valid || recovered != guardian) revert InvalidSignature();
-        _approve(guardian);
+        _back(newOwner, guardian);
     }
 
-    function executeRecovery() external {
-        if (pendingOwner == address(0)) revert NoRecovery();
+    function executeRecovery(address newOwner) external {
+        _requireOpen(newOwner);
         if (!_recoveryQuorumPossible()) revert RecoveryUnavailable();
-        if (approvalCount < threshold) revert NotEnoughApprovals();
-        if (block.timestamp < uint256(proposedAt) + uint256(delay)) revert DelayNotElapsed();
+        Candidate memory candidate = candidates[recoveryRound][newOwner];
+        if (candidate.approvals < threshold) revert NotEnoughApprovals();
+        if (block.timestamp < uint256(candidate.proposedAt) + uint256(delay)) revert DelayNotElapsed();
 
         address previous = owner;
-        address next = pendingOwner;
-        _clearRecovery();
-        owner = next;
-        emit OwnerChanged(previous, next);
+        recoveryRound += 1;
+        owner = newOwner;
+        emit OwnerChanged(previous, newOwner);
     }
 
+    /** Clears every candidate of this round, and every signature made for it. */
     function cancelRecovery() external onlyOwner {
-        if (pendingOwner == address(0)) revert NoRecovery();
         uint64 round = recoveryRound;
-        _clearRecovery();
+        recoveryRound = round + 1;
         emit RecoveryCancelled(msg.sender, round);
     }
 
     /**
      * Digest guardians sign for `approveRecoveryWithSignature`.
-     * Bound to this contract, chain, round, and the pending owner so a
+     * Bound to this contract, chain, round, and the new owner so a
      * signature cannot be replayed onto a later recovery.
      */
-    function recoveryDigest() public view returns (bytes32) {
-        return keccak256(abi.encode(address(this), block.chainid, recoveryRound, pendingOwner));
+    function recoveryDigest(address newOwner) public view returns (bytes32) {
+        return keccak256(abi.encode(address(this), block.chainid, recoveryRound, newOwner));
     }
 
     /**
@@ -187,33 +187,29 @@ contract UserElectedRecovery is IERC1271 {
         return (valid && recovered == current) ? ERC1271_MAGIC : ERC1271_FAIL;
     }
 
-    function _propose(address newOwner, address guardian) private {
-        if (newOwner == address(0) || newOwner == address(this)) revert InvalidOwner();
-        if (!_recoveryQuorumPossible()) revert RecoveryUnavailable();
-
-        if (pendingOwner == address(0)) {
-            unchecked {
-                recoveryRound += 1;
-            }
-            pendingOwner = newOwner;
-            proposedAt = uint64(block.timestamp);
-            approvalCount = 0;
-            emit RecoveryProposed(guardian, newOwner, proposedAt + delay);
-        } else if (pendingOwner != newOwner) {
-            revert RecoveryInProgress();
+    function _back(address newOwner, address guardian) private {
+        Candidate storage candidate = candidates[recoveryRound][newOwner];
+        if (candidate.approvals == 0) {
+            candidate.proposedAt = uint64(block.timestamp);
+            emit RecoveryProposed(guardian, newOwner, uint64(block.timestamp) + delay);
         }
-
-        _approve(guardian);
+        candidate.approvals += 1;
+        backing[recoveryRound][guardian] = newOwner;
+        emit RecoveryApproved(guardian, newOwner, candidate.approvals);
     }
 
-    function _approve(address guardian) private {
-        uint64 round = recoveryRound;
-        if (approved[round][guardian]) revert AlreadyApproved();
-        approved[round][guardian] = true;
-        unchecked {
-            approvalCount += 1;
-        }
-        emit RecoveryApproved(guardian, approvalCount);
+    /** A candidate left with nobody behind it starts its delay afresh if it is proposed again. */
+    function _withdrawBacking(address guardian) private {
+        address newOwner = backing[recoveryRound][guardian];
+        if (newOwner == address(0)) return;
+        Candidate storage candidate = candidates[recoveryRound][newOwner];
+        candidate.approvals -= 1;
+        delete backing[recoveryRound][guardian];
+        emit RecoveryWithdrawn(guardian, newOwner, candidate.approvals);
+    }
+
+    function _requireOpen(address newOwner) private view {
+        if (candidates[recoveryRound][newOwner].approvals == 0) revert NoRecovery();
     }
 
     function _requireLiveGuardian(address guardian) private view {
@@ -222,12 +218,6 @@ contract UserElectedRecovery is IERC1271 {
 
     function _recoveryQuorumPossible() private view returns (bool) {
         return threshold > 0 && guardianCount >= threshold;
-    }
-
-    function _clearRecovery() private {
-        pendingOwner = address(0);
-        proposedAt = 0;
-        approvalCount = 0;
     }
 
     function _tryRecover(bytes32 digest, bytes calldata signature) private pure returns (address, bool) {

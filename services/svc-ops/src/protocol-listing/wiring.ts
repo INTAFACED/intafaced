@@ -2,7 +2,6 @@ import { ProtocolListingDesk } from './desk.js';
 import type { ReasonCodes } from './reason-codes.js';
 import type { ListingStore } from './store.js';
 
-/** What the router needs: the desk that writes and the store it and the readers share. */
 export interface ListingDesk {
   readonly desk: ProtocolListingDesk;
   readonly store: ListingStore;

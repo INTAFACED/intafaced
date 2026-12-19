@@ -1,20 +1,3 @@
-//! The earn slice (`PORT.md`): flexible and fixed pools whose savings sit in each saver's own `stake` ledger account
-//! (`earn/earn-service.ts`). A pool is a row and a rate; a saving is a row that says who, which pool and whether it is
-//! open, and its money is its stake pot on the ledger, never a column. Interest is paid once a UTC day, simple, to the
-//! saver's main balance, out of the pool's reserve that the bank funds: an under-funded pool fails to pay, loudly.
-//!
-//! - `interest`: the day's arithmetic, rounding down in the reserve's favour.
-//! - `rates`: every rate a pool has published (BK-earn-05).
-//! - `service`: pools, savings, the deposit's claim, post and activate, the take back and unbonding (BK-earn-04),
-//!   auto-renew (BK-earn-03), the daily accrual and its recovery, and the operator's pool totals.
-//! - `router`: the calls (`router/earn.router.ts`, the earn calls of `router/ops.router.ts`, `ops/earn-pools.ts`,
-//!   `ops/pool-totals.ts`) and the two job doors of `index.ts`.
-//!
-//! Money moves only through svc-ledger's recipe door (`earnDeposit`, `earnWithdraw`, `earnPoolFund`, `earnInterest`),
-//! never by entries assembled here. With the custodial layer off (`LEDGER_CUSTODY_LAYER`, the launch decision), a
-//! post that would move a customer balance refuses `bank.no_partner_bank` before svc-ledger is asked, as
-//! `custodyGuardedLedger` does.
-
 pub mod interest;
 pub mod rates;
 pub mod router;
@@ -33,14 +16,10 @@ use crate::spaces::space::pg;
 use crate::transfers::Approvals;
 use crate::transfers::ports::RecipientState;
 
-/// The owner's values the slice reads, as `index.ts` hands them in.
 #[derive(Debug, Clone)]
 pub struct Settings {
-    /// `TOKEN_ASSET_ID`: the asset svc-token stakes, refused here.
     pub native_asset_id: String,
-    /// `BANK_EARN_RISK_WORDING_JSON`, raw; blank is `None`.
     pub risk_wording: Option<String>,
-    /// `INTEREST_ACCRUAL_ENABLED`: on unless the owner turns it off (`env.ts`'s default).
     pub interest_accrual: bool,
 }
 
@@ -54,21 +33,16 @@ impl Default for Settings {
     }
 }
 
-/// What every part of the slice is handed for one call or one pass.
 pub struct Deps<'a> {
     pub store: &'a Store,
     pub ledger: &'a dyn Ledger,
-    /// `LEDGER_CUSTODY_LAYER`: `on`, or anything else for off.
     pub custody_layer: &'a str,
-    /// svc-identity's account state, asked before auto-renew relocks a saving.
     pub recipients: &'a dyn RecipientState,
-    /// svc-identity's consume of an operator's approval.
     pub approvals: &'a dyn Approvals,
     pub settings: &'a Settings,
     pub now: Instant,
 }
 
-/// `custodyGuardedLedger`: with the custodial layer off no customer balance is posted from here.
 pub fn custody_guard(d: &Deps<'_>) -> Result<(), Refusal> {
     if d.custody_layer == "on" {
         return Ok(());
@@ -79,7 +53,6 @@ pub fn custody_guard(d: &Deps<'_>) -> Result<(), Refusal> {
     ))
 }
 
-/// `isDefiniteLedgerRefusal`: svc-ledger refused by one of the codes it decides before it commits anything.
 pub fn definite_refusal(f: &PostFailure) -> bool {
     matches!(
         f.code(),
@@ -92,29 +65,24 @@ pub fn definite_refusal(f: &PostFailure) -> bool {
     )
 }
 
-/// A timestamp column as epoch milliseconds, as `Date` reads it.
 pub fn ms(col: &str) -> String {
     format!("floor(extract(epoch from {col}) * 1000)::int8")
 }
 
-/// One pool (`PoolRecord`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pool {
     pub id: String,
     pub asset_id: String,
-    /// `flexible` or `fixed`.
     pub kind: String,
     pub name: String,
     pub apr_bps: i64,
     pub term_days: Option<i64>,
     pub min_deposit: Amount,
-    /// `open` or `closed`.
     pub status: String,
     pub unbonding_days: Option<i64>,
     pub status_revision: i64,
 }
 
-/// The columns every pool read selects, in [`Pool::from_row`]'s order.
 pub const POOL_COLS: &str = "id::text, asset_id, kind::text, name, apr_bps::int8, term_days::int8, \
      min_deposit::text, status::text, unbonding_days::int8, status_revision::int8";
 
@@ -138,8 +106,6 @@ impl Pool {
         })
     }
 
-    /// `poolView`: what a pool publishes, with the facts of the code (paid daily, simple, from the reserve) and null
-    /// for the figures no owner table holds.
     pub fn view(&self) -> Vec<(String, Json)> {
         let f = |k: &str, v: Json| (k.to_owned(), v);
         vec![
@@ -165,7 +131,6 @@ impl Pool {
     }
 }
 
-/// One saving (`PositionRecord`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Position {
     pub id: String,
@@ -175,14 +140,12 @@ pub struct Position {
     pub principal: Amount,
     pub opened_at: Instant,
     pub matures_at: Option<Instant>,
-    /// `pending` (the claim before activate), `active` or `closed`.
     pub status: String,
     pub auto_renew: bool,
     pub unbonding_started_at: Option<Instant>,
     pub unbonds_at: Option<Instant>,
 }
 
-/// The columns every saving read selects, in [`Position::from_row`]'s order.
 pub fn position_cols() -> String {
     format!(
         "id::text, pool_id::text, user_id, asset_id, principal::text, {}, {}, status::text, auto_renew, {}, {}",
@@ -216,12 +179,10 @@ impl Position {
     }
 }
 
-/// `bank.pool_not_found`.
 pub fn pool_not_found(pool_id: &str) -> Refusal {
     refuse("bank.pool_not_found", format!("Pool {pool_id} not found"))
 }
 
-/// `bank.position_not_found`.
 pub fn position_not_found(position_id: &str) -> Refusal {
     refuse(
         "bank.position_not_found",
@@ -229,12 +190,10 @@ pub fn position_not_found(position_id: &str) -> Refusal {
     )
 }
 
-/// `bank.position_closed`.
 pub fn position_closed() -> Refusal {
     refuse("bank.position_closed", "Position is already closed")
 }
 
-/// `bank.earn_rate_unset`.
 pub fn rate_unset(asset_id: Option<&str>) -> Refusal {
     refuse(
         "bank.earn_rate_unset",
@@ -245,8 +204,6 @@ pub fn rate_unset(asset_id: Option<&str>) -> Refusal {
     )
 }
 
-/// `stakePrincipalForAccrual`: the stake pot is the money; a recorded principal that disagrees refuses
-/// `bank.earn_principal_mismatch` rather than invent a day's yield.
 pub fn stake_principal(
     position_id: &str,
     recorded: Amount,
@@ -265,7 +222,6 @@ pub fn stake_principal(
     Ok(book)
 }
 
-/// The code a refusal carries, as a job report names it; `None` for one that is no `BankError`.
 pub fn code_of(r: &Refusal) -> Option<&'static str> {
     match r {
         Refusal::Bank(e) => Some(e.row.code),
@@ -273,7 +229,6 @@ pub fn code_of(r: &Refusal) -> Option<&'static str> {
     }
 }
 
-/// What a thrown error's `message` is, as a job report quotes it.
 pub fn message_of(r: &Refusal) -> String {
     match r {
         Refusal::Bank(e) => e.message.clone(),
@@ -348,7 +303,6 @@ mod tests {
         };
         assert!(definite_refusal(&coded("ledger.insufficient_funds", 2)));
         assert!(definite_refusal(&coded("ledger.invalid_entry", 1)));
-        // The freeze and a reused key prove nothing: the claim stays for its recovery.
         assert!(!definite_refusal(&coded("ledger.frozen", 1)));
         assert!(!definite_refusal(&coded("ledger.idempotency_conflict", 1)));
         assert!(!definite_refusal(&PostFailure::Unknown(

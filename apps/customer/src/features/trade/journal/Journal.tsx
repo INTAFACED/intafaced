@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
+import { dates } from '../../../data';
 import { Button } from '@intafaced/ui/lit';
 import {
   TRADE_JOURNAL_CLOSED_TRADES,
   TRADE_JOURNAL_MAX_DAYS,
   TRADE_JOURNAL_MAX_TRADES,
+  TRADE_JOURNAL_NOT_SIGNED,
   type JournalTrade,
   type TradeJournal,
 } from '@intafaced/contracts/trade-journal-procedures';
@@ -14,30 +16,21 @@ import { displayAmount } from '../../../shared/money';
 import { isVerifyFirst } from '../../../shared/api';
 import { VerifyFirstNote } from '../../../shared/verify-first';
 import { JOURNAL_POLL_MS } from '../venue/poll';
-import { TestMark } from '../venue/volt/VoltVenue';
 import { useAsOfText } from '../venue/VenueKit';
 import { journalCopy } from './journal-copy';
 import { equityOf, equityPlaces, feesOf, minusOneRLessFees, tradePrice, type EquityPoint } from './journal-model';
 import { JournalTrades, tradeFromPath } from './JournalTrades';
 import { TradeReplay } from './TradeReplay';
+import { JournalCoach } from './JournalCoach';
 
-type View = 'trades' | 'equity';
+type View = 'trades' | 'equity' | 'coach';
+const VIEWS: readonly View[] = ['trades', 'equity', 'coach'];
 const DAY_MS = 86_400_000;
-/** The record reads at most 90 days back; a day short of it, so a clock a little ahead of the service's still reads. */
 const READ_DAYS = TRADE_JOURNAL_MAX_DAYS - 1;
 
-/**
- * The trade journal, drawn in the desk's Closed trades panel wherever the address is `/trade/journal` (`?view=equity`
- * opens Equity): the person's closed perpetual trades on their own venue account, read from the
- * venue by svc-trade (record `@intafaced/contracts/trade-journal-procedures`), and on Equity two lines over the same
- * trades, what they made and what they would have made keeping their own stops and daily loss limit (the rules line),
- * with the gap at the end; any point opens how it was worked out (J-portfolio-19). `?replay=<trade>` replays one closed
- * trade in bar replay (J-charts-desk-20, TradeReplay.tsx). Read only: nothing is sent to the venue and the ledger posts
- * nothing. `owner`: the wallet the desk is connected with.
- */
 export function JournalView({ owner, path }: { owner: string; path: string }) {
   const params = new URL(path, 'http://journal.invalid').searchParams;
-  const first: View = params.get('view') === 'equity' ? 'equity' : 'trades';
+  const first: View = VIEWS.find((v) => v !== 'trades' && v === params.get('view')) ?? 'trades';
   const replay = params.get('replay');
   return replay ? <TradeReplay owner={owner} tradeId={replay} /> : <Journal owner={owner} first={first} picked={tradeFromPath(path)} />;
 }
@@ -47,6 +40,11 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
   const api = useApi();
   const asOfText = useAsOfText();
   const [view, setView] = useState<View>(first);
+  const [shown, setShown] = useState(picked);
+  if (picked !== shown) {
+    setShown(picked);
+    if (picked) setView('trades');
+  }
   const [since] = useState(() => new Date(Date.now() - READ_DAYS * DAY_MS).toISOString());
   const read = usePolled<TradeJournal>(
     (signal) => api.call(TRADE_JOURNAL_CLOSED_TRADES, { owner, since, limit: TRADE_JOURNAL_MAX_TRADES }, { signal }),
@@ -54,10 +52,11 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
     JOURNAL_POLL_MS,
   );
   const journal = read.data;
+  const unsigned = read.failure?.code === TRADE_JOURNAL_NOT_SIGNED;
   const choose = (next: View) => {
     setView(next);
     const url = new URL(location.href);
-    if (next === 'equity') url.searchParams.set('view', 'equity');
+    if (next !== 'trades') url.searchParams.set('view', next);
     else url.searchParams.delete('view');
     history.replaceState(history.state, '', url);
   };
@@ -67,12 +66,16 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
       tabs={[
         { id: 'trades', label: t('tabTrades') },
         { id: 'equity', label: t('tabEquity') },
+        { id: 'coach', label: t('tabCoach') },
       ]}
       value={view}
       onChange={choose}
     >
-      {read.failure && isVerifyFirst(read.failure) ? (
-        // A rule that really needs verification says so and links to Verification, never the gate's raw sentence.
+      {unsigned && !journal ? (
+        <p className="lt-hint" data-testid="journal-none">
+          {t('notSigned')}
+        </p>
+      ) : read.failure && isVerifyFirst(read.failure) ? (
         <VerifyFirstNote code={read.failure.code ?? undefined} />
       ) : read.failure ? (
         <p className="lt-hint" role="alert" data-testid="journal-refused">
@@ -89,19 +92,21 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
         </p>
       ) : view === 'trades' ? (
         <JournalTrades journal={journal} picked={picked} />
-      ) : (
+      ) : view === 'equity' ? (
         <Equity journal={journal} />
+      ) : (
+        <JournalCoach owner={owner} journal={journal} />
       )}
       {journal ? (
         <p className="lt-hint" data-testid="journal-as-of">
-          <TestMark test={journal.venue.test} /> {journal.venue.name} · {asOfText(journal.asOf)}
+          {journal.venue.name} · {asOfText(journal.asOf)}
         </p>
       ) : null}
     </TabList>
   );
 }
 
-const when = (iso: string) => new Date(iso).toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+const when = (iso: string) => dates.stamp(iso, undefined, Date.now(), true);
 
 function money(value: string, asset: string) {
   return `${displayAmount(value)} ${asset}`;
@@ -236,6 +241,9 @@ function PointDetail({ point, onClose }: { point: EquityPoint; onClose: () => vo
     loss: r.dailyLoss ? money(r.dailyLoss.loss, r.dailyLoss.asset) : t('none_'),
     limit: r.dailyLoss ? money(r.dailyLoss.limit, r.dailyLoss.asset) : t('none_'),
     warned: r.dailyLoss ? when(r.dailyLoss.warnedAt) : t('none_'),
+    minutes: r.coolDown ? String(r.coolDown.minutes) : t('none_'),
+    lossAt: r.coolDown ? when(r.coolDown.lossAt) : t('none_'),
+    cooledWarned: r.coolDown ? when(r.coolDown.warnedAt) : t('none_'),
   };
   const figures: [string, string, string][] = [
     ['entry', t('fEntry'), displayAmount(tradePrice(trade.entryPrice, trade))],
@@ -251,6 +259,12 @@ function PointDetail({ point, onClose }: { point: EquityPoint; onClose: () => vo
       ? ([
           ['limit', t('fLimit'), args.limit],
           ['loss', t('fLoss'), args.loss],
+        ] as [string, string, string][])
+      : []),
+    ...(r.coolDown
+      ? ([
+          ['cool-down', t('fCoolDown'), t('fCoolDownMinutes', { minutes: r.coolDown.minutes })],
+          ['loss-at', t('fLossAt'), args.lossAt],
         ] as [string, string, string][])
       : []),
   ];

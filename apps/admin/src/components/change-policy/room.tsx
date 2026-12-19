@@ -3,11 +3,6 @@ import { formatAsOf } from '@/lib/as-of';
 import type { Part } from '@/lib/part';
 import '../desk.css';
 
-/**
- * Approval policy per governed action type (OPS-change-control-01 CR-1). svc-identity reads the rows on every request;
- * this room shows what it reads now, and where each row comes from. Changing a row is the desk below it.
- */
-
 export interface ChangePolicyRoomProps {
   readonly asOf: string;
   readonly policies: Part<readonly ActionApprovalPolicyEntry[]>;

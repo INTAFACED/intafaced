@@ -1,8 +1,3 @@
-/**
- * Futures desk reads. Every figure is a stored row or a sum of stored rows.
- * A missing figure is null with a typed reason. Nothing here invents a mark,
- * a rank, a fee, or a 24h change.
- */
 import type { Sql } from 'postgres';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { FuturesError } from './position-service.js';
@@ -12,12 +7,12 @@ import type { MarketRow } from '../spot/rows.js';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const MARK_HISTORY_UNAVAILABLE = 'mark_history_unavailable' as const;
-export const FUNDING_RATE_NOT_RECORDED = 'funding_rate_not_recorded' as const;
-export const FUNDING_CURSOR_INVALID = 'trade.funding_cursor_invalid' as const;
-export const ADL_RANK_NOT_PUBLISHED = 'adl_rank_not_published' as const;
+const FUNDING_RATE_NOT_RECORDED = 'funding_rate_not_recorded' as const;
+const FUNDING_CURSOR_INVALID = 'trade.funding_cursor_invalid' as const;
+const ADL_RANK_NOT_PUBLISHED = 'adl_rank_not_published' as const;
 export const LIQUIDATION_PRICE_NOT_RECORDED = 'liquidation_price_not_recorded' as const;
-export const LIQUIDATION_FEE_NOT_RECORDED = 'liquidation_fee_not_recorded' as const;
-export const LIQUIDATION_SIZE_NOT_RECORDED = 'liquidation_size_not_recorded' as const;
+const LIQUIDATION_FEE_NOT_RECORDED = 'liquidation_fee_not_recorded' as const;
+const LIQUIDATION_SIZE_NOT_RECORDED = 'liquidation_size_not_recorded' as const;
 
 const MARKET_COLUMNS = `
   id, symbol, base_asset, quote_asset, kind, tick_size, lot_size,
@@ -28,7 +23,6 @@ const MARKET_COLUMNS = `
   option_type, option_strike, option_expiry_at
 `;
 
-/** A TEST listing is on the public board only when the seed flag is on. */
 export function visibleOnPublicBoard(market: { test?: boolean }, seedEnabled: boolean): boolean {
   return market.test !== true || seedEnabled === true;
 }
@@ -84,11 +78,7 @@ interface AppliedRow {
   rate: string | null;
 }
 
-export function encodeFundingCursor(appliedAt: Date, periodId: string): string {
-  return Buffer.from(JSON.stringify({ t: appliedAt.toISOString(), p: periodId }), 'utf8').toString('base64url');
-}
-
-export function decodeFundingCursor(cursor: string): { appliedAt: Date; periodId: string } {
+function decodeFundingCursor(cursor: string): { appliedAt: Date; periodId: string } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
@@ -135,11 +125,6 @@ function paymentFromRow(row: AppliedRow): FundingPaymentRow {
   };
 }
 
-/**
- * Funding settlement rows for one position the caller owns, open or closed.
- * Amounts are the signed postings in `position_funding_applied` (the record of
- * what the ledger was asked to move). An empty page is "no funding yet".
- */
 export async function listFundingPayments(
   sql: Sql,
   userId: string,
@@ -181,9 +166,6 @@ export async function listFundingPayments(
       `;
 
   const payments = rows.filter((row) => parseAmount(row.paid) !== 0n).map(paymentFromRow);
-  // The page is the whole remainder. A page size would be an invented limit.
-  // `cursor` still drops rows the caller has already seen. nextCursor stays
-  // null so a client does not walk off the end into a second empty page.
   return { payments, nextCursor: null };
 }
 
@@ -197,9 +179,7 @@ export interface LiquidationRungWire {
   sizeReason: string | null;
   fee: string | null;
   feeReason: string | null;
-  /** D-margin-07: present when the rung recorded a fee decision (`feeReason` is `fee_unset` or `ledger_job_pending`). */
   feeExplanation?: string;
-  /** D-margin-07: the planned, NOT charged, fee when `feeReason` is `ledger_job_pending`. */
   plannedFee?: string;
 }
 
@@ -235,7 +215,6 @@ function recorded(plan: unknown, key: string, missing: string): { value: string 
   return value == null ? { value: null, reason: missing } : { value, reason: null };
 }
 
-/** The fee decision the rung itself stored (D-margin-07); never inferred from current config. */
 function recordedFeeDecision(plan: unknown, recordedFee: string | null): Partial<LiquidationRungWire> {
   if (recordedFee !== null || plan == null || typeof plan !== 'object') return {};
   const p = plan as Record<string, unknown>;
@@ -251,12 +230,11 @@ function recordedFeeDecision(plan: unknown, recordedFee: string | null): Partial
   return {};
 }
 
-/** No module computes an ADL queue rank. The field stays null with its reason. */
-export function publishedAdlRank(): { adlRank: null; adlRankReason: typeof ADL_RANK_NOT_PUBLISHED } {
+function publishedAdlRank(): { adlRank: null; adlRankReason: typeof ADL_RANK_NOT_PUBLISHED } {
   return { adlRank: null, adlRankReason: ADL_RANK_NOT_PUBLISHED };
 }
 
-export function presentLiquidationRung(row: RungRow): LiquidationRungWire {
+function presentLiquidationRung(row: RungRow): LiquidationRungWire {
   const price = recorded(row.plan, 'markPrice', LIQUIDATION_PRICE_NOT_RECORDED);
   const size = recorded(row.plan, 'sizeClosed', LIQUIDATION_SIZE_NOT_RECORDED);
   const fee = recorded(row.plan, 'fee', LIQUIDATION_FEE_NOT_RECORDED);
@@ -274,7 +252,6 @@ export function presentLiquidationRung(row: RungRow): LiquidationRungWire {
   };
 }
 
-/** The caller's own applied liquidation rungs. Another account's rows are not selected. */
 export async function listCallerLiquidations(sql: Sql, userId: string): Promise<{ events: LiquidationEventWire[] }> {
   const rows = await sql<RungRow[]>`
     SELECT r.rung_id::text AS rung_id, r.position_id, r.liquidation_id, r.kind, r.plan, r.created_at
@@ -314,12 +291,6 @@ function decimalSum(raw: string | null): string {
   return formatAmount(parseAmount(raw == null || raw.trim() === '' ? '0' : raw));
 }
 
-/**
- * Open interest is the sum of open position sizes on the market.
- * Volume is the sum of taker fill quantities in the last 24 hours.
- * Change is the latest stored mark minus the latest stored mark at or before
- * now−24h. Neither query selects an account id.
- */
 export async function readFuturesTickerFacts(sql: Sql, marketId: string, now: Date): Promise<FuturesTickerFacts> {
   const since = new Date(now.getTime() - DAY_MS);
   const [interest] = await sql<{ open_interest: string }[]>`
@@ -369,7 +340,6 @@ export async function readFuturesTickerFacts(sql: Sql, marketId: string, now: Da
   };
 }
 
-/** One rung on a position's liquidation timeline (D-margin-06). A figure the rung did not record stays null. */
 export interface PositionLiquidationRungWire {
   rungId: string;
   liquidationId: string;
@@ -387,9 +357,7 @@ export interface PositionLiquidationRungWire {
 
 export interface PositionLiquidationWire {
   positionId: string;
-  /** A rung is planned or posted: the tick holds the position and edits refuse `trade.liquidation_in_progress`. */
   live: boolean;
-  /** The latest rung was abandoned: the position is held for an operator and no new rung is planned. */
   parked: boolean;
   editsRefusedCode: 'trade.liquidation_in_progress' | null;
   rungs: PositionLiquidationRungWire[];
@@ -399,7 +367,7 @@ interface PositionRungRow extends RungRow {
   state: string;
 }
 
-export function presentPositionLiquidation(positionId: string, rows: readonly PositionRungRow[]): PositionLiquidationWire {
+function presentPositionLiquidation(positionId: string, rows: readonly PositionRungRow[]): PositionLiquidationWire {
   const rungs = rows.map((row) => {
     const fee = recorded(row.plan, 'fee', LIQUIDATION_FEE_NOT_RECORDED);
     return {
@@ -423,10 +391,6 @@ export function presentPositionLiquidation(positionId: string, rows: readonly Po
   return { positionId, live, parked, editsRefusedCode: live ? 'trade.liquidation_in_progress' : null, rungs };
 }
 
-/**
- * The caller's own position liquidation timeline, every rung state included. A read: it never posts.
- * Another account's position answers `trade.position_not_found` exactly like a missing one.
- */
 export async function loadPositionLiquidation(sql: Sql, userId: string, positionId: string): Promise<PositionLiquidationWire> {
   const owned = await sql<Array<{ id: string }>>`
     SELECT id::text AS id FROM trade.positions WHERE id::text = ${positionId} AND user_id = ${userId}

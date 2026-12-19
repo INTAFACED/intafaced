@@ -1,18 +1,8 @@
-/**
- * Done-bar — trade.copy auto-mirror place (follower placeOrder wire).
- *
- * Breaks caught:
- *   · flag off still refuse-closed (never silent success);
- *   · blank §8 copy env refuses (never invents leader_share_bps);
- *   · wired port places once at plan qty/price — never a fabricated mid;
- *   · redelivery of the same fillId does not place a second order;
- *   · placeMirror without a prior plan is not a fake success.
- */
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import type { LookupLeaderFillPort } from './copy-service.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { createTradeRouter } from '../router.js';
 import type { TradeService } from '../spot/trade-service.js';
 import type { PlaceFollowerOrderPort } from './auto-mirror-place.js';
@@ -20,6 +10,14 @@ import { CopyService } from '../controls/test-admission.js';
 import { COPY_AUTO_MIRROR_PLACE_SOCKET, copyLimitPriceFromPlan, copyMirrorClientOrderId } from './index.js';
 import { MemoryCopyFollowStore } from './follow-store.js';
 import { GateOpenLedger, OPEN_FOLLOW_GATE } from './test/follow-gate.fixture.js';
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const SECRET = 'copy-auto-mirror-place-done-bar-secret-32b';
 const FOLLOWER = '11111111-1111-4111-8111-111111111111';
@@ -37,7 +35,7 @@ function principal(): Principal {
     scopes: ['trade:read', 'trade:write'],
     tier: 'basic',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
   } as Principal;
 }
 

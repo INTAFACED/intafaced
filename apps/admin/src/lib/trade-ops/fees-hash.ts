@@ -1,10 +1,5 @@
 import { createHash } from 'node:crypto';
 
-/**
- * The approval a fee schedule version needs is bound to a hash of exactly what will be written. svc-trade recomputes it
- * when the version is written (`admin.fees.set`, services/svc-trade/src/admin/service.ts) and refuses an approval bound to
- * anything else, so this is byte for byte its canonical form: keys sorted, no spaces, numbers as JSON numbers.
- */
 export const FEE_SCHEDULE_SET_ACTION_TYPE = 'trade.fee_schedule_set';
 export const FEE_SCHEDULE_TARGET_SERVICE = 'svc-trade';
 export const FEE_SCHEDULE_TARGET_ID = 'spot-fee-schedule';

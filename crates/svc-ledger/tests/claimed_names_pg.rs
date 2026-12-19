@@ -1,12 +1,3 @@
-//! A service calling under the shared secret (`S2S_AUTH_MODE` unset or `off`) in production posture: the name it claims
-//! is held to that service's door callers and recipe grants, as a key-signed service is. On a real Postgres, through
-//! the Rust door, each case in its own throwaway database (`support`). Without a URL it skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The cases: a service posting a recipe it holds no grant for is refused and nothing is booked; a service other than
-//! svc-ops calling `operatorReverse` is refused and nothing is reversed; svc-ops' own reversal and a granted post still
-//! go through; outside production posture (local and test stacks) the same shared-secret post is still served, only
-//! counted. TEST amounts only.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -24,7 +15,6 @@ use svc_ledger::errors::CALLER_FORBIDDEN;
 
 const SEED_KEY: &str = "test:claimed-names:seed-1";
 
-/// No per-service keys: every caller signs with the shared secret, as a launch with S2S off runs.
 const SHARED_ONLY: Setup<'static> = Setup {
     mode: None,
     services: &[],
@@ -60,7 +50,6 @@ fn leg(account: Json, direction: &str, amount: &str) -> Json {
     ])
 }
 
-/// TEST value into the trade fee pot, booked by the engine itself (no caller), so a sweep has something to move.
 fn seed(k: &Kit) -> String {
     k.engine(&Json::obj([
         ("idempotencyKey", Json::str(SEED_KEY)),
@@ -81,7 +70,6 @@ fn seed(k: &Kit) -> String {
     k.tx(SEED_KEY).unwrap().0
 }
 
-/// `sweepFeesToRewards` (module `token`): granted to svc-token, never to svc-mining-pool (`rewardPay` only).
 fn sweep(key: &str) -> Json {
     Json::obj([
         ("idempotencyKey", Json::str(key)),

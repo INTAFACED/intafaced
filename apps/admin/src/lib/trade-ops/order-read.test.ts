@@ -16,10 +16,6 @@ import {
   venueStatusLabel,
 } from './order-read';
 
-/**
- * svc-trade's own mapping and its order_status set, imported at run time. The paths are URLs rather than static
- * specifiers only so this app's type program does not pull services/ files in; the values are the modules' real exports.
- */
 const TRADE_SRC = new URL('../../../../../services/svc-trade/src/', import.meta.url);
 const { toCcxtOrderStatus } = (await import(new URL('private-rest.ts', TRADE_SRC).href)) as {
   toCcxtOrderStatus: (status: string) => string;
@@ -67,7 +63,6 @@ describe('order read (J-cex-spot-18 #1, #2)', () => {
   });
 
   it('gives the customer’s own status word for every service status, as svc-trade’s customer API does', () => {
-    // The service's whole order_status set, so a status added there and not here fails (it has no word below).
     const statuses = orderStatusEnum.enumValues;
     expect(statuses.length).toBeGreaterThanOrEqual(8);
     for (const s of statuses) expect(customerStatusOf(s as never), s).toBe(toCcxtOrderStatus(s));
@@ -106,7 +101,6 @@ describe('sweep result and audit rows (J-cex-spot-18 #3, #5)', () => {
     expect(r && sweepLine(r)).toBe('3 orders checked · 1 holds released');
     expect(parseSweepResult({ checked: 3, released: 2, releasedOrderIds: [ORDER], ...empty, ranAt: 'x' })).toBeNull();
     expect(parseSweepResult({ checked: -1, released: 0, releasedOrderIds: [], ...empty, ranAt: 'x' })).toBeNull();
-    // A list the service did not send is not read as "none".
     expect(parseSweepResult({ checked: 1, released: 0, releasedOrderIds: [], ranAt: 'x' })).toBeNull();
   });
 
@@ -130,7 +124,6 @@ describe('sweep result and audit rows (J-cex-spot-18 #3, #5)', () => {
     expect(sweepLeftOpen(parseSweepResult(result)!)).toEqual([]);
     const open = { ...result, erroredAfterActingOrderIds: [ORDER], unreadableOrderIds: [ORDER, ORDER] };
     expect(sweepLeftOpen(parseSweepResult(open)!)).toEqual(['1 failed after acting (read these first)', '2 could not be read']);
-    // A time with no readable result is not "no sweep".
     expect(parseReconcileStatus({ lastSweepAt: '2026-11-06T10:00:00.000Z', result: { checked: 4 } })).toBeNull();
     expect(parseReconcileStatus({ lastSweepAt: null, result })).toBeNull();
   });

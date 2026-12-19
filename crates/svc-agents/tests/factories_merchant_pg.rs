@@ -1,19 +1,3 @@
-//! \`merchant.runSession\`'s metered run against a real Postgres (\`TEST_DATABASE_URL_AGENTS\` or \`TEST_DATABASE_URL\`, a
-//! server whose admin database name ends in \`_test\`), each test in its own throwaway database migrated by the crate's
-//! own runner, with the boot's guardrail rows. Without a URL it skips; with \`REQUIRE_POSTGRES=1\` it fails.
-//!
-//! Ported case for case from \`services/svc-agents/src/merchant/session-run.test.ts\` and \`run-session-route.test.ts\`,
-//! every case through the \`AgentsDoor\` with a signed principal, on the real runtime: \`openSession\`, \`act\` judged by
-//! the merchant guardrail bound at open and written to the action log, \`settleSession\` through the meter and
-//! \`closeSession\`. The TypeScript's \`FakeRuntime\` counters are read from the tables (\`agent_sessions\`,
-//! \`agent_actions\`). Where an answer's exact bytes are pinned, they are the TypeScript router's own over a runtime that
-//! executes each tool and settles nothing (\`ts:\` lines), the session id aside.
-//!
-//! Not mapped: "reports what the meter settled as decimal strings, summed in bigint" doubles \`settleSession\`'s return;
-//! a merchant run never calls the engine, so the real meter has no usage to settle and the sum is only ever 0 (held by
-//! "bills zero"). The guardrail's \`maxActionsPerSession = 0\` (the TypeScript mutates a parsed guardrail) is not a
-//! guardrail \`parseGuardrail\` accepts, so "every point refused" binds a merchant guardrail without \`pay.metrics.read\`:
-//! each call is refused (\`tool_not_declared\`) instead of over budget, with the same answer.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -50,9 +34,6 @@ const SECRET: &str = "placeholder-agents-merchant-pg-edge-secret";
 const PAY_SECRET: &str = "placeholder-agents-merchant-pg-internal-secret";
 const NOW: &str = "2026-11-19T00:00:00.000Z";
 
-// ── The world ───────────────────────────────────────────────────────────────
-
-/// \`portOf(points)\`, an empty port, or one whose \`sample\` throws.
 enum Port {
     Points(Vec<Json>),
     Throws,
@@ -67,7 +48,6 @@ impl PayMetrics for Port {
     }
 }
 
-/// The bus as an in-memory list: each event's subject.
 #[derive(Default, Clone)]
 struct FakeBus(Arc<Mutex<Vec<String>>>);
 
@@ -96,7 +76,6 @@ impl World {
         })
     }
 
-    /// The merchant's row with \`limits\` and \`tools\` changed (\`fake.guardrail = ...\`).
     fn rebind(&self, max_actions: i64, tools: &str) {
         let raw = format!(
             r#"{{"agentId":"merchant","version":1,"capacityMode":"research_only","tools":{tools},
@@ -114,7 +93,6 @@ impl World {
             .unwrap();
     }
 
-    /// The router as \`createAgentsRouter\` is built here: the real runtime and meter, fee asset IFC, and the port.
     fn door(&self, port: Option<Box<dyn PayMetrics>>) -> AgentsDoor {
         let env: BTreeMap<String, String> = [
             ("APP_ENV", "test"),
@@ -155,19 +133,16 @@ impl World {
         self.db.client().query_one(sql, &[]).unwrap().get(0)
     }
 
-    /// \`openCalls\`: sessions opened.
     fn opened(&self) -> i64 {
         self.count("SELECT count(*) FROM agents.agent_sessions WHERE agent_id = 'merchant'")
     }
 
-    /// \`closeCalls\` that closed: every merchant session is closed.
     fn all_closed(&self) -> bool {
         self.count(
             "SELECT count(*) FROM agents.agent_sessions WHERE agent_id = 'merchant' AND status <> 'closed'",
         ) == 0
     }
 
-    /// The tool calls of the action log by status (\`fake.toolCalls\`, \`fake.refusedCalls\`).
     fn tool_calls(&self, status: &str) -> Vec<String> {
         self.db
             .client()
@@ -228,7 +203,6 @@ fn headers(scopes: &[&str]) -> Vec<(String, String)> {
     ]
 }
 
-/// \`createCaller(signed(principal({ scopes }))).merchant.runSession(input)\`: the status and the body.
 fn run_as(door: &AgentsDoor, input: &Json, scopes: &[&str]) -> (u16, Json) {
     let body = input.compact();
     let h = headers(scopes);
@@ -241,7 +215,6 @@ fn run_as(door: &AgentsDoor, input: &Json, scopes: &[&str]) -> (u16, Json) {
     (res.status, json::parse(&res.body).unwrap())
 }
 
-/// The run's data as a person with \`agents:read\` and \`agents:execute\`.
 fn run(door: &AgentsDoor, input: &Json) -> Json {
     let (status, body) = run_as(door, input, &["agents:read", "agents:execute"]);
     assert_eq!(status, 200, "{}", body.compact());
@@ -251,7 +224,6 @@ fn run(door: &AgentsDoor, input: &Json) -> Json {
         .unwrap()
 }
 
-/// A refused run's \`(code, message)\`.
 fn refused(door: &AgentsDoor, input: &Json) -> (String, String) {
     let (status, body) = run_as(door, input, &["agents:read", "agents:execute"]);
     assert_ne!(status, 200, "not refused: {}", body.compact());
@@ -266,7 +238,6 @@ fn refused(door: &AgentsDoor, input: &Json) -> (String, String) {
     )
 }
 
-/// \`point(railId, overrides)\` at the suite's clock.
 fn point(rail: &str, rate: Option<&str>, attempts: Option<i64>) -> Json {
     Json::obj([
         ("railId", Json::str(rail)),
@@ -302,7 +273,6 @@ fn get<'a>(v: &'a Json, k: &str) -> &'a Json {
         .unwrap_or_else(|| panic!("no {k} in {}", v.compact()))
 }
 
-/// The answer with its session id written as the TypeScript probe's \`S\`.
 fn as_probe(mut answer: Json) -> String {
     if let Json::Object(fields) = &mut answer
         && let Some((_, Json::Object(m))) = fields.iter_mut().find(|(k, _)| k == "metering")
@@ -318,8 +288,6 @@ fn unmetered() -> Json {
         .unwrap()
 }
 
-// ── session-run.test.ts ─────────────────────────────────────────────────────
-
 #[test]
 fn watches_through_the_runtime_then_settles_and_closes_the_session() {
     let w = world_or_skip!();
@@ -332,7 +300,6 @@ fn watches_through_the_runtime_then_settles_and_closes_the_session() {
         &door,
         &input("live", &points, &[("threshold", Json::str("0.85"))]),
     );
-    // ts: board
     assert_eq!(
         as_probe(r.clone()),
         r#"{"status":"ok","watchedAt":"2026-11-19T00:00:00.000Z","considered":2,"skippedStale":0,"skippedIncomplete":0,"skippedLowSample":0,"alerts":[{"railId":"card-visa","approvalRate":"0.70","attempts":100,"threshold":"0.85","kind":"below_threshold"}],"pointsAccepted":2,"pointsRefusedByGuardrail":0,"metering":{"sessionId":"S","billedAmount":"0","assetId":"IFC","sessionClosed":true,"settlements":[]}}"#
@@ -343,7 +310,6 @@ fn watches_through_the_runtime_then_settles_and_closes_the_session() {
     );
     assert_eq!(w.opened(), 1);
     assert!(w.all_closed());
-    // `runtime.act` publishes each executed tool call.
     assert_eq!(
         *w.bus.0.lock().unwrap(),
         [
@@ -504,7 +470,6 @@ fn refuses_the_whole_run_when_every_point_was_refused_by_the_guardrail() {
 #[test]
 fn settles_and_closes_even_when_the_run_throws() {
     let w = world_or_skip!();
-    // A null sample reaches the watcher, whose `p.railId` throws a TypeError (ts: nullPoint).
     let door = w.door(port_of(&[Json::Null]));
     assert_eq!(
         refused(&door, &input("live", &[p("card-visa")], &[])),
@@ -553,8 +518,6 @@ fn fat_fixture_rates_on_a_dark_plane_still_refuse() {
     assert_eq!(w.opened(), 0);
 }
 
-// ── run-session-route.test.ts ───────────────────────────────────────────────
-
 #[test]
 fn the_route_refuses_dark_and_says_it_billed_nothing() {
     let w = world_or_skip!();
@@ -583,11 +546,8 @@ fn the_route_requires_agents_execute() {
     assert_eq!(w.opened(), 0);
 }
 
-// ── svc-pay's samples as JavaScript reads them ──────────────────────────────
-
 #[test]
 fn an_alert_whose_rail_or_rate_is_not_a_string_fails_the_output_after_the_run_closes() {
-    // ts: numericRate, numericRail, coerced: the watch alerts, then `.output()` refuses the answer.
     let coerced = json::parse(
         r#"{"railId":"a","approvalRate":["0.5"],"attempts":100,"asOf":["2026-11-18T23:59:30.000Z"],"maxAgeMs":"120000"}"#,
     )
@@ -620,7 +580,6 @@ fn an_alert_whose_rail_or_rate_is_not_a_string_fails_the_output_after_the_run_cl
 #[test]
 fn samples_the_typescript_reads_without_failing() {
     let w = world_or_skip!();
-    // ts: numericRateNoAlert
     let door = w.door(port_of(&[json::parse(
         r#"{"railId":"a","approvalRate":0.9,"attempts":100,"asOf":"2026-11-18T23:59:30.000Z","maxAgeMs":120000}"#,
     )
@@ -629,13 +588,11 @@ fn samples_the_typescript_reads_without_failing() {
         as_probe(run(&door, &input("live", &[], &[]))),
         r#"{"status":"ok","watchedAt":"2026-11-19T00:00:00.000Z","considered":1,"skippedStale":0,"skippedIncomplete":0,"skippedLowSample":0,"alerts":[],"pointsAccepted":1,"pointsRefusedByGuardrail":0,"metering":{"sessionId":"S","billedAmount":"0","assetId":"IFC","sessionClosed":true,"settlements":[]}}"#
     );
-    // ts: numberPoint
     let door = w.door(port_of(&[Json::Number(5.0)]));
     assert_eq!(
         as_probe(run(&door, &input("live", &[], &[]))),
         r#"{"status":"unavailable","userMessageKey":"agents.merchant.unavailable","reason":"no_metrics","metering":{"sessionId":"S","billedAmount":"0","assetId":"IFC","sessionClosed":true,"settlements":[]}}"#
     );
-    // ts: extraKeys: a field the point does not declare is carried and dropped by the output.
     let door = w.door(port_of(&[json::parse(
         r#"{"railId":"a","approvalRate":"0.5","attempts":100,"asOf":"2026-11-18T23:59:30.000Z","maxAgeMs":120000,"secretField":"x"}"#,
     )
@@ -647,9 +604,6 @@ fn samples_the_typescript_reads_without_failing() {
     assert!(w.all_closed());
 }
 
-// ── The HTTP port, end to end ───────────────────────────────────────────────
-
-/// A fetch that keeps the request and answers svc-pay's body.
 struct PayFetch {
     body: String,
     sent: Mutex<Vec<HttpRequest>>,

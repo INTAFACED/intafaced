@@ -211,7 +211,13 @@ test(`${J} #2 reads the same order as the customer sees it: the customer's view 
   const theirFills = await mine.getByTestId('venue-order-fill').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-fill')).sort());
   expect(theirFills).toEqual(operatorFills);
   expect(theirFills).toEqual(truth.fills.map((f) => f.fillId).sort());
-  await expect(mine.getByTestId('venue-order-facts')).toContainText(fromUnits(toUnits(operatorFilled)).replace(/\.?0+$/, ''));
+  // The Filled line itself, never any line holding the same figure (the order's Amount equals what filled).
+  const filledLine = mine
+    .getByTestId('venue-order-facts')
+    .getByTestId('venue-order-row')
+    .filter({ has: theirs.locator('dt', { hasText: /^Filled$/ }) })
+    .locator('dd');
+  await expect(filledLine).toContainText(fromUnits(toUnits(operatorFilled)).replace(/\.?0+$/, ''));
   expect(toUnits(operatorFilled)).toBe(toUnits(truth.order.filled));
   await context.close();
   await stepPicture(page);

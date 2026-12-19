@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** Shared pots on the Spaces page (BK-acct-09, J-bank-07 #6). */
 const en = {
   title: 'Shared pots',
   description:

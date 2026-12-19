@@ -1,7 +1,3 @@
-// The only file in the Pay screen that knows where the shared pieces come from: the data layer in ../../data, and the
-// existing personal-pay client (its mutation guard is the safety layer; UI-SPEC principle 6). The screen draws only from
-// the Volt kit (@intafaced/ui/lit), imported where it is drawn.
-
 export { createActivityFeed, fmtAmount, refusalCopy, withDeviceHandles } from '../../../data';
 export type { ActivityFeed, ActivityItem, Loadable } from '../../../data';
 export { dec, str } from '../../../data/decimal';
@@ -86,5 +82,4 @@ export {
 export { PersonalRoom } from '../personal/rooms/PersonalRoom';
 export { personalRoomFor, requestRoomHref } from '../personal/rooms/rooms';
 export { confirmWithStepUp, type StepUpMethod } from '../../account';
-// The confirmation request for exactly one send to a person: the fields svc-bank hashes for `transfers.toUser`.
 export { personSendStepUp } from '../../money';

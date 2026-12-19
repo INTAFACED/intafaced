@@ -7,8 +7,6 @@ import { explainRefusal } from '@/lib/merchants/registry-model';
 import { describeFreshness, type Freshness } from '@/lib/merchants/time';
 import './merchants.css';
 
-/** Shared, server-renderable pieces of the Merchants panel. */
-
 export function PageHead({
   title,
   purpose,
@@ -108,7 +106,6 @@ export function KpiTile({
   );
 }
 
-/** Per-asset amounts, one line each. Two assets are never added together. An empty list is "none", not zero. */
 export function Amounts({ rows, empty = 'None', inline = false }: { rows: readonly AssetAmount[]; empty?: string; inline?: boolean }) {
   if (rows.length === 0) return <span className="mp-muted">{empty}</span>;
   return (
@@ -126,7 +123,6 @@ export function MoneyText({ amount, assetCode }: { amount: string; assetCode: st
   return <span className="mp-num">{formatMoney(amount, assetCode)}</span>;
 }
 
-/** "As of" and lag, with a stale banner when the data is old or its age is unknown (spec B11, B12). */
 export function AsOf({ freshness, label = 'Data' }: { freshness: Freshness; label?: string }) {
   const view = describeFreshness(freshness);
   return (
@@ -169,7 +165,6 @@ export function StateBlock({
   );
 }
 
-/** What a failed read looks like, in plain English. `what` completes "…could not be loaded". */
 export function FailureState({ failure, what, retryHref }: { failure: PayFailure; what: string; retryHref?: string }) {
   const retry = retryHref ? (
     <a className="mp-btn" href={retryHref}>
@@ -220,7 +215,6 @@ export function FailureState({ failure, what, retryHref }: { failure: PayFailure
   }
 }
 
-/** Skeleton block for loading states. Announced once, not per row. */
 export function Skeleton({ rows = 3, label = 'Loading' }: { rows?: number; label?: string }) {
   return (
     <div className="mp-skel" role="status" aria-busy="true" aria-live="polite">
@@ -236,16 +230,9 @@ export function shortId(id: string): string {
   return id.length > 13 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id;
 }
 
-/** The words used where a merchant has no stored name. Never replaced by a guess. */
 export const UNNAMED_MERCHANT = 'Unnamed merchant';
 
-/**
- * A merchant's identity in a list or heading: the name first, the id second.
- * The name is merchant-supplied text and is rendered as text only. With no name
- * the label says so in a muted style and the id still identifies the row.
- */
 export function MerchantLabel({ merchantId, displayName, href }: { merchantId: string; displayName: string | null; href?: string }) {
-  // <bdi> isolates the merchant-supplied text so a right-to-left name cannot reorder the id or the text around it.
   const primary = displayName === null ? <span className="mp-muted">{UNNAMED_MERCHANT}</span> : <bdi>{displayName}</bdi>;
   return (
     <span className="mp-merchant" data-named={displayName === null ? 'false' : 'true'}>

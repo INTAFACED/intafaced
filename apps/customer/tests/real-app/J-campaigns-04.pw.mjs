@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
+import { walletSection } from './wallet-page.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { CHAIN_ID, TOKEN_USD, fundOnTestChain, testChain } from './dex.mjs';
 import { api, fund, journeyState, signOutBrowser, STACK_PORTS, stackUrl, stepState } from './stack.mjs';
@@ -13,6 +14,7 @@ import { data, operatorPair, potFunding } from './campaign-desk.mjs';
 import { chainTransfers, chainUsd, mineBlocks, tokenUsdUnits as usdUnits } from './chain-node.mjs';
 import { rewardFunds, sumDecimal } from './reward-funds.mjs';
 import { ledgerRead } from './ledger-door.mjs';
+import { shownStamp } from './clock.mjs';
 import { connectAndSign, connectedNow, connections, sheet, userVenue, venueDoor } from './venue-room.mjs';
 
 // J-campaigns-04, in the running app (docs/roadmap/journeys.json): finish the welcome checklist. One test per step, titled
@@ -128,7 +130,7 @@ async function depositFromWallet(page, wallet, amount) {
   await expect(actions.locator('[data-venue-test-label]')).toBeVisible();
   await expect(actions.getByTestId('venue-balance')).toBeVisible();
   await actions.getByLabel('Amount').fill(amount);
-  await venueAction(page, 'Deposit TEST USDC').click();
+  await venueAction(page, 'Deposit USDC').click();
   // The wallet's sheet comes next; a refusal in its place fails the step at once, in the room's own words.
   const continueInWallet = sheet(page).getByRole('button', { name: 'Continue in wallet' });
   const refused = page.locator('[data-refusal]');
@@ -139,7 +141,7 @@ async function depositFromWallet(page, wallet, amount) {
   expect(wallet.sends[sent].method).toBe('eth_sendTransaction');
   // The TEST venue credits after 3 confirmations, and the stack's anvil mines a block per transaction only.
   await mineBlocks(2);
-  await expect(page.getByTestId('venue-deposit')).toHaveText(`The venue credited ${amount} TEST USDC.`, { timeout: 60_000 });
+  await expect(page.getByTestId('venue-deposit')).toHaveText(`The venue credited ${amount} USDC.`, { timeout: 60_000 });
   return String(wallet.sends[sent].hash).toLowerCase();
 }
 
@@ -193,22 +195,10 @@ async function openChecklist(page, path = '/uc/promotion') {
 const row = (page, event) => page.locator(`[data-testid="welcome-task"][data-event="${event}"]`);
 
 /**
- * A time as the checklist writes it (WelcomeChecklist.tsx `when`): the app's English date and time, in the browser's own
- * time zone, so it is worked out in the page.
+ * A time as the checklist writes it (WelcomeChecklist.tsx `when`): the app's one stamp, in the browser's own time zone,
+ * so it is worked out in the page.
  */
-const shownTime = (page, iso) =>
-  page.evaluate(
-    (at) =>
-      new Intl.DateTimeFormat('en', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZoneName: 'short',
-      }).format(new Date(at)),
-    iso,
-  );
+const shownTime = (page, iso) => shownStamp(page, iso);
 
 let doorTurnedOn = false;
 test.afterAll(() => {
@@ -222,7 +212,7 @@ async function openVenue(page, who, privateKey, { rpcUrl = null } = {}) {
   const wallet = await installTestWallet(page, { chainId: CHAIN_ID, privateKey, rpcUrl });
   await signIn(page, who);
   await page.goto('/wallet');
-  await page.getByRole('button', { name: 'Venue account', exact: true }).click();
+  await walletSection(page, 'Venue account');
   await expect(page).toHaveURL(/\/wallet\/venue$/);
   await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` }).click();
   return wallet;
@@ -388,14 +378,14 @@ test(`${J} #2 verifies and deposits TEST USDC from the wallet into the venue acc
   const wallet = await openVenue(page, me, meKey, { rpcUrl: testChain().gateUrl });
   await connectedNow(page);
   await page.getByRole('region', { name: 'Venue actions' }).getByLabel('Amount').fill(DEPOSIT);
-  await venueAction(page, 'Deposit TEST USDC').click();
+  await venueAction(page, 'Deposit USDC').click();
   await sheet(page).getByRole('button', { name: 'Continue in wallet' }).click();
   await expect.poll(() => wallet.sends.length).toBe(1);
   expect(wallet.sends[0].method).toBe('eth_sendTransaction');
   await expect(page.getByTestId('venue-deposit')).toBeVisible();
   // The TEST venue credits after 3 confirmations, and the stack's anvil mines a block per transaction only.
   await mineBlocks(2);
-  await expect(page.getByTestId('venue-deposit')).toHaveText(`The venue credited ${DEPOSIT} TEST USDC.`, { timeout: 60_000 });
+  await expect(page.getByTestId('venue-deposit')).toHaveText(`The venue credited ${DEPOSIT} USDC.`, { timeout: 60_000 });
 
   // The TEST venue's own record of the deposit, read from the venue itself, never through our door: one credited deposit
   // of exactly the amount, from the transfer this wallet signed, and that much USDC in the wallet's venue account.
@@ -575,7 +565,7 @@ test(`${J} #3 deposits only the rewards INTAFACED paid to the wallet: the deposi
   // It is checked against what we paid, not ignored: money of their own on top, past what we paid, ticks it.
   fundOnTestChain(other.address, 'venue');
   await page.goto('/wallet');
-  await page.getByRole('button', { name: 'Venue account', exact: true }).click();
+  await walletSection(page, 'Venue account');
   // The page keeps the browser wallet connected: it asks to connect it again only when it is not.
   const connectWallet = page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` });
   await expect(

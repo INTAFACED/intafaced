@@ -1,7 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { registerSignalShutdown, type SignalShutdownSteps } from './signal-shutdown.js';
 
-/** Catalog key of `WS_COPY.shuttingDown`. Index passes the constant; this is the wire value. */
 const CLOSE_REASON = 'ws.close.shutting_down';
 
 type ShutdownSignal = 'SIGTERM' | 'SIGINT';
@@ -71,9 +70,7 @@ describe('svc-ws signal shutdown', () => {
     );
 
     signals.emit(signal);
-    await new Promise((resolve) => setImmediate(resolve));
-
-    expect(log).toEqual(ORDER);
+    await vi.waitFor(() => expect(log).toEqual(ORDER));
   });
 
   it('exits non-zero when a close rejects, and a second signal still exits', async () => {
@@ -126,9 +123,7 @@ describe('svc-ws signal shutdown', () => {
 
       const beforeRejection = exits.length;
       rejectClose(new Error('gateway close failed'));
-      await new Promise((resolve) => setImmediate(resolve));
-
-      expect(exits.length).toBeGreaterThan(beforeRejection);
+      await vi.waitFor(() => expect(exits.length).toBeGreaterThan(beforeRejection));
       const rejectionExit = exits[exits.length - 1];
       expect(rejectionExit).toEqual(expect.any(Number));
       expect(rejectionExit).not.toBe(0);

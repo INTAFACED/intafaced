@@ -4,23 +4,6 @@ import type { TickerRow } from './ticker-hub.js';
 import type { WireCandle } from './candle-hub.js';
 import type { MuxInterval } from './protocol.js';
 
-/**
- * WHERE THE NEW CHANNELS GET THEIR NUMBERS.
- *
- * Both come from svc-trade's public CCXT-style REST (`TRADE_URL`) — the same
- * unauthenticated JSON the browser already reads, built from real taker fills.
- * No credential is sent, so svc-ws still holds nothing.
- *
- *   · `GET /api/v1/tickers?limit=`   → every market's last / 24 h stats
- *   · `GET /api/v1/ohlcv/:symbol?timeframe=&since=&limit=` → candles
- *   · `GET /api/v1/markets?limit=`   → id ↔ symbol, so a client may say
- *     `BTC/USDT` or the market id
- *
- * Money rule: an amount is a decimal STRING. A JSON number where an amount
- * belongs refuses the row — it has already been through a float — and the rest
- * of the map is still served.
- */
-
 export class MuxSourceError extends Error {
   constructor(
     message: string,
@@ -33,7 +16,6 @@ export class MuxSourceError extends Error {
 
 const DECIMAL = /^-?\d+(\.\d+)?$/;
 
-/** `null`/absent → null (not published). A decimal string → itself. Anything else → `undefined` = refuse. */
 function decimalOrNull(value: unknown): string | null | undefined {
   if (value === null || value === undefined) return null;
   if (typeof value === 'string' && DECIMAL.test(value)) return value;
@@ -61,15 +43,12 @@ async function getJson(options: FetchOptions, path: string): Promise<unknown> {
 }
 
 export interface MarketDirectory {
-  /** Load the listing if the cache is older than its window. Never throws: a failure keeps the last list. */
   refresh(force?: boolean): Promise<void>;
-  /** Canonical id for a unified symbol, from the cache. */
   idForSymbol(symbol: string): string | null;
   symbolFor(id: string): string | null;
 }
 
 export interface HttpMarketDirectoryOptions extends FetchOptions {
-  /** Owner-published `GET /api/v1/markets?limit=` page. Blank refuses `ws.markets_list_limit_unset`. */
   readonly marketsLimit: number | undefined;
   readonly ttlMs: number;
   readonly clock?: () => number;
@@ -119,9 +98,7 @@ export class HttpMarketDirectory implements MarketDirectory {
         for (const [k, v] of byId) this.#byId.set(k, v);
         this.#loadedAt = now;
       } catch (err) {
-        // Keep serving the last known directory; a symbol alias is a convenience, ids still work.
         this.#options.log?.warn({ err: String(err) }, 'ws: market directory refresh failed — keeping the last known list');
-        // Back off one window so a down listing is not retried by every subscribe.
         this.#loadedAt = now;
       } finally {
         this.#inFlight = null;
@@ -132,7 +109,6 @@ export class HttpMarketDirectory implements MarketDirectory {
   }
 }
 
-/** A ticker as svc-trade publishes it, before its symbol is joined to a market id. */
 export type RawTicker = Omit<TickerRow, 'market'>;
 
 export interface TickerSource {
@@ -140,7 +116,6 @@ export interface TickerSource {
 }
 
 export interface HttpTickerSourceOptions extends FetchOptions {
-  /** Owner-published `WS_MARKETS_LIST_LIMIT`. Blank refuses `ws.markets_list_limit_unset`. */
   readonly marketsLimit: number | undefined;
 }
 
@@ -170,17 +145,14 @@ export class HttpTickerSource implements TickerSource {
   }
 }
 
-/** A ticker amount that is not a decimal string or null: the whole row is refused. */
 class RefusedAmount extends Error {}
 
-/** `null`/absent → null, a decimal string → itself; anything else refuses the row. */
 function amountOrNull(value: unknown): string | null {
   const out = decimalOrNull(value);
   if (out === undefined) throw new RefusedAmount();
   return out;
 }
 
-/** Exported for tests. `null` = refuse the row. */
 export function parseTicker(key: string, value: unknown): RawTicker | null {
   if (value === null || typeof value !== 'object') return null;
   const v: Record<string, unknown> = { ...value };
@@ -206,7 +178,6 @@ export function parseTicker(key: string, value: unknown): RawTicker | null {
 }
 
 export interface CandleSource {
-  /** The newest candles for a symbol, oldest first. `sinceMs` bounds the SQL window on the upstream. */
   latest(symbol: string, interval: MuxInterval, sinceMs: number, limit: number): Promise<readonly WireCandle[]>;
 }
 
@@ -234,8 +205,7 @@ export class HttpCandleSource implements CandleSource {
   }
 }
 
-/** CCXT row `[openTimeMs, open, high, low, close, volume]`. Exported for tests. `null` = refuse. */
-export function parseCandleRow(row: unknown): WireCandle | null {
+function parseCandleRow(row: unknown): WireCandle | null {
   if (!Array.isArray(row) || row.length < 6) return null;
   const [t, o, h, l, c, v] = row as unknown[];
   if (typeof t !== 'number' || !Number.isSafeInteger(t) || t < 0) return null;

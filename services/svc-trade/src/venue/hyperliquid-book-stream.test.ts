@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import { readServerEvents, type ServerEvent } from '@intafaced/contracts/push-stream';
 import { HL_TESTNET_WALLET_CHAIN_ID, HyperliquidTestnetUserVenue, userVenueHandler, type FetchLike } from '@intafaced/venue-hyperliquid';
 import { HttpUserVenue } from './http-user-venue.js';
@@ -12,11 +12,14 @@ import { StoreVenueRoutingGate } from './venue-listing.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { UserVenueRouter } from './venue-router.js';
 
-/**
- * End-to-end Hyperliquid book push: Hyperliquid WebSocket `l2Book` -> Hyperliquid HTTP `/book-stream` ->
- * svc-trade `HttpUserVenue.watchBook` -> `GET /api/v1/venue/public-book/stream` with a monotonic integer sequence,
- * refusing on a dropped socket or regressed time rather than serving a stale book.
- */
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 interface FakeHlSocket {
   sent: Array<Record<string, unknown>>;
@@ -125,10 +128,10 @@ describe('Hyperliquid book pushed through svc-trade /api/v1/venue/public-book/st
       slippageCapBps: null,
       closeSlippageBps: 1000,
       spreadLimitBps: 100,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP'], hlVenue.venue.id)),
     });
-    const router = new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date() });
+    const router = new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date(TEST_NOW_MS) });
     attachUserVenueRoutes(app, router, {
       requirePrincipal: (_req, reply) => {
         void reply.code(401).send({ code: 'AuthenticationError' });
@@ -154,8 +157,6 @@ describe('Hyperliquid book pushed through svc-trade /api/v1/venue/public-book/st
         check();
       });
 
-    // Wait for the Hyperliquid market stream to ask for the book (its socket may open first for market prices), then push
-    // two updates.
     await expect.poll(() => sockets.length, { timeout: 2_000 }).toBe(1);
     sockets[0]!.onopen?.();
     const book = { method: 'subscribe', subscription: { type: 'l2Book', coin: 'BTC' } };
@@ -178,13 +179,11 @@ describe('Hyperliquid book pushed through svc-trade /api/v1/venue/public-book/st
     expect(second.value.sequence).toBeGreaterThan(first.value.sequence);
     expect(second.value.bids[0]!.price).toBe('60525');
 
-    // Time regression refuses rather than serving a stale book.
     sockets[0]!.push('l2Book', hlBook(1_762_000_010_100, '60000.0'));
     await waitFor(3);
     expect(events[2]!.event).toBe('refusal');
     expect(JSON.parse(events[2]!.data)).toMatchObject({ code: 'venue_down' });
 
-    // A fresh book clears the refusal, then dropping the socket refuses again.
     sockets[0]!.push('l2Book', hlBook(1_762_000_011_000, '60530.0'));
     await waitFor(4);
     expect(events[3]!.event).toBe('message');

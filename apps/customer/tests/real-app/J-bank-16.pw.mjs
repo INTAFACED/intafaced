@@ -7,6 +7,7 @@ import { api, fromUnits, journeyState, toUnits } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { partnerBookMoves, setPartner } from './partner.mjs';
 import { answerAfterNavigation } from './navigation.mjs';
+import { openActivityFilters } from './activity-lines.mjs';
 
 // J-bank-16, in the running app (docs/roadmap/journeys.json): I see where my money goes: statements, insights, limits
 // and fees. One TEST account, signed up and verified, whose money the stack's TEST partner bank holds, paid in there in
@@ -136,9 +137,9 @@ test(`${J} #1 exports a month as PDF: every line the partner reports, a hash pro
   const from = utcDay(monthStart());
   const today = utcDay(new Date());
   await page.goto('/money/activity');
-  const search = page.getByRole('search', { name: 'Search activity' });
-  await search.getByLabel('From', { exact: true }).fill(from);
-  await search.getByLabel('To', { exact: true }).fill(today);
+  const dates = await openActivityFilters(page);
+  await dates.getByLabel('From', { exact: true }).fill(from);
+  await dates.getByLabel('To', { exact: true }).fill(today);
   await expect(page.getByTestId('money-period-totals').locator('li[data-asset="USDT"]')).toHaveText(totalWords);
 
   // This month's statement, downloaded when the month is over.
@@ -163,7 +164,7 @@ test(`${J} #1 exports a month as PDF: every line the partner reports, a hash pro
   const sha = createHash('sha256').update(bytes).digest('hex');
   const fingerprint = sha.slice(0, 12).match(/.{4}/g).join(' ');
   await expect(page.getByTestId('statement-centre-status')).toHaveText(
-    `Downloaded ${file.suggestedFilename()}: ${lines.length} lines. Fingerprint ${fingerprint}; support can check it.`,
+    `Downloaded ${file.suggestedFilename()}: ${lines.length} ${lines.length === 1 ? 'line' : 'lines'}. Fingerprint ${fingerprint}; support can check it.`,
   );
   await stepPicture(page);
 
@@ -452,7 +453,7 @@ test(`${J} #7 receives a dormancy-fee notice: a pre-debit notice and no fee afte
 
   // The pre-debit notice, on Activity: the amount and the date, read from the bank.
   await signIn(page, who);
-  await page.goto('/money/activity');
+  await page.goto('/money/activity?tab=fees');
   const notice = page.getByTestId('dormancy-notice');
   await expect(notice).toHaveAttribute('data-state', 'noticed');
   await expect(notice).toHaveAttribute('data-fee', '5');

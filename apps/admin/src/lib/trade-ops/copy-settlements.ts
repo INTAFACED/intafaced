@@ -1,11 +1,5 @@
-/**
- * Copy settlement oversight (CB-ops-02, J-copy-bots-otc-11 #1 to #4): the shapes svc-trade's `copy.ops.settlements.*`
- * reads return, parsed. Plain data, safe in server and browser code. Every amount stays the service's decimal string.
- */
-
 export type HeldReason = 'settle_unfinished' | 'ledger_post_missing' | 'ledger_amount_differs' | 'venue_not_reported' | 'venue_fee_differs';
 
-/** The words a held row shows, one per reason (svc-trade `HELD_REASON_TEXT`). */
 export const HELD_REASON_TEXT: Record<HeldReason, string> = {
   settle_unfinished: 'The settle started and did not finish, so nothing is owed on it.',
   ledger_post_missing: 'The ledger has no post under the key.',
@@ -35,7 +29,7 @@ export interface SettlementRow {
   readonly createdAt: string;
 }
 
-export interface SettlementCounts {
+interface SettlementCounts {
   readonly compared: number;
   readonly settled: number;
   readonly held: number;
@@ -57,7 +51,7 @@ export interface ReconcileResult {
   readonly counts: SettlementCounts;
 }
 
-export interface CopiedPosition {
+interface CopiedPosition {
   readonly positionId: string;
   readonly market: string;
   readonly bought: string;
@@ -77,7 +71,6 @@ export interface FollowAccounting {
   readonly asOf: string;
 }
 
-/** The windows finance chooses from; there is no default. */
 export const SETTLEMENT_WINDOWS = [
   { value: '24h', label: 'Last 24 hours' },
   { value: '7d', label: 'Last 7 days' },
@@ -99,7 +92,6 @@ const DECIMAL = /^\d+(\.\d+)?$/;
 const dec = (v: unknown): string | null => (typeof v === 'string' && DECIMAL.test(v) ? v : null);
 const int = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null);
 
-/** tRPC wraps the data as `{ result: { data } }`; edgeCall may hand either. */
 function unwrap(raw: unknown): Rec | null {
   const r = rec(raw);
   const data = rec(rec(r?.result)?.data);
@@ -204,7 +196,6 @@ export function parseFollowAccounting(raw: unknown): FollowAccounting | null {
 
 export const STATUS_LABEL: Record<SettlementRow['status'], string> = { settled: 'Settled', held: 'Held', not_owed: 'Not owed' };
 
-/** One line for a reconcile run: what it compared, through when, and the counts. */
 export function reconcileLine(r: ReconcileResult): string {
   const label = SETTLEMENT_WINDOWS.find((w) => w.value === r.window)?.label ?? r.window;
   if (r.verdict === 'nothing_to_compare') return `${label}: nothing to compare through ${r.through.slice(0, 19).replace('T', ' ')} UTC.`;

@@ -3,43 +3,36 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 
+import { TestSessionProvider } from '../../session';
+import { GuestRequestRoom } from './GuestRequestRoom';
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/** svc-support's answers by procedure, and how often each was called. */
 let answers: Record<string, unknown>;
 const calls: Record<string, number> = {};
 
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
-vi.mock('../../session/session', () => {
-  const answer = async (_service: string, procedure: string) => {
-    calls[procedure] = (calls[procedure] ?? 0) + 1;
-    return answers[procedure] ?? { ok: false, reason: 'unreachable', message: 'TEST: not answered here' };
-  };
-  const api = {
-    query: answer,
-    mutate: answer,
-    call(
-      this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },
-      record: { kind: string; module: string; path: string; output: unknown },
-      input?: unknown,
-      opts?: unknown,
-    ) {
-      return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
-        record.module,
-        record.path,
-        input,
-        record.output,
-        opts,
-      ]);
-    },
-  };
-  return { useApi: () => api, useSession: () => ({ api, userId: null }) };
-});
-
-const { GuestRequestRoom } = await import('./GuestRequestRoom');
+const answer = async (_service: string, procedure: string) => {
+  calls[procedure] = (calls[procedure] ?? 0) + 1;
+  return answers[procedure] ?? { ok: false, reason: 'unreachable', message: 'TEST: not answered here' };
+};
+const api = {
+  query: answer,
+  mutate: answer,
+  call(
+    this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },
+    record: { kind: string; module: string; path: string; output: unknown },
+    input?: unknown,
+    opts?: unknown,
+  ) {
+    return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
+      record.module,
+      record.path,
+      input,
+      record.output,
+      opts,
+    ]);
+  },
+};
 
 const THREAD = {
   ticket: {
@@ -61,7 +54,13 @@ async function open(): Promise<{ host: HTMLElement; unmount: () => Promise<void>
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
-  await act(async () => root.render(<GuestRequestRoom />));
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={{ api, userId: null }}>
+        <GuestRequestRoom />
+      </TestSessionProvider>,
+    ),
+  );
   await vi.waitFor(() =>
     expect(host.querySelector('[data-testid="support-guest-refusal"], [data-testid="support-guest-ticket"]')).not.toBeNull(),
   );

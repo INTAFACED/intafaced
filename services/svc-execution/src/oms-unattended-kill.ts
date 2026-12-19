@@ -1,11 +1,3 @@
-/**
- * Kill/drain one unattended live TWAP/VWAP/POV parent.
- *
- * Night-desk door. Children stop or the outcome is unknown. Parent is
- * marked stopped so the unattended list no longer shows it. This never
- * claims an owner, never steals a claimed parent (handoff is pass/shift),
- * never invents a canceled order, and does not touch matching.
- */
 import type { VenueKind } from '@intafaced/venue-adapter';
 import type { OmsCancelFn } from './oms-cancel.js';
 import { drainInFlightAlgo, type OmsDrainChild, type OmsDrainResidual } from './oms-drain.js';
@@ -13,7 +5,7 @@ import type { EmsOrderStore } from './oms-ems-store.js';
 import type { AlgoPauseStore } from './oms-pause.js';
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 
-export type OmsUnattendedKillOk = {
+type OmsUnattendedKillOk = {
   readonly ok: true;
   readonly killed: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
@@ -21,7 +13,7 @@ export type OmsUnattendedKillOk = {
   readonly residual: OmsDrainResidual;
 };
 
-export type OmsUnattendedKillRefuse =
+type OmsUnattendedKillRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'pause_store_unwired'; readonly detail: string }

@@ -11,12 +11,6 @@ import { ProviderRefusedError, ProviderUnavailableError, type EmbeddedWalletMake
 const refused = (code: 'FORBIDDEN' | 'PRECONDITION_FAILED' | 'SERVICE_UNAVAILABLE' | 'CONFLICT', refusal: string, message: string) =>
   new TRPCError({ code, message, cause: { code: refusal } });
 
-/**
- * `embeddedWallet.provision` (J-wallet-22): the signed-in person's one wallet at the owner's provider, bound to their
- * passkey. Reachable only from `svc-protocol` service-to-service with the person's edge-signed principal forwarded
- * (never directly by a person, so svc-protocol's region and provider checks cannot be bypassed) and only when
- * `routeOf` is `owner`. Nothing is stored here: svc-protocol records the wallet's address and id.
- */
 export function createEmbeddedWalletRouter(
   maker: EmbeddedWalletMaker | null,
   routeOf: (userId: string) => Promise<IdentityEmbeddedWalletRoute> = async () => 'owner',
@@ -32,7 +26,7 @@ export function createEmbeddedWalletRouter(
             throw refused(
               'FORBIDDEN',
               'wallet.embedded_route_not_owner',
-              'This account is routed to the TEST wallet provider, not the owner provider. Nothing was made.',
+              'This account is routed to the Passkey wallet provider, not the owner provider. Nothing was made.',
             );
           if (!maker)
             throw refused('PRECONDITION_FAILED', 'wallet.embedded_provider_unset', 'No wallet provider is set here. Nothing was made.');

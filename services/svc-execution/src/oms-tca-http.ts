@@ -1,9 +1,3 @@
-/**
- * Live HTTP doors hitch TCA mill helpers (run / parent / markouts).
- * Beat-VWAP claim without owner benchmark plus retained market data refuses
- * (`tca_claim_unset`) — never invent a benchmark. Mill files and router.ts
- * are not recut. Never withdrawHold. Never post ledger.
- */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { CaptureLake } from '@intafaced/venue-adapter';
 import { refuseUnsetTcaClaim, type OmsTcaClaimRefusal } from './oms-tca-refuse.js';
@@ -13,7 +7,7 @@ import { recordMarkoutsForParent, type OmsMarkoutsResult } from './oms-tca-marko
 import type { EmsOrderStore } from './oms-ems-store.js';
 import { authorizeOmsWriteRequest, type OmsWriteS2s } from './oms-write-hmac.js';
 
-export type OmsTcaDoorBody = {
+type OmsTcaDoorBody = {
   readonly parentClientOrderId?: string;
   readonly clientOrderId?: string;
   readonly executionGroupId?: string;
@@ -45,8 +39,7 @@ function withStores(body: OmsTcaDoorBody, deps: OmsTcaDoorDeps): OmsTcaDoorBody 
   };
 }
 
-/** Pure door — tests call this. Claim refuse first, then mill hitch. */
-export function handleOmsTcaClaimDoor(body: OmsTcaDoorBody): OmsTcaClaimRefusal | TcaRunResult {
+function handleOmsTcaClaimDoor(body: OmsTcaDoorBody): OmsTcaClaimRefusal | TcaRunResult {
   const claim = refuseUnsetTcaClaim({
     ownerBenchmark: body.ownerBenchmark,
     retainedMarketData: body.retainedMarketData,
@@ -65,7 +58,7 @@ export function handleOmsTcaClaimDoor(body: OmsTcaDoorBody): OmsTcaClaimRefusal 
   });
 }
 
-export function handleOmsTcaRunDoor(body: OmsTcaDoorBody): TcaRunResult {
+function handleOmsTcaRunDoor(body: OmsTcaDoorBody): TcaRunResult {
   return runTcaRun({
     parentClientOrderId: body.parentClientOrderId,
     clientOrderId: body.clientOrderId,
@@ -79,7 +72,7 @@ export function handleOmsTcaRunDoor(body: OmsTcaDoorBody): TcaRunResult {
   });
 }
 
-export function handleOmsTcaParentDoor(body: OmsTcaDoorBody): TcaParentResult {
+function handleOmsTcaParentDoor(body: OmsTcaDoorBody): TcaParentResult {
   return runTcaForParent({
     parentClientOrderId: body.parentClientOrderId,
     emsStore: body.emsStore,
@@ -87,7 +80,7 @@ export function handleOmsTcaParentDoor(body: OmsTcaDoorBody): TcaParentResult {
   });
 }
 
-export function handleOmsTcaMarkoutsDoor(body: OmsTcaDoorBody): OmsMarkoutsResult {
+function handleOmsTcaMarkoutsDoor(body: OmsTcaDoorBody): OmsMarkoutsResult {
   return recordMarkoutsForParent({
     parentClientOrderId: body.parentClientOrderId,
     emsStore: body.emsStore,

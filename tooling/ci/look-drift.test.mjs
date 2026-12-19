@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blockSides, judgeFile, judgeLine } from './look-drift.mjs';
+import { blockSides, findUnimportedCss, judgeFile, judgeLine } from './look-drift.mjs';
 
-// Each case compares a judgement with its expected value; the counter proves every case in a block ran.
 function counter() {
   const eq = (got, want, m) => {
     eq.count++;
@@ -206,7 +205,7 @@ test('judgeFile: rule 5, a room never restyles a kit part (issue 12064)', () => 
   const eq = counter();
   const r = (path, text) => judgeFile(path, text).findings.map((x) => x.rule);
   eq(
-    r('apps/customer/src/screens/trade/perps/ticket.css', '.pd .lit-button {\n  border-radius: 0;\n}'),
+    r('apps/customer/src/features/trade/screen/perps/ticket.css', '.pd .lit-button {\n  border-radius: 0;\n}'),
     ['kit part restyled'],
     'a room selector naming .lit-button fails',
   );
@@ -259,7 +258,7 @@ test('judgeFile: rule 6, a room never reads an old token name, and is told the r
     ['--text-14', '--lit-type-body-size'],
     ['--text-15', '--lit-type-notice-size'],
     ['--text-18', '--lit-type-heading-size'],
-    ['--spacing-12', 'a --lit-gap-* or --lit-pad-* role, or --if-space-*'],
+    ['--spacing-12', 'a --lit-gap-* or --lit-pad-* role'],
     ['--if-fg', '--lit-text-1'],
     ['--if-fg-2', '--lit-text-2'],
     ['--if-bg', '--lit-page'],
@@ -319,4 +318,34 @@ test('judgeFile: rule 6, a room never reads an old token name, and is told the r
     'only added lines are judged',
   );
   assert.equal(eq.count, old.length * 2 + 1 + stays.length + 6, 'every case ran');
+});
+
+// Catches: room CSS restyling .app-* kit classes or leaving dead unimported .css files under apps/customer/src
+// (project-state decision PR #4930, project-state decision PR #4936).
+test('bans .app-* kit overrides in apps/customer and flags unimported apps/customer/src CSS files (project-state decision PR #4930, project-state decision PR #4936)', () => {
+  const rules = (path, text) => judgeFile(path, text).findings.map((x) => x.rule);
+  assert.deepEqual(rules('apps/customer/src/features/coin/screen/coin.css', '.coin .app-panel {\n  gap: var(--app-sp-2);\n}'), [
+    'kit part restyled',
+  ]);
+  assert.deepEqual(
+    rules('apps/customer/src/features/coin/screen/coin.css', '.coin .app-key,\n.coin .app-chip {\n  color: var(--app-text-1);\n}'),
+    ['kit part restyled', 'kit part restyled'],
+  );
+  assert.deepEqual(rules('apps/customer/src/features/coin/screen/coin.css', '.coin {\n  --app-pad: var(--app-sp-3);\n}'), []);
+
+  const files = {
+    'apps/customer/src/features/coin/screen/Coin.tsx': "import './coin.css';\n// import './orphan.css';\nexport const Coin = () => null;\n",
+    'apps/customer/src/features/coin/screen/coin.css': '.coin { color: var(--app-text-1); }\n',
+    'apps/customer/src/features/coin/screen/orphan.css': '.orphan { color: var(--app-text-1); }\n',
+    'apps/customer/src/features/coin/screen/harness/harness.css': '.h { color: var(--app-text-1); }\n',
+  };
+  assert.deepEqual(
+    findUnimportedCss(Object.keys(files), (p) => files[p]).map((f) => [f.path, f.rule]),
+    [['apps/customer/src/features/coin/screen/orphan.css', 'unimported stylesheet']],
+  );
+  const clean = { ...files, 'apps/customer/src/features/coin/screen/Coin.tsx': "import './coin.css';\nimport './orphan.css';\n" };
+  assert.deepEqual(
+    findUnimportedCss(Object.keys(clean), (p) => clean[p]),
+    [],
+  );
 });

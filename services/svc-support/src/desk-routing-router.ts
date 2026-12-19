@@ -17,12 +17,13 @@ import { requireSupportOps, type SupportService } from './support-service.js';
 import { mapError } from './router.js';
 import { supportRefusal } from './record-refusal.js';
 
-/**
- * Routing, capacity and skills (SP-routing-01), and the logs the agent directory and group settings read (SP-agents-01,
- * SP-desk-04). Every procedure is the desk's (`support:ops`); every write is a lead's. The desk's are mounted from their
- * records (`@intafaced/contracts/support-desk-procedures`).
- */
 const guid = z.string().guid();
+
+const inlineSchema1 = z.object({ ticketId: guid });
+const inlineSchema2 = z.object({ subject: z.string().min(1).max(200).optional() }).optional();
+const inlineSchema3 = z.array(
+  z.object({ action: z.string(), subject: z.string(), value: z.string().nullable(), by: z.string(), at: z.string() }),
+);
 
 export function routingProcedures(routing: DeskRouting, support: SupportService) {
   const run = async <T>(fn: () => Promise<T>): Promise<T> => {
@@ -86,9 +87,8 @@ export function routingProcedures(routing: DeskRouting, support: SupportService)
       },
       supportRefusal,
     ),
-    /** A lead runs the worker's pass for one request. Racing passes, or a pass and a hand claim, make one assignment. */
     routingRun: scopedProcedure('support:ops')
-      .input(z.object({ ticketId: guid }))
+      .input(inlineSchema1)
       .output(supportRouteOutcomeSchema)
       .mutation(({ ctx, input }) => {
         requireSupportOps(ctx.principal!);
@@ -96,8 +96,8 @@ export function routingProcedures(routing: DeskRouting, support: SupportService)
       }),
 
     routingLog: scopedProcedure('support:ops')
-      .input(z.object({ subject: z.string().min(1).max(200).optional() }).optional())
-      .output(z.array(z.object({ action: z.string(), subject: z.string(), value: z.string().nullable(), by: z.string(), at: z.string() })))
+      .input(inlineSchema2)
+      .output(inlineSchema3)
       .query(({ ctx, input }) => {
         requireSupportOps(ctx.principal!);
         return run(() => routing.log(ctx.principal!.userId, input?.subject));

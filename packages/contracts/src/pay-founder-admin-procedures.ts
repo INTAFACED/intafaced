@@ -69,27 +69,18 @@ import { jsonValueSchema } from './procedure-strict-schema.js';
 import { payPageSchema } from './pay-merchant-reads.js';
 import { heldDepositViewSchema, founderApprovalDecideInputSchema } from './pay-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-pay `founderAdmin.*`, one record per call: svc-pay mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const assetId = z.string().min(1).max(16);
 
-/**
- * Wire shapes for `founderAdmin.limits.*`. Amounts are unsigned decimal strings,
- * never a JSON number. Every input object is `.strict()`.
- */
 export const amount = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amounts are unsigned decimal strings with at most 18 decimal places');
 
-/** Both figures, or `null` to clear the limit back to unset (the guard then refuses withdrawals). */
 export const limitFiguresSchema = z.object({ perTx: amount, rolling24h: amount }).strict();
 
 export const limitViewSchema = z
   .object({
     tier: kycTierSchema,
     assetId,
-    /** `null` is unset: the guard refuses withdrawals for this tier and asset. */
     limit: limitFiguresSchema.nullable(),
     version: z.number().int(),
     updatedAt: z.string(),
@@ -99,13 +90,6 @@ export const limitViewSchema = z
 
 export const tierListInputSchema = z.object({}).strict();
 
-/**
- * Wire shapes W1 needs beyond packages/contracts/src/merchant-control.ts.
- * They live here, not in the contract package, because W1 does not own that
- * package; hoist them there when the apps start importing them.
- *
- * Money is a decimal string. No schema here carries a default number.
- */
 export const ARCHETYPES = ['psp', 'broker', 'gaming', 'standard'] as const;
 
 export const archetypeSchema = z.enum(ARCHETYPES);
@@ -118,26 +102,11 @@ export const tierDefinitionSchema = z
     name: z.string().trim().min(1).max(64),
     archetype: archetypeSchema,
     caps: z.array(payCapSchema).min(1).max(32),
-    /** Null = this tier holds no rolling reserve. */
     reserve: payReserveSchema.nullable(),
-    /** Payouts at or above this amount, per asset, need a second team member. */
     approvalThresholds: z.array(thresholdSchema).min(1).max(32),
-    /** Payouts at or above this amount, per asset, also need two distinct founders. */
     founderThresholds: z.array(thresholdSchema).min(1).max(32),
-    /** How long an approval request stays valid. Bounds are validation, not defaults. */
     approvalTtlSeconds: z.number().int().min(60).max(2_592_000),
-    /**
-     * When true, every merchant may read this tier's commercial terms.
-     * Omitted means false: the tier stays off the ladder except for the merchant
-     * it is assigned to.
-     */
     merchantVisible: z.boolean().optional(),
-    /**
-     * The payout fee the tier publishes to merchants. Null withdraws it (none is
-     * published, and merchants read "Not set"); omitted keeps what the tier
-     * publishes now, which for a new tier is none. `not_charged` is the only
-     * kind, because payouts charge no fee (payment-service/payouts.ts).
-     */
     payoutFee: payPayoutFeeSchema.nullable().optional(),
   })
   .strict();
@@ -153,10 +122,6 @@ export const tierViewSchema = tierDefinitionSchema
 
 export const limit = z.number().int().min(1).max(200);
 
-/**
- * Wire shapes for custody approval tasks (W-custody-ops-06). Every input object is `.strict()`. No field has a default: a
- * blank one is a parse error. The upper bounds are input safety, not product values.
- */
 export const id = z.string().guid();
 
 export const pendingInputSchema = z.object({ limit: limit.optional(), after: id.optional() }).strict();
@@ -184,7 +149,6 @@ export const taskViewSchema = z.object({
   initiator: z.string(),
   requiredApprovals: z.number().int(),
   approvalCount: z.number().int(),
-  /** Whether the viewer already approved. */
   approvedByMe: z.boolean(),
   status: z.enum(TASK_STATUSES),
   failureCode: z.string().nullable(),
@@ -194,7 +158,6 @@ export const taskViewSchema = z.object({
   executedAt: stamp.nullable(),
 });
 
-/** `limit` is optional here so an omitted bound reaches `custody_approval.list_limit_unset` and not a parse error. */
 export const listInputSchema = z
   .object({ status: z.enum(TASK_STATUSES).optional(), kind: z.enum(TASK_KINDS).optional(), limit: limit.optional(), after: id.optional() })
   .strict();
@@ -204,7 +167,6 @@ export const APPROVER_ROLES = ['founder', 'keyless'] as const;
 export const approverViewSchema = z.object({
   userId: z.string(),
   label: z.string(),
-  /** `keyless` approvers decide tasks and hold no signing key: nothing here ever gives them one. */
   role: z.enum(APPROVER_ROLES),
   active: z.boolean(),
   setBy: z.string(),
@@ -226,21 +188,17 @@ export const userIdSchema = z.string().min(1).max(128);
 
 export const depositAddressStateSchema = z
   .object({
-    /** `<networkId>:<address>`: an address belongs to one customer, asset and network. */
     id: z.string(),
     userId: z.string(),
     assetId: assetIdSchema,
     networkId: z.string(),
     address: z.string(),
-    /** When an extra address stops being for deposits; null when it never expires. */
     expiresAt: z.string().nullable(),
     frozen: z.boolean(),
-    /** The open freeze, when there is one. */
     freezeId: z.string().nullable(),
     freezeReason: z.string().nullable(),
     frozenBy: z.string().nullable(),
     frozenAt: z.string().nullable(),
-    /** Deposits to this address held by a freeze now. */
     held: z.number().int(),
   })
   .strict();
@@ -278,7 +236,6 @@ export const pricingRuleListInputSchema = z
   .object({ layer: z.enum(['global', 'tier', 'merchant']).optional(), scopeId: z.string().min(1).max(64).optional() })
   .strict();
 
-/** The contract's rule plus the optional min/max fee the contract does not carry. */
 export const controlPricingRuleSchema = payPricingRuleSchema
   .extend({ minFee: payAmountStringSchema.nullable().optional(), maxFee: payAmountStringSchema.nullable().optional() })
   .strict();
@@ -302,10 +259,6 @@ export const PAY_FOUNDER_ADMIN_LIMITS_LIST = defineProcedure({
   ],
 });
 
-/**
- * One customer's withdrawal allowance for one asset, read the way the guard reads it (J-ops-console-04 #12): base,
- * override in force, used and left. Refuses with the guard's own typed codes, never a guessed figure.
- */
 export const PAY_FOUNDER_ADMIN_LIMITS_CUSTOMER = defineProcedure({
   ...base,
   name: 'pay.founderAdmin.limits.customer',
@@ -547,7 +500,6 @@ export const PAY_FOUNDER_ADMIN_RISK_SUMMARY = defineProcedure({
   ],
 });
 
-/** Any merchant's snapshot (the same figures the merchant sees). Founder authority replaces ownership. */
 export const PAY_FOUNDER_ADMIN_METRICS_MERCHANT = defineProcedure({
   ...base,
   name: 'pay.founderAdmin.metrics.merchant',
@@ -753,7 +705,6 @@ export const PAY_FOUNDER_ADMIN_CUSTODY_TASKS_CANCEL = defineProcedure({
   ],
 });
 
-/** The answer of `founderAdmin.ops.notes.add` and `.retract`, and each item of `.list`: one `OperatorNoteView`. */
 export const operatorNoteSchema = z
   .object({
     noteId: z.string().min(1),
@@ -770,21 +721,8 @@ export const operatorNoteSchema = z
   .strict();
 
 /**
- * CURSOR PAGINATION for every merchant-operations list.
- *
- * Newest first, keyed on (timestamp, id) so equal timestamps never skip or
- * repeat a row. The cursor is opaque to the client. The timestamp travels as a
- * MICROSECOND string straight from Postgres: a JS `Date` has milliseconds and
- * would drop digits, and a page boundary that drops digits loses rows.
- *
- * WHEN BINDING THAT STRING, WRITE `(${ts}::text)::timestamptz`, NEVER
- * `${ts}::timestamptz`. postgres.js serialises a parameter typed timestamptz
- * through `new Date(...)`, which cuts it to milliseconds and silently skips the
- * rows between the cut and the real boundary (found by a flaky page walk).
- *
- * `limit` is accepted as optional in the input schema so that leaving it out
- * reaches a named refusal instead of a Zod "Required", and is never defaulted
- * (same rule as every svc-pay list: blank is not 50).
+ * External: Bind a microsecond timestamp string as `(${ts}::text)::timestamptz`, never `${ts}::timestamptz`: postgres.js
+ * serialises a timestamptz parameter through `new Date(...)`, which cuts it to milliseconds.
  */
 export const limitInput = z.number().int().min(1).max(200).optional();
 
@@ -967,7 +905,6 @@ export const PAY_FOUNDER_ADMIN_CONTROL_APPROVALS_DECIDE = defineProcedure({
   ],
 });
 
-/** The approver names the hash they read, so an approval can never ride a different payload. */
 export const decideInputSchema = z.object({ taskId: id, payloadHash: hash }).strict();
 
 export const PAY_FOUNDER_ADMIN_CUSTODY_TASKS_APPROVE = defineProcedure({
@@ -1016,12 +953,6 @@ export const networkIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
 
 export const addressSchema = z.string().min(1).max(256).regex(/^\S+$/);
 
-/**
- * The registries hold routing data and never a credential. Strict input schemas
- * already reject an unknown `secret` or `apiKey` field. This guard covers the
- * remaining door: a secret pasted into a free-text field (display name, reason).
- * It is a tripwire, not a vault: it errs towards refusing.
- */
 export const PATTERNS: readonly RegExp[] = [
   /-----BEGIN [A-Z ]*(PRIVATE KEY|CERTIFICATE|PGP)/i,
   /\b0x[0-9a-fA-F]{64}\b/,
@@ -1032,7 +963,6 @@ export const PATTERNS: readonly RegExp[] = [
   /\bey[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/,
   /\b(?:api[ _-]?key|api[ _-]?secret|secret|passphrase|password|private[ _-]?key|token|bearer)\b\s*[:=]/i,
   /\bbearer\s+[A-Za-z0-9._~+/-]{16,}/i,
-  // Any single unbroken token of 32+ key-like characters mixing letters and digits.
   /(?=[A-Za-z0-9+/=_-]*[A-Za-z])(?=[A-Za-z0-9+/=_-]*\d)[A-Za-z0-9+/=_-]{32,}/,
 ];
 
@@ -1055,7 +985,6 @@ export const depositUnfreezeInputSchema = z
     userId: userIdSchema,
     networkId: networkIdSchema,
     address: addressSchema,
-    /** The open freeze this unfreeze lifts; a freeze lifted and placed again since needs a new approval. */
     freezeId: z.string().uuid(),
     reason: reasonSchema,
     approvalId: z.string().max(128).nullish(),

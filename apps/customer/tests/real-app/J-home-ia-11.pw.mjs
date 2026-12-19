@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, expect } from './journey.mjs';
+import { APEX_DESCRIPTOR } from '../../deployment/host-dispatch.mjs';
 import { founderTotp, makeContext, stackFounderScopes } from '../../../../tooling/scripts/local-test-gates.mjs';
 import { LOCAL_TEST_DEVICE_KEY } from '../../../../tooling/scripts/local-test-device.mjs';
 import { FOUNDER_VAULT_NAME, foundersEnrolled } from '../../../../tooling/scripts/local-test-founders.mjs';
@@ -46,6 +47,14 @@ const APEX = stackUrl('apex');
 const INVITATION = stackUrl('invitation');
 
 test.describe.configure({ mode: 'default' });
+
+/** Home's bell, pressed: the inbox's rows, one tap from Home's one-row card. */
+async function openBell(page) {
+  await page.getByTestId('tb-bell').click();
+  const inbox = page.getByTestId('nf-pop');
+  await expect(inbox.getByTestId('nf-row').first()).toBeVisible();
+  return inbox;
+}
 
 /** The documented tester step (tooling/scripts/local-test-entry.mjs) for founder a: the one value it prints after `label`. */
 const ENTRY_SCRIPT = 'tooling/scripts/local-test-entry.mjs';
@@ -387,8 +396,8 @@ test(`${J} #3 the founder's Home shows a TEST wallet with TEST venue funds and a
   for (const [id, label, adapter] of named) {
     await expect(part(id)).toHaveAttribute('data-state', 'read');
     await expect(part(id).getByTestId('standing-part-label')).toHaveText(label);
-    await expect(part(id).getByTestId('standing-part-test')).toHaveText('TEST');
-    await expect(part(id).getByTestId('standing-part-adapter')).toHaveText(`from the TEST adapter ${adapter}`);
+    await expect(part(id).getByText('TEST', { exact: true })).toHaveCount(0);
+    await expect(part(id).getByTestId('standing-part-adapter')).toHaveText(`from ${adapter}`);
   }
   // The wallet holds the TEST chain's TEST ETH and TEST USD; neither has a published price, so it is named, never $0.
   await expect(part('wallet')).toHaveAttribute('data-value-usd', '');
@@ -408,20 +417,20 @@ test(`${J} #3 the founder's Home shows a TEST wallet with TEST venue funds and a
   await expect(part('partner').getByTestId('standing-part-value')).toHaveText(cents(partnerUsd));
   const total = standing.getByTestId('standing-figure').locator('[data-slot="hero-number"] [role=img]');
   await expect(total).toHaveAttribute('aria-label', cents(venueUsd + partnerUsd));
-  await expect(standing.getByTestId('standing-test')).toHaveText('TEST');
+  await expect(standing.getByText('TEST', { exact: true })).toHaveCount(0);
 
-  // One TEST notice, the one the seed published (drafted by one founder and published by the other).
+  // One seeded notice, the one the seed published (drafted by one founder and published by the other); its words say
+  // this is a practice build, with no visible "TEST" on a customer screen.
   const shown = page.getByTestId('home-notice').filter({ hasText: HOME_NOTICE_TITLE });
   await expect(shown).toHaveCount(1);
-  expect(HOME_NOTICE_TITLE).toContain('TEST');
-  await expect(shown.getByTestId('home-notice__title')).toContainText('TEST');
-  // One inbox row on Home, the one svc-notify filed for founder b's TEST payment, and it says TEST beside the amount.
-  const inbox = page.getByTestId('home-inbox');
-  await expect(inbox.getByTestId('nf-row')).toHaveCount(1);
+  await expect(shown.getByTestId('home-notice__title')).toHaveText(HOME_NOTICE_TITLE);
+  await expect(shown).not.toContainText(/\bTEST\b/);
+  // One inbox row behind Home's bell, the one svc-notify filed for founder b's TEST payment, and it says TEST beside the amount.
+  const inbox = await openBell(page);
   const row = inbox.getByTestId('nf-row').filter({ hasText: `${HOME_TRANSFER_AMOUNT} ${HOME_PARTNER_ASSET}` });
   await expect(row).toHaveCount(1);
-  await expect(row.getByTestId('nf-test')).toHaveText('TEST');
-  // Home shows only the newest row, so the inbox's own count is read from the services: exactly one row for that payment.
+  await expect(row.getByText('TEST', { exact: true })).toHaveCount(0);
+  // The bell shows the newest rows, so the inbox's own count is read from the services: exactly one row for that payment.
   const status = seedStatus();
   expect(status.status, status.out).toBe(0);
   expect(status.out).toContain(`  inbox  1 transfer-received row  ${founder.handle}`);
@@ -486,11 +495,10 @@ test(`${J} #4 the same image started as staging or production: the seed service 
   await page.fill('input[name=totp]', await founderTotp(ctx, 'a', founder.totpSecret));
   await page.getByRole('button', { name: /^sign in$/i }).click();
   await expect(page).toHaveURL(/\/home$/);
-  const inbox = page.getByTestId('home-inbox');
-  await expect(inbox.getByTestId('nf-row')).toHaveCount(1);
+  const inbox = await openBell(page);
   const row = inbox.getByTestId('nf-row').filter({ hasText: `${HOME_TRANSFER_AMOUNT} ${HOME_PARTNER_ASSET}` });
   await expect(row).toHaveCount(1);
-  await expect(row.getByTestId('nf-test')).toHaveText('TEST');
+  await expect(row.getByText('TEST', { exact: true })).toHaveCount(0);
   // Read again after the page: still exactly the one row the test build's seed filed.
   expect(content()).toBe(contentBefore);
   await stepPicture();
@@ -593,6 +601,7 @@ test(`${J} #5 the apex, app and join hosts are checked: a receipt of three serve
     expect(await publishedReceipt(page)).toBeNull();
     expect((await page.request.get('/host-dispatch.json')).status(), 'no receipt is published').toBe(404);
     await page.goto('/help');
+    await page.getByRole('link', { name: 'Official channels and scam guides', exact: true }).click();
     await expect(page.getByTestId('host-dispatch')).toBeVisible();
     for (const role of ['apex', 'app', 'join'])
       await expect(page.getByTestId(`host-dispatch-${role}`)).toHaveAttribute('data-result', 'host.receipt_missing');
@@ -614,21 +623,22 @@ test(`${J} #5 the apex, app and join hosts are checked: a receipt of three serve
     Object.entries(want).map(([role, host]) => [role, host, 'served']),
   );
   expect(JSON.parse(readFileSync(HOST_RECEIPT, 'utf8'))).toEqual(served);
-  // Each build id is the stack's own build: the apex stand-in's descriptor and the Customer descriptor as built on disk,
-  // and the invitation index as served at /join, which loads the invitation build's own assets.
+  // Each build id is the stack's own build: the apex stand-in's descriptor, and the Customer and invitation descriptors as
+  // built on disk; the invitation index served at /join loads the invitation build's own assets.
   const buildIds = Object.fromEntries(served.hosts.map((host) => [host.role, host.buildId]));
   expect(buildIds.apex).toBe(buildIdOf(readFileSync(path.join(STATE, 'apex-test', 'apex-deployment.json'))));
   expect(buildIds.app).toBe(buildIdOf(readFileSync(path.join(customerDist(), 'customer-deployment.json'))));
+  expect(buildIds.join).toBe(buildIdOf(readFileSync(path.join(ROOT, 'apps', 'invitation', 'dist', 'invitation-deployment.json'))));
   const join = await page.request.get(`${INVITATION}/join`);
   const joinBody = await join.text();
-  expect(buildIds.join).toBe(buildIdOf(joinBody));
   const builtAssets = readFileSync(path.join(ROOT, 'apps', 'invitation', 'dist', 'index.html'), 'utf8').match(/\/assets\/[^"']+/g);
   expect(builtAssets?.length, 'the invitation build references its assets').toBeGreaterThan(0);
   for (const asset of builtAssets) expect(joinBody).toContain(asset);
   expect(new Set(Object.values(buildIds)).size, 'three distinct builds').toBe(3);
   await page.goto('/help');
+  await page.getByRole('link', { name: 'Official channels and scam guides', exact: true }).click();
   await expect(page.getByTestId('host-dispatch')).toBeVisible();
-  await expect(page.getByTestId('host-dispatch-test')).toHaveText('TEST');
+  await expect(page.getByTestId('host-dispatch-test')).toHaveCount(0);
   for (const [role, host] of Object.entries(want)) {
     const row = page.getByTestId(`host-dispatch-${role}`);
     await expect(row).toHaveAttribute('data-result', 'served');
@@ -641,14 +651,12 @@ test(`${J} #5 the apex, app and join hosts are checked: a receipt of three serve
 });
 
 // The one clause the stack cannot give: the deployment's own apex, app and join hosts, over HTTPS, each serving its build.
-// They are private behind Cloudflare Access; the check reads them with CI's Access pass, which only a run of main's own
-// code is given (real-app-journeys.yml), so a pull request's code never holds it: on a pull request's run this one test is
-// skipped, and the step's local #5 above still runs. Everywhere else it runs, red by name (BLOCKED deployed_hosts) until
-// the hosts serve their builds; in that mode the check refuses a TEST apex, so only the real apex can turn it green.
+// They are private behind a sign-in, and each publishes to anyone only what this check reads: its build descriptor, and
+// on the join host one api probe. So the check runs on every run with no secret, red by name (BLOCKED deployed_hosts)
+// until the hosts serve their builds; in this mode it refuses a TEST apex, so only the real apex can turn it green.
 /** The hosts the owner named for the deployment. */
 const DEPLOYED_HOSTS = { apex: 'https://intafaced.com', app: 'https://beta.intafaced.com', join: 'https://join.intafaced.com' };
 test(`${J} #5 the deployed apex, app and join hosts are served (BLOCKED until a deployment names the hosts)`, () => {
-  test.skip(process.env.GITHUB_EVENT_NAME === 'pull_request', "a pull request's run never holds the hosts' Access pass");
   const out = path.join(mkdtempSync(path.join(tmpdir(), 'host-dispatch-')), 'host-dispatch.json');
   const deployed = run('apps/customer/deployment/host-dispatch.mjs', ['--out', out], {
     INTAFACED_APEX_HOST: DEPLOYED_HOSTS.apex,
@@ -668,4 +676,10 @@ test(`${J} #5 the deployed apex, app and join hosts are served (BLOCKED until a 
     ['app', DEPLOYED_HOSTS.app, 'served'],
     ['join', DEPLOYED_HOSTS.join, 'served'],
   ]);
+  // The right builds, byte for byte: the apex serves its agreed descriptor (APEX_DESCRIPTOR, built outside this repository),
+  // and the app and join hosts serve this repository's own Customer and invitation descriptors.
+  const buildIds = Object.fromEntries(receipt.hosts.map((host) => [host.role, host.buildId]));
+  expect(buildIds.apex).toBe(buildIdOf(JSON.stringify(APEX_DESCRIPTOR)));
+  expect(buildIds.app).toBe(buildIdOf(readFileSync(path.join(ROOT, 'apps', 'customer', 'public', 'customer-deployment.json'))));
+  expect(buildIds.join).toBe(buildIdOf(readFileSync(path.join(ROOT, 'apps', 'invitation', 'public', 'invitation-deployment.json'))));
 });

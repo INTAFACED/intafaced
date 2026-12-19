@@ -1,8 +1,3 @@
-/**
- * Linked L2 DepthLevel octets OUTSIDE the vitest worker.
- * spawnSync Java inside vitest blocks birpc (same as sbe-codec linked-roundtrip).
- * Unlinked: print sbe_unavailable and exit 0 — utf8 stub is not this proof.
- */
 import { createSbeCodec, loadJavaSbeCodec } from '@intafaced/sbe-codec';
 import { encodeL2Snapshot } from '../src/sbe-l2-tape.ts';
 

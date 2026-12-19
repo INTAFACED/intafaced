@@ -23,15 +23,6 @@ import { KIND_LABEL, type AnnouncementsView } from '@/lib/console-announcements/
 import { formatInZone, zonedWindowToIso } from '@/lib/time-zone';
 import './desk.css';
 
-/**
- * ANNOUNCEMENT BANNER (OPS-admin-access-08, admin-access-035).
- *
- * A message to every founder on every console page while its window is open: a kind, a title, a message, and a link or a
- * longer text behind "Read more". Save it as a draft and publish it later, or publish at once. Only one shows at a time:
- * svc-ops refuses to publish a window that overlaps another published one. The window is typed in the founder's own time
- * zone (Profile and preferences). This is the console's own banner; customers' announcements are on Notify.
- */
-
 const PHASE_LABEL: Readonly<Record<AnnouncementPhase, string>> = {
   draft: 'Draft',
   scheduled: 'Scheduled',
@@ -98,8 +89,6 @@ function DraftForm({
   busy: boolean;
   onSubmit: Submit;
 }) {
-  // The newest announcement when this form opened. It stays the same until a save lands, so a save sent again after an
-  // unknown outcome carries the same key and finds what the first one stored.
   const [frozenBasis] = useState(basis);
   const [kind, setKind] = useState<AnnouncementKind>('information');
   const [title, setTitle] = useState('');
@@ -332,7 +321,6 @@ export function AnnouncementsDesk({
     const next = await fetchAnnouncements();
     setLoadFailed(next === null);
     if (next) setView(next);
-    // The banner lives in the console layout: re-render it with the announcement now showing.
     router.refresh();
     return next !== null;
   }, [router]);

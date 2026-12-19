@@ -1,23 +1,3 @@
-//! `salary.*`, `ops.salaryRails`, and the job doors `/internal/jobs/payroll-sim/{credit,reverse}` (`salary/`): salary paid
-//! in by direct deposit, as `SalaryService` and `salary.router.ts` serve it.
-//!
-//! At launch the money is the partner bank's: the employer pays the account details the partner issued, the partner
-//! credits the person's main balance, and INTAFACED's ledger posts nothing. This records what the payroll network sent,
-//! keyed by the network's own id, and asks the partner for each move under a business key, reading each back once:
-//!
-//! - a credit is ONE pay-in at the partner, `salary:credit:<networkId>`; the same network id again changes nothing;
-//! - a credit naming another account holder than the partner holds the account in is returned, crediting nothing;
-//! - the person's split is their live income sorter for that currency, fixed per credit when it arrives and sent once:
-//!   each leg ONE guarded partner move from the main balance into a space, `salary:split:<networkId>:<n>`;
-//! - a reversal inside the owner's window first moves the split legs back (`salary:unsplit:<networkId>:<n>`), then ONE
-//!   guarded move of the whole credit out to the partner's outbound account, `salary:reverse:<networkId>`.
-//!
-//! The intent row is written on the network id before the partner is asked; an unknown answer leaves it pending, and
-//! the network's retry under the same id finishes it under the same keys, so nothing moves twice. With no payroll
-//! network wired (`BANK_PAYROLL_PARTNER=none`, the default) every salary door refuses `rail.bank`. The only network is
-//! the TEST stand-in (`payroll-sim`, dev or test with the TEST partner bank), which keeps its own TEST record of each
-//! credit and reversal when the stack gives it a folder (`rail_records`).
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use icu_normalizer::ComposingNormalizerBorrowed;
@@ -37,34 +17,24 @@ use crate::errors::Refusal;
 use crate::partner::custody::Held;
 use crate::partner::{AccountRef, LABEL, Move, MoveRequest, TestPartner, payouts_account};
 
-/// `PAYROLL_SIM_RAIL` and `PAYROLL_SIM_LABEL`.
 pub const PAYROLL_SIM_RAIL: &str = "payroll-sim";
 pub const PAYROLL_SIM_LABEL: &str = "TEST payroll network (payroll-sim)";
-/// `FULL_BP`: a whole credit in basis points.
 const FULL_BP: i128 = 10_000;
 const DAY_MS: i64 = 86_400_000;
 
-/// The payroll network on the stack (`PayrollPartner`): the TEST stand-in, whose credits land in the TEST partner
-/// bank the door holds, and its own TEST record when the stack gave it a folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Payroll {
     pub label: &'static str,
     pub records: Option<RailRecorder>,
 }
 
-/// What this part holds, built once from the environment (`index.ts`: `payrollPartnerFor`, the reversal window, the
-/// income sorter's smallest sorted credit).
 pub struct Wiring {
-    /// `None` when no payroll network is wired.
     pub payroll: Option<Payroll>,
-    /// `BANK_DIRECT_DEPOSIT_REVERSAL_DAYS`: the owner's window. Blank refuses every reversal.
     pub reversal_days: Option<String>,
-    /// `BANK_INCOME_SORTER_MIN_CREDIT`: the owner's smallest credit that is split. Blank splits nothing.
     pub min_credit: Option<String>,
 }
 
 impl Wiring {
-    /// `payrollPartnerFor(env.BANK_PAYROLL_PARTNER, testPartner, rawEnv, recordsDir)`: refuses to start as it does.
     pub fn from_env(env: &BTreeMap<String, String>) -> Result<Wiring, String> {
         let raw = |k: &str| env.get(k).map(String::as_str);
         let dev_or_test =
@@ -81,7 +51,6 @@ impl Wiring {
             if !dev_or_test {
                 return Err("bank.payroll_sim_outside_dev_test: BANK_PAYROLL_PARTNER=payroll-sim is a local-test stand-in that pays nobody; it runs only with APP_ENV exactly dev or test.".to_owned());
             }
-            // `testPartnerFor`: the TEST partner exists exactly when it is chosen (it refuses to start elsewhere).
             if raw("BANK_TEST_PARTNER") != Some("test") {
                 return Err("bank.payroll_sim_needs_test_partner: BANK_PAYROLL_PARTNER=payroll-sim credits the TEST partner bank, so it needs BANK_TEST_PARTNER=test.".to_owned());
             }
@@ -100,7 +69,6 @@ impl Wiring {
     }
 }
 
-/// What a salary step fails with: a refusal, or the database's own error (a job door answers it as Fastify does).
 #[derive(Debug)]
 enum Fail {
     Refused(Refusal),
@@ -137,7 +105,6 @@ impl Fail {
 
 type Step<T> = Result<T, Fail>;
 
-/// `creditKey`, `splitKey`, `unsplitKey`, `reverseKey`: the business keys of each partner move.
 pub fn credit_key(network_id: &str) -> String {
     format!("salary:credit:{network_id}")
 }
@@ -151,7 +118,6 @@ pub fn reverse_key(network_id: &str) -> String {
     format!("salary:reverse:{network_id}")
 }
 
-/// `holderNameKey`: a name as a bank compares it; case, spacing and surrounding blanks do not count.
 pub fn holder_name_key(name: &str) -> String {
     let normal: String = ComposingNormalizerBorrowed::new_nfkc()
         .normalize(name)
@@ -172,7 +138,6 @@ pub fn holder_name_key(name: &str) -> String {
     out.to_lowercase()
 }
 
-/// `parseReversalDays`: whole days from 1 to 3650, else unpublished.
 pub fn parse_reversal_days(raw: Option<&str>) -> Option<i64> {
     let v = raw.map(js_trim).unwrap_or_default();
     if v.is_empty() || v.len() > 4 || !v.bytes().all(|b| b.is_ascii_digit()) {
@@ -181,7 +146,6 @@ pub fn parse_reversal_days(raw: Option<&str>) -> Option<i64> {
     v.parse::<i64>().ok().filter(|d| (1..=3650).contains(d))
 }
 
-/// `parseMinCredit`: the owner's smallest sorted credit; blank or not a non-negative decimal is no decision.
 fn parse_min_credit(raw: Option<&str>) -> Option<Amount> {
     let v = raw.map(js_trim).filter(|v| !v.is_empty())?;
     let (whole, frac) = v.split_once('.').map_or((v, None), |(w, f)| (w, Some(f)));
@@ -192,7 +156,6 @@ fn parse_min_credit(raw: Option<&str>) -> Option<Amount> {
     if ok { parse_amount(v).ok() } else { None }
 }
 
-/// One split leg (`SalaryLeg`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Leg {
     pub position: i16,
@@ -204,7 +167,6 @@ pub struct Leg {
     pub unsplit_move_id: Option<String>,
 }
 
-/// One salary credit (`SalaryCredit`), its legs in position order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Credit {
     pub network_id: String,
@@ -229,7 +191,6 @@ fn opt(v: Option<&str>) -> Json {
 }
 
 impl Credit {
-    /// `creditView`, in `salaryCreditView`'s order.
     pub fn view(&self) -> Json {
         let at = |t: Option<Instant>| t.map_or(Json::Null, |t| Json::str(t.iso()));
         Json::obj([
@@ -267,7 +228,6 @@ impl Credit {
     }
 }
 
-/// `salaryView`: the job doors' answer.
 fn salary_view(credit: &Credit, replayed: bool) -> Json {
     Json::obj([
         ("credit", credit.view()),
@@ -328,7 +288,6 @@ fn leg_row(r: &postgres::Row) -> Result<(String, Leg), StoreError> {
     ))
 }
 
-/// `toCredit`: each credit with its own legs, by position.
 fn with_legs(mut credits: Vec<Credit>, legs: Vec<(String, Leg)>) -> Vec<Credit> {
     for c in &mut credits {
         c.legs = legs
@@ -351,7 +310,6 @@ fn legs_of(c: &mut impl GenericClient, ids: &[String]) -> Result<Vec<(String, Le
     .collect()
 }
 
-/// `read`: one credit by its network id.
 fn read(d: &Deps<'_>, network_id: &str) -> Result<Option<Credit>, StoreError> {
     with_client(d.store.pool()?, |c| {
         let rows = c.query(
@@ -376,7 +334,6 @@ fn read_known(d: &Deps<'_>, network_id: &str) -> Step<Credit> {
     })
 }
 
-/// `list`: the person's credits that are not pending, newest first, each with its split.
 pub fn list(d: &Deps<'_>, user_id: &str, limit: i64) -> Result<Vec<Credit>, StoreError> {
     with_client(d.store.pool()?, |c| {
         let rows = c.query(
@@ -403,8 +360,6 @@ fn rail_bank() -> Refusal {
     )
 }
 
-/// `payroll()`: the network and the TEST partner bank its credits land in, or `rail.bank`. A door built without the
-/// TEST partner has no network, whatever the environment chose.
 fn payroll<'a>(d: &'a Deps<'_>) -> Result<(&'a Payroll, &'a TestPartner), Refusal> {
     match (d.wiring.salary.payroll.as_ref(), d.partner.partner.as_ref()) {
         (Some(p), Some(partner)) => Ok((p, partner)),
@@ -412,7 +367,6 @@ fn payroll<'a>(d: &'a Deps<'_>) -> Result<(&'a Payroll, &'a TestPartner), Refusa
     }
 }
 
-/// `partnerBank`: the person's guarded partner bank (the stop, then the freeze, before each move).
 fn partner_bank<'a>(
     custody: &'a crate::partner::custody::Custody<'a>,
     user_id: &str,
@@ -425,7 +379,6 @@ fn partner_bank<'a>(
     })
 }
 
-/// `readBack`: a move the partner says it made, read back once by its key: the same id and amount, or refused.
 fn read_back(held: &Held<'_>, key: &str, made: &Move) -> Result<Move, Refusal> {
     match held.move_by_key(key) {
         Some(back) if back.id == made.id && back.amount == made.amount => Ok(back),
@@ -445,7 +398,6 @@ fn record(payroll: &Payroll, m: Movement) -> Step<()> {
     }
 }
 
-/// A partner refusal that proves nothing moved: the leg is rejected with it.
 const DEFINITE_PARTNER_REFUSALS: [&str; 6] = [
     "bank.partner_insufficient_funds",
     "bank.partner_amount_invalid",
@@ -467,7 +419,6 @@ fn ms_param(t: Instant) -> i64 {
     t.0
 }
 
-/// `detailsOwner` (`testPartnerDetailsOwner`): whose TEST account details an id names, while the TEST partner issues them.
 fn details_owner(partner: &TestPartner, details_id: &str) -> Option<(String, String)> {
     let rest = details_id.strip_prefix("test-partner:")?;
     let (user, currency) = rest.rsplit_once(':')?;
@@ -477,7 +428,6 @@ fn details_owner(partner: &TestPartner, details_id: &str) -> Option<(String, Str
         .then(|| (user.to_owned(), currency.to_owned()))
 }
 
-/// The network's credit (`PayrollCredit`), held to `payrollCreditBody`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PayrollCredit {
     pub network_id: String,
@@ -492,14 +442,12 @@ fn js_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
-/// `networkId`: `/^[A-Za-z0-9:._-]{1,128}$/`.
 fn network_id_ok(s: &str) -> bool {
     (1..=128).contains(&s.len())
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b':' | b'.' | b'_' | b'-'))
 }
 
-/// `decimal`: `/^\d{1,20}(\.\d{1,18})?$/`.
 fn decimal_ok(s: &str) -> bool {
     let (whole, frac) = s.split_once('.').map_or((s, None), |(w, f)| (w, Some(f)));
     (1..=20).contains(&whole.len())
@@ -507,7 +455,6 @@ fn decimal_ok(s: &str) -> bool {
         && frac.is_none_or(|f| (1..=18).contains(&f.len()) && f.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// A strict object's string fields, when it holds exactly `keys`, each a string.
 fn strict_strings<'a>(body: &'a Value, keys: &[&str]) -> Option<Vec<&'a str>> {
     let Value::Object(fields) = body else {
         return None;
@@ -518,7 +465,6 @@ fn strict_strings<'a>(body: &'a Value, keys: &[&str]) -> Option<Vec<&'a str>> {
     keys.iter().map(|k| body.get(k).as_str()).collect()
 }
 
-/// `payrollCreditBody.safeParse(req.body ?? {})`: the parsed credit, names trimmed, or not in shape.
 pub fn credit_body(body: &Value) -> Option<PayrollCredit> {
     let [network_id, details, amount, currency, originator, holder] =
         <[&str; 6]>::try_from(strict_strings(
@@ -553,14 +499,11 @@ pub fn credit_body(body: &Value) -> Option<PayrollCredit> {
     })
 }
 
-/// `payrollReverseBody.safeParse(req.body ?? {})`.
 pub fn reverse_body(body: &Value) -> Option<String> {
     let [network_id] = <[&str; 1]>::try_from(strict_strings(body, &["networkId"])?).ok()?;
     network_id_ok(network_id).then(|| network_id.to_owned())
 }
 
-/// BK-salary-03: the network's credit. The same network id again finishes what is unfinished under the same keys and
-/// otherwise changes nothing (`replayed`); the same id with other facts refuses `bank.direct_deposit_conflict`.
 fn credit(d: &Deps<'_>, input: &PayrollCredit) -> Step<(Credit, bool)> {
     let (payroll, partner) = payroll(d)?;
     let amount = parse_amount(&input.amount).map_err(Refusal::Other)?;
@@ -612,7 +555,6 @@ fn credit(d: &Deps<'_>, input: &PayrollCredit) -> Step<(Credit, bool)> {
             .is_empty())
     })?;
     let mut row = read_known(d, &input.network_id)?;
-    // `sameRequest`: the same originator, holder and details as the first.
     let same = row.account_details_id == input.account_details_id
         && row.originator_name == input.originator_name
         && row.holder_name == input.holder_name;
@@ -650,7 +592,6 @@ fn credit(d: &Deps<'_>, input: &PayrollCredit) -> Step<(Credit, bool)> {
                 .receive(&main_of(&owner, &input.currency), &key, amount, d.now)?;
         let custody = d.partner.custody(d.store);
         let back = read_back(&partner_bank(&custody, &owner)?, &key, &made)?;
-        // The network's own record: it carried this credit. Same key, same facts: a retry writes nothing new.
         record(
             payroll,
             Movement {
@@ -677,9 +618,6 @@ fn credit(d: &Deps<'_>, input: &PayrollCredit) -> Step<(Credit, bool)> {
     Ok((read_known(d, &input.network_id)?, replayed))
 }
 
-/// `fixSplit`: the person's split for this currency, fixed once for this credit: each leg of their live income sorter
-/// into a live space, its share rounded down; nothing below the owner's smallest sorted credit, and nothing while the
-/// owner has published none. What is not split stays in the main balance.
 fn fix_split(
     tx: &mut impl GenericClient,
     network_id: &str,
@@ -692,7 +630,6 @@ fn fix_split(
     if amount < min {
         return Ok(());
     }
-    // `IncomeSorterService.list`: the person's live sorter for the asset and its legs, each with its space.
     let sorter = tx.query(
         "SELECT id::text FROM bank.income_sorters WHERE user_id = $1 AND status = 'active' AND asset_id = $2 \
          ORDER BY asset_id LIMIT 1",
@@ -715,7 +652,6 @@ fn fix_split(
         if archived {
             continue;
         }
-        // `legShare`: bigint division, rounded toward zero.
         let share = amount.saturating_times(i128::from(share_bp)) / FULL_BP;
         if !share.is_positive() {
             continue;
@@ -730,7 +666,6 @@ fn fix_split(
     Ok(())
 }
 
-/// `sendSplit`: each pending leg sent to the partner once under its key, and the partner's answer recorded, read back.
 fn send_split(d: &Deps<'_>, credit: &Credit) -> Step<()> {
     let custody = d.partner.custody(d.store);
     let held = partner_bank(&custody, &credit.user_id)?;
@@ -780,15 +715,12 @@ fn send_split(d: &Deps<'_>, credit: &Credit) -> Step<()> {
                     Ok(())
                 })?;
             }
-            // Not known whether it moved: the leg stays pending and the network's retry sends it again under the same key.
             Err(f) => return Err(f),
         }
     }
     Ok(())
 }
 
-/// BK-salary-03: the employer's reversal of a credit, inside the owner's window. Split legs come back first, then the
-/// whole credit leaves once. Asked again, it answers the reversal already made.
 fn reverse(d: &Deps<'_>, network_id: &str) -> Step<Credit> {
     let (payroll, _) = payroll(d)?;
     let Some(credit) = read(d, network_id)? else {
@@ -844,7 +776,6 @@ fn reverse(d: &Deps<'_>, network_id: &str) -> Step<Credit> {
             d.now,
         ) {
             Ok(m) => m,
-            // The space no longer holds its share: it stays there, and the main balance below decides the reversal.
             Err(Refusal::Bank(e)) if e.row.code == "bank.partner_insufficient_funds" => continue,
             Err(e) => return Err(e.into()),
         };
@@ -902,8 +833,6 @@ fn reverse(d: &Deps<'_>, network_id: &str) -> Step<Credit> {
     read_known(d, network_id)
 }
 
-/// BK-salary-03, the founders' rail desk (`rails` with `railsView`): per currency, the network's own credits minus
-/// reversals against what the app showed. `partner: null` when no payroll network is wired.
 fn rails(d: &Deps<'_>) -> Step<Json> {
     let Ok((payroll, _)) = payroll(d) else {
         return Ok(Json::obj([("partner", Json::Null)]));
@@ -995,7 +924,6 @@ fn rails(d: &Deps<'_>) -> Step<Json> {
     )]))
 }
 
-/// BK-salary-01: the account details salary is paid to, per owner-listed currency, and the name the account is held in.
 fn details(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
     account_details::currencies(&d.wiring.account_details)?;
     let (payroll, partner) = payroll(d)?;
@@ -1019,7 +947,6 @@ fn details(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
     ]))
 }
 
-/// BK-salary-01: the employer form for one currency, as fields and as the text the person downloads.
 fn form(d: &Deps<'_>, user_id: &str, currency: &str) -> Result<Json, Refusal> {
     let (_, partner) = payroll(d)?;
     let details = account_details::get(d, user_id, currency)?;
@@ -1065,7 +992,6 @@ fn form(d: &Deps<'_>, user_id: &str, currency: &str) -> Result<Json, Refusal> {
     ]))
 }
 
-/// The answer of one of this part's calls, by its path; `None` for a path outside it.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let user = ctx
         .principal
@@ -1104,8 +1030,6 @@ fn not_in_shape() -> Response {
     }
 }
 
-/// A job's failure as `jobDoor` answers it: a `BankError` is 400 (`sendBankJobRefuse`); anything else is thrown to Fastify's
-/// own 500, with the database's SQLSTATE when it sent one.
 fn job_failed(f: Fail) -> Response {
     let (code, message) = match f {
         Fail::Refused(Refusal::Bank(e)) => return job_refuse(&e),
@@ -1132,7 +1056,6 @@ fn job_failed(f: Fail) -> Response {
     }
 }
 
-/// The answer of one of this part's job doors past its signature, by its path; `None` for a path outside it.
 pub fn job(d: &Deps<'_>, path: &str, body: &Value) -> Option<Response> {
     let out = match path {
         "/internal/jobs/payroll-sim/credit" => {
@@ -1158,7 +1081,6 @@ pub fn job(d: &Deps<'_>, path: &str, body: &Value) -> Option<Response> {
     })
 }
 
-/// A refusal `errors.ts` declares, for the tests below.
 #[cfg(test)]
 fn code_of(r: &Refusal) -> &str {
     match r {

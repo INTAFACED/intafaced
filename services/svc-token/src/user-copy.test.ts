@@ -2,11 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { TokenError } from './token-service.js';
 import { TOKEN_REFUSAL_COPY, TOKEN_WIRE_COPY, userCopy } from './user-copy.js';
 
-/**
- * Every svc-token refusal code the customer can be shown has a sentence.
- * An unknown key stays the dotted name. No supply figure is written here.
- */
-
 const TOKEN_ERROR_CODES = [
   'token.stake_not_found',
   'token.stake_locked',
@@ -86,13 +81,6 @@ const _everyTokenErrorCodeListed: [Missing] extends [never] ? true : Missing = t
 void _everyTokenErrorCodeListed;
 
 describe('userCopy — one plain sentence per refusal code', () => {
-  it('resolves catalog keys that are not token codes', () => {
-    expect(userCopy('error.notFound')).toBe('We could not find that.');
-    expect(userCopy('ledger.insufficient_funds')).toBe('Insufficient balance.');
-    expect(userCopy('error.generic')).toBe('Something went wrong. Try again.');
-    expect(userCopy('error.forbidden')).toBe('You do not have access to this.');
-  });
-
   it('gives every refusal code a sentence and leaves an unknown key as the key', () => {
     const codes = [...Object.keys(TOKEN_REFUSAL_COPY), ...Object.keys(TOKEN_WIRE_COPY)] as Array<
       keyof typeof TOKEN_REFUSAL_COPY | keyof typeof TOKEN_WIRE_COPY

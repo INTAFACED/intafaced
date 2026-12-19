@@ -2,15 +2,8 @@ import type { Sql } from 'postgres';
 import { z } from 'zod';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 
-/**
- * Margin and liquidation-risk alerts on an isolated position on the person's own venue account (J-derivatives-06 #6 #7),
- * held in `trade.user_venue_risk_alert_*` (drizzle/20261123194332_user_venue_risk_alerts.sql). No balance, no post and
- * nothing sent to the venue: every figure here is what the person set or what the venue reported at a crossing.
- */
-
 export type RiskAlertKind = 'margin' | 'margin_call' | 'liquidation';
 
-/** One position's alerts: on or off, the person's two risk levels (either may be unset), and which kinds are armed. */
 export interface RiskAlertSetting {
   readonly id: string;
   readonly userId: string;
@@ -19,7 +12,6 @@ export interface RiskAlertSetting {
   readonly symbol: string;
   readonly enabled: boolean;
   readonly marginLevel: Amount | null;
-  /** In percent, below 100. */
   readonly ratioLevel: Amount | null;
   readonly armed: Readonly<Record<RiskAlertKind, boolean>>;
   readonly nextSequence: number;
@@ -27,7 +19,6 @@ export interface RiskAlertSetting {
   readonly updatedAt: Date;
 }
 
-/** One alert that went out (or is going out): one crossing of one kind's level, with the venue's figures at it. */
 export interface RiskAlert {
   readonly settingId: string;
   readonly sequence: number;
@@ -55,14 +46,12 @@ export interface RiskAlertPosition {
 }
 
 export interface RiskAlertSave extends RiskAlertPosition {
-  /** Used only when the position has no setting yet. */
   readonly id: string;
   readonly marginLevel: Amount | null;
   readonly ratioLevel: Amount | null;
   readonly at: Date;
 }
 
-/** One crossing the engine read; the store writes it only while its kind is armed on an enabled setting. */
 export interface RiskAlertClaim {
   readonly settingId: string;
   readonly kind: RiskAlertKind;
@@ -78,19 +67,11 @@ export interface RiskAlertClaim {
 
 export interface RiskAlertStore {
   setting(position: RiskAlertPosition): Promise<RiskAlertSetting | null>;
-  /** Every setting that is on, oldest first: the engine's work. */
   enabled(): Promise<readonly RiskAlertSetting[]>;
-  /**
-   * Turns the position's alerts on with these levels, or changes the levels of alerts that are on. Turning on arms every
-   * kind; a changed level arms its kind; an unchanged one keeps its state, so editing one level never repeats another
-   * kind's alert.
-   */
   save(input: RiskAlertSave): Promise<RiskAlertSetting>;
   turnOff(id: string, at: Date): Promise<void>;
   setArmed(id: string, change: { readonly kind: RiskAlertKind; readonly armed: boolean }, at: Date): Promise<void>;
-  /** The one alert of an armed kind's crossing, written with the kind disarmed, atomically; null when not armed or off. */
   claim(input: RiskAlertClaim): Promise<RiskAlert | null>;
-  /** The alerts on one venue account of one person, newest first, at most `limit`. */
   alerts(account: Omit<RiskAlertPosition, 'symbol'>, limit: number): Promise<readonly RiskAlert[]>;
   unpublished(limit: number): Promise<readonly RiskAlert[]>;
   markPublished(alertKey: string, at: Date): Promise<void>;
@@ -98,7 +79,6 @@ export interface RiskAlertStore {
 
 const sameLevel = (a: Amount | null, b: Amount | null) => a === b;
 
-/** The armed state a save leaves, the same in memory and in SQL. */
 function armedAfterSave(had: RiskAlertSetting | null, input: RiskAlertSave): Record<RiskAlertKind, boolean> {
   if (!had || !had.enabled) return { margin: true, margin_call: true, liquidation: true };
   return {
@@ -151,7 +131,6 @@ export class InMemoryRiskAlertStore implements RiskAlertStore {
     if (s && s.enabled) this.settings.set(id, { ...s, armed: { ...s.armed, [kind]: armed }, updatedAt: at });
   }
   async claim(input: RiskAlertClaim) {
-    // No await between the read and the writes: one claim at a time, as the SQL lock makes it.
     const s = this.settings.get(input.settingId);
     if (!s || !s.enabled || !s.armed[input.kind]) return null;
     const row: RiskAlert = {

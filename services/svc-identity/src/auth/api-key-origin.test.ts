@@ -13,10 +13,6 @@ const tokens = {
   refreshTtlSeconds: 3600,
 };
 
-/**
- * A service over a `sql` tag that answers by statement: the account is active, nothing is frozen, and the presented
- * key is a live row stored with `mode`. Each statement's text (values as `$?`) and values are recorded.
- */
 function keyService(row: { mode?: string | null }) {
   const queries: Array<{ text: string; values: unknown[] }> = [];
   const fn = async (strings: TemplateStringsArray, ...values: unknown[]) => {
@@ -87,7 +83,6 @@ describe('API key mode of record — default live, never sandbox unless minted',
         executor,
       });
       expect(made.mode).toBe(c.stored);
-      // The key carries the mode's prefix, and the row stored is that mode with the key's own prefix.
       expect(made.key).toMatch(c.head);
       expect(made.prefix).toBe(made.key.slice(0, 12));
       const insert = queries.find((q) => q.text.startsWith('INSERT INTO api_keys'));

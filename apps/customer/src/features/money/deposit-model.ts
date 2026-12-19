@@ -9,7 +9,6 @@ export interface DepositItem {
   postedAt: string;
 }
 
-/** Assets a customer could pay in: what they already hold first, then the listed coins, each once. */
 export function depositAssets(held: readonly string[], listed: readonly string[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
@@ -22,7 +21,6 @@ export function depositAssets(held: readonly string[], listed: readonly string[]
   return out;
 }
 
-/** The customer's own deposits, newest first. Welcome test funds are shown as what they are, not as a bank deposit. */
 export function depositHistory(items: readonly DepositItem[], asset: string | null): DepositItem[] {
   return items
     .filter(
@@ -31,7 +29,6 @@ export function depositHistory(items: readonly DepositItem[], asset: string | nu
     .sort((a, b) => Date.parse(b.postedAt) - Date.parse(a.postedAt));
 }
 
-/** The sum of the shown deposits in one asset, exact. Null when there is nothing to add or the asset mixes. */
 export function depositTotal(rows: readonly DepositItem[]): { asset: string; amount: bigint } | null {
   const first = rows[0];
   if (!first || rows.some((row) => row.asset !== first.asset)) return null;

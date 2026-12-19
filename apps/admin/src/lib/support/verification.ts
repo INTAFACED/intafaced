@@ -13,11 +13,6 @@ import type { FounderCallFailure, Part, RefusalView } from '@/lib/desk';
 import { explainSupportFailure, supportCodeOf } from './refusal';
 import { isTicketId } from './model';
 
-/**
- * Balance disclosure gate on the desk (RC-support-public-01, J-support-public-20 #2): what the "Verify the customer" card
- * sends and how it reads svc-support's answers. Pure, so the route and the card share it and it is tested without a server.
- */
-
 export type { SupportVerificationChecks };
 const CHECK_KINDS = SUPPORT_VERIFICATION_CHECK_KINDS;
 export const CHECK_OWNER = SUPPORT_VERIFICATION_CHECK_OWNER;
@@ -49,12 +44,10 @@ export type VerificationRequest =
   | { readonly action: 'check'; readonly ticketId: string; readonly kind: SupportVerificationCheckKind; readonly value: string }
   | { readonly action: 'disclosure'; readonly ticketId: string; readonly what: Disclosure };
 
-/** Whether a value is the shape svc-support takes for that kind (an email, a client order id, or a uuid). */
 export function isCheckValue(kind: SupportVerificationCheckKind, value: unknown): value is string {
   return supportRecordVerificationCheckInputSchema.safeParse({ ticketId: '00000000-0000-4000-8000-000000000000', kind, value }).success;
 }
 
-/** What the browser may ask the route for. Anything else is refused before anything is sent. */
 export function readVerificationRequest(raw: Record<string, unknown>): VerificationRequest | null {
   if (!isTicketId(raw.ticketId)) return null;
   const ticketId = raw.ticketId.toLowerCase();
@@ -101,13 +94,11 @@ const BY_CODE: Readonly<Record<string, (detail: string) => Entry>> = {
   }),
 };
 
-/** The text svc-support put after its code: the owner it waits on, or how many checks are matched. */
-export function detailAfter(code: string, message: string): string {
+function detailAfter(code: string, message: string): string {
   const at = message.indexOf(code);
   return at < 0 ? '' : message.slice(at + code.length).trim();
 }
 
-/** A refusal on the gate: its own codes with their detail first, then the desk's general answers. */
 export function explainVerificationFailure(result: FounderCallFailure<unknown>): RefusalView {
   if (result.kind === 'refused' || result.kind === 'forbidden') {
     const code = supportCodeOf(result.refusal.message, result.refusal.code);

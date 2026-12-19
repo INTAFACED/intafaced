@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** Words of a cardholder's own card disputes (J-bank-15; BK-cdisp-01). */
 const en = {
   title: 'Disputes',
   lead: 'Dispute a card payment you do not agree with. The card partner decides, and any credit it gives is the partner’s.',
@@ -11,7 +10,7 @@ const en = {
   disputeThis: 'Dispute this charge',
   disputed: 'Disputed: see its tracker below.',
   formTitle: 'Dispute a charge',
-  testRules: 'TEST card partner: these rules are a stand-in’s, not a partner’s.',
+  testRules: 'Card partner: these rules are a stand-in’s, not a partner’s.',
   chargeRef: 'Payment',
   chargeMerchant: 'Merchant',
   chargeCaptured: 'Charged',
@@ -40,7 +39,7 @@ const en = {
   casesTitle: 'Your disputes',
   caseTitle: 'Dispute of {ref}',
   caseLine: '{amount} {asset} disputed. Your reason: {reason}',
-  testCase: 'TEST case: the card partner is a stand-in.',
+  testCase: 'Stand-in case: the card partner is a stand-in.',
   stateNow: 'Now: {state}',
   state_opened: 'Filed',
   state_representment: 'Representment submitted',

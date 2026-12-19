@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { formatAmount, mul, mulBps, parseAmount } from '@intafaced/money-math';
 import type { Draft } from '../../src/features/trade/trade-api';
-import { draftOf } from '../../src/screens/trade/desk/draft-of';
-import { checkOrder, type OrderType, type Side } from '../../src/screens/trade/desk/order-math';
-import type { Tif } from '../../src/screens/trade/desk/tif';
+import { draftOf } from '../../src/features/trade/screen/desk/draft-of';
+import { checkOrder, type OrderType, type Side } from '../../src/features/trade/screen/desk/order-math';
+import type { Tif } from '../../src/features/trade/screen/desk/tif';
 import { BASE, QUOTE, SYMBOL, balance, orderOf, reviewAndPlace } from './desk';
-import { canEdit, exitKindKey } from '../../src/screens/trade/desk/order-kind';
-import { failureOf } from '../../src/screens/trade/desk/preview';
+import { canEdit, exitKindKey } from '../../src/features/trade/screen/desk/order-kind';
+import { failureOf } from '../../src/features/trade/screen/desk/preview';
 import { orderSchema, placeBody } from '../../src/features/trade/trade-api';
 import { fund, ledgerAvailable, newCustomer, until, type Customer } from './stack';
 
@@ -57,7 +57,6 @@ const restingBid = async (c: Customer, price: string) => {
   return book.ok ? book.data.bids.filter(([p]) => p === price).map(([, amount]) => amount) : [];
 };
 
-/** The order as the desk's open-orders table reads it, with what the table shows for its kind and whether it can be edited. */
 const openRow = async (c: Customer, id: string) => {
   const open = await c.trade.orders('open', SYMBOL);
   expect(open.ok, 'the open orders read').toBe(true);
@@ -83,7 +82,6 @@ describe('pro trader: OCO tab', () => {
     expect(order).toMatchObject({ side: 'sell', status: 'open', amount: '0.1', price: '131' });
     expect(await balance(seller.trade, BASE)).toMatchObject({ free: '0.9', used: '0.1' });
     expect(await restingAt(seller, '131')).toEqual(['0.1']);
-    // The table names it an OCO with its legs, and does not offer a plain-limit edit (a replace would drop the stop loss).
     const row = await openRow(seller, order.id);
     expect(row.exit).toEqual({ kind: 'oco', takeProfit: '131', stopLoss: '91', stopLossLimit: null });
     expect(exitKindKey(row.exit!.kind)).toBe('Order type oco');
@@ -106,7 +104,6 @@ describe('pro trader: OCO tab', () => {
     const exit = review.data.exitFees;
     expect(exit, 'the service priced the exit legs').toBeTruthy();
     if (!exit) return;
-    // A sell OCO's legs sell: the fee is a share of the quote value, in the quote asset, rounded up.
     const fee = (price: string, bps: number) => formatAmount(mulBps(mul(parseAmount(price), parseAmount('0.1'), 'floor'), bps, 'ceil'));
     expect(exit).toMatchObject({
       side: 'sell',
@@ -115,7 +112,6 @@ describe('pro trader: OCO tab', () => {
     });
     expect(exit.takeProfit.estimatedFee).toBe(fee('131', exit.takeProfit.feeBps));
     expect(exit.stopLoss.estimatedFee).toBe(fee('91', exit.stopLoss.feeBps));
-    // A plain order of the same shape is previewed without exit fees.
     const plain = await seller.trade.preview({ ...d, exit: undefined });
     expect(plain.ok && (plain.data.exitFees ?? null)).toBeNull();
   });
@@ -125,7 +121,6 @@ describe('pro trader: OCO tab', () => {
     await fund(trader.userId, QUOTE, '1000');
 
     const d = formDraft({ side: 'buy', type: 'oco', tif: 'GTC', price: '90', stopPrice: '120', stopLimit: '121', amount: '0.1' });
-    // The hold is sized at the worse leg, the stop-loss limit, so the draft is a limit buy at that price.
     expect(d).toMatchObject({
       side: 'buy',
       type: 'limit',
@@ -147,11 +142,9 @@ describe('pro trader: OCO tab', () => {
 
   it('buy side: the form refuses prices out of the engine order before anything is sent', () => {
     const base = { side: 'buy', type: 'oco', tif: 'GTC', amount: '0.1' } as const;
-    // take-profit must sit below the stop trigger, and the stop-loss limit at or above it
     expect(() => formDraft({ ...base, price: '120', stopPrice: '120', stopLimit: '121' })).toThrow('exitOrderBuy');
     expect(() => formDraft({ ...base, price: '90', stopPrice: '120', stopLimit: '119' })).toThrow('stopLimitBelowTrigger');
     expect(() => formDraft({ ...base, price: '90', stopPrice: '120' })).toThrow('stopLimitEmpty');
-    // a stop limit equal to its trigger is allowed
     expect(formDraft({ ...base, price: '90', stopPrice: '120', stopLimit: '120' })).toMatchObject({ price: '120' });
   });
 
@@ -208,11 +201,9 @@ describe('pro trader: Bracket tab', () => {
       return open.ok ? open.data.find((o) => o.side === 'sell' && o.price === '140') : undefined;
     });
     expect(exit.clientOrderId).toMatch(/^bracket:.+:exit$/);
-    // Not a plain limit sell: the table shows it as a bracket exit with its legs, and it cannot be edited.
     expect(exit.exit).toMatchObject({ kind: 'bracket_exit', takeProfit: '140', stopLoss: '95' });
     expect(exitKindKey(exit.exit!.kind)).toBe('Order type bracket exit');
     expect(canEdit(exit)).toBe(false);
-    // One base hold behind the exit pair: exactly what the buyer received, never more than was filled.
     const held = (await balance(buyer.trade, BASE)).used;
     expect(held).toBe(exit.amount);
     expect(Number(exit.amount)).toBeGreaterThan(0);

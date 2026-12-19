@@ -34,29 +34,16 @@ import {
   type WalletSessionSetting,
 } from './session.js';
 
-/**
- * `walletSession.*` and `addressBook.*` (D-portfolio-wallet-03). Public like the rest of this plane (no INTAFACED login,
- * the jurisdiction matrix still runs), because the proof of ownership is the wallet's own signature: every
- * `addressBook.*` procedure first turns the session token into the owning address and passes only that address on.
- *
- * Every procedure is a mutation, reads included, so the session token travels in a POST body and never in a GET URL
- * that access logs keep.
- */
 export interface AddressBookDeps {
-  /** Read per call: the chain the service is configured for. */
   chainId: () => number;
   store: AddressBookStore;
-  /** Null while the secret, the lifetime or the origins are blank (`protocol.wallet_session_unset`). */
   session: () => WalletSessionSetting | null;
-  /** `PROTOCOL_ADDRESS_BOOK_MAX_CONTACTS`; undefined refuses `protocol.address_book_max_contacts_unset`. */
   maxContacts: () => number | undefined;
-  /** `PROTOCOL_WALLET_GROUPS_MAX`; undefined refuses `protocol.wallet_groups_max_unset`. */
   maxGroups: () => number | undefined;
   now?: () => Date;
 }
 
-/** The refusal's code leads the message, as the launch refusals do, so the page can read it. */
-export function addressBookTrpcError(err: unknown): TRPCError {
+function addressBookTrpcError(err: unknown): TRPCError {
   if (err instanceof TRPCError) return err;
   if (err instanceof WalletSessionRefusedError) {
     const code =
@@ -125,7 +112,6 @@ export function createWalletSessionRouter(deps: AddressBookDeps) {
 
 export function createAddressBookRouter(deps: AddressBookDeps) {
   const now = deps.now ?? (() => new Date());
-  /** The only way a procedure below learns whose book it is. */
   const owner = (session: string) => walletSessionOwner(deps.session(), deps.chainId(), session, now());
   const guarded = async <T>(work: () => Promise<T>): Promise<T> => {
     try {
@@ -166,7 +152,6 @@ export function createAddressBookRouter(deps: AddressBookDeps) {
   });
 }
 
-/** An address book that is not wired refuses `protocol.wallet_session_unset` before it reaches a store. */
 export const unwiredAddressBookStore: AddressBookStore = {
   contacts: async () => [],
   groups: async () => [],

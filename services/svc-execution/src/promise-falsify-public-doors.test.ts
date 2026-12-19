@@ -1,15 +1,4 @@
-/**
- * Unit card (D32):
- * Promise: OMS execute + EMS journal refuse invent through mounted Fastify+tRPC
- *   public doors (OMS execute HMAC as svc-execution; EMS reads edge-signed) — not createCaller-only guards.
- * Break: execute could pretend success without venue submit; ems.get/list could
- *   return empty acks when the journal store is unwired.
- * Done bar:
- *   · execution.oms.execute without the EMS journal → ok:false / ems_store_unwired.
- *   · execution.oms.ems.get + list without EMS store → PRECONDITION_FAILED.
- * Class: N (honesty). Leverage: createExecutionRouter + Fastify TRPC mount.
- */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
@@ -18,8 +7,15 @@ import { SealedHouseTenantRegistry } from '@intafaced/execution-house-tenant';
 import { latencyGradeWire } from './oms-plan.js';
 import { createExecutionRouter } from './router.js';
 
-// This file proves the blank-list refusal. Since OWNER 258 (1) a dev or test process with no env list screens with
-// the owner's unsigned rows (packages/config screening.ts), so the file keeps them out to stay on the blank list.
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
 
 const EDGE_SECRET = 'execution-promise-falsify-public-doors-edge-secret-32';
@@ -40,7 +36,7 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     scopes: ['admin:read', 'admin:write'],
     tier: 'none',
     mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date(TEST_NOW_MS + 60_000),
     ...overrides,
   } as Principal;
 }

@@ -1,5 +1,5 @@
 import type http from 'node:http';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } from 'vitest';
 import { keccak256, toHex, type TypedDataDefinition } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -17,11 +17,14 @@ import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryVenueAlgoStore } from './venue-algo-store.js';
 import { VenueAlgoOrders, triggerReached, venueAlgoKey } from './venue-algo.js';
 import { TradeError } from '../spot/types.js';
-
-// J-cex-spot-15 #6 in svc-trade: a TWAP on the person's own venue account, run by our engine, against the TEST venue
-// simulator over HTTP. Each slice is an immediate-or-cancel order signed by the spot-order agent key the person approved;
-// the venue holds the funds; nothing here is posted. Every figure is TEST. Each test lists a TEST spot market of its own,
-// so its book and its last trade are only what the test puts there.
+const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(TEST_NOW_MS);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-11111111a156';
@@ -32,7 +35,7 @@ const person = {
   scopes: ['trade:read', 'trade:write'],
   tier: 'basic',
   mfa: false,
-  expiresAt: new Date(Date.now() + 600_000),
+  expiresAt: new Date(TEST_NOW_MS + 600_000),
 } as Principal;
 const wallet = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue algo')));
 const owner = wallet.address.toLowerCase();
@@ -110,7 +113,6 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
 
   const seller = trader('seller');
   const buyer = trader('buyer');
-  /** One TEST print at `price`: the last trade a trigger here is judged on. */
   async function printAt(price: string) {
     await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('0.1'), price: a(price), timeInForce: 'GTC' });
     await outside(buyer, { symbol: SYM, side: 'buy', type: 'limit', amount: a('0.1'), price: a(price), timeInForce: 'IOC' });
@@ -152,10 +154,10 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
       slippageCapBps: 500,
       closeSlippageBps: 1000,
       spreadLimitBps: 5000,
-      now: () => new Date(),
+      now: () => new Date(TEST_NOW_MS),
     } as never);
     freeze = new MemoryFreezeRead();
-    clock = Date.now();
+    clock = TEST_NOW_MS;
     const now = () => new Date(clock);
     spot = new VenueSpotConditionals({
       door,
@@ -225,22 +227,18 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
       restsOn: 'engine',
       agentPermission: { agentAddress: (await spot.agent(person, owner)).agentAddress },
     });
-    // The same client algo id again is the same order; other terms under it are a conflict.
     expect((await algo.create(person, body, 'DE')).id).toBe(made.id);
     expect(await refusedWith(algo.create(person, { ...body, side: 'sell' }, 'DE'))).toEqual({ code: 'trade.client_order_id_conflict' });
     expect(store.rows.size).toBe(1);
 
-    // Amended: the quantity down, a larger one refused, the trigger moved while it waits.
     expect(await algo.amend(person, made.id, { totalQty: a('2') })).toMatchObject({ totalQty: '2', state: 'live', awaitingTrigger: true });
     expect(await refusedWith(algo.amend(person, made.id, { totalQty: a('4') }))).toEqual({ code: 'trade.amend_qty_up' });
     expect(await algo.amend(person, made.id, { triggerPrice: a('190') })).toMatchObject({ triggerPrice: '190', totalQty: '2' });
 
-    // The last trade stays under the trigger: a pass of our engine sends nothing.
     clock += 5 * MINUTE;
     expect(await algo.tick()).toEqual({ sent: 0 });
     expect(await algo.get(person, made.id)).toMatchObject({ awaitingTrigger: true, childrenEmitted: 0, state: 'live', status: 'active' });
 
-    // Cancelled; an amend after it is refused by state, and a second cancel changes nothing.
     expect(await algo.cancel(person, made.id)).toMatchObject({ status: 'cancelled', state: 'canceled', childrenEmitted: 0 });
     expect(await refusedWith(algo.amend(person, made.id, { totalQty: a('1') }))).toEqual({ code: 'trade.algo_bad_state' });
     expect(await algo.cancel(person, made.id)).toMatchObject({ status: 'cancelled' });
@@ -254,10 +252,8 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
     const made = await algo.create(person, twap({ triggerPrice: '105' }), 'DE');
     expect(await algo.tick()).toEqual({ sent: 0 });
     await printAt('105');
-    // Resting liquidity for the slices: an outside seller at 104.
     await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('5'), price: a('104'), timeInForce: 'GTC' });
     expect(await algo.tick()).toEqual({ sent: 1 });
-    // Not due again until its interval has passed.
     expect(await algo.tick()).toEqual({ sent: 0 });
     const row = [...store.rows.values()][0]!;
     const fills = await fillsOf((await spot.orderOf(row, venueAlgoKey(row, 0)))!.venueClientOrderId);
@@ -273,7 +269,6 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
       [1, '1', 'filled'],
       [2, '1', 'filled'],
     ]);
-    // Immediate-or-cancel: nothing of it rests on the venue account.
     expect(await openOrders()).toEqual([]);
   });
 
@@ -282,7 +277,6 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
     const made = await algo.create(person, twap({ totalQty: '1', durationMs: MINUTE }), 'DE');
     await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('5'), price: a('104'), timeInForce: 'GTC' });
     const row = [...store.rows.values()][0]!;
-    // The crash: the slice went to the venue, and the move past it was never stored.
     expect(
       (
         await spot.sendAsAgent(row, {
@@ -334,10 +328,8 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
       }
       return send(row, intent);
     };
-    // First pass claims slice 0 (`active` -> `sending`), then crashes before signing.
     expect(await algo.tick()).toEqual({ sent: 0 });
     expect(await algo.get(person, made.id)).toMatchObject({ status: 'sending', state: 'live', childrenEmitted: 0, filledQty: '0' });
-    // Next pass finishes the claimed slice once under its key, and returns the schedule to `active`.
     expect(await algo.tick()).toEqual({ sent: 1 });
     const after = await algo.get(person, made.id);
     expect(after).toMatchObject({ status: 'active', state: 'live', nextSliceIndex: 1, childrenEmitted: 1, filledQty: '1' });
@@ -351,7 +343,6 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
     const made = await algo.create(person, twap(), 'DE');
     const send = spot.sendAsAgent.bind(spot);
     spot.sendAsAgent = async (row, intent) => {
-      // Cancel arrives after slice 0 was claimed (`sending`), before the venue answers.
       expect(await refusedWith(algo.amend(person, made.id, { totalQty: a('2') }))).toEqual({ code: 'trade.algo_bad_state' });
       expect(await algo.cancel(person, made.id)).toMatchObject({ status: 'cancelling', state: 'canceled' });
       expect(await algo.cancel(person, made.id)).toMatchObject({ status: 'cancelling', state: 'canceled' });
@@ -365,7 +356,6 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
       childrenEmitted: 1,
       filledQty: '1',
     });
-    // Later passes send nothing more.
     clock += 5 * MINUTE;
     expect(await algo.tick()).toEqual({ sent: 0 });
     expect(await algo.get(person, made.id)).toMatchObject({ status: 'cancelled', childrenEmitted: 1, filledQty: '1' });
@@ -397,7 +387,6 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
     expect(await openOrders()).toEqual([]);
   });
 
-  /** An operator stops routing new orders to the test's market: our own door refuses every new order on it. */
   async function stopRouting() {
     expect(
       await listings.appendListing({
@@ -413,7 +402,7 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
         approverId: 'TEST fixture approval',
         executorId: 'TEST fixture',
         reason: 'TEST fixture routing stop',
-        recordedAt: new Date(),
+        recordedAt: new Date(TEST_NOW_MS),
       }),
     ).toBe('written');
   }
@@ -427,7 +416,6 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
     expect(failed).toMatchObject({ status: 'failed', state: 'order_failed', filledQty: '0', childrenEmitted: 0, nextSliceIndex: 1 });
     expect(failed.failure).toBe(`INTAFACED stopped routing new orders to ${SYM}`);
     expect(await openOrders()).toEqual([]);
-    // Final: later passes send nothing and leave it failed.
     clock += 5 * MINUTE;
     expect(await algo.tick()).toEqual({ sent: 0 });
     expect(await algo.get(person, made.id)).toMatchObject({ status: 'failed', childrenEmitted: 0 });
@@ -452,7 +440,7 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
     expect(await refusedWith(algo.create(person, twap({ kind: 'vwap' }), 'DE'))).toEqual({ code: 'trade.algo_kind_not_built' });
     expect(await refusedWith(algo.create(person, twap({ triggerPrice: '100' }), 'DE'))).toEqual({ code: 'trade.algo_invalid_schedule' });
     expect(await refusedWith(algo.create(person, twap({ limitPrice: '100000000' }), 'DE'))).toEqual({
-      code: 'trade.algo_insufficient_balance', // the first slice needs 100000000 TEST USDC: far over what this file's tests deposited
+      code: 'trade.algo_insufficient_balance',
     });
     expect(await refusedWith(algo.create(person, twap({ symbol: 'NOPE-USDC' }), 'DE'))).toEqual({ code: 'trade.market_not_found' });
     expect(await refusedWith(algo.amend(person, '00000000-0000-4000-8000-000000000000', { totalQty: a('1') }))).toEqual({

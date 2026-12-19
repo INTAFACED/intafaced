@@ -1,4 +1,3 @@
-// volt-room: /uc/promotion/points
 import { createContext, useContext, useState } from 'react';
 import { Button, EmptyState } from '@intafaced/ui/lit';
 import { OverviewTemplate } from '@intafaced/ui/lit/templates';
@@ -11,6 +10,8 @@ import { useApi, useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import type { ApiResult } from '../../shared/api';
 import { RecordTable } from '../../shared/record/record-parts';
+import { usePreferences } from '../../shared/preferences';
+import { stamp } from '../../shared/time';
 import { Failure, Loading } from './kit-parts';
 import { PromotionTabs } from './promotion-tabs';
 import { promotionsCopy } from './promotions-copy';
@@ -21,25 +22,14 @@ import {
   CAMPAIGNS_POINTS_REDEEM,
 } from '@intafaced/contracts/campaigns-points-procedures';
 
-/**
- * The points programme on /uc/promotion/points (CM-rewards-hub-04, J-campaigns-15 #1-#4): the wallet, members and
- * lifecycle, the expiry modes and pending points, the rewards catalogue and conversion, each in its full layout. Whether
- * INTAFACED runs a points programme whose points have value or convert to cash is an open owner question, so svc-campaigns
- * keeps no points and returns every number blank: a blank reads "Not kept" or "Not set", never a figure. Convert and
- * Redeem are real presses; svc-campaigns refuses each with `owner.decision` before reading or storing anything, and the
- * refusal names the question. After a press the page reads the programme again rather than trusting what it showed.
- */
-
 type Refused = Extract<ApiResult<unknown>, { ok: false }>;
 type T = ReturnType<typeof pointsProgrammeCopy.useCopy>['t'];
 
-/** Each press's last refusal, kept above the read so it stays on screen while the programme is read again. */
 const Refusals = createContext<{ of: Record<string, Refused>; set: (id: string, refused: Refused | null) => void }>({
   of: {},
   set: () => {},
 });
 
-/** /uc/promotion/points: the promotions page's points tab. */
 export function PromotionPoints() {
   const { userId } = useSession();
   const { t, Copy } = promotionsCopy.useCopy();
@@ -107,6 +97,7 @@ const shown = (value: string | number | null, blank: string) => (value === null 
 
 function Layout({ data, reread }: { data: Programme; reread: () => void }) {
   const { t } = pointsProgrammeCopy.useCopy();
+  const { timeZone } = usePreferences();
   const question = data.blocker?.question ?? null;
   return (
     <>
@@ -196,7 +187,7 @@ function Layout({ data, reread }: { data: Programme; reread: () => void }) {
             {data.pending.map((p) => (
               <tr key={p.id} data-testid="points-pending-row">
                 <td lang="zxx">{p.points}</td>
-                <td>{new Date(p.availableAt).toISOString().slice(0, 16).replace('T', ' ')} UTC</td>
+                <td>{stamp(p.availableAt, timeZone)}</td>
               </tr>
             ))}
           </RecordTable>
@@ -297,7 +288,6 @@ function Press({
     const result = await send(api);
     setBusy(false);
     refusals.set(testId, result.ok ? null : result);
-    // Whatever the answer, or none, the page reads what is stored again; a press is never repeated on its own.
     reread();
   };
   return (

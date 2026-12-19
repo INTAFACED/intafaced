@@ -191,13 +191,24 @@ test.describe.serial('J-ops-console-07 reconcile the books', () => {
     const form = section.getByTestId('rc-form-update');
     await setPolicy(form, { tolerance: '' });
     await form.getByLabel(/^Why/).fill(`LOCAL TEST J-ops-console-07 activate ${tag}`);
-    await form.getByRole('button', { name: 'Save changes' }).click();
+    await form.getByRole('button', { name: 'Save changes', exact: true }).click();
     await expect(form.getByTestId('rc-save-refused')).toContainText('ops.control_policy_unset');
     await section.getByRole('button', { name: 'Refresh' }).click();
     await expect(row(section, state.thresholdId).getByTestId('rc-state')).toHaveText('Draft');
     await expect(form.getByTestId('rc-save-refused')).toContainText('ops.control_policy_unset');
     await stepPicture(a);
   });
+
+  // Selection starts its own authorized read. Finish it for this exact draft before issuing the single activation.
+  async function chooseUnevaluatedDraft(section, id) {
+    await choose(section, id);
+    await expect(row(section, id).getByTestId('rc-state')).toHaveText('Draft');
+    const runs = section.getByTestId('rc-runs');
+    await expect(runs).toHaveAttribute('data-control-id', id);
+    await expect(runs.getByTestId('rc-runs-count').or(runs.getByTestId('rc-runs-refused'))).toBeVisible({ timeout: 30_000 });
+    await expect(runs.getByTestId('rc-runs-refused')).toHaveCount(0);
+    expect(await evaluationsOf(section)).toEqual({ total: 0, ids: [] });
+  }
 
   test('J-ops-console-07 #2 schedule (UTC), severity, tolerance and a dynamic account set: active, and built-ins cannot change', async ({
     browser,
@@ -207,11 +218,11 @@ test.describe.serial('J-ops-console-07 reconcile the books', () => {
     if (!state.thresholdId || !state.venueControlId || !state.venue1) throw new Error('step #1 left no controls');
     const { a } = await founders(browser);
     const section = await openLedger(a);
-    await choose(section, state.thresholdId);
+    await chooseUnevaluatedDraft(section, state.thresholdId);
     const form = section.getByTestId('rc-form-update');
     await setPolicy(form, { tolerance: '0' });
     await form.getByLabel(/^Why/).fill(`LOCAL TEST J-ops-console-07 activate ${tag}`);
-    await form.getByRole('button', { name: 'Save changes' }).click();
+    await form.getByRole('button', { name: 'Save changes', exact: true }).click();
     await expect(form.getByTestId('rc-saved')).toContainText('is active', { timeout: 30_000 });
     const active = row(section, state.thresholdId);
     await expect(active.getByTestId('rc-state')).toHaveText('Active');
@@ -221,7 +232,7 @@ test.describe.serial('J-ops-console-07 reconcile the books', () => {
 
     // Activate the venue-report control from #1 with the same UTC schedule, severity and tolerance, then run it and
     // verify the console's evidence equals the TEST venue's own loopback report.
-    await choose(section, state.venueControlId);
+    await chooseUnevaluatedDraft(section, state.venueControlId);
     const venueForm = section.getByTestId('rc-form-update');
     await setPolicy(venueForm, { tolerance: '0' });
     await venueForm.getByLabel(/^Why/).fill(`LOCAL TEST J-ops-console-07 activate venue ${tag}`);
@@ -968,7 +979,9 @@ test.describe.serial('J-ops-console-07 reconcile the books', () => {
     stepPicture,
   }) => {
     test.setTimeout(600_000);
-    if (!state.pairId || !state.pairVenue || !state.thresholdId) throw new Error('steps #1 and #7 left no controls');
+    if (!state.pairId || !state.pairVenue || !state.thresholdId || !state.venueControlId) {
+      throw new Error('steps #1 and #7 left no controls');
+    }
     const { a, b } = await founders(browser);
     try {
       const reported8 = await ownReportRecord('venue', state.pairVenue, new Date().toISOString());
@@ -1037,6 +1050,17 @@ test.describe.serial('J-ops-console-07 reconcile the books', () => {
       }
       expect(quiet, 'the newest period, with no open alert, is among them').toBeGreaterThan(0);
       await expect(passing.first().locator('td').nth(5)).toHaveText('Green');
+      // The threshold control's quiet period can hold an alert a later passing run resolved. Step #2's venue-report control
+      // passed once and was never run again, so its period never held an alert: it is listed, and it is green.
+      const clean = room.locator(`[data-testid="period-row"][data-control-id="${state.venueControlId}"]`);
+      expect(await clean.count(), 'the period that never held an alert is listed').toBeGreaterThan(0);
+      for (const p of await clean.all()) {
+        await expect(p).toHaveAttribute('data-status', 'PASS');
+        await expect(p.locator('td').nth(3)).toHaveText('0');
+        await expect(p.locator('td').nth(4)).toHaveText('0');
+        await expect(p).toHaveAttribute('data-green', 'true');
+        await expect(p.locator('td').nth(5)).toHaveText('Green');
+      }
 
       // Snooze for an hour, then the same failure again: the alert counts it, its notice is "snoozed" and none is sent.
       const snoozing = await openAlert(a, usdt.id);

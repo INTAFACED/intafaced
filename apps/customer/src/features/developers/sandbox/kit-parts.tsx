@@ -1,7 +1,3 @@
-/**
- * The sandbox rooms' shared parts on the Volt kit: a failed read or write, and data on its way. They say exactly what
- * the old kit's `Failure` and `Loading` (shared/ui.tsx) say, with the same roles and test id, drawn only from the kit.
- */
 import type { ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Skeleton } from '@intafaced/ui/lit/templates';
@@ -13,7 +9,6 @@ import { refusalCopy } from '../../../data/refusals';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** A call that did not succeed, in the person's words, with a way to try again when a second attempt can help. */
 export function Failure({ result, retry }: { result: Refusal; retry?: () => void }) {
   const { Copy, languageFor, requestedLocale } = uiCopy.useCopy();
   if (isVerifyFirst(result)) return <VerifyFirstNote code={result.code} />;
@@ -24,7 +19,6 @@ export function Failure({ result, retry }: { result: Refusal; retry?: () => void
       </Button>
     ) : null;
   if (isServiceNotConnected(result.code)) {
-    // The gateway's own text is never shown for this answer: say plainly that the service is not connected here.
     return (
       <div data-testid="failure" className="lt-refusal" role="status">
         <h3 className="lt-refusal-title">
@@ -38,9 +32,7 @@ export function Failure({ result, retry }: { result: Refusal; retry?: () => void
   }
   const rawCode = RAW_CODE.test(result.message.trim()) ? result.message.trim() : result.code ? embeddedKey(result.message) : undefined;
   if (rawCode && !result.messageCopy) {
-    // Customers never read a raw code: the same plain sentences the other rooms use for typed refusals.
     const words = refusalCopy(result.code ?? rawCode);
-    // A write that may have gone through is never called refused or unchanged; the code only gives the support reference.
     const uncertain = result.reason === 'uncertain';
     return (
       <div data-testid="failure" className="lt-refusal" role={uncertain ? 'alert' : 'status'}>
@@ -75,7 +67,6 @@ export function Failure({ result, retry }: { result: Refusal; retry?: () => void
   );
 }
 
-/** Data on its way: the kit's still shape, and the words a screen reader hears. */
 export function Loading({ label }: { label?: ReactNode }) {
   const { Copy } = uiCopy.useCopy();
   return (

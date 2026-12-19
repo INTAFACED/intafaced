@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { urlForLog } from './env.js';
 
-// Stand-in credentials only; none of these is a real host or key.
 describe('urlForLog keeps scheme and host, and drops every credential-bearing part', () => {
   it('drops userinfo, path and query', () => {
     const out = urlForLog('nats://user:dummy@bus.test:4222/x?token=TEST-TOKEN-55');

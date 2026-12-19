@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-/** Words for how the hosted checkout looks (J-merchant-04 step 1). Plain English: what happened, why, what to do next. */
 const en = {
   title: 'How your checkout looks',
   purpose: 'Your logo and brand colour on the page your customers pay on, for every payment link.',
@@ -24,10 +23,10 @@ const en = {
   previewTitle: 'Preview',
   previewLabel: 'Checkout preview',
   previewEyebrow: 'Payment request',
-  previewItem: 'TEST item',
-  previewAmount: 'TEST 25 USDC',
+  previewItem: 'Sample item',
+  previewAmount: '25 USDC (sample)',
   previewButton: 'Continue',
-  previewNote: 'An example with TEST figures. Your customers see your real product and amount.',
+  previewNote: 'An example with sample figures. Your customers see your real product and amount.',
   save: 'Save look',
   saving: 'Saving…',
   saved: 'Saved. Your payment links now show this look.',
@@ -42,5 +41,4 @@ const en = {
 } as const;
 
 export const lookCopy = defineCopy('pay.portal.checkoutLook', en);
-/** The wording as written, for the copy lint. */
 export const lookMessages: Record<string, string> = en;

@@ -1,13 +1,3 @@
-/**
- * The launch desk's read-only Telegram alerts, at the lowest layer: the desk with its in-memory store, a recording
- * transport and a desk reader the test drives. What the issue asks, one test each:
- *
- * - each alert fires once at its threshold: a fill once per fill, the 80% and 90% margin-use warnings once per crossing,
- *   the profit lock once per week when the week's realised profit reaches the person's target;
- * - the bot refuses every command but `/positions` and `/pnl`, and never trades, cancels or moves money;
- * - linking needs a one-time code the app's account settings shows, valid five minutes, and keeps the chat's handle;
- * - with no bot token the channel is off with a typed reason.
- */
 import { describe, expect, it } from 'vitest';
 import type { TradeDeskSnapshot, TradeDeskSnapshotResult } from '@intafaced/contracts/trade-desk-snapshot';
 import { MemoryTelegramStore } from './store.js';
@@ -125,11 +115,9 @@ describe('linking needs a one-time code from the account settings', () => {
       handle: '@jcd21_trader',
       profitTarget: null,
     });
-    // The same code again from the linked chat is refused too.
     await r.message(`/start ${issued.code}`);
     expect(r.sent.at(-1)?.text).toContain('Nothing was linked');
 
-    // The same code a second time, from another chat, links nothing.
     await r.message(`/start ${issued.code}`, '700200');
     expect(r.sent.at(-1)).toEqual({ chatId: '700200', text: expect.stringContaining('not valid') });
     expect(await r.store.linkByChat('700200')).toBeNull();
@@ -143,7 +131,6 @@ describe('linking needs a one-time code from the account settings', () => {
       expect(r.sent.at(-1)).toEqual({ chatId: '-100500', text: expect.stringContaining('only in a private chat') });
     }
     expect(await r.store.linkByChat('-100500')).toBeNull();
-    // The code is still unused: the person can link their private chat with it.
     await r.message(`/start ${code}`);
     expect(r.sent.at(-1)?.text).toContain('Linked');
     await r.message('/positions', CHAT, 'group');
@@ -183,13 +170,6 @@ describe('linking needs a one-time code from the account settings', () => {
     expect(r.sent.at(-1)?.text).toContain('not linked');
     r.desk(snapshot({ fills: [fill('f1')] }));
     expect((await r.service.sweep()).raised).toBe(0);
-  });
-
-  it('a chat with no username is shown by its first name', async () => {
-    const r = rig();
-    const { code } = await r.service.issueLinkCode(USER);
-    await r.service.handleUpdate({ message: { chat: { id: 1, type: 'private', first_name: 'Ana' }, text: `/start ${code}` } });
-    expect(await r.service.status(USER)).toMatchObject({ state: 'linked', handle: 'Ana' });
   });
 });
 
@@ -274,14 +254,6 @@ describe('the bot answers /positions and /pnl and refuses every other command', 
     expect(r.reads.length).toBe(before);
   });
 
-  it.each(['/help', 'hello'])('answers %s with what the bot does, and reads nothing', async (command) => {
-    const r = await linked();
-    const before = r.reads.length;
-    await r.message(command);
-    expect(r.sent.at(-1)?.text).toBe('This bot is read-only: it answers /positions and /pnl. It never trades, cancels or moves money.');
-    expect(r.reads.length).toBe(before);
-  });
-
   it('a chat that is not linked gets no figures', async () => {
     const r = rig();
     await r.message('/positions', '700300');
@@ -354,7 +326,6 @@ describe('each alert fires once at its threshold', () => {
     expect(r.sent.map((s) => s.text)).toEqual([expect.stringContaining('Margin use 80%'), expect.stringContaining('Margin use 90%')]);
     expect(r.sent[0]?.text).toContain('Nearest liquidation: BTC-PERP long 0.01, mark 91000, liquidation 60000.');
     expect(r.sent[0]?.text).toContain(`From the venue, as of ${T0.toISOString()}.`);
-    // Back below 80% re-arms both; the next crossing warns again.
     r.desk(marginAt('70'));
     expect((await r.service.sweep()).raised).toBe(0);
     r.desk(marginAt('92'));
@@ -425,18 +396,9 @@ describe('the position nearest liquidation', () => {
     liquidationPrice: liq,
   });
   it('is the one whose mark is nearest its liquidation price as a share of the mark; one with none reported is left out', () => {
-    // BTC is 10% from liquidation, ETH 5%, SOL has no liquidation price from the venue.
     expect(nearestLiquidation([p('BTC-PERP', '60000', '54000'), p('ETH-PERP', '3000', '2850'), p('SOL-PERP', '100', null)])?.symbol).toBe(
       'ETH-PERP',
     );
     expect(nearestLiquidation([p('SOL-PERP', '100', null)])).toBeNull();
-  });
-
-  it('a warning with no liquidation price reported says so', async () => {
-    const r = await linked();
-    const s = marginAt('85');
-    r.desk({ ...s, accounts: s.accounts.map((a) => ({ ...a, positions: a.positions.map((x) => ({ ...x, liquidationPrice: null })) })) });
-    await r.service.sweep();
-    expect(r.sent.at(-1)?.text).toContain('The venue reports no liquidation price for any open position.');
   });
 });

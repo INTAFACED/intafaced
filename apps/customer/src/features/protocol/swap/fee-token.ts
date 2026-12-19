@@ -7,11 +7,6 @@ import {
   type ProtocolSwapToken,
 } from '@intafaced/contracts/protocol-swap';
 
-/**
- * Who pays a swap's network fee, and in what (RC-dex-protocol-02): the network's own currency from the person's wallet,
- * or a token they hold, priced by the fee relay from its oracle plus its published markup. A token the relay refuses
- * (off its allowlist, a stale or missing oracle mark, or no relay on this network) puts the choice back on native.
- */
 export const NATIVE = 'native';
 
 export type TokenFee =
@@ -21,7 +16,6 @@ export type TokenFee =
 
 export type PayInRefusal = 'not_allowlisted' | 'oracle_stale' | 'oracle_unread' | 'relay_unset' | 'unread';
 
-/** Why a token cannot pay the fee, from the service's refusal code; anything unnamed reads as "could not be read". */
 export function payInRefusal(code: string | undefined): PayInRefusal {
   if (code === FEE_TOKEN_NOT_ALLOWLISTED) return 'not_allowlisted';
   if (code === FEE_TOKEN_ORACLE_STALE) return 'oracle_stale';
@@ -30,7 +24,6 @@ export function payInRefusal(code: string | undefined): PayInRefusal {
   return 'unread';
 }
 
-/** The tokens offered to pay the fee: every token the pools trade and every token the relay lists, once each. */
 export function payInTokens(pairTokens: readonly ProtocolSwapToken[], relayTokens: readonly ProtocolSwapToken[]): ProtocolSwapToken[] {
   const seen = new Set<string>();
   return [...pairTokens, ...relayTokens].filter((token) => {
@@ -41,13 +34,8 @@ export function payInTokens(pairTokens: readonly ProtocolSwapToken[], relayToken
   });
 }
 
-/** keccak256("FeeCharged(address,address,address,uint256,uint256,uint16,uint256)"): the fee relay's charge event. */
-export const FEE_CHARGED_TOPIC = '0x18d3fa3126c9b3ea120bc9a6df860b3edf1b12d4b2abdc8778eb9a7773084df0';
+const FEE_CHARGED_TOPIC = '0x18d3fa3126c9b3ea120bc9a6df860b3edf1b12d4b2abdc8778eb9a7773084df0';
 
-/**
- * What the fee relay actually charged `owner` in a mined swap, from its FeeCharged event (the last of its four data
- * words), or null when the receipt has none. The contract may take less than the signed most; this is what was taken.
- */
 export function chargedIn(
   logs: ReadonlyArray<{ address: string; topics: readonly string[]; data: string }>,
   relay: string,

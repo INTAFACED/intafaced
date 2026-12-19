@@ -1,7 +1,3 @@
-/**
- * The security step-up guard against Postgres: a real begin and complete mint the approval, and the
- * guard spends it once for exactly this action and these field values.
- */
 import { randomBytes } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -113,7 +109,6 @@ if (!(await postgresAvailable(URL))) {
     return { session, secret, recoveryCodes, principal };
   }
 
-  /** Runs the real ceremony and returns the approval id. */
   async function mint(
     user: Awaited<ReturnType<typeof newUser>>,
     scope: SamePersonActionType,
@@ -176,7 +171,6 @@ if (!(await postgresAvailable(URL))) {
       await expect(guard.require(user.principal, REMOVE, { credentialId: 'cred-1' }, approvalId)).rejects.toMatchObject({
         code: 'identity.step_up_target',
       });
-      // None of the refusals spent it.
       await expect(guard.require(user.principal, REMOVE, removeFields, approvalId)).resolves.toBeUndefined();
     });
 
@@ -311,7 +305,6 @@ if (!(await postgresAvailable(URL))) {
       await expect(guard.assertHeld({ ...user.principal, kid: 'key-1' }, REMOVE, removeFields, approvalId)).rejects.toMatchObject({
         code: 'identity.delegated_refused',
       });
-      // None of those spent it.
       await expect(guard.require(user.principal, REMOVE, removeFields, approvalId)).resolves.toBeUndefined();
     });
 
@@ -344,10 +337,8 @@ if (!(await postgresAvailable(URL))) {
     it('a session that signed in without its second factor starts with its unspent confirmation, which the confirm then spends', async () => {
       const user = await newUser();
       const caller = lifecycleApi.createCaller(await ctxOf(user.session.accessToken));
-      // No confirmation: refused by the typed step-up code, so the page offers "Confirm it is you".
       expect(await codeOf(caller.totpManage.replaceStart())).toBe('identity.step_up_required');
       const approvalId = await mintReplace(user, 'req-replace');
-      // A confirmation for another request does not start this one.
       expect(await codeOf(caller.totpManage.replaceStart({ clientRequestId: 'req-other', stepUpApprovalId: approvalId }))).toBe(
         'identity.step_up_target',
       );
@@ -361,7 +352,6 @@ if (!(await postgresAvailable(URL))) {
         stepUpApprovalId: approvalId,
       });
       expect(done.replaced).toBe(true);
-      // Spent by the confirm: it cannot start another replace.
       expect(await codeOf(caller.totpManage.replaceStart({ clientRequestId: 'req-replace', stepUpApprovalId: approvalId }))).toBe(
         'identity.step_up_used',
       );

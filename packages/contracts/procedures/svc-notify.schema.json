@@ -658,8 +658,8 @@
                         "symbol": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 64,
-                          "pattern": "^[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
+                          "maxLength": 80,
+                          "pattern": "^(?:[a-z0-9]{1,15}:)?[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
                         }
                       },
                       "required": ["kind", "symbol"],
@@ -1176,8 +1176,8 @@
                           "symbol": {
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 64,
-                            "pattern": "^[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
+                            "maxLength": 80,
+                            "pattern": "^(?:[a-z0-9]{1,15}:)?[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
                           }
                         },
                         "required": ["kind", "symbol"],
@@ -1735,8 +1735,8 @@
                       "symbol": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 64,
-                        "pattern": "^[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
+                        "maxLength": 80,
+                        "pattern": "^(?:[a-z0-9]{1,15}:)?[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
                       }
                     },
                     "required": ["kind", "symbol"]
@@ -2051,8 +2051,8 @@
                       "symbol": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 64,
-                        "pattern": "^[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
+                        "maxLength": 80,
+                        "pattern": "^(?:[a-z0-9]{1,15}:)?[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
                       }
                     },
                     "required": ["kind", "symbol"],
@@ -2234,6 +2234,17 @@
           }
         },
         {
+          "verdict": "accept",
+          "input": {
+            "market": {
+              "kind": "venue",
+              "symbol": "xyz:GOLD-PERP"
+            },
+            "direction": "above",
+            "targetPrice": "5000"
+          }
+        },
+        {
           "verdict": "refuse",
           "input": 42
         }
@@ -2381,8 +2392,8 @@
                         "symbol": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 64,
-                          "pattern": "^[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
+                          "maxLength": 80,
+                          "pattern": "^(?:[a-z0-9]{1,15}:)?[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
                         }
                       },
                       "required": ["kind", "symbol"],
@@ -2693,8 +2704,8 @@
                         "symbol": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 64,
-                          "pattern": "^[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
+                          "maxLength": 80,
+                          "pattern": "^(?:[a-z0-9]{1,15}:)?[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
                         }
                       },
                       "required": ["kind", "symbol"],
@@ -3518,8 +3529,8 @@
                           "symbol": {
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 64,
-                            "pattern": "^[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
+                            "maxLength": 80,
+                            "pattern": "^(?:[a-z0-9]{1,15}:)?[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
                           }
                         },
                         "required": ["kind", "symbol"],
@@ -6426,8 +6437,8 @@
                       "symbol": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 64,
-                        "pattern": "^[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
+                        "maxLength": 80,
+                        "pattern": "^(?:[a-z0-9]{1,15}:)?[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
                       }
                     },
                     "required": ["kind", "symbol"],
@@ -7551,8 +7562,8 @@
                       "symbol": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 64,
-                        "pattern": "^[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
+                        "maxLength": 80,
+                        "pattern": "^(?:[a-z0-9]{1,15}:)?[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
                       }
                     },
                     "required": ["kind", "symbol"],

@@ -26,7 +26,6 @@ const PROPOSAL = {
   created_at: OPENS_AT,
 };
 
-/** Pots on the ledger: A 1000, B 500. The table's active rows and the ballot's snapshot are what each test claims. */
 async function closeWith(opts: {
   active: Array<{ id: string; user_id: string; amount: string }>;
   eligible: string;
@@ -85,17 +84,14 @@ describe('token.closeProposal eligible is ledger-backed', () => {
   });
 
   it('reads the quorum bar from the ballot snapshot, not from a sum of the live rows', async () => {
-    // Live pots total 1500; the snapshot says 10000, so 10% quorum needs 1000 voted. 900 misses it.
     const missed = await closeWith({ active: AGREEING, eligible: '10000', votes: [{ choice: 'for', weight: '900', n: '1' }] });
     await expect(missed.close()).resolves.toMatchObject({ status: 'rejected' });
     expect(missed.updates).toEqual(['rejected']);
 
-    // The same ballot with 1000 voted meets the snapshot's bar.
     const met = await closeWith({ active: AGREEING, eligible: '10000', votes: [{ choice: 'for', weight: '1000', n: '1' }] });
     await expect(met.close()).resolves.toMatchObject({ status: 'passed' });
     expect(met.updates).toEqual(['passed']);
 
-    // It checks every active claim (all users), not only voters, against its pot.
     const read = met.queries.find((q) => q.text.includes('FROM token.stakes'));
     expect(read?.text).toMatch(/SELECT id, user_id, amount/);
     expect(read?.text).toMatch(/status = 'active'/);

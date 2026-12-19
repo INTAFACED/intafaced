@@ -211,13 +211,21 @@ test(`${J} #1 reads the stream endpoints and the protocol choice guide: public, 
   const hosts = (name) => row(name).getByRole('listitem');
 
   // Public, private and business, each with a primary host and a failover: a set host in code, else "host not set".
+  // Each host is the one svc-trade publishes for that endpoint and role, read through the edge as the page reads it.
+  const read = await page.request.get('/api/trade/developer-portal/stream-hosts');
+  expect(read.status(), await read.text()).toBe(200);
+  const { endpoints: published } = await read.json();
   for (const name of ['public', 'private', 'business']) {
     await expect(row(name), `the ${name} endpoint`).toHaveCount(1, UNBUILT);
     await expect(hosts(name).and(page.locator('[data-role="primary"]'))).toHaveCount(1);
     await expect(hosts(name).and(page.locator('[data-role="failover"]'))).toHaveCount(1);
     for (const item of await hosts(name).all()) {
-      if ((await item.getAttribute('data-host-state')) === 'set') await expect(item.getByRole('code')).toHaveText(/^wss:\/\/\S+$/);
-      else {
+      const role = await item.getAttribute('data-role');
+      const host = published.find((entry) => entry.endpoint === name && entry.role === role)?.host?.trim();
+      if (host) {
+        await expect(item, `the ${name} ${role} host is the published one`).toHaveAttribute('data-host-state', 'set');
+        await expect(item.getByRole('code')).toHaveText(`wss://${host}`);
+      } else {
         await expect(item).toHaveAttribute('data-host-state', 'unset');
         await expect(item).toContainText('host not set');
         await expect(item.getByRole('code')).toHaveCount(0);

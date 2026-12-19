@@ -1,16 +1,3 @@
-//! Certificate designs and the issued-certificates list (`certs/designs.ts`, `designs-router.ts`, AC-certificates-03).
-//!
-//! A design is saved as numbered revisions, each with who saved it and why; nothing is overwritten. Staff send the
-//! revision they read: a save whose content is already the newest revision answers it and writes nothing, and a save
-//! over an older one refuses `academy.cert_design_stale`. Activation refuses a revision with no signatory or a blank
-//! disclaimer (the wording is the owner's, never filled in here). Every issued certificate keeps the revision it was
-//! issued under. The issued list counts every certificate and shows the newest rows up to the owner's
-//! `ACADEMY_CERT_ISSUED_ROWS`; an export stores the whole list as a CSV snapshot with its SHA-256 and refuses rather
-//! than cut. A certificate carries no value: no money moves here.
-//!
-//! Refusals travel as `defineRefusals('CertDesignError')` sends them: the code's status, `<code>: <message>`, the code
-//! as the cause. Anything else (a database failure) passes the family's guard as it is: a 500 with its own message.
-
 use postgres::{GenericClient, IsolationLevel};
 use sha2::{Digest, Sha256};
 
@@ -23,7 +10,6 @@ use super::sql::{self, cell, exec, iso, lock, ms, q};
 use crate::db::{self, Store};
 use crate::errors::Refusal;
 
-/// `certDesignRefusals`' statuses.
 fn status_of(code: &str) -> &'static str {
     match code {
         "academy.cert_not_found" | "academy.cert_design_not_found" | "academy.report_not_found" => {
@@ -34,7 +20,6 @@ fn status_of(code: &str) -> &'static str {
     }
 }
 
-/// `refuse(code, message)` through the family's guard.
 pub fn refuse(code: &str, message: &str) -> Refusal {
     Refusal::Trpc(TrpcError::caused(
         status_of(code),
@@ -43,7 +28,6 @@ pub fn refuse(code: &str, message: &str) -> Refusal {
     ))
 }
 
-/// The family's guard: its own refusals as they are, anything else as tRPC meets it unguarded.
 pub fn guard<T>(r: Result<T, Refusal>) -> Result<T, Refusal> {
     r.map_err(|e| match e {
         Refusal::Trpc(t) => Refusal::Trpc(t),
@@ -51,7 +35,6 @@ pub fn guard<T>(r: Result<T, Refusal>) -> Result<T, Refusal> {
     })
 }
 
-/// `requireSetting(value, refusals, 'academy.report_limit_unset')`.
 fn report_limit(issued_rows: Option<i64>) -> Result<i64, Refusal> {
     issued_rows.ok_or_else(|| {
         refuse(
@@ -61,7 +44,6 @@ fn report_limit(issued_rows: Option<i64>) -> Result<i64, Refusal> {
     })
 }
 
-/// `AcademyCertDesignContent`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Content {
     pub title: String,
@@ -92,7 +74,6 @@ impl Content {
         )
     }
 
-    /// The content's fields in the schema's order.
     pub fn fields(&self) -> Vec<(String, Json)> {
         vec![
             ("title".to_owned(), Json::str(self.title.clone())),
@@ -105,7 +86,6 @@ impl Content {
         ]
     }
 
-    /// `normaliseDesign`: trimmed, a blank disclaimer read as none.
     pub fn normalised(&self) -> Content {
         let disclaimer = self.disclaimer.as_deref().map_or("", js_trim);
         Content {
@@ -124,7 +104,6 @@ impl Content {
     }
 }
 
-/// `assertActivatable`.
 pub fn assert_activatable(content: &Content) -> Result<(), Refusal> {
     if content.signatories.is_empty() {
         return Err(refuse(
@@ -145,7 +124,6 @@ pub fn assert_activatable(content: &Content) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// One stored revision.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Revision {
     pub cert_id: String,
@@ -157,7 +135,6 @@ pub struct Revision {
 }
 
 impl Revision {
-    /// `academyCertDesignRevisionSchema`.
     fn json(&self) -> Json {
         let mut f = self.content.fields();
         f.extend([
@@ -169,7 +146,6 @@ impl Revision {
         Json::Object(f)
     }
 
-    /// `academyIssuedCertDesignSchema`: the content and its revision.
     pub fn printed_json(&self) -> Json {
         let mut f = self.content.fields();
         f.push(("revision".to_owned(), Json::int(self.revision)));
@@ -260,7 +236,6 @@ fn current<C: GenericClient>(c: &mut C, cert_id: &str, revision: i32) -> Result<
     .first()
     .map(revision_of)
     .transpose()?
-    // `current!`: the head names a revision the foreign key keeps.
     .ok_or_else(|| {
         Refusal::db(
             "Cannot read properties of undefined (reading 'title')",
@@ -269,16 +244,12 @@ fn current<C: GenericClient>(c: &mut C, cert_id: &str, revision: i32) -> Result<
     })
 }
 
-/// `CertDesigns`: the published certificates a design may belong to, and the owner's list size.
 pub struct Designs<'a> {
     pub store: &'a Store,
-    /// `(id, title)` in the catalogue's order.
     pub catalog: Vec<(String, String)>,
-    /// `ACADEMY_CERT_ISSUED_ROWS`: none while blank.
     pub issued_rows: Option<i64>,
 }
 
-/// A design read: `academyCertDesignSchema`, with what `saved` needs.
 pub struct Design {
     pub json: Json,
     pub active_revision: Option<i64>,
@@ -299,7 +270,6 @@ impl Designs<'_> {
             })
     }
 
-    /// `list()`: every published certificate with its design, in the catalogue's order.
     pub fn list(&self) -> Result<Json, Refusal> {
         let mut items = Vec::new();
         for (id, _) in &self.catalog {
@@ -308,7 +278,6 @@ impl Designs<'_> {
         Ok(Json::obj([("items", Json::Array(items))]))
     }
 
-    /// `design(certId)`.
     pub fn design(&self, cert_id: &str) -> Result<Json, Refusal> {
         self.assert_known(cert_id)?;
         db::with_client(self.store.pool()?, |c| self.design_in(c, cert_id)).map(|d| d.json)
@@ -379,7 +348,6 @@ impl Designs<'_> {
         })
     }
 
-    /// `saved`: the design and, while it is active, how many issued certificates keep an earlier revision.
     fn saved<C: GenericClient>(&self, c: &mut C, cert_id: &str) -> Result<Json, Refusal> {
         let d = self.design_in(c, cert_id)?;
         let warning = d.active_revision.and_then(|active| {
@@ -402,7 +370,6 @@ impl Designs<'_> {
         ]))
     }
 
-    /// `save`: a new revision over the one staff read; an active design moves to it and stays active.
     pub fn save(
         &self,
         cert_id: &str,
@@ -420,7 +387,6 @@ impl Designs<'_> {
             let stored = head.as_ref().map_or(0, |h| sql::int(h.revision));
             if let Some(h) = &head {
                 let cur = current(tx, cert_id, h.revision)?;
-                // A replay of the save that made the newest revision answers it and writes nothing.
                 if revision == stored - 1 && cur.content == content {
                     return self.saved(tx, cert_id);
                 }
@@ -475,7 +441,6 @@ impl Designs<'_> {
         })
     }
 
-    /// `activate`: makes the revision staff read the one certificates are issued under; a repeat answers unchanged.
     pub fn activate(
         &self,
         cert_id: &str,
@@ -522,7 +487,6 @@ impl Designs<'_> {
         })
     }
 
-    /// `deactivate`: certificates issued from now print no design; those issued keep theirs.
     pub fn deactivate(
         &self,
         cert_id: &str,
@@ -554,7 +518,6 @@ impl Designs<'_> {
         })
     }
 
-    /// `issued(certificate)`: counts over every issued certificate and the newest rows up to the owner's list size.
     pub fn issued(&self, certificate: Option<&str>) -> Result<Json, Refusal> {
         let limit = report_limit(self.issued_rows)?;
         let counts: Vec<(String, i64, i64)> = db::with_client(self.store.pool()?, |c| {
@@ -599,7 +562,6 @@ impl Designs<'_> {
         ]))
     }
 
-    /// `exports()`: every stored export, newest first.
     pub fn exports(&self) -> Result<Json, Refusal> {
         let rows = db::with_client(self.store.pool()?, |c| {
             q(
@@ -615,7 +577,6 @@ impl Designs<'_> {
         Ok(Json::obj([("exports", Json::Array(exports))]))
     }
 
-    /// `makeExport(n)`: made now when n is next, the stored one when it already exists.
     pub fn make_export(&self, n: i64, operator_id: &str, now: i64) -> Result<Json, Refusal> {
         let limit = report_limit(self.issued_rows)?;
         let n32 = i32::try_from(n).unwrap_or(i32::MAX);
@@ -649,7 +610,6 @@ impl Designs<'_> {
                     &format!("the next export is {next}, not {n}"),
                 ));
             }
-            // One more than the limit is read, so a list too long for one export refuses instead of being cut.
             let rows = issued_rows_of(tx, None, limit + 1)?;
             if i64::try_from(rows.len()).unwrap_or(i64::MAX) > limit {
                 return Err(refuse(
@@ -679,7 +639,6 @@ impl Designs<'_> {
         })
     }
 
-    /// `exportFile(n)`.
     pub fn export_file(&self, n: i64) -> Result<Json, Refusal> {
         let n32 = i32::try_from(n).unwrap_or(i32::MAX);
         let rows = db::with_client(self.store.pool()?, |c| {
@@ -706,7 +665,6 @@ impl Designs<'_> {
     }
 }
 
-/// `printed(keys)`: what each issued revision prints, by `<cert>:<revision>`.
 pub fn printed<C: GenericClient>(
     c: &mut C,
     keys: &[(String, i32)],
@@ -733,7 +691,6 @@ pub fn printed<C: GenericClient>(
     .collect()
 }
 
-/// One issued row.
 pub struct IssuedRow {
     pub public_id: String,
     pub account_id: String,
@@ -808,8 +765,6 @@ fn export_of(r: &postgres::Row) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `csvField` (`curriculum/grade-reports.ts`): a formula-looking cell is quoted with `'`, a cell holding a quote, comma
-/// or line break is wrapped in quotes.
 pub fn csv_field(value: &str) -> String {
     let formula = value
         .encode_utf16()
@@ -827,7 +782,6 @@ pub fn csv_field(value: &str) -> String {
     }
 }
 
-/// `issuedExportCsv`: one line naming the export, the header, then one row per issued certificate, CRLF.
 pub fn issued_export_csv(n: i64, made_at: i64, rows: &[IssuedRow]) -> String {
     let line = |cells: Vec<String>| {
         cells

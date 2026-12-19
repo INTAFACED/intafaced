@@ -2,7 +2,6 @@ import type { Sql } from 'postgres';
 import { getAddress as toChecksum, type Address, type Hex } from 'viem';
 import type { ListingChallenge, ListingStore, OwnershipProof } from './ownership.js';
 
-/** Postgres `ListingStore` over `protocol.listing_challenges` and `protocol.listing_ownership_proofs` (20261029070000, 20261030193000, 20261031001738). */
 type ChallengeRow = {
   nonce: string;
   chain_id: number;
@@ -30,7 +29,6 @@ export class PostgresListingStore implements ListingStore {
       WHERE nonce = ${nonce}`;
     const r = rows[0];
     if (!r) return null;
-    // The service's client is shared with drizzle, which reads timestamps back as text.
     return {
       nonce: r.nonce,
       chainId: r.chain_id,
@@ -44,7 +42,6 @@ export class PostgresListingStore implements ListingStore {
   }
 
   async consume(nonce: string, usedAt: Date, proof: Omit<OwnershipProof, 'verifiedAt'>): Promise<boolean> {
-    // One transaction: the nonce is spent and the proof stored together, and only by the first verify to spend it.
     return this.sql.begin(async (tx) => {
       const spent = await tx`
         UPDATE protocol.listing_challenges SET used_at = ${usedAt.toISOString()}
@@ -61,9 +58,6 @@ export class PostgresListingStore implements ListingStore {
   }
 
   async pruneExpired(before: Date): Promise<void> {
-    // One bounded batch per call, read off the two partial indexes (unused, failed), so pruning never scans the table on a
-    // public request. The conditions are repeated on the outer DELETE so a row a verify proved meanwhile (its `used_at`
-    // now set, `failed_at` still null) is re-checked under the row lock and kept with its proof.
     await this.sql`
       DELETE FROM protocol.listing_challenges
       WHERE expires_at < ${before.toISOString()} AND (used_at IS NULL OR failed_at IS NOT NULL)

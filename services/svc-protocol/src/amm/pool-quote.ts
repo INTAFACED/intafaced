@@ -8,7 +8,6 @@ export interface PoolReservesRead {
   readonly blockTimestampLast: number;
 }
 
-/** The chain reads a fresh quote needs. No caller-supplied reserves. */
 export interface PoolQuoteSource {
   poolReserves(pool: Address): Promise<PoolReservesRead>;
   poolToken0(pool: Address): Promise<Address>;
@@ -28,10 +27,6 @@ export class PoolTokenError extends Error {
   }
 }
 
-/**
- * Quote `amountIn` of `tokenIn` from the pool's own reserves, fee, and token
- * order. One observation of `getReserves`; `token0` / `feeBps` are immutable.
- */
 export async function freshPoolQuote(chain: PoolQuoteSource, pool: Address, tokenIn: Address, amountIn: bigint) {
   const [reserves, token0, token1, feeBps] = await Promise.all([
     chain.poolReserves(pool),

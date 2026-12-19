@@ -6347,7 +6347,7 @@
           },
           "state": {
             "type": "string",
-            "enum": ["awaiting_burn", "burn_submitted", "mint_ready", "minted"]
+            "enum": ["awaiting_burn", "left", "burn_submitted", "mint_ready", "minted"]
           },
           "burnTx": {
             "anyOf": [
@@ -6454,6 +6454,206 @@
         }
       ]
     },
+    "protocol.bridge.transfers.leave": {
+      "service": "svc-protocol",
+      "module": "protocol",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "bridge.transfers.leave",
+      "access": {
+        "caller": "jurisdiction",
+        "module": "protocol",
+        "plane": "protocol"
+      },
+      "refusals": {
+        "bridge.routes_unset": "PRECONDITION_FAILED",
+        "bridge.provider_unset": "PRECONDITION_FAILED",
+        "bridge.routes_invalid": "SERVICE_UNAVAILABLE",
+        "bridge.route_kind_forbidden": "SERVICE_UNAVAILABLE",
+        "bridge.unreachable": "SERVICE_UNAVAILABLE",
+        "bridge.transfer_not_found": "NOT_FOUND",
+        "bridge.not_leavable": "CONFLICT"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "wallet": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": ["wallet", "id"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "intentId": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{64}$"
+          },
+          "wallet": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "from": {
+            "type": "object",
+            "properties": {
+              "chainId": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["chainId", "name"],
+            "additionalProperties": false
+          },
+          "to": {
+            "type": "object",
+            "properties": {
+              "chainId": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["chainId", "name"],
+            "additionalProperties": false
+          },
+          "token": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "provider": {
+            "type": ["string", "null"]
+          },
+          "state": {
+            "type": "string",
+            "enum": ["awaiting_burn", "left", "burn_submitted", "mint_ready", "minted"]
+          },
+          "burnTx": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^0x[0-9a-fA-F]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "burnCall": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "chainId": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "to": {
+                    "type": "string",
+                    "pattern": "^0x[0-9a-fA-F]{40}$"
+                  },
+                  "data": {
+                    "type": "string",
+                    "pattern": "^0x([0-9a-fA-F]{2})*$"
+                  }
+                },
+                "required": ["chainId", "to", "data"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mintCall": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "chainId": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "to": {
+                    "type": "string",
+                    "pattern": "^0x[0-9a-fA-F]{40}$"
+                  },
+                  "data": {
+                    "type": "string",
+                    "pattern": "^0x([0-9a-fA-F]{2})*$"
+                  }
+                },
+                "required": ["chainId", "to", "data"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "intentId",
+          "wallet",
+          "from",
+          "to",
+          "token",
+          "amount",
+          "provider",
+          "state",
+          "burnTx",
+          "burnCall",
+          "mintCall",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "wallet": "0x00000000000000000000000000000000000a11ce",
+            "id": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "wallet": "0x00000000000000000000000000000000000a11ce",
+            "id": "not-a-transfer"
+          }
+        }
+      ]
+    },
     "protocol.bridge.transfers.list": {
       "service": "svc-protocol",
       "module": "protocol",
@@ -6547,7 +6747,7 @@
                 },
                 "state": {
                   "type": "string",
-                  "enum": ["awaiting_burn", "burn_submitted", "mint_ready", "minted"]
+                  "enum": ["awaiting_burn", "left", "burn_submitted", "mint_ready", "minted"]
                 },
                 "burnTx": {
                   "anyOf": [
@@ -6771,7 +6971,7 @@
           },
           "state": {
             "type": "string",
-            "enum": ["awaiting_burn", "burn_submitted", "mint_ready", "minted"]
+            "enum": ["awaiting_burn", "left", "burn_submitted", "mint_ready", "minted"]
           },
           "burnTx": {
             "anyOf": [
@@ -10336,6 +10536,38 @@
         }
       ]
     },
+    "protocol.embeddedWallet.backedUp": {
+      "service": "svc-protocol",
+      "module": "protocol",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "embeddedWallet.backedUp",
+      "access": {
+        "caller": "scope",
+        "scope": "protocol:read",
+        "module": "protocol",
+        "plane": "protocol",
+        "person": true
+      },
+      "refusals": {},
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "backedUpAt": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["backedUpAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
     "protocol.embeddedWallet.create": {
       "service": "svc-protocol",
       "module": "protocol",
@@ -10571,6 +10803,190 @@
         }
       ]
     },
+    "protocol.embeddedWallet.read": {
+      "service": "svc-protocol",
+      "module": "protocol",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "embeddedWallet.read",
+      "access": {
+        "caller": "scope",
+        "scope": "protocol:read",
+        "module": "protocol",
+        "plane": "protocol",
+        "person": true
+      },
+      "refusals": {
+        "wallet.node_unset": "PRECONDITION_FAILED",
+        "wallet.node_no_wallet": "NOT_FOUND",
+        "wallet.node_down": "SERVICE_UNAVAILABLE"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "chainId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "eth_chainId",
+              "eth_blockNumber",
+              "eth_getBlockByNumber",
+              "eth_getBalance",
+              "eth_call",
+              "eth_getTransactionReceipt",
+              "eth_getTransactionCount",
+              "eth_estimateGas",
+              "eth_gasPrice",
+              "eth_maxPriorityFeePerGas"
+            ]
+          },
+          "params": {
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "to": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "data": {
+                      "type": "string",
+                      "maxLength": 16384
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "gas": {
+                      "type": "string",
+                      "maxLength": 200
+                    }
+                  },
+                  "required": ["to"],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
+        },
+        "required": ["chainId", "method", "params"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "chainId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "result": {
+            "$ref": "#/$defs/__schema0"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "message": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": ["code", "message"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["chainId", "result", "error"],
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "chainId": 421614,
+            "method": "eth_getBalance",
+            "params": ["0x00000000000000000000000000000000000a11ce", "latest"]
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "chainId": 421614,
+            "method": "eth_sendRawTransaction",
+            "params": ["0x00"]
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "chainId": 0,
+            "method": "eth_chainId",
+            "params": []
+          }
+        }
+      ]
+    },
     "protocol.embeddedWallet.spend": {
       "service": "svc-protocol",
       "transport": "trpc",
@@ -10758,6 +11174,9 @@
             },
             "required": ["set", "code"],
             "additionalProperties": false
+          },
+          "backedUpAt": {
+            "type": "string"
           }
         },
         "required": ["provider", "wallet", "gasSponsor"],
@@ -10783,7 +11202,12 @@
       "refusals": {
         "audit.external": "PRECONDITION_FAILED",
         "protocol.escrow_not_deployed": "PRECONDITION_FAILED",
-        "protocol.escrow_amount_invalid": "BAD_REQUEST"
+        "protocol.escrow_judge_unset": "PRECONDITION_FAILED",
+        "protocol.escrow_amount_invalid": "BAD_REQUEST",
+        "protocol.chain_not_configured": "SERVICE_UNAVAILABLE",
+        "protocol.chain_unreachable": "SERVICE_UNAVAILABLE",
+        "protocol.contract_not_deployed": "SERVICE_UNAVAILABLE",
+        "protocol.chain_id_mismatch": "SERVICE_UNAVAILABLE"
       },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -10807,17 +11231,18 @@
                 "type": "string",
                 "pattern": "^[1-9][0-9]*$"
               },
-              "disputeWindowSeconds": {
+              "paymentWindowSeconds": {
                 "type": "integer",
                 "exclusiveMinimum": 0,
                 "maximum": 4294967295
               },
-              "timeout": {
+              "orderId": {
                 "type": "string",
-                "enum": ["refund_seller", "release_buyer"]
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
               }
             },
-            "required": ["action", "buyer", "token", "amount", "disputeWindowSeconds", "timeout"],
+            "required": ["action", "buyer", "token", "amount", "paymentWindowSeconds", "orderId"],
             "additionalProperties": false
           },
           {
@@ -10844,7 +11269,7 @@
             "properties": {
               "action": {
                 "type": "string",
-                "enum": ["lock", "release", "refund", "dispute", "settleTimeout"]
+                "enum": ["lock", "markPaid", "release", "refund", "returnToSeller", "dispute"]
               },
               "dealId": {
                 "type": "string",
@@ -10852,6 +11277,24 @@
               }
             },
             "required": ["action", "dealId"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "rule"
+              },
+              "dealId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,77}$"
+              },
+              "releaseToBuyer": {
+                "type": "boolean"
+              }
+            },
+            "required": ["action", "dealId", "releaseToBuyer"],
             "additionalProperties": false
           }
         ]
@@ -10898,6 +11341,21 @@
           "verdict": "accept",
           "input": {
             "action": "release",
+            "dealId": "7"
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "action": "rule",
+            "dealId": "7",
+            "releaseToBuyer": true
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "action": "rule",
             "dealId": "7"
           }
         },
@@ -10998,16 +11456,16 @@
               }
             ]
           },
-          "disputeWindowSeconds": {
+          "paymentWindowSeconds": {
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991
           },
-          "disputeDeadline": {
+          "paymentDeadline": {
             "anyOf": [
               {
                 "type": "integer",
-                "minimum": 0,
+                "exclusiveMinimum": 0,
                 "maximum": 9007199254740991
               },
               {
@@ -11015,13 +11473,45 @@
               }
             ]
           },
-          "timeout": {
+          "orderRef": {
             "type": "string",
-            "enum": ["refund_seller", "release_buyer"]
+            "pattern": "^0x[0-9a-f]{64}$"
           },
           "state": {
             "type": "string",
-            "enum": ["open", "locked", "disputed", "released", "refunded"]
+            "enum": ["open", "locked", "paid", "disputed", "released", "refunded"]
+          },
+          "disputedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^0x[0-9a-fA-F]{40}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pendingRuling": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "judge": {
+                    "type": "string",
+                    "pattern": "^0x[0-9a-fA-F]{40}$"
+                  },
+                  "releaseToBuyer": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["judge", "releaseToBuyer"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "chainTime": {
             "type": "integer",
@@ -11043,10 +11533,12 @@
           "amount",
           "held",
           "arbiter",
-          "disputeWindowSeconds",
-          "disputeDeadline",
-          "timeout",
+          "paymentWindowSeconds",
+          "paymentDeadline",
+          "orderRef",
           "state",
+          "disputedBy",
+          "pendingRuling",
           "chainTime",
           "audited"
         ],
@@ -11083,7 +11575,11 @@
         "plane": "protocol"
       },
       "refusals": {
-        "audit.external": "PRECONDITION_FAILED"
+        "audit.external": "PRECONDITION_FAILED",
+        "protocol.chain_not_configured": "SERVICE_UNAVAILABLE",
+        "protocol.chain_unreachable": "SERVICE_UNAVAILABLE",
+        "protocol.contract_not_deployed": "SERVICE_UNAVAILABLE",
+        "protocol.chain_id_mismatch": "SERVICE_UNAVAILABLE"
       },
       "input": null,
       "output": {
@@ -11116,11 +11612,22 @@
                   }
                 ]
               },
+              "judge": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^0x[0-9a-fA-F]{40}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "blocker": {
                 "anyOf": [
                   {
                     "type": "string",
-                    "const": "protocol.escrow_not_deployed"
+                    "enum": ["protocol.escrow_not_deployed", "protocol.escrow_judge_unset"]
                   },
                   {
                     "type": "null"
@@ -11128,7 +11635,7 @@
                 ]
               }
             },
-            "required": ["chainId", "label", "deployed", "escrow", "blocker"],
+            "required": ["chainId", "label", "deployed", "escrow", "judge", "blocker"],
             "additionalProperties": false
           },
           "mainnet": {
@@ -12102,6 +12609,189 @@
         }
       ]
     },
+    "protocol.pqAccount.evmMovePrepare": {
+      "service": "svc-protocol",
+      "module": "protocol",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "pqAccount.evmMovePrepare",
+      "access": {
+        "caller": "scope",
+        "scope": "protocol:read",
+        "module": "protocol",
+        "plane": "protocol",
+        "person": true
+      },
+      "refusals": {
+        "protocol.pq_account_unset": "PRECONDITION_FAILED",
+        "protocol.pq_account_no_wallet": "PRECONDITION_FAILED",
+        "protocol.pq_account_off": "PRECONDITION_FAILED",
+        "protocol.pq_withdraw_amount": "BAD_REQUEST",
+        "protocol.pq_evm_units": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,10})(\\.[0-9]{1,8})?$"
+          }
+        },
+        "required": ["amount"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "chainId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,10})(\\.[0-9]{1,8})?$"
+          },
+          "amountWei": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "nonce": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,30})$"
+          },
+          "deadline": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,15}$"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^0x[0-9a-f]{64}$"
+          }
+        },
+        "required": ["account", "chainId", "amount", "amountWei", "nonce", "deadline", "digest"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "amount": "10"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "amount": "-10"
+          }
+        }
+      ]
+    },
+    "protocol.pqAccount.evmMoveSend": {
+      "service": "svc-protocol",
+      "module": "protocol",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "pqAccount.evmMoveSend",
+      "access": {
+        "caller": "scope",
+        "scope": "protocol:read",
+        "module": "protocol",
+        "plane": "protocol",
+        "person": true
+      },
+      "refusals": {
+        "protocol.pq_account_unset": "PRECONDITION_FAILED",
+        "protocol.pq_account_no_wallet": "PRECONDITION_FAILED",
+        "protocol.pq_account_off": "PRECONDITION_FAILED",
+        "protocol.pq_withdraw_amount": "BAD_REQUEST",
+        "protocol.pq_evm_units": "BAD_REQUEST",
+        "protocol.pq_passkey_removed": "FORBIDDEN",
+        "protocol.pq_signature": "FORBIDDEN",
+        "protocol.pq_account_expired": "PRECONDITION_FAILED",
+        "protocol.pq_account_relay_down": "SERVICE_UNAVAILABLE",
+        "protocol.pq_relay_spent": "TOO_MANY_REQUESTS",
+        "protocol.pq_account_pending": "CONFLICT"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,10})(\\.[0-9]{1,8})?$"
+          },
+          "deadline": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,15}$"
+          },
+          "by": {
+            "type": "string",
+            "enum": ["main", "backup"]
+          },
+          "signature": {
+            "type": "string",
+            "pattern": "^0x[0-9a-f]{15712}$"
+          }
+        },
+        "required": ["amount", "deadline", "by", "signature"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,10})(\\.[0-9]{1,8})?$"
+          },
+          "nonce": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,30})$"
+          },
+          "txHash": {
+            "type": "string",
+            "pattern": "^0x[0-9a-f]{64}$"
+          },
+          "sentAt": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,15})$"
+          }
+        },
+        "required": ["account", "amount", "nonce", "txHash", "sentAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "amount": "10",
+            "deadline": "1800000000",
+            "by": "backup",
+            "signature": "0xabababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "amount": "10",
+            "deadline": "1800000000",
+            "by": "main",
+            "signature": "0xab"
+          }
+        }
+      ]
+    },
     "protocol.pqAccount.of": {
       "service": "svc-protocol",
       "transport": "trpc",
@@ -12158,6 +12848,179 @@
           "verdict": "refuse",
           "input": {
             "owner": "0x12"
+          }
+        }
+      ]
+    },
+    "protocol.pqAccount.passkeyRemovePrepare": {
+      "service": "svc-protocol",
+      "module": "protocol",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "pqAccount.passkeyRemovePrepare",
+      "access": {
+        "caller": "scope",
+        "scope": "protocol:read",
+        "module": "protocol",
+        "plane": "protocol",
+        "person": true
+      },
+      "refusals": {
+        "protocol.pq_account_unset": "PRECONDITION_FAILED",
+        "protocol.pq_account_no_wallet": "PRECONDITION_FAILED",
+        "protocol.pq_account_off": "PRECONDITION_FAILED",
+        "protocol.pq_passkey_removed": "FORBIDDEN"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "remove": {
+            "type": "string",
+            "enum": ["main", "backup"]
+          }
+        },
+        "required": ["remove"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "chainId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "remove": {
+            "type": "string",
+            "enum": ["main", "backup"]
+          },
+          "key": {
+            "type": "string",
+            "pattern": "^0x[0-9a-f]{64}$"
+          },
+          "nonce": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,30})$"
+          },
+          "deadline": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,15}$"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^0x[0-9a-f]{64}$"
+          }
+        },
+        "required": ["account", "chainId", "remove", "key", "nonce", "deadline", "digest"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "remove": "main"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "remove": "both"
+          }
+        }
+      ]
+    },
+    "protocol.pqAccount.passkeyRemoveSend": {
+      "service": "svc-protocol",
+      "module": "protocol",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "pqAccount.passkeyRemoveSend",
+      "access": {
+        "caller": "scope",
+        "scope": "protocol:read",
+        "module": "protocol",
+        "plane": "protocol",
+        "person": true
+      },
+      "refusals": {
+        "protocol.pq_account_unset": "PRECONDITION_FAILED",
+        "protocol.pq_account_no_wallet": "PRECONDITION_FAILED",
+        "protocol.pq_account_off": "PRECONDITION_FAILED",
+        "protocol.pq_passkey_removed": "FORBIDDEN",
+        "protocol.pq_passkey_self": "BAD_REQUEST",
+        "protocol.pq_signature": "FORBIDDEN",
+        "protocol.pq_account_expired": "PRECONDITION_FAILED",
+        "protocol.pq_account_relay_down": "SERVICE_UNAVAILABLE",
+        "protocol.pq_relay_spent": "TOO_MANY_REQUESTS",
+        "protocol.pq_account_pending": "CONFLICT"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "remove": {
+            "type": "string",
+            "enum": ["main", "backup"]
+          },
+          "deadline": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,15}$"
+          },
+          "by": {
+            "type": "string",
+            "enum": ["main", "backup"]
+          },
+          "signature": {
+            "type": "string",
+            "pattern": "^0x[0-9a-f]{15712}$"
+          }
+        },
+        "required": ["remove", "deadline", "by", "signature"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "mainKey": {
+            "type": "string",
+            "pattern": "^0x[0-9a-f]{64}$"
+          },
+          "backupKey": {
+            "type": "string",
+            "pattern": "^0x[0-9a-f]{64}$"
+          }
+        },
+        "required": ["address", "mainKey", "backupKey"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "remove": "main",
+            "deadline": "1800000000",
+            "by": "backup",
+            "signature": "0xabababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "remove": "main",
+            "deadline": "1800000000",
+            "by": "backup",
+            "signature": "0xab"
           }
         }
       ]
@@ -12364,6 +13227,7 @@
         "protocol.pq_account_unset": "PRECONDITION_FAILED",
         "protocol.pq_account_no_wallet": "PRECONDITION_FAILED",
         "protocol.pq_account_off": "PRECONDITION_FAILED",
+        "protocol.pq_passkey_removed": "FORBIDDEN",
         "protocol.pq_signature": "FORBIDDEN",
         "protocol.pq_account_expired": "PRECONDITION_FAILED",
         "protocol.pq_account_relay_down": "SERVICE_UNAVAILABLE",
@@ -12670,9 +13534,21 @@
               "required": ["address", "usableAt"],
               "additionalProperties": false
             }
+          },
+          "dayLimit": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,10})(\\.[0-9]{1,8})?$"
+          },
+          "leftToday": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,10})(\\.[0-9]{1,8})?$"
+          },
+          "evmBalance": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,10})(\\.[0-9]{1,8})?$"
           }
         },
-        "required": ["account", "delaySeconds", "addresses"],
+        "required": ["account", "delaySeconds", "addresses", "dayLimit", "leftToday", "evmBalance"],
         "additionalProperties": false
       },
       "samples": [
@@ -12796,6 +13672,7 @@
         "protocol.pq_address_listed": "CONFLICT",
         "protocol.pq_address_not_listed": "PRECONDITION_FAILED",
         "protocol.pq_address_invalid": "BAD_REQUEST",
+        "protocol.pq_passkey_removed": "FORBIDDEN",
         "protocol.pq_signature": "FORBIDDEN",
         "protocol.pq_account_expired": "PRECONDITION_FAILED",
         "protocol.pq_account_relay_down": "SERVICE_UNAVAILABLE",
@@ -12859,9 +13736,21 @@
               "required": ["address", "usableAt"],
               "additionalProperties": false
             }
+          },
+          "dayLimit": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,10})(\\.[0-9]{1,8})?$"
+          },
+          "leftToday": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,10})(\\.[0-9]{1,8})?$"
+          },
+          "evmBalance": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,10})(\\.[0-9]{1,8})?$"
           }
         },
-        "required": ["account", "delaySeconds", "addresses"],
+        "required": ["account", "delaySeconds", "addresses", "dayLimit", "leftToday", "evmBalance"],
         "additionalProperties": false
       },
       "samples": [
@@ -12880,6 +13769,255 @@
           "input": {
             "action": "add",
             "to": "0x00000000000000000000000000000000000000c8",
+            "deadline": "1800000000",
+            "by": "main",
+            "signature": "0xab"
+          }
+        }
+      ]
+    },
+    "protocol.pqAccount.withdrawPrepare": {
+      "service": "svc-protocol",
+      "module": "protocol",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "pqAccount.withdrawPrepare",
+      "access": {
+        "caller": "scope",
+        "scope": "protocol:read",
+        "module": "protocol",
+        "plane": "protocol",
+        "person": true
+      },
+      "refusals": {
+        "protocol.pq_account_unset": "PRECONDITION_FAILED",
+        "protocol.pq_account_no_wallet": "PRECONDITION_FAILED",
+        "protocol.pq_account_off": "PRECONDITION_FAILED",
+        "protocol.pq_address_not_listed": "PRECONDITION_FAILED",
+        "protocol.pq_address_waiting": "PRECONDITION_FAILED",
+        "protocol.pq_withdraw_amount": "BAD_REQUEST",
+        "protocol.pq_withdraw_over_limit": "PRECONDITION_FAILED",
+        "protocol.pq_evm_units": "BAD_REQUEST",
+        "protocol.pq_evm_short": "PRECONDITION_FAILED"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,10})(\\.[0-9]{1,8})?$"
+          },
+          "from": {
+            "default": "venue",
+            "type": "string",
+            "enum": ["venue", "evm"]
+          }
+        },
+        "required": ["to", "amount"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "chainId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "from": {
+            "type": "string",
+            "enum": ["venue", "evm"]
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,10})(\\.[0-9]{1,8})?$"
+          },
+          "amountWei": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "leftToday": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,10})(\\.[0-9]{1,8})?$"
+          },
+          "nonce": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,30})$"
+          },
+          "deadline": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,15}$"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^0x[0-9a-f]{64}$"
+          }
+        },
+        "required": ["account", "chainId", "from", "to", "amount", "amountWei", "leftToday", "nonce", "deadline", "digest"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "to": "0x00000000000000000000000000000000000000c8",
+            "amount": "20"
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "to": "0x00000000000000000000000000000000000000c8",
+            "amount": "10",
+            "from": "evm"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "to": "0x00000000000000000000000000000000000000c8",
+            "amount": "-20"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "to": "0x00000000000000000000000000000000000000c8",
+            "amount": "10",
+            "from": "core"
+          }
+        }
+      ]
+    },
+    "protocol.pqAccount.withdrawSend": {
+      "service": "svc-protocol",
+      "module": "protocol",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "pqAccount.withdrawSend",
+      "access": {
+        "caller": "scope",
+        "scope": "protocol:read",
+        "module": "protocol",
+        "plane": "protocol",
+        "person": true
+      },
+      "refusals": {
+        "protocol.pq_account_unset": "PRECONDITION_FAILED",
+        "protocol.pq_account_no_wallet": "PRECONDITION_FAILED",
+        "protocol.pq_account_off": "PRECONDITION_FAILED",
+        "protocol.pq_address_not_listed": "PRECONDITION_FAILED",
+        "protocol.pq_address_waiting": "PRECONDITION_FAILED",
+        "protocol.pq_withdraw_amount": "BAD_REQUEST",
+        "protocol.pq_withdraw_over_limit": "PRECONDITION_FAILED",
+        "protocol.pq_evm_units": "BAD_REQUEST",
+        "protocol.pq_evm_short": "PRECONDITION_FAILED",
+        "protocol.pq_passkey_removed": "FORBIDDEN",
+        "protocol.pq_signature": "FORBIDDEN",
+        "protocol.pq_account_expired": "PRECONDITION_FAILED",
+        "protocol.pq_account_relay_down": "SERVICE_UNAVAILABLE",
+        "protocol.pq_relay_spent": "TOO_MANY_REQUESTS",
+        "protocol.pq_account_pending": "CONFLICT"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,10})(\\.[0-9]{1,8})?$"
+          },
+          "from": {
+            "default": "venue",
+            "type": "string",
+            "enum": ["venue", "evm"]
+          },
+          "deadline": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,15}$"
+          },
+          "by": {
+            "type": "string",
+            "enum": ["main", "backup"]
+          },
+          "signature": {
+            "type": "string",
+            "pattern": "^0x[0-9a-f]{15712}$"
+          }
+        },
+        "required": ["to", "amount", "deadline", "by", "signature"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "from": {
+            "type": "string",
+            "enum": ["venue", "evm"]
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,10})(\\.[0-9]{1,8})?$"
+          },
+          "nonce": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,30})$"
+          },
+          "txHash": {
+            "type": "string",
+            "pattern": "^0x[0-9a-f]{64}$"
+          },
+          "sentAt": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,15})$"
+          }
+        },
+        "required": ["account", "from", "to", "amount", "nonce", "txHash", "sentAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "to": "0x00000000000000000000000000000000000000c8",
+            "amount": "20",
+            "deadline": "1800000000",
+            "by": "backup",
+            "signature": "0xabababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "to": "0x00000000000000000000000000000000000000c8",
+            "amount": "20",
             "deadline": "1800000000",
             "by": "main",
             "signature": "0xab"
@@ -13285,6 +14423,61 @@
         {
           "verdict": "refuse",
           "input": {}
+        }
+      ]
+    },
+    "protocol.testGift.status": {
+      "service": "svc-protocol",
+      "module": "protocol",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "testGift.status",
+      "access": {
+        "caller": "scope",
+        "scope": "protocol:read",
+        "module": "protocol",
+        "plane": "protocol",
+        "person": true
+      },
+      "refusals": {},
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "gift": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": ["queued", "sent", "accepted", "failed"]
+                  },
+                  "retrying": {
+                    "type": "boolean"
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  }
+                },
+                "required": ["state", "retrying", "at"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["gift"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept"
         }
       ]
     },
@@ -15628,7 +16821,7 @@
                   },
                   "status": {
                     "type": "string",
-                    "enum": ["live", "disconnected", "blocked"]
+                    "enum": ["live", "expired", "disconnected", "blocked"]
                   }
                 },
                 "required": ["address", "status"],

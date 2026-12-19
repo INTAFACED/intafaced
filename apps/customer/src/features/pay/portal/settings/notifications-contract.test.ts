@@ -4,11 +4,6 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { notificationKinds, page, preferenceChangeSchema, preferenceSchema } from '../schemas';
 
-/**
- * `/pay/settings/notifications` once showed "We could not check this" on a real service: svc-pay lists eleven kinds,
- * the portal only knew ten, and one unknown kind fails the whole list. This runs the service's own
- * `NotificationService.preferences` (with a stored row for two kinds) and parses what it returns with the portal's schema.
- */
 const source = fileURLToPath(new URL('../../../../../../../services/svc-pay/src/merchant-ops/notifications.ts', import.meta.url));
 
 type Service = {
@@ -31,7 +26,6 @@ describe.skipIf(!existsSync(source))('notification kinds and preferences match s
       { kind: 'limit_threshold', in_app: true, threshold: '5000.50', updated_by: 'u', updated_at: new Date('2026-10-17T10:00:00.000Z') },
       { kind: 'payout_destination', in_app: false, threshold: null, updated_by: 'u2', updated_at: new Date('2026-10-17T11:00:00.000Z') },
     ];
-    // The service uses `sql` as a tagged template and only reads the stored rows.
     const sql = async () => stored;
     const caller = { merchantId: 'm', userId: 'u', role: 'owner', viaApiKey: false, interactive: true };
     const answer = await new real.NotificationService(sql).preferences(caller);

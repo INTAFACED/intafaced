@@ -13,7 +13,6 @@ import { usePortalReview } from '../ui/PortalReview';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** How long "Confirm it's you" still holds for money out, while the review is open. */
 function StepUpNote({ kind }: { kind: MoneyKind }) {
   const { t } = stepUpCopy.useCopy();
   useSyncExternalStore(payStepUp.subscribe, payStepUp.getSnapshot, payStepUp.getSnapshot);
@@ -27,7 +26,6 @@ function StepUpNote({ kind }: { kind: MoneyKind }) {
   );
 }
 
-/** What the service said: confirmed, or a refusal in its own words (the words `PayFailure` says). */
 function Outcome({ result, title, refreshed }: { result: ApiResult<unknown> | null; title: string; refreshed: boolean }) {
   const { t, languageFor, requestedLocale } = sharedUi.useCopy();
   payCopy.useCopy();
@@ -59,11 +57,6 @@ function Outcome({ result, title, refreshed }: { result: ApiResult<unknown> | nu
   );
 }
 
-/**
- * The portal's one way to confirm something, drawn with the kit: a button that opens the review in the kit's sheet, and
- * the review's own confirm. It runs exactly the steps `PortalReview` runs (`usePortalReview`); every amount in the review
- * is exact (`ExactMoneyScope`).
- */
 export function Review<T>({
   title,
   description,

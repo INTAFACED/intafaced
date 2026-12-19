@@ -1,13 +1,15 @@
 import { useState } from 'react';
-import { Button } from '@intafaced/ui/lit';
-import { Dialog } from '@intafaced/ui/lit/templates';
+import { Icon, Key, Lines, ShortAddress, Skel } from '@intafaced/ui/app';
 import { accountStatusSchema, type AccountStatus } from '@intafaced/contracts/identity-account-status';
 import { IDENTITY_ACCOUNT_STATUS_MINE } from '@intafaced/contracts/identity-account-status-procedures';
 import { betaRooms } from '../../../app/beta-volt';
-import { navigate } from '../../../app/location';
+import { currentReturnLocation, navigate } from '../../../app/location';
+import { safeReturnTo } from '../../../app/navigation';
 import { closeWayIn, DESK_PATH, type SignUpTicket, type WayIn } from '../../../app/way-in';
 import { callAs } from '../../../shared/api';
 import { useWhenSet } from '../../../shared/outside';
+import { usePreferences } from '../../../shared/preferences';
+import { clockTime } from '../../../shared/time';
 import { held, useResource } from '../../../shared/resource';
 import { keyOf } from '../../../shared/resource-key';
 import { VerificationTradingChecks } from '../../account';
@@ -17,51 +19,84 @@ import { useVenueMode } from '../../trade';
 import { publicAuthHref } from '../auth-context';
 import { FrozenByYou } from '../FrozenByYou';
 import { RecoveryCodeUsed } from '../RecoveryCodeUsed';
-import { AboutYou } from './AboutYou';
-import { SignInStep } from './SignInStep';
+import { AboutYou, type AboutAnswers } from './AboutYou';
+import { SignInStep, type SignInCard } from './SignInStep';
+import { TestMoney } from './TestMoney';
 import { wayInCopy } from './way-in-copy';
+import { SoFar, WayInFoot, WayInFrame, WayInRefusal } from './WayInFrame';
 
-type Step = 'start' | 'code' | 'about' | 'signedIn' | 'wallet' | 'done' | 'checks';
+type Step = SignInCard | 'about' | 'signedIn' | 'wallet' | 'done' | 'checks';
 const TITLES = {
   start: 'startTitle',
   code: 'codeTitle',
+  second: 'secondTitle',
+  device: 'deviceTitle',
   about: 'aboutTitle',
   signedIn: 'startTitle',
   wallet: 'walletTitle',
-  done: 'doneTitle',
+  done: 'allSet',
   checks: 'aboutTitle',
 } as const satisfies Record<Step, string>;
+const CARD: Partial<Record<Step, number>> = { start: 1, code: 2, about: 3, wallet: 4 };
 
-/**
- * The way in, one sheet over the page the person is on: email and code, "About you" for a
- * new address, the wallet, "You're in.". Someone who already has an account is back where they were after the code.
- */
 export default function WayInSheet({ way }: { way: WayIn }) {
   const { t } = wayInCopy.useCopy();
   const { userId, renew } = useSession();
   const [step, setStep] = useState<Step>(way.step);
   const [signUp, setSignUp] = useState<SignUpTicket | null>(way.step === 'about' ? way.signUp : null);
+  const [codeAt, setCodeAt] = useState<number | null>(null);
+  const [aboutAt, setAboutAt] = useState<number | null>(null);
+  const [back, setBack] = useState(0);
+  const [made, setMade] = useState(false);
+  const [answers, setAnswers] = useState<AboutAnswers | null>(null);
+  const [again, setAgain] = useState(false);
+  const { timeZone } = usePreferences();
   const [left, setLeft] = useState<number | undefined>(undefined);
   const context: { returnTo?: string | undefined; invite?: string | undefined } = way.step === 'checks' ? {} : way;
+  const returnTo = context.returnTo ? safeReturnTo(context.returnTo) : undefined;
 
-  /** Back to the page the person was on or headed to; `to` names another. */
   const leave = (to?: string) => {
     const onSignIn = location.pathname.startsWith('/login');
     const back =
-      to ??
-      (context.invite ? `/invite?token=${encodeURIComponent(context.invite)}` : (context.returnTo ?? (onSignIn ? DESK_PATH : undefined)));
+      to ?? (context.invite ? `/invite?token=${encodeURIComponent(context.invite)}` : (returnTo ?? (onSignIn ? DESK_PATH : undefined)));
     closeWayIn({ changed: userId !== null });
-    if (back && back !== location.pathname + location.search + location.hash) navigate(back, onSignIn);
+    if (back && back !== currentReturnLocation()) navigate(back, onSignIn);
   };
 
+  const checked = (at: number | null) => (at === null ? t('checked') : t('checkedAt', { time: clockTime(at, timeZone) }));
+  const settled = [
+    { label: t('email'), done: t('checked') },
+    { label: t('code'), done: checked(codeAt) },
+  ];
+  const goBack =
+    step === 'code' || step === 'second' || step === 'device'
+      ? () => setBack(back + 1)
+      : step === 'about' && !answers
+        ? () => setStep('start')
+        : step === 'wallet' && made && !again
+          ? () => setAgain(true)
+          : step === 'wallet' && answers
+            ? () => setStep('about')
+            : undefined;
+
   return (
-    <Dialog title={t(TITLES[step])} closeLabel={t('close')} data-testid="way-in" onClose={() => (userId ? leave() : closeWayIn())}>
-      {step === 'start' || step === 'code' ? (
+    <WayInFrame
+      title={t(TITLES[step])}
+      named={step === 'done' ? t('doneTitle') : undefined}
+      closeLabel={t('close')}
+      backLabel={t('back')}
+      onBack={goBack}
+      card={CARD[step]}
+      onClose={() => (userId ? leave() : closeWayIn())}
+    >
+      {step === 'start' || step === 'code' || step === 'second' || step === 'device' ? (
         <SignInStep
-          email={way.step === 'start' ? way.email : undefined}
-          onCodeStep={(open) => setStep(open ? 'code' : 'start')}
+          email={signUp?.email ?? (way.step === 'start' ? way.email : undefined)}
+          back={back}
+          onCard={setStep}
           onNew={(next) => {
             setSignUp(next);
+            setCodeAt(Date.now());
             setStep('about');
           }}
           onSignedIn={(codesLeft) => {
@@ -73,8 +108,8 @@ export default function WayInSheet({ way }: { way: WayIn }) {
             navigate(
               publicAuthHref(
                 {
-                  destination: context.returnTo ?? location.pathname + location.search,
-                  hasReturn: Boolean(context.returnTo) || !context.invite,
+                  destination: returnTo ?? safeReturnTo(currentReturnLocation()),
+                  hasReturn: Boolean(returnTo) || !context.invite,
                   invite: context.invite,
                 },
                 '/login',
@@ -83,26 +118,45 @@ export default function WayInSheet({ way }: { way: WayIn }) {
           }}
         />
       ) : step === 'about' && signUp ? (
-        // An account the trading checks hold or could not clear ends back on the desk, never on the wallet.
-        <AboutYou signUp={signUp} invite={context.invite} onOpened={(cleared) => (cleared ? setStep('wallet') : leave())} />
+        <AboutYou
+          signUp={signUp}
+          invite={context.invite}
+          settled={settled}
+          kept={answers ?? undefined}
+          onForward={() => setStep('wallet')}
+          onOpened={(cleared, sent) => {
+            setAboutAt(Date.now());
+            setAnswers(sent);
+            if (cleared) setStep('wallet');
+            else leave();
+          }}
+        />
       ) : step === 'signedIn' ? (
         <SignedIn left={left} onDone={() => leave()} onSecurity={() => leave('/uc/safe')} />
       ) : step === 'checks' ? (
         <VerificationTradingChecks
           disabled={!userId}
           onDone={(state) => {
-            // The cleared account's next token trades: no second sign-in (J-cex-spot-01 #2).
             if (state === 'cleared') void renew().then(() => leave());
           }}
         />
       ) : (
-        <WalletStep onReady={() => setStep('done')} onOpen={leave} invited={Boolean(context.invite)} />
+        <WalletStep
+          onReady={() => setStep('done')}
+          onOpen={leave}
+          invited={Boolean(context.invite)}
+          returnTo={returnTo}
+          again={again}
+          onAgain={setAgain}
+          onMade={() => setMade(true)}
+          settled={[...settled, { label: t('aboutTitle'), done: checked(aboutAt) }]}
+          passedAt={aboutAt}
+        />
       )}
-    </Dialog>
+    </WayInFrame>
   );
 }
 
-/** After a sign-in: a spent recovery code and the person's own freeze are said first (J-identity-05 #1, J-identity-11 #3). */
 function SignedIn({ left, onDone, onSecurity }: { left: number | undefined; onDone: () => void; onSecurity: () => void }) {
   const { api, userId } = useSession();
   const [toldCodes, setToldCodes] = useState(false);
@@ -117,54 +171,109 @@ function SignedIn({ left, onDone, onSecurity }: { left: number | undefined; onDo
   return freeze ? <FrozenByYou freeze={freeze} onContinue={onDone} onSecurity={onSecurity} /> : null;
 }
 
-function WalletStep({ onReady, onOpen, invited }: { onReady: () => void; onOpen: (to?: string) => void; invited: boolean }) {
+function WalletStep({
+  onReady,
+  onOpen,
+  invited,
+  returnTo,
+  again,
+  onAgain,
+  onMade,
+  settled,
+  passedAt,
+}: {
+  onReady: () => void;
+  onOpen: (to?: string) => void;
+  invited: boolean;
+  returnTo: string | undefined;
+  again: boolean;
+  onAgain: (again: boolean) => void;
+  onMade: () => void;
+  settled: readonly { label: string; done: string }[];
+  passedAt: number | null;
+}) {
+  const { t } = wayInCopy.useCopy();
   const venue = useVenueMode();
-  const chainId = venue.mode === 'on' && venue.status.available && venue.status.chainId ? venue.status.chainId : undefined;
-  if (venue.mode === 'checking') return null;
+  const up = venue.mode === 'on' && venue.status.available ? venue.status : undefined;
+  if (venue.mode === 'checking')
+    return venue.retrying ? <WayInRefusal role="status">{t('walletWaiting')}</WayInRefusal> : <Skel rows={2} />;
+  const name = up?.venue.displayName;
   return (
-    <WalletProvider chainId={chainId} scope="way-in">
-      <YourWallet>{(wallet) => <YouAreIn wallet={wallet} onReady={onReady} onOpen={onOpen} invited={invited} />}</YourWallet>
+    <WalletProvider chainId={up?.chainId ?? undefined} scope="way-in">
+      <YourWallet
+        network={name}
+        settled={<SoFar title={t('soFar')} steps={settled} />}
+        choosingAgain={again}
+        onChosen={() => onAgain(false)}
+        onMade={onMade}
+        foot={(key) => <WayInFoot label={t('cardOf', { n: 4, of: 4 })}>{key}</WayInFoot>}
+      >
+        {(wallet) => (
+          <YouAreIn wallet={wallet} onReady={onReady} onOpen={onOpen} invited={invited} returnTo={returnTo} passedAt={passedAt} />
+        )}
+      </YourWallet>
     </WalletProvider>
   );
 }
 
-/** "You're in." (J-wallet-22 #4): the beta sends test money by itself; anywhere else the person adds their own. */
 function YouAreIn({
   wallet,
   onReady,
   onOpen,
   invited,
+  returnTo,
+  passedAt,
 }: {
   wallet: ConnectedWallet;
   onReady: () => void;
   onOpen: (to?: string) => void;
   invited: boolean;
+  returnTo: string | undefined;
+  passedAt: number | null;
 }) {
   const { t } = wayInCopy.useCopy();
+  const { timeZone } = usePreferences();
   useWhenSet(wallet.address, onReady);
-  const desk = () =>
-    onOpen(invited ? undefined : location.pathname.startsWith('/trade/') ? location.pathname + location.search : DESK_PATH);
+  const beta = Boolean(betaRooms());
+  const { api } = useSession();
+  const hasDestination = invited || returnTo !== undefined;
+  const desk = () => onOpen(hasDestination ? undefined : location.pathname.startsWith('/trade/') ? currentReturnLocation() : DESK_PATH);
   return (
-    <div className="lt-stack" data-testid="way-in-done">
-      <p data-embedded-address>{wallet.address}</p>
-      {wallet.expiresAt ? <ConnectedUntil at={wallet.expiresAt} /> : null}
-      {betaRooms() ? (
-        <>
-          <p className="lt-strong">{t('fundsComing')}</p>
-          <p className="lt-muted">{t('fundsNote')}</p>
-          <Button tone="primary" size="lg" block onClick={desk}>
-            {t(invited ? 'continue' : 'openDesk')}
-          </Button>
-        </>
+    <div className="app-wi__form" data-testid="way-in-done">
+      <div className="app-receipt">
+        <span className="app-receipt__mark" data-obsidian-check="true" aria-hidden="true">
+          <Icon name="check" />
+        </span>
+        <h3 className="app-title">{t('doneTitle')}</h3>
+      </div>
+      {beta && <TestMoney address={wallet.address} api={api} />}
+      <div className="app-box">
+        <Lines
+          lines={[
+            { label: t('walletTitle'), value: <ShortAddress address={wallet.address} data-embedded-address /> },
+            ...(wallet.expiresAt ? [{ label: t('tradingAccount'), value: <ConnectedUntil at={wallet.expiresAt} /> }] : []),
+            ...(passedAt === null ? [] : [{ label: t('tradingChecks'), value: t('passedAt', { time: clockTime(passedAt, timeZone) }) }]),
+          ]}
+        />
+      </div>
+      {beta ? (
+        <WayInFoot label={t('signedInHere')}>
+          <Key variant="lime" onClick={desk}>
+            {t(hasDestination ? 'continue' : 'openDesk')}
+          </Key>
+        </WayInFoot>
       ) : (
-        <>
-          <Button tone="primary" size="lg" block onClick={() => onOpen(wallet.made ? '/wallet/embedded' : '/wallet/venue')}>
+        <WayInFoot
+          label={
+            <Key variant="grey" onClick={desk}>
+              {t('lookAround')}
+            </Key>
+          }
+        >
+          <Key variant="lime" onClick={() => onOpen(wallet.made ? '/wallet/embedded' : '/wallet/venue')}>
             {t('addFunds')}
-          </Button>
-          <Button tone="secondary" block onClick={desk}>
-            {t('lookAround')}
-          </Button>
-        </>
+          </Key>
+        </WayInFoot>
       )}
     </div>
   );

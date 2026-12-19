@@ -5,9 +5,6 @@ import {
   payDepositTravelRuleViewSchema,
 } from './pay-custody-deposit.js';
 
-/** Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends. */
-/** svc-pay `custodyDeposit.*`, one record per call: svc-pay mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_GET = defineProcedure({

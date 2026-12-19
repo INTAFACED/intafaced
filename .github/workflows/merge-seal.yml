@@ -28,7 +28,8 @@ on:
     # Fails closed: a missing seal blocks, and a running one does too.
     # `auto_merge_enabled`: an input's `Start the seal` job touches only armed pull requests (journey-seal.mjs armed; the
     # CI review's, every ready one: sealedOnReview), so one armed after its inputs finished is sealed here, at once.
-    types: [opened, synchronize, reopened, edited, auto_merge_enabled]
+    # `ready_for_review`: a draft marked ready opens the pending App seal while CI review runs, so watchers never wake early.
+    types: [opened, synchronize, reopened, ready_for_review, edited, auto_merge_enabled]
 
 permissions: {}
 
@@ -118,15 +119,16 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           API_BUDGET_WAIT_MIN: ${{ steps.prior.outputs.prior == 'false' && '61' || '' }}
         run: node tooling/ci/journey-seal.mjs --seal-now
-      # The App's `CI merge seal` is in progress once this run seals now (seal-app-check.mjs --open), or when the step above
-      # failed (its outcome; the job stays green), since the seal then runs at once: an earlier App verdict on the head (an edit, a reopen) never stands as the
-      # newest while it judges again. A run that waits opens nothing, so a draft waiting for the CI review shows no check
-      # in progress for hours, and the builder's pull request watch still sees CI finish (16 drafts stuck, 2 Dec 2026).
-      # A waiting run never has a verdict on its head (journey-seal.mjs sealNow). Neither step changes this job's result.
+      # The App's `CI merge seal` is in progress once this run seals now (seal-app-check.mjs --open), when the step above
+      # failed (its outcome; the job stays green) since the seal then runs at once, or when a ready (non-draft) PR is
+      # waiting for its inputs (`steps.now.outputs.open == 'true'`) so the head holds a pending `CI merge seal` check
+      # instead of looking complete to pull request watchers while CI/review/journeys still run. Drafts, harmless edits
+      # and already-red heads open nothing (`open=false`), so a draft waiting for the CI review still wakes when CI
+      # finishes (16 drafts stuck, 2 Dec 2026). Neither step changes this job's result.
       - name: Mint the seal App's token
         id: app-token
         continue-on-error: true
-        if: ${{ !cancelled() && (steps.now.outcome != 'success' || steps.now.outputs.now == 'true') }}
+        if: ${{ !cancelled() && (steps.now.outcome != 'success' || steps.now.outputs.now == 'true' || (!github.event.pull_request.draft && steps.now.outputs.open == 'true')) }}
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: 6023382
@@ -302,6 +304,9 @@ jobs:
           sparse-checkout: |
             tooling/ci/seal-app-check.mjs
             tooling/ci/run-jobs.mjs
+            tooling/ci/github-fetch.mjs
+            tooling/ci/api-budget.mjs
+            tooling/ci/api-count.mjs
           sparse-checkout-cone-mode: false
       - name: Mint the seal App's token
         id: app-token

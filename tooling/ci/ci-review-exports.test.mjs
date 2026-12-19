@@ -1,6 +1,3 @@
-// The call-record export reaching the CI review as its records' changes (ci-review.mjs summarizeExports, through
-// summarizeGenerated): the moves of intafaced #9313 (weed project-state#3522: one 2,561,955-byte hunk, refused whole),
-// planted changes that must show in full, and every section that must stay whole, byte for byte.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blobId, MAX_DIFF_BYTES, splitDiff, summarizeGenerated, SUMMARY_RUN } from './ci-review.mjs';
@@ -11,7 +8,6 @@ const COMMENT = 'Written by `procedures:write`; held by its drift test. Do not e
 const text = (procedures) => `${JSON.stringify({ $comment: COMMENT, procedures }, null, 2)}\n`;
 const id = (t) => blobId(t).slice(0, 10);
 
-// A record about the size of a real one, so the old file's deletion is over the cap as on #9313.
 const record = (service, name) => ({
   service,
   module: service.slice(4),
@@ -47,7 +43,6 @@ const deleted = (path, t) =>
   )
     .map((l) => `-${l}`)
     .join('\n')}\n`;
-// A file changed in place, as one hunk of every line: its two sides are read as blobs, by the ids on its index line.
 const changed = (path, a, b) =>
   `diff --git a/${path} b/${path}\nindex ${id(a)}..${id(b)} 100644\n--- a/${path}\n+++ b/${path}\n@@ -1,${lines(a).length} +1,${lines(b).length} @@\n${[
     ...lines(a).map((l) => `-${l}`),
@@ -60,7 +55,6 @@ const blobs = (...texts) => {
 const CODE =
   'diff --git a/packages/contracts/src/procedure.ts b/packages/contracts/src/procedure.ts\nindex 1..2 100644\n@@ -1 +1 @@\n-a\n+b\n';
 
-/** The split of #9313: the one file deleted, one file per service added, every record unchanged. */
 const split = (now = ALL) => [deleted(OLD, text(ALL)), ...SERVICES.map((s) => added(svc(s), text(of(s, now))))].join('');
 
 test('the export split of #9313 reaches the review as moves, under the cap, and every record is named on both files', () => {
@@ -76,9 +70,7 @@ test('the export split of #9313 reaches the review as moves, under the cap, and 
     assert.ok(out.split('\n').includes(`> 80 records moved unchanged to ${svc(s)}: ${names}`), `${s} out`);
     assert.ok(out.split('\n').includes(`< 80 records moved here unchanged from ${OLD}: ${names}`), `${s} in`);
   }
-  // Nothing else is said of the records: no + or - or ~ line names one.
   assert.equal(out.split('\n').filter((l) => /^[+~-] "[a-z]+\.call/.test(l)).length, 0);
-  // Each file keeps its own section and git's header lines, so a review in parts names every file.
   assert.ok(
     out.includes(
       `diff --git a/${OLD} b/${OLD}\ndeleted file mode 100644\nindex ${id(text(ALL))}..0000000000\n[generated call-record export`,
@@ -103,7 +95,6 @@ test('planted on the split: a changed input, a record deleted and one added by h
     `+ "academy.byHand" ${JSON.stringify(now['academy.byHand'])}`,
   ])
     assert.ok(out.includes(line), line);
-  // The moved lists no longer hold them.
   assert.ok(!out.some((l) => l.startsWith('<') && /"tax\.call07"|"bank\.call03"/.test(l)));
   assert.ok(out.includes(`< 79 records moved here unchanged from ${OLD}: ${JSON.stringify(Object.keys(of('svc-bank', now)))}`));
 });
@@ -124,7 +115,6 @@ test('an export file changed in place is read from its two blobs: every change s
     `> 1 record moved unchanged to ${svc('svc-tax')}: ["bank.call09"]`,
   ])
     assert.ok(out.includes(line), line);
-  // Without the blobs, or with a blob that isn't the one the index line names, the sections stay whole.
   assert.equal(summarizeGenerated(diff), diff);
   assert.equal(summarizeGenerated(diff, { readBlob: () => a.tax }), diff);
   assert.equal(
@@ -154,7 +144,6 @@ test('a name in two files of one side is shown whole on each, and a key order ch
 });
 
 test('a summary over the cap is parted between its @@ lines, and nothing is left out', () => {
-  // Every record new, none moved: the summary is the records themselves, over the cap in one file.
   const many = Object.fromEntries(Array.from({ length: 900 }, (_, i) => [`academy.n${i}`, record('svc-academy', `n${i}`)]));
   const out = summarizeGenerated(added(svc('svc-academy'), text(many)));
   assert.ok(Buffer.byteLength(out) > MAX_DIFF_BYTES);
@@ -176,14 +165,12 @@ test('a section not read exactly as the export stays whole, byte for byte, as ev
       .split(/^(?=diff --git )/m)
       .at(-1);
   const whole = (s, why) => assert.equal(one(s), s, why);
-  // Another path, or a rename into or out of an export path from elsewhere.
   whole(added('packages/contracts/src/procedures.schema.json', t), 'not an export path');
   whole(added('packages/contracts/procedures/nested/svc-tax.schema.json', t), 'a deeper path');
   whole(
     added(svc('svc-tax'), t).replaceAll(`a/${svc('svc-tax')} b/${svc('svc-tax')}`, `a/docs/x.json b/${svc('svc-tax')}`),
     'a rename from elsewhere',
   );
-  // Not this export's text: not JSON, another top-level key, a repeated key, a string written another way, a comment.
   whole(added(svc('svc-tax'), t.replace('{\n  "$comment"', '{\n  "$comment" oops')), 'not JSON');
   whole(added(svc('svc-tax'), `${JSON.stringify({ $comment: COMMENT, procedures: of('svc-tax'), extra: 1 }, null, 2)}\n`), 'another key');
   whole(added(svc('svc-tax'), `${JSON.stringify({ procedures: of('svc-tax'), $comment: COMMENT }, null, 2)}\n`), 'keys in another order');
@@ -193,7 +180,6 @@ test('a section not read exactly as the export stays whole, byte for byte, as ev
   );
   whole(added(svc('svc-tax'), t.replace('"trpc"', '"trp\\u0063"')), 'a string escaped another way');
   whole(added(svc('svc-tax'), `${JSON.stringify({ $comment: COMMENT, procedures: { x: [1] } }, null, 2)}\n`), 'a record not a map');
-  // Not read exactly: an index line that is not its blob, a second hunk, a line of the other sign, a copy, no index.
   whole(added(svc('svc-tax'), t).replace(`..${id(t)}`, '..0123456789'), 'another blob');
   whole(`${added(svc('svc-tax'), t)}@@ -9 +9 @@\n+x\n`, 'a second hunk');
   whole(added(svc('svc-tax'), t).replace('\n+  "procedures"', '\n   "procedures"'), 'a context line');
@@ -201,9 +187,7 @@ test('a section not read exactly as the export stays whole, byte for byte, as ev
   whole(added(svc('svc-tax'), t).replace(/index .*\n/, ''), 'no index line');
   const rename = `diff --git a/${OLD} b/${svc('svc-tax')}\nsimilarity index 100%\nrename from ${OLD}\nrename to ${svc('svc-tax')}\n`;
   assert.equal(summarizeGenerated(rename), rename, 'a rename with no change stays as git wrote it');
-  // A summary no smaller than its sections: the whole diff stays as it was.
   const tiny = added(svc('svc-ws'), text({}));
   assert.equal(summarizeGenerated(tiny), tiny);
-  // A diff with no export file is returned unchanged.
   assert.equal(summarizeGenerated(CODE), CODE);
 });

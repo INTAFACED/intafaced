@@ -1,17 +1,3 @@
-//! The wire replay. `fixtures/wire-replay.golden.json` is what the TypeScript service's `wire-replay.golden.json` held:
-//! what the TypeScript router answered to every call with four inputs (valid, absent, wrong type, an extra key) from
-//! four callers (anonymous, `academy:read`, `academy:write`, an operator with two-factor), over a database that is down
-//! (`store-down`) and over a service whose every method refuses `academy.room_not_found` (`refuses`), and every
-//! refusal code once through `admin.academyRoles` and `abandonCoursePurchase`. This sends the same requests, built the
-//! same way, to the Rust door.
-//!
-//! An answer the door decides must match byte for byte: every route and method refusal, every 401, every scope 403,
-//! every input 400, every approval 412, the door's own calls (`health`, `admin.settingsStatus`) and every refusal
-//! code's answer. Any other answer is the handler's: while it differs it is owed by the call's slice, counted and
-//! printed, and fails nothing. One difference that is not owed fails the test.
-//!
-//! For one slice: `WIRE_REPLAY_SLICE=<slice> cargo test -p svc-academy --test it -- wire_replay:: --nocapture` prints that
-//! slice's owed differences, and `WIRE_REPLAY_STRICT=<slice>` also fails while it owes any.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -36,12 +22,10 @@ const GOLDEN: &str = include_str!("fixtures/wire-replay.golden.json");
 const SECRET: &str = "an-academy-wire-replay-edge-secret-long";
 const USER: &str = "11111111-1111-4111-8111-111111111111";
 
-/// 2026-11-19T00:00:00Z, the TypeScript replay's fake clock.
 fn now() -> Instant {
     Instant(1_795_046_400_000)
 }
 
-/// The callers, in the golden file's order: name, scopes (none: anonymous).
 const CALLERS: [(&str, Option<&[&str]>); 4] = [
     ("anon", None),
     ("read", Some(&["academy:read"])),
@@ -53,7 +37,6 @@ const CALLERS: [(&str, Option<&[&str]>); 4] = [
 ];
 
 fn serve(store: Store) -> AcademyDoor {
-    // The TypeScript replay's process: vitest sets NODE_ENV to `test`; its config the rest.
     let env: BTreeMap<String, String> = [
         ("APP_ENV", "test"),
         ("INTAFACED_SCREENING_FAIL_CLOSED", "off"),
@@ -76,7 +59,6 @@ fn serve(store: Store) -> AcademyDoor {
     .unwrap()
 }
 
-/// `encodePrincipal` of the replay's principal, signed for DE. Only the operator passed two-factor.
 fn headers(scopes: Option<&[&str]>) -> Vec<(String, String)> {
     let region = ("x-intafaced-region".to_owned(), "DE".to_owned());
     let Some(scopes) = scopes else {
@@ -103,7 +85,6 @@ fn headers(scopes: Option<&[&str]>) -> Vec<(String, String)> {
     ]
 }
 
-/// `encodeURIComponent`.
 fn encode_uri_component(s: &str) -> String {
     s.bytes()
         .map(|b| {
@@ -116,7 +97,6 @@ fn encode_uri_component(s: &str) -> String {
         .collect()
 }
 
-/// Replaces the value of every `"<key>":"..."` string with `<mask>`.
 fn mask(body: &str, key: &str, mask: &str) -> String {
     let key = format!("\"{key}\":\"");
     let mut out = String::new();
@@ -137,7 +117,6 @@ fn mask(body: &str, key: &str, mask: &str) -> String {
     out
 }
 
-/// One request as the TypeScript replay's `hit` sends it: `<status> <body>`, the stack, request id and path masked.
 fn hit(
     door: &AcademyDoor,
     path: &str,
@@ -176,9 +155,7 @@ fn hit(
 
 struct Golden {
     callers: Vec<(String, String, String)>,
-    /// path, kind, the valid input as `JSON.stringify` writes it (none: undefined).
     calls: Vec<(String, String, Option<String>)>,
-    /// `<group> | <request> <caller>` → `<status> <body>`.
     answers: BTreeMap<String, String>,
 }
 
@@ -244,7 +221,6 @@ fn golden() -> Golden {
     }
 }
 
-/// The four inputs, as `JSON.stringify` writes them.
 fn inputs(valid: Option<&str>) -> [(&'static str, Option<String>); 4] {
     let extra = match valid.map(|v| json::parse(v).unwrap()) {
         Some(Json::Object(mut fields)) => {
@@ -264,7 +240,6 @@ fn inputs(valid: Option<&str>) -> [(&'static str, Option<String>); 4] {
     ]
 }
 
-/// The refusals the golden file sends through its two calls: every catalogue code, then the other types.
 fn refusals() -> Vec<(String, Refusal)> {
     let mut out: Vec<(String, Refusal)> = svc_academy::door::errors_table::ERRORS
         .iter()
@@ -300,9 +275,6 @@ fn refusals() -> Vec<(String, Refusal)> {
     out
 }
 
-/// What the door decides, whichever slice owns the call: routing and method (404, 405), authentication (401), the
-/// guard's scope, two-factor and region refusals (an `intafacedCode`), the input check (a 400) and the approval check
-/// (412). A refusal a handler throws carries its code as `cause` and is the slice's, not the door's.
 fn door_decided(answer: &str) -> bool {
     let status = answer.get(..3).unwrap_or("");
     let caused = answer.contains("\"cause\":");
@@ -321,7 +293,6 @@ fn door_decided(answer: &str) -> bool {
 fn the_door_answers_as_the_typescript_router_did() {
     let golden = golden();
 
-    // The callers: every call, the same kind and the same kind of caller rule.
     let mut recorded = golden.callers.clone();
     recorded.sort();
     let ours: Vec<(String, String, String)> = door::callers()
@@ -376,7 +347,6 @@ fn the_door_answers_as_the_typescript_router_did() {
         for (path, kind, valid) in &through {
             for (caller, scopes) in CALLERS {
                 let key = format!("refusal {name} | via {path} {caller}");
-                // A refusal's answer is the error table's: the door's, whichever slice owns the call it went through.
                 now.insert(
                     key,
                     (
@@ -388,7 +358,6 @@ fn the_door_answers_as_the_typescript_router_did() {
         }
     }
 
-    // Every recorded request asked, nothing else.
     let missing: Vec<&String> = golden
         .answers
         .keys()

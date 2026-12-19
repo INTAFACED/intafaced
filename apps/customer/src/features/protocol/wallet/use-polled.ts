@@ -1,16 +1,37 @@
-import { useCallback, useMemo, useState } from 'react';
+import { createContext, createElement, useCallback, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { documentVisibility } from '../../../data/poll';
 import type { ApiResult } from '../../../shared/api';
 import { useBackoffPoll } from '../../../shared/backoff-poll';
 import { sameRefusal, share } from '../../../shared/same-answer';
 
-/**
- * Reads `load` now and every `everyMs` while mounted, keeping the last good answer on screen between reads (a list that
- * blinks empty on every refresh would make its counts jump). `failure` is the last read's refusal, cleared by a good one.
- * A load that answers null means there is nothing to read yet (no wallet), and clears the data. The reply and its `reload`
- * stay the same object until a read changes them, so a caller may memo on the reply itself: an answer that reads the same as
- * the last is not set again, and its unchanged parts keep their identity.
- */
-export function usePolled<T>(load: (signal: AbortSignal) => Promise<ApiResult<T> | null>, key: string, everyMs: number) {
+export type PolledOverride = <T>(
+  load: (signal: AbortSignal) => Promise<ApiResult<T> | null>,
+  key: string,
+  everyMs: number,
+) => { data: T | null; failure: Extract<ApiResult<T>, { ok: false }> | null; reload: () => void };
+
+const PolledOverrideContext = createContext<PolledOverride | null>(null);
+
+export function TestPolledProvider({ value, children }: { value: PolledOverride; children: ReactNode }) {
+  return createElement(PolledOverrideContext.Provider, { value }, children);
+}
+
+const page = documentVisibility();
+const always = () => true;
+const noSubscription = () => () => undefined;
+
+export function usePolled<T>(
+  load: (signal: AbortSignal) => Promise<ApiResult<T> | null>,
+  key: string,
+  everyMs: number,
+  when: 'always' | 'foreground' = 'always',
+) {
+  const visible = useSyncExternalStore(
+    when === 'foreground' ? page.subscribe : noSubscription,
+    when === 'foreground' ? page.isVisible : always,
+    always,
+  );
+  const override = useContext(PolledOverrideContext);
   const [state, setState] = useState<{ key: string; data: T | null; failure: Extract<ApiResult<T>, { ok: false }> | null }>({
     key,
     data: null,
@@ -18,8 +39,9 @@ export function usePolled<T>(load: (signal: AbortSignal) => Promise<ApiResult<T>
   });
   const [revision, setRevision] = useState(0);
   useBackoffPoll(
-    JSON.stringify([key, everyMs, revision]),
+    override || !visible ? null : JSON.stringify([key, everyMs, revision]),
     async (signal) => {
+      if (override) return;
       try {
         const result = await load(signal);
         if (signal.aborted) return;
@@ -38,14 +60,14 @@ export function usePolled<T>(load: (signal: AbortSignal) => Promise<ApiResult<T>
           const failure = result === null || result.ok ? null : same && sameRefusal(previous.failure, result) ? previous.failure : result;
           return same && data === previous.data && failure === previous.failure ? previous : { key, data, failure };
         });
-      } catch {
-        /* a read that threw is tried again on the next tick */
-      }
+      } catch {}
     },
     () => everyMs,
   );
   const data = state.key === key ? state.data : null;
   const failure = state.key === key ? state.failure : null;
   const reload = useCallback(() => setRevision((value) => value + 1), []);
-  return useMemo(() => ({ data, failure, reload }), [data, failure, reload]);
+  const live = useMemo(() => ({ data, failure, reload }), [data, failure, reload]);
+  if (override) return override(load, key, everyMs);
+  return live;
 }

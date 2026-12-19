@@ -3,9 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccountModeState } from './AccountMode';
-
-// A move between perps and spot the wallet never signed says nothing was sent, and one whose answer was lost is
-// followed by its own key, never sent again under a new one.
+import { TestVenueProvider } from '../venue/venue.testkit';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const run = vi.fn();
@@ -14,19 +12,10 @@ const usdc = (free: string) => [{ asset: 'USDC', free, locked: '0', total: free 
 const accountMode = vi.fn(async () => ({
   ok: true as const,
   data: {
-    asOf: '2026-11-29T00:00:10.000Z', // the venue's read after the move: later than the desk's
+    asOf: '2026-11-29T00:00:10.000Z',
     value: { mode: 'standard' as const, spot: usdc('0'), perps: usdc('100'), actions: null },
   },
 }));
-vi.mock('../venue/VenueKit', async (actual) => ({
-  ...(await actual<typeof import('../venue/VenueKit')>()),
-  useVenueApi: () => ({ accountMode }),
-  useVenueActions: () => ({ run, resend }),
-}));
-vi.mock('../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const { SpotShortOffer, AccountModePanel } = await import('./AccountMode');
 
@@ -64,7 +53,13 @@ const settle = () =>
     for (let i = 0; i < 50; i += 1) await Promise.resolve();
   });
 const offer = () =>
-  act(async () => root.render(<SpotShortOffer owner={OWNER} venueName="TEST venue" mode={standard} lock="46.023" onLanded={() => {}} />));
+  act(async () =>
+    root.render(
+      <TestVenueProvider api={{ accountMode }} actions={{ run, resend }}>
+        <SpotShortOffer owner={OWNER} venueName="TEST venue" mode={standard} lock="46.023" onLanded={() => {}} />
+      </TestVenueProvider>,
+    ),
+  );
 const keyOf = (call: unknown[]) => (call[0] as { moveKey: string }).moveKey;
 
 describe('a perps-to-spot move the wallet never signed', () => {
@@ -73,7 +68,6 @@ describe('a perps-to-spot move the wallet never signed', () => {
     await offer();
     await act(async () => q('spot-short-move')!.click());
     const line = q('spot-short-result')?.textContent ?? '';
-    // Nothing was signed or sent: the wallet failed before the venue saw anything.
     expect(line).not.toMatch(/Sent/);
     expect(line).toBe('Your wallet couldn’t sign: the wallet provider is not answering. Nothing was signed or sent.');
   });
@@ -109,7 +103,6 @@ describe('a perps-to-spot move whose answer was lost', () => {
     await offer();
     await act(async () => q('spot-short-move')!.click());
     await settle();
-    // The follow sent the same move again (same key), never a new one, and the venue's answer replaced "not known".
     expect(run).toHaveBeenCalledTimes(1);
     expect(resend).toHaveBeenCalled();
     for (const call of resend.mock.calls) expect(keyOf(call)).toBe(keyOf(run.mock.calls[0]!));
@@ -136,7 +129,11 @@ describe('a perps-to-spot move whose answer was lost', () => {
 describe('the trading account’s move whose answer was lost', () => {
   const panel = () =>
     act(async () =>
-      root.render(<AccountModePanel owner={OWNER} venue={{ id: 'test', name: 'TEST venue' }} balances={null} onChanged={() => {}} />),
+      root.render(
+        <TestVenueProvider api={{ accountMode }} actions={{ run, resend }}>
+          <AccountModePanel owner={OWNER} venue={{ id: 'test', name: 'TEST venue' }} balances={null} onChanged={() => {}} />
+        </TestVenueProvider>,
+      ),
     );
   const enter = async (value: string) => {
     const input = (q('mode-move-amount')!.querySelector('input') ?? q('mode-move-amount')) as HTMLInputElement;

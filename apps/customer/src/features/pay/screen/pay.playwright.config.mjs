@@ -7,9 +7,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PAY_HARNESS_PORT ?? 4337);
 const shots = process.env.PAY_SHOTS ?? join(tmpdir(), 'intafaced-pay-shots');
 
-// Runs the Pay screen in a bare harness page with a mocked API. No real service is contacted.
-//   pnpm exec playwright test --config apps/customer/src/features/pay/screen/pay.playwright.config.mjs
-// Screenshots go to PAY_SHOTS (outside the repo; reference images are never committed).
 export default defineConfig({
   testDir: here,
   testMatch: 'pay.pw.mjs',
@@ -36,7 +33,6 @@ export default defineConfig({
     trace: 'off',
     video: 'off',
     screenshot: 'off',
-    // Set PAY_CHROMIUM to a Chromium binary when the one Playwright expects is not installed.
     launchOptions: process.env.PAY_CHROMIUM ? { executablePath: process.env.PAY_CHROMIUM } : {},
   },
 });

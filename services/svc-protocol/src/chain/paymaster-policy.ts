@@ -1,16 +1,10 @@
-/**
- * Paymaster sponsorship policy (S-A10) — who may be sponsored, for what, how abuse refuses.
- * The funded deposit account is Nitro Class X; this module only encodes rules.
- */
 export type SponsorshipDecision =
   { allow: true; maxGas: bigint } | { allow: false; reason: 'not_allowlisted' | 'op_not_permitted' | 'gas_cap' | 'funding_unconfigured' };
 
 export type SponsorshipPolicy = {
-  /** Empty = nobody sponsored until Nitro configures. */
   allowlist: ReadonlySet<string>;
   permittedSelectors: ReadonlySet<string>;
   maxGasPerUserOp: bigint;
-  /** False until Nitro funds a paymaster deposit. */
   fundingConfigured: boolean;
 };
 

@@ -4,11 +4,6 @@ import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { emailProofNoticeCopy } from './email-proof-notice-copy';
 
-/**
- * The trade-room gate notice (RC-identity-01, J-identity-01 step 8). svc-trade refuses a new custodial order while the
- * email is unproved; this says so before the person tries, and links to Account, where the confirmation link is sent.
- * Shows only when the service says the address is unproved: signed out, unknown or proved shows nothing.
- */
 export function EmailProofNotice() {
   const { t } = emailProofNoticeCopy.useCopy();
   const { api, userId } = useSession();

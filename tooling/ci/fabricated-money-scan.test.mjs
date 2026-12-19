@@ -1,11 +1,3 @@
-/**
- * Tests for the React customer + invitation fabricated-money gate (#4571).
- *
- * Imports `./gates.mjs` (not `./fabricated-money-scan.mjs`) at the top level so the base-run check
- * (`bug-test-base.mjs`) loads this file on `main` and observes the registration assertion fail cleanly.
- *
- * Run: node --test tooling/ci/fabricated-money-scan.test.mjs
- */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -181,7 +173,6 @@ test('fails on unlabelled data fixtures, money constants, and unlabelled JSON fi
 test('scoped local demo exemption has no whole-file loophole and fails if <TestTag /> is removed', async () => {
   const { scanSource } = await loadScan();
 
-  // Removing <TestTag /> from DomPreview must immediately fail SAMPLE_LEVELS.
   const untagged = scanSource(
     `
     const SAMPLE_LEVELS = [{ price: '100.30', size: '1.5' }];
@@ -189,11 +180,10 @@ test('scoped local demo exemption has no whole-file loophole and fails if <TestT
       return <section>{SAMPLE_LEVELS.map((r) => <div>{r.price}</div>)}</section>;
     }
     `,
-    'apps/customer/src/screens/trade/terminal/index.tsx',
+    'apps/customer/src/features/trade/screen/terminal/index.tsx',
   );
   assert.ok(untagged.length > 0, 'removing <TestTag /> must fail local fixture');
 
-  // Adding fabricated money to a live sibling component in a file that ALSO has a <TestTag /> tab must fail.
   const mixedFile = scanSource(
     `
     const SAMPLE_LEVELS = [{ price: '100.30', size: '1.5' }];
@@ -204,14 +194,13 @@ test('scoped local demo exemption has no whole-file loophole and fails if <TestT
       return <div><span>$68,412.50</span></div>;
     }
     `,
-    'apps/customer/src/screens/trade/terminal/index.tsx',
+    'apps/customer/src/features/trade/screen/terminal/index.tsx',
   );
   assert.ok(
     mixedFile.some((h) => h.text.includes('$6')),
     'live sibling component must NOT be exempted by another tab rendering <TestTag />',
   );
 
-  // Removing visible TEST labels from a dedicated /kit file must fail.
   const strippedKit = scanSource(
     `export default function VoltKit() { return <section><Amount value="$12,468.50" /></section>; }`,
     'apps/customer/src/app/kit/VoltKit.tsx',
@@ -230,7 +219,7 @@ test('fails when production code imports a test fixture, mock, or KitParts outsi
 
   const mockImport = scanSource(
     `import { mock } from './trade.mock.mjs'; export const x = mock;`,
-    'apps/customer/src/screens/trade/buy/Bad.tsx',
+    'apps/customer/src/features/trade/screen/buy/Bad.tsx',
   );
   assert.ok(mockImport.length > 0, 'importing *.mock.mjs must fail');
 
@@ -251,13 +240,13 @@ test('fails on invented money increments and money-times-money JSX arithmetic', 
     `const dp = priceDp === null ? 2 : priceDp;`,
   ];
   for (const code of incCases) {
-    const hits = scanSource(code, 'apps/customer/src/screens/trade/desk/Bad.ts');
+    const hits = scanSource(code, 'apps/customer/src/features/trade/screen/desk/Bad.ts');
     assert.ok(hits.length > 0, `expected increment violation for: ${code}`);
   }
 
   const arithHits = scanSource(
     `export const Row = ({ row }: any) => <td>{row.price * row.amount}</td>;`,
-    'apps/customer/src/screens/trade/desk/BadRow.tsx',
+    'apps/customer/src/features/trade/screen/desk/BadRow.tsx',
   );
   assert.ok(arithHits.length > 0, 'expected JSX money * money arithmetic violation');
 });

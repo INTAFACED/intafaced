@@ -1,16 +1,10 @@
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
-
-vi.mock('../../../../shared/preferences', async (original) => {
-  const real = await original<typeof import('../../../../shared/preferences')>();
-  return { ...real, usePreferences: () => real.currentPreferences() };
-});
+import { describe, expect, it } from 'vitest';
 
 import type { Resource } from '../../../../shared/resource';
 import { AllBalances } from './AllBalances';
 import { settlementAssetsSchema, type SettlementAssets } from './settlement-assets-api';
 
-// TEST DATA written for these tests: no real merchant or amount.
 const MERCHANT = '11111111-1111-4111-8111-111111111111';
 const read = (assets: SettlementAssets['assets']): Resource<SettlementAssets> => ({
   status: 'ready',
@@ -19,7 +13,6 @@ const read = (assets: SettlementAssets['assets']): Resource<SettlementAssets> =>
 const zero = (assetCode: string) => ({ assetCode, clearing: '0', available: '0' });
 const draw = (held: SettlementAssets['assets'], enabled: Resource<SettlementAssets>) =>
   renderToString(<AllBalances held={held} enabled={enabled} retry={() => undefined} test={false} />);
-/** The table's body rows, as the text of each cell. */
 const rowsOf = (html: string) =>
   [...html.matchAll(/<tr[^>]*>(.*?)<\/tr>/g)]
     .map((m) =>

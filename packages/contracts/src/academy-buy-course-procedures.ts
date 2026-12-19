@@ -1,15 +1,8 @@
 import { defineProcedure } from './procedure.js';
 import { academyBuyCourseInputSchema, academyCoursePurchaseViewSchema } from './academy-catalogue.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-academy `.*`, one record per call: svc-academy mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
 
-/**
- * J-academy-07: Buy from the caller's own wallet. The intent `academy:purchase:<course>:<learner>:<n>` is stored first;
- * `request` (the one transfer the wallet signs) is set only on the answer that opened it, never on a repeat.
- */
 export const ACADEMY_BUY_COURSE = defineProcedure({
   ...base,
   name: 'academy.buyCourse',
