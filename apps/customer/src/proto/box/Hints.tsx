@@ -6,7 +6,7 @@ import { useUi } from './ui';
 const FIRST_MS = 200;
 const NEXT_MS = 50;
 const JUST_OPEN_MS = 700;
-export const HINT_OUT_MS = 250;
+const HINT_OUT_MS = 250;
 const GAP = 8;
 
 type Hint = { on: HTMLElement; text: string; keys: string | undefined; leaving: boolean };

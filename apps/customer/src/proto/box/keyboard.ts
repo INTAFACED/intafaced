@@ -14,7 +14,7 @@ export function digitOf(e: Pick<KeyboardEvent, 'key' | 'code'>): number | null {
   return /^\d$/.test(e.key) ? Number(e.key) : null;
 }
 
-export type Held = 'none' | 'mod' | 'mod+shift' | 'mod+alt' | 'ctrl+shift' | 'alt' | 'other';
+type Held = 'none' | 'mod' | 'mod+shift' | 'mod+alt' | 'ctrl+shift' | 'alt' | 'other';
 export function heldOf(e: Pressed): Held {
   const alt = e.altKey;
   if (alt && e.ctrlKey && e.getModifierState?.('AltGraph')) return 'other';

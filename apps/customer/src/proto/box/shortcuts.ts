@@ -4,7 +4,7 @@ import { charOf, digitOf, heldOf } from './keyboard';
 import { getMine, pin, pinOf, setMine } from './mine';
 import { back, closeBox, getUi, runInlineAction, say, setUi } from './ui';
 
-export type Chosen = { thing: Thing | null; text: string | null; cards: readonly Thing[] };
+type Chosen = { thing: Thing | null; text: string | null; cards: readonly Thing[] };
 const NOTHING: Chosen = { thing: null, text: null, cards: [] };
 let chosen: Chosen = NOTHING;
 export const registerChosen = (next: Chosen) => {

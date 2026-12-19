@@ -9,7 +9,7 @@
 }
 
 .bx .bx-num {
-  animation: bx-num-in 0.15s 0.4s ease-out both;
+  animation: bx-num-in 0.15s 0.4s ease-out both !important;
 }
 @keyframes bx-num-in {
   from {

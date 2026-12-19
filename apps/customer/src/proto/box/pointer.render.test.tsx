@@ -158,7 +158,7 @@ describe('button hints and the scroll bar', () => {
   });
 
   // Catches: the measured times and sizes being changed by accident
-  it('keeps the measured times: buttons 0.15 s and 80%, cards 0.1 s, the bar 6 to 11 in 0.18 s after 2 s', () => {
+  it('keeps the measured times (the numbers also with Reduce Motion): buttons 0.15 s and 80%, cards 0.1 s, the bar 6 to 11 in 0.18 s after 2 s', () => {
     const css = readFileSync(`${process.cwd()}/src/proto/box/controls.css`, 'utf8')
       .replace(/\/\*.*?\*\//g, '')
       .replace(/\s+/g, ' ');
@@ -167,7 +167,7 @@ describe('button hints and the scroll bar', () => {
       'background-color 0.15s ease-out, opacity 0.15s ease-out;',
       ':is(:hover, :active) { transition-duration: 0s; }',
       ':active { opacity: 0.8; transform: none; }',
-      'animation: bx-num-in 0.15s 0.4s ease-out both;',
+      'animation: bx-num-in 0.15s 0.4s ease-out both !important;',
       'inline-size: 6px;',
       'inline-size: 11px;',
       'opacity 0.3s ease-out, inline-size 0.18s 2s ease-out;',
