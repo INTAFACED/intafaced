@@ -389,3 +389,12 @@ export const needsAmount = (spec: FormSpec) =>
   spec.form === 'convert' ||
   spec.form === 'protect' ||
   spec.form === 'alert';
+
+export function goneOf(spec: FormSpec): string {
+  if (spec.form === 'close' || spec.form === 'protect' || spec.form === 'reverse')
+    return 'This position is no longer open. Nothing was sent.';
+  if (spec.form === 'cancel') return 'This order is no longer waiting. Nothing was sent.';
+  if (spec.form === 'trade' || spec.form === 'alert' || spec.form === 'convert')
+    return 'This market is no longer listed. Nothing was sent.';
+  return 'This can no longer be done as shown. Nothing was sent.';
+}

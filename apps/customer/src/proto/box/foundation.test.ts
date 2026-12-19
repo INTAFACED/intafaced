@@ -3,8 +3,8 @@ import fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACTIONS, actionsFor, keyOf, thingId, type FormSpec, type Thing } from './actions';
 import { setMine } from './mine';
-import { planOf } from './plan';
-import { selectedIndex } from './selection';
+import { goneOf, planOf } from './plan';
+import { LOST, selectedIndex } from './selection';
 import { normalizeAmountToken, search, searchedRows } from './search';
 import { FULL_MARKETS, FULL_ORDERS, fullRows, rowsWanted } from './fullrows';
 import { apply, getWorld, n, readPrices } from './store';
@@ -621,6 +621,52 @@ describe('foundation', () => {
       expect(getUi().query).toBe('buy btc');
       closeBox(false);
       vi.advanceTimersByTime(KEEP_SEARCH_MS + 1);
+    }
+  });
+
+  // Catches: a plain row's selection no longer passing to its neighbour, or a market, position or order row's selection being passed on
+  it('passes a vanished plain row to its neighbour, but loses a vanished market, position or order row', () => {
+    const before = { query: 'b', keys: ['a', 'b', 'c'], groups: ['all', 'all', 'all'] };
+    const after = { query: 'b', keys: ['a', 'c'], groups: ['all', 'all'] };
+    expect(selectedIndex(after, 1, 0, { ...before, key: 'b', at: 1, targeted: false })).toBe(1);
+    expect(selectedIndex(after, 1, 0, { ...before, key: 'b', at: 1, targeted: true })).toBe(LOST);
+    expect(selectedIndex(after, null, 0, { ...before, key: 'a', at: null, targeted: true })).toBe(0);
+    expect(selectedIndex({ ...after, keys: ['c'], groups: ['all'] }, null, 0, { ...before, key: 'a', at: null, targeted: true })).toBe(
+      LOST,
+    );
+    expect(selectedIndex(after, 0, 0, { ...after, key: 'b', at: 1, targeted: true })).toBe(0);
+  });
+
+  // Catches: an order sent for a position that closed while its review was open
+  it('refuses to send a review whose position is gone, with a plain message', () => {
+    const frames: FrameRequestCallback[] = [];
+    const origRaf = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    }) as typeof requestAnimationFrame;
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    try {
+      const spec: FormSpec = { form: 'close', symbol: 'BTC-PERP', part: 'all' };
+      const plan = planOf(spec)!;
+      registerReviewHost(null);
+      openBox();
+      push({ v: 'review', spec }, false);
+      registerReviewHost(el);
+      frames.shift()?.(5_000_000);
+      frames.shift()?.(5_000_016);
+      getWorld().positions = [];
+      const futures = getWorld().cash.futures;
+      expect(submitReview(spec, plan, getReviewPaintedAt()! + 1)).toBe(false);
+      expect(getWorld().cash.futures).toBe(futures);
+      expect(getUi().host.phase).toBe('refused');
+      expect(goneOf(spec)).toBe('This position is no longer open. Nothing was sent.');
+      expect(goneOf({ form: 'cancel', id: 'x' })).toBe('This order is no longer waiting. Nothing was sent.');
+    } finally {
+      registerReviewHost(null);
+      el.remove();
+      globalThis.requestAnimationFrame = origRaf;
     }
   });
 });

@@ -24,11 +24,11 @@ import {
   type FormSpec,
   type Thing,
 } from './actions';
-import { selectedIndex, type Held } from './selection';
+import { LOST, selectedIndex, type Held } from './selection';
 import { actResult, normalizeAmountToken, often, search, takers, thingResult, type Result } from './search';
 import { n, startWorld, useWorld, type World } from './store';
 import { getMine, keepWord, setMine, useMine, wordFor, wordProblem } from './mine';
-import { needsAmount, planOf, type Plan } from './plan';
+import { goneOf, needsAmount, planOf, type Plan } from './plan';
 import {
   back,
   backToRoot,
@@ -336,9 +336,20 @@ function List({ active }: { active: boolean }) {
   );
   const held = useRef<Held | null>(null);
   const at = none ? -1 : selectedIndex(listed, ui.at, first, ui.open ? held.current : null);
-  held.current = at >= 0 && ui.open ? { ...listed, key: listed.keys[at] ?? null, at: ui.at } : null;
+  const lost = at === LOST;
+  const targetAt = (i: number) => {
+    const t = i < first ? widgets[i] : thingIn(rows[i - first]);
+    return t?.kind === 'coin' || t?.kind === 'position' || t?.kind === 'order';
+  };
+  held.current = !ui.open
+    ? null
+    : lost
+      ? { ...listed, key: held.current?.key ?? null, at: ui.at, targeted: true }
+      : at >= 0
+        ? { ...listed, key: listed.keys[at] ?? null, at: ui.at, targeted: targetAt(at) }
+        : null;
   const row = at >= first ? rows[at - first] : undefined;
-  const thing = none ? (ui.context ?? widgets[0] ?? null) : at < first ? widgets[at]! : thingIn(row);
+  const thing = lost ? null : none ? (ui.context ?? widgets[0] ?? null) : at < first ? widgets[at]! : thingIn(row);
   useMenuKey(thing, row?.kind === 'act' ? row.action : undefined, active);
 
   useWhenSet(w.ready ? true : null, () => {
@@ -373,6 +384,7 @@ function List({ active }: { active: boolean }) {
 
   const grow = () => setUi({ grown: true, at: null });
   const go = () => {
+    if (lost) return;
     if (none) grow();
     else if (at < first) pick(thingResult(widgets[at]!));
     else if (row) pick(row);
@@ -445,7 +457,7 @@ function List({ active }: { active: boolean }) {
       else if (at + 1 < count) move(at + 1);
       else e.preventDefault();
     } else if (e.key === 'ArrowUp') {
-      if (none) move(0);
+      if (none || lost) move(0);
       else if (at < first) e.preventDefault();
       else if (at === first) {
         if (first > 0) move(0);
@@ -618,7 +630,7 @@ function List({ active }: { active: boolean }) {
               ) : null}
             </>
           }
-          does={at < first ? 'Open' : verbOf(row)}
+          does={lost ? null : at < first ? 'Open' : verbOf(row)}
           run={go}
           thing={thing}
           action={row?.kind === 'act' ? row.action : undefined}
@@ -1364,7 +1376,14 @@ function Review({ spec }: { spec: FormSpec }) {
   );
   const age = useAge();
   const old = plan?.price != null && age > OLD_AFTER;
-  if (!plan) return null;
+  if (!plan)
+    return (
+      <div data-main tabIndex={-1} className="bx-review" role="group" aria-label="Review">
+        <p className="bx-problem" role="alert" aria-atomic="true">
+          {goneOf(spec)}
+        </p>
+      </div>
+    );
   const busy = host.phase === 'sending' || host.phase === 'unknown';
   const ready = plan.problem === null && !old && !busy && !host.enterHeld;
   const yes = (eventTimeStamp: number) => {
