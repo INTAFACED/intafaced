@@ -14,6 +14,7 @@ import {
   togglePageKeys,
   type FormSpec,
   type Thing,
+  ROWS,
 } from './actions';
 import { plain } from './find';
 import { areaOf, search, type Result, rowById } from './search';
@@ -291,6 +292,7 @@ let leftAt = 0;
 export const leftOpen = (): FormSpec | null => (ui.left && performance.now() - leftAt < LEFT_OPEN_MS ? ui.left : null);
 
 export function closeBox(restore = true) {
+  startedFrom = null;
   navToken += 1;
   resetReviewPaint();
   if (ui.open) keptSearch = { query: ui.query, at: ui.at, grown: ui.grown, closedAt: performance.now() };
@@ -390,6 +392,23 @@ export function openForm(spec: FormSpec, review = false, enterHeld = false) {
   else openBox('', view);
 }
 
+const OFTEN_ROW: Partial<Record<FormSpec['form'], string>> = {
+  trade: 'g:trade',
+  move: 'g:move',
+  deposit: 'g:deposit',
+  withdraw: 'g:withdraw',
+  convert: 'g:convert',
+  alert: 'g:alert',
+};
+let startedFrom: string | null = null;
+const countHere = (row: string) => used(`${areaOf(location.pathname)}/${row}`);
+function openAction(spec: FormSpec) {
+  const row = OFTEN_ROW[spec.form];
+  if (row && row !== startedFrom) countHere(row);
+  startedFrom = null;
+  openForm(spec);
+}
+
 export function editForm(spec: FormSpec) {
   saveDraft(spec);
   setUi({
@@ -419,7 +438,7 @@ export function setQuery(next: string) {
     const t = word && thingOf(word.thing);
     const a = word && actionById(word.action);
     if (word && t && a && 'form' in a && a.form) {
-      openForm(a.form(t));
+      openAction(a.form(t));
       return;
     }
   }
@@ -720,7 +739,7 @@ export function doAction(action: string, t: Thing) {
   const a = actionById(action);
   if (!a) return;
   if (t.kind === 'row') return runRow(t.id);
-  if ('form' in a && a.form) return openForm(a.form(t));
+  if ('form' in a && a.form) return openAction(a.form(t));
   didIt(action, thingId(t));
   if ('go' in a && a.go) {
     navigateAndClose(a.go(t));
@@ -743,7 +762,7 @@ export function runInlineAction(action: string, t: Thing) {
   const a = actionById(action);
   if (!a) return;
   if (t.kind === 'row') return runRow(t.id);
-  if ('form' in a && a.form) return openForm(a.form(t));
+  if ('form' in a && a.form) return openAction(a.form(t));
   didIt(action, thingId(t));
   if ('go' in a && a.go) {
     navigateAndClose(a.go(t));
@@ -763,11 +782,14 @@ export function pick(r: Result) {
   recalling = null;
   if (r.kind !== 'type') {
     used(r.id, plain(searched).trim());
-    if (r.id.startsWith('g:')) used(`${areaOf(location.pathname)}/${r.id}`);
+  }
+  if (ROWS[r.id]) {
+    countHere(r.id);
+    startedFrom = r.id;
   }
   if (r.kind === 'type') return setUi({ query: r.text, at: null });
   if (r.kind === 'keys') return togglePageKeys();
-  if (r.kind === 'form') return openForm(r.spec);
+  if (r.kind === 'form') return openAction(r.spec);
   if (r.kind === 'act') return doAction(r.action, r.thing);
   navigateAndClose(r.kind === 'go' ? r.href : openOf(r.thing));
 }

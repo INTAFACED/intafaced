@@ -546,8 +546,9 @@ function everyOther(raw: string, here: string | null): Result[] {
   if (has('protect')) for (const p of positions) out.push(actOn('protect', { kind: 'position', symbol: p.symbol }));
   if (has('reverse')) for (const p of positions) out.push(actOn('reverse', { kind: 'position', symbol: p.symbol }));
   if (has('convert')) {
-    const fromCoin = coins[0]?.c.coin ?? 'USDC';
-    const toCoin = fromCoin === 'USDC' ? (w.coins[0]?.coin ?? 'BTC') : coins[1] && !isGapped(coins[1].match) ? coins[1].c.coin : 'USDC';
+    const [from, to] = [...coins].sort((a, b) => a.match.how - b.match.how || b.match.points - a.match.points || a.i - b.i);
+    const fromCoin = from?.c.coin ?? 'USDC';
+    const toCoin = fromCoin === 'USDC' ? (w.coins[0]?.coin ?? 'BTC') : to && !isGapped(to.match) ? to.c.coin : 'USDC';
     out.push(convertRow(fromCoin, toCoin, asked.amount ?? undefined));
   }
   if (has('move')) {

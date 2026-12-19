@@ -4,9 +4,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Box } from './Box';
 import { getMine, keepSearch, keepWord, setClock, setMine, used, usesOf } from './mine';
-import { search } from './search';
+import { areaOf, often, rowById, search } from './search';
 import { getWorld, type Coin } from './store';
-import { closeBox, getUi, openBox, openMenu, pick, setQuery, setUi } from './ui';
+import { closeBox, doAction, getUi, openBox, openMenu, pick, setQuery, setUi } from './ui';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -256,6 +256,55 @@ describe('short words, earlier searches and learning', () => {
     }
   });
 
+  // Catches: a habit putting a futures order for another coin first under the same text
+  it('never lets learning change the order of the futures orders one text can mean', () => {
+    getWorld().coins = [...getWorld().coins, coin('BTCB', 'Bitcoin B')];
+    for (const typed of ['long 0.1 btc 5x', 'short 0.1 btc 5x']) {
+      const side = typed.startsWith('long') ? 'buy' : 'sell';
+      const before = ids(typed);
+      expect(before.slice(0, 2)).toEqual([`perp:${side}:BTC`, `perp:${side}:BTCB`]);
+      openWith(typed, `perp:${side}:BTCB`);
+      expect(getMine().uses[`perp:${side}:BTCB`]!.texts).toEqual([typed]);
+      expect(ids(typed)).toEqual(before);
+    }
+  });
+
+  // Catches: a habit turning a convert around, or changing which coins it is between
+  it('never lets learning or use change what a convert means', () => {
+    getWorld().coins = [...getWorld().coins, coin('BTCB', 'Bitcoin B')];
+    const meant = (typed: string) => search(typed, null).map((r) => (r.kind === 'form' ? r.spec : r.id));
+    const typed = ['convert 100 usdc to btc', 'convert 100 bt', 'convert 100', 'convert'];
+    const before = typed.map(meant);
+    expect(before[0]).toEqual([{ form: 'convert', from: 'USDC', to: 'BTC', amount: '100' }]);
+    expect(before[1]).toContainEqual({ form: 'convert', from: 'BTC', to: 'BTCB', amount: '100' });
+    openWith('convert 100 usdc to btc', 'form:convert:USDC:BTC');
+    for (let i = 0; i < 3; i += 1) openWith('btcb', 'coin:BTCB');
+    expect(typed.map(meant)).toEqual(before);
+  });
+
+  // Catches: "You often do this here" counting only what was opened from its own rows
+  it('counts an action opened by typing, by a short word or from a menu for "You often do this here"', () => {
+    const here = () => often(location.pathname).map((r) => r.id);
+    expect(here()).not.toContain('g:convert');
+    for (let i = 0; i < 3; i += 1) openWith('convert', 'form:convert:BTC:ETH');
+    expect(here()[0]).toBe('g:convert');
+    const times = (row: string) => usesOf(`${areaOf(location.pathname)}/${row}`);
+    act(() => openBox());
+    act(() => doAction('alert', BTC));
+    act(() => closeBox(false));
+    expect(times('g:alert')).toBe(1);
+    keepWord('gc', 'buy', 'coin:BTC');
+    act(() => openBox());
+    act(() => setQuery('gc '));
+    act(() => closeBox(false));
+    expect(times('g:trade')).toBe(1);
+    act(() => openBox());
+    act(() => pick(rowById('g:trade')!));
+    act(() => pick(search('buy ', null)[0]!));
+    act(() => closeBox(false));
+    expect(times('g:trade')).toBe(2);
+  });
+
   // Catches: learning sending a money row by itself, or lifting one that can't be afforded
   it('lets a money row rise by learning, but Enter on it only opens its form or review', () => {
     expect(ids('buy')[0]).toBe('buy|coin:BTC');
@@ -277,9 +326,10 @@ describe('short words, earlier searches and learning', () => {
   it('opens an action menu on Buy or sell in the empty box, and nothing in it sends', () => {
     act(() => setUi({ grown: true, at: null }));
     const options = () => [...doc().querySelectorAll('#bx-list [role="option"]')];
-    const at = options().findIndex((x) => x.querySelector('b')?.textContent === 'Buy or sell');
     const open = () => {
-      act(() => setUi({ grown: true, at, query: '' }));
+      act(() => setUi({ grown: true, at: null, query: '' }));
+      const at = options().findIndex((x) => x.querySelector('b')?.textContent === 'Buy or sell');
+      act(() => setUi({ at }));
       act(() => void document.dispatchEvent(new Event('bx:menu')));
     };
     const names = () => [...doc().querySelectorAll('#bx-actlist b')].map((x) => x.textContent);
