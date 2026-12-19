@@ -7,6 +7,7 @@ export type Mine = {
   words: Word[];
   watched: string[];
   uses: Record<string, Use>;
+  usesPerOpening: number;
   done: Record<string, number>;
   offered: string[];
   keysOff: boolean;
@@ -18,26 +19,43 @@ const DAY_MS = 86_400_000;
 const HALF_LIFE_MS = 10 * DAY_MS;
 const LEARNED_MS = 17 * DAY_MS;
 const LEARNED_TEXTS = 3;
+const PER_OPENING = 100;
+const NEVER_OPENED = 1;
 let clock = () => Date.now();
 export const setClock = (next: (() => number) | null) => void (clock = next ?? (() => Date.now()));
 const KEY = 'intafaced.trial.box.v1';
-const EMPTY: Mine = { pins: [], words: [], watched: [], uses: {}, done: {}, offered: [], keysOff: false, keys: {}, recent: [] };
+const EMPTY: Mine = {
+  pins: [],
+  words: [],
+  watched: [],
+  uses: {},
+  usesPerOpening: PER_OPENING,
+  done: {},
+  offered: [],
+  keysOff: false,
+  keys: {},
+  recent: [],
+};
 
 const folded = (words: readonly Word[]): Word[] => words.map((w) => ({ ...w, word: w.word.toLowerCase() }));
 
-const dated = (uses: Record<string, unknown>): Record<string, Use> =>
+const dated = (uses: Record<string, unknown>, times: number): Record<string, Use> =>
   Object.fromEntries(
     Object.entries(uses).flatMap(([id, use]): [string, Use][] => {
-      if (typeof use === 'number') return use > 0 ? [[id, { points: use, at: clock(), texts: [] }]] : [];
+      if (typeof use === 'number') return use > 0 ? [[id, { points: use * times, at: clock(), texts: [] }]] : [];
       const kept = use as Partial<Use> | null;
-      return kept && typeof kept.points === 'number' && typeof kept.at === 'number' && Array.isArray(kept.texts) ? [[id, kept as Use]] : [];
+      return kept && typeof kept.points === 'number' && typeof kept.at === 'number' && Array.isArray(kept.texts)
+        ? [[id, { points: kept.points * times, at: kept.at, texts: kept.texts }]]
+        : [];
     }),
   );
 
 function load(): Mine {
   try {
-    const saved = { ...EMPTY, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Mine>) };
-    return { ...saved, words: folded(saved.words), uses: dated(saved.uses), recent: saved.recent.slice(0, RECENT_MAX) };
+    const kept = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Mine>;
+    const saved = { ...EMPTY, ...kept, usesPerOpening: PER_OPENING };
+    const uses = dated(saved.uses, PER_OPENING / (kept.usesPerOpening ?? 1));
+    return { ...saved, words: folded(saved.words), uses, recent: saved.recent.slice(0, RECENT_MAX) };
   } catch {
     return EMPTY;
   }
@@ -64,7 +82,7 @@ export const useMine = () =>
 
 export function usesOf(id: string): number {
   const use = mine.uses[id];
-  return use ? Math.max(1, use.points * 0.5 ** (Math.max(0, clock() - use.at) / HALF_LIFE_MS)) : 0;
+  return use ? Math.max(NEVER_OPENED, use.points * 0.5 ** (Math.max(0, clock() - use.at) / HALF_LIFE_MS)) : NEVER_OPENED;
 }
 export const learnedTexts = (id: string): readonly string[] => {
   const use = mine.uses[id];
@@ -73,7 +91,7 @@ export const learnedTexts = (id: string): readonly string[] => {
 export function used(id: string, text = '') {
   const before = mine.uses[id]?.texts ?? [];
   const texts = text ? [text, ...before.filter((x) => x !== text)].slice(0, LEARNED_TEXTS) : before;
-  setMine({ uses: { ...mine.uses, [id]: { points: usesOf(id) + 1, at: clock(), texts } } });
+  setMine({ uses: { ...mine.uses, [id]: { points: usesOf(id) + PER_OPENING, at: clock(), texts } } });
 }
 
 export const pinOf = (thing: string) => mine.pins.find((p) => p.thing === thing);
