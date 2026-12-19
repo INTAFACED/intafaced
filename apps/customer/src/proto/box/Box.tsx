@@ -425,6 +425,7 @@ function List({ active }: { active: boolean }) {
   const lastCard = useRef(0);
   const lastRow = useRef('');
   if (!ui.open) {
+    lastCard.current = 0;
     if (held.current && held.current.closedAt === undefined) held.current = { ...held.current, closedAt: performance.now() };
   } else if (held.current?.closedAt !== undefined) {
     held.current = performance.now() - held.current.closedAt < KEEP_SEARCH_MS ? { ...held.current, closedAt: undefined } : null;

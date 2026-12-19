@@ -132,6 +132,20 @@ describe('moving through the box', () => {
     expect(getUi().at).toBe(2);
   });
 
+  // Catches: the card chosen last being kept after the box closed, so Up goes to it instead of to the first card
+  it('Up from the first row goes to the first card again once the box was closed', () => {
+    act(() => openBox());
+    press('ArrowUp');
+    press('ArrowRight');
+    expect(getUi().at).toBe(1);
+    press('ArrowDown');
+    act(() => closeBox(false));
+    act(() => openBox());
+    act(() => setUi({ at: null, grown: false }));
+    press('ArrowUp');
+    expect(getUi().at).toBe(0);
+  });
+
   // Catches: Up on the first row of the empty box going to a card when there are earlier searches to recall
   it('with earlier searches, one Up on the first row of the empty box recalls the last search', () => {
     setMine({ recent: ['eth', 'btc'] });
