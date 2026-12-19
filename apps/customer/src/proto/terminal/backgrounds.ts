@@ -47,7 +47,7 @@ export const CURATED_LOOKS: readonly CuratedLook[] = [
 ];
 
 export const MAX_BG_STRENGTH = 35;
-export const DEFAULT_BG_STRENGTH = 24;
+export const DEFAULT_BG_STRENGTH = 30;
 
 export type AppearanceState = {
   look: CuratedLookId;

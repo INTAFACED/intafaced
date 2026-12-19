@@ -34,7 +34,7 @@ function fmtCountdown(sec: number): string {
 
 function fmtCompactUsd(valStr: string): string {
   const v = Number(valStr);
-  if (!Number.isFinite(v)) return '—';
+  if (!Number.isFinite(v)) return '-';
   if (v >= 1e9) return `$${(v / 1e9).toFixed(2)}B`;
   if (v >= 1e6) return `$${(v / 1e6).toFixed(1)}M`;
   if (v >= 1e3) return `$${(v / 1e3).toFixed(1)}K`;
@@ -92,7 +92,7 @@ export function ProDeskView({
   const [calcQty, setCalcQty] = useState<string>('0.25');
 
   const sizeInputRef = useRef<HTMLInputElement | null>(null);
-  const hasDraft = sizeText.trim().length > 0 && Number(sizeText) > 0;
+  const hasDraft = sizeText.trim().length > 0 && n(sizeText) > 0n;
 
   // Peek vs Replace rule (BRIEF.md §4):
   // - While browsing (no draft): URL symbol replaces ticketSymbol.
@@ -688,7 +688,7 @@ export function ProDeskView({
                     Positions <span className="term-count-badge">{snap.positions.length}</span>
                   </button>
                   <button type="button" className="term-tab" data-active={blotterTab === 'orders'} onClick={() => setBlotterTab('orders')}>
-                    Open orders{' '}
+                    Orders{' '}
                     <span className="term-count-badge" data-testid="term-orders-count">
                       {snap.orders.length}
                     </span>
@@ -710,11 +710,10 @@ export function ProDeskView({
                     Funding
                   </button>
                   <button type="button" className="term-tab" data-active={blotterTab === 'calc'} onClick={() => setBlotterTab('calc')}>
-                    Calculator
+                    Calc
                   </button>
                 </div>
 
-                {/* V7 Account Margin-Health Strip — always visible */}
                 <div className="term-health-strip" data-testid="term-margin-health">
                   <span>
                     Eq <strong>{hide(num.money(toFixedString(perpEquity, 2)))}</strong>
@@ -723,25 +722,13 @@ export function ProDeskView({
                     Avail <strong>{hide(num.money(futuresFree))}</strong>
                   </span>
                   <span>
-                    Margin <strong>{marginRatioPct.toFixed(1)}%</strong>{' '}
-                    <span className="term-health-bar" aria-hidden="true">
-                      <span className="term-health-fill" style={{ width: `${Math.min(100, marginRatioPct * 2)}%` }} />
-                    </span>
+                    Mgn <strong>{marginRatioPct.toFixed(1)}%</strong>
                   </span>
                   <span className={totalUpnl >= 0n ? 't-up' : 't-down'}>
                     uPnL <strong>{hide(num.moneyChange(toFixedString(totalUpnl, 2)))}</strong>
                   </span>
-                  <button
-                    type="button"
-                    className="term-mini-btn is-danger"
-                    onClick={openFlattenReview}
-                    title="Open Close-all review for selected position (F)"
-                    data-testid="term-flatten-btn"
-                  >
+                  <button type="button" className="term-mini-btn is-danger" onClick={openFlattenReview} data-testid="term-flatten-btn">
                     Flatten F
-                  </button>
-                  <button type="button" className="term-mini-btn" onClick={() => openForm({ form: 'deposit', method: 'bank' })}>
-                    Deposit
                   </button>
                 </div>
               </div>
@@ -752,15 +739,15 @@ export function ProDeskView({
                     <thead>
                       <tr>
                         <th style={{ width: '13%' }}>Market</th>
-                        <th style={{ width: '9%' }} className="is-left">
+                        <th style={{ width: '7%' }} className="is-left">
                           Side
                         </th>
-                        <th style={{ width: '10%' }}>Size</th>
+                        <th style={{ width: '7%' }}>Size</th>
                         <th style={{ width: '11%' }}>Entry</th>
                         <th style={{ width: '11%' }}>Mark</th>
-                        <th style={{ width: '16%' }}>uPnL (%)</th>
+                        <th style={{ width: '20%' }}>uPnL (%)</th>
                         <th style={{ width: '10%' }}>Liq</th>
-                        <th style={{ width: '9%' }}>Margin</th>
+                        <th style={{ width: '10%' }}>Margin</th>
                         <th style={{ width: '11%' }}>Actions</th>
                       </tr>
                     </thead>
@@ -1286,24 +1273,23 @@ export function ProDeskView({
                 </button>
               </div>
 
-              {/* V4 Required Risk Outputs: read strictly from foundation plan (pending until foundation lands) */}
               <div className="term-risk-list" data-testid="term-risk-summary">
                 <div className="term-kv">
-                  <span>Margin required (est.)</span>
+                  <span>Margin (est.)</span>
                   <strong className={estMarginText ? undefined : 't-muted'} data-testid="term-margin-req">
-                    {estMarginText ?? 'Pending foundation plan'}
+                    {estMarginText ?? 'Pending plan'}
                   </strong>
                 </div>
                 <div className="term-kv">
                   <span>Est. liquidation</span>
                   <strong className={estLiqText ? 't-warn' : 't-muted'} data-testid="term-est-liq">
-                    {estLiqText ?? 'Pending foundation plan'}
+                    {estLiqText ?? 'Pending plan'}
                   </strong>
                 </div>
                 <div className="term-kv">
                   <span>Est. fee</span>
                   <strong className={estFeeText ? undefined : 't-muted'} data-testid="term-est-fee">
-                    {estFeeText ?? 'Pending foundation plan'}
+                    {estFeeText ?? 'Pending plan'}
                   </strong>
                 </div>
                 {!perpPlan ? (

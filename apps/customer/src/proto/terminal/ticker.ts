@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { add, dec, ratio, SCALE, str, sub, times, toFixedString, type Scaled } from '../../data/decimal';
+import { add, ratio, SCALE, str, sub, times, toFixedString, type Scaled } from '../../data/decimal';
 import { apply, baseOf, getWorld, n, type Position } from '../box/store';
 import { getUi } from '../box/ui';
 
@@ -737,22 +737,33 @@ function makeSpark(openStr: string, lastStr: string, decimals: number, seedOffse
   return pts;
 }
 
-function makeCandles(symbol: string, lastStr: string, decimals: number): CandleBar[] {
+function makeCandles(symbol: string, openStr: string, lastStr: string, decimals: number): CandleBar[] {
   const seed = [...symbol].reduce((acc, ch) => acc * 31 + ch.charCodeAt(0), 17);
   const localRng = mulberry32(seed);
+  const open = n(openStr);
   const last = n(lastStr);
   const count = 96;
   const nowSec = Math.floor(Date.UTC(2026, 11, 19, 4, 15, 0) / 1000);
-  const stepSec = 900; // 15m bars
-  // Walk backward from last price so latest close === last
-  const closes: Scaled[] = new Array(count);
-  closes[count - 1] = last;
-  for (let i = count - 2; i >= 0; i--) {
-    const deltaBps = (localRng() - 0.492) * 42;
-    const step = times(closes[i + 1]!, bpsScale(deltaBps));
-    const prev = sub(closes[i + 1]!, step);
-    closes[i] = prev > 0n ? prev : closes[i + 1]!;
+  const stepSec = 900;
+  // Brownian bridge from open24h to last so positive 24h markets trend cleanly upward
+  const diff = sub(last, open);
+  const closes: Scaled[] = Array.from({ length: count }, () => last);
+  let walk = 0n;
+  const walks: Scaled[] = [0n];
+  for (let i = 1; i < count; i++) {
+    walk = add(walk, times(open, bpsScale((localRng() - 0.5) * 24)));
+    walks.push(walk);
   }
+  const endWalk = walks[count - 1]!;
+  for (let i = 0; i < count; i++) {
+    const frac = BigInt(Math.round((i / (count - 1)) * 10_000));
+    const trend = add(open, (diff * frac) / 10_000n);
+    const bridgeNoise = sub(walks[i]!, (endWalk * frac) / 10_000n);
+    const val = add(trend, bridgeNoise);
+    closes[i] = val > 0n ? val : last;
+  }
+  closes[0] = open;
+  closes[count - 1] = last;
   const bars: CandleBar[] = [];
   for (let i = 0; i < count; i++) {
     const o = i === 0 ? closes[0]! : closes[i - 1]!;
@@ -952,7 +963,7 @@ function ensureMarketData(symbol: string) {
     tapeState[key] = makeInitialTape(m.last, m.tickDecimals, m.sizeDecimals, key.length * 733 + 19);
   }
   if (!candlesState[key]) {
-    candlesState[key] = makeCandles(key, m.last, m.tickDecimals);
+    candlesState[key] = makeCandles(key, m.open24h, m.last, m.tickDecimals);
   }
   return key;
 }
@@ -1160,7 +1171,7 @@ export function closeTerminalPosition(symbol: string, part: 'half' | 'all') {
 
 export function flattenAllPositions() {
   const w = getWorld();
-  for (const p of [...w.positions]) {
+  for (const p of w.positions.slice()) {
     const fee = times(times(n(p.size), n(p.markPrice)), bpsScale(3.5));
     apply.close(p.symbol, 'all', n(p.margin), fee);
   }

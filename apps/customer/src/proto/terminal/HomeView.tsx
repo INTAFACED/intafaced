@@ -138,27 +138,27 @@ export function HomeView({
         </div>
 
         <div className="term-risk-cell" data-thing="balance:spot">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span className="term-stat-lbl">Money Summary · Where It&apos;s Held</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+            <span className="term-stat-lbl">Money Summary</span>
             <span className="t-mono t-muted" style={{ fontSize: 11 }}>
               Spendable {hide(num.money(toFixedString(spendableNow, 2)))}
             </span>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2px 10px', fontSize: 11.5 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '3px 12px', fontSize: 11.5 }}>
             <div className="term-kv">
-              <span>Trading (Perps)</span>
+              <span>Perps</span>
               <strong>{hide(num.money(toFixedString(perpEquity, 2)))}</strong>
             </div>
             <div className="term-kv">
-              <span>Spot Cash</span>
+              <span>Spot</span>
               <strong>{hide(num.money(spotCash))}</strong>
             </div>
             <div className="term-kv">
-              <span>Self-custody Wallet</span>
+              <span>Wallet</span>
               <strong>{hide('$4,905.74')}</strong>
             </div>
             <div className="term-kv">
-              <span>Spending (Partner)</span>
+              <span>Spending</span>
               <strong>{hide('$10.00')}</strong>
             </div>
           </div>

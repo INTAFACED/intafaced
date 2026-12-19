@@ -13,7 +13,7 @@ type SortKey = 'coin' | 'last' | 'changePct' | 'volume24h' | 'openInterest' | 'f
 
 function fmtCompactUsd(valStr: string): string {
   const v = Number(valStr);
-  if (!Number.isFinite(v)) return '—';
+  if (!Number.isFinite(v)) return '-';
   if (v >= 1e9) return `$${(v / 1e9).toFixed(2)}B`;
   if (v >= 1e6) return `$${(v / 1e6).toFixed(1)}M`;
   if (v >= 1e3) return `$${(v / 1e3).toFixed(1)}K`;
@@ -303,8 +303,8 @@ export function MarketsView({ onKeyBar }: { onKeyBar: (s: KeyBarState) => void }
                     {m.high24h} / {m.low24h}
                   </td>
                   <td>{fmtCompactUsd(m.volume24h)}</td>
-                  <td className="t-muted">{m.perp ? fmtCompactUsd(m.openInterest) : '—'}</td>
-                  <td className={n(m.fundingRate) >= 0n ? 't-up' : 't-down'}>{m.perp ? num.percent(m.fundingRate) : '—'}</td>
+                  <td className="t-muted">{m.perp ? fmtCompactUsd(m.openInterest) : '-'}</td>
+                  <td className={n(m.fundingRate) >= 0n ? 't-up' : 't-down'}>{m.perp ? num.percent(m.fundingRate) : '-'}</td>
                   <td>
                     <Sparkline points={m.spark} up={up} />
                   </td>

@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from '@playwright/test';
 
 const OUT = resolve(process.env.CAPTURE_OUT ?? '/tmp/c-terminal-captures');
 const SERVER_DIR = resolve(process.env.SERVER_DIR ?? '');
@@ -146,20 +146,20 @@ async function measureBar(browser, width, height) {
     };
   });
 
-  // Measure ⌘K open latency (5 samples)
+  // Measure ⌘K open latency (5 samples using real keyboard input)
   const cmdkLatencies = [];
   for (let i = 0; i < 5; i++) {
+    await page.evaluate(() => {
+      window.__cmdkT0 = performance.now();
+    });
+    await page.keyboard.press('Control+k');
     const t = await page.evaluate(async () => {
-      const t0 = performance.now();
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
       await new Promise((r) => requestAnimationFrame(() => r()));
-      const dt = performance.now() - t0;
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-      await new Promise((r) => requestAnimationFrame(() => r()));
-      return Number(dt.toFixed(2));
+      return Number((performance.now() - window.__cmdkT0).toFixed(2));
     });
     cmdkLatencies.push(t);
-    await page.waitForTimeout(80);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(100);
   }
   cmdkLatencies.sort((a, b) => a - b);
 
@@ -269,8 +269,11 @@ async function captureScreenshots(browser, width, height) {
   await page.waitForTimeout(300);
   await page.screenshot({ path: join(OUT, `${tag}-05-cmdk-action-menu.png`) });
   await page.keyboard.press('Escape');
+  await page.waitForTimeout(80);
   await page.keyboard.press('Escape');
-  await page.waitForTimeout(150);
+  await page.waitForTimeout(80);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
 
   // 6. Curated dark background active (Obsidian Nocturne + Appearance popover closed so full desk breathes)
   await page.click('[data-testid="term-appearance-btn"]');

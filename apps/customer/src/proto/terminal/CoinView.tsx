@@ -13,7 +13,7 @@ const RANGES = ['1D', '1W', '1M', '3M', '1Y'] as const;
 
 function fmtCompactUsd(valStr: string): string {
   const v = Number(valStr);
-  if (!Number.isFinite(v)) return '—';
+  if (!Number.isFinite(v)) return '-';
   if (v >= 1e9) return `$${(v / 1e9).toFixed(2)}B`;
   if (v >= 1e6) return `$${(v / 1e6).toFixed(1)}M`;
   return `$${v.toFixed(0)}`;
@@ -264,7 +264,7 @@ export function CoinView({ asset, privacy, onKeyBar }: { asset: string; privacy:
                         className={`t-mono ${perpPos && n(perpPos.unrealisedPnl) >= 0n ? 't-up' : 't-down'}`}
                         style={{ fontSize: 13.5 }}
                       >
-                        {perpPos ? hide(num.moneyChange(perpPos.unrealisedPnl)) : '—'}
+                        {perpPos ? hide(num.moneyChange(perpPos.unrealisedPnl)) : '-'}
                       </strong>
                       <span className="t-mono t-muted" style={{ fontSize: 11 }}>
                         {perpPos ? `${perpPos.pnlPct}% · Margin $${perpPos.margin}` : '0 margin locked'}
