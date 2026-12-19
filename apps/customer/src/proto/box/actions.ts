@@ -226,22 +226,6 @@ export const ACTIONS: readonly Action[] = [
     form: (t) => ({ form: 'trade', side: 'sell', coin: coinOfThing(t)! }),
   },
   {
-    id: 'add',
-    title: 'Add to position',
-    on: ['position'],
-    words: 'add buy sell increase position ticket',
-    icon: 'plus',
-    key: 'B',
-    movesMoney: true,
-    touches: 'order',
-    name: () => 'Add to it',
-    when: (t) => t.kind === 'position' && Boolean(positionFor(t)),
-    form: (t) => {
-      const p = positionFor(t)!;
-      return { form: 'trade', side: p.side === 'short' ? 'sell' : 'buy', coin: p.coin };
-    },
-  },
-  {
     id: 'close-half',
     title: 'Close half',
     on: ['position', 'coin'],
@@ -269,6 +253,22 @@ export const ACTIONS: readonly Action[] = [
       const symbol = positionFor(t)!.symbol;
       const existing = getWorld().protections[symbol];
       return { form: 'protect', symbol, takeProfit: existing?.takeProfit ?? '', stopLoss: existing?.stopLoss ?? '' };
+    },
+  },
+  {
+    id: 'add',
+    title: 'Add to position',
+    on: ['position'],
+    words: 'add buy sell increase position ticket',
+    icon: 'plus',
+    key: 'B',
+    movesMoney: true,
+    touches: 'order',
+    name: () => 'Add to it',
+    when: (t) => t.kind === 'position' && Boolean(positionFor(t)),
+    form: (t) => {
+      const p = positionFor(t)!;
+      return { form: 'trade', side: p.side === 'short' ? 'sell' : 'buy', coin: p.coin };
     },
   },
   {
@@ -584,7 +584,8 @@ export const actionsFor = (t: Thing): Action[] => {
 
 export const rankedActions = (t: Thing, action?: string): Action[] => {
   const all = actionsFor(t);
-  const first = all.find((a) => a.id === action) ?? all.find((a) => 'go' in a && a.go && a.go(t) === openOf(t));
+  const first =
+    all.find((a) => a.id === action) ?? all.find((a) => 'go' in a && a.go && a.go(t) === openOf(t)) ?? all.find((a) => a.id === 'add');
   return first ? [first, ...all.filter((a) => a !== first)] : all;
 };
 
