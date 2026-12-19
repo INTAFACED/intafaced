@@ -52,7 +52,7 @@
     "scan:test-db": "node tooling/ci/test-db-scan.mjs",
     "scan:skip-honesty": "node tooling/ci/skip-honesty-scan.mjs",
     "scan:money-skip-honesty": "node tooling/ci/money-skip-honesty-scan.mjs",
-    "order-path-smoke": "node tooling/scripts/order-path-smoke.mjs",
+    "order-path-smoke": "pnpm --filter @intafaced/svc-trade run order-path-smoke",
     "local:stack": "node tooling/scripts/local-test-stack.mjs start",
     "local:stack:stop": "node tooling/scripts/local-test-stack.mjs stop",
     "local:stack:restart": "node tooling/scripts/local-test-stack.mjs restart",
