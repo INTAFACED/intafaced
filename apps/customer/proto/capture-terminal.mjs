@@ -116,6 +116,29 @@ async function measureBar(browser, width, height) {
     const labelFont = parseFloat(getComputedStyle(document.querySelector('[data-testid="term-positions-table"] thead th')).fontSize);
     const reviewBtn = rect('[data-testid="term-review-btn"]');
 
+    const barNumEls = [...document.querySelectorAll('[data-bar-num]')];
+    const barMarkEls = [...document.querySelectorAll('[data-bar-num="mark"]')];
+    const sharedBar = {
+      chromeHeight: Math.round(
+        [...document.querySelectorAll('[data-bar="chrome"]')].reduce((s, el) => s + el.getBoundingClientRect().height, 0),
+      ),
+      hasChart: Boolean(document.querySelector('[data-bar="chart"]')),
+      hasBook: Boolean(document.querySelector('[data-bar="book"]')),
+      bookAsks: document.querySelectorAll('[data-bar-row="book"][data-bar-side="ask"]').length,
+      bookBids: document.querySelectorAll('[data-bar-row="book"][data-bar-side="bid"]').length,
+      hasTicket: Boolean(document.querySelector('[data-bar="ticket"]')),
+      hasPositions: Boolean(document.querySelector('[data-bar="positions"]')),
+      positionRows: document.querySelectorAll('[data-bar-row="position"]').length,
+      hasOrdersCount: Boolean(document.querySelector('[data-bar="orders-count"]')),
+      hasMargin: Boolean(document.querySelector('[data-bar="margin"]')),
+      hasHeader: Boolean(document.querySelector('[data-bar="header"]')),
+      hasVenue: Boolean(document.querySelector('[data-bar="venue"]')),
+      barNumCount: barNumEls.length,
+      minNumFontPx: Math.min(...barNumEls.map((el) => parseFloat(getComputedStyle(el).fontSize) || 0)),
+      barMarkCount: barMarkEls.length,
+      minMarkFontPx: Math.min(...barMarkEls.map((el) => parseFloat(getComputedStyle(el).fontSize) || 0)),
+    };
+
     return {
       viewport: { vw, vh },
       fixedChromePx: (topbar?.h ?? 0) + (mktStrip?.h ?? 0) + (keybar?.h ?? 0),
@@ -143,6 +166,7 @@ async function measureBar(browser, width, height) {
       ordersCountVisible: Boolean(rect('[data-testid="term-orders-count"]')),
       venueBadgeVisible: Boolean(rect('[data-testid="term-venue-badge"]')),
       pageScrollY: document.documentElement.scrollHeight <= vh + 1,
+      sharedBar,
     };
   });
 
@@ -219,23 +243,35 @@ async function measureBar(browser, width, height) {
       const r = tr.getBoundingClientRect();
       return r.top >= 0 && r.bottom <= keybarTop + 1;
     }).length;
-    return { totalRows: rows.length, visibleRows, firstRowY: firstY, rowHeight: rowH };
+    return {
+      totalRows: rows.length,
+      visibleRows,
+      firstRowY: firstY,
+      rowHeight: rowH,
+      barMarketRows: document.querySelectorAll('[data-bar-row="markets"]').length,
+    };
   });
 
   // 3. Home risk overview
   await page.goto(`${BASE_URL}/home`, { waitUntil: 'networkidle' });
   await waitAppReady(page);
   const home = await page.evaluate(() => {
-    const firstPos = document.querySelector('[data-testid="term-home-positions"] tbody tr');
-    return { firstPosY: firstPos ? Math.round(firstPos.getBoundingClientRect().top) : 9999 };
+    const firstPos = document.querySelector('[data-bar-row="home-position"]');
+    return {
+      firstPosY: firstPos ? Math.round(firstPos.getBoundingClientRect().top) : 9999,
+      barHomePositionRows: document.querySelectorAll('[data-bar-row="home-position"]').length,
+    };
   });
 
   // 4. Money
   await page.goto(`${BASE_URL}/money`, { waitUntil: 'networkidle' });
   await waitAppReady(page);
   const money = await page.evaluate(() => {
-    const firstBal = document.querySelector('[data-testid="term-home-balances"] tbody tr');
-    return { firstAccountY: firstBal ? Math.round(firstBal.getBoundingClientRect().top) : 9999 };
+    const firstBal = document.querySelector('[data-bar-row="money-account"]');
+    return {
+      firstAccountY: firstBal ? Math.round(firstBal.getBoundingClientRect().top) : 9999,
+      barMoneyAccountRows: document.querySelectorAll('[data-bar-row="money-account"]').length,
+    };
   });
 
   await ctx.close();

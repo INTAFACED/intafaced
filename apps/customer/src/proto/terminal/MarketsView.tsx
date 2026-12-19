@@ -258,6 +258,7 @@ export function MarketsView({ onKeyBar }: { onKeyBar: (s: KeyBarState) => void }
                   ref={(el) => {
                     rowRefs.current[idx] = el;
                   }}
+                  data-bar-row="markets"
                   data-thing={`coin:${m.coin}`}
                   data-selected={isSelected || undefined}
                   className={m.flash === 'up' ? 't-flash-up' : m.flash === 'down' ? 't-flash-down' : undefined}

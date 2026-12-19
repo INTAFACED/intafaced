@@ -247,7 +247,7 @@ export function HomeView({
                   {snap.positions.map((p) => {
                     const up = n(p.unrealisedPnl) >= 0n;
                     return (
-                      <tr key={p.symbol} data-thing={`position:${p.symbol}`}>
+                      <tr key={p.symbol} data-bar-row="home-position" data-thing={`position:${p.symbol}`}>
                         <td>
                           <strong>{p.symbol}</strong>{' '}
                           <span className="t-muted" style={{ fontSize: 10.5 }}>
@@ -321,7 +321,7 @@ export function HomeView({
                   </tr>
                 </thead>
                 <tbody>
-                  <tr data-thing="balance:futures">
+                  <tr data-bar-row="money-account" data-thing="balance:futures">
                     <td>
                       <strong>USDC · Futures</strong>
                     </td>
@@ -335,7 +335,7 @@ export function HomeView({
                       </button>
                     </td>
                   </tr>
-                  <tr data-thing="balance:spot">
+                  <tr data-bar-row="money-account" data-thing="balance:spot">
                     <td>
                       <strong>USDC · Spot</strong>
                     </td>
@@ -349,7 +349,7 @@ export function HomeView({
                       </button>
                     </td>
                   </tr>
-                  <tr data-thing="coin:BTC">
+                  <tr data-bar-row="money-account" data-thing="coin:BTC">
                     <td>
                       <strong>BTC · Spot</strong>
                     </td>
@@ -363,7 +363,7 @@ export function HomeView({
                       </button>
                     </td>
                   </tr>
-                  <tr data-thing="balance:cash">
+                  <tr data-bar-row="money-account" data-thing="balance:cash">
                     <td>
                       <strong>Self-custody Wallet</strong>
                     </td>
@@ -377,7 +377,7 @@ export function HomeView({
                       </button>
                     </td>
                   </tr>
-                  <tr>
+                  <tr data-bar-row="money-account">
                     <td>
                       <strong>EUR · Spending</strong>
                     </td>

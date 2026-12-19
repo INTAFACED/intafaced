@@ -386,74 +386,76 @@ export function ProDeskView({
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       {/* V8 Market Header Strip (32px <= 48px) */}
-      <div className="term-mkt-strip" data-peeking={isPeeking} data-testid="term-market-strip">
-        <div className="term-mkt-left">
-          <button
-            type="button"
-            className="term-sym-picker"
-            onClick={() => openBox()}
-            title="Switch market (⌘K)"
-            data-thing={`coin:${chartMarket.coin}`}
-          >
-            <span
-              className="term-link-dot"
-              style={{ background: isPeeking ? '#f2c14e' : LINK_COLORS[linkGroup] }}
-              onClick={(e) => {
-                e.stopPropagation();
-                setLinkGroup((g) => (g + 1) % LINK_COLORS.length);
-              }}
-              title="Link colour group"
-            />
-            <span>{chartMarket.symbol}</span>
-            <span style={{ fontSize: 10, color: 'var(--t-text-3)', fontWeight: 500 }}>PERP · {chartMarket.maxLeverage}x</span>
-            <span style={{ fontSize: 10, color: 'var(--t-text-3)' }}>▾</span>
-          </button>
-
-          <span className="term-mark-price" data-flash={chartMarket.flash ?? undefined} data-testid="term-mark-price">
-            {chartMarket.last}
-          </span>
-
-          <div className="term-stat-pair">
-            <span className="term-stat-lbl">Oracle</span>
-            <span className="term-stat-val">{chartMarket.oraclePrice}</span>
-          </div>
-
-          <div className="term-stat-pair">
-            <span className="term-stat-lbl">24h</span>
-            <span className={`term-stat-val ${n(chartMarket.changePct) >= 0n ? 't-up' : 't-down'}`}>
-              {num.percent(chartMarket.changePct)}
-            </span>
-          </div>
-
-          <div className="term-stat-pair">
-            <span className="term-stat-lbl">24h Vol</span>
-            <span className="term-stat-val">{fmtCompactUsd(chartMarket.volume24h)}</span>
-          </div>
-
-          <div className="term-stat-pair">
-            <span className="term-stat-lbl">OI</span>
-            <span className="term-stat-val">{fmtCompactUsd(chartMarket.openInterest)}</span>
-          </div>
-
-          <div className="term-stat-pair">
-            <span className="term-stat-lbl">Funding</span>
-            <span className={`term-stat-val ${n(chartMarket.fundingRate) >= 0n ? 't-up' : 't-down'}`}>
-              {num.percent(chartMarket.fundingRate)} · {fmtCountdown(snap.fundingCountdownSec)}
-            </span>
-          </div>
-        </div>
-
-        {isPeeking ? (
-          <div className="term-peek-pill" data-testid="term-peek-banner">
-            <span>
-              PEEKING {chartMarket.symbol} · Unlinked from {ticketMarket.symbol} draft ({sizeText}{' '}
-              {sizeUnit === 'coin' ? ticketMarket.coin : 'USDC'})
-            </span>
-            <button type="button" onClick={exitPeek}>
-              Esc return
+      <div data-bar="chrome" style={{ flexShrink: 0 }}>
+        <div className="term-mkt-strip" data-bar="header" data-peeking={isPeeking} data-testid="term-market-strip">
+          <div className="term-mkt-left">
+            <button
+              type="button"
+              className="term-sym-picker"
+              onClick={() => openBox()}
+              title="Switch market (⌘K)"
+              data-thing={`coin:${chartMarket.coin}`}
+            >
+              <span
+                className="term-link-dot"
+                style={{ background: isPeeking ? '#f2c14e' : LINK_COLORS[linkGroup] }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLinkGroup((g) => (g + 1) % LINK_COLORS.length);
+                }}
+                title="Link colour group"
+              />
+              <span>{chartMarket.symbol}</span>
+              <span style={{ fontSize: 10, color: 'var(--t-text-3)', fontWeight: 500 }}>PERP · {chartMarket.maxLeverage}x</span>
+              <span style={{ fontSize: 10, color: 'var(--t-text-3)' }}>▾</span>
             </button>
+
+            <span className="term-mark-price" data-bar-num="mark" data-flash={chartMarket.flash ?? undefined} data-testid="term-mark-price">
+              {chartMarket.last}
+            </span>
+
+            <div className="term-stat-pair">
+              <span className="term-stat-lbl">Oracle</span>
+              <span className="term-stat-val">{chartMarket.oraclePrice}</span>
+            </div>
+
+            <div className="term-stat-pair">
+              <span className="term-stat-lbl">24h</span>
+              <span className={`term-stat-val ${n(chartMarket.changePct) >= 0n ? 't-up' : 't-down'}`}>
+                {num.percent(chartMarket.changePct)}
+              </span>
+            </div>
+
+            <div className="term-stat-pair">
+              <span className="term-stat-lbl">24h Vol</span>
+              <span className="term-stat-val">{fmtCompactUsd(chartMarket.volume24h)}</span>
+            </div>
+
+            <div className="term-stat-pair">
+              <span className="term-stat-lbl">OI</span>
+              <span className="term-stat-val">{fmtCompactUsd(chartMarket.openInterest)}</span>
+            </div>
+
+            <div className="term-stat-pair">
+              <span className="term-stat-lbl">Funding</span>
+              <span className={`term-stat-val ${n(chartMarket.fundingRate) >= 0n ? 't-up' : 't-down'}`}>
+                {num.percent(chartMarket.fundingRate)} · {fmtCountdown(snap.fundingCountdownSec)}
+              </span>
+            </div>
           </div>
-        ) : null}
+
+          {isPeeking ? (
+            <div className="term-peek-pill" data-testid="term-peek-banner">
+              <span>
+                PEEKING {chartMarket.symbol} · Unlinked from {ticketMarket.symbol} draft ({sizeText}{' '}
+                {sizeUnit === 'coin' ? ticketMarket.coin : 'USDC'})
+              </span>
+              <button type="button" onClick={exitPeek}>
+                Esc return
+              </button>
+            </div>
+          ) : null}
+        </div>
       </div>
 
       {/* Main Pro Desk Workspace */}
@@ -645,12 +647,13 @@ export function ProDeskView({
                   showEma={showEma}
                   measure={measure}
                   lines={chartLines}
+                  barAttr="chart"
                 />
               )}
             </div>
 
             {/* V5 / V6 / V7 Bottom Blotter + Account Margin-Health Strip (panel chrome = 50px <= 56px) */}
-            <div className="term-blotter-pane" data-testid="term-blotter-pane">
+            <div className="term-blotter-pane" data-bar="positions" data-testid="term-blotter-pane">
               <div className="term-panel-bar">
                 <div className="term-tabs">
                   <button
@@ -663,7 +666,7 @@ export function ProDeskView({
                   </button>
                   <button type="button" className="term-tab" data-active={blotterTab === 'orders'} onClick={() => setBlotterTab('orders')}>
                     Orders{' '}
-                    <span className="term-count-badge" data-testid="term-orders-count">
+                    <span className="term-count-badge" data-bar="orders-count" data-testid="term-orders-count">
                       {snap.orders.length}
                     </span>
                   </button>
@@ -688,7 +691,7 @@ export function ProDeskView({
                   </button>
                 </div>
 
-                <div className="term-health-strip" data-testid="term-margin-health">
+                <div className="term-health-strip" data-bar="margin" data-testid="term-margin-health">
                   <span>
                     Eq <strong>{hide(num.money(toFixedString(perpEquity, 2)))}</strong>
                   </span>
@@ -731,6 +734,7 @@ export function ProDeskView({
                         return (
                           <tr
                             key={p.symbol}
+                            data-bar-row="position"
                             data-thing={`position:${p.symbol}`}
                             data-position-symbol={p.symbol}
                             data-selected={selectedPos === p.symbol || undefined}
@@ -748,14 +752,16 @@ export function ProDeskView({
                                 {p.side === 'long' ? 'LONG' : 'SHORT'}
                               </span>
                             </td>
-                            <td>{hide(p.size)}</td>
-                            <td>{p.entryPrice}</td>
-                            <td>{p.markPrice}</td>
-                            <td className={up ? 't-up' : 't-down'}>
+                            <td data-bar-num="">{hide(p.size)}</td>
+                            <td data-bar-num="">{p.entryPrice}</td>
+                            <td data-bar-num="">{p.markPrice}</td>
+                            <td data-bar-num="" className={up ? 't-up' : 't-down'}>
                               {hide(`${num.moneyChange(p.unrealisedPnl)} (${up ? '+' : ''}${p.pnlPct}%)`)}
                             </td>
-                            <td className="t-warn">{p.liquidationPrice}</td>
-                            <td>{hide(`$${p.margin}`)}</td>
+                            <td data-bar-num="" className="t-warn">
+                              {p.liquidationPrice}
+                            </td>
+                            <td data-bar-num="">{hide(`$${p.margin}`)}</td>
                             <td>
                               <div className="term-row-actions">
                                 <button
@@ -970,7 +976,7 @@ export function ProDeskView({
 
           {/* Middle Column: V2 Order Book / V3 Recent Trades / DOM (chrome = 48px <= 56px) */}
           {activePreset !== 'chart-focus' ? (
-            <div className="term-book-col" data-testid="term-book-col">
+            <div className="term-book-col" data-bar="book" data-testid="term-book-col">
               <div className="term-panel-bar">
                 <div className="term-tabs">
                   <button type="button" className="term-tab" data-active={bookTab === 'book'} onClick={() => setBookTab('book')}>
@@ -1018,6 +1024,8 @@ export function ProDeskView({
                         <div
                           key={`a-${idx}`}
                           className="term-book-row is-ask"
+                          data-bar-row="book"
+                          data-bar-side="ask"
                           onClick={() => {
                             setOrderType('Limit');
                             setLimitPrice(lvl.price);
@@ -1025,15 +1033,19 @@ export function ProDeskView({
                           title="Click to set limit price (never sends)"
                         >
                           <div className="term-book-depth" style={{ width: `${lvl.depthPct}%` }} />
-                          <span>{lvl.price}</span>
-                          <span>{lvl.size}</span>
-                          <span>{lvl.total}</span>
+                          <span data-bar-num="">{lvl.price}</span>
+                          <span data-bar-num="">{lvl.size}</span>
+                          <span data-bar-num="">{lvl.total}</span>
                         </div>
                       ))}
                     </div>
 
                     <div className="term-book-spread">
-                      <span className={`term-book-mid ${chartMarket.flash === 'down' ? 't-down' : 't-up'}`} data-testid="term-book-mid">
+                      <span
+                        className={`term-book-mid ${chartMarket.flash === 'down' ? 't-down' : 't-up'}`}
+                        data-bar-num="mark"
+                        data-testid="term-book-mid"
+                      >
                         {chartMarket.last}
                       </span>
                       <span className="term-book-spread-meta">
@@ -1046,6 +1058,8 @@ export function ProDeskView({
                         <div
                           key={`b-${idx}`}
                           className="term-book-row is-bid"
+                          data-bar-row="book"
+                          data-bar-side="bid"
                           onClick={() => {
                             setOrderType('Limit');
                             setLimitPrice(lvl.price);
@@ -1053,9 +1067,9 @@ export function ProDeskView({
                           title="Click to set limit price (never sends)"
                         >
                           <div className="term-book-depth" style={{ width: `${lvl.depthPct}%` }} />
-                          <span>{lvl.price}</span>
-                          <span>{lvl.size}</span>
-                          <span>{lvl.total}</span>
+                          <span data-bar-num="">{lvl.price}</span>
+                          <span data-bar-num="">{lvl.size}</span>
+                          <span data-bar-num="">{lvl.total}</span>
                         </div>
                       ))}
                     </div>
@@ -1066,7 +1080,7 @@ export function ProDeskView({
           ) : null}
 
           {/* Right Column: V4 Docked Order Form (ZERO inner scroll, <= 300 / 320px wide) */}
-          <div className="term-ticket-col" data-locked-draft={isPeeking} data-testid="term-order-form">
+          <div className="term-ticket-col" data-bar="ticket" data-locked-draft={isPeeking} data-testid="term-order-form">
             <div className="term-panel-bar">
               <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                 <span className="term-link-dot" style={{ background: LINK_COLORS[linkGroup] }} />
@@ -1137,6 +1151,7 @@ export function ProDeskView({
                   </div>
                   <div className="term-input-box">
                     <input
+                      data-bar-num=""
                       aria-label="Order price"
                       inputMode="decimal"
                       placeholder={ticketMarket.last}
@@ -1151,7 +1166,7 @@ export function ProDeskView({
               ) : (
                 <div className="term-kv" style={{ padding: '2px 0' }}>
                   <span>Est. execution price</span>
-                  <strong>{ticketMarket.last} USDC</strong>
+                  <strong data-bar-num="">{ticketMarket.last} USDC</strong>
                 </div>
               )}
 
@@ -1163,6 +1178,7 @@ export function ProDeskView({
                 <div className="term-input-box">
                   <input
                     ref={sizeInputRef}
+                    data-bar-num=""
                     data-testid="term-size-input"
                     aria-label={`Order size in ${sizeUnit === 'coin' ? ticketMarket.coin : 'USDC'}`}
                     inputMode="decimal"
@@ -1202,6 +1218,7 @@ export function ProDeskView({
                   </div>
                   <div className="term-input-box" style={{ height: 26 }}>
                     <input
+                      data-bar-num=""
                       aria-label="Take profit"
                       inputMode="decimal"
                       placeholder="Optional"
@@ -1217,6 +1234,7 @@ export function ProDeskView({
                   </div>
                   <div className="term-input-box" style={{ height: 26 }}>
                     <input
+                      data-bar-num=""
                       aria-label="Stop loss"
                       inputMode="decimal"
                       placeholder="Optional"
@@ -1250,19 +1268,23 @@ export function ProDeskView({
               <div className="term-risk-list" data-testid="term-risk-summary">
                 <div className="term-kv">
                   <span>Margin</span>
-                  <strong className={resolvedCoinSize && estMarginLine ? undefined : 't-muted'} data-testid="term-margin-req">
+                  <strong
+                    data-bar-num=""
+                    className={resolvedCoinSize && estMarginLine ? undefined : 't-muted'}
+                    data-testid="term-margin-req"
+                  >
                     {resolvedCoinSize && estMarginLine ? estMarginLine.value.replace(/, estimate on demo data$/, '') : 'Type a size'}
                   </strong>
                 </div>
                 <div className="term-kv">
                   <span>Liquidation</span>
-                  <strong className={resolvedCoinSize && estLiqLine ? 't-warn' : 't-muted'} data-testid="term-est-liq">
+                  <strong data-bar-num="" className={resolvedCoinSize && estLiqLine ? 't-warn' : 't-muted'} data-testid="term-est-liq">
                     {resolvedCoinSize && estLiqLine ? estLiqLine.value.replace(/, estimate on demo data$/, '') : 'Type a size'}
                   </strong>
                 </div>
                 <div className="term-kv">
                   <span>Fee</span>
-                  <strong className={resolvedCoinSize && estFeeLine ? undefined : 't-muted'} data-testid="term-est-fee">
+                  <strong data-bar-num="" className={resolvedCoinSize && estFeeLine ? undefined : 't-muted'} data-testid="term-est-fee">
                     {resolvedCoinSize && estFeeLine ? estFeeLine.value.replace(/, estimate on demo data$/, '') : 'Type a size'}
                   </strong>
                 </div>
@@ -1292,11 +1314,13 @@ export function ProDeskView({
               <div className="term-acct-mini">
                 <div className="term-kv">
                   <span>Perp equity</span>
-                  <strong>{hide(num.money(toFixedString(perpEquity, 2)))}</strong>
+                  <strong data-bar-num="">{hide(num.money(toFixedString(perpEquity, 2)))}</strong>
                 </div>
                 <div className="term-kv">
                   <span>Cross margin ratio</span>
-                  <strong className={marginRatioPct > 50 ? 't-warn' : 't-up'}>{marginRatioPct.toFixed(1)}%</strong>
+                  <strong data-bar-num="" className={marginRatioPct > 50 ? 't-warn' : 't-up'}>
+                    {marginRatioPct.toFixed(1)}%
+                  </strong>
                 </div>
                 <div className="term-kv">
                   <span>Daily loss limit</span>

@@ -95,7 +95,7 @@ export function TerminalShell({ route }: { route: TerminalRoute }) {
       <div className="term-frame" data-has-bg={hasBg}>
         <div className="term-shell-inner">
           {/* Tier 1: Top Chrome Bar (34px, NO live backdrop-filter) */}
-          <header className="term-topbar" data-testid="term-topbar">
+          <header className="term-topbar" data-bar="chrome" data-testid="term-topbar">
             <div className="term-top-left">
               <a
                 className="term-brand"
@@ -178,7 +178,12 @@ export function TerminalShell({ route }: { route: TerminalRoute }) {
                 <span className="term-kbd">⌘K</span>
               </button>
 
-              <div className="term-venue-badge" title="Hyperliquid test network · demo data only" data-testid="term-venue-badge">
+              <div
+                className="term-venue-badge"
+                data-bar="venue"
+                title="Hyperliquid test network · demo data only"
+                data-testid="term-venue-badge"
+              >
                 <span className="term-live-dot" />
                 <span>HL Testnet · {snap.latencyMs}ms</span>
               </div>
@@ -246,7 +251,7 @@ export function TerminalShell({ route }: { route: TerminalRoute }) {
           )}
 
           {/* Tier 1: Persistent Raycast-Style Bottom Key Bar (26px) */}
-          <footer className="term-keybar" data-testid="term-keybar">
+          <footer className="term-keybar" data-bar="chrome" data-testid="term-keybar">
             <div className="term-keybar-left">
               <span
                 className="term-live-dot"

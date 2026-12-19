@@ -1219,6 +1219,7 @@
 
 .term-kv strong {
   font-family: var(--t-font-mono);
+  font-size: 12px;
   font-weight: 500;
   color: var(--t-text-1);
   white-space: nowrap;

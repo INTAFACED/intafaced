@@ -74,4 +74,14 @@ const startPath = join(outDir, 'Start.command');
 writeFileSync(startPath, startScript, 'utf8');
 chmodSync(startPath, 0o755);
 
+const barMeta = {
+  desk: '/trade/futures',
+  markets: '/trade',
+  coin: '/coin/BTC',
+  home: '/home',
+  money: '/money',
+  ticker: true,
+};
+writeFileSync(join(outDir, 'bar.json'), `${JSON.stringify(barMeta, null, 2)}\n`, 'utf8');
+
 console.log(`[package] Ready: ${startPath}`);

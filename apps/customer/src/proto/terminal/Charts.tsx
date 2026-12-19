@@ -23,6 +23,7 @@ export function TerminalCandleChart({
   showEma = true,
   measure = false,
   lines = [],
+  barAttr,
 }: {
   candles: readonly CandleBar[];
   markPrice: string;
@@ -31,6 +32,7 @@ export function TerminalCandleChart({
   showEma?: boolean;
   measure?: boolean;
   lines?: readonly PriceLineSpec[];
+  barAttr?: string;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -361,6 +363,7 @@ export function TerminalCandleChart({
     <div
       ref={hostRef}
       className="term-chart-host"
+      data-bar={barAttr}
       onMouseMove={(e) => {
         const r = e.currentTarget.getBoundingClientRect();
         setHover({ x: e.clientX - r.left, y: e.clientY - r.top });
