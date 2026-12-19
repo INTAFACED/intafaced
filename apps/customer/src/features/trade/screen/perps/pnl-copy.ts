@@ -4,6 +4,7 @@ export const pnlCopy = defineCopy('trade.perps.pnl', {
   Value: 'Account value',
   Pnl: 'P&L',
   'Pnl chart': 'P&L over {range}',
+  'Trade history link': 'Every fill, with its fee and realised result, is in Trade history, which exports a CSV file.',
   'Pnl ranges': 'Value and P&L range',
   'Pnl since': 'since {time}',
   'Pnl empty': 'The venue publishes no P&L for this range.',

@@ -22,6 +22,7 @@ import { allAdd, heldFor, spacesFor, type Held, type Spaces } from './held-break
 import { setAsideLabel, setAsideWhat } from './set-aside';
 import { InfoTip } from './InfoTip';
 import { buyHref } from './links';
+import { TRADE_HISTORY_HREF } from '../../../shared/trade-history';
 import { clockTime } from '../../../shared/time';
 import {
   SUMMARY_INTERVAL,
@@ -655,6 +656,14 @@ export default function Portfolio() {
         {!scoped ? <HoldingsChange hidden={hideBalances} /> : null}
         {!scoped ? <PartnerAccount /> : null}
         {!scoped && heldAccounts.length > 0 ? <Accounts accounts={heldAccounts} hidden={hideBalances} copy={copy} /> : null}
+        {isHiddenPath('/money/activity') ? null : (
+          <a data-testid="money-trade-history-link" className="lt-row-link" href={TRADE_HISTORY_HREF}>
+            <span className="lt-stack">
+              <span>{t('Trade history')}</span>
+              <span className="lt-hint">{t('Trade history hint')}</span>
+            </span>
+          </a>
+        )}
         {isHiddenPath('/money/pnl') ? null : (
           <a data-testid="money-pnl-link" className="lt-row-link" href="/money/pnl">
             <span className="lt-stack">

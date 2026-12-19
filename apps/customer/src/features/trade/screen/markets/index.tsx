@@ -59,6 +59,7 @@ import {
 } from './view-state';
 import { ianaZone } from './window';
 import { useSession } from '../../../session';
+import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import { usePreferences } from '../../../../shared/preferences';
 import { useEventListener } from '../../../../shared/outside';
 import type { ScreenProps } from '../../../../app/screen-types';
@@ -442,6 +443,7 @@ function Frame({
   description?: ReactNode;
 }) {
   const { t } = marketsCopy.useCopy();
+  const { session } = useSession();
   return (
     <AppScope>
       <div data-testid="if-markets" className="app-marketpage">
@@ -449,15 +451,21 @@ function Frame({
           title={t('Markets')}
           words={description}
           aside={
-            <>
+            <span className="app-marketkeys">
               {meta}
+              {session && !isHiddenPath('/money/activity') ? (
+                <Key variant="grey" href={TRADE_HISTORY_HREF} data-testid="mkt-trade-history">
+                  <Icon name="receipt" small />
+                  {t('Trade history')}
+                </Key>
+              ) : null}
               {isHiddenPath(DESK_PATH) ? null : (
                 <Key variant="grey" href={DESK_PATH} data-testid="mkt-pro-desk">
                   <Icon name="desk" small />
                   {t('Pro Desk')}
                 </Key>
               )}
-            </>
+            </span>
           }
         />
         <TradeAccess />

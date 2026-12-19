@@ -20,6 +20,8 @@ export const moreCopy = defineCopy('more', {
   'Trading account line': 'Your trading funds and venue transfers',
   'Activity tile': 'Activity',
   'Activity line': 'Trades, orders and transfers',
+  'Trade history tile': 'Trade history',
+  'Trade history line': 'Every fill with its fee and realised result, and a CSV file',
   'Pnl tile': 'Profit and loss',
   'Pnl line': 'What your trades have made or lost',
   'Orders tile': 'Order history',

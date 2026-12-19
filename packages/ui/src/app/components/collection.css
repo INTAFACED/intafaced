@@ -718,6 +718,12 @@ dialog.app-plane--glass,
   grid-template-columns: minmax(0, 1fr);
   gap: var(--app-sp-5);
 }
+.app-marketkeys {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-sp-2);
+}
 .app-marketlead {
   display: grid;
   min-inline-size: 0;
