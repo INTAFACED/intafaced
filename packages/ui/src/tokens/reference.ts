@@ -6,10 +6,12 @@ const IS_COLOUR = /^#/;
 const code = (name: string) => `\`${name}\``;
 
 const TITLE: Record<Product, string> = { desk: 'The desk', desktop: 'The desktop app', phone: 'The phone app' };
+const drawsOwnSheets = (app: 'desktop' | 'phone') =>
+  `Draws with the app's parts: the \`--app-*\` names, over the \`--lit-*\` roles. Never \`--ds-*\`. Its own copy of every part's styles is in [src/app/${app}](../../app/${app}): a change there moves no other product.`;
 const DRAWS_WITH: Record<Product, string> = {
   desk: "Draws with the `--lit-*` roles and its own `--ds-*` names. The app's `--app-*` reach only the sheets it still borrows from the app.",
-  desktop: "Draws with the app's parts: the `--app-*` names, over the `--lit-*` roles. Never `--ds-*`.",
-  phone: "Draws with the app's parts: the `--app-*` names, over the `--lit-*` roles. Never `--ds-*`.",
+  desktop: drawsOwnSheets('desktop'),
+  phone: drawsOwnSheets('phone'),
 };
 
 function split(values: Iterable<readonly [string, string]>) {

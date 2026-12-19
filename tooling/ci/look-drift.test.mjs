@@ -337,6 +337,29 @@ test('the desk never draws with the app, nor the app with the desk (project-stat
   assert.deepEqual(rules('apps/customer/src/features/home/screen/home.css', '.home {\n  gap: var(--app-sp-2);\n}'), []);
 });
 
+// Catches: a screen drawing both apps' versions again and hiding one by the window's width, or asking for that width itself, so
+// the two apps are one tree again; types and lint allow both. A width inside one app, and the desk's own widths, stay free.
+test('only product.ts says which app is on screen: no room hides or asks by that width (project-state decision PR #5070)', () => {
+  const rules = (path, text) => judgeFile(path, text).findings.map((x) => x.rule);
+  const byWidth = ['an app chosen by width'];
+  const css = 'apps/customer/src/features/home/screen/home.css';
+  const tsx = 'apps/customer/src/features/home/screen/Home.tsx';
+  const hidden = (query) => `@media ${query} {\n  .home-aside {\n    display: none;\n  }\n}`;
+  for (const query of ['(min-width: 1024px)', '(max-width: 1023.98px)', '(max-width: 1023px)', '(width >= 1024px)', '(width < 1024px)'])
+    assert.deepEqual(rules(css, hidden(query)), byWidth, query);
+  assert.deepEqual(rules(css, `${hidden('(max-width: 600px)')}\n.home {\n  display: none;\n}`), []);
+  assert.deepEqual(
+    rules(css, '@media (min-width: 1024px) {\n  .home {\n    display: grid;\n  }\n}\n.home-aside {\n  display: none;\n}'),
+    [],
+  );
+  assert.deepEqual(rules(tsx, "const wide = useMediaQuery('(min-width: 1024px)');"), byWidth);
+  assert.deepEqual(rules(tsx, 'const wide = window.innerWidth >= 1024;'), byWidth);
+  assert.deepEqual(rules(tsx, "const wide = useAppProduct() === 'desktop';"), []);
+  assert.deepEqual(rules(tsx, "const narrow = useMediaQuery('(max-width: 600px)');"), []);
+  assert.deepEqual(rules('apps/customer/src/features/trade/screen/perps/perps.css', hidden('(width < 1024px)')), []);
+  assert.deepEqual(rules('apps/customer/src/app/boot.ts', "matchMedia('(min-width: 1024px)')"), []);
+});
+
 // Catches: room CSS restyling .app-* kit classes or leaving dead unimported .css files under apps/customer/src
 // (project-state decision PR #4930, project-state decision PR #4936).
 test('bans .app-* kit overrides in apps/customer and flags unimported apps/customer/src CSS files (project-state decision PR #4930, project-state decision PR #4936)', () => {

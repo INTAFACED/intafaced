@@ -1,11 +1,16 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { appProductNow } from '../product.js';
 import { formattedAppCss } from './format.js';
 import { productNames, products, still, type Product } from './tokens.js';
 
 const target = fileURLToPath(new URL('./app.css', import.meta.url));
 const css = readFileSync(target, 'utf8');
+const apps = ['desktop', 'phone'] as const;
+const SHEETS = ['parts.css', 'parts-shared.css', 'parts-money.css', 'parts-wayin.css'];
+/** External: The desk still borrows some of the app's parts, and draws them from the sheet of the width it stands at. */
+const sheetsOf = (product: Product) => SHEETS.map((f) => read(`./${product === 'phone' ? 'phone' : 'desktop'}/${f}`)).join('\n');
 
 const everyPart = productNames.flatMap((p) => [...products[p].parts, ...(products[p].widths ?? []).flatMap((w) => w.parts ?? [])]);
 
@@ -127,7 +132,7 @@ describe.each(productNames)('%s: the 3:1 control edge (issue 15637)', (product) 
     }
   });
 
-  const partsCss = ['parts.css', 'parts-shared.css', 'parts-money.css', 'parts-wayin.css'].map((f) => read(`./components/${f}`)).join('\n');
+  const partsCss = sheetsOf(product);
   const resting = [
     '.app-field__in',
     '.app-switch',
@@ -192,31 +197,63 @@ describe.each(productNames)('%s: the 3:1 control edge (issue 15637)', (product) 
 
   // Catches: sheet entrance fading from opacity: 0 (revealing sharp background text), solid focus sheets losing opaque backing,
   // dialog[open] leaving background primary keys bright, APP new-wallet link dropping below 44px, or hero scroll-chips clipping pseudo hits.
-  it('holds sheet entrance opacity, solid focus-sheet backing, dialog[open] primary quietening, 44px APP wallet link, and unclipped hero scroll chips', () => {
-    const rawParts = read('./components/parts.css');
-    const rawCollection = read('./components/collection.css');
-    const rawShared = read('./components/parts-shared.css');
+  it.each(apps)(
+    '%s: holds sheet entrance opacity, solid focus-sheet backing, dialog[open] primary quietening, 44px APP wallet link, and unclipped hero scroll chips',
+    (app) => {
+      const rawParts = read(`./${app}/parts.css`);
+      const rawCollection = read(`./${app}/collection.css`);
+      const rawShared = read(`./${app}/parts-shared.css`);
 
-    const rise = rawParts.slice(
-      rawParts.indexOf('@keyframes app-rise {'),
-      rawParts.indexOf('}\n}', rawParts.indexOf('@keyframes app-rise {')) + 3,
-    );
-    const riseCentre = rawParts.slice(
-      rawParts.indexOf('@keyframes app-rise-centre {'),
-      rawParts.indexOf('}\n  }', rawParts.indexOf('@keyframes app-rise-centre {')) + 4,
-    );
-    expect(rise).toContain('translateY(8px)');
-    expect(rise).not.toContain('opacity');
-    expect(riseCentre).toContain('translate(-50%, calc(-50% + 8px))');
-    expect(riseCentre).not.toContain('opacity');
+      const rise = rawParts.slice(
+        rawParts.indexOf('@keyframes app-rise {'),
+        rawParts.indexOf('}\n}', rawParts.indexOf('@keyframes app-rise {')) + 3,
+      );
+      const riseCentre = rawParts.slice(
+        rawParts.indexOf('@keyframes app-rise-centre {'),
+        rawParts.indexOf('}\n}', rawParts.indexOf('@keyframes app-rise-centre {')) + 3,
+      );
+      expect(rise).toContain('translateY(8px)');
+      expect(rise).not.toContain('opacity');
+      if (app === 'desktop') expect(riseCentre).toContain('translate(-50%, calc(-50% + 8px))');
+      expect(riseCentre).not.toContain('opacity');
 
-    expect(rawCollection).toContain(".app-canvas [data-focus-sheet='v2-solid'] .app-sheet[role='dialog']");
-    expect(rawCollection).toContain('background: var(--app-glass-film), var(--app-e3);');
-    expect(rawCollection).toContain('backdrop-filter: var(--app-frost);');
+      expect(rawCollection).toContain(".app-canvas [data-focus-sheet='v2-solid'] .app-sheet[role='dialog']");
+      expect(rawCollection).toContain('background: var(--app-glass-film), var(--app-e3);');
+      expect(rawCollection).toContain('backdrop-filter: var(--app-frost);');
 
-    expect(rawParts).toContain(':root:has(dialog[open]) .app-key--lime:not(dialog[open] .app-key--lime)');
-    expect(rawShared).toContain("[data-system='app'] a[data-testid='venue-wallet-make']");
-    expect(rawShared).toContain('.app-heropanel .app-chips.app-chips--scroll');
-    expect(rawShared).toContain('.app-skel--still :is(.app-skel__lead, .app-skel__bar, .app-skel__end)');
+      expect(rawParts).toContain(':root:has(dialog[open]) .app-key--lime:not(dialog[open] .app-key--lime)');
+      expect(rawShared).toContain("[data-system='app'] a[data-testid='venue-wallet-make']");
+      expect(rawShared).toContain('.app-heropanel .app-chips.app-chips--scroll');
+      expect(rawShared).toContain('.app-skel--still :is(.app-skel__lead, .app-skel__bar, .app-skel__end)');
+    },
+  );
+});
+
+describe("each app's own sheets (project-state decision PR #5070)", () => {
+  const within = (folder: string) =>
+    readdirSync(fileURLToPath(new URL(`./${folder}`, import.meta.url))).filter((name) => name.endsWith('.css'));
+  const line = () => {
+    let asked = '';
+    vi.stubGlobal('window', { matchMedia: (query: string) => ((asked = query), { matches: true }) });
+    appProductNow();
+    vi.unstubAllGlobals();
+    return /^\(min-width: (\d+px)\)$/.exec(asked)?.[1];
+  };
+  // Catches: a sheet drawn by both apps again, so a desktop change moves the phone, or loaded at another width than the app
+  // that draws with it; nothing else reads the pair, and types don't reach CSS.
+  it.each(within('components'))(
+    '%s loads the desktop app its own copy and the phone app its own, at the line where the app changes',
+    (name) => {
+      expect(read(`./components/${name}`)).toBe(
+        `@import '../desktop/${name}' (width >= ${line()});\n@import '../phone/${name}' (width < ${line()});\n`,
+      );
+    },
+  );
+  // Catches: one app's copy choosing between the two apps again by width, which is how they were tied together.
+  it.each(apps.flatMap((app) => within(app).map((name) => `${app}/${name}`)))('%s never asks which app it is in', (name) => {
+    const asks = [...read(`./${name}`).matchAll(/@media[^{]*/g)]
+      .map(([query]) => query)
+      .filter((query) => /\b(?:1024|1023(?:\.\d+)?)px/.test(query));
+    expect(asks).toEqual([]);
   });
 });
