@@ -38,20 +38,14 @@ const preparedFor = (venueClientOrderId: string) => ({
 });
 const sign = () => Promise.resolve({ status: 'signed', signature: '0xTEST' });
 
-const market = { symbol: 'BTC-PERP', baseAsset: 'BTC', quoteAsset: 'USDC', tickSize: '1' } as VenueMarket;
+type Recorded = Awaited<ReturnType<typeof recordedVenueAccount>>;
+let market: VenueMarket;
 let position: VenuePosition;
-const exit = (role: 'stop_loss' | 'take_profit', price: string, id = `0x${role}`) =>
-  ({
-    symbol: 'BTC-PERP',
-    side: 'sell',
-    type: 'market',
-    reduceOnly: true,
-    status: 'open',
-    amount: '0.5',
-    remaining: '0.5',
-    venueClientOrderId: id,
-    trigger: { price, role, source: 'mark', state: 'waiting' },
-  }) as VenueOrder;
+let recordedExits: Recorded['orders'] = [];
+const exit = (role: 'stop_loss' | 'take_profit', price: string): VenueOrder => {
+  const row = recordedExits.find((o) => o.trigger?.role === role)!;
+  return { ...row, amount: '0.5', remaining: '0.5', venueClientOrderId: `0x${role}`, trigger: { ...row.trigger!, price } };
+};
 
 let turn = 0;
 let owner = '';
@@ -86,15 +80,9 @@ let chart = fakeHost();
 beforeEach(async () => {
   vi.useFakeTimers({ now: new Date(asOf) });
   const recorded = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
-  position = {
-    ...recorded.positions[0]!,
-    symbol: 'BTC-PERP',
-    side: 'long',
-    size: '0.5',
-    entryPrice: '3000',
-    markPrice: '3100',
-    liquidationPrice: { known: false },
-  };
+  position = { ...recorded.positions[0]!, size: '0.5', entryPrice: '3000', markPrice: '3100' };
+  market = { ...recorded.markets.find((m) => m.symbol === position.symbol)!, tickSize: '1' };
+  recordedExits = recorded.orders;
   turn += 1;
   owner = `0x${String(turn).padStart(40, '1')}`;
   signed.length = 0;
@@ -194,7 +182,13 @@ describe('one review before a dragged exit line sends', () => {
     });
     await pass(1_000);
     expect(moves).toEqual([
-      { owner, symbol: 'BTC-PERP', venueClientOrderId: '0xtake_profit', triggerPrice: '3400', signer: { role: 'owner', address: owner } },
+      {
+        owner,
+        symbol: position.symbol,
+        venueClientOrderId: '0xtake_profit',
+        triggerPrice: '3400',
+        signer: { role: 'owner', address: owner },
+      },
     ]);
     expect(note()?.textContent).toBe('The venue holds your target at 3,400.');
   });
