@@ -47,6 +47,7 @@ import {
 } from './venue-desk';
 import { DeskSessionLine } from '../../venue/VenueSession';
 import { MoveFromSpending } from '../../account/MoveFromSpending';
+import { useSpendingHolds } from '../../account/spending-spaces';
 import { stamp } from '../../../../shared/time';
 
 const NOTE = { plain: 'lt-note', bad: 'lt-note lt-note-bad' } as const;
@@ -264,6 +265,8 @@ export function DepositDialog({
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState<{ good: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const spendingHolds = useSpendingHolds();
+  const [fromSpending, setFromSpending] = useState(false);
   const asset = route ? depositCoin(route) : '';
   const listed = useListed(asset, 'deposit', route?.tokenDecimals ?? 0);
   const places = route && listed !== 'loading' && listed.ok ? depositPlaces(route, listed.places) : null;
@@ -289,9 +292,15 @@ export function DepositDialog({
   return (
     <Sheet open title={t('Deposit title')} onClose={onClose} closeLabel={closeLabel}>
       <div className="lt-stack" data-testid="venue-deposit">
-        {route ? <MoveFromSpending owner={owner} venueName={venueName} onMoved={onMoved} /> : null}
-        {route ? (
+        {route && fromSpending ? (
+          <MoveFromSpending owner={owner} venueName={venueName} onMoved={onMoved} />
+        ) : route ? (
           <>
+            {spendingHolds ? (
+              <Button tone="secondary" onClick={() => setFromSpending(true)}>
+                {t('Use spending')}
+              </Button>
+            ) : null}
             <p className="lt-note">{t('Deposit why', { asset })}</p>
             <Field
               label={t('Deposit amount', { asset })}

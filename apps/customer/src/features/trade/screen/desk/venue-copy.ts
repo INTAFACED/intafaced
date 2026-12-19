@@ -242,6 +242,7 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
     '{left} {asset} stays unsold: it is under the venue’s step of {lot} {asset}, so this sell can’t include it. It stays in your venue account; this order doesn’t sell or move it.',
 
   'Deposit title': 'Deposit into your venue account',
+  'Use spending': 'Move from your spending account',
   'Deposit why':
     'Your wallet sends {asset} from your own address to the venue’s deposit address. The venue credits your account; INTAFACED moves nothing.',
   'Deposit amount': 'Amount ({asset})',

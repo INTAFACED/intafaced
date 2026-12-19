@@ -162,6 +162,7 @@ async function moveInShownAtOnce(page) {
       const move = await open(page, size);
       await expect(move.getByLabel('Amount (USDC)', { exact: true })).toBeInViewport({ ratio: 1, timeout: 30_000 });
       await expect(move.getByRole('button', { name: 'Review move', exact: true })).toBeInViewport({ ratio: 1 });
+      await test.info().attach(`move in from ${room} at ${size.width}`, { body: await page.screenshot(), contentType: 'image/png' });
       await page
         .getByRole('dialog')
         .getByRole('button', { name: /^Close/ })
