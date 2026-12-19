@@ -18,7 +18,7 @@ const ASK: Record<Range, { interval: string; step: number; limit: number }> = {
 };
 
 const DAY_BARS_WITH_CLOSE = 25;
-export const CHART_FRESH_MS = 5 * 60_000;
+const CHART_FRESH_MS = 5 * 60_000;
 const TRY_AGAIN_MS = 1_000;
 
 export type Point = { at: number; price: Scaled };
@@ -60,7 +60,7 @@ const put = (key: string, entry: Entry) => {
   tell();
 };
 
-export const getRange = () => range;
+const getRange = () => range;
 export const useRange = () => useSyncExternalStore(subscribe, getRange, getRange);
 export function setRange(next: Range) {
   if (next === range) return;

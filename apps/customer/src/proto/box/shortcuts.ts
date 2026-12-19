@@ -18,7 +18,7 @@ export const registerHint = (close: () => boolean) => {
 
 const onList = () => getUi().stack.at(-1)!.v === 'list';
 
-export function openCard(place: number): void {
+function openCard(place: number): void {
   if (!onList() || getUi().menu) return;
   document.querySelector<HTMLElement>(`.bx-gl > :nth-child(${place})`)?.click();
 }

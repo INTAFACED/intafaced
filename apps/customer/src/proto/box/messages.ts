@@ -13,15 +13,15 @@ export type Toast = {
 export type Note = { id: number; at: number };
 type Told = { toasts: Toast[]; note: Note | null; open: boolean };
 
-export const IN_BAR_MS = 3_000;
-export const ON_SCREEN_MS = 1_200;
-export const ON_SCREEN_LONG_MS = 3_000;
-export const MONEY_DONE_MS = 6_000;
+const IN_BAR_MS = 3_000;
+const ON_SCREEN_MS = 1_200;
+const ON_SCREEN_LONG_MS = 3_000;
+const MONEY_DONE_MS = 6_000;
 
 export const ACTION_KEYS: Record<MessageAction['do'], string> = { 'keep-word': 'u', 'read-prices': 'r' };
 export const actionName = (a: MessageAction) => (a.do === 'keep-word' ? `Use “${a.word.word}”` : 'Try again');
 
-export function standsFor(t: Toast, open: boolean): number | null {
+function standsFor(t: Toast, open: boolean): number | null {
   if (t.sticky || t.tone === 'work') return null;
   if (t.done) return MONEY_DONE_MS;
   if (open) return IN_BAR_MS;

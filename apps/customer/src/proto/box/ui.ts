@@ -696,7 +696,7 @@ function tellResult(said: string | null, offer: Offer | null) {
   else say(offer.title, offer.sub, actions);
 }
 
-export const BUSY_DELAY_MS = 300;
+const BUSY_DELAY_MS = 300;
 let pendingWaits = 0;
 let busyTimer: ReturnType<typeof setTimeout> | null = null;
 
