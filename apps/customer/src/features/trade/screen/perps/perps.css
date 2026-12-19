@@ -5,7 +5,7 @@
  */
 
 /* The desk is the whole page, edge to edge: the room's own gutters and gaps go. */
-:root :is(.if-app, .public-shell, .app-bare) > main .pd .xd .lt-room:not(.lt-room .lt-room):has(.pd-room) {
+:root :is(.if-app, .public-shell, .ds-stage) > main .pd .xd .lt-room:not(.lt-room .lt-room):has(.pd-room) {
   max-inline-size: none;
   padding: 0;
   gap: 0;
@@ -695,7 +695,7 @@
     grid-template-columns: 1fr 1fr;
     gap: 0.4375rem;
   }
-  /* Below 1024px the APP tab bar floats at the foot (app/shell.css, .app-bare): the bar stands over it. */
+  /* Below 1024px the APP tab bar floats at the foot (app/products/desk/desk.css): the bar stands over it. */
   @media (max-width: 1023.98px) {
     .pd-room > .pd-foot-pair {
       inset-block-end: calc(var(--lit-dock-h, 0rem) + env(safe-area-inset-bottom, 0rem) + 0.4375rem);
