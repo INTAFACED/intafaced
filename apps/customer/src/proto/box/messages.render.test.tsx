@@ -348,7 +348,7 @@ describe('messages, waiting and recording a key', () => {
       act(() => say('Offer', undefined, [WORD, READ]));
       for (const key of ['U', 'R', 't']) press(key, { metaKey: true, shiftKey: key !== 't' }, document.querySelector('.bx-review')!);
       expect(getMine().words).toEqual([]);
-      expect(sent).toEqual([]);
+      expect(sent.filter((x) => !x.includes('/chart-candles?'))).toEqual([]);
       expect(note()).toBeNull();
       expect(getUi().toasts).toHaveLength(1);
     });

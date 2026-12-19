@@ -1433,6 +1433,9 @@
 }
 .bx-pricecard {
   display: grid;
+  block-size: auto;
+  align-items: stretch;
+  color: var(--app-text-1);
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   gap: var(--app-sp-5);
   margin-block-end: var(--app-sp-2);

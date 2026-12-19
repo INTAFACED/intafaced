@@ -768,7 +768,7 @@ function List({ active }: { active: boolean }) {
                   <div
                     key={r.id}
                     {...open}
-                    className="bx-pricecard"
+                    className="bx-row bx-pricecard"
                     onContextMenu={(e) => {
                       e.preventDefault();
                       if (!t) return;
