@@ -1336,7 +1336,7 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
               autoComplete="off"
               aria-label={spec.form === 'alert' ? 'Price' : `Amount in ${unitName}`}
               aria-invalid={Boolean(errorText && !same) || undefined}
-              aria-describedby="bx-form-error"
+              aria-describedby={same ? 'bx-amount-error' : 'bx-form-error'}
               placeholder="0"
               value={amount}
               onChange={(e) => {
@@ -1351,7 +1351,7 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
             />
             <span className="bx-unit">{unitName}</span>
           </div>
-          <FieldError id="bx-form-error">{same ? '' : errorText}</FieldError>
+          <FieldError id={same ? 'bx-amount-error' : 'bx-form-error'}>{same ? '' : errorText}</FieldError>
         </div>
         {spec.form === 'trade' ? (
           <>
@@ -1399,7 +1399,7 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
             <span>To</span>
             <div className="bx-at" id="bx-to">
               <Choice label="To asset" value={spec.to} options={assetChoices} choose={(to) => refocus({ ...spec, to })} />
-              <FieldError id="bx-to-error">{same ? errorText : ''}</FieldError>
+              <FieldError id={same ? 'bx-form-error' : 'bx-to-error'}>{same ? errorText : ''}</FieldError>
             </div>
           </>
         ) : null}
@@ -1451,6 +1451,7 @@ function ProtectForm({ spec }: { spec: Extract<FormSpec, { form: 'protect' }> })
   };
   const tpError = wrong.takeProfit ?? (tried && plan.problem === '' ? 'Type a take profit or stop loss price first.' : '');
   const slError = wrong.stopLoss ?? '';
+  const slFirst = Boolean(slError && !tpError);
   const update = (field: 'takeProfit' | 'stopLoss', raw: string) => {
     const value = typingComma(raw);
     if (/^\d*\.?\d{0,18}$/.test(value)) editForm({ ...spec, [field]: value });
@@ -1474,14 +1475,14 @@ function ProtectForm({ spec }: { spec: Extract<FormSpec, { form: 'protect' }> })
               autoComplete="off"
               aria-label="Take profit price"
               aria-invalid={Boolean(tpError) || undefined}
-              aria-describedby="bx-form-error"
+              aria-describedby={slFirst ? 'bx-tp-error' : 'bx-form-error'}
               placeholder="Optional"
               value={spec.takeProfit ?? ''}
               onChange={(e) => update('takeProfit', e.target.value)}
             />
             <span className="bx-unit">USDC</span>
           </div>
-          <FieldError id="bx-form-error">{tpError}</FieldError>
+          <FieldError id={slFirst ? 'bx-tp-error' : 'bx-form-error'}>{tpError}</FieldError>
         </div>
         <label htmlFor="bx-sl">Stop loss</label>
         <div className="bx-at">
@@ -1493,14 +1494,14 @@ function ProtectForm({ spec }: { spec: Extract<FormSpec, { form: 'protect' }> })
               autoComplete="off"
               aria-label="Stop loss price"
               aria-invalid={Boolean(slError) || undefined}
-              aria-describedby="bx-sl-error"
+              aria-describedby={slFirst ? 'bx-form-error' : 'bx-sl-error'}
               placeholder="Optional"
               value={spec.stopLoss ?? ''}
               onChange={(e) => update('stopLoss', e.target.value)}
             />
             <span className="bx-unit">USDC</span>
           </div>
-          <FieldError id="bx-sl-error">{slError}</FieldError>
+          <FieldError id={slFirst ? 'bx-form-error' : 'bx-sl-error'}>{slError}</FieldError>
         </div>
         <span>Mark price</span>
         <div className="bx-fact">
