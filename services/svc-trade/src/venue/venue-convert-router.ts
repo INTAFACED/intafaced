@@ -1,6 +1,6 @@
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
-import { VENUE_CONVERT_SETTLE_UNANSWERED } from '@intafaced/contracts/trade-venue-convert-procedures';
+import { VENUE_CONVERT_RESOLVE_UNANSWERED } from '@intafaced/contracts/trade-venue-convert-procedures';
 import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 import type { VenueConverts } from './venue-convert.js';
 import { venueChecks } from './venue-trade-clear.js';
@@ -22,11 +22,11 @@ export function venueConvertRouter(
   converts: VenueConverts | null | undefined,
 ) {
   return router({
-    settleUnanswered: mountRecord(
-      VENUE_CONVERT_SETTLE_UNANSWERED,
+    resolveUnanswered: mountRecord(
+      VENUE_CONVERT_RESOLVE_UNANSWERED,
       ({ ctx, input }) => {
         if (!door || !converts) throw new UserVenueDoorError('no venue is connected on this deployment', 'trade.user_venue_off', 503);
-        return converts.settleUnanswered(door, ctx.principal, input.actionKey);
+        return converts.resolveUnanswered(door, ctx.principal, input.actionKey);
       },
       { refusalOf, checks: venueChecks },
     ),

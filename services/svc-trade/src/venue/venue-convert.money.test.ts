@@ -143,8 +143,8 @@ describe('venue Convert: an order whose answer was lost', () => {
   it('voids an order that never reached us, so a late request with its signature sends nothing', async () => {
     const { door, converts } = desk();
     const limit = await converts.limit(door, principal, limitAsk(nextKey()));
-    const settled = await converts.settleUnanswered(door, principal, limit.actionKey);
-    expect(settled).toEqual({ state: 'never_arrived', detail: null, coinKept: null });
+    const resolved = await converts.resolveUnanswered(door, principal, limit.actionKey);
+    expect(resolved).toEqual({ state: 'never_arrived', detail: null, coinKept: null });
     const late = await converts.submit(door, principal, { actionKey: limit.actionKey, signature: await sign(limit.prepared) });
     expect(late.outcome).toMatchObject({ definite: true, accepted: false });
     expect((await sim.orderByClientId(account, limit.prepared.venueClientOrderId!)).value).toBeNull();
@@ -157,20 +157,20 @@ describe('venue Convert: an order whose answer was lost', () => {
     const { door, converts, actions } = desk({ now: () => new Date(at) });
     const limit = await converts.limit(door, principal, limitAsk(nextKey()));
     await actions.signOnce(USER, limit.actionKey, await sign(limit.prepared), new Date(at));
-    expect(await converts.settleUnanswered(door, principal, limit.actionKey)).toMatchObject({ state: 'waiting' });
+    expect(await converts.resolveUnanswered(door, principal, limit.actionKey)).toMatchObject({ state: 'waiting' });
     at = limit.prepared.expiresAtMs! + 60_000;
-    expect(await converts.settleUnanswered(door, principal, limit.actionKey)).toMatchObject({ state: 'waiting' });
+    expect(await converts.resolveUnanswered(door, principal, limit.actionKey)).toMatchObject({ state: 'waiting' });
     at = limit.prepared.expiresAtMs! + 11 * 60_000;
-    expect(await converts.settleUnanswered(door, principal, limit.actionKey)).toMatchObject({ state: 'never_arrived' });
+    expect(await converts.resolveUnanswered(door, principal, limit.actionKey)).toMatchObject({ state: 'never_arrived' });
   });
 
-  // Catches: a resting order is voided or called lost, and another person's order is settled by its key.
+  // Catches: a resting order is voided or called lost, and another person's order is resolved by its key.
   it('says accepted for an order the venue holds, and knows no order of another person', async () => {
     const { door, converts } = desk();
     const limit = await converts.limit(door, principal, limitAsk(nextKey()));
     await converts.submit(door, principal, { actionKey: limit.actionKey, signature: await sign(limit.prepared) });
-    expect(await converts.settleUnanswered(door, principal, limit.actionKey)).toMatchObject({ state: 'accepted' });
+    expect(await converts.resolveUnanswered(door, principal, limit.actionKey)).toMatchObject({ state: 'accepted' });
     const other = { ...principal, userId: '22222222-2222-4222-8222-2222222222e2' } as Principal;
-    await expect(converts.settleUnanswered(door, other, limit.actionKey)).rejects.toMatchObject({ code: 'trade.venue_action_unknown' });
+    await expect(converts.resolveUnanswered(door, other, limit.actionKey)).rejects.toMatchObject({ code: 'trade.venue_action_unknown' });
   });
 });

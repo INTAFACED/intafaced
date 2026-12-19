@@ -3789,7 +3789,7 @@ const part_trade_signals_procedures: readonly ProcedureRecord[] = [
 
 const part_trade_staff_access_procedures: readonly ProcedureRecord[] = [m_trade_staff_access_procedures.TRADE_STAFF_ACCESS_MINE];
 
-const part_trade_venue_convert_procedures: readonly ProcedureRecord[] = [m_trade_venue_convert_procedures.VENUE_CONVERT_SETTLE_UNANSWERED];
+const part_trade_venue_convert_procedures: readonly ProcedureRecord[] = [m_trade_venue_convert_procedures.VENUE_CONVERT_RESOLVE_UNANSWERED];
 
 const part_trade_venue_demo_procedures: readonly ProcedureRecord[] = [m_trade_venue_demo_procedures.TRADE_VENUE_DEMO];
 

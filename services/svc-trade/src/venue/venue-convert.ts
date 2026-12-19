@@ -14,7 +14,7 @@ import {
 import { isCashCurrency } from '../convert/pairs.js';
 import { NO_CASH_LEG, type CashLegOffer, type CashLegPort } from '../convert/cash-leg-client.js';
 import type { BankCashLeg } from '@intafaced/contracts/bank-cash-leg-procedures';
-import type { venueConvertSettledSchema } from '@intafaced/contracts/trade-venue-convert-procedures';
+import type { venueConvertResolvedSchema } from '@intafaced/contracts/trade-venue-convert-procedures';
 import { requireMarketSlippageCapBps } from '../spot/risk.js';
 import type { StoredVenueAction } from './prepared-action-store.js';
 import {
@@ -324,7 +324,7 @@ export interface Conversion {
   readonly venueLeg?: { readonly state: ConversionState; readonly paid: VenueAssetAmount; readonly received: VenueAssetAmount } | null;
 }
 
-export type VenueConvertSettled = z.infer<typeof venueConvertSettledSchema>;
+export type VenueConvertResolved = z.infer<typeof venueConvertResolvedSchema>;
 
 export interface VenueConvertDeps {
   readonly store: ConvertQuoteStore;
@@ -625,17 +625,17 @@ export class VenueConverts {
     return door.submit(principal, key, signature, { convert: true });
   }
 
-  async settleUnanswered(
+  async resolveUnanswered(
     door: Pick<UserVenueDoor, 'withdrawUnsent' | 'orderByKey'>,
     principal: Principal,
     actionKey: string,
-  ): Promise<VenueConvertSettled> {
+  ): Promise<VenueConvertResolved> {
     const key = actionKey.trim();
     const parts = partsOf(key);
     if (!parts) return bad('actionKey must be the key a convert accept or limit convert answered');
     const unsent = await door.withdrawUnsent(principal, key);
     if (unsent === 'absent') return refuse(`no convert order under ${JSON.stringify(key)}`, 'trade.venue_action_unknown', 404);
-    const neverArrived = async (): Promise<VenueConvertSettled> => {
+    const neverArrived = async (): Promise<VenueConvertResolved> => {
       const quote = parts.quoteId ? await this.deps.store.get(principal.userId, parts.quoteId) : null;
       return { state: 'never_arrived', detail: null, coinKept: quote?.cashLeg?.acceptedAt ? quote.cashLeg.coin : null };
     };

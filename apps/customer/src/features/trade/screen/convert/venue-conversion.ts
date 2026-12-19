@@ -262,9 +262,9 @@ export function useVenueConversion(owner: string, status: VenueUp) {
       const read = await venue.orderByClientId(owner, unknown.venueClientOrderId);
       if (!read.ok) return setCheckNote(t('Check failed', { detail: read.message }));
       if (!read.data.value) {
-        const settled = await convert.settleUnanswered(unknown.actionKey);
-        if (!settled.ok) return setCheckNote(t('Check failed', { detail: settled.message }));
-        const { state, detail, coinKept } = settled.data;
+        const resolved = await convert.resolveUnanswered(unknown.actionKey);
+        if (!resolved.ok) return setCheckNote(t('Check failed', { detail: resolved.message }));
+        const { state, detail, coinKept } = resolved.data;
         if (state === 'waiting') return setCheckNote(t('Not on venue'));
         if (state !== 'accepted') {
           setNotFilled({

@@ -75,12 +75,12 @@ const order = (state: string) => ({
 const down = { ok: false, reason: 'network', message: 'TEST the venue gave no answer' };
 let status: VenueUp = STATUS;
 let onVenue: ReturnType<typeof order> | null = null;
-let settled: 'waiting' | 'never_arrived' = 'waiting';
-const settles: string[] = [];
+let resolved: 'waiting' | 'never_arrived' = 'waiting';
+const resolves: string[] = [];
 const call = (record: { name: string }, input: { actionKey: string }) => {
-  if (record.name !== 'trade.venueConvert.settleUnanswered') return new Promise(() => undefined);
-  settles.push(input.actionKey);
-  return Promise.resolve({ ok: true, data: { state: settled, detail: null, coinKept: null } });
+  if (record.name !== 'trade.venueConvert.resolveUnanswered') return new Promise(() => undefined);
+  resolves.push(input.actionKey);
+  return Promise.resolve({ ok: true, data: { state: resolved, detail: null, coinKept: null } });
 };
 
 const venueApi = {
@@ -161,8 +161,8 @@ beforeEach(() => {
   market = { ask: '1', role: 'maker', fee: '0.01', down: false };
   answers = [];
   onVenue = null;
-  settled = 'waiting';
-  settles.length = 0;
+  resolved = 'waiting';
+  resolves.length = 0;
   previews.length = 0;
   prepares.length = 0;
   submits.length = 0;
@@ -388,9 +388,9 @@ describe('A limit convert on the venue opens a review before anything is sent (p
     await press('Place limit convert');
     await press('Check order');
     expect(byTest('cvt-unknown')?.textContent).toContain('Nothing was sent again');
-    settled = 'never_arrived';
+    resolved = 'never_arrived';
     await press('Check order');
-    expect(settles).toEqual([submits[0], submits[0]]);
+    expect(resolves).toEqual([submits[0], submits[0]]);
     expect(byTest('cvt-unknown')).toBeNull();
     expect(byTest('cvt-message')?.textContent).toContain('never reached the trading venue');
     expect(byTest('cvt-message')?.textContent).toContain('Nothing was bought or sold');

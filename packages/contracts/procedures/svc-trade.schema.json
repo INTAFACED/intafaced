@@ -30175,12 +30175,12 @@
         }
       ]
     },
-    "trade.venueConvert.settleUnanswered": {
+    "trade.venueConvert.resolveUnanswered": {
       "service": "svc-trade",
       "module": "trade",
       "transport": "trpc",
       "kind": "mutation",
-      "path": "venueConvert.settleUnanswered",
+      "path": "venueConvert.resolveUnanswered",
       "access": {
         "caller": "scope",
         "scope": "trade:write",

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 
-export const venueConvertSettledSchema = z.object({
+export const venueConvertResolvedSchema = z.object({
   state: z.enum(['accepted', 'waiting', 'refused', 'never_arrived']),
   detail: z.string().nullable(),
   coinKept: z.string().nullable(),
@@ -9,13 +9,13 @@ export const venueConvertSettledSchema = z.object({
 
 const ACTION_KEY = 'convert:0x1111111111111111111111111111111111111111:cq-test-0001';
 
-export const VENUE_CONVERT_SETTLE_UNANSWERED = defineProcedure({
+export const VENUE_CONVERT_RESOLVE_UNANSWERED = defineProcedure({
   service: 'svc-trade',
   module: 'trade',
   transport: 'trpc',
-  name: 'trade.venueConvert.settleUnanswered',
+  name: 'trade.venueConvert.resolveUnanswered',
   kind: 'mutation',
-  path: 'venueConvert.settleUnanswered',
+  path: 'venueConvert.resolveUnanswered',
   access: { caller: 'scope', scope: 'trade:write', check: 'venueTradeClear' },
   refusals: {
     'trade.user_venue_off': 'SERVICE_UNAVAILABLE',
@@ -23,7 +23,7 @@ export const VENUE_CONVERT_SETTLE_UNANSWERED = defineProcedure({
     'trade.venue_action_unknown': 'NOT_FOUND',
   },
   input: z.object({ actionKey: z.string().max(200) }),
-  output: venueConvertSettledSchema,
+  output: venueConvertResolvedSchema,
   samples: [
     { verdict: 'accept', input: { actionKey: ACTION_KEY } },
     { verdict: 'refuse', input: { actionKey: 7 } },
