@@ -124,6 +124,58 @@ const cellAmount = async (locator) =>
     .trim();
 const ledgerOf = async () => (await door()).balances();
 
+const LAPTOP = { width: 1440, height: 900 };
+const PHONE = { width: 390, height: 844 };
+
+/** The desk's own Deposit, in the account panel (a phone keeps that panel under Positions); the move it opens. */
+async function deskDeposit(page, size) {
+  if (size === PHONE) await page.getByTestId('perps-phone-tabs').getByRole('button', { name: 'Positions', exact: true }).click();
+  const panel = page.locator('section, div').filter({ has: page.getByRole('heading', { name: 'Perp account', exact: true }) });
+  await panel.last().getByRole('link', { name: 'Deposit', exact: true }).click();
+  return page.getByRole('dialog', { name: 'Trading account', exact: true }).getByTestId('move-in');
+}
+
+/** Money's Deposit, and the move its "Move from your spending account" opens. This wallet holds TEST USD of its own, so Deposit opens on the wallet. */
+async function moneyDeposit(page) {
+  await page.getByTestId('assets-actions').getByRole('button', { name: 'Deposit', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Move money', exact: true });
+  const spendingDoor = sheet.getByRole('button', { name: 'Move from your spending account', exact: true });
+  await expect(spendingDoor).toBeInViewport({ ratio: 1, timeout: 30_000 });
+  await spendingDoor.click();
+  return sheet.getByTestId('move-in');
+}
+
+/**
+ * With money in spending and none in trading, the desk's Deposit and Money's Deposit each show the move from spending to
+ * trading at once: its amount and its Review whole on the screen, at laptop and phone size, with nothing scrolled.
+ */
+async function moveInShownAtOnce(page) {
+  for (const [room, open] of [
+    ['/trade/futures', deskDeposit],
+    ['/money', moneyDeposit],
+  ]) {
+    await page.setViewportSize(LAPTOP);
+    await page.goto(room);
+    await connectWhenAsked(page, page.getByTestId(room === '/money' ? 'assets-total' : 'venue-wallet-address').first());
+    for (const size of [LAPTOP, PHONE]) {
+      await page.setViewportSize(size);
+      const move = await open(page, size);
+      await expect(move.getByLabel('Amount (USDC)', { exact: true })).toBeInViewport({ ratio: 1, timeout: 30_000 });
+      await expect(move.getByRole('button', { name: 'Review move', exact: true })).toBeInViewport({ ratio: 1 });
+      await page
+        .getByRole('dialog')
+        .getByRole('button', { name: /^Close/ })
+        .first()
+        .click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+  }
+  await page.setViewportSize(LAPTOP);
+  await page.goto('/trade/futures');
+  await connectWhenAsked(page, page.getByTestId('venue-wallet-address').first());
+  await deskDeposit(page, LAPTOP);
+}
+
 /** Each of the trading group's rows equals the venue's own record for the account, cell by cell. */
 async function tradingEqualsVenue(page, owner) {
   const record = (await venueRecord(owner, '/balances')).value;
@@ -222,6 +274,7 @@ test(`${J} #2 moves TEST 600 USDC from spending into trading, with step-up: the 
   }
   resetSession();
   const wallet = await openAccount(page, { signedIn: true });
+  await moveInShownAtOnce(page);
   const route = (await testVenue('/venue')).body.deposit;
   expect(route?.token, 'the TEST venue publishes its TEST deposit route').toBeTruthy();
   const walletBefore = await chainBalance(route.token, owner);
@@ -298,6 +351,11 @@ test(`${J} #2 moves TEST 600 USDC from spending into trading, with step-up: the 
     .poll(async () => sameDecimal(await cellAmount(mainRow(page).locator('[data-cell="balance"]')), spendingNow), { timeout: 30_000 })
     .toBe(true);
   await tradingEqualsVenue(page, owner);
+  // And the desk's own "Free to trade" shows what arrived, so a first order can be placed.
+  await page.goto('/trade/futures');
+  await connectWhenAsked(page, page.getByTestId('venue-wallet-address').first());
+  const free = page.locator('div').filter({ has: page.getByText('Free to trade', { exact: true }) });
+  await expect(free.last()).toContainText('600.00 USDC', { timeout: 30_000 });
   // The ledger posts nothing for the moves.
   expect(await ledgerOf()).toEqual(ledger);
   run.write({ spendingNow, moveId: kept.id });
