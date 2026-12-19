@@ -300,7 +300,7 @@ jobs:
           fi
           jq -r 'select(.why != null and .why != "") | .why' <<<"$auto" 2>/dev/null || true
           # --reach: product code runs only the journeys main's touched-journeys map recorded reaching it (the base's map,
-          # beside its journey-touch.mjs), else its bounded set (pullPick).
+          # beside its journey-touch.mjs), else its bounded set, kept to the critical flows (prPick, project-state#5091).
           touch=$(node "$GITHUB_WORKSPACE/.base/tooling/ci/journey-touch.mjs" --json --reach --files-from "$list") || full "journey-touch couldn't judge this pull request"
           mode=$(jq -r .mode <<<"$touch")
           echo "journey-touch: $mode ($listed changed files)"
