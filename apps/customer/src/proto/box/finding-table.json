@@ -1,0 +1,242 @@
+{
+  "level": "medium",
+  "rows": [
+    {
+      "title": "Bitcoin",
+      "subtitle": "BTC"
+    },
+    {
+      "title": "Ethereum",
+      "subtitle": "ETH"
+    },
+    {
+      "title": "Purr",
+      "subtitle": "PURR"
+    },
+    {
+      "title": "Solana",
+      "subtitle": "SOL"
+    },
+    {
+      "title": "Hyperliquid",
+      "subtitle": "HYPE"
+    },
+    {
+      "title": "Chainlink",
+      "subtitle": "LINK"
+    },
+    {
+      "title": "Avalanche",
+      "subtitle": "AVAX"
+    },
+    {
+      "title": "Dogecoin",
+      "subtitle": "DOGE"
+    },
+    {
+      "title": "Home",
+      "keywords": ["overview", "portfolio"]
+    },
+    {
+      "title": "Markets",
+      "keywords": ["prices", "coins", "list"]
+    },
+    {
+      "title": "Pro Desk",
+      "keywords": ["trade", "futures", "chart", "order"]
+    },
+    {
+      "title": "Money",
+      "keywords": ["balance", "assets", "cash"]
+    },
+    {
+      "title": "Activity",
+      "keywords": ["history", "past", "trades", "deposits"]
+    },
+    {
+      "title": "Wallet",
+      "keywords": ["address"]
+    },
+    {
+      "title": "Account",
+      "keywords": ["settings", "profile", "security"]
+    },
+    {
+      "title": "Fees",
+      "keywords": ["cost", "price", "tier"]
+    },
+    {
+      "title": "Help",
+      "keywords": ["support", "question"]
+    },
+    {
+      "title": "Ready to use"
+    },
+    {
+      "title": "Cash in Spot"
+    },
+    {
+      "title": "Cash in Futures"
+    },
+    {
+      "title": "Buy or sell"
+    },
+    {
+      "title": "Move between your accounts"
+    },
+    {
+      "title": "Deposit"
+    },
+    {
+      "title": "Withdraw"
+    },
+    {
+      "title": "Convert"
+    },
+    {
+      "title": "Tell me at a price"
+    },
+    {
+      "title": "Your short words"
+    },
+    {
+      "title": "Letter keys on pages"
+    }
+  ],
+  "answers": {
+    "btcoin": ["Bitcoin"],
+    "btcn": ["Bitcoin"],
+    "bcoin": ["Bitcoin"],
+    "ethrm": ["Ethereum"],
+    "ehtereum": ["Ethereum"],
+    "etm": ["Ethereum"],
+    "bitcoin btc": ["Bitcoin"],
+    "btc bitcoin": ["Bitcoin"],
+    "bit coin": ["Bitcoin"],
+    "bítcoin": ["Bitcoin"],
+    "bit★coin": ["Bitcoin"],
+    "bit😀coin": ["Bitcoin"],
+    "BITCOIN": ["Bitcoin"],
+    " bitcoin": ["Bitcoin"],
+    "bitcoin ": ["Bitcoin"],
+    "bitcoin-": ["Bitcoin"],
+    "hélp": ["Help", "Hyperliquid"],
+    "súpport": ["Help"],
+    "support": ["Help"],
+    "spprt": ["Help"],
+    "uppor": ["Help"],
+    "help": ["Help", "Hyperliquid"],
+    "pro": ["Pro Desk", "Account", "Home"],
+    "prodesk": ["Pro Desk"],
+    "pro desk": ["Pro Desk"],
+    "pr o": ["Account", "Home"],
+    "pro.desk": [],
+    "desk": ["Pro Desk"],
+    "se": ["Buy or sell", "Ready to use", "Account", "Money"],
+    "cash": ["Cash in Futures", "Cash in Spot", "Money"],
+    "spot": ["Cash in Spot", "Help"],
+    "futures": ["Cash in Futures", "Pro Desk"],
+    "fee": ["Fees"],
+    "fees": ["Fees"],
+    "to": ["Ready to use", "Letter keys on pages", "Activity"],
+    "your": ["Move between your accounts", "Your short words"],
+    "me": ["Markets", "Money", "Move between your accounts", "Tell me at a price", "Home", "Ethereum"],
+    "price": ["Tell me at a price", "Fees", "Markets"],
+    "chart": ["Pro Desk"],
+    "trade": ["Activity", "Pro Desk"],
+    "wa": ["Wallet", "Withdraw", "Move between your accounts"],
+    "w": ["Wallet", "Withdraw", "Your short words"],
+    "mo": ["Money", "Move between your accounts"],
+    "mov": ["Move between your accounts"],
+    "dep": ["Deposit", "Activity"],
+    "with": ["Withdraw"],
+    "conv": ["Convert"],
+    "dg": ["Dogecoin"],
+    "dge": ["Dogecoin"],
+    "doge": ["Dogecoin"],
+    "eht": ["Ethereum"],
+    "hyp": ["Hyperliquid"],
+    "hl": ["Help", "Hyperliquid", "Chainlink"],
+    "liq": ["Hyperliquid"],
+    "lnk": ["Chainlink"],
+    "link": ["Chainlink"],
+    "chain": ["Chainlink"],
+    "ava": ["Avalanche"],
+    "ax": ["Avalanche"],
+    "pur": ["Purr"],
+    "set": ["Account", "Money"],
+    "security": ["Account"],
+    "settings": ["Account"],
+    "prof": ["Account"],
+    "hist": ["Cash in Spot", "Activity"],
+    "past": ["Activity"],
+    "b": ["Bitcoin", "Buy or sell", "Move between your accounts", "Money"],
+    "bi": ["Bitcoin"],
+    "bit": ["Bitcoin"],
+    "bitc": ["Bitcoin"],
+    "bitco": ["Bitcoin"],
+    "bt": ["Bitcoin", "Move between your accounts"],
+    "btc": ["Bitcoin"],
+    "e": ["Ethereum"],
+    "et": ["Ethereum", "Letter keys on pages", "Markets", "Move between your accounts", "Ready to use", "Wallet", "Account", "Money"],
+    "eth": ["Ethereum"],
+    "ethe": ["Ethereum"],
+    "ether": ["Ethereum"],
+    "p": ["Pro Desk", "Purr", "Letter keys on pages", "Tell me at a price", "Account", "Activity", "Fees", "Home", "Markets"],
+    "pu": ["Purr"],
+    "purr": ["Purr"],
+    "s": ["Solana", "Buy or sell", "Cash in Spot", "Your short words", "Account", "Help"],
+    "so": ["Solana", "Cash in Spot", "Letter keys on pages", "Your short words", "Help"],
+    "sol": ["Solana"],
+    "sola": ["Solana"],
+    "solan": ["Solana"],
+    "h": ["Help", "Home", "Hyperliquid", "Activity"],
+    "hy": ["Hyperliquid", "Activity"],
+    "hype": ["Hyperliquid"],
+    "hyper": ["Hyperliquid"],
+    "c": ["Cash in Futures", "Cash in Spot", "Chainlink", "Convert", "Fees", "Markets", "Money", "Pro Desk"],
+    "ch": ["Chainlink", "Cash in Futures", "Cash in Spot", "Avalanche", "Money", "Pro Desk"],
+    "cha": ["Chainlink", "Avalanche", "Pro Desk"],
+    "chai": ["Chainlink"],
+    "l": ["Letter keys on pages", "Chainlink", "Markets"],
+    "li": ["Chainlink", "Hyperliquid", "Home", "Markets"],
+    "lin": ["Chainlink"],
+    "a": ["Account", "Activity", "Avalanche", "Move between your accounts", "Tell me at a price", "Wallet", "Money"],
+    "av": ["Avalanche", "Activity"],
+    "aval": ["Avalanche"],
+    "avala": ["Avalanche"],
+    "avax": ["Avalanche"],
+    "d": ["Deposit", "Dogecoin", "Pro Desk", "Activity"],
+    "do": ["Dogecoin", "Deposit", "Activity"],
+    "dog": ["Dogecoin"],
+    "dogec": ["Dogecoin"],
+    "ho": ["Home", "Your short words", "Activity"],
+    "hom": ["Home"],
+    "home": ["Home"],
+    "m": ["Markets", "Money", "Move between your accounts", "Tell me at a price"],
+    "ma": ["Markets", "Move between your accounts", "Tell me at a price"],
+    "mar": ["Markets", "Tell me at a price"],
+    "mark": ["Markets"],
+    "marke": ["Markets"],
+    "pr": ["Pro Desk", "Purr", "Tell me at a price", "Account", "Fees", "Home", "Markets"],
+    "pro ": ["Pro Desk", "Account"],
+    "pro d": ["Pro Desk"],
+    "mon": ["Money", "Move between your accounts"],
+    "mone": ["Money"],
+    "money": ["Money"],
+    "ac": ["Account", "Activity", "Avalanche", "Move between your accounts", "Tell me at a price"],
+    "act": ["Activity", "Account", "Move between your accounts"],
+    "acti": ["Activity"],
+    "activ": ["Activity"],
+    "wal": ["Wallet"],
+    "wall": ["Wallet"],
+    "walle": ["Wallet"],
+    "acc": ["Account", "Move between your accounts"],
+    "acco": ["Account", "Move between your accounts"],
+    "accou": ["Account", "Move between your accounts"],
+    "f": ["Fees", "Cash in Futures", "Pro Desk"],
+    "fe": ["Fees", "Cash in Futures", "Pro Desk"],
+    "he": ["Help", "Home", "Hyperliquid", "Avalanche", "Ethereum"],
+    "hel": ["Help", "Hyperliquid"]
+  }
+}
