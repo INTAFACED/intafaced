@@ -71,9 +71,9 @@ export function planOf(spec: FormSpec): Plan | null {
         : pay < n('10')
           ? 'The least you can trade is 10 USDC.'
           : short
-            ? `Your Spot account has ${usdc(spot)}.`
+            ? `That is more than your Spot account has: ${usdc(spot)}.`
             : !buying && get > held
-              ? `You have ${coins(held, spec.coin)}.`
+              ? `That is more than you have: ${coins(held, spec.coin)}.`
               : null;
     const after = buying ? spot - cost : spot + pay - (fee ?? 0n);
     return {
@@ -294,7 +294,7 @@ export function planOf(spec: FormSpec): Plan | null {
           : amount < n('10')
             ? 'The least you can withdraw is 10 USDC.'
             : short
-              ? `Your Spot account has ${usdc(spot)}.`
+              ? `That is more than your Spot account has: ${usdc(spot)}.`
               : null,
       fix:
         short && missing <= n(w.cash.futures)

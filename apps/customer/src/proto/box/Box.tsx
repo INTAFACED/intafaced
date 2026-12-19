@@ -23,6 +23,7 @@ import {
   RUN_ROW,
   setStars,
   thingId,
+  thingOf,
   thingOfSpec,
   type Action,
   type FormSpec,
@@ -75,19 +76,21 @@ import {
   registerReviewHost,
   registerShortcuts,
   say,
-  restPointer,
   runInlineAction,
   setQuery,
   leaveMenu,
   messages,
   runMessageAction,
+  justTookAway,
   setUi,
   stableRows,
   submitReview,
   thingOnPage,
+  tookAway,
   useUi,
   warmBox,
 } from './ui';
+import { pointerMoved, restPointer } from './pointer';
 
 function Line({ points, up, wide = false }: { points: readonly Scaled[] | undefined; up: boolean; wide?: boolean }) {
   const w = wide ? 270 : 64;
@@ -331,6 +334,12 @@ function rightOf(r: Result, w: World, hidden: boolean): ReactNode {
   );
 }
 
+function whyNot(spec: FormSpec, hidden: boolean): string | null {
+  const problem = planOf(spec)?.problem;
+  if (!problem) return null;
+  return hidden ? problem.replace(/: [^:]*\d.*$/, '.') : problem;
+}
+
 function verbOf(r: Result | undefined): string | null {
   if (!r || r.off) return null;
   if (r.kind === 'type') return 'Go on';
@@ -404,10 +413,13 @@ function List({ active }: { active: boolean }) {
   } else if (held.current?.closedAt !== undefined) {
     held.current = performance.now() - held.current.closedAt < KEEP_SEARCH_MS ? { ...held.current, closedAt: undefined } : null;
   }
-  const at = none ? -1 : selectedIndex(listed, ui.at, first, ui.open ? held.current : null);
+  const before = ui.open ? held.current : null;
+  const ourDoing = Boolean(before?.thing && justTookAway(before.thing) && thingOf(before.thing) && exists(thingOf(before.thing)!));
+  const at = none ? -1 : selectedIndex(listed, ui.at, first, before && ourDoing ? { ...before, targeted: false } : before);
   const lost = at === LOST;
+  const thingAt = (i: number) => (i < first ? widgets[i] : thingIn(rows[i - first]));
   const targetAt = (i: number) => {
-    const t = i < first ? widgets[i] : thingIn(rows[i - first]);
+    const t = thingAt(i);
     return t?.kind === 'coin' || t?.kind === 'position' || t?.kind === 'order';
   };
   held.current = !ui.open
@@ -415,7 +427,7 @@ function List({ active }: { active: boolean }) {
     : lost
       ? { ...listed, key: held.current?.key ?? null, at: ui.at, targeted: true }
       : at >= 0
-        ? { ...listed, key: listed.keys[at] ?? null, at: ui.at, targeted: targetAt(at) }
+        ? { ...listed, key: listed.keys[at] ?? null, at: ui.at, targeted: targetAt(at), thing: thingAt(at) ? thingId(thingAt(at)!) : null }
         : null;
   if (at >= 0 && at < first) lastCard.current = at;
   lastRow.current = `bx-o-${count - 1}`;
@@ -546,6 +558,13 @@ function List({ active }: { active: boolean }) {
       if (lost || count <= first) return;
       if (e.key === 'ArrowDown') setUi({ at: Math.min(count - 1, (at < first ? first - 1 : at) + FIVE) });
       else if (at >= first) setUi({ at: Math.max(first, at - FIVE) });
+      return;
+    }
+
+    if (e.key === 'Tab' && !mod && !e.altKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat && !e.shiftKey) go();
       return;
     }
 
@@ -698,7 +717,8 @@ function List({ active }: { active: boolean }) {
                 onClick: () => (isPhone ? pick(r) : setUi({ at: i })),
                 onDoubleClick: () => (at === i && fields.count ? fields.run() : pick(r)),
               } as const;
-              if (r.card && gi === 0 && ri === 0)
+              if (r.card && gi === 0 && ri === 0) {
+                const stuck = r.kind === 'form' ? whyNot(r.spec, hideBalances) : null;
                 return (
                   <div key={r.id} {...open} className="bx-answer">
                     <div>
@@ -710,12 +730,13 @@ function List({ active }: { active: boolean }) {
                       <span className="bx-q">{r.card.getLabel}</span>
                       <strong>{r.card.get}</strong>
                     </div>
-                    <p>
-                      {hideBalances && /you have \d/.test(r.card.note) ? 'more than you have' : r.card.note}
+                    <p className={stuck ? 'bx-warn' : undefined}>
+                      {stuck ?? r.card.note}
                       {r.sub ? ` · ${r.sub}` : ''}
                     </p>
                   </div>
                 );
+              }
               return (
                 <div
                   key={r.id}
@@ -1101,8 +1122,10 @@ function ActionMenu({ menu }: { menu: Menu }) {
   };
   const remove = () => {
     if (!chosen || !now) return;
-    if (set === 'word') keepWord(null, chosen.id, id);
-    else {
+    if (set === 'word') {
+      tookAway(id);
+      keepWord(null, chosen.id, id);
+    } else {
       const { [chosen.id]: _, ...keys } = mine.keys;
       setMine({ keys });
     }
@@ -1179,7 +1202,7 @@ function ActionMenu({ menu }: { menu: Menu }) {
                 className="bx-row"
                 data-set={a.id === 'set-word' || undefined}
                 onPointerMove={() => {
-                  if (document.documentElement.dataset.bxPointer && i !== at) setUi({ menu: { ...menu, at: i } });
+                  if (pointerMoved() && i !== at) setUi({ menu: { ...menu, at: i } });
                 }}
                 onPointerDown={(e) => {
                   if (e.button === 0 && !e.ctrlKey) pressedOn.current = a.id;
@@ -1246,7 +1269,7 @@ function ActionMenu({ menu }: { menu: Menu }) {
               if (chosen) keep();
               else shown[at]?.run();
             } else if (chosen) {
-              if (e.key === 'Backspace' && !menu.typed) remove();
+              if (e.key === 'Backspace' && !menu.typed && !e.repeat) remove();
             } else if (mod && !e.altKey && !e.shiftKey && digitOf(e)) {
               e.preventDefault();
               e.stopPropagation();
@@ -1257,7 +1280,7 @@ function ActionMenu({ menu }: { menu: Menu }) {
               setUi({ menu: { ...menu, at: nextIdx } });
             } else if (((e.key === 'ArrowLeft' && !set) || e.key === 'Backspace') && !menu.typed) {
               e.preventDefault();
-              back();
+              if (e.key !== 'Backspace' || !e.repeat) back();
             }
           }}
         />
@@ -1871,7 +1894,7 @@ function PageMenuView() {
             data-bx="row"
             data-on={i === page.at || undefined}
             data-danger={a.danger || undefined}
-            onMouseMove={() => i !== page.at && setUi({ page: { ...page, at: i } })}
+            onPointerMove={() => pointerMoved() && i !== page.at && setUi({ page: { ...page, at: i } })}
             onClick={() => choose(a)}
           >
             <Mark icon={a.icon} />

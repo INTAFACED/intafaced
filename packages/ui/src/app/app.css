@@ -231,6 +231,7 @@
   --app-bento-min: 96px; /* sculptural bento metric tile min height */
   --app-ease: cubic-bezier(0.2, 0.8, 0.2, 1); /* the desk's curve */
   --app-m-quick: 120ms; /* hover, press */
+  --app-m-leave: 70ms; /* a row the pointer leaves */
   --app-m-tab: 150ms; /* tab and chip selection */
   --app-m-swap: 320ms; /* one view replacing another */
   --app-m-sheet: 240ms; /* a sheet arriving */
@@ -338,6 +339,7 @@
 @media (prefers-reduced-motion: reduce) {
   [data-system='app'] {
     --app-m-quick: 0ms; /* reduced motion */
+    --app-m-leave: 0ms; /* reduced motion */
     --app-m-tab: 0ms; /* reduced motion */
     --app-m-swap: 0ms; /* reduced motion */
     --app-m-sheet: 0ms; /* reduced motion */

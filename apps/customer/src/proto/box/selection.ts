@@ -1,5 +1,12 @@
 export type Listed = { keys: readonly string[]; groups: readonly string[] };
-export type Held = Listed & { query: string; key: string | null; at: number | null; targeted?: boolean; closedAt?: number };
+export type Held = Listed & {
+  query: string;
+  key: string | null;
+  at: number | null;
+  targeted?: boolean;
+  thing?: string | null;
+  closedAt?: number;
+};
 
 export const LOST = -2;
 

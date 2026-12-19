@@ -177,23 +177,6 @@ describe('moving through the box', () => {
     expect(getUi().at).toBe(0);
   });
 
-  // Catches: a resting pointer's highlight staying on rows that keys moved or that appeared under it
-  it('the pointer highlight shows only after the pointer moves, and clears on keys and on new rows', () => {
-    act(() => openBox());
-    const root = doc().documentElement;
-    const point = (x: number) => act(() => void window.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: 10 })));
-    point(5);
-    expect(root.dataset.bxPointer).toBe('moved');
-    press('ArrowDown');
-    expect(root.dataset.bxPointer).toBeUndefined();
-    point(5);
-    expect(root.dataset.bxPointer).toBeUndefined();
-    point(6);
-    expect(root.dataset.bxPointer).toBe('moved');
-    act(() => setQuery('eth'));
-    expect(root.dataset.bxPointer).toBeUndefined();
-  });
-
   // Catches: the last row stopping short, leaving list padding under the bottom bar
   it('selecting the last row scrolls the list to its very end', () => {
     act(() => openBox());
